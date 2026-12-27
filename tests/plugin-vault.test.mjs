@@ -28,6 +28,8 @@ class Store:
         return [meta for meta, _secret in self.items]
     def remove_item(self, id):
         self.items[:] = [one for one in self.items if one[0].id != id]
+    def update_item(self, id, label):
+        next(meta for meta in self.list_items() if meta.id == id).label = label
     def snapshot(self):
         return {meta.id: (meta, secret) for meta, secret in self.items}
     def add_item(self, kind, label, secret, origin=''):
@@ -77,6 +79,11 @@ def save(args):
     store.items.append(item('b')); store.items.append(item('c', origin='https://other.test'))
     return {'success': True, 'handle': 'b', 'origin': 'https://shop.test', 'identifier': 'owner@example.com'}
 out['saved'] = [use('save_login', person=False, hermes=save), [meta.id for meta in store.list_items()]]
+out['labels'] = [store.list_items()[1].label]; store.list_items()[1].label = 'shop.test'
+def again(args):
+    store.items.append(item('b2'))
+    return {'success': True, 'handle': 'b2', 'origin': 'https://shop.test'}
+use('save_login', hermes=again); out['labels'].append(store.list_items()[-1].label); store.list_items()[-1].id = 'b'
 out['declined'] = use('save_login', hermes={'success': False, 'error_type': 'save_declined', 'error': 'x'})
 out['again'] = [use('save_login'), use('enter_code'), use('enter_code', session='another', hermes={'success': True, 'filled_fields': 1})]
 vault.began('s')
@@ -155,6 +162,7 @@ test('while a person has control of the Screen nothing is read, filled or asked,
 test('a sign-in saved again takes the place of the old one, and the answer names the site and not what was typed',()=>{
  assert.deepEqual(out.saved[0][0],{success:true,handle:'b',origin:'https://shop.test',site:'https://shop.test'});
  assert.deepEqual(out.saved[1],['card','b','c'],'another site\'s and another kind stay');
+ assert.deepEqual(out.labels,['a','b2'],'a label a person gave the old one stays (#5403); a site\'s host is none');
 });
 
 test('"Not now" and a box whose time ended are the last question of that Turn; a new Turn and another chat may ask',()=>{

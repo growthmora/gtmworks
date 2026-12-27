@@ -1,5 +1,5 @@
-export type SettingsSectionIcon = 'building' | 'team' | 'bot' | 'book' | 'bulb' | 'cpu' | 'plug' | 'repeat' | 'gauge' | 'archive' | 'user' | 'info' | 'mic' | 'monitor' | 'live';
-export type SettingsSection = 'company' | 'members' | 'knowledge' | 'lines' | 'addons' | 'agents' | 'learning' | 'routines' | 'apps' | 'models' | 'voice' | 'tools' | 'usage' | 'capabilities' | 'hermes' | 'backup' | 'profile' | 'account' | 'your-voice' | 'about';
+export type SettingsSectionIcon = 'building' | 'team' | 'bot' | 'book' | 'bulb' | 'cpu' | 'plug' | 'repeat' | 'gauge' | 'archive' | 'user' | 'info' | 'mic' | 'monitor' | 'live' | 'lock';
+export type SettingsSection = 'company' | 'members' | 'knowledge' | 'lines' | 'addons' | 'agents' | 'learning' | 'routines' | 'apps' | 'sign-ins' | 'models' | 'voice' | 'tools' | 'usage' | 'capabilities' | 'hermes' | 'backup' | 'profile' | 'account' | 'your-voice' | 'about';
 export type SettingsGroup = 'company' | 'agents' | 'engine';
 export type SettingsSectionEntry = readonly [SettingsSection, string, SettingsSectionIcon, boolean, SettingsGroup | null, ('owner' | 'installOwner' | 'installOwnerAdmin')?];
 export const settingsSections: readonly SettingsSectionEntry[];

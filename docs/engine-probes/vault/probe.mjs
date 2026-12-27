@@ -8,6 +8,7 @@ import {readFileSync} from 'node:fs';
 import {engine,main,fail,must,manage,api,startRun,waitRun,sleep,docker,imageLine,filesWith} from '../engine-stack/engine.mjs';
 import {provideAgent} from '../../../lib/engine/agents.mjs';
 import {engineSocket} from '../../../lib/engine/transport.mjs';
+import {addSignIn,changeSignIn,readSignIns,removeSignIn} from '../../../lib/engine/saved-sign-ins.mjs';
 
 const [A,B]=['a','b'].map(letter=>`ag-${letter.repeat(32)}`);
 const sandbox=process.env.SANDBOX_CONTAINER, sites=process.env.SITES_CONTAINER, model=process.env.MODEL_ADDRESS;
@@ -16,7 +17,7 @@ const connection={address:engine.run,key:engine.key,managementAddress:engine.man
 const say=line=>console.log(line);
 const check=(label,ok,why)=>{ say(`${ok?'YES':'NO '} ${label}: ${why}`); if(!ok) process.exitCode=1; };
 const text=row=>typeof row.content==='string'?row.content:JSON.stringify(row.content);
-const login={identifier:'owner@example.com',password:`Pw-${randomUUID()}`}, code=String(100000+Math.floor(Math.random()*899999)), typed=[login.password,code];
+const login={identifier:'owner@example.com',password:`Pw-${randomUUID()}`}, code=String(100000+Math.floor(Math.random()*899999)), second={name:'finance@example.com',password:`Second-${randomUUID()}`,next:`Next-${randomUUID()}`}, typed=[login.password,code,second.password,second.next];
 const site=(host,path='/kept')=>JSON.parse(docker('exec',sites,'wget','-qO-','--header',`Host: ${host}`,`http://127.0.0.1${path}`));
 
 // The person's answer to a request of the Engine's; undefined leaves it open.
@@ -171,6 +172,33 @@ await main(async()=>{
  say(`vault files in the first Agent's export: ${packed.split('\n').at(-1)}; the vault once the other Agent is deleted: ${JSON.stringify(left[0].items?.length)}`);
  check('3-export',packed.split('\n').at(-1)==='[]'&&left[0].items?.length===1,'an Agent\'s export holds nothing of the vault, and deleting an Agent leaves the Company\'s vault as it was');
 
+ say('--- 11. Settings: gtmworks\'s own calls to the vault (lib/engine/saved-sign-ins.mjs), and what an Agent then fills');
+ const company={...connection,profile:'default'}; asked.length=0;
+ const first=await readSignIns(company); say(`the list: ${JSON.stringify(first)}`);
+ check('11-chat',first.signIns?.length===1&&first.signIns[0].id===saved.handle&&first.signIns[0].name===login.identifier&&!!first.signIns[0].savedAt,'a sign-in saved in a chat is in the list, with its site, its name and when it was saved');
+ const added=await addSignIn(company,{site:'http://shop.test',name:second.name,password:second.password,label:'Finance'});
+ const twice=await addSignIn(company,{site:'http://shop.test',name:second.name,password:second.password});
+ const two=await readSignIns(company); const mine=two.signIns.find(one=>one.name===second.name);
+ const [,...filledNew]=await turn(socket,A,chat,[screen,...go('http://shop.test/'),vault('list'),vault('fill',mine.id),page('submit'),terminal('sleep 2')]);
+ say(`added: ${JSON.stringify(added)}, again: ${JSON.stringify(twice)}; the Agent's list: ${JSON.stringify(filledNew[2])}; its fill: ${JSON.stringify(filledNew[3])}`);
+ check('11-add',added.state==='added'&&twice.state==='same'&&mine.label==='Finance'&&filledNew[2].items.length===2&&filledNew[3].success&&site('shop.test')?.password===second.password&&asked.length===0,'one added in Settings is filled by an Agent with no box, and the same site and name is not added twice');
+ const changed=await changeSignIn(company,{id:mine.id,revision:mine.revision,password:second.next});
+ const passed=await changeSignIn(company,{id:mine.id,revision:mine.revision,password:'late'});
+ const now=(await readSignIns(company)).signIns.find(one=>one.id===mine.id);
+ const filledNext=await turn(socket,A,chat,[...go('http://shop.test/'),vault('fill',mine.id),page('submit'),terminal('sleep 2')]);
+ say(`changed: ${JSON.stringify(changed)}, over the one read before: ${JSON.stringify(passed)}; now: ${JSON.stringify(now)}`);
+ check('11-change',changed.state==='changed'&&passed.state==='changedSince'&&now.name===second.name&&now.label==='Finance'&&filledNext[2].success&&site('shop.test')?.password===second.next,'the next fill has the new password, what was not given stays, and a change over one that passed is refused');
+ const gone=await removeSignIn(company,{id:mine.id}); const goneTwice=await removeSignIn(company,{id:mine.id});
+ const without=await turn(socket,A,chat,[vault('list'),vault('fill',mine.id)]);
+ say(`removed: ${JSON.stringify(gone)}, again: ${JSON.stringify(goneTwice)}; the Agent's list: ${JSON.stringify(without[0])}; its fill: ${JSON.stringify(without[1])}`);
+ check('11-remove',gone.state==='removed'&&goneTwice.state==='gone'&&without[0].items.length===1&&without[1].error_type==='unknown_handle','once removed, an Agent neither lists nor fills it, and the other of the same site stays');
+ const key=docker('exec',engine.container,'sh','-c','ls -A /opt/data/vault').split('\n').find(name=>/key/.test(name)); const sum=()=>docker('exec',engine.container,'sha256sum','/opt/data/vault/vault.json.enc');
+ const before=sum(); docker('exec','-u','10000',engine.container,'mv',`/opt/data/vault/${key}`,'/opt/data/probe-key');
+ const locked=await readSignIns(company); const onto=await addSignIn(company,{site:'http://other.test',name:'x',password:'x'});
+ docker('exec','-u','10000',engine.container,'sh','-c',`rm -f /opt/data/vault/${key}; mv /opt/data/probe-key /opt/data/vault/${key}`);
+ const back=await readSignIns(company);
+ say(`without its key (${key}): ${JSON.stringify(locked)}, an add: ${JSON.stringify(onto)}; with it again: ${back.signIns?.length}`);
+ check('11-unopened',locked.state==='unopened'&&onto.state==='unopened'&&sum()===before&&back.signIns?.length===1,'a vault whose key is gone says it cannot be opened, is not started over, and opens as it was once the key is back');
  say('--- 8. where what was typed is kept');
  watching=false; await Promise.all(watchers);
  const found8=filesWith(typed);

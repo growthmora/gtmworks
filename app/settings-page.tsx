@@ -33,7 +33,7 @@ import { SettingsIcon } from './settings-icons';
 import PasswordSettings from './password-settings';
 import { readProviderNames } from '@/lib/provider-names.mjs';
 import { readProviderOrder } from '@/lib/provider-order.mjs';
-import { MemberNote, VoiceSettings, ToolKeys, ModelsParts, EngineCapabilities, EngineOps } from './settings-lazy';
+import { MemberNote, VoiceSettings, SavedSignIns, ToolKeys, ModelsParts, EngineCapabilities, EngineOps } from './settings-lazy';
 import { SandboxNote, UsagePart, LearningPart, SkillPagePart, RoutinesPart } from './settings-section-parts';
 import { AgentMissingMeta } from './agent-missing';
 import { DrawnParts, PartsReader } from './settings-part-read';
@@ -215,6 +215,8 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   // The Business lines (#1157) are every Role's to read and an Administrator's alone to add; the lines are the Engine's,
   // read by the browser after the page is drawn (ADR 0030).
   :section==='lines'?<><Head title={t('settingsLines')} info={t('settingsLinesSub')}/><BusinessLines company={company.id} owner={owner} asked={readAt}/></>
+  // The saved sign-ins are an Administrator's alone (#5403): pickSection opens them for no other Role.
+  :section==='sign-ins'&&owner?<><Head title={t('settingsSignIns')} info={t('settingsSignInsSub')}/><SavedSignIns company={company.id} asked={readAt}/></>
   // The tools' keys are an Administrator's alone (#1132): pickSection opens them for no other Role.
   :section==='tools'&&owner?<><Head title={t('settingsToolKeys')} info={t('settingsToolKeysSub')}/><ToolKeys company={company.id} asked={readAt}/></>
   // Backup is the install owner's alone (#33, #917): pickSection never opens it for anyone else, and the server renders it
