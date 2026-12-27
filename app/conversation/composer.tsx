@@ -157,7 +157,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   window.addEventListener('online',back); return ()=>window.removeEventListener('online',back);
  },[]);
  // The next message is handed to the Engine as its own Turn: by one tab, reading the queue again in its turn, and only
- // while it is still the next one and the queue is not paused, unless it is the one Send next sends now (`alone`). The
+ // while it is still the next one (none that a Stop paused is), unless it is the one Send next sends now (`alone`). The
  // server sends it only while no Turn runs, whichever tab or device started that Turn (`idle`). It stays kept, marked
  // on its way, until the Engine took it (queue-store.ts, `handing`). Refused because a Turn runs, it waits first in
  // line for that Turn's end; refused otherwise, the queue pauses, so it is not sent again and again.
@@ -175,7 +175,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    await oneHand(conversation.id,async()=>{
     const now=readQueue(person,conversation.id);
     const entry=now.entries.find(each=>each.id===id);
-    if(!entry||!alone&&(now.paused||nextUp(now)?.id!==id)) return;
+    if(!entry||!alone&&nextUp(now)?.id!==id) return;
     const asked=entry.handing===true||entry.unsure===true;
     change(queue=>queueActs.handing(queue,id,true));
     const answered=await sendNow(entry.text,entry.key,[],[],[],true,asked,entry.pressed,entry.carries);
@@ -205,11 +205,11 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  },[queueing?.person,conversation.id,change]); // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/memo-dependencies -- sendNow reads this render's sending
  const head=nextUp(queue);
  useEffect(()=>{
-  if(!queueing||queueing.busy||queue.paused||!head||editing?.id===head.id) return;
+  if(!queueing||queueing.busy||!head||editing?.id===head.id) return;
   // With no network the message would only be marked as maybe sent: it waits, whole, for the browser to be back on it.
   if(navigator.onLine===false) return;
   void hand(head.id);
- },[queueing?.busy,queue.paused,head?.id,editing?.id,handed]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[queueing?.busy,head?.id,editing?.id,handed]); // eslint-disable-line react-hooks/exhaustive-deps
  // While a live voice conversation takes the box's place, no queued message is edited in it: what the person says would be
  // saved as its new words.
  const talking=useLiveHeld(conversation.id);
@@ -267,7 +267,8 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    // While the Turn waits on its question, the box's words answer it (#138): Send keeps its name, never queued. A typed
    // session command is never the answer to a question (#1509): it does what its button does.
    if(steer?.answer&&!saidByChat&&!attached&&!(queueing&&sessionCommand(typed))) return await steer.answer(message);
-   // While a Turn runs, or messages already wait, a message of words alone waits in the queue for its own Turn (#1500).
+   // While a Turn runs, or messages already wait, a message of words alone waits in the queue for its own Turn (#1500);
+   // past the messages a Stop paused, which wait for Resume (queue-store.ts, `fresh`), it goes at once.
    // One with files or links, and a command, goes to the Engine as before. It waits under the box's send key (#3696): the
    // same message sent again after its answer was lost keeps its first key, so its hand-off replays the Turn it started.
    const canWait=!!queueing&&!!typed&&!attached&&!isCommand(typed);
