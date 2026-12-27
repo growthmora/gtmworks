@@ -31,6 +31,7 @@ const LazyNote=onDemand(()=>import('./member-note').then(module=>module.default)
 const LazyCapabilities=onDemand(()=>import('./settings-capabilities').then(module=>module.default));
 const LazyEngine=onDemand(()=>import('./settings-engine').then(module=>module.default));
 const LazyVoiceSettings=onDemand(()=>import('./settings-voice').then(module=>module.VoiceSettings));
+const LazySignIns=onDemand(()=>import('./settings-sign-ins').then(module=>module.SavedSignIns));
 const LazyToolKeys=onDemand(()=>import('./settings-tool-keys').then(module=>module.ToolKeys));
 const LazyKnowledge=onDemand(()=>import('./company-knowledge-client').then(module=>module.default));
 const LazyEditedAt=onDemand(()=>import('./company-knowledge-client').then(module=>module.KnowledgeEditedAt));
@@ -110,4 +111,5 @@ export function AgentArchive(props:{agent:string,on:boolean,days:number}) { retu
 export function AgentFallbackModel(props:ComponentProps<typeof AgentFallback>) { return <Held part={LazyAgentFallback} props={props}/>; }
 export function AgentModel(props:ComponentProps<typeof Model>) { return <Held part={LazyModel} props={props}/>; }
 export function VoiceSettings(props:{company:string,slug:string,owner:boolean}) { return <Held part={LazyVoiceSettings} props={props}/>; }
+export function SavedSignIns(props:{company:string,asked:number}) { return <Held part={LazySignIns} props={props}/>; }
 export function ToolKeys(props:{company:string,asked:number}) { return <Held part={LazyToolKeys} props={props}/>; }

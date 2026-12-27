@@ -336,7 +336,7 @@ _Avoid_: approval, sign-off, version
 The engine's own stop inside a run before an action: the agent waits until the conversation's person answers "Allow once", "Always allow" or "Don't allow", or the engine stops waiting, which counts as not allowed. It is not a Review of a Task. "Always allow" stays with Administrators and Managers, and only on an agent's own engine profile. One that starts a build on GitHub, or changes what one is built from, is allowed by an Administrator only, and only once (ADR 0089).
 
 **Saved sign-in / بيانات دخول محفوظة**:
-A name and a password for one site, saved once for the Company and used by all its Agents on that site alone, filled on the Agent's Screen by the Engine itself (ADR 0098). An Administrator saves one in the box an Agent puts in the chat; it is kept in the Company's one vault on its Engine and in no part of gtmworks, whose Activity log says only who saved one and for which site. A one-time code (كود لمرة واحدة) is not one: it is given for one Turn and never kept.
+A name and a password for one site, saved once for the Company and used by all its Agents on that site alone, filled on the Agent's Screen by the Engine itself (ADR 0098). An Administrator saves one in the box an Agent puts in the chat, or adds, changes and removes one in Settings › Saved sign-ins, which lists each one's site and name and never its password (#5403); it is kept in the Company's one vault on its Engine and in no part of gtmworks, whose Activity log says only who saved, changed or removed one and for which site. A one-time code (كود لمرة واحدة) is not one: it is given for one Turn and never kept.
 _Avoid_: credential, vault item, account, password (for the pair), login
 
 **Routine / روتين**:

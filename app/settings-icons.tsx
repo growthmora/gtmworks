@@ -19,6 +19,8 @@ const paths = {
  mic: <><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></>,
  // A key, for the tools' keys (#1132), drawn in the set's own 24px box and 1.75 stroke.
  key: <><circle cx="8" cy="15" r="3.5"/><path d="M10.5 12.5L19 4M16 7l2.5 2.5M14 9l2 2"/></>,
+ // The shell's padlock (components/shell-icon.tsx), for the saved sign-ins (#5403).
+ lock: <><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></>,
  // Three stacked layers, for the Business lines (#1157), drawn in the set's own 24px box and 1.75 stroke.
  layers: <><path d="M12 4l8.5 4.25L12 12.5 3.5 8.25z"/><path d="M3.5 12.25L12 16.5l8.5-4.25M3.5 16.25L12 20.5l8.5-4.25"/></>,
  monitor: <><rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M9 20h6M12 16v4"/></>,

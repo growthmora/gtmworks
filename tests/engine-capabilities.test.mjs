@@ -26,7 +26,7 @@ test('a held row gives its reason, and any other row none', () => {
     else assert.equal(row.why, undefined, row.id);
   }
   assert.deepEqual(capabilities.filter(row => row.state === 'held').map(row => row.id).sort(),
-    ['botRoom', 'browser', 'checkpoints', 'codeWork', 'commandsRun', 'desktop', 'egress', 'emergencyStop', 'gateways', 'kanbanAlerts', 'liveChrome', 'localModels', 'mcpFilters', 'meetings', 'pairing', 'plugins', 'snapshots', 'subAgentRouting', 'swarm', 'ttsFiles', 'vault', 'writeApproval']);
+    ['botRoom', 'browser', 'checkpoints', 'codeWork', 'commandsRun', 'desktop', 'egress', 'emergencyStop', 'gateways', 'kanbanAlerts', 'liveChrome', 'localModels', 'mcpFilters', 'meetings', 'pairing', 'plugins', 'snapshots', 'subAgentRouting', 'swarm', 'ttsFiles', 'writeApproval']);
 });
 
 // #3707, the closing Surfaces and operations slice: every row is shown at a home or held off with its reason.
@@ -71,10 +71,13 @@ test('the pets row says they are not shown, with no home and no link', () => {
 test('the Tools and safety and Models rows that waited on the closing slice now open or give their reason', () => {
   const at = id => capabilities.find(item => item.id === id);
   for (const id of ['webBackend', 'connections', 'approvalPolicy', 'urlSafety', 'moa', 'compression', 'personality', 'timeZone', 'promptCaching', 'video', 'limits']) assert.equal(at(id).state, 'shown', id);
-  for (const id of ['liveChrome', 'vault', 'codeWork']) assert.equal(at(id).state, 'held', id);
+  for (const id of ['liveChrome', 'codeWork']) assert.equal(at(id).state, 'held', id);
   for (const id of ['emergencyStop', 'egress', 'checkpoints', 'localModels', 'subAgentRouting', 'swarm']) assert.equal(at(id).why, 'engine', id);
   assert.equal(capabilityHref(at('approvalPolicy').home, { slug: 'acme', role: 'viewer', main: 'm1' }), '/c/acme/agents/m1/tools#sa-h');
   assert.equal(capabilityHref(at('urlSafety').home, { slug: 'acme', role: 'manager', main: 'm1' }), '/c/acme/agents/m1/tools#sn-h');
+  // The saved sign-ins (#5403) are an Administrator's: nobody else's row opens them.
+  assert.equal(capabilityHref(at('vault').home, { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/settings?section=sign-ins');
+  assert.equal(capabilityHref(at('vault').home, { slug: 'acme', role: 'manager', main: 'm1' }), undefined);
   assert.equal(capabilityHref(at('webBackend').home, { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/settings?section=tools');
   assert.equal(capabilityHref(at('personality').home, { slug: 'acme', role: 'viewer', main: 'm1' }), '/c/acme/agents/m1/settings#aw-pers-h');
   assert.equal(capabilityHref(at('promptCaching').home, { slug: 'acme', role: 'manager', main: 'm1' }), '/c/acme/agents/m1/settings#aw-ctx-h');

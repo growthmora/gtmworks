@@ -5,7 +5,7 @@ date: 2026-12-27
 
 # A Company has one vault of saved sign-ins, and a box in the chat asks for one
 
-Ticket #5402. It carries [ADR 0083](0083-an-app-is-connected-in-the-chat-and-an-agent-reports-a-fault-itself.md)'s box in the chat to a
+Tickets #5402 and #5403 (item 11). It carries [ADR 0083](0083-an-app-is-connected-in-the-chat-and-an-agent-reports-a-fault-itself.md)'s box in the chat to a
 sign-in and a one-time code, changes the `browser` row of
 [ADR 0042](0042-every-toolset-has-its-state-and-its-reason-written.md), and puts the Company's saved sign-ins before the rule of #5404.
 
@@ -49,6 +49,12 @@ sign-in and a one-time code, changes the `browser` row of
    paying from a card a Company saved is a power over its money that nobody asked for, and an outside manager is a second place to look after.
 10. **The order an Agent is told**: the Company's saved sign-in, then one a person in the chat gave to be used (#5404), then the box; never a
    question for a password in a message.
+11. **Settings lists, adds, changes and removes them** (#5403), for an Administrator alone, with Hermes's own `vault.list`, `vault.add`,
+   `vault.update` and `vault.remove`, asked of the root profile, whose vault every Agent has. The page shows a site, a name, a label and when it was
+   saved, and no password; gtmworks reads the list each time and keeps none. The Activity log says who, what was done and the site.
+   A change goes over the sign-in as the page read it, so nobody's change is lost without a word. The same site and name is not added
+   twice, because an Agent is shown those two alone. A vault whose key is missing is said as that: it is never drawn as empty, and nothing is
+   written to it. Removing one does not sign the Agents' browser out, and a backup, which takes the work folder, holds none: the page says both.
 
 ## What this does not promise
 

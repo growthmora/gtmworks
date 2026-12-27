@@ -1,0 +1,8 @@
+{
+ "issue": 5403,
+ "date": "2026-12-27",
+ "en": {
+  "title": "See and manage the sign-ins your agents use",
+  "body": "Settings now has a page of the sign-ins saved for the company's agents. An administrator sees each one's site and name, and can add one, change its password or remove it. The page never shows a password."
+ }
+}
