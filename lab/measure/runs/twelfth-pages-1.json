@@ -1,0 +1,59 @@
+[
+ {
+  "n": 117,
+  "name": "Read on in an Agent’s own page",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 0.6,
+  "longest": {
+   "at": "Another chat",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Another chat · 434 ms",
+   "Back · 134 ms"
+  ],
+  "screens": 0
+ },
+ {
+  "n": 118,
+  "name": "Go on in a long page of Settings",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 0.6,
+  "longest": {
+   "at": "Another chat",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Another chat · 429 ms",
+   "Back · 126 ms"
+  ],
+  "screens": 0
+ },
+ {
+  "n": 119,
+  "name": "Go on in the list of all conversations",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 0.6,
+  "longest": {
+   "at": "Another chat",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Another chat · 389 ms",
+   "Back · 231 ms"
+  ],
+  "screens": 0
+ }
+]

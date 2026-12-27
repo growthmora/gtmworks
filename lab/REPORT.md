@@ -252,12 +252,12 @@ A working day is interrupted all the time: part of the way through a long chat, 
 | 114 | Go on from the Task one was at, on the Kanban board | 2 | 6 → **0** | 0.8 → 0.9 | the same |
 | 115 | Look at three results of one search | 6 | 0 | 1.1 | the words are typed again for each result, 24 letters |
 | 116 | Read on in a Plan card's comments | 3 | 2 | 1.4 | the board's tab closes the card that was open; it opens at its top |
-| 117 | Read on in an Agent's own page | 2 | 1 | 0.5 | the page is at its top |
-| 118 | Go on in a long page of Settings | 2 | 3 | 0.5 | the page is at its top |
-| 119 | Go on in the list of all conversations | 2 | 2 | 0.7 | the list keeps its place only when a chat was opened from it |
+| 117 | Read on in an Agent's own page | 2 | 1 → **0** | 0.5 → 0.6 | the page is at its top |
+| 118 | Go on in a long page of Settings | 2 | 3 → **0** | 0.5 → 0.6 | the page is at its top |
+| 119 | Go on in the list of all conversations | 2 | 2 → **0** | 0.7 → 0.7 | the list keeps its place only when a chat was opened from it |
 | 120 | Write a message from what another chat says, in two looks | 3 | 3 → **0** | 0.8 → 0.7 | the chat read is at its end again at each look |
 
-Three clean runs, the same presses and screens in each; the waiting is within what one run differs from the next. The chats (111, 112, 120) are measured with #5352, the boards (113, 114) with #5362. Found sound on the way: a whiteboard keeps its place and its size, a Task's window comes back with Back, a draft is kept, and the list of all conversations comes back as it was after one of its chats was opened.
+Three clean runs, the same presses and screens in each; the waiting is within what one run differs from the next. The chats (111, 112, 120) are measured with #5352, the boards (113, 114) with #5362, the long pages (117 to 119) with #5369. Found sound on the way: a whiteboard keeps its place and its size, a Task's window comes back with Back, a draft is kept, and the list of all conversations comes back as it was after one of its chats was opened.
 
 ### The eleventh ten: on an Arabic keyboard
 
@@ -346,6 +346,8 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5333](https://github.com/growthmora/gtmworks/pull/5333) (#5329) | A Task let go in the space under a short or an empty column of the Kanban board goes into that column. Before, it went back to where it came from. | 2 presses to 1 (task 98). |
 | [#5337](https://github.com/growthmora/gtmworks/pull/5337) (#5334) | A name typed with the keyboard still on Arabic, or on English for an Arabic name, is found in every list: an Agent or a teammate after @, a command, a Task, a chat, a board, a Plan card. | No word cleared and typed again, no change of keyboard (tasks 101 to 110). |
 | [#5352](https://github.com/growthmora/gtmworks/pull/5352) (#5339) | A chat left partway up, private or Team, opens again at the message one was reading. One answered since opens at its end. | 5 screens of scrolling to 0 at each look at another chat (tasks 111, 112, 120). |
+| [#5362](https://github.com/growthmora/gtmworks/pull/5362) (#5353) | A Plan board and the Kanban board open again as far along, and as far down each list, as one left them: by their tab, by Back or after a reload. | 6 screens of searching to 0 at each look elsewhere (tasks 113, 114). |
+| [#5366](https://github.com/growthmora/gtmworks/pull/5366) (#5365) | Nothing a person sees: my #5352 made a test of the Team chat fail about one run in six, and this repairs it at its cause. | Other pull requests are no longer stopped by it. |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -376,8 +378,9 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 
 - Walked with the fifth ten and found sound: a permission given in one press, a passage quoted, the "/" list, a Task given to another Agent from its window, "Archive everything in Done" with its Undo, the Activity log's filters, a memory note forgotten and brought back. What was not sound is #5263 and #5271.
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
+- Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** [#5362](https://github.com/growthmora/gtmworks/pull/5362) (#5353), a Plan board and the Kanban board open again as far along and as far down each list as one left them.
+**On its way:** [#5369](https://github.com/growthmora/gtmworks/pull/5369) (#5363), Back brings a long page (Settings, an Agent's page, the Inbox, all conversations and others) back to where it was left.
 
 ## 5. What could not be judged here
 
