@@ -4,6 +4,7 @@ import type { BoardCarried } from '@/lib/carried-boards.mjs';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import { useI18n } from '@/lib/i18n-client';
+import { useBoardPlace } from '@/app/board-place';
 import { BoardIcon } from '@/components/board-icon';
 import { ShellIcon } from '@/components/shell-icon';
 import { prefersReducedMotion, reflow } from '@/lib/motion';
@@ -98,7 +99,9 @@ function KanbanTrash({label,hint,drop,over,carrying}:{label:string,hint:string,d
  </div>;
 }
 
-export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,onTrash,trash,renderOverlay,carried,message,children}:{label:string,busy:boolean,cards:{id:I,title:string,column:string}[],columnName:(column:string)=>string,
+export function KanbanBoard<I extends Id>({label,busy,board,drawn='all',cards,columnName,onMove,onTrash,trash,renderOverlay,carried,message,children}:{label:string,busy:boolean,
+ /** The board it is, whose place this browser tab keeps, and how much of it is drawn (app/board-place.ts). */ board?:string,drawn?:Parameters<typeof useBoardPlace>[2],
+ cards:{id:I,title:string,column:string}[],columnName:(column:string)=>string,
  onTrash?:(card:I)=>void,trash?:{label:string,hint:string,drop:string},
  /** What a dragged Card is to the message box beside the board (#5173). */ message?:(id:I)=>BoardCarried[],
  carried?:(id:I)=>ReadonlySet<I>|null,onMove:(card:I,column:string,before:I|null,from:{left:number,top:number}|true)=>Promise<boolean>|boolean,renderOverlay:(id:I)=>ReactNode,children:ReactNode}) {
@@ -121,7 +124,7 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
  // The bars grow in when the board opens; the class that does it is gone 900ms later (design-reference: boardEnter). It
  // is drawn once and taken off the element itself, as the reference does: the board's class never changes in a render, so
  // React never writes it again over the edge fade BoardPager sets on the same element (#572).
- const columns=useRef<HTMLDivElement>(null);
+ const columns=useRef<HTMLDivElement>(null); useBoardPlace(columns,board,drawn);
  useEffect(()=>{ const timer=window.setTimeout(()=>columns.current?.classList.remove('board--enter'),900); return ()=>clearTimeout(timer); },[]);
  // The pointer's own place, read on every move of the mouse or the finger rather than once per droppable, so the line
  // stands before the Card the carried one is really over (design-reference: dragMove's card under the pointer).
