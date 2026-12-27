@@ -1,0 +1,48 @@
+'use client';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
+
+// Back and Forward bring a page back as far down as it was left (#5363), as a browser does for a page that scrolls by itself:
+// these scroll inside a box of their own, which the browser's keeping does not cover. A page opened by a link stands at its
+// top. What keeps its own place is not here: a chat (app/conversation/left-at.ts), the boards (app/board-place.ts), All
+// conversations, Numbers and the Activity log. In this page's memory only, by address.
+const boxes=['.sov-main','.ag-page','.lib-page','.wbl','.app-content'];
+// What a page holds may arrive after it is drawn, and move as it does: it is brought to its place, and held there until nothing on
+// it is being read and it has stood there for a moment.
+const placeWait=8000, stands=300;
+const left=new Map<string,{box:string,top:number}>();
+const here=()=>`${location.pathname}${location.search}`;
+
+export function PagePlace() {
+ const pathname=usePathname(), search=useSearchParams().toString();
+ // `coming`: the address Back or Forward is on its way to; `shown`: the one drawn, whose place is noted; `putting`: it is being
+ // brought to its place, so a scroll the browser makes meanwhile says nothing.
+ const coming=useRef<string|null>(null), shown=useRef(''), putting=useRef(false);
+ useEffect(()=>{
+  const back=()=>{ coming.current=here(); };
+  const note=({target:box}:Event)=>{
+   // Nor does a page out of sight, or under the frame of the one on its way.
+   if(!(box instanceof HTMLElement)||putting.current||!box.clientHeight||box.closest('[data-page-opening]')) return;
+   const name=boxes.find(each=>box.matches(each)); if(name) left.set(shown.current,{box:name,top:box.scrollTop});
+  };
+  window.addEventListener('popstate',back); document.addEventListener('scroll',note,{capture:true,passive:true});
+  return ()=>{ window.removeEventListener('popstate',back); document.removeEventListener('scroll',note,{capture:true}); };
+ },[]);
+ useLayoutEffect(()=>{
+  const at=here(), place=coming.current===at?left.get(at):undefined; shown.current=at; coming.current=null;
+  if(!place?.top) return;
+  const until=performance.now()+placeWait; let frame=0, since=0; putting.current=true;
+  const acts=['wheel','touchstart','keydown','pointerdown'] as const;
+  const stop=()=>{ putting.current=false; cancelAnimationFrame(frame); for(const act of acts) window.removeEventListener(act,stop,{capture:true}); };
+  const put=()=>{
+   const box=document.querySelector<HTMLElement>(place.box), now=performance.now();
+   if(box&&box.scrollTop!==place.top) box.scrollTop=place.top;
+   if(!box||Math.abs(box.scrollTop-place.top)>=2||box.querySelector('[aria-busy="true"]')) since=0; else since||=now;
+   if(since&&now-since>=stands||now>until) stop(); else frame=requestAnimationFrame(put);
+  };
+  for(const act of acts) window.addEventListener(act,stop,{capture:true,passive:true});
+  put();
+  return stop;
+ },[pathname,search]);
+ return null;
+}

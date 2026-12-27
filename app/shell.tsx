@@ -44,6 +44,7 @@ import { markOpen } from '@/lib/chat-open-timing';
 import { AppsSheetProvider } from './apps-sheet';
 import UpdateReady from './update-ready';
 import PageOpen from './page-open';
+import { PagePlace } from './page-place';
 import type { ReactNode } from 'react';
 import { cache } from 'react';
 import { ShellPlace } from './shell-place';
@@ -200,7 +201,7 @@ export default async function Shell({company,companies,personId,personName,role,
  // The keys that start a chat and a Task are heard in the page the person is in, one beside another too (#5172).
  const keys=slug&&writer?<><NewChatKey href={`/c/${slug}/chat`}/><NewTaskKey slug={slug}/></>:null;
  const beside=company?.id?{slug:company.slug,company:company.id,person:personId,lead}:undefined;
- const framedPage=<>{keys}<Frame beside={beside} agentStrip={strip} rail={rail} top={top} tabbar={tabbar} tabs={tabs} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}>{notes&&<WindowOnly>{notes}</WindowOnly>}{children}</Frame>{hand}<WindowOnly>{search}<PageOpen/></WindowOnly></>;
+ const framedPage=<>{keys}<PagePlace/><Frame beside={beside} agentStrip={strip} rail={rail} top={top} tabbar={tabbar} tabs={tabs} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}>{notes&&<WindowOnly>{notes}</WindowOnly>}{children}</Frame>{hand}<WindowOnly>{search}<PageOpen/></WindowOnly></>;
  const phoneTop={lead:leadAgent?.name,viewer,face:leadAgent?<AgentFace agent={leadAgent.id} size={22}/>:null,slug,bell:work==='work/kanban'?undefined:work,alertsOf:owner?company?.id:undefined,mentionsOf:company?.id};
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const viewed=company?.id?<SidebarViewProvider company={company.id} person={personId} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')} admin={owner}><PhoneTopContext value={phoneTop}>{framedPage}</PhoneTopContext></SidebarViewProvider>:framedPage;
