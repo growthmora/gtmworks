@@ -566,14 +566,31 @@ test('a request moved to the Fallback model names the model it was to run on and
  assert.deepEqual(describeEntry({ subject: 'company', action: 'fallback_model_used', details: {} }).act, ['logActFallbackModelUsed']);
 });
 
-test('a day with no zone given follows the runtime zone, also after it changes', () => {
+test('a day with no zone given follows the runtime zone, also after it changes', async () => {
  const before = process.env.TZ;
  try {
   process.env.TZ = 'UTC';
   assert.equal(dayOf('2026-11-12T23:30:00Z'), '2026-11-12');
+  await null; // a device's zone never changes in the middle of one draw
   process.env.TZ = 'Africa/Cairo';
   assert.equal(dayOf('2026-11-12T23:30:00Z'), '2026-11-13');
  } finally { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; }
+});
+
+test('the runtime zone is asked once for all that is drawn in one go, and again for the next', async () => {
+ const draw = () => ['2026-11-12T10:00:00Z', '2026-11-13T10:00:00Z', '2026-11-14T10:00:00Z'].map(at => dayOf(at));
+ draw(); // the day's formatter is built and kept
+ await null;
+ const Real = Intl.DateTimeFormat;
+ let asked = 0;
+ Intl.DateTimeFormat = class extends Real { constructor(...given) { super(...given); asked += 1; } };
+ try {
+  draw();
+  assert.equal(asked, 1);
+  await null;
+  draw();
+  assert.equal(asked, 2);
+ } finally { Intl.DateTimeFormat = Real; }
 });
 
 test('an edit of the Company knowledge names the part by its title, and says when it was cleared', () => {
