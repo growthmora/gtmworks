@@ -174,8 +174,10 @@ test('while the hand is at work a small idle face far from the pointer stands st
  // A hand that keeps moving, along a line through the near face's middle.
  let x = 100; point(x, 84);
  expect(breaths()).toEqual(['running', 'paused', 'paused', 'running']);
- await far.ready;
- const place = Number(far.currentTime), pose = stands();
+ const place = Number(far.currentTime);
+ // On a busy machine the face is put away before its pause is drawn, which ends the wait too: its pose is the same.
+ await far.ready.catch(() => undefined);
+ const pose = stands();
  expect(pose).toContain('matrix');
  const moving = window.setInterval(() => point(++x, 84), 40);
  await expect.poll(heldParts, patience).toEqual([0, 0]);

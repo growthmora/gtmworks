@@ -88,6 +88,9 @@ test('the face shows its state, and a Run open in the Conversation being read sh
  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
  await screen.rerender(<Company><Reading agent="lead" open={false}/></Company>);
  await expect.poll(shown).toEqual({ state: 'done', dot: 'dot dot--done' });
+ // Its moment is counted from the frame that shows it, so the clock below moves only after that frame. The eyes cannot
+ // tell it: with no style read before, they are closed at once, frame or none.
+ await new Promise(frame => requestAnimationFrame(frame));
  // Done closes its eyes in a smile.
  await expect.poll(() => getComputedStyle(faceOf('lead').querySelector('.e-open')!).opacity).toBe('0');
  await vi.advanceTimersByTimeAsync(1600);
