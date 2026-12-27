@@ -917,6 +917,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // has it (#2939): only a test of the older per-profile place, or of an Engine with no plugin, turns it off.
   // #4204: the looks gtmworks's plugin keeps by job, what the App has to choose from, and what was asked. A cron session a
   // test marks `asleep` is a look that woke nobody: the Engine lists it, the plugin's own run history does not.
+  // #5424: the plugin's rows of what a Routine starts after, by the waiting job.
+  starts:/** @type {Map<string,any>} */(new Map()),
   looks:/** @type {Map<string,any>} */(new Map()),lookAsked:/** @type {{act:string,body:any}[]} */([]),lookFault:/** @type {any} */(null),
   lookKinds:/** @type {{id:string,name:string}[]|null} */(null),lookFields:/** @type {any[]} */([]),
   // #4198, #4199: what gtmworks's plugin answers for the ad spend, the ad accounts and the sales (gtmworks-plugin/ad_spend.py,
@@ -2180,6 +2182,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(act==='off'||act==='on') {
      const job=cronStore(body.profile).find(each=>each.id===body.job); if(!job) return send(response,200,{state:'missing'});
      if(act==='off') { job.script=null; settings.looks.delete(job.id); return send(response,200,{state:'off'}); }
+     if(job.script===`gtmworks-after-${job.id}.py`) return send(response,200,{state:'starts_after'});
      if(job.script&&job.script!==`gtmworks-look-${job.id}.py`) return send(response,200,{state:'own_script'});
      if(!settings.lookKinds) return send(response,200,{state:'no_app'});
      const kind=settings.lookKinds.find(each=>each.id===body.look.kind); const {filter}=body.look;
@@ -2203,7 +2206,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     return send(response,200,{profiles:Object.fromEntries(Object.keys(asked).map(name=>{
      const held=settings.workFaults.get(name)??{}; const provider=profileOf(name)?.provider;
      if(!profileOf(name)) return [name,null];
-     const well=job=>!job.last_status||['ok','delivery_queued'].includes(job.last_status), quiet=job=>well(job)&&/^gtmworks-look-/.test(job.script??'');
+     const well=job=>!job.last_status||['ok','delivery_queued'].includes(job.last_status), quiet=job=>well(job)&&/^gtmworks-(?:look|after)-/.test(job.script??'');
      const failed=cronStore(name).filter(job=>!well(job)||quiet(job));
      return [name,{served:held.served!==false,apps:held.apps===undefined?[]:held.apps,requests:held.requests===undefined?[]:held.requests,
       routines:held.routines===null?null:held.served===false?[]:failed.map(job=>({id:job.id,stopped:job.last_status==='cancelled',quiet:quiet(job),cause:'other',at:Date.parse(job.last_run_at)/1000||null,providers:provider?[provider]:[],...held.causes?.[job.id]}))}];
@@ -2705,6 +2708,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const jobs=new Set(cronStore(url.searchParams.get('profile')).map(job=>job.id));
    return send(response,200,{looks:[...settings.looks.values()].filter(look=>jobs.has(look.job))});
   }
+  // #5424: what the profile's Routines start after, a test's own rows of the plugin's answer (gtmworks-plugin/routine_after.py rows).
+  if(url.pathname==='/api/plugins/gtmworks/routine-after'&&request.method==='GET') {
+   const jobs=new Set(cronStore(url.searchParams.get('profile')).map(job=>job.id));
+   return send(response,200,{after:[...settings.starts.values()].filter(row=>jobs.has(row.job))});
+  }
   if(url.pathname.startsWith('/api/plugins/gtmworks/routine-runs/')&&request.method==='GET') {
    const id=url.pathname.split('/').at(-1); const owner=url.searchParams.get('profile'); const limit=Number(url.searchParams.get('limit')??20);
    if(!cronStore(owner).some(job=>job.id===id)) return send(response,404,{detail:'Job not found'});
@@ -2721,7 +2729,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    if(!profileOf(owner)) return send(response,404,{detail:`Profile '${owner}' does not exist.`});
    const histories=Object.fromEntries(cronStore(owner).map(job=>{
     if(settings.cronRunsMalformed) return [job.id,null];
-    const rows=cronRuns(owner,job.id).filter(run=>job.script!==`gtmworks-look-${job.id}.py`||!settings.sessions.get(run.id)?.asleep).slice(0,100).map(run=>({...run,ended_as:settings.sessions.get(run.id)?.endedAs??null}));
+    const rows=cronRuns(owner,job.id).filter(run=>![`gtmworks-look-${job.id}.py`,`gtmworks-after-${job.id}.py`].includes(job.script)||!settings.sessions.get(run.id)?.asleep).slice(0,100).map(run=>({...run,ended_as:settings.sessions.get(run.id)?.endedAs??null}));
     const older=rows.findIndex(run=>run.started_at<since&&run.ended_as!=='missed');
     return [job.id,{listed:rows.length,runs:older<0?rows:rows.slice(0,older+1)}];
    }));

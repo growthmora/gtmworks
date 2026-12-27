@@ -75,11 +75,11 @@ function treeOf(commit,folder) {
  return folder;
 }
 /** The routes the app may ask of the plugin, as its source serves them: its dashboard's, and each it adds to the gateway but
- * the look its own script asks for (routine_looks.py). @param {string} folder */
+ * the two its own script asks for (routine_looks.py, routine_after.py). @param {string} folder */
 export function pluginRoutes(folder) {
  const dashboard=[...readFileSync(join(folder,'dashboard/plugin_api.py'),'utf8').matchAll(/^@router\.(get|post|put|delete|websocket)\("([^"]+)"\)/gm)].map(([,method,path])=>`${method.toUpperCase()} ${path}`);
  const gateway=readdirSync(folder).filter(file=>file.endsWith('.py')).flatMap(file=>{ const text=readFileSync(join(folder,file),'utf8'); return [...text.matchAll(/"(\/gtmworks\/[a-z/-]+)"/g)].map(([,path])=>`${text.includes('router.add_get(PATH')?'GET':'POST'} ${path}`); });
- return [...dashboard,...gateway].filter(route=>route!=='POST /gtmworks/routine-look');
+ return [...dashboard,...gateway].filter(route=>!['POST /gtmworks/routine-look','POST /gtmworks/routine-after'].includes(route));
 }
 /** The plugin without one route, as a plugin from before it. @param {string} folder @param {string} route */
 export function withoutRoute(folder,route) {

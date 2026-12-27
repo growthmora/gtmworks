@@ -168,8 +168,10 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
     <option value="">{t('routineFailuresSame')}</option><option value="local">{t('routineFailuresNowhere')}</option><option value="bot-chat">{t('routineFailuresTeamChat')}</option>
     {targetChoices.filter(target=>target.ready).map(target=><option key={target.id} value={target.id}>{target.name}</option>)}
     {failuresTo&&!['local','bot-chat'].includes(failuresTo)&&!targetChoices.some(target=>target.id===failuresTo)&&<option value={failuresTo}>{failuresTo}</option>}</select></div>
-  {(!once||!!routine.look)&&<LookFields t={t} company={company} agent={agent} idPrefix={idPrefix} held={routine.look??null} draft={look} wrong={wrong==='kind'||wrong==='value'?wrong:null} limited={!once&&limited} onChange={next=>{ setLook(next); setWrong(null); }}/>}
-  {!look.on&&<div className="rt-field"><label className="rt-field__l" htmlFor={field('watch')}>{t('routineWatch')}</label>
+  {/* The gate before a Run is one: what a Routine starts after takes the place of a look and of a page (#5424). */}
+  {routine.startsAfter&&<p className="set-hint">{t('routineStartsAfterHint')}</p>}
+  {!routine.startsAfter&&(!once||!!routine.look)&&<LookFields t={t} company={company} agent={agent} idPrefix={idPrefix} held={routine.look??null} draft={look} wrong={wrong==='kind'||wrong==='value'?wrong:null} limited={!once&&limited} onChange={next=>{ setLook(next); setWrong(null); }}/>}
+  {!look.on&&!routine.startsAfter&&<div className="rt-field"><label className="rt-field__l" htmlFor={field('watch')}>{t('routineWatch')}</label>
    <input className="set-input" id={field('watch')} type="url" dir="ltr" inputMode="url" maxLength={2000} placeholder={t('routineWatchPlaceholder')} value={watchUrl} aria-invalid={wrong==='watch'} aria-describedby={field('watch-d')} onChange={event=>setWatchUrl(event.target.value)}/>
    <span className="set-err" id={field('watch-d')} hidden={wrong!=='watch'}>{wrong==='watch'?t('routineWatchWrong'):null}</span></div>}
   <fieldset className="rt-field rt-group">

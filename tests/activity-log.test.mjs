@@ -759,6 +759,9 @@ test('a Routine\'s run options changed name the parts in words, and a Routine fr
  const blueprint = entry('routine_blueprint_used', { routine: 'Morning briefing' });
  assert.deepEqual([blueprint.act, blueprint.obj, blueprint.link], [['logActRoutineBlueprintUsed', { text: 'Ads' }], 'Morning briefing', { kind: 'routine', agent: lead, id: 'abc123def456' }]);
  assert.equal(t('logActRoutineBlueprintUsed', 'Ads'), 'added a routine for Ads from a blueprint');
+ // #5424: what a Routine starts after, set or removed by the main Agent for an Administrator.
+ const after = ['set', 'removed'].map(did => entry(`routine_after_${did}`, {}));
+ assert.deepEqual(after.map(one => [t(one.act[0], 'Ads'), one.obj, one.link]), ['set', 'removed'].map(did => [`${did} what a routine of Ads starts after`, 'Weekly ads', { kind: 'routine', agent: lead, id: 'abc123def456' }]));
 });
 
 test('GPT-Live turned on or off for the Company names the engine and which way it went (#1496)', () => {
