@@ -28,11 +28,12 @@ const readers = [
 ];
 type Said = { message: string, mentions?: string[] };
 async function open({ messages = [] as ConversationMessage[], refuse = null as string | null, agents = [] as string[], landing = Promise.resolve() } = {}) {
- const world = { sent: [] as Said[], read: 0, commands: 0, asked: [] as string[], live: null as ReadableStreamDefaultController<Uint8Array> | null };
+ const world = { sent: [] as Said[], read: 0, commands: 0, completed: 0, asked: [] as string[], live: null as ReadableStreamDefaultController<Uint8Array> | null };
  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
   if (url.startsWith('/api/team-chat-live')) return new Response(new ReadableStream<Uint8Array>({ start: live => { world.live = live; } }));
   if (url.startsWith('/api/team-chat-readers')) { world.read++; await landing; return Response.json({ readers }); }
-  if (url.startsWith('/api/team-chat-commands')) { if (options?.method === 'POST') world.commands++; return Response.json({ commands: [{ name: '/version', description: 'The version' }], skills: [], plugins: [], items: [], from: 0 }); }
+  // A POST that asks what can follow the command typed (`intent: 'complete'`) runs nothing.
+  if (url.startsWith('/api/team-chat-commands')) { if (options?.method === 'POST') world[JSON.parse(String(options.body)).intent === 'complete' ? 'completed' : 'commands']++; return Response.json({ commands: [{ name: '/version', description: 'The version' }], skills: [], plugins: [], items: [], from: 0 }); }
   if (url.startsWith('/api/team-chat') && options?.method === 'POST') {
    world.sent.push(options.body instanceof FormData ? { message: String(options.body.get('message')), mentions: String(options.body.get('mentions')).split(',') } : JSON.parse(String(options.body)));
    return refuse ? Response.json({ error: refuse }, { status: 409 }) : Response.json({ run: 'r-1' });
@@ -175,7 +176,8 @@ test('the list is read again for an "@" typed right after a pick, and for one ty
 
 test('a command with a mention waits, with one press that keeps the words and mentions nobody', async () => {
  const { screen, world } = await open();
- await box(screen).click(); await userEvent.keyboard('/version '); await userEvent.keyboard('@lai'); await expect.poll(offered).toEqual(['Laila']); await userEvent.keyboard('{Enter}');
+ await box(screen).click(); await userEvent.keyboard('/version '); await expect.poll(() => world.completed).toBe(1);
+ await userEvent.keyboard('@lai'); await expect.poll(offered).toEqual(['Laila']); await userEvent.keyboard('{Enter}');
  await expect.element(screen.getByText('A command cannot be sent with a mention.')).toBeVisible();
  await userEvent.keyboard('{Enter}'); expect([world.sent.length, world.commands]).toEqual([0, 0]);
  await screen.getByRole('button', { name: 'Keep the names, mention nobody' }).click();
