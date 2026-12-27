@@ -12,6 +12,7 @@ import { artifactKey, artifactVersions, madeFileName } from '@/lib/reply-embeds.
 import { parseReply } from '@/lib/reply-markdown.mjs';
 import { roomForBoth, type Made } from '@/app/artifact-area';
 import { useDetailsPlace } from '@/app/details-panel';
+import { markHolder } from '@/app/holder-mark';
 import { PanelEdge } from '@/app/panel-edge';
 import { AgentPage, usePageTalk } from '@/app/agent-made-page';
 import { SvgPicture, useDrawing, useFileText } from '@/app/reply-cards';
@@ -117,6 +118,9 @@ export default function MadePane({what,from,texts,files,close,c}:{what:Made,from
  const markOn=!!marking&&marking.of===drawnPage?.text;
  const closeButton=useRef<HTMLButtonElement>(null); const dialog=useRef<HTMLDialogElement>(null);
  const over=room?.over; const takePlace=useDetailsPlace();
+ // The chat makes room beside itself (app/conversation/turn-cards.css), said before the effect below scrolls to the card.
+ const beside=room&&!room.over?room.at:null;
+ useLayoutEffect(()=>markHolder(beside,'.convo','data-made'),[beside]);
  useLayoutEffect(()=>{
   if(over===undefined) return;
   if(over) { if(dialog.current&&!dialog.current.open) dialog.current.showModal(); }

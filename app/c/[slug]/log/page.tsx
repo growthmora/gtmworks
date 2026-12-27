@@ -38,7 +38,7 @@ export default async function ActivityLogPage({params,searchParams}:{params:Prom
  if(!company) notFound();
  const who=parseWho(query.who); const before=parseBefore(query.before);
  const kind=parseKind(query.kind); const span=parseLogPeriod(query);
- return <Page title={t('activityLog')}>
+ return <Page title={t('activityLog')} holds={{scrolls:true}}>
   <main className="log-page">
    <div className="lgp">
     <Suspense fallback={<LogLoading t={t}/>}>

@@ -52,7 +52,7 @@
   .gw .wb-beside { container-type: normal; }
   .gw .wb-side { position: fixed; z-index: 30; inset: 0 0 calc(var(--gw-tabbar-h) + env(safe-area-inset-bottom)) 0; width: auto; font-size: var(--gw-fs-base); }
   .gw .wb-beside > .wb:has(~ .wb-side) { visibility: hidden; transition: visibility 0s var(--gw-dur); }
-  .gw:has(.wb-side) :is(.m-top, .frame-head) { display: none; }
+  .gw[data-covered] :is(.m-top, .frame-head) { display: none; }
   .gw .wb-side__head { padding: 4px; } .gw .wb-side__body { padding: 16px 16px 24px; }
   .gw .wb-side__x { width: 44px; height: 44px; } .gw .wb-side :is(.wb-side__go, .btn, input, .de-more, .wb-side__link a) { min-height: 44px; min-width: 44px; } .gw .wb-side__link a { display: inline-flex; align-items: center; }
   /* A link among words is as tall to a finger, and its lines stand where they did. */

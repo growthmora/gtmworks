@@ -7,6 +7,7 @@ import type { OpenedBoard } from '@/app/artifact-area';
 import { drawnBeside } from '@/app/beside-board';
 import { useRoom } from '@/app/artifact-pane';
 import { useDetailsPlace } from '@/app/details-panel';
+import { markHolder } from '@/app/holder-mark';
 import { PanelEdge } from '@/app/panel-edge';
 import { useReads } from '@/app/settled';
 import { OpenBoard } from '@/app/c/[slug]/work/whiteboards/open-board';
@@ -30,6 +31,9 @@ export default function BoardPane({what,from,close,c}:{what:OpenedBoard,from:Ref
  // The canvas library draws from inside the browser's own telling of a size, and React draws the chat's waiting line with it, so
  // the browser tells the chat's new size a frame later and says so.
  useEffect(()=>sizesToldLate(),[]);
+ // The chat makes room beside itself (app/conversation/turn-cards.css), said before the effect below scrolls to the card.
+ const beside=room&&!over?room.at:null;
+ useLayoutEffect(()=>markHolder(beside,'.convo','data-made'),[beside]);
  useLayoutEffect(()=>{
   if(over===undefined) return; if(over) { close(); return; }
   closeButton.current?.focus({preventScroll:true}); from.current?.scrollIntoView({block:'nearest'}); return takePlace(close);

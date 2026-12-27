@@ -295,7 +295,7 @@
 .gw :is(.sov, .ag-page) .dp-savebar.is-flash { animation: gw-ring-flash 1.4s var(--gw-ease-out); }
 .gw :is(.sov, .ag-page) .sov-savebar { position: sticky; bottom: var(--s4); z-index: 1; border: 0.5px solid var(--gw-border-2); border-radius: var(--gw-r-lg); box-shadow: var(--gw-shadow-popover); }
 /* The bar lies over the page's foot: what is written under it is brought above it. */
-.gw :is(.sov-main, .ag-page):has(.sov-savebar:not([hidden])) { scroll-padding-block-end: 88px; }
+.gw :is(.sov-main, .ag-page)[data-savebar] { scroll-padding-block-end: 88px; }
 /* The Voice section's row (#162; design-reference: .vc-row, .vc-select, .vc-play, .vc-quote): the voice select fills the
    row, Listen keeps its own size beside it, and the playing hint takes the reference's quieter colour. */
 .gw :is(.sov, .ag-page) .vc-row { display: flex; align-items: center; gap: var(--s2); }
@@ -357,7 +357,7 @@
 }
 /* company knowledge */
 /* The way to the main Agent's memory waits for the page itself: shown first, it would be pushed down as it arrives. */
-.gw .sov:has(.set-part-reading) .know-memory { display: none; }
+.gw .know-page:has(.set-part-reading) ~ .know-memory { display: none; }
 /* its parts as chips on a rail, and one part as a page: title and Edit, who edited it and which Agents read it, the text */
 .gw :is(.sov, .ag-page) .od-rail { display: flex; gap: var(--s2); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
 .gw :is(.sov, .ag-page) .od-rail::-webkit-scrollbar { display: none; }

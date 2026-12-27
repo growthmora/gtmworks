@@ -1,13 +1,14 @@
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
-import { Frame, PageFrame, useShellFrame } from '@/app/frame';
+import { Frame, PageFrame, usePageHolds, useShellFrame } from '@/app/frame';
 import { continuePage } from '@/lib/page-fade';
 import { setPageBeingOpened } from '@/lib/page-opening';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import { ToastHost, toast } from '@/app/toast';
 import { motionEnded } from '../settled';
+import '@/app/c/[slug]/plan/[[...path]]/plan-frame.css';
 
 const route = vi.hoisted(() => ({ pathname: '/c/rs-learning/home' }));
 vi.mock('next/navigation', () => ({ usePathname: () => route.pathname }));
@@ -371,4 +372,33 @@ test('on a phone a message’s action is inside the open drawer, where Tab reach
  await expect.element(sidebar()).not.toBeVisible();
  expect(region().closest('[aria-modal]')).toBeNull();
  await expect.element(undo).toBeVisible();
+});
+
+// #5407: what a page holds is said on its head rows, where the stylesheet reads it, and never looked for in the page.
+function Says({ board, card }: { board?: boolean, card?: boolean }) { usePageHolds({ board, card }); return null; }
+const holding = (holds: Parameters<typeof PageFrame>[0]['holds'], says?: { board?: boolean, card?: boolean }) =>
+ <Frame rail={<nav aria-label="Places"/>} sidebar={null}><PageFrame title="Home" holds={holds} actions={<button type="button">Do</button>}><main className="page">{says && <Says {...says}/>}</main></PageFrame></Frame>;
+const drawn = (selector: string) => getComputedStyle(document.querySelector(selector)!).display !== 'none';
+
+test('the head row gives way to a chat with a head of its own until another page is opened over it', async () => {
+ route.pathname = '/c/rs-learning/home';
+ onTestFinished(() => setPageBeingOpened(null));
+ await page.viewport(1280, 900);
+ await render(holding({ chat: true }));
+ expect(drawn('.frame-head')).toBe(false);
+ setPageBeingOpened('/c/rs-learning/log');
+ await expect.poll(() => drawn('.frame-head')).toBe(true);
+});
+
+test('what a part of the page says stands over what the server drew, for the Plan board\'s head and a card on a phone', async () => {
+ route.pathname = '/c/rs-learning/home';
+ await page.viewport(390, 900);
+ const screen = await render(holding({ board: true, card: true }));
+ expect([drawn('.m-top'), drawn('.frame-head')]).toEqual([false, false]);
+ await screen.rerender(holding({ board: true, card: true }, { board: false, card: false }));
+ expect([drawn('.m-top'), drawn('.frame-head')]).toEqual([true, true]);
+ await screen.rerender(holding({}, { board: true, card: true }));
+ expect([drawn('.m-top'), drawn('.frame-head')]).toEqual([false, false]);
+ await screen.rerender(holding({}));
+ expect([drawn('.m-top'), drawn('.frame-head')]).toEqual([true, true]);
 });

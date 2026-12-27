@@ -47,8 +47,8 @@
 .gw .side[data-narrow] .team-chat .composer-area { padding-inline: 16px; }
 /* The Kanban board's tools go under the Work tabs in a side too narrow for one row, with its choices in the one Filter menu, as in a small
    window (app/board.css, app/kanban-look.css). */
-.gw .side[data-narrow] .frame-head:has(.work-head-tools) { flex-wrap: wrap; row-gap: 0; height: auto; }
-.gw .side[data-narrow] .frame-head:has(.work-head-tools) .contents > .heading { order: 1; }
+.gw .side[data-narrow] .frame-head[data-tools] { flex-wrap: wrap; row-gap: 0; height: auto; }
+.gw .side[data-narrow] .frame-head[data-tools] .contents > .heading { order: 1; }
 .gw .side[data-narrow] .frame-head .topbar__actions:has(> .work-head-tools) { order: 3; flex: 1 1 100%; border-top: 1px solid var(--gw-line-1); }
 .gw .side[data-narrow] .board-view--head .bt-lead { padding-inline-start: 0; border-inline-start: 0; }
 .gw .side[data-narrow] .board-view .board-tools { position: relative; padding-block: 8px; }
@@ -73,7 +73,7 @@
 /* With two pages open the side panel gives way to them, down to its least (lib/beside.mjs roomFor). */
 @media (min-width: 768px) { .gw.app-layout.has-rail[data-beside="both"] { --gw-panel-now: var(--gw-panel-for-two); } }
 /* Lead's dock opens under the heads of the two, over the end of the right one. */
-.gw.has-rail[data-beside="both"]:has(> .shell > .chat-tabs) > .lead-dock { margin-top: calc(var(--gw-head-h) + 2 * var(--gw-tabs-h)); }
+.gw.has-rail[data-beside="both"][data-tabs] > .lead-dock { margin-top: calc(var(--gw-head-h) + 2 * var(--gw-tabs-h)); }
 /* The other of the two on the strip of tabs. */
 .gw .chat-tab.is-beside { outline: 1px solid var(--gw-line-2); outline-offset: -1px; color: var(--gw-text-1); }
 /* The press at the end of a board in the list beside Work, and an Agent's ⋯. */

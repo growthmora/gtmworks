@@ -12,7 +12,7 @@
 .gw .sov-apps .sheet__top > .sheet__title { flex: 0 1 auto; min-width: 0; }
 .gw .apps-wait { visibility: hidden; }
 /* What stands under the list waits for it too: shown first, it would be thrown down the page as the apps arrive. */
-.gw .sov:has(.apps-wait) .dp-sec { display: none; }
+.gw .sov-apps > .apps-head:has(.apps-wait) ~ .dp-sec { display: none; }
 .gw div.apps-wait { padding-block: 2px; }
 /* The search and "Add your own tool" share a row (#2706), as Hermes Desktop's toolbar holds its search and "Add MCP
    server"; the search takes what is left. In the sheet and on a phone it takes a row of its own, and the buttons share the

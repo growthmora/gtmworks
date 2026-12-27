@@ -10,7 +10,7 @@
 }
 
 /* The pages scroll inside themselves, under the one bar every page has (app/shell/frame.css). */
-.gw .app-content:has(> :is(.log-page, .numbers-page)) { overflow: hidden; }
+.gw .app-content[data-own-scroll] { overflow: hidden; }
 
 /* shared bits of the reference */
 .gw :is(.log-page, .numbers-page) :is(h1, h2, h3, p) { letter-spacing: normal; }

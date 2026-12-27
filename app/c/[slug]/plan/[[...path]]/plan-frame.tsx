@@ -10,6 +10,7 @@ import { keyboardIsFree } from '@/lib/side-frame';
 import { openPage, sideUsed } from '@/app/beside-store';
 import { goToWork, planOpenEvent, planReplaceEvent, setPlanBoardShown } from '@/lib/plan-board-open';
 import { useI18n } from '@/lib/i18n-client';
+import { usePageHolds } from '@/app/frame';
 import { isUuid } from '@/lib/uuid.mjs';
 import '@/app/shell.css';
 import './plan-frame.css';
@@ -93,6 +94,8 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
  // top edge to the tab bar, as the approved layout's does (#3810), so gtmworks's own head row is not drawn above it
  // (plan-frame.css).
  const [card,setCard]=useState(()=>!alone&&cardAt(first));
+ // The same is told to gtmworks's head rows, which give way to them.
+ usePageHolds({board:!alone&&board,card});
  // A public board's card read signed out at a comment's address (#5010): a visitor reads no comments (#1644), so a line over
  // the card offers sign-in, which comes back to the same address, for as long as the page inside is at it.
  const {t}=useI18n();

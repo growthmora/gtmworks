@@ -37,7 +37,7 @@ const tiles = () => document.querySelectorAll('#board-cols .kcard').length;
 const top = (column: string) => { const box = body(column).getBoundingClientRect(); for (const one of body(column).querySelectorAll<HTMLElement>('.kcard')) { const at = one.getBoundingClientRect(); if (at.bottom > box.top + 1) return `${one.dataset.card} ${Math.round(box.top - at.top)}`; } return ''; };
 const open = async () => {
  const shown = await render(<LooksProvider looks={{ agents: {}, removed: {} }}><Frame sidebar={null}>
-  <PageFrame title="Kanban board" actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content"><Board company={company} name="Nile" slug="nile" writer manager me="p-1"/></main></PageFrame></Frame></LooksProvider>);
+  <PageFrame title="Kanban board" actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content" data-kanban><Board company={company} name="Nile" slug="nile" writer manager me="p-1"/></main></PageFrame></Frame></LooksProvider>);
  await expect.poll(tiles).toBe(cards.length); return shown;
 };
 /** Two frames: a scroll is told at the next one. */

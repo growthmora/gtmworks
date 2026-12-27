@@ -204,6 +204,63 @@ test('no stylesheet of the app or of the Plan board styles unnamed parts from :h
   for (const file of [...stylesheets, ...boardStylesheets]) assert.deepEqual(wholePage(css(file)), [], file);
 });
 
+// What holds the whole page, a chat or a board, by its class or its tag. A part of its own size (a row, a card, a button, a
+// `__body`) is not one.
+const holder = /^(?:html|body|main)(?![\w-])|:root|\.(?:gw|app-layout|shell|sidebar|lead-dock|app-content|frame-head|content|log-page|numbers-page|convo-page|ag-page|dash|sov|sov-main|sov-page|convo|team-chat|chat|transcript-pane|transcript|transcript__col|composer|board-view|work-root|board-cols|board)(?![\w-])/;
+
+/** @param {string} part one part of a selector @returns {{ own: string, args: string[] }} what the part says it is, and what each of its `:has()` looks for */
+const hasOf = part => {
+  /** @type {string[]} */
+  const args = [];
+  let own = '', from = 0;
+  for (let at = part.indexOf(':has('); at >= 0; at = part.indexOf(':has(', from)) {
+    let end = at + 5;
+    for (let depth = 1; depth && end < part.length; end++) depth += part[end] === '(' ? 1 : part[end] === ')' ? -1 : 0;
+    own += part.slice(from, at); args.push(part.slice(at + 5, end - 1).trim()); from = end;
+  }
+  // What it is `:not()` is not what it is.
+  return { own: (own + part.slice(from)).replace(/:not\([^()]*(?:\([^()]*\))?[^()]*\)/g, ''), args };
+};
+
+/**
+ * Rules whose `:has()` stands on a holder, or on any part and looks into one from beside it (`.a:has(~ .app-content .b)`).
+ * Chromium keeps one list of what to style again for every `:has()` rule and goes through it at each change inside what
+ * any of them looks at: with one on a holder, each letter typed in a chat and each word of a reply styled again whatever
+ * any `:has()` rule names, the side panel's rows among them: 11.3 ms a letter at a quarter of the speed, 0.4 ms without
+ * (#5407).
+ * @param {string} text the stylesheet, comments removed
+ */
+const hasOnHolder = text => [...text.matchAll(/(?<=^|[{};])([^{};]*:has\([^{};]*)\{/g)]
+  .flatMap(match => topLevel(match[1], /,/))
+  .filter(selector => topLevel(selector, /[\s>+~]/).some(part => {
+    if (!part.includes(':has(')) return false;
+    const { own, args } = hasOf(part);
+    return /^\*?$/.test(own) || holder.test(own) || args.some(arg => /^[+~]/.test(arg) && topLevel(arg, /[\s>+~]/).some(inner => holder.test(inner)));
+  }));
+
+test('the guard catches a :has() on a holder of the page, a chat or a board, and one that looks into it from beside', () => {
+  assert.equal(hasOnHolder('body:has(> .login) { display: flow-root; }').length, 1);
+  assert.equal(hasOnHolder('.gw:not(:has(.dp-toggle)) .top-details { display: none; }').length, 1);
+  assert.equal(hasOnHolder('.gw .app-content:has(> :is(.log-page, .numbers-page)) { overflow: hidden; }').length, 1);
+  assert.equal(hasOnHolder('.gw .a { color: red; } @media (max-width: 767px) { .gw .b, .gw .convo:has(> .made) .c { padding: 0; } }').length, 1);
+  assert.equal(hasOnHolder('.gw :is(.sov-main, .ag-page):has(.savebar) { scroll-padding: 0; }').length, 1);
+  assert.equal(hasOnHolder('.gw :is(.m-top, .frame-head):has(~ .app-content .card[data-open]) { display: none; }').length, 1);
+  assert.equal(hasOnHolder('.gw .top:has(~ .shell .toggle) { display: none; }').length, 1);
+  assert.equal(hasOnHolder('.gw :has(> .made) { display: grid; }').length, 1);
+  assert.deepEqual(hasOnHolder('.gw .thread-row:has(> .thread-acts) > .thread-item { padding: 0; }'), []);
+  assert.deepEqual(hasOnHolder('.gw .board-view .col__body:has(> .col__note) { opacity: 1; }'), []);
+  assert.deepEqual(hasOnHolder('.gw .composer .tip:has(+ .composer__mic:hover) { display: block; }'), []);
+  assert.deepEqual(hasOnHolder('.gw .chat-tabs:has(.pop) { z-index: 31; }'), []);
+  assert.deepEqual(hasOnHolder('.gw .board-pager:has(.board-edge) ~ .board-cols { margin: 0; }'), []);
+});
+
+test('no stylesheet under app/ puts :has() on a holder of the page, a chat or a board', () => {
+  const found = stylesheets.flatMap(file => hasOnHolder(css(file)).map(selector => `${file}: ${selector.trim()}`));
+  assert.deepEqual(found, [], 'This :has() makes each letter typed and each word of a reply restyle the whole page (#5407). '
+    + 'Say the fact on the part styled, or on a near ancestor, as a data- attribute or a class (app/frame.tsx PageHolds, app/holder-mark.ts), '
+    + 'or hang the :has() on a part of its own size, a row, a card or a button.');
+});
+
 test('no component of ours outside the Paperclip copies uses Tailwind transition-all', () => {
   /** @param {string} dir @returns {string[]} */
   const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
