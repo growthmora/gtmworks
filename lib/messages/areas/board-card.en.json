@@ -19,7 +19,7 @@
   "symQuestion": "Has a question",
   "symReview": "Needs review",
   "symReviewFailed": "Handed in, its reviewing agent failed",
-  "symFailed": "Stopped after 2 tries",
+  "symFailed": "Stopped after it failed",
   "symStopped": "Stopped",
   "symScheduled": "Scheduled for later",
   "symWaitsNOne": "Waiting for another task",

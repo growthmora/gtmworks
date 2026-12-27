@@ -7,7 +7,8 @@ import type { BoardAnswer } from './card-window';
 import { boardChoice, boardQuery } from './board-read';
 import { useWarningWords } from './board-card';
 import { changeCard } from './card-move';
-import { causeKey } from './card-talk';
+import { causeKey } from './run-cause';
+import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
 import './card-window-recovery.css';
 
@@ -33,15 +34,15 @@ type Flag=CompanyCard['diagnostics'][number];
 const flagKey:Record<string,string>={hallucinated_cards:'diagHallucinated',triage_aux_unavailable:'diagTriage',prose_phantom_refs:'diagPhantom',review_dependency_deadlock:'diagReview',running_with_open_parents:'diagOpenParents',
  stuck_in_blocked:'diagStuck',block_unblock_cycling:'diagCycling',stranded_in_ready:'diagStranded',stale_running:'diagStale'};
 /** What a warning says under its name, in gtmworks's words (#4908): how long, then what it is, or the cause of the last failure. */
-function flagWords(flag:Flag,c:Say):string {
- const key=flag.cause?causeKey[flag.cause]:flagKey[flag.kind];
- return [flag.hours?c(...counted('diagHours',flag.hours) as [string,number]):'',key?c(key,flag.tasks?c(...counted('diagTasks',flag.tasks) as [string,number]):c('diagTasksSome')):''].filter(Boolean).join(' ');
+function flagWords(flag:Flag,c:Say,t:Say):string {
+ const key=flag.cause?null:flagKey[flag.kind];
+ return [flag.hours?c(...counted('diagHours',flag.hours) as [string,number]):'',flag.cause?t(causeKey[flag.cause]):key?c(key,flag.tasks?c(...counted('diagTasks',flag.tasks) as [string,number]):c('diagTasksSome')):''].filter(Boolean).join(' ');
 }
 
 // One warning flag: its kind in the board's own words, how often it was seen, and each act the Engine offers as a button.
 // `writer` false reads it without them, as a Viewer reads the board (ADR 0050 item 6).
 function Warning({company,board=boardChoice(company),card,diagnostic,agents,writer,c,onDone,onComment}:{company:string;board?:string;card:CompanyCard;diagnostic:Flag;agents:Agents['agents']|null;writer:boolean;c:Say;onDone:Done;onComment:()=>void}) {
- const words=useWarningWords(); const about=flagWords(diagnostic,c);
+ const {t}=useI18n(); const words=useWarningWords(); const about=flagWords(diagnostic,c,t);
  const [agent,setAgent]=useState(''); const [busy,setBusy]=useState(false); const [said,setSaid]=useState<{ok:boolean,text:string}|null>(null);
  const send=async(action:'reclaim'|'reassign')=>{
   if(busy) return;

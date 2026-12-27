@@ -447,9 +447,10 @@ Project can name the Agent it belongs to (`project_profile`).
 | `task.current_run_started_at`, `last_heartbeat_at` | when the Run now open began, and the worker's last sign. Hermes Desktop calls a Run quiet after 120 seconds without one |
 | `task.block_kind`, `block_recurrences`, `consecutive_failures` | what holds a blocked Task (`needs_input`, `capability`, `transient`, `dependency`, or null), how often it was blocked, and its failures in a row |
 | `GET /orchestration` | `auto_decompose` and `default_assignee`: the dispatcher gives a `ready` Task with no Agent to `default_assignee` when one is set, on every board |
-| A Run's `error` | `elapsed Ns > limit Ms` (out of time), `pid N exited with code C`, `killed by signal`, `not alive`, `no heartbeat` (the worker stopped, with the last of its output), `protocol violation` (the Agent ended without finishing). `lib/run-cause.mjs` reads a cause from it and the text stays on the server |
+| A Run's `error` | `elapsed Ns > limit Ms` (out of time), `pid N exited with code C`, `killed by signal`, `not alive`, `no heartbeat` (the worker stopped, with the last of its output), `protocol violation` (the Agent ended without finishing), and what the model provider refused (`stopped-work.md`). `lib/run-cause.mjs` reads a cause from it and the text stays on the server |
 | A diagnostic | `{kind,severity,title,detail,actions,data,count}`: `title`, `detail` and `data` can hold a process and a provider's answer, so only the kind, the count and the acts are read |
 
 A task's end is one of the events `completed`, `blocked`, `block_loop_detected` and `gave_up`; `crashed` and `timed_out` are
-followed by a retry until the limit, which `gave_up` ends. The board says the same without the events: the Task is `done`,
+followed by a retry until the limit, which `gave_up` ends, and `gave_up` comes at the first try when the provider refuses the key or
+the model (`stopped-work.md`). The board says the same without the events: the Task is `done`,
 `blocked`, or in `triage` after a repeated block, and one the Engine retries is `ready` (`lib/task-news.ts`).

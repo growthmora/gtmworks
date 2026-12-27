@@ -24,7 +24,7 @@ beforeEach(() => localStorage.clear());
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const routine = (prompt: string): Routine => ({ id: 'r1', name: 'Weekly recap', prompt, schedule: { kind: 'cron', expr: '0 9 * * 1', minutes: null, display: '0 9 * * 1' }, timezone: 'UTC', on: true,
- state: 'scheduled', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [], options: { repeat: { times: null, completed: 0 }, graceMinutes: null, catchUp: null, effort: null, toolsets: null, alsoTo: [], failuresTo: null, watchUrl: null, after: [], onEngineDisk: false } });
+ state: 'scheduled', nextRunAt: null, lastRunAt: null, lastStatus: null, lastCause: null, toTeamChat: false, model: null, skills: [], options: { repeat: { times: null, completed: 0 }, graceMinutes: null, catchUp: null, effort: null, toolsets: null, alsoTo: [], failuresTo: null, watchUrl: null, after: [], onEngineDisk: false } });
 const section = (prompt = 'Write the weekly recap.', person = 'p1') => <RoutinesSection company="co" person={person} state="found" canManage now={new Date().toISOString()}
  agents={[{ agent: 'a1', name: 'Lead', connection: 'c-a1', main: true, state: 'found', routines: [routine(prompt)] }]}/>;
 /** Every request the page sends, answered with `body`. */
