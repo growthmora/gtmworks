@@ -6,3 +6,4 @@ promise: On a phone, in a private chat and in a Team chat alike, a tap does what
 runtime: 7 s
 also guarded by: conversation-follow.spec.ts (a private Conversation's own message and the reply after it), components/team-chat-place.test.tsx (a Team chat's place)
 decision: new (#5328)
+decision, extended (#5358)

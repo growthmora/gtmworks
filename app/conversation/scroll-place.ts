@@ -48,21 +48,19 @@ export function useStandsStill(box:RefObject<HTMLElement|null>,letGo:(view:HTMLE
   return true;
  },[]);
  useEffect(()=>{
-  let frame=0; let clickless:ReturnType<typeof setTimeout>|undefined; const lets=['keyup','selectionchange'];
+  let frame=0; let noClick:ReturnType<typeof setTimeout>|undefined;
   const soon=()=>{ if(held.current&&!frame) frame=requestAnimationFrame(()=>{ frame=0; if(box.current) stands(box.current); }); };
-  const over=()=>{ clearTimeout(clickless); pressed.current=false; soon(); };
-  const down=(event:PointerEvent)=>{
-   // Another button, or Control's press on a Mac, opens the browser's own menu, which can keep its end from the page.
-   if(!event.isPrimary||event.button||event.ctrlKey) return;
-   clearTimeout(clickless); pressed.current=!!box.current?.contains(event.target as Node);
-  };
-  const up=(event:PointerEvent)=>{ if(event.isPrimary&&pressed.current) { clearTimeout(clickless); clickless=setTimeout(over,clickWithin); } };
-  const cancelled=(event:PointerEvent)=>{ if(event.isPrimary) over(); };
+  const release=()=>{ clearTimeout(noClick); pressed.current=false; soon(); };
+  // A press elsewhere is not this text's, nor is one on the transcript itself: its scrollbar's, whose end no event tells.
+  const down=(event:PointerEvent)=>{ if(!event.isPrimary||event.target===box.current||!box.current?.contains(event.target as Node)) return; clearTimeout(noClick); pressed.current=true; };
+  // The click alone ends a press at once. It may also never come: a scroll begun by the finger, the browser's own menu, another window.
+  const ending=()=>{ if(!pressed.current) return; clearTimeout(noClick); noClick=setTimeout(release,clickWithin); };
   const heard=new AbortController(); const on={capture:true,signal:heard.signal};
-  document.addEventListener('pointerdown',down,on); document.addEventListener('pointerup',up,on);
-  document.addEventListener('pointercancel',cancelled,on); document.addEventListener('click',over,on);
-  for(const each of lets) document.addEventListener(each,soon,{signal:heard.signal});
-  return ()=>{ heard.abort(); clearTimeout(clickless); cancelAnimationFrame(frame); };
+  document.addEventListener('pointerdown',down,on); document.addEventListener('click',release,on);
+  for(const each of ['pointerup','pointercancel','contextmenu']) document.addEventListener(each,ending,on);
+  window.addEventListener('blur',ending,{signal:heard.signal});
+  for(const each of ['keyup','selectionchange']) document.addEventListener(each,soon,{signal:heard.signal});
+  return ()=>{ heard.abort(); clearTimeout(noClick); cancelAnimationFrame(frame); };
  },[box,stands]);
  return stands;
 }

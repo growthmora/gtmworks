@@ -87,15 +87,18 @@ for (const [name, Of] of chats) {
  test(`${name}: the text stands still under a press until its click, and one that ends with none lets go too`, async () => {
   const { view, fromEnd, topOf, writes } = await chat(Of);
   const words = view.querySelectorAll('li')[17];
-  const says = (type: string) => words.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 1, pointerType: 'touch', button: 0 }));
+  const says = (type: string, on: EventTarget = words) => on.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 1, pointerType: 'touch', button: 0 }));
   const at = topOf(18);
   says('pointerdown'); await writes(1); expect(topOf(18), 'the finger is down').toBe(at);
   says('pointerup'); await writes(1); expect(topOf(18), 'the finger is up, and its click is on its way').toBe(at);
   says('click'); await expect.poll(fromEnd).toBe(0);
-  for (const ends of ['pointerup', 'pointercancel']) {
+  for (const ends of ['pointerup', 'pointercancel', 'contextmenu']) {
    const then = topOf(20); says('pointerdown'); await writes(1); expect(topOf(20)).toBe(then);
-   says(ends); await expect.poll(fromEnd, { message: `${ends} and no click` }).toBe(0);
+   // A press elsewhere on the page meanwhile keeps this one's end.
+   says(ends); says('pointerdown', document.body); await writes(1); expect(topOf(20), `${ends}, and its click may still come`).toBe(then);
+   await expect.poll(fromEnd, { message: `${ends} and no click` }).toBe(0);
   }
+  says('pointerdown', view); await writes(1); expect(fromEnd(), 'a press on its scrollbar').toBe(0);
  });
 
  test(`${name}: what a finger's tap opens at the end is in sight at once, with no other press`, async () => {
