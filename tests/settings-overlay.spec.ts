@@ -14,11 +14,13 @@ const owner='20000000-0000-0000-0000-000000000001';
 const dashboardRow='Engine logs and system (advanced)';
 // The tools' keys are an Administrator's alone (#1132).
 const toolKeysRow='Tools\' keys';
+// So are the saved sign-ins (#5403).
+const signInsRow='Saved sign-ins';
 const sections=[
- 'Company', 'Members', 'Company knowledge', 'Business lines', 'Add-ons', 'Agents', 'Learning', 'Routines', 'Apps', 'Providers', 'Voice',
+ 'Company', 'Members', 'Company knowledge', 'Business lines', 'Add-ons', 'Agents', 'Learning', 'Routines', 'Apps', signInsRow, 'Providers', 'Voice',
  toolKeysRow, 'Usage', 'Everything the Engine can do', dashboardRow, 'Backups', 'Your profile', 'Your account', 'Your voice', 'About',
 ];
-const staffSections=sections.filter(section=>section!=='Backups'&&section!=='Add-ons'&&section!==dashboardRow&&section!==toolKeysRow);
+const staffSections=sections.filter(section=>section!=='Backups'&&section!=='Add-ons'&&section!==dashboardRow&&section!==toolKeysRow&&section!==signInsRow);
 
 test('the rail\'s gear opens Settings as a page of the frame, Escape stays on it, and Back returns to the board',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
