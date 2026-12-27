@@ -246,18 +246,24 @@ A marketing day is mostly files: pictures, their schedule, the texts. An Agent m
 
 | | Task | Presses | Page changes | Waiting, s | Written again | What goes wrong |
 |---|---|---|---|---|---|---|
-| 151 | Look through six pictures an Agent made, each large | 16 | 0 | 2.4 | 0 | each is closed and the next one scrolled to and opened |
-| 152 | Save one picture of the six on the computer | 2 | 0 | 0.4 | 0 | the picture itself has no Download, and the side panel lists it under a name cut short, the same for all six |
-| 153 | Look at two pictures a teammate sent in the Team chat | 4 | 0 | 0.2 | 0 | each opens in a new tab of the browser, outside gtmworks |
-| 154 | Save a table from the Library | 4 | 1 | 1.2 | 0 | no Download for a table there, only Copy: it is looked for again in its chat |
-| 155 | Read three files of the Library, one after the other | 5 | 0 | 1.4 | 0 | each is closed before the next |
+| 151 | Look through six pictures an Agent made, each large | 16 → **6** | 0 | 2.4 → **0.9** | 0 | each was closed and the next one scrolled to and opened → **an arrow key goes to the next** |
+| 152 | Save one picture of the six on the computer | 2 | 0 | 0.4 | 0 | the picture itself had no Download, and the side panel lists it under a name cut short, the same for all six → **Download stands under the picture** |
+| 153 | Look at two pictures a teammate sent in the Team chat | 4 → **3** | 0 | 0.2 → 0.9 | 0 | each opened in a new tab of the browser, outside gtmworks → **over the chat, the second an arrow key away**. The ruler does not see a new tab load, so its 0.2 s was too kind; the dialog's opening is what is counted now |
+| 154 | Save a table from the Library | 4 → **2** | 1 → **0** | 1.2 → **0.6** | 0 | no Download for a table there, only Copy, so it was looked for again in its chat → **Download beside Copy** |
+| 155 | Read three files of the Library, one after the other | 5 → **3** | 0 | 1.4 → **0.8** | 0 | each was closed before the next → **an arrow key** |
 | 156 | Show an Agent two pictures from the computer, and ask which | 4 | 0 | 0.6 | 0 | nothing |
 | 157 | Give an Agent a Task with a file to work from | 7 | 0 | 2.2 | 0 | a Task given to an Agent starts at once, so the file comes too late: choose no Agent, add the file, then choose one (question 8) |
-| 158 | Look at the three pictures of a Task, and pass its review | 8 | 0 | 1.1 | 0 | each opens in a new tab of the browser: three tabs to come back from and close |
+| 158 | Look at the three pictures of a Task, and pass its review | 8 → **6** | 0 | 1.1 → 1.4 | 0 | each opened in a new tab of the browser, three tabs to come back from and close → **over the Task** |
 | 159 | Show a teammate a picture an Agent made, in the Team chat | 6 | 1 | 1.8 | 0 | saved on the computer and found there again (an idea for a later round) |
 | 160 | Ask for a change to one picture of the six | 3 | 0 | 0.2 | 14 letters | nothing: "@" finds the picture by its name |
 
-Before: two clean runs with the same presses in each, on `main` at `5aaa77c1f` with #5392's change. **One cause for five of them:** a file opens in three different ways depending on where it stands, and none of them goes on to the next one: in a dialog with no Download (a picture in a reply), in a dialog with Copy alone (a text or a table in the Library), or in a new tab of the browser (a picture in a Task, and one a person sent).
+Before: two clean runs with the same presses in each, on `main` at `5aaa77c1f` with #5392's change. **One cause for five of them:** a file opens in three different ways depending on where it stands, and none of them goes on to the next one: in a dialog with no Download (a picture in a reply), in a dialog with Copy alone (a text or a table in the Library), or in a new tab of the browser (a picture in a Task, and one a person sent). Now: two clean runs with [#5394](https://github.com/growthmora/gtmworks/pull/5394), where every file opens in the one dialog.
+
+| | Before | With #5394 |
+|---|---|---|
+| A picture in a reply | ![before](looks/one-viewer/chat-before.png) | ![after](looks/one-viewer/chat-after.png) |
+| A table in the Library | ![before](looks/one-viewer/library-before.png) | ![after](looks/one-viewer/library-after.png) |
+| A picture in a Task | ![before: a tab of the browser](looks/one-viewer/task-before.png) | ![after](looks/one-viewer/task-after.png) |
 
 Run it: `node lab/measure/year.mjs && node lab/measure/sixteenth.mjs`, after `up.sh` and `team.sh`.
 
@@ -278,11 +284,11 @@ The Agent is at work as each begins. What it costs to see how far it is, to put 
 | 149 | Stop the Agent in the Team chat, and send it another way | 2 | 0 | 2.0 | 0 | nothing |
 | 150 | Start work with a second Agent, and read both answers | 4 | 3 | 0.8 | 0 | nothing |
 
-Before: two clean runs with the same presses in each, on `main` at `9817c079b` with #5386 and #5388. Now: two clean runs with #5391 (143) and two with #5390's change (147, 148). **Three causes for four of them:** a Stop holds back what one writes after it, too (143); the queue stands still while its chat is not the open page (144); and what one sends while an answer is written is drawn before that answer (147, 148).
+Before: two clean runs with the same presses in each, on `main` at `9817c079b` with #5386 and #5388. Now: two clean runs with #5391 (143) and two with #5392 (147, 148). **Three causes for four of them:** a Stop holds back what one writes after it, too (143); the queue stands still while its chat is not the open page (144); and what one sends while an answer is written is drawn before that answer (147, 148).
 
 Tasks 147 and 148, two seconds after Enter:
 
-| | Before | With #5390's change |
+| | Before | With #5392 |
 |---|---|---|
 | A side question | ![before](looks/below-the-reply/side-before.png) | ![after](looks/below-the-reply/side-after.png) |
 | A message in the Team chat | ![before](looks/below-the-reply/team-before.png) | ![after](looks/below-the-reply/team-after.png) |
@@ -470,6 +476,7 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5384](https://github.com/growthmora/gtmworks/pull/5384) (#5382) | A Task or a Routine that the company's model account stopped says why, on the board, in its window, on the Routine's row and on its run's page. An Administrator has the link to Providers there, and anybody else reads whom to ask. | 8 presses to 4 and 6 to 3 (tasks 136, 138), and no question that nobody asked. |
 | [#5386](https://github.com/growthmora/gtmworks/pull/5386) (#5385) | A chat whose answer never came says "No reply" on its row and its tab, where both said "Finished". | Nobody finds out hours later that nothing was done (task 133). |
 | [#5388](https://github.com/growthmora/gtmworks/pull/5388) (#5387) | What an Agent answers in the second after one left its chat is told as new, where it was counted as read. | No answer goes unseen because one looked away as it landed. |
+| [#5391](https://github.com/growthmora/gtmworks/pull/5391) (#5389) | What is written after Stop goes at once, past the messages the Stop held back. | 5 presses to 2 (task 143). |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -491,7 +498,9 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 
 7. **Messages waiting in a private chat stand still while one is on another page (task 144).** Send an Agent three messages in a row and go to a board: the first is answered, the other two do not begin until the chat is opened again, and its tab says Finished meanwhile. ADR 0049 settles it so ("The queue drains only while a page of that Conversation is open"), and the queue's own tip says it, so I built nothing. The cost: 20 seconds or a whole afternoon away, the Agent has done nothing more. Hermes Desktop, whose way the ADR follows, has changed since it was written: in the pinned version it sends on the waiting messages of chats that are not open (`apps/desktop/src/app/session/hooks/use-background-queue-drain.ts`). My suggestion is the same here: the queue stays in the person's own browser and goes one message at a time, as the ADR has it, but it goes while gtmworks is open on any page. With the browser closed it would still wait. Do you want that?
 
-8. **A Task with a file to work from (task 157).** New task has no place for a file. If the Agent is chosen there, it starts at once and works without it: tried here, the Task was Running before the file could be added, and an Agent is told of a Task's files only as it begins. The safe way is 7 presses and one thing to know: choose no Agent, make the Task, open it, add the file, then choose the Agent. A Files row in New task, the same as in the Task's own window, would make it 6 with nothing to know: the Task would be made with no Agent, given its files, and only then handed over. It uses the Engine's own acts and keeps nothing here, but it is a new row in a form that copies Hermes's own, so it waits for your word.
+8. **A Task with a file to work from (task 157).** New task has no place for a file. If the Agent is chosen there, it starts at once and works without it: tried here, the Task was Running before the file could be added, and an Agent is told of a Task's files as it begins; of a later one it learns only if it thinks to ask. The safe way is 7 presses and one thing to know: choose no Agent, make the Task, open it, add the file, then choose the Agent. A Files row in New task, the same as in the Task's own window, would make it 6 with nothing to know: the Task would be made with no Agent, given its files, and only then handed over. It uses the Engine's own acts and keeps nothing here, but it is a new row in a form that copies Hermes's own, so it waits for your word.
+
+9. **A picture pressed in a chat opens smaller than it stood there.** An upright picture is 480 by 600 in the reply and 432 by 540 in the dialog it opens in, with room left empty under it. It could use that room: 524 by 656 on this screen. Before: `lab/looks/one-viewer/chat-after.png`. Suggested: `lab/looks/one-viewer/larger-picture-asked.png`. One line of style, for every place a picture opens in. My advice is yes.
 
 **Left:**
 
@@ -508,7 +517,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** [#5391](https://github.com/growthmora/gtmworks/pull/5391) (#5389), what is written after Stop goes at once, past the messages the Stop paused; #5390, what is sent while an Agent writes a long reply stands under that reply.
+**On its way:** [#5392](https://github.com/growthmora/gtmworks/pull/5392) (#5390), what is sent while an Agent writes a long reply stands under that reply; [#5394](https://github.com/growthmora/gtmworks/pull/5394) (#5393), a file opens in one viewer everywhere, with its Download and the next one an arrow key away.
 
 ## 5. What could not be judged here
 

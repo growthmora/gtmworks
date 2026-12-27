@@ -1,0 +1,212 @@
+[
+ {
+  "n": 151,
+  "name": "Look through six pictures an Agent made, each large",
+  "presses": 6,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.9,
+  "longest": {
+   "at": "Next",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "The first · 206 ms",
+   "Next · 297 ms",
+   "Next · 134 ms",
+   "Next · 98 ms",
+   "Next · 107 ms",
+   "Next · 86 ms"
+  ]
+ },
+ {
+  "n": 152,
+  "name": "Save one picture of the six on the computer",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.4,
+  "longest": {
+   "at": "Download",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "The picture · 137 ms",
+   "Download · 299 ms"
+  ]
+ },
+ {
+  "n": 153,
+  "name": "Look at two pictures a teammate sent in the Team chat",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.9,
+  "longest": {
+   "at": "Next",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "The first · 267 ms",
+   "Next · 326 ms",
+   "Closed · 291 ms"
+  ]
+ },
+ {
+  "n": 154,
+  "name": "Save a table from the Library",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.5,
+  "longest": {
+   "at": "The table",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "The table · 309 ms",
+   "Download · 144 ms"
+  ]
+ },
+ {
+  "n": 155,
+  "name": "Read three files of the Library, one after the other",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.8,
+  "longest": {
+   "at": "Next",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "The first · 233 ms",
+   "Next · 357 ms",
+   "Next · 219 ms"
+  ]
+ },
+ {
+  "n": 156,
+  "name": "Show an Agent two pictures from the computer, and ask which",
+  "presses": 4,
+  "typed": 27,
+  "again": 0,
+  "pages": 0,
+  "waited": 0.6,
+  "longest": {
+   "at": "Choose files",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "+ · 108 ms",
+   "picks them on the computer",
+   "Choose files · 358 ms",
+   "types “Which of the two is warmer?”",
+   "Send · 99 ms"
+  ]
+ },
+ {
+  "n": 157,
+  "name": "Give an Agent a Task with a file to work from",
+  "presses": 7,
+  "typed": 30,
+  "again": 0,
+  "pages": 0,
+  "waited": 2,
+  "longest": {
+   "at": "Add task",
+   "seconds": 0.6
+  },
+  "carried": [
+   "to choose no Agent yet: a Task given to one starts at once, and it would work without the file"
+  ],
+  "steps": [
+   "New task · 240 ms",
+   "types “Three captions for picture 406”",
+   "Add task · 628 ms",
+   "The Task · 466 ms",
+   "picks them on the computer",
+   "Choose files · 304 ms",
+   "Assignee · 220 ms",
+   "Copywriter · 157 ms"
+  ]
+ },
+ {
+  "n": 158,
+  "name": "Look at the three pictures of a Task, and pass its review",
+  "presses": 6,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 1.4,
+  "longest": {
+   "at": "The Task",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "The Task · 294 ms",
+   "The first · 169 ms",
+   "Next · 279 ms",
+   "Next · 93 ms",
+   "Closed · 251 ms",
+   "Pass · 269 ms"
+  ]
+ },
+ {
+  "n": 159,
+  "name": "Show a teammate a picture an Agent made, in the Team chat",
+  "presses": 6,
+  "typed": 18,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.6,
+  "longest": {
+   "at": "The Team chat",
+   "seconds": 0.6
+  },
+  "carried": [
+   "the picture: saved on the computer, found there again"
+  ],
+  "steps": [
+   "Files · 255 ms",
+   "Download · 153 ms",
+   "The Team chat · 640 ms",
+   "picks them on the computer",
+   "Choose files · 441 ms",
+   "types “Is this one ready?”",
+   "Send · 76 ms"
+  ]
+ },
+ {
+  "n": 160,
+  "name": "Ask for a change to one picture of the six",
+  "presses": 3,
+  "typed": 24,
+  "again": 14,
+  "pages": 0,
+  "waited": 0.2,
+  "longest": {
+   "at": "Send",
+   "seconds": 0.1
+  },
+  "carried": [],
+  "steps": [
+   "The message box · 103 ms",
+   "types again “autumn-post-4”",
+   "Chosen · 22 ms",
+   "Send · 106 ms"
+  ]
+ }
+]
