@@ -391,7 +391,8 @@ test('the answer to a side question asked while a long reply is written stands u
  await box(page).fill(`Plan the month.\nPARTIAL ${long}\nHOLD\nREPLY ${long}`); await box(page).press('Enter');
  const live=page.locator('li[data-live]');
  await expect(live).toContainText('Day 60',{timeout:30000});
- await run(page,'/btw How many guests came last year?');
+ // No Escape before Enter, as `run` presses: with no list open it stops the reply that is being written.
+ await box(page).fill('/btw How many guests came last year?'); await box(page).press('Enter');
  const note=noteOf(page,'/btw');
  await expect(note).toContainText('How many guests came last year?',{timeout:20000});
  await expect(note).toBeInViewport();
