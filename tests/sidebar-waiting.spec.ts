@@ -284,14 +284,17 @@ test('an answer that failed while its person was on another page says No reply o
  await box.fill('DELAY 30\nERROR billing The account has no credit left.');
  await box.press('Enter');
  await expect.poll(()=>rowsIn(page,'working'),{timeout:20000}).toEqual(['Launch budget']);
- // Leaving it marks it read; the answer fails after that.
- const left=page.waitForResponse(answer=>new URL(answer.url()).pathname==='/api/conversation-read'&&!!answer.request().postData()?.includes(ids['Launch budget']));
+ // The read made as it is left reaches the server only after the answer failed: it must not take that with it (#5387).
+ let failed=()=>{}; const once=new Promise<void>(done=>{ failed=done; });
+ await page.route('**/api/conversation-read',async route=>{ await once; await route.continue(); });
+ const read=page.waitForResponse('**/api/conversation-read');
  await row(page,'Opening hours').getByRole('link').click();
  await expect(page).toHaveURL(new RegExp(`/conversations/${ids['Opening hours']}$`));
- await left;
  await leave(page);
  const live=([...fake.settings.chat.live.values()] as {live:string,stored:string}[]).find(one=>one.stored===`session-${ids['Launch budget']}`)!;
  fake.settings.chat.release(live.live);
+ await expect.poll(()=>([...fake.settings.chat.live.values()] as {live:string,running?:boolean}[]).some(one=>one.live===live.live&&one.running)).toBe(false);
+ failed(); await read;
  await expect.poll(()=>rowsIn(page,'waiting'),{timeout:30000}).toEqual(['Launch budget']);
  await expect(row(page,'Launch budget').locator('.thread-end')).toHaveText('No reply');
  const tab=page.locator('.chat-tab').filter({hasText:'Launch budget'});

@@ -7,6 +7,7 @@ import { startedHere } from '@/app/conversation-places';
 import { SidebarViewProvider } from '@/app/sidebar-view';
 import { markConversations } from '@/app/conversation-archive-actions';
 import { FailureNotice } from '@/lib/failure-notice';
+import { useAtWork } from '@/app/conversation/left-at';
 import '@/app/globals.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams(), unstable_isUnrecognizedActionError: () => false }));
@@ -150,4 +151,29 @@ test('newer activity in the open chat is marked read on a page of an older build
   expect(screen.container.querySelector('.failure-notice')).toBeNull();
   await screen.unmount();
  } finally { vi.unstubAllGlobals(); vi.mocked(markConversations).mockReset(); }
+});
+
+// #5387: the read a leaving makes is timed as the server gets it, so it would take what the Turn came to just after.
+test('a chat left while its Turn is at work is not read by leaving it, and one whose Turn has ended is', async () => {
+ const marks: string[][] = [];
+ vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  if (String(input) !== '/api/conversation-read') return Response.json({});
+  const { chats } = JSON.parse(String(init?.body)); marks.push(chats);
+  return Response.json({ done: chats });
+ }));
+ const Open = ({ chat, working }: { chat: string, working: boolean }) => { useAtWork(chat, working); return null; };
+ const at = new Date().toISOString(); const chats = [{ id: 'c-1', title: 'Plan', at }, { id: 'c-2', title: 'Prices', at }];
+ const page = (chat: string, working: boolean) => <><Open key={chat} chat={chat} working={working}/><RecentChats person="p-1" slug="rs" company="co-left" current={chat} chats={chats}/></>;
+ try {
+  const screen = await render(page('c-1', false));
+  await screen.rerender(page('c-1', true));
+  await screen.rerender(page('c-2', false));
+  await expect.poll(() => marks).toEqual([['c-1'], ['c-2']]);
+  // Opened again while it is still at work, and left once it has ended.
+  await screen.rerender(page('c-1', true));
+  await screen.rerender(page('c-1', false));
+  await screen.rerender(page('c-2', false));
+  await expect.poll(() => marks.slice(2)).toEqual([['c-2', 'c-1'], ['c-1', 'c-2']]);
+  await screen.unmount();
+ } finally { vi.unstubAllGlobals(); }
 });

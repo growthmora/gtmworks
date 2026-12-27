@@ -34,6 +34,12 @@ export function useStands({conversation,agent}:{conversation?:string,agent?:stri
  return chat?standingOf(chat):'';
 }
 
+// Whether a Turn was at work in a chat as its page last drew it. Leaving a chat reads it, for the answer that landed while it was
+// open; one still being written is not read by that, so whatever it comes to, an answer or none, is new to the person who left.
+const workKey=(chat:string)=>`at-work:${chat}`;
+export function useAtWork(chat:string,working:boolean) { useLayoutEffect(()=>holdFor(workKey(chat),working||undefined),[chat,working]); }
+export const leftAtWork=(chat:string)=>heldFor<true>(workKey(chat))===true;
+
 /** Takes the reader back to where they left the chat `chat`. `count`: how many messages are drawn, `newest` the last of them; `stands`:
  * how the chat stands for them. `land`, asked once messages are drawn, puts them there and says so; `waits`: the message is older than
  * those drawn, so the page before is to be read; `went`: they scrolled, away from the chat's end in `view`, or back to it (null);
