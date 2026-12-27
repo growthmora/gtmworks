@@ -43,7 +43,9 @@ export function sessionsOf(ctx) {
   // The sub-agents a delegate_task call runs (the probe's section 8, lines 16.1 to 16.5), by their id: each plays its goal as a turn's text
   // is played, after the Turn that dispatched it ended; a `DELAY` line of its goal holds it there until
   // `release(<its id>)`, and a `FAIL` line ends it failed.
-  subagents:/** @type {Map<string,{goal:string,delegation:string,live:string}>} */(new Map()),
+  subagents:/** @type {Map<string,any>} */(new Map()),
+  // What `subagent.list` says of those that did not finish, and a test's refusal of the list (#5412).
+  failedDelegations:/** @type {{stored:string,row:any}[]} */([]),refuseSubagentList:false,
   // A sub-agent's session row written without the Engine's _delegate_from mark (#3400), as one was seen live.
   markless:false,
   // session.resume walks to where the Engine would resume (walkTip), not only the id it is asked for (#3534 review).

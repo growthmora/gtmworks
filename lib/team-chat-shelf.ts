@@ -28,13 +28,31 @@ const failures={
  failed:{error:'teamChatShelfFailed',status:502},
 } as const;
 
+// The act on one of the chat's working sub-agents (#5412), beside the six on its goal and loop: any Member who may write.
+export const subagentStop='subagent.stop';
+/** One working sub-agent of the Agent's Team chat stopped for a Member who may write, with the shelf after it. `ended`: the
+ * Engine found none to stop. */
+export async function stopTeamShelfSubagent(db:SupabaseClient,{company,agent,person,subagent}:{company:string,agent:string,person:string,subagent:string}):Promise<{state:'done',stopped:'stopped'|'ended',shelf:TeamShelf|null}|{state:'refused',error:string,status:number}> {
+ const role=await roleOf(db,company,person);
+ if(!role||!roleAtLeast(role,'contributor')) return {state:'refused',error:'teamChatNotAllowed',status:403};
+ const target=await teamChatEngine(db,company,agent);
+ if(target.state==='refused') return target;
+ const done=await target.engine.teamChat.stopSubagent({agent,company,subagent});
+ return done.state==='stopped'||done.state==='ended'?{state:'done',stopped:done.state,shelf:done.shelf}:{state:'refused',...failures[done.state]};
+}
+
+async function teamChatEngine(db:SupabaseClient,company:string,agent:string) {
+ const target=await agentEngine(db,{company,agent});
+ if(target.state==='missing'||target.state==='invalid'||target.state==='profileMissing') return {state:'refused' as const,error:'teamChatNotFound',status:404};
+ return target.state==='found'?target:{state:'refused' as const,...failures.unreachable};
+}
+
 /** `act` done on the Agent's Team chat, on the goal or the loop set at `setAt` when the page says which, with the shelf after it; or why it was not, in the catalogue's words. */
 export async function actOnTeamShelf(db:SupabaseClient,{company,agent,person,act,setAt}:{company:string,agent:string,person:string,act:TeamShelfAct,setAt?:number|null}):Promise<{state:'done',shelf:TeamShelf|null}|{state:'refused',error:string,status:number}> {
  const role=await roleOf(db,company,person);
  if(!role||!mayAct(role,act)) return {state:'refused',error:'teamChatNotAllowed',status:403};
- const target=await agentEngine(db,{company,agent});
- if(target.state==='missing'||target.state==='invalid'||target.state==='profileMissing') return {state:'refused',error:'teamChatNotFound',status:404};
- if(target.state!=='found') return {state:'refused',...failures.unreachable};
+ const target=await teamChatEngine(db,company,agent);
+ if(target.state==='refused') return target;
  const done=await target.engine.teamChat.control({agent,company,act,...(typeof setAt==='number'?{setAt}:{})});
  return done.state==='done'?done:{state:'refused',...failures[done.state]};
 }

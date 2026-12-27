@@ -18,8 +18,9 @@ What a caller can ask of it is named here, and nothing else passes:
   method in METHODS is run: `interrupt` (#2082), which stops the turn the caller names by its execution generation and
   pauses the chat's goal and loop with it, `control` (#5069, ADR 0097), which reads the chat's goal and loop, or runs one of
   the six actions in ACTIONS on them, and `clarify` and `approve` (#2083), which answer a question and a Permission request the turn waits on, by the prompt's id
-  and its execution generation, with the session's own reply methods (`clarify.respond`, `approval.respond`), and `command`
-  (#4476, ADR 0090), which runs one command or Skill by its name and its words (`command.dispatch`). Any other method is
+  and its execution generation, with the session's own reply methods (`clarify.respond`, `approval.respond`), `command`
+  (#4476, ADR 0090), which runs one command or Skill by its name and its words (`command.dispatch`), and `subagents` and
+  `stop_subagent` (#5412), which list the sub-agents working on the chat and stop one. Any other method is
   refused with `method_not_named`, whatever it is. A method's params are the ones its function reads, a session id the caller
   sends is never used, and the chat's session is always the route's own.
 
@@ -138,6 +139,32 @@ async def control(client: Any, session: str, params: dict) -> dict:
     return {"control": answer.get("control")}
 
 
+# A sub-agent's id as the Engine makes it (lib/turn-cards.mjs holds gtmworks's own to the same).
+SUBAGENT = re.compile(r"^[A-Za-z0-9_.:-]{1,120}$")
+# What gtmworks is told of one working sub-agent: the rest of the Engine's row stays in the Engine.
+SUBAGENT_FIELDS = ("subagent_id", "goal", "started_at", "tool_count", "last_tool")
+
+
+async def subagents(client: Any, session: str, params: dict) -> dict:
+    """The sub-agents working on the chat (#5412): the Engine's `subagent.list`, which names them also to a viewer that
+    attached after they started, and after their Turn ended."""
+    if params:
+        raise Refused("params")
+    answer = await client.rpc("subagent.list", session_id=session)
+    rows = answer.get("subagents") if isinstance(answer, dict) else None
+    return {"subagents": [{key: row.get(key) for key in SUBAGENT_FIELDS} for row in rows or [] if isinstance(row, dict)]}
+
+
+async def stop_subagent(client: Any, session: str, params: dict) -> dict:
+    """Stop one working sub-agent of the chat (#5412): the Engine's `subagent.interrupt`, which stops that child alone and
+    answers `found: false` for one that had ended or is not this chat's. Who may is gtmworks's to check before it asks."""
+    subagent = params.get("subagent_id")
+    if set(params) - {"subagent_id"} or not isinstance(subagent, str) or not SUBAGENT.match(subagent):
+        raise Refused("subagent")
+    reply = await client.rpc("subagent.interrupt", session_id=session, subagent_id=subagent)
+    return {"found": isinstance(reply, dict) and reply.get("found") is True}
+
+
 # The Engine's own id of a prompt, and the choices a Team chat answers a Permission request with: the Engine's own
 # (gateway/session_controls.py) less `always`, a standing rule no shared chat sets (#2083), refused here too so no caller of
 # the route sets one.
@@ -228,7 +255,8 @@ async def command(connect: Callable[[], Any], session: str, params: dict) -> dic
 
 # The methods a caller may call, each the name the caller uses mapped to the function that runs it.
 METHODS: dict[str, Callable[..., Awaitable[Any]]] = {"interrupt": interrupt, "control": control, "clarify": clarify,
-                                                      "approve": approve, "connection": connection, "command": command}
+                                                      "approve": approve, "connection": connection, "command": command,
+                                                      "subagents": subagents, "stop_subagent": stop_subagent}
 # The methods run beside the others, each given the way to a connection of its own in place of the watch's: a command may take long, and a Stop or an answer never waits
 # behind it. The Engine also keeps some of a command's work (`/cron add`) from a connection attached to a chat, and this one is not.
 APART = frozenset({"command"})

@@ -1244,7 +1244,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   teamControls:/** @type {{profile:string,method:string,params:any}[]} */([]),
   // The Turns the Engine began by itself on a Bot Chat (#5069), and how long it waits between two of a goal's (ms). A plugin of an
   // earlier release does not read or act on them (`noTeamControl`).
-  engineTurns:/** @type {any[]} */([]),engineTurn:/** @type {any} */(null),goalPause:60,noTeamControl:false,
+  engineTurns:/** @type {any[]} */([]),engineTurn:/** @type {any} */(null),goalPause:60,noTeamControl:false,noTeamSubagents:false,teamSubagentCalls:/** @type {any[]} */([]),
   teamCallDelay:0,noTeamCommands:false,teamCallGate:/** @type {Promise<unknown>|null} */(null),teamAnswerGate:/** @type {Promise<unknown>|null} */(null),
   interruptIdle:false,
   botMarks:/** @type {Map<string,{title:string}>} */(new Map()),
@@ -4927,7 +4927,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // `session.interrupt`; and the answers (#2083), `clarify` and `approve` with the prompt's id and its Turn's generation, run as
    // the session's `clarify.respond` and `approval.respond`; each on the profile's own Bot Chat, whatever session a caller
    // names. Every other is refused.
-   (call.method==='control'?settings.teamControls:settings.teamCalls).push({profile,method:call.method,params:call.params});
+   (call.method==='control'?settings.teamControls:call.method==='subagents'||call.method==='stop_subagent'?settings.teamSubagentCalls:settings.teamCalls).push({profile,method:call.method,params:call.params});
    const named={interrupt:'session.interrupt',clarify:'clarify.respond',approve:'approval.respond',connection:'connection.respond'}[/** @type {'interrupt'} */(call.method)];
    // A command or a Skill (#4476), by its name and its words alone: the Engine's `command.dispatch` on the same chat. An
    // Engine whose plugin is of an earlier release has no such method (`noTeamCommands`).
@@ -4948,6 +4948,17 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     (settings.teamCallGate??Promise.resolve()).then(()=>setTimeout(()=>chat.call(ws,action?'session.control':'session.control.read',{session_id:bot.id,...(action?{action}:{})},
      // `teamAnswerGate`: an answer made and still on its way, which a change told since overtakes.
      result=>{ const said=JSON.stringify({id:call.id,result:{control:result.control}}); if(settings.teamAnswerGate) void settings.teamAnswerGate.then(()=>ws.send(said)); else ws.send(said); return true; },(code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; }),settings.teamCallDelay??0));
+    return;
+   }
+   // The sub-agents working on the chat, and one stopped (#5412), as the plugin takes them; a plugin of an earlier release
+   // names neither (`noTeamSubagents`).
+   if((call.method==='subagents'||call.method==='stop_subagent')&&!settings.noTeamSubagents&&!settings.noTeamCommands) {
+    const {subagent_id,...more}=call.params??{};
+    const stop=call.method==='stop_subagent';
+    if(Object.keys(more).length||(stop?typeof subagent_id!=='string':subagent_id!==undefined)) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:stop?'subagent':'params'}})); return; }
+    chat.call(ws,stop?'subagent.interrupt':'subagent.list',{session_id:bot.id,...(stop?{subagent_id}:{})},
+     result=>{ ws.send(JSON.stringify({id:call.id,result:stop?{found:result.found===true}:{subagents:result.subagents.map((/** @type {any} */ row)=>Object.fromEntries(['subagent_id','goal','started_at','tool_count','last_tool'].map(key=>[key,row[key]])))}})); return true; },
+     (code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; });
     return;
    }
    if(!Object.hasOwn({interrupt:1,clarify:1,approve:1,connection:1},call.method)) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'method_not_named'}})); return; }

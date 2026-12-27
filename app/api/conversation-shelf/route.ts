@@ -2,19 +2,20 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
-import { agentEngine, actOnGoal, readShelf, stopProcess } from '@/lib/engine/handle.mjs';
+import { agentEngine, actOnGoal, readShelf, stopProcess, stopSubagent } from '@/lib/engine/handle.mjs';
+import { subagentId } from '@/lib/turn-cards.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import type { ShelfView } from '@/lib/engine/turns.mjs';
 import { conversationForAct, readableConversation } from '@/lib/conversation-access';
 
 // The shelf above the box (#1508; spec #1460 A133, A134, B11, B12; ADR 0046 item 6): the Agent's background processes,
-// its goal and its to-do list on a private Conversation's session, read from the socket this process holds
+// its goal, its to-do list and its working sub-agents on a private Conversation's session, read from the socket this process holds
 // (lib/engine/turns/shelf.mjs), never by the page. GET reads it and answers at once (#3028): a read held until the shelf
 // changed filled the browser's few connections over HTTP/1.1 beside the live streams, so the page reads it again when
 // the Turn's live read says it changed (`{shelf}`, withShelf), when a Turn begins or ends, and shortly while a process
 // runs, since the Engine says no process's end on its socket (section 13 of docs/engine-probes/conversation-socket.md).
-// POST acts: Stop on one of its processes, and pause,
-// resume or clear on its goal. Its owner reads it, or an Administrator of its Company (lib/conversation-access); the acts
+// POST acts: Stop on one of its processes or of its working
+// sub-agents (#5412), and pause, resume or clear on its goal. Its owner reads it, or an Administrator of its Company (lib/conversation-access); the acts
 // stay its owner's (#3903 opens them).
 // Nothing of it is stored; dismissing an ended process and hiding the shelf are the person's browser's (app/conversation/
 // shelf-store.ts).
@@ -79,11 +80,12 @@ export async function POST(request:NextRequest) {
   if(!user) return reply({error:'conversationNotAllowed'},401);
   if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'conversationNotAllowed'},403);
   const raw=await request.text(); if(raw.length>2000) return reply({error:'conversationFailed'},400);
-  let body:{company?:unknown,conversation?:unknown,act?:unknown,process?:unknown}|null;
+  let body:{company?:unknown,conversation?:unknown,act?:unknown,process?:unknown,subagent?:unknown}|null;
   try { body=JSON.parse(raw); } catch { return reply({error:'conversationFailed'},400); }
   if(!isUuid(body?.company)||!isUuid(body.conversation)) return reply({error:'conversationFailed'},400);
   const act=body.act; const process=typeof body.process==='string'&&/^[\w.-]{1,120}$/.test(body.process)?body.process:null;
-  if(act!=='stop'&&act!=='pause'&&act!=='resume'&&act!=='clear'||act==='stop'&&!process) return reply({error:'conversationFailed'},400);
+  const subagent=typeof body.subagent==='string'&&subagentId.test(body.subagent)?body.subagent:null;
+  if(act!=='stop'&&act!=='stopSubagent'&&act!=='pause'&&act!=='resume'&&act!=='clear'||act==='stop'&&!process||act==='stopSubagent'&&!subagent) return reply({error:'conversationFailed'},400);
   const allowed=await routePermission(db,file,'POST',body.company,user.id);
   if(allowed==='failed') return reply({error:'conversationFailed'},503);
   if(allowed!=='allowed') return reply({error:'conversationNotAllowed'},403);
@@ -93,6 +95,11 @@ export async function POST(request:NextRequest) {
   if(act==='stop') {
    const stopped=await stopProcess({conversation:body.conversation,process:process!});
    if(stopped==='notFound') return reply({error:'shelfProcessGone'},404);
+   if(stopped==='notOpen'||stopped==='unreachable') return reply({error:'conversationUnreachable'},503);
+   return reply({stopped});
+  }
+  if(act==='stopSubagent') {
+   const stopped=await stopSubagent({conversation:body.conversation,subagent:subagent!});
    if(stopped==='notOpen'||stopped==='unreachable') return reply({error:'conversationUnreachable'},503);
    return reply({stopped});
   }

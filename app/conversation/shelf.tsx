@@ -6,14 +6,16 @@ import { counted } from '@/lib/i18n.mjs';
 import { useConversationText } from '@/app/conversation/text';
 import { useShelfKept } from '@/app/conversation/shelf-store';
 import { GoalRow, Head, ShelfFrame } from '@/app/conversation/shelf-parts';
+import { ran, SubagentRow, useNow, useShelfSubagents, type SubagentStop } from '@/app/conversation/shelf-subagents';
 import type { ShelfView } from '@/lib/engine/turns.mjs';
 
 // The shelf above the box (#1508; spec #1460 A133, A134, A138, B11, B12; design-reference-conversation:
-// 3-steer-queue-shelf.html and NOTES.md "Shelf: Mira's work"): "<Agent>'s work", the Agent's goal, its to-do list and each
-// background process it started, read from the Conversation's session through gtmworks's server (app/api/
+// 3-steer-queue-shelf.html and NOTES.md "Shelf: Mira's work"): "<Agent>'s work", the Agent's goal, its to-do list, each
+// working sub-agent (#5412) and each background process it started, read from the Conversation's session through gtmworks's server (app/api/
 // conversation-shelf), which follows it on the Engine's socket; the page never reaches the Engine. Each row has two lines,
 // what it is and its state, and opens in place. Hide makes it one small "Show <Agent>'s work" pill, remembered for the
-// person in their browser (shelf-store.ts), as is each ended process they dismissed.
+// person in their browser (shelf-store.ts), as is each ended process or sub-agent they dismissed.
+//  - A sub-agent (./shelf-subagents.tsx): after the to-do list; Stop on it stops that one alone.
 //  - A background process: running with its time so far and Stop, which goes through "Stopping…" to "Stopped by you";
 //    ended, "Finished · exit code 0" or "Failed · exit code 1", with Dismiss. Opened, its command and its output.
 //  - "Will resume when N background tasks finish" leads the shelf when no Turn runs and processes the Agent asked to be
@@ -29,8 +31,9 @@ import type { ShelfView } from '@/lib/engine/turns.mjs';
 type Shelf=ShelfView;
 type Process=Shelf['processes'][number];
 type Todo=NonNullable<Shelf['todos']>[number];
-type Act={act:'stop',process:string}|{act:'pause'|'resume'|'clear'};
-// Between reads after a failure: the next read waits this long; while a process runs, the shelf is read this often.
+type Act={act:'stop',process:string}|{act:'stopSubagent',subagent:string}|{act:'pause'|'resume'|'clear'};
+// Between reads after a failure: the next read waits this long; while a process runs or a sub-agent works, the shelf is
+// read this often.
 const againAfter=5000; const runningAfter=3000;
 // A shelf shown while no Turn runs is read again at this pace (#3028 review): a goal paused or cleared from another tab
 // reaches the Engine, and no Turn's live read tells this tab, so it would show the old goal until the next Turn.
@@ -61,6 +64,7 @@ async function post(company:string,conversation:string,act:Act):Promise<{error?:
 // The shelf as the server reads it, which answers at once (#3028): no read is held open waiting for a change, so the
 // page never holds more of the browser's few connections than its live reads. It is read again when the Turn's live read
 // says it changed (shelfChanged), and every few seconds while a process runs, since the Engine tells no process's end,
+// or a sub-agent works, whose Steps mark nothing (#3891, #5412),
 // and every 15 seconds while one is shown with no Turn running (`idleAfter`). A Conversation with no session yet answers
 // no shelf, and is read again shortly while a Turn runs, since its first Turn makes the session. Each wait ends when the
 // page leaves; a Turn beginning or ending only re-times the wait, without reading the shelf again (#3891).
@@ -98,7 +102,7 @@ function useShelf(company:string,conversation:string,busy:boolean) {
      if(!body) throw new Error('unread');
      if(typeof body.seen==='number') seenByConversation.set(conversation,body.seen);
      const shown=body.shelf??null; setShelf(shown);
-     const running=!!shown?.processes.some(each=>each.state==='running');
+     const running=!!shown?.processes.some(each=>each.state==='running')||!!shown?.subagents?.some(each=>each.state==='working');
      await rest(()=>running?runningAfter:shown&&!busyRef.current?idleAfter:shown||!busyRef.current?null:againAfter);
     } catch {
      if(stop.signal.aborted) return;
@@ -111,14 +115,6 @@ function useShelf(company:string,conversation:string,busy:boolean) {
  return {shelf,read:()=>setNudge(count=>count+1)};
 }
 
-// The time a running process has run, ticking each second while one runs.
-function useNow(on:boolean) {
- const [now,setNow]=useState(()=>Date.now());
- useEffect(()=>{ if(!on) return; const timer=setInterval(()=>setNow(Date.now()),1000); return ()=>clearInterval(timer); },[on]);
- return now;
-}
-const ran=(ms:number)=>{ const seconds=Math.max(0,Math.floor(ms/1000)); const hours=Math.floor(seconds/3600); const minutes=Math.floor(seconds/60)%60; const rest=String(seconds%60).padStart(2,'0');
- return hours?`${hours}:${String(minutes).padStart(2,'0')}:${rest}`:`${minutes}:${rest}`; };
 const firstLine=(text:string)=>text.split('\n').find(line=>line.trim())?.trim()??text;
 
 /** The shelf above the box: shown while the Agent has work to show, for the Conversation's own person. `busy` while a Turn
@@ -135,7 +131,9 @@ export function ShelfPanel({company,conversation,agent,agentId,person,busy,write
  // A to-do list this page saw being worked on shows once finished too; one already finished at the first read does not.
  const [sawActive,setSawActive]=useState(false);
  const processes=(shelf?.processes??[]).filter(each=>!kept.dismissed.has(each.id));
- const now=useNow(processes.some(each=>each.state==='running'));
+ const subagents=useShelfSubagents(shelf?.subagents,kept.dismissed);
+ const [subStops,setSubStops]=useState<Record<string,SubagentStop>>({});
+ const now=useNow(subagents.working>0||processes.some(each=>each.state==='running'));
  const todos=shelf?.todos??null;
  const todosActive=!!todos?.some(todo=>todo.state==='now'||todo.state==='next');
  // Set while drawing, as React's own pattern for state that follows a prop: the draw is redone at once.
@@ -152,6 +150,14 @@ export function ShelfPanel({company,conversation,agent,agentId,person,busy,write
   setStopping(now=>{ const next={...now}; if(stopped) next[process.id]=stopped; else delete next[process.id]; return next; });
   read();
  };
+ const stopSub=async(id:string)=>{
+  setSubStops(now=>({...now,[id]:'stopping'}));
+  const answer=await post(company,conversation,{act:'stopSubagent',subagent:id});
+  // Taken: it reads Stopping until the shelf says it stopped. One the Engine found none of had ended: the shelf is read
+  // again and says how, and it is never told as stopped.
+  if(!answer||answer.error||answer.stopped!=='stopped') setSubStops(now=>{ const next={...now}; if(!answer||answer.error) next[id]='failed'; else delete next[id]; return next; });
+  read();
+ };
  const actGoal=async(act:'pause'|'resume'|'clear')=>{
   setGoalActing(true); setGoalFailed(false);
   const answer=await post(company,conversation,{act});
@@ -164,11 +170,13 @@ export function ShelfPanel({company,conversation,agent,agentId,person,busy,write
   <span className="srow__txt"><span className="srow__t" role="status">{c(...counted('shelfResumes',resumes))}</span></span></div></li>);
  if(goal) rows.push(<GoalRow key="goal" goal={goal} agent={agent} open={open==='goal'} toggle={()=>toggle('goal')} writer={writer} acting={goalActing} failed={goalFailed&&c('shelfGoalFailed',agent)} confirm={confirm} setConfirm={setConfirm} act={actGoal}/>);
  if(showTodos&&todos) rows.push(<TodosRow key="todos" todos={todos} open={open==='todos'} toggle={()=>toggle('todos')}/>);
+ for(const sub of subagents.shown) rows.push(<SubagentRow key={sub.id} sub={sub} now={now} open={open===sub.id} toggle={()=>toggle(sub.id)} writer={writer}
+  stopping={subStops[sub.id]} stop={()=>void stopSub(sub.id)} dismiss={()=>kept.dismiss(sub.id)}/>);
  for(const process of processes) rows.push(<ProcessRow key={process.id} process={process} agent={agent} now={now} open={open===process.id} toggle={()=>toggle(process.id)} writer={writer}
   stopping={stopping[process.id]} stop={()=>void stop(process)} dismiss={()=>kept.dismiss(process.id)}/>);
  const running=processes.filter(each=>each.state==='running').length;
  return <ShelfFrame agent={agent} agentId={agentId} kept={kept} rows={rows}
-  holds={[goal&&c('shelfGoal'),showTodos&&todos&&c(...counted('shelfFoldSteps',todos.length)),running&&c(...counted('shelfFoldRunning',running))]}/>;
+  holds={[goal&&c('shelfGoal'),showTodos&&todos&&c(...counted('shelfFoldSteps',todos.length)),subagents.working&&c(...counted('shelfFoldSubagents',subagents.working)),running&&c(...counted('shelfFoldRunning',running))]}/>;
 }
 
 function TodosRow({todos,open,toggle}:{todos:Todo[],open:boolean,toggle:()=>void}) {

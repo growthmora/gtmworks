@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { actOnGoal, followShelf, forgetTurns, openTurn, openTurns, readShelf, runCommand, sendTurn, stopProcess, tasksDone, turnEvents, withShelf } from '../lib/engine/turns.mjs';
+import { actOnGoal, followShelf, forgetTurns, openTurn, openTurns, readShelf, runCommand, sendTurn, stopProcess, stopSubagent, tasksDone, turnEvents, withShelf } from '../lib/engine/turns.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 import { fake, connection, until, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
@@ -177,4 +177,57 @@ test('a Turn of several Steps that does not touch the shelf sends no shelf line'
  assert.deepEqual(lines.filter(line=>typeof line==='object'&&'shelf' in line),[]);
  const steps=Math.max(0,...lines.flatMap(line=>'run' in line&&Array.isArray(line.steps)?[line.steps.length]:[]));
  assert.ok(steps>=3,`the Turn had ${steps} Steps`);
+});
+
+// The sub-agents working for the Conversation (#5412), on the same shelf: the Engine's `subagent.list` joined with the views
+// their events keep (section 26).
+const fanOut=async(conversation,tasks)=>{ await sendTurn({conversation,text:`${call('delegate_task',{tasks})}\nREPLY handed over`}); await ended(conversation); };
+const subsOf=async conversation=>(await shelfOf(conversation)).shelf.subagents??[];
+const release=id=>fake.settings.chat.release(id);
+
+test('two sub-agents working are in the shelf with goal, start and count; one ends well, one fails, Stop ends one, and one that had ended is not told as stopped',async()=>{
+ const {conversation}=await opened(); const before=Date.now()-1000;
+ await fanOut(conversation,[{goal:'count the posts',context:'DELAY 1\nCALL skills_list {}\nDELAY 1\nREPLY counted'},{goal:'break it',context:'DELAY 1\nFAIL\nREPLY could not'},{goal:'أعدّ قائمة بالمنشورات',context:'DELAY 1\nREPLY listed'}]);
+ const started=await subsOf(conversation);
+ assert.deepEqual(started.map(each=>[each.goal,each.state,each.count,each.last,each.seconds]),['count the posts','break it','أعدّ قائمة بالمنشورات'].map(goal=>[goal,'working',0,null,null]));
+ assert.ok(started.every(each=>each.since>=before&&each.since<=Date.now()+1000),'each says since when it works');
+ const [counting,breaking,listing]=started.map(each=>each.id);
+ // A Step moves the count and marks nothing (#3891): the page reads again by itself while one works.
+ const {seen}=await shelfOf(conversation);
+ release(counting);
+ await until(async()=>(await subsOf(conversation))[0].count===1,'the Step to show');
+ const stepped=await shelfOf(conversation);
+ assert.equal(stepped.seen,seen,'a sub-agent\'s Step sends no shelf line');
+ assert.deepEqual([stepped.shelf.subagents[0].last,stepped.shelf.subagents[0].lines.map(line=>line.tool)],['skills_list',['skills_list']]);
+ // One that ends does mark it.
+ const woken=followShelf({conversation,seen,wait:5000,signal:new AbortController().signal});
+ release(counting); await woken;
+ release(breaking);
+ await until(async()=>(await subsOf(conversation)).filter(each=>each.state==='working').length===1,'two to end');
+ assert.equal(await stopSubagent({conversation,subagent:listing}),'stopped');
+ await until(async()=>(await subsOf(conversation)).every(each=>each.state!=='working'),'the stopped one to end');
+ const ends=await subsOf(conversation);
+ assert.deepEqual(ends.map(each=>each.state),['done','failed','stopped']);
+ assert.ok(ends.every(each=>typeof each.seconds==='number'),'each says how long it ran');
+ assert.equal(await stopSubagent({conversation,subagent:counting}),'ended','one that had ended is not told as stopped');
+ assert.equal((await subsOf(conversation))[0].state,'done');
+ assert.equal(await stopSubagent({conversation:randomUUID(),subagent:counting}),'notOpen');
+});
+
+test('a server that lost its views still lists the working ones, and a refused list leaves the rest of the shelf drawn',async()=>{
+ const {conversation,session}=await opened();
+ await fanOut(conversation,[{goal:'long one',context:'CALL skills_list {}\nDELAY 1\nREPLY done'}]);
+ await until(async()=>(await subsOf(conversation))[0]?.count===1,'its first Step');
+ forgetTurns();
+ assert.equal((await openTurns(connection,{conversation,session})).state,'open');
+ const [found]=await subsOf(conversation);
+ assert.deepEqual([found.goal,found.state,found.count,found.last,found.lines],['long one','working',1,'skills_list',[]]);
+ assert.equal(typeof found.since,'number');
+ await sendTurn({conversation,text:`${call('terminal',{command:'npm run watch',background:true})}\nREPLY started`});
+ await ended(conversation);
+ fake.settings.chat.refuseSubagentList=true;
+ try {
+  const {shelf}=await shelfOf(conversation);
+  assert.deepEqual([shelf.processes.map(each=>each.command),shelf.goal,shelf.todos],[['npm run watch'],null,null]);
+ } finally { fake.settings.chat.refuseSubagentList=false; release(found.id); }
 });
