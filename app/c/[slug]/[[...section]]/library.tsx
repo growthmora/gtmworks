@@ -1,14 +1,14 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
 import '@/app/library.css';
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { messageParam } from '@/lib/team-chat-sought';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { FileName } from '@/components/file-name';
-import { PreviewDialog } from '@/app/preview-dialog';
+import { PreviewDialog, stepsIn, type Steps } from '@/app/preview-dialog';
 import { cardAddress } from '@/lib/card-address.mjs';
 import { toast } from '@/app/toast';
 import { writeClipboard } from '@/lib/clipboard';
@@ -74,6 +74,11 @@ export default function Library({slug}:{slug:string}) {
   const address=new URL(location.href); address.searchParams.set('file',key);
   history.pushState(null,'',address); pushed.current=true; setOpen(key);
  };
+ // From file to file of the list as it is filtered now (#5393): the address follows, and Back still closes the window.
+ const step=(file:LibraryFile)=>{
+  const address=new URL(location.href); address.searchParams.set('file',libraryKey(file));
+  history.replaceState(null,'',address); setOpen(libraryKey(file));
+ };
  const closed=()=>{
   const key=open; setOpen(null);
   if(pushed.current) { pushed.current=false; history.back(); }
@@ -102,7 +107,7 @@ export default function Library({slug}:{slug:string}) {
   {read.state==='found'&&files.length>0&&shown.length===0&&<div className="lib-empty" role="status"><p>{t('libraryNoMatch')}</p>
    {filtered&&<button type="button" className="btn" onClick={clear}>{t('libraryClear')}</button>}</div>}
   {shown.length>0&&<ul className="lib-list">{shown.map(file=><LibraryRow key={libraryKey(file)} file={file} onOpen={()=>show(file)}/>)}</ul>}
-  {openFile&&<LibraryFileDialog key={libraryKey(openFile)} slug={slug} file={openFile} onClosed={closed}/>}
+  {openFile&&<LibraryFileDialog slug={slug} file={openFile} steps={stepsIn(shown,shown.indexOf(openFile),step)} onClosed={closed}/>}
  </div>;
 }
 
@@ -133,47 +138,49 @@ export function LibraryRow({file,onOpen}:{file:LibraryFile,onOpen:()=>void}) {
 }
 
 type Content={state:'reading'}|{state:'failed',gone:boolean}|{state:'text',text:string}|{state:'table',text:string}|{state:'image'}|{state:'other'};
-// The most of a text file the dialog draws; Copy still takes the whole file, and a longer one keeps Download beside it.
+// The most of a text file the dialog draws; Copy still takes the whole file.
 const textLimit=200000;
 
-function LibraryFileDialog({slug,file,onClosed}:{slug:string,file:LibraryFile,onClosed:()=>void}) {
+function LibraryFileDialog({slug,file,steps,onClosed}:{slug:string,file:LibraryFile,steps?:Steps,onClosed:()=>void}) {
  const {t}=useI18n();
  const href=libraryFileHref(slug,file);
  const drawn=file.image?'image':filePreviewKind(file.name,'');
  const [reads]=useState(readOrder);
- const [content,setContent]=useState<Content>(drawn==='image'?{state:'image'}:drawn==='text'||drawn==='table'?{state:'reading'}:{state:'other'});
- // The keyboard starts on Copy, or Download, never on the way out: a focused link would prepare its page.
- const first=useRef<HTMLElement>(null);
+ // What was read is one file's: after a step it is not the next one's.
+ const [got,setGot]=useState<{of:string,content:Content}|null>(null); const [broken,setBroken]=useState('');
+ const content:Content=drawn==='image'?{state:'image'}:drawn!=='text'&&drawn!=='table'?{state:'other'}:got?.of===href?got.content:{state:'reading'};
+ // The keyboard starts on Download, never on the way out: a focused link would prepare its page.
+ const first=useRef<HTMLAnchorElement>(null);
  useEffect(()=>{
   if(drawn!=='text'&&drawn!=='table') return;
+  const setContent=(content:Content)=>setGot({of:href,content});
   return reads.ask<Content>(()=>fetch(href,{cache:'no-store'}).then(async response=>{
    if(!response.ok) return {state:'failed',gone:response.status===404};
    const text=await response.text();
    return drawn==='table'?{state:'table',text}:{state:'text',text};
   }),setContent,{failed:()=>setContent({state:'failed',gone:false})});
  },[href,drawn,reads]);
- const table=useMemo(()=>content.state==='table'?csvTable(content.text.slice(0,textLimit)):null,[content]);
- const cut=(content.state==='text'||content.state==='table')&&content.text.length>textLimit;
+ const rows=content.state==='table'?content.text:null; const table=useMemo(()=>rows===null?null:csvTable(rows.slice(0,textLimit)),[rows]);
  const copyable=content.state==='text'||content.state==='table'?content.text:null;
  let body=null;
  if(content.state==='reading') body=<p role="status" className="pv-note">{t('libraryReading')}</p>;
  else if(content.state==='failed') body=<p role="alert" className="pv-note">{t(content.gone?'libraryGone':'libraryUnreadable')}</p>;
  else if(content.state==='image') body=<figure className="pv-fig">
   {/* eslint-disable-next-line @next/next/no-img-element -- the file's own private route, never an optimised image */}
-  <img className="pv-img" src={href} alt={file.name}/></figure>;
+  <img className="pv-img" src={href} alt={file.name} onError={()=>setBroken(href)}/>{broken===href&&<figcaption role="alert" className="pv-note">{t('filePictureUnreadable')}</figcaption>}</figure>;
  else if(table) body=<div className="table-wrap" dir={directionOf((table.head??table.rows[0]??[]).join(' '),'ltr')}><table className="table">
   {table.head?<thead><tr>{table.head.map((cell,at)=><th key={at}>{cell}</th>)}</tr></thead>:null}
   <tbody>{table.rows.map((row,at)=><tr key={at}>{row.map((cell,column)=><td key={column}>{cell}</td>)}</tr>)}</tbody></table></div>;
  else if(content.state==='text') body=<pre className="pv-text" dir="auto">{content.text.slice(0,textLimit)}</pre>;
  else body=<div className="pv-none"><ShellIcon name={kindIcons[file.kind]}/><span><FileName name={file.name}/></span></div>;
  const task=file.origin.type==='task';
- return <PreviewDialog title={<bdi dir="auto">{file.name}</bdi>} focus={first} onClosed={onClosed}
+ return <PreviewDialog title={<bdi dir="auto">{file.name}</bdi>} focus={first} steps={steps} onClosed={onClosed}
   thumb={<span className="lib-thumb lib-thumb--lg"><ShellIcon name={kindIcons[file.kind]}/></span>}
   sub={<p className="modal__sub lib-sub"><span className="lib-who"><AgentFace agent={file.agent.id} name={file.agent.name} size={16}/><bdi>{file.agent.name}</bdi></span>
    <When at={file.at}/><Origin file={file}/>{file.waiting&&<span className="lib-wait">{t('libraryWaiting')}</span>}{file.archived&&<span className="lib-archived">{t('libraryArchived')}</span>}</p>}
   foot={<footer className="modal__foot lib-foot">
-   {copyable!==null&&<button ref={first as RefObject<HTMLButtonElement>} type="button" className="btn" onClick={()=>void writeClipboard(copyable,fileHtml(file.name,copyable)).then(done=>{ if(done) toast(t('libraryCopied')); })}><ShellIcon name="copy"/><span>{t('libraryCopy')}</span></button>}
-   {(copyable===null||cut)&&<a ref={copyable===null?first as RefObject<HTMLAnchorElement>:undefined} className="btn" href={href} download><ShellIcon name="download"/><span>{t('libraryDownload')}</span></a>}
+   {copyable!==null&&<button type="button" className="btn" onClick={()=>void writeClipboard(copyable,fileHtml(file.name,copyable)).then(done=>{ if(done) toast(t('libraryCopied')); })}><ShellIcon name="copy"/><span>{t('libraryCopy')}</span></button>}
+   <a ref={first} className="btn" href={href} download={file.name}><ShellIcon name="download"/><span>{t('libraryDownload')}</span></a>
    <Link className="btn btn--primary" href={originHref(slug,file)}>
     <ShellIcon name={task?'board':'chat'}/><span>{t(task?'libraryGoTask':'libraryGoConversation')}</span></Link>
   </footer>}>
