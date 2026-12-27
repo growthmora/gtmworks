@@ -34,7 +34,7 @@ test('a board of a year shows each column\'s first Tasks, then holds them all, a
  const watch = new MutationObserver(() => { const now = tiles(); if (now && counts.at(-1) !== now) counts.push(now); });
  watch.observe(document.body, { childList: true, subtree: true });
  const screen = await render(<LooksProvider looks={{ agents: {}, removed: {} }}><Frame sidebar={null}>
-  <PageFrame title="Kanban board" actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content"><Board company={company} name="Nile" slug="nile" writer manager me="p-1"/></main></PageFrame></Frame></LooksProvider>);
+  <PageFrame title="Kanban board" actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content" data-kanban><Board company={company} name="Nile" slug="nile" writer manager me="p-1"/></main></PageFrame></Frame></LooksProvider>);
  await expect.poll(tiles).toBe(cards.length);
  watch.disconnect();
  // The open Task and the first of the finished ones came first, more of them than the screen is high.

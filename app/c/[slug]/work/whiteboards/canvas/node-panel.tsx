@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { markHolder } from '@/app/holder-mark';
 import { CardDescription } from '@/app/card-description';
 import { useKeptText } from '@/app/kept-text';
 import { toast } from '@/app/toast';
@@ -44,6 +45,8 @@ function Told({ thing }: { thing: Thing }) { const map = useBoardMap(); const [s
 function Panel({ thing }: { thing: Thing }) {
  const map = useBoardMap(); const box = useRef<HTMLElement>(null); const opens = useMap(view => view.opens); const root = useMap(view => view.state.board.root); const edits = useMap(view => view.state.board.edits);
  const kids = useMap(view => view.kids).get(thing.id) ?? []; const things = useMap(view => view.state.things);
+ // A phone's head rows give way to the panel while it is open (node-panel.css).
+ useLayoutEffect(() => markHolder(box.current, '.app-layout', 'data-covered'), []);
  // The keyboard comes here when a person opens a node, and stays on the map when they go from node to node there.
  useEffect(() => { box.current?.focus({ preventScroll: true }); }, [opens]);
  const over: Thing[] = []; for (let up = thing.parent ? things.get(thing.parent) : undefined; up && !over.includes(up); up = up.parent ? things.get(up.parent) : undefined) over.unshift(up);

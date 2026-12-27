@@ -4,6 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { boardGoes } from '@/lib/plan-board-open';
 import { useI18n } from '@/lib/i18n-client';
+import { markHolder } from './holder-mark';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { afterClosing, closeTabs, isNewChat, isTab, moveTab, newChatOf, openTab, reopenTab, tabAgent, tabBoard, tabConversation, type ChatTab } from '@/lib/chat-tabs.mjs';
@@ -246,8 +247,11 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
   {key:'reopen',icon:'restore',label:t('chatTabsReopen'),off:!closed.length,apart:true,run:reopen},
   ...(ofAt<0?[]:addressItems(hrefOf(tabs[ofAt].key)))];
  const fresh=newChatOf({tabs,closed}); const chord=(key:string)=>`${mac?'Meta+Control':'Alt'}+${key}`;
+ // Lead's dock starts under the strip while it is drawn (app/shell/chat-tabs.css).
+ const nav=useRef<HTMLElement>(null);
+ useLayoutEffect(()=>markHolder(nav.current,'.app-layout','data-tabs'),[drawn]);
  if(!drawn) return null;
- return <nav className="chat-tabs" aria-label={t('chatTabs')}>
+ return <nav ref={nav} className="chat-tabs" aria-label={t('chatTabs')}>
   <ul ref={strip} className="chat-tabs__list" onDragOver={over} onDrop={drop} onDragLeave={event=>{ if(carried&&!event.currentTarget.contains(event.relatedTarget as Node|null)) setCarried({...carried,to:null}); }} onWheel={event=>{ if(!event.deltaX&&!event.shiftKey) event.currentTarget.scrollLeft+=event.deltaY; }}>
    {tabs.map((tab,index)=>{ const title=titleOf(tab), how=standing(tab), kind=kindOf(tab.key);
     return <li key={tab.key} data-tab={tab.key} data-beside={tab.key} data-beside-name={title} draggable className={`chat-tab${index===at?' is-current':''}${tab.key!==current&&(tab.key===other||guest&&tab.key===here)?' is-beside':''}${carried?.key===tab.key?' is-carried':''}${carried?.to===index?' is-before':''}${carried?.to===tabs.length&&index===tabs.length-1?' is-after':''}`}

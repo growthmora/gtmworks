@@ -2,6 +2,7 @@
 import { PersonFace } from './person-face';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { markHolder } from '@/app/holder-mark';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { leave } from '@/lib/motion';
@@ -286,6 +287,10 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  // The dispatcher's own steps are drawn in the Activity only once asked for, and for this window alone (#4908).
  const [steps,setSteps]=useState(false);
  const estimate=useEstimate(company,{card:id}); const formatted=useKept(markdownChoice,company); const plainFirst=useBoards(company)?.defaults?.markdown===false;
+ // What gives way to the window while it is open is told so (app/card-window-peek.css): a phone's head rows, and,
+ // while it is a side peek, the board beside it.
+ useLayoutEffect(()=>markHolder(box.current,'.app-layout','data-covered'),[]);
+ useLayoutEffect(()=>full?undefined:markHolder(box.current,'.board-view','data-peek'),[full]);
  useLayoutEffect(()=>{
   // Non-modal (#3811): the board, the page head and the shell stay reachable beside it, as the prototype's peek is.
   if(!box.current?.open) box.current?.show();

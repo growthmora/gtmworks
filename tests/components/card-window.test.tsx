@@ -232,3 +232,18 @@ test('a Card opened on another board is read and commented on that board', async
  await screen.getByRole('button', { name: 'Post the comment' }).click();
  await expect.poll(() => asked.some(url => url.startsWith('/api/board/card/comments?') && url.includes('board=nile'))).toBe(true);
 });
+
+// #5407: the frame and the board give way to the window by what it says on them, never by a `:has()` that looks through them.
+test('while it is open the window says so on the frame and, as a side peek, on the board, and takes it back as it goes', async () => {
+ const id = `t_${String(++made).padStart(8, '0')}`;
+ vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card: cardOf(id, []) } : {}), { status: url.startsWith('/api/board/card?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
+ const board = (open: boolean) => <LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw app-layout"><div className="board-view">{open &&
+  <CardWindow company={company} id={id} me="p1" seen={null} writer={true} cardHref={id => `/c/rs-learning/work/kanban/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>}</div></div></LooksProvider>;
+ const screen = await render(board(true));
+ const said = () => [document.querySelector('.app-layout')!.hasAttribute('data-covered'), document.querySelector('.board-view')!.hasAttribute('data-peek')];
+ expect(said()).toEqual([true, true]);
+ await screen.getByRole('button', { name: 'Open full' }).click();
+ expect(said()).toEqual([true, false]);
+ await screen.rerender(board(false));
+ expect(said()).toEqual([false, false]);
+});

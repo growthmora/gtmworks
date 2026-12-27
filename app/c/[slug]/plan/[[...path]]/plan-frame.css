@@ -1,7 +1,8 @@
 /* The Plan board's page inside gtmworks's frame (#3810, design-reference-layout: the phone's Card): a card open on a phone
    covers the screen from its top edge down to the tab bar, so the head row above the Plan board's frame is not drawn, and
-   the card's own head holds Close. PlanBoardFrame marks the frame `data-card="open"` while the page inside shows a card. */
-@media (max-width: 767px) { .gw :is(.m-top, .frame-head):has(~ .app-content .plan-board-frame[data-card="open"]) { display: none; } }
+   the card's own head holds Close. PlanBoardFrame says so to the head rows (app/frame.tsx `PageHolds`) while the page inside
+   shows a card. */
+@media (max-width: 767px) { .gw :is(.m-top, .frame-head)[data-covered] { display: none; } }
 
 /* A Plan board opened without the Company's bar (a Guest's page): the app's own bell over it, so it still reaches the
    person's notifications (#4131). `has-head` is a frame with a line of gtmworks's own over it: that bell, or the way to

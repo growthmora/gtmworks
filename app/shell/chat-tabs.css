@@ -27,7 +27,7 @@
 /* Its menu opens over Lead's dock (z-index: 30, app/shell/frame.css), which starts right under the strip. */
 .gw .chat-tabs:has(.more-menu__pop) { z-index: 31; }
 /* Lead's dock opens under the page's head, the strip above it included (app/shell/frame.css). */
-.gw.has-rail:has(> .shell > .chat-tabs) > .lead-dock { margin-top: calc(var(--gw-head-h) + var(--gw-tabs-h)); }
+.gw.has-rail[data-tabs] > .lead-dock { margin-top: calc(var(--gw-head-h) + var(--gw-tabs-h)); }
 @media (hover: hover) {
   .gw .chat-tab:not(.is-current):hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
   .gw .chat-tabs__btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }

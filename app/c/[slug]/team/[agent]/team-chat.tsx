@@ -8,6 +8,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { newChatRead, useChatRead } from '@/app/details-after';
 import { AgentDetails, HeadPill, type DetailsAgent } from '@/app/agent-details';
 import { useDetailsPanel } from '@/app/details-panel';
+import { usePageHolds } from '@/app/frame';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import { ConversationTurns, useConversationText } from '@/app/conversation-thread';
 import type { Selected } from '@/app/conversation/cite-words';
@@ -111,6 +112,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const renamed=useAgentRenames(); const agentName=shownName(renamed,agent.id,agent.name);
  const detailsAgent=useMemo<DetailsAgent>(()=>({id:agent.id,connection_id:agent.connection_id??'',name:agentName,main:agent.main===true,made:agent.made??null}),[agent.id,agent.connection_id,agent.main,agent.made,agentName]);
  const lost=useAgentLost(agent.id); const panel=useDetailsPanel(!lost&&details?agent.id:null);
+ // The chat has a head of its own, so the page's gives way to it (also where the chat was read by the browser).
+ usePageHolds({chat:true});
  const [record,setRecord]=useState(first);
  // The messages just sent, drawn with the stored ones until the session holds them: a send is answered before its turn starts,
  // and the Engine queues it behind the turn already working the chat. One the Engine never stored stays (./team-sent.ts).

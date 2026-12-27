@@ -46,9 +46,9 @@ export default async function NumbersPage({params,searchParams}:{params:Promise<
  if(!company) notFound();
  // Read beside the figures, which list it; the sidebar counts the same read (app/c/[slug]/layout.tsx).
  const queue=approvalQueue(db,company.id,user.id,role);
- return <Page title={t('numbers')} actions={<PeriodSwitch slug={slug} period={period}/>}>
+ return <Page title={t('numbers')} holds={{scrolls:true}} actions={<PeriodSwitch slug={slug} period={period}/>}>
   <main className="numbers-page">
-   <div className="dash">
+   <div className="dash" data-no-head={roleAtLeast(role,'manager')?undefined:true}>
     <DashPlace/>
     <Arriving key={period} meanwhile={<>{roleAtLeast(role,'manager')&&<NumbersHead/>}<NumbersPlaceholder/></>}
      part={figures({db,person:user.id,company:company.id,slug,period,writer:roleAtLeast(role,'contributor'),role,queue,t})}/>

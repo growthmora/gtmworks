@@ -142,7 +142,7 @@
 }
 /* What the Agent made, large (app/artifact-pane.tsx, #4562): beside the chat in the details' place, or over the screen. */
 /* Three parts of five, or as wide as the person dragged it (#5146), with at least 360px left for each. */
-.gw .convo:has(> .made) { grid-template-columns: minmax(0, 1fr) clamp(var(--gw-beside-least-w), var(--gw-beside-kept, 60%), max(var(--gw-beside-least-w), 100% - var(--gw-beside-least-w))); }
+.gw .convo[data-made] { grid-template-columns: minmax(0, 1fr) clamp(var(--gw-beside-least-w), var(--gw-beside-kept, 60%), max(var(--gw-beside-least-w), 100% - var(--gw-beside-least-w))); }
 .gw .made { position: relative; display: grid; outline: none; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--gw-bg-chrome); border-inline-start: 0.5px solid var(--gw-border-3); color: var(--gw-text-1); font-size: var(--gw-fs-sm); }
 .gw .made--over:not([open]) { display: none; }
 .gw .made--over { position: fixed; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; }
@@ -154,7 +154,7 @@
 .gw .made__body[data-kind="whiteboard"] { overflow: hidden; }
 .gw .made .circle-btn { background: none; box-shadow: none; }
 @media (hover: hover) { .gw .made .circle-btn:not(:disabled):hover { background: var(--gw-bg-hover); } }
-.gw .convo:has(> .made) .composer-area { padding-inline: 12px; }
+.gw .convo[data-made] .composer-area { padding-inline: 12px; }
 .gw .made__steps .circle-btn:disabled { opacity: .4; }
 .gw .made__acts { flex: none; display: inline-flex; align-items: center; }
 .gw .made .circle-btn[aria-pressed="true"] { background: var(--gw-bg-tertiary); color: var(--gw-text-1); }

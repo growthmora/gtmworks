@@ -80,7 +80,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
   const listActions=owner?<><ImportAgent slug={slug} company={company.id}/>{ask}</>:undefined;
   // The head says how many Agents there are beside its title (design-reference-layout: agents.js head).
   const heading=<div className="heading m-0 min-w-0 flex items-center gap-1"><h1 className="page-title">{t('teamAgents')}</h1><span className="ag-head__count num">{agents.length}</span></div>;
-  return <Page title={t('teamAgents')} heading={heading} actions={listActions}><main className="content ag-page"><div className="ag-in">
+  return <Page title={t('teamAgents')} holds={{agents:'list'}} heading={heading} actions={listActions}><main className="content ag-page"><div className="ag-in">
    <AgentsList id="ag-list" empty={<Empty text={t('conversationNoAgent')}/>} grid={t('teamAgents')}
     agents={agents.map(agent=>{const state=faces.of(agent.id).state; return {id:agent.id,name:agent.name,main:!!agent.is_default,state,stateWords:t(faceStateWords[state]),row:<li>
     <Link className="ag-tile" href={agentPageHref(slug,agent.id)}>
@@ -109,7 +109,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
   <AgentFace agent={agent.id} size={20} state={state}/>
   <h1 className="page-title"><bdi>{agent.name}</bdi></h1>
  </div>;
- return <AgentDraftGuard><Page title={agent.name} agent={agent.id} heading={heading} actions={actions}><main className="content ag-page"><div className="ag-in">
+ return <AgentDraftGuard><Page title={agent.name} agent={agent.id} holds={{agents:'one'}} heading={heading} actions={actions}><main className="content ag-page"><div className="ag-in">
   {isNewFor(agent,user.id)&&<OpenedMark company={company.id} agent={agent.id}/>}
   <div className="ag-hero">
    <DetailsFace agent={{id:agent.id,name:agent.name}}><AgentFace agent={agent.id} size={72} state={state} dot/></DetailsFace>
