@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { useFlagToast } from '@/app/use-flag-toast';
 import { ToastHost } from '@/app/toast';
+import { twoFrames } from './two-frames';
 
 // #5368: the flag leaves the address with no read of the page: a press made while the router read it again was dropped.
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }));
@@ -27,4 +28,13 @@ test('an empty notice says nothing, and its flag leaves the address all the same
  await render(<><Landed message=""/><ToastHost/></>);
  await expect.poll(() => location.search).toBe('');
  expect(document.querySelector('.toast')).toBeNull();
+});
+
+test('a page drawn again at an address whose flag has left says nothing again', async () => {
+ history.replaceState(null, '', '/c/acme/chat?tab=files');
+ const written = vi.spyOn(history, 'replaceState');
+ await render(<><Landed message="All set."/><ToastHost/></>);
+ await twoFrames();
+ expect(document.querySelector('.toast')).toBeNull();
+ expect(written).not.toHaveBeenCalled();
 });

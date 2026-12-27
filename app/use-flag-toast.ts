@@ -15,11 +15,15 @@ export function useFlagToast(flags: string[], message: string | null, icon?: She
  const names = flags.join(',');
  useEffect(() => {
   if (message === null) return;
+  // Back draws the page as it was read, with its notice, at an address whose flag has left: it was said already.
+  const url = new URL(location.href), carried = names.split(',').filter(name => url.searchParams.has(name));
+  if (!carried.length) return;
   // An empty notice says nothing: the flag leaves the address all the same.
   if (message) toast(message, icon ? { icon } : undefined);
-  const url = new URL(location.href);
-  for (const name of names.split(',')) url.searchParams.delete(name);
+  for (const name of carried) url.searchParams.delete(name);
   const clean = `${url.pathname}${url.search}${url.hash}`;
-  history.replaceState(null, '', clean);
+  // On a page loaded anew this effect runs before the one of Next's router, above it, that puts its `replaceState` in
+  // place: a microtask on, every effect of the page has run. The browser's own would lose the router's entry, and Back.
+  queueMicrotask(() => history.replaceState(null, '', clean));
  }, [names, message, icon]);
 }

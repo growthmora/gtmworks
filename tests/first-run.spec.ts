@@ -409,22 +409,23 @@ test('"Back" and Escape return to the question with the team chosen and nothing 
 
 // #5368: the flag leaves the address without the page being read again. A press made during such a read was dropped, so
 // a read of the page already drawn is held here: the press after it opens its page all the same.
-test('a link pressed just after first set-up opens its page, on the page it lands on and on a new chat, and Back says nothing again (#5368)',async({page,baseURL})=>{
+test('a link pressed just after first set-up opens its page, on the page it lands on, loaded anew and on a new chat, and Back says nothing again (#5368)',async({page,baseURL})=>{
  const slug=await newOwner(page);
  const dialog=page.getByRole('dialog');
  await expect(dialog).toBeVisible();
  expect(workerAddsLead(baseURL!)).toEqual([{attached:true}]);
- await page.reload();
  const held:string[]=[]; let landing='';
+ // Every toast a loaded page raises, read two frames on so one raised by the page just drawn is in it.
+ await page.addInitScript(()=>{ const seen:string[]=[], once=new WeakSet<Element>(); Object.assign(window,{said:seen}); new MutationObserver(all=>{ for(const one of all) for(const node of one.addedNodes) if(node instanceof Element) for(const toast of [node,...node.querySelectorAll('.toast')]) if(toast.matches('.toast')&&!once.has(toast)) { once.add(toast); seen.push(toast.textContent??''); } }).observe(document,{childList:true,subtree:true}); });
  await page.route(url=>url.searchParams.has('_rsc'),async route=>{
   const url=new URL(route.request().url());
-  if(landing&&url.pathname===landing&&!url.searchParams.has('first')) { held.push(url.pathname); return; }
+  if(landing&&url.pathname===landing&&!url.searchParams.has('first')&&!route.request().headers()['next-router-prefetch']) { held.push(url.pathname); return; }
   await route.continue();
  });
- await page.evaluate(()=>{ const seen:string[]=[]; Object.assign(window,{said:seen}); new MutationObserver(all=>{ for(const one of all) for(const node of one.addedNodes) if(node instanceof Element) for(const toast of [node,...node.querySelectorAll('.toast')]) if(toast.matches('.toast')) seen.push(toast.textContent??''); }).observe(document.body,{childList:true,subtree:true}); });
- const said=()=>page.evaluate(()=>(window as unknown as {said:string[]}).said);
+ const said=()=>page.evaluate(async()=>{ for(let frame=0;frame<2;frame++) await new Promise(requestAnimationFrame); return (window as unknown as {said:string[]}).said; });
  const flagless=()=>expect.poll(()=>new URL(page.url()).search).toBe('');
  const allChats=page.locator(`a[href="/c/${slug}/conversations"]`).first();
+ await page.reload();
 
  // The page first set-up lands on, reached by the router.
  await dialog.getByRole('radio',{name:'With a team'}).check();
@@ -445,6 +446,23 @@ test('a link pressed just after first set-up opens its page, on the page it land
  await expect(page.locator('[data-lead-line]')).toBeVisible();
  expect(await said()).toEqual(['All set. Ask Lead for your first Agent.']);
 
+ // The same page loaded anew, opened by Lead, so its notice is said as the page is first drawn: before Next listens for a
+ // new address. The router is told all the same: Back finds its entry, with no flag put back on it.
+ localQuery(`update public.conversations set lead_opening=true returning id`,baseURL);
+ landing=chat;
+ await page.goto(`${chat}?first=team&invites=0`);
+ await expect(page.locator('.toast')).toHaveText('All set. Ask Lead for your first Agent.');
+ await flagless();
+ await allChats.click();
+ await expect(page).toHaveURL(`/c/${slug}/conversations`);
+ await expect(page.locator('.all-convos')).toBeVisible();
+ expect(held).toEqual([]);
+ landing='';
+ await page.goBack();
+ await expect(page).toHaveURL(chat);
+ await expect(page.getByRole('textbox',{name:'Message'})).toBeVisible();
+ expect(await said()).toEqual(['All set. Ask Lead for your first Agent.']);
+
  // A new chat, where an answer already saved leads, here as a page loaded anew: the chat of the side panel opens.
  landing=`/c/${slug}/chat`;
  await page.goto(`${landing}?first=team&invites=0`);
@@ -458,6 +476,7 @@ test('a link pressed just after first set-up opens its page, on the page it land
  await page.goBack();
  await expect(page).toHaveURL(`/c/${slug}/chat`);
  await expect(page.locator('#sb-recent .thread-item[aria-current="true"]')).toHaveCount(0);
+ expect(await said()).toEqual(['All set. Ask Lead for your first Agent.']);
 });
 
 // #130: once the answer is saved the question leaves with the dialog's exit (design-reference: closeDlg, .fr.is-closing)
