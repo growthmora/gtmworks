@@ -49,8 +49,8 @@ test('Ctrl K opens the box from anywhere; typing narrows, arrows move, Enter ope
  await userEvent.keyboard('{ArrowUp}{Enter}');
  expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-1');
  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
- // What was opened is first under Recent the next time, with its kind.
- await userEvent.keyboard('{Control>}k{/Control}');
+ // What was opened is first under Recent the next time, with its kind, once the words that found it are gone (#5370).
+ await userEvent.keyboard('{Control>}k{/Control}{Backspace}');
  await expect.poll(() => names(screen)).toEqual(['Launch-week reportConversation · Mira · Earlier']);
 });
 
@@ -601,4 +601,66 @@ test('a name typed with the keyboard on the other language is found and opened; 
  await expect.element(screen.getByRole('option', { name: /^خطة أكتوبر/ })).toHaveAttribute('aria-selected', 'true');
  await userEvent.keyboard('{Enter}');
  expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-3');
+});
+
+// #5370: three results of one search are looked at one after the other without typing the words again.
+const searched = async () => {
+ const screen = await drawn('contributor', true); const field = screen.getByRole('combobox', { name: 'Search' });
+ const open = async () => { await userEvent.keyboard('{Control>}k{/Control}'); await expect.element(field).toHaveFocus(); return field.element() as HTMLInputElement; };
+ await open(); await userEvent.keyboard('week'); await expect.poll(() => names(screen)).toHaveLength(2);
+ return { screen, field, open };
+};
+const highlighted = (screen: Awaited<ReturnType<typeof drawn>>) => screen.getByRole('option').elements().find(option => option.getAttribute('aria-selected') === 'true')?.querySelector('.pal__t')?.textContent;
+
+test('the box opened again after a result was opened holds its words, selected, with what they found and the row opened last', async () => {
+ const { screen, open } = await searched();
+ await userEvent.keyboard('{Enter}'); expect(push).toHaveBeenLastCalledWith('/c/rs/conversations/cv-1');
+ // The reads of this opening are not back yet: what was found stands.
+ const field = await open(); expect(names(screen)).toEqual(['Launch-week reportMira · Earlier', 'Weekly planLead · Earlier']); expect(highlighted(screen)).toContain('Launch-week report');
+ expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(['week', 0, 4]);
+ await userEvent.keyboard('{ArrowDown}{Enter}'); expect(push).toHaveBeenLastCalledWith('/c/rs/conversations/cv-2');
+ await open(); expect(highlighted(screen)).toContain('Weekly plan');
+ // The first letter typed takes the words' place, and emptied the box shows Recent.
+ await userEvent.keyboard('l'); await expect.element(screen.getByRole('combobox', { name: 'Search' })).toHaveValue('l');
+ await userEvent.keyboard('{Backspace}'); await expect.poll(() => names(screen)).toEqual(['Weekly planConversation · Lead · Earlier', 'Launch-week reportConversation · Mira · Earlier']);
+});
+
+test('the box opens empty after Esc, after a place gone to by its name, and two minutes after a result', async () => {
+ const { screen, open } = await searched();
+ await userEvent.keyboard('{Escape}'); expect((await open()).value).toBe('');
+ await userEvent.keyboard('numbers'); await expect.element(screen.getByRole('option', { name: /Numbers/ }).first()).toHaveAttribute('aria-selected', 'true'); await userEvent.keyboard('{Enter}'); expect((await open()).value).toBe('');
+ await userEvent.keyboard('week'); await expect.poll(() => names(screen)).toHaveLength(2); await userEvent.keyboard('{Enter}');
+ const now = Date.now(); vi.spyOn(Date, 'now').mockImplementation(() => now + 121000); onTestFinished(() => { vi.restoreAllMocks(); });
+ expect((await open()).value).toBe('');
+ // Opened again and closed with nothing chosen, it is empty the next time too.
+ await userEvent.keyboard('week'); await expect.poll(() => names(screen)).toHaveLength(2); await userEvent.keyboard('{Enter}'); expect((await open()).value).toBe('week');
+ await userEvent.keyboard('{Escape}'); expect((await open()).value).toBe('');
+});
+
+test('a result renamed or gone since is shown as it is now once the box has read again', async () => {
+ let now = await conversations(); const reads = vi.fn(async () => now);
+ const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-1" role="contributor" writer agents={agents} conversations={reads} messages={messages}/>);
+ await userEvent.keyboard('{Control>}k{/Control}week'); await expect.poll(() => names(screen)).toHaveLength(2); await userEvent.keyboard('{Enter}');
+ now = [{ ...now[1], title: 'Weekly plan, second' }];
+ await userEvent.keyboard('{Control>}k{/Control}'); await expect.poll(() => names(screen)).toEqual(['Weekly plan, secondLead · Earlier']); expect(highlighted(screen)).toContain('Weekly plan, second');
+});
+
+test('the messages, Tasks, archived ones included, and Plan cards found stand while the box opened again reads them once more', async () => {
+ let answers = true; const later = <T,>(answer: T) => answers ? Promise.resolve(answer) : new Promise<T>(() => {});
+ vi.stubGlobal('fetch', vi.fn((url: string) => later(Response.json(url.includes('/addon/api/search') ? { boards: [], cards: [{ id: 'c-1', name: 'Heron card', list: { name: 'Ideas' }, board: { name: 'Plan' } }] }
+  : url.includes('/api/board/archive') ? { cards: [{ id: 't-2', title: 'Heron, put away', board: { slug: 'default', name: 'Default' } }] } : url.includes('/api/board/every') ? { boards: [], cards: [{ id: 't-1', title: 'Heron task', board: { slug: 'default', name: 'Default' } }] } : {}))));
+ onTestFinished(() => { vi.unstubAllGlobals(); });
+ const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-1" role="contributor" writer plan agents={agents} conversations={async () => later(await conversations())} messages={() => later({ items: [{ id: 'cv-2', snippet: 'The heron flies' }], failed: false })}/>);
+ await userEvent.keyboard('{Control>}k{/Control}heron'); await expect.poll(() => names(screen)).toHaveLength(4); const found = names(screen);
+ await screen.getByRole('option', { name: /Heron task/ }).click(); await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+ answers = false; await userEvent.keyboard('{Control>}k{/Control}'); await expect.element(screen.getByRole('combobox', { name: 'Search' })).toHaveValue('heron');
+ expect(names(screen)).toEqual(found); expect(highlighted(screen)).toContain('Heron task');
+ // Past the pause after which the searches are asked again, with no answer yet.
+ await new Promise(done => setTimeout(done, 400)); expect(names(screen)).toEqual(found);
+});
+
+test('another Company opens with an empty box', async () => {
+ const at = (company: string) => <CommandSearch slug="rs" company={company} person="p-1" role="contributor" writer agents={agents} conversations={conversations} messages={messages}/>;
+ const screen = await render(at('co-1')); await userEvent.keyboard('{Control>}k{/Control}week'); await expect.poll(() => names(screen)).toHaveLength(2); await userEvent.keyboard('{Enter}');
+ await screen.rerender(at('co-2')); await userEvent.keyboard('{Control>}k{/Control}'); await expect.element(screen.getByRole('combobox', { name: 'Search' })).toHaveValue('');
 });
