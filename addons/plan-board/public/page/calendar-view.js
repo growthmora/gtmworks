@@ -211,7 +211,7 @@ const face = id => { const person = personOf(id); return el('span', { class: 'fa
 function drawEntry({ card, item }) {
   if (item) {
     const ticks = canChange && !card.id.startsWith('pending-') && !item.id.startsWith('pending-');
-    return el('li', { class: `cal-item${item.checked ? ' done' : ''}` },
+    return el('li', { class: `cal-item${item.checked ? ' done' : ''}`, 'data-card-id': card.id },
       el('input', { type: 'checkbox', class: 'cal-tick', 'data-key': `tick-${item.id}`, checked: item.checked, disabled: !ticks, 'aria-label': item.name,
         onchange: event => { item.checked = event.target.checked; saveCard(card, () => `items/${item.id}`, 'PATCH', { checked: item.checked }, { front: true }); } }),
       el('button', { type: 'button', class: 'cal-open', 'data-key': `item-${item.id}`, dir: 'auto', 'aria-label': t('itemOfCard', item.name, card.name), onclick: () => openCard(card.id) },

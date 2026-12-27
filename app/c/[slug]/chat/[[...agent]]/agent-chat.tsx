@@ -43,6 +43,7 @@ import { useSaidCommand } from '@/app/said-command';
 import { ProviderLimitLine } from '@/app/provider-limit';
 import { startedHere } from '@/app/conversation-places';
 import type { ProviderLimits } from '@/lib/provider-limit';
+import { useTabName } from '@/app/tab-name';
 
 const ReadyMade=later(()=>import('@/app/ready-made'),file=>file.default);
 
@@ -137,6 +138,9 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
   if(chip.current) chip.current.focus(); else transcript.current?.querySelector<HTMLElement>('.empty-chat h2')?.focus();
  },[picked]);
  const opening=newAgent&&!picked;
+ // The browser tab names the chat as the strip of open tabs does (#5418): a ready-made gallery opened over a chat stays
+ // that chat.
+ useTabName(t(newAgent&&!gallery?.back?'newAgent':'newChat'));
  // The box's identity (#3238): a ready-made card opened from a new chat's "@" is the same chat, so its words and files
  // stay through the gallery and back (`back`); New agent (?new=agent) and its own gallery keep the box they started.
  const boxKey=(gallery?!!gallery.back:!opening)?'chat':'new';

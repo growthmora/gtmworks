@@ -74,6 +74,25 @@ test('one press opens another card where the open one stands, and a draft stays 
  } finally { await context.close(); }
 });
 
+test('a press with Ctrl or with the wheel opens a card in a browser tab of its own, which says its name, and the board stays as it is',async({browser})=>{
+ const {context,page}=await signedIn(browser);
+ try {
+  const {board,ids}=await campaign(page.request,'In tabs');
+  await page.goto(`${frame}/b/${board}`);
+  await expect(page).toHaveTitle(/In tabs · gtmworks$/);
+  await front(page,'Tasting box').click();
+  await expect(page).toHaveTitle(/Tasting box · gtmworks$/);
+  const [tab]=await Promise.all([context.waitForEvent('page'),front(page,'Gift card').click({modifiers:['ControlOrMeta']})]);
+  await expect(tab).toHaveURL(`${frame}/c/${ids['Gift card']}`);
+  await expect(window(tab,'Gift card')).toBeVisible();
+  await expect(tab).toHaveTitle(/Gift card · gtmworks$/);
+  const [other]=await Promise.all([context.waitForEvent('page'),front(page,'Launch email').click({button:'middle'})]);
+  await expect(other).toHaveURL(`${frame}/c/${ids['Launch email']}`);
+  await expect(window(page,'Tasting box')).toBeVisible();
+  await expect(page).toHaveURL(`${frame}/c/${ids['Tasting box']}`);
+ } finally { await context.close(); }
+});
+
 test('words selected in an open card are copied as what they are, and the card with nothing selected as its link',async({browser})=>{
  const {context,page}=await signedIn(browser);
  try {

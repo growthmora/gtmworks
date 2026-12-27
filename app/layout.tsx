@@ -7,6 +7,7 @@ import { ClientErrorReporter } from '@/lib/client-errors';
 import { InstallUse } from '@/lib/install-use';
 import { KeyboardOpen } from '@/lib/phone-keyboard';
 import { ToastHost } from './toast';
+import { TabTitle } from './unread-count';
 import { CopiedLook } from './copied-look';
 import { earlyEnterScript } from '@/lib/early-enter';
 import { earlyErrorsScript } from '@/lib/early-errors';
@@ -30,4 +31,4 @@ export async function generateViewport(): Promise<Viewport> { return { themeColo
 const densities=new Set(['compact','comfortable']);
 // The person's Reduce motion (#3704, Settings › Your account): `<html data-reduce-motion>` while they chose it, from the cookie that
 // mirrors their own row (app/reduce-motion-mark.tsx), so a page is drawn calm from its first paint.
-export default async function Layout({children}:{children:React.ReactNode}) { await connection(); const jar=await cookies(), density=jar.get('gw-density')?.value; return <html lang="en" dir="ltr" data-wired="false" data-density={density&&densities.has(density)?density:undefined} data-reduce-motion={jar.get('gw-reduce-motion')?.value==='on'?'on':undefined}><head><script dangerouslySetInnerHTML={{__html:earlyFrameScript}}/></head><body><script dangerouslySetInnerHTML={{__html:earlyErrorsScript}}/><script dangerouslySetInnerHTML={{__html:earlyEnterScript}}/><NavigationFeedback /><FailureNotice /><ClientErrorReporter /><InstallUse /><KeyboardOpen /><CopiedLook /><ToastHost />{children}<Wired /></body></html>; }
+export default async function Layout({children}:{children:React.ReactNode}) { await connection(); const jar=await cookies(), density=jar.get('gw-density')?.value; return <html lang="en" dir="ltr" data-wired="false" data-density={density&&densities.has(density)?density:undefined} data-reduce-motion={jar.get('gw-reduce-motion')?.value==='on'?'on':undefined}><head><script dangerouslySetInnerHTML={{__html:earlyFrameScript}}/></head><body><script dangerouslySetInnerHTML={{__html:earlyErrorsScript}}/><script dangerouslySetInnerHTML={{__html:earlyEnterScript}}/><NavigationFeedback /><FailureNotice /><ClientErrorReporter /><InstallUse /><KeyboardOpen /><CopiedLook /><ToastHost /><TabTitle />{children}<Wired /></body></html>; }
