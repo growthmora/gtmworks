@@ -21,6 +21,7 @@ import json
 import logging
 import os
 import shutil
+import time
 from pathlib import Path
 
 from . import screen_page
@@ -59,6 +60,11 @@ ONLY = "Use list, fill, save_login or enter_code."
 CLOSED = ("The person did not give it when asked in this turn. Do not ask again in this turn: do what you can without it, and "
           "say what waits for it.")
 DECLINED = "The person pressed \"Not now\". " + CLOSED.partition(". ")[2]
+UNSAVED = "The sign-in could not be saved, so nothing was filled. Tell the person, and call save_login again when they ask you to."
+SAVED = " The sign-in was saved: fill it with its handle from list once you can."
+# Hermes ends a box after 180 seconds. One that closed sooner with no answer had nobody left to see it: it closes at once when no
+# page has the chat open, and as the last one leaves.
+WAITED_S = 170
 # The sessions whose Turn of now asked a person who gave nothing.
 _closed: set[str] = set()
 
@@ -112,7 +118,7 @@ def _only_newest(handle: str) -> None:
             get_vault_store().remove_item(old.id)
 
 
-def _asked(action: str) -> bool:
+def _someone_can_answer(action: str) -> bool:
     """Whether a person can be asked in this Turn, as Hermes tells it."""
     from agent.vault_backends import unlock
     prompt = unlock.get_save_login_prompt_callback() if action == "save_login" else unlock.get_code_prompt_callback()
@@ -135,24 +141,36 @@ def used(hermes, args: dict, **kwargs) -> str:
         return _answer("asked_already", CLOSED)
     if lease.human_holds():
         return _answer("human_has_control", PERSON)
+    site, before = "", {meta.id for meta in _logins()}
+
+    def ended(kind: str, error: str) -> str:
+        # One saved before the page was lost stays saved, whatever became of the fill.
+        new = next((meta.id for meta in _logins() if meta.id not in before), "") if action == "save_login" else ""
+        if not new:
+            return _answer(kind, error)
+        _only_newest(new)
+        return _answer(kind, error + SAVED, saved=True, site=site)
+
     try:
         with screen_page.held() as page:
             site = _site(page) if action in ASKS else ""
-            if action in ASKS and not _asked(action):
+            if action in ASKS and not _someone_can_answer(action):
                 return _answer("nobody_here", _missing(action, site), site=site)
+            began_at = time.monotonic()
             said = hermes({"action": action, "handle": handle, "target": "browser"}, **kwargs)
     except screen_page.NoPage as none:
-        return _answer("no_page", str(none))
+        return ended("no_page", str(none))
     except lease.HumanHasControl:
-        return _answer("human_has_control", PERSON)
+        return ended("human_has_control", PERSON)
     except Exception as error:  # noqa: BLE001 - its text could quote what the page was sent
         logger.warning("gtmworks: the Screen's page did not answer: %s", type(error).__name__)
-        return _answer("no_page", screen_page.NO_BROWSER)
-    told = _told(action, site, session, said)
-    return _answer("human_has_control", PERSON) if lease.human_holds() else told
+        return ended("no_page", screen_page.NO_BROWSER)
+    if lease.human_holds():
+        return ended("human_has_control", PERSON)
+    return _told(action, site, session, said, time.monotonic() - began_at)
 
 
-def _told(action: str, site: str, session: str, said: str) -> str:
+def _told(action: str, site: str, session: str, said: str, took: float) -> str:
     """Hermes's answer, its words for its own app and command line changed to what there is here."""
     answer = json.loads(said)
     kind = answer.get("error_type")
@@ -160,7 +178,11 @@ def _told(action: str, site: str, session: str, said: str) -> str:
         _only_newest(str(answer.get("handle") or ""))
     if kind in ("save_declined", "code_declined", "prompt_unavailable"):
         _closed.add(session)
+        if kind == "prompt_unavailable" and took < WAITED_S:
+            return _answer("nobody_here", _missing(action, site), site=site)
         return _answer(kind, _late(site) if kind == "prompt_unavailable" else DECLINED, site=site)
+    if kind == "save_failed":
+        return _answer(kind, UNSAVED, site=site)
     # The site, for the line the chat keeps of the box; and never the name that was typed there.
     return json.dumps({**{key: value for key, value in answer.items() if key != "identifier"}, "site": site}, ensure_ascii=False) if site else said
 

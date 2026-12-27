@@ -72,6 +72,7 @@ def taken(args):
     now['person'] = True
     return {'success': True, 'filled_fields': 2}
 out['taken'] = use('fill', 'a', person=False, hermes=taken)
+clock = types.SimpleNamespace(now=0.0); vault.time = types.SimpleNamespace(monotonic=lambda: clock.now)
 def save(args):
     store.items.append(item('b')); store.items.append(item('c', origin='https://other.test'))
     return {'success': True, 'handle': 'b', 'origin': 'https://shop.test', 'identifier': 'owner@example.com'}
@@ -79,14 +80,38 @@ out['saved'] = [use('save_login', person=False, hermes=save), [meta.id for meta 
 out['declined'] = use('save_login', hermes={'success': False, 'error_type': 'save_declined', 'error': 'x'})
 out['again'] = [use('save_login'), use('enter_code'), use('enter_code', session='another', hermes={'success': True, 'filled_fields': 1})]
 vault.began('s')
-out['late'] = use('enter_code', hermes={'success': False, 'error_type': 'prompt_unavailable', 'error': 'run hermes vault add'})
+def closed(seconds):
+    def ask(args):
+        clock.now += seconds
+        return {'success': False, 'error_type': 'prompt_unavailable', 'error': 'run hermes vault add'}
+    return ask
+out['late'] = use('enter_code', hermes=closed(180.2))
 out['late again'] = use('save_login')
+out['nobody'] = [use('save_login', session='gone', hermes=closed(0)), use('enter_code', session='gone')]
+out['left'] = use('save_login', session='left', hermes=closed(40))
+out['unsaved'] = use('save_login', session='full', hermes={'success': False, 'error_type': 'save_failed', 'error': 'typed is not JSON'})
 out['routine'] = [use('save_login', session='r', here=False), use('enter_code', session='r', here=False), use('save_login', session='r', callback=None), use('fill', 'b', session='r', hermes={'success': True})]
 out['blank'] = use('save_login', session='r', here=True, callback='person', page='chrome-error://chromewebdata/')
 out['front'] = use('fill', 'b', front=False)
 def broken(args):
     raise RuntimeError('the script with typed in it')
 out['broken'] = use('fill', 'b', front=True, hermes=broken)
+ids = iter(range(100))
+def saved_then(after):
+    def ask(args):
+        store.items.append(item('n%d' % next(ids), origin='https://shop.test'))
+        return after()
+    return ask
+def takes():
+    now['person'] = True
+    return {'success': True, 'handle': store.items[-1][0].id, 'origin': 'https://shop.test'}
+def breaks():
+    raise RuntimeError('typed')
+def fenced():
+    now['person'] = True
+    raise Held()
+out['saved, not filled'] = [[use('save_login', session='t', person=False, page='https://shop.test/login', hermes=saved_then(after))[0], [meta.id for meta in store.list_items() if meta.origin == 'https://shop.test' and meta.kind == 'login']] for after in (takes, breaks, fenced)]
+now['person'] = False
 
 root = pathlib.Path(tempfile.mkdtemp()); home = root / 'profiles' / 'ag'; (home / 'vault').mkdir(parents=True); (home / 'vault' / 'vault.json.enc').touch()
 Store(home / 'vault').items.append(item('own', origin='https://own.test'))
@@ -139,6 +164,22 @@ test('"Not now" and a box whose time ended are the last question of that Turn; a
  assert.equal(kind(out.late),'prompt_unavailable'); assert.match(out.late[0].error,/^The box in the chat for https:\/\/shop\.test closed with no answer\. Do not ask again in this turn/);
  assert.doesNotMatch(out.late[0].error,/hermes/i,'Hermes\'s own command line is no help here');
  assert.equal(kind(out['late again']),'asked_already');
+});
+
+test('a box nobody was there to see is told as that and not as late, with the sign-in that is missing',()=>{
+ const [login,again]=out.nobody;
+ assert.equal(kind(login),'nobody_here'); assert.match(login[0].error,/nobody is here to give it.*the sign-in for https:\/\/shop\.test is missing/s); assert.equal(login[0].site,'https://shop.test');
+ assert.equal(kind(again),'asked_already'); assert.equal(kind(out.left),'nobody_here','everyone who had the chat open left it');
+});
+
+test('a sign-in saved while a person took the Screen, or the page broke, is told as saved, and takes the old one\'s place',()=>{
+ for(const [[said,kept],why] of out['saved, not filled'].map((one,at)=>[one,['human_has_control','no_page','human_has_control'][at]])) {
+  assert.deepEqual([said.success,said.error_type,said.saved,said.site],[false,why,true,'https://shop.test']); assert.match(said.error,/The sign-in was saved/); assert.equal(kept.length,1);
+ }
+});
+
+test('one that could not be saved is told in the plugin\'s own words, and is asked for again when the person says so',()=>{
+ assert.equal(kind(out.unsaved),'save_failed'); assert.equal(out.unsaved[0].site,'https://shop.test'); assert.doesNotMatch(JSON.stringify(out.unsaved[0]),/typed/);
 });
 
 test('a Turn with nobody there fills a saved sign-in, opens no box and is told which one is missing',()=>{

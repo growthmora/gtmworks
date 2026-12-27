@@ -3,7 +3,7 @@
 // plugin's own route. The last box is left alone until Hermes's own limit of 180 seconds ends it, which is why this half takes over
 // three minutes. A verdict other than docs/engine-probes/vault.md's exits non-zero.
 import {randomUUID} from 'node:crypto';
-import {docker,engine,fail,imageLine,main,sleep} from '../engine-stack/engine.mjs';
+import {docker,engine,fail,imageLine,main,manage,must,sleep} from '../engine-stack/engine.mjs';
 import {provideAgent} from '../../../lib/engine/agents.mjs';
 import {openBotChat,sendBotChat} from '../../../lib/engine/bot-chat.mjs';
 import {forgetTurns,forgetWatches,giveSignIn,giveTeamSignIn,openTurns,sendTurn,teamChatKey,turnEvents,watchTeamChat} from '../../../lib/engine/turns.mjs';
@@ -36,6 +36,12 @@ await main(async()=>{
 
  const {session}=await openBotChat(at,{name:'Lead'}); const key=teamChatKey(agent);
  const send=async text=>{ const sent={session,input:`Message from Mona: ${randomUUID()}\n${text}`,idempotencyKey:`team-chat:${randomUUID()}`}; return until('the send to be taken',async()=>{ const run=await sendBotChat(at,sent); return typeof run==='string'?run:null; }); };
+ // Sent with no page on the chat: nobody is asked, and the Turn goes on at once.
+ const read=async()=>(await must('read the Team chat',manage(`/api/sessions/${encodeURIComponent(session)}/messages?profile=${T}&order=oldest&limit=200`))).messages;
+ const sentAt=Date.now(); await send(words('enter_code'));
+ const alone=JSON.stringify(await until('the Turn with nobody there',async()=>{ const rows=await read(); return rows.at(-1)?.role==='assistant'&&JSON.stringify(rows.at(-1)).includes('went on')&&rows; }));
+ const took=Math.round((Date.now()-sentAt)/1000);
+ check('9-alone',alone.includes('nobody_here')&&alone.includes('the one-time code for http://shop.test is missing')&&took<60,`a Team chat's Turn nobody has open opens no box, is told which site waits, and goes on (${took} seconds, the page's opening among them)`);
  const watch=watchTeamChat(at,{agent,company:randomUUID()}); await watch.attached;
  page=told(key); await send(words('enter_code'));
  ask=await page.asked(); given=await giveTeamSignIn(agent,{request:ask.id,value:code()},at); [how,end]=[await page.how(),await page.over()];

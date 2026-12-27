@@ -39,20 +39,24 @@ sign-in and a one-time code, changes the `browser` row of
    code is one person's, for one Turn. gtmworks's server reads the person and their Role again at the press (`lib/sign-in-box.ts`); anyone else
    reads what the Agent needs and who can give it.
 6. **What is typed goes from the box to the Engine's socket and is kept by nobody else**: in no message, prompt, tool's answer, log or table. The Activity
-   log says who saved a sign-in, from which Agent's box and for which site.
+   log says who saved a sign-in, from which Agent's box and for which site. It is written as the Engine takes
+   what was given; one the Engine then could not keep is said in the chat.
 7. **The same Turn carries on, and never waits for ever.** "Not now", Hermes's own limit of 180 seconds, a Stop and an Engine that starts again each
-   end the box with a line. After a box that gave nothing the Agent does not ask again in that Turn. The line is read from the session's own step.
+   end the box with a line, as does a chat nobody has open: Hermes then asks nobody, and the line says so. After a box that gave nothing the Agent does not ask again in that Turn. The line is read from the session's own step.
 8. **A Turn with nobody there opens no box.** A Routine's run, one an event starts included, fills what is saved, and says which site's sign-in is
    missing. A Webhook that starts a Run itself has no Screen and no such tool ([ADR 0078](0078-a-public-door-for-an-outside-systems-signed-event.md)).
-9. **The order an Agent is told**: the Company's saved sign-in, then one a person in the chat gave to be used (#5404), then the box; never a
+9. **Sign-ins and codes only.** Hermes's vault can also hold payment cards and addresses, and ask an outside password manager. #5402 leaves them out:
+   paying from a card a Company saved is a power over its money that nobody asked for, and an outside manager is a second place to look after.
+10. **The order an Agent is told**: the Company's saved sign-in, then one a person in the chat gave to be used (#5404), then the box; never a
    question for a password in a message.
 
 ## What this does not promise
 
-**An Agent can read a password while it is on the page, and the box says so.** The tool's answer, the names `computer_use` reads and a
+**An Agent can read a password when it uses it, and the box says so.** The tool's answer, the names `computer_use` reads and a
 command that prints the field do not hold it: the first two never did, and Hermes puts a mark in place of the last. But the browser is the
 Agent's own, in a sandbox where the Agent runs commands, and one that encodes the field before it prints it does read it (measurement 4).
-Closing that would take the Agent's terminal or its browser away, which [ADR 0020](0020-full-power-first-limits-only-after-a-real-problem.md) does not. So the vault keeps a password
+The browser is also the one that says which site is in front, so an Agent that rebuilt it to lie about that would be given the password
+of a site nobody opened: the check of the site keeps out another site's page, not the Agent. Closing either would take the Agent's terminal or its browser away, which [ADR 0020](0020-full-power-first-limits-only-after-a-real-problem.md) does not. So the vault keeps a password
 out of what is stored and sent, not out of the hands of an Agent that sets out to read it. The rule tells it not to.
 
 The names of the saved sign-ins, never their passwords, are in the tool's `list`, so an Agent can tell two accounts of one site apart.

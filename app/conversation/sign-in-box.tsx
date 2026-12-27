@@ -29,10 +29,10 @@ function Frame({agent,want,site,end,...box}:Box&{end:SignInEnd|null}&Pick<Parame
 }
 
 /** The box while the Turn waits, and how it ended (`end`) as the live read tells it. `settle`: this page's own press landed. */
-export function SignInBox({company,at,request,writer,end,settle,...of}:Box&{company:string,at:SignInAt,request:string,writer:boolean,end:SignInEnd|null,settle:(how:'given'|'declined')=>void}) {
+export function SignInBox({company,at,request,writer,end,settle,...box}:Box&{company:string,at:SignInAt,request:string,writer:boolean,end:SignInEnd|null,settle:(how:'given'|'declined')=>void}) {
  const [read,setRead]=useState<Pressers|null>(null); const [reads]=useState(readOrder);
  const [shown,setShown]=useState(false); const [sending,setSending]=useState<'give'|'skip'|null>(null); const [error,setError]=useState(''); const [late,setLate]=useState(false);
- const field=useId(); const place=useRef<HTMLDivElement>(null); const held=useRef(false); const {want}=of;
+ const field=useId(); const place=useRef<HTMLDivElement>(null); const held=useRef(false); const {want}=box;
  const where=JSON.stringify({company,request,...at}); const over=end??(late?'late':null);
  useEffect(()=>{
   if(over) return;
@@ -60,14 +60,14 @@ export function SignInBox({company,at,request,writer,end,settle,...of}:Box&{comp
  };
  const give=(event:FormEvent<HTMLFormElement>)=>{
   event.preventDefault();
-  const typed=new FormData(event.currentTarget); const of=(name:string)=>String(typed.get(name)??'');
-  if(want==='code') return of('code').trim()?void send({code:of('code').trim()}):setError('needCode');
-  return of('username').trim()&&of('password')?void send({name:of('username').trim(),password:of('password')}):setError('needName');
+  const form=new FormData(event.currentTarget); const typed=(name:string)=>String(form.get(name)??'');
+  if(want==='code') return typed('code').trim()?void send({code:typed('code').trim()}):setError('needCode');
+  return typed('username').trim()&&typed('password')?void send({name:typed('username').trim(),password:typed('password')}):setError('needName');
  };
  const later=writer?{label:say('later'),run:()=>void send({skip:true}),busy:!!sending}:undefined;
  const missing=error==='needName'||error==='needCode';
  return <div className="sign-in-box" ref={place} tabIndex={-1} onFocus={()=>{ held.current=true; }} onBlur={event=>{ if(event.relatedTarget) held.current=event.currentTarget.contains(event.relatedTarget); }}>
-  <Frame {...of} end={over} pressers={read&&{...read,may:read.may&&writer}} left={later} error={error?say(error):undefined}>
+  <Frame {...box} end={over} pressers={read&&{...read,may:read.may&&writer}} left={later} error={error?say(error):undefined}>
    <form className="app-box__form" method="post" autoComplete="on" onSubmit={give} onInput={()=>{ if(missing) setError(''); }}>
     {want==='login'?<>
      <label className="app-box__field"><span>{say('name')}</span><input className="set-input" name="username" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} dir="auto" aria-invalid={missing||undefined}/></label>

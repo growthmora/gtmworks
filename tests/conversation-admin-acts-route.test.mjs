@@ -24,6 +24,7 @@ export const heldSession=()=>null;
 export const standingWork=async()=>false;
 export const turnsWriter=()=>undefined; export const claimTurns=()=>()=>{};
 export const leaveBox=async()=>'answered';
+export const giveSignIn=async()=>({state:'given'});
 export const armRetry=()=>({turn:'run-retry',at:Date.now()+1000});
 export const askedTurn=({conversation,turn,request})=>globalThis.__act.askedTurn?.({conversation,turn,request})??null;
 export const cancelScheduledRetry=()=>{};

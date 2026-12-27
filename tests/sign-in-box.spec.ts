@@ -54,7 +54,7 @@ for(const kind of ['private','team'] as const) {
   await ask(page,kind,'save_login','Three orders came today.');
   const asked=page.getByRole('region',{name:'Sign-in for shop.example'}).last();
   await expect(asked).toContainText('Kept for the Company. All its Agents can use it, on this site only.');
-  await expect(asked).toContainText('An Agent can read the password while it is on the page.');
+  await expect(asked).toContainText('An Agent can read the password when it uses it.');
   const name=asked.getByLabel('Email or username'); const secret=asked.getByLabel('Password',{exact:true}); const show=asked.getByRole('button',{name:'Show password'});
   // What a password manager finds the fields by.
   await expect(name).toHaveAttribute('autocomplete','username'); await expect(secret).toHaveAttribute('autocomplete','current-password');

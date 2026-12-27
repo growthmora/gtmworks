@@ -6,7 +6,7 @@ import { counted } from '@/lib/i18n.mjs';
 import { useConversationText } from '@/app/conversation/text';
 import { useShelfKept } from '@/app/conversation/shelf-store';
 import { GoalRow, Head, ShelfFrame } from '@/app/conversation/shelf-parts';
-import { ran, SubagentRow, useNow, useShelfSubagents, type SubagentStop } from '@/app/conversation/shelf-subagents';
+import { ran, SubagentRow, useNow, useShelfSubagents, useSubagentStops } from '@/app/conversation/shelf-subagents';
 import type { ShelfView } from '@/lib/engine/turns.mjs';
 
 // The shelf above the box (#1508; spec #1460 A133, A134, A138, B11, B12; design-reference-conversation:
@@ -132,7 +132,6 @@ export function ShelfPanel({company,conversation,agent,agentId,person,busy,write
  const [sawActive,setSawActive]=useState(false);
  const processes=(shelf?.processes??[]).filter(each=>!kept.dismissed.has(each.id));
  const subagents=useShelfSubagents(shelf?.subagents,kept.dismissed);
- const [subStops,setSubStops]=useState<Record<string,SubagentStop>>({});
  const now=useNow(subagents.working>0||processes.some(each=>each.state==='running'));
  const todos=shelf?.todos??null;
  const todosActive=!!todos?.some(todo=>todo.state==='now'||todo.state==='next');
@@ -150,14 +149,11 @@ export function ShelfPanel({company,conversation,agent,agentId,person,busy,write
   setStopping(now=>{ const next={...now}; if(stopped) next[process.id]=stopped; else delete next[process.id]; return next; });
   read();
  };
- const stopSub=async(id:string)=>{
-  setSubStops(now=>({...now,[id]:'stopping'}));
-  const answer=await post(company,conversation,{act:'stopSubagent',subagent:id});
-  // Taken: it reads Stopping until the shelf says it stopped. One the Engine found none of had ended: the shelf is read
-  // again and says how, and it is never told as stopped.
-  if(!answer||answer.error||answer.stopped!=='stopped') setSubStops(now=>{ const next={...now}; if(!answer||answer.error) next[id]='failed'; else delete next[id]; return next; });
+ const subStops=useSubagentStops(async subagent=>{
+  const answer=await post(company,conversation,{act:'stopSubagent',subagent});
   read();
- };
+  return !answer||answer.error?'failed':answer.stopped==='stopped'?'stopped':'none';
+ });
  const actGoal=async(act:'pause'|'resume'|'clear')=>{
   setGoalActing(true); setGoalFailed(false);
   const answer=await post(company,conversation,{act});
@@ -171,7 +167,7 @@ export function ShelfPanel({company,conversation,agent,agentId,person,busy,write
  if(goal) rows.push(<GoalRow key="goal" goal={goal} agent={agent} open={open==='goal'} toggle={()=>toggle('goal')} writer={writer} acting={goalActing} failed={goalFailed&&c('shelfGoalFailed',agent)} confirm={confirm} setConfirm={setConfirm} act={actGoal}/>);
  if(showTodos&&todos) rows.push(<TodosRow key="todos" todos={todos} open={open==='todos'} toggle={()=>toggle('todos')}/>);
  for(const sub of subagents.shown) rows.push(<SubagentRow key={sub.id} sub={sub} now={now} open={open===sub.id} toggle={()=>toggle(sub.id)} writer={writer}
-  stopping={subStops[sub.id]} stop={()=>void stopSub(sub.id)} dismiss={()=>kept.dismiss(sub.id)}/>);
+  stopping={subStops.stops[sub.id]} stop={()=>void subStops.stop(sub.id)} dismiss={()=>kept.dismiss(sub.id)}/>);
  for(const process of processes) rows.push(<ProcessRow key={process.id} process={process} agent={agent} now={now} open={open===process.id} toggle={()=>toggle(process.id)} writer={writer}
   stopping={stopping[process.id]} stop={()=>void stop(process)} dismiss={()=>kept.dismiss(process.id)}/>);
  const running=processes.filter(each=>each.state==='running').length;

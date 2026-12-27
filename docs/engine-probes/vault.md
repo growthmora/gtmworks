@@ -24,12 +24,13 @@ Run it again with `sh docs/engine-probes/vault/run.sh` (about five minutes, thre
 | 7 | A person who presses "Not now" (an empty answer)? | The tool is told so, and a second call in that Turn is answered without asking anybody. |
 | 8 | Where are the password and the code once typed? | In no file, log or database of the Engine, no file of the sandbox, no command line of either, and no request to the model. The vault's own file is encrypted. |
 | 9 | Does gtmworks's server hold the box in both chats? | Yes: on the Conversation's socket, and in a Team chat, whose Turn a Run begins, over the plugin's `team-chat-watch` route. What is typed is taken and the same Turn carries on. |
+| 9 | And a Team chat no page has open? | No box: Hermes asks nobody, the Agent is told which site waits and for what, and the Turn goes on. |
 | 10 | A box nobody answers? | It ends after 180 seconds, is told as late, and the Turn goes on. An answer after it is sent nowhere. |
 
 ## What it means
 
 - The box and [ADR 0098](../adr/0098-a-company-has-one-vault-of-saved-sign-ins-and-a-box-in-the-chat-asks-for-one.md) say that an Agent can read the
-  password while it is on the page. Hermes's mark covers a slip, not a command written to get round it, and closing that would take the Agent's terminal
+  password when it uses it. Hermes's mark covers a slip, not a command written to get round it, and closing that would take the Agent's terminal
   or its browser away.
 - `browser` cannot stay in `agent.disabled_toolsets`: Hermes takes a disabled toolset's tools away one by one, whichever toolset
   they are registered in, and `browser_vault` with them. It is in no platform's list, its other tools are registered as never there, and

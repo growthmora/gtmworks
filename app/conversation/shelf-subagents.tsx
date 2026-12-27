@@ -25,18 +25,31 @@ export function useNow(on:boolean) {
 }
 
 /** This page's Stop of a sub-agent: on its way, or unanswered. */
-export type SubagentStop='stopping'|'failed';
+type SubagentStop='stopping'|'failed';
 
 /** The sub-agents the shelf draws: each working one, and each this page saw working, however it ended, until dismissed. One
  * already ended at the first read has no row; its card tells it. `working` counts those at work. */
-export function useShelfSubagents(subagents:ShelfSubagent[]|undefined,dismissed:ReadonlySet<string>) {
+export function useShelfSubagents(listed:ShelfSubagent[]|undefined,dismissed:ReadonlySet<string>) {
  const [seen,setSeen]=useState<ReadonlySet<string>>(new Set());
- const all=subagents??[];
+ const all=listed??[];
  const fresh=all.filter(sub=>sub.state==='working'&&!seen.has(sub.id));
  // Set while drawing, as React's own pattern for state that follows a prop: the draw is redone at once.
  if(fresh.length) setSeen(new Set([...seen,...fresh.map(sub=>sub.id)]));
  const shown=all.filter(sub=>sub.state==='working'||seen.has(sub.id)&&!dismissed.has(sub.id));
  return {shown,working:shown.filter(sub=>sub.state==='working').length};
+}
+
+/** The Stops this page pressed, by sub-agent. `post` sends one and says what became of it: `stopped`, once the Engine took it,
+ * which reads Stopping until the shelf says it stopped; `none`, when the Engine found none to stop, as it had ended, which the
+ * shelf then says and is never told as stopped; or `failed`. */
+export function useSubagentStops(post:(subagent:string)=>Promise<'stopped'|'none'|'failed'>) {
+ const [stops,setStops]=useState<Record<string,SubagentStop>>({});
+ const stop=async(id:string)=>{
+  setStops(each=>({...each,[id]:'stopping'}));
+  const how=await post(id);
+  if(how!=='stopped') setStops(each=>{ const next={...each}; if(how==='failed') next[id]='failed'; else delete next[id]; return next; });
+ };
+ return {stops,stop};
 }
 
 export function SubagentRow({sub,now,open,toggle,writer,stopping,stop,dismiss}:{sub:ShelfSubagent,now:number,open:boolean,toggle:()=>void,writer:boolean,stopping?:SubagentStop,stop:()=>void,dismiss:()=>void}) {
