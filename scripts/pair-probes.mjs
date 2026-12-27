@@ -94,17 +94,19 @@ if(!isMainThread&&workerData?.pairProbes) {
  let builds=workerData.builds, running=true;
  const now=()=>Math.round((performance.timeOrigin+performance.now()-clockBase)*10)/10;
  const sleep=(/** @type {number} */ ms)=>new Promise(resolve=>setTimeout(resolve,ms));
- const ask=async(/** @type {Journey} */ journey)=>{
+ /** `named` is told the gateway's id of the request once its head came, so an answer cut after it still has one. */
+ const ask=async(/** @type {Journey} */ journey,/** @type {(request:string|null)=>void} */ named)=>{
   const answer=await fetch(`${origin}${journey.path}`,{redirect:'manual',signal:AbortSignal.timeout(10000),headers:{...(journey.cookie?{cookie:journey.cookie}:{}),origin}});
-  const request=answer.headers.get('x-pair-request');
-  return {request,sample:judged(journey,answer.status,await answer.text(),builds,request)};
+  const request=answer.headers.get('x-pair-request'); named(request);
+  return judged(journey,answer.status,await answer.text(),builds,request);
  };
  /** One request of a journey, judged on its own wait, its sample sent to the main thread once answered. */
  const once=async(/** @type {Journey} */ journey)=>{
   const at=now();
-  let sample;
-  try { const answer=await ask(journey), end=now(); sample={at,...answer.sample,...(end-at>slowOver?{request:answer.request}:{}),end}; }
+  let sample, request=/** @type {string|null} */ (null);
+  try { sample={at,...await ask(journey,id=>{ request=id; }),end:now()}; }
   catch(error) { const message=String(error?.cause?.code??error?.message??error); sample={at,end:now(),ok:false,error:message.slice(0,120),closed:/RESET|SOCKET|closed|terminated/i.test(message)}; }
+  if(sample.end-at>slowOver) sample={...sample,request};
   parentPort?.postMessage({name:journey.name,sample});
  };
  const loops=paced(list,{cadence,inFlight},{now,sleep},()=>running,once);

@@ -206,11 +206,13 @@ test('the probe thread sends as many requests of one journey at once as it is to
 });
 
 test('an answer slower than the limit it is given keeps the gateway\'s id of its request, whatever its journey (#5355)', async t => {
- const {origin}=await serve(t,(_request,response)=>{ response.setHeader('x-pair-request','r-9'); response.end('{}'); });
+ const {origin}=await serve(t,(request,response)=>{ response.setHeader('x-pair-request','r-9'); if(request.url!=='/torn') { response.end('{}'); return; } response.setHeader('content-length','99'); response.write('{'); setTimeout(()=>response.destroy(),5); });
  const journeys={};
  // Every answer takes longer than a limit below zero, so nothing here rests on how fast the machine is.
- const probes=probing(t,{origin,cadence:20,clockBase:performance.timeOrigin,journeys,builds:{A:null,B:null},slowOver:-1},[{name:'health',path:'/api/health',cookie:'',check:'ok'}]);
- await until(()=>journeys.health.length>=1,'the probe was answered');
+ const probes=probing(t,{origin,cadence:20,clockBase:performance.timeOrigin,journeys,builds:{A:null,B:null},slowOver:-1},[{name:'health',path:'/api/health',cookie:'',check:'ok'},{name:'torn',path:'/torn',cookie:'',check:'ok'}]);
+ await until(()=>journeys.health.length>=1&&journeys.torn.length>=1,'the probes were answered');
  await probes.stop();
  assert.ok(journeys.health.every(sample=>sample.ok&&sample.request==='r-9'));
+ // An answer cut after its head came still names its request, so its line is never said to be missing.
+ assert.ok(journeys.torn.every(sample=>!sample.ok&&sample.error&&sample.request==='r-9'));
 });

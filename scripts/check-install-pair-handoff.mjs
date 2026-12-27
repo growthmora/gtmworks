@@ -69,6 +69,8 @@ const nginxConf='scripts/install-nginx.conf';
 // The fake model holds each Turn's answer this long, so a Turn is still working through warm-up and the switch.
 const holdSeconds=Number(process.env.PAIR_HOLD_SECONDS||150);
 const blindLimit=Number(process.env.PAIR_BLIND_LIMIT_MS||2000);
+/** A journey request that waits longer keeps its id and its gateway line in the evidence (#5355). */
+const slowOver=blindLimit/2;
 
 // One seeded stream of numbers (mulberry32) for every choice the run makes, so a replay with the same seed makes the same.
 const random=(state=>()=>{ state|=0; state=state+0x6d2b79f5|0; let t=Math.imul(state^state>>>15,1|state); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; })(seed);
@@ -632,7 +634,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  // and keeps the gateway's id of its request, so its own line names where it went and how long each destination took
  // (#3672), and how much of the page came and whether it came to its end: a member's whole page, never part of one.
  // Each journey is sent every `cadence` ms whatever its answers take (#3652), up to the blind limit's worth in flight.
- probes.push((driver?driver.probes:probeThread)({origin,cadence,clockBase:performance.timeOrigin+started,journeys:evidence.journeys,builds,inFlight:Math.ceil(blindLimit/cadence)+1,load:evidence.load.probes,slowOver:blindLimit/2},[
+ probes.push((driver?driver.probes:probeThread)({origin,cadence,clockBase:performance.timeOrigin+started,journeys:evidence.journeys,builds,inFlight:Math.ceil(blindLimit/cadence)+1,load:evidence.load.probes,slowOver},[
   {name:'signed-out page',path:'/sign-in',cookie:'',check:'visit'},
   {name:'member page',path:`/c/${slug}/home`,cookie:member.cookie,check:'visit'},
   {name:'Add-on API',path:`${addonPath}/api/me`,cookie:member.cookie,check:'member'},
@@ -2389,7 +2391,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  evidence.misc={oldIdentity,softIdentity,bIdentity,lostAckRetryStatus:retried.status,baselineChoice,switchedChoice,rolledChoice,bChoice,misdirected,competing:{A:competedA,B:competedB},oldLazyMissing:oldLazyMissing.slice(0,10),softMove:{...softMove,reads:softMove.reads.length},bMove:{...bMove,reads:bMove.reads.length},strayMove:{...strayMove,reads:strayMove.reads.length},brokenLiveStatus:brokenLive.status,brokenMove:brokenMove.status,candidateLog};
  evidence.gatewayLines=log.length;
  // Beside the count, the lines of every journey request that waited over half the limit, with its render's owner read (#5355).
- evidence.slowRequests=slowRequests(evidence.journeys,log,{over:blindLimit/2});
+ evidence.slowRequests=slowRequests(evidence.journeys,log,{over:slowOver});
  // ---- A candidate that fails (#3526): each case's routing, work in flight and writes, each with a broken twin ----
  /** A request's own gateway lines: by its `pair` marker, or by the id of the request the browser saw answered. */
  const linesOfPair=(/** @type {string} */ pair)=>log.filter(line=>line.pair===pair);

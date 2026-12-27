@@ -240,7 +240,7 @@ test('each slow request of a failed window is printed with the time at the gatew
   const verdicts = judgeAgain(failed);
   assert.equal(verdicts['continuity: member page, warm-up to recovery'].verdict, 'pass');
   const report = reportTables(failed);
-  assert.ok(report.includes('| slow candidate, after an acknowledged write | member page | 3610 | 2500 | 200 | A | 50 | 50 | candidate – / – / 1100 → web 1 / 1290 / 1300 | +1160: 200, 900 (gateway 5; web 0 / 890 / 895) |'), report);
+  assert.ok(report.includes('| slow candidate, after an acknowledged write | member page | 3610 | 2500 | 200 | A | 50 | 50 | candidate – / – / 1100 → web 1 / 1290 / 1300 | +1160: 200, 900 (gateway itself 5; web 0 / 890 / 895) |'), report);
   assert.ok(report.includes('| slow candidate, after an acknowledged write | member page | 3700 | 1200 |  |  |  |  | missing: no answer named its request | none |'));
   assert.doesNotMatch(report, /\| 1111 \||\| 1333 \|/);
   // The lines kept beside the evidence change no verdict, and evidence without them has no section.

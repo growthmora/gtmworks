@@ -69,7 +69,7 @@ export function loadIn(load,window) {
  * @param {{over:number}} limit */
 export function slowRequests(journeys,lines,{over}) {
  const rounded=(/** @type {number} */ value)=>Math.round(value*10)/10;
- const split=(/** @type {any} */ line)=>{
+ const accountOf=(/** @type {any} */ line)=>{
   const upstreams=(line.to??[]).map((/** @type {string} */ to,/** @type {number} */ index)=>({to:/^[a-z][\w -]*$/i.test(to)?to:'unnamed',
    connect:line.times?.connect?.[index]??null,head:line.times?.head?.[index]??null,answered:line.times?.answered?.[index]??null}));
   const took=line.start===null?null:line.at-line.start;
@@ -80,8 +80,8 @@ export function slowRequests(journeys,lines,{over}) {
  return Object.entries(journeys).flatMap(([journey,samples])=>samples.filter(sample=>typeof sample.end==='number'&&sample.end-sample.at>over).map(sample=>{
   const line=sample.request?own.get(sample.request):null;
   return {journey,at:sample.at,waited:rounded(sample.end-sample.at),status:sample.status??null,build:sample.identity??null,
-   ...(line?split(line):{missing:sample.request?'no line in the gateway\'s log':'no answer named its request'}),
-   ownerReads:(sample.request&&reads.get(sample.request)||[]).map((/** @type {any} */ read)=>({after:line&&line.start!==null&&read.start!==null?read.start-line.start:null,...split(read)}))};
+   ...(line?accountOf(line):{missing:sample.request?'no line in the gateway\'s log':'no answer named its request'}),
+   ownerReads:(sample.request&&reads.get(sample.request)||[]).map((/** @type {any} */ read)=>({after:line&&line.start!==null&&read.start!==null?read.start-line.start:null,...accountOf(read)}))};
  })).sort((a,b)=>a.at-b.at);
 }
 
