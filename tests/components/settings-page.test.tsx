@@ -49,8 +49,8 @@ test('on a phone the list is a column of sections and the open section takes its
  expect(document.getElementById('sov-nav-l-company')!.textContent).toBe('Company');
  expect(list.getByRole('searchbox', { name: 'Find a setting' }).element()).toBeVisible();
  const controls = sections.getByRole('link').elements();
- // Twenty rows (#612, Voice #863, the Hermes row of #869, Tools' keys #1132, Business lines #1157, Add-ons #1367, Your voice #1481, Your profile #3418, Everything the Engine can do #3707).
- expect(controls).toHaveLength(20);
+ // Twenty-one rows (#612, Voice #863, the Hermes row of #869, Tools' keys #1132, Business lines #1157, Add-ons #1367, Your voice #1481, Your profile #3418, Everything the Engine can do #3707, Saved sign-ins #5403).
+ expect(controls).toHaveLength(21);
  expect(controls.map(control => [control.textContent, ...tapArea(control)]).filter(([, width, height]) => Number(width) < 44 || Number(height) < 44)).toEqual([]);
  await list.unmount();
  // A section open hides the list and fills the page itself, with no sideways scroll.

@@ -8454,6 +8454,33 @@ end $$;
 ALTER FUNCTION public.log_screen_woken(c uuid, agent uuid) OWNER TO postgres;
 
 --
+-- Name: log_sign_in_change(uuid, uuid, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_sign_in_change(c uuid, person uuid, act text, site text, change uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+begin
+ if person is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null
+   and m.role='owner') then raise exception 'signInNotAllowed' using errcode='42501'; end if;
+ if act is null or act not in ('added','changed','removed') or change is null or site is null or site !~ '^https?://[^/?#@[:space:]]{1,255}$' then
+  raise exception 'signInUnknown' using errcode='22023'; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
+  values(c,person,public.log_actor_kind(c,person),(select p.name from public.people p where p.id=person),'company','sign_in_'||act,
+   jsonb_build_object('site',site,'change',change),'sign_in',nextval('public.agent_log_ids'),now())
+  on conflict do nothing;
+end $_$;
+
+ALTER FUNCTION public.log_sign_in_change(c uuid, person uuid, act text, site text, change uuid) OWNER TO postgres;
+
+--
+-- Name: FUNCTION log_sign_in_change(c uuid, person uuid, act text, site text, change uuid); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.log_sign_in_change(c uuid, person uuid, act text, site text, change uuid) IS 'One Activity row of a saved sign-in an Administrator added, changed or removed in Settings: who, what was done and the site, never the name or the password (#5403); the server''s alone.';
+
+--
 -- Name: log_sign_in_saved(uuid, uuid, uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -26621,6 +26648,13 @@ GRANT ALL ON FUNCTION public.log_screen_taken(c uuid, agent uuid) TO authenticat
 
 REVOKE ALL ON FUNCTION public.log_screen_woken(c uuid, agent uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_screen_woken(c uuid, agent uuid) TO authenticated;
+
+--
+-- Name: FUNCTION log_sign_in_change(c uuid, person uuid, act text, site text, change uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_sign_in_change(c uuid, person uuid, act text, site text, change uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_sign_in_change(c uuid, person uuid, act text, site text, change uuid) TO service_role;
 
 --
 -- Name: FUNCTION log_sign_in_saved(c uuid, agent uuid, person uuid, site text, change uuid); Type: ACL; Schema: public; Owner: postgres

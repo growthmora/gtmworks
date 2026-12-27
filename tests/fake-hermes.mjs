@@ -20,6 +20,7 @@ import { everyAgentTools, mainAgentTools } from '../lib/engine/plan-board-tools.
 import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
 import { askedBy, isWhiteboardTool, whiteboardTool } from './fake-whiteboards.mjs';
 import { walkTip } from './fake-hermes-socket/sessions.mjs';
+import { vaultCall } from './fake-hermes-socket/vault.mjs';
 import { originOf, readLaneClock } from './lane.mjs';
 // The pinned Engine's Kanban wake text (locales/en.yaml gateway.kanban.wake, gateway/kanban_watchers_notifier.py build_wake_text).
 const kanbanWakeStatus={completed:'completed',crashed:'crashed (worker exited); dispatcher will retry',blocked:'blocked; needs attention',
@@ -5081,6 +5082,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      return fail(-32601,`unknown method: ${call.method}`);
     }
     const name=typeof params.profile==='string'?params.profile:'';
+    // Every profile's vault is the Company's (ADR 0098), the root profile's too.
+    if(call.method.startsWith('vault.')&&(name==='default'||settings.profiles.has(name))) return vaultCall(settings.chat.vault,call.method,params,ok,fail,()=>ws.close());
     if(!settings.profiles.has(name)) return fail(4064,`Profile '${name}' does not exist.`);
     const screen=settings.screens.get(name)??{}; settings.screens.set(name,screen);
     const status=()=>({profile:name,supported:screen.supported!==false,installed:!screen.missing?.length,missing:screen.missing??[],running:screen.running===true,pid:null,

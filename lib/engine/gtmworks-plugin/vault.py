@@ -23,6 +23,7 @@ import os
 import shutil
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from . import screen_page
 
@@ -109,13 +110,16 @@ def _listed() -> str:
 
 
 def _only_newest(handle: str) -> None:
-    """A sign-in saved again, its password changed, is the one there is: Hermes adds it beside the old one."""
+    """A sign-in saved again, its password changed, is the one there is: Hermes adds it beside the old one. A label
+    an Administrator gave the old one in Settings (#5403) stays; one saved in a chat has its site's host for a label."""
     from agent.vault_store import get_vault_store
     logins = _logins()
     new = next((meta for meta in logins if meta.id == handle), None)
     for old in logins:
         if new and old.id != new.id and (old.origin, old.identifier) == (new.origin, new.identifier):
             get_vault_store().remove_item(old.id)
+            if old.label and old.label != urlsplit(old.origin).netloc:
+                get_vault_store().update_item(new.id, label=old.label)
 
 
 def _someone_can_answer(action: str) -> bool:

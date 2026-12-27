@@ -34,6 +34,8 @@ export function PartsReader({person}:{person:string}) {
  if(readerOf!==person) { readerOf=person; kept.clear(); }
  return null;
 }
+/** Who reads this page, for what else this browser keeps as theirs (app/narrowed.ts). */
+export const readerNow=()=>readerOf;
 // What the page was drawn with (#2477): the last good read of each of its section's parts, which the web process kept and the
 // server read before the page's first bytes left. It is given down the tree, never held in a variable, so a read drawn for
 // one person is never in reach of another's page. `reads` is by what each is of: its part, Agent, Skill and days. `section` is

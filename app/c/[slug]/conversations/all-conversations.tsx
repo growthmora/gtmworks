@@ -15,6 +15,7 @@ import { useConversationArchive, type ArchivedChat } from '@/app/conversation-ar
 import { useConversationDelete } from '@/app/conversation-delete';
 import { MoreMenu, type MoreMenuItem } from '@/app/more-menu';
 import { useConversationAddress } from '@/app/conversation-address';
+import { keepPageNarrowed, pageNarrowed } from '@/app/narrowed';
 import { FilterChips, FilterEmpty, ListFilter, ListSort, filtersOn, noFilters, statusWords, useNumber, type ListFilters } from '@/app/conversation-list-tools';
 import { conversationSorts, type ConversationSort } from '@/lib/conversation-filter.mjs';
 import type { ConversationAsked, ConversationCursor, ConversationPage, ConversationTab, ListedChat } from '@/lib/all-conversations';
@@ -85,6 +86,14 @@ function keep(at:Omit<LeftAt,'top'>) {
 }
 // How far down a list is, as it is scrolled; one out of sight, under the frame of the page on its way, has no height to read.
 function noteTop(id:string|undefined,box:HTMLElement|null) { const list=id&&listsSeen.get(id); if(list&&box?.clientHeight) list.top=box.scrollTop; }
+// Its search and filters outlive that memory (#5420, app/narrowed.ts): a reload reads the list again as it was narrowed.
+type Narrowed=Pick<Asked,'filters'|'q'>;
+const strings=(value:unknown)=>Array.isArray(value)?value.filter((one):one is string=>typeof one==='string'):[];
+const narrowedHere=():Narrowed|null=>{
+ const kept=pageNarrowed('conversations') as {q?:unknown,filters?:Partial<Record<keyof ListFilters,unknown>>}|null; if(!kept) return null;
+ const {statuses,agents,owners,everyone}=kept.filters??{};
+ return {q:typeof kept.q==='string'?kept.q:'',filters:{statuses:strings(statuses).filter((one):one is ListFilters['statuses'][number]=>one in statusWords),agents:strings(agents),owners:strings(owners),everyone:everyone===true}};
+};
 const sameList=(a:Asked,b:Asked)=>a.show===b.show&&JSON.stringify(choicesOf(a))===JSON.stringify(choicesOf(b));
 export default function AllConversations({slug,company,person,tab,first,people,conversationListPage}:{slug:string,company:string,person:string,tab:ConversationTab,first:ConversationPage|null,people?:People,conversationListPage:ListPageReader}) {
  const {t}=useI18n();
@@ -131,11 +140,12 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  const order=(sort:ConversationSort)=>{ keepSort(person,sort); load({...asked,sort}); };
  // The list the page opened on.
  const [opened]=useState(tab);
- // The order this person chose before, in this browser, once the page is in it: drawn with its first page, unless the
- // person asked for something else meanwhile.
+ // The order this person chose before, in this browser, and what this list was narrowed by before a reload, once the page is
+ // in it: drawn with its first page, unless the person asked for something else meanwhile.
  useEffect(()=>{
-  const kept=storedSort(person); if(back||!kept||kept==='updated') return;
-  const mine=++ask.current; const next:Asked={show:opened,filters:noFilters,sort:kept,q:''};
+  if(back) return;
+  const kept=storedSort(person)??'updated', narrowed=narrowedHere(); if(kept==='updated'&&!narrowed) return;
+  const mine=++ask.current; const next:Asked={show:opened,filters:noFilters,q:'',...narrowed,sort:kept};
   // A read that failed leaves the server's page as it is, in Updated.
   void conversationListPage(company,next.show,choicesOf(next),null).catch(()=>null).then(found=>{ if(found&&mine===ask.current) { setAsked(next); setPage(found); setShownFor(next); } });
  },[person,company,opened,back,conversationListPage]);
@@ -168,7 +178,8 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  // Kept as it changes, once its rows answer what is asked.
  const id=useRef(back?.id);
  useEffect(()=>{ if(!page||shownFor!==asked) return; id.current??=newId();
-  keep({id:id.current,person,company,asked,page}); noteTop(id.current,box.current); },[page,asked,shownFor,person,company]);
+  keep({id:id.current,person,company,asked,page}); noteTop(id.current,box.current);
+  keepPageNarrowed('conversations',asked.q.trim()||filtersOn(asked.filters)?{q:asked.q,filters:asked.filters}:null); },[page,asked,shownFor,person,company]);
  // Back on its network, the browser reads what it could not.
  useEffect(()=>{ if(!failed) return; const back=()=>drawn.current.again(); window.addEventListener('online',back); return ()=>window.removeEventListener('online',back); },[failed]);
  // A page drawn while a Run it holds was not read yet is read again a moment later with the same choices, so "Waiting

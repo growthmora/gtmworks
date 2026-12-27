@@ -18,6 +18,7 @@ import { companyHasModel, readCompanyKeys } from '@/lib/provider-keys.mjs';
 import { readCompanyProviderLimits } from '@/lib/provider-limit';
 import { readProviderModels } from '@/lib/provider-models.mjs';
 import { readCompanySpeech } from '@/lib/company-speech.mjs';
+import { readSavedSignIns } from '@/lib/saved-sign-ins.mjs';
 import { readToolKeys } from '@/lib/tool-keys.mjs';
 import { readCompanyWebSearch } from '@/lib/web-search.mjs';
 import { readCompanyVideo } from '@/lib/video-provider.mjs';
@@ -97,6 +98,7 @@ const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:As
  // the web and makes videos with. Each was a route of its own that kept nothing and asked the Engine once an Agent (#4405);
  // the changes stay on those routes. `readAt` is the picker's own, for what it applied since. A video backend is its row's
  // own name, which is also its key in the picker.
+ savedSignIns:{role:'owner',read:({db,company})=>readSavedSignIns(db,{company})},
  toolKeys:{role:'owner',read:({db,company})=>readToolKeys(db,service(),{company})},
  webSearch:{role:'owner',read:async({db,company})=>{ const readAt=Date.now(); return {...await readCompanyWebSearch(db,{company}),readAt}; }},
  videoBackend:{role:'owner',read:async({db,company})=>{ const readAt=Date.now(); const read=await readCompanyVideo(db,{company});

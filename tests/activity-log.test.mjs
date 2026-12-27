@@ -997,6 +997,14 @@ test('a sign-in saved for the Company\'s Agents (#5402) names the site it is for
  assert.ok(actionsOfKind('agents').includes('agent_sign_in_saved'));
 });
 
+test('a saved sign-in changed in Settings (#5403) names what was done and the site, and nothing else', () => {
+ for (const [action, act] of [['sign_in_added', 'logActSignInAdded'], ['sign_in_changed', 'logActSignInChanged'], ['sign_in_removed', 'logActSignInRemoved']]) {
+  const line = describeEntry({ subject: 'company', action, details: { site: 'https://shop.example' } }, {});
+  assert.deepEqual([line.act, line.obj], [[act], 'https://shop.example']);
+  assert.ok(actionsOfKind('settings').includes(action));
+ }
+});
+
 test('a build an Agent asked for (#5027) names the issue by its repository, number and title, and whether the person allowed it', () => {
  const row = (action, build) => describeEntry({ subject: 'agent', action, agent_id: lead, details: { build } }, { agentName: () => 'Ads' });
  const issue = { repository: 'shop/site', number: 512, title: 'Add a size guide' };

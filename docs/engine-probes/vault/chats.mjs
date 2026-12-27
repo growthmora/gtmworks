@@ -44,6 +44,7 @@ await main(async()=>{
  const sentAt=Date.now(); await send(words('enter_code'));
  const alone=JSON.stringify(await until('the Turn with nobody there',async()=>{ const rows=await read(); return rows.at(-1)?.role==='assistant'&&JSON.stringify(rows.at(-1)).includes('went on')&&rows; }));
  const took=Math.round((Date.now()-sentAt)/1000);
+ console.log(`with nobody there the Agent is told: ${alone.slice(-1500)}`);
  check('9-alone',alone.includes('nobody_here')&&alone.includes('the one-time code for http://shop.test is missing')&&took<60,`a Team chat's Turn nobody has open opens no box, is told which site waits, and goes on (${took} seconds, the page's opening among them)`);
  const watch=watchTeamChat(at,{agent,company:randomUUID()}); await watch.attached;
  page=told(key); await send(words('enter_code'));
@@ -56,7 +57,7 @@ await main(async()=>{
  page=told(key); await send([call('browser_vault',{action:'enter_code'}),'REPLY went on'].join('\n'));
  const first=await until('the box or the end of the Turn',()=>page.events().find(event=>event.kind==='asking'||event.kind==='end'));
  if(first.ask) { await giveTeamSignIn(agent,{request:first.ask.id,value:''},at); await page.over(); }
- check('11-closed',first.kind==='asking','the chat that opened the browser is closed, and another chat\'s page is still open in it');
+ check('12-closed',first.kind==='asking','the chat that opened the browser is closed, and another chat\'s page is still open in it');
 
  page=told(key); await send(words('enter_code'));
  ask=await page.asked(); const since=Date.now(); how=await page.how(); const waited=Math.round((Date.now()-since)/1000); end=await page.over();

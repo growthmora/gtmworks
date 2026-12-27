@@ -240,5 +240,8 @@
   "logWebhook.development": "development",
   "logActWebhookSecretUnsure": "sent to Vercel for {0}, with no answer, the secret of the webhook",
   "logActWebhookAddressUnsure": "sent to Vercel for {0}, with no answer, the address of the webhook",
-  "logActSignInSaved": "gave a sign-in to save, which {0} asked for"
+  "logActSignInSaved": "gave a sign-in to save, which {0} asked for",
+  "logActSignInAdded": "added a saved sign-in for",
+  "logActSignInChanged": "changed a saved sign-in for",
+  "logActSignInRemoved": "removed a saved sign-in for"
 }

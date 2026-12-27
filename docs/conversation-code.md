@@ -265,7 +265,7 @@ The fake Engine's chat socket: `tests/fake-hermes-socket.mjs` builds it from a m
 | Turns: a turn played, its tools and its rate limit; submit, steer, interrupt | `fake-hermes-socket/turns.mjs` |
 | The Engine's requests answered | `fake-hermes-socket/requests.mjs` |
 | The card that connects an App (#4561) or offers a Skill (#4563) | `fake-hermes-socket/cards.mjs` |
-| The Company's saved sign-ins and the box that asks for one or for a code (#5402) | `fake-hermes-socket/vault.mjs` |
+| The Company's saved sign-ins, the box that asks for one or for a code (#5402), and Hermes's own `vault.*` calls that Settings asks (#5403) | `fake-hermes-socket/vault.mjs` |
 | The sub-agents delegate_task hands work to, and `subagent.list` and `subagent.interrupt` on them (#5412) | `fake-hermes-socket/subagents.mjs` |
 | Commands | `fake-hermes-socket/commands.mjs` |
 | Side tasks | `side-tasks.mjs` |
