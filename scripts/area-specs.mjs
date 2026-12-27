@@ -98,6 +98,9 @@ export const COMPONENT_AREAS = {
   'components/face-life.ts': 'agent-face',
   'components/face-moments.tsx': 'agent-face',
   'components/app-tile.tsx': 'apps',
+  // How the board carries a Task (#5415): the Kanban board's own, beside its components under paperclip/.
+  'components/board-carry.ts': 'kanban',
+  'components/board-carry-store.ts': 'kanban',
   'components/board-icon.tsx': 'board',
   'components/file-name.tsx': 'library',
   'components/logos.ts': 'company-sign-in',
