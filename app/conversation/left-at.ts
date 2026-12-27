@@ -79,7 +79,7 @@ export function useLeftAt(chat:string|undefined,{count,newest,stands,read=true}:
   if(view) wait.current=null;
   place.current=view&&placeOf(view);
   // The scroll that put them back is not theirs: only one that leaves that place is.
-  const put=kept.current, now=place.current; if(put&&!(now?.message===put.message&&Math.abs(now.gap-put.gap)<2)) kept.current=null;
+  const put=kept.current, at=place.current; if(put&&!(at?.message===put.message&&Math.abs(at.gap-put.gap)<2)) kept.current=null;
  },[]);
  return {land,waits,went,drop};
 }

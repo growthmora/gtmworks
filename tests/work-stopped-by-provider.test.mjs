@@ -77,6 +77,7 @@ test('a Task the Engine stopped at its first try is stopped, not a question: it 
   const held=kanban.task({title:'Gift card page',status:'running',assignee:profile}).id; providerRefuses(kanban,held,words.credit402);
   assert.deepEqual(await continueCard(db,{company,person:jonah,card:stopped}),{state:'continued'});
   assert.deepEqual([stopped,held].map(id=>kanban.tasks.find((/** @type {any} */ task)=>task.id===id).status),['running','ready']);
+  assert.equal(kanban.events.findLast((/** @type {any} */ event)=>event.task_id===held).kind,'respawn_guarded');
  } finally { await fake.close(); }
 });
 

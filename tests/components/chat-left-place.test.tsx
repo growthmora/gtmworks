@@ -31,7 +31,7 @@ const useOlder = ({ first: from, asked }: Chat) => {
 const run = { reply: '', view: null, thought: null, asking: null } as unknown as Parameters<typeof useReaderPlace>[0]['run'];
 function Private(props: Chat) {
  const { first, older, read } = useOlder(props); const drawn = messages(first, props.last);
- const engine = { page: { messages: drawn, nextOffset: first }, hasMore: first > 1, older, moreFailed: false, more: read, settled: props.read } as unknown as Parameters<typeof useReaderPlace>[0]['engine'];
+ const engine = { page: { messages: drawn, nextOffset: first }, hasMore: first > 1, older, moreFailed: false, more: read, answered: props.read } as unknown as Parameters<typeof useReaderPlace>[0]['engine'];
  return <Drawn {...useReaderPlace({ chat: props.chat, engine, run, messages: drawn, placeholder: false })} from={props.first} first={first} last={props.last}/>;
 }
 function Team(props: Chat) {

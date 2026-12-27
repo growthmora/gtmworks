@@ -92,7 +92,7 @@ export function useReaderPlace({chat,engine,run,messages,placeholder}:{chat?:str
  // page is drawn (the oldest message drawn is another) the place stays held: a reply growing at the end, or a message
  // landing there, moves nothing above it.
  const oldest=messages[0]?.id;
- const {land,waits,went,drop}=useLeftAt(chat,{count:messages.length,newest:messages.findLast(message=>message.id>0&&!isAside(message))?.id,stands:useStands({conversation:chat}),read:engine.settled});
+ const {land,waits,went,drop}=useLeftAt(chat,{count:messages.length,newest:messages.findLast(message=>message.id>0&&!isAside(message))?.id,stands:useStands({conversation:chat}),read:engine.answered});
  useLayoutEffect(()=>{
   const view=box.current; if(!view) return;
   const held=preserve.current;

@@ -411,7 +411,7 @@ function kanbanState(slug='default') {
     if(typeof body.assignee==='string') {
      if(body.reclaim_first===true) this.reclaim(id,'reassign');
      if(task.claim_lock&&task.status==='running') fail(`cannot reassign ${id}: currently running (claimed). Wait for completion or reclaim the stale lock first.`);
-     else { if(task.assignee!==(body.assignee||null)) task.consecutive_failures=0; task.assignee=body.assignee||null; event(id,'assigned',{assignee:task.assignee}); }
+     else { if(task.assignee!==(body.assignee||null)) Object.assign(task,{consecutive_failures:0,last_failure_error:null}); task.assignee=body.assignee||null; event(id,'assigned',{assignee:task.assignee}); }
     }
     if(Number.isSafeInteger(body.priority)) { task.priority=body.priority; event(id,'reprioritized',{priority:task.priority}); }
     return entry;
@@ -4740,7 +4740,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     state.patches.push({id:task.id,body});
     if(typeof body?.assignee==='string') {
      if(task.claim_lock&&task.status==='running') return send(response,409,{detail:`cannot reassign ${task.id}: currently running (claimed). Wait for completion or reclaim the stale lock first.`});
-     if(task.assignee!==(body.assignee||null)) task.consecutive_failures=0;
+     if(task.assignee!==(body.assignee||null)) Object.assign(task,{consecutive_failures:0,last_failure_error:null});
      task.assignee=body.assignee||null;
      state.event(task.id,'assigned',{assignee:task.assignee});
     }
