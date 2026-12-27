@@ -274,7 +274,7 @@
   "routineAskFromAt": "From your Routine “{0}”, {1}:",
   "routineOnEvent": "When its webhook gets an event",
   "routineStartsAfter": "Starts after:",
-  "routineStartsAfterUnread": "Starts after other Agents’ Routines. Which ones could not be read just now.",
+  "routineStartsAfterUnread": "Starts after other Agents’ routines. Which ones could not be read just now.",
   "routineAtLatest": "When others finish. At the latest: {0}",
   "routineNextLatest": "Next run: {0} at the latest",
   "routineSourceOf": "of",
@@ -293,7 +293,7 @@
   "routineSourceState.webhook": "is started by a webhook now, so nothing of it is passed",
   "routineSourceLastGood": "last good run {0}",
   "routineSourceNoGood": "no good run yet",
-  "routineStartsAfterOnly": "This routine starts after other Agents’ Routines, so it can’t also watch a page or wait for something new in an app. Ask the main Agent to remove that first.",
-  "routineStartsAfterDaily": "This routine starts after other Agents’ Routines, so it needs one time a day: the latest it starts at.",
-  "routineStartsAfterHint": "This routine starts after other Agents’ Routines. An Administrator asks the main Agent to change that."
+  "routineStartsAfterOnly": "This routine starts after other Agents’ routines, so it can’t also watch a page or wait for something new in an app. Ask the main Agent to remove that first.",
+  "routineStartsAfterDaily": "This routine starts after other Agents’ routines, so it needs one time a day: the latest it starts at.",
+  "routineStartsAfterHint": "This routine starts after other Agents’ routines. An Administrator asks the main Agent to change that."
 }
