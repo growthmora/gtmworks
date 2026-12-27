@@ -4,7 +4,7 @@ import { earlyEnterBox } from './early-enter';
 // A page that holds a chat can draw its message box again while the person types, and the box loses the focus for a moment:
 // the letters that follow land on the page (#4983). So a letter is still the message's while a box on the page holds words,
 // or had the focus less than a second ago. A key that would take the person to another page asks this first.
-const messageBox=`textarea[${earlyEnterBox}]`; const graceMs=1000;
+export const messageBox=`textarea[${earlyEnterBox}]`; const graceMs=1000;
 let boxFocusedAt=-Infinity;
 export const typingAMessage=()=>performance.now()-boxFocusedAt<graceMs
  ||[...document.querySelectorAll<HTMLTextAreaElement>(messageBox)].some(box=>!!box.value.trim());
