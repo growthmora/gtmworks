@@ -1026,9 +1026,19 @@ test(`on ${screen}, an image a Member sends is drawn as they press Send, and a s
  // How soon is message-drawn.spec.ts's, measured with the machine to itself (#1945).
  await expect.poll(()=>image.evaluateAll(all=>all.map(element=>(element as HTMLImageElement).naturalWidth))).toEqual([640]);
  await expect(mine.locator('.file-chip')).toHaveCount(0);
- // Pressed while it is on its way, it opens the browser's own copy.
- const [opened]=await Promise.all([page.waitForEvent('popup'),image.click()]);
- await expect.poll(()=>opened.evaluate(()=>document.images[0]?.naturalWidth)).toBe(640);
+ // Pressed while it is on its way, the browser's own copy opens large over the chat, in no new tab (#5393).
+ const own=(await image.getAttribute('src'))!; const tabs:string[]=[]; const noteTab=(other:Page)=>{ tabs.push(other.url()); };
+ page.context().on('page',noteTab);
+ await image.click();
+ const large=page.locator('dialog.pv[open] img.pv-img');
+ await expect(large).toHaveAttribute('src',own); await expect(large).toHaveJSProperty('naturalWidth',640);
+ await page.keyboard.press('Escape');
+ await expect(page.locator('dialog.pv')).toHaveCount(0);
+ expect(tabs,'no new tab').toEqual([]);
+ page.context().off('page',noteTab);
+ // With Ctrl or Cmd held, the same copy opens in a tab of its own.
+ const [opened]=await Promise.all([page.context().waitForEvent('page'),image.click({modifiers:['ControlOrMeta']})]);
+ await expect(opened.locator('img')).toHaveJSProperty('naturalWidth',640);
  await opened.close();
  const place=await image.evaluate(element=>[element.clientWidth,element.clientHeight]);
  const drawn=await image.elementHandle(); const copy=await image.getAttribute('src');
