@@ -164,7 +164,7 @@ test('a Card stopped by the provider\'s usage limit says so and when it resets; 
  };
  const limited=stoppedOn('Facebook post for the Excel course','pid 26214 exited with code 130 Worker\'s last output: \'HTTP 429: usage limit reached (weekly, resets in 1d 14h). See https://console.example/org_123\'');
  const crashed=stoppedOn('Google Ads numbers for November','pid 26215 exited with code 1');
- const words={call:'Stopped after it failed',limit:/^The provider’s usage limit stopped it\. The limit resets around .+\. Continue before then stops the same way\.$/,
+ const words={call:'Stopped after it failed',limit:/^The provider’s usage limit stopped it\. The limit resets around .+\. Continue before then stops the same way\. Add an account or choose a fallback model in Providers$/,
   other:'It failed and stopped. Its worker stopped.'};
  await signIn(page,'omar@example.com',board);
  for(const [card,said] of [[limited,words.limit],[crashed,words.other]] as const) {
