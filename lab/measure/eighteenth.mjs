@@ -33,7 +33,7 @@ await open(task); const title=await page.locator('.cw').first().evaluate(one=>on
 await open(board); await cards().first().click(); await pause(1500); const card=new URL(page.url()).pathname.replace(/^\/c\/[^/]+/,''); await printed(177,'Print a Plan card, for a supplier',card,['Description']);
 
 // 178 to 180: a word searched for, then F5, or a look at a chat and Back.
-const search=async()=>{ await open('/work/kanban'); await page.getByRole('button',{name:'Search tasks'}).click(); await page.keyboard.type('brew'); await pause(900); return page.locator('.kcard').count(); };
+const search=async()=>{ await page.evaluate(()=>sessionStorage.clear()); await open('/work/kanban'); await page.getByRole('button',{name:'Search tasks'}).click(); await page.keyboard.type('brew'); await pause(900); return page.locator('.kcard').count(); };
 const some=await search(); await page.reload(); await pause(2200); const again=await page.locator('.kcard').count(); say(178,'Load the Kanban board again with a word in its search',some===again,`${some} Tasks, then ${again}`);
 await search(); await page.getByRole('link',{name:'Chats'}).first().click(); await pause(1800); await page.goBack(); await pause(2000); const back=await page.locator('.kcard').count(); say(179,'From a search on the Kanban board to a chat, and Back',some===back,`${some} Tasks, then ${back}`);
 await open('/conversations'); const rows=()=>page.locator('.app-content a[href*="/conversations/"]').count(); await page.locator('.app-content input').first().fill('launch'); await pause(1500); const found=await rows(); await page.reload(); await pause(2000); const left=await rows(); say(180,'Load the list of all conversations again with a word in its search',found===left,`${found} rows, then ${left}`);

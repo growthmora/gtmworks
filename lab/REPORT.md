@@ -265,18 +265,18 @@ Run it: `node lab/measure/year.mjs && node lab/measure/nineteenth.mjs`, after `u
 
 People do not only press what a page shows. They keep five browser tabs open, type a chat's name in the address bar, hold Ctrl to open three things side by side, press Ctrl+P to send something to a client, press F5, press Back. Here each of these was tried on gtmworks, in a Company with a year of work. None did what it does elsewhere.
 
-| | Task | What a person gets today | What it costs them |
-|---|---|---|---|
-| 171 | Find the Plan board among five browser tabs | Five tabs all called "gtmworks" (the Inbox alone names itself) | Up to 5 presses, 3 in the middle, each time |
-| 172 | Go back to a chat of this morning by its name, in the address bar | Every page in the browser's history, and every bookmark, is called "gtmworks" | Not possible |
-| 173 | Open three Plan cards beside each other in browser tabs (Ctrl+click) | The first press takes the board away and opens the card in its place | Not possible with a press: 6 for each card, by its address |
-| 174 | Save a chat as a PDF, for a client | One page, cut where the screen ends, pale grey on white, with the side panel and its 480 chats round it | Copy it all into a document by hand |
-| 175 | Print the Numbers for Monday's meeting | One page: the first two rows of figures, no chart, no campaigns | Pictures of the screen |
-| 176 | Print a Task and what was said on it | One page: the board under it, the Task cut | Copy it by hand |
-| 177 | Print a Plan card, for a supplier | The card, with the app round it, cut at the screen's end | Copy it by hand |
-| 178 | Load the Kanban board again with a word in its search | 56 Tasks, then all 380: the word is gone | Written again |
-| 179 | From a search on the Kanban board to a chat, and Back | The same | Written again |
-| 180 | Load the list of all conversations again with a word in its search | 13 rows, then all: the word is gone (Back keeps it) | Written again |
+| | Task | Before | What it cost them | Now |
+|---|---|---|---|---|
+| 171 | Find the Plan board among five browser tabs | Five tabs all called "gtmworks" (the Inbox alone names itself) | Up to 5 presses, 3 in the middle, each time | Each tab named by what is in it: 1 press |
+| 172 | Go back to a chat of this morning by its name, in the address bar | Every page in the browser's history, and every bookmark, is called "gtmworks" | Not possible | Every page kept under its own name: typed, and there |
+| 173 | Open three Plan cards beside each other in browser tabs (Ctrl+click) | The first press takes the board away and opens the card in its place | Not possible with a press: 6 for each card, by its address | Three tabs, the board still there: 1 press for each |
+| 174 | Save a chat as a PDF, for a client | One page, cut where the screen ends, pale grey on white, with the side panel and its 480 chats round it | Copy it all into a document by hand | (on its way) |
+| 175 | Print the Numbers for Monday's meeting | One page: the first two rows of figures, no chart, no campaigns | Pictures of the screen | (on its way) |
+| 176 | Print a Task and what was said on it | One page: the board under it, the Task cut | Copy it by hand | (on its way) |
+| 177 | Print a Plan card, for a supplier | The card, with the app round it, cut at the screen's end | Copy it by hand | (on its way) |
+| 178 | Load the Kanban board again with a word in its search | 56 Tasks, then all 380: the word is gone | Written again | The word is still there, and so is the list it narrowed |
+| 179 | From a search on the Kanban board to a chat, and Back | The same | Written again | The word is still there, and so is the list it narrowed |
+| 180 | Load the list of all conversations again with a word in its search | 13 rows, then all: the word is gone (Back keeps it) | Written again | The word is still there, and so is the list it narrowed |
 
 Before: one run at `918f5a9d0` with #5416's change, which touches none of this. Found sound on the way: at 150 % zoom every page fits and nothing is cut; a link sent to somebody who is signed out comes back to its place after the sign-in, for a chat, a Task, a card and a setting; Ctrl+click opens a browser tab for a chat, an Agent and a row of the Inbox; on the Plan board the filter is in the address and lives through F5.
 
@@ -556,6 +556,7 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5416](https://github.com/growthmora/gtmworks/pull/5416) (#5407) | A letter you type, and each word of an answer as it is written, no longer make the browser style the whole side panel again. | On a laptop four times slower: a letter from 72 ms to 56 in a private chat and 88 to 72 in the Team chat; what a letter costs in style from 11 ms to 1 (tasks 161, 162) |
 | [#5421](https://github.com/growthmora/gtmworks/pull/5421) (#5420) | A list you narrowed with a word is still narrowed when you load it again or come back to it: the Kanban board, a Plan board, all conversations, the Library. | The word is not written again (tasks 178 to 180) |
 | [#5429](https://github.com/growthmora/gtmworks/pull/5429) (#5415) | A Task on a full Kanban board follows your hand smoothly, and picking it up or letting it go no longer halts. | On a laptop four times slower: 37 frames a second to 53; the halt as it is picked up from 272 ms to 134 (task 167) |
+| [#5430](https://github.com/growthmora/gtmworks/pull/5430) (#5418) | Every browser tab says what is in it: the chat, the board, the card, the page. Ctrl+click, or the wheel, opens a Plan card in a tab of its own. | Five tabs called "gtmworks" are told apart at a look, and a page is found again by its name in the address bar (tasks 171 to 173) |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -596,7 +597,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** #5430 (#5418), each browser tab says what is in it, and Ctrl+click opens a Plan card in a tab of its own; #5434 (#5419), a page printed whole; #5433, a chat's messages asked for at the press rather than once its page is there (being built).
+**On its way:** #5434 (#5419), a page printed whole; #5433, a chat's messages asked for at the press rather than once its page is there, and #5435, going from one chat to another without drawing the whole side panel again (both being built); #5437 (#5436), a test of a chat that failed now and then.
 
 **A test of mine that others had to repair:** #5394 changed what a press on a sent picture does, and a test that runs only after the merge still waited for a new tab (#5398, repaired in #5399). Since then the whole suite runs on my branch before the merge when a change reaches several screens.
 
