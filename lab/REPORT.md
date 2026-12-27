@@ -240,6 +240,27 @@ Before it, the same daily acts were tried with the connection cut in the middle 
 
 Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh` and `team.sh`.
 
+### The eighteenth ten: the browser's own tools
+
+People do not only press what a page shows. They keep five browser tabs open, type a chat's name in the address bar, hold Ctrl to open three things side by side, press Ctrl+P to send something to a client, press F5, press Back. Here each of these was tried on gtmworks, in a Company with a year of work. None did what it does elsewhere.
+
+| | Task | What a person gets today | What it costs them |
+|---|---|---|---|
+| 171 | Find the Plan board among five browser tabs | Five tabs all called "gtmworks" (the Inbox alone names itself) | Up to 5 presses, 3 in the middle, each time |
+| 172 | Go back to a chat of this morning by its name, in the address bar | Every page in the browser's history, and every bookmark, is called "gtmworks" | Not possible |
+| 173 | Open three Plan cards beside each other in browser tabs (Ctrl+click) | The first press takes the board away and opens the card in its place | Not possible with a press: 6 for each card, by its address |
+| 174 | Save a chat as a PDF, for a client | One page, cut where the screen ends, pale grey on white, with the side panel and its 480 chats round it | Copy it all into a document by hand |
+| 175 | Print the Numbers for Monday's meeting | One page: the first two rows of figures, no chart, no campaigns | Pictures of the screen |
+| 176 | Print a Task and what was said on it | One page: the board under it, the Task cut | Copy it by hand |
+| 177 | Print a Plan card, for a supplier | The card, with the app round it, cut at the screen's end | Copy it by hand |
+| 178 | Load the Kanban board again with a word in its search | 56 Tasks, then all 380: the word is gone | Written again |
+| 179 | From a search on the Kanban board to a chat, and Back | The same | Written again |
+| 180 | Load the list of all conversations again with a word in its search | 13 rows, then all: the word is gone (Back keeps it) | Written again |
+
+Before: one run at `918f5a9d0` with #5416's change, which touches none of this. Found sound on the way: at 150 % zoom every page fits and nothing is cut; a link sent to somebody who is signed out comes back to its place after the sign-in, for a chat, a Task, a card and a setting; Ctrl+click opens a browser tab for a chat, an Agent and a row of the Inbox; on the Plan board the filter is in the address and lives through F5.
+
+Run it: `node lab/measure/year.mjs && node lab/measure/eighteenth.mjs`, after `up.sh` and `team.sh`.
+
 ### The seventeenth ten: what the hand feels, on a modest laptop
 
 The sixteen tens above count presses and waits. This one counts what is felt between them: how long a letter takes to be on the screen, how many frames a second follow the pointer, a scroll or a carried card (60 is smooth, under 30 is seen as jerks), and how much of one processor's core the page takes meanwhile, which is heat, fan and battery. In a Company with a year of work and sixteen Agents, at this machine's speed and at a quarter of it.

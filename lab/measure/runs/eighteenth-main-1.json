@@ -1,0 +1,62 @@
+[
+ {
+  "n": 171,
+  "name": "Find the Plan board among five browser tabs",
+  "right": false,
+  "what": "1 different names: {\"a chat\":\"gtmworks\",\"Kanban\":\"gtmworks\",\"a Task\":\"gtmworks\",\"a Plan board\":\"gtmworks\",\"an Agent\":\"gtmworks\"}"
+ },
+ {
+  "n": 172,
+  "name": "Go back to a chat of this morning by its name, in the address bar",
+  "right": false,
+  "what": "gtmworks"
+ },
+ {
+  "n": 173,
+  "name": "Open three Plan cards beside each other in browser tabs (Ctrl+click)",
+  "right": false,
+  "what": "0 tabs, this one at /c/copperleaf-coffee/plan/c/…"
+ },
+ {
+  "n": 174,
+  "name": "Save a chat as a PDF, for a client",
+  "right": false,
+  "what": "1 page, with the app round it: [\"Arabic Copywriter New\",\"All conversations\",\"Search or jump to\"]"
+ },
+ {
+  "n": 175,
+  "name": "Print the Numbers for Monday’s meeting",
+  "right": false,
+  "what": "1 page, without [\"Visits\",\"Campaign\"], with the app round it: [\"Arabic Copywriter New\",\"All conversations\",\"Search or jump to\"]"
+ },
+ {
+  "n": 176,
+  "name": "Print a Task and what was said on it",
+  "right": false,
+  "what": "1 page, without [\"Write a comment\"], with the app round it: [\"Search or jump to\"]"
+ },
+ {
+  "n": 177,
+  "name": "Print a Plan card, for a supplier",
+  "right": false,
+  "what": "1 page, with the app round it: [\"Search or jump to\"]"
+ },
+ {
+  "n": 178,
+  "name": "Load the Kanban board again with a word in its search",
+  "right": false,
+  "what": "56 Tasks, then 380"
+ },
+ {
+  "n": 179,
+  "name": "From a search on the Kanban board to a chat, and Back",
+  "right": false,
+  "what": "56 Tasks, then 380"
+ },
+ {
+  "n": 180,
+  "name": "Load the list of all conversations again with a word in its search",
+  "right": false,
+  "what": "13 rows, then 50"
+ }
+]
