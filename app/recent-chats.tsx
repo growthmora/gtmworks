@@ -25,6 +25,7 @@ import { useProjects, useProjectsMissed, useShownProjects } from './projects';
 import { FilterOn, FoldButton, ViewMenu, agentChoices, useSectionFold, useSidebarView, useViewActs, type ViewChoice } from './sidebar-view';
 import { PersonFace, type PersonPhoto } from '@/app/person-face';
 import { useConversationAddress } from './conversation-address';
+import { leftAtWork } from './conversation/left-at';
 import { shownName, useAgentRenames } from './agent-renames';
 
 // `tasksDone` (#1508, B12): its Agent finished its whole to-do list while it was unread; the row says so in its time's place.
@@ -119,13 +120,14 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  useEffect(()=>{ publishStanding(waiting,finished); },[waiting,finished]);
  // A list that is no longer drawn (another Company's page) counts nothing.
  useEffect(()=>()=>{ publishUnread(0); publishStanding(0,0); },[]);
- // Opening a Conversation reads it, and leaving it reads it again: its own reply, landed while it was open, is read.
+ // Opening a Conversation reads it, and leaving it reads it again: its own reply, landed while it was open, is read. One left
+ // while its Turn is at work is not: this read is timed as the server gets it, and would take what the Turn ended with too.
  const opened=useRef<string|undefined>(undefined);
  // The list as last drawn, for the activity times a read takes (#3028): set before the read below, in the same commit.
  const readNow=useRef(read);
  useEffect(()=>{ readNow.current=read; },[read]);
  useEffect(()=>{
-  const left=opened.current; opened.current=current;
+  const last=opened.current; opened.current=current; const left=last&&last!==current&&leftAtWork(last)?undefined:last;
   const ids=[...new Set([left,current].filter((id):id is string=>!!id))];
   if(!ids.length||!company) return;
   void markReadHere(company,person,ids,shownAt(readNow.current,ids)).then(done=>{ if(left&&left!==current&&done.includes(left)) mark([left],{unread:false}); });
