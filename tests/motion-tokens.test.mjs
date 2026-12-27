@@ -263,7 +263,7 @@ test('the guard catches a :has() on a holder of the page, a chat or a board, and
   assert.equal(hasOnHolder('.gw .top:has(~ .shell .toggle) { display: none; }').length, 1);
   assert.equal(hasOnHolder('.gw :has(> .made) { display: grid; }').length, 1);
   assert.deepEqual(hasOnHolder('.gw .thread-row:has(> .thread-acts) > .thread-item { padding: 0; }'), []);
-  assert.deepEqual(hasOnHolder('.gw .board-view .col__body:has(> .col__note) { opacity: 1; }'), []);
+  assert.deepEqual(hasOnHolder('.gw .board-view .col__body:has(> .column) { opacity: 1; }'), []);
   assert.deepEqual(hasOnHolder('.gw .composer .tip:has(+ .composer__mic:hover) { display: block; }'), []);
   assert.deepEqual(hasOnHolder('.gw .chat-tabs:has(.pop) { z-index: 31; }'), []);
   assert.deepEqual(hasOnHolder('.gw .board-pager:has(.board-edge) ~ .board-cols { margin: 0; }'), []);
@@ -274,6 +274,19 @@ test('no stylesheet under app/ puts :has() on a holder of the page, a chat or a 
   assert.deepEqual(found, [], 'This :has() makes each letter typed and each word of a reply restyle the whole page (#5407). '
     + 'Say the fact on the part styled, or on a near ancestor, as a data- attribute or a class (app/frame.tsx PageHolds, app/holder-mark.ts), '
     + 'or hang the :has() on a part of its own size, a row, a card or a button.');
+});
+
+// "Any element after any element" is asked about whatever is added or taken away anywhere: Chromium then styles again all
+// that its parent holds. The copy of a carried Task, put in the board's own element, cost the 1,650 parts of the board twice
+// for each carry (#5415).
+const anyAfterAny = text => [...text.matchAll(/(?<=^|[{},;])[^{},;]*\*\s*[+~]\s*\*[^{},;]*(?=[{,])/g)].map(match => match[0].trim());
+
+test('no stylesheet says "any element after any element"', () => {
+  assert.deepEqual(anyAfterAny('.a { color: red; } .gw .faces > * + *, .b ~ .c { margin: 0; }'), ['.gw .faces > * + *']);
+  assert.deepEqual(anyAfterAny('.gw .rows + * { margin: 0; } .a { width: calc(1px * 2 + 3px); }'), []);
+  const found = [...stylesheets, ...boardStylesheets, ...cssUnder('components')].flatMap(file => anyAfterAny(css(file)).map(selector => `${file}: ${selector}`));
+  assert.deepEqual(found, [], 'Each element added or taken away anywhere restyles all that its parent holds because of it (#5415). '
+    + 'Say `> :where(:not(:first-child))`, which weighs the same.');
 });
 
 test('no component of ours outside the Paperclip copies uses Tailwind transition-all', () => {

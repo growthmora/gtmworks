@@ -38,7 +38,7 @@
 .gw .sk-raw { color: var(--gw-text-4); font-size: var(--gw-fs-xs); }
 .gw .sk-who { display: flex; align-items: center; gap: 8px; color: var(--gw-text-3); font-size: var(--gw-fs-sm); }
 .gw .sk-faces { display: inline-flex; }
-.gw .sk-faces > * + * { margin-inline-start: -6px; }
+.gw .sk-faces > :where(:not(:first-child)) { margin-inline-start: -6px; }
 .gw .sk-more { padding: 0 16px 14px; display: flex; flex-direction: column; gap: 10px; }
 .gw .sk-agents { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-block-start: 1px solid var(--gw-border-3); }
 .gw .sk-agent { display: flex; align-items: center; gap: 10px; min-height: 52px; }

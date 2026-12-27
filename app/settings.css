@@ -658,7 +658,7 @@
 /* Models and settings (#2705): each setting a closed row with its value, its "Saved" tick after a change, and its body
    below once opened; a model picker is a search box over the served models, grouped by account. */
 .gw :is(.sov, .ag-page) .md-rows { padding: 4px; }
-.gw :is(.sov, .ag-page) .md-rows > * + * { border-top: 0.5px solid var(--gw-border-2); }
+.gw :is(.sov, .ag-page) .md-rows > :where(:not(:first-child)) { border-top: 0.5px solid var(--gw-border-2); }
 .gw :is(.sov, .ag-page) .md-rows > .panel-empty { margin: 0; }
 .gw :is(.sov, .ag-page) .md-row__head { width: 100%; text-align: start; }
 .gw :is(.sov, .ag-page) .md-row__value { overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
