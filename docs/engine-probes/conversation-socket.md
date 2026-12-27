@@ -1359,3 +1359,50 @@ So a person's row with a `typed_ask` is read from it, wherever gtmworks draws th
 loses only a note in the Engine's exact words, under an image's line at its end (`lib/sent-ask.mjs`).
 
 Read in code, not run: the Engine drops `typed_ask` when it folds another row's text into this one, and when it takes a secret out of it.
+
+## 26. Sub-agents while they work, and one stopped (#5412)
+
+Asked by `conversation-socket/subagents.sh` (with `subagents.mjs` and `subagents-viewer.py`) on the pinned image, on the
+Engine's socket (26) and on a Bot Chat's viewer (26b), the latter also through `team_watch.py`'s own `subagents` and
+`stop_subagent`, loaded from the mounted plugin.
+
+| Asked | What the Engine answered |
+| --- | --- |
+| `subagent.list` after the Turn that sent them ended, and from a socket or viewer that came later | Every working one, with its goal, `started_at`, `tool_count` and `last_tool`; `delegations` holds only those that did not finish (26.2 to 26.4, 26.8, 26b.3). |
+| `subagent.interrupt` of a working one | `found: true`, then its `subagent.complete` with status `interrupted`; the others go on (26.6 to 26.8, 26b.6). |
+| Of one that ended, of an unknown id, or from another session | `found: false` (26.5, 26.7). |
+| On a Bot Chat, a sub-agent's events after its Turn ended | They still reach the viewer, with no `execution_generation` (26b.4, 26b.6). |
+
+```
+--- 26. sub-agents while they work, on the socket
+26.1 subagent.list {session_id} with no sub-agent: {"subagents":[],"delegations":[]}
+26.2 subagent.list with two working, after the dispatching Turn ended, holds: delegations, subagents
+26.2 its rows: {accepting_steer true; child_session_id <id>; delegation_id <id>; depth 0; goal "keep going 08eb9b2f DELAY 12 CALL skills_list {\"category\":\"none\"} REPLY first done"; last_tool null; model string; parent_id null; started_at <epoch seconds>; status "running"; subagent_id <id>; tool_count 0} {accepting_steer true; child_session_id <id>; delegation_id <id>; depth 0; goal "stop me a1c92fe6 DELAY 45 CALL skills_list {\"category\":\"none\"} REPLY second done"; last_tool null; model string; parent_id null; started_at <epoch seconds>; status "running"; subagent_id <id>; tool_count 0}
+26.3 the row once it made a Step: tool_count 1; last_tool "skills_list"; status running
+26.4 subagent.list on a socket that resumed the session names: 2 working
+26.5 subagent.interrupt of it from another session: {"found":false,"subagent_id":"<id>"}
+26.5 subagent.interrupt of an unknown id: {"found":false,"subagent_id":"<id>"}
+26.6 subagent.interrupt {session_id, subagent_id} of a working one: {"found":true,"subagent_id":"<id>"}
+26.6 the events of it that follow: subagent.complete
+26.6 its subagent.complete: status interrupted; within 10 s; holds api_calls, child_session_id, delegation_id, depth, duration_seconds, goal, input_tokens, model, output_tokens, reasoning_tokens, status, subagent_id, summary, task_count, task_index, text, tool_count, toolsets; duration_seconds number
+26.7 subagent.list after it names: 1 working: keep (running); delegations []
+26.7 subagent.interrupt of the one that ended: {"found":false,"subagent_id":"<id>"}
+26.8 the other one goes on and ends: status completed; summary "first done"
+26.8 subagent.list once every one ended: 0 working; delegations ["completed_at, delegation_id, dispatched_at, error, goal, status, task_index"]
+--- 26b. sub-agents while they work, on a Bot Chat
+26b.1 the viewer is sent subagent.start of each, its execution_generation: the Turn's
+26b.1 its payload holds: child_session_id, delegation_id, depth, goal, model, subagent_id, task_count, task_index, text, tool_count, toolsets
+26b.2 subagent.list on the viewer after the dispatching Turn ended holds: delegations, subagents; rows 2
+26b.2 its rows: {accepting_steer true; child_session_id <id>; delegation_id <id>; depth 0; goal "keep going 14d68b67 DELAY 15 CALL skills_list {\"category\":\"none\"} REPLY first done"; last_tool null; model string; parent_id null; started_at <epoch seconds>; status "running"; subagent_id <id>; tool_count 0} {accepting_steer true; child_session_id <id>; delegation_id <id>; depth 0; goal "stop me b66e80d4 DELAY 60 CALL skills_list {\"category\":\"none\"} REPLY second done"; last_tool null; model string; parent_id null; started_at <epoch seconds>; status "running"; subagent_id <id>; tool_count 0}
+26b.3 a viewer that attaches while they work (running: false), subagent.list names 2 working
+26b.3 its session.events.since from 0 holds: subagent frames: subagent.spawn_requested, subagent.start, subagent.thinking; snapshot_required false
+26b.4 a Step made after the dispatching Turn ended comes with execution_generation: none
+26b.4 that subagent.tool's payload holds: child_session_id, delegation_id, depth, goal, model, subagent_id, task_count, task_index, text, tool_count, tool_name, tool_preview, toolsets
+26b.4 the plugin route's `subagents` on that viewer: rows 2, each holding goal, last_tool, started_at, subagent_id, tool_count
+26b.4 the plugin route's `stop_subagent` of an unknown id: {"found":false}
+26b.5 subagent.interrupt of an unknown id: {"found":false,"subagent_id":"<id>"}
+26b.6 the plugin route's `stop_subagent` of a working one, by the second viewer: {"found":true}
+26b.6 the first viewer is sent its subagent.complete: status interrupted, execution_generation none
+26b.6 subagent.interrupt of it again: {"found":false,"subagent_id":"<id>"}
+26b.7 subagent.list once every one ended: 0 working
+```

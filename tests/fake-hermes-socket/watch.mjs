@@ -32,7 +32,7 @@ import { labelsOf } from './model.mjs';
  * @param {any} ctx the fake chat socket's parts, which tests/fake-hermes-socket.mjs puts together
  */
 export function watchOf(ctx) {
- const {settings}=ctx;
+ const {settings,state:shared}=ctx;
  /** @type {Map<string,any>} */
  const chats=new Map();
  const isBotChat=(/** @type {unknown} */ id)=>typeof id==='string'&&[...settings.botChats.values()].some(chat=>chat.id===id);
@@ -41,8 +41,9 @@ export function watchOf(ctx) {
   return chats.get(id);
  };
  const send=(/** @type {any} */ ws,/** @type {any} */ event)=>{ if(ws.readyState===ws.OPEN) ws.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:event})); };
- const publish=(/** @type {any} */ chat,/** @type {string} */ type,/** @type {any} */ payload={})=>{
-  const event={type,session_id:chat.id,payload,seq:++chat.seq,execution_generation:chat.generation,admission_id:chat.admission};
+ // `outOfTurn`: a frame published once its turn ended names no turn, as a background sub-agent's does (26.4).
+ const publish=(/** @type {any} */ chat,/** @type {string} */ type,/** @type {any} */ payload={},outOfTurn=false)=>{
+  const event={type,session_id:chat.id,payload,seq:++chat.seq,...(outOfTurn?{}:{execution_generation:chat.generation,admission_id:chat.admission})};
   chat.ring.push(event);
   for(const ws of chat.watchers) send(ws,event);
  };
@@ -55,9 +56,23 @@ export function watchOf(ctx) {
   ...chat.run.approvals.filter((/** @type {any} */ asking)=>asking.live&&!asking.settled).map((/** @type {any} */ asking)=>promptOf(chat,'approval',asking)),
   ...(chat.signIn?[chat.signIn.prompt]:[])];
  const usage={model:'fake-model',input:0,output:0,total:0,calls:1};
+ // delegate_task on a Bot Chat (./subagents.mjs). The Engine's own Turn that answers the result is not played here: the
+ // probe recorded none for a Bot Chat.
+ const delegate=(/** @type {string} */ id,/** @type {any} */ args)=>{
+  const chat=chatFor(id); const profile=[...settings.botChats].find(([,bot])=>bot.id===id)?.[0]??'default';
+  const port={stored:id,live:id,profile,model:'fake-model',after:(chat.after??=[]),finished:()=>{},
+   emit:(/** @type {string} */ type,/** @type {any} */ payload)=>publish(chat,type,payload,!chat.running)};
+  const answer=ctx.subagents.delegate(port,args);
+  // With no turn running, they go on at once.
+  if(!chat.running) for(const job of chat.after.splice(0)) void job();
+  return answer;
+ };
+ // What runs once a turn of the chat ended.
+ const afterTurn=(/** @type {any} */ chat)=>{ for(const job of (chat.after??[]).splice(0)) void job(); };
 
  return {
   publish:(/** @type {string} */ id,/** @type {string} */ type,/** @type {any} */ payload)=>publish(chatFor(id),type,payload),
+  delegate,
   // Who is attached to a Bot Chat now, and the numbered frames of its latest turn: a test reads what a viewer was sent.
   state:{
    watchers:(/** @type {string} */ id)=>chatFor(id).watchers.size,
@@ -104,13 +119,14 @@ export function watchOf(ctx) {
      // Hermes's own label of a call to a connected app (#1329), sent beside the call as the session stream's `tool.start` does.
      const labels=labelsOf(new Map(),step.tool,step.args??{});
      publish(chat,'tool.start',{name:step.tool,tool_call_id:call,args:step.args??{},...(labels.length?{labels}:{})});
+     if(step.tool==='delegate_task') delegate(chat.id,step.args??{});
     },
     stepDone:(/** @type {{tool:string,failed?:boolean,result?:string}} */ step,/** @type {string} */ call)=>
      publish(chat,'tool.complete',{name:step.tool,tool_call_id:call,result:step.result??'{"success": true}',is_error:step.failed===true}),
     // The model has its tools' answers and writes the reply.
     writing:()=>{ if(tools) { publish(chat,'agent.step',{step:2}); publish(chat,'session.usage',{...usage}); } },
     delta:(/** @type {string} */ text)=>publish(chat,'message.delta',{text}),
-    done:(/** @type {string} */ text)=>{ publish(chat,'session.info',{running:false}); publish(chat,'message.complete',{text,outcome:'completed'}); chat.running=false; chat.run=null; },
+    done:(/** @type {string} */ text)=>{ publish(chat,'session.info',{running:false}); publish(chat,'message.complete',{text,outcome:'completed'}); chat.running=false; chat.run=null; afterTurn(chat); },
     // The turn's model call failed: its end names no reply.
     // `more` is what a test says the end carries besides (the stream's `error_surface`, the turn's `persisted_turn`).
     failed:(/** @type {any} */ more)=>{ publish(chat,'session.info',{running:false}); publish(chat,'message.complete',{text:'',outcome:'failed',...(more??{})}); chat.running=false; chat.run=null; },
@@ -169,6 +185,9 @@ export function watchOf(ctx) {
     asked.settled='answered'; asked.answer=String(params.answer??'');
     return ok({status:'resolved',prompt_id:asked.prompt_id}),true;
    }],
+   // The sub-agents working on the chat, and one stopped (section 26b).
+   [['subagent.list'],({params,ok,fail})=>(shared.refuseSubagentList?fail(5000,'the list is not read'):ok(ctx.subagents.list(params.session_id)),true)],
+   [['subagent.interrupt'],({params,ok})=>(ok(ctx.subagents.interrupt(params.session_id,params.subagent_id)),true)],
    [['session.control.read'],({params,ok})=>(ok({control:ctx.teamShelf.control(params.session_id)}),true)],
    [['session.control'],({params,ok})=>{
     const [kind,verb]=String(params.action).split('.');

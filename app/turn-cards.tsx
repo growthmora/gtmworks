@@ -27,7 +27,7 @@ const doneTag=(sub:View,c:Text)=>{
  return <span className="tag"><ShellIcon name="passed"/>{sub.state==='ended'?timed?c('subagentEnded',sub.seconds):c('subagentEndedNow'):timed?c('subagentDone',sub.seconds):c('subagentDoneNow')}</span>;
 };
 
-function Relay({id,lines,from,now,c,cb}:{id:string,lines:SubagentLine[],from:number,now:boolean,c:Text,cb:StepsBidiText}) {
+export function Relay({id,lines,from,now,c,cb}:{id:string,lines:SubagentLine[],from:number,now:boolean,c:Text,cb:StepsBidiText}) {
  return <ol className="relay" id={id} aria-label={c('subagentRelay')}>{lines.slice(from).map((line,at)=>{
   const newest=now&&from+at===lines.length-1;
   return <li key={from+at} className={newest?'is-now':undefined}>{rawLine(line,c as StepsText,cb)}

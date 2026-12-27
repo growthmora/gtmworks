@@ -1,6 +1,6 @@
 import { approvalDenied, approvalWithdrawn, approvalTimedOut, failedTurnText, rateLimited, hex, pythonJson, safeRoot } from './words.mjs';
 import { appsNamed, offerPlugin, offerSkill, openBox } from './cards.mjs';
-import { inlineDiff, previewOf, labelsOf, planOf } from './model.mjs';
+import { inlineDiff, labelsOf, planOf } from './model.mjs';
 import { callVault } from './vault.mjs';
 
 // How long until a usage limit resets, in seconds, as the Engine's words name it: "(in 120h 58m)", else "resets in ~121h".
@@ -26,65 +26,20 @@ export function turnsOf(ctx) {
  // The fake Engine's reply to a message with no REPLY line: its Runs' own (`settings.reply`), else the fake model's.
  const replyTo=(/** @type {string} */ text)=>typeof settings.reply==='function'?settings.reply(text,[],[],[]):'fake reply';
 
- // delegate_task on the socket always runs in the background (line 16.1): it answers at once, its sub-agents' spawn and
- // start come while the Turn runs, and the rest of their events after it ended (16.2).
- function delegate(chat,args) {
-  // Each task's goal is the words the card shows; what the fake plays (CALL, DELAY, FAIL, REPLY lines) is its context,
-  // or its goal when it has none.
-  const tasks=Array.isArray(args?.tasks)?args.tasks:[args];
-  const goals=tasks.map(task=>String(task?.goal??''));
-  const delegation=`deleg_${hex(8)}`;
-  const subs=tasks.map((task,index)=>({id:`sa-${index}-${hex(8)}`,goal:goals[index],script:String(task?.context||task?.goal||''),index,
-   session:`${chat.stored.split('_').slice(0,2).join('_')}_${hex(6)}`}));
-  for(const sub of subs) {
-   // Each sub-agent writes a session of its own (#3400): source subagent, its parent the dispatching session, marked
-   // model_config._delegate_from as the probe read it right after (docs/engine-probes/conversation-socket.md section 8);
-   // `markless` drops the mark, as a live row was seen to lose it, so a read resolved forward lands in it.
-   settings.sessions.set(sub.session,{profile:chat.profile,messages:[],started_at:at(),source:'subagent',model:chat.model,parent_session_id:chat.stored,
-    ...(state.markless?{}:{delegate_from:chat.stored})});
-   state.made.add(sub.session);
-   state.subagents.set(sub.id,{goal:sub.goal,delegation,live:chat.live});
-   const base={goal:sub.goal,task_count:subs.length,task_index:sub.index,subagent_id:sub.id,depth:0,model:chat.model,text:sub.goal};
-   emit(chat,'subagent.spawn_requested',base);
-   emit(chat,'subagent.start',{...base,delegation_id:delegation});
-  }
-  chat.after.push(()=>children(chat,delegation,subs));
-  return {status:'dispatched',mode:'background',count:subs.length,delegation_id:delegation,goals,
-   note:'Subagent is running in the background; its full result re-enters the conversation as a new message when it finishes.',
-   subagent_ids:subs.map(sub=>sub.id),control_hint:'',live_transcripts:[],live_transcripts_hint:''};
- }
- // The sub-agents of one delegate_task, run: each sends its Steps (subagent.tool), its progress and its end on the
- // parent's session, then the result is stored as a row of its own (async_delegation_complete, 16.5) and the Engine
- // begins a Turn of its own that answers it (16.4).
- async function children(chat,delegation,subs) {
-  const started=Date.now(); let failed=0;
-  await Promise.all(subs.map(async sub=>{
-   const plan=planOf(sub.script);
-   const base={goal:sub.goal,task_count:subs.length,task_index:sub.index,subagent_id:sub.id,delegation_id:delegation,depth:0,model:chat.model};
-   emit(chat,'subagent.thinking',{...base,text:'reasoning...'});
-   // Its lines in order: each CALL its Step, and a DELAY holds it there until the test releases it.
-   for(const line of sub.script.split('\n')) {
-    if(line.startsWith('DELAY ')) await new Promise(resolve=>state.held.set(sub.id,resolve));
-    for(const call of planOf(line).calls) emit(chat,'subagent.tool',{...base,tool_name:call.name,tool_preview:previewOf(call.args),text:previewOf(call.args)});
-   }
-   if(plan.calls.length) emit(chat,'subagent.progress',{...base,text:`🔀 [set 1] ${plan.calls.map(call=>call.name).join(', ')}`});
-   // The sub-agent's own rows: its goal as its message, its reply as its answer.
-   for(const row of [{role:'user',content:sub.goal},{role:'assistant',content:plan.reply,finish_reason:'stop'}]) { const rowId=++state.rows; settings.sessions.get(sub.session)?.messages.push({...row,id:rowId,row_id:rowId,timestamp:at()}); }
-   const status=/^FAIL\b/m.test(sub.script)?'failed':'completed';
-   if(status==='failed') failed++;
-   emit(chat,'subagent.complete',{...base,status,summary:plan.reply,duration_seconds:(Date.now()-started)/1000,api_calls:plan.calls.length+1,
-    output_tail:plan.calls.map(call=>({tool:call.name,preview:'{"success": true}',is_error:false}))});
-  }));
-  const seconds=(Date.now()-started)/1000;
-  const summaries=subs.map(sub=>planOf(sub.script).reply);
-  const text=`[ASYNC DELEGATION BATCH COMPLETE — ${delegation}]\nA background fan-out unit you dispatched earlier — ${subs.length} subagent(s) — has finished; its consolidated results are below.\n${summaries.join('\n')}`;
-  const answer=`${summaries.join('; ')} (status=${failed?'failed':'completed'}) ---`;
-  const row={role:'user',content:text,display_kind:'async_delegation_complete',display_metadata:{completed_count:subs.length-failed,delegation_id:delegation,
-   display_text:`Subagent Task Completed: ${subs[0]?.goal.replace(/\s+/g,' ').slice(0,80)??''}`,duration_seconds:seconds,failed_count:failed,task_count:subs.length}};
-  if(chat.running) { chat.queue.push({row,answer}); return; }
-  push(chat,row);
-  return play(chat,text,answer);
- }
+ // delegate_task on a private session (./subagents.mjs): its result is stored as a row of its own
+ // (async_delegation_complete, 16.5) and the Engine begins a Turn of its own that answers it (16.4).
+ const delegate=(chat,args)=>ctx.subagents.delegate({stored:chat.stored,live:chat.live,profile:chat.profile,model:chat.model,after:chat.after,
+  emit:(/** @type {string} */ type,/** @type {any} */ payload)=>emit(chat,type,payload),
+  finished:(/** @type {string} */ delegation,/** @type {any[]} */ subs,/** @type {number} */ failed,/** @type {number} */ seconds)=>{
+   const summaries=subs.map(sub=>planOf(sub.script).reply);
+   const text=`[ASYNC DELEGATION BATCH COMPLETE — ${delegation}]\nA background fan-out unit you dispatched earlier — ${subs.length} subagent(s) — has finished; its consolidated results are below.\n${summaries.join('\n')}`;
+   const answer=`${summaries.join('; ')} (status=${failed?'failed':'completed'}) ---`;
+   const row={role:'user',content:text,display_kind:'async_delegation_complete',display_metadata:{completed_count:subs.length-failed,delegation_id:delegation,
+    display_text:`Subagent Task Completed: ${subs[0]?.goal.replace(/\s+/g,' ').slice(0,80)??''}`,duration_seconds:seconds,failed_count:failed,task_count:subs.length}};
+   if(chat.running) { chat.queue.push({row,answer}); return; }
+   push(chat,row);
+   return play(chat,text,answer);
+  }},args);
  // write_file, patch and edit_file write the work folder's file and answer as the Engine's do (16.6): the stored row keeps
  // the diff in display_metadata.tool_result_metadata (16.7) and the answer names the file it wrote (resolved_path).
  function fileTool(name,args) {
