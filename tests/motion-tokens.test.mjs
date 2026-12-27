@@ -166,7 +166,7 @@ test('no stylesheet under app/ styles unnamed parts from aria-busy, so a poll do
 });
 
 /**
- * Rules that go from `:has()`, or from the document's `data-opening` (components/face-life), to a part they do not name.
+ * Rules that go from `:has()`, or from a `data-opening` of the document's own (#4510), to a part they do not name.
  * Chromium keeps one list of what to style again for every `:has()` rule, and one for an attribute: a single rule that
  * ends in "any child" makes each change that any of them looks at style the whole page again (#4510). So does one that ends
  * in a bare tag or attribute, or in the icon every button has: each `span`, each `[type]` or each icon of a full board is

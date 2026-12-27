@@ -170,8 +170,6 @@ export const motionTable = [
   // work sends a ring, a ::after.
   { built: '.gw .face', file: 'app/face.css', html: '<div class="gw"><span class="face face--live is-vis"></span></div>' },
   { built: '.gw .f-pose', file: 'app/face.css', html: '<div class="gw"><span class="face face--live is-vis" data-temperament="calm" data-state="idle"><span class="f-pose"></span></span></div>' },
-  { built: '.gw .f-breath', file: 'app/face.css', html: '<div class="gw"><span class="face face--live is-vis" data-temperament="calm" data-state="idle"><span class="f-breath"></span></span></div>' },
-  { built: '.gw .face[data-temperament="energetic"] .f-breath', file: 'app/face.css', html: '<div class="gw"><span class="face face--live is-vis" data-temperament="energetic"><span class="f-breath"></span></span></div>' },
   { built: '.gw .f-glow', file: 'app/face.css', html: '<div class="gw"><span class="face face--live is-vis" data-temperament="calm" data-state="idle"><i class="f-glow"></i></span></div>' },
   { built: '.gw .f-core', file: 'app/face.css', html: '<div class="gw"><span class="face face--live is-vis" data-temperament="calm" data-state="idle"><i class="l f-core"></i></span></div>' },
   { built: '.gw .f-swirl', file: 'app/face.css', html: '<div class="gw"><span class="face face--live is-vis" data-temperament="calm" data-state="idle"><i class="l f-swirl"></i></span></div>' },
