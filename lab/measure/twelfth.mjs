@@ -49,7 +49,7 @@ const tasks={
    for(let n=0;n<30&&!await inSight(page,page.spot,'.turns > li');n++) { walk.screens++; await turn(page,[700,450],[0,-600]); } if(!await inSight(page,page.spot,'.turns > li')) throw new Error('not found again'); if(walk.screens) walk.carry('where they were'); } }],
 };
 const [out,only]=[process.argv[2],process.argv[3]?.split(',').map(Number)]; const results=[]; const {page,browser}=await signIn('maya.chen@example.com');
-await page.locator('.sidebar').getByRole('link',{name:/^Autumn launch email/}).first().click(); await page.waitForTimeout(1500);
+await page.locator('.sidebar').getByRole('link',{name:/^Autumn launch email/}).first().click(); await tab(page,'Autumn launch email').waitFor({timeout:20000}); await page.locator('.transcript').getByText('autumn').first().waitFor({timeout:20000}); await page.waitForTimeout(1500);
 let n=110;
 for(const [name,[before,run]] of Object.entries(tasks)) {
  n++; if(only&&!only.includes(n)) continue;

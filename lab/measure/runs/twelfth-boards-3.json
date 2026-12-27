@@ -1,0 +1,40 @@
+[
+ {
+  "n": 113,
+  "name": "Go on from the card one was at, on a Plan board",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.1,
+  "longest": {
+   "at": "Back",
+   "seconds": 0.6
+  },
+  "carried": [],
+  "steps": [
+   "Another chat · 494 ms",
+   "Back · 630 ms"
+  ],
+  "screens": 0
+ },
+ {
+  "n": 114,
+  "name": "Go on from the Task one was at, on the Kanban board",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 0.8,
+  "longest": {
+   "at": "Another chat",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "Another chat · 493 ms",
+   "Back · 344 ms"
+  ],
+  "screens": 0
+ }
+]

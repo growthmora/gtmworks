@@ -1,0 +1,60 @@
+[
+ {
+  "n": 111,
+  "name": "Read on in a long private chat after a look at another",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 0.5,
+  "longest": {
+   "at": "Back",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "Another chat · 171 ms",
+   "Back · 373 ms"
+  ],
+  "screens": 0
+ },
+ {
+  "n": 112,
+  "name": "Read on in a Team chat after a look at another",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 0.4,
+  "longest": {
+   "at": "Back",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "Another chat · 95 ms",
+   "Back · 326 ms"
+  ],
+  "screens": 0
+ },
+ {
+  "n": 120,
+  "name": "Write a message from what another chat says, in two looks",
+  "presses": 3,
+  "typed": 54,
+  "again": 0,
+  "pages": 3,
+  "waited": 0.8,
+  "longest": {
+   "at": "The chat read",
+   "seconds": 0.4
+  },
+  "carried": [],
+  "steps": [
+   "The chat written in · 175 ms",
+   "The chat read · 409 ms",
+   "The chat written in · 174 ms"
+  ],
+  "screens": 0
+ }
+]
