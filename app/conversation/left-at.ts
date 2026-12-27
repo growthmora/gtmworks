@@ -41,10 +41,12 @@ export function useAtWork(chat:string,working:boolean) { useLayoutEffect(()=>hol
 export const leftAtWork=(chat:string)=>heldFor<true>(workKey(chat))===true;
 
 /** Takes the reader back to where they left the chat `chat`. `count`: how many messages are drawn, `newest` the last of them; `stands`:
- * how the chat stands for them. `land`, asked once messages are drawn, puts them there and says so; `waits`: the message is older than
+ * how the chat stands for them; `read`: the chat's own read has answered, so `newest` is the chat's and not only what this browser
+ * kept of it. `land`, asked once messages are drawn, puts them there and says so (`there`), or, once that read brings a message
+ * written since, says they belong at the chat's end after all (`end`); `waits`: the message is older than
  * those drawn, so the page before is to be read; `went`: they scrolled, away from the chat's end in `view`, or back to it (null);
  * `drop`: they are being taken somewhere else. */
-export function useLeftAt(chat:string|undefined,{count,newest,stands}:{count:number,newest:number|undefined,stands:Standing}) {
+export function useLeftAt(chat:string|undefined,{count,newest,stands,read=true}:{count:number,newest:number|undefined,stands:Standing,read?:boolean}) {
  const sought=!!useSearchParams()?.get(messageParam);
  const [first]=useState(()=>{
   const at=chat&&!sought?heldFor<Left>(keyOf(chat)):undefined;
@@ -53,22 +55,31 @@ export function useLeftAt(chat:string|undefined,{count,newest,stands}:{count:num
  });
  // `place`: where they are, noted as they scroll: a page that goes can be hidden, with no size, before it is told.
  const wait=useRef(first), place=useRef<Place|null>(null);
- const land=useCallback((view:HTMLElement)=>{
-  const at=wait.current; if(!at||newest===undefined) return false;
+ // Where they were put back by the messages this browser kept, until the chat's own read answers.
+ const kept=useRef<Left|null>(null);
+ const land=useCallback((view:HTMLElement):'there'|'end'|null=>{
+  const put=kept.current; if(put&&newest!==put.newest) { kept.current=null; place.current=null; return 'end'; }
+  if(read) kept.current=null;
+  const at=wait.current; if(!at||newest===undefined) return null;
   const turn=newest===at.newest?view.querySelector(turnOf(at.message)):null;
   // Somebody wrote since, or the message is there no more: the chat opens at its end.
   if(turn||newest!==at.newest||count>=at.count) wait.current=null;
-  if(!turn) return false;
-  view.scrollTop+=gapOf(view,turn)-at.gap; place.current=at;
-  return true;
- },[count,newest]);
+  if(!turn) return null;
+  view.scrollTop+=gapOf(view,turn)-at.gap; place.current=at; if(!read) kept.current=at;
+  return 'there';
+ },[count,newest,read]);
  const now=useRef({newest,count,stands}); useLayoutEffect(()=>{ now.current={newest,count,stands}; });
  useLayoutEffect(()=>()=>{
   // Gone again before the message was drawn: they left it where they had left it.
   if(!chat||wait.current) return;
   holdFor<Left>(keyOf(chat),place.current?{message:place.current.message,gap:place.current.gap,...now.current}:undefined);
  },[chat]);
- const waits=useCallback(()=>wait.current!==null,[]), drop=useCallback(()=>{ wait.current=null; },[]);
- const went=useCallback((view:HTMLElement|null)=>{ if(view) wait.current=null; place.current=view&&placeOf(view); },[]);
+ const waits=useCallback(()=>wait.current!==null,[]), drop=useCallback(()=>{ wait.current=null; kept.current=null; },[]);
+ const went=useCallback((view:HTMLElement|null)=>{
+  if(view) wait.current=null;
+  place.current=view&&placeOf(view);
+  // The scroll that put them back is not theirs: only one that leaves that place is.
+  const put=kept.current, now=place.current; if(put&&!(now?.message===put.message&&Math.abs(now.gap-put.gap)<2)) kept.current=null;
+ },[]);
  return {land,waits,went,drop};
 }

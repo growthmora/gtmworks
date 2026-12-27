@@ -577,7 +577,11 @@ function kanbanState(slug='default') {
    this.ticks++;
    // A tick first promotes every Card whose parents are done (dispatch_once's recompute_ready).
    this.recompute();
-   const spawned=this.dispatchOff?[]:tasks.filter(task=>task.status==='ready'&&task.assignee);
+   const ready=this.dispatchOff?[]:tasks.filter(task=>task.status==='ready'&&task.assignee);
+   // One the model provider just refused is left five minutes, whoever asks for the tick (docs/engine-probes/stopped-work.md, #5395).
+   const cooling=ready.filter(task=>{ const last=runs.findLast(run=>run.task_id===task.id); return !!task.last_failure_error&&last?.outcome==='rate_limited'&&Date.now()/1000-last.ended_at<300; });
+   for(const task of cooling) event(task.id,'respawn_guarded',{reason:'rate_limit_cooldown'});
+   const spawned=ready.filter(task=>!cooling.includes(task));
    for(const task of spawned) {
     const opened=this.run(task.id,{profile:task.assignee,claim_lock:`fake:${task.id}`});
     Object.assign(task,{status:'running',started_at:task.started_at??clock,claim_lock:`fake:${task.id}`,current_run_id:opened.id});
