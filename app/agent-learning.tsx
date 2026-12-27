@@ -6,7 +6,7 @@ import { useI18n } from '@/lib/i18n-client';
 import type { AgentLearning, CuratorAction, CuratorView } from '@/lib/agent-learning.d.mts';
 import type { LearningStep } from '@/lib/engine.mjs';
 import { sayHref } from '@/lib/said-command.mjs';
-import { usePart } from './agent-details-parts';
+import { PartUnread, usePart } from './agent-details-parts';
 import { send } from './settings-saved';
 import { toast } from './toast';
 
@@ -18,6 +18,8 @@ import { toast } from './toast';
 // Administrator pauses, resumes or runs the curator, as /curator in a chat allows them (#3736), each in the Activity log.
 type Loaded=Extract<AgentLearning,{state:'found'}>;
 const loadedOf=(body:unknown)=>{ const read=body as Partial<Loaded>|null; return read?.state==='found'&&typeof read.own==='boolean'?read as Loaded:null; };
+// An Agent on a shared profile is answered with neither, for good; its own profile's are null only while the Engine does not answer (#5356).
+const unreadOf=(loaded:Loaded)=>loaded.own?(['journey','curator'] as const).filter(key=>!loaded[key]):[];
 const stepWords=(step:LearningStep)=>step.kind==='note'?'learningStepNote':step.kind==='person'?'learningStepPerson'
  :step.by==='agent'?'learningStepMade':step.by==='learn'?'learningStepLearned':'learningStepUsed';
 const day=(at:number)=>new Date(at).toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'});
@@ -26,9 +28,10 @@ const refusalWords=(error:string)=>error==='learningNotAllowed'?'curatorManagers
 
 export function AgentLearning({company,agent,name,chatHref,lastChatHref,writer,manager,children}:{company:string,agent:string,name:string,chatHref:string,lastChatHref:string|null,writer:boolean,manager:boolean,children:ReactNode}) {
  const {t}=useI18n();
- const [read,reread]=usePart(`/api/agent-learning?company=${company}&agent=${agent}`,loadedOf);
+ const [read,reread,asking]=usePart(`/api/agent-learning?company=${company}&agent=${agent}`,loadedOf,{unreadOf});
  const loaded=read.state==='found'?read.value:null;
- const unread=<div className="panel-card"><p className="panel-empty">{t(read.state==='loading'?'learningReading':loaded&&!loaded.own?'learningShared':'learningUnread')}</p></div>;
+ const unread=read.state==='loading'||loaded&&!loaded.own?<div className="panel-card"><p className="panel-empty">{t(loaded?'learningShared':'learningReading')}</p></div>
+  :<PartUnread words={t('learningUnread')} again={reread} asking={asking}/>;
  return <>
   <section className="dp-sec" aria-labelledby="lj-h" aria-busy={read.state==='loading'||undefined}>
    <h3 className="dp-label" id="lj-h"><span>{t('learningJourney')}</span></h3>
