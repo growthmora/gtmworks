@@ -1,20 +1,20 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
-import { type ChangedFile, type ConversationMessage, type MadeAgent, type Thought } from './conversations';
+import { type ChangedFile, type ConversationMessage, type MadeAgent, type MessageFile, type Thought } from './conversations';
 import type { SessionMessage, SessionUsage } from './engine.mjs';
 import { agentEngine, companyEngine, heldSession, stopMarked, profileGone, seenAgents, stepsBetween, thoughtTime } from './engine/handle.mjs';
 import { logActionFailure } from './diagnostics.mjs';
 import { fileTagName } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
 import { earlierFiles, filesNamed, heldFiles, withSandboxState, type NamedFile } from './reply-message-files';
-import { pastedContent } from './attachments.mjs';
 import type { BoardCarried } from './carried-boards.mjs';
-import { messageParts, textOf, type Reader } from './conversation-messages/parts';
+import { messageParts, sentFiles, textOf, type Reader } from './conversation-messages/parts';
 import { importedSources } from './foreign-log.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
-import { permissionAsked, questionTool, questionsAt } from './conversation-questions';
+import { permissionAsked, questionTool, questionsAt, type AskedQuestion } from './conversation-questions';
+import { answerDrawn, answerFiles, answerRow, withAnswerFiles } from './conversation-messages/answers';
 import { agentWords, isCutRow, isFailedRow, isStopRow, limitOf, stoppedTurn } from './stopped-turn';
 import { voiceNotes, withVoiceNotes } from './reply-voice-notes.mjs';
 import { agentReaction, rowReactions } from './message-reactions.mjs';
@@ -155,20 +155,14 @@ export const isReplyRow=(message:SessionMessage|undefined,row:number,profile:str
 // again in the Engine's session and reads the file from there.
 // `c<tool row>-<n>` the n-th file one of a Turn's file tools changed (#1488), by the diff the Engine kept on that row.
 // `v<tool row>-<n>` a voice note the Turn left (#4567), by the row that recorded it (lib/reply-voice-notes.mjs).
-export const fileKey=/^([ifcv])(\d{1,15})-(\d{1,2})$/;
+// `a<tool row>-<n>` the n-th image that went with the answers to a question (#5400), by the row that holds them.
+export const fileKey=/^([ifcva])(\d{1,15})-(\d{1,2})$/;
 type NamedChange=ChangedFile&{work?:true};
 /** The files a message carries: a person's images, files and links, or those an Agent's reply names (filesNamed).
  * @param {SessionMessage} message @param {number} id @param {Reader} reader */
 function namedFiles(message:SessionMessage,id:number,reader:Reader):{files:NamedFile[],missed:string[],via?:string,pressed?:string,carries?:BoardCarried[]} {
  const {paths,beside,images:shown,refs,copies=[],via,pressed,carries}=messageParts(message,reader.profile,reader.images,reader.held);
- const files:NamedFile[]=shown.map((_,n)=>({id:n,name:'',image:true,key:`i${id}-${n}`}));
- // A Turn's file and link (#1494) are named under the message, never read back: the file is the Engine's, in the
- // session's own attachments, and the link is the person's own address. A large paste is named as "Pasted content".
- // Each keeps its reference as the Engine holds it (`ref`), so Try again sends it again as it was.
- // A linked Conversation (#1505) is named by its session, which the page's read turns into the reader's own Conversation.
- refs.forEach((ref,n)=>files.push(ref.kind==='session'?{id:shown.length+n,name:'',linked:ref.value,ref:ref.line}:ref.kind==='url'?{id:shown.length+n,name:ref.value,link:ref.value,ref:ref.line}
-  :{id:shown.length+n,name:ref.value.slice(ref.value.lastIndexOf('/')+1),ref:ref.line,...(ref.copy?{copy:ref.copy}:{}),...(pastedContent.test(ref.value)?{pasted:true as const}:{})}));
- copies.forEach((name,n)=>files.push({id:refs.length+n,name}));
+ const files:NamedFile[]=sentFiles({images:shown,refs,copies},n=>`i${id}-${n}`);
  const named=filesNamed(id,{paths,beside},reader);
  return {files:[...files,...named.files],missed:named.missed,...(via?{via}:{}),...(pressed?{pressed}:{}),...(carries?{carries}:{})};
 }
@@ -241,6 +235,9 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
  // The questions drawn where the message at `index` asked them: those of a turn stopped later only once answered, the
  // rest drawn closed in the stopped turn.
  const askedAt=(index:number)=>{ const stopped=(stopRow.get(turnAt[index])??-1)>index; return questionsAt(all,index,newest).filter(asked=>!stopped||asked.state==='answered'); };
+ // An answer as its person wrote it, with what went with it (#5400).
+ const answeredAt=(asked:AskedQuestion,index:number)=>{ const cut=asked.key.lastIndexOf(':'); const call=asked.key.slice(0,cut);
+  const result=all.slice(index+1).find(one=>one?.role==='tool'&&one.tool_call_id===call); return answerDrawn(asked,result,Number(asked.key.slice(cut+1)),result?idOf(result):0,reader); };
  const besideAsk=(message:SessionMessage|undefined,index:number)=>!!message&&toolTurn(message)&&agentWords(message)&&(askedAt(index).length>0||permissionAsked(all,index));
  turn=0;
  for(let index=0;index<prefix.length;index++) if(startsTurn(all[index])) turn=index;
@@ -286,7 +283,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   const besideOf=()=>beside?{body:beside.body,...(beside.files.length?{files:beside.files}:{}),...(beside.missed.length?{missed:beside.missed}:{})}:{body:''};
   const asks=askedAt(index);
   asks.forEach((asked,at)=>{
-   const {key,question,choices,multiple,...state}=asked;
+   const {key,question,choices,multiple,...state}=answeredAt(asked,index);
    const id=Number.parseInt(createHash('sha1').update(`question:${key}`).digest('hex').slice(0,10),16);
    shown.push({id,author:'agent',author_name:agentName,...(at===0?besideOf():{body:''}),created_at:atOf(message),turn:turnKey(turn),kind:'asked',
     cards:[{kind:'reply',card:{id,kind:'question',title:question,question,choices,multiple,...state}}]});
@@ -382,7 +379,7 @@ type ImageTrustEngine={sessions:{record(session:string):Promise<{state:'found'|'
 /** @param {ImageTrustEngine} engine @param {string} session @param {SessionMessage[]} messages @returns {Promise<ReadonlySet<string>|undefined|null>} */
 export async function personImageTrust(engine:ImageTrustEngine,session:string,messages:SessionMessage[]):Promise<ReadonlySet<string>|undefined|null> {
  const names=(text:string)=>/@image:|\[Image attached at: |\[screenshot/.test(text);
- if(!messages.some(message=>message?.role==='user'&&names(textOf(message.content)))) return undefined;
+ if(!messages.some(message=>(message?.role==='user'||answerRow(message))&&names(textOf(message.content)))) return undefined;
  const record=await engine.sessions.record(session).catch(()=>null);
  // A record the Engine could not answer is not a session known not to be imported (#2009 review): nothing is drawn from
  // its markers until it can be read.
@@ -487,17 +484,18 @@ export async function madeAgents(db:Database,company:string,profiles:string[],pe
 // The Conversations a page's messages link (#1505), each turned from the session it names into the reader's own
 // Conversation, which its chip opens; the session itself is not handed to the page beyond the line Try again sends.
 async function withLinkedChats(db:Database,company:string,person:string|undefined,messages:ConversationMessage[]):Promise<ConversationMessage[]> {
- const linked=messages.flatMap(message=>(message.files??[]).flatMap(file=>typeof file.linked==='string'?[file]:[]));
+ const linked=messages.flatMap(message=>[...message.files??[],...answerFiles(message)].flatMap(file=>typeof file.linked==='string'?[file]:[]));
  if(!linked.length) return messages;
  const chats=await linkedChatsOf(db,company,linked.map(file=>file.linked as string),person).catch(()=>new Map<string,string>());
  // One no Conversation of theirs holds may be a Team chat they read (#3706): its chip opens it, named for its Agent.
  const others=linked.filter(file=>!chats.has(file.linked as string)&&file.ref).map(file=>file.ref as string);
  const teams=others.length?await linkedTeamChats(db,company,others).catch(()=>new Map<string,{chat:string,name:string}>()):new Map<string,{chat:string,name:string}>();
- return messages.map(message=>message.files?.some(file=>typeof file.linked==='string')?{...message,files:message.files.map(file=>{
+ const named=(file:MessageFile):MessageFile=>{
   if(typeof file.linked!=='string') return file;
   const chat=chats.get(file.linked); const team=teams.get(file.linked);
   return {...file,linked:true as const,...(chat?{chat}:team?{chat:team.chat,team:team.name}:{})};
- })}:message);
+ };
+ return messages.map(message=>withAnswerFiles(message.files?.some(file=>typeof file.linked==='string')?{...message,files:message.files.map(named)}:message,named));
 }
 
 // The Conversation's token use (#347), its session detail's, on a request of its own after the messages (ADR 0030): null

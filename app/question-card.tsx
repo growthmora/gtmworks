@@ -27,6 +27,7 @@ import { OwnWords, ownDirection } from '@/lib/bidi';
 import { useI18n } from '@/lib/i18n-client';
 import { newId } from '@/lib/new-id';
 import type { ReplyCard } from '@/lib/conversations';
+import { answerWords, type DrawWith } from '@/app/conversation/answer-with';
 
 type Question=Extract<ReplyCard,{kind:'question'}>;
 // Sends a pick (its card, the choice's index, or the picked choices' indexes on a several-pick question, and the card's
@@ -35,7 +36,7 @@ export type AnswerQuestion=(card:number,choice:number|number[],answerKey:string)
 // design-reference: justCls. The answered card settles only on the page where it was answered, within this long.
 const settling=900;
 
-export function QuestionCard({card,fresh,answer,chips=false}:{card:Question,fresh:boolean,answer?:AnswerQuestion,chips?:boolean}) {
+export function QuestionCard({card,fresh,answer,chips=false,drawWith}:{card:Question,fresh:boolean,answer?:AnswerQuestion,chips?:boolean,/** Draws what went with an answer from the message box (#5400). */ drawWith?:DrawWith}) {
  const {t}=useI18n();
  const several=card.choices.length>0&&card.multiple;
  // A chip is one pick, so a several-pick question keeps the lettered card even for the main Agent.
@@ -81,17 +82,20 @@ export function QuestionCard({card,fresh,answer,chips=false}:{card:Question,fres
   ?<div className="ask1__head"><OwnWords className="ask1__q" text={card.question}/><span className="qcard__hint">{line}</span></div>
   :head(line)}</div>; }
  if(said!==null) {
+  const went=drawWith?.(said,card.state==='answered'?card.with:null); const words=[said].flat().map(answerWords).filter(text=>text.trim());
   if(chipCard) return <div className={`${frame} is-resolved${just?' is-just':''}`} {...place} role="group" aria-label={`${card.question}: ${t('questionAnswered')}`} dir={dir}>
    {ask1Head}
-   <div className="card__outcome"><ShellIcon name="check"/><OwnWords text={typeof said==='string'?said:said.join('\n')}/></div>
+   <div className="card__outcome"><ShellIcon name="check"/>{words.length?<OwnWords text={words.join('\n')}/>:<span>{t('questionAnswered')}</span>}</div>
+   {went}
   </div>;
-  const row=(text:string,at:number)=><div key={at} className={`opt is-chosen${at<0?' opt--typed':''}`}>
+  const row=(text:string,at:number,key:number)=><div key={key} className={`opt is-chosen${at<0?' opt--typed':''}`}>
    {at>=0&&<span className="opt__key" aria-hidden="true">{keys[at]}</span>}<OwnWords className="opt__t" text={at>=0?card.choices[at]:text}/><ShellIcon name="check" className="opt__check"/>
   </div>;
   const at=(text:string)=>lettered?card.choices.findIndex(choice=>choice.trim()===text.trim()):-1;
   return <div className={`${frame} is-resolved${just?' is-just':''}`} {...place} role="group" aria-label={`${card.question}: ${t('questionAnswered')}`} dir={dir}>
    {head(t('questionAnswered'))}
-   <div className="qcard__opts">{typeof said==='string'?row(said,at(said)):said.map(text=>row(text,at(text)))}</div>
+   {words.length>0&&<div className="qcard__opts">{words.map((text,index)=>row(text,at(text),index))}</div>}
+   {went}
   </div>;
  }
  // The card is someone else's to answer: the main Agent's shows the team's wait line, and any other Agent's the same

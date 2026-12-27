@@ -151,6 +151,13 @@ def _calls(row) -> list:
     return [each for each in calls if isinstance(each, dict)] if isinstance(calls, list) else []
 
 
+def _answered_with(row, answers) -> bool:
+    """Whether a person's answer to a question the row asked names an image that went with it (#5400)."""
+    asked = [each.get("id") for each in _calls(row)
+             if isinstance(each.get("function"), dict) and each["function"].get("name") == "clarify"]
+    return any(call in answers and any(mark in _text(answers[call][1].get("content")) for mark in IMAGE_MARKS) for call in asked)
+
+
 def _told(row, whole: bool) -> dict:
     """A row as the list needs it: its words whole or their opening, and of its calls what was called and, of a question, what
     was asked."""
@@ -172,7 +179,7 @@ def _told(row, whole: bool) -> dict:
 def files(db, session_id: str, *, skip: int = 0, show=None):
     """The session the read lands on (`page`), the rows its files are listed from, oldest first, and whether older ones are left
     to ask for (`skip`: how many of the newest were told already). A file is drawn where its Turn's reply, or the words beside a
-    question, names it, so what decides that goes with it: every message of a person's and every one of the Agent's with words
+    question or a person's answer to it, names it, so what decides that goes with it: every message of a person's and every one of the Agent's with words
     or with the Engine's mark on it, the last row before a person writes, and what answered the calls beside a file's name.
     Only a row that may name a file, and those answers, carry their words whole. `show` projects a page's rows for display as
     `session-messages` does. None when the store holds no session of exactly this id."""
@@ -193,7 +200,7 @@ def files(db, session_id: str, *, skip: int = 0, show=None):
     while True:
         read = db.messages(landed, limit=size, offset=offset)
         for at, row in enumerate(reversed(show(read) if show else read)):
-            place, role, whole = offset + at, row.get("role"), _names_file(row)
+            place, role, whole = offset + at, row.get("role"), _names_file(row) or _answered_with(row, answers)
             if whole or before_person or role == "user" or role == "assistant" and (row.get("display_kind") or row.get("display_metadata") or _text(row.get("content")).strip()):
                 kept[place] = _told(row, whole)
             if role == "tool":

@@ -17,10 +17,13 @@ import { handImagesOver, steerKey } from '@/lib/sent-images';
 import { useReplyWait } from '@/lib/waits';
 import { isAside, isAsked, unanswered, type ConversationMessage } from '@/lib/conversations';
 import { postMessage, postMessageAnswer } from '@/app/conversation-composer';
+import { sendAnswer, type Attached } from './answer-send';
+import { answerWith } from './answer-with';
 import { steerSender } from './steer-send';
 import { ChatPlaceholder } from '@/app/conversation/placeholder';
 import { ChatLines } from '@/app/conversation/placeholder-lines';
 import { retryNotCancelled } from '@/app/conversation/notes';
+import { fileHrefOf } from '@/app/conversation/turn';
 import { ConversationTurns } from '@/app/conversation/turns';
 import { useConversationRecord } from '@/app/conversation/record';
 import { useConversationText } from '@/app/conversation/text';
@@ -33,7 +36,7 @@ import { toast } from '@/app/toast';
 import { AgentsOlder } from '@/app/agents-older';
 import { BranchConfirm, branchAsked as askedOf, useConversationBranches } from '@/app/conversation-branch';
 import { AskingCard } from '@/app/conversation/asking-card';
-import { clearStages, partsGiven, stagesOf, useStages } from '@/app/conversation/staged-parts';
+import { clearStages, partsGiven, useStages } from '@/app/conversation/staged-parts';
 import { useView } from '@/app/conversation/chat-view';
 import { useChatRead } from '@/app/details-after';
 import { engineKey, heldAsk, useEnginePage, useReadAgain, useReadOnce, type EngineRead } from '@/app/conversation/engine-page';
@@ -380,17 +383,14 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
     return failure;
    }}:{}),
    // The card shows the answer the Run took, which is another tab's when that one was first.
-   ...(waiting?.kind==='question'&&takesWords?{answer:async(text:string)=>{
-    try {
-     const said=waiting.parts?{parts:partsGiven(stagesOf(waiting.id),waiting.parts).map(each=>each??{text})}:{text};
-     const response=await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,conversation:conversation.id,run:followed,intent:'answer',question:waiting.id,...said})});
-     const body=await response.json() as {answer?:string|string[]|(string|string[]|null)[],error?:string};
-     if(!response.ok) return body.error||'conversationFailed';
-     clearStages(waiting.id);
-     if(waiting.parts) { if(Array.isArray(body.answer)) run.settle({kind:'question',id:waiting.id,answers:body.answer}); }
-     else if(body.answer!==undefined) run.settle({kind:'question',id:waiting.id,answer:body.answer as string|string[]});
-     return null;
-    } catch { return 'conversationFailed'; }
+   // What was attached goes with the words (#5400).
+   ...(waiting?.kind==='question'?{asks:true as const}:{}),
+   ...(waiting?.kind==='question'&&takesWords?{answer:async(text:string,attached?:Attached)=>{
+    const said=await sendAnswer({company,conversation:conversation.id,run:followed,question:waiting.id,...(waiting.parts?{parts:waiting.parts}:{})},text,attached);
+    if('failure' in said) return said.failure;
+    clearStages(waiting.id);
+    if(said.settled) run.settle(said.settled);
+    return null;
    }}:{}),
   };
  },[writer,followed,run.working,viewShown,viewBackground,retryWaiting,waiting?.id,waitingParts,takesWords,company,conversation.id,session]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -483,6 +483,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
   const failure=await postMessage({company,conversation:conversation.id,run:run.retry.run,intent:'stop'});
   if(failure) toast(t(retryNotCancelled(failure)),{icon:'alert'});
  };
+ const drawWith=useMemo(()=>answerWith(slug,fileHrefOf(slug,'conversation',conversation.id)),[slug,conversation.id]);
  // Until the first read lands the placeholder is the transcript, as the frame's own loading state draws it (#172).
  if(placeholder) return <ChatPlaceholder ask={heldAsk(engineKey(company,conversation.id))}/>;
  return <CitePlace box={box} older={older} hasOlder={engine.hasMore||!engine.page} reading={engine.busy} follow={followEnd} cite={writer?cite:undefined}><TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={older} follow={followEnd}><div className="transcript" ref={box} aria-busy={engine.busy} onScroll={scrolled}><div className="transcript__col">
@@ -491,7 +492,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
   {gathering&&(engine.moreFailed?<ConversationNotRead company={company} needsNewer={false} again={()=>void engine.more()}/>:<><span className="sr-only">{c('chatLoading')}</span><ChatLines/></>)}
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
   {!drawnPage&&engine.mode==='unread'?<ConversationNotRead company={company} needsNewer={engine.needsNewer} again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={drawnRecord} writer={writer} asked={()=>run.follow()} subagentsEnded={()=>run.follow(true)} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,steers:steersDrawn,details:run.details,reply:liveReply,thought:run.thought,thinking:run.thinking,wait:run.wait,asks:!!waiting,working:run.working,noConnection:run.noConnection,
-   card:run.asking&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,openRow)?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} agent={{id:conversation.agent_id??'',name:conversation.agent_name}} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
+   card:run.asking&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,openRow)?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} agent={{id:conversation.agent_id??'',name:conversation.agent_name}} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle} drawWith={drawWith}/>:undefined}),
    ending:ending??undefined,stopped:ending&&!rateLimited&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,unfollowed:!!ending&&run.unfinished?.unfollowed===true,
    ...(run.retry?{retrying:{at:run.retry.at,cancel:()=>void cancelRetry()}}:{}),...(ending&&rateLimited?{limit:{...(run.unfinished?.resetsAt?{resets:run.unfinished.resetsAt}:{}),...(run.unfinished?.armable&&writer?{arm:()=>void armRetry()}:{})}}:{}),again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
    retry:cutAgain&&!asking?()=>void askAgain():undefined,sendAgain:{of:sendAgainOf,busy:resending},question:run.asking?.card.kind==='question'&&!run.asking.settled&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,openRow)?run.asking.card.run:undefined}}

@@ -228,6 +228,20 @@ test('a rate-limited Turn that carried an image is retried with the same image s
  assert.deepEqual(fake.settings.chat.turnImages.slice(turns),[[shot],[shot]]);
 });
 
+test('a retry sends what the person wrote, never the line the Engine added about the Agent\'s Screen (#5400)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ assert.equal((await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true})).state,'attached');
+ await sendTurn({conversation,text:'LIMIT 1\nREPLY sent as written'}); await ended(conversation);
+ // The row as the pinned Engine keeps it when a Screen stopped just before the message (conversation-socket.md 25.10, 25.12).
+ const row=fake.settings.sessions.get(session).messages.find(each=>each.role==='user'); const path=/@image:(\S+)/.exec(row.content)[1];
+ row.display_metadata={...row.display_metadata,typed_ask:row.content};
+ row.content=`LIMIT 1\nREPLY sent as written\n\n[Image attached at: ${path}]\n[screenshot]\nBot Screen: this profile's own headless desktop is no longer running. Do not refer to 'the bot screen' or route GUI launches at it; GUI apps from the terminal open on the user's own display again.`;
+ await ended(conversation,2);
+ const sent=fake.settings.sessions.get(session).messages.filter(each=>each.role==='user');
+ assert.equal(sent.length,1); assert.match(sent[0].content,/^(?:LIMIT 1\n)?REPLY sent as written\n+@image:\S+$/);
+});
+
 test('a retry whose submit is refused after it staged its images again lets them go, so the next message goes without them (#1501, Codex)',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});

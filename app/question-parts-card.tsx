@@ -12,13 +12,15 @@ import { ShellIcon } from '@/components/shell-icon';
 import { OwnWords, ownDirection } from '@/lib/bidi';
 import { useI18n } from '@/lib/i18n-client';
 import type { LivePart } from '@/lib/conversation-live.mjs';
+import type { AnswerWith } from '@/lib/conversations';
+import { answerWords, type DrawWith } from '@/app/conversation/answer-with';
 import { saveKey } from '@/lib/save-key';
 import { clearStages, emptyStage, partsGiven, stagePart, useStages, type PartGiven } from '@/app/conversation/staged-parts';
 
 // Sends every part's answer, in order; null when taken, else the refusal's message key.
 export type AnswerParts=(parts:PartGiven[])=>Promise<string|null>;
 
-export function QuestionPartsCard({id,parts,state,answer,fresh}:{/** The question's own id, by which what is chosen is kept while another chat is looked at. */ id?:string,parts:LivePart[],state:{kind:'open'}|{kind:'answered',answers:(string|string[]|null)[]}|{kind:'closed'},answer?:AnswerParts,fresh:boolean}) {
+export function QuestionPartsCard({id,parts,state,answer,fresh,drawWith}:{/** The question's own id, by which what is chosen is kept while another chat is looked at. */ id?:string,parts:LivePart[],state:{kind:'open'}|{kind:'answered',answers:(string|string[]|null)[],with?:(AnswerWith|null)[]}|{kind:'closed'},answer?:AnswerParts,fresh:boolean,drawWith?:DrawWith}) {
  const {t}=useI18n();
  const keys=Array.from(t('questionLetters'));
  const here=useId(); const question=id??here; const stages=useStages(question);
@@ -48,13 +50,13 @@ export function QuestionPartsCard({id,parts,state,answer,fresh}:{/** The questio
    if(settled||state.kind==='closed') {
     const said=settled?.[at]??null;
     if(said===null) return <div key={at} className="qpart" dir={dir}>{head(t(state.kind==='closed'?'questionClosed':'questionSkipped'))}</div>;
-    const words=typeof said==='string'?[said]:said;
-    return <div key={at} className="qpart" dir={dir}>{head()}<div className="qcard__opts">{words.map((text,index)=>{
+    const words=[said].flat().map(answerWords).filter(text=>text.trim());
+    return <div key={at} className="qpart" dir={dir}>{head()}{words.length>0&&<div className="qcard__opts">{words.map((text,index)=>{
      const letter=part.choices.findIndex(choice=>choice.trim()===text.trim());
      return <div key={index} className={`opt is-chosen${letter<0?' opt--typed':''}`}>
       {letter>=0&&<span className="opt__key" aria-hidden="true">{keys[letter]}</span>}<OwnWords className="opt__t" text={text}/><ShellIcon name="check" className="opt__check"/>
      </div>;
-    })}</div></div>;
+    })}</div>}{drawWith?.(said,state.kind==='answered'?state.with?.[at]:null)}</div>;
    }
    if(!answer) return <div key={at} className="qpart" dir={dir}>{head()}{part.choices.length>0&&<div className="qcard__opts">{part.choices.map((choice,index)=><div key={index} className="opt opt--static">
     <span className="opt__key" aria-hidden="true">{keys[index]}</span><OwnWords className="opt__t" text={choice}/></div>)}</div>}</div>;
