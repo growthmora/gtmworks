@@ -41,7 +41,9 @@ async function open({ drawn = 30, change = message => message, older = async off
  Object.assign(view.style, { height: '400px', overflowY: 'auto', flex: 'none' });
  const topOf = (id: number) => { const row = [...view.querySelectorAll<HTMLElement>('.turns > li')].find(each => each.textContent?.includes(`Message ${id}`) && !each.textContent.includes(`Message ${id}0`)); return row ? row.getBoundingClientRect().top - view.getBoundingClientRect().top : null; };
  const fromEnd = () => view.scrollHeight - view.scrollTop - view.clientHeight;
- const scroll = async (top: number) => { view.scrollTop = top; await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); };
+ // Told at once, as a person's own scroll is: a place set by a script is told a frame later, and the page's own read landing in
+ // between puts a reader it still takes to be at the end back there.
+ const scroll = async (top: number) => { view.scrollTop = top; view.dispatchEvent(new Event('scroll')); await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); };
  return { screen, view, asked, topOf, fromEnd, scroll, lands: (count: number) => { newest = from(100, 30 + count); writing = true; } };
 }
 

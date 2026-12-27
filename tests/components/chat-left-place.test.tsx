@@ -48,7 +48,8 @@ for (const [name, Of] of [['a private chat', Private], ['a Team chat', Team]] as
   const asked: number[] = [], props = { chat: `${name}-${nth}`, first: 61, last: 100, ...more, asked };
   const screen = await render(<Of {...props}/>), view = screen.container.querySelector<HTMLElement>('.transcript')!;
   const at = () => { const top = view.getBoundingClientRect().top, one = [...view.querySelectorAll('li')].find(turn => turn.getBoundingClientRect().bottom > top)!; return `${one.textContent} ${Math.round(one.getBoundingClientRect().top - top)}`; };
-  return { screen, view, asked, at, drawnAt: at(), fromEnd: () => Math.round(view.scrollHeight - view.scrollTop - view.clientHeight), to: async (top: number) => { view.scrollTop = top; await frames(); } };
+  // Told at once, as a person's own scroll is (team-chat-place.test.tsx).
+  return { screen, view, asked, at, drawnAt: at(), fromEnd: () => Math.round(view.scrollHeight - view.scrollTop - view.clientHeight), to: async (top: number) => { view.scrollTop = top; view.dispatchEvent(new Event('scroll')); await frames(); } };
  };
  const leftAt = async (top: number, more: Partial<Chat> = {}, hidden = false) => { nth++; const chat = await visit(more); await frames(); expect(chat.fromEnd()).toBe(0); await chat.to(top); const at = chat.at(); if (hidden) { chat.view.style.display = 'none'; await frames(); } await chat.screen.unmount(); return at; };
 
