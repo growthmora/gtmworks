@@ -95,18 +95,16 @@ class After:
         """`sources` were checked by the caller (after_tool.py)."""
         self._sweep()
         self._remember(sources)
-        before = store.get(job)
-        routine_gate.write(self.engine.home(self.profile), store.script_name(job))
-        store.keep(job, [{key: one[key] for key in ("profile", "job", "agent", "name")} for one in sources])
+        there, home, script = store.get(job) is not None, self.engine.home(self.profile), store.script_name(job)
+        routine_gate.write(home, script)
         try:
-            if not self.engine.set_script(self.profile, job, store.script_name(job)):
+            if not self.engine.set_script(self.profile, job, script):
                 raise LookupError(job)
+            # Last, in one write: until then the watch and the gate go by what was chosen before, whatever fails.
+            store.keep(job, [{key: one[key] for key in ("profile", "job", "agent", "name")} for one in sources])
         except BaseException:
-            # A choice that was not set leaves what was there: never one with no gate before its Runs.
-            if before:
-                store.keep(job, before["sources"])
-            else:
-                self._forget(job)
+            if not there:
+                self.turn_off(job)
             raise
 
     def turn_off(self, job: str) -> None:

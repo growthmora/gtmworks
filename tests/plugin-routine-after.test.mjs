@@ -244,12 +244,26 @@ def broken(h, name, *sources):
 for name in ('runs', 'set_script'):
     h = Hermes('2026-12-25 23:00'); ads = h.make(NORA, ADS, 'Ad spend', '08:00', acts=[('Spend was 120.', 5)]); h.make(LEAD, WAIT, 'Daily plan', '10:00')
     out[name] = [broken(h, name, ads), h.go('2026-12-26 23:59').told]
-    h = two(); out[name].append(broken(h, name, h.make(OMAR, 'dddddd', 'Stock', '09:00', acts=[('3 left.', 5)]))); out[name].append(h.go('2026-12-26 23:59').times())`);
+    h = two(); out[name].append(broken(h, name, h.make(OMAR, 'dddddd', 'Stock', '09:00', acts=[('3 left.', 5)]))); out[name].append(h.go('2026-12-26 23:59').times())
+# The watch looks while the change is being made: Stock is there and Sales is not, and the change then fails.
+h = two(clocks=('08:00', '09:00', '10:00')); stock = h.make(OMAR, 'dddddd', 'Stock', '08:30', acts=[('3 left.', 5)]); h.go('2026-12-26 08:45')
+def fails(*a): h.watch(); raise sqlite3.OperationalError('database is locked')
+real = h.set_script; h.set_script = fails
+try: h.wait_for(stock)
+except sqlite3.OperationalError: pass
+h.set_script = real; out['between'] = [h.jobs[LEAD][WAIT].get('asked', False), h.go('2026-12-26 23:59').times()]
+# And the choice itself could not be written.
+h = Hermes('2026-12-25 23:00'); ads = h.make(NORA, ADS, 'Ad spend', '08:00'); h.make(LEAD, WAIT, 'Daily plan', '10:00'); keep = store.keep; store.keep = fails
+try: h.wait_for(ads)
+except sqlite3.OperationalError: pass
+store.keep = keep; out['unwritten'] = [h.jobs[LEAD][WAIT]['script'], (h.home(LEAD) / 'scripts' / store.script_name(WAIT)).exists()]`);
  for(const name of ['runs','set_script']) {
   const [first,told,changed,times]=out[name];
   assert.deepEqual(first,['refused',null,null],name); assert.deepEqual(told,[['12-26 10:00',null]],'by its own schedule, once');
   assert.deepEqual(changed,['refused',['Ad spend','Sales'],'gtmworks-after-aaaaaa.py'],name); assert.equal(times.length,1); assert.ok(times[0]<='12-26 08:42');
  }
+ assert.equal(out.between[0],false,'nothing is started for a choice that was never set'); assert.equal(out.between[1].length,1); assert.ok(out.between[1][0]>='12-26 09:10');
+ assert.deepEqual(out.unwritten,[null,false]);
 });
 
  test('a choice taken off or changed as its run is being started: nothing runs for the old one, and the new one gets its day',async()=>{
