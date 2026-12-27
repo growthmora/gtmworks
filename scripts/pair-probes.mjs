@@ -65,12 +65,13 @@ export async function paced(list,{cadence,inFlight},{now,sleep},running,send) {
  * itself failed, so a run whose probes stopped early is never judged go. `inFlight` is the most requests of one journey
  * in flight at once (one: a request at a time). `load`, when given, gets the thread's own event loop every second (#3755):
  * [at, interval ms, most delay ms, p99 delay ms, mean delay ms, busy 0..1], so a slow answer the thread itself read late
- * shows beside it (scripts/pair-load.mjs loopIn).
- * @param {{origin:string,cadence:number,clockBase:number,journeys:Record<string,any[]>,builds:Builds,inFlight?:number,load?:number[][]}} options
+ * shows beside it (scripts/pair-load.mjs loopIn). An answer that took longer than `slowOver` ms keeps the gateway's id of
+ * its request whatever its journey, so its own line can be found (#5355, scripts/pair-load.mjs slowRequests).
+ * @param {{origin:string,cadence:number,clockBase:number,journeys:Record<string,any[]>,builds:Builds,inFlight?:number,load?:number[][],slowOver?:number}} options
  * @param {Journey[]} list */
-export function probeThread({origin,cadence,clockBase,journeys,builds,inFlight=1,load},list) {
+export function probeThread({origin,cadence,clockBase,journeys,builds,inFlight=1,load,slowOver=Infinity},list) {
  for(const journey of list) journeys[journey.name]=[];
- const worker=new Worker(new URL(import.meta.url),{workerData:{pairProbes:true,origin,cadence,clockBase,builds,list,inFlight}});
+ const worker=new Worker(new URL(import.meta.url),{workerData:{pairProbes:true,origin,cadence,clockBase,builds,list,inFlight,slowOver}});
  /** @type {Promise<void>|null} */ let stopped=null;
  /** @type {unknown} */ let failed=null;
  const ended=new Promise(resolve=>{
@@ -89,20 +90,23 @@ export function probeThread({origin,cadence,clockBase,journeys,builds,inFlight=1
 }
 
 if(!isMainThread&&workerData?.pairProbes) {
- const {origin,cadence,clockBase,list,inFlight}=workerData;
+ const {origin,cadence,clockBase,list,inFlight,slowOver}=workerData;
  let builds=workerData.builds, running=true;
  const now=()=>Math.round((performance.timeOrigin+performance.now()-clockBase)*10)/10;
  const sleep=(/** @type {number} */ ms)=>new Promise(resolve=>setTimeout(resolve,ms));
- const ask=async(/** @type {Journey} */ journey)=>{
+ /** `named` is told the gateway's id of the request once its head came, so an answer cut after it still has one. */
+ const ask=async(/** @type {Journey} */ journey,/** @type {(request:string|null)=>void} */ named)=>{
   const answer=await fetch(`${origin}${journey.path}`,{redirect:'manual',signal:AbortSignal.timeout(10000),headers:{...(journey.cookie?{cookie:journey.cookie}:{}),origin}});
-  return judged(journey,answer.status,await answer.text(),builds,answer.headers.get('x-pair-request'));
+  const request=answer.headers.get('x-pair-request'); named(request);
+  return judged(journey,answer.status,await answer.text(),builds,request);
  };
  /** One request of a journey, judged on its own wait, its sample sent to the main thread once answered. */
  const once=async(/** @type {Journey} */ journey)=>{
   const at=now();
-  let sample;
-  try { sample={at,...await ask(journey),end:now()}; }
+  let sample, request=/** @type {string|null} */ (null);
+  try { sample={at,...await ask(journey,id=>{ request=id; }),end:now()}; }
   catch(error) { const message=String(error?.cause?.code??error?.message??error); sample={at,end:now(),ok:false,error:message.slice(0,120),closed:/RESET|SOCKET|closed|terminated/i.test(message)}; }
+  if(sample.end-at>slowOver) sample={...sample,request};
   parentPort?.postMessage({name:journey.name,sample});
  };
  const loops=paced(list,{cadence,inFlight},{now,sleep},()=>running,once);

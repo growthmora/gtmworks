@@ -11,7 +11,9 @@
 // Each is kept as rows of numbers so a run's evidence stays small: a CPU row is [at, cumulative CPU ms, memory MiB], a
 // loop row is [at, interval ms, most delay ms, p99 delay ms, mean delay ms, busy 0..1]. `loadIn` reads one window from
 // them, so the report (scripts/pair-handoff-report.mjs) can print beside each failing continuity window what was busy.
+// Beside them, once the probes have stopped, `slowRequests` keeps the gateway's own lines of each slow request (#5355).
 import { readdirSync, readFileSync } from 'node:fs';
+import { openTurnsPath } from '../lib/open-turns-read.mjs';
 
 /** The rows of a window: a CPU row pair counts when its interval overlaps the window. @param {number[][]} rows
  * @param {{from:number,to:number}} window @returns {{share:number|null,most:number|null,memory:number|null}} the mean
@@ -55,6 +57,32 @@ export function loadIn(load,window) {
   .filter(found=>found.share!==null).sort((a,b)=>/** @type {number} */ (b.share)-/** @type {number} */ (a.share));
  const loops=Object.fromEntries(Object.entries(load?.loops??{}).map(([name,rows])=>[name,loopIn(rows,window)]));
  return {cpu,loops,probes:loopIn(load?.probes??[],window)};
+}
+
+/** Where each slow request's time went (#5355): every journey request that waited longer than `over` ms, with its own
+ * gateway line, found by the request id its sample kept, and the owner reads its render made (the open Turns read that
+ * carries the same id). `gateway` is the line's whole time less its upstreams', so the time the gateway held it itself;
+ * what `waited` has beyond `took` passed outside the gateway. A read's `after` is how long after its page's line began it
+ * began. A slow request whose line cannot be found stays, `missing` saying why. What is kept is times, status, the
+ * upstream's name and the build: never an address (one the run has no name for is `unnamed`), a cookie, a query or an id.
+ * @param {Record<string,any[]>} journeys the probes' samples @param {any[]} lines scripts/pair-routing.mjs parseGatewayLog
+ * @param {{over:number}} limit */
+export function slowRequests(journeys,lines,{over}) {
+ const rounded=(/** @type {number} */ value)=>Math.round(value*10)/10;
+ const accountOf=(/** @type {any} */ line)=>{
+  const upstreams=(line.to??[]).map((/** @type {string} */ to,/** @type {number} */ index)=>({to:/^[a-z][\w -]*$/i.test(to)?to:'unnamed',
+   connect:line.times?.connect?.[index]??null,head:line.times?.head?.[index]??null,answered:line.times?.answered?.[index]??null}));
+  const took=line.start===null?null:line.at-line.start;
+  return {status:line.status,took,gateway:took===null?null:Math.max(0,took-upstreams.reduce((/** @type {number} */ sum,/** @type {any} */ one)=>sum+(one.answered??0),0)),upstreams};
+ };
+ const own=new Map(lines.filter(line=>line.request).map(line=>[line.request,line]));
+ const reads=Map.groupBy(lines.filter(line=>line.render&&line.uri===openTurnsPath),line=>line.render);
+ return Object.entries(journeys).flatMap(([journey,samples])=>samples.filter(sample=>typeof sample.end==='number'&&sample.end-sample.at>over).map(sample=>{
+  const line=sample.request?own.get(sample.request):null;
+  return {journey,at:sample.at,waited:rounded(sample.end-sample.at),status:sample.status??null,build:sample.identity??null,
+   ...(line?accountOf(line):{missing:sample.request?'no line in the gateway\'s log':'no answer named its request'}),
+   ownerReads:(sample.request&&reads.get(sample.request)||[]).map((/** @type {any} */ read)=>({after:line&&line.start!==null&&read.start!==null?read.start-line.start:null,...accountOf(read)}))};
+ })).sort((a,b)=>a.at-b.at);
 }
 
 /** The runner's processes' CPU so far, by kind, from its own /proc: Chromium's (every process of the browser) and Node's
