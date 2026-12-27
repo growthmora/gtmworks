@@ -1,0 +1,8 @@
+{
+ "issue": 5373,
+ "date": "2026-12-27",
+ "en": {
+  "title": "Read and move through a page from the keyboard",
+  "body": "Open a page and press Page Down or Space: it scrolls at once, with no click first, and Tab takes you to the first thing on it. In a chat, Page Up and Page Down turn the messages while your cursor stays in the message box."
+ }
+}
