@@ -238,10 +238,25 @@ const hasOnHolder = text => [...text.matchAll(/(?<=^|[{};])([^{};]*:has\([^{};]*
     return /^\*?$/.test(own) || holder.test(own) || args.some(arg => /^[+~]/.test(arg) && topLevel(arg, /[\s>+~]/).some(inner => holder.test(inner)));
   }));
 
+/**
+ * A stylesheet without its rules for paper: on screen Chromium asks nothing of them, whatever they look at (#5419).
+ * @param {string} text the stylesheet, comments removed
+ */
+function onScreen(text) {
+  let kept = '', from = 0;
+  for (const match of text.matchAll(/@media print\s*\{/g)) {
+    let depth = 1, end = match.index + match[0].length;
+    for (; end < text.length && depth; end++) depth += text[end] === '{' ? 1 : text[end] === '}' ? -1 : 0;
+    kept += text.slice(from, match.index); from = end;
+  }
+  return kept + text.slice(from);
+}
+
 test('the guard catches a :has() on a holder of the page, a chat or a board, and one that looks into it from beside', () => {
   assert.equal(hasOnHolder('body:has(> .login) { display: flow-root; }').length, 1);
   assert.equal(hasOnHolder('.gw:not(:has(.dp-toggle)) .top-details { display: none; }').length, 1);
   assert.equal(hasOnHolder('.gw .app-content:has(> :is(.log-page, .numbers-page)) { overflow: hidden; }').length, 1);
+  assert.equal(onScreen('.a { b: c; } @media print { @page { margin: 0; } .d:has(.e) { f: g; } } .h { i: j; }'), '.a { b: c; }  .h { i: j; }');
   assert.equal(hasOnHolder('.gw .a { color: red; } @media (max-width: 767px) { .gw .b, .gw .convo:has(> .made) .c { padding: 0; } }').length, 1);
   assert.equal(hasOnHolder('.gw :is(.sov-main, .ag-page):has(.savebar) { scroll-padding: 0; }').length, 1);
   assert.equal(hasOnHolder('.gw :is(.m-top, .frame-head):has(~ .app-content .card[data-open]) { display: none; }').length, 1);
@@ -255,7 +270,7 @@ test('the guard catches a :has() on a holder of the page, a chat or a board, and
 });
 
 test('no stylesheet under app/ puts :has() on a holder of the page, a chat or a board', () => {
-  const found = stylesheets.flatMap(file => hasOnHolder(css(file)).map(selector => `${file}: ${selector.trim()}`));
+  const found = stylesheets.flatMap(file => hasOnHolder(onScreen(css(file))).map(selector => `${file}: ${selector.trim()}`));
   assert.deepEqual(found, [], 'This :has() makes each letter typed and each word of a reply restyle the whole page (#5407). '
     + 'Say the fact on the part styled, or on a near ancestor, as a data- attribute or a class (app/frame.tsx PageHolds, app/holder-mark.ts), '
     + 'or hang the :has() on a part of its own size, a row, a card or a button.');

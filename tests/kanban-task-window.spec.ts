@@ -280,3 +280,22 @@ test('a Task the model account stopped says why with the way to Providers and go
  task(held).status='running'; const run=tasks.run(held,{profile:adsProfile}); tasks.event(held,'claimed',{assignee:adsProfile},run.id);
  await expect(tile(page,held)).not.toContainText('Waiting for the model provider');
 });
+
+// #5419: a Task open over the board prints alone, with its description, its comments and its result.
+test('a Task printed holds its description, every comment and its result, without the board under it', async ({page})=>{
+ const tasks=kanban();
+ const id=tasks.task({title:'Spring catalogue',status:'done',assignee:adsProfile,body:'Write the spring catalogue.',result:'The catalogue is out.'}).id;
+ for(let n=1;n<=15;n++) tasks.comment(id,'Omar Abdo',`Note ${n} on the catalogue.`);
+ await signIn(page,'omar@example.com',`${board}?card=${id}`);
+ const sheet=windowOf(page);
+ await sheet.getByRole('tab',{name:/^Comments/}).click();
+ await expect(sheet.getByRole('tabpanel').locator('.lg-note')).toHaveCount(15);
+ await expect(page.locator('.board')).toBeVisible();
+ await page.emulateMedia({media:'print'});
+ await expect(sheet.locator('.cw-desc-sec')).toContainText('Write the spring catalogue.');
+ await expect(sheet.locator('.cw-result')).toContainText('The catalogue is out.');
+ await expect(sheet.getByRole('tabpanel').locator('.lg-note').last()).toBeVisible();
+ // The window runs on over the pages: nothing of it waits under a scroll of its own.
+ for(const part of ['.cw','.cw-body','.cw-main']) await expect.poll(()=>page.locator(part).evaluate(element=>element.scrollHeight-element.clientHeight),{message:part}).toBeLessThanOrEqual(1);
+ for(const round of ['.board','.shell-rail','.sidebar']) await expect(page.locator(round).first(),round).toBeHidden();
+});

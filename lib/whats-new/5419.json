@@ -1,0 +1,8 @@
+{
+ "issue": 5419,
+ "date": "2026-12-28",
+ "en": {
+  "title": "Print a page, or save it as a PDF",
+  "body": "Printing with Ctrl+P (⌘P on a Mac) now gives the whole of what you have open: a chat as far back as you have opened it, an open Task or Plan card, your Numbers, an Agent's page or the Activity log. It runs over as many pages as it needs, in dark text on white, without the side panel and the buttons around it."
+ }
+}

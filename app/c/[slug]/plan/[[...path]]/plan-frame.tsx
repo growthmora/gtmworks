@@ -15,6 +15,7 @@ import { usePageHolds } from '@/app/frame';
 import { isUuid } from '@/lib/uuid.mjs';
 import '@/app/shell.css';
 import './plan-frame.css';
+import { printsFrame, showsCard } from './plan-print';
 
 // The Plan board Add-on's page inside gtmworks's frame (#1366). The address follows the Add-on's own pages: each page it
 // loads is written into the address bar as the frame's address (/c/<slug>/plan/<page>), replacing the entry the browser
@@ -58,9 +59,6 @@ function outsideOf(search:string,hash:string) {
  const comment=hash.replace(/^#comment-/i,'');
  return isUuid(comment)?`${search?`${search}&`:'?'}comment=${comment}`:`${search}${hash}`;
 }
-/** Whether the page inside draws an open card: a card gone since its link was made draws none at its address, and a card closed
- * by the board itself (deleted elsewhere) leaves the address as it was. A Table cell's editor is no card. */
-const showsCard=(at:Window)=>Boolean(at.document.querySelector('.card-backdrop:not([hidden]) > .card-back:not(.cell-host)'));
 /** The open card's name as the page inside draws it, a field for one who may change it (#5418); empty with no card open. */
 function cardNameIn(at:Window) {
  const title=at.document.querySelector('.card-backdrop:not([hidden]) > .card-window:not(.cell-host) #card-title');
@@ -114,6 +112,8 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices,soloB
  const cardWatch=useRef<MutationObserver|null>(null);
  useEffect(()=>()=>cardWatch.current?.disconnect(),[]);
  useEffect(()=>()=>setPlanBoardShown(undefined),[]);
+ // Printing gtmworks's page prints what the frame holds, whole (#5419, plan-print).
+ useEffect(()=>inside.current?printsFrame(inside.current):undefined,[]);
  const unheard=useRef<Record<string,unknown>|null>(null);
  const choicesNow=useRef(choices);
  useEffect(()=>{ choicesNow.current=choices; },[choices]);
