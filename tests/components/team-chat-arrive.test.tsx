@@ -26,8 +26,10 @@ afterEach(async () => { for (const one of drawn.splice(0)) await one.unmount(); 
 // #5082: a result of the search box opens the Team chat at its message, in the way a cite goes to its words (#5034).
 const message = (id: number): ConversationMessage => ({ id, author: id % 2 ? 'agent' : 'person', author_name: id % 2 ? 'Mona' : 'Karim', body: id === 41 ? `A long answer.\n\n${'More of it. '.repeat(400)}\n\nThe **heron** plan is ready.` : `Message ${id}`, created_at: new Date(1_790_000_000_000 + id * 60_000).toISOString() });
 const from = (first: number, count: number) => Array.from({ length: count }, (_, at) => message(first + at));
+// Each test's chat is another Agent's: one opened again while the page lives opens where it was left (#5339, chat-left-place.test.tsx).
+let chats = 0;
 async function open(query: string, newest = from(100, 30), earlier = true) {
- const read: number[] = []; let refuses = false, unread = false, held: Promise<void> | undefined, now = newest;
+ const agent = `ag-${++chats}`; const read: number[] = []; let refuses = false, unread = false, held: Promise<void> | undefined, now = newest;
  vi.spyOn(window.history, 'replaceState').mockImplementation((...given) => { replaceState.apply(window.history, given); const message = new URLSearchParams(location.search).get('message'); place.query = message === null ? '' : `message=${message}`; for (const listener of place.listeners) listener(); });
  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
   if (url.startsWith('/api/team-chat-live')) return new Response(new ReadableStream<Uint8Array>({ start: () => {} }));
@@ -38,8 +40,8 @@ async function open(query: string, newest = from(100, 30), earlier = true) {
  }));
  asks(query);
  const screen = await render(<div className="gw" style={{ height: 600, display: 'flex' }}><ToastHost/><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
-  <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={false} more={earlier} nextOffset={30}
-   record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages: newest, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>);
+  <TeamChat slug="rs-learning" company="co-1" agent={{ id: agent, name: 'Mona' }} personName="Laila" writer writing={false} more={earlier} nextOffset={30}
+   record={{ conversation: { id: agent, agent_id: agent, agent_name: 'Mona', face: agent }, messages: newest, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>);
  drawn.push(screen);
  const view = screen.container.querySelector<HTMLElement>('.transcript')!;
  Object.assign(view.style, { height: '400px', overflowY: 'auto', flex: 'none' });

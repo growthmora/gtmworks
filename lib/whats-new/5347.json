@@ -1,0 +1,5 @@
+{
+ "issue": 5347,
+ "date": "2026-12-27",
+ "en": { "title": "A tap in a chat lands where you touched", "body": "On a phone, when a chat moves just as you lift your finger, as when a reply arrives, your tap still goes to the message or button you touched." }
+}

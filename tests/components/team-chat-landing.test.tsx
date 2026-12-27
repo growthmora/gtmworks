@@ -154,11 +154,11 @@ test('on a phone a tap on a message opens that message\'s row when the thread sl
  const turns = chat.screen.container.querySelector<HTMLElement>('.turns')!;
  const messages = [...turns.querySelectorAll<HTMLElement>(':scope > li.msg')];
  const opened = () => messages.flatMap((message, at) => message.classList.contains('is-on') ? [at] : []);
- const tap = async (on: Element, slide: number) => {
+ const tap = async (on: Element, slide: number, when = 'pointerdown', at?: { x: number, y: number }) => {
   turns.style.translate = '0 0';
-  const box = on.getBoundingClientRect(); const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const box = on.getBoundingClientRect(); const point = at ?? { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   // On the window, so once the page has heard the press.
-  window.addEventListener('pointerdown', () => { turns.style.translate = `0 ${slide}px`; }, { once: true });
+  window.addEventListener(when, () => { turns.style.translate = `0 ${slide}px`; }, { once: true });
   const clicked = vi.fn(); window.addEventListener('pointerup', clicked, { once: true });
   await cdp().send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
   await cdp().send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -177,6 +177,19 @@ test('on a phone a tap on a message opens that message\'s row when the thread sl
  expect(opened(), 'nothing is left of the tap before').toEqual([3]);
  await tap(messages[2].querySelector('.bubble')!, over(2, 1));
  expect(opened(), 'a person\'s own message, slid the other way').toEqual([2]);
+ // #5347: the finger is up, and the browser has not made its click yet.
+ await tap(reply, over(1, 3), 'touchend');
+ expect(opened(), 'the thread slid between the finger\'s lift and its click').toEqual([1]);
+ await tap(messages[3].querySelector('.bubble')!, 0);
+ expect(opened(), 'nor is anything left of that tap').toEqual([3]);
+ // A button of the very message comes under the finger, which touched its words.
+ const copy = messages[5].querySelector<HTMLElement>('.msg-acts button')!, copied = vi.fn(); copy.addEventListener('click', copied);
+ const last = messages[5].querySelector('.bubble')!, [words, button] = [last, copy].map(one => one.getBoundingClientRect());
+ const from = { x: button.x + button.width / 2, y: words.y + 2 };
+ expect(copy.contains(document.elementFromPoint(from.x, from.y))).toBe(false);
+ await tap(last, from.y - button.y - button.height / 2, 'touchend', from);
+ expect(copied, 'nor is a button of the message pressed').not.toHaveBeenCalled();
+ expect(opened()).toEqual([5]);
 });
 
 // #5134: the page's own read of the session can hold the stored reply before its live turn's end is read.
