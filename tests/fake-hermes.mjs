@@ -411,7 +411,7 @@ function kanbanState(slug='default') {
     if(typeof body.assignee==='string') {
      if(body.reclaim_first===true) this.reclaim(id,'reassign');
      if(task.claim_lock&&task.status==='running') fail(`cannot reassign ${id}: currently running (claimed). Wait for completion or reclaim the stale lock first.`);
-     else { if(task.assignee!==(body.assignee||null)) task.consecutive_failures=0; task.assignee=body.assignee||null; event(id,'assigned',{assignee:task.assignee}); }
+     else { if(task.assignee!==(body.assignee||null)) Object.assign(task,{consecutive_failures:0,last_failure_error:null}); task.assignee=body.assignee||null; event(id,'assigned',{assignee:task.assignee}); }
     }
     if(Number.isSafeInteger(body.priority)) { task.priority=body.priority; event(id,'reprioritized',{priority:task.priority}); }
     return entry;
@@ -577,7 +577,11 @@ function kanbanState(slug='default') {
    this.ticks++;
    // A tick first promotes every Card whose parents are done (dispatch_once's recompute_ready).
    this.recompute();
-   const spawned=this.dispatchOff?[]:tasks.filter(task=>task.status==='ready'&&task.assignee);
+   const ready=this.dispatchOff?[]:tasks.filter(task=>task.status==='ready'&&task.assignee);
+   // One the model provider just refused is left five minutes, whoever asks for the tick (docs/engine-probes/stopped-work.md, #5395).
+   const cooling=ready.filter(task=>{ const last=runs.findLast(run=>run.task_id===task.id); return !!task.last_failure_error&&last?.outcome==='rate_limited'&&Date.now()/1000-last.ended_at<300; });
+   for(const task of cooling) event(task.id,'respawn_guarded',{reason:'rate_limit_cooldown'});
+   const spawned=ready.filter(task=>!cooling.includes(task));
    for(const task of spawned) {
     const opened=this.run(task.id,{profile:task.assignee,claim_lock:`fake:${task.id}`});
     Object.assign(task,{status:'running',started_at:task.started_at??clock,claim_lock:`fake:${task.id}`,current_run_id:opened.id});
@@ -4736,7 +4740,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     state.patches.push({id:task.id,body});
     if(typeof body?.assignee==='string') {
      if(task.claim_lock&&task.status==='running') return send(response,409,{detail:`cannot reassign ${task.id}: currently running (claimed). Wait for completion or reclaim the stale lock first.`});
-     if(task.assignee!==(body.assignee||null)) task.consecutive_failures=0;
+     if(task.assignee!==(body.assignee||null)) Object.assign(task,{consecutive_failures:0,last_failure_error:null});
      task.assignee=body.assignee||null;
      state.event(task.id,'assigned',{assignee:task.assignee});
     }
