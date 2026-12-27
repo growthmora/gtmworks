@@ -27,43 +27,28 @@ export const tooShort=({scrollHeight,clientHeight}:Sizes)=>scrollHeight<=clientH
 /** Whether a reader is within `ahead` pixels of the top of a transcript that scrolls, where the page before is read for them. */
 export const nearTop=(view:HTMLElement,ahead=80)=>view.scrollTop<ahead&&!tooShort(view);
 
-/** Whether a transcript's text is in the reader's hand with no press on it: words chosen in it, or a menu opened from it. */
+/** Whether a transcript's text is in the reader's hand: a press held on it, words chosen in it, or a menu opened from it. */
 function inHand(view:HTMLElement) {
  const words=getSelection();
- return !!words&&!words.isCollapsed&&view.contains(words.anchorNode)||!!view.querySelector('[aria-haspopup][aria-expanded="true"]');
+ return view.matches(':active')||!!words&&!words.isCollapsed&&view.contains(words.anchorNode)||!!view.querySelector('[aria-haspopup][aria-expanded="true"]');
 }
-// How long after a press was lifted its click may still come. A long press or a drag has none.
-const clickWithin=500;
 /** The text stands still while it is in the reader's hand (#5328), whatever is written at the end meanwhile. Asked before the page
  * takes a reader to the end, it answers whether to leave them where they are. Once they let go, `letGo` puts them where they
  * belong: at the end again, or, when that is by then as far as "Scroll to bottom" shows at (`far`), where they are, as one who
- * scrolled away. A press holds it from when it goes down until its click (#5347): the browser makes a finger's click a while after
- * it lifted, on whatever is there by then, and `:active` outlives it. */
+ * scrolled away. */
 export function useStandsStill(box:RefObject<HTMLElement|null>,letGo:(view:HTMLElement,far:boolean)=>void) {
- const held=useRef(false); const pressed=useRef(false); const go=useRef(letGo); useLayoutEffect(()=>{ go.current=letGo; });
+ const held=useRef(false); const go=useRef(letGo); useLayoutEffect(()=>{ go.current=letGo; });
  const stands=useCallback((view:HTMLElement)=>{
-  if(pressed.current||inHand(view)) { held.current=true; return true; }
+  if(inHand(view)) { held.current=true; return true; }
   if(!held.current) return false;
   held.current=false; go.current(view,view.scrollHeight-view.scrollTop-view.clientHeight>awayFrom);
   return true;
  },[]);
  useEffect(()=>{
-  let frame=0; let late:ReturnType<typeof setTimeout>|undefined;
+  let frame=0; const lets=['pointerup','click','keyup','selectionchange'];
   const soon=()=>{ if(held.current&&!frame) frame=requestAnimationFrame(()=>{ frame=0; if(box.current) stands(box.current); }); };
-  const ends=()=>{ clearTimeout(late); pressed.current=false; };
-  const over=()=>{ ends(); soon(); };
-  // A press on the text, not on the transcript's own scrollbar, and with the button that makes a click.
-  const down=(event:PointerEvent)=>{ if(!event.isPrimary) return; ends(); pressed.current=event.button===0&&event.target!==box.current&&!!box.current?.contains(event.target as Node); };
-  // One the browser took for a scroll is let go as late as one with no click: by then the scroll has said where the reader is.
-  const up=(event:PointerEvent)=>{ if(!event.isPrimary) return; if(!pressed.current) { soon(); return; } clearTimeout(late); late=setTimeout(over,clickWithin); };
-  // Heard first, as a part of the page may keep a press or a click to itself.
-  const heard=new AbortController(); const first={capture:true,signal:heard.signal};
-  document.addEventListener('pointerdown',down,first);
-  for(const each of ['pointerup','pointercancel'] as const) document.addEventListener(each,up,first);
-  // The browser's own menu may keep the press's end to itself.
-  for(const each of ['click','contextmenu']) document.addEventListener(each,over,first);
-  for(const each of ['keyup','selectionchange']) document.addEventListener(each,soon,first);
-  return ()=>{ heard.abort(); ends(); cancelAnimationFrame(frame); };
+  for(const each of lets) document.addEventListener(each,soon);
+  return ()=>{ for(const each of lets) document.removeEventListener(each,soon); cancelAnimationFrame(frame); };
  },[box,stands]);
  return stands;
 }
