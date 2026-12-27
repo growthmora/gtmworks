@@ -2,14 +2,15 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAgentState, useSidebarChats, useSidebarTabs, useSidebarTeam } from '@/app/sidebar-live';
 import { standingOf, type Standing } from '@/lib/sidebar.mjs';
+import { heldFor, holdFor } from '@/app/visit-state';
 import { messageParam } from '@/lib/team-chat-sought';
 
 // Where a reader left each chat they were not at the end of (#5339), so that a look at another chat costs them nothing: it opens
 // there again, as a tab of Hermes Desktop stays as it was left. `message`: the first message that stood in view, and `gap`: how far
 // its top was from the view's; `newest`, `count` and `stands`: the chat's last message, how many were drawn and how the chat stood
-// for them, then. The open page's memory alone: a reload begins with none, and opens at the last message (#3891).
+// for them, then. The open page's memory alone (app/visit-state.ts): a reload begins with none, and opens at the last message (#3891).
 type Left={message:number,gap:number,newest:number|undefined,count:number,stands:Standing};
-const left=new Map<string,Left>();
+const keyOf=(chat:string)=>`left:${chat}`;
 // How far a turn's top is from the view's: where it stands, not where it is drawn while it still rises into its place (lib/arrivals).
 const gapOf=(view:HTMLElement,turn:Element)=>turn.getBoundingClientRect().top-new DOMMatrix(getComputedStyle(turn).transform).m42-view.getBoundingClientRect().top;
 const turnOf=(message:number)=>`.turns > li:is([data-prompt="${message}"],[data-reply="${message}"])`;
@@ -39,7 +40,7 @@ export function useStands({conversation,agent}:{conversation?:string,agent?:stri
 export function useLeftAt(chat:string|undefined,{count,newest,stands}:{count:number,newest:number|undefined,stands:Standing}) {
  const sought=!!useSearchParams()?.get(messageParam);
  const [first]=useState(()=>{
-  const at=chat&&!sought?left.get(chat):undefined;
+  const at=chat&&!sought?heldFor<Left>(keyOf(chat)):undefined;
   // The side panel says something in it is new to them since: it is at the chat's end.
   return at&&(at.stands===stands||stands!=='waiting'&&stands!=='finished')?at:null;
  });
@@ -58,7 +59,7 @@ export function useLeftAt(chat:string|undefined,{count,newest,stands}:{count:num
  useLayoutEffect(()=>()=>{
   // Gone again before the message was drawn: they left it where they had left it.
   if(!chat||wait.current) return;
-  if(place.current) left.set(chat,{message:place.current.message,gap:place.current.gap,...now.current}); else left.delete(chat);
+  holdFor<Left>(keyOf(chat),place.current?{message:place.current.message,gap:place.current.gap,...now.current}:undefined);
  },[chat]);
  const waits=useCallback(()=>wait.current!==null,[]), drop=useCallback(()=>{ wait.current=null; },[]);
  const went=useCallback((view:HTMLElement|null)=>{ if(view) wait.current=null; place.current=view&&placeOf(view); },[]);

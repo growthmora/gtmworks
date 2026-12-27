@@ -17,5 +17,8 @@ export function useVisitState<T>(key:string,first:T):[T,(next:SetStateAction<T>)
  }),[key]);
  return [value,set];
 }
+// The same memory for what nothing is drawn from as it changes: where a reader left a chat (app/conversation/left-at.ts).
+export const heldFor=<T,>(key:string)=>kept.get(key) as T|undefined;
+export function holdFor<T>(key:string,value:T|undefined) { if(value===undefined) kept.delete(key); else kept.set(key,value); }
 // Tests draw one page after another in one window.
 export function forgetVisitState() { kept.clear(); }
