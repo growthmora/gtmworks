@@ -1,0 +1,138 @@
+[
+ {
+  "n": 161,
+  "name": "Write a message in a private chat",
+  "kind": "letter",
+  "x1": {
+   "letter": 40,
+   "worst": 56,
+   "busy": 31
+  },
+  "x4": {
+   "letter": 96,
+   "worst": 200,
+   "busy": 88
+  }
+ },
+ {
+  "n": 162,
+  "name": "Write a message in the Team chat of 1,200",
+  "kind": "letter",
+  "x1": {
+   "letter": 48,
+   "worst": 56,
+   "busy": 41
+  },
+  "x4": {
+   "letter": 120,
+   "worst": 192,
+   "busy": 97
+  }
+ },
+ {
+  "n": 163,
+  "name": "Write while the Agent’s answer is being written",
+  "kind": "letter",
+  "x1": {
+   "letter": 48,
+   "worst": 56,
+   "busy": 42
+  },
+  "x4": {
+   "letter": 120,
+   "worst": 192,
+   "busy": 98
+  }
+ },
+ {
+  "n": 164,
+  "name": "Look for something: ten letters in the search box",
+  "kind": "letter",
+  "x1": {
+   "letter": 48,
+   "worst": 72,
+   "busy": 32
+  },
+  "x4": {
+   "letter": 128,
+   "worst": 240,
+   "busy": 88
+  }
+ },
+ {
+  "n": 165,
+  "name": "Move the pointer about the page",
+  "kind": "frames",
+  "x1": {
+   "frames": 48,
+   "busy": 72
+  },
+  "x4": {
+   "frames": 10,
+   "busy": 99
+  }
+ },
+ {
+  "n": 166,
+  "name": "Scroll a chat of 600 messages",
+  "kind": "frames",
+  "x1": {
+   "frames": 45,
+   "busy": 85
+  },
+  "x4": {
+   "frames": 11,
+   "busy": 98
+  }
+ },
+ {
+  "n": 167,
+  "name": "Carry a Task on the Kanban board",
+  "kind": "frames",
+  "x1": {
+   "frames": 58,
+   "busy": 76
+  },
+  "x4": {
+   "frames": 16,
+   "busy": 99
+  }
+ },
+ {
+  "n": 168,
+  "name": "Carry a card on the Plan board",
+  "kind": "frames",
+  "x1": {
+   "frames": 58,
+   "busy": 31
+  },
+  "x4": {
+   "frames": 48,
+   "busy": 77
+  }
+ },
+ {
+  "n": 169,
+  "name": "Go across the Plan board and back",
+  "kind": "frames",
+  "x1": {
+   "frames": 60,
+   "busy": 14
+  },
+  "x4": {
+   "frames": 57,
+   "busy": 51
+  }
+ },
+ {
+  "n": 170,
+  "name": "Leave a chat open and read",
+  "kind": "rest",
+  "x1": {
+   "busy": 14
+  },
+  "x4": {
+   "busy": 53
+  }
+ }
+]

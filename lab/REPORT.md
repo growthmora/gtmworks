@@ -240,6 +240,31 @@ Before it, the same daily acts were tried with the connection cut in the middle 
 
 Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh` and `team.sh`.
 
+### The seventeenth ten: what the hand feels, on a modest laptop
+
+The sixteen tens above count presses and waits. This one counts what is felt between them: how long a letter takes to be on the screen, how many frames a second follow the pointer, a scroll or a carried card (60 is smooth, under 30 is seen as jerks), and how much of one processor's core the page takes meanwhile, which is heat, fan and battery. In a Company with a year of work and sixteen Agents, at this machine's speed and at a quarter of it.
+
+| | Task | At full speed | Four times slower | The same, with the Agents' faces taken off |
+|---|---|---|---|---|
+| 161 | Write a message in a private chat | 40 ms, 31 % | 96 ms, 88 % | 32 ms, 32 % |
+| 162 | Write a message in the Team chat of 1,200 | 48 ms, 41 % | 120 ms, 97 % | 40 ms, 38 % |
+| 163 | Write while the Agent’s answer is being written | 48 ms, 42 % | 120 ms, 98 % | 56 ms, 51 % |
+| 164 | Look for something: ten letters in the search box | 48 ms, 32 % | 128 ms, 88 % | 40 ms, 28 % |
+| 165 | Move the pointer about the page | 48 frames/s, 72 % | 10 frames/s, 99 % | 58 frames/s, 29 % |
+| 166 | Scroll a chat of 600 messages | 45 frames/s, 85 % | 11 frames/s, 98 % | 21 frames/s, 95 % |
+| 167 | Carry a Task on the Kanban board | 58 frames/s, 76 % | 16 frames/s, 99 % | 41 frames/s, 98 % |
+| 168 | Carry a card on the Plan board | 58 frames/s, 31 % | 48 frames/s, 77 % | 48 frames/s, 53 % |
+| 169 | Go across the Plan board and back | 60 frames/s, 14 % | 57 frames/s, 51 % | 59 frames/s, 12 % |
+| 170 | Leave a chat open and read | 14 % | 53 % | 1 % |
+
+Before: one run at `08761d285` with #5394's change, which touches none of this. **One cause for most of it: the Agents' living faces.** Thirty-three are on screen here (the list of Agents, and their strip on the right). Their look costs nearly nothing; how they move does. Each breath's end wakes the page, blinks and glances wake it at scattered moments, 66 eyes and highlights set out toward the pointer sixteen times a second, and every frame the page draws for any reason styles each moving part of all thirty-three again. A page left open and read takes 13 % of a core all day, and nearly half of a slower one. Without them it takes none.
+
+A long chat's scroll (166) and a Task carried on the Kanban board (167) are slow without the faces too: two causes of their own, next.
+
+A tab left open all day is sound: 96 changes of page take the memory from 22 to 26 MB, and the page's elements do not grow.
+
+Run it: `node lab/measure/year.mjs && node lab/measure/seventeenth.mjs`, after `up.sh` and `team.sh`; `FACES=off` for the last column.
+
 ### The sixteenth ten: a day with files
 
 A marketing day is mostly files: pictures, their schedule, the texts. An Agent made six pictures, a table and two texts in one chat, and three pictures in a Task that waits for its review; a teammate sent two in the Team chat. In a Company with a year of work.
