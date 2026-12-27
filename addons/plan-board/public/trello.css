@@ -74,7 +74,7 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; inset
 .facepile .face { width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--pb-r-full); display: inline-grid; place-items: center;
   background: var(--pb-agent-slate); color: var(--pb-on-primary); font-size: var(--pb-fs-12); font-weight: 600; box-shadow: 0 0 0 1px var(--pb-boardbar-bg); }
 .facepile .face:hover { filter: brightness(1.08); }
-.facepile > * + * { margin-inline-start: -2px; }
+.facepile > :where(:not(:first-child)) { margin-inline-start: -2px; }
 .face-more { height: 32px; min-width: 30px; padding: 6px 4px; border: 0; border-radius: var(--pb-r-full); background: none; color: inherit; font-size: var(--pb-fs-12); font-weight: 500; }
 .face-more:hover { background: var(--pb-boardbar-hover); }
 .facepile[hidden] { display: none; }

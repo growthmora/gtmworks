@@ -36,7 +36,7 @@
 .gw .fr-art .me__av { width: 32px; height: 32px; font-size: var(--gw-fs-sm); }
 .gw .fr-ppl { display: inline-flex; flex: none; }
 .gw .fr-ppl > .me__av { box-shadow: 0 0 0 2px var(--gw-bg-pane); }
-.gw .fr-ppl > * + * { margin-inline-start: -8px; }
+.gw .fr-ppl > :where(:not(:first-child)) { margin-inline-start: -8px; }
 .gw .fr-art__plus { display: inline-flex; flex: none; }
 .gw .fr-art__plus .gw-icon { width: 14px; height: 14px; }
 .gw .fr__error { font-size: var(--gw-fs-sm); color: var(--gw-danger-text); }
