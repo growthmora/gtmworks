@@ -246,18 +246,18 @@ Everyday tasks by somebody who writes all day and does not want to take a hand o
 
 | | Task | Presses | Past other things | Waiting, s | What goes wrong |
 |---|---|---|---|---|---|
-| 121 | Read on in the Activity log | 103 | 98 | 0.4 | PageDown moves nothing: the page just opened does not have the keyboard |
-| 122 | Read on in an Agent's own page, opened by a click | 8 | 4 | 0.2 | the same, after a click too |
-| 123 | Read a long answer from its start, from the message box | 33 | 28 | 0.7 | PageUp moves nothing |
-| 124 | Open the first thing that waits in the Inbox | 34 | 30 | 0.4 | Tab begins at the menu, not at the page just opened |
-| 125 | Open the third of all conversations | 114 | 110 | 0.6 | the same, and then through every chat of the side panel |
+| 121 | Read on in the Activity log | 103 → **4** | 98 → **0** | 0.4 → 0.4 | PageDown moves nothing: the page just opened does not have the keyboard |
+| 122 | Read on in an Agent's own page, opened by a click | 8 → **3** | 4 → **0** | 0.2 → 0.2 | the same, after a click too |
+| 123 | Read a long answer from its start, from the message box | 33 → **4** | 28 → **0** | 0.7 → 0.6 | PageUp moves nothing |
+| 124 | Open the first thing that waits in the Inbox | 34 → **4** | 30 → **0** | 0.4 → 0.3 | Tab begins at the menu, not at the page just opened |
+| 125 | Open the third of all conversations | 114 → **17** | 110 → **13** | 0.6 → 0.5 | the same, and then through every chat of the side panel |
 | 126 | Copy the answer just written | 8 | 6 | 0 | nothing |
-| 127 | Open the first Task that waits for a review | 107 | 103 | 0.7 | Tab begins at the menu; then two stops at every Task before it |
+| 127 | Open the first Task that waits for a review | 107 → **90** | 103 → **86** | 0.7 → 0.6 | Tab begins at the menu; then two stops at every Task before it |
 | 128 | Pass a Task's review, found by its name | 7 | 1 | 0.8 | nothing |
 | 129 | Answer an Agent's question | 4 | 2 | 0 | nothing |
 | 130 | Tick a step on a Plan card, found by its name | 10 | 5 | 1.2 | nothing |
 
-Three clean runs, within two presses of each other (128 was run once). **One cause for five of them:** a page that opens does not get the keyboard. What is read scrolls inside a box of the page, so the browser's own keys (PageDown, Space, the arrows) go to nothing until somebody clicks in it, and Tab starts again at the top of the app's menu.
+Before: three clean runs, within two presses of each other (128 was run once). Now: two clean runs with #5375, the same presses in both. **One cause for five of them:** a page that opens does not get the keyboard. What is read scrolls inside a box of the page, so the browser's own keys (PageDown, Space, the arrows) go to nothing until somebody clicks in it, and Tab starts again at the top of the app's menu.
 
 Run it: `node lab/measure/year.mjs && node lab/measure/thirteenth.mjs`, after `up.sh` and `team.sh`.
 
@@ -370,6 +370,7 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5362](https://github.com/growthmora/gtmworks/pull/5362) (#5353) | A Plan board and the Kanban board open again as far along, and as far down each list, as one left them: by their tab, by Back or after a reload. | 6 screens of searching to 0 at each look elsewhere (tasks 113, 114). |
 | [#5366](https://github.com/growthmora/gtmworks/pull/5366) (#5365) | Nothing a person sees: my #5352 made a test of the Team chat fail about one run in six, and this repairs it at its cause. | Other pull requests are no longer stopped by it. |
 | [#5369](https://github.com/growthmora/gtmworks/pull/5369) (#5363) | Back brings a long page back to where it was left: an Agent's own page, Settings, the list of all conversations, the Library, the whiteboards. | 1 to 3 screens of scrolling to 0 (tasks 117 to 119). |
+| [#5372](https://github.com/growthmora/gtmworks/pull/5372) (#5370) | The search box opened again within two minutes of a result holds the words and what they found, so the next result is one arrow away. | 24 letters typed again to 0 (task 115). |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -402,7 +403,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** [#5372](https://github.com/growthmora/gtmworks/pull/5372) (#5370), the search box opened again within two minutes of a result holds the words and what they found.
+**On its way:** [#5375](https://github.com/growthmora/gtmworks/pull/5375) (#5373), a page just opened has the keyboard: PageDown reads on and Tab begins in it, and PageUp turns a chat from its message box.
 
 ## 5. What could not be judged here
 
