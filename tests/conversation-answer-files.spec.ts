@@ -141,7 +141,8 @@ test('a quote of the Agent\'s words answers the parts left open, and Steer never
  expect(fake.settings.chat.steered.filter((each:{text:string})=>each.text.includes('Steer me'))).toEqual([]);
  await page.locator('.composer .att').getByRole('button',{name:/^Remove/}).click(); await expect(tiles(page)).toHaveCount(0);
  await card.getByRole('button',{name:/Sun/}).click();
- await page.locator('li[data-author=agent][data-reply] .bubble--agent').first().evaluate(reply=>{ const walker=document.createTreeWalker(reply,NodeFilter.SHOW_TEXT); while(walker.nextNode()) { const node=walker.currentNode as Text; const at=node.data.indexOf('launch plan'); if(at>=0) { getSelection()!.setBaseAndExtent(node,at,node,at+11); return; } } });
+ // Brought into view first: the bar hides with words that are scrolled away.
+ await page.locator('li[data-author=agent][data-reply] .bubble--agent').first().evaluate(reply=>{ reply.scrollIntoView({block:'center'}); const walker=document.createTreeWalker(reply,NodeFilter.SHOW_TEXT); while(walker.nextNode()) { const node=walker.currentNode as Text; const at=node.data.indexOf('launch plan'); if(at>=0) { getSelection()!.setBaseAndExtent(node,at,node,at+11); return; } } });
  await page.getByRole('toolbar',{name:'Selected words'}).getByRole('button',{name:'Cite'}).click();
  await expect(page.locator('.cite-edit__in')).toBeFocused(); await page.keyboard.type('Why?'); await page.keyboard.press('Enter');
  await box(page).fill('As here'); await box(page).press('Enter');
