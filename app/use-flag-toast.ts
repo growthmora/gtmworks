@@ -1,6 +1,5 @@
 'use client';
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import type { ShellIconName } from '@/components/shell-icon';
 import { toast } from './toast';
 
@@ -9,9 +8,10 @@ import { toast } from './toast';
 // an Agent's name is never in a link that is copied, mailed or left in a history.
 //
 // Next's router is told the clean address too: a redirect still being committed when the page arrives would otherwise put
-// the flag back on the next move of the page, and the toast would be raised again on a reload.
+// the flag back on the next move of the page, and the toast would be raised again on a reload. Next's own `replaceState`
+// tells it, at once and with no read of the page, when it is not handed the router's own state; a `router.replace` read
+// the whole page again, and a link pressed before that read was back was dropped (#5368).
 export function useFlagToast(flags: string[], message: string | null, icon?: ShellIconName) {
- const router = useRouter();
  const names = flags.join(',');
  useEffect(() => {
   if (message === null) return;
@@ -20,7 +20,6 @@ export function useFlagToast(flags: string[], message: string | null, icon?: She
   const url = new URL(location.href);
   for (const name of names.split(',')) url.searchParams.delete(name);
   const clean = `${url.pathname}${url.search}${url.hash}`;
-  history.replaceState(history.state, '', clean);
-  router.replace(clean, { scroll: false });
- }, [names, message, icon, router]);
+  history.replaceState(null, '', clean);
+ }, [names, message, icon]);
 }

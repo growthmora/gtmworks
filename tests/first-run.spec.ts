@@ -407,6 +407,59 @@ test('"Back" and Escape return to the question with the team chosen and nothing 
  expect(linkLog(baseURL!)).toEqual([]);
 });
 
+// #5368: the flag leaves the address without the page being read again. A press made during such a read was dropped, so
+// a read of the page already drawn is held here: the press after it opens its page all the same.
+test('a link pressed just after first set-up opens its page, on the page it lands on and on a new chat, and Back says nothing again (#5368)',async({page,baseURL})=>{
+ const slug=await newOwner(page);
+ const dialog=page.getByRole('dialog');
+ await expect(dialog).toBeVisible();
+ expect(workerAddsLead(baseURL!)).toEqual([{attached:true}]);
+ await page.reload();
+ const held:string[]=[]; let landing='';
+ await page.route(url=>url.searchParams.has('_rsc'),async route=>{
+  const url=new URL(route.request().url());
+  if(landing&&url.pathname===landing&&!url.searchParams.has('first')) { held.push(url.pathname); return; }
+  await route.continue();
+ });
+ await page.evaluate(()=>{ const seen:string[]=[]; Object.assign(window,{said:seen}); new MutationObserver(all=>{ for(const one of all) for(const node of one.addedNodes) if(node instanceof Element) for(const toast of [node,...node.querySelectorAll('.toast')]) if(toast.matches('.toast')) seen.push(toast.textContent??''); }).observe(document.body,{childList:true,subtree:true}); });
+ const said=()=>page.evaluate(()=>(window as unknown as {said:string[]}).said);
+ const flagless=()=>expect.poll(()=>new URL(page.url()).search).toBe('');
+ const allChats=page.locator(`a[href="/c/${slug}/conversations"]`).first();
+
+ // The page first set-up lands on, reached by the router.
+ await dialog.getByRole('radio',{name:'With a team'}).check();
+ await dialog.getByRole('button',{name:'Continue'}).click();
+ const opening=page.waitForRequest(request=>/\/conversations\/[0-9a-f-]{36}\?.*first=team/.test(request.url())).then(request=>{ landing=new URL(request.url()).pathname; });
+ await dialog.getByRole('button',{name:'Skip'}).click();
+ await opening;
+ await expect(page.locator('.toast')).toHaveText('All set. Ask Lead for your first Agent.');
+ await flagless();
+ const chat=landing;
+ await allChats.click();
+ await expect(page).toHaveURL(`/c/${slug}/conversations`);
+ expect(held).toEqual([]);
+ landing='';
+ // Back draws the page as it was, and its notice was said once.
+ await page.goBack();
+ await expect(page).toHaveURL(chat);
+ await expect(page.locator('[data-lead-line]')).toBeVisible();
+ expect(await said()).toEqual(['All set. Ask Lead for your first Agent.']);
+
+ // A new chat, where an answer already saved leads, here as a page loaded anew: the chat of the side panel opens.
+ landing=`/c/${slug}/chat`;
+ await page.goto(`${landing}?first=team&invites=0`);
+ await expect(page.locator('.toast')).toHaveText('All set. Ask Lead for your first Agent.');
+ await flagless();
+ await page.locator('#sb-recent .thread-item').first().click();
+ await expect(page).toHaveURL(chat);
+ expect(held).toEqual([]);
+ // The entry left behind is still the router's own, so Back draws it.
+ landing='';
+ await page.goBack();
+ await expect(page).toHaveURL(`/c/${slug}/chat`);
+ await expect(page.locator('#sb-recent .thread-item[aria-current="true"]')).toHaveCount(0);
+});
+
 // #130: once the answer is saved the question leaves with the dialog's exit (design-reference: closeDlg, .fr.is-closing)
 // and only then does Lead's Conversation take the keyboard; a save that fails keeps the question with its error. Its parts
 // rise in the reference's order (.fr__col > *), and with reduced motion nothing rises and it leaves at once.
