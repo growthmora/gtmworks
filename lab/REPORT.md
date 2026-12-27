@@ -240,6 +240,27 @@ Before it, the same daily acts were tried with the connection cut in the middle 
 
 Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh` and `team.sh`.
 
+### The fourteenth ten: something went wrong, and the work is to go on
+
+An answer, a Task or a Routine failed because of the company's account with the model provider, and it was put right. What it costs to notice, to learn why and to have the work done after all. Presses from where the person stands to the result, in a Company with a year of work.
+
+| | Task | Presses | Page changes | Waiting, s | Written again | What goes wrong |
+|---|---|---|---|---|---|---|
+| 131 | Put the account right after an answer failed, and have the answer | 3 | 2 | 1.1 | 0 | nothing: the line says why, links to the page that mends it, and Try again is there on return |
+| 132 | The same in the chat left open, once a teammate put the account right | 4 | 0 | 0.8 | 96 letters | the line says why and offers nothing: the message is copied and sent again by hand |
+| 133 | Have an answer that failed while one was on another page | 2 | 1 | 0.3 | 0 | its tab and its row say "Finished" on an answer that never came |
+| 134 | Have the Agent answer in the Team chat after it did not | 4 | 0 | 0.8 | 96 letters | "Send your message again", and nothing to press |
+| 135 | The same for a message with a file | 7 | 0 | 0.8 | 96 letters | and the file is found on the computer again |
+| 136 | See why a Task stopped, put it right and let it go on | 8 | 2 | 2.2 | 0 | "Cause not known": it is read out of the Worker log, and no page says where it is mended |
+| 137 | Let three Tasks that the same cause stopped go on | 6 | 0 | 1.0 | 0 | one at a time |
+| 138 | See why a Routine failed in the night, and run it again | 6 | 2 | 1.4 | 0 | no page says why, and none says where it is mended |
+| 139 | Send what was written while the connection was gone | 1 | 1 | 0.9 | 0 | nothing: the words stayed in the box |
+| 140 | Choose a smaller file after one was refused, and send | 4 | 1 | 0.7 | 0 | nothing: the line names the limit and the words stay |
+
+Before: three clean runs with the same presses in each, on `main` at `99772651a` with #5375. **Three causes for seven of them:** a message the Agent did not answer has no Try again where the line says why, nor in the Team chat (132, 134, 135); a chat has five words for why an answer failed and a link to where it is mended, while a Task and a Routine say "Cause not known" of the very same failure (136, 138); an answer that never came is called "Finished" (133).
+
+Run it: `node lab/measure/year.mjs && node lab/measure/fourteenth.mjs`, after `up.sh` and `team.sh`.
+
 ### The thirteenth ten: hands on the keyboard
 
 Everyday tasks by somebody who writes all day and does not want to take a hand off the keys: every press is a key, from the search box (Ctrl+K) to the result. "Past other things" is how many of those presses only carry the focus over what the person does not want. In a Company with a year of work.

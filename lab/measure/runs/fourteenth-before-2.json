@@ -1,0 +1,220 @@
+[
+ {
+  "n": 131,
+  "name": "Put the account right after an answer failed, and have the answer",
+  "presses": 3,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.2,
+  "longest": {
+   "at": "Try again",
+   "seconds": 0.5
+  },
+  "carried": [],
+  "steps": [
+   "The line’s link to Providers · 339 ms",
+   "Back · 337 ms",
+   "Try again · 537 ms"
+  ]
+ },
+ {
+  "n": 132,
+  "name": "Have the answer in the chat left open, once a teammate put the account right",
+  "presses": 4,
+  "typed": 0,
+  "again": 96,
+  "pages": 0,
+  "waited": 0.8,
+  "longest": {
+   "at": "Send",
+   "seconds": 0.4
+  },
+  "carried": [
+   "the message copied out of the chat and back into its box"
+  ],
+  "steps": [
+   "Copy the message · 145 ms",
+   "The message box · 175 ms",
+   "Paste · 69 ms",
+   "Send · 437 ms"
+  ]
+ },
+ {
+  "n": 133,
+  "name": "Have an answer that failed while one was on another page",
+  "presses": 2,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.4,
+  "longest": {
+   "at": "Its tab",
+   "seconds": 0.3
+  },
+  "carried": [
+   "“Finished” on an answer that never came"
+  ],
+  "steps": [
+   "the tab says: finished",
+   "Its tab · 293 ms",
+   "Try again · 96 ms"
+  ]
+ },
+ {
+  "n": 134,
+  "name": "Have the Agent answer in the Team chat after it did not",
+  "presses": 4,
+  "typed": 0,
+  "again": 96,
+  "pages": 0,
+  "waited": 0.8,
+  "longest": {
+   "at": "Send",
+   "seconds": 0.4
+  },
+  "carried": [
+   "the message copied out of the chat and back into its box"
+  ],
+  "steps": [
+   "Copy the message · 188 ms",
+   "The message box · 179 ms",
+   "Paste · 99 ms",
+   "Send · 372 ms"
+  ]
+ },
+ {
+  "n": 135,
+  "name": "The same for a message with a file",
+  "presses": 7,
+  "typed": 0,
+  "again": 96,
+  "pages": 0,
+  "waited": 0.8,
+  "longest": {
+   "at": "Send",
+   "seconds": 0.4
+  },
+  "carried": [
+   "the message copied out of the chat and back into its box",
+   "the file found again on the computer"
+  ],
+  "steps": [
+   "Copy the message · 150 ms",
+   "The message box · 209 ms",
+   "Paste · 83 ms",
+   "the file attached again: Attach, the file, Open",
+   "Send · 362 ms"
+  ]
+ },
+ {
+  "n": 136,
+  "name": "See why a Task stopped, put it right and let it go on",
+  "presses": 8,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 2.2,
+  "longest": {
+   "at": "Settings",
+   "seconds": 0.6
+  },
+  "carried": [
+   "the cause, read out of the Worker log",
+   "which page mends it"
+  ],
+  "steps": [
+   "The Task · 291 ms",
+   "it says: Content Designer",
+   "Worker log · 101 ms",
+   "Close the Task · 266 ms",
+   "Settings · 578 ms",
+   "Providers · 381 ms",
+   "Back · 103 ms",
+   "The Task again · 98 ms",
+   "Continue · 343 ms"
+  ]
+ },
+ {
+  "n": 137,
+  "name": "Let three Tasks that the same cause stopped go on",
+  "presses": 6,
+  "typed": 0,
+  "again": 0,
+  "pages": 0,
+  "waited": 1,
+  "longest": {
+   "at": "The Task",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "The Task · 277 ms",
+   "Continue · 133 ms",
+   "The Task · 179 ms",
+   "Continue · 125 ms",
+   "The Task · 210 ms",
+   "Continue · 119 ms"
+  ]
+ },
+ {
+  "n": 138,
+  "name": "See why a Routine failed in the night, and run it again",
+  "presses": 6,
+  "typed": 0,
+  "again": 0,
+  "pages": 2,
+  "waited": 1.7,
+  "longest": {
+   "at": "Open the run",
+   "seconds": 0.4
+  },
+  "carried": [
+   "why it failed: no page says it",
+   "which page mends it"
+  ],
+  "steps": [
+   "The Routine · 200 ms",
+   "Open the run · 393 ms",
+   "Settings · 277 ms",
+   "Providers · 288 ms",
+   "Routines · 233 ms",
+   "Run now · 286 ms"
+  ]
+ },
+ {
+  "n": 139,
+  "name": "Send what was written while the connection was gone",
+  "presses": 1,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 1.1,
+  "longest": {
+   "at": "Send",
+   "seconds": 1.1
+  },
+  "carried": [],
+  "steps": [
+   "Send · 1092 ms"
+  ]
+ },
+ {
+  "n": 140,
+  "name": "Choose a smaller file after one was refused, and send",
+  "presses": 4,
+  "typed": 0,
+  "again": 0,
+  "pages": 1,
+  "waited": 0.8,
+  "longest": {
+   "at": "Send",
+   "seconds": 0.8
+  },
+  "carried": [],
+  "steps": [
+   "Attach, the file, Open",
+   "Send · 842 ms"
+  ]
+ }
+]
