@@ -46,7 +46,7 @@ const routinesOf=(read:unknown)=>Array.isArray(read)?read as Exclude<RoutinesRea
 // from the route, so nothing shows.
 export function AgentNeeds({company,agent,slug}:{company:string,agent:string,slug:string}) {
  const {t,locale}=useI18n();
- const [read]=usePart(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,routinesOf,()=>readRoutinesOf(company,agent));
+ const [read]=usePart(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,routinesOf,{shared:()=>readRoutinesOf(company,agent)});
  if(read.state!=='found') return null;
  const failed=read.value.filter(routine=>routine.lastStatus==='failed');
  if(!failed.length) return null;
