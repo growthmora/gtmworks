@@ -11,6 +11,8 @@ import { CallableAgentsProvider, ComposerPlaceProvider, type CallableAgent } fro
 import { AgentAboutsValue } from '@/app/agent-abouts';
 import { askComposerFocus } from '@/lib/composer-focus';
 import { agentRenamed, agentsRead } from '@/app/agent-renames';
+import { keepDraft, readDraft } from '@/lib/unsent-draft';
+import type { BoardCarried } from '@/lib/carried-boards.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 // The composer's settings link is the app's Link, which needs Next's router; a plain link stands in.
@@ -1311,22 +1313,73 @@ test('a new recording drops the kept one, and its late answer never enters the b
  expect(engine.sent).toHaveLength(3);
 });
 
+// A box at a place of its own, whose draft and kept recording wait there while another is open.
+const placed = (place: string) => <ComposerPlaceProvider key={place} place={{ company: 'co-1', owner: false, person: 'p-5357' }}><MessageBox placeholder="Write" voice={voice} draft={place} send={async () => null} /></ComposerPlaceProvider>;
 test('a kept recording is still there when the person comes back to its box, and goes nowhere meanwhile (#5357)', async () => {
  vi.useFakeTimers(); mic(); const engine = answering({ state: 'failed', status: 502 }, away, { text: 'three shops' });
- const drawn = (place: string) => <ComposerPlaceProvider key={place} place={{ company: 'co-1', owner: false, person: 'p-5357' }}><MessageBox placeholder="Write" voice={voice} draft={place} send={async () => null} /></ComposerPlaceProvider>;
- const screen = await render(drawn('one'));
+ const screen = await render(placed('one'));
  await hold(boxOf(screen));
  await expect.element(screen.getByRole('alert')).toMatchTextContent(notText);
- await screen.rerender(drawn('two'));
+ await screen.rerender(placed('two'));
  expect(screen.container.querySelector('.composer-error')).toBeNull();
- await screen.rerender(drawn('one'));
+ await screen.rerender(placed('one'));
  await screen.getByRole('button', { name: 'Try again' }).click();
  await expect.element(screen.getByRole('alert')).toMatchTextContent(isAway);
- await screen.rerender(drawn('two')); await later(200_000);
+ await screen.rerender(placed('two')); await later(60_000);
  expect(engine.sent, 'nothing goes while its box is closed').toHaveLength(2);
- await screen.rerender(drawn('one'));
+ await screen.rerender(placed('one'));
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('three shops');
  expect(new Set(engine.sent).size).toBe(1);
+});
+
+test('coming back after the three minutes sends nothing by itself and leaves Try again (#5357)', async () => {
+ vi.useFakeTimers(); mic(); const engine = answering(away);
+ const screen = await render(placed('late'));
+ await hold(boxOf(screen));
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(isAway);
+ await screen.rerender(placed('two')); await later(200_000);
+ await screen.rerender(placed('late'));
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(noAnswer);
+ await expect.element(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+ await later(60_000);
+ expect(engine.sent).toHaveLength(1);
+});
+
+test('a try that fails after its box was closed and opened again shows in the open box (#5357)', async () => {
+ vi.useFakeTimers(); mic(); const engine = answering('held', { text: 'three shops' });
+ const screen = await render(placed('handed'));
+ await hold(boxOf(screen)); await expect.poll(() => engine.sent.length).toBe(1);
+ await screen.rerender(placed('two')); await screen.rerender(placed('handed'));
+ await engine.answer({ state: 'failed', status: 502 });
+ await screen.getByRole('button', { name: 'Try again' }).click();
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('three shops');
+});
+
+test('a new recording in the reopened box drops the one still on its way from the closed box (#5357)', async () => {
+ vi.useFakeTimers(); mic(); const engine = answering({ state: 'failed', status: 502 }, 'held', { text: 'said again' });
+ const screen = await render(placed('replaced')); const message = screen.getByRole('textbox', { name: 'Message' });
+ await hold(boxOf(screen));
+ await screen.getByRole('button', { name: 'Try again' }).click(); await expect.poll(() => engine.sent.length).toBe(2);
+ await screen.rerender(placed('two')); await screen.rerender(placed('replaced'));
+ await hold(boxOf(screen));
+ await expect.element(message).toHaveValue('said again');
+ await engine.answer({ state: 'unreachable', again: true, status: 503 }); await later(10);
+ expect(screen.container.querySelector('.composer-error')).toBeNull();
+ await screen.rerender(placed('two')); await screen.rerender(placed('replaced')); await later(200_000);
+ expect(screen.container.querySelector('.composer-error')).toBeNull();
+ expect(engine.sent).toHaveLength(3);
+});
+
+test('words that land after their box closed leave the Tasks put into its draft there (#5357)', async () => {
+ vi.useFakeTimers(); mic(); const engine = answering('held');
+ const screen = await render(placed('carrying'));
+ await hold(boxOf(screen)); await expect.poll(() => engine.sent.length).toBe(1);
+ await screen.rerender(placed('two'));
+ const carries = [{ board: { id: 'board-1', name: 'Launch' } }] as unknown as BoardCarried[];
+ keepDraft('p-5357', 'carrying', 'Plan:', [], undefined, undefined, [], [], undefined, carries);
+ await engine.answer({ text: 'three shops' });
+ await expect.poll(() => readDraft('p-5357', 'carrying')?.text).toBe('Plan:\nthree shops');
+ expect(readDraft('p-5357', 'carrying')?.carries).toEqual(carries);
 });
 
 test('changing the Agent drops the kept recording, and its late answer never enters the box (#5357)', async () => {

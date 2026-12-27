@@ -591,8 +591,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const open=openBoxes.get(openKey); if(open) { open(words); return; }
   const kept=readDraft(keepPerson,keepPlace);
   // A refused message's own key stays with its words alone: the spoken ones wait aside for after it.
-  if(kept?.key) keepDraft(keepPerson,keepPlace,kept.text,kept.files,kept.key,[kept.after,words].filter(Boolean).join('\n'),kept.links,kept.chats);
-  else { const next=answering.change(kept?.text??'',was=>{ const {words:held,cites:carried}=citesOf(was); return withCites(held.trim()?`${held.trimEnd()}\n${words}`:words,carried); }); keepDraft(keepPerson,keepPlace,next,kept?.files??[],undefined,kept?.after,kept?.links,kept?.chats); }
+  if(kept?.key) keepDraft(keepPerson,keepPlace,kept.text,kept.files,kept.key,[kept.after,words].filter(Boolean).join('\n'),kept.links,kept.chats,undefined,kept.carries);
+  else { const next=answering.change(kept?.text??'',was=>{ const {words:held,cites:carried}=citesOf(was); return withCites(held.trim()?`${held.trimEnd()}\n${words}`:words,carried); }); keepDraft(keepPerson,keepPlace,next,kept?.files??[],undefined,kept?.after,kept?.links,kept?.chats,undefined,kept?.carries); }
  }
  useImperativeHandle(ref,()=>({cite:addCite,answer:answerTo,insert(sentence,later=false,given=[]) {
   if(busy) { if(later) { insertLater.current=[...insertLater.current,sentence]; filesLater.current=[...filesLater.current,...given]; } return; }

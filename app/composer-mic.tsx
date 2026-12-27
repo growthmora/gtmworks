@@ -50,12 +50,15 @@ type Mode='press'|'hold'|'click'|'key';
 type Session={mode:Mode,started:number};
 // A recording on its way to being text: whom it was made for, the `line` that says why it is not text yet (none while a try
 // is under way), and when its own tries end (`until`, 0 while none is planned) with the pause before the next. `dropped`: let
-// go, so no answer to it is taken.
+// go, so no answer to it is taken. `nth`: how many recordings its place had seen, so a later one replaces it in any box.
 type KeptLine='chatDictationWaiting'|'chatDictationAway'|'chatDictationFailed';
-type Recording={id:number,blob:Blob,place:{target:DictationTarget,turn:number},line:KeptLine|null,dropped:boolean,until:number,pause:number,timer?:ReturnType<typeof setTimeout>};
+type Recording={id:number,blob:Blob,place:{target:DictationTarget,turn:number},line:KeptLine|null,nth:number,dropped:boolean,until:number,pause:number,timer?:ReturnType<typeof setTimeout>};
 type DictationAnswer={text?:unknown,state?:unknown,again?:unknown,owner?:unknown,slug?:unknown};
 // The kept recordings of boxes the person left, by each box's place, for when it opens again. In this page's memory only.
 const leftBehind=new Map<string,Recording>();
+// How many recordings each place has seen, and the box open at it now, which takes one that fails after its own box closed.
+const recorded=new Map<string,number>();
+const openAt=new Map<string,()=>void>();
 // An Engine that restarts is back in about a minute: its recording is sent again after 2 s, 4 s, 8 s, then every 30 s at most.
 const AGAIN_FIRST_MS=2000;
 const AGAIN_MOST_MS=30_000;
@@ -209,6 +212,7 @@ export function useComposerDictation({target,keep='',insert,closed,field,holds,u
   if(live.current||!targetNow.current||unavailable) return;
   noteFocus();
   drop();
+  if(keep) { leftBehind.delete(keep); recorded.set(keep,(recorded.get(keep)??0)+1); }
   const id=++sessionNo.current;
   const assets=assetsOf(id);
   const place=targetNow.current;
@@ -286,6 +290,9 @@ export function useComposerDictation({target,keep='',insert,closed,field,holds,u
   const {id,place}=recording;
   // Another Agent picked while this one was being written owns the box now: its answer is not this composer's to put in.
   if(place.turn!==turnNow.current) return false;
+  // Recorded again since, in this place's next box: only the words of a first try are still taken, as below.
+  const heard=ok&&typeof body?.text==='string';
+  if(recording.nth!==(recorded.get(keepNow.current)??0)&&(!heard||kept.current===recording)) return false;
   if(ok&&typeof body?.text==='string') {
    const words=body.text.trim();
    if(kept.current===recording) { kept.current=null; if(mounted.current) setError(''); }
@@ -312,22 +319,28 @@ export function useComposerDictation({target,keep='',insert,closed,field,holds,u
   if(!mounted.current) { leave(); return false; }
   setError(recording.line);
   if(recording.line!=='chatDictationWaiting') return false;
-  recording.timer=setTimeout(()=>void transcribe(recording,true),recording.pause);
+  recording.timer=setTimeout(()=>tryByItself(recording),recording.pause);
   return true;
+ }
+ // Its own try, unless its three minutes ended meanwhile (a sleeping computer, a box closed for longer).
+ function tryByItself(recording:Recording) {
+  if(Date.now()<=recording.until) { void transcribe(recording,true); return; }
+  recording.line='chatDictationAway'; setError(recording.line); doneWriting(recording.id);
  }
  // The box closed on a recording that is not text yet: it waits for the box to open again. One on its way is left to land.
  function leave() {
   const recording=kept.current; if(!recording?.line) return;
   clearTimeout(recording.timer); kept.current=null;
-  if(keepNow.current) leftBehind.set(keepNow.current,recording);
+  if(!keepNow.current) return;
+  leftBehind.set(keepNow.current,recording); openAt.get(keepNow.current)?.();
  }
  function comeBack() {
-  const left=leftBehind.get(keep); if(!left||live.current||kept.current) return;
+  const left=leftBehind.get(keep); if(!left||!mounted.current||live.current||kept.current) return;
   leftBehind.delete(keep);
   const place=targetNow.current; if(!place||placeKeyOf(left.place.target)!==placeKeyOf(place)) return;
-  const recording:Recording={...left,id:++sessionNo.current,place:{target:place,turn:turnNow.current},until:0,pause:0};
+  const recording:Recording={...left,id:++sessionNo.current,place:{target:place,turn:turnNow.current}};
   kept.current=recording; setError(recording.line??'');
-  if(recording.line==='chatDictationWaiting') void transcribe(recording,true);
+  if(recording.line==='chatDictationWaiting') tryByItself(recording);
  }
  // Try again and Discard, in the line under the box: the focus goes back to the field as their button goes (#3985).
  function sendAgain() {
@@ -360,7 +373,7 @@ export function useComposerDictation({target,keep='',insert,closed,field,holds,u
    // empty box (#3194).
    if(!chunks.length) { doneWriting(id); if(mounted.current) setError('chatDictationNothingHeard'); focusAfterDraw(); finishing.current=false; return; }
    const place=recordingFor.current;
-   if(place&&mounted.current) void transcribe({id,blob:chunks[0],place,line:null,dropped:false,until:0,pause:0}); else doneWriting(id);
+   if(place&&mounted.current) void transcribe({id,blob:chunks[0],place,line:null,nth:recorded.get(keepNow.current)??0,dropped:false,until:0,pause:0}); else doneWriting(id);
    finishing.current=false;
   };
   if(made&&made.state!=='inactive') { made.onstop=done; try { made.stop(); } catch { done(); } }
@@ -480,7 +493,11 @@ export function useComposerDictation({target,keep='',insert,closed,field,holds,u
  },[able]);
  useEffect(()=>{ mounted.current=true; return ()=>{ mounted.current=false; clearTimers(); leaveNow.current(); for(const assets of owned.current.values()) { stopAudio(assets); try { assets.recorder?.stop(); } catch {} } owned.current.clear(); }; },[]); // eslint-disable-line react-hooks/exhaustive-deps
 
- useEffect(()=>{ if(keep) comeBackNow.current(); },[keep]);
+ useEffect(()=>{
+  if(!keep) return;
+  const back=()=>comeBackNow.current(); openAt.set(keep,back); back();
+  return ()=>{ if(openAt.get(keep)===back) openAt.delete(keep); };
+ },[keep]);
 
  const mode=session?.mode;
  // The catalogue's "Listening ·" keeps its separator; the language and its own separator are left out when none was read,
