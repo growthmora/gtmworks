@@ -1,0 +1,112 @@
+[
+ {
+  "n": 161,
+  "name": "Write a message in a private chat",
+  "kind": "letter",
+  "x1": {
+   "letter": 40,
+   "worst": 104,
+   "busy": 21
+  },
+  "x4": {
+   "letter": 56,
+   "worst": 192,
+   "busy": 55
+  }
+ },
+ {
+  "n": 162,
+  "name": "Write a message in the Team chat of 1,200",
+  "kind": "letter",
+  "x1": {
+   "letter": 32,
+   "worst": 56,
+   "busy": 22
+  },
+  "x4": {
+   "letter": 72,
+   "worst": 192,
+   "busy": 70
+  }
+ },
+ {
+  "n": 163,
+  "name": "Write while the Agent’s answer is being written",
+  "kind": "letter",
+  "x1": {
+   "letter": 40,
+   "worst": 64,
+   "busy": 26
+  },
+  "x4": {
+   "letter": 80,
+   "worst": 168,
+   "busy": 79
+  }
+ },
+ {
+  "n": 164,
+  "name": "Look for something: ten letters in the search box",
+  "kind": "letter",
+  "x1": {
+   "letter": 40,
+   "worst": 96,
+   "busy": 18
+  },
+  "x4": {
+   "letter": 80,
+   "worst": 192,
+   "busy": 53
+  }
+ },
+ {
+  "n": 165,
+  "name": "Move the pointer about the page",
+  "kind": "frames",
+  "x1": {
+   "frames": 56,
+   "busy": 34
+  },
+  "x4": {
+   "frames": 46,
+   "busy": 69
+  }
+ },
+ {
+  "n": 166,
+  "name": "Scroll a chat of 600 messages",
+  "kind": "frames",
+  "x1": {
+   "frames": 56,
+   "busy": 66
+  },
+  "x4": {
+   "frames": 18,
+   "busy": 97
+  }
+ },
+ {
+  "n": 167,
+  "name": "Carry a Task on the Kanban board",
+  "kind": "frames",
+  "x1": {
+   "frames": 59,
+   "busy": 60
+  },
+  "x4": {
+   "frames": 33,
+   "busy": 99
+  }
+ },
+ {
+  "n": 170,
+  "name": "Leave a chat open and read",
+  "kind": "rest",
+  "x1": {
+   "busy": 4
+  },
+  "x4": {
+   "busy": 13
+  }
+ }
+]

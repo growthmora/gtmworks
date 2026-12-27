@@ -244,26 +244,30 @@ Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh`
 
 The sixteen tens above count presses and waits. This one counts what is felt between them: how long a letter takes to be on the screen, how many frames a second follow the pointer, a scroll or a carried card (60 is smooth, under 30 is seen as jerks), and how much of one processor's core the page takes meanwhile, which is heat, fan and battery. In a Company with a year of work and sixteen Agents, at this machine's speed and at a quarter of it.
 
-| | Task | At full speed | Four times slower | The same, with the Agents' faces taken off |
-|---|---|---|---|---|
-| 161 | Write a message in a private chat | 40 ms, 31 % | 96 ms, 88 % | 32 ms, 32 % |
-| 162 | Write a message in the Team chat of 1,200 | 48 ms, 41 % | 120 ms, 97 % | 40 ms, 38 % |
-| 163 | Write while the Agent’s answer is being written | 48 ms, 42 % | 120 ms, 98 % | 56 ms, 51 % |
-| 164 | Look for something: ten letters in the search box | 48 ms, 32 % | 128 ms, 88 % | 40 ms, 28 % |
-| 165 | Move the pointer about the page | 48 frames/s, 72 % | 10 frames/s, 99 % | 58 frames/s, 29 % |
-| 166 | Scroll a chat of 600 messages | 45 frames/s, 85 % | 11 frames/s, 98 % | 21 frames/s, 95 % |
-| 167 | Carry a Task on the Kanban board | 58 frames/s, 76 % | 16 frames/s, 99 % | 41 frames/s, 98 % |
-| 168 | Carry a card on the Plan board | 58 frames/s, 31 % | 48 frames/s, 77 % | 48 frames/s, 53 % |
-| 169 | Go across the Plan board and back | 60 frames/s, 14 % | 57 frames/s, 51 % | 59 frames/s, 12 % |
-| 170 | Leave a chat open and read | 14 % | 53 % | 1 % |
+| | Task | Before, at full speed | Before, four times slower | Now, at full speed | Now, four times slower |
+|---|---|---|---|---|---|
+| 161 | Write a message in a private chat | 40 ms, 31 % | 96 ms, 88 % | 40 ms, 21 % | **56 ms, 55 %** |
+| 162 | Write a message in the Team chat of 1,200 | 48 ms, 41 % | 120 ms, 97 % | 32 ms, 22 % | **72 ms, 70 %** |
+| 163 | Write while the Agent’s answer is being written | 48 ms, 42 % | 120 ms, 98 % | 40 ms, 26 % | **80 ms, 79 %** |
+| 164 | Look for something: ten letters in the search box | 48 ms, 32 % | 128 ms, 88 % | 40 ms, 18 % | **80 ms, 53 %** |
+| 165 | Move the pointer about the page | 48 frames/s, 72 % | 10 frames/s, 99 % | 56 frames/s, 34 % | **46 frames/s, 69 %** |
+| 166 | Scroll a chat of 600 messages | 45 frames/s, 85 % | 11 frames/s, 98 % | 56 frames/s, 66 % | 18 frames/s, 97 % |
+| 167 | Carry a Task on the Kanban board | 58 frames/s, 76 % | 16 frames/s, 99 % | 59 frames/s, 60 % | 33 frames/s, 99 % |
+| 168 | Carry a card on the Plan board | 58 frames/s, 31 % | 48 frames/s, 77 % | 57 frames/s, 37 % | 47 frames/s, 79 % |
+| 169 | Go across the Plan board and back | 60 frames/s, 14 % | 57 frames/s, 51 % | 60 frames/s, 14 % | 57 frames/s, 49 % |
+| 170 | Leave a chat open and read | 14 % | 53 % | 4 % | **13 %** |
 
-Before: one run at `cf607d17c` with #5394's change, which touches none of this. **One cause for most of it: the Agents' living faces.** Thirty-three are on screen here (the list of Agents, and their strip on the right). Their look costs nearly nothing; how they move does. Each breath's end wakes the page, blinks and glances wake it at scattered moments, 66 eyes and highlights set out toward the pointer sixteen times a second, and every frame the page draws for any reason styles each moving part of all thirty-three again. A page left open and read takes 13 % of a core all day, and nearly half of a slower one. Without them it takes none.
+Now: with #5410 merged and #5416 on its way (168 and 169 with #5410 alone; neither is touched by the second).
 
-A long chat's scroll (166) and a Task carried on the Kanban board (167) are slow without the faces too: two causes of their own, next.
+Before: one run at `cf607d17c` with #5394's change, which touches none of this. **One cause for most of it: the Agents' living faces.** Thirty-three are on screen here (the list of Agents, and their strip on the right). Their look costs nearly nothing; how they move does. Each breath's end wakes the page, blinks and glances wake it at scattered moments, 66 eyes and highlights set out toward the pointer sixteen times a second, and every frame the page draws for any reason styles each moving part of all thirty-three again. A page left open and read takes 13 % of a core all day, and nearly half of a slower one. Without them it takes none. In #5410 the small faces of Agents that do nothing hold still while the hand types, points or scrolls, and at rest they wake the page together, on one beat.
+
+**The second: rules that ask the whole page what is inside it** (#5407). Some thirty-five stylesheet rules, and a Tailwind plugin nobody used, made each letter typed and each word of an answer style the whole side panel again: 11 to 12 ms each on the slower laptop, about 1 ms with #5416.
+
+A long chat's scroll (166) and a Task carried on the Kanban board (167) are slow without the faces too: two causes of their own. The Task's is being repaired (#5415); the chat's is being looked into.
 
 A tab left open all day is sound: 96 changes of page take the memory from 22 to 26 MB, and the page's elements do not grow.
 
-Run it: `node lab/measure/year.mjs && node lab/measure/seventeenth.mjs`, after `up.sh` and `team.sh`; `FACES=off` for the last column.
+Run it: `node lab/measure/year.mjs && node lab/measure/seventeenth.mjs`, after `up.sh` and `team.sh`; `FACES=off` takes the faces off, to see what is left without them (32 to 56 ms a letter, 58 frames a second for the pointer, 21 for the scroll and 41 for the Task, slowed).
 
 ### The sixteenth ten: a day with files
 
@@ -504,6 +508,7 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5391](https://github.com/growthmora/gtmworks/pull/5391) (#5389) | What is written after Stop goes at once, past the messages the Stop held back. | 5 presses to 2 (task 143). |
 | [#5392](https://github.com/growthmora/gtmworks/pull/5392) (#5390) | What is sent while an Agent writes a long reply stands under that reply, in sight, or its place says where it is. | Nobody wonders whether a message went, or sends it twice (tasks 147, 148). |
 | [#5394](https://github.com/growthmora/gtmworks/pull/5394) (#5393) | A file opens in one viewer everywhere, with its Download, and the next one is an arrow key away. | 16 presses to 6, 8 to 6 with three browser tabs less, and 5 to 3 (tasks 151 to 155, 158). |
+| [#5410](https://github.com/growthmora/gtmworks/pull/5410) (#5396) | On a slower laptop, typing, pointing and an open page no longer wait on the Agents' faces: a small face that is doing nothing holds still while your hand works. | The pointer from 10 frames a second to 42, a letter from 96 ms to 72, an open page from 53 % of the processor to 9, all four times slower |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -544,7 +549,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** [#5410](https://github.com/growthmora/gtmworks/pull/5410) (#5396), the small faces of idle Agents hold still while one types, points or scrolls, and no longer wake the page at rest; #5407, letters typed and words of an answer no longer restyle the side panel.
+**On its way:** [#5416](https://github.com/growthmora/gtmworks/pull/5416) (#5407), letters typed and words of an answer no longer style the side panel again; #5415, a Task carried on the Kanban board follows the hand on a slower laptop.
 
 **A test of mine that others had to repair:** #5394 changed what a press on a sent picture does, and a test that runs only after the merge still waited for a new tab (#5398, repaired in #5399). Since then the whole suite runs on my branch before the merge when a change reaches several screens.
 
