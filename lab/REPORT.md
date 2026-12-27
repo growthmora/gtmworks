@@ -344,7 +344,6 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5327](https://github.com/growthmora/gtmworks/pull/5327) (#5323) | A comment on a Task shows as it is sent, the cursor stays in its box, and what is typed next is kept and goes after it. Before, the first letters typed after Enter were lost. | Shown in 0.1 s, on a connection of 250 ms too (0.56 s before) |
 | [#5332](https://github.com/growthmora/gtmworks/pull/5332) (#5328) | A chat holds still under the hand while an Agent writes: a line drawn over is the line taken, a message's menu stays where it opened. A private message sent from higher up is in sight. | 3 presses to 1 for a line, 4 to 2 for a menu, 3 to 2 for the message |
 | [#5333](https://github.com/growthmora/gtmworks/pull/5333) (#5329) | A Task let go in the space under a short or an empty column of the Kanban board goes into that column. Before, it went back to where it came from. | 2 presses to 1 (task 98). |
-
 | [#5337](https://github.com/growthmora/gtmworks/pull/5337) (#5334) | A name typed with the keyboard still on Arabic, or on English for an Arabic name, is found in every list: an Agent or a teammate after @, a command, a Task, a chat, a board, a Plan card. | No word cleared and typed again, no change of keyboard (tasks 101 to 110). |
 | [#5352](https://github.com/growthmora/gtmworks/pull/5352) (#5339) | A chat left partway up, private or Team, opens again at the message one was reading. One answered since opens at its end. | 5 screens of scrolling to 0 at each look at another chat (tasks 111, 112, 120). |
 
