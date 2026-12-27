@@ -362,7 +362,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
 
  // The reader's place, as an open Conversation keeps it: at the end until they leave it, then where they read.
  const unstored=sent.filter(one=>one.end).length;
- const {box:transcript,scrolled,hold,settled,newest,followEnd}=useTeamPlace({oldest:record.messages[0]?.id,rows:`${record.messages.length}:${sent.length}:${unstored}:${failedTurn}`,sent:sent.length,gone:lost,
+ const {box:transcript,scrolled,hold,settled,newest,followEnd}=useTeamPlace({agent:agent.id,oldest:record.messages[0]?.id,last:record.messages.at(-1)?.id,count:record.messages.length,rows:`${record.messages.length}:${sent.length}:${unstored}:${failedTurn}`,sent:sent.length,gone:lost,
   earlier:more&&!older?filling=>{ if(!failed.current) void earlier(filling); }:null});
  useLooking(agent.id); useBroughtToNewest(newest);
 
