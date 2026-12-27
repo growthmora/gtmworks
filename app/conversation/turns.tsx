@@ -12,7 +12,7 @@ import { useConversationText } from '@/app/conversation/text';
 import { partUrl } from '@/app/settings-part-read';
 import { readAloudable, isAsked, type ConversationMessage, type MessageReaction, type Thought } from '@/lib/conversations';
 import type { Reaction } from '@/lib/message-reactions.mjs';
-import { useCommandNotes, type CommandNote } from '@/lib/command-notes';
+import { noteIndex, useCommandNotes } from '@/lib/command-notes';
 import { WorkingLine, useLanding, type LiveRun } from '@/app/run-activity';
 import { holdPress } from '@/app/conversation/held-press';
 import { SteerIn, viewParts } from '@/app/conversation/steer-in';
@@ -180,16 +180,15 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  while(liveAt>0&&messages[liveAt-1].author==='person'&&queuedBehind(messages[liveAt-1])) liveAt--;
  // A command run from the box (#1490) is one quiet line after the message that was last when it ran, and a live voice
  // conversation's line (#1496) is over its exchanges, after the message that was the newest as it started; the live turn
- // keeps its place among the messages, after every line placed at or before it.
+ // keeps its place among the messages, after every line placed at or before it but one that came while it ran.
  const notes=useCommandNotes(conversation.id);
  const voiceLines=useVoiceLines(conversation.id,messages.at(-1)?.id??null);
- const noteAt=(note:CommandNote)=>{ if(note.after===null) return 0; const index=messages.findIndex(message=>message.id===note.after); return index<0?messages.length:index+1; };
  const lines=[
-  ...voiceLines.map((line,index)=>({at:line.after===null?0:messages.findIndex(message=>message.id===line.after)+1,after:line.after,node:<VoiceLine key={`voice${index}`} length={line.length}/>}))
+  ...voiceLines.map((line,index)=>({at:line.after===null?0:messages.findIndex(message=>message.id===line.after)+1,after:line.after,during:false,node:<VoiceLine key={`voice${index}`} length={line.length}/>}))
    .filter(line=>line.after===null||line.at>0),
-  ...notes.map(note=>({at:noteAt(note),after:note.after,node:<CommandLine key={note.key} note={note} slug={slug}/>})),
+  ...notes.map(note=>({at:noteIndex(note,messages),after:note.after,during:note.during!==undefined,node:<CommandLine key={note.key} note={note} slug={slug}/>})),
  ];
- const liveShown=liveAt+lines.filter(line=>line.at<=liveAt).length;
+ const liveShown=liveAt+lines.filter(line=>line.at<liveAt||line.at===liveAt&&!line.during).length;
  const withLines=(turns:ReactNode[])=>{
   if(!lines.length) return turns;
   const out:ReactNode[]=[];

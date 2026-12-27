@@ -380,3 +380,28 @@ test('the Routines tab\'s check-in, sent from the new chat, sets the loop on a C
  await run(page,'/loop status');
  await expect(noteOf(page,'/loop')).toContainText('check the inbox',{timeout:20000});
 });
+
+// #5390: the side question's answer comes while the reply is written, and stands where the person looks.
+test('the answer to a side question asked while a long reply is written stands under it, in sight, and stays under it once it is stored',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh(omar);
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await commandsReady(page);
+ const long=Array.from({length:60},(_,at)=>`Day ${at+1}: open at nine, set three roasts on the table and greet each guest by name.`).join(' ');
+ await box(page).fill(`Plan the month.\nPARTIAL ${long}\nHOLD\nREPLY ${long}`); await box(page).press('Enter');
+ const live=page.locator('li[data-live]');
+ await expect(live).toContainText('Day 60',{timeout:30000});
+ await run(page,'/btw How many guests came last year?');
+ const note=noteOf(page,'/btw');
+ await expect(note).toContainText('How many guests came last year?',{timeout:20000});
+ await expect(note).toBeInViewport();
+ const under=async(turn:typeof live)=>(await note.boundingBox())!.y>=(await turn.boundingBox())!.y+(await turn.boundingBox())!.height-1;
+ expect(await under(live)).toBe(true);
+ const chat=[...fake.settings.chat.live.values()].find((each:{running?:boolean})=>each.running) as {live:string};
+ fake.settings.chat.release(chat.live);
+ await expect(live).toHaveCount(0,{timeout:20000});
+ const reply=page.locator('.msg[data-author=agent]').filter({hasText:'Day 60'});
+ await expect(reply).toHaveCount(1);
+ await expect.poll(()=>under(reply)).toBe(true);
+ await expect(note).toBeInViewport();
+});

@@ -1,0 +1,8 @@
+{
+ "issue": 5390,
+ "date": "2026-12-27",
+ "en": {
+  "title": "What you send while an Agent writes stays in sight",
+  "body": "Write in a Team chat while its Agent is writing a long reply, and your message stands under that reply, marked that it is read next. The answer to a side question (/btw) comes there too. Before, both went above the reply, out of sight."
+ }
+}

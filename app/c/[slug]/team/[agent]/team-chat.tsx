@@ -31,7 +31,7 @@ import { earlierLeast, wordsIn } from '@/lib/team-chat-earlier.mjs';
 import type { KeepReaction } from '@/app/message-reactions';
 import type { Reacted } from '@/lib/team-chat-reactions';
 import { isCommand, refusalKey, runSlash, slashSource } from '@/app/conversation/slash';
-import { addCommandNote } from '@/lib/command-notes';
+import { addCommandNote, notePlace, type CommandNote } from '@/lib/command-notes';
 import type { TeamCommandRun } from '@/lib/team-chat-commands';
 import NewPrivateChatLink from '@/app/new-private-chat-link';
 import { WorkingLine } from '@/app/run-activity';
@@ -47,7 +47,7 @@ import { useBroughtToNewest, useLooking } from '@/app/chat-told';
 import { useComposerPlace } from '@/app/composer-place';
 import { toast } from '@/app/toast';
 import type { TeamRunEnd } from '@/lib/team-chat';
-import { filesOf, holdFiles, keepRun, keepSent, namedOwn, notAnswered, notHeld, readAsked, readRun, readSent, sentAs, sentPlace, withSent, type Asked, type AskedBy, type SentMessage } from './team-sent';
+import { drawnBehind, filesOf, holdFiles, keepRun, keepSent, letNextIn, mustWait, namedOwn, notAnswered, notHeld, readAsked, readRun, readSent, sentAs, sentPlace, withSent, type Asked, type AskedBy, type SentMessage } from './team-sent';
 import type { NotAnswered } from '@/lib/model-causes';
 import { TeamShelfPanel, type ShelfResumes } from './team-shelf';
 
@@ -171,7 +171,14 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // A message the person sent leaves the page's own list once the session holds it (notHeld), and its images go with it (#4534)
  // once it is certain which message it is. A read made before the server kept its writer still names it: `own` (#4455).
  const [own,setOwn]=useState<ReadonlySet<number>>(new Set());
+ // Which of the messages that wait begins the next Turn: the one a read of the session finds stored (`known`), or, as that Turn's
+ // first line can come before any read does, the first of them (letNextIn). `over`: the Turn drawn last was read to its end, so what
+ // begins is another, not the same one read again after a cut.
+ // shortcut: a Turn another Member's message began takes the reader's next message for its own, so that one stands over its live reply
+ // until it ends; upgrade if the Engine comes to name a Turn's message on its stream.
+ const nextTurn=useRef({over:false,known:false});
  const covered=(stored:ConversationMessage[])=>changeSent(list=>[...notHeld(stored,list,(mine,one,certain)=>{
+  if(list.some(each=>each.message.id===mine.id&&each.waits)) nextTurn.current.known=true;
   if(!certain) return;
   handImagesOver(mine.files,one.files); setOwn(ids=>new Set(ids).add(one.id));
  })]);
@@ -314,7 +321,12 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // The turn's live Steps. Its end reads the session: 'again' asks for it once more, as a turn's reply may land a moment later.
  // The replies the page held when the open Turn began, drawn by: a reply beyond them waits for the Turn's end (#2731).
  const [turnHeld,setTurnHeld]=useState<ReadonlySet<number>>(()=>new Set());
- const live=useTeamLive({company,agent:agent.id,began:()=>{ heldReplies.current=new Set(seenReplies.current); setTurnHeld(heldReplies.current); },ended:async()=>{
+ const live=useTeamLive({company,agent:agent.id,began:()=>{
+  heldReplies.current=new Set(seenReplies.current); setTurnHeld(heldReplies.current);
+  const {over,known}=nextTurn.current; if(over) nextTurn.current={over:false,known:false};
+  if(over&&!known) changeSent(letNextIn);
+ },ended:async()=>{
+  nextTurn.current.over=true;
   const body=await syncRef.current().catch(()=>null);
   if(!body) return 'again';
   // The reply is in: the session holds one the page did not when this Turn began, so the live words go at once, and are
@@ -374,7 +386,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // A card the live read draws while its Turn is open (#2083) is drawn there alone: the session's copy of it (#2834), read by a
  // poll meanwhile, waits until the Turn's end lets the live one go; so does the Turn's reply (#2731, ./team-turn-reply.ts).
  const turnBegan=live.view?.began;
- const shown=useMemo(()=>withoutLive({...record,messages:withSent(withUnanswered(withoutTurnReply(namedOwn(record.messages,own,personName),live.working?turnHeld:null,turnBegan),failedTurn,owner),notHeld(record.messages,sent),owner)},live.asking),[record,sent,live.asking,live.working,turnHeld,turnBegan,failedTurn,owner,own,personName]);
+ const shown=useMemo(()=>withoutLive({...record,messages:withSent(withUnanswered(withoutTurnReply(namedOwn(record.messages,own,personName),live.working?turnHeld:null,turnBegan),failedTurn,owner),drawnBehind(notHeld(record.messages,sent),live.working),owner)},live.asking),[record,sent,live.asking,live.working,turnHeld,turnBegan,failedTurn,owner,own,personName]);
  // Stop (#2082): the turn running now, by the chat alone: its generation and the Engine's method are the server's. The Engine's
  // line for it and the name kept for the stop are read at once, so the stopper sees who stopped it without waiting for a poll.
  const stopTurn=async():Promise<string|null>=>{
@@ -402,6 +414,9 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   <AskingCard company={company} conversation={agent.id} agent={{id:agent.id,name:agentName}} asking={asking} writer={writer} chips={false} settle={live.settle} post={answerPost}/>
   {asking.settled?.by&&<p className="note" data-outcome="answered-by">{t('teamChatAnsweredBy',asking.settled.by)}</p>}
  </Fragment>)}</>:undefined;
+ // What the chat draws and whether a Turn is at work as an answer comes, not as it was asked for.
+ const now=useRef({working:false,open:false,messages:shown.messages}); useEffect(()=>{ now.current={working:live.working,open,messages:shown.messages}; });
+ const noted=(line:Omit<CommandNote,'key'|'after'|'during'>)=>addCommandNote(agent.id,{...line,...notePlace(now.current.messages,now.current.working||now.current.open)});
  // The page's own copy of a message, under a number no stored message has.
  const ownMessage=(message:string,more:Partial<ConversationMessage>={}):ConversationMessage=>{
   const id=Math.min(nextId.current,...sentRef.current.map(one=>one.message.id-1)); nextId.current=id-1;
@@ -427,7 +442,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   const known=[...record.messages,...sent.map(one=>one.message)].map(message=>message.id);
   // The same words sent again take the place of the copy that was never stored.
   const replaced=sent.filter(one=>one.end&&sentAs(one.message)===sentAs(mine));
-  changeSent(list=>[...list.filter(one=>!replaced.some(old=>old.message.id===one.message.id)),{message:mine,known,asked}]); setOpen(true);
+  changeSent(list=>[...list.filter(one=>!replaced.some(old=>old.message.id===one.message.id)),{message:mine,known,asked,...mustWait(list,now.current.working)}]); setOpen(true);
   // A new message is the reader's try again: the turn that was not answered no longer stands over the chat (#3250). One that
   // does not go leaves the chat as it was, its last turn still not answered and nobody writing (#4214).
   const wasFailed=failedTurn; const wasOpen=open;
@@ -464,21 +479,21 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // run it, one that did not run keeps them with why; a command's words are one quiet line only its Member sees; and a message
  // it wrote is the Member's own in the chat, drawn in the words every Member reads it by, until the session holds it.
  const typed=async(message:string,sendKey:string,carries:readonly BoardCarried[]=[]):Promise<Sent>=>{
-  const known=[...record.messages,...sent.map(one=>one.message)].map(each=>each.id); const after=record.messages.at(-1)?.id??null;
+  const known=[...record.messages,...sent.map(one=>one.message)].map(each=>each.id);
   const offline=navigator.onLine===false;
   const {failure,answer}=await runSlash<TeamCommandRun>(commandsRoute,{company,agent:agent.id,text:marksOf(message).words.trim(),sendKey,...carryOf(carries)});
   if(!answer) return failure??(offline?'teamChatCommandUnreached':'commandUnknown');
   switch(answer.state) {
   case 'words': return await send(message,sendKey,[],undefined,carries);
   case 'refused': return {blocked:t(refusalKey(answer.who),answer.name),name:answer.name};
-  case 'output': addCommandNote(agent.id,{name:answer.name,output:answer.output,after}); return null;
-  case 'whoami': addCommandNote(agent.id,{name:answer.name,output:'',after,said:{kind:'whoami',role:answer.role}}); return null;
+  case 'output': noted({name:answer.name,output:answer.output}); return null;
+  case 'whoami': noted({name:answer.name,output:'',said:{kind:'whoami',role:answer.role}}); return null;
   case 'started': {
-   if(answer.notice) addCommandNote(agent.id,{name:answer.name,output:answer.notice,after});
+   if(answer.notice) noted({name:answer.name,output:answer.notice});
    const mine=ownMessage(answer.words,carries.length?{carries:[...carries]}:{});
    const asked:Asked={key:sendKey,boxed:message,...(carries.length?{carries}:{})};
    ran(answer.run,asked); setFailedTurn(null); setOpen(true);
-   changeSent(list=>[...list.filter(one=>!(one.end&&sentAs(one.message)===sentAs(mine))),{message:mine,known,run:answer.run,asked}]);
+   changeSent(list=>[...list.filter(one=>!(one.end&&sentAs(one.message)===sentAs(mine))),{message:mine,known,run:answer.run,asked,...mustWait(list,now.current.working)}]);
    return null;
   }
   default: return 'teamChatCommandFailed';
