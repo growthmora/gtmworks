@@ -1,3 +1,4 @@
+import type { BoardCarried } from '@/lib/carried-boards.mjs';
 import { beginsTurn, type ConversationMessage } from '@/lib/conversations';
 import { sameSentWords } from '@/lib/reference-text.mjs';
 import type { NotAnswered } from '@/lib/model-causes';
@@ -9,8 +10,24 @@ import type { NotAnswered } from '@/lib/model-causes';
 
 /** `known`: the messages on the page as it was sent, so an older one in the same words is never taken for it, and it keeps
  * its place after them. `run`: the Run that carries it, and `refs` the
- * lines the Engine kept its files under, once the send is answered. `end`: that Run ended, the message never stored. */
-export type SentMessage={message:ConversationMessage,known:number[],run?:string,refs?:string[],end?:NotAnswered};
+ * lines the Engine kept its files under, once the send is answered. `end`: that Run ended, the message never stored.
+ * `asked`: what was sent, for "Try again". */
+export type SentMessage={message:ConversationMessage,known:number[],run?:string,refs?:string[],end?:NotAnswered,asked?:Asked};
+
+/** A send as the message box gave it, sent again by "Try again" (#5378): its words in the box's own form, with whom they mention and
+ * the message they answer (lib/team-chat-marks.mjs), the page whose button it was, what it carried, and how many files. */
+export type Asked={key:string,boxed:string,pressed?:string,carries?:readonly BoardCarried[],files?:number};
+// The files of the sends this tab made, which only its memory can hold: after a reload a message with files is not offered again.
+// shortcut: the newest `filesMost` sends' are held; upgrade if a tab is seen to hold so many that it matters.
+const filesMost=20;
+const filesBy=new Map<string,readonly File[]>();
+export function holdFiles(key:string,files:readonly File[]) {
+ if(!files.length) return;
+ filesBy.delete(key); filesBy.set(key,files);
+ while(filesBy.size>filesMost) filesBy.delete(filesBy.keys().next().value!);
+}
+/** The files of a send, none for words alone, or null when this tab holds them no more. */
+export const filesOf=({key,files}:Asked):File[]|null=>{ const held=filesBy.get(key)??[]; return held.length===(files??0)?[...held]:null; };
 
 /** A message marked as not answered: with the cause, and whether its reader is who can fix it, or with neither. */
 export const notAnswered=(message:ConversationMessage,{cause,resets}:NotAnswered,owner:boolean):ConversationMessage=>({...message,unanswered:cause?{cause,owner,...(resets?{resets}:{})}:true});
@@ -76,6 +93,18 @@ const runPlace=(place:string)=>`${place}:run`;
 export function readRun(place:string):string|null {
  try { return sessionStorage.getItem(runPlace(place)); } catch { return null; }
 }
-export function keepRun(place:string,run:string|null) {
- try { if(run) sessionStorage.setItem(runPlace(place),run); else sessionStorage.removeItem(runPlace(place)); } catch { /* The next page guesses, as without it. */ }
+// What it was sent with is kept beside it, for "Try again" under its stored message (#5378).
+const askedPlace=(place:string)=>`${place}:asked`;
+export type AskedBy={run:string,asked:Asked};
+export function readAsked(place:string):AskedBy|null {
+ try {
+  const held=JSON.parse(sessionStorage.getItem(askedPlace(place))??'null') as AskedBy|null;
+  return typeof held?.run==='string'&&typeof held.asked?.boxed==='string'&&typeof held.asked.key==='string'?held:null;
+ } catch { return null; }
+}
+export function keepRun(place:string,run:string|null,by:AskedBy|null) {
+ try {
+  if(run) sessionStorage.setItem(runPlace(place),run); else sessionStorage.removeItem(runPlace(place));
+  if(run&&by?.run===run) sessionStorage.setItem(askedPlace(place),JSON.stringify(by)); else sessionStorage.removeItem(askedPlace(place));
+ } catch { /* The next page guesses, as without it. */ }
 }

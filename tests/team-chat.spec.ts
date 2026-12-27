@@ -963,6 +963,25 @@ test('a stored message whose Run failed is still not answered after a reload, wi
  await expect(mine).toBeVisible(); await expect(line).toHaveCount(0);
 });
 
+// #5378: with nothing written, mentioned or attached again. The Run failed after the Engine took its file, its message stored.
+test('a message with a file the Agent did not answer goes again, its file with it, by one press',async({page})=>{
+ test.setTimeout(120000);
+ fake.settings.ending='failed';
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await giveFile(page.locator('.composer'),'pick',{name:'monday.txt',type:'text/plain',body:'Launch on Monday'});
+ await send(page,'When by this brief?');
+ const mine=page.locator('.msg[data-author=person]').filter({hasText:'When by this brief?'});
+ const line=mine.locator('[data-outcome=not-answered]');
+ await expect(line).toHaveText('The Agent did not answer. Try again',{timeout:20000});
+ fake.settings.ending='completed'; fake.settings.reply=(input:string)=>/--- Attached Context ---[\s\S]*Launch on Monday/.test(input)?'Read: Monday.':'No file.';
+ const runs=runsIn().length;
+ await line.getByRole('button',{name:'Try again'}).click();
+ await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Monday.',{timeout:20000});
+ expect(runsIn().length,'one Run').toBe(runs+1);
+ await expect(line).toHaveCount(0);
+ await expect(mine.last().locator('.file-chip')).toHaveText([/^monday(-\d+)?\.txt$/]);
+});
+
 // #4530, last in the file: the chat is one for every case, and the cases above count its stops.
 test('a Turn a Member stops keeps the Steps it made before the stop, beside who stopped it',async({page})=>{
  test.setTimeout(120000);

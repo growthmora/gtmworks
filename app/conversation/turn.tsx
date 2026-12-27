@@ -190,8 +190,10 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
   {message.lost&&<p className="note" data-outcome="lost">{t('conversationRunLost')}</p>}
   {/* A team chat turn of the reader's that ended with no reply (#3250): said under the message it was, never the newest,
       with why and where it is fixed when the Engine named a cause a retry cannot fix (#4397). */}
-  {message.unanswered&&(message.unanswered===true?<p className="note" role="alert" data-outcome="not-answered">{t('teamChatNotAnswered')}</p>
-   :<p className="note" role="alert" data-outcome={modelOutcome(message.unanswered.cause)}><ModelLine cause={message.unanswered.cause} agent={agentName} slug={slug} owner={message.unanswered.owner} resets={message.unanswered.resets}/></p>)}
+  {/* Try again sends it as it was sent, its files with it (#5378); absent once this tab holds its files no more. */}
+  {message.unanswered&&<p className="note" role="alert" data-outcome={message.unanswered===true?'not-answered':modelOutcome(message.unanswered.cause)}>
+   {message.unanswered===true?t(canSendAgain?'teamChatNoAnswer':'teamChatNotAnswered'):<ModelLine cause={message.unanswered.cause} agent={agentName} slug={slug} owner={message.unanswered.owner} resets={message.unanswered.resets}/>}
+   {canSendAgain&&<> <button type="button" className="link-btn" disabled={sendAgainBusy} onClick={()=>sendAgain(message.id)}>{c('conversationTryAgain')}</button></>}</p>}
   {message.unsent&&<UnsentLine agent={agentName} again={canSendAgain?()=>sendAgain(message.id):undefined} busy={sendAgainBusy}/>}
  </li>;
  }

@@ -9,6 +9,7 @@
   "teamChatEarlierLoading": "Loading…",
   "teamChatEarlierFailed": "That did not load. Try again.",
   "teamChatNotAnswered": "The Agent did not answer. Send your message again.",
+  "teamChatNoAnswer": "The Agent did not answer.",
   "teamChatUnread": "The team chat could not be read. Try again in a moment.",
   "teamChatNotFound": "There is no team chat here.",
   "teamChatNotAllowed": "You cannot write in this team chat.",
