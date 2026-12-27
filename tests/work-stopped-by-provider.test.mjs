@@ -73,7 +73,11 @@ test('a Task the Engine stopped at its first try is stopped, not a question: it 
   for(const secret of ['API key','exit 78','local-','pid ']) assert.ok(!JSON.stringify(read).includes(secret),secret);
   // Nobody can answer a question it never asked; Continue tries it again.
   assert.deepEqual(await commentOnCard(db,{company,person:jonah,card:stopped,body:'Yes',answer:true}),{state:'notAsking'});
+  // The dispatcher's tick that Continue asks for leaves one the provider just refused to its wait (#5395).
+  const held=kanban.task({title:'Gift card page',status:'running',assignee:profile}).id; providerRefuses(kanban,held,words.credit402);
   assert.deepEqual(await continueCard(db,{company,person:jonah,card:stopped}),{state:'continued'});
+  assert.deepEqual([stopped,held].map(id=>kanban.tasks.find((/** @type {any} */ task)=>task.id===id).status),['running','ready']);
+  assert.equal(kanban.events.findLast((/** @type {any} */ event)=>event.task_id===held).kind,'respawn_guarded');
  } finally { await fake.close(); }
 });
 
