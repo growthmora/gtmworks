@@ -1,0 +1,28 @@
+[
+ {
+  "n": 115,
+  "name": "Look at three results of one search",
+  "presses": 6,
+  "typed": 12,
+  "again": 0,
+  "pages": 3,
+  "waited": 1.2,
+  "longest": {
+   "at": "Its row",
+   "seconds": 0.3
+  },
+  "carried": [],
+  "steps": [
+   "Search · 231 ms",
+   "The results · 8 ms",
+   "Its row · 283 ms",
+   "Search · 180 ms",
+   "The results · 6 ms",
+   "Its row · 210 ms",
+   "Search · 135 ms",
+   "The results · 5 ms",
+   "Its row · 187 ms"
+  ],
+  "screens": 0
+ }
+]

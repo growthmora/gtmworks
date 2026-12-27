@@ -250,14 +250,14 @@ A working day is interrupted all the time: part of the way through a long chat, 
 | 112 | Read on in a Team chat after a look at another | 2 | 5 → **0** | 0.5 → 0.4 | the same |
 | 113 | Go on from the card one was at, on a Plan board | 2 | 6 → **0** | 1.3 → 1.3 | the board is at its first list, and each list at its top |
 | 114 | Go on from the Task one was at, on the Kanban board | 2 | 6 → **0** | 0.8 → 0.9 | the same |
-| 115 | Look at three results of one search | 6 | 0 | 1.1 | the words are typed again for each result, 24 letters |
+| 115 | Look at three results of one search | 6 | 0 | 1.1 → 1.1 | the words are typed again for each result, 24 letters → **0** |
 | 116 | Read on in a Plan card's comments | 3 | 2 | 1.4 | the board's tab closes the card that was open; it opens at its top |
 | 117 | Read on in an Agent's own page | 2 | 1 → **0** | 0.5 → 0.6 | the page is at its top |
 | 118 | Go on in a long page of Settings | 2 | 3 → **0** | 0.5 → 0.6 | the page is at its top |
 | 119 | Go on in the list of all conversations | 2 | 2 → **0** | 0.7 → 0.7 | the list keeps its place only when a chat was opened from it |
 | 120 | Write a message from what another chat says, in two looks | 3 | 3 → **0** | 0.8 → 0.7 | the chat read is at its end again at each look |
 
-Three clean runs, the same presses and screens in each; the waiting is within what one run differs from the next. The chats (111, 112, 120) are measured with #5352, the boards (113, 114) with #5362, the long pages (117 to 119) with #5369. Found sound on the way: a whiteboard keeps its place and its size, a Task's window comes back with Back, a draft is kept, and the list of all conversations comes back as it was after one of its chats was opened.
+Three clean runs, the same presses and screens in each; the waiting is within what one run differs from the next. The chats (111, 112, 120) are measured with #5352, the boards (113, 114) with #5362, the long pages (117 to 119) with #5369, the search (115) with #5372. Found sound on the way: a whiteboard keeps its place and its size, a Task's window comes back with Back, a draft is kept, and the list of all conversations comes back as it was after one of its chats was opened.
 
 ### The eleventh ten: on an Arabic keyboard
 
@@ -380,7 +380,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** [#5369](https://github.com/growthmora/gtmworks/pull/5369) (#5363), Back brings a long page (Settings, an Agent's page, the Inbox, all conversations and others) back to where it was left.
+**On its way:** [#5369](https://github.com/growthmora/gtmworks/pull/5369) (#5363), Back brings a long page (Settings, an Agent's page, the Inbox, all conversations and others) back to where it was left. [#5372](https://github.com/growthmora/gtmworks/pull/5372) (#5370), the search box opened again within two minutes of a result holds the words and what they found.
 
 ## 5. What could not be judged here
 
