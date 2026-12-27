@@ -272,3 +272,12 @@ test('no component of ours outside the Paperclip copies uses Tailwind transition
     assert.doesNotMatch(readFileSync(file, 'utf8'), /(?<![\w-])transition-(?:all|\[all)(?![\w-])/, file);
   }
 });
+
+// Tailwind writes a plugin's rules as soon as a word in the source is one of its classes, a comment's too: the typography
+// plugin's, which nothing used, each asked of every element whether it stands in a `not-prose`, so any class that changed
+// restyled all that its element holds: 353 ms of each second of a long chat's scroll at a quarter of the speed, 107 without.
+test('no stylesheet loads a Tailwind plugin', () => {
+  const found = [...stylesheets, ...cssUnder('components')].filter(file => /@plugin\b/.test(css(file)));
+  assert.deepEqual(found, [], 'A plugin\'s rules are in the page\'s own stylesheet whether anything uses them or not. '
+    + 'Write the few rules needed in the area\'s stylesheet (#5407).');
+});

@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@plugin "@tailwindcss/typography";
 /* Inter in two parts of each style (#4510): the letters of English and the other Latin languages of Europe with the marks the
    interface draws, and every other character of it, which a browser downloads only when a page holds one. fonts/NOTICE.md
    says how the files are made; tests/inter-parts.test.mjs holds the two lists to them. */
