@@ -11,10 +11,10 @@ import { onPageOpening, pageBeingOpened } from '@/lib/page-opening';
 // the expressions still change. While a page a person pressed for is on its way (lib/page-opening) the faces hold still but
 // for their moments, the pressed one's hop among them, and go on from where they were as it lands (#4417): on a page of
 // thirty faces their blinks, leans and breath took a third of the time a chat took to open on a slow computer.
-// The page draws for what faces do by themselves once a second, all of them together, and while the person's hand is at work the small idle
-// faces hold still (#5396): a frame drawn for any reason styles and lays out every moving part of every face again, and
-// with thirty of them on a slow computer a letter took three times as long to be on the screen, and the pointer was
-// followed ten times a second. All that moves a face is a Web Animation of transform and opacity, a moment under 1.2s.
+// The page draws for what faces do by themselves on one beat, all of them together, and while the person's hand is at
+// work the small idle faces hold still (#5396): a frame drawn for any reason styles and lays out every moving part of
+// every face again, and with thirty of them on a slow computer a letter took three times as long to be on the screen, and
+// the pointer was followed ten times a second. All that moves a face is a Web Animation of transform and opacity, a moment under 1.2s.
 // Its state lives in the module, not in a component, so it outlives the frame a press was made in.
 // `limited`: the open chat's Run waits out the Engine's retry of a provider's usage limit (#3194, lib/live-runs).
 export type FaceState='idle'|'listening'|'thinking'|'working'|'limited'|'done'|'waiting'|'stuck'|'asleep';
@@ -119,12 +119,12 @@ const leanersOf=(face:Face)=>[eyesOf(face),face.querySelector<HTMLElement>('.f-s
 // again, and each time the browser lays out the layers of the whole page anew: sixteen faces blinking and glancing did
 // that on most frames, which kept a CPU slowed four times under 50 frames a second (tests/face-frames.spec.ts).
 // Each lasts a minute, so none plays twice, and each start and each end is two frames of the page: so the timer looks a
-// second ahead, starts together what falls due in it, each waiting out its own part of the second in the still stretch
-// its minute has before every act, and puts to rest together what has played out (#5396). A blink's minute holds one blink
+// beat ahead, starts together what falls due in it, each waiting out its own part of the beat in the still stretch its
+// minute has before every act, and puts to rest together what has played out (#5396). A blink's minute holds one blink
 // and, half a minute on, two; a look's a glance to each side.
 type Doing={parts:Animation[],starts:number,ends:number};
 type Rig={temperament:string|undefined,blink:Animation[],blinking?:Doing,look:Animation,glances:{from:number,ms:number}[],glancing?:Doing,nod?:Animation,eyeMs:number};
-const rigMs=60000, beatMs=1000, blinkMs=150, againMs=260, onceAt=beatMs, twiceAt=rigMs/2+beatMs;
+const rigMs=60000, beatMs=400, blinkMs=150, againMs=260, onceAt=beatMs, twiceAt=rigMs/2+beatMs;
 const at=(ms:number)=>ms/rigMs;
 const blinkFrames:Keyframes=[{transform:'scaleY(1)'},...[onceAt,twiceAt,twiceAt+againMs].flatMap(from=>[{transform:'scaleY(1)',offset:at(from),easing:'ease-in'},{transform:'scaleY(.08)',offset:at(from+blinkMs*.45),easing:'ease-out'},{transform:'scaleY(1)',offset:at(from+blinkMs)}]),{transform:'scaleY(1)'}];
 // The caring glance's nod, which plays with it.
@@ -281,7 +281,8 @@ function handAtRest() {
  untilBeat=0; queueLook();
 }
 
-// Looked at five times a second, the hand's rest above all; what faces do by themselves starts and ends on every fifth.
+// Looked at five times a second, the hand's rest above all; what faces do by themselves starts and ends on every second
+// look: an act that waits or has played out is styled with each frame the page draws, and a longer beat holds more of them.
 const tickMs=200;
 let untilBeat=0;
 function tick() {

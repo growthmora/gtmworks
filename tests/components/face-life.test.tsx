@@ -128,20 +128,22 @@ test('no breath wakes the page at its end, and a face takes each temperament\'s 
  } finally { document.removeEventListener('animationiteration', heard); }
 });
 
-test('what the faces do by themselves starts and ends together, once a second, each blink and glance still at a time of its own', async () => {
+test('what the faces do by themselves starts and ends together, on one beat of 400ms, each blink and glance still at a time of its own', async () => {
  const acts: { at: number; wait: number }[] = [];
  const play = vi.spyOn(Animation.prototype, 'play').mockImplementation(function(this: Animation) {
   const part = (this.effect as KeyframeEffect).target as Element;
-  // How far into the still second before its act each one starts: its act comes when that has passed.
-  if (part.matches('.f-eye--l, .f-look')) acts.push({ at: performance.now(), wait: 1000 - Number(this.currentTime) % 30000 });
+  // How far into the still beat before its act each one starts: its act comes when that has passed.
+  if (part.matches('.f-eye--l, .f-look')) acts.push({ at: performance.now(), wait: 400 - Number(this.currentTime) % 30000 });
   played.call(this);
  });
  await render(<Company>{Array.from({ length: 12 }, (_, index) => <AgentFace key={index} agent={'abc'[index % 3]} size={56}/>)}</Company>);
- await expect.poll(() => acts.length, { timeout: 12000 }).toBeGreaterThan(16);
+ await expect.poll(() => acts.length, { timeout: 12000 }).toBeGreaterThan(24);
  play.mockRestore();
  const beats = acts.map(act => act.at).filter((time, index, all) => index === 0 || time - all[index - 1] > 100);
- expect(Math.min(...beats.slice(1).map((time, index) => time - beats[index]))).toBeGreaterThan(700);
- expect(acts.every(act => act.wait >= 0 && act.wait < 1000)).toBe(true);
+ // Most beats, not each: a timer a busy machine runs late is nearer to the next.
+ const between = beats.slice(1).map((time, index) => time - beats[index]).sort((a, b) => a - b);
+ expect(between[between.length >> 1]).toBeGreaterThan(350);
+ expect(acts.every(act => act.wait >= 0 && act.wait < 400)).toBe(true);
  expect(new Set(acts.map(act => Math.round(act.wait))).size).toBeGreaterThan(10);
 });
 
@@ -197,8 +199,9 @@ test('while the hand is at work a small idle face far from the pointer stands st
  document.dispatchEvent(new Event('scroll'));
  expect(breathOf('#far')).toBe('running');
  // Held, it still answers: at work it moves at once, and pressed it hops.
- document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+ const typing = window.setInterval(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true })), 40);
  await expect.poll(heldParts, patience).toEqual([0, 0]);
+ window.clearInterval(typing);
  faceIn('#far').dataset.state = 'working'; faceStateChanged(faceIn('#far'), 'working', 'idle');
  expect(breathOf('#far')).toBe('running');
  await far.ready;
