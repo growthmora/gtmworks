@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page, userEvent } from 'vitest/browser';
+import { page, userEvent, type Locator } from 'vitest/browser';
 import { ReplyFiles } from '@/app/reply-files';
 import { SentFiles } from '@/app/conversation/sent-files';
 import { CardFilesRow } from '@/app/card-files';
@@ -29,6 +29,13 @@ const shows = async (name: string, at?: string) => {
 };
 const next = () => page.getByRole('button', { name: 'Next file' });
 const download = () => dialog()!.querySelector<HTMLAnchorElement>('a[download]')!;
+// The browser's own way of opening a link is left to it: the press is not taken, and here it is stopped by hand.
+const withCtrl = async (link: Locator) => {
+ const left: boolean[] = []; const watch = (event: MouseEvent) => { left.push(!event.defaultPrevented); event.preventDefault(); };
+ window.addEventListener('click', watch);
+ try { await link.click({ modifiers: ['Control'] }); } finally { window.removeEventListener('click', watch); }
+ expect([left, dialog()]).toEqual([[true], null]);
+};
 const closed = async () => { await userEvent.keyboard('{Escape}'); await expect.poll(dialog).toBeNull(); };
 
 test('a reply\'s pictures are looked through in one dialog, by its buttons and the arrow keys, each with its Download, and closing goes back to the one last shown', async () => {
@@ -78,11 +85,7 @@ test('the images of a message a person sent open in the dialog, and with Ctrl he
  const message = { id: 1, author: 'person', author_name: 'Laila', body: 'Which one?', created_at: new Date().toISOString(), files } as ConversationMessage;
  const screen = await render(<div className="gw"><SentFiles message={message} slug="rs-learning" href={file => file.image ? pictures[file.id] : '/brief.pdf'}/></div>);
  const link = screen.getByRole('link', { name: 'Open front.png' });
- // The browser's own way of opening a link is left to it: the press is not taken, and here it is stopped by hand.
- const left: boolean[] = []; const watch = (event: MouseEvent) => { left.push(!event.defaultPrevented); event.preventDefault(); };
- window.addEventListener('click', watch);
- try { await link.click({ modifiers: ['Control'] }); } finally { window.removeEventListener('click', watch); }
- expect([left, dialog()]).toEqual([[true], null]);
+ await withCtrl(link);
  await link.click();
  await shows('front.png', '1 / 2');
  await userEvent.keyboard('{ArrowRight}');
@@ -102,6 +105,7 @@ test('a Task\'s pictures and texts open in one dialog, past the file that only d
  const screen = await render(<div className="gw"><div className="cw"><CardFilesRow company="co-1" card="t_1" files={files} href={one => one.image ? pictures[0] : `/files/${one.key}?board=default`} writer={false} c={words} whoOf={() => 'Laila'} onAdded={() => {}} board="default"/></div></div>);
  // A file that opens nowhere here downloads from its chip.
  await expect.element(screen.getByRole('link', { name: 'Download brief.pdf' })).toBeVisible();
+ await withCtrl(screen.getByRole('link', { name: 'Open one.png' }));
  await screen.getByRole('link', { name: 'Open one.png' }).click();
  await shows('one.png', '1 / 3');
  expect([download().getAttribute('href'), download().download]).toEqual([pictures[0], 'one.png']);
