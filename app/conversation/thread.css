@@ -44,8 +44,8 @@
 /* Text for assistive technology only. */
 /* A page's loading frame (app/frame.tsx PageFrame, #771): while it shows, the page it replaces stays mounted out of sight.
    Its own attribute, never `aria-busy`: a rule from that to "any child" makes the browser style again all that is inside
-   every element whose `aria-busy` changes, as the sidebar's chats do twice at each poll (#4247). Nor `data-opening`, which
-   is the document's own (components/face-life): each press then styled the whole page again (#4510). */
+   every element whose `aria-busy` changes, as the sidebar's chats do twice at each poll (#4247). Nor one the
+   document itself carries: each press then styled the whole page again (#4510). */
 .gw .app-content[data-page-opening] > :not(.page-loading) { display: none; }
 /* A page's plain placeholder (#4909), for one that is no chat. */
 .gw .page-loading__sk { display: grid; gap: 24px; max-width: var(--gw-chat-col); margin: 0 auto; }
