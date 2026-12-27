@@ -456,6 +456,24 @@ test('with the profile list held, two overlapping reads draw the newest messages
  }
 });
 
+// #5419: on paper a chat is all of its drawn messages, without the app round it.
+test('a Conversation printed holds every message drawn, running on past the screen, and none of the app round it',async({page})=>{
+ const messages:Record<string,unknown>[]=[];
+ for(let n=0;n<20;n++) messages.push(user(n*2+1,`Message ${n+1}`),replied(n*2+2,`Reply ${n+1}`));
+ const {conversation}=await talk(messages);
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await open(page,conversation);
+ await expect(page.locator('.msg')).toHaveCount(40,{timeout:20000});
+ const transcript=page.locator('.transcript:not(.sk-hold):not(.transcript--first)');
+ await expect(transcript).toHaveAttribute('aria-busy','false',{timeout:20000});
+ const hidden=()=>transcript.evaluate(element=>element.scrollHeight-element.clientHeight);
+ expect(await hidden(),'on screen the messages scroll inside the chat').toBeGreaterThan(100);
+ await page.emulateMedia({media:'print'});
+ await expect.poll(hidden).toBeLessThanOrEqual(1);
+ for(const words of ['Message 1','Reply 20']) await expect(page.getByRole('list',{name:'Messages'}).getByText(words,{exact:true})).toBeVisible();
+ for(const round of ['.shell-rail','.sidebar','.composer-area']) await expect(page.locator(round).first(),round).toBeHidden();
+});
+
 test('with the Engine stopped after one good read, the Conversation keeps what it last read and says it could not refresh',async({page})=>{
  test.setTimeout(120000);
  const {conversation}=await talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
