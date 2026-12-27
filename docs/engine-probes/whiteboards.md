@@ -19,6 +19,7 @@ have made.
 | **B4. A sub-agent** | `delegate_task` leaves its sub-agent working in the background, after the Turn that sent it has ended. The Engine's `subagent_start` says which Turn sent it, before it waits for its place. It answers that Turn's person while the Turn runs, and reads their private board then; it answers nobody from the Turn's end on, however early or late its own first step came (#5277), so a private board is closed to it; the Agent itself reads the board and hands over what is needed |
 | **B5. A Run no person's message started** | It read a shared board, found a private one closed, and the board it made is shared with the Company |
 | **B6. Archive** | The Agent archived a board and could change it no more. It is still there for the person, who restores it or deletes it for good |
+| **B7. The Task of a node (#5425)** | Asked on 2026-12-27. The Agent read a node by its id, made its Task by the Engine's own `kanban_create` with the key that reading gave, and joined it: the node keeps `task:default:<id>` and is read with the Task's title and status, with no key. A second Task for that node was refused (`alreadyJoined`), and so was a Task that is not there (`taskGone`). A person's press on the node answered the Agent's Task; on another node the person pressed first, and `kanban_create` with that node's key answered the person's |
 
 ## A whole talk about a board (#5240)
 
@@ -57,7 +58,9 @@ an Agent's call. The board said "a Task that could not be read now", and the mod
 - **It checks a call against the tool's schema first, and refuses the whole of it for one word outside an `enum`.** So `do` and
   `kind` are plain text in `whiteboard_change`'s schema: gtmworks refuses the one act, says why, and does the rest.
 - **The plugin's tools are deferred** (`plugin-tool.md`, section 3): the model finds them by search and calls them through
-  `tool_call`, so their descriptions, about 6,370 characters together (#5243), are in no request that does not ask for them. Until then
+  `tool_call`, so their descriptions, about 6,700 characters together (#5425), are in no request that does not ask for them. Until then
   it shows the first sentence of each, cut at about 80 characters: that sentence says what a board holds, or an Agent asked what was
   decided looks everywhere but on the whiteboards (#5240's first run).
+- **A key is one Kanban board's.** `create_task` looks for it on the board it writes to, before its lock: a press and an Agent's
+  `kanban_create` on two boards, or in the same instant, make two Tasks, and the node is joined to the first one joined (#5425).
 - **A reply reaches the page before its Turn is in the session.** The probe waits for the session's own last row.

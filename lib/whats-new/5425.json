@@ -1,0 +1,5 @@
+{
+ "issue": 5425,
+ "date": "2026-12-27",
+ "en": { "title": "An Agent joins the Task it made to its whiteboard node", "body": "Ask an Agent for a Task from a whiteboard and the node shows how it goes, as when you make the Task yourself. The two of you never make a second Task for the same node, and one press takes the join back." }
+}

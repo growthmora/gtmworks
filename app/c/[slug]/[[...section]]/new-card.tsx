@@ -49,7 +49,8 @@ const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`$
 // says why, and shows none of the Agents it read before; they are read again once the person is back.
 // `start` is what the form opens with where the Task is made of something else (#5053, a whiteboard's node): its title, its
 // description and the place its request key waits in, so an answer lost there is asked for again there and nowhere else.
-export default function NewCard({company,person='',start,column='',columnName='',line:filteredBy='',lines=[],tasks=[],removedFrom,onClose,onMade,onOpen}:{company:string,person?:string,start?:{title:string,description:string,place:string},column?:string,columnName?:string,line?:string,lines?:BoardLine[],tasks?:{id:string,title:string}[],removedFrom?:string,onClose:()=>void,onMade:(answer:MadeBoard)=>void,onOpen?:(card:string)=>void}) {
+// `start.node` is that node, whose Task has a key of its own at the server (#5425): a press and an Agent then make one Task.
+export default function NewCard({company,person='',start,column='',columnName='',line:filteredBy='',lines=[],tasks=[],removedFrom,onClose,onMade,onOpen}:{company:string,person?:string,start?:{title:string,description:string,place:string,node?:{whiteboard:string,id:string}},column?:string,columnName?:string,line?:string,lines?:BoardLine[],tasks?:{id:string,title:string}[],removedFrom?:string,onClose:()=>void,onMade:(answer:MadeBoard)=>void,onOpen?:(card:string)=>void}) {
  const {t}=useI18n();
  const box=useRef<HTMLDialogElement>(null); const titleField=useRef<HTMLInputElement>(null); const pick=useRef<HTMLButtonElement>(null); const linePick=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
  const menuId=useId(); const lineMenuId=useId();
@@ -170,7 +171,7 @@ export default function NewCard({company,person='',start,column='',columnName=''
   setSaving(true); setFailed(''); setMadeBefore('');
   const skillList=skills.split(',').map(skill=>skill.trim()).filter(Boolean);
   const runs=modelPicked(model.trim());
-  const body={company,key,title,...description.trim()?{description}:{},assignee,priority:Number(priority)||0,
+  const body={company,key,...start?.node?{node:start.node}:{},title,...description.trim()?{description}:{},assignee,priority:Number(priority)||0,
    ...skillList.length?{skills:skillList}:{},
    ...workspaceKind!=='scratch'?{workspace_kind:workspaceKind}:{},
    ...workspaceKind!=='scratch'&&workspacePath.trim()?{workspace_path:workspacePath.trim()}:{},
