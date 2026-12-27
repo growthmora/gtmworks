@@ -1,0 +1,8 @@
+{
+ "issue": 5422,
+ "date": "2026-12-27",
+ "en": {
+  "title": "The browser on an agent's Screen stays open when a chat ends",
+  "body": "When the chat that opened the browser ended, the browser closed for the agent's other chats too. Now it stays open until the Screen sleeps."
+ }
+}

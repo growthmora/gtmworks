@@ -1,11 +1,14 @@
 // The other half of the probe of #5402, run after probe.mjs by run.sh: the box as gtmworks's own server holds it, over the pinned
 // Engine and not over a fake, in a private Conversation and in a Team chat, whose Turn a Run begins and whose request comes by the
 // plugin's own route. The last box is left alone until Hermes's own limit of 180 seconds ends it, which is why this half takes over
-// three minutes. A verdict other than docs/engine-probes/vault.md's exits non-zero.
+// three minutes. Before it, the Conversation that opened the Screen's browser is closed while the Team chat has a page in it
+// (#5422). A verdict other than docs/engine-probes/vault.md's exits non-zero.
 import {randomUUID} from 'node:crypto';
 import {docker,engine,fail,imageLine,main,manage,must,sleep} from '../engine-stack/engine.mjs';
 import {provideAgent} from '../../../lib/engine/agents.mjs';
 import {openBotChat,sendBotChat} from '../../../lib/engine/bot-chat.mjs';
+import {chatOf} from '../../../lib/engine/turns/chats.mjs';
+import {call as tell} from '../../../lib/engine/turns/socket.mjs';
 import {forgetTurns,forgetWatches,giveSignIn,giveTeamSignIn,openTurns,sendTurn,teamChatKey,turnEvents,watchTeamChat} from '../../../lib/engine/turns.mjs';
 
 const sandbox=process.env.SANDBOX_CONTAINER;
@@ -20,7 +23,7 @@ const call=(tool,args)=>`CALL ${tool} ${JSON.stringify(args)}`;
 const words=action=>[call('computer_use',{action:'capture',mode:'ax'}),call('terminal',{command:'chromium http://shop.test/code',background:true}),call('terminal',{command:'sleep 5; echo shown',timeout:40}),call('browser_vault',{action}),'REPLY went on'].join('\n');
 const code=()=>String(100000+Math.floor(Math.random()*899999));
 /** What a page is told of a chat, from now on. */
-const told=key=>{ const from=turnEvents(key,0).length, events=()=>turnEvents(key,0).slice(from); return {asked:()=>until('the box',()=>events().find(event=>event.kind==='asking')?.ask),
+const told=key=>{ const from=turnEvents(key,0).at(-1)?.n??0, events=()=>turnEvents(key,from); return {events,asked:()=>until('the box',()=>events().find(event=>event.kind==='asking')?.ask),
  how:()=>until('the box to end',()=>events().find(event=>event.kind==='settled')?.settled,240),over:()=>until('the Turn\'s end',()=>events().find(event=>event.kind==='end'))}; };
 
 await main(async()=>{
@@ -47,6 +50,13 @@ await main(async()=>{
  ask=await page.asked(); given=await giveTeamSignIn(agent,{request:ask.id,value:code()},at); [how,end]=[await page.how(),await page.over()];
  console.log(`the Team chat's page is told: ${JSON.stringify(ask)}; given: ${JSON.stringify(given)}; then: ${JSON.stringify(how)}; the Turn: ${end.outcome}`);
  check('9-team',ask.kind==='signIn'&&given.state==='given'&&how.given===true&&end.outcome==='done','a Team chat\'s Turn, begun by a Run, asks its viewer over the plugin\'s route; what is typed reaches the Engine and the same Turn carries on');
+
+ // The Conversation opened the browser, and the Team chat opened its page in it: the browser is the Screen's, and stays.
+ const {live,link}=chatOf(conversation); await tell(link,'session.close',{session_id:live}); await sleep(5000);
+ page=told(key); await send([call('browser_vault',{action:'enter_code'}),'REPLY went on'].join('\n'));
+ const first=await until('the box or the end of the Turn',()=>page.events().find(event=>event.kind==='asking'||event.kind==='end'));
+ if(first.ask) { await giveTeamSignIn(agent,{request:first.ask.id,value:''},at); await page.over(); }
+ check('11-closed',first.kind==='asking','the chat that opened the browser is closed, and another chat\'s page is still open in it');
 
  page=told(key); await send(words('enter_code'));
  ask=await page.asked(); const since=Date.now(); how=await page.how(); const waited=Math.round((Date.now()-since)/1000); end=await page.over();

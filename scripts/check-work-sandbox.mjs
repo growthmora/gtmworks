@@ -402,17 +402,20 @@ mkdir -p $screen && xauth -q -f $screen/Xauthority add :20 . $(od -An -N16 -tx1 
 printf 'DISPLAY=:20\nXAUTHORITY=%s/Xauthority\nDBUS_SESSION_BUS_ADDRESS=none:\n' $screen > $screen/env
 Xvnc :20 -rfbport -1 -rfbunixpath $screen/rfb.sock -SecurityTypes None -auth $screen/Xauthority > /tmp/check/xvnc.log 2>&1 &
 until [ -S $screen/rfb.sock ]; do sleep 0.1; done
-start() { $s "source /tmp/hermes-snap-$1.sh 2> /dev/null; builtin cd -- /work/$2 || exit 126; chromium 'data:text/html,<title>$2</title>' > /tmp/check/$1.log 2>&1 < /dev/null & sleep 1"; }
-start aaaa ag-check; start bbbb ag-other
+start() { $s "source /tmp/hermes-snap-$1.sh 2> /dev/null; builtin cd -- /work/$2 || exit 126; chromium 'data:text/html,<title>$2</title>' < /dev/null"; }
+start aaaa ag-check; start bbbb ag-other > /tmp/check/bbbb.log 2>&1
+start aaaa ag-check | grep -c existing
 export DISPLAY=:20 XAUTHORITY=$screen/Xauthority
 until xwininfo -root -tree | grep -q 'ag-check'; do sleep 0.2; done
 xwininfo -root -tree | grep -c -m 1 'ag-other'
 ls -d ~/.hermes/bot-desktop/browser-profile/Default
-pkill chrome; pkill Xvnc
+pkill Xvnc
+tries=100; while pgrep -x chrome > /dev/null && [ $tries -gt 0 ]; do sleep 0.1; tries=$((tries - 1)); done
+pgrep -c -x chrome; pkill chrome
 ` });
   const screen = inside('timeout 60 sh /tmp/check/screen.sh', { allowFailure: true });
-  if (screen.stdout.trim() !== `0\n/home/${user}/.hermes/bot-desktop/browser-profile/Default`) throw new Failed(`an Agent's browser does not open on its own Screen: ${screen.stdout} ${screen.stderr}`.slice(0, 600));
-  say('Screen', "a browser an Agent starts opens on its own Screen alone, with the Screen's sign-ins");
+  if (screen.stdout.trim() !== `1\n0\n/home/${user}/.hermes/bot-desktop/browser-profile/Default\n0`) throw new Failed(`an Agent's browser does not open on its own Screen, outlive its command and end with the Screen: ${screen.stdout} ${screen.stderr}`.slice(0, 600));
+  say('Screen', "a browser an Agent starts opens on its own Screen alone, with the Screen's sign-ins, lets its command go and ends with the Screen");
 
   // Criterion: the size on disk, printed for the README.
   const bytes = Number(docker(['image', 'inspect', '--format', '{{.Size}}', image]).stdout.trim());

@@ -6,7 +6,7 @@ image `scripts/engine-template.yml` pins, as an install runs it: the managed con
 Agent's browser on its Screen, and the fake model of `engine-stack/`. The first four are what the ticket asked for before anything was built.
 
 Run it again with `sh docs/engine-probes/vault/run.sh` (about five minutes, three of them Hermes's own limit on a box nobody answers).
-`probe.mjs` prints lines 1 to 8, and `chats.mjs` 9 and 10. A verdict other than the recorded one exits non-zero.
+`probe.mjs` prints lines 1 to 8, and `chats.mjs` 9 to 11. A verdict other than the recorded one exits non-zero.
 
 | | Question | Answer |
 | --- | --- | --- |
@@ -26,6 +26,7 @@ Run it again with `sh docs/engine-probes/vault/run.sh` (about five minutes, thre
 | 9 | Does gtmworks's server hold the box in both chats? | Yes: on the Conversation's socket, and in a Team chat, whose Turn a Run begins, over the plugin's `team-chat-watch` route. What is typed is taken and the same Turn carries on. |
 | 9 | And a Team chat no page has open? | No box: Hermes asks nobody, the Agent is told which site waits and for what, and the Turn goes on. |
 | 10 | A box nobody answers? | It ends after 180 seconds, is told as late, and the Turn goes on. An answer after it is sent nowhere. |
+| 11 | The chat that opened the Screen's browser ends while another chat has a page in it? | The page stays, and `browser_vault` finds it (#5422). The browser runs in a session of its own (`sandbox/chromium`) and ends with the Screen. Before that, Hermes ended it with the chat (`termination_source: agent_close`) and the other chat was answered `no_page`. |
 
 ## What it means
 

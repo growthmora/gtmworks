@@ -64,5 +64,5 @@ docker run -d --name "$SITES" --network "$WORK_NET" --network-alias exit --netwo
 export SANDBOX_CONTAINER=$SANDBOX SITES_CONTAINER=$SITES
 # One after the other: a Company has one Screen at a time. Both are run, whatever the first one finds.
 ended=0; node "$HERE/probe.mjs" || ended=$?
-echo '--- 9 and 10. the box as gtmworks holds it (chats.mjs)'; node "$HERE/chats.mjs" || ended=$?
+echo '--- 9 to 11. the box as gtmworks holds it (chats.mjs)'; node "$HERE/chats.mjs" || ended=$?
 exit "$ended"
