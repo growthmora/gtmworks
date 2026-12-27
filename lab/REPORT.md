@@ -257,7 +257,7 @@ The sixteen tens above count presses and waits. This one counts what is felt bet
 | 169 | Go across the Plan board and back | 60 frames/s, 14 % | 57 frames/s, 51 % | 59 frames/s, 12 % |
 | 170 | Leave a chat open and read | 14 % | 53 % | 1 % |
 
-Before: one run at `08761d285` with #5394's change, which touches none of this. **One cause for most of it: the Agents' living faces.** Thirty-three are on screen here (the list of Agents, and their strip on the right). Their look costs nearly nothing; how they move does. Each breath's end wakes the page, blinks and glances wake it at scattered moments, 66 eyes and highlights set out toward the pointer sixteen times a second, and every frame the page draws for any reason styles each moving part of all thirty-three again. A page left open and read takes 13 % of a core all day, and nearly half of a slower one. Without them it takes none.
+Before: one run at `cf607d17c` with #5394's change, which touches none of this. **One cause for most of it: the Agents' living faces.** Thirty-three are on screen here (the list of Agents, and their strip on the right). Their look costs nearly nothing; how they move does. Each breath's end wakes the page, blinks and glances wake it at scattered moments, 66 eyes and highlights set out toward the pointer sixteen times a second, and every frame the page draws for any reason styles each moving part of all thirty-three again. A page left open and read takes 13 % of a core all day, and nearly half of a slower one. Without them it takes none.
 
 A long chat's scroll (166) and a Task carried on the Kanban board (167) are slow without the faces too: two causes of their own, next.
 
