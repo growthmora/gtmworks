@@ -85,7 +85,7 @@ test('a column\'s name says what it means and collapses it to a strip with its n
 test('a collapsed column still takes a Task carried onto it, and stays collapsed', async () => {
  const move = vi.fn(() => true), flip = vi.fn();
  await render(<div className="gw"><div className="board-view"><KanbanBoard label="Board" busy={false} cards={[{ id: 't_00000001', title: 'Copy', column: 'ready' }]} columnName={names} onMove={move} renderOverlay={() => null}>
-  <KanbanColumn column="ready" name="Ready" count={1}><KanbanCard id="t_00000001" column="ready">Copy</KanbanCard></KanbanColumn>
+  <KanbanColumn column="ready" name="Ready" count={1}><KanbanCard id="t_00000001">Copy</KanbanCard></KanbanColumn>
   <KanbanColumn column="blocked" name="Blocked" count={0} collapsed onCollapse={flip}><p>Tiles</p></KanbanColumn></KanbanBoard></div></div>);
  const tile = document.querySelector('[data-card-id="t_00000001"]')!, strip = document.querySelector('.col[data-column="blocked"]')!;
  const at = (node: Element) => { const box = node.getBoundingClientRect(); return { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, bubbles: true, cancelable: true, button: 0, buttons: 1 }; };
@@ -102,7 +102,7 @@ test('a collapsed column still takes a Task carried onto it, and stays collapsed
 test('a Task low in a long column carried away quickly goes to the column it is let go on', async () => {
  const move = vi.fn(() => true);
  await render(<div className="gw"><div className="board-view"><KanbanBoard label="Board" busy={false} cards={[{ id: 't_00000001', title: 'Copy', column: 'ready' }]} columnName={names} onMove={move} renderOverlay={() => <div className="kcard--ghost">Copy</div>}>
-  <KanbanColumn column="ready" name="Ready" count={1}><div style={{ height: 400 }}/><KanbanCard id="t_00000001" column="ready">Copy</KanbanCard></KanbanColumn>
+  <KanbanColumn column="ready" name="Ready" count={1}><div style={{ height: 400 }}/><KanbanCard id="t_00000001">Copy</KanbanCard></KanbanColumn>
   <KanbanColumn column="done" name="Done" count={0}><p>Tiles</p></KanbanColumn></KanbanBoard></div></div>);
  const tile = document.querySelector('[data-card-id="t_00000001"]')!, done = document.querySelector('.col[data-column="done"] .col__body')!;
  const at = (node: Element) => { const box = node.getBoundingClientRect(); return { clientX: box.x + 10, clientY: box.y + 10, bubbles: true, cancelable: true, button: 0, buttons: 1 }; };
@@ -122,8 +122,8 @@ test('a Task low in a long column carried away quickly goes to the column it is 
 test('a Task let go on the floor under a short column goes to its end, one that does not take it says so, and beside the columns nothing does', async () => {
  const move = vi.fn(() => true);
  await render(<div className="gw"><div className="board-view" style={{ display: 'flex', flexDirection: 'column', height: 600, '--b-col-w': '100px' } as CSSProperties}><KanbanBoard label="Board" busy={false} cards={[{ id: 't_00000001', title: 'Copy', column: 'ready' }, { id: 't_00000002', title: 'Photos', column: 'done' }]} columnName={names} onMove={move} renderOverlay={() => <div className="kcard--ghost">Copy</div>}>
-  <KanbanColumn column="ready" name="Ready" count={1}><div style={{ height: 300, flex: 'none' }}/><KanbanCard id="t_00000001" column="ready" blocked={to => to === 'blocked'}>Copy</KanbanCard></KanbanColumn>
-  <KanbanColumn column="done" name="Done" count={1}><KanbanCard id="t_00000002" column="done">Photos</KanbanCard></KanbanColumn>
+  <KanbanColumn column="ready" name="Ready" count={1}><div style={{ height: 300, flex: 'none' }}/><KanbanCard id="t_00000001" blocked={to => to === 'blocked'}>Copy</KanbanCard></KanbanColumn>
+  <KanbanColumn column="done" name="Done" count={1}><KanbanCard id="t_00000002">Photos</KanbanCard></KanbanColumn>
   <KanbanColumn column="blocked" name="Blocked" count={0}><p>Empty</p></KanbanColumn></KanbanBoard></div></div>);
  document.getElementById('board-cols')!.style.flex = '1';
  const column = (key: string) => document.querySelector(`.col[data-column="${key}"]`)!, tile = document.querySelector('[data-card-id="t_00000001"]')!;

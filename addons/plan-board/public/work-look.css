@@ -196,7 +196,7 @@ body:has(.bulk-bar:not([hidden])) .board .lists { padding-block-end: 72px; }
   .switcher .switch-head { grid-template-columns: 44px minmax(0, 1fr) 44px; padding-block: 2px; }
   .switcher :is(.switch-close, .switch-star) { min-width: 44px; min-height: 44px; }
   .board-head .facepile .face { width: 44px; height: 44px; box-shadow: none; }
-  .board-head .facepile > * + * { margin-inline-start: 0; }
+  .board-head .facepile > :where(:not(:first-child)) { margin-inline-start: 0; }
   .board .list-head { padding-block-start: 0; }
   /* A list's menu and its panels, a finger's height too: "Archive this list" stands beside "Archive all cards". */
   .board .list-menu .pop-head { height: 52px; padding: 4px; grid-template-columns: 44px minmax(0, 1fr) 44px; }
