@@ -619,7 +619,8 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   alone, and #4952 opened for it); the comments are read newest incident first, only of one closed after the run's commit
   whose body does not hold those tests or that fault, and comments that cannot be read hold nothing. Another fault of the job, a log that cannot be read, or
   one that names no such line opens the incident; so does the next run, which has the fix, when a second fault was
-  behind the first. A comment on the closed ticket that fails opens the ticket instead (#2927).
+  behind the first. A job whose runner was shut down, with no such line in its log, names that as its fault and the step it was
+  in, and always opens the incident, as no fix can have ended it (#5449). A comment on the closed ticket that fails opens the ticket instead (#2927).
   A test whose file an open findings ticket
   names (`scripts/finding.mjs`), by its whole path or name, in a line not ticked yet or in that line's brief, opens no
   ticket either: the run's evidence is a comment there, so one fault is not built twice (#4592: #4580 was opened for the

@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { rules } from './ci-classify.mjs';
 import { closedBy } from './closing-keywords.mjs';
 import { TICKET, untickedFindings } from './finding.mjs';
 import { RECORDER_LOGIN } from './flaky-ledger.mjs';
@@ -84,15 +85,22 @@ const ASSERTION = /^AssertionError \[ERR_ASSERTION\]: (.+)$/;
 // How far above the failed check's line its assertion is looked for: Node prints the assertion, its values and its stack.
 const ASSERTION_LINES = 100;
 
-/** The fault an install area's log names, in one line, or undefined (#4902): the sentence of the last line `fail` of
+/** The fault of a job whose runner was shut down (#5449): the runner prints it, and it is no check's failure. */
+export const RUNNER_SHUTDOWN = 'the runner received a shutdown signal before the job ended';
+const SHUTDOWN = rules.find(({ cause }) => cause === 'runner shutdown').pattern;
+
+/** The fault a job's log names, in one line, or undefined (#4902): in an install area's, the sentence of the last line `fail` of
  * scripts/ci-install-lib.sh printed, whatever the area's prefix, with what stands above it: each check the pages switch
  * missed, as its sentence only counts them, and the message of the last assertion (with its values when it has no message
- * of its own). The ids and times a run makes anew are masked, so the same fault reads the same in every run. */
+ * of its own). The ids and times a run makes anew are masked, so the same fault reads the same in every run. A log with no
+ * failed check whose runner was shut down names that (`RUNNER_SHUTDOWN`). */
 export function logFault(log) {
-  const lines = String(log ?? '').replace(ansi, '').split('\n').map(line => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, '').trim());
+  const printed = String(log ?? '').replace(ansi, '').split('\n').map(line => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, ''));
+  const lines = printed.map(line => line.trim());
   const said = lines.map(line => FAILED_CHECK.exec(line)?.[1]);
   const at = said.findLastIndex(Boolean);
-  if (at === -1) return undefined;
+  // The runner's own line is not indented; one a failed test quotes is.
+  if (at === -1) return printed.some(line => SHUTDOWN.test(line)) ? RUNNER_SHUTDOWN : undefined;
   const above = lines.slice(said.findLastIndex((sentence, index) => sentence && index < at) + 1, at);
   const missed = above.map(line => /^MISSED: (.+)$/.exec(line)?.[1]);
   const near = above.slice(-ASSERTION_LINES);
@@ -382,9 +390,9 @@ export function tickets({ jobs, shards, fast, nodes = {}, sha, runUrl, faultIn =
     // The tests it names, as an incident's body lists them (`testName`) up to their place, which a fix may move, and its
     // comment on a closed incident that held them all whose fix the run lacks (#3873). A job naming none is held so by the
     // fault its log names (#4902), and never without one, nor is one with a red step its tests do not account for (the
-    // fast job's lint, say), which a closed incident never held.
+    // fast job's lint, say), which a closed incident never held. A runner's shutdown is no fault a fix can have ended (#5449).
     let heldLines = [];
-    if (own.length === 0) heldLines = faultLines({ name: job.name, fault });
+    if (own.length === 0) heldLines = fault === RUNNER_SHUTDOWN ? [] : faultLines({ name: job.name, fault });
     else if (unnamed?.length === 0) heldLines = own.map(testName);
     const olderThanFix = heldLines.length === 0 ? undefined : [`Failed at ${sha} ([run](${runUrl})), a commit older than @FIX@, the fix that closed this incident: the run did not have the fix, and this incident held ${own.length === 0 ? 'the fault the job\'s log names' : 'each of the job\'s failing tests'}, so it stays closed and no new one is opened (#3873, #4902).`, '', ...evidence].join('\n');
     incident.push({ name: job.name, url, step, line, tests, fault, title, comment, heldLines, olderThanFix });

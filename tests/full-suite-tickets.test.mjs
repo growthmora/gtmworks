@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { BODY_LIMIT, INCIDENT_LABELS, INCIDENT_TITLE, TEST_TICKET_LIMIT, TICKET_LABELS, charter, closedTicket, closerFix, failingTests, fastTests, faultOf, fileTickets, fixCommit, fixPulls, jobName, lacksFix, logFault, logFaults, onMain, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
+import { BODY_LIMIT, INCIDENT_LABELS, INCIDENT_TITLE, TEST_TICKET_LIMIT, TICKET_LABELS, charter, closedTicket, closerFix, failingTests, fastTests, faultOf, fileTickets, fixCommit, fixPulls, jobName, lacksFix, logFault, logFaults, onMain, RUNNER_SHUTDOWN, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
 import { pages } from '../scripts/gh-rest.mjs';
 
 // #2800 (decision 0175, ADR 0055): `Full suite after merge` blocks nothing, so each of its failures opens a `priority:p0`,
@@ -1192,6 +1192,24 @@ test('a job\'s log names its fault: the failed check, with the assertion above i
   for (const none of ['', undefined, "2026-12-24T13:21:07.9677363Z   fail_prefix='install check failed: '", '2026-12-24T13:21:07.9677363Z npm ERR! 503']) assert.equal(logFault(none), undefined);
 });
 
+// #5449: GitHub shut the runner of install-company-agents down, and the ticket said "no failed step recorded" and no more.
+test('a job whose runner was shut down names that as its fault, unless a check had failed before it (#5449)', () => {
+  const stopped = readFileSync('tests/ci-logs/integration-133545390129.log', 'utf8');
+  assert.equal(logFault(stopped), RUNNER_SHUTDOWN);
+  assert.equal(logFault(`${logOf(SYNC, COPIED)}\n${stopped}`), `${SYNC}: ${COPIED}`, 'the check that failed is the fault');
+  assert.equal(logFault(readFileSync('tests/ci-logs/constructed-quoted-shutdown.log', 'utf8')), undefined, 'a test that prints such a line');
+  assert.equal(logFault('2026-12-24T13:21:07.9677363Z   ##[error]The runner has received a shutdown signal.'), undefined, 'an indented line is a quote');
+});
+
+test('the run\'s jobs are read with the step each failed at, or the one its runner was stopped in (#5449)', () => {
+  const run = load(readFileSync('.github/workflows/full-suite.yml', 'utf8')).jobs.tickets.steps.map(step => step.run ?? '').join('\n');
+  const query = /\/jobs\?per_page=100" --jq '([^']+)'/.exec(run)[1];
+  const stepOf = (...steps) => JSON.parse(execFileSync('jq', ['-c', query], { encoding: 'utf8', input: JSON.stringify({ jobs: [{ id: 1, name: 'a', conclusion: 'failure', html_url: 'u', steps: steps.map(([name, conclusion]) => ({ name, conclusion })) }] }) })).step;
+  assert.equal(stepOf(['Set up job', 'success'], ['the install proof', 'cancelled'], ['Post Run', 'skipped']), 'the install proof');
+  assert.equal(stepOf(['an earlier one', 'cancelled'], ['the install proof', 'failure']), 'the install proof', 'a failed step comes first');
+  assert.equal(stepOf(['Set up job', 'success']), null);
+});
+
 test('the line the install areas\' `fail` prints is the line the fault is read from, whatever the area\'s prefix (#4902)', () => {
   const scripts = ['scripts/ci-install-lib.sh', 'scripts/ci-install-check.sh'].map(name => readFileSync(name, 'utf8')).join('\n');
   const prefixes = [...new Set([...scripts.matchAll(/^\s*fail_prefix='([^']+)'/gm)].map(match => match[1]))];
@@ -1228,6 +1246,14 @@ test('another fault, another job, a fix the run holds, one main lacks, a log tha
   const unnamed = opens('a log that names no fault', incidentWith(sha, undefined));
   assert.ok(!unnamed.calls.some(call => call.includes('/events')), 'the closed incident is not even looked at');
   assert.doesNotMatch(unnamed.written[0].data.body, /names its fault/);
+});
+
+test('a runner shut down always opens the incident, which names it: no fix of a closed one can have ended it (#5449)', () => {
+  const held = { ...heldFault, closed: [{ ...closedIssue(4866, INCIDENT_TITLE), body: incidentWith('old000', RUNNER_SHUTDOWN).body }] };
+  const github = fakeGh(held);
+  assert.equal(file(github, [incidentWith(sha, RUNNER_SHUTDOWN)]).failed, false);
+  assert.deepEqual(paths(github), ['repos/o/r/issues']);
+  assert.ok(github.written[0].data.body.includes(`names its fault in its log: \`${RUNNER_SHUTDOWN}\``));
 });
 
 test('a job added to an open incident brings its fault into the body, so that incident holds it once closed (#4902)', () => {
