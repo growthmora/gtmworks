@@ -1,0 +1,25 @@
+# Walking ten tasks in gtmworks: the common part
+
+gtmworks is a self-hosted marketing workspace: people talk with Agents, give them Tasks, plan on boards. You do ten daily tasks in it by hand in a real browser, as the person described in your own brief would, and write down what each costs. Then you find out why the costly ones cost what they do. You change no product code, push nothing, and write nothing on GitHub: the session that started you builds the repairs from your report, so be right rather than long.
+
+`S=/tmp/claude-0/s/494025692338/scratchpad`
+
+**What runs.** A production build on http://127.0.0.1:3010 (Company `copperleaf-coffee`, a year of work, sixteen Agents, test data only), built from `$S/base` (today's `main`): read its source there. Never edit there, never rebuild; never stop or restart the app, its database, the test Engine or any process you did not start; never `playwright install`; `rm` only with literal absolute paths and only what you made.
+The Engine is a fake with no model. `$S/report/lab/measure/engine.mjs` is it, and its small door answers for an Agent in words you choose: `answer(when, say)` in `walk.mjs`. `door(code)` runs code in it. The database: how the finished walks put their own setting in place is in their scripts; do it the same way, with data of your own (invented names, no real person or company), and put nothing on another walker's data: name what you make with your own prefix.
+
+**The ruler.** `$S/report/lab/measure/walk.mjs` (`signIn`, `Walk`): presses, page changes, seconds waited, letters written again, and `carry()` for every moment a person must remember, copy or retype something. `sixteenth.mjs`, `tenth.mjs` and `sixth.mjs` beside it are finished walks: read two of them and write yours the same way. Run with `NODE_PATH=/home/user/gtmworks/node_modules ORIGIN=http://127.0.0.1:3010 flock $S/measure.lock node <your script>`, one run under three minutes. 1440x900, English.
+- Take the shortest way the product offers with its own controls. Before you say that something cannot be done or takes long, look for another way: the search box (Ctrl+K), a right-click menu, a "/" command, `@`, a keyboard key (`?` lists them), dragging, the command list in `FEATURES.md`. Walks before yours were wrong most often here.
+- Look at screenshots yourself at each step (Read the png); do not walk by selectors alone. A person sees what is under a dock, cut short or off screen; a selector does not.
+- A fault seen once is a guess. Repeat it, and find its cause in the source before you report it.
+
+**What is settled or taken** (do not report as a fault, do not propose): tabs on every page; a page opened beside another; right-click menus of the app; dragging a card or a file into the message box; handing a card, message or node to an Agent by right-click; one place showing every Agent at work; a Today page; a content Studio or a month planner; a Brand page; Agents writing posts into gtmworks's own store. Whiteboards, Routines after Routines, permissions of whiteboards and the phone are being built or walked by others: leave them. English and dark only. Decisions stand in `docs/adr/` and `DESIGN.md`: look there before you call something wrong.
+Questions already before the owner (do not raise again): one switch for all Agents at an invitation; the Calendar under an open card; a card given to somebody not on its board; a Task under Ask Lead's dock; the bare buttons in an Agent's side panel; arrow keys between Tasks and cards; a private chat's queue standing still while one is elsewhere; a file at New task; a picture opening small.
+
+**Your report, in this order**
+1. The table, a row for each task: name (as a person would say it), presses, page changes, waiting (s), letters written again, and what the person carries or what goes wrong, in one plain sentence. From two clean runs that agree.
+2. For each task that costs more than it should, or breaks: the cause, with file and line in `$S/base`; the smallest right repair that adds **no** new page, setting, control or capability; what could break; which tests guard it. Say plainly what is read from the code and what you tried.
+3. Apart: what cannot be made shorter without something new, each in two sentences: what a person does today, and what would take that whole piece away. No control added to a screen: a piece of work taken away.
+4. What you found sound, in one line each, and what you could not judge.
+Put your script, a json of the numbers and the screenshots that prove a fault in your own folder (given in your brief), and name them. Under 900 words without the table.
+
+**Asked since, or being mended** (do not raise again): a file opened beside its chat in half of a screen; notifications chosen in each Company apart; a number on Chats when an Agent there waits; the Company's name in the top bar; an Agent's tool to rewrite a Task's description; a tool's token emptied by Test; "Change time" of a Routine opening under the edge; a business line's own page read and written by a person; a Skill given to another Agent.

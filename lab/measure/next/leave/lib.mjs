@@ -1,0 +1,21 @@
+import { execFileSync } from 'node:child_process';
+import { signIn, Walk, origin, door, answer } from '../report/lab/measure/walk.mjs';
+export { signIn, Walk, origin, door, answer };
+export const sql=text=>execFileSync('docker',['exec','-i','supabase_db_repo','psql','-U','supabase_admin','-d','postgres','-At','-v','ON_ERROR_STOP=1'],{input:text,encoding:'utf8'}).trim();
+export const company=`${origin}/c/copperleaf-coffee`;
+export const cid=sql(`select id from public.companies where slug='copperleaf-coffee'`);
+export const who=name=>sql(`select p.id from public.people p join public.members m on m.person_id=p.id where m.company_id='${cid}' and p.name='${name}'`);
+export const maya=who('Maya Chen'), jonah=who('Jonah Reed'), layla=who('Layla Haddad');
+export const writer='c0a1eaf0-0000-4000-8000-000000000001', profile='ag-c0a1eaf0000040008000000000000001';
+export const boardId=name=>sql(`select id from plan_board.boards where company_id='${cid}' and name='${name}'`);
+export const PRIVATE='Hl Partner offers';
+export const scout='c0a1eaf0-0000-4000-8000-000000000104', scoutProfile='ag-c0a1eaf0000040008000000000000104';
+export const CARDS=[['Content calendar','Hl window poster for the tasting',3],['Content calendar','Hl tasting invite email',5],['Content calendar','Hl reel on the new filter roast',8],
+ [PRIVATE,'Hl shop signs for October',4],[PRIVATE,'Hl partner cafe offer',9],[PRIVATE,'Hl loyalty card text',12]];
+export const TASKS={review1:'Hl captions for the tasting week',review2:'Hl landing page for gift cards',question:'Hl supplier story for the blog'};
+export const QUESTION='Hl which photo goes on the poster, the counter or the roaster?';
+export const HALF='Hl draft the tasting invite in three short parts: hello, the day, how to book';
+export const pause=(page,ms)=>page.waitForTimeout(ms);
+export const main=page=>page.locator('.app-content');
+export const box=page=>main(page).getByRole('textbox',{name:'Message',exact:true}).first();
+export const B=page=>page.frameLocator('iframe[name="gw-plan"]');

@@ -696,6 +696,8 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5461](https://github.com/growthmora/gtmworks/pull/5461) (#5456) | Four small faults of the Plan board met in a meeting: the due dates of the all-boards filter stand in lines and Escape closes it, the first press on "Comments" shows the comments, and `@jonah` in a new card's title puts the one Jonah on it. | Task 195: 7 presses to 6, 1.3 s to 0.9 |
 | [#5466](https://github.com/growthmora/gtmworks/pull/5466) (#5455) | The Plan board's keys (J, K, D and the rest) work again once a comment is sent or Members, Labels, Dates or a new card's box closes; the comments of the card gone to next are read, however fast one goes. | Task 193: 15 presses to 12, 1.0 s to 0.6; before, the letter for the next card was typed into the comment just sent |
 | [#5469](https://github.com/growthmora/gtmworks/pull/5469) (#5463) | Somebody in several Companies sees which one they are in: the browser's tab says the page and the Company with one unread count, and the forms that add a person or copy an Agent name the Company they act on. | Tasks 217 to 219: the presses are the same; the Company acted on is now named where the act is |
+| [#5476](https://github.com/growthmora/gtmworks/pull/5476) (#5472) | Your own tool is tested and then added with one paste of its token; a refused Add keeps it too. The picker that opens a folder as a project says where a folder is made. | Task 230: 15 presses to 12, 23 letters pasted again to none |
+| [#5477](https://github.com/growthmora/gtmworks/pull/5477) (#5473) | Agents are told that a business line's own rules hold for its work in a chat too, and that the files people gave them to keep are in their own folder. | Tasks 221b and 222: told in every kind of session of the pinned Engine; what a real model makes of it was not tried |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -762,7 +764,12 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - The search box could read the chat under its highlighted row before Enter is pressed (task 190). It saves 0.07 s of 1.7: most of that wait is the typing. Kept in `lab/left/search-row-early.patch`.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** your own tool added with one paste of its token ([#5476](https://github.com/growthmora/gtmworks/pull/5476), #5472) and Agents told that a line's rules hold in chats and where the files given to them are ([#5477](https://github.com/growthmora/gtmworks/pull/5477), #5473), both from the twenty-third; a carried Task that moves the board in a narrow window (#5474) and two boxes that open under the edge (#5475), from the twenty-fourth.
+**Paused** on 28 December at `Hermes: pause`. Nothing is open. Two repairs of the twenty-fourth ten are built and kept on their branches, with no pull request yet:
+
+- #5474, a carried Task that moves the board in a narrow window: `claude/gtmworks-perf-features-vtfhs4-narrow-board`. Its new case is green, and red without the change. Left: the ten copies, the source tests, `./ci.sh tree`, a last look at the drop on a phone.
+- #5475, a Routine's new time and the Dates box's Save under the edge: `claude/gtmworks-perf-features-vtfhs4-below-fold`. Its browser case is green, and red without the change. Left: the ten copies, the other Plan board specs, the source tests, `./ci.sh tree`.
+
+Then the "now" figures of 235, 236 and 240, and two tens whose walks had only begun, with no figure yet: somebody goes on leave and another takes over (241 to 250), and the day of a reviewer and of a Viewer (251 to 260). Their briefs and first scripts are in `lab/measure/next/`.
 
 **A test of mine that others had to repair:** #5394 changed what a press on a sent picture does, and a test that runs only after the merge still waited for a new tab (#5398, repaired in #5399). Since then the whole suite runs on my branch before the merge when a change reaches several screens.
 
