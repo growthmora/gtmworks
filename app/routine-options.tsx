@@ -78,6 +78,8 @@ export function RoutineOptionsForm({t,company,agent,agentName,routine,idPrefix,o
  const [base,setBase]=useState<AfterDraft|null>(null);
  const [links,setLinks]=useState<AfterDraft|null>(null);
  const [asks,setAsks]=useState<NewReader[]|null>(null);
+ // The start was kept and a later change of the same Save was not: what it hands over is still to be sent.
+ const [startKept,setStartKept]=useState(false);
  // Whether it runs only when something is new (#4204), a change of its own beside the job's fields.
  const [look,setLook]=useState(()=>draftOf(routine.look??null));
  const routineId=routine.id; const heldNow=useRef(held.after);
@@ -104,7 +106,9 @@ export function RoutineOptionsForm({t,company,agent,agentName,routine,idPrefix,o
  // The gate before a Run is one: what a Routine starts after takes the place of a look and of a page (#5424). One it holds already
  // stays in sight, as it has to go before the start can be set.
  const linked=links?links.on:!!routine.startsAfter;
- const gates=!linked||!!held.watchUrl||!!routine.look;
+ // So does one typed here before the start was turned on, which Save says rather than drops (#5426).
+ const typed=links?.on?look.on?'look':watchUrl.trim()?'page':null:null;
+ const gates=!linked||!!held.watchUrl||!!routine.look||!!typed;
  const toggle=(list:string[],set:(next:string[])=>void,value:string,on:boolean)=>set(on?[...list.filter(each=>each!==value),value]:list.filter(each=>each!==value));
  const save=(agreed?:NewReader[])=>{
   if(pending) return;
@@ -119,8 +123,9 @@ export function RoutineOptionsForm({t,company,agent,agentName,routine,idPrefix,o
   if(page&&!/^https?:\/\/\S+$/i.test(page)) { setWrong('watch'); document.getElementById(`${idPrefix}-watch`)?.focus(); return; }
   const relinked=!!links&&!!base&&!sameAfter(base,links);
   if(relinked&&links.on&&!links.chosen.length) { setWrong('after'); document.getElementById(`${idPrefix}-after-on`)?.focus(); return; }
+  if(relinked&&typed) { setFailed(`routineAfterRule.${typed}`); return; }
   // Those it starts after hand it their results themselves, its own Agent's among them.
-  const follows=!relinked?links?held.after:after:links.on?[]:ownOf(links,agent);
+  const follows=!relinked&&!startKept?links?held.after:after:links?.on?[]:links?ownOf(links,agent):after;
   const options=changed(held,{repeat:once?held.repeat.times:limited?count:null,graceMinutes:cron&&grace.trim()?minutes:cron?null:held.graceMinutes,catchUp:catchUp===''?null:catchUp==='yes',
    effort:effort||null,toolsets:someTools?toolsets:null,alsoTo,failuresTo:failuresTo||null,watchUrl:page||null,after:follows});
   const newLook=gates&&lookChanged(routine.look??null,look);
@@ -135,7 +140,7 @@ export function RoutineOptionsForm({t,company,agent,agentName,routine,idPrefix,o
    if(starts?.readers) { setAsks(starts.readers); return; }
    setAsks(null);
    if(starts?.error) { onChanged(); setFailed(starts.error); return; }
-   if(newStarts) setBase(links);
+   if(newStarts) { setBase(links); setStartKept(true); }
    // The look is asked of the App, which may not answer: what the job holds is saved before, and Save then sends only the
    // rest. One turned off goes first, as a page may be watched only then.
    const nothing={error:null,unlogged:false};
@@ -146,7 +151,7 @@ export function RoutineOptionsForm({t,company,agent,agentName,routine,idPrefix,o
    const error=first.error??second.error; const unlogged=!!starts?.unlogged||first.unlogged||second.unlogged;
    // Read again after a failed change too: an answer lost on its way may hide one the Engine made.
    onChanged();
-   if(error) { setFailed(error); return; }
+   if(error) { setFailed(error); warnUnlogged(t,!!starts?.unlogged); return; }
    toast(t('routineOptionsSaved',routine.name||routine.prompt.slice(0,40)));
    warnUnlogged(t,unlogged);
    onClose();
@@ -206,7 +211,7 @@ export function RoutineOptionsForm({t,company,agent,agentName,routine,idPrefix,o
   {links&&base&&found?.starts?<AfterFields t={t} idPrefix={idPrefix} agent={agent} schedule={routine.schedule} starts={found.starts} base={base} draft={links} wrong={wrong==='after'} onChange={next=>{ setLinks(next); setWrong(null); setAsks(null); setFailed(null); }}/>
    :<fieldset className="rt-field rt-group rt-after">
    <legend className="rt-field__l">{t('routineAfter')}</legend>
-   {otherChoices.length?otherChoices.map(other=><label key={other.id} className="rt-skill"><input type="checkbox" checked={after.includes(other.id)} onChange={event=>toggle(after,setAfter,other.id,event.target.checked)}/>
+   {otherChoices.length?otherChoices.map(other=><label key={other.id} className="rt-skill"><input type="checkbox" checked={after.includes(other.id)} disabled={!!routine.startsAfter&&!after.includes(other.id)} onChange={event=>toggle(after,setAfter,other.id,event.target.checked)}/>
      <span className="rt-skill__text"><bdi>{other.name}</bdi>{other.gone&&<span className="rt-skill__d">{t('routineAfterGone')}</span>}</span></label>)
     :found&&<span className="set-hint">{t('routineAfterNone')}</span>}
    {routine.startsAfter&&choices.state!=='loading'&&<span className="set-hint">{t(choices.state==='unread'||found?.starts?'routineStartsAfterUnread':'routineStartsAfterHint')}</span>}

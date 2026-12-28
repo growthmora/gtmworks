@@ -64,3 +64,21 @@ test('a switch on with nothing ticked asks for one, an Agent whose Routines were
  const unread = await open(() => json({ logged: true }), { held: null }); await expect.element(unread.screen.getByRole('checkbox', { name: 'Numbers' })).toBeVisible();
  await expect.element(unread.screen.getByRole('switch', { name: 'Start when they finish' })).not.toBeInTheDocument();
 });
+
+test('a page typed before the start was turned on is not dropped: Save says the two do not go together, and sends nothing', async () => {
+ const { screen, sent } = await open(() => json({ logged: true }));
+ await screen.getByRole('textbox', { name: 'Watch a web page' }).fill('https://example.com'); await screen.getByRole('checkbox', { name: 'Ad spend' }).click();
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent(areas['routineAfterRule.page']); expect(sent).toEqual([]);
+ await screen.getByRole('textbox', { name: 'Watch a web page' }).fill(''); await screen.getByRole('button', { name: 'Save' }).click();
+ await vi.waitFor(() => expect(onClose).toHaveBeenCalled()); expect(sent.map(one => one.action)).toEqual(['after']);
+});
+
+test('when the start was kept and the rest was not, Save again sends the rest, with what it hands over', async () => {
+ const answers = [json({ logged: true }), json({ error: 'routineBusy' }, 409), json({ logged: true })];
+ const { screen, sent } = await open(() => answers.shift()!, { after: ['cccccc'] });
+ await screen.getByRole('switch').click(); await screen.getByRole('button', { name: 'Save' }).click();
+ await expect.element(screen.getByRole('alert')).toBeVisible(); expect(onClose).not.toHaveBeenCalled();
+ await screen.getByRole('button', { name: 'Save' }).click(); await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
+ expect(sent.map(one => [one.action, one.options])).toEqual([['after', undefined], ['options', { after: [] }], ['options', { after: [] }]]);
+});
