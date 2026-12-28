@@ -1,5 +1,5 @@
 import { readOrder } from './read-order.js';
-import { api, el, showOptions, t } from './shared.js';
+import { api, el, onLeaving, showOptions, t } from './shared.js';
 import { cardOf, initials, myself, personOf } from './card.js';
 import { agentFace, calledApart } from './faces.js';
 import { visiting } from './who.js';
@@ -201,7 +201,8 @@ export function commentEditor({ body = '', label, save, saved, cancel, left, kno
   area.addEventListener('input', () => { if (!area.value.trim()) draft = null; fit(); offer(); offerSave(); });
   area.addEventListener('click', offer);
   area.addEventListener('focus', fit);
-  area.addEventListener('blur', () => { offered = []; people.hidden = true; area.setAttribute('aria-expanded', 'false'); });
+  onLeaving(area, { leave: () => { offered = []; people.hidden = true; area.setAttribute('aria-expanded', 'false'); },
+    stay: () => { if (!people.hidden) offerMore(); } });
   area.addEventListener('keydown', event => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); pressSave(); return; }
     if (offered.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); active = (active + (event.key === 'ArrowDown' ? 1 : offered.length - 1)) % offered.length; offer(); return; }

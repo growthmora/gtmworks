@@ -334,6 +334,15 @@ export function editRefusal(doing = 'change') {
 const refusedWithNext = new Set(['readOnly', 'commentRefused', 'notAMember']);
 export const failedWith = error => (refusedWithNext.has(error?.reason) ? editRefusal(error.reason === 'commentRefused' ? 'comment' : 'change') : t(failures[error?.reason] ?? 'saveFailed'));
 
+/**
+ * What a field's open list does as the field loses the keyboard: `leave` when the person left it, `stay` when it has the
+ * keyboard again by the end of the same task. A redraw that puts the same field back in the card takes its focus and gives
+ * it back, which is not the person leaving it, so the list they are choosing from stays (#5482).
+ * @param {HTMLElement} field @param {{leave:()=>void,stay:()=>void}} does
+ */
+export function onLeaving(field, { leave, stay }) {
+  field.addEventListener('blur', () => queueMicrotask(() => { if (document.activeElement === field && document.hasFocus()) stay(); else leave(); }));
+}
 /** Brings a box's list of suggestions into view, and the one chosen in it: over a phone's keyboard it opened out of sight. @param {HTMLElement} list @param {number} chosen */
 export const showOptions = (list, chosen) => { list.scrollIntoView({ block: 'nearest' }); list.children[chosen]?.scrollIntoView({ block: 'nearest' }); };
 

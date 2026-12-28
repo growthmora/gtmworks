@@ -1,4 +1,4 @@
-import { el, notice, say, showOptions, t } from './shared.js';
+import { el, notice, onLeaving, say, showOptions, t } from './shared.js';
 import { icon } from '../card-icons.js';
 import { write } from './board.js';
 import { draw } from './lists.js';
@@ -490,7 +490,7 @@ function editorFor(card) {
   area.addEventListener('input', changed);
   area.addEventListener('click', lookup);
   area.addEventListener('keyup', event => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) lookup(); });
-  area.addEventListener('blur', () => { editor.suggest = null; showSuggestions(); });
+  onLeaving(area, { leave: () => { editor.suggest = null; showSuggestions(); }, stay: showSuggestions });
   area.addEventListener('keydown', event => {
     if (event.isComposing) return;
     const mod = event.ctrlKey || event.metaKey;
