@@ -114,6 +114,7 @@ test('a private key\'s lines are left out after the name of their file, and anot
   'grep -rn':key.map(numbered(':')),
   'grep -rn, lines around a match':key.map(numbered('-')),
   'grep -r, lines around a match':key.map(line=>`site.pem-${line}`),
+  'grep -r, lines around a match in an SSH key':key.map(line=>`keys/id_rsa-${line}`),
   'grep -r, a key set in under its name':key.map(line=>`conf.yaml:    ${line}`),
  };
  for(const [shape,lines] of Object.entries(shapes)) {
@@ -136,6 +137,9 @@ test('a private key\'s one whole line is left out of an answer with a note',()=>
   {output:`     9\t${keyBody[0]}\n    10\t${keyTail}`,exit_code:0},
   {output:`site.pem:${keyBody[0]}\nshop.txt:open`,exit_code:0},
   {output:`site.pem:9:${keyBody[0]}`,exit_code:0},
+  {output:`site.pem:${keyBody[0]}`,exit_code:0},
+  {output:keyBody[0],exit_code:0},
+  {total_lines:9,content:keyBody[0]},
   {before:`one\n${keyBody[0]}`,after:`${keyBody[1]}\ntwo`},
  ];
  for(const answer of answers) {
@@ -147,12 +151,21 @@ test('a private key\'s one whole line is left out of an answer with a note',()=>
 
 test('a wide value after a name of its own is kept',()=>{
  const wide=keyBody[0]; const web=`http://localhost/${wide}`;
- for(const line of [`digest: ${wide}`,`site.digest: ${wide}`,`"integrity": "sha512-${wide}"`,`sha512-${wide}`,web]) {
+ for(const line of [`digest: ${wide}`,`site.digest: ${wide}`,`"integrity": "sha512-${wide}"`,`sha512-${wide}`,`sha512:${wide}`,web]) {
   const detail=stepDetail({tool:'terminal',args:{command:'cat notes'},answer:{output:`name: shop\n${line}`},ended:true,failed:false});
   assert.deepEqual(detail.fields.find(field=>field.name==='output'),{name:'output',text:`name: shop\n${line}`});
  }
  const noted=`${JSON.stringify({content:'1|name: shop\n2|port: 80',digest:wide})}\n\nRead the file again before the next edit.`;
  assert.equal(stepDetail({tool:'read_file',args:{path:'notes'},answer:noted,ended:true,failed:false}).answer,noted);
+});
+
+test('a line beside a key\'s with quotes in it stays, and so does the one past it',()=>{
+ for(const line of ['print("hi")','printf "a\\nb"']) {
+  const detail=stepDetail({tool:'terminal',args:{command:'cat notes'},answer:{output:`intro\n${line}\n${keyBody[0]}\n${line}\ndone`},ended:true,failed:false});
+  assert.deepEqual(detail.fields.find(field=>field.name==='output'),{name:'output',text:`intro\n${line}\n${line}\ndone`});
+ }
+ const end=stepDetail({tool:'terminal',args:{command:'cat notes'},answer:{output:'intro\nsay "x"\n-----END PRIVATE KEY-----'},ended:true,failed:false});
+ assert.deepEqual(end.fields.find(field=>field.name==='output'),{name:'output',text:'intro\nsay "x"'});
 });
 
 test('a removed END line is left out with the key\'s last line above it',()=>{
