@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readRowsBack } from '../lib/engine/sessions.mjs';
 import { retryWriter } from '../lib/engine/turns/retry.mjs';
 import { linkOf } from '../lib/engine/turns/socket.mjs';
 import { cancelScheduledRetry, letRetryGo, openTurn, openTurns, rerunTurn, scheduledRetry, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
@@ -21,6 +22,8 @@ const endOf=conversation=>turnEvents(conversation,0).findLast(event=>event.kind=
 
 // The socket drops while the session is read, which is read apart from it (#5444): the read is answered once the drop is heard.
 const dropped=ws=>{ const link=linkOf(connection); ws.terminate(); return until(()=>link.socket===null,'the drop to be heard'); };
+// The retry's read has been answered, and this process has gone on from it: two reads of its own, asked after it, are too.
+const wentOn=async session=>{ for(let read=0;read<2;read++) assert.equal((await readRowsBack({...connection,profile:PROFILE},session,()=>true)).state,'found'); };
 
 test('a Turn a rate limit ended is retried at the limit\'s reset as the same message, and says when',async()=>{
  const conversation=randomUUID();
@@ -139,11 +142,12 @@ test('a message sent or a Cancel while the retry reads the session lets it go: i
   const letGo=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===retry);
   assert.equal(letGo?.outcome,'stopped',act);
   if(next) await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===next.turn),'the next message to end');
-  // The held read is answered; a send after it reaches the holder's socket after that answer, so once its Turn has
-  // ended the retry has gone on from the read: it cut and sent, or let go.
+  // The held read is answered; the retry goes on from it, and cuts and sends, or lets go, on the holder's
+  // socket before a send after it, so once that one's Turn has ended nothing of the retry is to come.
   const answered=fake.settings.chat.rowsAnswered;
   release();
   await until(()=>fake.settings.chat.rowsAnswered>answered,'the held read to be answered');
+  await wentOn(session);
   const after=await sendTurn({conversation,text:'REPLY after the read'});
   await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===after.turn),'the send after the read to end');
   assert.equal(scheduledRetry(conversation),null);
@@ -362,6 +366,7 @@ test('a fire already reading the session when a Regenerate begins goes no furthe
  const answered=fake.settings.chat.rowsAnswered;
  release();
  await until(()=>fake.settings.chat.rowsAnswered>answered,'the held read to be answered');
+ await wentOn(session);
  const after=await sendTurn({conversation,text:'REPLY after the read, in flight'});
  await until(()=>endsOf(conversation,after.state==='started'?after.turn:'').length,'the send after the read to end');
  assert.deepEqual(endsOf(conversation,scheduled?.turn).map(event=>event.outcome),['done']);
@@ -386,6 +391,7 @@ test('a fire begun before a hold whose read then fails lets go of nothing: the r
  fake.settings.chat.beforeSubmit=()=>{ refuse(); return new Promise(resolve=>setTimeout(resolve,50)); };
  assert.equal((await rerunTurn({conversation,row:userRowOf(session,'REPLY one, stale'),text:'REPLY regenerated',latest:true})).state,'missing');
  await until(()=>endsOf(conversation,scheduled?.turn).length,'the retry to end');
+ await wentOn(session);
  assert.deepEqual(endsOf(conversation,scheduled?.turn).map(event=>event.outcome),['done']);
  assert.deepEqual(rows(session),['user REPLY one, stale','assistant one, stale','user REPLY limited, stale','assistant limited, stale']);
 });

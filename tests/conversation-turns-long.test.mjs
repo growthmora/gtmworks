@@ -101,6 +101,15 @@ test('a Rerun finds its message though the Engine compacted the session between 
  assert.deepEqual(words(session).slice(-2),['Message 49','REPLY found']);
 });
 
+test('a Rerun finds its message though the Engine wrote it on another row while the session was read',async()=>{
+ const {conversation,session}=await longConversation(); const {chat}=fake.settings; const message=rowsOf(session)[100]; const told=message.id;
+ // The row it was on is left, not active.
+ chat.beforeRows=()=>{ (fake.settings.sessions.get(session).dropped??=[]).push({...message}); message.id=message.row_id=++chat.rows; };
+ assert.equal((await rerunTurn({conversation,row:told,text:'REPLY found again'})).state,'started');
+ await ended(conversation);
+ assert.deepEqual(words(session).slice(-2),['Message 49','REPLY found again']);
+});
+
 test('a retry at a limit\'s reset is sent in a Conversation longer than one frame',async()=>{
  const {conversation,session}=await longConversation();
  await sendTurn({conversation,text:'LIMIT 1\nREPLY after the reset'});
