@@ -240,6 +240,29 @@ Before it, the same daily acts were tried with the connection cut in the middle 
 
 Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh` and `team.sh`.
 
+### The twenty-first ten: a text worked on until it is final
+
+A marketer and an Agent work on one email in one chat: three versions, a sentence corrected by a teammate, an Arabic one, a caption that must fit, and at last the final text where the team finds it. In a Company with a year of work. Baseline, on `main` at `4083b480b` with #5440 and #5443; two clean runs with the same presses in each.
+
+| | Task | Presses | Page changes | Waiting, s | Written again | What a person carries |
+|---|---|---|---|---|---|---|
+| 201 | Change two words of the draft by hand, and go on from it | **9** | 0 | 0.3 | 0 | The whole email is copied into a box 200 px high, two words are looked for in it, and all of it is sent back, the Agent's opening and closing lines too |
+| 202 | Take the opening of the second version and the rest of the third | 1 | 0 | 0.2 | 0 | Which paragraph came from where is checked by eye |
+| 203 | See what changed between the second version and the third | 2 | 0 | 0 | 0 | One version is held in the head while the other is read: nothing marks a change |
+| 203b | The same, the two side by side | **6** | 1 | 2.0 | 0 | Still by eye, and a second chat stays in the list |
+| 204 | Go back to the first version and go on from it | 1 | 0 | 0.3 | 0 | nothing |
+| 205 | One paragraph shorter, the whole text with it | 1 | 0 | 0.3 | 0 | nothing |
+| 206 | A teammate corrects one sentence, and it is taken over | **7** | 2 | 1.2 | 0 | The chat is private, so the text goes to a Task and the teammate is told by hand |
+| 207 | Read the text in Arabic beside the English | 1 | 0 | 0.2 | 0 | nothing |
+| 208 | How long is this caption | 1 | 0 | 0.2 | 0 | nothing (the Agent counts) |
+| 209 | Put the final text on its Task in place of the old draft | **10** | 1 | 1.1 | 0 | The text is carried across by hand: the Agent has no way to do it (question 10) |
+| 210 | Have the Agent write so from now on, and check it in a new chat | 3 | 2 | 1.1 | 0 | It holds for this Agent only |
+| 210b | The same rule for every Agent | 4 | 1 | 0.8 | 43 letters | The rule is written a second time, in Settings |
+
+Six of the ten are one or two presses, because the Agent is asked. The test Engine answers from a script, so whether a real model keeps the other paragraphs as they were, counts right and keeps the rule is not judged here. The dear ones, 201, 203, 206 and 209, have one cause between them: the text is an answer in a chat, which nobody can edit where it stands or set against another. That is something new, so it is kept for a round of ideas, not mended here. One thing was simply broken: **a text the Agent hands over under a name, as `email.md`, opened as its raw signs instead of as a text**, though a file of the same name is drawn.
+
+Run it: `node lab/measure/year.mjs && node lab/measure/twentyfirst.mjs`, after `up.sh` and `team.sh`.
+
 ### The nineteenth ten: from one place to the next
 
 Eighteen tens have looked at what a task takes. This one looks at the step between two of them, which a person makes a hundred times a day: open gtmworks, go to another chat, to a board, back. In a Company with a year of work and sixteen Agents; "a modest laptop" is this machine four times slower, with the server 100 ms away and 20 Mbit/s between them, which is nearer to what a person has than this machine beside its own server. From the press until what one went for is drawn; for a chat, until a letter pressed is in the message box. The middle of three goes.
@@ -587,6 +610,8 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 8. **A Task with a file to work from (task 157).** New task has no place for a file. If the Agent is chosen there, it starts at once and works without it: tried here, the Task was Running before the file could be added, and an Agent is told of a Task's files as it begins; of a later one it learns only if it thinks to ask. The safe way is 7 presses and one thing to know: choose no Agent, make the Task, open it, add the file, then choose the Agent. A Files row in New task, the same as in the Task's own window, would make it 6 with nothing to know: the Task would be made with no Agent, given its files, and only then handed over. It uses the Engine's own acts and keeps nothing here, but it is a new row in a form that copies Hermes's own, so it waits for your word.
 
 9. **A picture pressed in a chat opens smaller than it stood there.** An upright picture is 480 by 600 in the reply and 432 by 540 in the dialog it opens in, with room left empty under it. It could use that room: 524 by 656 on this screen. Before: `lab/looks/one-viewer/chat-after.png`. Suggested: `lab/looks/one-viewer/larger-picture-asked.png`. One line of style, for every place a picture opens in. My advice is yes.
+
+10. **An Agent cannot put a new version of a text on its Task (task 209).** gtmworks tells every Agent that a draft has one copy, its Task's description, and that it is read again before more work (`lib/task-drafts-skill.mjs`). An Agent can write that description once, when it makes the Task: none of Hermes's fifteen board tools changes it afterwards (`tools/kanban_tools.py`, though the command line has `kanban edit` and the board's own page can). So the next version goes into a comment or stays in the chat, the Task keeps the old text, and somebody carries it across by hand: ten presses here. This is a thing Hermes lacks and it is not about people, so by the four lines it is not built and is asked: should gtmworks's plugin give Agents that one tool, over the guarded write it already has for people (`lib/engine/gtmworks-plugin/edits.py`)? It would make the ten presses one sentence.
 
 **Left:**
 
