@@ -1,6 +1,6 @@
 import { approvalDenied, approvalWithdrawn, approvalTimedOut, failedTurnText, rateLimited, hex, pythonJson, safeRoot } from './words.mjs';
 import { appsNamed, offerPlugin, offerSkill, openBox } from './cards.mjs';
-import { inlineDiff, labelsOf, planOf } from './model.mjs';
+import { inlineDiff, labelsOf, planOf, unifiedDiff } from './model.mjs';
 import { callVault } from './vault.mjs';
 
 // How long until a usage limit resets, in seconds, as the Engine's words name it: "(in 120h 58m)", else "resets in ~121h".
@@ -41,7 +41,9 @@ export function turnsOf(ctx) {
    return play(chat,text,answer);
   }},args);
  // write_file, patch and edit_file write the work folder's file and answer as the Engine's do (16.6): the stored row keeps
- // the diff in display_metadata.tool_result_metadata (16.7) and the answer names the file it wrote (resolved_path).
+ // the diff in display_metadata.tool_result_metadata (16.7) and the answer names the file it wrote (resolved_path). The
+ // Engine makes write_file's diff only of a file on its own disk, as the probe's was (`filesOnDisk`): of one in the work
+ // sandbox, where every install's are, it keeps none (#5485).
  function fileTool(name,args) {
   const path=String(args?.path??'');
   if(!path.startsWith(`${safeRoot}/`)||path.includes('..')) return {answer:{success:false,error:`Refusing to write ${path}: outside HERMES_WRITE_SAFE_ROOT (${safeRoot})`}};
@@ -49,13 +51,13 @@ export function turnsOf(ctx) {
   if(name==='write_file') {
    const text=String(args?.content??'');
    engine.writeFile(path,text);
-   return {answer:{bytes_written:Buffer.byteLength(text),dirs_created:before===null,verified:true,lint:{status:'skipped'},files_modified:[path],resolved_path:path},diff:inlineDiff(path,before,text)};
+   return {answer:{bytes_written:Buffer.byteLength(text),dirs_created:before===null,verified:true,lint:{status:'skipped'},files_modified:[path],resolved_path:path},...(state.filesOnDisk?{diff:inlineDiff(path,before,text)}:{})};
   }
   const old=String(args?.old_string??''); const now=String(args?.new_string??'');
   if(before===null||!before.includes(old)) return {answer:{success:false,error:`Failed to read file: ${path}`}};
   const after=before.replace(old,()=>now);
   engine.writeFile(path,after);
-  return {answer:{success:true,diff:`--- a/${path}\n+++ b/${path}\n`,files_modified:[path],lint:{status:'skipped'},resolved_path:path},diff:inlineDiff(path,before,after)};
+  return {answer:{success:true,diff:unifiedDiff(path,before,after),files_modified:[path],lint:{status:'skipped'},resolved_path:path},diff:inlineDiff(path,before,after)};
  }
 
  // One tool call of a turn, with the approval its gate asks first. Answers {answer} or {stopped}.

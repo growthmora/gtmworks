@@ -38,6 +38,8 @@ async function until(check,what) {
 let fake; let connection;
 before(async()=>{
  fake=await fakeHermes();
+ // The probe's Engine had its files on its own disk.
+ fake.settings.chat.filesOnDisk=true;
  // The probe's throwaway profile: the fake model's name and forty Skills (line 5.1).
  fake.settings.profiles.set(PROFILE,{soul:'',provider:'custom',model:'fake-model',key:KEY,config:{},credentials:{}});
  fake.settings.skills.set(PROFILE,new Map(Array.from({length:39},(_,at)=>[`skill-${at+1}`,`---\nname: skill-${at+1}\n---\n`])));

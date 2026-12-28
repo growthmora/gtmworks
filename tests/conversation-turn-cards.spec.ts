@@ -100,7 +100,7 @@ test('a Turn that hands work to a sub-agent shows its card, which fills live as 
  await expect(again.locator('.relay li')).toHaveText(['read_file · report','web_search · stockists','web_search · reels','write_file · ideas']);
 });
 
-test('a Turn that wrote two files ends with 2 files changed naming them, and each opens as the Agent\'s file does',async({page})=>{
+test('a Turn that wrote two files ends with 2 files changed naming them, and each opens as the Agent\'s file does',async({page,browser})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
  await opened(page,conversation);
@@ -110,16 +110,19 @@ test('a Turn that wrote two files ends with 2 files changed naming them, and eac
  await expect(reply).toContainText('Both are written.',{timeout:20000});
  const card=reply.locator('[data-card=files-changed]');
  await expect(card.locator('.tcard__t')).toHaveText('2 files changed');
- await expect(card.locator('.tcard__m')).toHaveText('2 new · 0 edited');
- await expect(card.locator('.tcard__head .diffn')).toHaveText('+5−0');
+ // The Engine makes no diff of a file in the work sandbox (#5485): what was there before is not known, so nothing is counted.
+ await expect(card.locator('.tcard__m')).toHaveText('2 written');
+ await expect(card.locator('.diffn')).toHaveCount(0);
  // Folded until opened.
  const rows=card.locator('.flist li');
  await expect(rows.first()).toBeHidden();
  await card.locator('.tcard__head').click();
  await expect(card.locator('.tcard__head')).toHaveAttribute('aria-expanded','true');
  await expect(rows.locator('.flist__p')).toHaveText(['report.md','plans/week-2.md']);
- await expect(rows.locator('.tag')).toHaveText(['New','New']);
- await expect(rows.locator('.diffn')).toHaveText(['+3−0','+2−0']);
+ await expect(rows.locator('.tag')).toHaveText(['Written','Written']);
+ await rows.first().getByRole('button',{name:'Show what changed in report.md'}).click();
+ await expect(rows.first().locator('.fchg')).toContainText('The version before it was not kept',{timeout:20000});
+ await expect(rows.first().locator('.fchg__l')).toHaveText(['# Report','one','two']);
  // No path of the Engine's is drawn.
  expect(await card.innerHTML()).not.toMatch(/\/work\/|co-/);
  const href=String(await rows.first().locator('a').getAttribute('href'));
@@ -128,20 +131,60 @@ test('a Turn that wrote two files ends with 2 files changed naming them, and eac
  expect((await page.request.get(href.replace(/-0$/,'-5'))).status(),'a row has only the files its diff names').toBe(404);
 
  // An edit: the file it changed is Edited, with its own counts; one outside the Agent's own folder is named alone and does
- // not open.
- await send(page,`CALL patch ${JSON.stringify({path:`/work/${profile}/report.md`,old_string:'one',new_string:'one and a half'})}\nCALL write_file ${JSON.stringify({path:'/work/shared/notes.md',content:'x\n'})}\nREPLY Edited.`);
+ // not open, and what was written in it still shows.
+ await send(page,`CALL patch ${JSON.stringify({path:`/work/${profile}/report.md`,old_string:'one',new_string:'one and a half'})}\nCALL patch ${JSON.stringify({path:`/work/${profile}/report.md`,old_string:'two',new_string:'السعر الجديد للكورس two'})}\nCALL write_file ${JSON.stringify({path:'/work/shared/notes.md',content:'x\n'})}\nREPLY Edited.`);
  const edited=page.locator('.msg[data-author=agent]').last();
  await expect(edited).toContainText('Edited.',{timeout:20000});
  const second=edited.locator('[data-card=files-changed]');
  await expect(second.locator('.tcard__t')).toHaveText('2 files changed');
- await expect(second.locator('.tcard__m')).toHaveText('1 new · 1 edited');
+ await expect(second.locator('.tcard__m')).toHaveText('1 edited · 1 written');
  await second.locator('.tcard__head').click();
  const lines=second.locator('.flist li');
  await expect(lines.locator('.flist__p')).toHaveText(['report.md','notes.md']);
- await expect(lines.locator('.tag')).toHaveText(['Edited','New']);
- await expect(lines.locator('.diffn')).toHaveText(['+1−1','+1−0']);
+ await expect(lines.locator('.tag')).toHaveText(['Edited','Written']);
+ await expect(lines.locator('.diffn')).toHaveText(['+2−2']);
  await expect(lines.nth(1).locator('a')).toHaveCount(0);
- expect(await (await page.request.get(String(await lines.first().locator('a').getAttribute('href')))).text()).toBe('# Report\none and a half\ntwo\n');
+ await lines.nth(1).getByRole('button',{name:'Show what changed in notes.md'}).click();
+ await expect(lines.nth(1).locator('.fchg__l')).toHaveText(['x'],{timeout:20000});
+ expect(await (await page.request.get(String(await lines.first().locator('a').getAttribute('href')))).text()).toBe('# Report\none and a half\nالسعر الجديد للكورس two\n');
+
+ // The row opens to the lines each edit removed and added, in order, and the page's own messages carry none of them.
+ const both=['# Report','−one','+one and a half','two','# Report','one and a half','−two','+السعر الجديد للكورس two'];
+ const asked=page.waitForRequest(request=>request.url().includes('/api/conversation-change?'));
+ await lines.first().getByRole('button',{name:'Show what changed in report.md, 2 lines added, 2 removed'}).click();
+ const address=(await asked).url();
+ await expect(lines.first().locator('.fchg__l')).toHaveText(both,{timeout:20000});
+ const read=await page.request.get(address);
+ expect(read.headers()['cache-control']).toBe('no-store');
+ expect(await read.text()).not.toMatch(/\/work\/|co-/);
+ const messages=await page.request.get(`/api/conversations?company=${company}&conversation=${conversation}&intent=read&offset=0&limit=50`);
+ expect(messages.status()).toBe(200);
+ expect(await messages.text()).toContain('"changed"');
+ expect(await messages.text()).not.toMatch(/"changes"|"parts":\[\[/);
+ // The same after a reload, on a phone and on a wide screen, and nothing scrolls the page sideways.
+ for(const width of [384,1440]) {
+  await page.setViewportSize({width,height:900});
+  await page.reload();
+  const again=page.locator('.msg[data-author=agent]').last().locator('[data-card=files-changed]');
+  await again.locator('.tcard__head').click({timeout:20000});
+  const row=again.locator('.flist li').first();
+  await row.getByRole('button',{name:'Show what changed in report.md'}).click();
+  await expect(row.locator('.fchg__l')).toHaveText(both,{timeout:20000});
+  await expect(row.locator('.fchg__x').last()).toHaveCSS('direction','rtl');
+  await expect(row.locator('.fchg__x').first()).toHaveCSS('direction','ltr');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await again.innerHTML()).not.toMatch(/\/work\/|co-/);
+ }
+ // Another Member of the Company, and one signed out, get nothing from the read.
+ for(const [email,status] of [['manager@example.com',404],[null,401]] as const) {
+  const context=await browser.newContext(); const other=await context.newPage();
+  if(email) await signIn(other,email,'/c/rs-learning/home');
+  const refused=await other.request.get(address);
+  expect(refused.status()).toBe(status);
+  expect(await refused.json()).toEqual({state:'missing'});
+  await context.close();
+ }
+ expect((await page.request.get(address.replace(/file=\d+$/,'file=7'))).status(),'a place the card has no file at').toBe(404);
  // A Turn that changed no file leaves no card.
  await send(page,'REPLY Nothing to change.');
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Nothing to change.',{timeout:20000});
