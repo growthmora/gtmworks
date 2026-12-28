@@ -194,6 +194,7 @@ test('a Turn with nobody there fills a saved sign-in, opens no box and is told w
  const [login,code,none,fill]=out.routine;
  for(const one of [login,code,none]) assert.deepEqual([kind(one),one[1],one[0].site],['nobody_here',[],'https://shop.test']);
  assert.match(login[0].error,/the sign-in for https:\/\/shop\.test is missing: an Administrator can save it/); assert.match(code[0].error,/one-time code for https:\/\/shop\.test is missing/);
+ for(const one of [login,code]) assert.match(one[0].error,/never offer to take it in a message\.$/i);
  assert.equal(fill[0].success,true);
 });
 

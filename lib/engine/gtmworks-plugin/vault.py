@@ -84,7 +84,8 @@ def _missing(action: str, site: str) -> str:
     what = "one-time code" if action == "enter_code" else "sign-in"
     return (f"{site} needs a {what}, and nobody is here to give it. Do what you can without it, and say in your answer that the "
             f"{what} for {site} is missing" + ("." if action == "enter_code" else
-            ": an Administrator can save it by asking you, in a chat, to sign in there."))
+            ": an Administrator can save it in the box you open when they ask you, in a chat, to sign in there.")
+            + " Never offer to take it in a message.")
 
 
 def _late(site: str) -> str:
