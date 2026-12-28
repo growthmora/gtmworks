@@ -305,6 +305,13 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
   const back=refocus.current==='edit'?editButton.current:refocus.current==='change'?changeButton.current:refocus.current==='opener'?document.getElementById(`${id}-more`):refocus.current==='tune'?tuneButton.current:null;
   if(back) { refocus.current=null; focusBack(back); }
  });
+ // "Change time" puts the cursor in its form's first field, as Edit and How it runs do (#5475): the form opens at the end of
+ // the row, so it is brought into sight whole, its Save too. Only here: a form that holds these fields keeps its own cursor.
+ useEffect(()=>{
+  if(!editing) return;
+  const first=document.getElementById(`${idPrefix}-e-${routine.id}-kind`) as HTMLSelectElement|null;
+  first?.focus(); first?.form?.scrollIntoView({block:'nearest'});
+ },[editing,idPrefix,routine.id]);
  const closeEditor=()=>{ refocus.current='edit'; setEditingText(false); };
  const closeChange=()=>{ refocus.current='change'; setEditing(false); };
  const closeTuning=()=>{ refocus.current='tune'; setTuning(false); };

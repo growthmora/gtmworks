@@ -101,7 +101,12 @@
 .dates-popover .date-row input[type="time"] { width: 104px; }
 .card-back .dates-popover .field { margin-block-start: 4px; gap: 8px; }
 .dates-popover .hint { margin-block-start: -4px; }
-.dates-popover .date-actions { display: grid; gap: var(--pb-pop-gap); margin-block-start: 4px; }
+/* In a window too low for the box, Save and Remove stay at its lower edge and the rest scrolls under them (#5475): the
+   body's 8 px under them are theirs, so no strip of what scrolls shows beneath, and a box with room is drawn as it was.
+   The body's scroll padding is their height at a finger's size, so what is scrolled to, a box in focus or why a Save was
+   refused, comes to rest above them. */
+.card-back .dates-popover .popover-body { padding-block-end: 0; scroll-padding-block-end: 108px; }
+.dates-popover .date-actions { position: sticky; inset-block-end: 0; display: grid; gap: var(--pb-pop-gap); padding-block: 4px 8px; background: var(--pb-pop-bg); }
 .dates-popover .date-actions button { width: 100%; }
 
 /* Attachment, Checklist and Members share the 280 px column: a label over a 40 px field. */
