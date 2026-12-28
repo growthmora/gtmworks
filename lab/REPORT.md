@@ -1,6 +1,6 @@
 # Flaky tests fixed at their source: "several reads" and "test wait"
 
-For #4455 and #4772 (spec #2749). All times are UTC. Last written 2026-12-25.
+For #4455 and #4772 (spec #2749). All times are UTC. Last written 2026-12-28.
 
 ## In short
 
@@ -124,20 +124,47 @@ Also found on the way: a second Shift+Arrow lost on the Kanban board (#4979, fix
 
 | | Before | After |
 |---|---|---|
-| Queue groups that failed on a flaky test | 14 of 716 (27 failed in all), 2026-12-20 00:00 to 2026-12-24 12:10 | 1 of 234 (17 failed in all), 2026-12-24 12:10 to 2026-12-25 13:36 |
-| Full runs that needed a retry | 52 of 134, 2026-12-22 00:00 to 2026-12-24 19:00 | 6 of 35, 2026-12-24 19:00 to 2026-12-25 13:36 |
-| Browser tests that passed only on a retry | 88 tests, 157 times, in 119 runs since 2026-12-14 | 7 tests, 8 times, in those 35 runs |
+| Queue groups that failed on a flaky test | 14 of 716 (27 failed in all), 2026-12-20 00:00 to 2026-12-24 12:10 | 4 of 406 (20 failed in all), 2026-12-24 12:10 to 2026-12-28 04:55. **Not yet 716** |
+| Full runs that needed a retry | 52 of 134, 2026-12-22 00:00 to 2026-12-24 19:00 | 27 of 134, 2026-12-24 19:00 to 2026-12-28 01:39 |
+| Browser tests that passed only on a retry | 88 tests, 157 times, in 119 runs since 2026-12-14 | 25 tests, 40 times, in those 134 runs. In the 134 runs before: 50 tests, 75 times |
 
-**The comparison is still short.** The after side has 234 of 716 groups and 35 of 134 full runs, and most of this work merged during it. So it is **not yet the comparison over the same number of runs** that was asked for. At the pace so far both counts fill up late on 2026-12-27; the next recount is set for 2026-12-28 05:40.
+**Full runs: the comparison is complete**, 134 against 134. Those that needed a retry went from 39% to 20%, half as many. If nothing had changed, chance alone would give so few about 1 time in 1,600.
 
-As shares, so far: groups that failed on a flaky test went from 2.0% to 0.4%, and full runs that needed a retry from 39% to 17%. If nothing had changed, chance alone would give so few flaky groups about 1 time in 12, so that drop is not shown yet; so few retries, about 1 time in 80.
+**Merge-queue groups: still short**, 406 of 716. The queue slowed to some 50 groups a day, so the rest are expected about 2027-01-03; the next recount is set for 2027-01-04. So far those that failed on a flaky test went from 2.0% to 1.0%. Chance alone would give so few about 1 time in 6, so this drop is **not shown**.
 
 How it is counted: only runs that ended in success or failure, by the time they were created. Groups are the merge queue's CI runs. A full run "needed a retry" when the flaky test ledger (#2961) holds a recording of it. Counted again this way, the before side gives the same 27 failed groups and the same 52 of 134 full runs; its groups come to 712, not 716, and the difference of 4 is not explained.
 
-- **The one group after** failed on digits looked for in a time (#5071, fixed). The other 16: nine on the image's worker not starting within 90 seconds, seven on this work's own new check while branches caught up with it.
-- **The seven tests that needed a retry after.** Four are explained and fixed: two Plan board specs in one run (#5073), `role-check.spec.ts` (#5089) and `invite-link.spec.ts:355`, twice (#5120). `settings-apps.spec.ts:386` is explained and is #5136. Two are not explained: see "What is left".
-- **No new flaky browser test since 12:15**: 10 more groups and the full runs since then added no failed group and no retry.
-- **Eight of those 35 full runs failed outright.** An earlier version of this report said one; that was wrong. None of the eight is a browser test that passes and fails by chance, but three failed on an install proof that does. One run is in two rows.
+- **The 20 failed groups.** Nine are the image's worker not starting within 90 seconds, and seven are this work's own new check while branches caught up with it. The other four failed by chance, none of them in a browser test:
+
+| Group | What failed | Cause | Became |
+|---|---|---|---|
+| 51706173234 | A node test that looked for digits in an answer | The digits stood in a time | #5071, fixed |
+| 51880632537 | `plugin-agent-plugins.test.mjs`, a plugin nobody proved in time | The product: a trial could get a second clock | #5255, fixed in #5260 |
+| 52035458041 | The node tests of the install's throwaway machine: more than a dozen waits of 10 seconds ran out, and the job ran past its 20 minutes | **Not proved.** It looks like a slow runner | No ticket found |
+| 52057055997 | `components/team-chat-mentions.test.tsx`, a command with a mention | The test: it counted the box asking what follows a command as a command run | #5379, fixed in #5383 |
+
+- **The seven tests that needed a retry by 2026-12-25.** Four are explained and fixed: two Plan board specs in one run (#5073), `role-check.spec.ts` (#5089) and `invite-link.spec.ts:355`, twice (#5120). `settings-apps.spec.ts:386` is explained and fixed (#5136). `team-chat-answers.spec.ts:164` is explained since, in the next table. `role-check.spec.ts:530` is not: see "What is left".
+- **The tests that needed a retry since then:**
+
+| Test | Times | Cause | Became |
+|---|---|---|---|
+| `team-chat-answers.spec.ts:164` | 5, one of them on 2026-12-25 | The product: the chat moved between a finger's lift and the browser's click, so the tap landed on something else | #5157, then #5361 and #5359. None since |
+| `whiteboards`, `whiteboards-work`, `whiteboards-tasks` | 2 each | The product: the tab strip watched its own width and raised a page error as a board's name was read | #5215, fixed in #5213. None since |
+| `whiteboards-menu.spec.ts`, a finger's long press | 3 | The test: its finger lifted as it moved, a flick, and the browser gives no click for a tap during one | #5374, fixed in #5376. None since |
+| `kanban-card.spec.ts`, `board-live.spec.ts` | 2 each | The test: it took an address the board writes itself for a reload. Shown for `kanban-card`; `board-live` had the same line and the same failure | #5278, fixed in #5281. None since |
+| `addons.spec.ts`, removing it | 2 | The test: its words also matched a second element | #5274, fixed in #5286. None since |
+| `role-check.spec.ts`, Contributor at 390 | 1 more | The test: it did not wait for the page of a link it tapped | #5261, fixed in #5267. None since |
+| `ready-made-roles.spec.ts` | 1 | The product: an Agent removed while its chat was drawn gave an error page | #5232, fixed in #5238 |
+| `team-chat.spec.ts`, a Member stops a Turn | 1 | The product asked for the stop's mark once and did not notice when that was lost. What lost it in CI is **not proved** | #5280, fixed in #5286 |
+| `plan-board-home.spec.ts:188` | 1 | The test ran across midnight UTC (it failed at 00:00:21), and "Today" had become "Yesterday". Read from the times, not reproduced | No fix found |
+| `whiteboards-came-back.spec.ts:78` | 1 | The test: it looks for `9000` anywhere in the answers, and a random id held it (`05f58b9a-4426-4257-9000-…`). The same shape as #5071 | **Not fixed**: the pattern is still on `main` |
+| `plan-board-checklists.spec.ts`, `plan-board-reminders.spec.ts` | 1 each, in one shard | Sign-in was refused. For the first, the sign-in service had answered 504; why is **not proved** | No fix found |
+| `team-chat-mentions.spec.ts:174`, by finger | 2 | **Not proved.** The bell never said "1 unread" within 20 seconds, both times | Open |
+| `skill-box.spec.ts:155`, `team-chat-administrator.spec.ts:86` | 1 each, in one shard | **Not proved.** React error 418: the page the server drew and the one the browser drew had different words | Open |
+| `conversation-send.spec.ts:126` | 1 | **Not proved.** "new line" was typed and the box stayed empty | Open |
+| `sign-in-box.spec.ts:112` | 1 | **Not proved.** The box for the code was never drawn | Open |
+
+- **24 of the 134 full runs failed outright**, against 71 of 134 before. A run that failed and one that needed a retry are counted apart, so a flaky test that also failed its retry is only here. Three runs are in more than one row.
 
 | Full runs | What failed | Cause | Became |
 |---|---|---|---|
@@ -146,6 +173,19 @@ How it is counted: only runs that ended in success or failure, by the time they 
 | 51687502304 | The install proof, `install-agents` | By chance: the proof counted only the log rows its own read wrote, and the worker's five-minute check had written them first. Read from the times and the code; no log line shows the worker's pass | #5019, fixed in #5026 |
 | 51694927240 | The install proof, `install-agents-sandbox` | By chance: a short command over ssh did not come back in 15 seconds. **Not proved.** A real fault that gives this symptom was found and fixed, but nothing shows it is what happened here | #5037, #5063 |
 | 51727415775 | The install proof, `install-agents` | By chance: a race in the pinned Hermes, whose background review is cancelled just as it ends, so the next tool is refused. Reproduced | #5105, kept out of the proof in #5108. The fault itself is still in Hermes |
+| 51810474658, 51815267028 | `team-chat-search.spec.ts` | A change's own: the found word is now marked, and the test read the first piece of text only | #5198, fixed |
+| 51866178470 | `channels-off.spec.ts` | A change's own: a second button matched | #5235, fixed in #5237 |
+| 51923067098 | `settings-providers-reads.spec.ts`, `engine-unreachable.spec.ts` | The product: a refused connection was not recognised between two parts of the build | #5290, fixed |
+| 51938197046 | `conversation-branch.spec.ts` | A change's own: a menu got a new item | #5303, fixed in #5305 |
+| 52011879198, 52012612035, 52021992451, 52024336702 | Plan board specs: reminders, erase, email, and `addons.spec.ts` | A change's own: a file compiled for one spec was given to the next | #5341, fixed in #5345 |
+| 52012612035, 52021992451 | `plan-board-phones.spec.ts` | The test: it depended on the day of the month | #5348, fixed in #5351 |
+| 52103850341 | `team-chat.spec.ts`, an image is drawn | A change's own: a press now opens the viewer | #5398, fixed in #5399 |
+| 52021992451 | `team-chat-answers.spec.ts:164` | By chance: the flaky test above, on its retry too | #5358, fixed in #5361 |
+| 51853527506, 52114126873 | `components/work-list.test.tsx` | By chance: on a busy machine the list closed before the pointer reached it. The first fix (#5229) did not hold | #5405, fixed in #5408 |
+| 51884829578 | The install proof, `install-updater` | By chance: it ran across 03:00, when the nightly backup is due | #5262, fixed in #5268 |
+| 51888890947 | `conversation-socket.spec.ts:638` | By the order of the files: a spec before it had left the server's clock four minutes ahead | #5269, fixed in #5273 |
+| 52188718859 | The install proof, `install-release-update` | By chance: the old release v0.3.0 met a deadlock in the database | #5445, fixed in #5450 |
+| 52189681152 | The install proof, `install-company-agents` | By chance: GitHub shut the runner down | #5449 |
 
 By repetition, on one machine:
 
@@ -172,9 +212,8 @@ By repetition, on one machine:
 
 - **28 reads outside the order.** Each is named in `scripts/ordered-reads.mjs` with why no screen draws its answer: a file that is saved, a question whether the server is there, a live stream with an order of its own.
 - **One look at the fake Engine's own memory, or at what a route writes after it has answered.** No check can tell such a look from a fair one: it reads a plain variable.
-- **The server's clock is left ahead between spec files.** It was tried as a cause (49 of 49 passed with it 5 minutes ahead) and is not one so far.
+- **The server's clock is left ahead between spec files.** It was tried as a cause of `team-chat.spec.ts:212` (49 of 49 passed with it 5 minutes ahead) and was not one there. It has since been the cause of one failure, `conversation-socket.spec.ts:638` (#5269). That spec is fixed; the clock is still left ahead.
 - **`agent-look.spec.ts:20` failed once here, and its cause is not proved.** The pencil was pressed and no window opened. It passed the 19 runs after that. The one way I found for that to happen, a failed read of the looks, was filed as #5127 and is fixed in #5130.
-- **`team-chat-answers.spec.ts:164` needed one retry (run 51765699019), and its cause is not proved.** A finger's tap on a message opened no row. It passed 40 of 40 beside 8 busy loops, 40 of 40 on the code before #5131, which holds a press while the thread slides, and 48 taps aimed at the moment the thread moves were all taken.
 - **`role-check.spec.ts:530`, Viewer at 390, needed one retry (run 51775567884), and its cause is not proved.** The open card was not settled within 15 seconds. It passed 45 of 45 here, 25 of them beside 8 busy loops. The next failure will say whether the card was still reading (#5151).
 - **`team-chat.spec.ts:212`** failed once in the first disorder run, as said above, and is not explained either.
 - **Tests near their limit.** In a full run of 2026-12-25, 6 test runs of 1,891 took more than half of their time limit, with `invite-link` and `install-quiet` (both fixed) set aside. `update-ready` was a fault of the test (#5133: from 60 s to 4). `chat-tabs` and `plan-board-board` mostly wait for things the product does every few seconds, and `sidebar-waiting`, `layout-walk` and `plan-board-board-menu` hold no wasted wait. A very slow runner can still end one of these five.
