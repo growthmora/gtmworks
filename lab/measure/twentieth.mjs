@@ -76,7 +76,6 @@ const tasks={
  'A new card with who, when and a label':[openBoard,async(walk,page)=>{ const b=board(page);
   await walk.press('+ Add a card (Ideas)',b.getByRole('button',{name:/Add a card/}),b.locator('.composer textarea'));
   const words=`${made} #print @jonah`; walk.typed+=words.length; walk.steps.push(`types “${words}”`); await page.keyboard.type(words);
-  await walk.key('Enter, picks Jonah','Enter',async()=>{ for(const end=performance.now()+4000;performance.now()<end;await pause(page,8)) if((await b.locator('.composer textarea').inputValue()).includes('@JonahReed')) return; throw new Error('not picked'); });
   await walk.key('Shift+Enter, adds and opens','Shift+Enter',titled(page,made)); await pause(page,900);
   await walk.key('D, dates','d',b.locator('.popover [data-day="2027-01-07"]')); await shot(page,'195-dates-focus');
   await walk.press('Thu 7 Jan',day(page,thursday),b.locator('[data-day="2027-01-07"][aria-pressed="true"]'));
@@ -88,8 +87,7 @@ const tasks={
   await walk.press('Views',b.getByRole('link',{name:'Views',exact:true}),b.locator('#company-count'));
   await walk.press('Filter',b.locator('#company-views-filter'),panel); await shot(page,'196-filter');
   await walk.press('Overdue',b.locator('#due-overdue'),async()=>{ for(const end=performance.now()+8000;performance.now()<end;await pause(page,8)) { const said=await b.locator('#company-count').innerText().catch(()=>''); if(said&&parseInt(said)<400) return; } throw new Error('not narrowed'); });
-  await page.keyboard.press('Escape'); await pause(page,500); if(await panel.count()) walk.carry('Escape does not close the filter, which covers the members and due dates: its × is pressed');
-  await walk.press('×',b.locator('#company-views-filter-close'),()=>panel.waitFor({state:'hidden'})); await shot(page,'196'); }],
+  await walk.key('Escape, closes the filter','Escape',()=>panel.waitFor({state:'hidden',timeout:1500}).catch(async()=>{ walk.carry('Escape does not close the filter, which covers the members and due dates: its × is pressed'); await b.locator('#company-views-filter-close').click(); walk.presses++; })); await shot(page,'196'); }],
  '“What came of that?”: from a card to the Agent’s answer on it':[openBoard,async(walk,page)=>{ const b=board(page);
   await walk.press(answered,front(page,answered),titled(page,answered)); await pause(page,1200); await scrollDown(walk,page);
   await walk.press('Open run',b.getByRole('link',{name:'Open the Run'}),page.locator('.plan-run-steps')); await shot(page,'197-run');

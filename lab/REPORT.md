@@ -662,7 +662,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - The search box could read the chat under its highlighted row before Enter is pressed (task 190). It saves 0.07 s of 1.7: most of that wait is the typing. Kept in `lab/left/search-row-early.patch`.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** both from the twentieth ten: four small faults of the meeting (#5456), the keyboard comes back to the card and the board (#5455).
+**On its way:** both from the twentieth ten: #5461, four small faults of the meeting; the keyboard comes back to the card and the board (#5455).
 
 **A test of mine that others had to repair:** #5394 changed what a press on a sent picture does, and a test that runs only after the merge still waited for a new tab (#5398, repaired in #5399). Since then the whole suite runs on my branch before the merge when a change reaches several screens.
 
