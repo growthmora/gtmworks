@@ -3497,7 +3497,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const asked=url.searchParams.get('session')??''; const named=settings.sessions.get(asked);
     if(!named||settings.chat?.unstored?.has(asked)||named.profile!==(url.searchParams.get('profile')||'default')) return send(response,404,{detail:'Session not found'});
     const id=resumeTip(asked,{subagents:false}); const found=settings.sessions.get(id)??named;
-    const end=Math.max(0,found.messages.length-Number(url.searchParams.get('skip')??0)); const from=Math.max(0,end-(settings.pluginFilesMost??Infinity));
+    const end=Math.max(0,found.messages.length-Number(url.searchParams.get('skip')??0)); let from=Math.max(0,end-(settings.pluginFilesMost??Infinity));
+    // An answer is as long as the plugin's at most (session_reads.py FILE_ANSWER), and one row at least (#5444).
+    for(let at=end-1,length=0;at>=from;at--) if((length+=Buffer.byteLength(JSON.stringify(found.messages[at])))>2*1024*1024&&at<end-1) { from=at+1; break; }
     if(settings.messagesFail(found.messages.length-end,end-from)) return send(response,500,{detail:'Internal Server Error'});
     return send(response,200,{session_id:id,profile:found.profile,messages:found.messages.slice(from,end).map(message=>({...message,
      ...(message.message_uid==null&&message.id==null?{message_uid:uidOf(message)}:{}),
