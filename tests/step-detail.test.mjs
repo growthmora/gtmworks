@@ -81,27 +81,38 @@ test('a private key is left out whole, not its first line alone',()=>{
 
 // #5487: a part of a file holds a key's lines and not the BEGIN above them. The lines are made up, as wide as a PEM file's.
 const keyBody=['a','b','c'].map(letter=>`MIIEow1${letter}`.padEnd(64,'Qk9Cc2VjcmV0')); const keyTail='c2VjcmV0VGFpbA==';
-const noKey=(/** @type {unknown} */ detail)=>{ const all=JSON.stringify(detail); for(const line of [...keyBody,keyTail]) assert.ok(!all.includes(line),`${line} is left out`); };
+const assertNoKey=(/** @type {unknown} */ detail)=>{ const all=JSON.stringify(detail); for(const line of [...keyBody,keyTail]) assert.ok(!all.includes(line),`${line} is left out`); };
 
 test('a private key\'s lines are left out of a patch\'s answer whose diff starts inside the key',()=>{
  const diff=['--- a/site.pem','+++ b/site.pem','@@ -9,5 +9,5 @@',` ${keyBody[0]}`,`-${keyBody[1]}`,`+${keyBody[2]}`,` ${keyTail}`,' -----END PRIVATE KEY-----',' # the shop',''].join('\n');
  const answer={success:true,diff,files_modified:['site.pem']};
  const detail=stepDetail({tool:'patch',args:{path:'site.pem',old_string:keyBody[1],new_string:keyBody[2]},answer:JSON.stringify(answer),ended:true,failed:false});
- noKey(detail);
+ assertNoKey(detail);
  assert.deepEqual(JSON.parse(detail.answer??''),{...answer,diff:'--- a/site.pem\n+++ b/site.pem\n@@ -9,5 +9,5 @@\n # the shop\n'});
  // The Engine may write a note after its answer, which then is no JSON: its diff is one line, its line ends escaped.
  const noted=stepDetail({tool:'patch',args:{path:'site.pem'},answer:`${JSON.stringify(answer)}\n\nRead the file again before the next edit.`,ended:true,failed:false});
- noKey(noted);
+ assertNoKey(noted);
  assert.ok(noted.answer?.includes('Read the file again'));
 });
 
 test('a private key\'s lines are left out of a file read from a line inside the key, its lines numbered or not',()=>{
- for(const numbered of [true,false]) {
-  const lines=[...keyBody,keyTail,'-----END PRIVATE KEY-----','port: 80'].map((line,at)=>numbered?`${at+9}|${line}`:line);
+ for(const mark of ['|',':','\t','']) {
+  const lines=[...keyBody,keyTail,'-----END PRIVATE KEY-----','port: 80'].map((line,at)=>mark?`${at+9}${mark}${line}`:line);
   const detail=stepDetail({tool:'read_file',args:{path:'site.pem',offset:9},answer:{content:lines.join('\n')},ended:true,failed:false});
-  noKey(detail);
-  assert.deepEqual(detail.fields.find(field=>field.name==='output'),{name:'output',text:numbered?'14|port: 80':'port: 80'});
+  assertNoKey(detail);
+  assert.deepEqual(detail.fields.find(field=>field.name==='output'),{name:'output',text:mark?`14${mark}port: 80`:'port: 80'});
  }
+});
+
+test('a removed END line is left out with the key\'s last line above it',()=>{
+ const detail=stepDetail({tool:'patch',args:{path:'site.pem'},answer:{diff:`@@ -30,3 +30,1 @@\n-${keyTail}\n------END PRIVATE KEY-----\n # the shop`},ended:true,failed:false});
+ assertNoKey(detail);
+ assert.equal(JSON.parse(detail.answer??'').diff,'@@ -30,3 +30,1 @@\n # the shop');
+});
+
+test('a long path, and a command that only names a key\'s END, are kept',()=>{
+ const path='/home/user/Projects/ShopSite2026/src/components/CheckoutSummaryCard'; const command="sed -n '/-----END PRIVATE KEY-----/p' site.pem";
+ assert.deepEqual(stepDetail({tool:'terminal',args:{command,path},ended:false,failed:false}).fields,[{name:'command',text:command},{name:'path',text:path}]);
 });
 
 test('a private key\'s line the cut ends inside is left out',()=>{
