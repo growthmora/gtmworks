@@ -1,5 +1,6 @@
 'use client';
 import { useId, useState } from 'react';
+import { useReads } from '@/app/settled';
 import { ShellIcon } from '@/components/shell-icon';
 import type { ChangedFile } from '@/lib/conversations';
 import type { ChangeLine, FileChange } from '@/lib/file-changes.mjs';
@@ -10,14 +11,17 @@ import type { ChangeLine, FileChange } from '@/lib/file-changes.mjs';
 // never in the page's messages.
 
 type Text=(key:string,...values:unknown[])=>string;
-/** What a read of a file's changes gave: its changes, `gone` where the Engine holds them no longer, else `failed`. */
-export type ReadChange=FileChange[]|'gone'|'failed';
+/** What a read of a file's changes gave: its changes, `gone` where the Engine holds them no longer, or null when it failed. */
+type ReadChange=FileChange[]|'gone'|null;
 
-export async function readChange(company:string,conversation:string,reply:number,file:number):Promise<ReadChange> {
- const response=await fetch(`/api/conversation-change?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&reply=${reply}&file=${file}`,{cache:'no-store'});
- if(!response.ok) return response.status===404?'gone':'failed';
+/** The reply whose card it is. */
+export type ChangedIn={company:string,conversation:string,reply:number};
+
+async function readChange({company,conversation,reply}:ChangedIn,file:number,signal:AbortSignal):Promise<ReadChange> {
+ const response=await fetch(`/api/conversation-change?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&reply=${reply}&file=${file}`,{cache:'no-store',signal});
+ if(!response.ok) return response.status===404?'gone':null;
  const read=await response.json() as {changes?:FileChange[]};
- return read.changes??'failed';
+ return read.changes??null;
 }
 
 export const fileKinds={new:{tag:'fileNew',count:'filesNew'},edited:{tag:'fileEdited',count:'filesEdited'},written:{tag:'fileWritten',count:'filesWritten'},deleted:{tag:'fileDeleted',count:'filesDeleted'}} as const;
@@ -43,11 +47,11 @@ function Change({change,label,c}:{change:FileChange,label:string,c:Text}) {
  </>;
 }
 
-export function FileRow({file,href,read,c,t}:{file:ChangedFile,href:string,read:()=>Promise<ReadChange>,c:Text,t:Text}) {
+export function FileRow({file,href,from,c,t}:{file:ChangedFile,href:string,from:ChangedIn,c:Text,t:Text}) {
  const id=useId(); const [open,setOpen]=useState(false);
  // What the read gave: none before one, null while one is on its way. One that failed is read again by the next press.
- const [got,setGot]=useState<ReadChange|null|undefined>(undefined);
- const ask=()=>{ setGot(null); read().then(setGot,()=>setGot('failed')); };
+ const [got,setGot]=useState<FileChange[]|'gone'|'failed'|null|undefined>(undefined); const [reads]=useReads();
+ const ask=()=>{ setGot(null); reads.ask(signal=>readChange(from,file.id,signal),setGot,{failed:()=>setGot('failed')}); };
  const press=()=>{ setOpen(!open); if(!open&&(got===undefined||got==='failed')) ask(); };
  const counts=file.added!==undefined&&file.removed!==undefined?{added:file.added,removed:file.removed}:null;
  const show=c('fileShowChange',file.name);

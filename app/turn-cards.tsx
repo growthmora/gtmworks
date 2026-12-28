@@ -4,7 +4,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { counted } from '@/lib/i18n.mjs';
 import { rawLine, type StepsBidiText, type StepsText } from '@/app/run-steps';
-import { Counts, FileRow, fileKinds, type ReadChange } from '@/app/file-changes';
+import { Counts, FileRow, fileKinds, type ChangedIn } from '@/app/file-changes';
 import type { ChangedFile, SubagentCard as Subagent, SubagentLine } from '@/lib/conversations';
 
 // The cards a Turn leaves under its reply (#1488, spec #1460 B10, B13 and B61; design-reference-conversation/
@@ -62,8 +62,8 @@ export function SubagentCard({sub,agent,face,c,cb}:{sub:View,agent:string,face:s
  </section>;
 }
 
-/** The files the Turn changed, folded to one line until opened. `read`: reads what changed in one of them (#5485). */
-export function FilesChanged({files,href,read,c,t}:{files:ChangedFile[],href:(file:ChangedFile)=>string,read:(file:ChangedFile)=>Promise<ReadChange>,c:Text,t:Text}) {
+/** The files the Turn changed, folded to one line until opened. `from`: the reply they are read from when a row is opened (#5485). */
+export function FilesChanged({files,href,from,c,t}:{files:ChangedFile[],href:(file:ChangedFile)=>string,from:ChangedIn,c:Text,t:Text}) {
  const [open,setOpen]=useState(false);
  const id=useId();
  const meta=(['new','edited','written','deleted'] as const).flatMap(kind=>{ const count=files.filter(file=>file.kind===kind).length; return count?[c(fileKinds[kind].count,count)]:[]; }).join(' · ');
@@ -74,7 +74,7 @@ export function FilesChanged({files,href,read,c,t}:{files:ChangedFile[],href:(fi
    <span className="tcard__ic"><ShellIcon name="diff"/></span>
    <span className="tcard__titles"><span className="tcard__t">{c(...counted('filesChanged',files.length))}</span><span className="tcard__m">{meta}</span></span>
    {known&&<Counts added={files.reduce((sum,file)=>sum+(file.added??0),0)} removed={files.reduce((sum,file)=>sum+(file.removed??0),0)} c={c}/>}<ShellIcon name="chevronDown" className="chev"/></button>
-  <ul className="flist" id={id} hidden={!open}>{files.map(file=><FileRow key={file.id} file={file} href={href(file)} read={()=>read(file)} c={c} t={t}/>)}</ul>
+  <ul className="flist" id={id} hidden={!open}>{files.map(file=><FileRow key={file.id} file={file} href={href(file)} from={from} c={c} t={t}/>)}</ul>
  </section>;
 }
 

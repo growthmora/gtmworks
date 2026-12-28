@@ -1,7 +1,6 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
-import type { ReadChange } from '@/app/file-changes';
 import { FilesChanged, withRelay } from '@/app/turn-cards';
 import { useConversationText } from '@/app/conversation/text';
 import type { ChangedFile, SubagentCard } from '@/lib/conversations';
@@ -40,12 +39,17 @@ test('an older page\'s card whose result was not read takes the relay\'s state, 
 // #5485: a row of the "files changed" card opens in place to the lines the Turn removed and added in that file.
 const file=(over:Partial<ChangedFile>={}):ChangedFile=>({id:0,name:'plans/report.md',key:'c7-0',kind:'edited',added:1,removed:1,...over});
 const change:FileChange={kind:'diff',parts:[[{sign:' ',text:'# التقرير'},{sign:'-',text:'one'},{sign:'+',text:'السعر one and a half'}],[{sign:'+',text:null}]]};
-function Card({files,read}:{files:ChangedFile[],read:()=>Promise<ReadChange>}) {
+type ReadChange=FileChange[]|'gone';
+// The server's answer to a read of a file's change: `read` stands for it, one that throws for a server that cannot be reached.
+const answers=(read:()=>Promise<ReadChange>)=>vi.spyOn(window,'fetch').mockImplementation(async()=>{ const got=await read(); return got==='gone'?Response.json({state:'missing'},{status:404}):Response.json({state:'found',changes:got}); });
+afterEach(()=>{ vi.restoreAllMocks(); });
+function Card({files}:{files:ChangedFile[]}) {
  const {c}=useConversationText();
- return <div className="gw" style={{width:352}}><FilesChanged files={files} href={each=>`/f/${each.key}`} read={read} c={c} t={(key,name)=>`${key} ${name}`}/></div>;
+ return <div className="gw" style={{width:352}}><FilesChanged files={files} href={each=>`/f/${each.key}`} from={{company:'co',conversation:'con',reply:7}} c={c} t={(key,name)=>`${key} ${name}`}/></div>;
 }
 const card5485=async(files:ChangedFile[],read:()=>Promise<ReadChange>)=>{
- const screen=await render(<Card files={files} read={read}/>);
+ answers(read);
+ const screen=await render(<Card files={files}/>);
  await screen.getByRole('button',{name:/files? changed/}).click();
  return screen;
 };
@@ -77,6 +81,7 @@ test('a changed file\'s row opens and closes by press and keyboard to its remove
  await userEvent.keyboard('{Enter}');
  await expect.poll(drawn).toHaveLength(4);
  expect(read).toHaveBeenCalledTimes(1);
+ expect(vi.mocked(window.fetch).mock.calls.map(([url,init])=>[url,init?.cache])).toEqual([['/api/conversation-change?company=co&conversation=con&reply=7&file=0','no-store']]);
  // The name still opens the file.
  await expect.element(screen.getByRole('link',{name:'attachOpen plans/report.md'})).toHaveAttribute('href','/f/c7-0');
 });
@@ -97,7 +102,7 @@ test('the card adds up its lines only where every file\'s are known, and a row w
  const screen=await card5485([file(),cut],async()=>[change]);
  await expect.element(screen.getByRole('button',{name:'Show what changed in long.md, Part not shown'})).toBeVisible();
  expect(document.querySelector('.tcard__head .diffn')).toBeNull();
- await screen.rerender(<Card files={[file(),file({id:2,name:'b.md'})]} read={async()=>[change]}/>);
+ await screen.rerender(<Card files={[file(),file({id:2,name:'b.md'})]}/>);
  await expect.element(screen.getByLabelText('2 lines added, 2 removed')).toBeVisible();
 });
 
