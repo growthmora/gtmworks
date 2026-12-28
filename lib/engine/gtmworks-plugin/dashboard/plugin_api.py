@@ -965,6 +965,12 @@ class SessionSearch(BaseModel):
     chat: bool = False
 
 
+class SessionSearches(BaseModel):
+    q: str = Field(min_length=2, max_length=200)
+    # Each a SessionSearch without its words, read by itself, so one that is malformed refuses no other.
+    profiles: list[dict] = Field(min_length=1, max_length=session_search.MOST_PROFILES)
+
+
 # The words of the sessions named, and of no other (session_search.py): the Engine's own search answers the 100 best hits of
 # every session of the profile, so on an Agent many people talk to a person's own were not among them. A POST only for the
 # length of the list. A hit names the message it is in (`message`), as `session-messages` shows it, where the chat's page draws one.
@@ -1004,6 +1010,25 @@ def sessions_searched(asked: SessionSearch):
         return answer
 
     return session_store.read(asked.profile, found)
+
+
+# The same search of many profiles at once, each with its own sessions and its Team chat or not: the search box asks for every Agent
+# a person is shown, and with 20 of them the 20 requests took most of its time. Each is answered as `session-search`
+# answers it, by itself (`read`): one that is missing, cannot be read or does not end in time says so with its `status`, and takes
+# nothing from the others.
+@router.post("/session-searches")
+async def profiles_searched(asked: SessionSearches):
+    def answer(one: dict) -> dict:
+        try:
+            return {"status": 200, "read": sessions_searched(SessionSearch(**{**one, "q": asked.q}))}
+        except HTTPException as refused:
+            return {"status": refused.status_code}
+        except Exception as failed:  # noqa: BLE001
+            logging.getLogger(__name__).warning("a profile could not be searched: %s", type(failed).__name__)
+            return {"status": 500}
+
+    read = await session_search.together(asked.profiles, lambda one: run_in_threadpool(answer, one))
+    return {"profiles": [{"profile": one.get("profile"), **(each or {"status": 504})} for one, each in zip(asked.profiles, read)]}
 
 
 @router.post("/reads")

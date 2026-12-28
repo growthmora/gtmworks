@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module';
 import { existsSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { fakeHermes } from './fake-hermes.mjs';
-import { searchSessions } from '../lib/engine/sessions.mjs';
+import { searchProfiles } from '../lib/engine/sessions.mjs';
 import { forgetOlderPlugins } from '../lib/engine/older-plugin.mjs';
 import { withCites } from '../lib/cites.mjs';
 import { withMarks } from '../lib/team-chat-marks.mjs';
@@ -45,13 +45,13 @@ const said=(words,by='a',name='Mona',more={})=>({role:'user',content:`Message fr
 const reply=(content,more={})=>({role:'assistant',content,finish_reason:'stop',timestamp:started+ ++row,message_uid:`uid-${row}`,...more});
 
 /** The box's answer for `person`, who has `conversations` and is shown `shown`. */
-async function ask(fake,q,{person=omar,shown=[lead,reach],conversations=[],engine=true,search=searchSessions}={}) {
+async function ask(fake,q,{person=omar,shown=[lead,reach],conversations=[],engine=true}={}) {
  globalThis.searchWorld={
   supabase:async()=>({auth:{getUser:async()=>({data:{user:{id:person}}})},rpc:async(name,given)=>name==='team_chat_writer_names'
    ?{data:given.deliveries.map(delivery_id=>({delivery_id,name:names[delivery_id]})),error:null}:{data:true,error:null},
    from:()=>{ const row={role:'viewer',status:'active'}; const query=new Proxy({},{get:(_,key)=>key==='then'?undefined:['single','maybeSingle'].includes(key)?async()=>({data:row,error:null}):()=>query}); return query; }}),
   personConversations:async()=>conversations,seenAgents:async()=>shown,conversationPage:async()=>null,
-  companyEngine:async()=>engine?{on:profile=>({sessions:{search:(text,sessions,also)=>search({address:fake.address,managementAddress:fake.managementAddress,profile,key:'test-only-key'},text,sessions,also)}})}:null,
+  companyEngine:async()=>engine?{searchProfiles:(text,asked)=>searchProfiles({address:fake.address,managementAddress:fake.managementAddress,key:'test-only-key'},text,asked)}:null,
  };
  return searchBoxMessages(company,q);
 }
@@ -59,6 +59,8 @@ const chat=(fake,one,messages)=>{ const id=`chat-${one.name}`; fake.settings.bot
 const session=(fake,one,id,words)=>fake.settings.sessions.set(id,{profile:one.profile,started_at:started,messages:[{role:'user',content:words,timestamp:started}]});
 const conversation=(id,one)=>({id,session:id,profile:one.profile,archived:false});
 const lines=answer=>answer.team.map(hit=>[hit.agent===lead.agent?'Lead':'Reach',hit.who,hit.snippet]);
+// What the Engine was asked to search since `from`, by the plugin's route.
+const searches=(fake,route,from=0)=>fake.settings.managementRequests.slice(from).filter(one=>one.path===`/api/plugins/gtmworks/${route}`).map(one=>one.body);
 const withFake=run=>async()=>{ const fake=await fakeHermes(); try { await run(fake); } finally { await fake.close(); } };
 
 test('a Member\'s words and the Agent\'s are each found by another Member who may read the chat, under the numbers its page draws',withFake(async fake=>{
@@ -86,7 +88,7 @@ test('a Team chat of an Agent the person is not shown, or no longer is, is never
  assert.deepEqual([lines(after),after.failed],[[['Lead','Mona Adel','the heron plan']],false]);
  assert.ok(!/budget|secret|Reach/.test(JSON.stringify(after.team)));
  // The Engine was not asked for that chat at all.
- const bodies=fake.settings.managementRequests.slice(sent).filter(one=>one.path==='/api/plugins/gtmworks/session-search').map(one=>[one.body.profile,one.body.chat??false]);
+ const bodies=searches(fake,'session-searches',sent).flatMap(body=>body.profiles.map(one=>[one.profile,one.chat??false]));
  assert.deepEqual(bodies.sort(),[[lead.profile,true],[reach.profile,false]]);
  // None at all when the Agents could not be read, and that is said.
  const unread=await ask(fake,'heron',{conversations,shown:null});
@@ -154,7 +156,7 @@ test('one Agent whose Engine does not answer, or a plugin from before this, leav
  assert.deepEqual([own.items.map(item=>item.id),own.team,own.failed,own.older],[['own'],[],true,undefined]);
  fake.settings.chatSearchFails=false;
  // A plugin that takes no notice of a Team chat finds the person's own as it did, and that is no failed read.
- fake.settings.chatSearchGone=true; fake.settings.earlierPlugin={revision:'0123456789ab',lacks:[]}; forgetOlderPlugins();
+ fake.settings.chatSearchGone=true; fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['POST /session-searches']}; forgetOlderPlugins();
  const earlier=await ask(fake,'heron',{conversations});
  assert.deepEqual([earlier.items.map(item=>item.id),earlier.team,earlier.failed,earlier.older],[['own'],[],false,true]);
  fake.settings.chatSearchGone=false; fake.settings.earlierPlugin=null; forgetOlderPlugins();
@@ -165,16 +167,47 @@ test('one Agent whose Engine does not answer, or a plugin from before this, leav
  assert.deepEqual(await ask(fake,'heron'),{items:[],team:[],away:[],failed:false});
 }));
 
-test('a few Agents are asked at a time, and those that do not answer hold back neither the others nor the person\'s own',async()=>{
+// #5465: asked one by one, 20 Agents were 20 requests in seven rounds, and most of the box's time.
+test('with 20 Agents one search is one request, which names no Agent the person is not shown',withFake(async fake=>{
+ const all=Array.from({length:21},(_,n)=>({...agent(1,`Agent ${n}`),agent:`30000000-0000-4000-8000-0000000001${String(n).padStart(2,'0')}`,profile:`ag-${String(n).padStart(32,'0')}`}));
+ for(const one of all) chat(fake,one,[said(`the heron of ${one.name}`)]);
+ const [hidden,...shown]=all; session(fake,shown[4],'own','my heron'); session(fake,shown[4],'put','an old heron');
+ const answer=await ask(fake,'heron',{shown,conversations:[conversation('own',shown[4])]});
+ assert.deepEqual([answer.items.map(item=>item.id),answer.team.length,answer.failed],[['own'],8,false]);
+ const asked=searches(fake,'session-searches');
+ assert.equal(asked.length,1); assert.equal(asked[0].profiles.length,20);
+ assert.deepEqual(asked[0].profiles.map(one=>[one.profile,one.sessions,one.chat]).sort(),shown.map((one,n)=>[one.profile,n===4?['own']:[],true]).sort());
+ assert.ok(!JSON.stringify(asked).includes(hidden.profile));
+ assert.deepEqual(fake.settings.managementRequests.filter(one=>/search/.test(one.path)).length,1);
+ // The Conversations put away are one request more, for their own Agents and no Team chat.
+ const from=fake.settings.managementRequests.length;
+ const more=await ask(fake,'heron',{shown,conversations:[conversation('own',shown[4]),{...conversation('put',shown[4]),title:'Old',agent:shown[4].agent,agentName:'',at:''}].map((one,n)=>({...one,archived:n===1}))});
+ assert.deepEqual(more.items.map(item=>item.id),['own','put']);
+ assert.deepEqual(searches(fake,'session-searches',from).map(body=>body.profiles.length),[20,1]);
+ assert.deepEqual(searches(fake,'session-searches',from)[1].profiles,[{profile:shown[4].profile,sessions:['put']}]);
+}));
+
+test('an answer longer than one Agent\'s may be is read whole',withFake(async fake=>{
+ const shown=[1,2,3,4,5].map(n=>agent(n,`Agent ${n}`));
+ for(const one of shown) chat(fake,one,Array.from({length:20},()=>said(`heron ${'x'.repeat(50000)}`)));
+ const long=await ask(fake,'heron',{shown});
+ assert.deepEqual([long.team.length,long.failed],[8,false]);
+}));
+
+test('a plugin from before the one request is asked for a few Agents at a time, and those that do not answer hold back neither the others nor the person\'s own',withFake(async fake=>{
+ fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['POST /session-searches']}; forgetOlderPlugins();
  const shown=Array.from({length:9},(_,n)=>agent(n+1,`Agent ${n}`)); let asking=0,most=0; const asked=[];
- const search=waits=>async connection=>{ asked.push(connection.profile); most=Math.max(most,++asking); await waits(connection.profile); asking--; return {state:'unreachable',hits:null}; };
- await ask({},'heron',{shown,search:search(()=>new Promise(resolve=>setImmediate(resolve)))});
- assert.deepEqual([asked.length,most],[9,3]);
- // The first three hang until every other was asked.
- asked.length=0; const all=Promise.withResolvers();
- const answer=await ask({},'heron',{shown,search:search(async profile=>{ if(asked.length===9) all.resolve(); if(shown.findIndex(one=>one.profile===profile)<3) await all.promise; })});
- assert.deepEqual([asked.length,answer.team,answer.failed],[9,[],true]);
-});
+ for(const one of shown) chat(fake,one,[said('the heron plan')]);
+ fake.settings.sessionSearchHold=async profile=>{ asked.push(profile); most=Math.max(most,++asking); await new Promise(resolve=>setTimeout(resolve,5)); asking--; };
+ const before=await ask(fake,'heron',{shown});
+ assert.deepEqual([asked.length,most,before.team.length,before.failed],[9,3,8,false]);
+ // The first three hang until every other was asked, then fail.
+ asked.length=0; const all=Promise.withResolvers(); for(const one of shown.slice(0,3)) fake.settings.sessionSearchFails.add(one.profile);
+ fake.settings.sessionSearchHold=async profile=>{ asked.push(profile); if(asked.length===9) all.resolve(); if(shown.findIndex(one=>one.profile===profile)<3) await all.promise; };
+ const answer=await ask(fake,'heron',{shown});
+ assert.deepEqual([asked.length,answer.team.length,answer.failed],[9,6,true]);
+ forgetOlderPlugins();
+}));
 
 test('the words round a match are one line, cut between words, where most of the words typed stand together',()=>{
  assert.equal(saidAround('The\n\n**plan** is\tready',['plan']),'The **plan** is ready');
@@ -210,6 +243,6 @@ test('a hit in the person\'s own Conversation names the message its page draws, 
  assert.deepEqual(pelican,[{id:'told',snippet:'A pelican.',message:drawnIn(said)[1][1]}]);
  assert.deepEqual((await ask(fake,'crane',{conversations})).items,[{id:'beside',snippet:'Looking at the crane now.'}]);
  // A plugin from before it names none.
- fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['POST /session-search']}; forgetOlderPlugins();
+ fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['POST /session-search','POST /session-searches']}; forgetOlderPlugins();
  assert.deepEqual((await ask(fake,'pelican',{conversations})).items,[{id:'told',snippet:'A pelican.'}]);
 }));
