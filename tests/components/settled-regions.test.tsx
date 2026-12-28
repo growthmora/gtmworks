@@ -103,7 +103,8 @@ test('the Conversation is busy while a read of its session is out, and settles w
 test('the sidebar is busy while its poll is out, and settles when the answer is drawn', async () => {
  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
  const answers: (() => void)[] = [];
- vi.stubGlobal('fetch', () => new Promise<Response>(resolve => answers.push(() => resolve(Response.json({ agents: { reach: 'working' }, chats: [{ id: 'c-1', title: 'Plan', at: '2026-06-10T09:41:00Z' }] })))));
+ // Only its own read is the sidebar's: one the Conversation above asked as it left can come late on a busy machine.
+ vi.stubGlobal('fetch', (url: string) => new Promise<Response>(resolve => { if (url.startsWith('/api/sidebar?')) answers.push(() => resolve(Response.json({ agents: { reach: 'working' }, chats: [{ id: 'c-1', title: 'Plan', at: '2026-06-10T09:41:00Z' }] }))); }));
  const screen = await render(<>
   <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}><SidebarRegion id="sb-recent" aria-label="Recent chats"/></SidebarLive>
  </>);
