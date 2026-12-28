@@ -89,10 +89,13 @@ test('a collapsed column still takes a Task carried onto it, and stays collapsed
   <KanbanColumn column="blocked" name="Blocked" count={0} collapsed onCollapse={flip}><p>Tiles</p></KanbanColumn></KanbanBoard></div></div>);
  const tile = document.querySelector('[data-card-id="t_00000001"]')!, strip = document.querySelector('.col[data-column="blocked"]')!;
  const at = (node: Element) => { const box = node.getBoundingClientRect(); return { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, bubbles: true, cancelable: true, button: 0, buttons: 1 }; };
- const from = at(tile), to = at(strip);
+ const from = at(tile);
  tile.dispatchEvent(new MouseEvent('mousedown', from));
  document.dispatchEvent(new MouseEvent('mousemove', { ...from, clientX: from.clientX + 12 }));
- await expect.poll(() => { document.dispatchEvent(new MouseEvent('mousemove', to)); return strip.classList.contains('is-over'); }).toBe(true);
+ await expect.poll(() => { document.dispatchEvent(new MouseEvent('mousemove', at(strip))); return strip.classList.contains('is-over'); }).toBe(true);
+ // The strip is at the board's edge, so the board moves under the hand on a phone too (#5474): let go where the strip stands now.
+ const to = at(strip);
+ document.dispatchEvent(new MouseEvent('mousemove', to));
  document.dispatchEvent(new MouseEvent('mouseup', to));
  await expect.poll(() => move.mock.calls.length).toBe(1);
  expect(move.mock.calls[0]).toEqual(expect.arrayContaining(['t_00000001', 'blocked']));
