@@ -244,7 +244,8 @@ function DeleteProject({project,cancel,confirm}:{project:Placed,cancel:()=>void,
 type Folder={name:string,project:string|null};
 // A folder of an Agent's work folder, opened as a project (design: picker): whose work folder, where in it, its
 // folders, each a choice unless it is already a project; a folder's chevron opens it. "Open as a project" makes it one,
-// named after the folder, and opens a new Conversation in it.
+// named after the folder, and opens a new Conversation in it. An Agent with no folder at all says where one is made
+// (#5472): the Agent's page, which draws its "New folder" for an Administrator or a Manager only.
 function FolderPicker({close,opened}:{close:()=>void,opened:(name:string,made:{agent:string,id:string})=>void}) {
  const {t}=useI18n(); const projects=useProjects(); const box=useModal();
  const agents=(projects?.read?.agents??[]).filter(agent=>!agent.unreachable);
@@ -287,7 +288,7 @@ function FolderPicker({close,opened}:{close:()=>void,opened:(name:string,made:{a
  let list:ReactNode;
  if(error) list=<li className="pk-li"><p className="pk-note" role="alert">{t(error)}</p></li>;
  else if(!folders) list=<li className="pk-li"><p className="pk-note" role="status">{t('projectFoldersReading')}</p></li>;
- else if(!folders.length) list=<li className="pk-li"><p className="pk-note">{t('projectFoldersNone')}</p></li>;
+ else if(!folders.length) list=<li className="pk-li"><p className="pk-note">{t('projectFoldersNone')}{!at&&` ${t('projectFoldersMake')}`}</p></li>;
  else list=folders.map(folder=>{ const selected=chosen===folder.name; return <li key={folder.name} className="pk-li">
   <button type="button" className="pk-row" role="radio" aria-checked={selected} aria-disabled={folder.project?true:undefined} onClick={()=>{ if(!folder.project) setChosen(folder.name); }}>
    <ShellIcon name="folder"/><span className="pk-row__txt"><span className="pk-row__n"><bdi>{folder.name}</bdi></span>{folder.project&&<span className="pk-row__m">{t('projectFolderTakenBy',folder.project)}</span>}</span>

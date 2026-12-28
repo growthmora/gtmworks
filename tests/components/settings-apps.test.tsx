@@ -1611,3 +1611,65 @@ test('an app pressed far down the list opens at its top (#4138)', async () => {
   // Its first screenful: the page is no longer where the list was left.
   await expect.poll(() => scroller.scrollTop).toBeLessThan(scroller.clientHeight);
 });
+
+// #5472: the token typed for the Owner's own server stays in its box, so the press after a Test or after a refusal sends it
+// with nothing typed again; it goes from the page once the tool is added, or with the form.
+const ownServer = (...replies: [number, object][]) => {
+  const sent: Record<string, unknown>[] = [];
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url !== '/api/company-servers') return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
+    sent.push(JSON.parse(String(init?.body))); const [status, body] = replies.shift()!;
+    return Promise.resolve(new Response(JSON.stringify(body), { status }));
+  });
+  return sent;
+};
+const tokenBox = () => document.querySelector<HTMLInputElement>('#own-token')!.value;
+const ownForm = <AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>;
+async function withToken(token: string) {
+  const screen = await render(ownForm);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'header');
+  await userEvent.fill(document.querySelector<HTMLInputElement>('#own-token')!, token);
+  return screen;
+}
+const kept = () => [...Object.values(localStorage), ...Object.values(sessionStorage), location.href].join(' ');
+
+test('after a Test the token is still in its box and Add sends it; it goes once the tool is added, and with the form (#5472)', async () => {
+  const sent = ownServer([200, { key: 'my-crm', state: 'connected', tools: ['a'] }], [200, { key: 'my-crm', state: 'connected' }]);
+  const screen = await withToken('secret-mon');
+  await screen.getByRole('button', { name: 'Test' }).click();
+  await expect.element(screen.getByRole('button', { name: 'Test' })).not.toHaveAttribute('aria-disabled');
+  await expect.element(screen.getByRole('region', { name: /^Tools it lists/ })).toBeVisible();
+  expect(tokenBox()).toBe('secret-mon');
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.poll(() => toast.mock.calls).toEqual([['My CRM added']]);
+  expect(sent.map(body => [body.action, body.token])).toEqual([['test', 'secret-mon'], ['add', 'secret-mon']]);
+  expect(tokenBox()).toBe('');
+  // A token typed and left: the form opened again has none, and the browser was given none to keep.
+  await userEvent.fill(document.querySelector<HTMLInputElement>('#own-token')!, 'secret-left');
+  expect(kept()).not.toMatch(/secret-/);
+  await screen.rerender(<AppsList place={settings} company={company} owner items={items} text={text}/>);
+  expect(document.querySelector('#own-token')).toBeNull();
+  await screen.rerender(ownForm);
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'header');
+  expect(tokenBox()).toBe('');
+});
+
+test('a refused Add keeps the token, and so does one that reached no Agent; one that reached an Agent does not (#5472)', async () => {
+  const sent = ownServer([409, { error: 'appsNameTaken', key: 'client-docs' }], [503, { error: 'appsFailed' }],
+    [503, { error: 'appsFailed' }], [200, { key: 'my-crm', state: 'unchecked' }]);
+  const screen = await withToken('secret-tue');
+  const add = screen.getByRole('button', { name: 'Add' });
+  await add.click();
+  await expect.element(screen.getByRole('button', { name: 'Open client-docs' })).toBeVisible();
+  expect(tokenBox()).toBe('secret-tue');
+  await add.click();
+  await expect.element(screen.getByText('Lead: not added')).toBeVisible();
+  expect(tokenBox()).toBe('secret-tue');
+  await screen.getByRole('checkbox', { name: 'Writer' }).click();
+  await add.click();
+  await expect.element(screen.getByText('Writer: added; the engine hasn’t tested it yet')).toBeVisible();
+  expect(sent.map(body => body.token)).toEqual(['secret-tue', 'secret-tue', 'secret-tue', 'secret-tue']);
+  expect(tokenBox()).toBe('');
+});
