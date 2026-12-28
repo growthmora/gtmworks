@@ -1,5 +1,5 @@
 import { readOrder } from './read-order.js';
-import { api, boardPage, cutShort, el, notice, t } from './shared.js';
+import { addressInApp, api, boardPage, cutShort, el, notice, t } from './shared.js';
 import { afterBoardRead, boardId, refresh } from './board.js';
 import { agentFace, calledApart, initials, withPhoto } from './faces.js';
 import { isAdmin, me, visiting } from './who.js';
@@ -228,7 +228,7 @@ function drawShare() {
     const link = people?.link;
     const linkRole = rolePicker({ id: 'link-role', 'aria-label': t('inviteLinkSaid') }, link?.role ?? 'member', undefined, ['member', 'observer']);
     linkRole.addEventListener('change', () => { if (link) shareWrite('PUT', `boards/${boardId}/link`, { role: linkRole.value }); });
-    const address = link ? new URL(`${location.pathname.replace(/\/b\/[^/]+$/, '')}/join/${link.token}`, location.origin).href.replace('/plan/addon/', '/plan/') : '';
+    const address = link ? addressInApp(`join/${link.token}`) : '';
     parts.push(el('section', { class: 'link', 'aria-labelledby': 'link-title' }, linkIcon(),
       el('div', { class: 'link-body' }, el('h3', { id: 'link-title', text: t('inviteLink') }),
         el('div', { class: 'row' }, el('label', { for: 'link-role', text: t('inviteLinkSaid') }), linkRole),

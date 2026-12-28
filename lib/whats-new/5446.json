@@ -1,0 +1,8 @@
+{
+ "issue": 5446,
+ "date": "2026-12-28",
+ "en": {
+  "title": "A Plan card's copied link opens it in gtmworks",
+  "body": "Copy link in a card's quick editor, and Ctrl+C on a card, now give the link that opens the card with your chats and Inbox beside it. Before, it opened the board alone."
+ }
+}

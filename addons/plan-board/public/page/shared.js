@@ -104,6 +104,12 @@ export const cutShort = answer => Boolean(answer?.[cutMark]);
  * null: never a board guessed by its name, which another write may share (CodeRabbit on #3620).
  */
 export const madeOf = answer => answer?.[cutMark]?.made ?? null;
+/**
+ * The address of a page of the Plan board as gtmworks shows it, for a link that is copied or opened in a new tab (#5446):
+ * this page is the Add-on's own, served under it at `addon/`, and opened by itself it is the board alone.
+ * @param {string} path from the Plan board's root: `c/<card>`, `b/<board>`
+ */
+export const addressInApp = path => new URL(path, document.baseURI).href.replace('/plan/addon/', '/plan/');
 /** The Add-on's API, under the gate's address (the page's base). */
 /**
  * gtmworks's own page around this one (plan-frame.tsx), or null: a write is asked through it (#4226), so one on its way

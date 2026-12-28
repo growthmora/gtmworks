@@ -558,6 +558,8 @@ test(`a Member uses every keyboard shortcut of a board, undoes, makes again and 
   await two.hover();
   await page.keyboard.press('Control+c');
   await expect(status).toHaveText(en.cardCopied);
+  // The link pasted elsewhere opens the card in gtmworks, not the Add-on's page alone (#5446).
+  expect(new URL(await inner.locator('body').evaluate(()=>navigator.clipboard.readText())).pathname).toMatch(/^\/c\/[^/]+\/plan\/c\/[0-9a-f-]{36}$/);
   await doingList.hover();
   await page.keyboard.press('Control+v');
   await expect(status).toHaveText(en.cardPasted);

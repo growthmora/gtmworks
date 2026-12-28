@@ -1,4 +1,4 @@
-import { api, editRefusal, el, later, notice, readLimit, t } from './shared.js';
+import { addressInApp, api, editRefusal, el, later, notice, readLimit, t } from './shared.js';
 import { refresh, write } from './board.js';
 import { draw, fileAddress } from './lists.js';
 import { cardOf, colourWords, day, drawCard, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
@@ -468,7 +468,7 @@ function reply(comment) {
 }
 /** A comment's address, as gtmworks shows it (the frame's, not the Add-on's own), copied. */
 async function copyCommentLink(id) {
-  const link = new URL(commentPath(held.opened, id), document.baseURI).href.replace('/plan/addon/', '/plan/');
+  const link = addressInApp(commentPath(held.opened, id));
   try { await navigator.clipboard.writeText(link); notice(t('commentLinkCopied')); } catch { notice(link); }
 }
 /** The open card watched, or no longer: the person's own. */
