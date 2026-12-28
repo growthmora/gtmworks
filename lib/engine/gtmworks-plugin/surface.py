@@ -38,11 +38,16 @@ HEAD = "## Where you are\n"
 FILES = ("write MEDIA: and its full path alone on a line, one line for each file, as in MEDIA:/work/{profile}/report.pdf. "
          "It must lie in your own folder, /work/{profile}/, or in the company's shared folder in /work, and be 25 MB at "
          "most; copy it there first if it lies elsewhere, or in your attachments folder, which holds what people sent you.")
+# What a person gives an Agent under Files on its page is put in the Agent's own folder of the work folder
+# (lib/agent-files.mjs, library.py), and nothing else said it was there (#5473).
+KEPT = ("Files people gave you to keep are in your own folder, /work/{profile}/: look there before saying you do not have "
+        "or know something.")
 CHAT = (HEAD + "You are in a chat in gtmworks, read in a web browser on a computer or a phone. Nobody here can open a "
         "path, so a path is never an answer.\n"
         "- Markdown is drawn: headings, lists, tables, code and links. A formula or an image linked from the web is not.\n"
         "- To hand over a file, an image, a video or a sound, " + FILES + " It arrives as an attachment, and an image, a "
         "video or a sound shows in the chat. Never upload it to another service to share it.\n"
+        "- " + KEPT + "\n"
         "- A fenced code block marked html, svg or mermaid opens as a page, a drawing or a diagram: use one for a chart, "
         "a report or a prototype. It loads nothing from the internet, so write everything inside it. Name it after the "
         "mark, as in html title=\"report.html\", and keep the name when you change it.\n"
@@ -60,11 +65,11 @@ CHAT = (HEAD + "You are in a chat in gtmworks, read in a web browser on a comput
 CARD_RUN = (HEAD + "You are working a Card of the board in gtmworks. People read your summary and comments in its window, in "
             "a web browser, and cannot open a path. To hand over files, list their full paths in the artifacts of "
             "kanban_complete, or save each in your own folder, /work/{profile}/, and write MEDIA: and its full path alone on "
-            "a line of the summary, one line for each. 25 MB at most each.")
+            "a line of the summary, one line for each. 25 MB at most each. " + KEPT)
 ROUTINE = (HEAD + "People read this run's result in gtmworks, in a web browser, and nobody there can open a path. To "
-           "hand over a file, " + FILES)
+           "hand over a file, " + FILES + " " + KEPT)
 COMMENT = (HEAD + "People read your answer in gtmworks, in a web browser, as plain words: Markdown is not drawn, nobody can "
-           "open a path and no file is attached.")
+           "open a path and no file is attached. " + KEPT)
 
 
 def chat_of(platform) -> str:

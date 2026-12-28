@@ -12,6 +12,7 @@ import { splitReply } from '../lib/reply-embeds.mjs';
 import { repository, repositoryUrl } from '../lib/repository.mjs';
 import { pageColours } from '../lib/agent-made-page.mjs';
 import { pressMark, pressMost } from '../lib/page-press.mjs';
+import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // What an Agent is told of the place it is read in (surface.py), and the Engine's own profile that is no teammate (ADR
 // 0082). Over the plugin's own Python; docs/engine-probes/chat-surface/ asks the same of the pinned Engine.
@@ -38,7 +39,14 @@ test('a chat is told of files, pages and choices; a Card, a Routine and the Run 
  assert.match(said.api_server,/no file is attached/);
  assert.deepEqual([said.subagent,said.webhook,said['']],['','','']);
  // Paid for on every turn, and read from the 8,000 characters all of a plugin's sections share.
- assert.ok(said.tui.length<2150,`${said.tui.length} characters`);
+ assert.ok(said.tui.length<2300,`${said.tui.length} characters`);
+});
+
+test('wherever a person reads, the Agent is told that the files they gave it to keep are in its own folder', () => {
+ // #5473: a file added under Files on an Agent's page is put in that folder (library.py), which its terminal and file
+ // tools start in; the path is named, as a Card's run starts in the Card's own workspace.
+ const kept=`Files people gave you to keep are in your own folder, ${profileConfig(profile).terminal.cwd}/: look there before saying you do not have or know something.`;
+ for(const place of ['tui','cli','kanban','cron','api_server']) assert.ok(said[place].includes(kept),place);
 });
 
 test('what the Agent is told to write is what the chat reads: the file line and the named page', () => {
