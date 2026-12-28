@@ -66,13 +66,33 @@
 @media (hover: hover) { .gw button.tcard__head:hover { background: var(--gw-bg-hover); } }
 .gw .tcard__head > .chev { width: 16px; height: 16px; flex: none; }
 .gw .flist { display: grid; margin: 0; padding: 0 4px 4px; list-style: none; }
-.gw .flist li { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px; border-top: 0.5px solid var(--gw-border-3); }
+.gw .flist li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px; border-top: 0.5px solid var(--gw-border-3); }
 .gw .flist li > .gw-icon { width: 14px; height: 14px; flex: none; color: var(--gw-text-3); }
 .gw .flist__p { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; color: inherit; }
 .gw a.flist__p { text-decoration: none; }
 @media (hover: hover) { .gw a.flist__p:hover { text-decoration: underline; } }
 .gw .diffn { flex: none; display: inline-flex; gap: 6px; font-size: var(--gw-fs-xs); font-variant-numeric: tabular-nums; color: var(--gw-text-2); white-space: nowrap; }
 .gw .diffn .del { color: var(--gw-text-3); }
+/* What changed in one file (#5485): the row's button at its end, and under the row the lines in the frame a reply's code
+   has (.mdblock). The sign keeps its own column on the left whichever way a line reads. */
+.gw .flist__open { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; flex: none; min-height: 28px; margin-inline-end: -8px; padding: 0 8px; border-radius: var(--gw-r-full); }
+.gw .flist__open > .chev { width: 14px; height: 14px; color: var(--gw-text-3); transition: transform var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .flist__open[aria-expanded="true"] > .chev { transform: rotate(180deg); }
+@media (hover: hover) { .gw .flist__open:hover { background: var(--gw-bg-hover); } }
+.gw .fchg { flex: 1 0 100%; min-width: 0; display: grid; gap: 8px; padding-bottom: 8px; }
+.gw .fchg__n { margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .fchg__n > .link-btn { display: inline-flex; }
+@media (max-width: 767px) { .gw .flist__open { min-height: 44px; min-width: 44px; } .gw .fchg__n > .link-btn { align-items: center; min-height: 44px; } }
+.gw .fchg__one { display: grid; gap: 4px; min-width: 0; }
+.gw .fchg__code { max-height: 320px; overflow: hidden auto; padding-block: 6px; border-radius: var(--gw-r-md); background: var(--gw-bg-sidebar); box-shadow: var(--gw-block-ring); font-family: var(--gw-font-mono); font-size: var(--gw-fs-xs); line-height: 1.7; color: var(--gw-text-1); direction: ltr; }
+.gw .fchg__part + .fchg__part { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--gw-border-1); }
+.gw .fchg__l { display: grid; grid-template-columns: 1ch minmax(0, 1fr); gap: 8px; padding-inline: 12px; }
+.gw .fchg__l--add { background: color-mix(in srgb, var(--gw-accent) 16%, transparent); }
+.gw .fchg__l--del { background: color-mix(in srgb, var(--gw-danger-text) 16%, transparent); }
+.gw .fchg__s { color: var(--gw-text-2); -webkit-user-select: none; user-select: none; }
+.gw .fchg__x { min-height: 1.7em; white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; }
+.gw .fchg__x--out { font-family: var(--gw-font); color: var(--gw-text-3); }
+@media (prefers-reduced-motion: reduce) { .gw .flist__open > .chev { transition: none; } }
 .gw .turn--note { display: flex; justify-content: center; }
 .gw .compacted {
   display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 4px 12px; border-radius: var(--gw-r-full);

@@ -1,4 +1,5 @@
-import type { ConversationMessage, LeadCard, MadeAgent, RunStep } from './conversations';
+import type { FileChange } from './file-changes.mjs';
+import type { ChangedFile, ConversationMessage, LeadCard, MadeAgent, RunStep } from './conversations';
 
 // The Steps of a Conversation's messages named for their reader (#844, #1135), kept apart from the session read so it is
 // tested on its own: the profile a Card was given to, or an App waiting for a sign-in was given to, is named by the Agent
@@ -6,7 +7,8 @@ import type { ConversationMessage, LeadCard, MadeAgent, RunStep } from './conver
 type PageStep=import('./engine.mjs').RunStep;
 // A message whose Steps still hold the profile a Card or a waiting sign-in was given to, kept on the server until the
 // reader's Agents are known (namedMessages); the profile never leaves here.
-export type PageMessage=Omit<ConversationMessage,'steps'>&{steps?:{list:PageStep[],seconds:number|null}};
+// `changes`: what each edit of a changed file did, on the read of one alone (#5485).
+export type PageMessage=Omit<ConversationMessage,'steps'|'changed'>&{changed?:(ChangedFile&{changes?:FileChange[]})[],steps?:{list:PageStep[],seconds:number|null}};
 export type SeenRow={agent?:unknown,name?:unknown,connection?:unknown,profile?:unknown};
 // A Card a Step made (#844) is named by the Agent its profile runs, as the board names it, and one given to an Agent
 // hidden from the reader is no row of theirs, as it is on no board of theirs (lib/conversation-steps.ts namedCards). A

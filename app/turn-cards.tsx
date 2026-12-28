@@ -4,6 +4,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { counted } from '@/lib/i18n.mjs';
 import { rawLine, type StepsBidiText, type StepsText } from '@/app/run-steps';
+import { Counts, FileRow, fileKinds, type ChangedIn } from '@/app/file-changes';
 import type { ChangedFile, SubagentCard as Subagent, SubagentLine } from '@/lib/conversations';
 
 // The cards a Turn leaves under its reply (#1488, spec #1460 B10, B13 and B61; design-reference-conversation/
@@ -13,8 +14,8 @@ import type { ChangedFile, SubagentCard as Subagent, SubagentLine } from '@/lib/
 //   done, its result in one line and how long it took, what it did one press away. Its view as it works is the socket's
 //   (lib/engine/turns.mjs), relayed by the live route while this page is open (useSubagentRelay); the session says only
 //   whether it ended, and how long it took.
-// - The files a Turn changed: how many, how many are new, the lines added and removed, and opened, each file with New or
-//   Edited and its own counts. A file of the Agent's own folder opens as a file the reply names does.
+// - The files a Turn changed: how many, how many are new, the lines added and removed, and opened, a row for each
+//   (app/file-changes.tsx).
 
 type Text=(key:string,...values:unknown[])=>string;
 type View=Subagent&{lines?:SubagentLine[]};
@@ -61,24 +62,19 @@ export function SubagentCard({sub,agent,face,c,cb}:{sub:View,agent:string,face:s
  </section>;
 }
 
-const Counts=({added,removed,c}:{added:number,removed:number,c:Text})=><span className="diffn" aria-label={c('fileLines',added,removed)}>
- <span aria-hidden="true">+{added}</span><span className="del" aria-hidden="true">−{removed}</span></span>;
-
-/** The files the Turn changed, folded to one line until opened. */
-export function FilesChanged({files,href,c,t}:{files:ChangedFile[],href:(file:ChangedFile)=>string,c:Text,t:Text}) {
+/** The files the Turn changed, folded to one line until opened. `from`: the reply they are read from when a row is opened (#5485). */
+export function FilesChanged({files,href,from,c,t}:{files:ChangedFile[],href:(file:ChangedFile)=>string,from:ChangedIn,c:Text,t:Text}) {
  const [open,setOpen]=useState(false);
  const id=useId();
- const made=files.filter(file=>file.made).length;
- const added=files.reduce((sum,file)=>sum+file.added,0); const removed=files.reduce((sum,file)=>sum+file.removed,0);
+ const meta=(['new','edited','written','deleted'] as const).flatMap(kind=>{ const count=files.filter(file=>file.kind===kind).length; return count?[c(fileKinds[kind].count,count)]:[]; }).join(' · ');
+ // The whole Turn's lines, only where every file's are known.
+ const known=files.every(file=>file.added!==undefined);
  return <section className="tcard" data-card="files-changed">
   <button type="button" className="tcard__head" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(!open)}>
    <span className="tcard__ic"><ShellIcon name="diff"/></span>
-   <span className="tcard__titles"><span className="tcard__t">{c(...counted('filesChanged',files.length))}</span><span className="tcard__m">{c('filesChangedMeta',made,files.length-made)}</span></span>
-   <Counts added={added} removed={removed} c={c}/><ShellIcon name="chevronDown" className="chev"/></button>
-  <ul className="flist" id={id} hidden={!open}>{files.map(file=><li key={file.id} data-file={file.key}>
-   <ShellIcon name="file"/>
-   {file.key&&file.state!=='notNow'?<a className="flist__p" dir="ltr" href={href(file)} download={file.name.split('/').pop()} target="_blank" rel="noreferrer" aria-label={t('attachOpen',file.name)}>{file.name}</a>:<span className="flist__p" dir="ltr">{file.name}</span>}
-   <span className="tag">{c(file.made?'fileNew':'fileEdited')}</span><Counts added={file.added} removed={file.removed} c={c}/></li>)}</ul>
+   <span className="tcard__titles"><span className="tcard__t">{c(...counted('filesChanged',files.length))}</span><span className="tcard__m">{meta}</span></span>
+   {known&&<Counts added={files.reduce((sum,file)=>sum+(file.added??0),0)} removed={files.reduce((sum,file)=>sum+(file.removed??0),0)} c={c}/>}<ShellIcon name="chevronDown" className="chev"/></button>
+  <ul className="flist" id={id} hidden={!open}>{files.map(file=><FileRow key={file.id} file={file} href={href(file)} from={from} c={c} t={t}/>)}</ul>
  </section>;
 }
 

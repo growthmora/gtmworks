@@ -224,7 +224,7 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
    {/* The cards the Turn left (#1488): the sub-agents it handed work to, then the files it changed. */}
    {(!!message.subagents?.length||!!message.changed?.length)&&<div className="tcards">
     {message.subagents?.map(sub=><SubagentCard key={sub.id} sub={relay?withRelay(sub,relay):sub} agent={message.author_name} face={message.face||face} c={c} cb={cb}/>)}
-    {!!message.changed?.length&&<FilesChanged files={message.changed} href={fileHref} c={c} t={t}/>}</div>}
+    {!!message.changed?.length&&<FilesChanged files={message.changed} href={fileHref} from={{company,conversation:conversationId,reply:message.id}} c={c} t={t}/>}</div>}
    {/* The reactions on the reply (#1492): its person's own, which they take off by pressing it, and its Agent's. */}
    {reactionsOf(message.author_name,message.face||face,reactable?()=>onReact(message.reaction!,null):undefined)}
    {/* The row under the Agent's words (#1477; group 6's): Copy, "Copy full response" when its Turn wrote them in several
