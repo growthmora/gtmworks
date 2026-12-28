@@ -644,9 +644,10 @@ function Guide({href,children}:{href:string,children:ReactNode}) {
 // The Owner's own server (#458): a name, an address, the sign-in kind and, for a token, the token itself; or, as its own
 // kind (#459), a command and its arguments, one per line, which run in the Company's work sandbox. Test adds it to the
 // chosen Agent's profile and reads back the tools the server lists (names only); Add turns it on, and an OAuth server
-// then opens the vendor's window as every app does. The token is kept in this form until the answer and cleared at once;
-// gtmworks never stores or returns it. A preset (Open Design, decision 0079) opens the same form in the command kind with
-// its name, command and arguments filled in, every one editable, and links the guide that says how to run it.
+// then opens the vendor's window as every app does. The token stays in this form's own state, so a Test and a refused Add
+// keep it for the next press (#5472), until the tool is added or the form is left; gtmworks never stores or returns it.
+// A preset (Open Design, decision 0079) opens the same form in the command kind with its name, command and arguments
+// filled in, every one editable, and links the guide that says how to run it.
 function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResults}:{place:AppsPlace,company:string,owner:boolean,item:AppItem,text:Text,agent?:string,results:AddResults|null,setResults:Dispatch<SetStateAction<AddResults|null>>}) {
  const say=sayer(text); const redraw=useSettingsRedraw(); const reader=useAppsReader(company);
  const own=item.agents.filter(agent=>agent.own);
@@ -751,7 +752,7 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
     // The server answers, but its name is another App's (#2607): Add will be refused, and that App's page is offered.
     if(shown?.taken===true&&typeof shown.key==='string') { setTaken(shown.key); setError('error.appsNameTaken'); }
     show('own-tools-sec');
-    setToken(''); setBusy(false); return;
+    setBusy(false); return;
    }
    if(kind==='oauth') {
     const agent=picks[0]!;
@@ -772,7 +773,7 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
     if(!answer.ok) {
      const code=String(answer.body.error||'appsFailed');
      if(!outcomes.length&&code!=='appsFailed'&&code!=='appsAgentNotOwn') {
-      setBusy(false); setToken(''); if(code==='appsNameTaken'&&typeof answer.body.key==='string') setTaken(answer.body.key); refuse(`error.${code}`); return;
+      setBusy(false); if(code==='appsNameTaken'&&typeof answer.body.key==='string') setTaken(answer.body.key); refuse(`error.${code}`); return;
      }
      outcomes.push({agent,state:'failed',reason:''}); continue;
     }
@@ -781,7 +782,9 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
     const log=answer.body.log==='missing'||answer.body.log==='written'?answer.body.log:undefined;
     outcomes.push({agent,state:String(answer.body.state||''),reason:reasonIn(answer.body),...(log?{log}:{})});
    }
-   setToken(''); setBusy(false);
+   // With every Agent's line "not added", the tool was added to none: the token stays for the next press (#5472).
+   if(outcomes.some(one=>one.state!=='failed')) setToken('');
+   setBusy(false);
    // The Apps are read again whenever an Agent's server was turned on, its line written or not (#3042).
    const changed=outcomes.some(one=>one.state!=='failed'&&one.state!=='had');
    // Every picked Agent has it, it answered and its line is written: the new App's own page opens, with the toast (#2696).
