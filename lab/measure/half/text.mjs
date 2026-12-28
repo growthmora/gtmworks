@@ -1,0 +1,11 @@
+export const long=['## Hw autumn tasting: the invitation','',
+'Here is the invitation and the week it goes out in. The first lines carry the date and the place, because that is what a reader on a phone sees before deciding to open it.','',
+'Come and taste the autumn roast at the counter on Saturday, from ten until one. We pour it three ways, filter, flat white and cold, and the baker brings fig and toffee slices to go with it.','',
+'| Day | Channel | What goes out | Owner | Send time | Goal of the message |','|---|---|---|---|---|---|',
+'| Monday 4 January | Newsletter | The invitation with the three pours and a map to the counter | Social Planner | 08:30 | 120 replies or saves |',
+'| Wednesday 6 January | Instagram | A short reel of the first pour, caption with the date | Video Producer | 12:00 | 40 shares |',
+'| Friday 8 January | Counter cards | A small card handed over with every cup, with the date | Community Host | all day | 200 cards handed out |',
+'| Saturday 9 January | Stories | Photos from the tasting while it runs | Social Planner | 10:15 | 25 people tag the shop |','',
+'### Why this order','',
+...Array.from({length:6},(_,at)=>`Point ${at+1}: the message is short, names one thing to do and says when it ends, so that a person reading it between two other things knows whether it is for them. We check the replies the next morning.`).flatMap(line=>[line,'']),
+'Say the word and I will cut it to half the length.'].join('\n');

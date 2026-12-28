@@ -240,6 +240,29 @@ Before it, the same daily acts were tried with the connection cut in the middle 
 
 Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh` and `team.sh`.
 
+### The twenty-fourth ten: gtmworks in half of the screen
+
+Somebody who works all day with an email or a sheet on one half of the screen and gtmworks on the other. Two windows, with a mouse and a keyboard, never a finger: 960x940 (half of a 1920 screen) and 720x790 (half of a 1440 one, where the app draws its narrow form). Baseline, on `main` at `b7dae6c87`, in the Company with a year of work.
+
+| | Task | Presses at 1440 | at 960 | at 720 | Page changes | Waiting at 960, s | What goes wrong in half of the screen |
+|---|---|---|---|---|---|---|---|
+| 231 | Ask an Agent for a text and copy it out | 3 | 3 | 5 | 2 | 1.3 | nothing |
+| 232 | To another Agent's chat and back, twice | 4 | 4 | 5 | 4 | 1.0 | nothing (at 720 the search box is the short way: 9 letters) |
+| 233 | Read an Agent's file beside its chat, and ask for a change | 3 | **5** | **5** | 0 | 0.9 | The file covers the chat and its message box: it is closed to write, and opened again to see what changed |
+| 234 | Find a Task, read it, comment, pass it | 7 | 7 | 7 | 1 | 1.0 | nothing |
+| 235 | Move a Task two columns to the right | 1 | 1 | **4** | 0 | 1.6 (**4.7** at 720) | **At 720 the board never moves under a carried Task**: held at the edge it stays, and the Task goes back without a word ([picture](looks/half-screen/card-held-at-the-edge.png)) |
+| 236 | A Plan card: tick a step, set a date, the next card | 7 | 7 | **9** | 3 | 1.7 | At 720 the Save of the Dates box is under its edge |
+| 237 | Carry a Plan card to a list out of sight | 1 | 1 | 1 | 0 | 1.6 | nothing |
+| 238 | Answer the first two waiting in the Inbox | 6 | 7 | 7 | 1 | 1.3 | The open Task covers the whole list |
+| 239 | Find words an Agent said last week | 2 | 2 | 2 | 1 | 0.5 | nothing |
+| 240 | Change a Routine's time, and an Agent's instructions | 14 | 14 | 15 | 4 | 2.2 | "How it runs" opens its fields under the edge of the window, at 1440 too, with the cursor nowhere: a press that seems to do nothing |
+
+What holds: every page fits at both widths with no sideways scroll; chats keep their place and a half-written comment lives through 960, 720, 1440 and back; a Plan board moves under a carried card at both widths; the search box is two presses everywhere. One narrow window costs almost nothing here, which I did not expect.
+
+To be mended without asking: 235, 236 and 240. 233 is a look, asked as question 14 below. 238 I leave: folding the side panel once gives the list back.
+
+Not judged: a trackpad's swipe, a finger, Firefox and Safari. Run it: `W=960 node lab/measure/twentyfourth.mjs`, and `W=720`.
+
 ### The twenty-third ten: a new client begins
 
 An agency takes on a small roastery that sells by post. What the client sent is on the computer: a brief, a price list, a page on how they sound, a logo. In one week the Agents must know this client as well as they know the rest. Baseline, on `main` at `b7dae6c87`, in the Company with a year of work; two clean runs with the same presses in each.
@@ -712,6 +735,13 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 | ![now](looks/which-company/before.png) | ![asked](looks/which-company/after-count.png) |
 
 13. **Notifications are chosen in each Company apart (task 215).** Turned on in one Company, the others stay silent, and the setting says "on in this browser". And a notification names the Agent but not the Company, where every Company has an Agent called Lead. Two answers I would take: on in every Company of the person when turned on in one, with the switch still there to silence one; and the Company's name in the title for a person in more than one. Neither is built, since the first changes what somebody has chosen.
+
+14. **A file beside its chat in half of the screen (task 233).** An open file stands beside the chat only where the chat is 860 px wide or more, and covers the whole window below that. In half of a screen it always covers, so what to change is held in the head: the file is closed, the message written, the file opened again. Each side may be as narrow as 360 px by the design's own rule, so 720 is enough for both. It is one number (`roomForBoth`, `app/artifact-area.tsx`) and holds for whiteboards an Agent drew too. The pictures were taken with that number changed and nothing else. At 960 the side panel has to be folded for it. May I ship it?
+
+| | Now | With 720 |
+|---|---|---|
+| Half of a 1920 screen, side panel folded | ![now](looks/half-screen/file-960-before.png) | ![asked](looks/half-screen/file-960-after.png) |
+| Half of a 1440 screen | ![now](looks/half-screen/file-720-before.png) | ![asked](looks/half-screen/file-720-after.png) |
 
 **Left:**
 
