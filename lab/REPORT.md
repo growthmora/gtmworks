@@ -645,6 +645,7 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5453](https://github.com/growthmora/gtmworks/pull/5453) (#5451) | A text an Agent hands over by its name opens as a text, with its headings and lists. | Tasks 201 to 210: it opened as raw Markdown, stars and hashes to be read through |
 | [#5458](https://github.com/growthmora/gtmworks/pull/5458) (#5454) | A Plan card copied with Ctrl+C, "Copy link" or Share pastes as its name with its link, in a chat, a comment or a mail. | Task 200: 94 letters written again before, none now |
 | [#5461](https://github.com/growthmora/gtmworks/pull/5461) (#5456) | Four small faults of the Plan board met in a meeting: the due dates of the all-boards filter stand in lines and Escape closes it, the first press on "Comments" shows the comments, and `@jonah` in a new card's title puts the one Jonah on it. | Task 195: 7 presses to 6, 1.3 s to 0.9 |
+| [#5466](https://github.com/growthmora/gtmworks/pull/5466) (#5455) | The Plan board's keys (J, K, D and the rest) work again once a comment is sent or Members, Labels, Dates or a new card's box closes; the comments of the card gone to next are read, however fast one goes. | Task 193: 15 presses to 12, 1.0 s to 0.6; before, the letter for the next card was typed into the comment just sent |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -704,7 +705,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - The search box could read the chat under its highlighted row before Enter is pressed (task 190). It saves 0.07 s of 1.7: most of that wait is the typing. Kept in `lab/left/search-row-early.patch`.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** the keyboard comes back to the card and the board ([#5466](https://github.com/growthmora/gtmworks/pull/5466), #5455, from the twentieth ten); somebody in several Companies sees which one they are in ([#5469](https://github.com/growthmora/gtmworks/pull/5469), #5463, from the twenty-second). The "now" figures of 193, 194 and 217 to 219 were measured with them.
+**On its way:** somebody in several Companies sees which one they are in ([#5469](https://github.com/growthmora/gtmworks/pull/5469), #5463, from the twenty-second). The "now" figures of 193, 194 and 217 to 219 were measured with them.
 
 **A test of mine that others had to repair:** #5394 changed what a press on a sent picture does, and a test that runs only after the merge still waited for a new tab (#5398, repaired in #5399). Since then the whole suite runs on my branch before the merge when a change reaches several screens.
 
