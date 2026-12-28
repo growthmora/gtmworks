@@ -91,6 +91,7 @@ export const steps={
   works:([freed,held,logged])=>freed.state==='freed'&&held.state==='kept'&&logged.state==='logged'},
  'the subscription accounts are read with their emails':{routes:['GET /subscription-accounts'],does:({read,kept})=>read.manage(kept.connection('default'),read.readPath.subscriptionAccounts('default')).then((/** @type {any} */ said)=>({state:read.refusal(said.response),read:Array.isArray(said.result?.accounts)})),works:said=>said.read},
  'what each AI account can do is read':{routes:['GET /account-states'],does:({on})=>on().providers.accountStates(),works:said=>said.state==='found'},
+ 'which side jobs\' models were refused is read':{routes:['GET /side-job-refusals'],does:({on})=>on().models.sideJobRefusals(),works:said=>said.state==='found'},
  'a session is listed, read, and its last words told':{routes:['GET /session-list','GET /session-messages','POST /session-words'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); return [await sessions.newest({limit:50}),await sessions.messages(session),await sessions.words([session]).then((/** @type {any} */ said)=>({...said,sessions:said.sessions&&Object.fromEntries(said.sessions)})),session]; },
   works:([list,page,words,session])=>list.state==='found'&&!!list.mark&&list.sessions.some((/** @type {any} */ one)=>one.id===session)&&page.messages?.some((/** @type {any} */ one)=>one.content==='the reply')&&/the reply/.test(words.sessions?.[session]?.words??'')},

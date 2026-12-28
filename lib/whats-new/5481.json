@@ -1,0 +1,8 @@
+{
+ "issue": 5481,
+ "date": "2026-12-28",
+ "en": {
+  "title": "See when a long conversation is being summed up",
+  "body": "Before an agent answers in a very long conversation it now says that it is summing up the earlier part first, and Settings tells you when the model you chose for a side job was refused and another one did the work."
+ }
+}

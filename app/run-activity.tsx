@@ -69,14 +69,15 @@ const beforeTheRun:LiveRun={run:'',steps:[],now:null};
 // `senderAbove` (#4442): the live Turn's sender line stands just above and shows the name, so the line keeps it for a screen
 // reader alone.
 // `thinking` (#1487): the model reasons now, after a Step too, so the line says "Thinking" rather than "Writing the reply".
+// `summing` (#5481): the Engine sums up the earlier Conversation before it answers, which can take minutes, and the line says so.
 // `asks` (#4665): the Turn waits on a person for a box, a permission or an answer, and the line says so in place of a tool's name
 // and a time that counts nobody's work.
-export function WorkingLine({view,senderAbove,writing,thinking,wait,asks,working,agent,face,c,cb}:{view:LiveRun|null,senderAbove?:boolean,writing?:boolean,thinking?:boolean,wait?:string,asks?:boolean,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
+export function WorkingLine({view,senderAbove,writing,thinking,wait,summing,asks,working,agent,face,c,cb}:{view:LiveRun|null,senderAbove?:boolean,writing?:boolean,thinking?:boolean,wait?:string,summing?:boolean,asks?:boolean,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
  if(asks) return <p className="activity convo-status" role="status" aria-live="polite" data-live data-asks>
   <span className="dot dot--waiting" aria-hidden="true"/><span aria-hidden="true"><AgentFace agent={face} size={16}/></span>
   <bdi className={`activity__who${senderAbove?' sr-only':''}`}>{agent}</bdi><span className="activity__t">{c('activityAsks')}</span>
  </p>;
- return <ActivityLine view={view??beforeTheRun} senderAbove={senderAbove} writing={writing} thinking={thinking} wait={wait} working={working} agent={agent} face={face} c={c} cb={cb}/>;
+ return <ActivityLine view={view??beforeTheRun} senderAbove={senderAbove} writing={writing} thinking={thinking} wait={wait} summing={summing} working={working} agent={agent} face={face} c={c} cb={cb}/>;
 }
 
 // The live line (design-reference: .activity): the working dot, the Agent's face and name, then its step now as the steps
@@ -85,11 +86,11 @@ export function WorkingLine({view,senderAbove,writing,thinking,wait,asks,working
 // "Thinking" before the first. Each new step rises in and breathes (`is-swap`); the first does not rise.
 // After them, how long the Turn has run (#1549), counted each second until it ends; read by sight only, so the live region
 // is not told a new number each second.
-function ActivityLine({view,senderAbove=false,writing,thinking=false,wait='',working,agent,face,c,cb}:{view:LiveRun,senderAbove?:boolean,writing?:boolean,thinking?:boolean,wait?:string,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
+function ActivityLine({view,senderAbove=false,writing,thinking=false,wait='',summing=false,working,agent,face,c,cb}:{view:LiveRun,senderAbove?:boolean,writing?:boolean,thinking?:boolean,wait?:string,summing?:boolean,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
  const now=view.now;
  // Hermes's own label of the call where it gave one (#1329), its raw line otherwise; opening it is the steps list's.
- const said=now?(now.label?[<bdi key="tool">{now.label}</bdi>]:rawLine(now,c,cb)):[c((view.steps.length||writing)&&!thinking?'activityWriting':'activityThinking')];
- const key=now?`${view.steps.length}:${now.tool}:${now.label??now.preview??''}`:`${view.steps.length}:${thinking?'thinking':'none'}`;
+ const said=summing?[c('activitySumming')]:now?(now.label?[<bdi key="tool">{now.label}</bdi>]:rawLine(now,c,cb)):[c((view.steps.length||writing)&&!thinking?'activityWriting':'activityThinking')];
+ const key=summing?'summing':now?`${view.steps.length}:${now.tool}:${now.label??now.preview??''}`:`${view.steps.length}:${thinking?'thinking':'none'}`;
  const [first]=useState(key);
  return <p className="activity convo-status" role="status" aria-live="polite" data-live>
   <span className="dot dot--working" aria-hidden="true"/><span aria-hidden="true"><AgentFace agent={face} size={16}/></span>

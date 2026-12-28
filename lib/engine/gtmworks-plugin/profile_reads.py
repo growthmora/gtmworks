@@ -99,7 +99,7 @@ ALLOWED = re.compile(
     rf"|analytics/usage\?{_PROFILE}&days=(?:7|30|90)"
     rf"|plugins/gtmworks/routine-week\?{_PROFILE}&since=\d{{1,11}}"
     rf"|plugins/gtmworks/usage-(?:sessions\?{_PROFILE}&days=(?:7|30|90)|outcomes\?{_PROFILE})"
-    rf"|plugins/gtmworks/(?:subscription-accounts|account-states)\?{_PROFILE}"
+    rf"|plugins/gtmworks/(?:subscription-accounts|account-states|side-job-refusals)\?{_PROFILE}"
     rf"|env/reveal\?{_PROFILE}&key=(?:{'|'.join(REVEALED)})"
     r")$"
 )

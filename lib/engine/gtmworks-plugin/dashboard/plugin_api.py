@@ -32,7 +32,8 @@ the looks that woke nobody (#4204, look_store.py), the times a Routine that star
 what each of its Routines runs (#5427, routine_prints.py); and, for the
 root profile's subscription accounts, each entry's email and whether the one provider-wide usage slot belongs to it
 (#4163, subscription_accounts.py), and, for any profile, what each of its AI accounts can do now (#4438,
-account_states.py). Only the hub check reaches out of the Engine, to the hub's own sources, as the
+account_states.py), and which of its side jobs' chosen models were refused, another doing the work (#5481,
+side_job_refusals.py). Only the hub check reaches out of the Engine, to the hub's own sources, as the
 Engine's own hub routes do, and the subscription accounts route asks Anthropic's own profile route for a Claude token's
 email. As the dashboard starts, what its first reads would wait for is loaded (#4510, warm.py)."""
 from __future__ import annotations
@@ -106,6 +107,7 @@ warm = _beside("warm")
 routine_history = _beside("routine_history")
 routine_week = _beside("routine_week")
 waiting = _beside("waiting")
+side_job_refusals = _beside("side_job_refusals")
 asked_calls = _beside("asked_calls")
 
 router = APIRouter()
@@ -606,6 +608,17 @@ def waiting_now(profile: str = Query(min_length=1, max_length=64)):
     from hermes_cli.web_server_profiles import _config_profile_scope
     with _config_profile_scope(profile):
         return {"waiting": waiting.now()}
+
+
+# The side jobs whose chosen model its Provider refused while another did the work (#5481, side_job_refusals.py), read beside
+# the choices themselves for Settings. No word of the refusal is in it.
+@router.get("/side-job-refusals")
+def side_job_refusal_list(profile: str = Query(min_length=1, max_length=64)):
+    if not session_reads.PROFILE.match(profile):
+        raise HTTPException(status_code=422, detail="a profile is named")
+    from hermes_cli.web_server_profiles import _config_profile_scope
+    with _config_profile_scope(profile):
+        return {"refusals": side_job_refusals.now()}
 
 
 # The whole call an open Permission request of a private Conversation asks about, whose Turn this process runs (#5144,

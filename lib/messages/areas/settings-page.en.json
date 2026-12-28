@@ -130,5 +130,8 @@
   "agentsSortName": "Name",
   "settingsSignIns": "Saved sign-ins",
   "settingsSignInsSub": "Names and passwords the Agents use to sign in to sites. All the Company’s Agents can use each one, on its own site only.",
-  "settingsFind.sign-ins": "saved sign-ins, passwords, logins, sign in to a site, website, username, vault, credentials"
+  "settingsFind.sign-ins": "saved sign-ins, passwords, logins, sign in to a site, website, username, vault, credentials",
+  "settingsSideJobsRefused": "The provider refused {0} for {1}. {2} did the work instead.",
+  "settingsSideJobsRefusedRow": "{0}. A chosen model was refused.",
+  "settingsSideJobsRefusedSame": "The provider refused {0} for {1}. Another provider served the same model instead."
 }

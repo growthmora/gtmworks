@@ -237,6 +237,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/visits.py',
   'lib/engine/gtmworks-plugin/voice_note.py',
   'lib/engine/gtmworks-plugin/waiting.py',
+  'lib/engine/gtmworks-plugin/side_job_refusals.py',
   'lib/engine/gtmworks-plugin/webhook_secrets.py',
   'lib/engine/gtmworks-plugin/webhook_tool.py',
   'lib/engine/gtmworks-plugin/webhook_turns.py',

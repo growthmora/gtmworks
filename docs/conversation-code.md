@@ -242,6 +242,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | Sub-agents | `conversation-turns-subagents.test.mjs` |
 | The rate limit's retry | `conversation-turns-retry.test.mjs` |
 | A provider's usage limit: the Engine's wait line, and a reset a day or more away armed by a press (#2520) | `conversation-turns-provider-wait.test.mjs` |
+| The line while the Engine sums up the earlier Conversation, read again after a reload (#5481) | `conversation-turns-summing.test.mjs` |
 | A send forwarded to the gateway's queue behind a Turn of its own (a Kanban wake): queued, and drawn running only once its Turn begins (#2882) | `conversation-turns-forwarded.test.mjs` |
 | A model call no retry can fix, and the fake's account walk | `conversation-turns-model-cause.test.mjs` |
 | A session's model no provider serves, moved before its Turn (#2103) | `conversation-turns-model.test.mjs` |

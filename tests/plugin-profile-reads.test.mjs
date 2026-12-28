@@ -28,7 +28,7 @@ profile = 'ag-' + 'a' * 32
 out = {}
 good = [
     '/api/profiles', '/api/config/defaults', '/api/providers/oauth', '/api/credentials/pool', '/api/credentials/pool?profile=default',
-    '/api/plugins/gtmworks/subscription-accounts?profile=default', f'/api/plugins/gtmworks/account-states?profile={profile}',
+    '/api/plugins/gtmworks/subscription-accounts?profile=default', f'/api/plugins/gtmworks/account-states?profile={profile}', f'/api/plugins/gtmworks/side-job-refusals?profile={profile}',
     f'/api/config?profile={profile}', f'/api/config?profile={profile}&include_defaults=false', f'/api/config/schema?profile={profile}',
     f'/api/env?profile={profile}', f'/api/model/options?profile={profile}', f'/api/model/moa?profile={profile}', f'/api/tools/toolsets/image_gen/config?profile={profile}',
     f'/api/providers/oauth?profile={profile}',

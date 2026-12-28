@@ -93,7 +93,7 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
  // Agents that held different values are not offered an Undo that would write the most held one over the others.
  const restorable=differ===0&&!unread.length&&common!==undefined&&writable(common)?common:undefined;
  const pick=(next:string|null)=>{ if(applying||(next===common&&!differ&&!missed.length&&!missing.length&&picked===undefined)) return; void apply(next,{restore:restorable}); };
- return {value,pick,choose:apply,common,restorable,differ,read:agents.length-unread.length,unread,applying,saved,error,missed,missing};
+ return {value,values,pick,choose:apply,common,restorable,differ,read:agents.length-unread.length,unread,applying,saved,error,missed,missing};
 }
 export type CompanyApply=ReturnType<typeof useCompanyApply>;
 
