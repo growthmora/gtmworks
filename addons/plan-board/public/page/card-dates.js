@@ -24,6 +24,8 @@ export function drawDatesPopover(card, close) {
   const startDay = dateBox(t('startDateDay'), localDate(start), Boolean(card.start));
   const dueOn = el('input', { type: 'checkbox', checked: Boolean(card.due), 'aria-label': t('dueDate') });
   const dueDay = dateBox(t('dueDateDay'), localDate(due), Boolean(card.due));
+  // Opened, the keyboard is on the due date: its box, or its tick while the card has none (#5455).
+  (card.due ? dueDay : dueOn).setAttribute('data-first', '');
   const dueTime = el('input', { type: 'time', value: localTime(due), 'aria-label': t('dueDateTime'), disabled: !card.due });
   const repeat = el('select', { 'aria-label': t('repeat'), disabled: !card.due }, el('option', { value: '', text: t('repeatNever') }),
     Object.entries(repeatWords).map(([value, text]) => el('option', { value, text, selected: card.repeat === value })));

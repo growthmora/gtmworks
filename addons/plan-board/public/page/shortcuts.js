@@ -1,4 +1,4 @@
-import { addressInApp, api, canChange, canvas, colourOf, el, failedWith, moveOf, namedLink, notice, placedAmong, putBack, say, shortcutsOn, t, typing, visitor, within } from './shared.js';
+import { addressInApp, api, boxes, canChange, canvas, colourOf, el, failedWith, fromButton, moveOf, namedLink, notice, placedAmong, putBack, say, shortcutsOn, t, typing, visitor, within } from './shared.js';
 import { boardId, current, currentList, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { archiveCard, cardOf, cardWindow, closeCard, hovered, openCard, openPopover, saveCard, toggleLabel, vote } from './card.js';
@@ -249,9 +249,8 @@ export function start() {
     if (key === 'z' && canChange) { event.preventDefault(); undoAct(event.shiftKey ? 'redo' : 'undo'); return; }
     // `]` closes the board menu from inside it too.
     if (key === ']' && !event.shiftKey && !held.opened) { event.preventDefault(); if (held.menuOpen) closeBoardMenu(); else showPanel('menu'); return; }
-    // On the board's name, where the focus is once the switcher is closed, they work too; Enter and Space press it (#4547).
-    const onName = within(event.target, '#switcher-button') && event.key !== 'Enter' && event.key !== ' ';
-    if (held.opened || !onName && within(event.target, 'button, .popover, #board-menu, .switcher')) return;
+    // From a button too (#4547, #5455), where the focus is once a box closes; Enter and Space press it.
+    if (held.opened || within(event.target, boxes) || within(event.target, 'button') && !fromButton(event)) return;
     const front = event.target.closest?.('[data-card]');
     const here = cardOf(front?.dataset.card ?? hovered);
     if (here && cardShortcut(event, here.card, here.list)) { event.preventDefault(); return; }

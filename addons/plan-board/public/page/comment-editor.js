@@ -179,8 +179,9 @@ export function commentEditor({ body = '', label, save, saved, cancel, left, kno
     try { done = await save(sentBody, sending); } finally { saving = false; offerSave(); }
     if (draft === sending && !sending.unsure) draft = null;
     if (done && area.value === sent && stored() === sentBody) {
-      if (saved) saved();
-      else { area.value = ''; mentioned.clear(); fit(); }
+      // A new comment's box empties for the next one; an edit closes with its words.
+      if (!cancel) { area.value = ''; mentioned.clear(); fit(); }
+      saved?.();
     }
     offerSave();
   };

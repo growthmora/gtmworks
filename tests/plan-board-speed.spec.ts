@@ -79,8 +79,13 @@ test('a comment, a tick and a move are drawn before the Add-on answers, and kept
   await expect(pending).toContainText('Drawn before its answer');
   await expect(pending).toHaveAttribute('aria-busy','true');
   expect(comments.held).toHaveLength(1);
+  // Gone elsewhere before the answer: its box still closes, and the person is not pulled back from there (#5455).
+  const title=page.getByRole('textbox',{name:en.cardTitle});
+  await title.focus();
   comments.release();
   await expect(pending).toHaveCount(0);
+  await expect(page.locator('.comment-editor')).toHaveCount(0);
+  await expect(title).toBeFocused();
   await expect(page.locator('[data-comment]',{hasText:'Drawn before its answer'})).toHaveCount(1);
 
   const ticks=await holdWrites(one.context,'PATCH',/\/api\/items\/[0-9a-f-]+$/);

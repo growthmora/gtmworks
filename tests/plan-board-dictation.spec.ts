@@ -121,20 +121,22 @@ for(const size of [desktop,phone]) {
    await save.click();
    await expect(inside.locator('.history-item.comment')).toHaveCount(1);
    await expect(inside.locator('.history-item.comment .comment-text')).toHaveText('Ready: Ship the launch post');
-   await expect(area).toHaveValue('');
+   // Sent, the box closes (#5455).
+   await expect(area).toHaveCount(0);
    await expect.poll(()=>commentCount(card)).toBe(1);
    expect(await commentsOn(card)).toEqual([{body:'Ready: Ship the launch post',edited:false}]);
    expect(fake.settings.transcriptions.length).toBe(recorded+3);
    // Ctrl+Enter (⌘+Enter on a Mac) saves a recording the same way.
    for(const key of ['Control+Enter','Meta+Enter']) {
     const label=key==='Control+Enter'?'Control':'Meta';
+    await inside.locator('[data-focus="compose"]').click();
     await area.fill(`${label}:`);
     await startRecording(editor,area,mic);
     await expect(save).toHaveText(en.dictationStopAndSend);
     await area.press(key);
     await expect.poll(()=>commentCount(card)).toBe(label==='Control'?2:3);
     expect((await commentsOn(card)).map(one=>one.body)).toContain(`${label}: Ship the launch post`);
-    await expect(area).toHaveValue('');
+    await expect(area).toHaveCount(0);
    }
    await expect(inside.locator('.history-item.comment')).toHaveCount(3);
    expect(fake.settings.transcriptions.length).toBe(recorded+5);
@@ -226,8 +228,7 @@ for(const size of [desktop,phone]) {
    expect(await commentsOn(card)).toEqual([{body:'Waiting: Ship the launch post',edited:false}]);
    await expect(inside.locator('.history-item.comment')).toHaveCount(1);
    await expect(inside.locator('.history-item.comment .comment-text')).toHaveText('Waiting: Ship the launch post');
-   await expect(area).toHaveValue('');
-   await expect(save).not.toHaveAttribute('aria-busy','true');
+   await expect(area).toHaveCount(0);
    expect(fake.settings.transcriptions.length).toBe(recorded+1);
    // The same on an edit: pressing Save while its words are written waits and updates the comment once.
    const item=inside.locator('.history-item.comment').first();

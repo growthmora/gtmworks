@@ -1,7 +1,7 @@
 import { addressInApp, api, editRefusal, el, later, notice, readLimit, t } from './shared.js';
 import { refresh, write } from './board.js';
 import { draw, fileAddress } from './lists.js';
-import { cardOf, colourWords, day, drawCard, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
+import { cardOf, cardWindow, colourWords, day, drawCard, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
 import { agentFace, withPhoto } from './faces.js';
 import { drawMarkdown } from './description.js';
 import { valueWords } from './activity-words.js';
@@ -66,8 +66,20 @@ export function startHistory(id) {
   if (id) { drawHistory(); readHistory(); } else historyBox.replaceChildren();
 }
 /** The card's comment box: what is typed in it is posted on that card. @param {string} id */
-const composerOf = id => commentEditor({ place: `comment:${id}`, label: t('writeComment'), save: (text, draft) => postComment(id, text, draft),
-  left: () => { composing = false; drawHistory(); historyBox.querySelector('[data-focus="compose"]')?.focus(); } });
+function composerOf(id) {
+  // Sent, or left empty with Escape, the box closes to its button and the card has the keyboard, so its letters work and
+  // the next comment is one press away (#5455). A person who went somewhere else meanwhile is not pulled back.
+  const close = () => {
+    if (composerEditor !== editor) return;
+    const at = document.activeElement;
+    composing = false;
+    // On the page's body: the button pressed to send was disabled while it sent.
+    if (editor.element.contains(at) || at === document.body && document.hasFocus()) cardWindow.querySelector('.card-window')?.focus({ preventScroll: true });
+    drawHistory();
+  };
+  const editor = commentEditor({ place: `comment:${id}`, label: t('writeComment'), save: (text, draft) => postComment(id, text, draft), saved: close, left: close });
+  return editor;
+}
 /** The open card's comment box as the board lets the person comment now: made if it lets them since the card opened, and
  * none while it does not, its draft kept (#3703's review). */
 /** Why this card's comment box is not offered: archived, for one who comments on the board's cards; else what they do next. */
