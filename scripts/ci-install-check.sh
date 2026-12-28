@@ -2309,7 +2309,7 @@ docker run --rm -v "$root:/root-folder" "$alpine_image" rm -rf /root-folder/stab
 stable=$(node scripts/latest-release.mjs "$dir" "$1") || fail "the published release $1 and its two files"
 echo "published release: $stable; this release: $first"
 [[ $(ls -A "$dir" | wc -l) == 2 ]] || fail 'the release install directory holds only the two release files'
-sh "$dir/install.sh" || fail "install $stable from its two published files"
+install_published "$dir" || fail "install $stable from its two published files"
 cd "$dir"
 [[ $(cat .install-release) == "$(sed -n 's/^release_image=//p' install.sh)" ]] || fail "the install runs the image $stable pins"
 probe "on $stable"

@@ -382,7 +382,7 @@ test('the release-update area installs the latest published release and v0.3.0 f
   assert.doesNotMatch(area + one, /git (worktree|fetch|cat-file)|[0-9a-f]{40}/, 'no fixed commit');
   assert.equal((area.match(/v\d+\.\d+\.\d+/g) ?? []).every(tag => tag === 'v0.3.0'), true, 'the one fixed tag is v0.3.0');
   assert.match(one, /stable=\$\(node scripts\/latest-release\.mjs "\$dir" "\$1"\)/, 'the named release, by its tag');
-  assert.match(one, /sh "\$dir\/install\.sh" \|\| fail/, 'installed from its own install.sh');
+  assert.match(one, /\ninstall_published "\$dir" \|\| fail/, 'installed from its own install.sh, which install_published runs');
   assert.match(one, /cp "\$root\/release-first\/docker-compose\.install\.yml" "\$root\/release-first\/install\.sh" \. .*\n(?:.*\n)*?\s*sh install\.sh update(?: > [\w.-]+ 2>&1)? \|\| /, 'updated to this release with its two files');
   // The drop's backup: named, checked, before the first migration, restorable, and the old board gone after it.
   for (const check of ["grep -Fxq 'The backup passed its check.' stable-update.log", "(( backed < migrated && checked < migrated ))", "[[ -n $cutover ]] && (( cutover > answered ))",
@@ -909,6 +909,49 @@ echo "$n"`], { encoding: 'utf8' }).stdout.trim();
   }
   const cutOff = script.slice(script.indexOf("echo '== a run cut off halfway is put right by the next one'"));
   assert.match(cutOff, /^updater_until_read first \|\| \{.*\}\nfor folder in [^\n]*runs_release "\$folder" '# 0\.0\.3'/m);
+});
+
+// #5445: v0.3.0's installer was published before an installer repeated a deadlocked migration by itself (#983). Its cutover
+// met its own worker's reads (run 52188718859), it said "run the install command again", and the proof stopped there.
+test('install_published runs the install command again only for an installer that cannot repeat a deadlock itself', () => {
+  const dir = mkdtempSync(resolve(tmpdir(), 'install-published-'));
+  const deadlock = 'psql:/migrations/1_cutover.sql:57: ERROR:  deadlock detected';
+  const again = 'This release serves, but its cutover migrations did not apply: run the install command again.';
+  // Each run of the stand-in installer says the next of these and fails, then the runs after them succeed.
+  const run = (failures, { repeats = false } = {}) => {
+    rmSync(`${dir}/runs`, { force: true });
+    for (let n = 1; n <= 9; n += 1) rmSync(`${dir}/failure-${n}`, { force: true });
+    failures.forEach((lines, n) => writeFileSync(`${dir}/failure-${n + 1}`, `${lines.join('\n')}\n`));
+    writeFileSync(`${dir}/install.sh`, `${repeats ? "# grep -q 'ERROR:  deadlock detected' migrations.log\n" : ''}echo run >> '${dir}/runs'
+failure="${dir}/failure-$(wc -l < '${dir}/runs' | tr -d ' ')"
+if [ -f "$failure" ]; then cat "$failure" >&2; exit 3; fi
+echo installed
+`);
+    const out = spawnSync('bash', ['-c', `set -e; . scripts/ci-install-lib.sh; install_published "$1" || { echo "failed $?"; exit 0; }`, '_', dir], {
+      encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: dir },
+    });
+    return { runs: readFileSync(`${dir}/runs`, 'utf8').trim().split('\n').length, out: out.stdout };
+  };
+  try {
+    assert.equal(run([]).runs, 1, 'an install that succeeds runs once');
+    const second = run([[deadlock, again]]);
+    assert.equal(second.runs, 2);
+    assert.ok(second.out.includes(deadlock) && second.out.includes('installed') && !second.out.includes('failed'), 'both runs are in the log');
+    const stuck = run(Array(9).fill([deadlock, again]));
+    assert.equal(stuck.runs, 5, 'five runs at most, as an installer that repeats it does');
+    assert.match(stuck.out, /failed 3/);
+    for (const [why, lines, options] of [
+      ['another failure of the cutover', ['ERROR:  column does not exist', again]],
+      ['a deadlock the installer did not ask to be run again for', [deadlock]],
+      ['an installer that repeats a deadlock itself', [deadlock, again], { repeats: true }],
+    ]) {
+      const { runs, out } = run([lines], options);
+      assert.equal(runs, 1, why);
+      assert.match(out, /failed 3/, why);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // #3695: the sizes area holds a render under a limit it must be stopped at. A render's peak varies from run to run by
