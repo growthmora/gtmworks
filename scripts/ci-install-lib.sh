@@ -656,9 +656,8 @@ watch_worker_events() {
 install_published() {
   local log="$RUNNER_TEMP/published-install.log" run status
   for run in 1 2 3 4 5; do
-    status=0
-    sh "$1/install.sh" > "$log" 2>&1 || status=$?
-    cat "$log"
+    sh "$1/install.sh" 2>&1 | tee "$log"
+    status=${PIPESTATUS[0]}
     [[ $status != 0 ]] || return 0
     if grep -q 'deadlock detected' "$1/install.sh" || ! grep -q 'ERROR:  deadlock detected' "$log" \
       || ! grep -q 'cutover migrations did not apply: run the install command again' "$log"; then return "$status"; fi
