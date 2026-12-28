@@ -562,6 +562,7 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5434](https://github.com/growthmora/gtmworks/pull/5434) (#5419) | A page printed, or saved as a PDF, holds all that is on it, dark on white, without the app round it: a chat, the Numbers, a Task, a Plan card. | A chat for a client or the Numbers for a meeting is Ctrl+P, where it was a copy by hand or pictures of the screen (tasks 174 to 177) |
 | [#5437](https://github.com/growthmora/gtmworks/pull/5437) (#5436) | Nothing a person sees: a test of a chat that failed now and then holds. | |
 | [#5440](https://github.com/growthmora/gtmworks/pull/5440) (#5433) | A chat of 600 messages opens a little sooner: its dates are written with one writer for each form, not with five hundred. | On a laptop four times slower with the server 100 ms away: 2.16 s to 2.0 |
+| [#5443](https://github.com/growthmora/gtmworks/pull/5443) (#5441) | A long chat scrolls more smoothly on a slower computer. | A chat of 600 messages, four times slower: 22 frames a second to 31 |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -601,11 +602,11 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - Walked with the fifth ten and found sound: a permission given in one press, a passage quoted, the "/" list, a Task given to another Agent from its window, "Archive everything in Done" with its Undo, the Activity log's filters, a memory note forgotten and brought back. What was not sound is #5263 and #5271.
 - With the connection gone at the moment of sending (a new chat, a chat, a Team chat, a new Task, a Task's comment, a card's comment and description, Company knowledge), every one keeps the words and says so. The one that lost them was the Plan board itself, repaired in #5234.
 - Going from one chat to another draws the whole side panel again (#5435). It was built and measured: nobody would feel the difference (four pairs on the slower laptop: tasks 182, 183 and 190 differ by 0.05 s at most, and not all the same way), so twenty-one files are not changed for it. The change is kept in `lab/left/side-panel-draws.patch`.
-- Opening gtmworks (task 181): the page is drawn after about 1.3 s on the slower laptop, and the browser then takes the better part of a second to make all of it live at once, before the first letter shows. That second is spread over some hundred parts, the largest a twentieth of it, so there is no one cause to repair. React can make a page live piece by piece, the message box first; but it then sends the side panel after the page and the page would jump as it opens, so it is left.
+- Opening gtmworks (task 181): the page is drawn after about 1.3 s on the slower laptop, and the browser then takes the better part of a second to make all of it live at once, before the first letter shows. That second is spread over some hundred parts, the largest a twentieth of it, so there is no one cause to repair. React can make a page live piece by piece, the message box first; but, by its own code (read, not tried), it then sends the side panel after the page, which would jump as it opens; so it is left.
 - The search box could read the chat under its highlighted row before Enter is pressed (task 190). It saves 0.07 s of 1.7: most of that wait is the typing. Kept in `lab/left/search-row-early.patch`.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** #5443, a long chat's scroll (task 166).
+**On its way:** #5448, a Plan card's copied link: "Copy link" in the quick editor and Ctrl+C on a card gave an address that opened the board alone, without chats or Inbox. Being walked now: the twentieth ten (the weekly meeting on a shared screen) and the twenty-first (a text worked on with an Agent until it is final).
 
 **A test of mine that others had to repair:** #5394 changed what a press on a sent picture does, and a test that runs only after the merge still waited for a new tab (#5398, repaired in #5399). Since then the whole suite runs on my branch before the merge when a change reaches several screens.
 
