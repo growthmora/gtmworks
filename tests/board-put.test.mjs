@@ -17,6 +17,8 @@ test('it names the board, asks for the reasons, keeps the yes for the person, an
  assert.ok(text.includes(board.href)); assert.ok(text.includes('“Launch map”')); assert.ok(text.includes(`[Open the chat](${chat})`), 'a link a node’s details draw as one');
  // What the ticket asks the Agent for, each said.
  for (const asked of [/already/, /add no second/, /only the part that is new/, /level/, /where it belongs/, /why/, /the evidence with its source and its date/, /what else was considered/, /how we will know/, /invent/, /proposed, also if I/, /never this chat’s name/, /settles nothing/]) assert.match(text, asked);
+ // What counts as settled, and what does not (#5462): a suggestion was written down as a Decision.
+ for (const said of [/ask what in the reply is settled: a choice about what we do/, /A suggested name or wording, a list of options, a pick that depends on something I have not told you, a question or thanks settles nothing\./, /If it settles nothing, say so and change nothing\./]) assert.match(text, said);
  assert.equal(quoteIn(text), '> Sell at 900 EGP.');
 });
 
