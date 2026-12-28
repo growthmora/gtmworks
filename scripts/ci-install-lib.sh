@@ -648,6 +648,23 @@ watch_worker_events() {
   worker_events_pid=$!
   sleep 1
 }
+# A published release installed from its own files in $1. Its installer is what was published and cannot be mended: one from
+# before #983 (v0.3.0) does not repeat migrations that Postgres rolled back on a deadlock with its own worker, but ends
+# saying "run the install command again" (#5445). So the proof does what that Owner is told, five runs in all as the
+# installers since do by themselves, and only then: any other failure, or a deadlock an installer that repeats them
+# could not get past, fails the install at once.
+install_published() {
+  local log="$RUNNER_TEMP/published-install.log" run status
+  for run in 1 2 3 4 5; do
+    sh "$1/install.sh" 2>&1 | tee "$log"
+    status=${PIPESTATUS[0]}
+    [[ $status != 0 ]] || return 0
+    if grep -q 'deadlock detected' "$1/install.sh" || ! grep -q 'ERROR:  deadlock detected' "$log" \
+      || ! grep -q 'cutover migrations did not apply: run the install command again' "$log"; then return "$status"; fi
+    [[ $run == 5 ]] || echo "The published installer's cutover met a deadlock: running the install command again, as it says (run $((run + 1)) of 5)."
+  done
+  return "$status"
+}
 # One Engine's Company's exit (#394), derived from the Engine's container name as its sandbox is.
 exit_of() { printf '%s' "$1" | sed 's/^gtmworks-engine-/gtmworks-exit-/'; }
 # Whether a container publishes a port on the host (#540): true for any real binding, in its running ports or in the ones
