@@ -14,7 +14,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The session's model when a provider stops serving it: moved to the Agent's current model before a Turn, or the send refused (#2103), also when only another Provider lists a model of the same name (#4996, `lib/provider-models.mjs` providerSwitchOff) and when the Agent is itself still on the Provider switched off (#5014) | `turns/model.mjs` |
 | A Conversation's own options and context gauge (#3707), read by its Agent's Activity Conversations section (#4042): its session's model, fast mode, reasoning display and context count, read with `session.usage` and changed with `config.set` on the session alone | `turns/options.mjs` |
 | Sending and queueing a message, the Engine's row of it, a send whose answer was lost | `send.mjs` |
-| The person's message of each Turn, by the Engine's row and by its own uid, asked of gtmworks's plugin (`session-rows`, `lib/engine/gtmworks-plugin/session_reads.py` `rows_now`), and the row that holds it now: the Engine writes a session's rows again in the middle of a Turn (#4477); both told to the one that keeps who wrote the message, as each is learned (`onRow`, #4482) | `message-rows.mjs` |
+| The person's message of each Turn, by the Engine's row and by its own uid, asked of gtmworks's plugin (`session-rows`, `lib/engine/gtmworks-plugin/session_reads.py` `rows_now`), and the row that holds it now: the Engine writes a session's rows again in the middle of a Turn (#4477); both told to the one that keeps who wrote the message, as each is learned (`onRow`, #4482); the person's messages of the session read a page at a time from the newest back, for a Regenerate, a Rerun, a retry and a queued message's row (`personMessages`, `findMessage`, #5444) | `message-rows.mjs` |
 | The live steps: the Engine's events read into gtmworks's (a Turn began, its thinking, the Engine's wait line (#2520), Steps, words, its end), kept for readers | `events.mjs` |
 | Reading a Conversation's Turns with no Engine call: the one open, the session held, the events as they come | `read.mjs` |
 | Stop | `stop.mjs` |
@@ -246,7 +246,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | A model call no retry can fix, and the fake's account walk | `conversation-turns-model-cause.test.mjs` |
 | A session's model no provider serves, moved before its Turn (#2103) | `conversation-turns-model.test.mjs` |
 | The Engine's restart | `conversation-turns-restart.test.mjs` |
-| A Conversation longer than one frame of the socket: sent in, followed after a drop, a Team chat's file, a takeover (#5442) | `conversation-turns-long.test.mjs` |
+| A Conversation longer than one frame of the socket: sent in, followed after a drop, a Team chat's file, a takeover (#5442), Regenerate and Rerun, a limit's retry, a branch, a queued message's row (#5444) | `conversation-turns-long.test.mjs` |
 | A Turn this process did not see begin, resumed at start | `conversation-turns-resume.test.mjs` |
 | The Turns, Screens, boards and Team chats passed between two web processes (#4494) | `takeover.test.mjs` (two processes, `takeover-web.mjs`), `takeover.spec.ts` (two whole web servers in a browser, `second-web.ts`) |
 | Commands, /btw, /bg and /agents | `conversation-turns-commands.test.mjs` |

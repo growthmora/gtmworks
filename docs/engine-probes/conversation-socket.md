@@ -1406,3 +1406,37 @@ Engine's socket (26) and on a Bot Chat's viewer (26b), the latter also through `
 26b.6 subagent.interrupt of it again: {"found":false,"subagent_id":"<id>"}
 26b.7 subagent.list once every one ended: 0 working
 ```
+
+## 27. A session longer than one frame (#5444)
+
+gtmworks drops a frame over 4 MB, so an answer that carries a long session's whole transcript never arrives. Asked on
+2026-12-28 by `conversation-socket/long.sh` (with `long.mjs`) on the pinned image, through gtmworks's own code: an imported
+session of 240 messages whose text is longer than a frame, opened, branched, regenerated and rerun.
+
+| Asked | What the Engine answered |
+| --- | --- |
+| `session.history` | The whole transcript in one answer, too long for a frame (27.2). |
+| `session.branch_whole` with a `count` | Error `4000`: it takes no `count`, it copies the whole session (27.3). |
+| `session.branch` with a `count`, then `session.branch_whole` with the same `idempotency_key` | The first makes the branch, its answer too long to arrive; the second answers that same branch without its messages, and makes no other (27.4). |
+| `prompt.submit` cut at a row found in the stored session's pages (`session-messages`) | The Turn starts, for the newest message, one in the middle and the first (27.5, 27.7, 27.8). |
+
+The Engine compacts a session this long as a Turn of it runs, so 27.7 and 27.8 have a session of their own.
+
+```
+--- 27. a session longer than one frame
+27.1 its transcript is longer than a frame: true
+27.1 opened: open
+27.2 session.history: answer too long, frames dropped: 1
+27.3 session.branch_whole with a count: error 4000: invalid params for session.branch_whole: count: Extra inputs are not permitted
+27.4 a branch at 230 of its 240 messages, gtmworks's own: branched, count 230, frames dropped: 2
+27.4 asked again is the same session: true
+27.4 it holds: 230 messages, the last "229 a long reply"
+27.5 Regenerate of its newest message: started
+27.5 the session ends with: user "REPLY regenerated", assistant "regenerated"
+27.6 a message sent while a Turn ran is: queued; the message it is known by holds "REPLY second"
+27.7 Regenerate of a message that is not the newest: missing
+27.7 Rerun of "Message 10": started
+27.7 the person's messages are now: 11, the last "REPLY from there"
+27.8 Rerun of the first, "Message 0": started
+27.8 the person's messages are now: "REPLY from the start"
+```
