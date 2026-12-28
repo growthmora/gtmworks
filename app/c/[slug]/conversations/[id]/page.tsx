@@ -2,7 +2,7 @@ import '@/app/conversation.css';
 import { notFound, redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { headers } from 'next/headers';
-import { renderKind } from '@/lib/diagnostics.mjs';
+import { carriesWholePage, renderKind } from '@/lib/diagnostics.mjs';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyOf, companyReader, removedHref } from '@/lib/company-reader';
@@ -53,11 +53,12 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  if(gate!=='allowed') notFound();
  const own=conversation.person_id===user.id;
  // Whether it was a person's open, a prefetch or the page drawn again (#762).
- const render=renderKind(await headers(),`/c/${slug}/conversations/${id}`);
- // A person's open reads its newest messages now, beside the frame's reads (#3028), and draws them with the page; the
- // transcript waits for them behind its own placeholder, so the frame never does. A prefetch or the page drawn again does
+ const asked=await headers(), address=`/c/${slug}/conversations/${id}`;
+ const render=renderKind(asked,address);
+ // A person's open, or the page read whole ahead of it, reads its newest messages now, beside the frame's reads (#3028), and draws them with the page; the
+ // transcript waits for them behind its own placeholder, so the frame never does. A short prefetch or the page drawn again does
  // not ask the Engine: the transcript open already holds its messages, and reads them itself.
- const firstMessages=render==='open'?firstMessagesOf(db,company.id,conversation,user.id):undefined;
+ const firstMessages=carriesWholePage(asked,address)?firstMessagesOf(db,company.id,conversation,user.id):undefined;
  markOpen('frame',timing);
  // The reader's name and Role go out now, beside the page's own reads (the Company's layout reads the same, lib/company-reader).
  const readerRead=companyReader(slug);
