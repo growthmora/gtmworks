@@ -304,6 +304,7 @@ export const NO_BROWSER_SPECS = [
   'lib/last-chat.ts',
   'lib/later.tsx',
   'lib/link.tsx',
+  'lib/read-ahead.mjs',
   'lib/look-sources.mjs',
   'lib/made-agents.mjs',
   'lib/media-tags.mjs',

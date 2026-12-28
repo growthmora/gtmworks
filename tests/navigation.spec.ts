@@ -172,6 +172,12 @@ test('links prefetch only on intent: nothing in the background, a pointed link\'
   await expect(page.locator('.cw')).toHaveCount(0);
   await idle(page);
   expect(requests, 'opening a Card and returning to the board must make no company server request').toEqual([]);
+  // The press opens the page read ahead: nothing more is asked for it (#5459).
+  await openNavigation(page);
+  await numbers.click();
+  await expect(page.locator('.heading h1')).toHaveText('Numbers');
+  await idle(page);
+  expect(requests.filter(url => new URL(url).pathname === '/c/rs-learning/numbers'), 'the press asks for no page').toEqual([]);
 });
 
 test('reduced motion disables hover, veil and card animation', async ({ page }) => {
