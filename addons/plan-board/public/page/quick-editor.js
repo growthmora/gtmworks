@@ -1,4 +1,4 @@
-import { addressInApp, canvas, el, notice, t } from './shared.js';
+import { addressInApp, canvas, copyLink, el, notice, t } from './shared.js';
 import { archiveCard, cardWindow, closeCard, drawCard, foundOf, openCard, openPopover, redrawFront, saveCard } from './card.js';
 import { drawPopover } from './card-popovers.js';
 import { keepFocusIn } from './card-keys.js';
@@ -56,9 +56,9 @@ export function drawQuick(card, list) {
     openCard(card.id);
     held.windowKept = kept;
   };
-  const copyLink = () => {
+  const copy = () => {
     const link = addressInApp(`c/${card.id}`);
-    navigator.clipboard?.writeText(link).then(() => notice(t('linkCopied')), () => notice(link));
+    copyLink(card.name, link).then(() => notice(t('linkCopied')), () => notice(link));
   };
   const archive = () => { archiveCard(card); closeCard(); };
   const actions = el('div', { class: 'quick-actions', role: 'group', 'aria-label': t('actions') },
@@ -69,7 +69,7 @@ export function drawQuick(card, list) {
     !mirror && act('dates', t('editDates')),
     act('move', t('moveAction')),
     !mirror && act('copy', t('copyAction')),
-    el('button', { type: 'button', 'data-focus': 'quick-link', text: t('copyLink'), onclick: copyLink }),
+    el('button', { type: 'button', 'data-focus': 'quick-link', text: t('copyLink'), onclick: copy }),
     !mirror && act('mirror', t('mirrorAction')),
     handsOver && el('button', { type: 'button', 'data-focus': 'quick-hand-over', 'aria-haspopup': 'dialog', text: t('handOverCard'), onclick: () => handCard(card) }),
     el('button', { type: 'button', 'data-focus': 'quick-archive', text: t('archiveCard'), onclick: archive }));

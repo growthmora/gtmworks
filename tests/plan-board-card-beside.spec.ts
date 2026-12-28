@@ -102,8 +102,21 @@ test('words selected in an open card are copied as what they are, and the card w
   await page.goto(`${frame}/b/${board}`);
   await front(page,'Tasting box').focus();
   await page.keyboard.press('ControlOrMeta+c');
-  await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toContain(`/c/${ids['Tasting box']}`);
+  const link=(name:string)=>new URL(`${frame}/c/${ids[name]}`,page.url()).href;
+  await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe(link('Tasting box'));
+  // Pasted where a link has its words, it is the card's name with its link, whatever signs the name holds (#5454).
+  const signs='Tea & <b>cake</b> [new] هدية';
+  await call(page.request,'PATCH',`cards/${ids['Gift card']}`,{name:signs});
+  await front(page,signs).focus();
+  await page.keyboard.press('ControlOrMeta+c');
+  await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe(link('Gift card'));
   await front(page,'Tasting box').click();
+  await window(page,'Tasting box').getByRole('button',{name:en.writeComment}).click();
+  const comment=window(page,'Tasting box').getByRole('textbox',{name:en.writeComment});
+  await comment.press('ControlOrMeta+v');
+  await expect(comment).toHaveValue(`[Tea & <b>cake</b> \\[new\\] هدية](${link('Gift card')})`);
+  await comment.fill('');
+  await comment.press('Escape');
   await window(page,'Tasting box').getByRole('heading',{name:'What goes in'}).evaluate(heading=>getSelection()!.selectAllChildren(heading.parentElement!));
   await page.keyboard.press('ControlOrMeta+c');
   await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toMatch(/^What goes in\s+Three roasts\s+the card$/);

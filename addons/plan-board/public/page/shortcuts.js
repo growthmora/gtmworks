@@ -1,4 +1,4 @@
-import { addressInApp, api, canChange, canvas, colourOf, el, failedWith, moveOf, notice, placedAmong, putBack, say, shortcutsOn, t, typing, visitor, within } from './shared.js';
+import { addressInApp, api, canChange, canvas, colourOf, el, failedWith, moveOf, namedLink, notice, placedAmong, putBack, say, shortcutsOn, t, typing, visitor, within } from './shared.js';
 import { boardId, current, currentList, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { archiveCard, cardOf, cardWindow, closeCard, hovered, openCard, openPopover, saveCard, toggleLabel, vote } from './card.js';
@@ -161,7 +161,7 @@ export function cardShortcut(event, card, list, { open = false } = {}) {
 
 // ---------- Ctrl or Cmd with C, X and V ----------
 // The card copied or cut is kept in this browser, so it is pasted on another board's page too, and its link is what the
-// clipboard holds: pasted anywhere else, it is the card's address.
+// clipboard holds: pasted anywhere else, it is the card's name with its link, or its address where only words go.
 const clipboardKey = 'plan-board-card-clipboard';
 const keptCard = () => { try { return JSON.parse(localStorage.getItem(clipboardKey) || 'null'); } catch { return null; } };
 let hoveredList = null;
@@ -178,6 +178,7 @@ function copied(event) {
   if (cut && !canChange) return;
   const link = addressInApp(`c/${here.card.id}`);
   event.clipboardData?.setData('text/plain', link);
+  event.clipboardData?.setData('text/html', namedLink(here.card.name, link));
   event.preventDefault();
   try { localStorage.setItem(clipboardKey, JSON.stringify({ card: here.card.id, name: here.card.name, cut, link })); } catch {}
   say(t(cut ? 'cardCut' : 'cardCopied'));
