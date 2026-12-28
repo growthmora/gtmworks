@@ -92,6 +92,15 @@ test('Regenerate runs the last message again in a Conversation longer than one f
  assert.deepEqual(words(session),['REPLY from the start']);
 });
 
+test('a Rerun finds its message though the Engine compacted the session between two pages of the read',async()=>{
+ const {conversation,session}=await longConversation(); const {chat}=fake.settings; const row=rowsOf(session)[100].id;
+ // The first page was read of the whole session, the second is of what the compaction left.
+ chat.beforeRows=()=>{ rowsOf(session).splice(120,100); };
+ assert.equal((await rerunTurn({conversation,row,text:'REPLY found'})).state,'started');
+ await ended(conversation);
+ assert.deepEqual(words(session).slice(-2),['Message 49','REPLY found']);
+});
+
 test('a retry at a limit\'s reset is sent in a Conversation longer than one frame',async()=>{
  const {conversation,session}=await longConversation();
  await sendTurn({conversation,text:'LIMIT 1\nREPLY after the reset'});

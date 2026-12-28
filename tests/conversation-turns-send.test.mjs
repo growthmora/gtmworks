@@ -252,7 +252,7 @@ test('a queued message whose Turn ends before its row is answered still names th
  const first=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
  await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
  let release=()=>{};
- fake.settings.chat.beforeHistory=()=>new Promise(resolve=>{ release=resolve; });
+ fake.settings.chat.beforeRows=()=>new Promise(resolve=>{ release=resolve; });
  const second=await sendTurn({conversation,text:'REPLY second'});
  await until(()=>fake.settings.chat.release(liveOf(session).live),'the first Turn\'s hold');
  await ended(conversation,2);
@@ -286,7 +286,7 @@ for(const begun of [false,true]) {
   const sending=sendTurn({conversation,text,onRow:(row,uid)=>told.push([row,uid])});
   if(begun) { await until(()=>chatOf(conversation).turn,'the Turn to begin');
    // The socket opened again drops too, under the first read of the row.
-   fake.settings.chat.beforeHistory=ws=>ws.terminate(); liveOf(session).socket.terminate(); }
+   fake.settings.chat.beforeRows=ws=>ws.terminate(); liveOf(session).socket.terminate(); }
   const sent=await sending;
   assert.equal(sent.state,'started'); assert.equal(sent.row,undefined,'the answer was lost');
   await until(()=>told.some(([,uid])=>uid),'the uid to be told');
@@ -308,12 +308,12 @@ for(const latest of [false,true]) {
   fake.settings.chat.loseOnSubmit=true;
   const sent=await sendTurn({conversation,text:'REPLY yes',onRow:(row,uid)=>told.push([row,uid])});
   await until(()=>chatOf(conversation).attached,'the session to be attached again');
-  const read=fake.settings.chat.historiesAnswered;
+  const read=fake.settings.chat.rowsAnswered;
   fake.settings.chat.notify(session,'a notice of the Engine');
   // A Turn the Engine begins with no row of its own leaves the older message the newest there.
   const kept=fake.settings.sessions.get(session); if(latest) kept.messages=kept.messages.filter(row=>row.content!=='a notice of the Engine');
   await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===sent.turn),'the Engine\'s Turn to end');
-  await until(()=>fake.settings.chat.historiesAnswered>read&&!chatOf(conversation).rowHooks.size,'the history to be read');
+  await until(()=>fake.settings.chat.rowsAnswered>read&&!chatOf(conversation).rowHooks.size,'the rows to be read');
   assert.deepEqual(told,[]); assert.equal(turnRow(conversation,sent.turn),null);
  });
 }
@@ -370,7 +370,7 @@ test('a queued message\'s Turn stopped while its row is read still names the Eng
  const second=await sendTurn({conversation,text});
  assert.equal(second.state,'queued');
  let release=()=>{}; let reading=false;
- fake.settings.chat.beforeHistory=()=>{ reading=true; return new Promise(resolve=>{ release=resolve; }); };
+ fake.settings.chat.beforeRows=()=>{ reading=true; return new Promise(resolve=>{ release=resolve; }); };
  fake.settings.chat.release(liveOf(session).live);
  await until(()=>reading,'the row to be read');
  const interrupts=fake.settings.chat.interrupts;

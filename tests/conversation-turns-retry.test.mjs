@@ -131,7 +131,7 @@ test('a message sent or a Cancel while the retry reads the session lets it go: i
   const retry=endOf(conversation).retry.turn;
   // The reset comes and the retry reads the session's history; it is held there while the person acts.
   let release=()=>{}; let reading=false;
-  fake.settings.chat.beforeHistory=()=>{ reading=true; return new Promise(resolve=>{ release=resolve; }); };
+  fake.settings.chat.beforeRows=()=>{ reading=true; return new Promise(resolve=>{ release=resolve; }); };
   await until(()=>reading,'the retry to read the session');
   const next=act==='send'?await sendTurn({conversation,text:'REPLY the next one'}):null;
   if(act==='cancel') assert.equal(await stopTurn({conversation,turn:retry}),'stopped');
@@ -141,9 +141,9 @@ test('a message sent or a Cancel while the retry reads the session lets it go: i
   if(next) await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===next.turn),'the next message to end');
   // The held read is answered; a send after it reaches the holder's socket after that answer, so once its Turn has
   // ended the retry has gone on from the read: it cut and sent, or let go.
-  const answered=fake.settings.chat.historiesAnswered;
+  const answered=fake.settings.chat.rowsAnswered;
   release();
-  await until(()=>fake.settings.chat.historiesAnswered>answered,'the held read to be answered');
+  await until(()=>fake.settings.chat.rowsAnswered>answered,'the held read to be answered');
   const after=await sendTurn({conversation,text:'REPLY after the read'});
   await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===after.turn),'the send after the read to end');
   assert.equal(scheduledRetry(conversation),null);
@@ -184,7 +184,7 @@ test('a retry the socket drops before its cut ends failed by the person\'s row, 
  await sendTurn({conversation,text:'LIMIT 1\nREPLY never cut'});
  await ended(conversation);
  const first=endOf(conversation);
- fake.settings.chat.beforeHistory=dropped;
+ fake.settings.chat.beforeRows=dropped;
  await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===first.retry.turn),'the retry to end');
  const end=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===first.retry.turn);
  assert.equal(end.outcome,'failed');
@@ -287,7 +287,7 @@ test('a Regenerate that starts no Turn leaves the retry scheduled, and the retry
   assert.ok(scheduled,answer);
   // missing: Regenerate on a message that is no longer the last; unreachable: the socket drops under its read of the
   // session; refused: the Engine refuses its cut.
-  if(answer==='unreachable') fake.settings.chat.beforeHistory=dropped;
+  if(answer==='unreachable') fake.settings.chat.beforeRows=dropped;
   if(answer==='refused') fake.settings.chat.refuseCut=-32603;
   const row=answer==='missing'?userRowOf(session,`REPLY one ${answer}`):userRowOf(session,`LIMIT 1\nREPLY limited ${answer}`);
   const rerun=await rerunTurn({conversation,row,text:`REPLY regenerated ${answer}`,latest:true});
@@ -329,7 +329,7 @@ test('the retry cannot fire while a Regenerate reads the session, and fires at o
  assert.ok(scheduled);
  // The Regenerate's read of the session is held past the retry's reset.
  let release=()=>{}; let reading=false;
- fake.settings.chat.beforeHistory=()=>{ reading=true; return new Promise(resolve=>{ release=resolve; }); };
+ fake.settings.chat.beforeRows=()=>{ reading=true; return new Promise(resolve=>{ release=resolve; }); };
  const rerun=rerunTurn({conversation,row:userRowOf(session,'REPLY one'),text:'REPLY regenerated',latest:true});
  await until(()=>reading,'the Regenerate to read the session');
  const submitted=fake.settings.chat.submitted.length;
@@ -355,13 +355,13 @@ test('a fire already reading the session when a Regenerate begins goes no furthe
  assert.ok(scheduled);
  // The reset comes and the retry's read of the session is held there while the Regenerate checks and starts nothing.
  let release=()=>{}; let reading=false;
- fake.settings.chat.beforeHistory=()=>{ reading=true; return new Promise(resolve=>{ release=resolve; }); };
+ fake.settings.chat.beforeRows=()=>{ reading=true; return new Promise(resolve=>{ release=resolve; }); };
  await until(()=>reading,'the retry to read the session');
  assert.equal((await rerunTurn({conversation,row:userRowOf(session,'REPLY one, in flight'),text:'REPLY regenerated',latest:true})).state,'missing');
  await until(()=>endsOf(conversation,scheduled?.turn).length,'the retry to end');
- const answered=fake.settings.chat.historiesAnswered;
+ const answered=fake.settings.chat.rowsAnswered;
  release();
- await until(()=>fake.settings.chat.historiesAnswered>answered,'the held read to be answered');
+ await until(()=>fake.settings.chat.rowsAnswered>answered,'the held read to be answered');
  const after=await sendTurn({conversation,text:'REPLY after the read, in flight'});
  await until(()=>endsOf(conversation,after.state==='started'?after.turn:'').length,'the send after the read to end');
  assert.deepEqual(endsOf(conversation,scheduled?.turn).map(event=>event.outcome),['done']);
@@ -381,7 +381,7 @@ test('a fire begun before a hold whose read then fails lets go of nothing: the r
  // The first fire's read is held, and refused right after the retry's next fire has sent its cut, before its Turn begins.
  // Refused as the cut reaches the Engine, which answers the cut a little later: the refusal reaches the holder first.
  let refuse=()=>{}; let reading=false;
- fake.settings.chat.beforeHistory=(_ws,fail)=>{ reading=true; return new Promise(resolve=>{ refuse=()=>{ fail(-32603,'history refused'); resolve('answered'); }; }); };
+ fake.settings.chat.beforeRows=(_ws,fail)=>{ reading=true; return new Promise(resolve=>{ refuse=()=>{ fail(-32603,'rows refused'); resolve('answered'); }; }); };
  await until(()=>reading,'the retry to read the session');
  fake.settings.chat.beforeSubmit=()=>{ refuse(); return new Promise(resolve=>setTimeout(resolve,50)); };
  assert.equal((await rerunTurn({conversation,row:userRowOf(session,'REPLY one, stale'),text:'REPLY regenerated',latest:true})).state,'missing');
@@ -400,7 +400,7 @@ test('a retry held while the Conversation opens on another link is ended on the 
  // The Regenerate reads the session on this link and holds the retry there; the Conversation is opened on another link
  // meanwhile, and its new chat carries the held retry.
  let release=()=>{}; let reading=false;
- fake.settings.chat.beforeHistory=()=>{ reading=true; return new Promise(resolve=>{ release=resolve; }); };
+ fake.settings.chat.beforeRows=()=>{ reading=true; return new Promise(resolve=>{ release=resolve; }); };
  const rerun=rerunTurn({conversation,row:userRowOf(session,'LIMIT 1\nREPLY limited, reopened'),text:'REPLY regenerated',latest:true});
  await until(()=>reading,'the Regenerate to read the session');
  const other=await fakeHermes();

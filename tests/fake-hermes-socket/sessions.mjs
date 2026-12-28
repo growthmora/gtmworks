@@ -154,9 +154,9 @@ export function sessionsOf(ctx) {
   // Called with the socket, and awaited, before the holder's next read of a session's rows as they are now (the plugin's
   // page with no archived rows, #5444) is answered: a test holds it, or drops the socket under it. It may refuse the read
   // itself with the `fail` it is given, at once (#1931): it then resolves to 'answered'.
-  beforeHistory:/** @type {((ws:any,fail:()=>void)=>Promise<unknown>|void)|null} */(null),
+  beforeRows:/** @type {((ws:any,fail:()=>void)=>Promise<unknown>|void)|null} */(null),
   // How many of those reads were answered: a test knows a held read's answer is on its way.
-  historiesAnswered:0,
+  rowsAnswered:0,
   // Awaited before the next session.resume is answered: a test holds the Engine resuming a session while a page reads.
   beforeResume:/** @type {Promise<unknown>|null} */(null),
   // Awaited before the next prompt.submit is read: a test holds an Engine slow to take a message, while the page draws it

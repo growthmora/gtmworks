@@ -3585,11 +3585,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     }
     const answer=()=>send(response,200,{session_id:id,profile:found.profile,messages:page,pagination:{limit,offset,order:latest?'latest':'oldest',returned:page.length}});
     if(!pluginMessages||url.searchParams.get('include_compacted')==='true'||!settings.chat) return answer();
-    // The holder's read of the rows a session holds now (tests/fake-hermes-socket/sessions.mjs beforeHistory).
-    const state=settings.chat; const holding=state.beforeHistory; state.beforeHistory=null;
-    if(!holding) { state.historiesAnswered++; return answer(); }
+    // The holder's read of the rows a session holds now (tests/fake-hermes-socket/sessions.mjs beforeRows).
+    const state=settings.chat; const holding=state.beforeRows; state.beforeRows=null;
+    if(!holding) { state.rowsAnswered++; return answer(); }
     const socket=[...state.live.values()].find((/** @type {any} */ chat)=>chat.stored===id)?.socket;
-    void Promise.resolve(holding(socket,()=>send(response,500,{detail:'Internal Server Error'}))).then(done=>{ if(done==='answered') return; state.historiesAnswered++; answer(); });
+    void Promise.resolve(holding(socket,()=>send(response,500,{detail:'Internal Server Error'}))).then(done=>{ if(done==='answered') return; state.rowsAnswered++; answer(); });
     return;
    }
    // The Engine's own logs, system stats, hooks, diagnostic actions and delegation routing (#3707 closing slice), as the
