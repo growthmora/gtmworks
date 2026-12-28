@@ -156,13 +156,15 @@ How it is counted: only runs that ended in success or failure, by the time they 
 | `role-check.spec.ts`, Contributor at 390 | 1 more | The test: it did not wait for the page of a link it tapped | #5261, fixed in #5267. None since |
 | `ready-made-roles.spec.ts` | 1 | The product: an Agent removed while its chat was drawn gave an error page | #5232, fixed in #5238 |
 | `team-chat.spec.ts`, a Member stops a Turn | 1 | The product asked for the stop's mark once and did not notice when that was lost. What lost it in CI is **not proved** | #5280, fixed in #5286 |
-| `plan-board-home.spec.ts:188` | 1 | The test ran across midnight UTC (it failed at 00:00:21), and "Today" had become "Yesterday". Read from the times, not reproduced | No fix found |
-| `whiteboards-came-back.spec.ts:78` | 1 | The test: it looks for `9000` anywhere in the answers, and a random id held it (`05f58b9a-4426-4257-9000-…`). The same shape as #5071 | **Not fixed**: the pattern is still on `main` |
+| `plan-board-home.spec.ts:188` | 1 | The test ran across midnight UTC (it failed at 00:00:21), and "Today" had become "Yesterday". Read from the times, not reproduced | In #5478 |
+| `whiteboards-came-back.spec.ts:78` | 1 | The test: it looks for `9000` anywhere in the answers, and a random id held it (`05f58b9a-4426-4257-9000-…`). The same shape as #5071 | In #5478 |
 | `plan-board-checklists.spec.ts`, `plan-board-reminders.spec.ts` | 1 each, in one shard | Sign-in was refused. For the first, the sign-in service had answered 504; why is **not proved** | No fix found |
-| `team-chat-mentions.spec.ts:174`, by finger | 2 | **Not proved.** The bell never said "1 unread" within 20 seconds, both times | Open |
-| `skill-box.spec.ts:155`, `team-chat-administrator.spec.ts:86` | 1 each, in one shard | **Not proved.** React error 418: the page the server drew and the one the browser drew had different words | Open |
-| `conversation-send.spec.ts:126` | 1 | **Not proved.** "new line" was typed and the box stayed empty | Open |
-| `sign-in-box.spec.ts:112` | 1 | **Not proved.** The box for the code was never drawn | Open |
+| `team-chat-mentions.spec.ts:174`, by finger | 2 | **Not proved.** The bell never said "1 unread" within 20 seconds, both times. It did not fail in the local repeats | Open. In #5478 the test also checks that the mention was kept as new, so the next failure says whether the server or the bell was wrong |
+| `skill-box.spec.ts:155`, `team-chat-administrator.spec.ts:86` | 1 each, in one shard | React error 418: the page the server drew and the one the browser drew had different words. The shard crossed midnight UTC between the two, as `plan-board-home` did in the same run. Read from the times, not reproduced | Open. It is neither of the two shapes |
+| `conversation-send.spec.ts:126` | 1 | "new line" was typed and the box stayed empty | #5270, fixed. It merged right after the commit that failed |
+| `sign-in-box.spec.ts:112` | 1 | The product, "several reads": who sent the message is recorded a moment after its Turn begins. The box for the code could come first, was told "not you", and never asked again | In #5478, with a component test that fails without the fix |
+| `team-chat-shelf.spec.ts:153` | Run 52174646776 | The test: it looked for "no shelf" while the server still kept the old one for the next reader | In #5478 |
+| `whiteboards-node.spec.ts:26`, 900 wide | Run 52213217396 | The test: it pressed a node while the map was still zooming. Read from the times, not reproduced: 20 of 20 passed under load with the old test too | In #5478 |
 
 - **24 of the 134 full runs failed outright**, against 71 of 134 before. A run that failed and one that needed a retry are counted apart, so a flaky test that also failed its retry is only here. Three runs are in more than one row.
 
