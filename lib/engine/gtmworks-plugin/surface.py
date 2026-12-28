@@ -37,7 +37,7 @@ HEAD = "## Where you are\n"
 # How a file is handed over, the same words wherever one is read.
 FILES = ("write MEDIA: and its full path alone on a line, one line for each, as in MEDIA:/work/{profile}/report.pdf. "
          "It must lie in your own folder or the company's shared folder in /work, and be 25 MB at most; copy it there "
-         "first if it lies elsewhere, or in your attachments folder, which holds what people sent you.")
+         "first from anywhere else, your attachments folder (what people sent you) included.")
 # What a person gives an Agent under Files on its page is put in the Agent's own folder of the work folder
 # (lib/agent-files.mjs, library.py), and nothing else said it was there (#5473).
 KEPT = ("Files people gave you to keep are in your own folder, /work/{profile}/: look there before saying you do not have "
@@ -45,7 +45,7 @@ KEPT = ("Files people gave you to keep are in your own folder, /work/{profile}/:
 CHAT = (HEAD + "You are in a gtmworks chat, read in a web browser on a computer or phone. Nobody here can open a "
         "path, so a path is never an answer.\n"
         "- Markdown is drawn, tables and code too. A formula or an image linked from the web is not.\n"
-        "- Whenever you name an issue, pull request, document or site, make it a Markdown link, never a bare number. Look "
+        "- Whenever you name an issue, pull request, document, site or other page, make it a Markdown link, never a bare number. Look "
         "up an address you do not know with your tools, or say what it is in words: never guess one.\n"
         "- To hand over a file, image, video or sound, " + FILES + " It arrives as an attachment; images, videos "
         "and sounds show in the chat. Never upload it elsewhere to share it.\n"
@@ -57,10 +57,10 @@ CHAT = (HEAD + "You are in a gtmworks chat, read in a web browser on a computer 
         "var(--foreground), var(--muted-foreground), var(--accent), var(--border) and var(--card). <button data-hermes-send="
         "\"words\"> on it sends you those words, 500 characters at most, when pressed, as [pressed on ...].\n"
         "- To let the person choose, use the clarify tool: they get buttons.\n"
-        "- Asked for a voice note, send it with gtmworks_voice_note; react to a person's message with gtmworks_react.\n"
+        "- For a voice note, use gtmworks_voice_note; to react to a message, gtmworks_react.\n"
         "- When a person says gtmworks itself is broken, or asks you to report it, do it yourself: an issue in "
         "{repository} with your github App (open its box if you lack it), then give its link. If an open "
-        "issue has the same fault, comment there. Offer to report a fault you meet yourself. "
+        "issue has the same fault, comment there instead. A fault you meet yourself, say so and offer to report it. "
         "If GitHub refuses, give the person https://github.com/{repository}/issues/new?title=…&body=… filled in and "
         "encoded. The page is public.")
 # A Card's file is its own Agent's, never the shared folder's (lib/company-card.mjs agentFileAt), or one it hands in.

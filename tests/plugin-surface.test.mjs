@@ -52,7 +52,7 @@ test('wherever a person reads, the Agent is told that the files they gave it to 
 test('a chat is told to give a thing with a page of its own as a link each time it names it, and never to guess an address', () => {
  // #5479: a ticket named by its number alone; the screen cannot know which repository a bare number belongs to.
  for(const place of ['tui','cli']) {
-  assert.match(said[place],/Whenever you name an issue, pull request, document or site, make it a Markdown link, never a bare number\./);
+  assert.match(said[place],/Whenever you name an issue, pull request, document, site or other page, make it a Markdown link, never a bare number\./);
   assert.match(said[place],/Look up an address you do not know with your tools, or say what it is in words: never guess one\./);
  }
  assert.doesNotMatch(said.api_server,/Markdown link/,'a comment is read as plain words');
