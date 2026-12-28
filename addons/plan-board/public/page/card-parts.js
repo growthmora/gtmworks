@@ -9,6 +9,28 @@ import { cardWindow, openPopover, redrawFront, reminderWords, repeatWords, saveC
 // The open card's smaller parts (#2355): the title, the dates, the complete circle, the compact band and the person's
 // colour-blind switch. Kept beside the dialog (card.js) so the dialog's file stays one area of the board (#1701).
 
+/** As much of the comments, in px, as says they are in sight: their head and the box a comment is written in. */
+const inSight = 120;
+/**
+ * The open card's comments brought into sight when they are out of it, as they can be under the card's text beside the
+ * board (#5456); answers whether they had to be. Open full's column is never out of it. The layout is read when Comments
+ * is pressed, not as the card is drawn.
+ */
+export function seeComments(box) {
+  const side = box.querySelector('.card-side');
+  if (!side) return false;
+  // What scrolls them with the card: the card's body beside the board, the whole card on a phone.
+  const scroller = [side.parentElement, side.closest('.card-window')].find(one => /auto|scroll/.test(getComputedStyle(one).overflowY));
+  if (!scroller) return false;
+  const view = scroller.getBoundingClientRect(), at = side.getBoundingClientRect();
+  // A phone's bar lies over the card's foot.
+  const foot = Math.min(view.bottom, box.querySelector('.card-nav').getBoundingClientRect().top);
+  if (Math.min(at.bottom, foot) - Math.max(at.top, view.top) >= Math.min(at.height, inSight)) return false;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.reduceMotion === 'on';
+  scroller.scrollBy({ top: at.top - view.top, behavior: still ? 'auto' : 'smooth' });
+  return true;
+}
+
 /** The compact band is shown once the title has scrolled out of the main column (#2355), and its controls with it. */
 export function watchSticky(box) {
   const main = box.querySelector('.card-main'), header = box.querySelector('.card-header'), sticky = box.querySelector('.card-sticky');

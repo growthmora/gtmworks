@@ -24,7 +24,7 @@ import { filterOn } from '../card-filter.mjs';
 import { icon } from '../card-icons.js';
 import { placeCardPopover, popoverTrigger, sideOf } from './popover-place.js';
 import { popoverHead } from './popover-parts.js';
-import { colourBlindSwitch, doneButton, drawDates, drawTitle, watchSticky } from './card-parts.js';
+import { colourBlindSwitch, doneButton, drawDates, drawTitle, seeComments, watchSticky } from './card-parts.js';
 import { drawMirror } from './card-mirror.js';
 import { drawCardMenu } from './card-menu.js';
 import { takeFiles } from './card-drop.js';
@@ -431,7 +431,11 @@ export function drawCard() {
     live ? el('button', { type: 'button', 'data-focus': 'nav-auto', 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === 'cardAutomation'),
       onclick: () => openPopover('cardAutomation') }, icon('bolt'), el('span', { class: 'card-nav-label', text: t('automations') })) : null,
     live ? el('span', { class: 'vsep', 'aria-hidden': 'true' }) : null,
-    el('button', { type: 'button', 'data-focus': 'nav-comments', 'aria-pressed': String(pane), onclick: () => { held.pane = !held.pane; drawCard(); cardWindow.querySelector('[data-focus="nav-comments"]')?.focus(); } },
+    el('button', { type: 'button', 'data-focus': 'nav-comments', 'aria-pressed': String(pane), onclick: () => {
+      // On and out of sight, the press shows them (#5456); else it puts them away, or back and into sight.
+      if (pane && seeComments(cardWindow)) return;
+      held.pane = !held.pane; drawCard(); seeComments(cardWindow); cardWindow.querySelector('[data-focus="nav-comments"]')?.focus();
+    } },
       icon('comment'), el('span', { class: 'card-nav-label', text: t('comments') }))));
   if (live) takeFiles(box, card);
   // The viewer is modal: the card behind it is out of reach of the keyboard and of screen readers while it is open.

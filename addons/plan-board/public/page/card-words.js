@@ -88,9 +88,10 @@ export function offerNames(area) {
     if (step) chosen = (chosen + step + offered.length + (chosen < 0 && step < 0 ? 1 : 0)) % offered.length;
     else if (event.key === 'Escape') offered = [];
     else if ((event.key === 'Enter' || event.key === 'Tab') && chosen >= 0) {
-      // A word typed whole names its person or label already: Enter adds the card, one press fewer.
+      // A word typed whole names its person or label already: Enter adds the card, one press fewer. Not once the arrows
+      // chose another: a first name (#5456) names one person while others are offered under it.
       const word = area.value.slice(from, area.selectionStart), said = namedIn(word);
-      if (event.key === 'Enter' && said.people.length + said.labels.length) return false;
+      if (event.key === 'Enter' && !chosen && said.people.length + said.labels.length) return false;
       event.preventDefault();
       pick(offered[chosen]);
       return true;

@@ -53,3 +53,15 @@ test('a list closed with Escape stays closed as the board is read again', async 
   await readAgain();
   assert.equal(offered(), null); assert.equal(title().value, 'Reel @mo');
 });
+
+test('a first name typed whole names that person, as one person has it, and Enter keeps the one the arrows chose (#5456)', async () => {
+ const sam = { people: [{ id: 'p4', name: 'Sam Reed' }, { id: 'p5', name: 'Nour Samir' }] };
+ const { namedIn } = await page.module('card-words');
+ await readAgain(sam); openComposer('Ideas', 'end'); typed('Reel @sam');
+ assert.equal(offered().length, 2);
+ assert.deepEqual(namedIn('Reel @sam now'), { name: 'Reel now', people: ['p4'], labels: [] });
+ // The page in node writes no range: the box is given the one a browser has.
+ title().setRangeText = function (text, from, to) { this.value = this.value.slice(0, from) + text + this.value.slice(to); this.setSelectionRange(from + text.length, from + text.length); };
+ press('ArrowDown'); press('Enter');
+ assert.equal(title().value, 'Reel @NourSamir ', 'the one chosen, not the one the first name is');
+});

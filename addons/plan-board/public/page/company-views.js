@@ -56,7 +56,7 @@ function drawPicker() {
   return el('div', { class: 'wv-filter-body' },
     el('fieldset', { class: 'company-boards', id: 'company-boards' },
       el('legend', { text: t('companyViewsBoards', String(picked.size), String(read.boards.length)) }),
-      read.boards.length ? el('ul', { class: 'company-board-list' }, read.boards.map(board => el('li', {}, el('label', {},
+      read.boards.length ? el('ul', { class: 'company-board-list' }, read.boards.map(board => el('li', {}, el('label', { class: 'check' },
         el('input', { type: 'checkbox', id: `pick-${board.id}`, value: board.id, checked: picked.has(board.id),
           // A board picked that the list does not offer stays picked.
           onchange: event => choose({ picked: event.target.checked ? [...read.picked.filter(id => id !== board.id), board.id] : read.picked.filter(id => id !== board.id) }) }),
@@ -87,12 +87,13 @@ function drawHead() {
     el('h1', { class: 'wv-title', id: 'company-views-title', tabindex: '-1', text: t(read.view === 'calendar' ? 'viewCalendar' : 'viewTable') }),
     el('div', { class: 'wv-tools' }, switchView, filter, close));
 }
+/** The filter put away, by its × or Escape, and the keyboard back on its button. */
+function closeFilter() { filterOpen = false; drawViews(); document.getElementById('company-views-filter')?.focus(); }
 /** Trello's filter popover: the boards whose cards the table and calendar show. */
 function drawFilterPanel() {
   return el('section', { class: 'wv-filter-panel', id: 'company-views-filter-panel', role: 'dialog', 'aria-label': t('filter') },
     el('header', { class: 'pop-h' }, el('h2', { text: t('filter') }),
-      el('button', { type: 'button', class: 'ibtn', id: 'company-views-filter-close', 'aria-label': t('close'), text: '×',
-        onclick: () => { filterOpen = false; drawViews(); document.getElementById('company-views-filter')?.focus(); } })),
+      el('button', { type: 'button', class: 'ibtn', id: 'company-views-filter-close', 'aria-label': t('close'), text: '×', onclick: closeFilter })),
     drawPicker(), drawDueFilter());
 }
 /** The Due and Show completed filters (#2458), as the reference draws them under the boards: kept with the boards picked. */
@@ -198,6 +199,13 @@ function drawViews() {
 
 if (body) {
   start();
+  // Escape closes the filter, wherever the keyboard is on the page (#5456). Heard on the window, after every listener of
+  // the document's: what is open over the filter (the shortcuts list, a menu) takes the press first and says it did.
+  addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !filterOpen) return;
+    event.preventDefault();
+    closeFilter();
+  });
   // A due date that goes by, and today on the calendar, while the page is open (#4191).
   followClock(() => [today(), ...(read?.cards ?? []).map(dueState)].join(), () => { if (!read) return false; drawViews(); });
 }
