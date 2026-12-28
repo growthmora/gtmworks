@@ -6,7 +6,6 @@ promise: Glossary terms (the Engine board's Card, Assignee, Attachment, Archived
 promise, a What's new entry and only it may name a Plan card «كارت» while every other scanned file refuses it and «كروت» is refused everywhere (#2007)
 promise, Role-only access and other small rules across lib/; `public/` holds no font file, by its name or its first bytes (moved from app.spec.ts, #218).
 promise: A message sent writes one line of how long it took to reach the Engine, with ids and whole milliseconds only (#4379).
-promise: A page read whole ahead of a press is a prefetch in the log, and still carries what an open does (#5459).
 runtime: 2 s
 also guarded by: —
 decision: keep

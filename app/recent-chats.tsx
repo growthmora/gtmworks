@@ -106,11 +106,41 @@ const counters=new Set<()=>void>();
 function tellCounted(next:Counted) { counted=next; counters.forEach(counter=>counter()); }
 const onCounted=(counter:()=>void)=>{ counters.add(counter); return ()=>{ counters.delete(counter); }; };
 
+// The read mark the page makes by itself (#5250): through a route, whose address every build knows, so it goes on working
+// on a page left open across an update. One that fails says nothing; the next activity asks again. Answers the ones marked.
+const markReadHere=(company:string,person:string,chats:string[],shown:Record<string,string>):Promise<string[]>=>
+ fetch('/api/conversation-read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,chats,shown})})
+  .then(async response=>{ const answer=response.ok?await response.json() as {done?:string[]}:null; return answer?.done??[]; }).catch(()=>[]);
+// Tells the list, while it is drawn, that the chat just left has been read.
+const leftReads=new Set<(chat:string)=>void>();
+const onLeftRead=(reader:(chat:string)=>void)=>{ leftReads.add(reader); return ()=>{ leftReads.delete(reader); }; };
+// Opening a Conversation reads it, and leaving it reads it again: its own reply, landed while it was open, is read. One left
+// while its Turn is at work is not: this read is timed as the server gets it, and would take what the Turn ended with too.
+function useOpenedRead({company,person,read,current}:{company:string,person:string,read:Chat[]|null,current?:string}) {
+ const opened=useRef<string|undefined>(undefined);
+ // The chats as last read, for the activity times a read takes (#3028): set before the read below, in the same commit.
+ const readNow=useRef(read);
+ useEffect(()=>{ readNow.current=read; },[read]);
+ useEffect(()=>{
+  const last=opened.current; opened.current=current; const left=last&&last!==current&&leftAtWork(last)?undefined:last;
+  const ids=[...new Set([left,current].filter((id):id is string=>!!id))];
+  if(!ids.length||!company) return;
+  void markReadHere(company,person,ids,shownAt(readNow.current,ids)).then(done=>{ if(left&&left!==current&&done.includes(left)) leftReads.forEach(reader=>reader(left)); });
+ },[current,company,person]);
+ // A reply that lands in the open Conversation is read as the poll sees it.
+ // Keyed by its last activity, so each newer reply the poll sees is read again.
+ const openChat=current?read?.find(chat=>chat.id===current):undefined;
+ const openReply=openChat?.unread?openChat.at:null;
+ useEffect(()=>{ if(openReply&&current&&company) void markReadHere(company,person,[current],{[current]:openReply}); },[openReply,current,company,person]);
+}
+
 /** The counts of the reader's chats, told to the browser's tab and a phone's menu button from here alone, beside both of
- * the side's panels (app/shell.tsx), from what those panels read (#5463). */
-export function ChatCounts({company,person,chats:drawn}:{company:string,person:string,chats:Chat[]|null}) {
+ * the side's panels (app/shell.tsx), from what those panels read (#5463). The chat opened and the chat left are read from
+ * here too, so one left for Inbox, which takes the list away, is read as one left for any other page is (#5470). */
+export function ChatCounts({company,person,chats:drawn,current:here}:{company:string,person:string,chats:Chat[]|null,current?:string}) {
  const polled=useSidebarChats(); const read=polled!==undefined?polled:drawn;
- const current=useShellPlace().conversation;
+ const place=useShellPlace(); const current=here??place.conversation;
+ useOpenedRead({company,person,read:read??null,current});
  const of=`${person}:${company}`;
  if(read&&inBrowser) shownLast.set(of,read);
  const listed=read??(inBrowser?shownLast.get(of):undefined)??[];
@@ -125,11 +155,6 @@ export function ChatCounts({company,person,chats:drawn}:{company:string,person:s
  useEffect(()=>()=>{ publishUnread(0); publishStanding(0,0); },[]);
  return null;
 }
-// The read mark the page makes by itself (#5250): through a route, whose address every build knows, so it goes on working
-// on a page left open across an update. One that fails says nothing; the next activity asks again. Answers the ones marked.
-const markReadHere=(company:string,person:string,chats:string[],shown:Record<string,string>):Promise<string[]>=>
- fetch('/api/conversation-read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,chats,shown})})
-  .then(async response=>{ const answer=response.ok?await response.json() as {done?:string[]}:null; return answer?.done??[]; }).catch(()=>[]);
 export default function RecentChats({slug,company,person,chats:drawnChats,current:drawn,admin=false,writer=true,people=[]}:{slug:string,company:string,person:string,chats:Chat[]|null,current?:string,admin?:boolean,writer?:boolean,people?:readonly PersonPhoto[]}) {
  const place=useShellPlace(); const current=drawn??place.conversation;
  // The Shell's list until the sidebar's poll has read them again (#789: a page move does not draw the Shell again).
@@ -148,23 +173,8 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  // What ChatCounts says while this list's read is the latest one.
  const counts=countsOf(chats??[],person);
  useEffect(()=>{ tellCounted({of:shownKey,over:read??null,unread:counts.unread,waiting:counts.waiting,finished:counts.finished}); },[shownKey,read,counts.unread,counts.waiting,counts.finished]);
- // Opening a Conversation reads it, and leaving it reads it again: its own reply, landed while it was open, is read. One left
- // while its Turn is at work is not: this read is timed as the server gets it, and would take what the Turn ended with too.
- const opened=useRef<string|undefined>(undefined);
- // The list as last drawn, for the activity times a read takes (#3028): set before the read below, in the same commit.
- const readNow=useRef(read);
- useEffect(()=>{ readNow.current=read; },[read]);
- useEffect(()=>{
-  const last=opened.current; opened.current=current; const left=last&&last!==current&&leftAtWork(last)?undefined:last;
-  const ids=[...new Set([left,current].filter((id):id is string=>!!id))];
-  if(!ids.length||!company) return;
-  void markReadHere(company,person,ids,shownAt(readNow.current,ids)).then(done=>{ if(left&&left!==current&&done.includes(left)) mark([left],{unread:false}); });
- },[current,company,person,mark]);
- // A reply that lands in the open Conversation is read as the poll sees it.
- // Keyed by its last activity, so each newer reply the poll sees is read again.
- const openChat=current?read?.find(chat=>chat.id===current):undefined;
- const openReply=openChat?.unread?openChat.at:null;
- useEffect(()=>{ if(openReply&&current&&company) void markReadHere(company,person,[current],{[current]:openReply}); },[openReply,current,company,person]);
+ // A chat ChatCounts read as it was left is drawn read at once, before the next poll says so.
+ useEffect(()=>onLeftRead(chat=>mark([chat],{unread:false})),[mark]);
  const browser=useHydrated();
  // A Conversation in a project the sidebar shows is listed under it (app/sidebar-projects.tsx), not here (#1497).
  const placed=useShownProjects();

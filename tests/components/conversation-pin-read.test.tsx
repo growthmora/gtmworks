@@ -28,7 +28,7 @@ const chats = [
 ];
 // By day, where the head counts what is unread; by status the groups carry their own counts (#4434).
 const list = (listed: typeof chats | { id: string, title: string, at: string, unread: boolean }[], current?: string) => <SidebarViewProvider company={company} person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
- <ChatCounts person="p-1" company={company} chats={listed}/><RecentChats person="p-1" slug="rs-learning" company={company} chats={listed} current={current}/><TabTitle/><ToastHost/>
+ <ChatCounts person="p-1" company={company} chats={listed} current={current}/><RecentChats person="p-1" slug="rs-learning" company={company} chats={listed} current={current}/><TabTitle/><ToastHost/>
 </SidebarViewProvider>;
 const draw = (current?: string) => render(list(chats, current));
 const mark = vi.mocked(markConversations);
@@ -155,4 +155,35 @@ test('the counts stay on Inbox, where the list is not drawn, and another Company
  at_.segments = ['conversations', 'cv-new'];
  await screen.rerender(<ShellPlace lead={undefined} chatAgents={{}}><ChatCounts person="p-1" company="co-open" chats={chats}/><TabTitle/></ShellPlace>);
  await vi.waitFor(() => expect(document.title).toBe('(1) gtmworks'));
+});
+
+// #5470: Inbox takes the list away in the draw that leaves the chat, and the chat is read as it is left all the same.
+test('a chat left for Inbox is read as it is left, and one left for another page is drawn read in the list at once', async () => {
+ const reads: string[][] = [];
+ const sent = vi.spyOn(window, 'fetch').mockImplementation(async (to, init) => {
+  if (to !== '/api/conversation-read') return Response.json({});
+  const { chats } = JSON.parse(String(init?.body)); reads.push(chats);
+  return Response.json({ done: chats });
+ });
+ const page = () => <SidebarViewProvider company={company} person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}><ShellPlace lead={undefined} chatAgents={{}}>
+  <ChatCounts person="p-1" company={company} chats={chats}/><PlacePanel inbox={<p>Inbox panel</p>}><RecentChats person="p-1" slug="rs-learning" company={company} chats={chats}/></PlacePanel><TabTitle/>
+ </ShellPlace></SidebarViewProvider>;
+ const go = (path: string, segments: string[]) => { at_.path = `/c/rs-learning/${path}`; at_.segments = segments; };
+ try {
+  go('conversations/cv-old', ['conversations', 'cv-old']);
+  const screen = await render(page());
+  await expect.poll(() => reads).toEqual([['cv-old']]);
+  go('approvals', ['approvals']);
+  await screen.rerender(page());
+  await expect.element(screen.getByText('Inbox panel')).toBeVisible();
+  await expect.poll(() => reads).toEqual([['cv-old'], ['cv-old']]);
+  // Another page keeps the list: the chat left has no dot there, over the same read of the chats.
+  go('conversations/cv-new', ['conversations', 'cv-new']);
+  await screen.rerender(page());
+  await expect.poll(() => reads.at(-1)).toEqual(['cv-new']);
+  go('home', ['home']);
+  await screen.rerender(page());
+  await expect.poll(() => screen.getByRole('link', { name: /Ad copy/ }).element().className).not.toContain('is-unread');
+  await vi.waitFor(() => expect(document.title).toBe('(1) gtmworks'));
+ } finally { sent.mockRestore(); }
 });
