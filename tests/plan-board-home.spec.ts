@@ -1,5 +1,5 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
-import type { APIRequestContext, Browser, Page } from '@playwright/test';
+import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { settled } from './settled';
@@ -508,6 +508,25 @@ test(`an Administrator reads Home's feed, files and filters templates, puts Most
   await page.goto(`${frame}/views`);
   await settled(inner.locator('#company-views-body'),'Company views');
   await inner.locator('#company-views-filter').click();
+  // #5456: each due choice and Show completed is a line as a board's row is: its button where the boards' boxes are, its
+  // words beside it, and the whole line pressed. At a computer's width and at a phone's.
+  const box=async(locator:Locator)=>(await locator.boundingBox())!;
+  const boardRow=inner.locator('#company-boards label').first();
+  for(const width of [390,1440]) {
+   await page.setViewportSize({width,height:900});
+   const tick=await box(boardRow.locator('input')), row=await box(boardRow);
+   for(const id of ['due-any','due-overdue','due-week','due-none','company-completed']) {
+    const button=await box(inner.locator(`#${id}`)), words=await box(inner.locator(`#${id} + span`)), line=await box(inner.locator(`label:has(> #${id})`));
+    expect(words.x,`${id} at ${width}: its words are after its button`).toBeGreaterThanOrEqual(button.x+button.width);
+    expect(Math.abs((words.y+words.height/2)-(button.y+button.height/2)),`${id} at ${width}: on one line`).toBeLessThanOrEqual(3);
+    expect(Math.abs(button.x-tick.x),`${id} at ${width}: its button where a board's box is`).toBeLessThanOrEqual(1);
+    expect(Math.abs(line.width-row.width),`${id} at ${width}: a line as wide as a board's`).toBeLessThanOrEqual(1);
+   }
+  }
+  const overdue=inner.locator('label:has(> #due-overdue)'), end=await box(overdue);
+  await overdue.click({position:{x:end.width-4,y:end.height/2}});
+  await expect(inner.locator('#due-overdue')).toBeChecked();
+  await settled(inner.locator('#company-views-body'),'Company views under Overdue');
   await inner.locator('#due-week').check();
   // The Due choice's answer redraws the filters, so the next one is chosen once it is drawn. The box is drawn by its label,
   // which takes the click as a person's would.
@@ -518,6 +537,27 @@ test(`an Administrator reads Home's feed, files and filters templates, puts Most
   await expect(completedBox).not.toBeChecked();
   await expect.poll(async()=>(await call(request,'GET','company-views')).body).toMatchObject({due:'week',completed:false});
   await testInfo.attach(`company-filters-en-dark`,{body:await page.screenshot(),contentType:'image/png'});
+
+  // #5456: Escape closes the filter from a choice in it, and the keyboard is on its button.
+  const filter=inner.getByRole('dialog',{name:en.filter}), opener=inner.locator('#company-views-filter');
+  await inner.locator('#due-week').focus();
+  await page.keyboard.press('Escape');
+  await expect(filter).toBeHidden();
+  await expect(opener).toBeFocused();
+  await expect(opener).toHaveAttribute('aria-expanded','false');
+  // And from the button that opened it. The shortcuts list open over it takes the press first, the filter staying.
+  await opener.press('Enter');
+  await expect(filter).toBeVisible();
+  await expect(opener).toBeFocused();
+  await page.keyboard.press('?');
+  const shortcuts=inner.locator('#shortcuts');
+  await expect(shortcuts).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(shortcuts).toBeHidden();
+  await expect(filter).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(filter).toBeHidden();
+  await expect(opener).toBeFocused();
  } finally { await context.close(); }
 });
 
