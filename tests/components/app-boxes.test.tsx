@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
 import { AppBoxes } from '@/app/conversation/app-box';
 import { SignInLine } from '@/app/conversation/card-lines';
+import { SignInBox } from '@/app/conversation/sign-in-box';
 import { ChatSay, presses, setPress } from '@/app/conversation/request-box';
 import { AppsContext, AppsSheetShown } from '@/app/apps-sheet-open';
 import { appsChanged } from '@/app/company-apps-read';
@@ -114,4 +115,19 @@ test('a sign-in line whose read is never answered ends that read at its limit', 
  expect(held!.aborted).toBe(false);
  await vi.advanceTimersByTimeAsync(60_000);
  expect(held!.aborted).toBe(true);
+});
+
+// Who sent the message is kept a moment after its Turn began (lib/team-chat.ts), and the box can come first: the sender was then told that
+// whoever sent the message can give the code, with no field to give it in, for as long as the box waited.
+test('a one-time code box that came before its message had a sender gives the sender the field once it has one, and asks no more', async () => {
+ fakeClock();
+ let asked = 0;
+ vi.stubGlobal('fetch', async () => { asked += 1; return Response.json({ may: asked > 1, who: ['Omar'] }); });
+ await render(<SignInBox company="co-1" at={{ agent: 'a-1' }} request="srq-1" writer end={null} settle={() => {}} agent="Mona" want="code" site="https://shop.example"/>);
+ await untilDrawn(() => document.body.textContent!.includes('Whoever sent the message can give it'), 'who can give the code');
+ expect(document.querySelector('input[name=code]')).toBeNull();
+ vi.advanceTimersByTime(1000);
+ await untilDrawn(() => !!document.querySelector('input[name=code]'), 'the field');
+ vi.advanceTimersByTime(60_000);
+ expect(asked).toBe(2);
 });

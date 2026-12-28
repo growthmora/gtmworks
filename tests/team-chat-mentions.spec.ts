@@ -180,6 +180,8 @@ test('on a phone, by finger: a tap on a name in the list mentions them, and a ta
  const row=page.locator('.composer [role=option]').filter({hasText:nour}); expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44); await row.tap();
  fake.settings.reply=()=>'NO_REPLY'; const had=(await rows(manager)).length; await page.locator('.composer__send').tap();
  await expect.poll(async()=>(await rows(manager)).length,{timeout:20000}).toBe(had+1);
+ // Kept as read, the server still counted her as looking at the chat (`leaves`, above); kept as new, a bell without it did not read it.
+ expect((await rows(manager))[0].read,'the mention is kept as new').toBe(false);
  await signIn(colleague,'manager@example.com','/c/rs-learning/home');
  await bell(colleague,1).tap({timeout:20000}); await colleague.locator('.bell-note').first().getByRole('link').tap();
  const [{message}]=await rows(manager);
