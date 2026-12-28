@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentSeers, agentSeersPage, seenBy, teamMembers } from '../lib/agent-seers.mjs';
+import { agentSeers, agentSeersPage, newReaders, seenBy, teamMembers } from '../lib/agent-seers.mjs';
 
 // #1548: who sees a made Agent, as its card says it. A database that answers each table with one fixed result, as a
 // Supabase query resolves it, and records what each read asked.
@@ -120,4 +120,19 @@ test('an Agent\'s page names every Member who sees it, Administrators included, 
  });
  assert.equal(await agentSeersPage(fake({ hermes_agents: { data: [], error: null } }), { company: 'co-1', agent: 'ag-2' }), null);
  await assert.rejects(agentSeersPage(fake({ hermes_agents: agent, members: admins, member_agent_access: refused }), { company: 'co-1', agent: 'ag-2' }), { message: 'permission denied' });
+});
+
+// #5426: who would newly read an Agent's words, when another Agent's Routine is handed them.
+test('a Member who sees the waiting Agent and not a source is named with that source; one who sees neither, or both, is not', async () => {
+ const [lead, ads, cash] = [['ag-main', 'Lead', true], ['ag-ads', 'Ads', false], ['ag-cash', 'Cash', false]].map(([agent, name, main]) => ({ agent, name, main }));
+ const access = { data: [['p-mona', 'ag-ads'], ['p-sara', 'ag-ads'], ['p-sara', 'ag-cash']].map(([person_id, agent_id]) => ({ person_id, agent_id })), error: null };
+ const asked = [];
+ const db = fake({ members: team, member_agent_access: access }, asked); db.from = (from => table => { const query = from(table); query.in = () => query; return query; })(db.from);
+ const read = (agent, sources) => newReaders(db, { company: 'co-1', agent, sources });
+ assert.deepEqual(await read(lead, [ads, cash]), [{ name: 'Mona', agents: ['Cash'] }], 'everyone sees the main Agent');
+ assert.deepEqual(await read(ads, [cash]), [{ name: 'Mona', agents: ['Cash'] }]);
+ assert.deepEqual(await read(cash, [ads]), [], 'Mona does not see Cash, so reads nothing there');
+ asked.length = 0; assert.deepEqual(await read(ads, [lead, ads]), []); assert.deepEqual(asked, [], 'the main Agent\'s words, and its own, are read already');
+ const refusing = fake({ members: refused }); refusing.from = (from => table => { const query = from(table); query.in = () => query; return query; })(refusing.from);
+ await assert.rejects(newReaders(refusing, { company: 'co-1', agent: lead, sources: [ads] }), { message: 'permission denied' });
 });

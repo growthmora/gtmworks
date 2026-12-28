@@ -1,0 +1,8 @@
+{
+ "issue": 5426,
+ "date": "2026-12-28",
+ "en": {
+  "title": "Choose in a routine’s settings which routines it starts after",
+  "body": "In “How it runs”, an Administrator ticks any agent’s routines and turns on “Start when they finish”. If that lets someone read an agent they don’t see, you’re told who before it’s saved."
+ }
+}

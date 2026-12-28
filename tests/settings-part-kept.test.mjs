@@ -121,6 +121,12 @@ test('a Routine told what to look at, or to look no more, drops what is kept; re
     engineCalled({ address: engine }, { listener: 'api', method: 'POST', path: `/gtmworks/routine-looks/${act}`, status: 200 });
     assert.equal(keptRead(keptKey(base)) !== null, left, act);
   }
+  // What a Routine starts after is on its row too (#5426).
+  for (const act of ['on', 'off']) {
+    forgetKept(); keepRead(keptKey(base), { data: { a: 1 }, readAt: Date.now() + 1000, engine, profiles: 1, good: true });
+    engineCalled({ address: engine }, { listener: 'api', method: 'POST', path: `/gtmworks/routine-after/${act}`, status: 200 });
+    assert.equal(keptRead(keptKey(base)), null, act);
+  }
 });
 
 // The page draws with what was kept (#2477): the server asks for a reader's reads of one section, by what each is of.

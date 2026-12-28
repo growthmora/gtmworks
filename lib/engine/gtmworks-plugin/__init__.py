@@ -85,7 +85,7 @@ Engine leaves out of a Routine's run with no workdir: a section of the prompt fo
 auto-loaded block in a ``cron`` session only (#1884, #4586, auto_load.py).
 
 A Routine may start when other Agents' Routines finish, with their results in hand (#5424, routine_after.py), which an
-Administrator asks the main Agent for with ``gtmworks_start_after`` (after_tool.py).
+Administrator asks the main Agent for with ``gtmworks_start_after`` (after_tool.py) or chooses in its settings (after_choice.py).
 
 A Routine may run only when something is new in an App (#4204): the look is made with no model by gtmworks's own code
 behind Hermes's ``script`` gate (routine_looks.py), and Hermes's scheduling tool is refused a script or a command an Agent
@@ -129,7 +129,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
+from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_reply
@@ -1761,6 +1761,7 @@ def register(ctx) -> None:
     routine_looks.register(ctx)
     # A Routine that starts when other Agents' Routines finish, with their results in hand (#5424): the watch and the gate.
     routine_after.register(ctx)
+    after_choice.register(ctx)
     # What stands failed in the Agents' work, for the Administrators' alerts (#4440): Apps, Routines, outside requests.
     work_faults.register(ctx)
     # The whole call a Permission request asks about, while it is open (#5144, asked_calls.py).

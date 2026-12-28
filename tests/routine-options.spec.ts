@@ -268,6 +268,118 @@ test('a Routine that starts after other Agents\' Routines says how each stands, 
  // What Hermes would run in place of the wait is not offered beside it.
  await row.getByRole('button',{name:`How ${long} runs`}).click();
  const form=row.getByRole('form',{name:'How it runs'});
- await expect(form).toContainText('An Administrator asks the main Agent to change that.');
+ await expect(form).toContainText('Only an Administrator can change that.');
  await expect(form.getByRole('textbox',{name:'Watch a web page'})).toHaveCount(0);
+});
+
+// #5426: what a Routine starts after, chosen in its settings among every Agent's Routines.
+const contributor='20000000-0000-0000-0000-000000000003';
+const longName='خطة الإعلانات اليومية لكل الحملات المفتوحة على كل المنصات مع مراجعة الميزانية والنتائج قبل بداية اليوم';
+const jobOf=(one:Awaited<ReturnType<typeof scout>>)=>fake.settings.cron.get(one.profile)!.find(each=>each.id===one.report)!;
+async function openOptions(page:Page,name='Weekly report') {
+ const row=await openedRow(tabRow(page,name));
+ await row.getByRole('button',{name:`How ${name} runs`}).click();
+ return {row,form:row.getByRole('form',{name:'How it runs'})};
+}
+const setAfter=(page:Page,agent:string,routine:string,sources:object[]|null,agreed?:object[])=>page.evaluate(async([company,agent,routine,sources,agreed])=>(await fetch('/api/agent-routines',{method:'POST',headers:{'Content-Type':'application/json'},
+ body:JSON.stringify({company,agent,action:'after',routine,sources,agreed})})).status,[company,agent,routine,sources,agreed] as const);
+
+test('an Administrator adds two other Agents\' Routines at phone width, saves, reopens and sees them, and the row matches',async({page})=>{
+ const waits=await scout(),ads=await scout(),sales=await scout();
+ Object.assign(jobOf(ads),{name:longName}); Object.assign(jobOf(sales),{name:'Sales check'});
+ await page.setViewportSize({width:390,height:844});
+ await signIn(page,'omar@example.com',`/c/rs-learning/agents/${waits.id}/routines`);
+ const {row,form}=await openOptions(page);
+ const start=form.getByRole('switch',{name:'Start when they finish'}); await expect(start).not.toBeChecked();
+ // This Agent's own come first, and one of them alone turns nothing on: it is handed over as before.
+ await expect(form.locator('.rt-after__agent').first()).toHaveText(waits.name);
+ const own=form.getByRole('group',{name:waits.name}).getByRole('checkbox',{name:'Collect the numbers'}); await own.check(); await expect(start).not.toBeChecked(); await own.uncheck();
+ await form.getByRole('group',{name:ads.name}).getByRole('checkbox',{name:longName}).check();
+ await expect(start).toBeChecked(); await expect(form).toContainText('Starts as soon as all of these have finished that day. At the latest at 9:00 AM.');
+ await form.getByRole('group',{name:sales.name}).getByRole('checkbox',{name:'Sales check'}).check();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ for(const line of await form.locator('.rt-after .rt-skill, .rt-after__agent').all()) { const box=(await line.boundingBox())!; expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x+box.width).toBeLessThanOrEqual(390); }
+ await form.getByRole('button',{name:'Save'}).click(); await expect(form).toBeHidden();
+ const lines=row.locator('.rt-starts').getByRole('listitem'); await expect(lines).toHaveCount(2);
+ await expect(lines.nth(0)).toContainText(longName); await expect(lines.nth(1)).toContainText(`Sales check of ${sales.name}`);
+ await expect(row).toContainText('When others finish. At the latest: ');
+ expect(jobOf(waits).script).toBe(`gtmworks-after-${waits.report}.py`);
+ expect((await logged(waits.id,'routine_after_set')).map(each=>each.details.routine)).toEqual(['Weekly report']);
+ await page.reload();
+ const again=await openOptions(page);
+ await expect(again.form.getByRole('switch',{name:'Start when they finish'})).toBeChecked();
+ await expect(again.form.getByRole('checkbox',{name:longName})).toBeChecked(); await expect(again.form.getByRole('checkbox',{name:'Sales check'})).toBeChecked();
+ // One deleted since stays listed, marked, and is unticked; the switch then takes the rest off, and the Routine is as it was.
+ await again.form.getByRole('button',{name:'Cancel'}).click();
+ fake.settings.cron.set(sales.profile,[]); fake.settings.starts.get(waits.report).sources[1].state='gone';
+ await page.reload();
+ const marked=await openOptions(page); const gone=marked.form.getByRole('checkbox',{name:/^Sales check/});
+ await expect(marked.form.locator('.rt-skill').filter({hasText:'Sales check'})).toContainText('This routine is gone'); await expect(gone).toBeChecked(); await gone.uncheck();
+ await marked.form.getByRole('button',{name:'Save'}).click(); await expect(marked.form).toBeHidden(); await expect(marked.row.locator('.rt-starts').getByRole('listitem')).toHaveCount(1);
+ const last=await openOptions(page); await last.form.getByRole('switch',{name:'Start when they finish'}).click();
+ await expect(last.form.getByRole('checkbox',{name:longName})).not.toBeChecked();
+ await last.form.getByRole('button',{name:'Save'}).click(); await expect(last.form).toBeHidden(); await expect(last.row.locator('.rt-starts')).toHaveCount(0);
+ expect(jobOf(waits).script??null).toBeNull(); expect(await logged(waits.id,'routine_after_removed')).toHaveLength(1);
+});
+
+test('saving names the Members who would newly read a chosen Agent\'s words: Cancel changes nothing, and agreeing keeps it',async({page})=>{
+ const waits=await scout(),ads=await scout();
+ await access(manager,waits.id); await access(manager,ads.id); await access(viewer,waits.id);
+ const [{name}]=await laneRowsAsync<{name:string}>(`select name from public.people where id='${viewer}'`);
+ await signIn(page,'omar@example.com',`/c/rs-learning/agents/${waits.id}/routines`);
+ const {row,form}=await openOptions(page); const before=JSON.stringify(jobOf(waits));
+ await form.getByRole('combobox',{name:'How hard it thinks'}).selectOption('high');
+ await form.getByRole('group',{name:ads.name}).getByRole('checkbox',{name:'Weekly report'}).check();
+ await form.getByRole('button',{name:'Save'}).click();
+ const asks=form.getByRole('alertdialog'); await expect(asks).toContainText(`These Members see ${waits.name} and not every Agent you chose.`);
+ await expect(asks.getByRole('listitem')).toHaveText([`${name}: ${ads.name}`]);
+ await asks.getByRole('button',{name:'Cancel'}).click(); await expect(asks).toBeHidden(); await expect(form.getByRole('button',{name:'Save'})).toBeFocused();
+ expect(JSON.stringify(jobOf(waits))).toBe(before); expect(fake.settings.starts.size).toBe(0);
+ expect(await logged(waits.id,'routine_after_set')).toEqual([]); expect(await logged(waits.id,'routine_options_changed')).toEqual([]);
+ await form.getByRole('button',{name:'Save'}).click(); await asks.getByRole('button',{name:'Save anyway'}).click(); await expect(form).toBeHidden();
+ await expect(row.locator('.rt-starts')).toContainText(`Weekly report of ${ads.name}`);
+ expect(await logged(waits.id,'routine_after_set')).toHaveLength(1); expect(await logged(waits.id,'routine_options_changed')).toHaveLength(1);
+});
+
+test('a Manager keeps their own list and reads a link they cannot change, and neither they nor a Contributor sets one by the route',async({page})=>{
+ const waits=await scout(),ads=await scout();
+ for(const one of [waits,ads]) { await access(manager,one.id); await access(contributor,one.id); }
+ await signIn(page,'manager@example.com',`/c/rs-learning/agents/${waits.id}/routines`);
+ const {form}=await openOptions(page); await expect(form.getByRole('checkbox',{name:'Collect the numbers'})).toBeVisible();
+ await expect(form.getByRole('switch',{name:'Start when they finish'})).toHaveCount(0); await expect(form).not.toContainText(ads.name);
+ const source=[{agent:ads.id,routine:ads.report}]; const before=JSON.stringify(jobOf(waits));
+ expect(await setAfter(page,waits.id,waits.report,source)).toBe(403);
+ expect(JSON.stringify(jobOf(waits))).toBe(before);
+ Object.assign(jobOf(waits),{script:`gtmworks-after-${waits.report}.py`});
+ fake.settings.starts.set(waits.report,{job:waits.report,slept:false,ran_at:null,ran_as:null,sources:[{profile:ads.profile,job:ads.report,agent:ads.name,name:'Weekly report',state:'not_run',at:null,good:null,removed:false}]});
+ await page.reload(); const held=await openOptions(page);
+ await expect(held.row.locator('.rt-starts')).toContainText(`Weekly report of ${ads.name}`); await expect(held.form).toContainText('Only an Administrator can change that.');
+ expect(await setAfter(page,waits.id,waits.report,null)).toBe(403);
+ await page.context().clearCookies(); await signIn(page,'reviewer@example.com',`/c/rs-learning/agents/${waits.id}`);
+ for(const sources of [source,null]) expect(await setAfter(page,waits.id,waits.report,sources)).toBe(403);
+ expect(fake.settings.afterAsked).toEqual([]); expect(fake.settings.starts.size).toBe(1);
+});
+
+test('no other Routine in the Company, an earlier plugin and an Engine that is off each say so, and a refused choice says why in the form',async({page})=>{
+ const waits=await scout(); fake.settings.cron.set(waits.profile,[jobOf(waits)]);
+ // The Agents the lane holds from other tests have no Routine.
+ for(const {profile} of await laneRowsAsync<{profile:string}>(`select profile from public.hermes_agents where company_id='${company}' and id<>'${waits.id}'`)) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ await signIn(page,'omar@example.com',`/c/rs-learning/agents/${waits.id}/routines`);
+ const alone=await openOptions(page); await expect(alone.form).toContainText('The Company has no other routine.');
+ await expect(alone.form.getByRole('switch',{name:'Start when they finish'})).toHaveCount(0);
+ const ads=await scout(); await page.reload();
+ const {form}=await openOptions(page); const save=form.getByRole('button',{name:'Save'});
+ await form.getByRole('group',{name:ads.name}).getByRole('checkbox',{name:'Weekly report'}).check();
+ // The other Routine was made to wait for this one meanwhile.
+ fake.settings.starts.set(ads.report,{job:ads.report,slept:false,ran_at:null,ran_as:null,sources:[{profile:waits.profile,job:waits.report}]});
+ const before=JSON.stringify(jobOf(waits)); await save.click();
+ await expect(form.getByRole('alert')).toContainText('That is a loop'); await expect(form.getByRole('checkbox',{name:'Weekly report'})).toBeChecked();
+ expect(JSON.stringify(jobOf(waits))).toBe(before);
+ fake.settings.starts.clear(); fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['POST /gtmworks/routine-after/on','POST /gtmworks/routine-after/off']};
+ await save.click(); await expect(form).toContainText('This needs the newer version of your Company’s Agents.'); expect(JSON.stringify(jobOf(waits))).toBe(before);
+ await fake.close();
+ await save.click(); await expect(form.getByRole('alert')).toBeVisible(); await expect(form).toBeVisible();
+ await form.getByRole('button',{name:'Cancel'}).click();
+ await alone.row.getByRole('button',{name:'How Weekly report runs'}).click();
+ await expect(form).toContainText('can’t be read right now'); await expect(form.getByRole('switch',{name:'Start when they finish'})).toHaveCount(0);
 });

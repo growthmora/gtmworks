@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { readRoutineChoices } from '@/lib/agent-routines.mjs';
+import { readAfterChoices } from '@/lib/routine-after.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // What one Agent's Routine may be given (#1258): the models the Company's Providers offer that Agent's profile, the model
@@ -17,8 +18,9 @@ export async function GET(request:NextRequest) {
   const company=request.nextUrl.searchParams.get('company'); const agent=request.nextUrl.searchParams.get('agent');
   if(!isUuid(company)||!isUuid(agent)) return reply({error:'routineInvalid'},400);
   if(!await routeAllowed(db,'app/api/agent-routines/choices/route.ts','GET',company,user.id)) return reply({error:'routineNotAllowed'},403);
-  const read=await readRoutineChoices(db,{company,agent});
-  if(read.state==='found') return reply({agentModel:read.agentModel,models:read.models,skills:read.skills,toolsets:read.toolsets,targets:read.targets,routines:read.routines});
+  // For one Routine, every Agent's Routines it may start after (#5426), told to an Administrator alone.
+  const [read,starts]=await Promise.all([readRoutineChoices(db,{company,agent}),readAfterChoices(db,{company,agent,routine:request.nextUrl.searchParams.get('routine')}).catch(()=>null)]);
+  if(read.state==='found') return reply({agentModel:read.agentModel,models:read.models,skills:read.skills,toolsets:read.toolsets,targets:read.targets,routines:read.routines,starts});
   if(read.state==='missing') return reply({error:'routineNotFound'},404);
   if(read.state==='invalid') return reply({error:'routineInvalid'},400);
   return reply({error:'routineFailed'},read.state==='unreachable'||read.state==='noEngine'?503:502);

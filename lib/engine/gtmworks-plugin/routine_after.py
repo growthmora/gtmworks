@@ -92,7 +92,7 @@ class After:
     # What a person chose.
 
     def turn_on(self, job: str, sources: list[dict]) -> None:
-        """`sources` were checked by the caller (after_tool.py)."""
+        """`sources` were checked by the caller (after_choice.py)."""
         self._sweep()
         self._remember(sources)
         there, home, script = store.get(job) is not None, self.engine.home(self.profile), store.script_name(job)
@@ -139,6 +139,9 @@ class After:
 
     def _remember(self, sources: list[dict]) -> None:
         for one in sources:
+            # Nothing is opened for a Routine that is gone: its Agent's folder, once removed, would be made again.
+            if self.engine.job(one["profile"], one["job"]) is None:
+                continue
             good = next((run for run in self._runs(one["profile"], one["job"]) if run["status"] == "completed"), None)
             kept = store.good(one["profile"], one["job"]) if good else None
             if good and (kept is None or kept["began"] < good["began"]):

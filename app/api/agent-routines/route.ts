@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { changeAgentRoutine, readAgentRoutines, readCompanyRoutineWeek, readRoutineLastResult, readRoutineRuns, readRoutineRun } from '@/lib/agent-routines.mjs';
+import { setStartsAfter } from '@/lib/routine-after.mjs';
 import { openTeamChat } from '@/lib/team-chat';
 import { isUuid } from '@/lib/uuid.mjs';
 
@@ -15,7 +16,8 @@ import { isUuid } from '@/lib/uuid.mjs';
 // are three more changes, `edit`, `model` and `skills`: a model or a Skill the Agent may not use is refused before the
 // Engine is asked, and one the Engine answered without is not kept (409, with the Routine as it holds it). How it runs
 // beyond its schedule (#3707) is one more, `options`; that it runs only when something is new in an App
-// (#4204) is `look`, what to look at or null; and a Routine made from one of the Engine's blueprints is `blueprint`.
+// (#4204) is `look`, what to look at or null; what it starts after (#5426) is `after`, an Administrator's alone, its `sources` or null,
+// answered with the Members to agree to first; and a Routine made from one of the Engine's blueprints is `blueprint`.
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 function refused(state:string) {
  if(state==='missing') return reply({error:'routineNotFound'},404);
@@ -92,6 +94,12 @@ export async function POST(request:NextRequest) {
   if(!isUuid(body.company)) return reply({error:'routineInvalid'},400);
   if(!await routeAllowed(db,'app/api/agent-routines/route.ts','POST',body.company,user.id)) return reply({error:'routineNotAllowed'},403);
   const company=body.company; const agent=body.agent;
+  if(body.action==='after') {
+   const set=await setStartsAfter(db,{company,agent,routine:body.routine,sources:body.sources,agreed:body.agreed});
+   if('readers' in set) return reply({error:'routineAfterAsks',readers:set.readers},409);
+   if('why' in set) return reply({error:`routineAfterRule.${set.why}`},409);
+   return 'logged' in set?reply({logged:set.logged}):refused(set.state);
+  }
   const changed=await changeAgentRoutine(db,{company,agent,action:body.action,routine:body.routine,name:body.name,prompt:body.prompt,was:body.was,schedule:body.schedule,timezone:body.timezone,
    toTeamChat:body.toTeamChat,model:body.model,skills:body.skills,options:body.options,look:body.look,blueprint:body.blueprint,values:body.values,openTeamChat:()=>typeof agent==='string'?openTeamChat(db,{company,agent}):Promise.resolve('missing')});
   if(changed.state==='notKept') return reply({error:'routineNotKept',routine:changed.routine},409);
