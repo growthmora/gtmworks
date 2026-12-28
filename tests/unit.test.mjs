@@ -385,6 +385,24 @@ test('a page render is told apart as an open, a prefetch or a refresh from the r
  assert.equal(renderKind(new Headers({rsc:'1'}),path),'open');
 });
 
+test('a page read whole ahead of a press is a prefetch in the log, and still carries what an open does (#5459)',async()=>{
+ const {renderKind,settingsRenderKind,carriesWholePage}=await import('../lib/diagnostics.mjs');
+ const {readAheadHeader}=await import('../lib/read-ahead.mjs');
+ const path='/c/rs-learning/conversations/0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90';
+ // What Next.js sends for it is an open's request to the letter (no `next-router-prefetch`), and the mark lib/link.tsx adds.
+ const ahead=referer=>new Headers({rsc:'1',[readAheadHeader]:'1',referer:`http://app${referer}`});
+ assert.equal(renderKind(ahead('/c/rs-learning/numbers'),path),'prefetch');
+ assert.equal(settingsRenderKind(ahead('/c/rs/settings?section=models'),'rs',{section:'agents'}),'prefetch');
+ // The page shown, read again, stays a refresh: nobody waited for either.
+ assert.equal(renderKind(ahead(path),path),'refresh');
+ // The press opens the page read ahead, so it holds what an open's does; the short prefetch and a refresh do not.
+ assert.equal(carriesWholePage(ahead('/c/rs-learning/numbers'),path),true);
+ assert.equal(carriesWholePage(new Headers(),path),true);
+ assert.equal(carriesWholePage(new Headers({rsc:'1',referer:'http://app/c/rs-learning/numbers'}),path),true);
+ assert.equal(carriesWholePage(new Headers({rsc:'1','next-router-prefetch':'1'}),path),false);
+ assert.equal(carriesWholePage(ahead(path),path),false);
+});
+
 test('a message sent writes one line of its steps to the Engine, with ids and whole milliseconds only (#4379)',async()=>{
  const {messageSentLine}=await import('../lib/diagnostics.mjs');
  const company='0B7E3A52-1c4d-4f6a-9b8e-2d5c7f1a3e90'; const now=new Date('2026-12-23T10:00:00Z');

@@ -3,6 +3,7 @@ import { cardWindow, drawCard } from './card.js';
 import { boardInert } from './card-beside.js';
 import { drawPopover } from './card-popovers.js';
 import { placePopover } from './popover-place.js';
+import { firstIn } from './popover-parts.js';
 import { held } from './state.js';
 import { drawIn } from './draw-in.js';
 
@@ -21,7 +22,8 @@ export function openCell(card, popover, key, move = null) {
   held.popover = popover; held.popoverFor = null; held.popoverFrom = null; held.editing = null; held.search = ''; held.actionsOpen = false;
   held.viewing = null; held.quick = false; held.quickDraft = null; held.drawnCard = null;
   drawCard();
-  cardWindow.querySelector('.popover input, .popover button')?.focus();
+  const shown = cardWindow.querySelector('.popover');
+  if (shown) firstIn(shown).focus();
 }
 
 /** A cell's popover put away: the Table is reachable again, the keyboard back on the cell that opened it. */

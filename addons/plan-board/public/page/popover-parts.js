@@ -10,3 +10,17 @@ export function popoverHead(title, close, back = null) {
     el('h3', { text: title }),
     el('button', { type: 'button', class: 'close', 'aria-label': t('close'), 'data-focus': 'popover-close', onclick: close }, icon('close')));
 }
+/** The boxes a touch screen brings its keyboard up for. */
+const typedIn = 'textarea:not([readonly]), input:not([readonly], [type="checkbox"], [type="radio"])';
+/**
+ * Where a popover just opened puts the keyboard (#5455): on what it marks `data-first`, else its first field, else its
+ * first button, never the head's nor one that deletes. On a touch screen a field would bring the keyboard up by itself,
+ * so there, as where the popover has nothing else, it goes to the head.
+ */
+export function firstIn(popover) {
+  const body = popover.querySelector('.popover-body');
+  // Not the file input behind a button, nor a day of the calendar outside its one tab stop.
+  const first = selector => [...body.querySelectorAll(selector)].find(one => !one.disabled && one.tabIndex >= 0 && one.getClientRects().length);
+  const found = body.querySelector('[data-first]') ?? first('input, select, textarea') ?? first('button:not(.danger)');
+  return found && !(matchMedia('(pointer: coarse)').matches && found.matches(typedIn)) ? found : popover.querySelector('input, select, button');
+}

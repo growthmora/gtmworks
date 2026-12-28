@@ -10,6 +10,7 @@ import { askedToOpen, pageBeingOpened, setPageBeingOpened } from './page-opening
 import { opensHere } from './opens-here';
 import { askChatFocus } from './composer-focus';
 import { takenBeside } from '@/app/beside-store';
+import { readAheadHeader } from './read-ahead.mjs';
 
 const requests = new Set<{ path: string }>();
 const started = new EventTarget();
@@ -46,6 +47,9 @@ function trackPageRequests(noNetwork: () => void) {
     started.dispatchEvent(new Event('start'));
     try {
       const preparing = headers.has('Next-Router-Prefetch') || headers.has('Next-Router-Segment-Prefetch');
+      // A whole page read ahead of a press (`intent`, below) is asked for as an open is, but at a low priority, which Next.js
+      // gives no page a person opened: it is marked, so the server's log does not count it as one (#5459).
+      if (!preparing && init?.priority === 'low') { headers.set(readAheadHeader, '1'); init = { ...init, headers }; }
       const response = await reached(() => fetch.call(window, input, init), { up: () => init?.signal?.aborted === true, preparing }, () => { if (request.path !== location.pathname) noNetwork(); });
       // Observe the whole page arriving without consuming or delaying the router's response.
       const done = () => { requests.delete(request); };

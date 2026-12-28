@@ -23,7 +23,7 @@ import { chip } from './front-parts.js';
 import { filterOn } from '../card-filter.mjs';
 import { icon } from '../card-icons.js';
 import { placeCardPopover, popoverTrigger, sideOf } from './popover-place.js';
-import { popoverHead } from './popover-parts.js';
+import { firstIn, popoverHead } from './popover-parts.js';
 import { colourBlindSwitch, doneButton, drawDates, drawTitle, seeComments, watchSticky } from './card-parts.js';
 import { drawMirror } from './card-mirror.js';
 import { drawCardMenu } from './card-menu.js';
@@ -292,7 +292,7 @@ export function drawCard() {
     if (typingIn?.isConnected) { typingIn.focus(); if (typedAt) typingIn.setSelectionRange(...typedAt); }
     else {
       // With an attachment open in the viewer, a redraw keeps the focus in the viewer, not on the card behind it.
-      if (hadFocus) (focused && box.querySelector(`[data-focus="${focused}"]`) || (inPopover && shown?.querySelector('input, select, button')) || (held.viewing && cardWindow.querySelector('.viewer')) || box).focus();
+      if (hadFocus) (focused && box.querySelector(`[data-focus="${focused}"]`) || (inPopover && shown && firstIn(shown)) || (held.viewing && cardWindow.querySelector('.viewer')) || box).focus();
       if (typing && document.activeElement.matches('textarea, input[type="text"]')) document.activeElement.setSelectionRange(...typing);
     }
     if (keptAt) { const again = box.querySelector('.popover input[type="search"]'); again?.focus(); again?.setSelectionRange(...keptAt); }
@@ -565,7 +565,9 @@ export function openPopover(name, about = null, from = null, viaMenu = false) {
   // Attachment › Recent and the card's Automation are read anew each time they open (card-bar.js, #2551).
   if (held.popover === 'attach') held.recentAttach = null;
   if (held.popover === 'cardAutomation') held.cardRules = null;
-  drawCard(); cardWindow.querySelector('.popover input, .popover select, .popover button')?.focus();
+  drawCard();
+  const shown = cardWindow.querySelector('.popover');
+  if (shown) firstIn(shown).focus();
 }
 
 /** A label as a chip: its colour, its name, and in colour-blind mode its hue's pattern. */

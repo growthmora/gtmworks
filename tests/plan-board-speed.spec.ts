@@ -79,8 +79,21 @@ test('a comment, a tick and a move are drawn before the Add-on answers, and kept
   await expect(pending).toContainText('Drawn before its answer');
   await expect(pending).toHaveAttribute('aria-busy','true');
   expect(comments.held).toHaveLength(1);
+  // The card has the keyboard as the comment goes, not once it is answered: a letter pressed meanwhile is the card's, and
+  // none of the words sent (#5455).
+  const written=page.locator('.comment-editor textarea'), dates=page.getByRole('dialog',{name:en.dates});
+  await expect(page.locator('.card-window')).toBeFocused();
+  await one.page.keyboard.press('d');
+  await expect(dates).toBeVisible();
+  await expect(written).toHaveValue('Drawn before its answer');
+  await dates.getByRole('button',{name:en.close}).click();
+  // Gone elsewhere before the answer: its box still closes, and the person is not pulled back from there.
+  const title=page.getByRole('textbox',{name:en.cardTitle});
+  await title.focus();
   comments.release();
   await expect(pending).toHaveCount(0);
+  await expect(written).toHaveCount(0);
+  await expect(title).toBeFocused();
   await expect(page.locator('[data-comment]',{hasText:'Drawn before its answer'})).toHaveCount(1);
 
   const ticks=await holdWrites(one.context,'PATCH',/\/api\/items\/[0-9a-f-]+$/);
@@ -105,6 +118,36 @@ test('a comment, a tick and a move are drawn before the Add-on answers, and kept
   expect(moves.held).toHaveLength(1);
   moves.release();
   await expect.poll(async()=>(await call(one.request,'GET',`cards/${card}`)).body.list.id).toBe(done);
+ } finally { await one.context.close(); }
+});
+
+test('the next card, gone to while a comment is on its way, shows its own comments (#5455)',async({browser})=>{
+ const one=await signedIn(browser);
+ try {
+  const {board,doing,card}=await boardWith(one.request,'Gone on');
+  const next=(await call(one.request,'POST',`lists/${doing}/cards`,{name:'Send the brief'})).body.id as string;
+  expect((await call(one.request,'POST',`cards/${next}/comments`,{body:'Already here'})).status).toBe(201);
+  // No socket: a board it had read again would read the card's comments with it.
+  await one.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{ void socket.close({code:1011,reason:'refused'}); });
+  await one.page.goto(`${frame}/b/${board}`);
+  const page=inside(one.page);
+  await page.locator(`.card[data-card="${card}"] .card-name`).click();
+  const comments=await holdWrites(one.context,'POST',/\/api\/cards\/[0-9a-f-]+\/comments$/);
+  await page.locator('[data-focus="compose"]').click();
+  await page.locator('.comment-editor textarea').fill('On its way');
+  await page.locator('.comment-editor textarea').press('Control+Enter');
+  // On to the next card at once, and the comment is answered before that card's comments are read.
+  const reads=await holdWrites(one.context,'GET',new RegExp(`/api/cards/${next}/history$`));
+  await one.page.keyboard.press('j');
+  await expect(page.getByRole('textbox',{name:en.cardTitle})).toHaveValue('Send the brief');
+  await expect.poll(()=>reads.held.length).toBe(1);
+  // Its words are kept in the browser until the page has taken the answer.
+  const kept=()=>one.page.evaluate(()=>localStorage.getItem('plan-board-unsent')??'');
+  expect(await kept()).toContain('On its way');
+  comments.release();
+  await expect.poll(kept).not.toContain('On its way');
+  reads.release();
+  await expect(page.locator('.history-item.comment')).toContainText('Already here');
  } finally { await one.context.close(); }
 });
 

@@ -1,7 +1,7 @@
 import { addressInApp, api, editRefusal, el, later, notice, readLimit, t } from './shared.js';
 import { refresh, write } from './board.js';
 import { draw, fileAddress } from './lists.js';
-import { cardOf, colourWords, day, drawCard, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
+import { cardOf, cardWindow, colourWords, day, drawCard, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
 import { agentFace, withPhoto } from './faces.js';
 import { drawMarkdown } from './description.js';
 import { valueWords } from './activity-words.js';
@@ -31,7 +31,12 @@ let cardHistory = null, historyFailed = false, details = false, composing = fals
  * drawn as the newest, so a read asked before it, which may not hold it, is never drawn over it.
  */
 const history = readOrder();
-const drawnChange = () => history.drawNewest(history.next());
+/** A change of card `id` kept. Another card's read goes on (#5455), and one let go before any was drawn is asked again. */
+function drawnChange(id) {
+  if (held.opened !== id) return;
+  history.drawNewest(history.next());
+  if (cardHistory?.card !== id) readHistory();
+}
 /** `olderFailed`: the last older page asked for failed, so only its button asks for it again (#5156). */
 let readingOlder = false, olderFailed = false, loadedOlder = false;
 // The older pages' reads, one at a time, in the same order: a card opened anew fences the last card's.
@@ -66,8 +71,23 @@ export function startHistory(id) {
   if (id) { drawHistory(); readHistory(); } else historyBox.replaceChildren();
 }
 /** The card's comment box: what is typed in it is posted on that card. @param {string} id */
-const composerOf = id => commentEditor({ place: `comment:${id}`, label: t('writeComment'), save: (text, draft) => postComment(id, text, draft),
-  left: () => { composing = false; drawHistory(); historyBox.querySelector('[data-focus="compose"]')?.focus(); } });
+function composerOf(id) {
+  const box = () => cardWindow.querySelector('.card-window');
+  // The card takes the keyboard out of its box, so its letters work (#5455). A person who is elsewhere is not pulled back.
+  const toCard = () => { if (editor.element.contains(document.activeElement)) box()?.focus({ preventScroll: true }); };
+  // Saved, or left empty with Escape, the box closes to its button: the next comment is one press away.
+  const close = () => { if (composerEditor !== editor) return; toCard(); composing = false; drawHistory(); };
+  const editor = commentEditor({ place: `comment:${id}`, label: t('writeComment'), saved: close, left: close,
+    // As it is sent, not once it is answered: J pressed meanwhile goes to the next card, not among the words sent. One
+    // that was not saved keeps its words in the box, and the keyboard comes back to them unless the person went on.
+    save: async (text, draft) => {
+      toCard();
+      const saved = await postComment(id, text, draft);
+      if (!saved && composerEditor === editor && document.activeElement === box()) editor.area.focus();
+      return saved;
+    } });
+  return editor;
+}
 /** The open card's comment box as the board lets the person comment now: made if it lets them since the card opened, and
  * none while it does not, its draft kept (#3703's review). */
 /** Why this card's comment box is not offered: archived, for one who comments on the board's cards; else what they do next. */
@@ -377,7 +397,7 @@ async function postComment(id, text, draft) {
     return false;
   }
   // A read of the history begun before this write may not hold it: it is let go when it comes.
-  drawnChange();
+  drawnChange(id);
   if (at >= 0) {
     // A history read meanwhile that holds it already keeps that one.
     if (cardHistory.comments.some(one => one.id === made.id)) cardHistory.comments.splice(at, 1); else cardHistory.comments[at] = made;
@@ -388,6 +408,7 @@ async function postComment(id, text, draft) {
   return true;
 }
 function editComment(comment) {
+  const owner = cardHistory?.card;
   editingComment = comment.id;
   deletingComment = null;
   // Closed only while it is still the edit open: a save answered after another edit was opened leaves that one be.
@@ -398,7 +419,7 @@ function editComment(comment) {
   const editor = commentEditor({ body: comment.body, known: comment.mentions, label: t('editComment'), cancel: stop, saved: stop, save: async text => {
     const made = await write('PATCH', `comments/${comment.id}`, { body: text });
     if (!made) return false;
-    replaceComment(made);
+    replaceComment(made, owner);
     // An edit that newly mentions an Agent asks it too (#1384).
     if (made.agents?.some(agent => !(comment.agents ?? []).some(one => one.id === agent.id))) readHistory();
     return true;
@@ -413,19 +434,21 @@ async function deleteComment(comment) {
   // The card whose comment it was, as it is now: another may be open by the time the answer comes.
   const owner = cardHistory?.card;
   const gone = await write('DELETE', `comments/${comment.id}`);
-  if (gone) drawnChange();
+  if (gone) drawnChange(owner);
   if (gone && owner) countComments(owner, -1);
   if (gone && cardHistory?.card === owner) cardHistory.comments = cardHistory.comments.filter(one => one.id !== comment.id);
   drawHistory();
   historyBox.querySelector('.comment-input, .details')?.focus();
 }
 async function react(comment, emoji, on) {
+  const owner = cardHistory?.card;
   const made = await write('PUT', `comments/${comment.id}/reactions`, { emoji, on });
-  if (made) replaceComment(made);
+  if (made) replaceComment(made, owner);
 }
-function replaceComment(made) {
-  if (!cardHistory) return;
-  drawnChange();
+/** @param {any} made @param {string} [owner] the card it is on: another may be open by the time the answer comes */
+function replaceComment(made, owner) {
+  drawnChange(owner);
+  if (!cardHistory || cardHistory.card !== owner) return;
   cardHistory.comments = cardHistory.comments.map(one => one.id === made.id ? made : one);
   drawHistory();
 }

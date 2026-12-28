@@ -28,7 +28,8 @@ test('a word written with a phone\'s keyboard is whole in every search box of a 
   const words='ليلى حداد', whole=async(field:Locator)=>{ await field.tap(); await field.fill(''); await compose(page,cdp,words); await expect(field).toHaveValue(words); };
   // The open card's own: its members and its labels.
   const popover=inner.locator('.popover input[type="search"]');
-  await inner.getByRole('button',{name:t.members,exact:true}).first().tap(); await whole(popover); await popover.press('Escape');
+  // Its box opens with no field taken, so the phone's keyboard comes up only when one is tapped (#5455).
+  await inner.getByRole('button',{name:t.members,exact:true}).first().tap(); await expect(popover).toBeVisible(); await expect(popover).not.toBeFocused(); await whole(popover); await popover.press('Escape');
   await inner.getByRole('button',{name:t.addLabels,exact:true}).first().tap(); await whole(popover); await popover.press('Escape');
   // A finger is told of nothing it lacks: no key Z beside Undo, no file to drag.
   await inner.getByRole('button',{name:t.attachmentAction,exact:true}).first().tap();

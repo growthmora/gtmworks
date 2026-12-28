@@ -273,7 +273,7 @@ test(`in the browser: @ offers the Agent beside the board's people, the card sho
   await box.press('Enter');
   await expect(box).toHaveValue('Have a look @Nour ');
   await box.press('Control+Enter');
-  await expect(box).toHaveValue('');
+  await expect(box).toHaveCount(0);
   const asking=open.locator('.history-item.comment').first();
   await expect(asking.locator('.mention.agent')).toHaveText('@Nour');
 

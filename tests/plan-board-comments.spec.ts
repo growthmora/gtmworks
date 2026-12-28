@@ -257,6 +257,7 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   expect((await call(author.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
   const ideas=(await call(author.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
   const card=(await call(author.request,'POST',`lists/${ideas}/cards`,{name:'Launch post'})).body.id as string;
+  await call(author.request,'POST',`lists/${ideas}/cards`,{name:'Next up'});
   await call(author.request,'POST',`cards/${card}/members`,{person:people.reviewer});
 
   // Both open the card at its address.
@@ -282,7 +283,20 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   await expect(box).toHaveValue('**Draft** is ready @مدير ');
   await author.page.keyboard.type('please look');
   await box.press('Control+Enter');
+  // Sent, its box closes to the button and the card has the keyboard, so J and K go through the list at once (#5455).
+  await expect(box).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await author.page.keyboard.press('j');
+  await expect(mine.getByRole('dialog',{name:'Next up'})).toBeVisible();
+  await author.page.keyboard.press('k');
+  await expect(open).toBeVisible();
+  // The next comment is one press away, in an empty box; Escape from it gives the card the keyboard again.
+  await open.getByRole('button',{name:t.writeComment}).click();
+  await expect(box).toBeFocused();
   await expect(box).toHaveValue('');
+  await author.page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(open).toBeFocused();
   const comment=open.locator('.history-item.comment').first();
   await expect(comment.locator('strong')).toHaveText('Draft');
   await expect(comment.locator('.mention')).toHaveText('@مدير');
@@ -306,6 +320,9 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   await expect(theirBox).toHaveValue('@مراجع ');
   await reader.page.keyboard.type('on it');
   await seen.getByRole('button',{name:t.postComment,exact:true}).click();
+  // Sent by a press of Comment, which is disabled while it sends, the card has the keyboard too.
+  await expect(theirBox).toHaveCount(0);
+  await expect(seen).toBeFocused();
   await expect(open.locator('.history-item.comment').first().locator('.mention')).toHaveText('@مراجع');
   expect((await laneRowsAsync(`select body from plan_board.comments where card_id='${card}' and person_id='${people.manager}'`))).toEqual([{body:`[@مراجع](mention:${people.reviewer}) on it`}]);
   // Another's comment offers neither Edit nor Delete.
@@ -535,7 +552,7 @@ test(`a Member mentions a card and a board in a comment and in a description, ea
   await author.page.keyboard.type('and @Zebra se');
   await offered.locator(`[data-board="${secret}"]`).click();
   await box.press('Control+Enter');
-  await expect(box).toHaveValue('');
+  await expect(box).toHaveCount(0);
   const comment=open.locator('.history-item.comment').first();
   await expect(comment.locator(`[data-mention-card="${target}"] a`)).toHaveText(`@Zebra launch en`);
   await expect(comment.locator(`[data-mention-board="${secret}"] a`)).toHaveText(`@Zebra secrets en`);

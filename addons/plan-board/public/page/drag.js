@@ -180,6 +180,9 @@ export function start() {
     if (event.button !== 0 || event.pointerType === 'touch') return;
     if (event.target !== canvas && !event.target.matches('.lists')) return;
     event.preventDefault();
+    // Held back, the press moves no focus: with a chat beside the board the keyboard would stay in the chat, so the board
+    // takes it, out of whatever field had it here before (#5455).
+    if (!document.hasFocus()) { window.focus(); document.activeElement?.blur(); }
     const startX = event.clientX, startLeft = canvas.scrollLeft;
     canvas.classList.add('panning');
     const move = moved => { canvas.scrollLeft = startLeft - (moved.clientX - startX); };

@@ -312,7 +312,7 @@ test('in the browser, a comment whose answer is lost after it was saved is sent 
   await author.page.route('**/plan/addon/api/cards/*/comments',lose);
   const write=async(text:string)=>{
    const box=open.getByRole('textbox',{name:en.writeComment});
-   // The box opens on its button (#2355), and stays open once a comment is saved.
+   // The box opens on its button (#2355), and closes to it once a comment is saved (#5455); one not saved stays.
    if(!await box.isVisible()) await open.getByRole('button',{name:en.writeComment}).click();
    await box.fill(text);
    await box.press('Control+Enter');
@@ -323,7 +323,7 @@ test('in the browser, a comment whose answer is lost after it was saved is sent 
   // nothing said failed.
   const words='Copy is final';
   const box=await write(words);
-  await expect(box).toHaveValue('');
+  await expect(box).toHaveCount(0);
   await expect(open.locator('.history-item.comment')).toHaveCount(1);
   await expect(open.locator('.history-item.comment').first()).toContainText(words);
   await expect(seen.locator('.history-item.comment')).toHaveCount(1);
@@ -341,11 +341,13 @@ test('in the browser, a comment whose answer is lost after it was saved is sent 
   await write(lostTwice);
   await expect(mine.getByText(en.commentUnconfirmed)).toBeVisible();
   await expect(box).toHaveValue(lostTwice);
+  // The keyboard, which went to the card as the comment was sent, is back on the words that wait (#5455).
+  await expect(box).toBeFocused();
   expect(await effects(card,lostTwice)).toEqual({comments:1,history:1,told:0});
   // The history read again shows it was saved, once, while the words wait in the box.
   await expect(open.locator('.history-item.comment').filter({hasText:lostTwice})).toHaveCount(1);
   await open.getByRole('button',{name:en.postComment,exact:true}).click();
-  await expect(box).toHaveValue('');
+  await expect(box).toHaveCount(0);
   await expect(open.locator('.history-item.comment').filter({hasText:lostTwice})).toHaveCount(1);
   expect(attempts.slice(2).map(one=>one.request)).toEqual(Array(3).fill(attempts[2].request));
   expect(attempts[2].request).not.toBe(attempts[0].request);
@@ -367,7 +369,7 @@ test('in the browser, a comment whose answer is lost after it was saved is sent 
   await expect.poll(()=>seenAs.length).toBe(8);
   await expect(box).toHaveValue(refusedRetry);
   await open.getByRole('button',{name:en.postComment,exact:true}).click();
-  await expect(box).toHaveValue('');
+  await expect(box).toHaveCount(0);
   await expect(open.locator('.history-item.comment').filter({hasText:refusedRetry})).toHaveCount(1);
   expect(attempts.slice(5).map(one=>one.request)).toEqual(Array(4).fill(attempts[5].request));
   expect(await effects(card,refusedRetry)).toEqual({comments:1,history:1,told:0});
@@ -375,7 +377,7 @@ test('in the browser, a comment whose answer is lost after it was saved is sent 
 
   // The same words written again on purpose: another key, another comment.
   await write(words);
-  await expect(box).toHaveValue('');
+  await expect(box).toHaveCount(0);
   await expect(open.locator('.history-item.comment').filter({hasText:words})).toHaveCount(2);
   expect(attempts.at(-1)?.request).not.toBe(attempts[0].request);
   expect(await effects(card,words)).toEqual({comments:2,history:2,told:0});
@@ -467,7 +469,7 @@ test('in the browser, a comment whose 201 is cut after its headers is sent again
   const first='Reel cut is approved';
   cuts=1;
   await write(first);
-  await expect(box).toHaveValue('');
+  await expect(box).toHaveCount(0);
   await expect(comments).toHaveCount(1);
   await expect(comments.first()).toContainText(first);
   expect(attempts).toHaveLength(2);
@@ -482,7 +484,7 @@ test('in the browser, a comment whose 201 is cut after its headers is sent again
   const second='Captions go in on Tuesday';
   cuts=1;
   await write(second);
-  await expect(box).toHaveValue('');
+  await expect(box).toHaveCount(0);
   await expect(comments).toHaveCount(2);
   await expect(comments.nth(0)).toContainText(second);
   await expect(comments.nth(1)).toContainText(first);
@@ -503,7 +505,7 @@ test('in the browser, a comment whose 201 is cut after its headers is sent again
   await expect(comments.filter({hasText:third})).toHaveCount(1);
   await expect(box).toBeEditable();
   await open.getByRole('button',{name:en.postComment,exact:true}).click();
-  await expect(box).toHaveValue('');
+  await expect(box).toHaveCount(0);
   await expect(comments.filter({hasText:third})).toHaveCount(1);
   expect(attempts.slice(4).map(one=>one.request)).toEqual(Array(3).fill(attempts[4].request));
   expect(await effects(card,third)).toEqual({comments:1,history:1,told:0});
@@ -525,7 +527,7 @@ test('in the browser, a comment whose 201 is cut after its headers is sent again
   await expect(comments.filter({hasText:fourth})).toHaveCount(1);
   await expect(box).toHaveValue(changed);
   await box.press('Control+Enter');
-  await expect(box).toHaveValue('');
+  await expect(box).toHaveCount(0);
   await expect(comments.filter({hasText:changed})).toHaveCount(1);
   expect(attempts.at(-1)?.request).not.toBe(attempts[7].request);
   expect(await effects(card,fourth)).toEqual({comments:1,history:1,told:0});
@@ -533,7 +535,7 @@ test('in the browser, a comment whose 201 is cut after its headers is sent again
   // An intact 201: one attempt, drawn as it came.
   const before=attempts.length;
   await write(first);
-  await expect(box).toHaveValue('');
+  await expect(box).toHaveCount(0);
   await expect(comments.filter({hasText:first})).toHaveCount(2);
   expect(attempts).toHaveLength(before+1);
   expect(attempts.at(-1)?.request).not.toBe(attempts[0].request);

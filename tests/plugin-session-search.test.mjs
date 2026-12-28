@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { requestTime } from '../lib/engine/wire.mjs';
 
 // gtmworks's plugin searches the sessions it is named and no other (session_search.py): over the plugin's own Python, with a
 // stand-in of the Engine's store (session_store.py) that pages its hits as the Engine does. scripts/plugin-walk.mjs walks the same route
@@ -194,4 +195,41 @@ test('a hit names the message it is in, unless it stands beside a call or no pag
  // The first Conversations alone, and no more words than one answer holds.
  assert.deepEqual(out.many, [...Array(12).fill(true), false, false, false]);
  assert.deepEqual(out.long, [0, null, null]);
+});
+
+// #5465: many Agents' profiles searched in one request, each by itself.
+const many = String.raw`
+import asyncio, importlib.util, json, sys, time
+spec = importlib.util.spec_from_file_location('session_search', sys.argv[1])
+search = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(search)
+async def run(names, hang=(), **how):
+    at_once, most, begun, free = 0, 0, [], asyncio.Event()
+    async def one(name):
+        nonlocal at_once, most
+        begun.append(name); at_once += 1; most = max(most, at_once)
+        await (free.wait() if name in hang else asyncio.sleep(0.005))
+        at_once -= 1
+        return {'of': name}
+    from_ = time.monotonic()
+    answers = await search.together(names, one, **how)
+    took = time.monotonic() - from_
+    free.set(); await asyncio.sleep(0.01)
+    return [answers, most, len(begun), took]
+names = [f'p{n}' for n in range(9)]
+out = {'all': asyncio.run(run(names, at_once=3)), 'hung': asyncio.run(run(names, hang=names[:3], patience=0.05, seconds=0.5)), 'stuck': asyncio.run(run(names, hang=names[:3], at_once=3, patience=9, seconds=0.2))}
+out['under'] = search.SECONDS
+print(json.dumps(out))
+`;
+test('many profiles are searched in turn, and one that does not end holds back no other and is told as not read', () => {
+ const run = spawnSync('python3', ['-', plugin], { input: many, encoding: 'utf8' });
+ assert.equal(run.status, 0, run.stderr);
+ const out = JSON.parse(run.stdout); const names = Array.from({ length: 9 }, (_, n) => ({ of: `p${n}` }));
+ assert.deepEqual(out.all.slice(0, 3), [names, 3, 9]);
+ assert.deepEqual(out.hung[0], [null, null, null, ...names.slice(3)]);
+ // One that waited for a place until the end was never begun.
+ assert.deepEqual([out.stuck[0], out.stuck[2]], [Array(9).fill(null), 3]);
+ for (const [, , , took] of [out.hung, out.stuck]) assert.ok(took < 2, `${took}`);
+ // gtmworks waits 5 s for the answer (lib/engine/wire.mjs requestTime).
+ assert.ok(out.under < requestTime / 1000);
 });
