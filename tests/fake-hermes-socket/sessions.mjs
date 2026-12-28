@@ -377,9 +377,10 @@ export function sessionCalls(ctx) {
     }
    }
    chat.socket=ws;
-   const messages=history(chat);
+   // `omit_messages` leaves the transcript out and still says its size (methods_session.py _resume_response, #5442).
+   const messages=history(chat); const omitted=params.omit_messages===true;
    const todos=state.todos.get(stored);
-   return ok({session_id:chat.live,stored_session_id:stored,message_count:messages.length,messages,info:infoOf(chat),running:chat.running,
+   return ok({session_id:chat.live,stored_session_id:stored,message_count:messages.length,messages:omitted?[]:messages,messages_omitted:omitted,info:infoOf(chat),running:chat.running,
     ...(todos?{todo_state:todos}:{}),
     ...(continued?{auto_continue:continued}:{})}),true;
   }],
