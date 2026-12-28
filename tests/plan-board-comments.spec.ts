@@ -449,6 +449,69 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
  } finally { await author.context.close(); await reader.context.close(); }
 });
 
+test('the @ list open in a comment or a description stays open, on the line chosen, as the card is drawn again under it, and closes when the person leaves the box (#5482)',async({browser})=>{
+ const member=await signedIn(browser,'manager@example.com');
+ try {
+  const board=(await call(member.request,'POST','boards',{name:'Open lists'})).body.id as string;
+  const list=(await call(member.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(member.request,'POST',`lists/${list}/cards`,{name:'Launch post'})).body.id as string;
+  expect((await call(member.request,'POST',`cards/${card}/comments`,{body:'First thought'})).status).toBe(201);
+  // The card's history is answered once an @ is typed, as on a slow network.
+  let release=()=>{};
+  const typed=new Promise<void>(go=>{ release=go; });
+  await member.page.route(`**/api/cards/${card}/history`,async route=>{ await typed; await route.continue(); });
+  await member.page.goto(`${frame}/c/${card}`);
+  const open=inside(member.page).getByRole('dialog',{name:'Launch post'});
+  await open.getByRole('button',{name:en.writeComment}).click();
+  const box=open.locator('.comment-input'), options=open.getByRole('listbox',{name:en.mentionSomeone}).getByRole('option');
+  await box.pressSequentially('@');
+  await expect(options.last()).toHaveText(en.mentionNotOnBoard);
+  await box.press('ArrowUp');
+  await expect(options.last()).toHaveAttribute('aria-selected','true');
+  release();
+  await expect(open.locator('.comment-text')).toHaveText('First thought');
+  await expect(box).toBeFocused();
+  await expect(options.last()).toHaveAttribute('aria-selected','true');
+  // The whole card drawn again, by a change made elsewhere that puts more above the box: the box stands where it stood.
+  await member.page.setViewportSize({width:1280,height:700});
+  await options.last().scrollIntoViewIfNeeded();
+  await expect(options.last()).toBeInViewport({ratio:1});
+  const stood=(await box.boundingBox())!.y;
+  expect((await call(member.request,'POST',`cards/${card}/checklists`,{name:'Before launch'})).status).toBe(201);
+  await expect(open.getByText('Before launch')).toBeAttached();
+  await expect(options.last()).toBeInViewport({ratio:1});
+  expect(Math.abs((await box.boundingBox())!.y-stood)).toBeLessThanOrEqual(1);
+  await expect(box).toBeFocused();
+  await expect(options.last()).toHaveAttribute('aria-selected','true');
+  // Left for another control, the list closes.
+  await open.getByRole('button',{name:en.showDetails}).focus();
+  await expect(options).toHaveCount(0);
+
+  await open.getByRole('button',{name:en.addDescription}).click();
+  const description=open.locator('.description-input'), named=open.getByRole('listbox',{name:en.boardMembers}).getByRole('option');
+  await description.pressSequentially('@');
+  await expect(named.first()).toHaveAttribute('aria-selected','true');
+  await description.press('ArrowDown');
+  await expect(named.nth(1)).toHaveAttribute('aria-selected','true');
+  // Scrolled away from the list, the card stays where the person put it.
+  await member.page.setViewportSize({width:1280,height:420});
+  const scrolled=()=>open.evaluate(card=>[card,...card.querySelectorAll('.card-body,.card-main')].map(one=>Math.round(one.scrollTop)));
+  await open.evaluate(card=>{ for(const one of [card,...card.querySelectorAll('.card-body,.card-main')]) one.scrollTop=one.scrollHeight; });
+  const away=await scrolled();
+  expect(Math.max(...away)).toBeGreaterThan(0);
+  await expect(named.nth(1)).not.toBeInViewport();
+  expect((await call(member.request,'PATCH',`cards/${card}`,{complete:true})).status).toBe(200);
+  await expect(open.locator('[data-focus="done"]')).toHaveAttribute('aria-checked','true');
+  expect(await scrolled()).toEqual(away);
+  await expect(description).toBeFocused();
+  await expect(named.nth(1)).toHaveAttribute('aria-selected','true');
+  await description.press('ArrowUp');
+  const chosen=await named.first().locator('bdi').innerText();
+  await description.press('Enter');
+  await expect(description).toHaveValue(new RegExp(`^\\[@${chosen}\\]\\(mention:[0-9a-f-]+\\) $`));
+ } finally { await member.context.close(); }
+});
+
 test('an Observer reads a card\'s comments and watches it, and is offered no box to comment in',async({browser})=>{
  const admin=await signedIn(browser,'reviewer@example.com');
  const observer=await signedIn(browser,'multi@example.com');

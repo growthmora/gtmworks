@@ -37,3 +37,15 @@ export function drawIn(box, ...nodes) {
   }
   return box.firstElementChild;
 }
+
+/**
+ * Where a field being typed in stands on the screen, before what is around it is drawn again. Answers how to scroll
+ * `boxes`, outermost last, so that it stands there still, whatever came above it (#5482); a field the person scrolled out
+ * of `sight`, or none, moves nothing.
+ * @param {Element|null} field @param {Element|null|undefined} sight @returns {(boxes:Array<Element|null>)=>void}
+ */
+export function standing(field, sight) {
+  const stood = field?.matches('textarea') ? field.getBoundingClientRect() : null, seen = sight?.getBoundingClientRect();
+  if (!stood || !seen || stood.bottom <= Math.max(0, seen.top) || stood.top >= Math.min(innerHeight, seen.bottom)) return () => {};
+  return boxes => { if (field.isConnected) for (const box of boxes) if (box?.contains(field)) box.scrollTop += field.getBoundingClientRect().top - stood.top; };
+}
