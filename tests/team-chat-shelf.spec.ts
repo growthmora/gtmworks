@@ -168,13 +168,18 @@ test('on a phone the shelf starts folded with the box and the last message on sc
  fake.settings.noTeamControl=true;
  await act(page,'loop','Pause'); await expect(row(page,'loop').getByRole('alert')).toContainText(/update/i,{timeout:20000}); expect(team().control(session()).loop!.status).toBe('active');
  await type(page,'/goal Something else'); await expect(page.locator('.composer-error')).toContainText(/update/i,{timeout:20000}); await expect(box(page)).toHaveValue('/goal Something else'); await box(page).fill('');
- await page.reload(); await expect(box(page)).toBeVisible({timeout:20000}); await expect(page.locator('.strip')).toHaveCount(0); fake.settings.noTeamControl=false;
- // The Engine away: the chat opens, and an act on what was shown says it failed.
- await page.reload(); await expect(fold).toBeVisible({timeout:20000}); await fold.click();
+ // Opened by a server that has read nothing of the chat yet: the watch it keeps a moment for the next reader still knows the shelf.
+ const afresh=async()=>{ await page.goto('about:blank'); await expect.poll(()=>fake.settings.teamWatches.every(watch=>watch.socket.readyState===watch.socket.CLOSED),{timeout:20000}).toBe(true); };
+ await afresh(); const read=fake.settings.teamControls.length;
+ await page.goto(at); await expect(box(page)).toBeVisible({timeout:20000}); await expect.poll(()=>fake.settings.teamControls.length,{timeout:20000}).toBeGreaterThan(read); await expect(page.locator('.strip')).toHaveCount(0);
+ // The Engine away: the chat opens with no shelf, which comes once the Engine answers.
+ await afresh(); fake.settings.noTeamControl=false; fake.settings.chatRefused=true;
+ await page.goto(at); await expect(box(page)).toBeVisible({timeout:20000}); await expect(page.locator('.strip')).toHaveCount(0);
+ fake.settings.chatRefused=false; await expect(fold).toBeVisible({timeout:30000}); await fold.click();
+ // Away again: an act on what is shown says it failed.
  fake.settings.chatRefused=true; for(const each of fake.settings.chat.sockets as Set<{terminate?:()=>void}>) each.terminate?.();
  fake.settings.teamCallGate=new Promise(()=>{}); await act(page,'loop','Pause');
  await expect(row(page,'loop').getByRole('alert')).toContainText('The Agent did not answer, so nothing changed.',{timeout:30000}); fake.settings.teamCallGate=null;
- await page.reload(); await expect(box(page)).toBeVisible({timeout:20000}); await expect(page.locator('.strip')).toHaveCount(0);
 });
 
 test('the sub-agents working on the chat are on every Member\'s shelf, one who opens it mid-work included; one is stopped alone, and a Viewer has no Stop',async({page,browser})=>{

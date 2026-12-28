@@ -46,7 +46,9 @@ for (const [width, height] of [[1440, 900], [900, 900], [390, 844]] as const) te
   for (const one of await panel(page, english).locator('button:visible, a:visible').all()) { const size = await one.evaluate(element => { const own = element.getBoundingClientRect(); const more = getComputedStyle(element, '::before'); const by = more.position === 'absolute' ? parseFloat(more.top) * -2 : 0; return Math.min(own.height + by, 999); }); expect(size, await one.innerText()).toBeGreaterThanOrEqual(43.5); }
  } else if (!await covers()) {
   // The map beside it pans, zooms and keeps the node clear of the panel.
-  const own = (await node(page, english).boundingBox())!; expect(own.x + own.width).toBeLessThanOrEqual(box.x); const view = page.locator('.react-flow__viewport'); const was = await view.getAttribute('style'); await page.mouse.move(box.x / 2, height - 200); await page.mouse.wheel(0, 40); await expect(view).not.toHaveAttribute('style', was!); await page.getByRole('button', { name: 'Zoom in' }).click();
+  const own = (await node(page, english).boundingBox())!; expect(own.x + own.width).toBeLessThanOrEqual(box.x); const view = page.locator('.react-flow__viewport'); const was = await view.getAttribute('style'); await page.mouse.move(box.x / 2, height - 200); await page.mouse.wheel(0, 40); await expect(view).not.toHaveAttribute('style', was!);
+  // The map is still once it has zoomed all the way in: a press on a node still gliding may land beside it.
+  const scale = () => view.evaluate(one => new DOMMatrix(getComputedStyle(one).transform).a); const from = await scale(); await page.getByRole('button', { name: 'Zoom in' }).click(); await expect.poll(scale).toBeCloseTo(from * 1.2, 3);
  }
  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 

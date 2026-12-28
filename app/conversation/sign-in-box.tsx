@@ -37,11 +37,14 @@ export function SignInBox({company,at,request,writer,end,settle,...box}:Box&{com
  useEffect(()=>{
   if(over) return;
   let leave=()=>{},again:ReturnType<typeof setTimeout>|undefined;
+  // A code is for whoever sent the message, and who that was is kept a moment after the Turn began: a "no" read before then is not
+  // the last word, so it is asked again while the box waits.
+  const drawn=(now:Pressers)=>{ setRead(now); if(want==='code'&&writer&&!now.may) again=setTimeout(ask,1000); };
   const ask=()=>{ leave=reads.ask(asked=>withinLimit(asked,signal=>fetch(`/api/sign-in-box?${new URLSearchParams(JSON.parse(where) as Record<string,string>)}`,{cache:'no-store',signal})
-   .then(answer=>answer.ok?answer.json() as Promise<Pressers>:null)),setRead,{failed:()=>{ again=setTimeout(ask,4000); }}); };
+   .then(answer=>answer.ok?answer.json() as Promise<Pressers>:null)),drawn,{failed:()=>{ again=setTimeout(ask,4000); }}); };
   ask();
   return ()=>{ leave(); clearTimeout(again); };
- },[where,over,reads]);
+ },[where,over,reads,want,writer]);
  // A box that ends under its reader's hands keeps their place in the chat: its fields go, and the box itself takes the focus.
  useEffect(()=>{ if(over&&held.current) place.current?.focus({preventScroll:true}); },[over]);
  const send=async(what:Record<string,unknown>)=>{

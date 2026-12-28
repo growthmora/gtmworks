@@ -186,6 +186,7 @@ const inside=(page:Page)=>page.frameLocator('iframe');
 const t=en;
 const [email,person]=['manager@example.com',people.manager];
 test(`a Member finds their boards on Home, their cards with their filters and their activity, on the dark page even where the device is light, and in colour-blind friendly mode (#1395)`,async({browser})=>{
+ const began=new Date().toDateString();
  await query(`update plan_board.person_settings set colour_blind=false where person_id='${person}'`);
  const {context,page,request}=await signedIn(browser,email,frame,{colorScheme:'light'});
  try {
@@ -313,7 +314,8 @@ test(`a Member finds their boards on Home, their cards with their filters and th
   await expect(inner.getByRole('heading',{level:1,name:t.myActivity})).toBeVisible();
   await settled(inner.locator('#mine-body'),'their activity');
   const entries=inner.locator('#my-activity > li[data-kind]');
-  await expect(inner.locator('#my-activity > li.acc-day').first()).toHaveText(t.today);
+  // Midnight between what they did and this look makes its day yesterday.
+  await expect(inner.locator('#my-activity > li.acc-day').first()).toHaveText(new Date().toDateString()===began?t.today:/^(Today|Yesterday)$/);
   await expect(entries.first()).toHaveAttribute('data-kind','card.label_added');
   await expect(entries.first()).toContainText(`Late post en`);
   await expect(entries.first().getByRole('link',{name:`Launch en`})).toHaveAttribute('href',`b/${board}`);
