@@ -104,6 +104,57 @@ test('a private key\'s lines are left out of a file read from a line inside the 
  }
 });
 
+// #5489: what stands before a key's line may be its file's name, or the JSON of an answer that is no JSON any more.
+test('a private key\'s lines are left out after the name of their file, and another file\'s lines beside them stay',()=>{
+ const numbered=(/** @type {string} */ sign)=>(/** @type {string} */ line,/** @type {number} */ at)=>`keys/my-12-site.pem${sign}${at+12}${sign}${line}`;
+ const key=[...keyBody,keyTail,'-----END PRIVATE KEY-----'];
+ const shapes={
+  'grep -r':key.map(line=>`site.pem:${line}`),
+  'grep -r, a file with no extension':key.map(line=>`id_rsa:${line}`),
+  'grep -rn':key.map(numbered(':')),
+  'grep -rn, lines around a match':key.map(numbered('-')),
+  'grep -r, lines around a match':key.map(line=>`site.pem-${line}`),
+  'grep -r, a key set in under its name':key.map(line=>`conf.yaml:    ${line}`),
+ };
+ for(const [shape,lines] of Object.entries(shapes)) {
+  const output=['notes.txt:hello',...lines,'shop.txt:open'].join('\n');
+  const detail=stepDetail({tool:'terminal',args:{command:'grep -r . keys'},answer:{output},ended:true,failed:false});
+  assertNoKey(detail);
+  assert.deepEqual(detail.fields.find(field=>field.name==='output'),{name:'output',text:'notes.txt:hello\nshop.txt:open'},shape);
+ }
+ // The last line of one file is as wide as the others, and the next file's first line is one word.
+ const next=stepDetail({tool:'terminal',args:{command:'grep -r . keys'},answer:{output:`site.pem:${keyBody[0]}\nshop.txt:open`},ended:true,failed:false});
+ assert.deepEqual(next.fields.find(field=>field.name==='output'),{name:'output',text:'shop.txt:open'});
+});
+
+test('a private key\'s one whole line is left out of an answer with a note',()=>{
+ const note='\n\nRead the file again before the next edit.';
+ const answers=[
+  {content:`9|${keyBody[0]}\n10|${keyTail}`,total_lines:10},
+  {content:`8|# the key\n9|${keyBody[0]}`,total_lines:9},
+  {content:`9|${keyBody[0]}`,total_lines:9},
+  {output:`     9\t${keyBody[0]}\n    10\t${keyTail}`,exit_code:0},
+  {output:`site.pem:${keyBody[0]}\nshop.txt:open`,exit_code:0},
+  {output:`site.pem:9:${keyBody[0]}`,exit_code:0},
+  {before:`one\n${keyBody[0]}`,after:`${keyBody[1]}\ntwo`},
+ ];
+ for(const answer of answers) {
+  const detail=stepDetail({tool:'read_file',args:{path:'site.pem',offset:9},answer:`${JSON.stringify(answer)}${note}`,ended:true,failed:false});
+  assertNoKey(detail);
+  assert.ok(detail.answer?.includes('Read the file again'));
+ }
+});
+
+test('a wide value after a name of its own is kept',()=>{
+ const wide=keyBody[0]; const web=`http://localhost/${wide}`;
+ for(const line of [`digest: ${wide}`,`site.digest: ${wide}`,`"integrity": "sha512-${wide}"`,`sha512-${wide}`,web]) {
+  const detail=stepDetail({tool:'terminal',args:{command:'cat notes'},answer:{output:`name: shop\n${line}`},ended:true,failed:false});
+  assert.deepEqual(detail.fields.find(field=>field.name==='output'),{name:'output',text:`name: shop\n${line}`});
+ }
+ const noted=`${JSON.stringify({content:'1|name: shop\n2|port: 80',digest:wide})}\n\nRead the file again before the next edit.`;
+ assert.equal(stepDetail({tool:'read_file',args:{path:'notes'},answer:noted,ended:true,failed:false}).answer,noted);
+});
+
 test('a removed END line is left out with the key\'s last line above it',()=>{
  const detail=stepDetail({tool:'patch',args:{path:'site.pem'},answer:{diff:`@@ -30,3 +30,1 @@\n-${keyTail}\n------END PRIVATE KEY-----\n # the shop`},ended:true,failed:false});
  assertNoKey(detail);
