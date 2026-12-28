@@ -1,5 +1,5 @@
 import { readOrder } from './read-order.js';
-import { api, boardPage, el, moveOf, notice, putBack, qrCode, say, t, writeIn } from './shared.js';
+import { api, boardPage, copyLink, el, moveOf, notice, putBack, qrCode, say, t, writeIn } from './shared.js';
 import { drawLocationPopover } from './map.js';
 import { current, currentList, listOf, write } from './board.js';
 import { draw } from './lists.js';
@@ -265,7 +265,7 @@ function drawCardShare(card, shell) {
     shareReads.ask(() => api('GET', `cards/${card.id}`), read => { if (shared?.id === card.id) { shared.read = read; if (held.popover === 'share' && held.opened === card.id) drawCard(); } }, undefined, { anew: true });
   }
   const number = card.number ?? shared.read?.number;
-  const copy = (value, done) => navigator.clipboard?.writeText(value).then(() => say(t(done)), () => {});
+  const copy = done => (done.link ? copyLink(card.name, link) : navigator.clipboard?.writeText(done.value))?.then(() => say(t(done.said)), () => {});
   const linkInput = el('input', { type: 'text', readonly: true, value: link, dir: 'ltr', 'aria-label': t('cardLink'), 'data-focus': 'share-link', onfocus: event => event.target.select() });
   // The card's embed (#1789): a frame of its read-only view, a page of the Add-on served through the gate like every
   // other, at a fixed size, which a person pastes into another page.
@@ -274,7 +274,7 @@ function drawCardShare(card, shell) {
   const embedBox = el('input', { type: 'text', readonly: true, dir: 'ltr', 'aria-label': t('embedCode'), 'data-focus': 'share-embed', onfocus: event => event.target.select() });
   embedBox.value = embedCode;
   const copyField = (input, label, text, done) => el('div', { class: 'copy-field' }, input,
-    el('button', { type: 'button', class: 'copy-icon', 'aria-label': label, 'data-focus': text, onclick: () => copy(done.value, done.said) }, icon('copy', 14)));
+    el('button', { type: 'button', class: 'copy-icon', 'aria-label': label, 'data-focus': text, onclick: () => copy(done) }, icon('copy', 14)));
   const email = shared.read?.email;
   // Trello's Share and more…: Print and Export JSON as rows, the link with Show QR Code, the embed and the card's email, and
   // the card's number at its foot (#2357).
@@ -282,7 +282,7 @@ function drawCardShare(card, shell) {
     el('button', { type: 'button', class: 'card-share-row', 'data-focus': 'print', text: t('printCard'), onclick: () => { held.popover = null; drawCard(); document.body.classList.remove('printing-board'); window.print(); } }),
     el('a', { class: 'card-share-row', href: `api/cards/${card.id}`, download: `card-${number ?? card.id}.json`, 'data-focus': 'export', text: t('exportJson') }),
     el('hr', { class: 'pop-sep' }),
-    el('div', { class: 'field' }, el('span', { class: 'field-name', text: t('cardLink') }), copyField(linkInput, t('copyLink'), 'copy-link', { value: link, said: 'linkCopied' })),
+    el('div', { class: 'field' }, el('span', { class: 'field-name', text: t('cardLink') }), copyField(linkInput, t('copyLink'), 'copy-link', { link: true, said: 'linkCopied' })),
     el('button', { type: 'button', class: 'link-button', 'data-focus': 'qr-toggle', 'aria-expanded': String(Boolean(shared.qr)), text: t(shared.qr ? 'hideQr' : 'showQr'),
       onclick: () => { shared.qr = !shared.qr; drawCard(); cardWindow.querySelector('[data-focus="qr-toggle"]')?.focus(); } }),
     shared.qr && qrCode(link),

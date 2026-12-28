@@ -194,6 +194,17 @@ export function el(tag, attributes = {}, ...children) {
   return made;
 }
 /**
+ * What a copied card's link is for a place that takes one with its words, a message box, a comment or a mail: the card's name,
+ * its address under it (#5454). The words alone stay the address. @param {string} name @param {string} link
+ */
+export const namedLink = (name, link) => el('a', { href: link, text: name.trim() || link }).outerHTML;
+/** Puts a card's link on the clipboard, under its name; a browser that keeps no HTML there keeps the address. @param {string} name @param {string} link */
+export async function copyLink(name, link) {
+  const as = (type, words) => new Blob([words], { type });
+  try { await navigator.clipboard.write([new ClipboardItem({ 'text/plain': as('text/plain', link), 'text/html': as('text/html', namedLink(name, link)) })]); }
+  catch { await navigator.clipboard.writeText(link); }
+}
+/**
  * Puts the keyboard in a field that opens with words in it: a name is chosen whole, so the new one is typed over it, and
  * a longer text is gone on with at its end.
  * @param {any} field an input, a textarea or a button, or nothing

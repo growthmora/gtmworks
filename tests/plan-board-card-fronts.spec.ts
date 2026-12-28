@@ -338,7 +338,10 @@ test(`a Member reads a card's front, marks it complete, edits it in the quick ed
   // Copy link: the card's address in gtmworks, not the Add-on's page alone (#5446).
   await quick.getByRole('button',{name:en.copyLink}).click();
   await expect(inner.locator('#status')).toHaveText(en.linkCopied);
-  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(new URL(`${frame}/c/${cards.Spare}`,page.url()).href);
+  const address=new URL(`${frame}/c/${cards.Spare}`,page.url()).href;
+  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(address);
+  // Under its name, for a place that takes a link with its words (#5454).
+  expect(await page.evaluate(async()=>(await (await navigator.clipboard.read())[0].getType('text/html')).text())).toContain(`<a href="${address}">Spare part</a>`);
   // Copied to Doing, moved to Doing, mirrored on the other board, then archived.
   await quick.getByRole('button',{name:en.copyAction,exact:true}).click();
   const copying=quick.getByRole('dialog',{name:en.copyCard});
