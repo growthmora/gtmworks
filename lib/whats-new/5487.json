@@ -1,0 +1,8 @@
+{
+ "issue": 5487,
+ "date": "2026-12-28",
+ "en": {
+  "title": "A private key stays out of an agent's steps, even in part",
+  "body": "When an agent reads or edits only a part of a file that holds a private key, the step you open in the chat now leaves the key's lines out."
+ }
+}
