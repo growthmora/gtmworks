@@ -61,6 +61,16 @@ test('a part is written under its own heading: added once, at the end, in the la
  const once = underPart('Said.', 'strategy', 'evidence', 'Grow').text; assert.equal(underPart(once, 'strategy', 'evidence', 'Grow').text, once);
 });
 
+test('"Alternatives considered", as Agents write it, is the Alternatives part, and the heading offered stays "Alternatives" (#5462)', () => {
+ const note = under => `## Why\nCosts\n\n## Alternatives considered\n${under}\n## Evidence\nMarch bill`;
+ for (const level of ['strategy', 'decision']) {
+  assert.ok(!missing(level, note('- Ads first\n')).includes('Alternatives'), level); assert.ok(missing(level, note('')).includes('Alternatives'), `${level}, with nothing under it`);
+ }
+ // Its place is under the heading that is there: no second one is added.
+ for (const under of ['- Ads first\n', '']) { const { text, at } = underPart(note(under), 'decision', 'alternatives', 'Grow'); assert.deepEqual(text.match(/^## Alternatives.*$/gm), ['## Alternatives considered']); assert.ok(text.slice(0, at).endsWith('## Alternatives considered\n')); }
+ assert.equal(underPart('', 'decision', 'alternatives', 'Grow').text, '## Alternatives\n');
+});
+
 test('a title that begins with a level in brackets has that level, and any other word in brackets stays in it', () => {
  assert.deepEqual(levelled('[Goal] Grow in Egypt'), { title: 'Grow in Egypt', level: 'goal' }); assert.deepEqual(levelled('[work]: كتابة الصفحة'), { title: 'كتابة الصفحة', level: 'work' });
  for (const kept of ['[Idea] Grow', '[Goal]', '[Goals] Grow', '[Work]shop', 'The [Goal] Grow', 'Goal: Grow', '[هدف] نكبر']) assert.deepEqual(levelled(kept), { title: kept });

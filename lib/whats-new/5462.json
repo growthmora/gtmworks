@@ -1,0 +1,8 @@
+{
+ "issue": 5462,
+ "date": "2026-12-28",
+ "en": {
+  "title": "Put on a whiteboard asks for what was settled, not for a suggestion",
+  "body": "The Agent is now told that a suggested name, a list of options or a question settles nothing, so it should leave your board as it is. And a node whose details say Alternatives considered is no longer shown as missing its Alternatives."
+ }
+}
