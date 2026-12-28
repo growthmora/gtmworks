@@ -21,7 +21,7 @@ def _db():
     from . import store
     db = store.opened()
     db.execute("CREATE TABLE IF NOT EXISTS side_job_refusals (job TEXT PRIMARY KEY, provider TEXT NOT NULL, model TEXT NOT NULL, "
-               "refused REAL NOT NULL, served TEXT)")
+               "sent_to TEXT NOT NULL, refused REAL NOT NULL, served TEXT)")
     return db
 
 
@@ -50,23 +50,27 @@ def attempted(aux_task="", provider="", model="", outcome="", error_class="", re
     chosen = _chosen(job)
     if not any(chosen):
         return
+    provider = str(provider or "").lower()
     own = not chosen[1] or _same(model, chosen[1])
     if refused:
-        # A fallback that is refused too is no choice of the Company's. The first attempt is the chosen Provider's under
+        # A fallback that is refused too is no choice of the Company's. The first attempt is the chosen Provider's, under
         # whatever name the Engine gives it (`openai` goes out as `custom`).
-        if not own or (retry_count and str(provider).lower() != chosen[0].lower()):
+        if not own or (retry_count and provider != chosen[0].lower()):
             return
-        change = ("INSERT INTO side_job_refusals VALUES (?, ?, ?, ?, NULL) ON CONFLICT (job) DO UPDATE SET "
-                  "served = CASE WHEN provider = excluded.provider AND model = excluded.model THEN served END, "
-                  "provider = excluded.provider, model = excluded.model, refused = excluded.refused", (job, *chosen, time.time()))
-    elif own and (chosen[1] or str(provider).lower() == chosen[0].lower()):
-        change = ("DELETE FROM side_job_refusals WHERE job = ?", (job,))
+        changes = [("INSERT INTO side_job_refusals VALUES (?, ?, ?, ?, ?, NULL) ON CONFLICT (job) DO UPDATE SET "
+                    "served = CASE WHEN provider = excluded.provider AND model = excluded.model THEN served END, "
+                    "provider = excluded.provider, model = excluded.model, sent_to = excluded.sent_to, refused = excluded.refused",
+                    (job, *chosen, provider, time.time()))]
     else:
-        change = ("UPDATE side_job_refusals SET served = ? WHERE job = ? AND provider = ? AND model = ?", (model, job, *chosen))
+        changes = [("UPDATE side_job_refusals SET served = ? WHERE job = ? AND provider = ? AND model = ?", (model, job, *chosen))]
+        if own:
+            # The Provider that refused takes it now, or another of its accounts did. The same model of another one is no such thing.
+            changes.append(("DELETE FROM side_job_refusals WHERE job = ? AND sent_to = ?", (job, provider)))
     db = _db()
     try:
         with db:
-            db.execute(*change)
+            for change in changes:
+                db.execute(*change)
     finally:
         db.close()
 

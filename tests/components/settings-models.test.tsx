@@ -915,15 +915,16 @@ test('the side jobs the Engine describes are listed, each saying the Engine choo
 test('a side job whose chosen model was refused says so, with the Agents it was for and the model that did the work, until another is chosen', async () => {
   const engine = heldAnswer();
   const compression: SideJob = { job: 'compression', name: 'Compression' };
-  const team = jobTeam([{ compression: opus }, { compression: opus }, { compression: null }]).map((one, at) => ({ ...one, sideJobsRefused: at === 1 ? {} : { compression: 'gpt-6.3-astra' } }));
+  const team = [...jobTeam([{ compression: opus }, { compression: opus }, { compression: null }]), agent({ id: 'job-3', name: 'Sales', sideJobs: { compression: opus } })].map((one, at): AgentModels => ({ ...one, sideJobsRefused: at === 1 ? undefined : { compression: at ? opusName : 'gpt-6.3-astra' } }));
   const screen = await renderNode(<><ToastHost/><SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000005481" owner agents={team} jobs={[compression]} options={options}/></>);
   const own = en.settingsSideJobsOwn.replace('{0}', '1').replace('{1}', '1');
   expect(document.querySelector('#md-jobs-value')?.textContent).toBe(en.settingsSideJobsRefusedRow.replace('{0}', own));
   const lines = () => [...document.querySelectorAll('#md-job-compression-refused p')].map(line => line.textContent);
-  expect(lines()).toEqual([en.settingsSideJobsRefused.replace('{0}', opusName).replace('{1}', 'Lead').replace('{2}', 'gpt-6.3-astra')]);
+  expect(lines()).toEqual([en.settingsSideJobsRefused.replace('{0}', opusName).replace('{1}', 'Lead').replace('{2}', 'gpt-6.3-astra'),
+    en.settingsSideJobsRefusedSame.replace('{0}', opusName).replace('{1}', 'Sales')]);
   await screen.getByRole('group', { name: en.settingsSideJob_compression }).getByRole('combobox').selectOptions('');
   await expect.poll(() => engine.sent.length).toBe(1);
-  engine.answer(200, { value: null, savedAt: Date.now(), agents: ['Lead', 'Writer', 'Ads'].map((name, at) => ({ agent: `job-${at}`, name, outcome: at === 2 ? 'unchanged' : 'written' })) });
+  engine.answer(200, { value: null, savedAt: Date.now(), agents: ['Lead', 'Writer', 'Ads', 'Sales'].map((name, at) => ({ agent: `job-${at}`, name, outcome: at === 2 ? 'unchanged' : 'written' })) });
   await expect.poll(lines).toEqual([]);
   expect(document.querySelector('#md-jobs-value')?.textContent).toBe(en.settingsSideJobsAllOwn);
   await screen.unmount();

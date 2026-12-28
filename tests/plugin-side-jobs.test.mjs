@@ -48,13 +48,16 @@ choose('compression', 'openai-codex', 'gpt-5.5'); out['changed'] = refusals.now(
 choose('compression', 'anthropic', 'claude-opus-5.6'); tried('anthropic', 'claude-opus-5-6'); out['works'] = refusals.now()
 # A second account of the same Provider served the same model: nothing was refused in the end.
 tried('anthropic', 'claude-opus-5-6', 'auth'); tried('anthropic', 'claude-opus-5-6', again=1); out['second account'] = refusals.now()
+# The same model of another Provider: the chosen one still refuses it.
+tried('anthropic', 'claude-opus-5-6', 'auth'); tried('openrouter', 'anthropic/claude-opus-5.6', again=1); out['another provider'] = refusals.now(); tried('anthropic', 'claude-opus-5-6')
 # The Engine asks some Providers under another name, on the first attempt.
 choose('vision', 'openai', 'gpt-5.5'); tried('custom', 'gpt-5.5', 'model_not_found', job='vision'); tried('anthropic', 'claude-opus-5-6', job='vision', again=1); out['renamed'] = refusals.now()
+tried('custom', 'gpt-5.5', 'auth', job='vision'); tried('custom', 'gpt-5.5', job='vision', again=1); out['renamed, second account'] = refusals.now()
 print(json.dumps(out))
 `,out=>{
  const refused={job:'compression',provider:'anthropic',model:'claude-opus-5.6',served:'gpt-6.3-astra'};
  assert.deepEqual(out,{'no choice':[],slow:[],'nobody yet':[],refused:[refused],'refused again':[refused],'another job':[refused],words:false,changed:[],works:[],
-  'second account':[],renamed:[{job:'vision',provider:'openai',model:'gpt-5.5',served:'claude-opus-5-6'}]});
+  'second account':[],'another provider':[{...refused,served:'anthropic/claude-opus-5.6'}],'renamed, second account':[],renamed:[{job:'vision',provider:'openai',model:'gpt-5.5',served:'claude-opus-5-6'}]});
 }));
 
 test('an Agent the main Agent makes takes the Company\'s model for summing up long Conversations, and none when the Company has none',()=>inFolder(String.raw`

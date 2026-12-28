@@ -12,7 +12,7 @@ The Conversations are sent and read as gtmworks does it.
 | | Question | Answer |
 | --- | --- | --- |
 | R1 | Nothing refused yet? | The list is empty. |
-| R2 | A Conversation is summed up while the chosen model is refused? | Its events say the summing up began, then that it is over. |
+| R2 | A Conversation is summed up while the chosen model is refused? | Its events say the summing up began, then, before the reply's first word, that it is over (`status.update`, kinds `compacting` and `compacted`). |
 | R3 | What is known of the refusal? | `compression`, with the Agent's own model as the one that did the work. |
 | R4 | Another choice is made? | Nothing is listed: the refused model is no longer the choice. |
 | R5 | The refused one is chosen again, before any use? | It is listed again. |

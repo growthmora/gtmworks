@@ -273,6 +273,8 @@ export function SideJobs({company,owner,agents,jobs,options,readAt}:{company:str
   {!owner&&<p className="set-hint">{t('settingsSideJobsOwnerOnly')}</p>}
  </SettingRow>;
 }
+// One model under two names: the Engine writes some without their maker, or with dashes for dots.
+const sameModel=(one:string,other:string)=>{ const [a,b]=[one,other].map(name=>name.slice(name.lastIndexOf('/')+1).replaceAll('.','-').toLowerCase()); return a===b; };
 // The refused choices of one side job (#5481), one for each model asked and the one that did the work, with the Agents it was
 // for. `values` is what each Agent holds now: a choice changed on this page since it was read is not the one refused.
 function refusedOf(agents:AgentModels[],job:string,values:(string|null|undefined)[]) {
@@ -317,7 +319,7 @@ function SideJobRow({company,owner,agents,job:listed,options:choices,readAt}:{co
   <AppliedLines apply={apply} id={id} owner={owner} ownerOnly="" nameOf={value=>modelName(value)??choice}
    words={{differKey:'settingsSideJobsDiffer',unread:t('settingsSideJobsUnread','{0}'),
     error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='settingNotAllowed'?'settingsSideJobsOwnerOnly':code==='settingUnknown'?'settingsSideJobsGone':'settingsSideJobsError')}}/>
-  {refused.length>0&&<div id={`${id}-refused`}>{refused.map(({asked,served,names})=><p className="set-err" key={`${asked} ${served}`}>{t('settingsSideJobsRefused','{0}','{1}','{2}').split(/(\{\d\})/).map((part,at)=>
+  {refused.length>0&&<div id={`${id}-refused`}>{refused.map(({asked,served,names})=><p className="set-err" key={`${asked} ${served}`}>{t(sameModel(asked,served)?'settingsSideJobsRefusedSame':'settingsSideJobsRefused','{0}','{1}','{2}').split(/(\{\d\})/).map((part,at)=>
    <Fragment key={at}>{part==='{0}'?modelName(asked):part==='{1}'?<bdi>{names.join(', ')}</bdi>:part==='{2}'?modelName(served):part}</Fragment>)}</p>)}</div>}
  </div>;
 }
