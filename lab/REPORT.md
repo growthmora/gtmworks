@@ -240,6 +240,32 @@ Before it, the same daily acts were tried with the connection cut in the middle 
 
 Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh` and `team.sh`.
 
+### The twenty-third ten: a new client begins
+
+An agency takes on a small roastery that sells by post. What the client sent is on the computer: a brief, a price list, a page on how they sound, a logo. In one week the Agents must know this client as well as they know the rest. Baseline, on `main` at `b7dae6c87`, in the Company with a year of work; two clean runs with the same presses in each.
+
+| | Task | Presses | Page changes | Waiting, s | Written again | What a person carries, or goes wrong |
+|---|---|---|---|---|---|---|
+| 221 | Tell every Agent who the client is and how it sounds | 5 | 1 | 0.9 | 0 | The client's voice goes into Company knowledge, which every Agent follows in all its work, the other clients' too |
+| 221b | The same as a business line | 4 | 0 | 0.4 | 20 letters | A line takes one short sentence here; its voice, prices and rules only an Agent can write |
+| 222 | Give one Agent the price list and the brief, and ask what only they answer | 9 | 5 | 2.2 | 0 | Nothing says whether the Agent has read them |
+| 223 | Start a project for the client, write its idea, and a chat in it | **15** | 6 | **4.4** | **67 letters** | The picker says "No folders here." and not where one is made; and the client is described a second time |
+| 224 | The next day: the project's last chat, and the file the Agent put there | 6 | 1 | 1.1 | 0 | nothing |
+| 225 | Teach a way of working from a good answer, and have a second Agent use it | 10 | 2 | 4.0 | **124 letters** | The answer is pasted for the second Agent, which then has a copy of its own |
+| 226 | Correct a price wherever an Agent may read it | 10 | 4 | 2.7 | 2 letters | One has to remember in which places the price stands: the search box finds none of them |
+| 227 | See what the Agents know about the client now | **15** | **7** | 3.7 | 0 | Six places, put together in the head; what a line's own page says is shown in none |
+| 228 | The client's first weekly Routine, from a chat | 4 | 1 | 1.0 | 0 | The Routine does not run in the project |
+| 229 | The client's Plan board from an older one, two teammates and an Agent on it | **17** | 3 | 2.7 | 20 letters | People are added one after the other |
+| 230 | Give one Agent a tool by its address | **15** | 1 | 2.1 | **23 letters** | **Test empties the token's box, so Add then refuses: a red empty box, and the secret fetched and pasted a second time** ([picture](looks/own-tool/before.png)) |
+
+What holds: the project keeps its last chat, and the Agent's file opens beside it; Company knowledge says who reads it and from when; teaching an Agent from a good answer is three presses; "Connect apps" from a chat arrives with that chat's Agent ticked.
+
+What can be mended without anything new: the token (230), what the empty picker says (223), and two sentences in what the Agents are told. An Agent is told to read a business line's own page "before you work on a card of a line", so a mail written for the line in a chat need not follow the line's rules; and it is told how to hand files out, never that the files people gave it to keep are in its own folder (222). What a real model does with either sentence cannot be tried here, where the Engine has no model.
+
+Left, because each needs something new: a line's own page read and written by a person (221, 227), a Skill given to another Agent (225), a folder made where the project is started (223), a Routine that runs in a project (228), one search over what the Agents read (226).
+
+Run it: `node lab/measure/client/reset.mjs`, then `node lab/measure/twentythird.mjs`, after `up.sh`, `team.sh` and `year.mjs`; the head of the script has the order.
+
 ### The twenty-second ten: four clients in one day
 
 An agency, or an owner with several businesses, works in four Companies: a morning look at each, a chat in one and a Task in another, a link in a mail that leads to a third, a teammate or an Agent that has to be in two. Baseline, on `main` at `b7dae6c87`; two clean runs with the same presses in each, the waiting as a range.
