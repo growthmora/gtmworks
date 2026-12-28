@@ -54,7 +54,7 @@ export function AfterFields({t,idPrefix,agent,schedule,starts,base,draft,wrong,o
     <button type="button" className="switch" role="switch" id={id('on')} aria-checked={draft.on} aria-labelledby={id('on-l')} aria-describedby={draft.on?id('on-d'):undefined} onClick={turn}/></div>
    {draft.on&&<span className="set-hint" id={id('on-d')}>{clock?t('routineAfterWhenLatest',clock):t('routineAfterWhen')}</span>}
    {wrong&&<span className="set-err" role="alert">{t('routineAfterChoose')}</span>}
-  </>:!shown.length&&<span className="set-hint">{t('routineAfterNoneCompany')}</span>}
+  </>:!shown.length&&<span className="set-hint">{t('routineAfterNoOther')}</span>}
  </fieldset>;
 }
 

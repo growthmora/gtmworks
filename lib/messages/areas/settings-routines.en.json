@@ -301,7 +301,7 @@
   "routineAfterWhenLatest": "Starts as soon as all of these have finished that day. At the latest at {0}.",
   "routineAfterGone": "This routine is gone",
   "routineAfterChoose": "Tick at least one routine, or turn this off.",
-  "routineAfterNoneCompany": "The Company has no other routine.",
+  "routineAfterNoOther": "The Company has no other routine.",
   "routineAfterAsk": "These Members see {0} and not every Agent you chose. In {0}’s results they would read what these Agents report:",
   "routineAfterAgree": "Save anyway",
   "routineAfterRule.loop": "That is a loop: a routine you chose waits, itself or through others, for this one, so none would ever start. Nothing was changed.",
