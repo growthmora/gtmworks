@@ -472,9 +472,15 @@ test('the @ list open in a comment or a description stays open, on the line chos
   await expect(open.locator('.comment-text')).toHaveText('First thought');
   await expect(box).toBeFocused();
   await expect(options.last()).toHaveAttribute('aria-selected','true');
-  // The whole card drawn again, by a change made elsewhere.
+  // The whole card drawn again, by a change made elsewhere that puts more above the box: the box stands where it stood.
+  await member.page.setViewportSize({width:1280,height:700});
+  await options.last().scrollIntoViewIfNeeded();
+  await expect(options.last()).toBeInViewport({ratio:1});
+  const stood=(await box.boundingBox())!.y;
   expect((await call(member.request,'POST',`cards/${card}/checklists`,{name:'Before launch'})).status).toBe(201);
-  await expect(open.getByText('Before launch')).toBeVisible();
+  await expect(open.getByText('Before launch')).toBeAttached();
+  await expect(options.last()).toBeInViewport({ratio:1});
+  expect(Math.abs((await box.boundingBox())!.y-stood)).toBeLessThanOrEqual(1);
   await expect(box).toBeFocused();
   await expect(options.last()).toHaveAttribute('aria-selected','true');
   // Left for another control, the list closes.

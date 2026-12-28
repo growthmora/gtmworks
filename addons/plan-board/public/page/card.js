@@ -31,7 +31,7 @@ import { takeFiles } from './card-drop.js';
 import { cardSize, sizeButton } from './card-size.js';
 import { boardInert, underHead } from './card-beside.js';
 import { drawCell, endCell } from './table-cells.js';
-import { drawIn } from './draw-in.js';
+import { drawIn, standing } from './draw-in.js';
 // The labels' switch is drawn from the labels popover too (card-popovers.js), as it always was through this module.
 export { colourBlindSwitch };
 
@@ -267,6 +267,8 @@ export function drawCard() {
   // On a phone the card's columns do not scroll, the card does: it keeps its place too, or it jumps to its top under a finger
   // on it each time it is drawn again (#2546).
   const windowScroll = drawn?.querySelector('.card-window')?.scrollTop ?? 0;
+  // The comment or description being typed in stands on the screen where it stood, with the list open under it (#5482).
+  const standAgain = standing(drawn && (writing || historyBox.contains(document.activeElement)) ? document.activeElement : null, drawn?.querySelector('.card-body'));
   // `typingIn`, what was being typed in the card's comments and activity (#1376), keeps its caret.
   const put = (box, typingIn = null, typedAt = null) => {
     // Every window says what the card's reads are, whichever drew it (the card's back, a mirror's or the quick editor, #2890).
@@ -301,6 +303,7 @@ export function drawCard() {
     box.scrollTop = windowScroll;
     // So are its columns under a field being typed in: a person who scrolled away from it is not pulled back (#5482).
     if (typingIn || writing) scrollBack();
+    standAgain([main, side, body, box]);
   };
   // The quick editor (#1378) is drawn in the card's place, over its front.
   if (held.quick) return put(drawQuick(card, list));
