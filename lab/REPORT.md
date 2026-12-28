@@ -279,7 +279,7 @@ An agency takes on a small roastery that sells by post. What the client sent is 
 | 227 | See what the Agents know about the client now | **15** | **7** | 3.7 | 0 | Six places, put together in the head; what a line's own page says is shown in none |
 | 228 | The client's first weekly Routine, from a chat | 4 | 1 | 1.0 | 0 | The Routine does not run in the project |
 | 229 | The client's Plan board from an older one, two teammates and an Agent on it | **17** | 3 | 2.7 | 20 letters | People are added one after the other |
-| 230 | Give one Agent a tool by its address | **15** | 1 | 2.1 | **23 letters** | **Test empties the token's box, so Add then refuses: a red empty box, and the secret fetched and pasted a second time** ([picture](looks/own-tool/before.png)) |
+| 230 | Give one Agent a tool by its address | 15 → **12** | 1 | 2.1 | 23 letters → **0** | With #5476 nothing goes wrong. Before: **Test empties the token's box, so Add then refuses: a red empty box, and the secret fetched and pasted a second time** ([picture](looks/own-tool/before.png)) |
 
 What holds: the project keeps its last chat, and the Agent's file opens beside it; Company knowledge says who reads it and from when; teaching an Agent from a good answer is three presses; "Connect apps" from a chat arrives with that chat's Agent ticked.
 

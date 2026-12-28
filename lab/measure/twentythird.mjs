@@ -142,7 +142,7 @@ const tasks={
   await walk.press('Address',page.locator('#own-url')); await walk.type(page.locator('#own-url'),'https://mcp.harborlane.invalid/mcp');
   await walk.press('Token',page.locator('#own-token')); await clip('test-token-not-real-123'); await walk.key('Paste the token','Control+V'); walk.carry('the token, on the clipboard');
   await walk.press('Test',d.getByRole('button',{name:'Test',exact:true}),page.getByText(/Tools it lists/).first()); await pause(800); note.tokenAfterTest=await page.locator('#own-token').inputValue(); await shot('230-tested');
-  await walk.press('Add',d.getByRole('button',{name:'Add',exact:true}),()=>page.getByText('Paste the token this server needs.').first().waitFor().catch(()=>{})); await pause(1200);
+  await walk.press('Add',d.getByRole('button',{name:'Add',exact:true}),page.getByText('Paste the token this server needs.').or(page.getByText('Connected',{exact:true})).first()); await pause(1200);
   if(await page.getByText('Paste the token this server needs.').count()) { await shot('230-refused'); note.refused=true;
    await walk.press('Token again',page.locator('#own-token')); await walk.key('Paste the token again','Control+V'); walk.again+='test-token-not-real-123'.length; walk.carry('the token a second time: Test emptied its box');
    await walk.press('Add again',d.getByRole('button',{name:'Add',exact:true}),page.getByText('Connected',{exact:true}).first()); }
