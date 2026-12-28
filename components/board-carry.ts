@@ -23,7 +23,7 @@ export const columnsOf=(scroller:HTMLElement)=>[...scroller.querySelectorAll<HTM
 
 // Within this many pixels of either edge of the board, a carried Card scrolls the columns (design-reference: dragMove), by
 // 12px a sixtieth of a second, so a screen that draws twice as often does not scroll twice as fast. A late frame takes no
-// longer step: on a phone, where the board snaps to a column, a long one would throw it to the next column.
+// longer step, so the board does not leap past where the hand is waiting for it.
 const edge=72, sideways=12, sixtieth=1000/60;
 // A column or the page scrolls within a fifth of its own edge, faster the nearer the pointer is to it and past it: up to
 // this many pixels a millisecond at the edge itself (the speed the board has asked for since #247).
@@ -118,6 +118,8 @@ export function carrier() {
   const from=point(event); let at=from;
   const went:Went={x:{back:false,on:false},y:{back:false,on:false}};
   let wait:number|undefined, frame=0, time=0, fresh=true, tilt=0, lastX=0, written='', box:Box={left:0,top:0,width:0,height:0};
+  // Whether the board snaps to its columns: below 768px it does (app/kanban-look.css).
+  let snaps=false;
   // What scrolls, and the parts of a pixel not scrolled yet: of the board sideways, and of the column or page.
   const spare={side:0,x:0,y:0}; let around:Element[]=[]; let rolling:Element|null=null;
 
@@ -163,6 +165,9 @@ export function carrier() {
    clearTimeout(wait); hand!.up=true; box=boxOf(source); around=scrollersAround(scroller); lastX=at.x; heading(from,at);
    // The click that ends a drag reaches nothing, and no text is selected while it lasts.
    document.addEventListener('click',stopClick,true); unselect(); document.addEventListener('selectionchange',unselect);
+   // A snapping board pulls each small step of the carry back to the column it left: it does not snap while a Task is held (#5474).
+   snaps=getComputedStyle(scroller).scrollSnapType!=='none';
+   if(snaps) scroller.style.scrollSnapType='none';
    board.pick(id,box); wake();
   };
   const move=(moved:Event)=>{
@@ -185,10 +190,17 @@ export function carrier() {
    if(!up) return;
    // The click of this release comes after it, so the guards of it go a moment later.
    setTimeout(()=>{ if(hand?.up) return; document.removeEventListener('click',stopClick,true); document.removeEventListener('selectionchange',unselect); },50);
+   // Where the Card is let go is read now, not taken from the last frame: a column or the board may have scrolled since (#4979).
+   const under=how==='drop'?read():null;
+   // Every end of a carry gives the board its snapping back, after that reading, as snapping moves it. Let go over a column,
+   // the board rests on that one: the nearest may be its neighbour, with the Task just put down out of sight (#5474).
+   if(snaps) {
+    scroller.style.scrollSnapType='';
+    if(under?.over) scroller.scrollLeft+=under.over.getBoundingClientRect().left-scroller.getBoundingClientRect().left;
+   }
    if(!how) return;
    if(by&&how==='drop') letGo(by); else stillDown.add();
-   // Where the Card is let go is read now, not taken from the last frame: a column or the board may have scrolled since (#4979).
-   if(how==='drop') board.drop(id,read(),{left:box.left+at.x-from.x,top:box.top+at.y-from.y});
+   if(under) board.drop(id,under,{left:box.left+at.x-from.x,top:box.top+at.y-from.y});
    else board.cancel(id);
   };
   const drop=(event:Event)=>end('drop',event);
