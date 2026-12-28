@@ -116,6 +116,11 @@ export const steps={
    const read=await sessions.search('heron',[],{chat:true}); if(read.state==='found'&&read.said===null) return {state:'older'};
    return {...read,rows:(await sessions.messages(session)).messages?.map((/** @type {any} */ one)=>one.message_uid)}; },
   works:said=>said.state==='found'&&said.said.map((/** @type {any} */ one)=>one.message.role).sort().join()==='assistant,user'&&said.said.every((/** @type {any} */ one)=>one.matched.includes('heron')&&said.rows?.includes(one.message.message_uid))},
+ // With a plugin that lacks it each profile is asked by itself, as before (#5465). One the Engine does not hold takes nothing from the other.
+ 'many Agents are searched in one request, each answered by itself':{routes:['POST /session-searches'],
+  does:async({on,engine,kept})=>{ const session=await kept.session; const gone=`ag-${hex()}`; const [reads,alone]=await Promise.all([engine.searchProfiles('repl',[{profile:agent,sessions:[session],chat:true},{profile:gone,sessions:[session]}]),on().sessions.search('repl',[session],{chat:true})]);
+   return {read:reads.get(agent),alone,gone:reads.get(gone)}; },
+  works:({read,alone,gone})=>read.state==='found'&&read.hits.length>0&&JSON.stringify(read)===JSON.stringify(alone)&&gone.state==='missing'},
  'one message of a session is found again':{routes:['GET /session-message'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); const reply=(/** @type {any} */ one)=>one?.content==='the reply'; const row=(await sessions.messages(session)).messages?.find(reply)?.id; return sessions.find(session,reply,{row}); },
   works:said=>said.state==='found'},

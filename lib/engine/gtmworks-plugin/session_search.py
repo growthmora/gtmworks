@@ -18,11 +18,17 @@ A hit in a person's own Conversation is told with its message too, for the first
 the words, not at its end. Words an Agent wrote beside a call are drawn inside its reply's steps, under no number of their own, so
 such a hit names none.
 
-This module needs no web framework: `find` and `said` are given the Engine's store, so they are tested alone."""
+The search box asks for the words of every Agent a person is shown, in one request (`together`): asked one by one, most of the time was the
+asking, and each round of requests was one more chance for a busy host to hold the answer.
+
+This module needs no web framework: `find` and `said` are given the Engine's store, and `together` the search of one profile, so they
+are tested alone."""
 from __future__ import annotations
 
+import asyncio
 import itertools
 import re
+from typing import Awaitable, Callable
 
 # How many sessions one ask names (one person's on one Agent, all of them), how many it is answered, and the hits of one session told: the caller leaves out a hit
 # inside an Agent's tool call, so the next one of the same session may be the words it said.
@@ -42,6 +48,14 @@ SAID_WALKED = 400
 # How many characters of messages one ask is answered, past its first. A message is told whole: cut short it could lose the words
 # found in it, or a mark the page's own drawing reads it by.
 SAID_WORDS = 400000
+# How many profiles one request names, and how many are searched at a time: a search is mostly this one process's own work, and 20
+# Agents took 187 ms one after another and 246 ms three at a time (#5465, the pinned image). One still searching after `PATIENCE` seconds
+# gives its place to the next and runs on; one that has not ended `SECONDS` after the request came is told as not read. gtmworks waits 5 s
+# for the whole answer (lib/engine/sessions.mjs searchProfiles), so `SECONDS` is under that.
+MOST_PROFILES = 100
+AT_ONCE = 1
+PATIENCE = 0.4
+SECONDS = 4.0
 # What is told of it: what draws it, and neither the Agent's thinking nor a provider's own copy of the words.
 SAID_FIELDS = ("id", "message_uid", "role", "content", "timestamp", "finish_reason", "platform_message_id", "display_kind",
                "display_metadata", "compacted", "display_content", "absorbed_message_uids")
@@ -194,3 +208,23 @@ def said(db, text: str, chat: str, *, most: int = MOST_SAID, page: int = SAID_PA
         if found:
             return found
     return []
+
+
+async def together(asked: list, search: Callable[[object], Awaitable[dict]], *, at_once: int = AT_ONCE, patience: float = PATIENCE,
+                   seconds: float = SECONDS) -> list:
+    """`search(one)` of each asked, in the order asked; None for one that did not end in time, which holds back no other. `search`
+    says its own failure in its answer."""
+    places = asyncio.Semaphore(at_once)
+
+    async def one(each) -> dict:
+        async with places:
+            # Never cancelled: a search runs on a worker thread, which nothing can stop.
+            running = asyncio.ensure_future(search(each))
+            await asyncio.wait({running}, timeout=patience)
+        return await asyncio.shield(running)
+
+    tasks = [asyncio.ensure_future(one(each)) for each in asked]
+    ended, late = await asyncio.wait(tasks, timeout=seconds)
+    for task in late:
+        task.cancel()
+    return [task.result() if task in ended else None for task in tasks]

@@ -22,7 +22,10 @@ export function readSessionList(connection:import('../engine.mjs').EngineConnect
 export type SessionSearchHit={session:string,root:string,snippet:string};
 /** A message of a Bot Chat the words are said in, as a page reads it, and the words of it the Engine matched (#5082). */
 export type SaidInChat={message:import('../engine.mjs').SessionMessage,matched:string[]};
-export function searchSessions(connection:import('../engine.mjs').EngineConnection,text:string,sessions?:string[],also?:{chat?:boolean}):Promise<{state:'found',hits:SessionSearchHit[],said?:SaidInChat[]|'unread'|null}|{state:'missing'|'refused'|'unreachable',hits:null}>;
+export type SessionSearchRead={state:'found',hits:SessionSearchHit[],said?:SaidInChat[]|'unread'|null}|{state:'missing'|'refused'|'unreachable',hits:null};
+export function searchSessions(connection:import('../engine.mjs').EngineConnection,text:string,sessions?:string[],also?:{chat?:boolean}):Promise<SessionSearchRead>;
+/** The same search of many profiles in one request, by each one's name. */
+export function searchProfiles(connection:Omit<import('../engine.mjs').EngineConnection,'profile'>,text:string,asked:{profile:string,sessions:string[],chat?:boolean}[]):Promise<Map<string,SessionSearchRead>>;
 export function sessionHeld(connection:import('../engine.mjs').EngineConnection,session:string):Promise<'found'|'missing'|'unreachable'>;
 export function findSessionMessage(connection:import('../engine.mjs').EngineConnection,session:string,matches:(message:import('../engine.mjs').SessionMessage)=>boolean,named?:{message?:number,below?:number,row?:number}):Promise<{state:'found',message:import('../engine.mjs').SessionMessage,offset:number}|{state:'missing'|'refused'|'unreachable'}>;
 export function readSessionImage(connection:import('../engine.mjs').EngineConnection,session:string,matches:(message:import('../engine.mjs').SessionMessage)=>boolean,n:number):Promise<{state:'found',type:string,body:Uint8Array<ArrayBuffer>}|{state:'missing'|'refused'|'unreachable'|'tooLarge'}>;
