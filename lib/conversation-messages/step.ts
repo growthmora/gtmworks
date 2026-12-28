@@ -20,13 +20,14 @@ export async function conversationStep(db:Database,{step,...asked}:Asked&{step:n
  const detail=read.message.steps?.list[step]?.detail;
  return detail?{state:'found',detail}:{state:'missing'};
 }
-// What a Turn changed in one file (#5485), by the file's place in its reply's card: every edit of it in order, less what a
+// What a Turn changed in one file (#5485), by the row and place of its newest change (`at`), which stay its own
+// whatever earlier rows a read reaches, so another file's lines never answer for it: every edit of it in order, less what a
 // Step leaves out. Read as a Step is, and no path is in it.
 export type OpenedChange={state:'found',changes:FileChange[]}|{state:'missing'|'notNow'};
-export async function conversationChange(db:Database,{file,...asked}:Asked&{file:number}):Promise<OpenedChange> {
+export async function conversationChange(db:Database,{file,...asked}:Asked&{file:string}):Promise<OpenedChange> {
  const read=await openedReply(db,asked,'changes');
  if(read.state!=='found') return read;
- const changes=read.message.changed?.[file]?.changes;
+ const changes=read.message.changed?.find(each=>each.at===file)?.changes;
  return changes&&changes.some(change=>change.kind!=='gone')?{state:'found',changes:openedChanges(changes)}:{state:'missing'};
 }
 // A reply as the thread draws it, with the details asked for.

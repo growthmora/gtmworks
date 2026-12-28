@@ -37,7 +37,7 @@ test('an older page\'s card whose result was not read takes the relay\'s state, 
 });
 
 // #5485: a row of the "files changed" card opens in place to the lines the Turn removed and added in that file.
-const file=(over:Partial<ChangedFile>={}):ChangedFile=>({id:0,name:'plans/report.md',key:'c7-0',kind:'edited',added:1,removed:1,...over});
+const file=(over:Partial<ChangedFile>={}):ChangedFile=>({id:0,at:'7-0',name:'plans/report.md',key:'c7-0',kind:'edited',added:1,removed:1,...over});
 const change:FileChange={kind:'diff',parts:[[{sign:' ',text:'# التقرير'},{sign:'-',text:'one'},{sign:'+',text:'السعر one and a half'}],[{sign:'+',text:null}]]};
 type ReadChange=FileChange[]|'gone';
 // The server's answer to a read of a file's change: `read` stands for it, one that throws for a server that cannot be reached.
@@ -81,7 +81,7 @@ test('a changed file\'s row opens and closes by press and keyboard to its remove
  await userEvent.keyboard('{Enter}');
  await expect.poll(drawn).toHaveLength(4);
  expect(read).toHaveBeenCalledTimes(1);
- expect(vi.mocked(window.fetch).mock.calls.map(([url,init])=>[url,init?.cache])).toEqual([['/api/conversation-change?company=co&conversation=con&reply=7&file=0','no-store']]);
+ expect(vi.mocked(window.fetch).mock.calls.map(([url,init])=>[url,init?.cache])).toEqual([['/api/conversation-change?company=co&conversation=con&reply=7&file=7-0','no-store']]);
  // The name still opens the file.
  await expect.element(screen.getByRole('link',{name:'attachOpen plans/report.md'})).toHaveAttribute('href','/f/c7-0');
 });

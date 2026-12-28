@@ -184,7 +184,7 @@ test('a Turn that wrote two files ends with 2 files changed naming them, and eac
   expect(await refused.json()).toEqual({state:'missing'});
   await context.close();
  }
- expect((await page.request.get(address.replace(/file=\d+$/,'file=7'))).status(),'a place the card has no file at').toBe(404);
+ expect((await page.request.get(address.replace(/file=\d+-\d+$/,'file=7-9'))).status(),'a change the card has no file for').toBe(404);
  // A Turn that changed no file leaves no card.
  await send(page,'REPLY Nothing to change.');
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Nothing to change.',{timeout:20000});

@@ -17,7 +17,7 @@ type ReadChange=FileChange[]|'gone'|null;
 /** The reply whose card it is. */
 export type ChangedIn={company:string,conversation:string,reply:number};
 
-async function readChange({company,conversation,reply}:ChangedIn,file:number,signal:AbortSignal):Promise<ReadChange> {
+async function readChange({company,conversation,reply}:ChangedIn,file:string,signal:AbortSignal):Promise<ReadChange> {
  const response=await fetch(`/api/conversation-change?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&reply=${reply}&file=${file}`,{cache:'no-store',signal});
  if(!response.ok) return response.status===404?'gone':null;
  const read=await response.json() as {changes?:FileChange[]};
@@ -51,7 +51,7 @@ export function FileRow({file,href,from,c,t}:{file:ChangedFile,href:string,from:
  const id=useId(); const [open,setOpen]=useState(false);
  // What the read gave: none before one, null while one is on its way. One that failed is read again by the next press.
  const [got,setGot]=useState<FileChange[]|'gone'|'failed'|null|undefined>(undefined); const [reads]=useReads();
- const ask=()=>{ setGot(null); reads.ask(signal=>readChange(from,file.id,signal),setGot,{failed:()=>setGot('failed')}); };
+ const ask=()=>{ setGot(null); reads.ask(signal=>readChange(from,file.at,signal),setGot,{failed:()=>setGot('failed')}); };
  const press=()=>{ setOpen(!open); if(!open&&(got===undefined||got==='failed')) ask(); };
  const counts=file.added!==undefined&&file.removed!==undefined?{added:file.added,removed:file.removed}:null;
  const show=c('fileShowChange',file.name);

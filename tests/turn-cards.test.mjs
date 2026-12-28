@@ -140,6 +140,12 @@ test('an opened change leaves out what a Step leaves out, saying so in its place
  assert.deepEqual(opened.parts[0].map(line=>line.text===null?`${line.sign}?`:`${line.sign}${line.text}`),[' # keys','-?','+?',' ?','-?','+?',' ?','-end','+done']);
  const key=changedFiles([edited('--- a/k\n+++ b/k\n@@ -0,0 +1,4 @@\n+-----BEGIN PRIVATE KEY-----\n+c2VjcmV0\n+-----END PRIVATE KEY-----\n+after\n')])[0];
  assert.deepEqual(openedChanges(key.changes)[0].parts[0].map(line=>line.text),[null,null,null,'after']);
+ // A part that starts inside a key, its BEGIN out of sight: its wide lines go with the short one after them, and what an END closes.
+ const wide='MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj'; const sha='9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08';
+ const inside=text=>openedChanges(changedFiles([edited(`--- a/k\n+++ b/k\n${text}`)])[0].changes)[0].parts[0].map(line=>line.text);
+ assert.deepEqual(inside(`@@ -9,3 +9,3 @@\n ${wide}\n-${wide}\n+${wide.toLowerCase()}A\n c2hvcnQ=\n`),[null,null,null,null]);
+ assert.deepEqual(inside('@@ -9,3 +9,4 @@\n c2hvcnQ=\n -----END PRIVATE KEY-----\n+after\n done\n'),[null,null,'after','done']);
+ assert.deepEqual(inside(`@@ -9,2 +9,3 @@\n ${sha}\n+a word\n done\n`),[sha,'a word','done']);
 });
 
 test('an opened change longer than a Step\'s part ends where it is cut, and says so',()=>{
