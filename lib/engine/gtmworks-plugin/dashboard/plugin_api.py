@@ -957,20 +957,18 @@ def sessions_named(asked: NamedSessions):
     return {"sessions": [_listed(row) for row in rows]}
 
 
-class ProfileSearch(BaseModel):
+class SessionSearch(BaseModel):
     profile: str = Field(min_length=1, max_length=64)
-    sessions: list[str] = Field(default=[], max_length=session_search.MOST_ASKED)
-    chat: bool = False
-
-
-class SessionSearch(ProfileSearch):
     q: str = Field(min_length=2, max_length=200)
+    sessions: list[str] = Field(default=[], max_length=session_search.MOST_ASKED)
     limit: int = Field(default=session_search.MOST_FOUND, ge=1, le=session_search.MOST_FOUND)
+    chat: bool = False
 
 
 class SessionSearches(BaseModel):
     q: str = Field(min_length=2, max_length=200)
-    profiles: list[ProfileSearch] = Field(min_length=1, max_length=session_search.MOST_PROFILES)
+    # Each a SessionSearch without its words, read by itself, so one that is malformed refuses no other.
+    profiles: list[dict] = Field(min_length=1, max_length=session_search.MOST_PROFILES)
 
 
 # The words of the sessions named, and of no other (session_search.py): the Engine's own search answers the 100 best hits of
@@ -1020,9 +1018,9 @@ def sessions_searched(asked: SessionSearch):
 # nothing from the others.
 @router.post("/session-searches")
 async def profiles_searched(asked: SessionSearches):
-    def answer(one: ProfileSearch) -> dict:
+    def answer(one: dict) -> dict:
         try:
-            return {"status": 200, "read": sessions_searched(SessionSearch(q=asked.q, **one.model_dump()))}
+            return {"status": 200, "read": sessions_searched(SessionSearch(**{**one, "q": asked.q}))}
         except HTTPException as refused:
             return {"status": refused.status_code}
         except Exception as failed:  # noqa: BLE001
@@ -1030,7 +1028,7 @@ async def profiles_searched(asked: SessionSearches):
             return {"status": 500}
 
     read = await session_search.together(asked.profiles, lambda one: run_in_threadpool(answer, one))
-    return {"profiles": [{"profile": one.profile, **(each or {"status": 504})} for one, each in zip(asked.profiles, read)]}
+    return {"profiles": [{"profile": one.get("profile"), **(each or {"status": 504})} for one, each in zip(asked.profiles, read)]}
 
 
 @router.post("/reads")
