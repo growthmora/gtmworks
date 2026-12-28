@@ -249,7 +249,7 @@ function drawHistory() {
   if (cardHistory?.cursor || olderEntries) historyBox.append(el('button', { type: 'button', id: 'history-more', 'data-focus': 'history-more', disabled: readingOlder,
     text: t(olderEntries ? 'loadOlderActivity' : 'loadOlderComments'), onclick: () => readOlder() }));
   // Focus stays where it was: in the same box being typed in, or on the control drawn in the place of the one pressed.
-  if (focusedIn?.isConnected) { focusedIn.focus(); if (keptAt) focusedIn.setSelectionRange(...keptAt); }
+  if (focusedIn?.isConnected) { focusedIn.focus({ preventScroll: true }); if (keptAt) focusedIn.setSelectionRange(...keptAt); }
   else if (focusedIn) (focusKey && historyBox.querySelector(`[data-focus="${focusKey}"]`) || historyBox.querySelector('.details'))?.focus();
   // A comment's address opens the card at that comment, reading the older pages until it is in (#1718).
   const linked = linkedComment();

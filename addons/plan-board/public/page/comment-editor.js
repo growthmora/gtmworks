@@ -111,6 +111,7 @@ export function commentEditor({ body = '', label, save, saved, cancel, left, kno
     const at = offered.findIndex(one => one.id === chosen);
     if (at >= 0 && at !== active) { active = at; offer(); }
   };
+  const shut = () => { offered = []; people.hidden = true; area.setAttribute('aria-expanded', 'false'); };
   const pick = person => {
     // The last line opens the board's Share over the open card, leaving what is typed as it is; closed, Share gives the
     // focus back to the comment.
@@ -201,15 +202,14 @@ export function commentEditor({ body = '', label, save, saved, cancel, left, kno
   area.addEventListener('input', () => { if (!area.value.trim()) draft = null; fit(); offer(); offerSave(); });
   area.addEventListener('click', offer);
   area.addEventListener('focus', fit);
-  onLeaving(area, { leave: () => { offered = []; people.hidden = true; area.setAttribute('aria-expanded', 'false'); },
-    stay: () => { if (!people.hidden) offerMore(); } });
+  onLeaving(area, people, shut);
   area.addEventListener('keydown', event => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); pressSave(); return; }
     if (offered.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); active = (active + (event.key === 'ArrowDown' ? 1 : offered.length - 1)) % offered.length; offer(); return; }
     if (offered.length && (event.key === 'Enter' || event.key === 'Tab') && !event.isComposing) { event.preventDefault(); pick(offered[active]); return; }
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (offered.length) { offered = []; people.hidden = true; area.setAttribute('aria-expanded', 'false'); }
+      if (offered.length) shut();
       else if (cancel) cancel();
       else if (!area.value.trim() && !body.trim()) left?.();
       else area.blur();

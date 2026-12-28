@@ -487,8 +487,16 @@ test('the @ list open in a comment or a description stays open, on the line chos
   await expect(named.first()).toHaveAttribute('aria-selected','true');
   await description.press('ArrowDown');
   await expect(named.nth(1)).toHaveAttribute('aria-selected','true');
-  expect((await call(member.request,'POST',`cards/${card}/checklists`,{name:'After launch'})).status).toBe(201);
-  await expect(open.getByText('After launch')).toBeVisible();
+  // Scrolled away from the list, the card stays where the person put it.
+  await member.page.setViewportSize({width:1280,height:420});
+  const scrolled=()=>open.evaluate(card=>[card,...card.querySelectorAll('.card-body,.card-main')].map(one=>Math.round(one.scrollTop)));
+  await open.evaluate(card=>{ for(const one of [card,...card.querySelectorAll('.card-body,.card-main')]) one.scrollTop=one.scrollHeight; });
+  const away=await scrolled();
+  expect(Math.max(...away)).toBeGreaterThan(0);
+  await expect(named.nth(1)).not.toBeInViewport();
+  expect((await call(member.request,'PATCH',`cards/${card}`,{complete:true})).status).toBe(200);
+  await expect(open.locator('[data-focus="done"]')).toHaveAttribute('aria-checked','true');
+  expect(await scrolled()).toEqual(away);
   await expect(description).toBeFocused();
   await expect(named.nth(1)).toHaveAttribute('aria-selected','true');
   await description.press('ArrowUp');

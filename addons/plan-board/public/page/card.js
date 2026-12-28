@@ -279,10 +279,10 @@ export function drawCard() {
     underHead();
     boardInert(true);
     const main = box.querySelector('.card-main'), side = box.querySelector('.card-side');
-    if (main) main.scrollTop = mainScroll;
-    if (side) side.scrollTop = sideScroll;
     // The side peek scrolls its body, the card and its comments as one column (#3703).
-    const body = box.querySelector('.card-body'); if (body) body.scrollTop = bodyScroll;
+    const body = box.querySelector('.card-body');
+    const scrollBack = () => { if (main) main.scrollTop = mainScroll; if (side) side.scrollTop = sideScroll; if (body) body.scrollTop = bodyScroll; };
+    scrollBack();
     // A popover stands under the button that opened it (#2351, #2355, #2356): the open card's by Trello's rule
     // (popover-place.js), the quick editor's by its own (fronts.css).
     const shown = box.querySelector('.popover');
@@ -299,6 +299,8 @@ export function drawCard() {
     if (writing && held.describing?.area.isConnected) { held.describing.area.focus(); held.describing.area.setSelectionRange(writing[0], writing[1]); held.describing.area.scrollTop = writing[2]; }
     // Focusing a control scrolls the card to it or to its top: it is put back where it was after the focus.
     box.scrollTop = windowScroll;
+    // So are its columns under a field being typed in: a person who scrolled away from it is not pulled back (#5482).
+    if (typingIn || writing) scrollBack();
   };
   // The quick editor (#1378) is drawn in the card's place, over its front.
   if (held.quick) return put(drawQuick(card, list));
