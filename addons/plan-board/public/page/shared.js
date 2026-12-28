@@ -29,6 +29,14 @@ const origin = 2 ** 47, step = 16384;
 export const within = (target, selector) => target?.closest?.(selector) ?? null;
 /** Whether the focus is where text is typed, so a key writes there and is no shortcut. */
 export const typing = target => Boolean(within(target, 'input, textarea, select, [contenteditable]'));
+/** A box or a menu of the page: a popover, a dialog, a menu, or a form written in place. It keeps every key pressed in it. */
+export const boxes = '.popover, .composer, .item-composer, .comment-editor, .description-editor, .picker[role="group"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+/**
+ * Whether a shortcut is pressed on an ordinary button (#5455), where the keyboard stays after a box closes: no box or menu
+ * stands between the button and `home` (the open card's window, or nothing on the board). Enter and Space are the button's.
+ */
+export const fromButton = (event, home = null) => event.key !== 'Enter' && event.key !== ' ' && Boolean(within(event.target, 'button'))
+  && within(event.target, boxes) === home;
 const status = document.getElementById('status');
 let shown = 0;
 /** What just happened, for a screen reader: the screen itself shows it. Said empty, it leaves a notice on show to its time. */

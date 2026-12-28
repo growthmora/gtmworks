@@ -242,10 +242,12 @@ export function drawCoverPopover(card, shell) {
   const images = card.attachments.filter(isImage);
   const sizes = el('div', { class: 'cover-sizes', role: 'radiogroup', 'aria-label': t('coverSize') }, ['half', 'full'].map(size => el('button', { type: 'button', role: 'radio',
     class: `cover-size ${size}`, 'data-focus': `size-${size}`, 'aria-checked': String(card.cover?.size === size), disabled: !card.cover,
+    // Opened, the keyboard is on the choices at its head, not on the photos' search far down it (#5455).
+    'data-first': card.cover?.size === size,
     title: card.cover ? undefined : t('coverNeedsOne'), text: t(size === 'half' ? 'coverHalf' : 'coverFull'),
     onclick: () => { setCover(card, { size }); cardWindow.querySelector(`[data-focus="size-${size}"]`)?.focus(); } })));
-  const swatches = el('div', { class: 'colours cover-colours', role: 'radiogroup', 'aria-label': t('coverColours') }, coverColours.map(colour => el('button', { type: 'button', role: 'radio',
-    class: 'swatch', 'data-colour': colour, 'data-focus': `colour-${colour}`, 'aria-checked': String(card.cover?.colour === colour), 'aria-label': t(`colour${colour[0].toUpperCase()}${colour.slice(1)}`),
+  const swatches = el('div', { class: 'colours cover-colours', role: 'radiogroup', 'aria-label': t('coverColours') }, coverColours.map((colour, index) => el('button', { type: 'button', role: 'radio',
+    class: 'swatch', 'data-first': !card.cover && !index, 'data-colour': colour, 'data-focus': `colour-${colour}`, 'aria-checked': String(card.cover?.colour === colour), 'aria-label': t(`colour${colour[0].toUpperCase()}${colour.slice(1)}`),
     title: t(`colour${colour[0].toUpperCase()}${colour.slice(1)}`), onclick: () => { setCover(card, { colour }); cardWindow.querySelector(`[data-focus="colour-${colour}"]`)?.focus(); } })));
   const pictures = images.length ? el('div', { class: 'cover-images', role: 'radiogroup', 'aria-label': t('coverAttachments') }, images.map(image => el('button', { type: 'button', role: 'radio',
     class: 'cover-image', 'data-focus': `image-${image.id}`, 'aria-checked': String(card.cover?.attachment === image.id), 'aria-label': image.name, title: image.name,

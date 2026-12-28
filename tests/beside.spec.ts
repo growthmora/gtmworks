@@ -1,8 +1,10 @@
+import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { test, expect, type Page } from './fresh-seed';
 import { at, besideKey, besideSeed, carry, chatRow, chats, drawn, guest, half, host, lead, lettersIn, mark, planBoard, sessionOf, shows, sides, tab, tabbed, titles, whiteboard, wide, workList, type Fake, type Scope } from './beside-pages';
 
 // #5172 (ADR 0094): a chat or a board opens beside the page that is open, over the real app: every kind beside every other by each way there
 // is, the half that is marked over a page that keeps the pointer, and where a press goes while two are open.
+const t = cataloguesOf('addons/plan-board/messages').en;
 let fake: Fake;
 test.describe.configure({ mode: 'default' });
 test.beforeAll(async ({}, testInfo) => { fake = await besideSeed(testInfo); });
@@ -78,6 +80,9 @@ test('two pages at the most: a third takes the place of the side it is dropped o
 test('a board pressed while a message is being written takes the board\'s place and the chat stays with its words; a chat takes the chat\'s; a page on screen is gone to', async ({ page }) => {
  test.setTimeout(120000); await wide(page, `conversations/${chats[0]}`); const [chat, , kanban, plan, map] = await every(page); await page.goto(`${at}/${chat.page}`); await chat.drawn(page); await besideKey(page, tab(page, plan.page).locator('a')); await plan.drawn(guest(page));
  const box = lettersIn(host(page)); await box.click(); await box.fill('Half a message'); await shows(page, [`*${chat.name}`, plan.name]);
+ // A press on the board's empty background gives the board the keyboard: Ctrl+C then copies the card under the pointer (#5455).
+ const beside = guest(page).frameLocator('iframe[name="gw-plan"]'), canvas = beside.locator('#canvas'), room = (await canvas.boundingBox())!;
+ await page.mouse.click(room.x + room.width / 2, room.y + room.height - 40); await beside.locator('[data-card]').first().hover(); await page.keyboard.press('ControlOrMeta+c'); await expect(beside.locator('#status')).toHaveText(t.cardCopied); await expect(box).toHaveValue('Half a message');
  // From the strip, from the list beside Work, and from the search box.
  await tab(page, map.page).locator('a').click(); await shows(page, [chat.name, `*${map.name}`]); await map.drawn(guest(page)); await expect(box).toHaveValue('Half a message');
  await box.click(); await (await kanban.row(page)).click(); await shows(page, [chat.name, '*Default']); await drawn.kanban(guest(page)); await expect(box).toHaveValue('Half a message');

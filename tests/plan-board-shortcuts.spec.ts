@@ -504,8 +504,39 @@ test(`a Member uses every keyboard shortcut of a board, undoes, makes again and 
   // On AZERTY, M is where `;` is on others and `-` where 6 is: each is the key it writes.
   await opened.focus();
   await azerty('m','Semicolon');
-  await expect(opened.getByRole('dialog',{name:en.members})).toBeVisible();
+  const members=opened.getByRole('dialog',{name:en.members}), findMember=members.getByRole('searchbox',{name:en.searchMembers});
+  await expect(members).toBeVisible();
+  // A box opens on its first field, where a letter is a letter, as it is on a button of the box (#5455).
+  await expect(findMember).toBeFocused();
+  await page.keyboard.type('j');
+  await expect(findMember).toHaveValue('j');
+  await members.getByRole('button',{name:en.close}).focus();
+  await page.keyboard.press('j');
+  await expect(members).toBeVisible();
+  await expect(opened.getByRole('textbox',{name:en.cardTitle})).toHaveValue('After One');
+  // Closed, the keyboard is on the button that opens it, and the card's letters work from there with no press between.
+  // Space and Enter still press the button, and join nothing.
   await page.keyboard.press('Escape');
+  await expect(members).toHaveCount(0);
+  for(const press of [' ','Enter']) {
+   await page.keyboard.press(press);
+   await expect(findMember).toBeFocused();
+   await page.keyboard.press('Escape');
+   await expect(members).toHaveCount(0);
+  }
+  expect((await read()).lists[0].cards.find(one=>one.name==='After One')?.members).toEqual([]);
+  await page.keyboard.press('d');
+  const dates=opened.getByRole('dialog',{name:en.dates});
+  await expect(dates.getByRole('checkbox',{name:en.dueDate,exact:true})).toBeFocused();
+  await dates.getByRole('button',{name:en.close}).click();
+  await page.keyboard.press('l');
+  const labels=opened.getByRole('dialog',{name:en.labels});
+  await expect(labels.getByRole('searchbox',{name:en.searchLabels})).toBeFocused();
+  await labels.getByRole('button',{name:en.close}).click();
+  await page.keyboard.press('k');
+  await expect(opened.getByRole('textbox',{name:en.cardTitle})).toHaveValue('One');
+  await page.keyboard.press('j');
+  await expect(opened.getByRole('textbox',{name:en.cardTitle})).toHaveValue('After One');
   await opened.focus();
   await azerty('-','Digit6');
   await expect(opened.getByRole('dialog',{name:en.addChecklist})).toBeVisible();
@@ -547,6 +578,27 @@ test(`a Member uses every keyboard shortcut of a board, undoes, makes again and 
   await menu.getByRole('button').first().focus();
   await page.keyboard.press(']');
   await expect(menu).toBeHidden();
+  // Once the new-card box closes, the keyboard is on "Add a card": the board's letters work from there (#5455).
+  const adds=inner.locator(`[data-list="${ideas}"] .add-card`);
+  await adds.click();
+  await expect(composer).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(adds).toBeFocused();
+  await page.keyboard.press('j');
+  await expect(inner.locator('#canvas [data-card]').first()).toBeFocused();
+  // Space on a button presses it, and joins no card under the pointer.
+  await adds.focus();
+  await one.hover();
+  await page.keyboard.press(' ');
+  await expect(composer).toBeFocused();
+  await page.keyboard.press('Escape');
+  // A list's menu keeps its keys.
+  await inner.locator(`[data-list="${ideas}"] .list-menu-button`).click();
+  const item=inner.getByRole('menuitem').first();
+  await item.focus();
+  await page.keyboard.press('j');
+  await expect(item).toBeFocused();
+  await page.keyboard.press('Escape');
   // Everyone on the board sees the shortcuts' changes: they are in its activity, the undo and redo marked so.
   const entries=await activity(request,board);
   expect(entries.filter(entry=>entry.undo==='undo').length).toBeGreaterThanOrEqual(3);

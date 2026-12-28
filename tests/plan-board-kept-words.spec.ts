@@ -56,7 +56,7 @@ test('a description and a comment half written when the phone threw the page awa
   await expect.poll(saved).toBe('الوصف الأول\nوكمان الميزانية 15,000 EGP');
   await after.getByRole('button',{name:en.postComment,exact:true}).click();
   await expect.poll(comments).toEqual(['هبعتلك الصور بالليل']);
-  await expect(box(after)).toHaveValue('');
+  await expect(box(after)).toHaveCount(0);
 
   // Half written, then changed by somebody else before the card is opened again: both texts are read.
   await after.locator('[data-focus="description-edit"]').click();
