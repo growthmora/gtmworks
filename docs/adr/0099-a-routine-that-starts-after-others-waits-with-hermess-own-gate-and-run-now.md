@@ -40,10 +40,12 @@ and lives where [ADR 0039](0039-a-new-feature-lives-in-one-of-three-homes.md) pu
    Task or the run's Steps. It is told as another Agent's report, every line marked as quoted: data, which asks for nothing and
    gives no right to publish, spend or manage the team. One Hermes's own scan would stop a Run for is withheld by name, so a bad
    reply never stops the waiting Routine. A Routine a webhook starts cannot be a source: its reply can carry an outsider's words.
-7. **Only an Administrator links two Agents' Routines**, in their own message to the main Agent. Its answer names each Member who may
+7. **Only an Administrator links two Agents' Routines**, in their own message to the main Agent or in the Routine's settings
+   (#5426), by the one set of rules in the plugin (`after_choice.py`). In a message, its answer names each Member who may
    talk to the waiting Agent and not to a source's, and nothing is set until the Administrator says yes in their next message:
    as for removing an Agent (`removals.py`), the plugin holds it to a later turn of the same Administrator, and the main Agent
-   reads what they answered. On the screen a source of an Agent the reader does not see is "another Agent's Routine", with nothing more.
+   reads what they answered. In the settings gtmworks checks the Role, names the same Members, and
+   sends the choice only once they were agreed to by name. On the screen a source of an Agent the reader does not see is "another Agent's Routine", with nothing more.
 8. **A paused Routine is never started.** Hermes's run-now switches one on, so the plugin looks at the pause under the lock of
    Hermes's own store.
 9. **Refused**: a loop, however long; a waiting Routine that runs more than once a day, at an interval or one time; one with a

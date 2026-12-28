@@ -99,6 +99,8 @@ const acts=[
  ['a look\'s kinds read','POST /gtmworks/routine-looks/kinds',on=>on(profile).routines.lookKinds({source:'odoo'})],
  ['a look turned on','POST /gtmworks/routine-looks/on',on=>on(profile).routines.look({id:'0123456789ab',look})],
  ['a look turned off','POST /gtmworks/routine-looks/off',on=>on(profile).routines.look({id:'0123456789ab',look:null})],
+ ['what a Routine starts after set','POST /gtmworks/routine-after/on',on=>on(profile).routines.startAfter({id:'0123456789ab',sources:[{profile,id:'ab0123456789'}]})],
+ ['what a Routine starts after taken off','POST /gtmworks/routine-after/off',on=>on(profile).routines.startAfter({id:'0123456789ab',sources:null})],
  ['a look\'s fields read','POST /gtmworks/routine-looks/fields',on=>on(profile).routines.lookFields({source:'odoo',kind:'crm.lead'})],
 ];
 

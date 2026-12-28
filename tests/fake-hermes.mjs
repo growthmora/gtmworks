@@ -920,7 +920,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // #4204: the looks gtmworks's plugin keeps by job, what the App has to choose from, and what was asked. A cron session a
   // test marks `asleep` is a look that woke nobody: the Engine lists it, the plugin's own run history does not.
   // #5424: the plugin's rows of what a Routine starts after, by the waiting job.
-  starts:/** @type {Map<string,any>} */(new Map()),
+  starts:/** @type {Map<string,any>} */(new Map()),afterAsked:/** @type {{act:string,body:any}[]} */([]),
   looks:/** @type {Map<string,any>} */(new Map()),lookAsked:/** @type {{act:string,body:any}[]} */([]),lookFault:/** @type {any} */(null),
   lookKinds:/** @type {{id:string,name:string}[]|null} */(null),lookFields:/** @type {any[]} */([]),
   // #4198, #4199: what gtmworks's plugin answers for the ad spend, the ad accounts and the sales (gtmworks-plugin/ad_spend.py,
@@ -2196,6 +2196,24 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     }
     if(!settings.lookKinds) return send(response,200,{state:'no_app'});
     return send(response,200,act==='kinds'?{state:'read',kinds:settings.lookKinds}:{state:'read',fields:settings.lookFields});
+   }
+   // #5426: what a Routine starts after, set or taken off by the plugin's rules (gtmworks-plugin/after_choice.py); `starts` keeps it.
+   if(request.method==='POST'&&/^\/gtmworks\/routine-after\/(on|off)$/.test(request.url)) {
+    const body=JSON.parse(raw||'{}'); settings.afterAsked.push({act:request.url.split('/').at(-1),body});
+    const jobOf=(/** @type {{profile:string,job:string}} */ one)=>settings.cron.get(one.profile)?.find((/** @type {any} */ each)=>each.id===one.job);
+    const job=jobOf(body); if(!job) return send(response,200,{state:'missing'});
+    const file=`gtmworks-after-${job.id}.py`; const held=settings.starts.get(job.id)?.sources??[];
+    if(request.url.endsWith('/off')) { if(job.script===file) job.script=null; settings.starts.delete(job.id); return send(response,200,{state:'off'}); }
+    const sources=body.after.map((/** @type {any} */ one)=>{
+     const kept=held.find((/** @type {any} */ row)=>row.profile===one.profile&&row.job===one.job), found=jobOf(one);
+     return found?{state:'not_run',at:null,good:null,removed:false,...kept,...one,agent:settings.profiles.get(one.profile)?.display_name??'Lead',name:found.name}:kept;
+    });
+    const loops=(/** @type {any[]} */ from,/** @type {Set<string>} */ seen=new Set())=>from.some(one=>one.job===job.id||!seen.has(one.job)&&!!seen.add(one.job)&&!!jobOf(one)&&loops(settings.starts.get(one.job)?.sources??[],seen));
+    const why=sources.includes(undefined)?'gone':job.schedule.kind!=='cron'||!/^\d{1,2} \d{1,2} \S+ \S+ \S+$/.test(job.schedule.expr)?'schedule':job.script===`gtmworks-look-${job.id}.py`?'look':job.monitor_url?'page':job.script&&job.script!==file?'script'
+     :sources.length>8?'most':loops(sources)?'loop':null;
+    if(why) return send(response,200,{state:'refused',why});
+    if(body.check!==true) { job.script=file; settings.starts.set(job.id,{slept:false,ran_at:null,ran_as:null,...settings.starts.get(job.id),job:job.id,sources}); }
+    return send(response,200,{state:'on'});
    }
    // #4198, #4199, #5160: gtmworks's plugin's routes on the gateway's own listener. An install with none of the Apps has no figure; a test
    // gives `adAnswers` a function of the body for the route it needs answered, or a promise of the answer.

@@ -343,7 +343,7 @@ NOT_YOURS = ("This Routine runs only when something is new in an app, which a pe
 
 
 NOT_YOURS_AFTER = ("This Routine starts after other Agents' Routines, which an Administrator chose. Leave out script and monitor: an "
-                   "Administrator asks the Company's main Agent to change that.")
+                   "Administrator changes that in its settings, or asks the Company's main Agent to.")
 
 
 def refusal(args, resolve=None) -> str | None:

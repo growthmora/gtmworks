@@ -11,6 +11,7 @@ import { cronOf, formOf, fullTimeOf, onceFormOf, scheduleLabel, whenOf, type Sch
 import type { ScheduleDraft } from '@/lib/routine-sentence.mjs';
 import type { AgentRoutines, RoutineAction, RoutineChoices } from '@/lib/agent-routines.mjs';
 import type { Routine, RoutineLastResult } from '@/lib/engine.mjs';
+import type { NewReader } from '@/lib/agent-seers.mjs';
 import { readRuns, RunHistory, type RunsPart } from './routine-runs';
 import { Head } from './settings-page-parts';
 import { SettingsIcon } from './settings-icons';
@@ -158,16 +159,18 @@ export function RoutinesSection({company,person='',state,agents,canManage,canWri
 // One change sent: no error, or the message key of the one to show. A change done but not written in the Company log
 // answers `unlogged`, so the caller shows that warning last, over its own message (one toast shows at a time).
 // A create answers the Routine the Engine made (`routine`), so the Agent's details can mark the new row.
-export async function send(company:string,agent:string,action:RoutineAction,fields:Record<string,unknown>={}):Promise<{error:string|null,unlogged:boolean,routine?:Routine|null}> {
+export async function send(company:string,agent:string,action:RoutineAction|'after',fields:Record<string,unknown>={}):Promise<{error:string|null,unlogged:boolean,routine?:Routine|null,readers?:NewReader[]}> {
  const response=await fetch('/api/agent-routines',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,action,...fields})}).catch(()=>null);
  // No answer came (#4222): it may be done, and a Routine made twice runs, and is paid for, twice.
  if(!response) return {error:'routineLost',unlogged:false};
- const body=await response.json().catch(()=>null) as {error?:string,logged?:boolean,routine?:Routine|null}|null;
+ const body=await response.json().catch(()=>null) as {error?:string,logged?:boolean,routine?:Routine|null,readers?:NewReader[]}|null;
  if(response.ok) return {error:null,unlogged:body?.logged===false,routine:body?.routine??null};
  // A model or a Skill the Agent may not use, and a change the Engine answered without, say so in their own words (#1258).
  // A toolset or a channel the Agent cannot use, and a change the Engine refused (#3707), likewise.
- const said=[agentsOlder,'routineBusy','routineZoneUnknown','routineModelNotOffered','routineSkillUnknown','routineNotKept','routineTextChanged','routineToolsetUnknown','routineTargetUnknown','routineRefused','routineLookNoApp','routineLookOwnScript','routineLookWatchesPage','routineLookBadValue','routineLookUnread'];
- return {error:body?.error&&said.includes(body.error)?body.error:'routineFailed',unlogged:false,routine:body?.routine??null};
+ // What it starts after (#5426): the rule a choice breaks, and the Members to agree to before it is kept (`readers`).
+ if(body?.error==='routineAfterAsks'&&body.readers) return {error:body.error,unlogged:false,readers:body.readers};
+ const said=[agentsOlder,'routineBusy','routineZoneUnknown','routineModelNotOffered','routineSkillUnknown','routineNotKept','routineTextChanged','routineToolsetUnknown','routineTargetUnknown','routineRefused','routineLookNoApp','routineLookOwnScript','routineLookWatchesPage','routineLookBadValue','routineLookUnread','routineStartsAfterOnly','routineStartsAfterDaily'];
+ return {error:body?.error&&(said.includes(body.error)||body.error.startsWith('routineAfterRule.'))?body.error:'routineFailed',unlogged:false,routine:body?.routine??null};
 }
 // An Agent's Routines by their id, for the ones a Routine follows (#3707).
 export const routineNames=(routines:Routine[])=>Object.fromEntries(routines.map(routine=>[routine.id,routine.name||routine.prompt.slice(0,80)]));
@@ -358,7 +361,7 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
     :routine.toTeamChat&&<span className="rt-chat rt-chat__d">{t('routineSendsToTeamChat')}</span>}
    {editingText&&<RoutineEditor t={t} company={company} person={person} agent={agent} routine={routine} idPrefix={`${idPrefix}-x-${routine.id}`} onClose={closeEditor}
     onChanged={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/>}
-   {tuning&&<RoutineOptionsForm t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-o-${routine.id}`} onClose={closeTuning}
+   {tuning&&<RoutineOptionsForm t={t} company={company} agent={agent} agentName={agentName} routine={routine} idPrefix={`${idPrefix}-o-${routine.id}`} onClose={closeTuning}
     onChanged={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/>}
    {editing&&<SchedulePicker t={t} idPrefix={`${idPrefix}-e-${routine.id}`} initial={routine.schedule.kind==='once'&&routine.nextRunAt?onceFormOf(routine.nextRunAt):formOf(routine.schedule.expr)} busy={pending} submitLabel={t('routineSave')}
     onCancel={closeChange} onSubmit={form=>act('change',{routine:routine.id,schedule:cronOf(form),timezone:routine.timezone},()=>{ closeChange(); toast(t('routineSaved')); })}

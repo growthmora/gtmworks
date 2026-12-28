@@ -156,6 +156,10 @@ export const steps={
  'what the Routines that wait start after is read':{routes:['GET /routine-after'],
   does:async({kept,read})=>({state:await read.readStarts(kept.connection(agent)).then((/** @type {any} */ said)=>said instanceof Map?'found':said==='older'?'older':'unread')}),
   works:said=>said.state==='found'},
+ // The rule it breaks is the plugin's own to say: a Routine that would wait for itself (#5426).
+ 'a Routine is asked to start after others':{routes:['POST /gtmworks/routine-after/on','POST /gtmworks/routine-after/off'],
+  does:async({on,kept})=>{ const {routines}=on(); const {id}=await kept.routine; return [await routines.startAfter({id,sources:[{profile:agent,id}]}),await routines.startAfter({id,sources:null})]; },
+  works:([itself,off])=>itself.state==='ruled'&&['loop','schedule'].includes(itself.why)&&off.state==='done'},
  'what the Company spent on ads is asked':{routes:['POST /gtmworks/ad-spend','POST /gtmworks/ad-spend/charts','POST /gtmworks/ad-campaigns','POST /gtmworks/ad-campaigns/ads','POST /gtmworks/ad-accounts','POST /gtmworks/ad-accounts/pick'],
   does:({on})=>{ const {ads}=on(main); return Promise.all([ads.spend(days),ads.charts(days),ads.campaigns(days),ads.campaignAds({...days,campaign:'Ramadan'}),ads.accounts({profiles:[agent]}),ads.pick({profiles:[agent],accounts:['1'],was:[]})]); },
   works:said=>said.every((/** @type {any} */ one)=>one.state==='no_app')},

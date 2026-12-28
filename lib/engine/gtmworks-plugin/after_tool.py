@@ -3,20 +3,19 @@ chosen, who will read what is passed, and what the answer says. The choice itsel
 
 Only an Administrator links two Agents' Routines, in their own message, as nobody else gives one Agent another's work. Its
 answer names the Members who may talk to the waiting Agent and not to a source's, and sets nothing until the Administrator
-says yes in their next message."""
+says yes in their next message. The rules it shares with a Routine's settings on the screen are after_choice.py's."""
 from __future__ import annotations
 
 import hashlib
 import json
-import re
 from datetime import datetime
 
-from . import after_store, look_store, removals
+from . import after_store, removals
 from . import routine_after as after
+from .after_choice import Refused, may_be_chosen, may_wait
 
 TOOL = "gtmworks_start_after"
 ACTIONS = ("set", "remove")
-ONE_A_DAY = re.compile(r"^\d{1,2} \d{1,2} \S+ \S+ \S+$")
 SCHEMA = {
     "name": TOOL,
     "description": ("Make a Routine of the team start when other Agents' Routines finish, with their results in hand: each day its "
@@ -42,10 +41,6 @@ SCHEMA = {
 }
 
 
-class Refused(Exception):
-    """Nothing was changed; its words reach the Agent's reply, so never a path or a key."""
-
-
 def routine(jobs: list[dict], agent: str, asked) -> dict:
     """The one Routine of an Agent called this."""
     wanted = " ".join(str(asked or "").split())
@@ -58,40 +53,6 @@ def routine(jobs: list[dict], agent: str, asked) -> dict:
     if not found:
         raise Refused(f"{agent} has no Routine called {wanted}.")
     return found[0]
-
-
-def may_wait(engine, profile: str, job: dict, called: str) -> None:
-    schedule = job.get("schedule") if isinstance(job.get("schedule"), dict) else {}
-    if engine.fed(profile, job) and schedule.get("kind") == "once":
-        raise Refused(f"{called} is started by its webhook, so it cannot start after other Routines.")
-    if schedule.get("kind") == "once" or after.is_over(job):
-        raise Refused(f"{called} runs one time only. Only a Routine that comes back on its days can start after others.")
-    if schedule.get("kind") != "cron" or not ONE_A_DAY.match(str(schedule.get("expr") or "")):
-        raise Refused(f"{called} runs more than once a day or at an interval. Give it one time a day first: that becomes the latest time it starts at.")
-    if job.get("script") == look_store.script_name(job["id"]):
-        raise Refused(f"{called} runs only when something is new in an app. Turn that off in its settings first.")
-    if job.get("monitor_url") or job.get("monitor_script"):
-        raise Refused(f"{called} watches a page and runs only when it changes. Turn that off in its settings first.")
-    if job.get("no_agent") or job.get("script") not in (None, "", after_store.script_name(job["id"])):
-        raise Refused(f"{called} runs a script of its own, made on the Engine, so it cannot start after other Routines.")
-
-
-def loop(engine, waiting: tuple[str, str], sources: list[dict]) -> list[dict] | None:
-    """The Routines from a source back to the waiting one, when it would wait for itself."""
-    paths, seen = [[one] for one in sources], set()
-    while paths:
-        path = paths.pop(0)
-        here = (path[-1]["profile"], path[-1]["job"])
-        if here == waiting:
-            return path
-        # What was kept for a Routine deleted since waits for nothing.
-        if here in seen or engine.job(*here) is None:
-            continue
-        seen.add(here)
-        with engine.within(here[0]):
-            row = after_store.get(here[1])
-        paths += [[*path, one] for one in (row["sources"] if row else [])]
-    return None
 
 
 def readers(members, waits: str, sources: list[str]) -> tuple[list[str], dict[str, list[str]]]:
@@ -146,16 +107,9 @@ def choose(args: dict, *, engine, find, jobs_of, members, session: str, person: 
         known.setdefault(its, jobs_of(its))
         found = routine(known[its], shown, one.get("routine"))
         source = {"profile": its, "job": found["id"], "agent": shown, "name": " ".join(str(found.get("name") or found["id"]).split())}
-        if engine.fed(its, found):
-            raise Refused(f"{after.called(shown, source['name'])} is started by a webhook, so what it answers may hold an outsider's words, and nothing can start after it.")
         if source not in sources:
             sources.append(source)
-    if len(sources) > after.MOST_SOURCES:
-        raise Refused(f"A Routine starts after {after.MOST_SOURCES} others at most, and these are {len(sources)}.")
-    path = loop(engine, (profile, job["id"]), sources)
-    if path:
-        chain = ", which starts after ".join([called, *(after.called(one["agent"], one["name"]) for one in path)])
-        raise Refused(f"That is a loop, and none of them would ever start: {chain}.")
+    may_be_chosen(engine, profile, job, called, sources)
     # An Administrator may talk to every Agent, so a list that names this one nowhere calls it by another name.
     seeing, hidden = readers(members, agent, [one["agent"] for one in sources]) if any(agent in one["agents"] for one in members or []) else ([], None)
     others = any(one["profile"] != profile for one in sources)

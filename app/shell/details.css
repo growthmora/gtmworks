@@ -274,6 +274,12 @@
 .gw :is(.sov, .details, .ag-panel) .rt-starts__list li > * { min-width: 0; overflow-wrap: anywhere; }
 .gw :is(.sov, .details, .ag-panel) .rt-starts__n { color: var(--gw-text-2); }
 .gw :is(.sov, .details, .ag-panel) .rt-starts__bad { color: var(--gw-danger-text); }
+.gw :is(.sov, .details, .ag-panel) .rt-after bdi { min-width: 0; overflow-wrap: anywhere; }
+.gw :is(.sov, .details, .ag-panel) .rt-after__agent { display: flex; align-items: center; gap: 6px; padding-top: 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw :is(.sov, .details, .ag-panel) .rt-after__on { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: 6px 0 2px; font-size: var(--gw-fs-sm); color: var(--gw-text-1); }
+.gw :is(.sov, .details, .ag-panel) .rt-agree { display: grid; gap: var(--s2); padding: var(--s3); border-radius: var(--gw-r-sm); background: var(--gw-bg-tertiary); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-1); overflow-wrap: anywhere; }
+.gw :is(.sov, .details, .ag-panel) .rt-agree :is(p, ul) { margin: 0; }
+.gw :is(.sov, .details, .ag-panel) .rt-agree ul { padding-inline-start: var(--s4, 16px); }
 .gw :is(.sov, .details, .ag-panel) .rt-tune { font-size: var(--gw-fs-xs); }
 .gw :is(.sov, .details, .ag-panel) .rt-options__h { margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
 .gw :is(.sov, .details, .ag-panel) .rt-new .rt-options__h { padding-bottom: 2px; }

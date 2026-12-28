@@ -536,4 +536,45 @@ out['read'] = [[one['name'], one.get('starts_after')] for one in gtmworks._with_
  assert.match(out.tool[0],/starts after other Agents' Routines, which an Administrator chose/); assert.equal(out.tool[1],out.tool[0]); assert.deepEqual(out.tool.slice(2),[null,null]);
  assert.deepEqual(out.read,[['Daily plan',['Nora: Ad spend','Omar: Sales']],['Other',null]]);
  });
+
+// The routes a Routine's settings write by (#5426): the tool's rules, answered by a name the screen says in its own words.
+const choice=`${tool}
+from gtmworks_plugin import after_choice
+ONE, TWO = {'profile': NORA, 'job': ADS}, {'profile': OMAR, 'job': SALES}
+def post(act='on', profile=LEAD, job=WAIT, after=(ONE, TWO), **more):
+    try: return after_choice.answer({'profile': profile, 'job': job, **({'after': list(after)} if act == 'on' else {}), **more}, act, h)
+    except ValueError: return 'bad'
+whole = lambda: [set_for(), h.jobs[LEAD][WAIT]['script'], (h.home(LEAD) / 'scripts' / 'gtmworks-after-aaaaaa.py').exists()]
+`;
+ test('the screen sets, asks about and takes off a choice, and one that is gone stays while it is held and never comes back once unticked',async()=>{
+ const out=await play(`${choice}
+team(); out = {'check': [post(check=True), whole()], 'on': [post(), whole()], 'ran': h.go('2026-12-26 23:59').times()}
+shutil.rmtree(h.home(OMAR)); del h.jobs[OMAR], h.names[OMAR]
+out['kept'] = [post(), set_for(), h.home(OMAR).exists()]; out['unticked'] = [post(after=(ONE,)), set_for(), post(), set_for()]
+out['off'] = [post('off'), whole(), h.jobs[LEAD][WAIT]['schedule']['expr'], post('off')]
+out['missing'] = [post(job='999999'), post('off', job='999999')]
+out['bad'] = [post(profile='../x'), post(job='../x'), post(after=()), post(after=('x',)), post(after=({'profile': '../x', 'job': ADS},)), after_choice.answer.__name__]`);
+ assert.deepEqual(out.check,[{state:'on'},[[],null,false]],'asking sets nothing'); assert.deepEqual(out.on,[{state:'on'},[[['Nora','Ad spend'],['Omar','Sales']],'gtmworks-after-aaaaaa.py',true]]);
+ assert.equal(out.ran.length,1); assert.ok(out.ran[0]<'12-26 08:35');
+ assert.deepEqual(out.kept,[{state:'on'},[['Nora','Ad spend'],['Omar','Sales']],false],'a removed Agent\'s folder is not made again');
+ assert.deepEqual(out.unticked,[{state:'on'},[['Nora','Ad spend']],{state:'refused',why:'gone'},[['Nora','Ad spend']]]);
+ assert.deepEqual(out.off,[{state:'off'},[[],null,false],'0 10 * * *',{state:'off'}]); assert.deepEqual(out.missing,[{state:'missing'},{state:'missing'}]);
+ assert.deepEqual(out.bad,['bad','bad','bad','bad','bad','answer']);
+ });
+
+ test('each choice the screen may not keep is answered by the rule it breaks, and nothing changes',async()=>{
+ const out=await play(`${choice}
+out = {}
+def say(name, **asked): before = [whole(), json.dumps(h.jobs[LEAD][WAIT], default=str)]; out[name] = [post(**asked), post(check=True, **asked), [whole(), json.dumps(h.jobs[LEAD][WAIT], default=str)] == before]
+team(); say('itself', after=({'profile': LEAD, 'job': WAIT},)); post(profile=NORA, job=ADS, after=({'profile': LEAD, 'job': WAIT},)); say('loop')
+for name, more in {'hourly': {'schedule': {'kind': 'cron', 'expr': '0 * * * *'}}, 'interval': {'schedule': {'kind': 'interval', 'minutes': 60}}, 'once': {'schedule': {'kind': 'once', 'run_at': '2027-01-01T00:00:00'}},
+        'script': {'script': 'mine.py'}, 'page': {'monitor_url': 'https://example.com'}, 'look': {'script': 'gtmworks-look-aaaaaa.py'}}.items():
+    team(**more); say(name)
+team(schedule={'kind': 'once', 'run_at': '2099-01-01T00:00:00'}); h.webhooks.add(WAIT); say('own_webhook')
+team(); h.webhooks.add(SALES); say('webhook')
+team(); nine = [h.make(NORA, f'eeeee{n}', f'Part {n}', '07:00') for n in range(9)]; say('most', after=[{'profile': NORA, 'job': one['job']} for one in nine]); say('gone', after=({'profile': NORA, 'job': '999999'},))
+out['first'] = post(); say('changed', after=({'profile': LEAD, 'job': WAIT},))`);
+ for(const [name,why] of Object.entries({itself:'loop',loop:'loop',hourly:'schedule',interval:'schedule',once:'schedule',script:'script',page:'page',look:'look',own_webhook:'own_webhook',webhook:'webhook',most:'most',gone:'gone',changed:'loop'}))
+  assert.deepEqual(out[name],[{state:'refused',why},{state:'refused',why},true],name);
+ });
 });

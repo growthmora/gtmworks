@@ -106,8 +106,9 @@ export type RoutineLook={state:'unread',older?:true}|{state:'found',source:strin
  lookedAt:string|null,outcome:'nothing'|'new'|'failed'|'asked'|null,saved:number,ranAt:string|null,ranAs:string|null};
 // What a Routine starts after: each source's Agent, name, how it stands today (`at`, when the run that state is of began) and its last good
 // run; whether the Routine's last fire woke nobody, and when its Agent last ran and how that ended. A source of an Agent the reader
-// does not see is only that (`agent` and `name` null; `state` too, but for an Agent that is no more). `profile` never leaves lib/agent-routines.mjs.
-export type RoutineSource={profile?:string,removed?:boolean,agent:string|null,name:string|null,state:'done'|'running'|'failed'|'not_run'|'paused'|'ended'|'gone'|'not_today'|'webhook'|null,at:string|null,goodAt:string|null};
+// does not see is only that (`agent` and `name` null; `state` too, but for an Agent that is no more). `profile` and the Engine's `id` of the Routine never
+// leave the server with the row (lib/agent-routines.mjs asShown).
+export type RoutineSource={profile?:string,id?:string,removed?:boolean,agent:string|null,name:string|null,state:'done'|'running'|'failed'|'not_run'|'paused'|'ended'|'gone'|'not_today'|'webhook'|null,at:string|null,goodAt:string|null};
 export type RoutineStarts={state:'unread',older?:true}|{state:'found',sources:RoutineSource[],slept:boolean,ranAt:string|null,ranAs:string|null};
 export type LookKinds={state:'found',kinds:{id:string,name:string}[]}|{state:'noApp'|'unread'|'older'|'unreachable'};
 export type LookFields={state:'found',fields:{id:string,name:string,type:string,compares:LookFilter['compare'][],options:{id:string,name:string}[]}[]}|{state:'noApp'|'unread'|'older'|'unreachable'};
