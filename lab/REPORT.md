@@ -283,6 +283,12 @@ The team sits round one screen for half an hour: whose cards, what was decided, 
 
 What can be mended without anything new: the copied card (200), the keyboard that does not come back to the card or the board (193, 194, 200), and four small faults met on the way (the due-date choices, Escape there, `@jonah`, and a "Comments" button whose first press hides the comments one was looking for). 197b and 198 need something new, a card that knows the chat or the Task its work went on in, and are kept for a round of ideas.
 
+The filter of Company views on the Plan board (#5456): three rules left from an older drawing pulled its due dates apart. They stand on lines again, as the boards above them do. A repair, so it did not wait.
+
+| Before | After |
+|---|---|
+| ![before](looks/views-filter/before.png) | ![after](looks/views-filter/after.png) |
+
 Run it: `node lab/measure/year.mjs && node lab/measure/twentieth.mjs`, after `up.sh` and `team.sh`.
 
 ### The nineteenth ten: from one place to the next
@@ -384,12 +390,6 @@ Before: two clean runs with the same presses in each, on `main` at `5aaa77c1f` w
 | A picture in a reply | ![before](looks/one-viewer/chat-before.png) | ![after](looks/one-viewer/chat-after.png) |
 | A table in the Library | ![before](looks/one-viewer/library-before.png) | ![after](looks/one-viewer/library-after.png) |
 | A picture in a Task | ![before: a tab of the browser](looks/one-viewer/task-before.png) | ![after](looks/one-viewer/task-after.png) |
-
-The filter of Company views on the Plan board (#5456): three rules left from an older drawing pulled its due dates apart. They stand on lines again, as the boards above them do. A repair, so it did not wait.
-
-| Before | After |
-|---|---|
-| ![before](looks/views-filter/before.png) | ![after](looks/views-filter/after.png) |
 
 Run it: `node lab/measure/year.mjs && node lab/measure/sixteenth.mjs`, after `up.sh` and `team.sh`.
 
