@@ -271,6 +271,32 @@ test('a page the Agent wrote in its reply and also handed over as a file is draw
  await expect.poll(cut.frames).toBe(1);
 });
 
+test('a text handed over by name in the reply opens drawn, as a file of that name does, and code by name stays code (#5451)', async () => {
+ const named = (mark: string, body: string) => `\`\`\`${mark}\n${body}\n\`\`\``;
+ const texts = [named('markdown title="email.md"', '# Autumn is here\n\nReach **grew**.\n\n- Colombia\n- Ethiopia'), named('text notes.txt', 'First line\n**not** bold'), named('python count.py', 'total = 1')];
+ const screen = await render(transcript(talk([sent, ...texts.map((text, index) => reply(text, { id: index + 2 }))])));
+ const open = async (name: string) => { await screen.getByRole('region', { name: `Artifact: ${name}` }).getByRole('button', { name: 'Open' }).click(); return page.getByRole('dialog', { name }); };
+ const email = await open('email.md');
+ await expect.element(email.getByRole('heading', { name: 'Autumn is here' })).toBeVisible();
+ expect(email.getByRole('listitem').elements()).toHaveLength(2);
+ expect(email.element().querySelector('strong')?.textContent).toBe('grew');
+ // Copied as it is drawn: what a mail or a document takes has the list in it, and the plain words keep the Agent's own signs.
+ const write = vi.spyOn(navigator.clipboard, 'write').mockResolvedValue();
+ await email.getByRole('button', { name: 'Copy', exact: true }).click();
+ await expect.poll(() => write.mock.calls.length).toBe(1);
+ const copied = write.mock.calls[0][0][0]; write.mockRestore();
+ expect(await (await copied.getType('text/html')).text()).toMatch(/<li[^>]*>Colombia<\/li>/);
+ // What it is written in is a press away.
+ await email.getByRole('button', { name: 'What it is written in' }).click();
+ await expect.poll(() => email.element().querySelector('.made__doc pre')?.textContent).toContain('**grew**');
+ await userEvent.keyboard('{Escape}');
+ const notes = await open('notes.txt');
+ await expect.poll(() => notes.element().querySelector('.made__words')?.textContent).toBe('First line\n**not** bold');
+ await userEvent.keyboard('{Escape}');
+ const code = await open('count.py');
+ await expect.poll(() => code.element().querySelector('.made__doc pre:not(.made__words)')?.textContent).toMatch(/total = 1/);
+});
+
 test('what is open stays on the version a person chose, and follows the newest otherwise, as the Agent writes another', async () => {
  const plan = (day: string) => `\`\`\`html plan.html\n<title>Plan</title><p>${day}</p>\n\`\`\``;
  const messages = [sent, reply(plan('Mon')), reply(plan('Tue'), { id: 3 })];

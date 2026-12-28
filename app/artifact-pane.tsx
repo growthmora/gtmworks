@@ -8,7 +8,7 @@ import { fileHtml, replyHtml } from '@/lib/reply-html.mjs';
 import type { MessageFile } from '@/lib/conversations';
 import { csvTable } from '@/lib/file-preview.mjs';
 import { spotQuote } from '@/lib/page-press.mjs';
-import { artifactKey, artifactVersions, madeFileName } from '@/lib/reply-embeds.mjs';
+import { artifactKey, artifactVersions, madeFileName, previewKind } from '@/lib/reply-embeds.mjs';
 import { parseReply } from '@/lib/reply-markdown.mjs';
 import { roomForBoth, type Made } from '@/app/artifact-area';
 import { useDetailsPlace } from '@/app/details-panel';
@@ -105,7 +105,8 @@ export default function MadePane({what,from,texts,files,close,c}:{what:Made,from
   if(file) return read?.text==null?null:{title:file.file.name,name:file.file.name,text:read.text,kind:file.kind,href:file.href};
   if(card?.kind==='diagram') return {title:c('diagramTitle'),name:madeFileName(card),text:card.text,kind:'diagram'};
   const one=versions[now-1]; if(!one) return null;
-  return {title:one.title||one.name||c(one.type==='page'?'artifactPage':one.type==='svg'?'artifactSvg':'replyBlockCode'),name:madeFileName(one),text:one.text,kind:one.type};
+  // A named block is what its name says, as a file of that name is: a `.md` is a text, not its raw signs (#5451).
+  return {title:one.title||one.name||c(one.type==='page'?'artifactPage':one.type==='svg'?'artifactSvg':'replyBlockCode'),name:madeFileName(one),text:one.text,kind:one.type==='code'?previewKind(one.name)??'code':one.type};
  })();
  const title=shown?.title??file?.file.name??'';
  const [copied,setCopied]=useState<boolean|null>(null);
