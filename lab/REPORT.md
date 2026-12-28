@@ -252,9 +252,9 @@ An agency, or an owner with several businesses, works in four Companies: a morni
 | 214 | One client's answer as the start for another client's Agent | 6 | 3 | 1.2–1.6 | 0 | The answer, on the clipboard |
 | 215 | An Agent of another Company asks while one works in this one | 7 | 3–4 | 2.0–2.1 | 0 | Nothing here says it asked |
 | 216 | A mail's link to another Company's card: answer it, go on where one was | 4 | 0 | 0.7–0.8 | 0 | nothing |
-| 217 | Two Companies in two of the browser's tabs | 1 | 0 | 0.2 | 0 | **The two tabs cannot be told apart, nor the two pages: the name stands nowhere** |
-| 218 | Bring a teammate into a second Company | 6 | 2 | 1.0–1.2 | 0 | **The form does not say which Company they are joining** |
-| 219 | Give a second Company an Agent like one in the first | **11** | 3 | 1.5–1.7 | 0 | A file is saved and found again; the box does not say which Company the Agent goes to |
+| 217 | Two Companies in two of the browser's tabs | 1 | 0 | 0.2 | 0 | **The two tabs cannot be told apart, nor the two pages: the name stands nowhere** → each tab has its Company's name; the page itself waits for question 11 |
+| 218 | Bring a teammate into a second Company | 6 | 2 | 1.0–1.2 | 0 | **The form does not say which Company they are joining** → nothing |
+| 219 | Give a second Company an Agent like one in the first | **11** | 3 | 1.5–1.7 | 0 | A file is saved and found again; the box does not say which Company the Agent goes to → the box says it |
 | 220 | Find last week's words, the client forgotten | **10** | 3 | 2.1–2.3 | **16 letters** | Which Companies are already looked through |
 
 What holds: nothing of one Company was ever on another's screen, frame by frame over four changes; words, scroll, tabs and boards are there on coming back; a change of Company takes 0.2 s, hardly more than a change of chat.
@@ -296,8 +296,8 @@ The team sits round one screen for half an hour: whose cards, what was decided, 
 |---|---|---|---|---|---|---|
 | 191 | Show each teammate's cards in turn on the board | 5 | 0 | 0.6 | 0 | nothing |
 | 192 | Go through five cards, each open long enough to read | 5 | 5 | 0.6 | 0 | nothing |
-| 193 | Write what was decided on the open card and go on (three cards) | **15** | 3 | 1.0 | 0 | The key that goes to the next card is typed into the comment just sent; an empty spot of the card is pressed first, each time |
-| 194 | Give the open card to somebody else, for Thursday next week | 7 | 0 | 0.9 | 0 | The Members box opens with the keyboard on its ×, and once it closes the card's keys are dead |
+| 193 | Write what was decided on the open card and go on (three cards) | **15** → **12** | 3 | 1.0 → **0.6** | 0 | The key that goes to the next card is typed into the comment just sent; an empty spot of the card is pressed first, each time → nothing |
+| 194 | Give the open card to somebody else, for Thursday next week | 7 | 0 | 0.9 → 0.7 | 0 | The Members box opens with the keyboard on its ×, and once it closes the card's keys are dead → nothing |
 | 195 | A new card with who, when and a label | 7 → **6** | 2 | 1.3 → **0.9** | 0 | `@jonah` with one more word after it is left in the title, and nobody is on the card → nothing |
 | 196 | Everything that is late, on all boards | 6 | 2 | 2.0 → 1.7 | 0 | The due-date choices stand above their words, in the middle of the box; Escape does not close it → nothing |
 | 197a | "What came of that?": from a card to the Agent's answer on it | 4 | 3 | 1.2 | 0 | nothing |
@@ -307,6 +307,8 @@ The team sits round one screen for half an hour: whose cards, what was decided, 
 | 200 | Tell the team what was decided, with the way to each card | 18 | 0 | 1.5 → 1.2 | 94 letters → **0** | A copied card is a bare address, so each name is read and written beside it; and the address opened the board alone, outside gtmworks → nothing |
 
 What can be mended without anything new: the copied card (200), the keyboard that does not come back to the card or the board (193, 194, 200), and four small faults met on the way (the due-date choices, Escape there, `@jonah`, and a "Comments" button whose first press hides the comments one was looking for). 197b and 198 need something new, a card that knows the chat or the Task its work went on in, and are kept for a round of ideas.
+
+Measuring 193 again found an older fault under the new speed: whoever went to the next card before the comment's answer had landed saw "…" in place of that card's comments, for good. It is repaired in the same change (#5455).
 
 The filter of Company views on the Plan board (#5456): three rules left from an older drawing pulled its due dates apart. They stand on lines again, as the boards above them do. A repair, so it did not wait.
 
@@ -702,7 +704,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - The search box could read the chat under its highlighted row before Enter is pressed (task 190). It saves 0.07 s of 1.7: most of that wait is the typing. Kept in `lab/left/search-row-early.patch`.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** the keyboard comes back to the card and the board (#5455, from the twentieth ten); somebody in several Companies sees which one they are in (#5463, from the twenty-second).
+**On its way:** the keyboard comes back to the card and the board ([#5466](https://github.com/growthmora/gtmworks/pull/5466), #5455, from the twentieth ten); somebody in several Companies sees which one they are in ([#5469](https://github.com/growthmora/gtmworks/pull/5469), #5463, from the twenty-second). The "now" figures of 193, 194 and 217 to 219 were measured with them.
 
 **A test of mine that others had to repair:** #5394 changed what a press on a sent picture does, and a test that runs only after the merge still waited for a new tab (#5398, repaired in #5399). Since then the whole suite runs on my branch before the merge when a change reaches several screens.
 
