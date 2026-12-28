@@ -153,4 +153,5 @@ The open card and the quick card editor of the Plan board (#2355, #2352): the ca
 
 - The @ list's last line, which opens the board's Share (`.mention-share`, `styles/comments.css`), is set off from the people and Agents above it: a hairline (`pb-hairline`) over it, `pb-space-xs` above that, and its words in `pb-text-subtlest` at `pb-fs-xs`, behind the share icon.
 - Share's footer (`.card-foot`, `card-popovers.css`) holds the card's number and "Added <date>" on one row that wraps, `pb-space-sm` apart, as Trello's does.
+- In a window too low for the Dates box, Save and Remove (`.date-actions`, `card-popovers.css`) stay at its lower edge on the box's own surface, and the rest scrolls under them; a box with room is drawn without any of it showing (#5475).
 - Share opened from the @ list sits over the open card (`.share-blanket.over-card`, `styles/share.css`), and gives the focus back to the comment when it closes.

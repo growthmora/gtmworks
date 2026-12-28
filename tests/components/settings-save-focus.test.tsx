@@ -158,12 +158,34 @@ test('Routines: a schedule\'s Save keeps the focus while it is saved, then gives
  const page = server(url => url.includes('/api/agent-routines'));
  const screen = await render(routineRow());
  await openRows();
- await screen.getByRole('button', { name: 'Change when “Weekly report” runs' }).click();
+ const change = screen.getByRole('button', { name: 'Change when “Weekly report” runs' });
+ await change.click();
+ // The cursor goes to the form's first field, and back to "Change time" on Cancel as on Save (#5475).
+ await expect.element(screen.getByRole('combobox', { name: 'When' })).toHaveFocus();
+ await screen.getByRole('button', { name: 'Cancel', exact: true }).click();
+ await expect.element(change).toHaveFocus();
+ await change.click();
+ await expect.element(screen.getByRole('combobox', { name: 'When' })).toHaveFocus();
  const save = screen.getByRole('button', { name: 'Save', exact: true });
  await pressedWhileSaving(save, '{Enter}', () => page.saves.mock.calls.length);
  page.finish(json({ logged: true }));
  await expect.element(save).not.toBeInTheDocument();
  await expect.element(screen.getByRole('button', { name: 'Change when “Weekly report” runs' })).toHaveFocus();
+});
+
+test('Routines: "Change time" low in the window brings its whole form into sight, its Save too', async () => {
+ server(() => false);
+ const screen = await render(<><div style={{ height: '100vh' }}/>{routineRow()}<div style={{ height: '100vh' }}/></>);
+ window.scrollTo(0, window.innerHeight);
+ await openRows();
+ const change = screen.getByRole('button', { name: 'Change when “Weekly report” runs' });
+ // The button near the lower edge: the form's first field is then in the window and its Save under it.
+ window.scrollBy(0, change.element().getBoundingClientRect().bottom - (window.innerHeight - 140));
+ await change.click();
+ const when = screen.getByRole('combobox', { name: 'When' });
+ await expect.element(when).toHaveFocus();
+ await expect.poll(() => screen.getByRole('button', { name: 'Save', exact: true }).element().getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+ expect(when.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
 });
 
 test('Routines: Run now, which Running takes the place of, gives the focus to the row\'s opener', async () => {

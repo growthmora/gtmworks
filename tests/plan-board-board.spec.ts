@@ -313,6 +313,30 @@ test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, eac
   await page.locator('.dates-popover .dp-day.outside').first().click();
   await expect(page.locator('.dates-popover .dp-day:focus')).toHaveCount(1);
   await closePopover();
+  // A window too low for the box (#5475): as it opens, Save and Remove are at its lower edge and are what a press there
+  // reaches; why a Save is refused is said above them; and scrolled to its end, nothing is behind them.
+  await page.setViewportSize({width:720,height:520});
+  await page.locator('.card-actrow [data-focus="add-action"]').click();
+  await page.locator('.card-add-row[data-focus="dates-action"]').click();
+  const body=page.locator('.dates-popover .popover-body'), actions=page.locator('.dates-popover .date-actions');
+  await expect.poll(()=>body.evaluate(box=>box.scrollHeight>box.clientHeight),'the box is taller than the window').toBe(true);
+  for(const word of [catalogues.en.save,catalogues.en.remove]) expect(await actions.getByRole('button',{name:word,exact:true}).evaluate(button=>{
+   const at=button.getBoundingClientRect(), inside=button.closest('.popover-body')!.getBoundingClientRect();
+   return at.bottom<=Math.min(inside.bottom,innerHeight)&&document.elementFromPoint(at.x+at.width/2,at.bottom-2)===button;
+  }),`${word} is in sight`).toBe(true);
+  expect(await actions.evaluate(box=>box.closest('.popover-body')!.getBoundingClientRect().bottom-box.getBoundingClientRect().bottom),'no strip of the box shows under them').toBeLessThanOrEqual(0.5);
+  /** How far the actions cover a part of the box: nothing when it stands above them. */
+  const covered=(part:string)=>page.locator(`.dates-popover ${part}`).evaluate(element=>element.getBoundingClientRect().bottom-element.closest('.popover-body')!.querySelector('.date-actions')!.getBoundingClientRect().top);
+  await page.getByRole('checkbox',{name:catalogues.en.dueDate,exact:true}).check();
+  await page.getByLabel(catalogues.en.dueDateDay).fill('2026-13-40');
+  await body.evaluate(box=>{ box.scrollTop=0; });
+  await actions.getByRole('button',{name:catalogues.en.save,exact:true}).click();
+  await expect(page.locator('.dates-popover .error')).toHaveText(catalogues.en.dateInvalid);
+  await expect.poll(()=>covered('.error'),'why it was refused is in sight').toBeLessThanOrEqual(0.5);
+  await body.evaluate(box=>{ box.scrollTop=box.scrollHeight; });
+  expect(await covered('.error'),'the box\'s end is above the actions').toBeLessThanOrEqual(0.5);
+  await closePopover();
+  await page.setViewportSize({width:1440,height:741});
   // Checklist, Members and Attachment stand under their own buttons, with their content 280 wide.
   await page.locator('.card-actrow [data-focus="checklist-action"]').click();
   await stands('.card-back .popover','.card-actrow [data-focus="checklist-action"]','Checklist');
