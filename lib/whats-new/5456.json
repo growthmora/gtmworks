@@ -1,0 +1,5 @@
+{
+ "issue": 5456,
+ "date": "2026-12-28",
+ "en": { "title": "Four fixes on the Plan board", "body": "The Company views filter shows each due date beside its round button, and Escape closes it. On a card open beside the board, pressing Comments takes you to them instead of hiding them. A new card’s title with @ and a first name adds that person, when only one person on the board is called that." }
+}

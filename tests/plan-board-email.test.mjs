@@ -185,6 +185,23 @@ test('an emailed subject\'s @ names one person of the board and # its labels, ta
  assert.deepEqual(cardWords('@sara #urgent',board),{name:'',people:[sara],labels:['l1']});
 });
 
+test('a first name that is one person\'s of the board names them, only when no address and no whole name does (#5456)',()=>{
+ const jonah='20000000-0000-4000-8000-000000000011', other='20000000-0000-4000-8000-000000000012', mona='20000000-0000-4000-8000-000000000013';
+ const people=[{id:jonah,email:'jr@example.com',name:' Jonah Reed'},{id:mona,email:'mona@example.com',name:'Mona Said'}];
+ assert.deepEqual(cardWords('@JONAH Brief the printer',{people,labels:[]}),{name:'Brief the printer',people:[jonah],labels:[]});
+ // Two of that first name: it stays as written, and the whole name or the address still names one.
+ const two={people:[...people,{id:other,email:'jk@example.com',name:'Jonah Kale'}],labels:[]};
+ assert.deepEqual(cardWords('@jonah Brief',two),{name:'@jonah Brief',people:[],labels:[]});
+ assert.deepEqual(cardWords('@jonahkale @jr Brief',two),{name:'Brief',people:[other,jonah],labels:[]});
+ // A word that is one person's address is theirs, not the one whose first name it is.
+ assert.deepEqual(cardWords('@mona Brief',{people:[...people,{id:other,email:'mona.k@example.com',name:'Kale'},{id:jonah,email:'kale@example.com',name:'Jonah'}],labels:[]}).people,[mona]);
+ assert.deepEqual(cardWords('@jonah Brief',{people:[{id:jonah,email:'x@example.com',name:'Jonah Reed'},{id:other,email:'jonah@example.com',name:'Sam Poe'}],labels:[]}).people,[other]);
+ // One that is several people's addresses stays, though one of them alone has it as a first name.
+ assert.deepEqual(cardWords('@sam Brief',{people:[{id:jonah,email:'sam@one.example.com',name:'Sam Reed'},{id:other,email:'sam@two.example.com',name:'Poe'}],labels:[]}),{name:'@sam Brief',people:[],labels:[]});
+ // A person with no name is named by their address alone.
+ assert.deepEqual(cardWords('@nobody Brief',{people:[{id:jonah,email:'x@example.com',name:null}],labels:[]}).people,[]);
+});
+
 test('a message of 1 MiB written to be slow to read is read in well under a second (#1836)',()=>{
  const head='From: a@example.com\r\nTo: nobody@in.example.com\r\n';
  const html=`${head}Content-Type: text/html\r\n\r\n`;

@@ -57,9 +57,6 @@
 .create-photos .photo-search input { flex: 1; min-width: 0; }
 
 .template-category { display: inline-flex; align-items: center; gap: var(--pb-space-sm); }
-.company-due { border: 0; padding: 0; margin: var(--pb-space-md) 0 0; display: grid; gap: var(--pb-space-xs); }
-.company-due legend { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-600); color: var(--pb-page-text-subtle); margin-bottom: var(--pb-space-xs); }
-.company-completed { margin-top: var(--pb-space-md); padding-top: var(--pb-space-md); border-top: 1px solid var(--pb-divider); }
 
 @media (max-width: 760px) {
   .hm-feed { grid-template-columns: minmax(0, 1fr); }

@@ -182,6 +182,24 @@ test('the open card is the layout\'s side peek, 600 wide at the window\'s end un
   // One column: the comments under the card.
   expect(side.y).toBeGreaterThan(main.y);
   expect(Math.abs(side.x-main.x)).toBeLessThanOrEqual(2);
+  // #5456: the comments are on, under the card's text and out of sight: the first press on Comments brings them into
+  // sight and leaves them on, a press while they are in sight puts them away, and one more has them back in sight.
+  const comments=page.locator('[data-focus="nav-comments"]'), heading=page.locator('#card-activity');
+  await expect(heading).not.toBeInViewport();
+  await comments.click();
+  await expect(heading).toBeInViewport();
+  await expect(page.getByRole('button',{name:en.writeComment})).toBeInViewport();
+  await expect(comments).toHaveAttribute('aria-pressed','true');
+  await expect(comments).toBeFocused();
+  // Once the scroll has come to rest, the comments of a card with none yet are all in sight.
+  await expect.poll(async()=>{ const comments=await box('.card-side'), body=await box('.card-body'); return comments.y+comments.height-(body.y+body.height); }).toBeLessThanOrEqual(2);
+  await comments.click();
+  await expect(page.locator('.card-side')).toHaveCount(0);
+  await expect(comments).toHaveAttribute('aria-pressed','false');
+  await page.locator('.card-body').evaluate(body => { body.scrollTop = 0; });
+  await comments.click();
+  await expect(comments).toHaveAttribute('aria-pressed','true');
+  await expect(heading).toBeInViewport();
   // The compact band follows the title once the card scrolls past it (#2355).
   await page.locator('.card-body').evaluate(body => { body.scrollTop = 520; });
   await expect(page.locator('.card-sticky')).toHaveClass(/is-on/);
@@ -208,6 +226,13 @@ test('the open card is the layout\'s side peek, 600 wide at the window\'s end un
   const narrower=(await open.boundingBox())!;
   expect(Math.abs(narrower.width-600)).toBeLessThanOrEqual(2);
   expect(Math.abs(narrower.x+narrower.width-800)).toBeLessThanOrEqual(2);
+  // On a phone the card scrolls whole, and Comments brings its comments into sight the same way (#5456).
+  await page.setViewportSize({ width: 390, height: 741 });
+  await page.locator('.card-window').evaluate(window => { window.scrollTop = 0; });
+  await expect(heading).not.toBeInViewport();
+  await comments.click();
+  await expect(heading).toBeInViewport();
+  await expect(comments).toHaveAttribute('aria-pressed','true');
  } finally {
   await context.close();
  }
