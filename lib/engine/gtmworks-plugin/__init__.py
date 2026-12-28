@@ -129,7 +129,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
+from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_reply
@@ -1768,6 +1768,8 @@ def register(ctx) -> None:
     asked_calls.register(ctx)
     # Which messages of an Agent's Team chat wait for a person's answer now (#5081): their Member is told (waiting.py).
     waiting.register(ctx)
+    # Which side jobs' chosen models their Providers refuse, another doing the work (#5481): Settings says so.
+    side_job_refusals.register(ctx)
     # An Agent's plugins from Hermes's catalogue (#4564): this process made to run the ones its profile names.
     agent_plugins.register(ctx)
     # The Company's saved sign-ins, filled on the Agent's Screen by Hermes's own vault (#5402, vault.py).

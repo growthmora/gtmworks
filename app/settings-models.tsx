@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { companyEffortOf, companyEfforts, effortHintKey, effortLabelKey } from '@/lib/engine-effort.mjs';
 import { counted } from '@/lib/i18n.mjs';
@@ -28,7 +28,8 @@ type ImageOption={name:string,chatgpt:boolean};
 export type CompanyImages={options:ImageOption[]|null,agents:Record<string,{name:string|null}|null>|null};
 type ModelSetting={key:string,type:'string'|'number'|'boolean'|'select',choices:string[]|null,default:unknown,value:unknown,limits:{min?:number,max?:number,integer?:boolean}|null,label:string};
 // `options`: the choices its own profile lists, read on its own page or by its picker (#2997); null when they could not be read.
-export type AgentModels={id:string,name:string,own:boolean,choosable:boolean,model:string|null,options?:ModelOption[]|null,effort:string|null,settings:ModelSetting[],fallback?:{model:string|null}|null,sideJobs?:Record<string,string|null>|null};
+// `sideJobsRefused`: the side jobs whose chosen model its provider refused, each with the model that did the work (#5481).
+export type AgentModels={id:string,name:string,own:boolean,choosable:boolean,model:string|null,options?:ModelOption[]|null,effort:string|null,settings:ModelSetting[],fallback?:{model:string|null}|null,sideJobs?:Record<string,string|null>|null,sideJobsRefused?:Record<string,string>|null};
 // One of Hermes's side jobs (#1262), as the Engine's description names it: its key and its name in the Engine's words.
 export type SideJob={job:string,name:string};
 // The Default's choices are null when they could not be read (#3020): the pickers that offer them say so, and every fact
@@ -264,12 +265,25 @@ export function SideJobs({company,owner,agents,jobs,options,readAt}:{company:str
  // "On each agent's own model" only of profiles read: one not read leaves the Engine's choice for it unknown.
  const value=jobs===null?t('settingsSideJobsUnreadAll'):!listed.length?t('settingsSideJobsNone'):own?t('settingsSideJobsOwn',String(own),String(listed.length))
   :held.some(one=>one===null)?t('settingsSideJobsUnreadAll'):t('settingsSideJobsAllOwn');
- return <SettingRow id="md-jobs" title={t('settingsSideJobs')} value={value}>
+ const refused=listed.some((job,at)=>refusedOf(agents,job.job,agents.map((_,index)=>held[at*agents.length+index]?.model)).length>0);
+ return <SettingRow id="md-jobs" title={t('settingsSideJobs')} value={refused?t('settingsSideJobsRefusedRow',value):value}>
   {jobs===null?<div className="panel-card"><p className="panel-empty">{t('settingsSideJobsUnreadAll')}</p></div>
    :!jobs.length?<div className="panel-card"><p className="panel-empty">{t('settingsSideJobsNone')}</p></div>
    :<div className="panel-card md-jobs">{jobs.map(job=><SideJobRow key={job.job} company={company} owner={owner} agents={agents} job={job} options={options} readAt={readAt}/>)}</div>}
   {!owner&&<p className="set-hint">{t('settingsSideJobsOwnerOnly')}</p>}
  </SettingRow>;
+}
+// The refused choices of one side job (#5481), one for each model asked and the one that did the work, with the Agents it was
+// for. `values` is what each Agent holds now: a choice changed on this page since it was read is not the one refused.
+function refusedOf(agents:AgentModels[],job:string,values:(string|null|undefined)[]) {
+ const found=new Map<string,{asked:string,served:string,names:string[]}>();
+ agents.forEach((agent,index)=>{
+  const asked=agent.sideJobs?.[job]; const served=agent.sideJobsRefused?.[job];
+  if(!asked||!served||values[index]!==asked) return;
+  const key=JSON.stringify([asked,served]); const one=found.get(key)??{asked,served,names:[]};
+  one.names.push(agent.name); found.set(key,one);
+ });
+ return [...found.values()];
 }
 function SideJobRow({company,owner,agents,job:listed,options:choices,readAt}:{company:string,owner:boolean,agents:AgentModels[],job:SideJob,options:ModelOption[]|null,readAt:number}) {
  const {t}=useI18n();
@@ -282,6 +296,7 @@ function SideJobRow({company,owner,agents,job:listed,options:choices,readAt}:{co
  const extra=unlisted(apply.value,options);
  const rows=[...options,...(extra?[extra]:[])];
  const id=`md-job-${job.job}`;
+ const refused=refusedOf(agents,job.job,apply.values);
  const engine=t('settingsSideJobsEngine');
  // In a sentence the Engine's choice reads as a value; the picker's row says it chooses.
  const choice=t('settingsSideJobsEngineChoice');
@@ -302,6 +317,8 @@ function SideJobRow({company,owner,agents,job:listed,options:choices,readAt}:{co
   <AppliedLines apply={apply} id={id} owner={owner} ownerOnly="" nameOf={value=>modelName(value)??choice}
    words={{differKey:'settingsSideJobsDiffer',unread:t('settingsSideJobsUnread','{0}'),
     error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='settingNotAllowed'?'settingsSideJobsOwnerOnly':code==='settingUnknown'?'settingsSideJobsGone':'settingsSideJobsError')}}/>
+  {refused.length>0&&<div id={`${id}-refused`}>{refused.map(({asked,served,names})=><p className="set-err" key={`${asked} ${served}`}>{t('settingsSideJobsRefused','{0}','{1}','{2}').split(/(\{\d\})/).map((part,at)=>
+   <Fragment key={at}>{part==='{0}'?modelName(asked):part==='{1}'?<bdi>{names.join(', ')}</bdi>:part==='{2}'?modelName(served):part}</Fragment>)}</p>)}</div>}
  </div>;
 }
 

@@ -108,7 +108,7 @@ const pluginTurn=async(settings,path,work)=>{
  finally { const next=held.waiting.shift()??held.last.shift(); if(next) next(); else held.open--; }
 };
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
-const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/(?:options|moa)|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|analytics/usage\\?${batchableProfile}&days=(?:7|30|90)|plugins/gtmworks/routine-week\\?${batchableProfile}&since=\\d{1,11}|plugins/gtmworks/usage-(?:sessions\\?${batchableProfile}&days=(?:7|30|90)|outcomes\\?${batchableProfile})|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|plugins/gtmworks/(?:subscription-accounts|account-states)(?:\\?${batchableProfile})?|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
+const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/(?:options|moa)|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|analytics/usage\\?${batchableProfile}&days=(?:7|30|90)|plugins/gtmworks/routine-week\\?${batchableProfile}&since=\\d{1,11}|plugins/gtmworks/usage-(?:sessions\\?${batchableProfile}&days=(?:7|30|90)|outcomes\\?${batchableProfile})|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|plugins/gtmworks/(?:subscription-accounts|account-states|side-job-refusals)(?:\\?${batchableProfile})?|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
 // The credential pool a profile reads: the root's, its own entries in place of the root's, and its ANTHROPIC_API_KEY last.
 const poolOf=(/** @type {any} */ settings,/** @type {string} */ named)=>{
  const pool={...settings.defaultPool,...(named!=='default'?settings.profilePools.get(named):null)};
@@ -1323,7 +1323,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   refreshedUsage:/** @type {Record<string,object|undefined>} */({}),
   usageRefreshDelayMs:500,
   usageOwners:/** @type {Map<string,{entryId:string,stamp:string}>} */(new Map()),
-  usageRefreshTimers:/** @type {Map<string,ReturnType<typeof setTimeout>>} */(new Map()),defaultEnv:/** @type {Record<string,string>} */({}),modelOptionsFail:false,poolFail:false,poolNamedFail:false,poolFailAt:/** @type {Set<string>} */(new Set()),envFail:/** @type {Set<string>} */(new Set()),envReadFail:/** @type {Set<string>} */(new Set()),envDropped:/** @type {Set<string>} */(new Set()),envHang:/** @type {Set<string>} */(new Set()),
+  usageRefreshTimers:/** @type {Map<string,ReturnType<typeof setTimeout>>} */(new Map()),defaultEnv:/** @type {Record<string,string>} */({}),modelOptionsFail:false,poolFail:false,poolNamedFail:false,sideJobRefusals:/** @type {Map<string,{job:string,provider:string,model:string,served:string}[]>} */(new Map()),poolFailAt:/** @type {Set<string>} */(new Set()),envFail:/** @type {Set<string>} */(new Set()),envReadFail:/** @type {Set<string>} */(new Set()),envDropped:/** @type {Set<string>} */(new Set()),envHang:/** @type {Set<string>} */(new Set()),
   // A run's events (#141): `emit` adds one (tool.started, tool.completed, message.delta and the like) to its stream,
   // `forget` drops its oldest ones as the 1,000-event backlog does, `sweep` drops its whole stream as Hermes does five
   // minutes after the start when nobody reads it. A run reports `runSeconds` from its start to its end. `stallEvents`
@@ -2720,6 +2720,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      kind:entry.auth_type==='api_key'?'key':'subscription',cooled:entry.cooled??Object.keys(settings.profileCooldowns.get(named)?.[provider]??{}),
      state:!['dead','exhausted'].includes(entry.last_status??'')?'working':entry.last_status==='dead'||entry.errorCode===401?entry.auth_type==='api_key'?'key_refused':'signed_out':entry.resetAt<=Date.now()/1000?'working':'quota'}))),
      ...[...settings.lostSignIns].map(provider=>({provider,account:null,kind:'subscription',state:'signed_out',cooled:[]}))]});
+   }
+   // #5481: the side jobs whose chosen model was refused while another did the work (gtmworks-plugin/side_job_refusals.py),
+   // as a test says for a profile.
+   if(url.pathname==='/api/plugins/gtmworks/side-job-refusals') {
+    const named=url.searchParams.get('profile')||'';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    if(!settings.profiles.has(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+    if(settings.pluginRouteGone) return send(response,404,{detail:'Not Found'});
+    return send(response,200,{refusals:settings.sideJobRefusals.get(named)??[]});
    }
    // #3707 closing slice: an Agent profile's alias quick commands, kept in its config.yaml quick_commands and mirrored
   // into the socket catalogue as "User commands" (gtmworks-plugin/quick_commands.py). Only aliases are listed or written.

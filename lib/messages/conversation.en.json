@@ -93,6 +93,7 @@
   "stepTook": "{0} · {1}",
   "agentMessageTo": "to {0}",
   "activityThinking": "Thinking",
+  "activitySumming": "Summing up the earlier conversation first",
   "activityAsks": "Waiting for your answer",
   "activityRanFor": "Working for {0}",
   "activityWriting": "Writing the reply",

@@ -9,7 +9,7 @@ import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation
 import type { LiveRun } from '@/app/run-activity';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { Thought } from '@/lib/conversations';
-import type { LiveDelta, LiveDetail, LiveLine, LiveThought, LiveView, LiveWait } from '@/lib/live-steps.mjs';
+import type { LiveDelta, LiveDetail, LiveLine, LiveSumming, LiveThought, LiveView, LiveWait } from '@/lib/live-steps.mjs';
 import type { LiveBeat } from '@/lib/live-beat.mjs';
 import type { TeamShelf } from '@/lib/engine/turns.mjs';
 
@@ -29,7 +29,7 @@ import type { TeamShelf } from '@/lib/engine/turns.mjs';
 // names who answered (`by`) once the read says it. The chat's goal and loop (`shelf`, #5069) are on it too, told as it opens and each
 // time they change, whether a Turn runs or not. A question is always drawn as a card of parts, so it takes a Member's own
 // words beside its choices: the composer is the chat's, never the answer's.
-type Line=LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveBeat|LiveAskingLine|{[other:string]:unknown};
+type Line=LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveSumming|LiveBeat|LiveAskingLine|{[other:string]:unknown};
 const retryAfter=(failures:number)=>Math.min(1000*2**failures,15000);
 
 /** A settled card, laid over the one held: a settlement a Member's own answer told first is completed by the read's, which names
@@ -47,6 +47,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
  const [thought,setThought]=useState<Thought|null>(null);
  const [thinking,setThinking]=useState(false);
  const [wait,setWait]=useState('');
+ const [summing,setSumming]=useState(false);
  const [working,setWorking]=useState(false);
  const [asking,setAsking]=useState<readonly Asking[]>([]);
  const [shelf,setShelf]=useState<TeamShelf|null>(null);
@@ -57,7 +58,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
 
  useEffect(()=>{
   const stopped=new AbortController();
-  const clear=()=>{ setView(null); setDetails(new Map()); setReply(''); setThought(null); setThinking(false); setWait(''); setWorking(false); setAsking([]); };
+  const clear=()=>{ setView(null); setDetails(new Map()); setReply(''); setThought(null); setThinking(false); setWait(''); setSumming(false); setWorking(false); setAsking([]); };
   const rest=(ms:number)=>new Promise<void>(resolve=>{ const timer=setTimeout(resolve,ms); stopped.signal.addEventListener('abort',()=>{ clearTimeout(timer); resolve(); },{once:true}); });
   const read=async()=>{
    // `moved` (#4494): another process of gtmworks's server holds the chat from here on. It is read there at once, and what is
@@ -109,10 +110,11 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
        else if('reacted' in line) void endedRef.current();
        else if('settled' in line&&line.settled&&typeof line.settled==='object') { const settled=line.settled as LiveSettled; setAsking(now=>now.map(each=>settledOver(each,settled))); }
        else if('wait' in line&&typeof line.wait==='string') { setWait(line.wait); if(line.wait) setWorking(true); }
+       else if('summing' in line) { setSumming(line.summing===true); if(line.summing) setWorking(true); }
        else if('detail' in line&&line.detail&&typeof line.detail==='object') { const {call,...detail}=line.detail as {call:string}&StepDetail; setDetails(now=>new Map(now).set(call,detail)); }
-       else if('thought' in line&&typeof line.thought==='string') { thoughtSaid+=line.thought; setThought({text:thoughtSaid,...('ms' in line&&typeof line.ms==='number'?{ms:line.ms}:{})}); setThinking(!('over' in line)); setWait(''); setWorking(true); }
-       else if('delta' in line&&typeof line.delta==='string') { said+=line.delta; setReply(said); setThinking(false); setWait(''); setWorking(true); }
-       else if('steps' in line) { const next=line as LiveView; setWait(''); if(next.steps.length||next.now) setThinking(false); setView(before=>onThisClock(next,before)); setWorking(true); }
+       else if('thought' in line&&typeof line.thought==='string') { thoughtSaid+=line.thought; setThought({text:thoughtSaid,...('ms' in line&&typeof line.ms==='number'?{ms:line.ms}:{})}); setThinking(!('over' in line)); setWait(''); setSumming(false); setWorking(true); }
+       else if('delta' in line&&typeof line.delta==='string') { said+=line.delta; setReply(said); setThinking(false); setWait(''); setSumming(false); setWorking(true); }
+       else if('steps' in line) { const next=line as LiveView; setWait(''); setSumming(false); if(next.steps.length||next.now) setThinking(false); setView(before=>onThisClock(next,before)); setWorking(true); }
       }
      }
     } catch { if(stopped.signal.aborted) return; }
@@ -130,5 +132,5 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
   return ()=>{ stopped.abort(); };
  },[company,agent]);
 
- return {view,reply,thought,thinking,wait,working,details,asking,settle,shelf,setShelf};
+ return {view,reply,thought,thinking,wait,summing,working,details,asking,settle,shelf,setShelf};
 }

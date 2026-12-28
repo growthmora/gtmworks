@@ -65,6 +65,7 @@ const acts=[
  ['a line\'s Skill removed','DELETE /line-skills',on=>on().skills.removeLineSkill({space:`cs-${'c'.repeat(32)}`,slug:'sales'})],
  ['open Conversations refreshed','POST /prompt-refreshes',on=>on().skills.refreshPrompts()],
  ['account states read','GET /account-states',on=>on(profile).providers.accountStates()],
+ ['refused side-job models read','GET /side-job-refusals',on=>on(profile).models.sideJobRefusals()],
  ['a session\'s messages read','GET /session-messages',on=>on(profile).sessions.messages('s1')],
  ['sessions read by their ids','POST /sessions-named',on=>on(profile).sessions.named(['s1'])],
  ['the sessions that name a file read','POST /sessions-with-files',on=>on(profile).sessions.withFiles(['s1'])],

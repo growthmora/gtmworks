@@ -5,7 +5,7 @@ import type { LiveRun } from '@/app/run-activity';
 import type { LiveMade } from '@/lib/made-agents.mjs';
 import type { LiveBeat } from '@/lib/live-beat.mjs';
 import type { LiveMoved } from '@/lib/holding.mjs';
-import type { LiveDelta, LiveDetail, LiveLine, LiveReacted, LiveRetry, LiveSent, LiveSteer, LiveThought, LiveView, LiveWait } from '@/lib/live-steps.mjs';
+import type { LiveDelta, LiveDetail, LiveLine, LiveReacted, LiveRetry, LiveSent, LiveSteer, LiveSumming, LiveThought, LiveView, LiveWait } from '@/lib/live-steps.mjs';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
 import type { RunEnd } from '@/lib/run-outcome.mjs';
@@ -97,6 +97,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const [thinking,setThinking]=useState(false);
  // The Engine's own words while a provider makes the Turn wait (#2520), shown in the working line until the Turn goes on.
  const [wait,setWait]=useState('');
+ // The Engine sums up the earlier Conversation before it answers (#5481): the working line says so until the Turn goes on.
+ const [summing,setSumming]=useState(false);
  const [working,setWorking]=useState(open);
  const [asking,setAsking]=useState<Asking|null>(null);
  const [sends,setSends]=useState<readonly ShownSent[]>([]);
@@ -225,7 +227,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
       if(done) break;
       buffer+=value;
       for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
-       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent|LiveReacted|LiveBeat|LiveShelf|LiveMoved; buffer=buffer.slice(at+1);
+       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveSumming|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent|LiveReacted|LiveBeat|LiveShelf|LiveMoved; buffer=buffer.slice(at+1);
        // The stream's beat (#2512) only keeps the gateway from cutting a read while the Turn is silent: nothing is drawn for it.
        if('beat' in line) continue;
        if('moved' in line) { moved=true; continue; }
@@ -259,16 +261,17 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         if(endRun&&end==='ended') filing?.frame(key,{kind:'end',turn:endRun,...(told?.outcome?{outcome:told.outcome}:{}),...(told?.lost?{lost:true}:{}),...(typeof written==='number'?{row:written}:{})});
         // The Turn's time stops at its end, while its reply is read, and the wait the Engine told goes with it (#2669): the
         // session's read after the end may take a while, and nothing waits any more.
-        if(end==='ended') { const at=Date.now(); setView(now=>now&&now.until===undefined?{...now,until:at}:now); setWait(''); }
+        if(end==='ended') { const at=Date.now(); setView(now=>now&&now.until===undefined?{...now,until:at}:now); setWait(''); setSumming(false); }
         // The reply's wait starts as the end line is read, not when the stream closes after it. A Run that failed or
         // was stopped has no reply to wait for: only one that ended well is timed.
         if(end==='ended'&&seen&&!told) runEndedRef.current(readRun);
        }
        // The Engine's wait line (#2520): it says what the Turn waits on until the next word, call or thought, or its end.
        else if('wait' in line) { setWait(line.wait); if(line.wait) { seen=true; setWorking(true); } }
+       else if('summing' in line) { setSumming(line.summing); if(line.summing) { seen=true; setWorking(true); } }
        else if('detail' in line) { const {call,...detail}=line.detail; setDetails(now=>new Map(now).set(call,detail)); }
-       else if('thought' in line) { thoughtSaid+=line.thought; seen=true; if(caughtUp(thoughtSaid,drawn.current.thought)) { drawn.current.thought=thoughtSaid; setThought({text:thoughtSaid,...(line.ms!==undefined?{ms:line.ms}:{})}); } setThinking(!line.over); setWait(''); setWorking(true); }
-       else if('delta' in line) { said+=line.delta; seen=true; if(caughtUp(said,drawn.current.said)) { drawn.current.said=said; setReply(said); } setThinking(false); setWait(''); setWorking(true); }
+       else if('thought' in line) { thoughtSaid+=line.thought; seen=true; if(caughtUp(thoughtSaid,drawn.current.thought)) { drawn.current.thought=thoughtSaid; setThought({text:thoughtSaid,...(line.ms!==undefined?{ms:line.ms}:{})}); } setThinking(!line.over); setWait(''); setSumming(false); setWorking(true); }
+       else if('delta' in line) { said+=line.delta; seen=true; if(caughtUp(said,drawn.current.said)) { drawn.current.said=said; setReply(said); } setThinking(false); setWait(''); setSumming(false); setWorking(true); }
        // A message another page of the Conversation sent (#1589), drawn at once: a read again that plays it back draws it
        // once, under the id it was drawn by first.
        else if('sent' in line) {
@@ -310,7 +313,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
        }
        else {
         // A view says the Turn goes on: a wait the Engine told earlier, of a Turn that ended since a read was cut, is over (#2520).
-        setWait('');
+        setWait(''); setSumming(false);
         // Another Turn than the one drawn (#4789): that one ended and no read told its end, so what it drew goes here, and the
         // session, which holds its reply, is read.
         if(drawn.current.run!==null&&drawn.current.run!==line.run) { said=''; thoughtSaid=''; letDrawnGo(); void catchUp(null); }
@@ -333,7 +336,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
     // The end and its message are the person's at once, whatever the session read does: a read that cannot answer must
     // not keep the Agent thinking (#1101).
     const settleEnd=():string|null=>{
-     reading.current=null; letDrawnGo(); setView(null); setWait('');
+     reading.current=null; letDrawnGo(); setView(null); setWait(''); setSumming(false);
      // The message this Run carried is the person's from here, kept or stored: the Agent is not working on it (#1101).
      const bare=told?.run??endRun??readRun;
      if(bare) namedRunRef.current(bare);
@@ -449,7 +452,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   if(!steersAsked.current) unheldDrops.current.clear();
   return text;
  },[setSteers]);
- return {view,details,reply,thought,thinking,wait,working,turnMessages,unfinished,follow,begun,following,noConnection,asking,settle,retry,steers,sends,retireSends,steerAsking,steerSent,heldLimit};
+ return {view,details,reply,thought,thinking,wait,summing,working,turnMessages,unfinished,follow,begun,following,noConnection,asking,settle,retry,steers,sends,retireSends,steerAsking,steerSent,heldLimit};
 }
 // The limit a day or more away the Conversation holds for a press (#2669), as the sidebar's poll reads it (`limit`: none
 // for null, undefined while the poll does not list this Conversation): a change is told to the live read (`heldLimit`), so

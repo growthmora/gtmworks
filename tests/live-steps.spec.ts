@@ -54,6 +54,15 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  // The Turn has made no call yet.
  await expect(now).toHaveText('Thinking…',{timeout:20000});
  await expect(line.locator('.activity__who')).toHaveText('Lead');
+ // The Engine sums up the earlier Conversation first (#5481): the line says so, a reload says it too, and it goes as the Turn goes on.
+ fake.settings.chat.compact(chat.live);
+ await expect(now).toHaveText('Summing up the earlier conversation first…',{timeout:20000});
+ await page.reload();
+ await expect(now).toHaveText('Summing up the earlier conversation first…',{timeout:20000});
+ fake.settings.chat.compact(chat.live,false);
+ await expect(now).toHaveText('Thinking…');
+ fake.settings.chat.compact(chat.live);
+ await expect(now).toHaveText('Summing up the earlier conversation first…');
  fake.settings.chat.release(chat.live);
  // While the Turn waits on the call's approval the line says whom it waits for (#4665); the Step names the call made now.
  await expect(now).toHaveText('Waiting for your answer',{timeout:20000});

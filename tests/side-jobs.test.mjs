@@ -192,6 +192,22 @@ test('the Company\'s models read carries the side jobs the Engine describes and 
  } finally { await fake.close(); }
 });
 
+test('a side job whose chosen model was refused is read with the model that did the work, and a read that failed hides nothing (#5481)', async () => {
+ const fake=await serving();
+ try {
+  fake.settings.profiles.set(writer,profileWith({compression:{provider:'anthropic',model:'claude-opus-5-6'}}));
+  fake.settings.sideJobRefusals.set(writer,[{job:'compression',provider:'anthropic',model:'claude-opus-5-6',served:'gpt-5.5'},{job:'vision'}]);
+  const rows=agents.map(row=>({agent:row.agent,name:row.name,profile:row.profile,own:true,choosable:true}));
+  const db={rpc:async(name)=>name==='company_engine_target'?{data:[{profile:co,profiles:rows.map(row=>row.profile)}],error:null}
+   :name==='company_agent_models'?{data:rows,error:null}:{data:null,error:{message:`unexpected ${name}`}}};
+  const refused=async()=>(await readCompanyModels(db,{company,owner:false})).models.agents.map(agent=>[agent.sideJobsRefused,agent.sideJobs.compression]);
+  assert.deepEqual(await refused(),[[{},null],[{compression:'gpt-5.5'},'anthropic/claude-opus-5-6'],[{},null]]);
+  fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['GET /side-job-refusals']};
+  assert.deepEqual(await refused(),[[{},null],[{},'anthropic/claude-opus-5-6'],[{},null]],'an install whose plugin is older says of none that it was refused');
+  assert.equal('sideJobsRefused' in (await readCompanyModels(db,{company,agent:'a1',owner:false})).models.agents[0],false);
+ } finally { await fake.close(); }
+});
+
 test('a new Agent starts with the main Agent\'s side-job models in the worker path, never its key or address', async () => {
  const fake=await fakeHermes();
  try {
@@ -204,6 +220,10 @@ test('a new Agent starts with the main Agent\'s side-job models in the worker pa
   assert.deepEqual(held.vision,{provider:'anthropic',model:'claude-haiku-4-5'});
   assert.deepEqual(held.title_generation,{provider:'auto',model:''});
   assert.equal(held.compression,undefined,'a side job with no model of its own is left to the Engine');
-  // The plugin's own creation path is exercised on the pinned Engine (docs/engine-probes/settings-schema.md, section 5).
+  // #5481: summing up long Conversations is one of them: an Agent made once the Company chose its model holds that model.
+  Object.assign(fake.settings.profiles.get(co).config.auxiliary.compression,{provider:'anthropic',model:'claude-opus-5-6'});
+  assert.deepEqual(await provideAgent(connection,{name:ads,instructions:'Advertise.',mainAgent:co}),{state:'provided'});
+  assert.deepEqual(fake.settings.profiles.get(ads).config.auxiliary.compression,{provider:'anthropic',model:'claude-opus-5-6'},'never the main Agent\'s other settings of it');
+  // The plugin's own creation path is tests/plugin-side-jobs.test.mjs, and is exercised on the pinned Engine (docs/engine-probes/settings-schema.md, section 5).
  } finally { await fake.close(); }
 });

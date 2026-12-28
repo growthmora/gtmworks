@@ -312,6 +312,18 @@ test.each([['cut', false], ['replaced as the connection comes back', true]] as c
  expect(live()?.textContent).toContain('New');
 });
 
+// #5481: a slow summary of the earlier Conversation is not told as thinking, and the line goes with the Turn's first word.
+test.each([['the Engine says it goes on', { summing: false }], ['the reply begins', { delta: 'Here' }], ['the Turn is read again', { run: 'run_1', steps: [], now: null }]] as const)('while the Engine sums up the earlier Conversation the line says so, until %s', async (_, next) => {
+ let tell: (line: unknown) => void = () => {};
+ const fake = onPage(async () => new Response(new ReadableStream<Uint8Array>({ start(controller) { tell = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`)); } }), { headers: { 'Content-Type': 'application/x-ndjson' } }), [messages([asked])]);
+ await render(fake.page);
+ await expect.poll(() => fake.sessions.mock.calls.length).toBe(1);
+ tell({ run: 'run_1', steps: [], now: null }); tell({ summing: true });
+ await expect.poll(() => step()?.textContent).toBe('Summing up the earlier conversation first…');
+ tell(next);
+ await expect.poll(() => step()?.textContent).toBe('Thinking…');
+});
+
 // #1077: the main Agent's tool made an Agent, so the live read says `made` and the page is drawn again (router.refresh);
 // the Run had already ended, so the page drawn again holds no open Run. The read that follows the end is the page's own
 // and still lets the live turn go once the session holds the reply, rather than leave an empty one working for ever.
