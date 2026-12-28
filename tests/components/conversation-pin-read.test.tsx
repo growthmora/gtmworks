@@ -2,14 +2,17 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
-import RecentChats from '@/app/recent-chats';
+import RecentChats, { ChatCounts } from '@/app/recent-chats';
+import { PlacePanel } from '@/app/inbox';
+import { ShellPlace } from '@/app/shell-place';
 import { markConversations } from '@/app/conversation-archive-actions';
 import { SidebarViewProvider } from '@/app/sidebar-view';
 import { ToastHost } from '@/app/toast';
-import { TabTitle } from '@/app/unread-count';
+import { TabTitle, useStandingCount } from '@/app/unread-count';
 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/home' }));
+const at_ = vi.hoisted(() => ({ path: '/c/rs-learning/home', segments: [] as string[] }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => at_.path, useSelectedLayoutSegments: () => at_.segments }));
 vi.mock('@/app/conversation-archive-actions', () => ({
  archiveConversations: vi.fn(),
  markConversations: vi.fn(async (_company: string, _mark: string, chats: string[]) => ({ state: 'done', done: chats })),
@@ -25,11 +28,11 @@ const chats = [
 ];
 // By day, where the head counts what is unread; by status the groups carry their own counts (#4434).
 const list = (listed: typeof chats | { id: string, title: string, at: string, unread: boolean }[], current?: string) => <SidebarViewProvider company={company} person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
- <RecentChats person="p-1" slug="rs-learning" company={company} chats={listed} current={current}/><TabTitle/><ToastHost/>
+ <ChatCounts person="p-1" company={company} chats={listed}/><RecentChats person="p-1" slug="rs-learning" company={company} chats={listed} current={current}/><TabTitle/><ToastHost/>
 </SidebarViewProvider>;
 const draw = (current?: string) => render(list(chats, current));
 const mark = vi.mocked(markConversations);
-beforeEach(() => { mark.mockClear(); mark.mockImplementation(async (_company, _kind, chats) => ({ state: 'done', done: chats })); document.title = 'gtmworks'; });
+beforeEach(() => { at_.path = '/c/rs-learning/home'; at_.segments = []; mark.mockClear(); mark.mockImplementation(async (_company, _kind, chats) => ({ state: 'done', done: chats })); document.title = 'gtmworks'; });
 
 test('a pinned Conversation sits in Pinned above the days; an unread one has the dot, and the head and the title count them', async () => {
  const screen = await draw();
@@ -123,4 +126,33 @@ test('a part the action changed only some of says how many changed, not that all
  mark.mockClear();
  await screen.getByRole('button', { name: 'Undo' }).click();
  expect(mark.mock.calls.map(call => [call[1], call[2], call[3]])).toEqual([['read', ['cv-mid'], false]]);
+});
+
+// #5463: Inbox's own panel stands in the list's place, and the counts stay: what the person just marked too. Another
+// Company's page counts its own.
+test('the counts stay on Inbox, where the list is not drawn, and another Company starts from its own', async () => {
+ const Menu = () => { const { waiting, finished } = useStandingCount(); return <output>{waiting} waiting, {finished} finished</output>; };
+ const page = (of: string, listed: typeof chats) => <SidebarViewProvider company={of} person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
+  <ChatCounts person="p-1" company={of} chats={listed}/><PlacePanel inbox={<p>Inbox panel</p>}><RecentChats person="p-1" slug="rs-learning" company={of} chats={listed}/></PlacePanel><TabTitle/><Menu/><ToastHost/>
+ </SidebarViewProvider>;
+ const screen = await render(page(company, chats));
+ await vi.waitFor(() => expect(document.title).toBe('(2) gtmworks'));
+ await screen.getByRole('button', { name: 'More: Launch-week emails' }).click();
+ await screen.getByRole('menuitem', { name: /Mark as read/ }).click();
+ await vi.waitFor(() => expect(document.title).toBe('(1) gtmworks'));
+ at_.path = '/c/rs-learning/approvals';
+ await screen.rerender(page(company, chats));
+ await expect.element(screen.getByText('Inbox panel')).toBeVisible();
+ expect(document.querySelector('.thread-item')).toBeNull();
+ expect(document.title).toBe('(1) gtmworks');
+ await expect.element(screen.getByRole('status').filter({ hasText: 'waiting' })).toHaveTextContent('0 waiting, 1 finished');
+ // Opened on Inbox, with no list drawn at all, another Company counts its own.
+ await screen.rerender(page('20000000-0000-0000-0000-000000000002', [{ id: 'cv-other', title: 'Price list', at: at(2), unread: true }, ...chats]));
+ await vi.waitFor(() => expect(document.title).toBe('(3) gtmworks'));
+ await screen.rerender(<TabTitle/>);
+ await vi.waitFor(() => expect(document.title).toBe('gtmworks'));
+ // The open one is never counted, also before a list has said anything of it.
+ at_.segments = ['conversations', 'cv-new'];
+ await screen.rerender(<ShellPlace lead={undefined} chatAgents={{}}><ChatCounts person="p-1" company="co-open" chats={chats}/><TabTitle/></ShellPlace>);
+ await vi.waitFor(() => expect(document.title).toBe('(1) gtmworks'));
 });

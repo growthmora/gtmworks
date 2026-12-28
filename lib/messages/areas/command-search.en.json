@@ -41,5 +41,6 @@
   "searchKindTask": "Task",
   "searchKindPerson": "Person",
   "searchArchived": "Archived",
-  "searchTeamChatsOlder": "Messages in Team chats can be searched once your Company’s Agents are updated."
+  "searchTeamChatsOlder": "Messages in Team chats can be searched once your Company’s Agents are updated.",
+  "searchNothingIn": "Nothing matches “{0}” in {1}"
 }

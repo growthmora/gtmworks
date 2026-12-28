@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { named } from '@/lib/bidi';
+import { useCompanyHere } from './company-here';
 import { inviteRoles } from '@/lib/member-roles.mjs';
 import { AgentFace } from '@/components/agent-face';
 import { SettingsIcon } from './settings-icons';
@@ -18,6 +20,9 @@ const fresh=(people:Person[]):State=>({step:'form',person:people[0]?.person_id||
 // with no link. It takes its add as a prop, so its component test renders it with no server action.
 export function AddMemberSection({people,agents,add}:{people:Person[],agents:LinkAgent[],add:AddMember}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw();
+ // The Company they join (#5463): the list beside says the one each comes from. There are People here only for an
+ // Administrator of more than one Company.
+ const company=useCompanyHere();
  const [state,setState]=useState<State>({step:'closed'});
  const focusNext=useRef<string|null>(null);
  useEffect(()=>{ if(focusNext.current) { document.getElementById(focusNext.current)?.focus(); focusNext.current=null; } });
@@ -38,11 +43,11 @@ export function AddMemberSection({people,agents,add}:{people:Person[],agents:Lin
  const chosen=people.find(person=>person.person_id===state.person)||people[0];
  const roles=inviteRoles(t);
  const toggle=(agent:string)=>setState({...state,agents:state.agents.includes(agent)?state.agents.filter(item=>item!==agent):[...state.agents,agent]});
- return <section className="inv-sec" aria-labelledby="addm-h"><h3 className="dp-label" id="addm-h"><span>{t('addMemberFromCompany')}</span><button type="button" className="link-btn" onClick={()=>go({step:'closed'},'addm-toggle')}>{t('cancel')}</button></h3>
+ return <section className="inv-sec" aria-labelledby="addm-h"><h3 className="dp-label" id="addm-h"><span>{company?named(t,'addMemberFromCompanyTo',company):t('addMemberFromCompany')}</span><button type="button" className="link-btn" onClick={()=>go({step:'closed'},'addm-toggle')}>{t('cancel')}</button></h3>
   <form className="inv" noValidate onSubmit={event=>{event.preventDefault(); void submit();}}>
    <div className="inv-row">
     <div className="set-field"><label className="set-label" htmlFor="addm-person">{t('addMemberPerson')}</label>
-     <select className="set-input" id="addm-person" dir="auto" value={state.person} onChange={event=>setState({...state,person:event.target.value,error:''})}>{people.map(person=><option key={person.person_id} value={person.person_id}>{person.name} · {person.company}</option>)}</select></div>
+     <select className="set-input" id="addm-person" value={state.person} onChange={event=>setState({...state,person:event.target.value,error:''})}>{people.map(person=><option key={person.person_id} value={person.person_id}>{person.name} · {person.company}</option>)}</select></div>
     <div className="set-field"><label className="set-label" htmlFor="addm-role">{t('settingsRole')}</label>
      <select className="set-input" id="addm-role" value={state.role} onChange={event=>setState({...state,role:event.target.value})}>{roles.map(item=><option key={item.key} value={item.key}>{item.name}</option>)}</select></div>
     <button type="submit" className="btn btn--primary inv-go" disabled={state.pending}>{t('addMemberGo')}</button>

@@ -19,7 +19,7 @@ import { headers } from 'next/headers';
 import { ShellIcon } from '@/components/shell-icon';
 import { CallableAgentsProvider, ComposerPlaceProvider } from '@/app/composer-place';
 import Switcher from '@/app/c/[slug]/[[...section]]/switcher';
-import RecentChats from './recent-chats';
+import RecentChats, { ChatCounts } from './recent-chats';
 import SidebarProjects from './sidebar-projects';
 import { ProjectsProvider } from './projects';
 import { SidebarLive, SidebarRegion } from './sidebar-live';
@@ -49,6 +49,7 @@ import { PagePlace } from './page-place';
 import type { ReactNode } from 'react';
 import { cache } from 'react';
 import { ShellPlace } from './shell-place';
+import { CompanyHere } from './company-here';
 import { SidebarEntry } from './sidebar-entry';
 import { teamChatMarks } from '@/lib/team-chat';
 import { approvalQueue, doneQueue } from '@/lib/approval-queue';
@@ -166,8 +167,9 @@ export default async function Shell({company,companies,personId,personName,role,
   </>}</nav>
  </>;
  // Inbox has its own panel (#3706): Waiting on you, Mentions and Board updates, the person's own.
- // What a person hears of their Tasks stands beside both panels, so every page has it (#4908).
- const sidebar=<>{slug&&id&&<TaskNews slug={slug} company={id} person={personId}/>}<PlacePanel inbox={company?.id&&slug?<InboxPanel slug={slug} company={company.id} plan={addonsOn.includes('plan-board')&&planBoardRuns()} drawnCount={approvalCount} drawnDone={doneDrawn}/>:null}>{chatsPanel}</PlacePanel></>;
+ // What a person hears of their Tasks stands beside both panels, so every page has it (#4908), and so do the counts of
+ // their chats, which the browser's tab and a phone's menu button say (#5463).
+ const sidebar=<>{slug&&id&&<><TaskNews slug={slug} company={id} person={personId}/><ChatCounts company={id} person={personId} chats={chats}/></>}<PlacePanel inbox={company?.id&&slug?<InboxPanel slug={slug} company={company.id} plan={addonsOn.includes('plan-board')&&planBoardRuns()} drawnCount={approvalCount} drawnDone={doneDrawn}/>:null}>{chatsPanel}</PlacePanel></>;
  const leadAgent=agents.find(agent=>agent.is_default)??agents[0];
  const viewer=!!slug&&!writer;
  const leadFace=leadAgent?<AgentFace agent={leadAgent.id} size={18}/>:null;
@@ -221,5 +223,6 @@ export default async function Shell({company,companies,personId,personName,role,
  // not by the layout around <Shell/>: Shell is async, so Next sends its tree as a row of its own, and a host element whose
  // direct child is that row is thrown away by React when the row has not reached the browser as the page hydrates (a
  // load that is slow): React draws the element again, finds the page's own HTML inside it and fails with #418 (#2392).
- return <div className="contents" data-workspace><ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}><AgentSeersProvider place={company?.id?{company:company.id,reader:personId,read:readAgentSeers,save:setAgentVisible}:null}>{company?.id?<SidebarLive company={company.id} person={personId} agents={agents.map(agent=>agent.id)} role={memberRole} states={states}>{shown}</SidebarLive>:shown}</AgentSeersProvider></ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace></div>;
+ // A person in more than one Company is told which they are in (#5463).
+ return <div className="contents" data-workspace><CompanyHere name={company&&companies.length>1?company.name:null}><ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}><AgentSeersProvider place={company?.id?{company:company.id,reader:personId,read:readAgentSeers,save:setAgentVisible}:null}>{company?.id?<SidebarLive company={company.id} person={personId} agents={agents.map(agent=>agent.id)} role={memberRole} states={states}>{shown}</SidebarLive>:shown}</AgentSeersProvider></ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace></CompanyHere></div>;
 }

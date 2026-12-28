@@ -9,13 +9,15 @@ import { InboxHead } from '@/app/inbox';
 import { PlanBoardFrame } from '@/app/c/[slug]/plan/[[...path]]/plan-frame';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { OVER, TabName } from '@/app/tab-name';
+import { CompanyHere } from '@/app/company-here';
+import { ChatCounts } from '@/app/recent-chats';
 
 // #5418: each browser tab names its page, and what is open over it, with the unread count in front.
 const listed = vi.hoisted(() => ({ chats: undefined as { id: string, title: string }[] | undefined }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/acme/inbox', useSearchParams: () => new URLSearchParams('view=mentions') }));
 vi.mock('@/app/frame', () => ({ PageFrame: ({ children }: { children: ReactNode }) => <>{children}</>, usePageHolds: () => {} }));
-vi.mock('@/app/shell-place', () => ({ PageMarks: () => null }));
+vi.mock('@/app/shell-place', () => ({ PageMarks: () => null, useShellPlace: () => ({ section: 'approvals', chat: false }) }));
 vi.mock('@/app/approvals-count-pill', () => ({ useWaitingCount: () => 0 }));
 vi.mock('@/app/shell-bell', () => ({ ShellBell: () => null }));
 vi.mock('@/app/sidebar-live', async original => ({ ...await original<typeof import('@/app/sidebar-live')>(), useSidebarChats: () => listed.chats, useAgentState: () => 'idle' }));
@@ -130,4 +132,40 @@ test('the Plan board is named by the board it shows and by the card open on it',
  at.replaceChild(loaded, at.documentElement);
  inner().dispatchEvent(new Event('load'));
  await tab().toBe('Launch plan · gtmworks');
+});
+
+// #5463: for a person in more than one Company the title says which, between the page's name and gtmworks; a person in one
+// reads it as before. A Company's layout is drawn anew for another Company, so no title ever mixes one's page with the other.
+test('a person in more than one Company reads which in the title, and it changes with the Company', async () => {
+ const at = (company: string | null, page: string | null) => <><TabTitle/><CompanyHere key={company} name={company}>{page && <TabName name={page}/>}</CompanyHere></>;
+ const screen = await render(at(null, 'Kanban'));
+ expect(document.title).toBe('Kanban · gtmworks');
+ publishUnread(3);
+ await screen.rerender(at('Acme', 'Inbox'));
+ await tab().toBe('(3) Inbox · \u2068Acme\u2069 · gtmworks');
+ publishUnread(0);
+ const written: string[] = [];
+ const set = Object.getOwnPropertyDescriptor(Document.prototype, 'title')!.set!;
+ vi.spyOn(document, 'title', 'set').mockImplementation(title => { written.push(title); set.call(document, title); });
+ await screen.rerender(at('محمد & شركاه', 'الأرقام'));
+ await tab().toBe('الأرقام · \u2068محمد & شركاه\u2069 · gtmworks');
+ expect(written.filter(title => title.includes('Inbox') && title.includes('محمد') || title.includes('الأرقام') && title.includes('Acme'))).toEqual([]);
+ vi.restoreAllMocks();
+ // A page with no name yet still says whose it is.
+ await screen.rerender(at('Acme', null));
+ await tab().toBe('\u2068Acme\u2069 · gtmworks');
+ await screen.rerender(<TabTitle/>);
+ await tab().toBe('gtmworks');
+});
+
+// #5463: the count comes from what the side panel reads, so a page whose panel draws no list of chats has it too.
+test('the count follows what the side panel reads, with no list drawn: the reader\'s own unread ones', async () => {
+ const chat = (id: string, more: object) => ({ id, title: id, at: new Date().toISOString(), ...more });
+ const page = () => <><TabTitle/><TabName name="Inbox"/><ChatCounts person="p-1" company="co" chats={[chat('cv-1', { unread: true })]}/></>;
+ const screen = await render(page());
+ await tab().toBe('(1) Inbox · gtmworks');
+ // What the poll read since, with another person's, which an Administrator lists and never counts.
+ listed.chats = [chat('cv-1', { unread: true }), chat('cv-2', { unread: true }), chat('cv-3', { unread: true, owner: 'p-2' })];
+ await screen.rerender(page());
+ await tab().toBe('(2) Inbox · gtmworks');
 });

@@ -76,5 +76,6 @@
   "agentImportNoEngine": "This Company has no agent engine yet, so nothing was imported.",
   "agentImportUnreachable": "The agent engine could not be reached, so nothing was imported.",
   "agentImportFailed": "The Agent couldn’t be imported. Try again.",
-  "agentsPlaceToolsWaiting": "Waiting on the Engine"
+  "agentsPlaceToolsWaiting": "Waiting on the Engine",
+  "agentImportTitleInto": "Import an Agent into {0}"
 }

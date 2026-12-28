@@ -234,7 +234,10 @@ test('sections are hidden, reordered by the keyboard and by dragging, and folded
  await expect(page).toHaveTitle(/^\(2\) /);
  // Each tab names its page (#5418), the count still in front: a chat by its title, a part of Settings by its name.
  await page.goto(`/c/rs-learning/conversations/${chatId(1)}`);
- await expect(page).toHaveTitle('(2) Charlie plan · gtmworks');
+ await expect(page).toHaveTitle('(2) Charlie plan · \u2068RS Learning\u2069 · gtmworks');
  await page.goto('/c/rs-learning/settings?section=members');
- await expect(page).toHaveTitle('(2) Members · gtmworks');
+ await expect(page).toHaveTitle('(2) Members · \u2068RS Learning\u2069 · gtmworks');
+ // Inbox's own panel stands in the list's place, and the count stays in the tab (#5463).
+ await page.goto('/c/rs-learning/approvals');
+ await expect(page).toHaveTitle(/^\(2\) .* · \u2068RS Learning\u2069 · gtmworks$/);
 });

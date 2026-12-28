@@ -12,6 +12,8 @@ import { locale } from '@/lib/i18n.mjs';
 import { recentDay } from '@/lib/sidebar.mjs';
 import { meant } from '@/addons/plan-board/public/meant.mjs';
 import { useShellPlace } from './shell-place';
+import { useCompanyHere } from './company-here';
+import { named } from '@/lib/bidi';
 import { shownName, useAgentRenames } from './agent-renames';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
@@ -83,6 +85,7 @@ export function CommandSearch(who:Who) {
  const renamed=useAgentRenames();
  const agents=useMemo(()=>drawnAgents.map(agent=>({...agent,name:shownName(renamed,agent.id,agent.name)})),[drawnAgents,renamed]);
  const {t}=useI18n(); const router=useRouter(); const place=useShellPlace(); const openApps=useAppsSheet();
+ const lookingIn=useCompanyHere();
  const anchor=useRef<HTMLSpanElement>(null); const box=useRef<HTMLDialogElement>(null); const field=useRef<HTMLInputElement>(null); const list=useRef<HTMLDivElement>(null);
  const returnTo=useRef<HTMLElement|null>(null); const pressed=useRef(false);
  // Which opening the box is in: a read started by an earlier opening that comes back late is not this opening's.
@@ -282,6 +285,8 @@ export function CommandSearch(who:Who) {
  };
  const lineOf=(entry:BoxEntry)=>{ if(entry.said) return entry.line??''; const at=when(entry); return [entry.line,at?.day].filter(Boolean).join(' · '); };
  const put=`${t('searchArchived')} · `;
+ // The box looks in the Company in view alone, so a person in more than one is told where it found nothing (#5463).
+ const nothing=lookingIn?named(t,'searchNothingIn',wanted,lookingIn):t('searchNothing',wanted);
  const words=(entry:BoxEntry,line:string)=>entry.group==='messages'?<Marked name={line} words={found.words}/>:line;
  const option=(entry:BoxEntry,index:number,line?:string)=><div key={entry.id} id={`pal-o${index}`} role="option" aria-selected={index===current} className="pal__item"
   title={[entry.name,entry.said?`${t('teamChat')} · ${entry.said.who}: ${line}`:line&&(entry.archived?put:'')+line].filter(Boolean).join(' · ')}
@@ -329,13 +334,13 @@ export function CommandSearch(who:Who) {
    </div>
    <div className="pal__body">
     <div id="pal-list" role="listbox" aria-label={t('searchBoxResults')} ref={list}>{body}</div>
-    {wanted&&!items.length&&!reading&&<div className="pal__empty"><strong dir="auto">{t('searchNothing',wanted)}</strong><p>{t('searchNothingLine')}</p>
+    {wanted&&!items.length&&!reading&&<div className="pal__empty"><strong dir="auto">{nothing}</strong><p>{t('searchNothingLine')}</p>
      <div className="pal__acts">{writer&&asked&&<button type="button" className="pal__ask" onClick={ask}><ShellIcon name="chat"/><span dir="auto">{t('searchAsk',asked.name,wanted)}</span></button>}
       <button type="button" className="link-btn" onClick={clear}>{t('settingsFindClear')}</button></div></div>}
     {conversations===null&&<p className="pal__note">{t('searchConversationsNotRead')}</p>}
     {wanted&&missed&&<p className="pal__note">{t('searchWorkNotRead')}</p>}
     {(answered?.failed||answered?.older)&&<p className="pal__note">{t(answered.failed?'searchMessagesNotRead':'searchTeamChatsOlder')}</p>}
-    <p className={wanted&&!items.length&&reading?'pal__note':'sr-only'} role="status">{wanted?(items.length?t('searchBoxCount',items.length):reading?t('searchBoxReading'):t('searchNothing',wanted)):''}</p>
+    <p className={wanted&&!items.length&&reading?'pal__note':'sr-only'} role="status">{wanted?(items.length?t('searchBoxCount',items.length):reading?t('searchBoxReading'):nothing):''}</p>
    </div>
    <div className="pal__foot wide-only" aria-hidden="true">
     <span><kbd className="kbd">↑</kbd><kbd className="kbd">↓</kbd>{t('searchKeysMove')}</span>
