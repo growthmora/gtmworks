@@ -166,10 +166,10 @@ test('a sign-in saved again takes the place of the old one, and the answer names
 });
 
 test('"Not now" and a box whose time ended are the last question of that Turn; a new Turn and another chat may ask',()=>{
- assert.equal(kind(out.declined),'save_declined'); assert.match(out.declined[0].error,/pressed "Not now".*Do not ask again in this turn/s); assert.equal(out.declined[0].site,'https://shop.test');
+ assert.equal(kind(out.declined),'save_declined'); assert.match(out.declined[0].error,/pressed "Not now".*Do not ask again in this turn.*Name only two ways on: this box when they ask you again, or the person signing in on your Screen; never offer to take it in a message\.$/s); assert.equal(out.declined[0].site,'https://shop.test');
  for(const one of out.again.slice(0,2)) assert.deepEqual([kind(one),one[1]],['asked_already',[]]);
  assert.equal(out.again[2][0].success,true);
- assert.equal(kind(out.late),'prompt_unavailable'); assert.match(out.late[0].error,/^The box in the chat for https:\/\/shop\.test closed with no answer\. Do not ask again in this turn/);
+ assert.equal(kind(out.late),'prompt_unavailable'); assert.match(out.late[0].error,/^The box in the chat for https:\/\/shop\.test closed with no answer\. Do not ask again in this turn.*Name only two ways on: this box when they ask you again, or the person signing in on your Screen; never offer to take it in a message\.$/s);
  assert.doesNotMatch(out.late[0].error,/hermes/i,'Hermes\'s own command line is no help here');
  assert.equal(kind(out['late again']),'asked_already');
 });
@@ -194,6 +194,7 @@ test('a Turn with nobody there fills a saved sign-in, opens no box and is told w
  const [login,code,none,fill]=out.routine;
  for(const one of [login,code,none]) assert.deepEqual([kind(one),one[1],one[0].site],['nobody_here',[],'https://shop.test']);
  assert.match(login[0].error,/the sign-in for https:\/\/shop\.test is missing: an Administrator can save it/); assert.match(code[0].error,/one-time code for https:\/\/shop\.test is missing/);
+ for(const one of [login,code]) assert.match(one[0].error,/never offer to take it in a message\.$/i);
  assert.equal(fill[0].success,true);
 });
 
