@@ -1,4 +1,5 @@
 import { held } from './state.js';
+import { addressInApp } from './shared.js';
 
 // A Plan card opened in a browser tab of its own (#5418): Ctrl or Cmd with a press, or a press of the wheel, on a card in
 // any view opens its address in gtmworks. The board stays as it is: its place, its filter and the card open beside it, so
@@ -10,9 +11,6 @@ export const starts = { when: 'board' };
 
 /** Whether a press asks for a new tab. */
 export const asksNewTab = event => (event.button === 1 || (event.button === 0 && (event.ctrlKey || event.metaKey))) && !event.shiftKey && !event.altKey;
-
-/** The card's address in gtmworks: this page is the Add-on's own, served under it at `addon/`. */
-const addressOf = id => new URL(`c/${id}`, document.baseURI).href.replace('/plan/addon/', '/plan/');
 
 /**
  * Takes the presses asking for a new tab wherever `cardAt` names a card for what was pressed; anywhere else they do what
@@ -27,7 +25,7 @@ export function openInNewTabs(cardAt) {
     event.stopImmediatePropagation();
     // A card carried and let go is no press. A key's click says no place (`detail` 0).
     if (held.dragged || (event.detail && down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 3)) return;
-    window.open(addressOf(id), '_blank', 'noopener');
+    window.open(addressInApp(`c/${id}`), '_blank', 'noopener');
   };
   window.addEventListener('pointerdown', event => { down = { x: event.clientX, y: event.clientY }; }, true);
   window.addEventListener('click', press, true);

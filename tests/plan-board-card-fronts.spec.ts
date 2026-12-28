@@ -307,6 +307,10 @@ test(`a Member reads a card's front, marks it complete, edits it in the quick ed
   const spare=frontOf(inner,cards.Spare);
   const reopen=async()=>{ await spare.hover(); await spare.getByRole('button',{name:fill(en.quickEdit,'Spare part')}).click(); quick=inner.getByRole('dialog',{name:fill(en.quickEditor,'Spare part')}); await expect(quick).toBeVisible(); };
   await reopen();
+  // Its link opens the card in gtmworks, not the Add-on's page alone (#5446).
+  await context.grantPermissions(['clipboard-read','clipboard-write']);
+  await quick.getByRole('button',{name:en.copyLink}).click();
+  await expect.poll(()=>inner.locator('body').evaluate(()=>navigator.clipboard.readText())).toBe(new URL(`${frame}/c/${cards.Spare}`,page.url()).href);
   const labelsButton=quick.getByRole('button',{name:en.editLabels});
   await labelsButton.click();
   // Trello's quick editor side popover (#2352): 304 px wide, its start edge on the button's and its top 8 px below.

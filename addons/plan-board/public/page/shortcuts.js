@@ -1,4 +1,4 @@
-import { api, canChange, canvas, colourOf, el, failedWith, moveOf, notice, placedAmong, putBack, say, shortcutsOn, t, typing, visitor, within } from './shared.js';
+import { addressInApp, api, canChange, canvas, colourOf, el, failedWith, moveOf, notice, placedAmong, putBack, say, shortcutsOn, t, typing, visitor, within } from './shared.js';
 import { boardId, current, currentList, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { archiveCard, cardOf, cardWindow, closeCard, hovered, openCard, openPopover, saveCard, toggleLabel, vote } from './card.js';
@@ -176,7 +176,7 @@ function copied(event) {
   if (!here || here.card.id.startsWith('pending-')) return;
   const cut = event.type === 'cut';
   if (cut && !canChange) return;
-  const link = new URL(`c/${here.card.id}`, document.baseURI).href;
+  const link = addressInApp(`c/${here.card.id}`);
   event.clipboardData?.setData('text/plain', link);
   event.preventDefault();
   try { localStorage.setItem(clipboardKey, JSON.stringify({ card: here.card.id, name: here.card.name, cut, link })); } catch {}
