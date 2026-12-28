@@ -59,7 +59,8 @@ NO_SITE = ("The page in front on your Screen is not a site's. Open the site's si
 UNKNOWN = "No saved sign-in has this handle. Call list for the ones there are."
 ONLY = "Use list, fill, save_login or enter_code."
 CLOSED = ("The person did not give it when asked in this turn. Do not ask again in this turn: do what you can without it, and "
-          "say what waits for it.")
+          "say what waits for it. Name only two ways on: this box when they ask you again, or the person signing in on your "
+          "Screen; never offer to take it in a message.")
 DECLINED = "The person pressed \"Not now\". " + CLOSED.partition(". ")[2]
 UNSAVED = "The sign-in could not be saved, so nothing was filled. Tell the person, and call save_login again when they ask you to."
 SAVED = " The sign-in was saved: fill it with its handle from list once you can."

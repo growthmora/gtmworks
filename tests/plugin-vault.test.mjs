@@ -166,10 +166,10 @@ test('a sign-in saved again takes the place of the old one, and the answer names
 });
 
 test('"Not now" and a box whose time ended are the last question of that Turn; a new Turn and another chat may ask',()=>{
- assert.equal(kind(out.declined),'save_declined'); assert.match(out.declined[0].error,/pressed "Not now".*Do not ask again in this turn/s); assert.equal(out.declined[0].site,'https://shop.test');
+ assert.equal(kind(out.declined),'save_declined'); assert.match(out.declined[0].error,/pressed "Not now".*Do not ask again in this turn.*only two ways on.*never offer to take it in a message/s); assert.equal(out.declined[0].site,'https://shop.test');
  for(const one of out.again.slice(0,2)) assert.deepEqual([kind(one),one[1]],['asked_already',[]]);
  assert.equal(out.again[2][0].success,true);
- assert.equal(kind(out.late),'prompt_unavailable'); assert.match(out.late[0].error,/^The box in the chat for https:\/\/shop\.test closed with no answer\. Do not ask again in this turn/);
+ assert.equal(kind(out.late),'prompt_unavailable'); assert.match(out.late[0].error,/^The box in the chat for https:\/\/shop\.test closed with no answer\. Do not ask again in this turn.*never offer to take it in a message/s);
  assert.doesNotMatch(out.late[0].error,/hermes/i,'Hermes\'s own command line is no help here');
  assert.equal(kind(out['late again']),'asked_already');
 });
