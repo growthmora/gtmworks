@@ -177,7 +177,7 @@ function turnCards(all:SessionMessage[],from:number,to:number,profile:string,new
  const subagents=subagentCards(rows,all,newest);
  const changed=changedFiles(rows).map((file,at):NamedChange=>{
   const own=ownReplyFile(file.path,profile);
-  return {id:at,name:own?(own.folder?`${own.folder}/${own.name}`:own.name):fileTagName(file.path),kind:file.kind,...(file.added===undefined?{}:{added:file.added,removed:file.removed}),...(details==='changes'?{changes:file.changes}:{}),
+  return {id:at,name:own?(own.folder?`${own.folder}/${own.name}`:own.name):fileTagName(file.path),kind:file.kind,...(file.added===undefined?{}:{added:file.added,removed:file.removed}),...(file.cut?{cut:true as const}:{}),...(details==='changes'?{changes:file.changes}:{}),
    ...(own&&!file.unread&&file.kind!=='deleted'?{key:`c${idOf(file.row)}-${file.n}`}:{}),...(own?.root==='work'?{work:true as const}:{})};
  });
  return {...(subagents.length?{subagents}:{}),...(changed.length?{changed}:{})};

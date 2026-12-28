@@ -55,8 +55,8 @@ export function FileRow({file,href,read,c,t}:{file:ChangedFile,href:string,read:
   <ShellIcon name="file"/>
   {file.key&&file.state!=='notNow'?<a className="flist__p" dir="ltr" href={href} download={file.name.split('/').pop()} target="_blank" rel="noreferrer" aria-label={t('attachOpen',file.name)}>{file.name}</a>:<span className="flist__p" dir="ltr">{file.name}</span>}
   <span className="tag">{c(fileKinds[file.kind].tag)}</span>
-  <button type="button" className="flist__open" aria-expanded={open} aria-controls={id} aria-label={counts?`${show}, ${c('fileLines',counts.added,counts.removed)}`:show} onClick={press}>
-   {counts&&<Counts {...counts} c={c}/>}<ShellIcon name="chevronDown" className="chev"/></button>
+  <button type="button" className="flist__open" aria-expanded={open} aria-controls={id} aria-label={counts?`${show}, ${c('fileLines',counts.added,counts.removed)}`:file.cut?`${show}, ${c('fileChangePart')}`:show} onClick={press}>
+   {counts?<Counts {...counts} c={c}/>:file.cut&&<span className="diffn">{c('fileChangePart')}</span>}<ShellIcon name="chevronDown" className="chev"/></button>
   {open&&<div className="fchg" id={id}>
    {!got?<p className="fchg__n" role="status">{c('fileChangeLoading')}</p>
     :got==='gone'?<p className="fchg__n" role="status">{c('fileChangeGone')}</p>

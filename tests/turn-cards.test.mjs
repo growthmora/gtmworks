@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openedChanges } from '../lib/file-changes.mjs';
+import { openedChanges, writtenWhole } from '../lib/file-changes.mjs';
 import { changedFiles, compactedMessage, delegationRow, subagentCards } from '../lib/turn-cards.mjs';
 
 // The cards a Turn leaves (#1488), read from the Engine's session rows as the probe recorded them
@@ -78,7 +78,9 @@ test('a change of more than 80 lines is counted whole from the patch answer\'s o
  assert.deepEqual(told(file),['/work/mira/long.md','edited',120,0]);
  assert.equal(file.changes[0].cut,undefined);
  const [short]=changedFiles([toolRow('patch',{success:true},cut)]);
- assert.deepEqual(told(short),['/work/mira/long.md','edited',77,0]);
+ // What is left of a cut change is not its count, whatever other change the file has.
+ assert.deepEqual([told(short),short.cut],[['/work/mira/long.md','edited',undefined,undefined],true]);
+ assert.deepEqual(changedFiles([edited(whole,cut),toolRow('patch',{success:true},cut)]).map(each=>[told(each),each.cut,each.changes.length]),[[told(short),true,2]]);
  assert.equal(short.changes[0].cut,true);
  assert.equal(drawn(short.changes[0]).at(-1),'+line 77','the Engine\'s own summary is no line of the file');
  // Cut just where a part of the file ends, it is still marked.
@@ -124,6 +126,12 @@ test('a file written whole with no diff kept is listed as written, with its word
  assert.deepEqual(changedFiles([rows[1]]).map(file=>[file.path,file.changes[0].kind]),[['/work/mira/plan.md','gone']]);
 });
 
+test('an answer the Engine wrote a note of its own after is read all the same',()=>{
+ const note='\n\n[Tool loop warning: repeated_call; count=3; try another way]';
+ const row=(tool,answer)=>({...toolRow(tool,answer),content:JSON.stringify(answer)+note});
+ assert.deepEqual(changedFiles([row('write_file',{bytes_written:1,resolved_path:'/w/a.md'}),row('patch',{success:true,diff:'--- a//w/b.md\n+++ b//w/b.md\n@@ -1 +1 @@\n-a\n+b\n'}),row('write_file',{error:'no',resolved_path:'/w/c.md'})]).map(told),[['/w/a.md','written',undefined,undefined],['/w/b.md','edited',1,1]]);
+});
+
 test('an opened change leaves out what a Step leaves out, saying so in its place, on the old side and the new',()=>{
  const secret=`sk-${'a1B2'.repeat(12)}`;
  const [file]=changedFiles([edited(`--- a/.env\n+++ b/.env\n@@ -1,6 +1,6 @@\n # keys\n-OPENAI_API_KEY=${secret}\n+OPENAI_API_KEY=${secret}9\n password:\n-  old words\n+  new words\n run hermes now\n-end\n+done\n`)]);
@@ -139,7 +147,10 @@ test('an opened change longer than a Step\'s part ends where it is cut, and says
  assert.equal(file.added,900);
  const [opened]=openedChanges(file.changes);
  assert.equal(opened.cut,true);
- assert.equal(opened.parts[0].length,640);
+ assert.equal(opened.parts[0].length,633);
+ // A line end is counted too, so a file of empty lines is cut as well.
+ const [empty]=openedChanges([writtenWhole('\n'.repeat(200000))]);
+ assert.deepEqual([empty.cut,empty.parts[0].length],[true,64000]);
 });
 
 test('a message the Engine archived with no words left is a compacted one; one that kept its words, or a call, is not',()=>{

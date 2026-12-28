@@ -354,6 +354,7 @@
   "fileWritten": "Written",
   "fileDeleted": "Deleted",
   "fileShowChange": "Show what changed in {0}",
+  "fileChangePart": "Part not shown",
   "fileChangeOf": "Change {0} of {1}",
   "fileChangeLoading": "Reading what changed…",
   "fileChangeFailed": "What changed could not be read.",

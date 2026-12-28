@@ -67,12 +67,13 @@ export function FilesChanged({files,href,read,c,t}:{files:ChangedFile[],href:(fi
  const [open,setOpen]=useState(false);
  const id=useId();
  const meta=(['new','edited','written','deleted'] as const).flatMap(kind=>{ const count=files.filter(file=>file.kind===kind).length; return count?[c(fileKinds[kind].count,count)]:[]; }).join(' · ');
- const counts=files.filter(file=>file.added!==undefined);
+ // The whole Turn's lines, only where every file's are known.
+ const known=files.every(file=>file.added!==undefined);
  return <section className="tcard" data-card="files-changed">
   <button type="button" className="tcard__head" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(!open)}>
    <span className="tcard__ic"><ShellIcon name="diff"/></span>
    <span className="tcard__titles"><span className="tcard__t">{c(...counted('filesChanged',files.length))}</span><span className="tcard__m">{meta}</span></span>
-   {!!counts.length&&<Counts added={counts.reduce((sum,file)=>sum+(file.added??0),0)} removed={counts.reduce((sum,file)=>sum+(file.removed??0),0)} c={c}/>}<ShellIcon name="chevronDown" className="chev"/></button>
+   {known&&<Counts added={files.reduce((sum,file)=>sum+(file.added??0),0)} removed={files.reduce((sum,file)=>sum+(file.removed??0),0)} c={c}/>}<ShellIcon name="chevronDown" className="chev"/></button>
   <ul className="flist" id={id} hidden={!open}>{files.map(file=><FileRow key={file.id} file={file} href={href(file)} read={()=>read(file)} c={c} t={t}/>)}</ul>
  </section>;
 }

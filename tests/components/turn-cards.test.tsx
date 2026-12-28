@@ -92,6 +92,15 @@ test('a read that failed says so with Try again, which reads it; one the Engine 
  await expect.element(screen.getByText('What changed here is no longer kept.')).toBeVisible();
 });
 
+test('the card adds up its lines only where every file\'s are known, and a row whose change the Engine cut says so in place of a count',async()=>{
+ const cut=file({id:1,name:'long.md',added:undefined,removed:undefined,cut:true});
+ const screen=await card5485([file(),cut],async()=>[change]);
+ await expect.element(screen.getByRole('button',{name:'Show what changed in long.md, Part not shown'})).toBeVisible();
+ expect(document.querySelector('.tcard__head .diffn')).toBeNull();
+ await screen.rerender(<Card files={[file(),file({id:2,name:'b.md'})]} read={async()=>[change]}/>);
+ await expect.element(screen.getByLabelText('2 lines added, 2 removed')).toBeVisible();
+});
+
 test('every change of a file shows in order; one written whole says what is not known, and one cut says the rest is not shown',async()=>{
  const screen=await card5485([file({kind:'written',added:undefined,removed:undefined})],async()=>[{kind:'written',parts:[[{sign:' ',text:'first words'}]]},{...change,cut:true}]);
  await expect.element(screen.getByText('1 written',{exact:true})).toBeVisible();
