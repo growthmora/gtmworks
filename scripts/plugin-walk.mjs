@@ -146,6 +146,8 @@ export const steps={
  'a Routine\'s runs are read':{routes:['GET /routine-runs/{job}','GET /routine-week'],
   does:async({on,kept})=>{ const {id}=await kept.routine; return [await on().routines.runs({id}),await on().routines.lastResult({id}),await on().routines.week({since:0})]; },
   works:([runs,last,week])=>runs.state==='found'&&last.state==='found'&&week.state==='found'&&week.unread===0&&!week.older},
+ 'what its Routines run is asked, as prints':{routes:['GET /routine-prints'],
+  does:async({on,kept})=>{ const {id}=await kept.routine; const said=await on().routines.prints(); return {state:said.state,print:said.prints?.get(id)}; },works:said=>said.state==='found'&&/^[0-9a-f]{64}$/.test(said.print)},
  // No Agent here has the App: what the gateway's part of the plugin says of that comes from its route.
  'a Routine is asked to look for something new':{routes:['GET /routine-looks','POST /gtmworks/routine-looks/kinds','POST /gtmworks/routine-looks/fields','POST /gtmworks/routine-looks/on','POST /gtmworks/routine-looks/off'],
   does:async({on,kept,read})=>{ const {routines}=on(); const {id}=await kept.routine; const look={source:'odoo',kind:'crm.lead',filter:null};

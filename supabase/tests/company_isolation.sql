@@ -21,7 +21,7 @@ insert into isolation_matrix(name) values
  ('held_agent_changes'),('hermes_agents'),
  ('invitation_agent_access'),('kanban_cards'),('lead_agent_requests'),('lead_agent_temperaments'),('lead_made_agents'),
  ('member_activity'),('member_agent_access'),('member_audit'),('member_invitations'),('member_notes'),('members'),
- ('note_runs'),('numbers_layouts'),('screen_notes'),('provider_names'),('provider_order'),('reply_cards'),('role_permissions'),('routine_results'),('routine_runs_open'),('sidebar_views'),('stopped_runs'),('team_chat_answers'),('team_chat_awaited'),('team_chat_mentions'),('team_chat_opens'),('team_chat_reactions'),('team_chat_stops'),('team_chat_writers'),
+ ('note_runs'),('numbers_layouts'),('screen_notes'),('provider_names'),('provider_order'),('reply_cards'),('role_permissions'),('routine_results'),('routine_runs_open'),('sidebar_views'),('standing_permissions'),('standing_permission_routines'),('standing_permission_runs'),('stopped_runs'),('team_chat_answers'),('team_chat_awaited'),('team_chat_mentions'),('team_chat_opens'),('team_chat_reactions'),('team_chat_stops'),('team_chat_writers'),
  ('unshared_profiles'),
  ('waiting_items'),
  ('whiteboards'),('whiteboard_items'),('whiteboard_agent_changes'),('whiteboard_marks'),
@@ -98,7 +98,7 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  -- An Administrators' alert (#4438) names its kind, its reason and at least one account.
  -- A browser a person allowed (#4439): its push address and keys.
  ('push_subscriptions', $${"endpoint": "'https://push.example.com/isolation'", "p256dh": "repeat('A', 87)", "auth": "repeat('A', 22)"}$$),
- ('company_alerts', $${"kind": "'ai_account'", "subject": "'openai-codex'", "reason": "'quota'", "names": "array['isolation']"}$$),
+ ('company_alerts', $${"kind": "'ai_account'", "subject": "'openai-codex'", "reason": "'quota'", "names": "array['isolation']", "person_id": "null"}$$),
  -- A row beside a Card on the Engine's Kanban board (#836) names the Engine's task.
  ('kanban_cards', $${"task_id": "'t_isolation'"}$$),
  ('members', $${"person_id": "'e3370000-0000-0000-0000-000000000002'", "role": "'contributor'"}$$),
@@ -127,6 +127,9 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  -- A change an Agent made to one (#5051) names its key and its turn.
  ('whiteboard_agent_changes', $${"key": "'isolation'", "turn": "'isolation'"}$$),
  -- What a person said of a node (#5241) names what it was and the node's level; only a stop has no day.
+ ('standing_permissions', $${"kind": "'whiteboard'"}$$),
+ ('standing_permission_routines', $${"routine_id": "'aaaaaa'", "print": "repeat('ab', 32)"}$$),
+ ('standing_permission_runs', $${"run": "'isolation'"}$$),
  ('whiteboard_marks', $${"how": "'stopped'", "level": "'goal'"}$$),
  ('waiting_items', $${"card_id": "1"}$$)
 ) v(name, fixed) where m.name = v.name;

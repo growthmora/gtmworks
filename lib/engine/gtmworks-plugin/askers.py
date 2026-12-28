@@ -6,7 +6,9 @@ Kept as each Turn begins and let go as it ends, by the Engine's own record of th
 - in a private Conversation, the message a person sent (presses.py says how one is known), by its row and its uid in the
   Engine's store: gtmworks knows who wrote it (``conversation_writers``), who may be another than the Conversation's person;
 - in a Team chat, the author gtmworks gave the message when it sent it (writers.py);
-- nobody, for a press on an Agent's page, a Routine, a board Task, another Agent's message, and a Turn the Engine began;
+- a Routine's, by the Engine's own record of the fire (routine_prints.py): no person's either, but an Administrator may have allowed
+  that Routine one board (#5427, ADR 0100);
+- nobody, for a press on an Agent's page, a Run a webhook began, a board Task, another Agent's message, and a Turn the Engine began;
 - unknown, for a Team chat's message with no author: a person's too long to name one, or a Turn that began by itself.
 
 A sub-agent acts for whoever the Turn that sent it answers, while that Turn runs: it can wait for its place and begin after it, or
@@ -17,9 +19,11 @@ from __future__ import annotations
 import sqlite3
 import time
 
-from . import presses, surface, writers
+from . import auto_load, presses, routine_prints, surface, writers
 
-PERSON, WRITER, NOBODY, UNKNOWN = "person", "writer", "nobody", "unknown"
+PERSON, WRITER, ROUTINE, NOBODY, UNKNOWN = "person", "writer", "routine", "nobody", "unknown"
+# What a sub-agent has of the Turn that sent it.
+COPIED = "how, writer, message_row, message_uid, session, began, routine, print"
 # A Turn whose end was not told is let go after a day.
 LIFE = 86400
 
@@ -29,10 +33,11 @@ def _db():
     db = store.opened()
     db.execute("CREATE TABLE IF NOT EXISTS turn_askers (session_id TEXT PRIMARY KEY, turn_id TEXT NOT NULL, how TEXT NOT NULL, "
                "writer TEXT NOT NULL, message_row INTEGER, message_uid TEXT, session TEXT NOT NULL, began REAL NOT NULL, "
-               "parent TEXT NOT NULL DEFAULT '')")
-    if "parent" not in {column[1] for column in db.execute("PRAGMA table_info(turn_askers)")}:
+               "parent TEXT NOT NULL DEFAULT '', routine TEXT NOT NULL DEFAULT '', print TEXT NOT NULL DEFAULT '')")
+    had = {column[1] for column in db.execute("PRAGMA table_info(turn_askers)")}
+    for name in {"parent", "routine", "print"} - had:
         try:
-            db.execute("ALTER TABLE turn_askers ADD COLUMN parent TEXT NOT NULL DEFAULT ''")
+            db.execute(f"ALTER TABLE turn_askers ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
         except sqlite3.OperationalError as error:
             # Another opener of the same moment added it.
             if "duplicate column" not in str(error).lower():
@@ -45,7 +50,7 @@ def _let_go(db, turn: str) -> None:
     the one it goes on from: the parent's, whose next Turn can answer another person."""
     if turn:
         db.execute("WITH RECURSIVE over(turn) AS (SELECT ? UNION SELECT one.turn_id FROM turn_askers one JOIN over ON one.parent = over.turn "
-                   "WHERE one.turn_id != '') UPDATE turn_askers SET how = ?, writer = '', message_row = NULL, message_uid = NULL "
+                   "WHERE one.turn_id != '') UPDATE turn_askers SET how = ?, writer = '', message_row = NULL, message_uid = NULL, routine = '', print = '' "
                    "WHERE parent IN (SELECT turn FROM over)", (turn, NOBODY))
 
 
@@ -60,8 +65,7 @@ def sent(parent_session_id="", parent_turn_id="", child_session_id="", **_kwargs
         with db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("DELETE FROM turn_askers WHERE session_id = ?", (child,))
-            db.execute("INSERT INTO turn_askers (session_id, turn_id, how, writer, message_row, message_uid, session, began, parent) "
-                       "SELECT ?, '', how, writer, message_row, message_uid, session, began, turn_id FROM turn_askers "
+            db.execute(f"INSERT INTO turn_askers (session_id, turn_id, {COPIED}, parent) SELECT ?, '', {COPIED}, turn_id FROM turn_askers "
                        "WHERE turn_id != '' AND turn_id = CASE WHEN ? != '' THEN ? ELSE turn_id END AND (? != '' OR session_id = ?) LIMIT 1",
                        (child, turn, turn, turn, str(parent_session_id or "")))
     finally:
@@ -81,7 +85,7 @@ def began(session_id="", turn_id="", user_message=None, conversation_history=Non
             for (before,) in db.execute("SELECT turn_id FROM turn_askers WHERE session_id = ?", (session,)).fetchall():
                 _let_go(db, before)
             db.execute("DELETE FROM turn_askers WHERE session_id = ? AND turn_id != '' OR began <= ?", (session, now - LIFE))
-        how, writer, row, uid, chat, since, parent, own = NOBODY, "", None, None, session, now, "", True
+        how, writer, row, uid, chat, since, routine, was, parent, own = NOBODY, "", None, None, session, now, "", "", "", True
         if presses.PRESSED.match(presses._text(user_message)):
             pass
         elif surface.chat_of(platform) == writers.PLATFORM:
@@ -90,20 +94,21 @@ def began(session_id="", turn_id="", user_message=None, conversation_history=Non
         elif presses._sent(conversation_history):
             last = conversation_history[-1] if isinstance(conversation_history, list) and conversation_history else {}
             how, row, uid = PERSON, last.get("_row_id"), last.get("message_uid")
+        elif platform == auto_load.CRON and (run := routine_prints.running(session)):
+            how, routine, was = ROUTINE, run["job"], run["print"]
         else:
             # A sub-agent's, when a Turn sent it: that Turn's, never the one its chat is in by now.
             own = False
         with db:
             # What the sending left is read and this Turn written in one step: a Turn that ends beside it lets it go.
             db.execute("BEGIN IMMEDIATE")
-            held = db.execute("SELECT how, writer, message_row, message_uid, session, began, parent FROM turn_askers WHERE session_id = ?", (session,)).fetchone()
+            held = db.execute(f"SELECT {COPIED}, parent FROM turn_askers WHERE session_id = ?", (session,)).fetchone()
             if held and not own:
-                how, writer, row, uid, chat, since, parent = held
+                how, writer, row, uid, chat, since, routine, was, parent = held
             db.execute("DELETE FROM turn_askers WHERE session_id = ?", (session,))
-            db.execute("INSERT INTO turn_askers (session_id, turn_id, how, writer, message_row, message_uid, session, began, parent) "
-                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            db.execute(f"INSERT INTO turn_askers (session_id, turn_id, {COPIED}, parent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        (session, str(turn_id or ""), how, writer, row if isinstance(row, int) else None,
-                        str(uid) if uid else None, chat, since, parent))
+                        str(uid) if uid else None, chat, since, routine, was, parent))
     finally:
         db.close()
 
@@ -122,19 +127,20 @@ def ended(session_id="", turn_id="", **_kwargs) -> None:
 
 def asking(sessions: list[str]) -> dict:
     """Whose message the Turn of a session answers, asked with the session and each one it goes on from, nearest first (a
-    session gets another id when its chat is compacted, in the middle of a Turn too), as gtmworks's server reads it, and the
-    Turn's own id."""
+    session gets another id when its chat is compacted, in the middle of a Turn too), as gtmworks's server reads it, the Turn's
+    own id, and whether another Turn sent it."""
     db = _db()
     try:
         for session in sessions:
-            held = db.execute("SELECT turn_id, how, writer, message_row, message_uid, session, began FROM turn_askers "
-                              "WHERE session_id = ?", (session,)).fetchone()
+            held = db.execute(f"SELECT turn_id, {COPIED}, parent FROM turn_askers WHERE session_id = ?", (session,)).fetchone()
             if held:
-                turn, how, writer, row, uid, chat, since = held
+                turn, how, writer, row, uid, chat, since, routine, was, parent = held
                 # The chat first: a sub-agent's own session is none gtmworks knows.
-                return {"turn": turn, "by": {"how": how, "sessions": list(dict.fromkeys([chat, *sessions])), "began": since,
+                return {"turn": turn, "child": bool(parent), "by": {"how": how, "sessions": list(dict.fromkeys([chat, *sessions])), "began": since,
                                              **({"writer": writer} if writer else {}), **({"row": row} if row else {}),
-                                             **({"uid": uid} if uid else {})}}
+                                             **({"uid": uid} if uid else {}),
+                                             # A Routine as it was when its Run began, and as it is now: it may be changed while it runs.
+                                             **({"routine": routine, "print": was, "now": routine_prints.now(routine)} if how == ROUTINE else {})}}
     finally:
         db.close()
-    return {"turn": "", "by": {"how": NOBODY, "sessions": sessions, "began": 0}}
+    return {"turn": "", "child": False, "by": {"how": NOBODY, "sessions": sessions, "began": 0}}

@@ -3,7 +3,7 @@
 # pinned image with gtmworks's plugin mounted as an install mounts it, and with this checkout's own app, worker and local database
 # behind it, so nothing between the chat and the board is stood in for but the model. It prints the answers of
 # docs/engine-probes/whiteboards.md, exits non-zero when one is not as recorded, and removes the Engine and stops the app. About
-# four minutes. The local app must not run (`npm run cloud:down`).
+# eight minutes. The local app must not run (`npm run cloud:down`).
 #
 #   sh docs/engine-probes/whiteboards/run.sh
 #   PROBE_KEEP=1 sh docs/engine-probes/whiteboards/run.sh   leave both up; the app's log is $STACK_STATE/whiteboards-app.log

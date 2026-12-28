@@ -13,7 +13,8 @@ import { detailsTabs } from '@/app/agent-details-tabs';
 import { ConnectedTools } from '@/app/connected-tools';
 import { AgentLibrary } from '@/app/agent-library';
 import { AgentScreen } from '@/app/agent-screen';
-import { AgentMemoryPart, AgentPermissionsPart, ConversationFilesPart } from '@/app/agent-details-parts';
+import { AgentMemoryPart, ConversationFilesPart } from '@/app/agent-details-parts';
+import { AgentPermissionsPart } from '@/app/whiteboard-permissions';
 import { AgentRoutines } from '@/app/agent-routines';
 import { companyKnowledgeHref } from '@/lib/settings-sections.mjs';
 import { AgentBoardTasks } from '@/app/agent-board-tasks';
@@ -83,7 +84,7 @@ export async function agentDetailsParts(db:Db,{company,companyName,agent,name:na
    routines:<AgentRoutines key={agent} company={company} person={me} agent={agent} name={name} canManage={roleAtLeast(role,'manager')} canWrite={writer}/>,
    // Its standing permissions (#166) and its memory (#350) are its own Engine profile's: each is read from the browser
    // when shown (#769, ADR 0030), so the details never wait on the Engine and no part holds another.
-   permissions:<AgentPermissionsPart key={`standing-${agent}`} company={company} agent={agent} canRevoke={roleAtLeast(role,'manager')}/>,tasks:tasksTab,library,
+   permissions:<AgentPermissionsPart key={`standing-${agent}`} company={company} slug={slug} agent={agent} name={name} owner={roleAtLeast(role,'owner')} canRevoke={roleAtLeast(role,'manager')}/>,tasks:tasksTab,library,
    // The files of the Conversation it is opened from (#1331): read from the browser when shown, from the Conversation's
    // Engine session, as the thread's own files are (#880).
    files:conversation?<ConversationFilesPart key={`files-${conversation}`} slug={slug} conversation={conversation} agentName={name}/>:undefined,

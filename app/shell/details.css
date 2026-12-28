@@ -478,3 +478,25 @@
 .gw :is(.details, .ag-panel) :not(.fw) > .dot--working { background: var(--gw-accent); }
 .gw :is(.details, .ag-panel) :not(.fw) > .dot--waiting { background: var(--gw-wait); }
 .gw .dp-scrim { display: none; }
+
+/* The whiteboards an Agent's Routines may use (#5427, app/whiteboard-permissions.tsx), under its standing permissions: a row puts its
+   button under the words where they would starve; the form is the Agent page's own (.ag-setup, .rt-skill). */
+.gw .bp { display: flex; flex-direction: column; gap: var(--s2); margin-top: var(--s2); }
+.gw .bp .bp-row { flex-wrap: wrap; align-items: flex-start; }
+.gw .bp .bp-row > .panel-row__text { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.gw .bp .bp-row .link-btn:not(.bp-take) { display: inline; min-height: 0; padding: 0; margin: 0; text-align: start; white-space: normal; font-size: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.gw .bp-routines { list-style: none; margin: 0; padding: 0; }
+.gw .bp-changed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-block: 4px; }
+.gw .bp-words { white-space: pre-line; }
+.gw .bp-add { align-self: flex-start; }
+.gw .bp-form p { margin: 0; overflow-wrap: anywhere; }
+.gw .bp-form :is(.set-field, .rt-skills, .set-input) { min-width: 0; max-width: 100%; }
+.gw .bp-form :is(.bp-hint, .bp-tells p) { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .bp-tells { display: grid; gap: 6px; }
+.gw .bp-form .bp-tells p { color: var(--gw-text-2); }
+@media (max-width: 720px) {
+  .gw .bp :is(.bp-take, .bp-add, .btn), .gw .bp-form .rt-skill { min-height: 44px; }
+  .gw .bp :is(.bp-row, .bp-form) .link-btn:not(.bp-take) { display: inline-block; min-height: 44px; padding-block: 11px; }
+  .gw .bp .bp-row > .panel-row__text { flex-basis: calc(100% - 48px); }
+  .gw .bp .bp-take { margin-inline-start: auto; }
+}

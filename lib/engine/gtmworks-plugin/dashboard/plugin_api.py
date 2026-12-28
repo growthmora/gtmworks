@@ -28,7 +28,8 @@ says, and which of them name a file, as the Tasks of a board that hold one (#481
 alone; and, for one profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py), and its
 webhooks made to work on the Engine's one listener (#4203, webhooks.py); and, for one
 profile, its Routines that run only when something is new, with when each last looked, and the run history of one without
-the looks that woke nobody (#4204, look_store.py), and the times a Routine that starts after others had run already (#5424); and, for the
+the looks that woke nobody (#4204, look_store.py), the times a Routine that starts after others had run already (#5424), and a print of
+what each of its Routines runs (#5427, routine_prints.py); and, for the
 root profile's subscription accounts, each entry's email and whether the one provider-wide usage slot belongs to it
 (#4163, subscription_accounts.py), and, for any profile, what each of its AI accounts can do now (#4438,
 account_states.py). Only the hub check reaches out of the Engine, to the hub's own sources, as the
@@ -93,6 +94,7 @@ session_search = _beside("session_search")
 usage_outcomes = _beside("usage_outcomes")
 quick_commands = _beside("quick_commands")
 look_store = _beside("look_store")
+routine_prints = _beside("routine_prints")
 after_store = _beside("after_store")
 routine_after = _beside("routine_after")
 webhooks = _beside("webhooks")
@@ -773,6 +775,15 @@ def routine_looks(profile: str = Query(min_length=1, max_length=64)):
     from hermes_cli.web_server_profiles import _config_profile_scope
     with _config_profile_scope(profile):
         return {"looks": look_store.listed(_ended_as)}
+
+
+# What each of the profile's Routines runs, as one print (#5427, routine_prints.py): a standing permission holds for a Routine as
+# it was when an Administrator allowed it.
+@router.get("/routine-prints")
+def routine_prints_of(profile: str = Query(min_length=1, max_length=64)):
+    from hermes_cli.web_server_profiles import _config_profile_scope
+    with _config_profile_scope(profile):
+        return {"prints": routine_prints.listed()}
 
 
 # The profile's Routines that start after other Agents' Routines (#5424, ADR 0099), as their rows show them: how each source

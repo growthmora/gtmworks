@@ -203,6 +203,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/routine_gate.py',
   'lib/engine/gtmworks-plugin/routine_looks.py',
   'lib/engine/gtmworks-plugin/routine_history.py',
+  'lib/engine/gtmworks-plugin/routine_prints.py',
   'lib/engine/gtmworks-plugin/routine_week.py',
   'lib/engine/gtmworks-plugin/routines.py',
   'lib/engine/gtmworks-plugin/sales.py',

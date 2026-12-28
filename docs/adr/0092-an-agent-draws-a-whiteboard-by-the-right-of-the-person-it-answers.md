@@ -30,7 +30,8 @@ tickets open it: an Agent draws on it (#5051), other things are put on it (#5052
    nobody's from then on, and makes no board: whose it would be cannot be told. A Team chat's message with no author is the same.
 3. **A Run no person's message started is nobody's**: a Routine, a Kanban Task, a press on a page an Agent made, another Agent's
    message. It reads and changes the boards shared with the Company alone, and a board it makes is shared. In a private
-   Conversation such a Run makes none, for the board would be shown to people who may not read the chat.
+   Conversation such a Run makes none, for the board would be shown to people who may not read the chat. A Routine that an Administrator
+   let use one board has that board too ([ADR 0100](0100-an-administrator-lets-a-routine-use-one-whiteboard-by-a-standing-permission.md)).
 4. **An Agent never deletes a board for good, shares one or makes one private.** It says where the person does that.
 5. **A person is never overruled while they are at it.** Which node each open page is writing in, its words, its note or its link, is told by its own socket and
    held in the memory of the web server; an Agent's change to that node is refused. Which Agent is changing the board is told the

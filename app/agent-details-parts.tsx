@@ -8,9 +8,7 @@ import { settingsReads } from '@/lib/settings-part-queue.mjs';
 import { withinLimit } from '@/lib/within-limit';
 import { whileSaving } from '@/app/while-saving';
 import { AgentMemory, type AgentMemoryProps } from '@/app/agent-memory';
-import { StandingPermissions } from '@/app/standing-permissions';
 import type { MemoryNote } from '@/lib/engine.mjs';
-import type { StandingPermission } from '@/lib/standing-permissions.mjs';
 import type { ConversationFile } from '@/lib/conversation-messages';
 import { fileSize } from '@/lib/agent-details.mjs';
 import { named } from '@/lib/bidi';
@@ -73,15 +71,6 @@ export function AgentMemoryPart(props:Omit<AgentMemoryProps,'notes'|'main'|'rere
  }
  if(read.state==='failed') return <section className="dp-sec"><PartUnread words={t('agentMemoryUnread')} again={reread} asking={asking}/></section>;
  return <AgentMemory {...props} notes={read.value.notes} main={read.value.main} reread={reread}/>;
-}
-
-const permissionsOf=(body:unknown)=>{ const read=body as {permissions?:unknown}; return Array.isArray(read?.permissions)?read.permissions as StandingPermission[]:null; };
-// The Agent's standing permissions (#166) close the Activity tab; while they are read, and when they cannot be, nothing
-// is drawn there, as a profile with none draws nothing.
-export function AgentPermissionsPart({company,agent,canRevoke}:{company:string,agent:string,canRevoke:boolean}) {
- const [read]=usePart(`/api/agent-permissions?company=${company}&agent=${agent}`,permissionsOf);
- if(read.state!=='found'||!read.value.length) return null;
- return <StandingPermissions company={company} agent={agent} permissions={read.value} canRevoke={canRevoke} returnTo="dp-settings"/>;
 }
 
 const filesOf=(body:unknown)=>{ const read=body as {files?:unknown}; return Array.isArray(read?.files)?read.files as ConversationFile[]:null; };

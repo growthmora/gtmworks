@@ -244,7 +244,7 @@
   },
   "company_alerts": {
    "group": "people",
-   "why": "That a Company's Administrators were told of a fault that stopped its Agents: which fault, in which words, when, and when it was over, one open row per fault (#4438), and who marked a failed request from outside handled (#4440). Whether an account works, and what an App, a Routine or a request did, is read from the Engine each time and is not here."
+   "why": "That a Company's Administrators were told of a fault that stopped its Agents: which fault, in which words, when, and when it was over, one open row per fault (#4438), who marked a failed request from outside handled (#4440), and that one Administrator was told that a Routine used the whiteboard they let it use, or changed since (#5427). Whether an account works, and what an App, a Routine or a request did, is read from the Engine each time and is not here."
   },
   "push_subscriptions": {
    "group": "people",
@@ -590,6 +590,18 @@
    "group": "people",
    "why": "Each time a person agreed to, kept or stopped a Goal, a Strategy or a Decision on a whiteboard: who, when, to which words, why it was stopped, who owns it and the day it is looked at again (#5241, ADR 0095). The Engine knows none of it."
   },
+  "standing_permissions": {
+   "group": "people",
+   "why": "What an Administrator allowed an Agent in the Routines they picked: one whiteboard, to read or to change, their own words on when to act, who gave it and when it was last used (#5427, ADR 0100). Not what a Routine may do in general: the Engine keeps its Routines and its own approvals."
+  },
+  "standing_permission_routines": {
+   "group": "people",
+   "why": "The Routines an Administrator picked for a standing permission, each by its id with a print of what it ran when they allowed it, never what it says (#5427, ADR 0100)."
+  },
+  "standing_permission_runs": {
+   "group": "people",
+   "why": "What each Run did on a whiteboard under a standing permission, by the nodes' ids, until its one line is in the Activity log; gone two days after (#5427, ADR 0100)."
+  },
   "whiteboard_image_drops": {
    "group": "people",
    "why": "Whiteboards deleted for good whose images the worker still has to take out of the install's storage (#5052, ADR 0092)."
@@ -658,6 +670,10 @@
   "Whiteboard images": {
    "kind": "checks and corrects",
    "does": "Empties the private bucket's folder of each whiteboard deleted for good (#5052)."
+  },
+  "Standing permission lines": {
+   "kind": "checks and corrects",
+   "does": "Writes the Activity log's line of a Routine's Run that used a standing permission and whose end the Engine never told, a day after its last call (#5427)."
   },
   "Screen note pictures": {
    "kind": "checks and corrects",

@@ -244,6 +244,14 @@
   "logActSignInAdded": "added a saved sign-in for",
   "logActSignInChanged": "changed a saved sign-in for",
   "logActSignInRemoved": "removed a saved sign-in for",
+  "logActPermissionGiven": "let {0} use a whiteboard in its Routines",
+  "logActPermissionAgain": "allowed a changed Routine of {0} to use a whiteboard again",
+  "logActPermissionTakenBack": "took back a whiteboard from the Routines of {0}",
+  "logActPermissionUsed": "used a whiteboard {0} allowed, in the Routine",
+  "logPermissionReads": "Read",
+  "logPermissionWrites": "Read and write",
+  "logPermissionDid": "{0} added, {1} edited, {2} moved, {3} joined",
+  "logPermissionOnlyRead": "Read only, nothing changed",
   "logActRoutineAfterSet": "set what a routine of {0} starts after",
   "logActRoutineAfterRemoved": "removed what a routine of {0} starts after"
 }

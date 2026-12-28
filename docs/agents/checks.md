@@ -92,6 +92,10 @@ Run `sh docs/engine-probes/asked-calls/run.sh` (about two minutes, #5144). gtmwo
 
 Run `sh docs/engine-probes/prepared-summary/run.sh` (about two minutes, #5221): a long Turn goes on while its summary is written, and the summary leaves the rows `lib/compaction-carrier.mjs` reads. Run `sh docs/engine-probes/prepared-summary/growing.sh` too (about three minutes, #5310): a summary that grows at each compaction holds a Turn no longer than the managed limit each time. Each exits non-zero when an answer changed. When the new pin contains Hermes's own fix for that growth (`NousResearch/hermes-agent`, issue 169875, pull request 171783, open on 2026-12-26), measure the limit again with `growing.sh`: `compression.context_total_ceiling_seconds` in `scripts/engine-managed.yml` was set for summaries that grow. First make the probe's fake model write what the fixed Engine asks for: `longSummary` in `docs/engine-probes/engine-stack/fake-model.mjs` keeps the whole summary before it and adds to it, whatever it is asked. A new limit also changes `NAMED` in `growing.sh`.
 
+## Every Engine pin bump: which Routine a Run is
+
+A standing permission holds in one Routine's own Run (#5427, ADR 0100). gtmworks's plugin knows that Run, and whether it was given words from outside, by the Engine's own record of the fire (`lib/engine/gtmworks-plugin/routine_prints.py`, `gateway.session_cron`), which is an Engine internal. The pull request that bumps the pin runs `sh docs/engine-probes/whiteboards/run.sh` (about eight minutes); it exits non-zero when an answer changed. A name that is gone makes every Run nobody's, so nothing opens by it.
+
 ## Every Engine pin bump: an App reaching the open Conversations
 
 An App connected for an Agent reaches its private Conversations, its Team chat and its Runs' sessions on their next turn through three different refreshes of the Engine (#2253, #4450), each an Engine internal. The pull request that bumps the pin runs `sh docs/engine-probes/app-reload/run.sh` on the new image (about a minute and a half); it exits non-zero when an answer changed.

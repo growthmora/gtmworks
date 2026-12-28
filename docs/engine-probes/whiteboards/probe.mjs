@@ -2,9 +2,9 @@
 // Conversation and in its Team chat; the pinned Engine runs gtmworks's plugin, whose tools call the app; and what became of
 // each board is read as each person reads it. Only the model is stood in for: a message carries what it would have answered.
 // It exits non-zero when an answer is not as recorded. PROBE_SHOTS=<folder> also keeps pictures.
-import {randomUUID} from 'node:crypto';
+import {createHmac,randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
-import {engine,fail,main,manage,must,sleep,startRun,waitRun} from '../engine-stack/engine.mjs';
+import {docker,engine,fail,main,manage,must,sleep,startRun,waitRun} from '../engine-stack/engine.mjs';
 const {chromium}=createRequire(import.meta.url)('@playwright/test');
 
 const origin='http://127.0.0.1:3000', slug='rs-learning', company='10000000-0000-0000-0000-000000000001', MAIN=`co-${company.replaceAll('-','')}`;
@@ -95,5 +95,37 @@ await main(async()=>{
  answer('B7 a node joined already, and a Task that is not there: refused, and why',[another,nowhere].map(one=>one.refused?.[0]?.reason),['alreadyJoined','taskGone']);
  const pressed=await press(flyers.id,'Print the flyers'); answer('B7 a person\'s press after it answers the Agent\'s Task',pressed===task.task_id,true);
  const theirsNow=await press(bank.id,'Call the bank'); const [same]=await told(omar,[create('Call the bank',bankKey)]); answer('B7 and kanban_create after a person\'s press answers the person\'s',Boolean(theirsNow)&&same.task_id===theirsNow,true,JSON.stringify([theirsNow,same]).slice(0,200));
+ // B8 a standing permission (#5427): one private board, for one Routine of the main Agent, given by the Administrator in the app. Each Run is the
+ // Engine's own fire of the job; what its tools answered is read from that Run's session, and its sub-agent's from the sub-agent's.
+ const [year]=await told(omar,[tool('whiteboard_make',{title:'Year plan',outline:'- Private schools first\n  - Call ten schools'})]); const plan8=year.whiteboard, first8=(await board(omar,plan8)).items.find(one=>one.data.title==='Private schools first').id;
+ const jobs=async()=>must('list the Routines',manage(`/api/cron/jobs?profile=${MAIN}`)); const runsOf=async job=>(await must('its runs',manage(`/api/plugins/gtmworks/routine-runs/${job}?profile=${MAIN}&limit=20`))).runs;
+ const routine=async(name,lines)=>(await must('make a Routine',manage(`/api/cron/jobs?profile=${MAIN}`,{method:'POST',body:{name,prompt:lines.join('\n'),schedule:'0 5 * * *',deliver:'local'}}))).id;
+ const over8=async(job,had)=>{ for(let i=0;i<240;i+=1) { const run=(await runsOf(job)).find(one=>!had.includes(one.id)); if(run&&run.ended_at) return (await rows(run.id)).filter(row=>row.role==='tool').map(row=>{ try { return JSON.parse(textOf(row)); } catch { return textOf(row); } }); await sleep(500); } return fail('a Routine\'s Run','nothing in time'); };
+ // The Engine lets a job go a moment after its Run has ended, and answers 409 until then.
+ const now8=async job=>{ let got; for(let i=0;i<60;i+=1) { got=await manage(`/api/cron/jobs/${job}/trigger?profile=${MAIN}`,{method:'POST',body:{}}); if(got.status!==409) break; await sleep(500); } return must('run it now',got); };
+ const fire=async(job,start=()=>now8(job))=>{ const had=(await runsOf(job)).map(one=>one.id); await start(); return over8(job,had); };
+ const kid=`w${randomUUID().slice(0,8)}`, reads=tool('whiteboard_read',{board:plan8}), lines=[reads,tool('whiteboard_change',{board:plan8,acts:[{do:'add',to:first8,title:'Evidence of the week'},{do:'delete',id:first8}]}),'REPLY looked'];
+ const picked=await routine('Weekly look',lines), unpicked=await routine('Morning post',lines), sender=await routine('Sends a helper',[`CALL delegate_task ${JSON.stringify({goal:`${reads}\nREPLY child ${kid}`,context:''})}`,'DELAY 6','REPLY sent']);
+ answer('B8 before it is given',(await fire(picked)).map(one=>one.reason),['whiteboardNotFound','whiteboardNotFound']);
+ const allow8='/api/agent-permissions/whiteboard', offered=await ask(omar,`${allow8}?company=${company}&agent=${lead}&choices=1`), prints=new Map((offered.body.choices.routines??[]).map(one=>[one.id,one.print]));
+ const given=await ask(omar,allow8,'POST',{company,agent:lead,action:'give',board:plan8,writes:true,words:'Each Sunday',routines:[picked,sender].map(id=>({id,print:prints.get(id)}))}); answer('B8 given in the app',[given.status,prints.size>=3],[200,true],given.status===200?'':JSON.stringify(given.body));
+ const [saw,did]=await fire(picked); answer('B8 its Run reads the board and adds to it; a deletion is refused',[saw.success,did.success,did.refused?.map(one=>one.reason),(await board(omar,plan8)).items.some(one=>one.data.title==='Evidence of the week')],[true,true,['notAllowedHere'],true]);
+ const asked8=JSON.stringify(await (await fetch(`${process.env.MODEL_ADDRESS}/requests`)).json()); answer('B8 it was told of the permission, with the Administrator\'s words',[/standing permission for this whiteboard/.test(asked8),/Each Sunday/.test(asked8)],[true,true]);
+ await fire(sender); answer('B8 a sub-agent of a picked Routine',(await answerOf(kid)).success,true);
+ answer('B8 a Routine that was not picked',(await fire(unpicked)).map(one=>one.reason),['whiteboardNotFound','whiteboardNotFound']);
+ const [chat8]=await told(nour,[tool('whiteboard_read',{board:plan8})]); answer('B8 a Team chat of somebody else',chat8.reason,'whiteboardNotFound'); answer('B8 a Run of the API',(await runs([tool('whiteboard_read',{board:plan8})]))[0].reason,'whiteboardNotFound');
+ // A webhook that starts the picked Routine hands it the event's words: that Run has none of it.
+ const secret8=(await must('make a webhook',manage(`/api/webhooks?profile=${MAIN}`,{method:'POST',body:{name:`${MAIN}-look`,description:'look',events:[],prompt:'{words}',deliver:'log'}}))).secret;
+ docker('exec','-u','10000',engine.container,'python3','-c',`import json; p='/opt/data/profiles/${MAIN}/webhook_subscriptions.json'; d=json.load(open(p)); d['${MAIN}-look'].update(cron_job='${picked}',batch={}); json.dump(d,open(p,'w'))`); await must('put it on the listener',manage(`/api/plugins/gtmworks/webhooks?profile=${MAIN}`,{method:'POST'}));
+ const event=async()=>{ const body=JSON.stringify({words:'an order came'}); const took=await fetch(`${engine.run.replace(/:\d+$/,':8644')}/p/${MAIN}/webhooks/${MAIN}-look`,{method:'POST',body,headers:{'Content-Type':'application/json','X-GitHub-Delivery':randomUUID(),'X-Hub-Signature-256':`sha256=${createHmac('sha256',secret8).update(body).digest('hex')}`}}); if(took.status!==202) fail('the event',`${took.status} ${await took.text()}`); };
+ answer('B8 the picked Routine started by a webhook',(await fire(picked,event)).map(one=>one.reason),['whiteboardNotFound','whiteboardNotFound']);
+ // Its instruction changed: refused, said on the Agent's page, and told in the bell; allowed again, and taken back.
+ await must('change what it asks',manage(`/api/cron/jobs/${picked}?profile=${MAIN}`,{method:'PUT',body:{updates:{prompt:[...lines.slice(0,2),'REPLY looked twice'].join('\n')}}})); answer('B8 changed since',(await fire(picked)).map(one=>one.reason),['whiteboardRoutineChanged','whiteboardRoutineChanged']);
+ const held=(await ask(omar,`${allow8}?company=${company}&agent=${lead}`)).body.permissions[0], changed8=held.routines.find(one=>one.id===picked); answer('B8 the row says it changed, the other holds',held.routines.map(one=>[one.id===picked,one.state]).toSorted(),[[false,'holds'],[true,'changed']]);
+ const bells=(await ask(omar,`/api/company-alerts?company=${company}`)).body.alerts.filter(one=>one.kind.startsWith('permission')); answer('B8 the giver is told of each once, with no word of the board',[bells.map(one=>one.kind).toSorted(),/Year plan|Evidence/.test(JSON.stringify(bells))],[['permission_changed','permission_used'],false]);
+ await ask(omar,allow8,'POST',{company,agent:lead,action:'again',permission:held.id,routine:{id:picked,print:changed8.print}}); answer('B8 allowed again',(await fire(picked))[0].success,true);
+ await ask(omar,allow8,'POST',{company,agent:lead,action:'take back',permission:held.id}); answer('B8 taken back',(await fire(picked))[0].reason,'whiteboardNotFound');
+ const logged=JSON.parse(docker('exec','supabase_db_repo','psql','-X','-U','postgres','-Atc',"select jsonb_agg(details->'did'->'added' order by id) from public.company_log where action='agent_permission_used'")); answer('B8 a line in the Activity log for each Run that used it, with what it added',logged,[1,0,1]);
+ for(const id of (await jobs()).map(one=>one.id).filter(id=>[picked,unpicked,sender].includes(id))) await must('delete the Routine',manage(`/api/cron/jobs/${id}?profile=${MAIN}`,{method:'DELETE'}));
  await browser.close(); if(bad) fail(`${bad} answer(s)`,'something else than recorded'); console.log('every answer is as recorded');
 });

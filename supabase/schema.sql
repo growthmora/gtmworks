@@ -147,7 +147,7 @@ begin
  if not public.is_company_owner(c) then raise exception 'alertsNotAllowed' using errcode='42501'; end if;
  return query select a.id,a.kind,a.subject,a.reason,a.names,a.raised_at,
    exists(select 1 from public.company_alert_reads r where r.alert_id=a.id and r.person_id=auth.uid())
-  from public.company_alerts a where a.company_id=c and a.ended_at is null order by a.raised_at desc,a.id;
+  from public.company_alerts a where a.company_id=c and a.ended_at is null and (a.person_id is null or a.person_id=auth.uid()) order by a.raised_at desc,a.id;
 end $$;
 
 ALTER FUNCTION public.administrator_alerts(c uuid) OWNER TO postgres;
@@ -401,6 +401,21 @@ CREATE FUNCTION public.agent_change_value_valid(change text, value jsonb) RETURN
 $_$;
 
 ALTER FUNCTION public.agent_change_value_valid(change text, value jsonb) OWNER TO postgres;
+
+--
+-- Name: agent_ends_permissions(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_ends_permissions() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ delete from public.standing_permissions p where p.agent_id = old.id;
+ return old;
+end $$;
+
+ALTER FUNCTION public.agent_ends_permissions() OWNER TO postgres;
 
 --
 -- Name: agent_engine_profile(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -1074,6 +1089,26 @@ end $$;
 ALTER FUNCTION public.agent_visible_to(c uuid, person uuid, agent uuid) OWNER TO postgres;
 
 --
+-- Name: agent_whiteboard_permissions(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_whiteboard_permissions(c uuid, agent uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if not public.can_see_agent(c,agent) then raise exception 'permissionNotAllowed' using errcode = '42501'; end if;
+ return coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'writes',p.writes,'given_by',(select name from public.people where id = p.given_by),'given_at',p.given_at,'last_used_at',p.last_used_at,
+   'mine',p.given_by = auth.uid(),'shared',w.shared,'board',case when public.whiteboard_reads(w) then w.id end,
+   'title',case when public.whiteboard_reads(w) then coalesce(w.title,(select i.data ->> 'title' from public.whiteboard_items i where i.board_id = w.id and i.id = w.root_id),'') end,
+   'words',case when p.given_by = auth.uid() or public.is_company_owner(c) and public.whiteboard_reads(w) then p.words end,
+   'routines',(select jsonb_agg(jsonb_build_object('id',r.routine_id,'print',r.print) order by r.routine_id) from public.standing_permission_routines r where r.permission_id = p.id)) order by p.given_at,p.id)
+  from public.standing_permissions p join public.whiteboards w on w.id = p.board_id where p.company_id = c and p.agent_id = agent_whiteboard_permissions.agent),'[]'::jsonb);
+end $$;
+
+ALTER FUNCTION public.agent_whiteboard_permissions(c uuid, agent uuid) OWNER TO postgres;
+
+--
 -- Name: agent_work(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -1163,6 +1198,28 @@ ALTER FUNCTION public.agents_hidden_from_me() OWNER TO postgres;
 --
 
 COMMENT ON FUNCTION public.agents_hidden_from_me() IS 'The Agents of the signed-in person''s Companies that can_see_agent refuses them: once a read, for a policy over many rows (#4809).';
+
+--
+-- Name: allow_routine_again(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.allow_routine_again(c uuid, permission uuid, routine text, print text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare p public.standing_permissions;
+begin
+ perform public.check_permission_giver(c);
+ select * into p from public.standing_permissions s where s.company_id = c and s.id = permission for update;
+ if not found then raise exception 'permissionGone' using errcode = 'P0002'; end if;
+ if p.given_by <> auth.uid() then raise exception 'permissionNotAllowed' using errcode = '42501'; end if;
+ update public.standing_permission_routines r set print = allow_routine_again.print, allowed_at = now() where r.permission_id = p.id and r.routine_id = routine;
+ if not found then raise exception 'permissionGone' using errcode = 'P0002'; end if;
+ update public.company_alerts a set ended_at = now() where a.company_id = c and a.kind = 'permission_changed' and a.subject = p.agent_id || '/' || routine || '/' || p.id and a.ended_at is null;
+ perform public.log_standing_permission(p,'agent_permission_again',jsonb_build_object('routine_id',routine));
+end $$;
+
+ALTER FUNCTION public.allow_routine_again(c uuid, permission uuid, routine text, print text) OWNER TO postgres;
 
 --
 -- Name: answer_agent_access(uuid, bigint, boolean); Type: FUNCTION; Schema: public; Owner: postgres
@@ -1975,6 +2032,21 @@ begin
 end $$;
 
 ALTER FUNCTION public.begin_turn_start(conversation uuid, message_key uuid) OWNER TO postgres;
+
+--
+-- Name: board_ends_permissions(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.board_ends_permissions() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ delete from public.standing_permissions p where p.board_id = new.id and p.given_by is distinct from new.made_by;
+ return null;
+end $$;
+
+ALTER FUNCTION public.board_ends_permissions() OWNER TO postgres;
 
 --
 -- Name: branch_conversation(uuid, uuid, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -3096,6 +3168,22 @@ end $$;
 ALTER FUNCTION public.check_outside_assistant() OWNER TO postgres;
 
 --
+-- Name: check_permission_giver(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.check_permission_giver(c uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ perform 1 from public.members m where m.company_id = c and m.person_id = auth.uid() and m.removed_at is null and m.role = 'owner' for share;
+ if not found or public.whiteboard_agent() is not null or coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb ->> 'client_id','') <> '' then
+  raise exception 'permissionNotAllowed' using errcode = '42501'; end if;
+end $$;
+
+ALTER FUNCTION public.check_permission_giver(c uuid) OWNER TO postgres;
+
+--
 -- Name: check_permission_revoke(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -3944,7 +4032,7 @@ CREATE FUNCTION public.company_alerts_to_send() RETURNS TABLE(id uuid, company_i
   coalesce((select jsonb_agg(jsonb_build_object('person',s.person_id,'endpoint',s.endpoint,'p256dh',s.p256dh,'auth',s.auth,
      'made',(extract(epoch from s.made_at)*1000000)::bigint::text) order by s.person_id,s.endpoint)
    from public.push_subscriptions s join public.members m on m.company_id=s.company_id and m.person_id=s.person_id
-   where s.company_id=a.company_id and m.removed_at is null and m.role='owner'),'[]'::jsonb)
+   where s.company_id=a.company_id and m.removed_at is null and m.role='owner' and (a.person_id is null or a.person_id=s.person_id)),'[]'::jsonb)
  from public.company_alerts a join public.companies c on c.id=a.company_id
  where a.ended_at is null and a.sent_at is null order by a.raised_at,a.id;
 $$;
@@ -3966,7 +4054,7 @@ CREATE FUNCTION public.company_alerts_work() RETURNS TABLE(company_id uuid, ai_o
   coalesce((select jsonb_agg(jsonb_build_object('provider',o.provider,'account',o.account,'enabled',o.enabled,'name',o.name) order by o.provider,o.account)
    from public.provider_order o where o.company_id=c.id),'[]'::jsonb),
   coalesce((select jsonb_agg(jsonb_build_object('kind',l.kind,'subject',l.subject,'reason',l.reason,'names',l.names) order by l.raised_at,l.id)
-   from public.company_alerts l where l.company_id=c.id and l.ended_at is null),'[]'::jsonb),
+   from public.company_alerts l where l.company_id=c.id and l.ended_at is null and l.person_id is null),'[]'::jsonb),
   coalesce((select jsonb_object_agg(told.subject,told.ended_at) from (select l.subject,max(l.ended_at) as ended_at
    from public.company_alerts l where l.company_id=c.id and l.kind='ai_account' and l.ended_at is not null group by l.subject) told),'{}'::jsonb)
  from public.companies c where c.engine_id is not null order by c.id;
@@ -5942,6 +6030,32 @@ end $$;
 ALTER FUNCTION public.give_new_agent_look(c uuid, agent uuid, main boolean) OWNER TO postgres;
 
 --
+-- Name: give_whiteboard_permission(uuid, uuid, uuid, boolean, text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.give_whiteboard_permission(c uuid, agent uuid, board uuid, writes boolean, words text, routines jsonb) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare made public.standing_permissions;
+begin
+ perform public.check_permission_giver(c);
+ -- One with a profile of its own: on a shared one, its Routines would be another Agent's too.
+ if not exists(select 1 from public.company_app_agents(c) a where a.agent = give_whiteboard_permission.agent and a.own) then raise exception 'permissionNoAgent' using errcode = 'P0002'; end if;
+ perform 1 from public.whiteboards w where w.id = board and w.company_id = c and w.archived_since is null and public.whiteboard_reads(w) for key share;
+ if not found then raise exception 'permissionNoBoard' using errcode = 'P0002'; end if;
+ if writes is null or routines is null or jsonb_typeof(routines) <> 'array' or jsonb_array_length(routines) not between 1 and 50 then raise exception 'permissionInvalid' using errcode = '22023'; end if;
+ insert into public.standing_permissions(company_id,agent_id,kind,board_id,writes,words,given_by) values (c,agent,'whiteboard',board,writes,nullif(btrim(words),''),auth.uid())
+  on conflict (agent_id,board_id) do nothing returning * into made;
+ if made.id is null then raise exception 'permissionThere' using errcode = '55000'; end if;
+ insert into public.standing_permission_routines(permission_id,company_id,routine_id,print) select made.id,c,r ->> 'id',r ->> 'print' from jsonb_array_elements(routines) r;
+ perform public.log_standing_permission(made,'agent_permission_given',jsonb_build_object('routines',jsonb_array_length(routines)));
+ return made.id;
+end $$;
+
+ALTER FUNCTION public.give_whiteboard_permission(c uuid, agent uuid, board uuid, writes boolean, words text, routines jsonb) OWNER TO postgres;
+
+--
 -- Name: good_morning_agents(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -6170,7 +6284,7 @@ CREATE FUNCTION public.handle_administrator_alert(c uuid, alert uuid) RETURNS vo
 begin
  if not public.is_company_owner(c) then raise exception 'alertsNotAllowed' using errcode='42501'; end if;
  update public.company_alerts a set ended_at=now(),handled_at=now(),handled_by=auth.uid()
-  where a.company_id=c and a.id=alert and a.kind='request' and a.ended_at is null;
+  where a.company_id=c and a.id=alert and a.kind in ('request','permission_used') and a.ended_at is null and (a.person_id is null or a.person_id=auth.uid());
 end $$;
 
 ALTER FUNCTION public.handle_administrator_alert(c uuid, alert uuid) OWNER TO postgres;
@@ -8546,6 +8660,51 @@ end $_$;
 ALTER FUNCTION public.log_skill_hub(c uuid, agent uuid, act text, skill text) OWNER TO postgres;
 
 --
+-- Name: standing_permissions; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.standing_permissions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    company_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    kind text NOT NULL,
+    board_id uuid NOT NULL,
+    writes boolean NOT NULL,
+    words text,
+    given_by uuid NOT NULL,
+    given_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_used_at timestamp with time zone,
+    CONSTRAINT standing_permissions_kind_check CHECK ((kind = 'whiteboard'::text)),
+    CONSTRAINT standing_permissions_words_check CHECK (((char_length(btrim(words)) >= 1) AND (char_length(btrim(words)) <= 2000)))
+);
+
+ALTER TABLE public.standing_permissions OWNER TO postgres;
+
+--
+-- Name: TABLE standing_permissions; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.standing_permissions IS 'What an Administrator allowed one Agent''s picked Routines to do with nobody asked again: the kind and the thing (one whiteboard is the only kind), whether it may be changed, the Administrator''s own words on when to act, who gave it and when it was last used (#5427, ADR 0100).';
+
+--
+-- Name: log_standing_permission(public.standing_permissions, text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_standing_permission(p public.standing_permissions, act text, more jsonb) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  select p.company_id,coalesce(auth.uid(),p.agent_id),case when auth.uid() is null then 'agent' else 'person' end,
+   case when auth.uid() is null then (select name from public.hermes_agents where id = p.agent_id) else (select name from public.people where id = auth.uid()) end,
+   'agent',p.agent_id,act,jsonb_strip_nulls(jsonb_build_object('agent_name',(select name from public.hermes_agents where id = p.agent_id),
+    'standing',jsonb_build_object('id',p.id,'kind',p.kind,'writes',p.writes,'given_by',(select name from public.people where id = p.given_by))) || more),
+   'hermes_agent_audit',nextval('public.agent_log_ids'),now()
+  from public.companies c where c.id = p.company_id $$;
+
+ALTER FUNCTION public.log_standing_permission(p public.standing_permissions, act text, more jsonb) OWNER TO postgres;
+
+--
 -- Name: log_task_deleted(uuid, text, text, text, uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -8807,10 +8966,10 @@ begin
  if not public.is_company_owner(c) then raise exception 'alertsNotAllowed' using errcode='42501'; end if;
  if is_read then
   insert into public.company_alert_reads(company_id,alert_id,person_id) select a.company_id,a.id,auth.uid() from public.company_alerts a
-   where a.company_id=c and a.ended_at is null and (alert is null or a.id=alert) on conflict do nothing;
+   where a.company_id=c and a.ended_at is null and (a.person_id is null or a.person_id=auth.uid()) and (alert is null or a.id=alert) on conflict do nothing;
  else
   delete from public.company_alert_reads r using public.company_alerts a
-   where r.alert_id=a.id and r.person_id=auth.uid() and a.company_id=c and a.ended_at is null and (alert is null or a.id=alert);
+   where r.alert_id=a.id and r.person_id=auth.uid() and a.company_id=c and a.ended_at is null and (a.person_id is null or a.person_id=auth.uid()) and (alert is null or a.id=alert);
  end if;
 end $$;
 
@@ -9116,6 +9275,23 @@ begin
 end $$;
 
 ALTER FUNCTION public.member_ends_guest() OWNER TO postgres;
+
+--
+-- Name: member_ends_permissions(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.member_ends_permissions() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ -- Their name or anything else of theirs changed, and they are an Administrator still.
+ if tg_op = 'UPDATE' and new.role = 'owner' and new.removed_at is null then return null; end if;
+ delete from public.standing_permissions p where p.company_id = old.company_id and p.given_by = old.person_id;
+ return null;
+end $$;
+
+ALTER FUNCTION public.member_ends_permissions() OWNER TO postgres;
 
 --
 -- Name: member_turns_team(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -9736,6 +9912,26 @@ CREATE FUNCTION public.permission_choices(c uuid) RETURNS text[]
 $$;
 
 ALTER FUNCTION public.permission_choices(c uuid) OWNER TO postgres;
+
+--
+-- Name: permission_choices(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.permission_choices(c uuid, agent uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if not public.is_company_owner(c) then raise exception 'permissionNotAllowed' using errcode = '42501'; end if;
+ return jsonb_build_object(
+  'boards',coalesce((select jsonb_agg(jsonb_build_object('id',l -> 'id','title',coalesce(l ->> 'title',l ->> 'topic',''),'shared',l -> 'shared') order by place)
+   from jsonb_array_elements(public.whiteboard_list(c)) with ordinality as listed(l,place) where not (l ->> 'archived')::boolean
+    and not exists(select 1 from public.standing_permissions p where p.agent_id = permission_choices.agent and p.board_id = (l ->> 'id')::uuid)),'[]'::jsonb),
+  'readers',coalesce((select jsonb_agg(p.name order by m.person_id <> auth.uid(),p.name) from public.members m join public.people p on p.id = m.person_id
+   where m.company_id = c and m.removed_at is null and public.agent_visible_to(c,m.person_id,permission_choices.agent)),'[]'::jsonb));
+end $$;
+
+ALTER FUNCTION public.permission_choices(c uuid, agent uuid) OWNER TO postgres;
 
 --
 -- Name: permission_revoke_held(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12888,6 +13084,18 @@ $_$;
 ALTER FUNCTION public.routine_agents() OWNER TO postgres;
 
 --
+-- Name: routine_name(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.routine_name(who jsonb) RETURNS text
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+ select coalesce(nullif(btrim(left(regexp_replace(coalesce(who ->> 'name',''),'[[:cntrl:]]',' ','g'),200)),''),who ->> 'routine') $$;
+
+ALTER FUNCTION public.routine_name(who jsonb) OWNER TO postgres;
+
+--
 -- Name: routine_results_seen(uuid, text, text[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -14185,6 +14393,167 @@ $$;
 ALTER FUNCTION public.snooze_conversations(c uuid, chats uuid[], until timestamp with time zone) OWNER TO postgres;
 
 --
+-- Name: standing_permission_alert(public.standing_permissions, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.standing_permission_alert(p public.standing_permissions, what text, about text, routine_name text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare of text := p.agent_id || '/' || about || '/' || p.id;
+begin
+ -- The Run after it takes the place of the one before; a change is told once, until it is allowed again.
+ if what = 'permission_used' then update public.company_alerts a set ended_at = now() where a.company_id = p.company_id and a.kind = what and a.subject = of and a.ended_at is null; end if;
+ insert into public.company_alerts(company_id,kind,subject,reason,names,person_id)
+  values (p.company_id,what,of,split_part(what,'_',2),array[(select a.name from public.hermes_agents a where a.id = p.agent_id),routine_name],p.given_by)
+  on conflict (company_id,kind,subject) where ended_at is null do nothing;
+end $$;
+
+ALTER FUNCTION public.standing_permission_alert(p public.standing_permissions, what text, about text, routine_name text) OWNER TO postgres;
+
+--
+-- Name: standing_permission_did(public.standing_permissions, text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.standing_permission_did(p public.standing_permissions, of_run text, did jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare n public.standing_permission_runs;
+begin
+ select * into n from public.standing_permission_runs r where r.permission_id = p.id and r.run = of_run for update;
+ if n.told_at is null then perform public.standing_permission_alert(p,'permission_used',p.board_id::text,n.routine_name); end if;
+ update public.standing_permission_runs r set told_at = coalesce(r.told_at,now()),
+  added = array(select unnest(r.added) union select value::uuid from jsonb_array_elements_text(coalesce(did -> 'added','[]'::jsonb))),
+  edited = array(select unnest(r.edited) union select value::uuid from jsonb_array_elements_text(coalesce(did -> 'edited','[]'::jsonb))),
+  moved = array(select unnest(r.moved) union select value::uuid from jsonb_array_elements_text(coalesce(did -> 'moved','[]'::jsonb))),
+  joined = array(select unnest(r.joined) union select value::uuid from jsonb_array_elements_text(coalesce(did -> 'joined','[]'::jsonb)))
+  where r.permission_id = p.id and r.run = of_run;
+end $$;
+
+ALTER FUNCTION public.standing_permission_did(p public.standing_permissions, of_run text, did jsonb) OWNER TO postgres;
+
+--
+-- Name: standing_permission_ends(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.standing_permission_ends() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if exists(select 1 from public.companies c where c.id = old.company_id) then
+  perform public.standing_permission_line(n,old) from public.standing_permission_runs n where n.permission_id = old.id and n.logged_at is null;
+  update public.company_alerts a set ended_at = now() where a.company_id = old.company_id and a.person_id is not null and a.ended_at is null and split_part(a.subject,'/',3) = old.id::text;
+ end if;
+ return old;
+end $$;
+
+ALTER FUNCTION public.standing_permission_ends() OWNER TO postgres;
+
+--
+-- Name: standing_permission_holds(public.standing_permissions); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.standing_permission_holds(p public.standing_permissions) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select exists(select 1 from public.members m where m.company_id = p.company_id and m.person_id = p.given_by and m.removed_at is null and m.role = 'owner')
+  and exists(select 1 from public.whiteboards w where w.id = p.board_id and w.company_id = p.company_id and (w.shared or w.made_by = p.given_by)) $$;
+
+ALTER FUNCTION public.standing_permission_holds(p public.standing_permissions) OWNER TO postgres;
+
+--
+-- Name: standing_permission_runs; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.standing_permission_runs (
+    permission_id uuid NOT NULL,
+    company_id uuid NOT NULL,
+    run text NOT NULL,
+    routine_id text NOT NULL,
+    routine_name text NOT NULL,
+    began_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_at timestamp with time zone DEFAULT now() NOT NULL,
+    added uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+    edited uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+    moved uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+    joined uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+    told_at timestamp with time zone,
+    logged_at timestamp with time zone,
+    CONSTRAINT standing_permission_runs_run_check CHECK (((char_length(run) >= 1) AND (char_length(run) <= 200)))
+);
+
+ALTER TABLE public.standing_permission_runs OWNER TO postgres;
+
+--
+-- Name: TABLE standing_permission_runs; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.standing_permission_runs IS 'The Runs that used a standing permission lately: which nodes each added, edited, moved and joined, whether its giver was told, and whether its line is in the Activity log; gone two days after (#5427).';
+
+--
+-- Name: standing_permission_line(public.standing_permission_runs, public.standing_permissions); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.standing_permission_line(n public.standing_permission_runs, p public.standing_permissions DEFAULT NULL::public.standing_permissions) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare reader text := current_setting('request.jwt.claim.sub',true); claims text := current_setting('request.jwt.claims',true);
+begin
+ update public.standing_permission_runs r set logged_at = now() where r.permission_id = n.permission_id and r.run = n.run and r.logged_at is null returning * into n;
+ if not found then return; end if;
+ if p.id is null then select * into p from public.standing_permissions s where s.id = n.permission_id; end if;
+ -- The Agent did it, whoever's press ends the Run's permission.
+ perform set_config('request.jwt.claim.sub','',true), set_config('request.jwt.claims','',true);
+ perform public.log_standing_permission(p,'agent_permission_used',jsonb_build_object('routine',n.routine_name,'routine_id',n.routine_id,
+  'did',jsonb_build_object('added',cardinality(n.added),'edited',cardinality(n.edited),'moved',cardinality(n.moved),'joined',cardinality(n.joined))));
+ perform set_config('request.jwt.claim.sub',coalesce(reader,''),true), set_config('request.jwt.claims',coalesce(claims,''),true);
+end $$;
+
+ALTER FUNCTION public.standing_permission_line(n public.standing_permission_runs, p public.standing_permissions) OWNER TO postgres;
+
+--
+-- Name: standing_permission_lines(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.standing_permission_lines() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ perform public.standing_permission_line(n) from public.standing_permission_runs n where n.logged_at is null and n.last_at < now() - interval '1 day';
+ delete from public.standing_permission_runs n where n.logged_at < now() - interval '2 days';
+end $$;
+
+ALTER FUNCTION public.standing_permission_lines() OWNER TO postgres;
+
+--
+-- Name: standing_permission_refuses(public.standing_permissions, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.standing_permission_refuses(p public.standing_permissions, who jsonb) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare allowed text; of text := p.agent_id || '/' || (who ->> 'routine') || '/' || p.id;
+begin
+ if who ->> 'print' is null or who ->> 'now' is null then return 'whiteboardRoutineUnread'; end if;
+ select r.print into allowed from public.standing_permission_routines r where r.permission_id = p.id and r.routine_id = who ->> 'routine';
+ if allowed is distinct from who ->> 'print' or allowed is distinct from who ->> 'now' then
+  perform public.standing_permission_alert(p,'permission_changed',who ->> 'routine',public.routine_name(who));
+  return 'whiteboardRoutineChanged';
+ end if;
+ -- Put back as it was, it is the one that was allowed.
+ update public.company_alerts a set ended_at = now() where a.company_id = p.company_id and a.kind = 'permission_changed' and a.subject = of and a.ended_at is null;
+ return null;
+end $$;
+
+ALTER FUNCTION public.standing_permission_refuses(p public.standing_permissions, who jsonb) OWNER TO postgres;
+
+--
 -- Name: start_app_sign_in(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -14519,6 +14888,25 @@ begin
 end $_$;
 
 ALTER FUNCTION public.switch_provider(c uuid, provider text, account text, turned_on boolean) OWNER TO postgres;
+
+--
+-- Name: take_back_permission(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.take_back_permission(c uuid, permission uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare p public.standing_permissions;
+begin
+ perform public.check_permission_giver(c);
+ delete from public.standing_permissions s where s.company_id = c and s.id = permission returning * into p;
+ if not found then return false; end if;
+ perform public.log_standing_permission(p,'agent_permission_taken_back','{}');
+ return true;
+end $$;
+
+ALTER FUNCTION public.take_back_permission(c uuid, permission uuid) OWNER TO postgres;
 
 --
 -- Name: take_morning_lease(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -15333,6 +15721,7 @@ CREATE FUNCTION public.whiteboard_for_agent(who jsonb, call text, args jsonb) RE
 declare
  c uuid := (who ->> 'company')::uuid; agent uuid; person uuid := (who ->> 'person')::uuid; answer jsonb; b uuid := (args ->> 'b')::uuid; chat public.conversations;
  was jsonb; head jsonb; board public.whiteboards; things jsonb;
+ routine text := who ->> 'routine'; of_run text := who -> 'sessions' ->> 0; allowed public.standing_permissions; stands text; turn_of text := args ->> 'turn'; one jsonb; closed int := 0;
  reader text := current_setting('request.jwt.claim.sub',true);
 begin
  select a.id into agent from public.hermes_agents a where a.company_id = c and a.profile = who ->> 'profile';
@@ -15354,12 +15743,55 @@ begin
    if person is null then raise exception 'whiteboardNobody' using errcode = '42501'; end if;
   end if;
  end if;
+ -- A Routine's own Run (#5427, ADR 0100): what an Administrator allowed that Routine on the one board asked about, looked up in this
+ -- very call. The board first and then the permission, as deleting a board takes them, so neither waits for the other.
+ if routine is not null and person is null and call not in ('whiteboard_list','whiteboard_make','whiteboard_permissions','whiteboard_run_ended') then
+  if call in ('whiteboard_apply','whiteboard_archive') then perform 1 from public.whiteboards w where w.id = b for update; end if;
+  select p.* into allowed from public.standing_permissions p join public.standing_permission_routines r on r.permission_id = p.id and r.routine_id = routine
+   where p.company_id = c and p.agent_id = agent and p.board_id = coalesce(b,(who ->> 'board')::uuid) and public.standing_permission_holds(p) for update of p;
+  if allowed.id is not null then
+   stands := public.standing_permission_refuses(allowed,who);
+   -- Answered and not raised, for that the Administrator was told of it is written in this step too.
+   if stands is not null then return jsonb_build_object('refused',stands); end if;
+   if call = 'whiteboard_archive' then raise exception 'whiteboardPermissionActs' using errcode = '42501'; end if;
+   if call = 'whiteboard_apply' then
+    if not allowed.writes then raise exception 'whiteboardPermissionReads' using errcode = '42501'; end if;
+    -- Its first branch settles which way a board grows; its name is a person's.
+    if exists(select 1 from jsonb_array_elements(args -> 'acts') a where a ->> 'op' = 'remove' or a ->> 'op' = 'board' and a -> 'set' ? 'title') then
+     raise exception 'whiteboardPermissionActs' using errcode = '42501'; end if;
+   end if;
+   -- By the giver's right on this board, and the Run and its sub-agents are one turn there, which one press takes back.
+   person := allowed.given_by; turn_of := of_run;
+   if call in ('whiteboard_changes','whiteboard_apply') then
+    update public.standing_permissions set last_used_at = now() where id = allowed.id;
+    insert into public.standing_permission_runs(permission_id,company_id,run,routine_id,routine_name) values (allowed.id,c,of_run,routine,public.routine_name(who))
+     on conflict (permission_id,run) do update set last_at = now();
+   end if;
+  end if;
+ end if;
  perform set_config('request.jwt.claim.sub',coalesce(person::text,''),true),
   set_config('gtmworks.whiteboard_agent',agent::text,true), set_config('gtmworks.whiteboard_company',c::text,true);
  case call
- when 'whiteboard_list' then answer := public.whiteboard_list(c);
+ when 'whiteboard_list', 'whiteboard_permissions' then
+  answer := case call when 'whiteboard_list' then public.whiteboard_list(c) else '[]'::jsonb end;
+  -- And the boards this Routine was allowed, as their givers see them; none of a giver's other boards.
+  if routine is not null and person is null then
+   for allowed in select p.* from public.standing_permissions p join public.standing_permission_routines r on r.permission_id = p.id and r.routine_id = routine
+     where p.company_id = c and p.agent_id = agent and public.standing_permission_holds(p) order by p.given_at, p.id loop
+    if public.standing_permission_refuses(allowed,who) is not null then closed := closed + 1; continue; end if;
+    perform set_config('request.jwt.claim.sub',allowed.given_by::text,true);
+    select l || jsonb_build_object('mine',false,'permission',jsonb_strip_nulls(jsonb_build_object('writes',allowed.writes,'words',allowed.words))) into one
+     from jsonb_array_elements(public.whiteboard_list(c)) l where l ->> 'id' = allowed.board_id::text;
+    select coalesce(jsonb_agg(l),'[]'::jsonb) || coalesce(one,'[]'::jsonb) into answer from jsonb_array_elements(answer) l where l ->> 'id' <> allowed.board_id::text;
+   end loop;
+  end if;
+  if call = 'whiteboard_permissions' then answer := jsonb_build_object('boards',answer,'closed',closed); end if;
+ when 'whiteboard_run_ended' then
+  perform public.standing_permission_line(n) from public.standing_permission_runs n join public.standing_permissions p on p.id = n.permission_id
+   where p.company_id = c and p.agent_id = agent and n.run = of_run and n.routine_id = routine and n.logged_at is null;
  -- Who the person is, and what the database answers for them where the work a node is joined to is read (lib/whiteboards/works.mjs).
- when 'whiteboard_who' then select jsonb_build_object('agent',agent,'person',person,'slug',k.slug) into answer from public.companies k where k.id = c;
+ when 'whiteboard_who' then select jsonb_build_object('agent',agent,'person',person,'slug',k.slug)
+   || case when allowed.id is null then '{}'::jsonb else jsonb_build_object('permission',jsonb_build_object('writes',allowed.writes)) end into answer from public.companies k where k.id = c;
  -- The board a change was made on, when its key is already spent.
  when 'whiteboard_spent' then select to_jsonb(d.board_id) into answer from public.whiteboard_agent_changes d where d.company_id = c and d.key in (args ->> 'key',(args ->> 'key') || '.archived') limit 1;
  when 'company_app_agents' then select coalesce(jsonb_agg(to_jsonb(r)),'[]'::jsonb) into answer from public.company_app_agents(c) r;
@@ -15372,15 +15804,15 @@ begin
   if not exists(select 1 from public.whiteboard_agent_changes d where d.company_id = c and d.key = args ->> 'key') then
    perform public.whiteboard_archive(b,true);
    -- Part of what the turn did, so taking the turn back restores the board.
-   update public.whiteboard_agent_changes d set deed = null where d.board_id = b and d.turn <> args ->> 'turn' and d.deed is not null;
-   insert into public.whiteboard_agent_changes(company_id,key,board_id,agent_id,turn,deed) values (c,args ->> 'key',b,agent,args ->> 'turn','{"things":[],"board":null,"archived":true}');
+   update public.whiteboard_agent_changes d set deed = null where d.board_id = b and d.turn <> turn_of and d.deed is not null;
+   insert into public.whiteboard_agent_changes(company_id,key,board_id,agent_id,turn,deed) values (c,args ->> 'key',b,agent,turn_of,'{"things":[],"board":null,"archived":true}');
   end if;
  when 'whiteboard_make' then
   perform pg_advisory_xact_lock(hashtextextended(c::text || (args ->> 'key'),5051));
   select d.board_id into b from public.whiteboard_agent_changes d where d.company_id = c and d.key = args ->> 'key';
   if b is null then
    b := public.whiteboard_make(c);
-   insert into public.whiteboard_agent_changes(company_id,key,board_id,agent_id,turn) values (c,args ->> 'key',b,agent,args ->> 'turn');
+   insert into public.whiteboard_agent_changes(company_id,key,board_id,agent_id,turn) values (c,args ->> 'key',b,agent,turn_of);
   end if;
   answer := to_jsonb(b);
  when 'whiteboard_apply' then
@@ -15398,14 +15830,18 @@ begin
      jsonb_build_object('from',jsonb_build_object('title',board.title,'grows',board.grows),'to',jsonb_build_object('title',w.title,'grows',w.grows)) end into head
     from public.whiteboards w where w.id = b;
    -- Only the last turn on a board is taken back, so only its changes keep what was there; a key is good for two days.
-   update public.whiteboard_agent_changes d set deed = null where d.board_id = b and d.turn <> args ->> 'turn' and d.deed is not null;
+   update public.whiteboard_agent_changes d set deed = null where d.board_id = b and d.turn <> turn_of and d.deed is not null;
    delete from public.whiteboard_agent_changes d where d.board_id = b and d.deed is null and d.at < now() - interval '2 days';
    insert into public.whiteboard_agent_changes(company_id,key,board_id,agent_id,turn,deed)
-    values (c,args ->> 'key',b,agent,args ->> 'turn',jsonb_build_object('things',coalesce(things,'[]'::jsonb),'board',head));
+    values (c,args ->> 'key',b,agent,turn_of,jsonb_build_object('things',coalesce(things,'[]'::jsonb),'board',head));
+   if allowed.id is not null then perform public.standing_permission_did(allowed,of_run,args -> 'did'); end if;
    answer := public.whiteboard_changes(b,coalesce((args ->> 'since')::bigint,0));
   end if;
  else raise exception 'whiteboardInvalid' using errcode = '22023';
  end case;
+ -- What the page would let the giver do is not what the Routine was allowed.
+ if allowed.id is not null and call in ('whiteboard_changes','whiteboard_apply') then
+  answer := jsonb_set(answer,'{board}',(answer -> 'board') || jsonb_build_object('mine',false,'restores',false) || case when allowed.writes then '{}'::jsonb else '{"edits":false}'::jsonb end); end if;
  perform set_config('request.jwt.claim.sub',coalesce(reader,''),true), set_config('gtmworks.whiteboard_agent','',true), set_config('gtmworks.whiteboard_company','',true);
  return answer;
 end $$;
@@ -17019,11 +17455,13 @@ CREATE TABLE public.company_alerts (
     handled_at timestamp with time zone,
     handled_by uuid,
     sent_at timestamp with time zone,
+    person_id uuid,
     CONSTRAINT company_alerts_ended_check CHECK ((ended_at >= raised_at)),
-    CONSTRAINT company_alerts_handled_check CHECK ((((handled_at IS NULL) AND (handled_by IS NULL)) OR ((kind = 'request'::text) AND (handled_at IS NOT NULL) AND (ended_at IS NOT NULL)))),
-    CONSTRAINT company_alerts_kind_check CHECK ((kind = ANY (ARRAY['ai_account'::text, 'app'::text, 'routine'::text, 'request'::text]))),
+    CONSTRAINT company_alerts_handled_check CHECK ((((handled_at IS NULL) AND (handled_by IS NULL)) OR ((kind = ANY (ARRAY['request'::text, 'permission_used'::text])) AND (handled_at IS NOT NULL) AND (ended_at IS NOT NULL)))),
+    CONSTRAINT company_alerts_kind_check CHECK ((kind = ANY (ARRAY['ai_account'::text, 'app'::text, 'routine'::text, 'request'::text, 'permission_used'::text, 'permission_changed'::text]))),
     CONSTRAINT company_alerts_names_check CHECK ((((cardinality(names) >= 1) AND (cardinality(names) <= 64)) AND (array_position(names, NULL::text) IS NULL))),
-    CONSTRAINT company_alerts_reason_check CHECK ((reason = ANY (ARRAY['quota'::text, 'signed_out'::text, 'key_refused'::text, 'disconnected'::text, 'failed'::text]))),
+    CONSTRAINT company_alerts_person_check CHECK (((kind = ANY (ARRAY['permission_used'::text, 'permission_changed'::text])) = (person_id IS NOT NULL))),
+    CONSTRAINT company_alerts_reason_check CHECK ((reason = ANY (ARRAY['quota'::text, 'signed_out'::text, 'key_refused'::text, 'disconnected'::text, 'failed'::text, 'used'::text, 'changed'::text]))),
     CONSTRAINT company_alerts_subject_check CHECK ((((char_length(subject) >= 1) AND (char_length(subject) <= 200)) AND (subject !~ '[[:cntrl:]]'::text)))
 );
 
@@ -17034,6 +17472,12 @@ ALTER TABLE public.company_alerts OWNER TO postgres;
 --
 
 COMMENT ON TABLE public.company_alerts IS 'What a Company''s Administrators were told stopped its Agents: one open row per fault, ended when the fault is over and then kept, so a fault that comes back is a new one (#4438).';
+
+--
+-- Name: COLUMN company_alerts.person_id; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.company_alerts.person_id IS 'The one Administrator it is for; none for one every Administrator is told (#5427).';
 
 --
 -- Name: company_app_sign_ins; Type: TABLE; Schema: public; Owner: postgres
@@ -18583,6 +19027,28 @@ ALTER TABLE public.sidebar_views OWNER TO postgres;
 COMMENT ON TABLE public.sidebar_views IS 'Each person''s own view of the sidebar in a Company (#3426): sort, group and filter of their Conversations and projects, and the sections shown, ordered and folded.';
 
 --
+-- Name: standing_permission_routines; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.standing_permission_routines (
+    permission_id uuid NOT NULL,
+    company_id uuid NOT NULL,
+    routine_id text NOT NULL,
+    print text NOT NULL,
+    allowed_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT standing_permission_routines_print_check CHECK ((print ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT standing_permission_routines_routine_check CHECK ((routine_id ~ '^[0-9a-f]{6,64}$'::text))
+);
+
+ALTER TABLE public.standing_permission_routines OWNER TO postgres;
+
+--
+-- Name: TABLE standing_permission_routines; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.standing_permission_routines IS 'Which Routines a standing permission was given to: the Engine''s id of each and a print of what it ran when it was allowed, and nothing else of it (#5427).';
+
+--
 -- Name: stopped_runs; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -19895,6 +20361,41 @@ ALTER TABLE public.sidebar_views
     ADD CONSTRAINT sidebar_views_view_fits CHECK (public.sidebar_view_fits(view)) NOT VALID;
 
 --
+-- Name: standing_permission_routines standing_permission_routines_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.standing_permission_routines
+    ADD CONSTRAINT standing_permission_routines_pkey PRIMARY KEY (permission_id, routine_id);
+
+--
+-- Name: standing_permission_runs standing_permission_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.standing_permission_runs
+    ADD CONSTRAINT standing_permission_runs_pkey PRIMARY KEY (permission_id, run);
+
+--
+-- Name: standing_permissions standing_permissions_agent_id_board_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.standing_permissions
+    ADD CONSTRAINT standing_permissions_agent_id_board_id_key UNIQUE (agent_id, board_id);
+
+--
+-- Name: standing_permissions standing_permissions_id_company_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.standing_permissions
+    ADD CONSTRAINT standing_permissions_id_company_id_key UNIQUE (id, company_id);
+
+--
+-- Name: standing_permissions standing_permissions_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.standing_permissions
+    ADD CONSTRAINT standing_permissions_pkey PRIMARY KEY (id);
+
+--
 -- Name: stopped_runs stopped_runs_once; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -20217,6 +20718,12 @@ CREATE INDEX company_alerts_handled_by ON public.company_alerts USING btree (han
 --
 
 CREATE UNIQUE INDEX company_alerts_open ON public.company_alerts USING btree (company_id, kind, subject) WHERE (ended_at IS NULL);
+
+--
+-- Name: company_alerts_person; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX company_alerts_person ON public.company_alerts USING btree (person_id) WHERE (person_id IS NOT NULL);
 
 --
 -- Name: company_app_sign_ins_open; Type: INDEX; Schema: public; Owner: postgres
@@ -20579,6 +21086,24 @@ CREATE INDEX screen_notes_session ON public.screen_notes USING btree (person_id,
 CREATE INDEX sidebar_views_company ON public.sidebar_views USING btree (company_id);
 
 --
+-- Name: standing_permissions_board; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX standing_permissions_board ON public.standing_permissions USING btree (board_id, company_id);
+
+--
+-- Name: standing_permissions_company; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX standing_permissions_company ON public.standing_permissions USING btree (company_id, agent_id);
+
+--
+-- Name: standing_permissions_giver; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX standing_permissions_giver ON public.standing_permissions USING btree (given_by);
+
+--
 -- Name: team_chat_answers_agent; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -20693,6 +21218,12 @@ CREATE INDEX whiteboard_marks_item ON public.whiteboard_marks USING btree (board
 CREATE INDEX whiteboards_company ON public.whiteboards USING btree (company_id, changed_at DESC);
 
 --
+-- Name: hermes_agents agent_ends_permissions; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER agent_ends_permissions BEFORE DELETE ON public.hermes_agents FOR EACH ROW EXECUTE FUNCTION public.agent_ends_permissions();
+
+--
 -- Name: agent_handovers agent_handovers_marked_stays_stopped; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -20721,6 +21252,12 @@ CREATE TRIGGER agent_removed_keeps_face BEFORE DELETE ON public.hermes_agents FO
 --
 
 CREATE TRIGGER alone_mode_guard BEFORE UPDATE OF work_mode ON public.companies FOR EACH ROW EXECUTE FUNCTION public.guard_alone_mode();
+
+--
+-- Name: whiteboards board_ends_permissions; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER board_ends_permissions AFTER UPDATE OF shared ON public.whiteboards FOR EACH ROW WHEN ((old.shared AND (NOT new.shared))) EXECUTE FUNCTION public.board_ends_permissions();
 
 --
 -- Name: channel_messages channel_messages_append_only; Type: TRIGGER; Schema: public; Owner: postgres
@@ -20933,6 +21470,12 @@ CREATE TRIGGER member_ends_guest AFTER INSERT OR UPDATE OF removed_at ON public.
 CREATE TRIGGER member_ends_links AFTER UPDATE ON public.members FOR EACH ROW EXECUTE FUNCTION public.end_links_with_maker();
 
 --
+-- Name: members member_ends_permissions; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER member_ends_permissions AFTER DELETE OR UPDATE ON public.members FOR EACH ROW EXECUTE FUNCTION public.member_ends_permissions();
+
+--
 -- Name: members member_guard; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -20973,6 +21516,12 @@ CREATE TRIGGER screen_note_picture_drop AFTER DELETE ON public.screen_notes FOR 
 --
 
 CREATE TRIGGER shared_space_agent BEFORE INSERT OR UPDATE OF profile ON public.hermes_agents FOR EACH ROW EXECUTE FUNCTION public.guard_shared_space_agent();
+
+--
+-- Name: standing_permissions standing_permission_ends; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER standing_permission_ends BEFORE DELETE ON public.standing_permissions FOR EACH ROW EXECUTE FUNCTION public.standing_permission_ends();
 
 --
 -- Name: whiteboards whiteboard_image_drop; Type: TRIGGER; Schema: public; Owner: postgres
@@ -21553,6 +22102,13 @@ ALTER TABLE ONLY public.company_alerts
 
 ALTER TABLE ONLY public.company_alerts
     ADD CONSTRAINT company_alerts_handled_by_fkey FOREIGN KEY (handled_by) REFERENCES public.people(id) ON DELETE SET NULL;
+
+--
+-- Name: company_alerts company_alerts_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_alerts
+    ADD CONSTRAINT company_alerts_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
 
 --
 -- Name: company_app_sign_ins company_app_sign_ins_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
@@ -22484,6 +23040,48 @@ ALTER TABLE ONLY public.sidebar_views
 
 ALTER TABLE ONLY public.sidebar_views
     ADD CONSTRAINT sidebar_views_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
+-- Name: standing_permission_routines standing_permission_routines_permission_id_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.standing_permission_routines
+    ADD CONSTRAINT standing_permission_routines_permission_id_company_id_fkey FOREIGN KEY (permission_id, company_id) REFERENCES public.standing_permissions(id, company_id) ON DELETE CASCADE;
+
+--
+-- Name: standing_permission_runs standing_permission_runs_permission_id_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.standing_permission_runs
+    ADD CONSTRAINT standing_permission_runs_permission_id_company_id_fkey FOREIGN KEY (permission_id, company_id) REFERENCES public.standing_permissions(id, company_id) ON DELETE CASCADE;
+
+--
+-- Name: standing_permissions standing_permissions_board_id_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.standing_permissions
+    ADD CONSTRAINT standing_permissions_board_id_company_id_fkey FOREIGN KEY (board_id, company_id) REFERENCES public.whiteboards(id, company_id) ON DELETE CASCADE;
+
+--
+-- Name: standing_permissions standing_permissions_company_id_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.standing_permissions
+    ADD CONSTRAINT standing_permissions_company_id_agent_id_fkey FOREIGN KEY (company_id, agent_id) REFERENCES public.hermes_agents(company_id, id) ON DELETE CASCADE;
+
+--
+-- Name: standing_permissions standing_permissions_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.standing_permissions
+    ADD CONSTRAINT standing_permissions_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: standing_permissions standing_permissions_given_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.standing_permissions
+    ADD CONSTRAINT standing_permissions_given_by_fkey FOREIGN KEY (given_by) REFERENCES public.people(id) ON DELETE CASCADE;
 
 --
 -- Name: stopped_runs stopped_runs_channel_message_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
@@ -23863,6 +24461,24 @@ ALTER TABLE public.setup_claim ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sidebar_views ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: standing_permission_routines; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.standing_permission_routines ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: standing_permission_runs; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.standing_permission_runs ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: standing_permissions; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.standing_permissions ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: stopped_runs; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
@@ -24126,6 +24742,12 @@ REVOKE ALL ON FUNCTION public.agent_change_listed(change text, setting text) FRO
 REVOKE ALL ON FUNCTION public.agent_change_value_valid(change text, value jsonb) FROM PUBLIC;
 
 --
+-- Name: FUNCTION agent_ends_permissions(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_ends_permissions() FROM PUBLIC;
+
+--
 -- Name: FUNCTION agent_engine_profile(agent uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -24344,6 +24966,13 @@ GRANT ALL ON FUNCTION public.agent_to_remove(c uuid, a uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.agent_visible_to(c uuid, person uuid, agent uuid) FROM PUBLIC;
 
 --
+-- Name: FUNCTION agent_whiteboard_permissions(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_whiteboard_permissions(c uuid, agent uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agent_whiteboard_permissions(c uuid, agent uuid) TO authenticated;
+
+--
 -- Name: FUNCTION agent_work(c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -24399,6 +25028,13 @@ REVOKE ALL ON FUNCTION public.agents_hidden_from(c uuid, person uuid) FROM PUBLI
 REVOKE ALL ON FUNCTION public.agents_hidden_from_me() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.agents_hidden_from_me() TO authenticated;
 GRANT ALL ON FUNCTION public.agents_hidden_from_me() TO service_role;
+
+--
+-- Name: FUNCTION allow_routine_again(c uuid, permission uuid, routine text, print text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.allow_routine_again(c uuid, permission uuid, routine text, print text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.allow_routine_again(c uuid, permission uuid, routine text, print text) TO authenticated;
 
 --
 -- Name: FUNCTION answer_agent_access(c uuid, request bigint, open boolean); Type: ACL; Schema: public; Owner: postgres
@@ -24567,6 +25203,12 @@ GRANT ALL ON FUNCTION public.begin_start(conversation uuid, message_key uuid) TO
 
 REVOKE ALL ON FUNCTION public.begin_turn_start(conversation uuid, message_key uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.begin_turn_start(conversation uuid, message_key uuid) TO service_role;
+
+--
+-- Name: FUNCTION board_ends_permissions(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.board_ends_permissions() FROM PUBLIC;
 
 --
 -- Name: FUNCTION branch_conversation(c uuid, person uuid, original uuid, conversation uuid, session text); Type: ACL; Schema: public; Owner: postgres
@@ -24933,6 +25575,12 @@ REVOKE ALL ON FUNCTION public.check_outside_assistant() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.check_outside_assistant() TO anon;
 GRANT ALL ON FUNCTION public.check_outside_assistant() TO authenticated;
 GRANT ALL ON FUNCTION public.check_outside_assistant() TO service_role;
+
+--
+-- Name: FUNCTION check_permission_giver(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.check_permission_giver(c uuid) FROM PUBLIC;
 
 --
 -- Name: FUNCTION check_permission_revoke(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
@@ -25818,6 +26466,13 @@ REVOKE ALL ON FUNCTION public.give_made_agent_look() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION public.give_new_agent_look(c uuid, agent uuid, main boolean) FROM PUBLIC;
+
+--
+-- Name: FUNCTION give_whiteboard_permission(c uuid, agent uuid, board uuid, writes boolean, words text, routines jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.give_whiteboard_permission(c uuid, agent uuid, board uuid, writes boolean, words text, routines jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.give_whiteboard_permission(c uuid, agent uuid, board uuid, writes boolean, words text, routines jsonb) TO authenticated;
 
 --
 -- Name: FUNCTION good_morning_agents(c uuid); Type: ACL; Schema: public; Owner: postgres
@@ -26710,6 +27365,12 @@ REVOKE ALL ON FUNCTION public.log_skill_hub(c uuid, agent uuid, act text, skill 
 GRANT ALL ON FUNCTION public.log_skill_hub(c uuid, agent uuid, act text, skill text) TO authenticated;
 
 --
+-- Name: FUNCTION log_standing_permission(p public.standing_permissions, act text, more jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_standing_permission(p public.standing_permissions, act text, more jsonb) FROM PUBLIC;
+
+--
 -- Name: FUNCTION log_task_deleted(c uuid, board text, task text, title text, agent uuid, change uuid, person uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -26879,6 +27540,12 @@ REVOKE ALL ON FUNCTION public.may_use_lead_tools(c uuid, agent uuid, person uuid
 --
 
 REVOKE ALL ON FUNCTION public.member_ends_guest() FROM PUBLIC;
+
+--
+-- Name: FUNCTION member_ends_permissions(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.member_ends_permissions() FROM PUBLIC;
 
 --
 -- Name: FUNCTION member_turns_team(); Type: ACL; Schema: public; Owner: postgres
@@ -27082,6 +27749,13 @@ REVOKE ALL ON FUNCTION public.permission_allows_of(asking jsonb, kept jsonb) FRO
 
 REVOKE ALL ON FUNCTION public.permission_choices(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.permission_choices(c uuid) TO authenticated;
+
+--
+-- Name: FUNCTION permission_choices(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.permission_choices(c uuid, agent uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.permission_choices(c uuid, agent uuid) TO authenticated;
 
 --
 -- Name: FUNCTION permission_revoke_held(agent uuid); Type: ACL; Schema: public; Owner: postgres
@@ -27995,6 +28669,12 @@ REVOKE ALL ON FUNCTION public.routine_agents() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.routine_agents() TO service_role;
 
 --
+-- Name: FUNCTION routine_name(who jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.routine_name(who jsonb) FROM PUBLIC;
+
+--
 -- Name: FUNCTION routine_results_seen(c uuid, at_profile text, sessions text[]); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -28373,6 +29053,49 @@ REVOKE ALL ON FUNCTION public.snooze_conversations(c uuid, chats uuid[], until t
 GRANT ALL ON FUNCTION public.snooze_conversations(c uuid, chats uuid[], until timestamp with time zone) TO authenticated;
 
 --
+-- Name: FUNCTION standing_permission_alert(p public.standing_permissions, what text, about text, routine_name text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.standing_permission_alert(p public.standing_permissions, what text, about text, routine_name text) FROM PUBLIC;
+
+--
+-- Name: FUNCTION standing_permission_did(p public.standing_permissions, of_run text, did jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.standing_permission_did(p public.standing_permissions, of_run text, did jsonb) FROM PUBLIC;
+
+--
+-- Name: FUNCTION standing_permission_ends(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.standing_permission_ends() FROM PUBLIC;
+
+--
+-- Name: FUNCTION standing_permission_holds(p public.standing_permissions); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.standing_permission_holds(p public.standing_permissions) FROM PUBLIC;
+
+--
+-- Name: FUNCTION standing_permission_line(n public.standing_permission_runs, p public.standing_permissions); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.standing_permission_line(n public.standing_permission_runs, p public.standing_permissions) FROM PUBLIC;
+
+--
+-- Name: FUNCTION standing_permission_lines(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.standing_permission_lines() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.standing_permission_lines() TO service_role;
+
+--
+-- Name: FUNCTION standing_permission_refuses(p public.standing_permissions, who jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.standing_permission_refuses(p public.standing_permissions, who jsonb) FROM PUBLIC;
+
+--
 -- Name: FUNCTION start_app_sign_in(c uuid, app_key text, flow text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -28452,6 +29175,13 @@ GRANT ALL ON FUNCTION public.stopped_runs_open() TO service_role;
 
 REVOKE ALL ON FUNCTION public.switch_provider(c uuid, provider text, account text, turned_on boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.switch_provider(c uuid, provider text, account text, turned_on boolean) TO authenticated;
+
+--
+-- Name: FUNCTION take_back_permission(c uuid, permission uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.take_back_permission(c uuid, permission uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.take_back_permission(c uuid, permission uuid) TO authenticated;
 
 --
 -- Name: FUNCTION take_morning_lease(c uuid, holder uuid); Type: ACL; Schema: public; Owner: postgres

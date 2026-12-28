@@ -722,6 +722,8 @@ function kanbanBoard() {
  });
  return root;
 }
+/** What the fake says a Routine runs, as a print (#5427). @param {any} job */
+export const routinePrint=job=>createHash('sha256').update(JSON.stringify([job.prompt,job.skills??null,job.script??null,job.deliver??null,job.context_from??null])).digest('hex');
 
 // The Engine's own dashboard, small (#869; hermes_cli/web_server_dashboard.py mount_spa): its first page at `/` and at any
 // page's path, with the absolute code addresses rewritten under the prefix a reverse proxy names (X-Forwarded-Prefix) and
@@ -2707,6 +2709,12 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   if(url.pathname==='/api/plugins/gtmworks/routine-looks'&&request.method==='GET') {
    const jobs=new Set(cronStore(url.searchParams.get('profile')).map(job=>job.id));
    return send(response,200,{looks:[...settings.looks.values()].filter(look=>jobs.has(look.job))});
+  }
+  // #5427: what each Routine runs, as one print. Its letters are not the plugin's (tests/plugin-whiteboard-permissions.test.mjs holds those):
+  // here it changes with what the plugin's changes with.
+  if(url.pathname==='/api/plugins/gtmworks/routine-prints'&&request.method==='GET') {
+   if(settings.pluginRouteGone) return send(response,404,{detail:'Not Found'});
+   return send(response,200,{prints:cronStore(url.searchParams.get('profile')).map(job=>({job:job.id,print:routinePrint(job)}))});
   }
   // #5424: what the profile's Routines start after, a test's own rows of the plugin's answer (gtmworks-plugin/routine_after.py rows).
   if(url.pathname==='/api/plugins/gtmworks/routine-after'&&request.method==='GET') {
