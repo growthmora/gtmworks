@@ -62,16 +62,13 @@ const tasks={
   for(let at=1;at<4;at++) { await scrollDown(walk,page); await walk.press('Write a comment',b.locator('.comment-write'),b.locator('.comment-input'));
    const words=`Meeting: agreed, ${['go with the short subject','move it to Friday','Jonah takes the photo'][at-1]}.`; walk.typed+=words.length; walk.steps.push(`types “${words}”`); await page.keyboard.type(words);
    await walk.key('Save','Control+Enter',b.locator('.comment-text').filter({hasText:words}));
-   if(at===1) { await pause(page,600); await page.keyboard.press('j'); await pause(page,500); if((await b.locator('.comment-input').inputValue())==='j') walk.carry('after saving, J goes into the comment box as a letter, and after Escape J and the arrows do nothing: blank space of the card has to be pressed first'); await shot(page,'193-j-in-box'); await page.keyboard.press('Backspace'); }
-   await walk.press('Blank space of the card',b.locator('.card-body'),null,{position:{x:6,y:260}});
    await walk.key('J, next card','j',titled(page,five[at+1])); await pause(page,900); } }],
  'Give the open card to somebody else, for Thursday next week':[page=>openCard(page,given),async(walk,page)=>{ const b=board(page), pop=b.locator('.popover');
   await walk.key('M, members','m',pop); await shot(page,'194-members-focus'); if(!/INPUT/.test(await focused(page))) walk.carry('Members opens with the keyboard on its ×, not in its search box');
   await walk.press('Theo Park, off',pop.getByRole('button',{name:/Theo Park/}),pop.getByRole('button',{name:/Theo Park/,pressed:false}));
   await walk.press('Jonah Reed',pop.getByRole('button',{name:/Jonah Reed/}),pop.getByRole('button',{name:/Jonah Reed/,pressed:true}));
   await walk.key('Closed','Escape',()=>pop.waitFor({state:'hidden'}));
-  await page.keyboard.press('d'); await pause(page,500); if(!await pop.count()) walk.carry('D, the dates’ key, does nothing after Members is closed: the Dates field is pressed instead');
-  await walk.press('Dates',b.locator('[data-focus="dates"]'),pop); await walk.press('Thu 7 Jan',day(page,thursday),b.locator('[data-day="2027-01-07"][aria-pressed="true"]'));
+  await walk.key('D, dates','d',pop); await walk.press('Thu 7 Jan',day(page,thursday),b.locator('[data-day="2027-01-07"][aria-pressed="true"]'));
   await walk.press('Save',pop.getByRole('button',{name:'Save',exact:true}),b.locator('[data-focus="dates"]').filter({hasText:'Jan 7'})); await pause(page,800); await shot(page,'194'); }],
  'A new card with who, when and a label':[openBoard,async(walk,page)=>{ const b=board(page);
   await walk.press('+ Add a card (Ideas)',b.getByRole('button',{name:/Add a card/}),b.locator('.composer textarea'));

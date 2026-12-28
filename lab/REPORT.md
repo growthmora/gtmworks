@@ -240,6 +240,31 @@ Before it, the same daily acts were tried with the connection cut in the middle 
 
 Run it: `node lab/measure/year.mjs && node lab/measure/ninth.mjs`, after `up.sh` and `team.sh`.
 
+### The twenty-second ten: four clients in one day
+
+An agency, or an owner with several businesses, works in four Companies: a morning look at each, a chat in one and a Task in another, a link in a mail that leads to a third, a teammate or an Agent that has to be in two. Baseline, on `main` at `b7dae6c87`; two clean runs with the same presses in each, the waiting as a range.
+
+| | Task | Presses | Page changes | Waiting, s | Written again | What a person carries, or goes wrong |
+|---|---|---|---|---|---|---|
+| 211 | See which Company has something waiting, and open the first of it | **9** | 5 | 2.0–2.8 | 0 | Each Company is visited in turn and its counts kept in the head |
+| 212 | From a chat in one Company to a chat in another by its name, and back | 6 | 4 | 1.7–2.2 | 0 | nothing: the same place in the chat, the same half-written words |
+| 213 | Answer what waits in two Companies | 9 | 4 | 2.3–2.7 | 0 | nothing |
+| 214 | One client's answer as the start for another client's Agent | 6 | 3 | 1.2–1.6 | 0 | The answer, on the clipboard |
+| 215 | An Agent of another Company asks while one works in this one | 7 | 3–4 | 2.0–2.1 | 0 | Nothing here says it asked |
+| 216 | A mail's link to another Company's card: answer it, go on where one was | 4 | 0 | 0.7–0.8 | 0 | nothing |
+| 217 | Two Companies in two of the browser's tabs | 1 | 0 | 0.2 | 0 | **The two tabs cannot be told apart, nor the two pages: the name stands nowhere** |
+| 218 | Bring a teammate into a second Company | 6 | 2 | 1.0–1.2 | 0 | **The form does not say which Company they are joining** |
+| 219 | Give a second Company an Agent like one in the first | **11** | 3 | 1.5–1.7 | 0 | A file is saved and found again; the box does not say which Company the Agent goes to |
+| 220 | Find last week's words, the client forgotten | **10** | 3 | 2.1–2.3 | **16 letters** | Which Companies are already looked through |
+
+What holds: nothing of one Company was ever on another's screen, frame by frame over four changes; words, scroll, tabs and boards are there on coming back; a change of Company takes 0.2 s, hardly more than a change of chat.
+
+What does not: **the screen does not say whose it is.** The rail has the Company's first letter, and two of these four begin with the same one; the top bar, the browser's tab and the forms that add somebody or something say no name. So a teammate can be given another client's work, and nothing on the screen would have said so. The name in the browser's tab and in the forms is a repair, and does not wait. The name in the top bar, and a number on Chats when an Agent there has asked something, change how a familiar screen looks: they are questions 11 and 12.
+
+Left, because each needs something new: the counts of every Company beside its name (211), an Agent sent straight to another Company one administers (219). Searching all of one's Companies at once (220) is not suggested: it would put one client's words on another client's screen.
+
+Run it: `lab/measure/companies/prepare.sh <repository>`, then `node lab/measure/twentysecond.mjs`, after `up.sh` and `team.sh`; `lab/measure/companies/restore.sh` puts the demo's Companies back.
+
 ### The twenty-first ten: a text worked on until it is final
 
 A marketer and an Agent work on one email in one chat: three versions, a sentence corrected by a teammate, an Arabic one, a caption that must fit, and at last the final text where the team finds it. In a Company with a year of work. Baseline, on `main` at `4083b480b` with #5440 and #5443; two clean runs with the same presses in each.
