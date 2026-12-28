@@ -94,6 +94,37 @@ const isAhead=(time:string)=>Date.parse(time)>Date.now();
 // whichever clock timed that activity.
 const shownAt=(list:Chat[]|null|undefined,ids:string[])=>Object.fromEntries((list??[]).filter(chat=>ids.includes(chat.id)).map(chat=>[chat.id,chat.at]));
 const inBrowser=typeof window!=='undefined';
+// What the reader's Conversations count to (#1479, #4434): how many are unread, how many wait on them and how many
+// finished since they last read them.
+const countsOf=(chats:Chat[],person:string)=>({unread:chats.filter(chat=>chat.unread&&ownsChat(chat,person)).length,...standingCounts(chats,person)});
+// What the list last counted from its rows, the marks the reader just made drawn on them, and the read it made them over.
+// ChatCounts takes it while that read is the latest one, so a press changes the counts at once, and they stay so where
+// Inbox's panel then stands in the list's place (#5463).
+type Counted=ReturnType<typeof countsOf>&{of:string,over:Chat[]|null};
+let counted:Counted|null=null;
+const counters=new Set<()=>void>();
+function tellCounted(next:Counted) { counted=next; counters.forEach(counter=>counter()); }
+const onCounted=(counter:()=>void)=>{ counters.add(counter); return ()=>{ counters.delete(counter); }; };
+
+/** The counts of the reader's chats, told to the browser's tab and a phone's menu button from here alone, beside both of
+ * the side's panels (app/shell.tsx), from what those panels read (#5463). */
+export function ChatCounts({company,person,chats:drawn}:{company:string,person:string,chats:Chat[]|null}) {
+ const polled=useSidebarChats(); const read=polled!==undefined?polled:drawn;
+ const current=useShellPlace().conversation;
+ const of=`${person}:${company}`;
+ if(read&&inBrowser) shownLast.set(of,read);
+ const listed=read??(inBrowser?shownLast.get(of):undefined)??[];
+ const held=useSyncExternalStore(onCounted,()=>counted,()=>null);
+ // Until the list says, or once what it said is of an older read: the same rules on the read itself. The open one is never unread.
+ const {unread,waiting,finished}=held?.of===of&&held.over===read?held
+  :countsOf(listed.map(chat=>({...chat,unread:ownsChat(chat,person)&&chat.id!==current&&chat.unread})),person);
+ useEffect(()=>{ publishUnread(unread); },[unread]);
+ // What the phone's menu button says with the list closed (#4434), whatever the list's grouping and filter.
+ useEffect(()=>{ publishStanding(waiting,finished); },[waiting,finished]);
+ // Counts no longer drawn (another Company's page) count nothing.
+ useEffect(()=>()=>{ publishUnread(0); publishStanding(0,0); },[]);
+ return null;
+}
 // The read mark the page makes by itself (#5250): through a route, whose address every build knows, so it goes on working
 // on a page left open across an update. One that fails says nothing; the next activity asks again. Answers the ones marked.
 const markReadHere=(company:string,person:string,chats:string[],shown:Record<string,string>):Promise<string[]>=>
@@ -114,12 +145,9 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const listed=read??(inBrowser?shownLast.get(shownKey):undefined)??null;
  const {chats,mark,change,undo,row,dialogs,moves,menuOpen}=useChatRows({slug,company,listed,read:read??null,current,person});
  const unread=chats?chats.filter(chat=>chat.unread&&ownsChat(chat,person)):[];
- useEffect(()=>{ publishUnread(unread.length); },[unread.length]);
- // What the phone's menu button says with the list closed (#4434), whatever the list's grouping and filter.
- const {waiting,finished}=standingCounts(chats??[],person);
- useEffect(()=>{ publishStanding(waiting,finished); },[waiting,finished]);
- // A list that is no longer drawn (another Company's page) counts nothing.
- useEffect(()=>()=>{ publishUnread(0); publishStanding(0,0); },[]);
+ // What ChatCounts says while this list's read is the latest one.
+ const counts=countsOf(chats??[],person);
+ useEffect(()=>{ tellCounted({of:shownKey,over:read??null,unread:counts.unread,waiting:counts.waiting,finished:counts.finished}); },[shownKey,read,counts.unread,counts.waiting,counts.finished]);
  // Opening a Conversation reads it, and leaving it reads it again: its own reply, landed while it was open, is read. One left
  // while its Turn is at work is not: this read is timed as the server gets it, and would take what the Turn ended with too.
  const opened=useRef<string|undefined>(undefined);

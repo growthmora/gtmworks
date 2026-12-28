@@ -76,6 +76,8 @@ test('an Administrator exports an Agent, after the page says what travels and wh
  await expect(importButton).toBeVisible();
  await importButton.click();
  await expect(dialog(page)).toBeVisible();
+ // This account is in several Companies, so the box says which the Agent goes to (#5463).
+ await expect(dialog(page).getByRole('heading')).toHaveText('Import an Agent into R&S Consultations');
  await expect(dialog(page).getByText(/The Agent starts with no Apps and no Routines\./)).toBeVisible();
  await noSideScroll(page);
  await page.setViewportSize({ width: 390, height: 844 });

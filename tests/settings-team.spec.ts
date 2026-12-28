@@ -86,6 +86,8 @@ test('the Owner adds a Person from another Company they administer, with a Role 
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  const {dialog}=await openTeam(page);
  await dialog.getByRole('button',{name:'Add someone from another company'}).click();
+ // The form says the Company they join; the list says the one each comes from (#5463).
+ await expect(dialog.getByRole('heading',{name:'Add someone from another company to RS Learning'})).toBeVisible();
  const person=dialog.getByLabel('Person');
  const offered=await person.locator('option').evaluateAll(options=>options.map(option=>({value:(option as HTMLOptionElement).value,text:option.textContent})));
  expect(offered).toEqual([{value:mona,text:'Mona Selim · Aleem'}]);

@@ -240,12 +240,16 @@ test('the company switcher lists only the person\'s companies, and the old all-c
   // From the Chats landing (Lead's Team chat, #3701), another Company opens on its own Chats, never at an address that
   // names this Company's Agent.
   await page.goto('/c/rs-learning/chats');
+  // This account is in several Companies, so the browser's tab says which it is in, and follows the change (#5463).
+  await expect(page).toHaveTitle(/ · \u2068RS Learning\u2069 · gtmworks$/);
   await page.locator('.shell-rail').getByRole('button',{name:'Choose company'}).click();
   const other=page.locator('[data-company-slug]:not([data-company-slug="rs-learning"])').first();
   const slug=await other.getAttribute('data-company-slug');
   await other.click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/(?:chat|team/[0-9a-f-]{36})$`));
   await expect(page.getByRole('heading',{name:'Page not found'})).toHaveCount(0);
+  const named=({'rs-consultations':'R&S Consultations',aleem:'Aleem'} as Record<string,string>)[slug!];
+  await expect(page).toHaveTitle(new RegExp(` · \u2068${named}\u2069 · gtmworks$`));
   await page.goto('/c/rs-learning/home');
   await openNavigation(page);
   await expect(page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true})).toBeVisible();

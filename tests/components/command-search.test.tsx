@@ -2,6 +2,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { CommandSearch, SearchBoxButton } from '@/app/command-search';
+import { CompanyHere } from '@/app/company-here';
 import { planOpenEvent } from '@/lib/plan-board-open';
 import { takeComposerFocus } from '@/lib/composer-focus';
 import { soughtWords } from '@/lib/team-chat-sought';
@@ -663,4 +664,14 @@ test('another Company opens with an empty box', async () => {
  const at = (company: string) => <CommandSearch slug="rs" company={company} person="p-1" role="contributor" writer agents={agents} conversations={conversations} messages={messages}/>;
  const screen = await render(at('co-1')); await userEvent.keyboard('{Control>}k{/Control}week'); await expect.poll(() => names(screen)).toHaveLength(2); await userEvent.keyboard('{Enter}');
  await screen.rerender(at('co-2')); await userEvent.keyboard('{Control>}k{/Control}'); await expect.element(screen.getByRole('combobox', { name: 'Search' })).toHaveValue('');
+});
+
+// #5463: the box looks in the Company in view alone, so a person in more than one is told which found nothing.
+test('a search that finds nothing names the Company it looked in, for a person in more than one', async () => {
+ const screen = await render(<CompanyHere name="R&S الأمل"><CommandSearch slug="rs" company="co-1" person="p-several" role="contributor" writer agents={agents} conversations={conversations} messages={messages}/></CompanyHere>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'backup');
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Nothing matches' })).toHaveTextContent('Nothing matches “backup” in R&S الأمل');
+ await expect.element(screen.getByRole('strong')).toHaveTextContent('Nothing matches “backup” in R&S الأمل');
+ expect([...screen.getByRole('strong').element().querySelectorAll('bdi')].map(one => one.textContent)).toEqual(['backup', 'R&S الأمل']);
 });
