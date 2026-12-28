@@ -79,7 +79,8 @@ test('the panel tells what is missing; a press puts the heading at the end once 
  await button('Write Evidence').click(); await button('Write Evidence').click(); expect(text().value.match(/## Evidence/g)).toHaveLength(1); expect(text().value.slice(0, text().selectionStart)).toMatch(/## Evidence\n$/); await userEvent.keyboard('March bill'); expect(sent).toEqual([]);
  await button('Done').click(); await expect.poll(() => sent.length).toBe(1); expect(data(1).note).toContain('## Evidence\nMarch bill'); expect(data(1).note).toMatch(/## Measure\n90% stay$/); expect(missing()).toEqual(['What we will do', 'Alternatives']);
  // In the language of the title, on a node with no details, and dropped with Escape.
- await userEvent.click(element(3)); await places[2][1](3, 'Work'); await expect.poll(missing).toEqual(['المطلوب', 'يخلص لما']); await button('Write يخلص لما').click(); await expect.poll(() => text().value).toBe('سطر واحد\n\n## يخلص لما\n'); await userEvent.keyboard('{Escape}'); await expect.element(field()).not.toBeInTheDocument(); expect(data(3).note).toBe('سطر واحد');
+ // The panel covers this node's middle: the part in sight is pressed, as a person has to; a press on its middle was lost on a busy machine (#5462).
+ await userEvent.click(element(3), { position: { x: 10, y: 10 } }); await expect.poll(() => panel()?.querySelector('#wb-side-title')?.textContent).toBe(data(3).title); await places[2][1](3, 'Work'); await expect.poll(missing).toEqual(['المطلوب', 'يخلص لما']); await button('Write يخلص لما').click(); await expect.poll(() => text().value).toBe('سطر واحد\n\n## يخلص لما\n'); await userEvent.keyboard('{Escape}'); await expect.element(field()).not.toBeInTheDocument(); expect(data(3).note).toBe('سطر واحد');
 });
 
 test('who may only read sees the level, the summary and what is missing, and nothing to change them', async () => {
