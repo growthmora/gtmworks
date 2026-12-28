@@ -22,6 +22,9 @@
 .gw .md blockquote { display: grid; gap: 8px; min-width: 0; margin: 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--gw-border-1); color: var(--gw-text-2); } /* as a Card's editor draws one (card-description.css) */
 .gw .md strong { font-weight: var(--gw-fw-semibold); }
 .gw .md :not(pre) > code { padding: 1px 6px; border-radius: var(--gw-r-xs); background: var(--gw-bg-tertiary); font-family: var(--gw-font-mono); font-size: var(--gw-fs-sm); overflow-wrap: anywhere; }
+/* A web link in a reply, told from the words around it with no hover (#5479): a phone has none. Its line is gw-text-3 (over 3:1 on a bubble), as gw-border-1 fades into it. */
+.gw .md .link { color: var(--gw-text-1); text-decoration: underline; text-decoration-color: var(--gw-text-3); text-decoration-thickness: 1px; text-underline-offset: 3px; transition: text-decoration-color var(--gw-dur-fast) var(--gw-ease-out); }
+@media (hover: hover) { .gw .md .link:hover { text-decoration-color: var(--gw-text-1); } }
 .gw .flink {
   display: inline-flex; align-items: center; gap: 4px; padding: 0 2px; border-radius: var(--gw-r-xs); vertical-align: baseline;
   color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); text-decoration: underline; text-decoration-color: var(--gw-border-1); text-underline-offset: 3px;

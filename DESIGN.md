@@ -535,6 +535,10 @@ One radius knob, `--radius: 0.5rem` (8px), drives a multiplicative ladder: `sm` 
 - **Breadcrumb:** in the top bar, Work › card title and company › Settings › page; the last crumb truncates. The Settings dialog carries its own in its bar (#612): Settings › group › page, the group left out for a page named as its group (Company, Agents) and on a phone, where only Settings and the page show.
 - **Tabs:** pill links on a transparent row; the active one takes `accent`.
 
+### A link in running text
+
+- **A web link in an Agent's reply** (#5479; `app/conversation/reply.css`), wherever a reply or a Markdown file is drawn: underlined at rest, as a phone has no hover, in `gw-text-1` with a 1px line in `gw-text-3`, 3px under the words, so the line keeps at least 3:1 on what is behind it. A hover brings the line to `gw-text-1`; the keyboard's focus is the shell's ring.
+
 ### Cites
 
 Words a person selects in an Agent's reply and answers (#5034; `app/conversation/cites.css`), the same in a private Conversation and in a Team chat:

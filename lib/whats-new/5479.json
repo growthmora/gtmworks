@@ -1,0 +1,8 @@
+{
+ "issue": 5479,
+ "date": "2026-12-28",
+ "en": {
+  "title": "Links in an agent’s reply stand out",
+  "body": "A link in an agent’s reply is now underlined, on a phone too, and agents are told to give a ticket, a document or a page as a link each time they name it."
+ }
+}

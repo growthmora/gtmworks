@@ -49,6 +49,15 @@ test('wherever a person reads, the Agent is told that the files they gave it to 
  for(const place of ['tui','cli','kanban','cron','api_server']) assert.ok(said[place].includes(kept),place);
 });
 
+test('a chat is told to give a thing with a page of its own as a link each time it names it, and never to guess an address', () => {
+ // #5479: a ticket named by its number alone; the screen cannot know which repository a bare number belongs to.
+ for(const place of ['tui','cli']) {
+  assert.match(said[place],/Whenever you name an issue, pull request, document, site or other page, make it a Markdown link, never a bare number\./);
+  assert.match(said[place],/Look up an address you do not know with your tools, or say what it is in words: never guess one\./);
+ }
+ assert.doesNotMatch(said.api_server,/Markdown link/,'a comment is read as plain words');
+});
+
 test('what the Agent is told to write is what the chat reads: the file line and the named page', () => {
  const line=/MEDIA:\S+\.pdf/.exec(said.tui)?.[0]??'';
  const {paths}=replyFileTags(`Here it is.\n${line}`,[profile]);
