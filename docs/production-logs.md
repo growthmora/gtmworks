@@ -27,8 +27,9 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   Companies and the Conversation), `reads` (the page's other reads), `details` (the Agent's details), `sidebar` (the
   Shell's reads), `firstByte` (the frame is drawn and its first bytes leave) and `done`. The Hermes
   session is no step of an open since #766: a Conversation's messages and their steps are their own request after the page is drawn (#875), and nothing of the old record is read since #883. A step that did not run is left out. Never a body or a key. `render` (#762) says
-  what the render was: `open` (a person opened the page), `prefetch` (a link drew it ahead of a press) or `refresh` (the
-  page the browser already showed, drawn again); only `open` lines measure what a person waited for.
+  what the render was: `open` (a person opened the page), `prefetch` (a link pointed at, focused or touched read it
+  ahead of a press, whole or in short; a press that follows uses the page read and writes no line of its own, #5459) or
+  `refresh` (the page the browser already showed, drawn again); only `open` lines measure what a person waited for.
 - `"event":"new_chat_opened"`: one line per new chat opened (`/c/<slug>/chat`, an Agent's or the main Agent's), written once
   its response has gone (#4909), in the shape of `chat_opened` with no `conversation`, since none is made yet. Fields:
   `company`, `render` (as for `chat_opened`) and `ms`: `frame` (sign-in, the Company and its Agents), `opening` (an Owner's

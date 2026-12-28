@@ -1,7 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import Link from '@/lib/link';
+import Link, { NavigationFeedback } from '@/lib/link';
+import { readAheadHeader } from '@/lib/read-ahead.mjs';
 
 // A link prepares its page when the person points at it, focuses it or touches it (#771), and never the page already
 // shown (#1565): an Agent's Settings page focuses its own tab as it opens, and that focus made the server draw the whole
@@ -12,7 +13,7 @@ vi.mock('next/link', () => ({ __esModule: true, default: (props: ComponentProps<
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch }), usePathname: () => location.pathname }));
 
 const shown = `${location.pathname}${location.search}`;
-afterEach(() => { prefetch.mockReset(); history.replaceState(null, '', shown); });
+afterEach(() => { vi.unstubAllGlobals(); prefetch.mockReset(); history.replaceState(null, '', shown); });
 
 const links = (...hrefs: string[]) => render(<>{hrefs.map(href => <Link key={href} href={href}>{href}</Link>)}</>);
 
@@ -39,4 +40,30 @@ test('the page shown is the same page whatever the order of its address\'s param
  // One parameter fewer is another page.
  (view.getByRole('link', { name: '/c/rs-learning/agents/ag-1/settings', exact: true }).element() as HTMLAnchorElement).focus();
  expect(prefetch.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/agents/ag-1/settings']);
+});
+
+test('a page read ahead says so to the server, its short request and a person\'s own do not, and the press asks nothing more (#5459)', async () => {
+ const sent: { ask: string, ahead: string | null }[] = [];
+ vi.stubGlobal('fetch', vi.fn(async (input: URL, init: RequestInit) => {
+  sent.push({ ask: `${new URL(input).pathname} ${init.priority}`, ahead: new Headers(init.headers).get(readAheadHeader) });
+  return new Response('');
+ }));
+ // The requests the pinned Next.js sends (segment-cache/cache.js and fetch-server-response.js): the route's tree, then the whole page.
+ const asks = (href: string, priority: RequestPriority, headers = {}) => window.fetch(new URL(href, location.origin), { headers: { rsc: '1', ...headers }, priority });
+ prefetch.mockImplementation(async (href: string) => { await asks(href, 'low', { 'next-router-segment-prefetch': '/_tree' }); await asks(href, 'low'); });
+ const stay = (event: Event) => event.preventDefault();
+ document.addEventListener('click', stay);
+ try {
+  const view = await render(<><NavigationFeedback/><Link href="/c/rs-learning/numbers">Numbers</Link></>);
+  const link = view.getByRole('link', { name: 'Numbers' });
+  await link.hover();
+  const readAhead = [{ ask: '/c/rs-learning/numbers low', ahead: null }, { ask: '/c/rs-learning/numbers low', ahead: '1' }];
+  await expect.poll(() => sent).toEqual(readAhead);
+  prefetch.mockReset();
+  await link.click();
+  expect(sent).toEqual(readAhead);
+  // A page a person asked for, with nothing read ahead, carries no mark.
+  await asks('/c/rs-learning/work', 'auto');
+  expect(sent.at(-1)).toEqual({ ask: '/c/rs-learning/work auto', ahead: null });
+ } finally { document.removeEventListener('click', stay); }
 });

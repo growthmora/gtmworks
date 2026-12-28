@@ -5,6 +5,7 @@ import { signIn, openNavigation, closeNavigation } from './sign-in';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { tapOverlaps } from './tap-overlaps';
+import { readAheadHeader } from '../lib/read-ahead.mjs';
 
 // Supabase CLI targets the local test database by default; never pass --remote.
 const query=(sql:string)=>laneRunAsync(sql);
@@ -136,6 +137,7 @@ test('links prefetch only on intent: nothing in the background, a pointed link\'
   await signIn(sessionPage, 'manager@example.com', '/c/rs-learning/work/kanban');
   const page = await sessionPage.context().newPage();
   const prepared = new Map<string, string>();
+  const marks: (string | undefined)[] = [];
   await page.route('**/c/**', async route => {
     if (route.request().headers()['rsc'] !== '1') return route.continue();
     const response = await route.fetch();
@@ -144,6 +146,7 @@ test('links prefetch only on intent: nothing in the background, a pointed link\'
       const url = new URL(route.request().url());
       url.searchParams.delete('_rsc');
       prepared.set(url.pathname + url.search, await response.text());
+      marks.push(route.request().headers()[readAheadHeader]);
     }
     await route.fulfill({ response });
   });
@@ -156,6 +159,7 @@ test('links prefetch only on intent: nothing in the background, a pointed link\'
   await expect.poll(() => prepared.has('/c/rs-learning/numbers'), { message: 'the pointed link\'s page' }).toBe(true);
   expect(prepared.get('/c/rs-learning/numbers'), 'page data, not a partial layout/loading shell').toContain('"content"');
   expect([...prepared.keys()], 'and only that one').toEqual(['/c/rs-learning/numbers']);
+  expect(marks.at(-1), 'and says it is read ahead of a press (#5459)').toBe('1');
   await closeNavigation(page);
   const requests: string[] = [];
   page.on('request', request => {

@@ -14,6 +14,7 @@ export function settingsPartReadLine(read: { company: string; part: string; ms: 
 export function readsTogetherLine(read: { ms: number; authMs: number; reads: { url: URL; status: number; ms: number }[] }, options?: { now?: Date }): string;
 export function settingsRenderKind(headers: { get(name: string): string | null }, slug: string, query: Record<string, string | undefined>): RenderKind;
 export function renderKind(headers: { get(name: string): string | null }, path: string): RenderKind;
+export function carriesWholePage(headers: { get(name: string): string | null }, path: string): boolean;
 export type Wait = { event: 'message_drawn' | 'reply_drawn'; company: string; conversation: string; ms: number };
 export function waitLine(wait: Wait, options?: { now?: Date }): string | null;
 export function waitResponse(request: Request, options?: { sender?: string; write?: Write; allowed?: (sender: string) => boolean }): Promise<Response>;
