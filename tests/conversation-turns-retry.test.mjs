@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { retryWriter } from '../lib/engine/turns/retry.mjs';
+import { linkOf } from '../lib/engine/turns/socket.mjs';
 import { cancelScheduledRetry, letRetryGo, openTurn, openTurns, rerunTurn, scheduledRetry, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
 import { fake, connection, until, read, ended, rows, liveOf, writerRecords, onTheFakeEngine, KEY, PROFILE } from './conversation-turns-helpers.mjs';
 import { recordConversationWriter } from '../lib/conversation-writers.mjs';
@@ -17,6 +18,9 @@ onTheFakeEngine();
 // The Turn's own end among the events kept: a message's `sent` line (#1589) may follow it, as a Turn that ends in a moment
 // can end before the send's answer reaches this process.
 const endOf=conversation=>turnEvents(conversation,0).findLast(event=>event.kind==='end');
+
+// The socket drops while the session is read, which is read apart from it (#5444): the read is answered once the drop is heard.
+const dropped=ws=>{ const link=linkOf(connection); ws.terminate(); return until(()=>link.socket===null,'the drop to be heard'); };
 
 test('a Turn a rate limit ended is retried at the limit\'s reset as the same message, and says when',async()=>{
  const conversation=randomUUID();
@@ -180,7 +184,7 @@ test('a retry the socket drops before its cut ends failed by the person\'s row, 
  await sendTurn({conversation,text:'LIMIT 1\nREPLY never cut'});
  await ended(conversation);
  const first=endOf(conversation);
- fake.settings.chat.beforeHistory=ws=>{ ws.terminate(); };
+ fake.settings.chat.beforeHistory=dropped;
  await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===first.retry.turn),'the retry to end');
  const end=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===first.retry.turn);
  assert.equal(end.outcome,'failed');
@@ -283,7 +287,7 @@ test('a Regenerate that starts no Turn leaves the retry scheduled, and the retry
   assert.ok(scheduled,answer);
   // missing: Regenerate on a message that is no longer the last; unreachable: the socket drops under its read of the
   // session; refused: the Engine refuses its cut.
-  if(answer==='unreachable') fake.settings.chat.beforeHistory=ws=>{ ws.terminate(); };
+  if(answer==='unreachable') fake.settings.chat.beforeHistory=dropped;
   if(answer==='refused') fake.settings.chat.refuseCut=-32603;
   const row=answer==='missing'?userRowOf(session,`REPLY one ${answer}`):userRowOf(session,`LIMIT 1\nREPLY limited ${answer}`);
   const rerun=await rerunTurn({conversation,row,text:`REPLY regenerated ${answer}`,latest:true});

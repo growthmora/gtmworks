@@ -246,7 +246,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | A model call no retry can fix, and the fake's account walk | `conversation-turns-model-cause.test.mjs` |
 | A session's model no provider serves, moved before its Turn (#2103) | `conversation-turns-model.test.mjs` |
 | The Engine's restart | `conversation-turns-restart.test.mjs` |
-| A Conversation longer than one frame of the socket: sent in, followed after a drop, a Team chat's file, a takeover (#5442) | `conversation-turns-long.test.mjs` |
+| A Conversation longer than one frame of the socket: sent in, followed after a drop, a Team chat's file, a takeover (#5442), Regenerate and Rerun, a limit's retry, a branch, a queued message's row (#5444) | `conversation-turns-long.test.mjs` |
 | A Turn this process did not see begin, resumed at start | `conversation-turns-resume.test.mjs` |
 | The Turns, Screens, boards and Team chats passed between two web processes (#4494) | `takeover.test.mjs` (two processes, `takeover-web.mjs`), `takeover.spec.ts` (two whole web servers in a browser, `second-web.ts`) |
 | Commands, /btw, /bg and /agents | `conversation-turns-commands.test.mjs` |

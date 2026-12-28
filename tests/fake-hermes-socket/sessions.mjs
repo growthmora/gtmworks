@@ -151,14 +151,11 @@ export function sessionsOf(ctx) {
   // The session the next session.create makes is answered, but the Engine's routes do not read it until the test takes it
   // out of `unstored` (#1921): an Engine that has made a session and not stored it yet.
   storeLater:false,unstored:/** @type {Set<string>} */(new Set()),
-  // Called with the socket, and awaited, before the next session.history is answered: a test holds a read the holder is
-  // waiting on, or drops the socket under it. It may refuse the read itself with the `fail` it is given, at once (#1931):
-  // it then resolves to 'answered'.
-  beforeHistory:/** @type {((ws:any,fail:(code:number,message:string)=>void)=>Promise<unknown>|void)|null} */(null),
-  // Called with the live session right after the next session.history is answered: a test has the Engine end the held
-  // turn stopped in the same tick, so the read's answer and the turn's end reach the holder together (#1739).
-  afterHistory:/** @type {((chat:any)=>void)|null} */(null),
-  // How many session.history reads were answered: a test knows a held read's answer is on its way.
+  // Called with the socket, and awaited, before the holder's next read of a session's rows as they are now (the plugin's
+  // page with no archived rows, #5444) is answered: a test holds it, or drops the socket under it. It may refuse the read
+  // itself with the `fail` it is given, at once (#1931): it then resolves to 'answered'.
+  beforeHistory:/** @type {((ws:any,fail:()=>void)=>Promise<unknown>|void)|null} */(null),
+  // How many of those reads were answered: a test knows a held read's answer is on its way.
   historiesAnswered:0,
   // Awaited before the next session.resume is answered: a test holds the Engine resuming a session while a page reads.
   beforeResume:/** @type {Promise<unknown>|null} */(null),
@@ -406,14 +403,10 @@ export function sessionCalls(ctx) {
    const chat=chatOf(); if(!chat) return true;
    return ok({...usageOf(chat),nous_route:null}),true;
   }],
-  [['session.history'],async({ws,ok,fail,chatOf})=>{
-   const holding=state.beforeHistory; state.beforeHistory=null;
-   if(holding&&await holding(ws,fail)==='answered') return true;
+  [['session.history'],({ok,chatOf})=>{
    const chat=chatOf(); if(!chat) return true;
    const messages=history(chat);
-   ok({count:messages.length,messages}); state.historiesAnswered++;
-   const after=state.afterHistory; state.afterHistory=null; after?.(chat);
-   return true;
+   return ok({count:messages.length,messages}),true;
   }],
   // A model of one session's own (#2103, the probe's section 3): config.set {session_id, key: model, value}, the value as
   // /model takes it (`<model> --provider <provider>`). The fake keeps the first word as the model, as the Engine's parser

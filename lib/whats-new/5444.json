@@ -1,0 +1,8 @@
+{
+ "issue": 5444,
+ "date": "2026-12-28",
+ "en": {
+  "title": "Regenerate, Rerun and Branch work in a very long conversation",
+  "body": "In a conversation with an Agent that had grown to thousands of messages, Regenerate, Rerun and Branch waited and then said the agent engine didn't answer. They now work there as anywhere else, and so does the retry sent when a rate limit lifts."
+ }
+}

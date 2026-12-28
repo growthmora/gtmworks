@@ -3583,7 +3583,14 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const named=(/** @type {any} */ message)=>row!==null?message.id===row:[number-Number.parseInt(createHash('sha1').update(String(message.message_uid??message.id)).digest('hex').slice(0,10),16)].every(under=>under>=0&&under<=below);
      return send(response,200,{session_id:id,profile:found.profile,found:page.map((message,at)=>({offset:page.length-1-at,message})).filter(each=>named(each.message)).reverse()});
     }
-    return send(response,200,{session_id:id,profile:found.profile,messages:page,pagination:{limit,offset,order:latest?'latest':'oldest',returned:page.length}});
+    const answer=()=>send(response,200,{session_id:id,profile:found.profile,messages:page,pagination:{limit,offset,order:latest?'latest':'oldest',returned:page.length}});
+    if(!pluginMessages||url.searchParams.get('include_compacted')==='true'||!settings.chat) return answer();
+    // The holder's read of the rows a session holds now (tests/fake-hermes-socket/sessions.mjs beforeHistory).
+    const state=settings.chat; const holding=state.beforeHistory; state.beforeHistory=null;
+    if(!holding) { state.historiesAnswered++; return answer(); }
+    const socket=[...state.live.values()].find((/** @type {any} */ chat)=>chat.stored===id)?.socket;
+    void Promise.resolve(holding(socket,()=>send(response,500,{detail:'Internal Server Error'}))).then(done=>{ if(done==='answered') return; state.historiesAnswered++; answer(); });
+    return;
    }
    // The Engine's own logs, system stats, hooks, diagnostic actions and delegation routing (#3707 closing slice), as the
    // pinned Engine's routes answer them: /api/logs filters lines by level; doctor, security audit and prompt size spawn

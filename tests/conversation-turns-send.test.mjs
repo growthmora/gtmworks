@@ -359,9 +359,9 @@ test('a queued message\'s Turn, once it begins and is stopped, names the Engine\
  assert.equal(end.row,fake.settings.sessions.get(session).messages.find(row=>row.role==='user'&&row.content===text).id);
 });
 
-// The history read's answer and the Turn's stopped end can come in one read of the socket, handled one after the other
-// with nothing run between them: the row is the Turn's as its answer is taken, not after (#1739).
-test('a queued message\'s Turn stopped as its history is answered still names the Engine\'s row of its message (#1739)',async()=>{
+// The row is read apart from the socket its Turn's end comes on (#5444), so a Stop waits for the read: the stopped Turn's end is
+// told with the row, never before it (#1739).
+test('a queued message\'s Turn stopped while its row is read still names the Engine\'s row of its message (#1739)',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
  const first=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
@@ -369,8 +369,16 @@ test('a queued message\'s Turn stopped as its history is answered still names th
  const text='DELAY 1\nREPLY stopped as it was read';
  const second=await sendTurn({conversation,text});
  assert.equal(second.state,'queued');
- fake.settings.chat.afterHistory=chat=>{ chat.interrupted=true; chat.unhold?.(); };
+ let release=()=>{}; let reading=false;
+ fake.settings.chat.beforeHistory=()=>{ reading=true; return new Promise(resolve=>{ release=resolve; }); };
  fake.settings.chat.release(liveOf(session).live);
+ await until(()=>reading,'the row to be read');
+ const interrupts=fake.settings.chat.interrupts;
+ const stopping=stopTurn({conversation,turn:second.turn});
+ await new Promise(resolve=>setTimeout(resolve,100));
+ assert.equal(fake.settings.chat.interrupts,interrupts,'the Stop waits for the row');
+ release();
+ assert.equal(await stopping,'stopped');
  await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===second.turn),'the queued Turn to end');
  const end=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===second.turn);
  assert.equal(end.outcome,'stopped');
