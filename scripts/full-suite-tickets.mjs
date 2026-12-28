@@ -89,16 +89,18 @@ const ASSERTION_LINES = 100;
 export const RUNNER_SHUTDOWN = 'the runner received a shutdown signal before the job ended';
 const SHUTDOWN = rules.find(({ cause }) => cause === 'runner shutdown').pattern;
 
-/** The fault an install area's log names, in one line, or undefined (#4902): the sentence of the last line `fail` of
+/** The fault a job's log names, in one line, or undefined (#4902): in an install area's, the sentence of the last line `fail` of
  * scripts/ci-install-lib.sh printed, whatever the area's prefix, with what stands above it: each check the pages switch
  * missed, as its sentence only counts them, and the message of the last assertion (with its values when it has no message
  * of its own). The ids and times a run makes anew are masked, so the same fault reads the same in every run. A log with no
  * failed check whose runner was shut down names that (`RUNNER_SHUTDOWN`). */
 export function logFault(log) {
-  const lines = String(log ?? '').replace(ansi, '').split('\n').map(line => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, '').trim());
+  const printed = String(log ?? '').replace(ansi, '').split('\n').map(line => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, ''));
+  const lines = printed.map(line => line.trim());
   const said = lines.map(line => FAILED_CHECK.exec(line)?.[1]);
   const at = said.findLastIndex(Boolean);
-  if (at === -1) return lines.some(line => SHUTDOWN.test(line)) ? RUNNER_SHUTDOWN : undefined;
+  // The runner's own line is not indented; one a failed test quotes is.
+  if (at === -1) return printed.some(line => SHUTDOWN.test(line)) ? RUNNER_SHUTDOWN : undefined;
   const above = lines.slice(said.findLastIndex((sentence, index) => sentence && index < at) + 1, at);
   const missed = above.map(line => /^MISSED: (.+)$/.exec(line)?.[1]);
   const near = above.slice(-ASSERTION_LINES);

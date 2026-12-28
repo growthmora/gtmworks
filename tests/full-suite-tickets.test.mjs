@@ -1198,6 +1198,7 @@ test('a job whose runner was shut down names that as its fault, unless a check h
   assert.equal(logFault(stopped), RUNNER_SHUTDOWN);
   assert.equal(logFault(`${logOf(SYNC, COPIED)}\n${stopped}`), `${SYNC}: ${COPIED}`, 'the check that failed is the fault');
   assert.equal(logFault(readFileSync('tests/ci-logs/constructed-quoted-shutdown.log', 'utf8')), undefined, 'a test that prints such a line');
+  assert.equal(logFault('2026-12-24T13:21:07.9677363Z   ##[error]The runner has received a shutdown signal.'), undefined, 'an indented line is a quote');
 });
 
 test('the run\'s jobs are read with the step each failed at, or the one its runner was stopped in (#5449)', () => {
