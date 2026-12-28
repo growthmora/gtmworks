@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import RecentChats, { type Chat } from '@/app/recent-chats';
+import RecentChats, { ChatCounts, type Chat } from '@/app/recent-chats';
 import { startedHere } from '@/app/conversation-places';
 import { SidebarViewProvider } from '@/app/sidebar-view';
 import { markConversations } from '@/app/conversation-archive-actions';
@@ -140,7 +140,7 @@ test('newer activity in the open chat is marked read on a page of an older build
  vi.mocked(markConversations).mockImplementation(async () => { await window.fetch('/c/rs/conversations/c-1', { method: 'POST', headers: { 'next-action': 'gone' } }); throw new Error('not found'); });
  try {
   const at = (minute: number) => new Date(Date.UTC(2026, 11, 26, 9, minute)).toISOString();
-  const page = (minute: number, unread: boolean) => <><FailureNotice/><RecentChats person="p-1" slug="rs" company="co-old" current="c-1" chats={[{ id: 'c-1', title: 'Plan', at: at(minute), unread }]}/></>;
+  const page = (minute: number, unread: boolean) => { const chats = [{ id: 'c-1', title: 'Plan', at: at(minute), unread }]; return <><FailureNotice/><ChatCounts person="p-1" company="co-old" current="c-1" chats={chats}/><RecentChats person="p-1" slug="rs" company="co-old" current="c-1" chats={chats}/></>; };
   const screen = await render(page(1, false));
   await expect.poll(() => marks).toEqual([{ company: 'co-old', person: 'p-1', chats: ['c-1'], shown: { 'c-1': at(1) } }]);
   await screen.rerender(page(2, true));
@@ -163,7 +163,7 @@ test('a chat left while its Turn is at work is not read by leaving it, and one w
  }));
  const Open = ({ chat, working }: { chat: string, working: boolean }) => { useAtWork(chat, working); return null; };
  const at = new Date().toISOString(); const chats = [{ id: 'c-1', title: 'Plan', at }, { id: 'c-2', title: 'Prices', at }];
- const page = (chat: string, working: boolean) => <><Open key={chat} chat={chat} working={working}/><RecentChats person="p-1" slug="rs" company="co-left" current={chat} chats={chats}/></>;
+ const page = (chat: string, working: boolean) => <><Open key={chat} chat={chat} working={working}/><ChatCounts person="p-1" company="co-left" current={chat} chats={chats}/><RecentChats person="p-1" slug="rs" company="co-left" current={chat} chats={chats}/></>;
  try {
   const screen = await render(page('c-1', false));
   await screen.rerender(page('c-1', true));
