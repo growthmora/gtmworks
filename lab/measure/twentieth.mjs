@@ -129,14 +129,14 @@ const tasks={
   await walk.press('Open beside',page.getByRole('menuitem',{name:/Open beside/}),async()=>{ for(const end=performance.now()+10000;performance.now()<end;await pause(page,8)) if(page.frames().some(one=>one.url().includes('/team/'))) return; throw new Error('not beside'); });
   await pause(page,2500); await shot(page,'200-beside');
   const chatFrame=page.frames().find(one=>one.url().includes('/team/')&&one!==page.mainFrame()); const chat=chatFrame?chatFrame.getByRole('textbox',{name:'Message',exact:true}).first():box;
-  const cards=five.slice(1,4);
+  const cards=five.slice(1,4); let bare=false;
   for(const [at,name] of cards.entries()) {
    // the board has to have the keys back from the message box; its background does not give them (see 200-ground below)
    if(!at) { await chat.click(); await ground(page); await front(page,name).hover(); await page.evaluate(()=>navigator.clipboard.writeText('nothing')); await page.keyboard.press('Control+c'); walk.steps.push(`(a press on the board’s background, then Ctrl+C: the clipboard holds “${await page.evaluate(()=>navigator.clipboard.readText())}”)`); }
    await walk.press('Inside a list, beside its cards',b.locator('.lists > *').filter({has:front(page,name)}).first(),null,{position:{x:4,y:200}});
    await front(page,name).hover(); await walk.key('Ctrl+C over the card','Control+c');
-   await walk.press('The message box',chat); await page.keyboard.press('Control+End'); walk.again+=name.length+2; walk.steps.push(`types again “${name}: ”`); await page.keyboard.type(`${at?'':'Meeting decisions. '}${name}: `); walk.presses++; await page.keyboard.press('Control+v'); walk.presses++; await page.keyboard.press('Shift+Enter'); }
-  walk.carry('each link is a bare address, so each card’s name is read off the board and typed beside it');
+   await walk.press('The message box',chat); await page.keyboard.press('Control+End'); const named=await page.evaluate(async()=>(await navigator.clipboard.read())[0].types.includes('text/html')); if(!named) { walk.again+=name.length+2; walk.steps.push(`types again “${name}: ”`); } bare||=!named; await page.keyboard.type(`${at?'':'Meeting decisions. '}${named?'':`${name}: `}`); walk.presses++; await page.keyboard.press('Control+v'); walk.presses++; await page.keyboard.press('Shift+Enter'); }
+  if(bare) walk.carry('each link is a bare address, so each card’s name is read off the board and typed beside it');
   const value=await chat.inputValue(); walk.steps.push(`the box holds: ${value.replace(/\n/g,' | ')}`);
   await walk.key('Send','Enter',async()=>{ for(const end=performance.now()+8000;performance.now()<end;await pause(page,8)) if(!(await chat.inputValue())) return; }); await pause(page,2500); await shot(page,'200');
   const link=(chatFrame??page).locator('a[href*="/plan/"]').last(); if(await link.count()) { const href=await link.getAttribute('href'); walk.steps.push(`(a teammate’s link: ${href})`); if(href.includes('/plan/addon/')) walk.carry('the copied link is the Add-on’s inner address: it opens the board alone, without gtmworks around it'); } }],

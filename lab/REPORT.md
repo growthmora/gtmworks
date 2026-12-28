@@ -608,6 +608,7 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5437](https://github.com/growthmora/gtmworks/pull/5437) (#5436) | Nothing a person sees: a test of a chat that failed now and then holds. | |
 | [#5440](https://github.com/growthmora/gtmworks/pull/5440) (#5433) | A chat of 600 messages opens a little sooner: its dates are written with one writer for each form, not with five hundred. | On a laptop four times slower with the server 100 ms away: 2.16 s to 2.0 |
 | [#5443](https://github.com/growthmora/gtmworks/pull/5443) (#5441) | A long chat scrolls more smoothly on a slower computer. | A chat of 600 messages, four times slower: 22 frames a second to 31 |
+| [#5448](https://github.com/growthmora/gtmworks/pull/5448) (#5446) | A Plan card's link, copied from its quick editor or with Ctrl+C, opens the card in gtmworks. | Task 200: whoever pressed it got the board alone, without their chats and Inbox; and pasted on a whiteboard's node it now joins the two |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -653,7 +654,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - The search box could read the chat under its highlighted row before Enter is pressed (task 190). It saves 0.07 s of 1.7: most of that wait is the typing. Kept in `lab/left/search-row-early.patch`.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** #5448, a Plan card's copied link opens the card in gtmworks (task 200); #5453, a text an Agent hands over by name opens as a text. Next, all from the twentieth ten: a copied card takes its name along, the keyboard comes back to the card and the board, and the four small faults of the meeting.
+**On its way:** #5458, a copied Plan card brings its name along (task 200: 94 letters written again before, none now); #5453, a text an Agent hands over by name opens as a text. Being built, both from the twentieth ten: the keyboard comes back to the card and the board (#5455), and four small faults of the meeting (#5456).
 
 **A test of mine that others had to repair:** #5394 changed what a press on a sent picture does, and a test that runs only after the merge still waited for a new tab (#5398, repaired in #5399). Since then the whole suite runs on my branch before the merge when a change reaches several screens.
 
