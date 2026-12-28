@@ -259,11 +259,11 @@ An agency, or an owner with several businesses, works in four Companies: a morni
 
 What holds: nothing of one Company was ever on another's screen, frame by frame over four changes; words, scroll, tabs and boards are there on coming back; a change of Company takes 0.2 s, hardly more than a change of chat.
 
-What does not: **the screen does not say whose it is.** The rail has the Company's first letter, and two of these four begin with the same one; the top bar, the browser's tab and the forms that add somebody or something say no name. So a teammate can be given another client's work, and nothing on the screen would have said so. The name in the browser's tab and in the forms is a repair, and does not wait. The name in the top bar, and a number on Chats when an Agent there has asked something, change how a familiar screen looks: they are questions 11 and 12.
+What does not: **the screen does not say whose it is.** The rail has the Company's first letter, and two of these four begin with the same one; the top bar, the browser's tab and the forms that add somebody or something say no name. So a teammate can be given another client's work, and nothing on the screen would have said so. The name in the browser's tab and in the forms is a repair, and does not wait. The name in the top bar, and a number on Chats when an Agent there has asked something, change how a familiar screen looks: they are questions 11 and 12. What the notifications say is question 13.
 
 Left, because each needs something new: the counts of every Company beside its name (211), an Agent sent straight to another Company one administers (219). Searching all of one's Companies at once (220) is not suggested: it would put one client's words on another client's screen.
 
-Run it: `lab/measure/companies/prepare.sh <repository>`, then `node lab/measure/twentysecond.mjs`, after `up.sh` and `team.sh`; `lab/measure/companies/restore.sh` puts the demo's Companies back.
+Run it: `lab/measure/companies/prepare.sh <repository>`, then `node lab/measure/twentysecond.mjs`, after `up.sh`, `team.sh` and `year.mjs`; `lab/measure/companies/restore.sh` puts the demo's Companies back.
 
 ### The twenty-first ten: a text worked on until it is final
 
@@ -298,13 +298,13 @@ The team sits round one screen for half an hour: whose cards, what was decided, 
 | 192 | Go through five cards, each open long enough to read | 5 | 5 | 0.6 | 0 | nothing |
 | 193 | Write what was decided on the open card and go on (three cards) | **15** | 3 | 1.0 | 0 | The key that goes to the next card is typed into the comment just sent; an empty spot of the card is pressed first, each time |
 | 194 | Give the open card to somebody else, for Thursday next week | 7 | 0 | 0.9 | 0 | The Members box opens with the keyboard on its ×, and once it closes the card's keys are dead |
-| 195 | A new card with who, when and a label | 7 | 2 | 1.3 | 0 | `@jonah` with one more word after it is left in the title, and nobody is on the card |
-| 196 | Everything that is late, on all boards | 6 | 2 | 2.0 | 0 | The due-date choices stand above their words, in the middle of the box; Escape does not close it |
+| 195 | A new card with who, when and a label | 7 → **6** | 2 | 1.3 → **0.9** | 0 | `@jonah` with one more word after it is left in the title, and nobody is on the card → nothing |
+| 196 | Everything that is late, on all boards | 6 | 2 | 2.0 → 1.7 | 0 | The due-date choices stand above their words, in the middle of the box; Escape does not close it → nothing |
 | 197a | "What came of that?": from a card to the Agent's answer on it | 4 | 3 | 1.2 | 0 | nothing |
 | 197b | The same, for a card that was handed to an Agent in a chat | 3 | 2 | 1.0 | **30 letters** | The card does not say in which chat it went on |
 | 198 | Turn a decision into a Task for an Agent, and leave on the card where it is | **13** | 3 | **4.5** | **53 letters** | The title is written a second time, and the Task's address carried back by hand |
 | 199 | The Numbers against the month before, and which Agent | 4 | 2 | 1.2 | 0 | nothing |
-| 200 | Tell the team what was decided, with the way to each card | **18** | 0 | 1.5 | **94 letters** | A copied card is a bare address, so each name is read and written beside it; and the address opened the board alone, outside gtmworks |
+| 200 | Tell the team what was decided, with the way to each card | 18 | 0 | 1.5 → 1.2 | 94 letters → **0** | A copied card is a bare address, so each name is read and written beside it; and the address opened the board alone, outside gtmworks → nothing |
 
 What can be mended without anything new: the copied card (200), the keyboard that does not come back to the card or the board (193, 194, 200), and four small faults met on the way (the due-date choices, Escape there, `@jonah`, and a "Comments" button whose first press hides the comments one was looking for). 197b and 198 need something new, a card that knows the chat or the Task its work went on in, and are kept for a round of ideas.
 
@@ -642,6 +642,7 @@ Run it: `node lab/measure/tenth.mjs`, after `up.sh` and `team.sh`.
 | [#5448](https://github.com/growthmora/gtmworks/pull/5448) (#5446) | A Plan card's link, copied from its quick editor or with Ctrl+C, opens the card in gtmworks. | Task 200: whoever pressed it got the board alone, without their chats and Inbox; and pasted on a whiteboard's node it now joins the two |
 | [#5453](https://github.com/growthmora/gtmworks/pull/5453) (#5451) | A text an Agent hands over by its name opens as a text, with its headings and lists. | Tasks 201 to 210: it opened as raw Markdown, stars and hashes to be read through |
 | [#5458](https://github.com/growthmora/gtmworks/pull/5458) (#5454) | A Plan card copied with Ctrl+C, "Copy link" or Share pastes as its name with its link, in a chat, a comment or a mail. | Task 200: 94 letters written again before, none now |
+| [#5461](https://github.com/growthmora/gtmworks/pull/5461) (#5456) | Four small faults of the Plan board met in a meeting: the due dates of the all-boards filter stand in lines and Escape closes it, the first press on "Comments" shows the comments, and `@jonah` in a new card's title puts the one Jonah on it. | Task 195: 7 presses to 6, 1.3 s to 0.9 |
 
 Filed for others: #5180, a Task or a card made of a sticky note loses its words after the 500th letter; #5314, a table in a Plan card is drawn as bars and dashes (fixed since, by #5317).
 
@@ -669,6 +670,20 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 
 10. **An Agent cannot put a new version of a text on its Task (task 209).** gtmworks tells every Agent that a draft has one copy, its Task's description, and that it is read again before more work (`lib/task-drafts-skill.mjs`). An Agent can write that description once, when it makes the Task: none of Hermes's fifteen board tools changes it afterwards (`tools/kanban_tools.py`, though the command line has `kanban edit` and the board's own page can). So the next version goes into a comment or stays in the chat, the Task keeps the old text, and somebody carries it across by hand: ten presses here. This is a thing Hermes lacks and it is not about people, so by the four lines it is not built and is asked: should gtmworks's plugin give Agents that one tool, over the guarded write it already has for people (`lib/engine/gtmworks-plugin/edits.py`)? It would make the ten presses one sentence.
 
+11. **The Company's name in the top bar (tasks 217 to 219).** With four Companies, the page says which one it is only by a letter on the rail, and two of the four in the demo share one. The place at the top left says "gtmworks" on every page. For a person in more than one Company it could say the Company's name; for everybody else it stays as it is. The phone's drawer already does so, and the reference design has "gtmworks" there on a computer, which is why I ask. My advice is yes: it is the cheapest guard against work done for the wrong client. (The browser's tab and the forms that add a person or an Agent say the name with #5463; that did not wait.)
+
+| Now | Asked |
+|---|---|
+| ![now](looks/which-company/before.png) | ![asked](looks/which-company/after-name.png) |
+
+12. **A number on Chats when an Agent there waits for an answer (tasks 211 and 215).** The orange number on Inbox counts Tasks and leaves a chat's question out on purpose (`lib/approval-queue.ts`). A question asked in a chat is counted in one place, the head of the list of chats, so from a board, from Agents or from Settings nothing on the rail says that an Agent stands still. On a phone the menu's button has said it since #4434. The same number on Chats, in the same orange, would say it on a computer; it is what the side panel reads already, nothing new is kept. My advice is yes.
+
+| Now | Asked |
+|---|---|
+| ![now](looks/which-company/before.png) | ![asked](looks/which-company/after-count.png) |
+
+13. **Notifications are chosen in each Company apart (task 215).** Turned on in one Company, the others stay silent, and the setting says "on in this browser". And a notification names the Agent but not the Company, where every Company has an Agent called Lead. Two answers I would take: on in every Company of the person when turned on in one, with the switch still there to silence one; and the Company's name in the title for a person in more than one. Neither is built, since the first changes what somebody has chosen.
+
 **Left:**
 
 - Moving a campaign's dates together (task 14) and writing three alike Tasks (task 20) each need something new. They are ideas for a later round.
@@ -687,7 +702,7 @@ Filed for others: #5180, a Task or a card made of a sticky note loses its words 
 - The search box could read the chat under its highlighted row before Enter is pressed (task 190). It saves 0.07 s of 1.7: most of that wait is the typing. Kept in `lab/left/search-row-early.patch`.
 - Filed for somebody else to build: right after the first set-up of a workspace, a link pressed in the first half second is dropped and New chat stays open (#5368). It happens once in a workspace's life.
 
-**On its way:** both from the twentieth ten: #5461, four small faults of the meeting; the keyboard comes back to the card and the board (#5455).
+**On its way:** the keyboard comes back to the card and the board (#5455, from the twentieth ten); somebody in several Companies sees which one they are in (#5463, from the twenty-second).
 
 **A test of mine that others had to repair:** #5394 changed what a press on a sent picture does, and a test that runs only after the merge still waited for a new tab (#5398, repaired in #5399). Since then the whole suite runs on my branch before the merge when a change reaches several screens.
 
