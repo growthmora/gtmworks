@@ -341,6 +341,8 @@ test('in the browser, a comment whose answer is lost after it was saved is sent 
   await write(lostTwice);
   await expect(mine.getByText(en.commentUnconfirmed)).toBeVisible();
   await expect(box).toHaveValue(lostTwice);
+  // The keyboard, which went to the card as the comment was sent, is back on the words that wait (#5455).
+  await expect(box).toBeFocused();
   expect(await effects(card,lostTwice)).toEqual({comments:1,history:1,told:0});
   // The history read again shows it was saved, once, while the words wait in the box.
   await expect(open.locator('.history-item.comment').filter({hasText:lostTwice})).toHaveCount(1);

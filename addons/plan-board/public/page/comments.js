@@ -67,17 +67,20 @@ export function startHistory(id) {
 }
 /** The card's comment box: what is typed in it is posted on that card. @param {string} id */
 function composerOf(id) {
-  // Sent, or left empty with Escape, the box closes to its button and the card has the keyboard, so its letters work and
-  // the next comment is one press away (#5455). A person who went somewhere else meanwhile is not pulled back.
-  const close = () => {
-    if (composerEditor !== editor) return;
-    const at = document.activeElement;
-    composing = false;
-    // On the page's body: the button pressed to send was disabled while it sent.
-    if (editor.element.contains(at) || at === document.body && document.hasFocus()) cardWindow.querySelector('.card-window')?.focus({ preventScroll: true });
-    drawHistory();
-  };
-  const editor = commentEditor({ place: `comment:${id}`, label: t('writeComment'), save: (text, draft) => postComment(id, text, draft), saved: close, left: close });
+  const box = () => cardWindow.querySelector('.card-window');
+  // The card takes the keyboard out of its box, so its letters work (#5455). A person who is elsewhere is not pulled back.
+  const toCard = () => { if (editor.element.contains(document.activeElement)) box()?.focus({ preventScroll: true }); };
+  // Saved, or left empty with Escape, the box closes to its button: the next comment is one press away.
+  const close = () => { if (composerEditor !== editor) return; toCard(); composing = false; drawHistory(); };
+  const editor = commentEditor({ place: `comment:${id}`, label: t('writeComment'), saved: close, left: close,
+    // As it is sent, not once it is answered: J pressed meanwhile goes to the next card, not among the words sent. One
+    // that was not saved keeps its words in the box, and the keyboard comes back to them unless the person went on.
+    save: async (text, draft) => {
+      toCard();
+      const saved = await postComment(id, text, draft);
+      if (!saved && composerEditor === editor && document.activeElement === box()) editor.area.focus();
+      return saved;
+    } });
   return editor;
 }
 /** The open card's comment box as the board lets the person comment now: made if it lets them since the card opened, and

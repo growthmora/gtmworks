@@ -79,12 +79,20 @@ test('a comment, a tick and a move are drawn before the Add-on answers, and kept
   await expect(pending).toContainText('Drawn before its answer');
   await expect(pending).toHaveAttribute('aria-busy','true');
   expect(comments.held).toHaveLength(1);
-  // Gone elsewhere before the answer: its box still closes, and the person is not pulled back from there (#5455).
+  // The card has the keyboard as the comment goes, not once it is answered: a letter pressed meanwhile is the card's, and
+  // none of the words sent (#5455).
+  const written=page.locator('.comment-editor textarea'), dates=page.getByRole('dialog',{name:en.dates});
+  await expect(page.locator('.card-window')).toBeFocused();
+  await one.page.keyboard.press('d');
+  await expect(dates).toBeVisible();
+  await expect(written).toHaveValue('Drawn before its answer');
+  await dates.getByRole('button',{name:en.close}).click();
+  // Gone elsewhere before the answer: its box still closes, and the person is not pulled back from there.
   const title=page.getByRole('textbox',{name:en.cardTitle});
   await title.focus();
   comments.release();
   await expect(pending).toHaveCount(0);
-  await expect(page.locator('.comment-editor')).toHaveCount(0);
+  await expect(written).toHaveCount(0);
   await expect(title).toBeFocused();
   await expect(page.locator('[data-comment]',{hasText:'Drawn before its answer'})).toHaveCount(1);
 
