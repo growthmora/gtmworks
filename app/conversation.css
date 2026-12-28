@@ -97,7 +97,10 @@
 .gw .rail__list::-webkit-scrollbar { display: none; }
 .gw .rail__i { display: flex; flex: none; }
 .gw .rail__m { display: flex; align-items: center; justify-content: flex-end; width: 36px; height: 20px; padding: 0 6px; border: 0; border-radius: var(--gw-r-xs); background: none; }
-.gw .rail__tick { display: block; width: 10px; height: 2px; border-radius: var(--gw-r-full); background: var(--gw-text-4); transition: width var(--gw-dur-fast) var(--gw-ease-out), background-color var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .rail__tick { display: block; width: 10px; height: 2px; border-radius: var(--gw-r-full); background: var(--gw-text-4); }
+/* a mark grows and shrinks over time under the pointer or the keyboard alone: as the chat scrolls one mark after another comes
+   into view, and each laid the page out again at every frame (#5441) */
+.gw .rail:hover .rail__tick, .gw .rail__m:focus-visible .rail__tick { transition: width var(--gw-dur-fast) var(--gw-ease-out), background-color var(--gw-dur-fast) var(--gw-ease-out); }
 .gw .rail__m.is-cur .rail__tick { width: 22px; height: 3px; background: var(--gw-text-1); }
 @media (hover: hover) { .gw .rail__m:hover:not(.is-cur) .rail__tick { width: 16px; background: var(--gw-text-2); } }
 .gw .rail__m:focus-visible:not(.is-cur) .rail__tick { width: 16px; background: var(--gw-text-2); }

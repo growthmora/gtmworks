@@ -208,6 +208,24 @@ test('while the hand is at work a small idle face far from the pointer stands st
  expect(far.playbackRate).toBe(1.25);
 });
 
+test('under a wheel or a finger an idle large face holds still too, with nothing of it for a frame to draw, and goes on after it; one that works lives on', async () => {
+ const patience = { timeout: 5000 };
+ await render(<Company><span id="big"><AgentFace agent="a" size={72}/></span><span id="works"><AgentFace agent="b" size={72} state="working"/></span></Company>);
+ const breaths = () => ['#big', '#works'].map(breathOf);
+ const parts = () => faceIn('#big').querySelector('.f-breath')!.getAnimations({ subtree: true }).filter(part => !(part instanceof CSSTransition)).length;
+ await expect.poll(breaths, patience).toEqual(['running', 'running']);
+ const [breath] = faceIn('#big').querySelector('.f-breath')!.getAnimations();
+ for (const act of [() => new WheelEvent('wheel', { bubbles: true }), () => new Event('touchmove', { bubbles: true })]) {
+  const place = Number(breath.currentTime);
+  const scrolling = window.setInterval(() => document.body.dispatchEvent(act()), 40);
+  await expect.poll(parts, { ...patience, message: act().type }).toBe(0);
+  expect(breathOf('#works')).toBe('running');
+  window.clearInterval(scrolling);
+  await expect.poll(breaths, patience).toEqual(['running', 'running']);
+  expect(Number(breath.currentTime)).toBeGreaterThanOrEqual(place);
+ }
+});
+
 test('a pressed face hops, and the same Agent drawn within 450ms hops once too; one drawn later does not', async () => {
  const screen = await render(<Company><button type="button"><AgentFace agent="a" size={32}/>Open</button></Company>);
  document.querySelector('button')!.click();

@@ -263,14 +263,15 @@ const pageOpens=()=>{ const to=pageBeingOpened(); return to!==null&&to!==locatio
 
 // The person's hand at work: a key, the pointer moving, a press, a wheel or a finger's scroll (never the page's own, which
 // follows an answer as it is written). From the first of them until most of a second after the last, a small face with nothing to say holds still where it is, and follows the pointer only from near by;
-// a face of 48px and more, and one that listens, thinks, works, waits or is stuck, lives on. As the hand rests all go on,
-// their eyes on where the pointer is (#5396).
+// a face of 48px and more, and one that listens, thinks, works, waits or is stuck, lives on; under a wheel's or a finger's scroll
+// the idle large one holds still too, as whatever moves makes a layer of all that is drawn after it, at each frame (#5441).
+// As the hand rests all go on, their eyes on where the pointer is (#5396).
 const restMs=700, nearPx=120;
-let handAt=-Infinity, held=false;
+let handAt=-Infinity, scrolledAt=-Infinity, held=false;
 const small=(face:Face)=>!face.classList.contains('face--big');
-const holdsStill=(face:Face)=>held&&small(face)&&(face.dataset.state||'idle')==='idle';
-function handAtWork() {
- handAt=performance.now();
+const holdsStill=(face:Face)=>held&&(small(face)||performance.now()-scrolledAt<restMs)&&(face.dataset.state||'idle')==='idle';
+function handAtWork({type}:Event) {
+ handAt=performance.now(); if(type==='wheel'||type==='touchmove') scrolledAt=handAt;
  if(!held&&!reduced()) { held=true; visible.forEach(breathe); }
 }
 function handAtRest() {
@@ -402,7 +403,7 @@ function setUp() {
  window.setInterval(tick,tickMs);
  onPageOpening(()=>{ visible.forEach(breathe); if(pageOpens()) callOff(); if(!pageOpens()) queueLook(); });
  for(const act of ['pointerdown','keydown','wheel','touchmove']) window.addEventListener(act,handAtWork,{passive:true,capture:true});
- window.addEventListener('pointermove',event=>{ if(reduced()||event.pointerType==='touch') return; if(pointer?.x===event.clientX&&pointer.y===event.clientY) return; handAtWork(); pointer={x:event.clientX,y:event.clientY}; queueLook(); },{passive:true});
+ window.addEventListener('pointermove',event=>{ if(reduced()||event.pointerType==='touch') return; if(pointer?.x===event.clientX&&pointer.y===event.clientY) return; handAtWork(event); pointer={x:event.clientX,y:event.clientY}; queueLook(); },{passive:true});
  document.documentElement.addEventListener('pointerleave',()=>{ pointer=null; queueLook(); });
  window.addEventListener('blur',()=>{ pointer=null; queueLook(); });
  window.addEventListener('scroll',()=>{ if(pointer) queueLook(); },{passive:true,capture:true});

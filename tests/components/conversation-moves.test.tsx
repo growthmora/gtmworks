@@ -530,3 +530,19 @@ test('a rail of forty prompts stays inside the pane, keeps the prompt in view in
  expect(Math.abs((at.top + at.bottom) / 2 - (mark.top + mark.bottom) / 2), 'beside its mark').toBeLessThan(2);
  expect(at.right, 'beside the rail, not over it').toBeLessThanOrEqual(rail.left);
 });
+
+test('as the chat scrolls, the mark that comes into view is its full size at once, and marks grow over time only under the pointer', async () => {
+ const { screen, transcript } = await open(talk(6));
+ const nav = screen.getByRole('navigation', { name: 'Your prompts in this Conversation' });
+ const tick = (nth: number) => nav.getByRole('button').nth(nth).element().querySelector<HTMLElement>('.rail__tick')!;
+ const full = tick(5).getBoundingClientRect().width;
+ expect(tick(0).getBoundingClientRect().width).toBeLessThan(full);
+ await page.getByRole('textbox').first().hover();
+ // Its size as it becomes the one in view, before a frame of any growth could be drawn.
+ const first = nav.getByRole('button').nth(0).element();
+ const asCurrent = new Promise<number>(done => { const watch = new MutationObserver(() => { if (first.getAttribute('aria-current') !== 'true') return; watch.disconnect(); done(tick(0).getBoundingClientRect().width); }); watch.observe(first, { attributes: true }); });
+ scrollTo(transcript(), 0);
+ expect(await asCurrent).toBe(full);
+ await nav.getByRole('button').nth(3).hover();
+ expect(getComputedStyle(tick(3)).transitionProperty).toContain('width');
+});
