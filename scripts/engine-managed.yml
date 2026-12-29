@@ -138,6 +138,12 @@ compression:
   codex_responses_native: false
   prepare_ahead: true
   context_total_ceiling_seconds: 600
+# Every Agent reads a web page through Parallel, which needs no key (#5504). Unnamed, Hermes picks one backend for searching and
+# reading, and for an Agent with no web key that is DuckDuckGo, whose package the image ships and which only searches: every
+# `web_extract` was refused. An Agent with a key of its own, Tavily's say, still searches with it and reads through Parallel.
+# `search_backend` is not here, as it would hold the Web search choice of Settings (lib/engine/web-search.mjs).
+web:
+  extract_backend: parallel
 # Hermes does not propose scheduled work of its own (v1.1): its card for that is one no chat of gtmworks draws, and an Agent
 # makes a Routine when a person asks. Its card for each Routine an Agent makes, and the few tools it gives one made with none
 # named, are no setting: the plugin answers the first (gtmworks-plugin/granted.py) and gives the Routine the tools it had

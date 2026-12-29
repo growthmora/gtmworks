@@ -1,0 +1,5 @@
+{
+ "issue": 5504,
+ "date": "2026-12-29",
+ "en": { "title": "Every agent can open a web page", "body": "An agent with no web search key of its own could search the web but not open the pages it found. It now reads them, with no key to add." }
+}

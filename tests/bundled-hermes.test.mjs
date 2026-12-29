@@ -144,6 +144,8 @@ test('an Engine publishes no host port, joins its install network and its work n
   // ADR 0046: the management process runs the private Conversations.
   dashboard:{sessions:'legacy'},
   cron:{proactive:false},security:{allow_lazy_installs:false},
+  // #5504: an Agent with no web key reads a page; the Engine's own pick, DuckDuckGo, only searches.
+  web:{extract_backend:'parallel'},
   // What v1.1.0 raised or turned on at the Company's cost stays as it was.
   goals:{max_turns:20},delegation:{max_iterations:250},
   // #5221: a summary is written in the background before it is needed, by Hermes itself. #5310: a Turn waits 600 seconds for it at most.
