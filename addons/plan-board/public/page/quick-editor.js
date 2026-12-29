@@ -78,7 +78,7 @@ export function drawQuick(card, list) {
   el('div', { class: 'quick-card' }, previewOf(card, name), !mirror && el('button', { type: 'button', class: 'primary', 'data-focus': 'quick-save', text: t('save'), onclick: save })),
   actions, held.popover && drawPopover(card, list));
   place(box, card.id);
-  if (held.popover) requestAnimationFrame(() => placePopover(box));
+  if (held.popover) requestAnimationFrame(placePopover);
   return box;
 }
 
@@ -113,14 +113,20 @@ function place(box, id) {
   box.style.setProperty('--quick-top', `${top}px`);
   box.style.insetInlineStart = `${Math.max(8, front.left)}px`;
   box.style.setProperty('--front-width', `${Math.max(front.width, 256)}px`);
-  requestAnimationFrame(() => fit(box));
+  requestAnimationFrame(fit);
 }
+/**
+ * The quick editor on the page, or none. A redraw that keeps a search box being typed in keeps the editor around it too
+ * (draw-in.js), so the one `drawQuick` built is not always the one a person sees (#5498).
+ */
+const shownEditor = () => cardWindow.querySelector('.quick-editor');
 /**
  * A side button's popover where Trello puts it (#2352): 304 px wide, its start edge on the button's and its top 8 px
  * below it, kept 4 px inside the window (either way round in Arabic).
  */
-function placePopover(box) {
-  if (matchMedia('(max-width: 749px)').matches) return;
+function placePopover() {
+  const box = shownEditor();
+  if (!box || matchMedia('(max-width: 749px)').matches) return;
   const shown = box.querySelector('.popover');
   const trigger = box.querySelector('.quick-actions [data-focus$="-action"][aria-expanded="true"]');
   if (!shown || !trigger) return;
@@ -143,8 +149,9 @@ const popoverRoom = 336;
  * them; its popovers beyond it where there is room for one, else on its near side, else over it (either way round in
  * Arabic).
  */
-function fit(box) {
-  if (!box.isConnected || matchMedia('(max-width: 640px)').matches) return;
+function fit() {
+  const box = shownEditor();
+  if (!box || matchMedia('(max-width: 640px)').matches) return;
   const edge = 8;
   const drawn = box.getBoundingClientRect();
   // Up from the window's foot when its acts run past it.
