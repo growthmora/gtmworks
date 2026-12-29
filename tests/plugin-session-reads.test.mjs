@@ -26,7 +26,7 @@ spec.loader.exec_module(reads)
 class Store:
     def session(self, sid): return {'id': sid} if sid in ('n', 'n-k') else None
     def landing(self, sid): return 'n-k'
-    def messages(self, sid, **asked): return {'of': sid, **asked}
+    def messages(self, sid, **asked): return [{'of': sid, **asked}]
 db = Store()
 out = {'page': reads.page(db, 'n', offset=5, limit=50, include_compacted=True), 'missing': reads.page(db, 'nobody', offset=0, limit=50, include_compacted=True),
        'ready': reads.made_ready(db, 'n'), 'nobody': reads.made_ready(db, 'nobody')}
@@ -46,7 +46,7 @@ test('a page is read of the session the Engine\'s resume lands on, which is also
  const run=spawnSync('python3',['-c',pages,plugin],{encoding:'utf8'});
  assert.equal(run.status,0,run.stderr);
  const out=JSON.parse(run.stdout);
- assert.deepEqual(out.page,['n-k',{of:'n-k',limit:50,offset:5,compacted:true}]);
+ assert.deepEqual(out.page,['n-k',[{of:'n-k',limit:50,offset:5,compacted:true}]]);
  assert.equal(out.missing,null,'a session the store does not hold is none');
  assert.equal(out.ready,'n-k');
  assert.equal(out.nobody,null);
@@ -315,4 +315,57 @@ test('the plugin finds the message of a number or a row however long ago it was 
  assert.deepEqual(out.helped,['helped',[],0],'never in a sub-agent\'s session');
  assert.equal(out.missing,null);
  for(const name of ['neither','both','below','minus','named']) assert.equal(out[name],'ValueError',name);
+});
+
+// #5505: a compaction writes a person's message again without the delivery it came by, by which the page names who wrote it, and
+// restates the one being worked on behind its summary, in a row with a uid and no kind of its own.
+const sent=String.raw`
+import contextlib, importlib.util, json, pathlib, sqlite3, sys
+spec = importlib.util.spec_from_file_location('session_reads', pathlib.Path(sys.argv[1]) / 'session_reads.py')
+reads = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reads)
+conn = sqlite3.connect(':memory:')
+conn.row_factory = sqlite3.Row
+conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, message_uid TEXT, platform_message_id TEXT, display_kind TEXT, absorbed_message_uids TEXT, active INTEGER, compacted INTEGER GENERATED ALWAYS AS (1 - active))")
+note = 'internal_notification'
+for row in [(1, 's', 'user', 'A', 'a', 'bot:a', note, None, 0), (2, 's', 'assistant', 'done', 'x', None, None, None, 0), (3, 's', 'user', 'B', 'b', 'bot:b', note, None, 0),
+            (4, 's', 'user', 'a result', 'c', None, 'async_delegation_complete', None, 0), (5, 'other', 'user', 'theirs', 'd', 'bot:d', note, None, 0),
+            (6, 's', 'user', 'A', 'a', None, None, None, 1), (7, 's', 'user', 'SUMMARY B', 'k', None, None, '["a", "b"]', 1),
+            (8, 's', 'user', 'SUMMARY a result', 'l', None, None, '["c"]', 1), (9, 's', 'user', 'typed', 'd', None, None, 'no list', 1),
+            (10, 's', 'user', 'C', 'e', 'bot:e', note, None, 1), (11, 's', 'user', 'noted', 'f', None, 'model_switch', None, 0), (12, 's', 'user', 'noted', 'f', None, None, None, 1)]:
+    conn.execute('INSERT INTO messages VALUES (?,?,?,?,?,?,?,?,?)', row)
+class Store:
+    opened = 0
+    def session(self, sid): return {'id': sid}
+    def landing(self, sid): return sid
+    def lineage(self, sid): return [sid]
+    def messages(self, sid, **asked): return [dict(row) for row in conn.execute('SELECT * FROM messages WHERE session_id = ? AND active = 1 ORDER BY id', (sid,))]
+    @contextlib.contextmanager
+    def reading(self):
+        self.opened += 1
+        yield conn
+# The Engine's own projection: the words behind a summary apart, and the row's kind off with it.
+def project(rows, **how):
+    assert not any('sent_kind' in row for row in rows)
+    return [{**{key: value for key, value in row.items() if key != 'display_kind'}, 'display_content': row['content'][8:]} if row['content'].startswith('SUMMARY ') else dict(row) for row in rows]
+db = Store()
+_, rows = reads.page(db, 's', offset=0, limit=50, include_compacted=True)
+whole = reads.as_sent(db, 's', [row for row in rows if row['id'] == 10])
+print(json.dumps({'rows': [[row['id'], row['platform_message_id'], row.get('display_kind'), 'sent_kind' in row] for row in reads.shown(project, rows)], 'opened': db.opened, 'whole': len(whole),
+                  'found': [row['platform_message_id'] for _, row in reads.find(db, 's', row=7)[1]]}))
+`;
+test('a message a compaction wrote again keeps the delivery it came by and the kind it was written with',()=>{
+ const run=spawnSync('python3',['-c',sent,plugin],{encoding:'utf8'});
+ assert.equal(run.status,0,run.stderr);
+ const out=JSON.parse(run.stdout);
+ assert.deepEqual(out.rows,[
+  [6,'bot:a','internal_notification',false],
+  [7,'bot:b','internal_notification',false],
+  [8,null,'async_delegation_complete',false],
+  [9,null,null,false],
+  [10,'bot:e','internal_notification',false],
+  [12,null,null,false],
+ ],'the message restated is the last the summary\'s row absorbed, and another session\'s row of the same uid is never it');
+ assert.deepEqual([out.opened,out.whole],[1,1],'a row that has both is not looked up');
+ assert.deepEqual(out.found,['bot:b'],'one message found is as its page shows it');
 });

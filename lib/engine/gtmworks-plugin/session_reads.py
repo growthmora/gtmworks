@@ -55,17 +55,66 @@ def page(db, session_id: str, *, offset: int, limit: int, include_compacted: boo
     if db.session(session_id) is None:
         return None
     landed = db.landing(session_id)
-    return landed, db.messages(landed, limit=limit, offset=offset, compacted=include_compacted)
+    return landed, as_sent(db, landed, db.messages(landed, limit=limit, offset=offset, compacted=include_compacted))
+
+
+# The kinds of a message no person typed that begins a Turn, or that Hermes files as such (session_rules/display_kinds.py).
+NOTICES = ("internal_notification", "process_complete", "async_delegation_complete")
+# What a message's archived rows were first written with: the delivery it came by, and the kind of one no person typed. A chat no
+# message was delivered to has nothing to look for, which the Engine's own index of the deliveries answers without its rows.
+DELIVERED = "SELECT 1 FROM messages WHERE session_id IN ({}) AND platform_message_id IS NOT NULL LIMIT 1"
+SENT = ("SELECT message_uid, platform_message_id, display_kind FROM messages WHERE session_id IN ({}) AND active = 0 AND role = 'user' "
+        "AND message_uid IN ({}) AND (platform_message_id IS NOT NULL "
+        f"OR display_kind IN {NOTICES}) ORDER BY id")
+
+
+def as_sent(db, landed: str, rows: list) -> list:
+    """The rows, each person's with the delivery (`platform_message_id`) its message came by, and the kind it was first written
+    with in `sent_kind`, for `shown`. A compaction writes a message again without the first, and one of an earlier Turn, or the one
+    it restates behind its summary, without the second (#5505): both are still on the message's first row, archived, by its own
+    uid or by the uids the row absorbed, the last of them first."""
+    named = {}
+    for at, row in enumerate(rows):
+        if row.get("role") == "user" and row.get("message_uid") and not (row.get("platform_message_id") and row.get("display_kind")):
+            absorbed = row.get("absorbed_message_uids")
+            try:
+                absorbed = json.loads(absorbed) if isinstance(absorbed, str) else absorbed
+            except ValueError:
+                absorbed = None
+            named[at] = [row["message_uid"], *(uid for uid in reversed(absorbed if isinstance(absorbed, list) else []) if isinstance(uid, str))]
+    if not named:
+        return rows
+    uids = list(dict.fromkeys(uid for each in named.values() for uid in each))
+    line = db.lineage(landed)
+    with db.reading() as conn:
+        marks = ",".join("?" * len(line))
+        if conn.execute(DELIVERED.format(marks), line).fetchone() is None:
+            return rows
+        found = conn.execute(SENT.format(marks, ",".join("?" * len(uids))), (*line, *uids)).fetchall()
+    first = {}
+    for uid, delivery, kind in found:
+        held = first.setdefault(uid, {})
+        for field, value in (("platform_message_id", delivery), ("sent_kind", kind)):
+            if value is not None:
+                held.setdefault(field, value)
+    out = list(rows)
+    for at, each in named.items():
+        sent = next((first[uid] for uid in each if uid in first), {})
+        out[at] = {**rows[at], **{field: value for field, value in sent.items() if not rows[at].get(field)}}
+    return out
 
 
 def shown(project, rows, **how) -> list:
     """The rows as the Engine's own display read shows them (`project`, its `_project_for_display`), but for the kind of a row
     it folded a compaction's summary into (#4624): the Engine takes the row's `display_kind` off with the summary, and a row it
     wrote itself (another Agent's reply coming back, a sub-agent's result) would then read as a person's words. `hidden` stays
-    off: it is the summary's own mark, not the message's."""
-    return [{**each, "display_kind": row["display_kind"]}
-            if each.get("display_content") is not None and not each.get("display_kind") and row.get("display_kind") not in (None, "", "hidden")
-            else each for row, each in zip(rows, project(rows, **how), strict=True)]
+    off: it is the summary's own mark, not the message's. A message a compaction wrote again without its kind has the one it was
+    first written with (`as_sent`)."""
+    kinds = [row.get("sent_kind") if row.get("display_kind") in (None, "", "hidden") else row["display_kind"] for row in rows]
+    drawn = project([{key: value for key, value in row.items() if key != "sent_kind"} for row in rows], **how)
+    return [{**each, "display_kind": kind}
+            if kind and not each.get("display_kind") and (each.get("display_content") is not None or row.get("sent_kind"))
+            else each for row, kind, each in zip(rows, kinds, drawn, strict=True)]
 
 
 # How far under the number asked a message's own may be: a message to several Agents is drawn as one line for each, numbered
@@ -113,7 +162,7 @@ def find(db, session_id: str, *, message=None, below: int = 0, row=None):
         offset += len(read)
         if size is None or len(read) < size or len(found) >= matching:
             break
-    return landed, found
+    return landed, list(zip([at for at, _ in found], as_sent(db, landed, [each for _, each in found]), strict=True))
 
 
 # The words a row that may name a file holds: a person's image as the Engine keeps it on their row, and what an Agent names one
