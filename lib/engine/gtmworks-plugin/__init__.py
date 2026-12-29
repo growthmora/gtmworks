@@ -132,6 +132,7 @@ from pathlib import Path
 from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, reactions, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
+from . import live_message
 from . import live_reply
 from . import colleagues
 from . import vault
@@ -1447,6 +1448,10 @@ def _turn_started(**kwargs) -> None:
     servers.turn_started(_home(), _turn(kwargs))
 
 
+def _asks_model(conversation_history=None, session_id="", platform="", **_kwargs) -> None:
+    live_message.owed(conversation_history, str(session_id or ""), surface.chat_of(platform))
+
+
 def _handed_over(conversation_history=None, platform="", session_id="", **_kwargs):
     """The Agent is told of a file its last reply named that the chat could not hand over (handed.py). The chat this turn is in
     is kept for the Routine it may set up (results.py)."""
@@ -1712,6 +1717,7 @@ def register(ctx) -> None:
     # Every profile's turns are counted, so an asked MCP reload waits for none of them to be in progress (#2253, #1108).
     ctx.register_hook("pre_llm_call", _turn_started)
     ctx.register_hook("on_session_end", _turn_ended)
+    ctx.register_hook("pre_api_request", _asks_model)
     # A file the last reply named that did not arrive is told to the Agent beside the person's next message (handed.py).
     ctx.register_hook("pre_llm_call", _handed_over)
     ctx.register_hook("pre_llm_call", _webhook_told)
