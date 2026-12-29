@@ -957,8 +957,20 @@ test('what a brief names in backticks leaves out a fence\'s language, a heading,
   assert.deepEqual(found('`docs/testing.md#merge-queue`, `a/b.mjs#L12-L14`, `<button>`, `aria-label`, `npm run build`'), []);
   assert.deepEqual(found('`Badge.draw`, `await answer.json()`, `keptText(line)`, `building`'), ['Badge', 'building', 'keptText']);
   assert.deepEqual(found('A lone ` in one paragraph.\n\nThen `ChatCounts` in the next.'), ['ChatCounts']);
-  const started = performance.now();
-  found(`\`${'a.'.repeat(30000)}\``);
-  assert.ok(performance.now() - started < 1000, 'a 60,000-character run is not read quadratically');
+  for (const run of [`\`${'a.'.repeat(30000)}\``, '`'.repeat(60000), '```\n'.repeat(15000), '` a\n'.repeat(15000)]) {
+    const started = performance.now();
+    found(run);
+    assert.ok(performance.now() - started < 1000, `a 60,000-character run of ${run.slice(0, 5)} is not read quadratically`);
+  }
   assert.equal(chatFault({ fix: 'As `docs/testing.md#merge-queue` says.' }, 'merge', { [chats]: listAlone, 'docs/testing.md': '' }).run().action, 'opened', 'a heading is no name');
+});
+
+// CodeRabbit's review of #5497.
+test('a name an import or a type gives, one beside backticks in a fence, and one anywhere in the body are read; a comment on main holds no code', () => {
+  assert.deepEqual(namedIdentifiers('`import { Badge } from "./badge"`, `const mark: Mark = source`, `A List of chats`'), ['Badge', 'Mark']);
+  assert.deepEqual(namedIdentifiers('```ChatCounts```'), ['ChatCounts'], 'a span of three backticks is no fence');
+  assert.deepEqual(namedIdentifiers('```js\nconst snippet = "```";\nChatCounts();\n```\nThen `keptText`.'), ['ChatCounts', 'keptText'], 'backticks inside a line close no fence');
+  const refused = error => error.exitCode === 2 && /`ChatCounts`.*#900/.test(error.message);
+  assert.throws(chatFault({ home: 'About people: what was read.\n\n## Why\nIt stands beside `ChatCounts`.' }).run, refused, 'a part no fault needs');
+  assert.throws(chatFault(beside, withCounts, { [chats]: `${listAlone}// ChatCounts comes later\n` }).run, refused, 'only a comment on main');
 });

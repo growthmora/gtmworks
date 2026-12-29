@@ -316,21 +316,30 @@ const LANGUAGE = new Set(['async', 'await', 'boolean', 'false', 'null', 'number'
 // A file's name with its line anchor (`a.mjs#L12`), or a Markdown file's heading (`a.md#the-rule`).
 const FILE_IN_CODE = new RegExp(`(?<![\\w./-])[\\w./-]*[\\w-]\\.(?:md#[\\w-]+|${EXTENSION}\\b(?!\\()(?:#L\\d+(?:-L\\d+)?)?)`, 'g');
 
+// A fenced block, from its own line (which names its language) to the line that closes it, or to the text's end.
+const FENCE = /^[ \t]*(`{3,}|~{3,})[^`\n]*\n([\s\S]*?)(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))/gm;
+// A span of any number of backticks; it ends at its paragraph's end at the latest, so a lone backtick does not turn the
+// prose after it into code.
+const SPAN = /(?<!`)(`+)(?!`)((?:(?!\n\s*\n)[\s\S])*?[^`])\1(?!`)/g;
+// What stands before a name an import or a type gives (`import { Badge }`, `const mark: Badge`, `new Badge`).
+const NAME_FOLLOWS = /(?:[:{,|&]|\b(?:as|extends|implements|import|new|type|typeof))\s*$/;
+
 /** The identifiers a text names in backticks (a span, or a fenced block): each alone in its span (`name`, `name()`), and
- * among other code (`<Name />`, `const a = nameOf(b)`) those no sentence or command is made of: a function called, a component's tag or object (`Badge.draw`), or
- * holding a capital, a digit, `_` or `$` past their start. A path, a file's name, an address, an HTML tag and a hyphenated
- * name are none. */
+ * among other code those no sentence or command is made of: a function called, a component's tag or object
+ * (`<Badge />`, `Badge.draw`), a capitalised name an import or a type gives, or one holding a capital, a digit, `_` or
+ * `$` past its start. A path, a file's name, an address, an HTML tag and a hyphenated name are none. */
 export function namedIdentifiers(text) {
   const names = new Set();
-  // A span ends at its paragraph's end at the latest, so a lone backtick does not turn the prose after it into code.
-  for (const [, , fenced, , inline] of String(text ?? '').matchAll(/(?<!`)(?:(`{3,})([\s\S]*?)\1|(`{1,2})(?!`)((?:(?!\n\s*\n)[\s\S])*?[^`])\3)(?!`)/g)) {
-    const code = (fenced?.replace(/^[^\n]*/, '') ?? inline) // a fence's own line names its language
-      .replace(/\bhttps?:\/\/\S+/g, ' ')
-      .replace(FILE_IN_CODE, ' ');
+  const codes = [];
+  const prose = String(text ?? '').replace(FENCE, (_, fence, code) => { codes.push(code); return '\n\n'; });
+  for (const [, , span] of prose.matchAll(SPAN)) codes.push(span);
+  for (const raw of codes) {
+    const code = raw.replace(/\bhttps?:\/\/\S+/g, ' ').replace(FILE_IN_CODE, ' ');
     const found = [...code.matchAll(/(<\/?)?(?<![\w$-])([A-Za-z_$][\w$]*)(?![\w$-])(?=(\s*\()?)(?=(\.\w)?)/g)].filter(([, tag, name]) => !LANGUAGE.has(name) && !(tag && /^[a-z]/.test(name)));
     for (const { 2: name, 1: tag, 3: called, 4: member, index } of found) {
       const functionCalled = called && code[index - 1] !== '.'; // `answer.json()` calls the platform's own
-      if (found.length === 1 || tag || functionCalled || (member && /^[A-Z]/.test(name)) || /.[A-Z\d_$]/.test(name)) names.add(name);
+      const capitalised = /^[A-Z]/.test(name) && (member || NAME_FOLLOWS.test(code.slice(Math.max(0, index - 20), index)));
+      if (found.length === 1 || tag || functionCalled || capitalised || /.[A-Z\d_$]/.test(name)) names.add(name);
     }
   }
   return [...names];
@@ -433,8 +442,7 @@ function textAt({ repository, path, ref, gh }) {
  * what the fix creates: it is refused only when an open pull request holds it (#5494). */
 function refuseUnmergedBase({ repository, body, gh }) {
   const parts = briefParts(body);
-  const whole = FAULT_PARTS.map(part => parts[part]).join('\n\n');
-  const paths = namedPaths(whole);
+  const paths = namedPaths(body);
   const onMain = new Map(paths.map(({ path }) => [path, textAt({ repository, path, ref: 'main', gh })]));
   const missing = [];
   const reported = new Set();
@@ -449,12 +457,13 @@ function refuseUnmergedBase({ repository, body, gh }) {
   for (const { path } of paths) {
     if (onMain.get(path) === undefined && !reported.has(path)) missing.push({ kind: 'other file', paths: [path], what: `\`${path}\` is not on \`main\`` });
   }
-  const present = [...onMain].filter(([, text]) => text !== undefined);
-  for (const name of new Set([...namedIdentifiers(whole), ...paths.flatMap(({ path, names }) => (SCRIPT.test(path) ? names : []))])) {
-    if (reported.has(name) || present.some(([, text]) => holdsName(text, name))) continue;
-    // A comment at a head holds no code; one on `main` still counts, as it names code of another file there.
-    const headHolds = (head, path) => holdsName(SCRIPT.test(path) ? withoutComments(head) : head, name);
-    missing.push({ kind: 'name', paths: present.map(([path]) => path), headHolds, what: `\`${name}\` is in no file the brief names on \`main\`` });
+  // A comment holds no code, on `main` or at a head.
+  const codeOf = (text, path) => (SCRIPT.test(path) ? withoutComments(text) : text);
+  const present = [...onMain].filter(([, text]) => text !== undefined).map(([path, text]) => ({ path, code: codeOf(text, path) }));
+  for (const name of new Set([...namedIdentifiers(body), ...paths.flatMap(({ path, names }) => (SCRIPT.test(path) ? names : []))])) {
+    if (reported.has(name) || present.some(({ code }) => holdsName(code, name))) continue;
+    const headHolds = (head, path) => holdsName(codeOf(head, path), name);
+    missing.push({ kind: 'name', paths: present.map(({ path }) => path), headHolds, what: `\`${name}\` is in no file the brief names on \`main\`` });
   }
   if (!missing.length) return;
   const pulls = pages(gh, `repos/${repository}/pulls?state=open`);
