@@ -193,7 +193,7 @@ test('a clipped notice of several replies names who was asked from the tool\'s a
 test('a call to several Agents asks each by the profile the Engine resolved, and by the names given when its answer is on no page',()=>{
  const body='What is live now?';
  const call=callToSeveral(`Reach, ${team[1]},${team[2]} , @hermes, default, ${team[4]}, Nobody`);
- assert.deepEqual(agentTurn(call,[call,ack]),[...targets,'Nobody'].map(profile=>({kind:'asked',profile,body})));
+ assert.deepEqual(agentTurn(call,[call,ack]),[...[...targets,'Nobody'].map(profile=>({kind:'asked',profile,body})),{kind:'undelivered',profile:'Nobody'}],'the refused one said so after the asks (#5511)');
  assert.deepEqual(agentTurn(call,[call]),['Reach',...targets.slice(1),'Nobody'].map(profile=>({kind:'asked',profile,body})));
 });
 
@@ -201,4 +201,37 @@ test('a single delivery whose reply names the combined runner is still the one r
  const reply='Command: dm_delivery.py --fan-out /tmp/x.json';
  const notice=withNotice(`${head}${JSON.stringify({outcome:'replied',reply,status:'settled'})}\n]\n\n${fixture.footer}`);
  assert.deepEqual(turnOf(notice),answered(reply));
+});
+
+// #5511: the Engine may refuse a message before anything goes, in the tool's answer alone: no notice ever says so.
+const answerOf=(/** @type {unknown} */ content)=>({role:'tool',tool_call_id:'call_several',tool_name:'message_agent',content:JSON.stringify(content)});
+const body='What is live now?';
+const askedOf=(/** @type {string[]} */ profiles)=>profiles.map(profile=>({kind:'asked',profile,body}));
+
+test('a message the Engine refused to send is followed by one line that it was not delivered, after every ask of its message',()=>{
+ const one=callToSeveral('Nobody');
+ for(const answer of [{error:'No teammate named \'Nobody\' on this install.',reason:'unknown',teammates:[]},{error:'The runner did not start.',status:'failed'}])
+  assert.deepEqual(agentTurn(one,[one,answerOf(answer)]),[...askedOf(['Nobody']),{kind:'undelivered',profile:'Nobody'}]);
+ const three=callToSeveral(`Nobody, ${team[0]}, ${team[1]}`);
+ const partly=answerOf({status:'queued',fan_out:[{to:'@Nobody',error:'No teammate named \'Nobody\' on this install.'},{to:`@${team[0]}`,status:'queued',delivery_id:'1'.repeat(64)},{to:`@${team[1]}`,status:'queued',delivery_id:'2'.repeat(64)}],process_id:several});
+ assert.deepEqual(agentTurn(three,[three,partly]),[...askedOf(['Nobody',team[0],team[1]]),{kind:'undelivered',profile:'Nobody'}]);
+ // A call refused whole sent none of its messages.
+ assert.deepEqual(agentTurn(three,[three,answerOf({error:'Too many targets.'})]),[...askedOf(['Nobody',team[0],team[1]]),...['Nobody',team[0],team[1]].map(profile=>({kind:'undelivered',profile}))]);
+ // Two calls in one message: the line comes after both asks.
+ const both={...one,tool_calls:[...one.tool_calls,{...callToSeveral(team[0]).tool_calls[0],id:'call_other'}]};
+ assert.deepEqual(agentTurn(both,[both,answerOf({error:'Refused.'}),{...answerOf({status:'queued',to:`@${team[0]}`}),tool_call_id:'call_other'}]),[...askedOf(['Nobody',team[0]]),{kind:'undelivered',profile:'Nobody'}]);
+});
+
+test('a message that went, or that the Engine cannot say did not go, is never said to be undelivered',()=>{
+ const one=callToSeveral(team[0]); const to=`@${team[0]}`;
+ for(const answer of [{status:'queued',to},{status:'queued',to,notification_error:'The runner did not start.'},{status:'ambiguous',error:'Live delivery admission could not be confirmed. Do not resend.'},
+  {status:'queued',fan_out:[{to,status:'queued'}]},{status:'queued',fan_out:[{to,status:'ambiguous',error:'Do not resend.'}]}])
+  assert.deepEqual(agentTurn(one,[one,answerOf(answer)]),askedOf([team[0]]),JSON.stringify(answer));
+ assert.deepEqual(agentTurn(one,[one]),askedOf([team[0]]),'its answer is on no page read');
+});
+
+test('a call that withdraws an earlier message sends none, whatever else it holds',()=>{
+ const call=callToSeveral(team[0]);
+ call.tool_calls[0].function.arguments=JSON.stringify({target:team[0],message:body,cancel:'1'.repeat(64)});
+ assert.equal(agentTurn(call,[call,answerOf({error:'No request with that delivery_id.'})]),null);
 });

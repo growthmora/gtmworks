@@ -1,0 +1,5 @@
+{
+ "issue": 5511,
+ "date": "2026-12-29",
+ "en": { "title": "The team chat says when an agent's message to another agent was never sent", "body": "A message that was refused before it left, such as one to a name no agent has, now has a short line under it saying it was not delivered; before, it looked sent." }
+}

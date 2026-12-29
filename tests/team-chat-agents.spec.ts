@@ -47,7 +47,9 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
  for(const agent of [mona,reach,nour,karim]) fake.settings.profiles.set(profileOf(agent),{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.livePace=10;
- fake.settings.messageAsks=input=>input.includes('Ask all three')?{target:[reach,nour,karim].map(profileOf).join(', '),message:'What is live now?'}
+ fake.settings.messageAsks=input=>input.includes('Ask Nobody alone')?{target:'Nobody',message:'Are you there?'}
+  :input.includes('Ask Nobody and Reach')?{target:`Nobody, ${profileOf(reach)}`,message:'Who is on today?'}
+  :input.includes('Ask all three')?{target:[reach,nour,karim].map(profileOf).join(', '),message:'What is live now?'}
   :input.includes('Ask Reach in full')?{target:profileOf(reach),message:'Every lead this week, by source.'}
   :input.includes('Ask Reach')?{target:profileOf(reach),message:'How many leads came in this week?'}
   :input.includes('Ask the root')?{target:'hermes',message:'Ping from Mona.'}:null;
@@ -170,4 +172,21 @@ test('several Agents asked at once are named one by one, and each reply is its o
  await expect(sent).toContainText('Which five?');
  await expect(sent).toContainText('Karim');
  await expect(sent).toContainText('Five posts are live.');
+});
+
+test('a message the Engine refused to send says it was not delivered, alone and beside one that went',async({page})=>{
+ test.setTimeout(180000);
+ fake.settings.messageAgentRefuses=target=>target==='Nobody'?'No teammate named \'Nobody\' on this install.':null;
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${mona}`);
+ await send(page,'Ask Nobody alone');
+ const undelivered=page.locator('.note[data-kind=undelivered]');
+ await expect(page.locator('.note[data-kind=profileTo]').filter({hasText:'Are you there?'})).toHaveCount(1,{timeout:20000});
+ await expect(undelivered).toHaveText(['The message to @Nobody was not delivered.']);
+ await send(page,'Ask Nobody and Reach');
+ await expect(page.locator('.msg[data-kind=toAgent]').filter({hasText:'Who is on today?'}).locator('.sender__to')).toHaveText(['to Reach'],{timeout:20000});
+ await expect(page.locator('.msg[data-kind=fromAgent]').filter({hasText:'42 leads came in.'}).last()).toBeVisible({timeout:20000});
+ await expect(undelivered).toHaveCount(2);
+ await noWrapper(page);
+ await page.reload();
+ await expect(undelivered).toHaveCount(2);
 });

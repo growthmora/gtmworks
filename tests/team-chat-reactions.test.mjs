@@ -225,3 +225,18 @@ test('a message to several Agents given by name is answered as the one drawn, th
  for(const ask of asks) assert.deepEqual(await chat.react(ask.id,'good'),{state:'kept'},ask.to);
  assert.deepEqual(chat.rows.map(one=>one.message),asks.map(ask=>ask.id));
 });
+
+test('a message to several Agents, one of them refused by the Engine, keeps each ask\'s number, and the line that it was not delivered is no message',async()=>{
+ const agents=['Reach','Nour'].map((name,n)=>({agent:`30000000-0000-4000-8000-00000000000${n+2}`,name,profile:`ag-${String(n+2).repeat(32)}`}));
+ const chat=world(()=>[person('Ask them.',byOmar),
+  {role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id:'c1',type:'function',function:{name:'message_agent',arguments:JSON.stringify({target:'Nobody, Reach, Nour',message:'What is live?'})}}],...at()},
+  {role:'tool',tool_call_id:'c1',tool_name:'message_agent',content:JSON.stringify({status:'queued',fan_out:[{to:'@Nobody',error:'No teammate named \'Nobody\'.'},...agents.map(one=>({to:`@${one.profile}`,status:'queued'}))],process_id:'proc_1'}),...at()},reply('I asked.')]);
+ globalThis.reactionsWorld.agents=agents;
+ const {messages}=(await chat.page()).record; const [,nobody,reach,nour,refused,said]=messages;
+ assert.deepEqual([nobody,reach,nour,refused].map(({kind,to,body})=>[kind,to,body]),[['profileTo','@Nobody','What is live?'],['toAgent','Reach','What is live?'],['toAgent','Nour','What is live?'],['undelivered','@Nobody','']]);
+ assert.deepEqual([reach.id-nobody.id,nour.id-nobody.id,refused.id-nobody.id],[1,2,3]);
+ assert.equal(said.body,'I asked.');
+ for(const ask of [reach,nour]) assert.deepEqual(await chat.react(ask.id,'good'),{state:'kept'},ask.to);
+ assert.deepEqual(chat.rows.map(one=>one.message),[reach.id,nour.id]);
+ assert.deepEqual(await chat.react(refused.id,'good'),{state:'gone'});
+});
