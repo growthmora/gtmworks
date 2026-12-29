@@ -119,11 +119,13 @@ const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:As
  agentUsage:{agent:true,read:({db,company,agent,days})=>readAgentUsage(db,{company,agent,days})},
  // The reader's own Conversations with this Agent, for its Activity tab's Conversations section (#4042): each with a
  // session, newest first, from the same personConversations read the lists use. One whose session is still being started has
- // neither title nor options to show: it is left out, and the chat beside the list reads it again until it is there (#5502).
+ // neither title nor options to show: it is left out, and `starting` has the section read the list again until it is there (#5502).
  agentConversations:{agent:true,read:async({db,company,agent,person})=>{
   const {t}=i18n();
   const found=await personConversations(db,company,t,{person}).catch(()=>null);
-  return found===null?{state:'unread',conversations:[]}:{state:'found',conversations:found.filter(chat=>chat.agent===agent&&chat.session&&!chat.starting).map(chat=>({id:chat.id,title:chat.title}))};
+  if(found===null) return {state:'unread',conversations:[]};
+  const chats=found.filter(chat=>chat.agent===agent&&chat.session);
+  return {state:'found',conversations:chats.filter(chat=>!chat.starting).map(chat=>({id:chat.id,title:chat.title})),...(chats.some(chat=>chat.starting)?{starting:true}:{})};
  }},
  learning:{read:({db,company})=>readCompanyLearning(db,{company}).catch(()=>({state:'failed',agents:null}))},
  skillPage:{agent:true,skill:true,read:({db,company,agent,skill,person})=>readCompanySkillPage(db,{company,agent,name:skill,person}).catch(()=>null)},

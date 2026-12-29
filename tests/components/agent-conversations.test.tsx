@@ -131,3 +131,22 @@ test('a first chat whose next read fails says the Conversations could not be rea
  const container = await besideNewChat('ag-3', () => new Response('{}', { status: 502 }));
  await expect.poll(() => container.querySelector('.panel-empty')?.textContent, { timeout: 8000 }).toBe('The Agent’s conversations can’t be read right now.');
 });
+
+// #5502: on the Agent's own page no chat is open beside the list, so the list itself says one is still being started.
+test('a chat being started elsewhere joins the Agent Activity Conversations once it has started, and nothing is read after', async () => {
+ let reads = 0;
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  const address = String(url);
+  if (!address.includes('part=agentConversations')) return new Response('{}', { status: 404 });
+  if (address.includes('kept=1')) return Response.json({ kept: false });
+  const started = ++reads > 1;
+  return Response.json({ data: { state: 'found', conversations: started ? [{ id: 'cv-new', title: 'First words' }] : [], ...(started ? {} : { starting: true }) }, readAt: reads });
+ }));
+ const { container } = await render(<div className="gw"><div className="ag-panel"><AgentConversations company="co-1" agent="ag-starting" agentName="Lead" slug="rs-learning" writer asked={1}/></div></div>);
+ await expect.poll(() => reads).toBe(1);
+ await expect.poll(() => container.querySelector('.agent-convos .sk') !== null).toBe(true);
+ expect(container.textContent).not.toContain('Lead has no conversation yet.');
+ await expect.poll(() => container.querySelector('[data-conversation="cv-new"]')?.textContent, { timeout: 8000 }).toContain('First words');
+ await new Promise(resolve => setTimeout(resolve, 3500));
+ expect(reads).toBe(2);
+});
