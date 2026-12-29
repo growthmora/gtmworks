@@ -158,6 +158,7 @@ test('the first message in an empty chat brings that chat into its Agent\'s Conv
  await sendTurn(page, 'First words.');
  // A row's gauge and options are read once it is on the screen.
  await expect(listed).toBeAttached({ timeout: 20000 });
+ await expect(listed.getByRole('link'), 'listed by its first words, never by its Agent\'s name').toContainText('First words.');
  await listed.scrollIntoViewIfNeeded();
  await expect(listed.getByRole('button', { name: 'This chat’s options' })).toBeVisible({ timeout: 20000 });
 });
