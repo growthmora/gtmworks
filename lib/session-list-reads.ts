@@ -12,6 +12,8 @@ import type { SessionListRead, SessionListed } from './engine.mjs';
 // asked has then been tried, so the next ask begins one; only a read begun after it that fails waits for the list to be
 // stale (#3301). Asks and reads are ordered by the list's own count, never by their times: an ask's time is taken by its
 // caller, maybe before a read another ask began, and two times can be equal (#3453).
+// One the Engine answered missing that this process has opened since (`opened`: its first send made it) is read again at that
+// pace too, or its Conversation kept its Agent's name until the read was stale (#5502).
 // `read`: begin a read now. `wait`: the list waits a moment for the read out, as it may hold what was asked.
 export const youngFor=10*60*1000;
 const freshFor=15000, settleEvery=2000;
@@ -22,7 +24,8 @@ type Listed={title?:string|null,preview?:string|null};
 // each session's place in that count when it was first asked for; `count`: the last place given.
 export type ListKept={at:number,tried:number,count:number,beganOrder:number,triedOrder:number,reading:unknown,sessions:Map<string,Listed>,wanted:Map<string,number>,missing:Set<string>};
 
-export function listRead(kept:ListKept,asked:string[],young:ReadonlySet<string>,now:number):{read:boolean,wait:boolean} {
+const none:ReadonlySet<string>=new Set();
+export function listRead(kept:ListKept,asked:string[],young:ReadonlySet<string>,now:number,opened=none):{read:boolean,wait:boolean} {
  // A read out, or the last one answered: a session asked for after the last good read began waits for the next. The last
  // one failed: a session asked for after it was tried waits for the next, one asked before waits for the list to be stale.
  const answered=kept.beganOrder>=kept.triedOrder;
@@ -31,7 +34,7 @@ export function listRead(kept:ListKept,asked:string[],young:ReadonlySet<string>,
   return order===undefined||order>kept.beganOrder&&(answered||!!kept.reading||order>kept.triedOrder);
  });
  const unsettled=asked.some(id=>{
-  if(!young.has(id)||!kept.wanted.has(id)||kept.missing.has(id)) return false;
+  if(!young.has(id)||!kept.wanted.has(id)||kept.missing.has(id)&&!opened.has(id)) return false;
   const held=kept.sessions.get(id);
   return !held||!(held.title||held.preview);
  });
@@ -46,13 +49,23 @@ export function listRead(kept:ListKept,asked:string[],young:ReadonlySet<string>,
 // before the read this ask begins, which so holds them; a session asked while a read is out takes a later place than that
 // read, whatever time its caller took (#3453). `canRead`: the Engine can be asked. `begin`: the place of the read to begin
 // now, which the caller sets as `beganOrder` when it answers, or null when none begins.
-export function askList(kept:ListKept,asked:string[],young:ReadonlySet<string>,now:number,canRead:boolean):{begin:number|null,wait:boolean} {
- const {read,wait}=listRead(kept,asked,young,now);
+export function askList(kept:ListKept,asked:string[],young:ReadonlySet<string>,now:number,canRead:boolean,opened=none):{begin:number|null,wait:boolean} {
+ const {read,wait}=listRead(kept,asked,young,now,opened);
  const fresh=asked.filter(id=>!kept.wanted.has(id));
  if(fresh.length) { const place=++kept.count; for(const id of fresh) kept.wanted.set(id,place); }
  if(!read||!canRead) return {begin:null,wait};
  kept.tried=now;
  return {begin:kept.triedOrder=++kept.count,wait};
+}
+
+/** Whether a Conversation's session is still being started, as far as the last good read says (#5502): its row names the
+ * session from before the Engine makes it, and its options and first words cannot be read until then. The read lacks the
+ * session while its row is `young` or its first send is `starting` it here, or holds it with no words while that send or
+ * its Turn runs. A read that is not the whole of what was asked, or that lacks an older session, proves nothing. */
+export function notMadeYet(kept:Pick<SessionsKept,'complete'|'sessions'>|null,session:string|null,{young,starting}:{young:boolean,starting:boolean}):boolean {
+ if(!session||!kept?.complete) return false;
+ const held=kept.sessions.get(session);
+ return held?starting&&!(held.title||held.preview):young||starting;
 }
 
 // What is kept of one Agent's sessions (lib/conversation-list.ts says each field) and how it is read.
