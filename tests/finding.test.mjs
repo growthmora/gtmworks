@@ -897,3 +897,56 @@ test('a fault naming an export of a file main lacks names only the pull request 
     return true;
   });
 });
+
+// #5494: the code a fault builds on may be named in any part of its brief, and by its name alone. #5470's **The fix** built on
+// `ChatCounts`, which only the open #5469 held, while the files it named were on `main`: its session waited about 40 minutes.
+const chats = 'app/recent-chats.tsx';
+const beside = { fix: `Do the reading beside both panels, where \`ChatCounts\` (\`${chats}\`) already stands.` };
+const listAlone = 'export function RecentChats() {}\n';
+const withCounts = `${listAlone}export function ChatCounts() {}\n`;
+const chatsPull = head => ({ body: 'Closes #5463', files: ['README.md', { filename: chats, status: 'modified' }], head: { [chats]: head } });
+const chatFault = (parts, onlyPull = withCounts, main = { [chats]: listAlone }) => {
+  const github = fakeGithub({}, { main: { ...onMain, ...main }, pulls: [chatsPull(onlyPull), { body: 'Another', files: ['README.md'] }] });
+  return { ...github, run: () => file(github.gh, { body: faultBody({ wrong: `The step stands in \`${chats}\`.`, ...parts }) }) };
+};
+
+test('a fault whose fix builds on a name only an open pull request holds is refused with exit code 2, naming it; the same brief with the name on main is filed', () => {
+  const { run, issues, calls } = chatFault(beside);
+  assert.throws(run, error => {
+    assert.equal(error.exitCode, 2);
+    assert.match(error.message, /`ChatCounts` is in no file the brief names on `main`: an open pull request holds it, #900 https:\/\/example\.test\/pull\/900\./);
+    assert.doesNotMatch(error.message, /#901/);
+    assert.match(error.message, /comment on that pull request/);
+    return true;
+  });
+  assert.deepEqual(issues, {}, 'nothing is filed');
+  assert.ok(calls.every(({ args }) => !args.includes('--method')), 'no write');
+  assert.equal(chatFault(beside, withCounts, { [chats]: withCounts }).run().action, 'opened', 'the broken twin: the name is on main');
+});
+
+test('the name is read in every part and however it is written in backticks, and one that is not exported counts', () => {
+  for (const written of ['`ChatCounts`', '`<ChatCounts />`', '`ChatCounts()`', '`ChatCounts.draw`', '`const seen = ChatCounts(chat)`', `\`${chats}:ChatCounts\``, `${chats}#ChatCounts`, '``ChatCounts``', '\n```tsx\n<PlacePanel><ChatCounts /></PlacePanel>\n```\n']) {
+    for (const part of ['wrong', 'fix', 'proof']) {
+      assert.throws(chatFault({ [part]: `In \`${chats}\`, beside ${written}.` }).run, error => error.exitCode === 2 && /`ChatCounts`.*#900/.test(error.message), `${part}: ${written}`);
+    }
+  }
+  assert.throws(chatFault(beside, `${listAlone}const ChatCounts = 1;\n`).run, error => error.exitCode === 2, 'a name the head does not export');
+});
+
+test('a fault whose fix proposes a name or a file no open pull request holds is filed', () => {
+  assert.equal(chatFault({ fix: `Add \`ChatMarks\` to \`${chats}\`, tested in \`tests/chat-marks.test.mjs\`.` }).run().action, 'opened');
+  assert.equal(chatFault(beside, `${listAlone}// ChatCounts comes later\nexport const ChatCountsOld = 1;\n`).run().action, 'opened', 'a comment or a longer name at the head is not the name');
+  assert.equal(chatFault({ fix: 'Move ChatCounts, `needs-ChatCounts`, `ChatCounts.tsx` and `https://example.test/ChatCounts`; answer `undefined`, not `a list of chats`.' }, `${withCounts}const list = undefined;\n`).run().action, 'opened', 'prose, a longer name, a file, an address, a word of the language or of a sentence is no name');
+});
+
+test('a file a fix or a proof names is refused when only an open pull request adds it', () => {
+  const pulls = [{ body: 'Adds it', files: ['tests/chat-counts.test.mjs'] }];
+  for (const part of ['fix', 'proof']) {
+    const { gh } = fakeGithub({}, { main: onMain, pulls });
+    assert.throws(() => file(gh, { body: faultBody({ [part]: 'A case more in `tests/chat-counts.test.mjs`.' }) }), error => error.exitCode === 2 && /`tests\/chat-counts\.test\.mjs` is not on `main`: an open pull request holds it, #900/.test(error.message), part);
+  }
+});
+
+test('a name main lacks beside a head that cannot be read is refused, to check by hand', () => {
+  assert.throws(chatFault(beside, new Error('gh: Bad Gateway (HTTP 502)')).run, error => error.exitCode === 2 && /`ChatCounts`.*the head of #900 .*could not be read/.test(error.message));
+});
