@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FORM, INTAKE, TICKET, areas, briefParts, closedByOpenPulls, exportsName, fileFinding, untickedFindings } from '../scripts/finding.mjs';
+import { FORM, INTAKE, TICKET, areas, briefParts, closedByOpenPulls, exportsName, fileFinding, namedIdentifiers, untickedFindings } from '../scripts/finding.mjs';
 import { AREA_LABELS, fakeGithub } from './fake-github-issues.mjs';
 
 // #2903, #3130: a wish or a call for Omar a session or a workflow files lands in its area's one open `needs-triage` issue
@@ -949,4 +949,16 @@ test('a file a fix or a proof names is refused when only an open pull request ad
 
 test('a name main lacks beside a head that cannot be read is refused, to check by hand', () => {
   assert.throws(chatFault(beside, new Error('gh: Bad Gateway (HTTP 502)')).run, error => error.exitCode === 2 && /`ChatCounts`.*the head of #900 .*could not be read/.test(error.message));
+});
+
+test('what a brief names in backticks leaves out a fence\'s language, a heading, a platform method and a hyphenated name, and is read at once in a long run', () => {
+  const found = text => namedIdentifiers(text).sort();
+  assert.deepEqual(found('```json\n{ }\n```'), []);
+  assert.deepEqual(found('`docs/testing.md#merge-queue`, `a/b.mjs#L12-L14`, `<button>`, `aria-label`, `npm run build`'), []);
+  assert.deepEqual(found('`Badge.draw`, `await answer.json()`, `keptText(line)`, `building`'), ['Badge', 'building', 'keptText']);
+  assert.deepEqual(found('A lone ` in one paragraph.\n\nThen `ChatCounts` in the next.'), ['ChatCounts']);
+  const started = performance.now();
+  found(`\`${'a.'.repeat(30000)}\``);
+  assert.ok(performance.now() - started < 1000, 'a 60,000-character run is not read quadratically');
+  assert.equal(chatFault({ fix: 'As `docs/testing.md#merge-queue` says.' }, 'merge', { [chats]: listAlone, 'docs/testing.md': '' }).run().action, 'opened', 'a heading is no name');
 });

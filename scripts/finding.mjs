@@ -173,8 +173,10 @@ export function briefParts(body) {
   return Object.fromEntries(Object.entries(parts).map(([part, text]) => [part, text.join('\n').trim()]));
 }
 
+/** The extensions a named file has. */
+const EXTENSION = '(?:[cm]?[jt]sx?|json|ya?ml|md|css|sql|sh|html|py|toml)';
 /** A file named in a text: a path with a slash, or a name with an extension. */
-const namesFile = text => /[\w.-]\/[\w.-]|[\w-]\.(?:[cm]?[jt]sx?|json|ya?ml|md|css|sql|sh|html|py|toml)\b/i.test(text);
+const namesFile = text => new RegExp(`[\\w.-]/[\\w.-]|[\\w-]\\.${EXTENSION}\\b`, 'i').test(text);
 
 /** The kind of a finding (`fault` or `triage`), or an error that names what it lacks and prints the form. */
 export function kindOf({ category, needsOmar, body }) {
@@ -297,7 +299,7 @@ function refuseTooLongFault(clean) {
  * line), `dir/file.ext:name` or `dir/file.ext#name`. A path inside a URL, or one starting at `/`, is none. */
 export function namedPaths(text) {
   const named = new Map();
-  const pattern = /(?<![\w./:#-])((?:[\w.-]+\/)+[\w.-]*[\w-]\.(?:[cm]?[jt]sx?|json|ya?ml|md|css|sql|sh|html|py|toml))\b(?:[:#]([A-Za-z_$][\w$]*))?/g;
+  const pattern = new RegExp(`(?<![\\w./:#-])((?:[\\w.-]+/)+[\\w.-]*[\\w-]\\.${EXTENSION})\\b(?:[:#]([A-Za-z_$][\\w$]*))?`, 'g');
   for (const [, raw, name] of String(text ?? '').matchAll(pattern)) {
     const path = raw.replace(/^(?:\.\/)+/, '');
     if (path.startsWith('../')) continue;
@@ -311,19 +313,25 @@ export function namedPaths(text) {
 // Words of the language itself: a brief that says "returns `undefined`" names no code of this repository.
 const LANGUAGE = new Set(['async', 'await', 'boolean', 'false', 'null', 'number', 'object', 'string', 'true', 'undefined']);
 
+// A file's name with its line anchor (`a.mjs#L12`), or a Markdown file's heading (`a.md#the-rule`).
+const FILE_IN_CODE = new RegExp(`(?<![\\w./-])[\\w./-]*[\\w-]\\.(?:md#[\\w-]+|${EXTENSION}\\b(?!\\()(?:#L\\d+(?:-L\\d+)?)?)`, 'g');
+
 /** The identifiers a text names in backticks (a span, or a fenced block): each alone in its span (`name`, `name()`), and
- * among other code (`<Name />`, `const a = nameOf(b)`) those no sentence or command is made of: called, a component's tag, or
+ * among other code (`<Name />`, `const a = nameOf(b)`) those no sentence or command is made of: a function called, a component's tag or object (`Badge.draw`), or
  * holding a capital, a digit, `_` or `$` past their start. A path, a file's name, an address, an HTML tag and a hyphenated
  * name are none. */
 export function namedIdentifiers(text) {
   const names = new Set();
   // A span ends at its paragraph's end at the latest, so a lone backtick does not turn the prose after it into code.
   for (const [, , fenced, , inline] of String(text ?? '').matchAll(/(?<!`)(?:(`{3,})([\s\S]*?)\1|(`{1,2})(?!`)((?:(?!\n\s*\n)[\s\S])*?[^`])\3)(?!`)/g)) {
-    const code = (fenced ?? inline)
+    const code = (fenced?.replace(/^[^\n]*/, '') ?? inline) // a fence's own line names its language
       .replace(/\bhttps?:\/\/\S+/g, ' ')
-      .replace(/[\w./-]*[\w-]\.(?:[cm]?[jt]sx?|json|ya?ml|md|css|sql|sh|html|py|toml)\b(?!\()(?:#L\d+(?:-L\d+)?)?/g, ' ');
-    const found = [...code.matchAll(/(<\/?)?(?<![\w$-])([A-Za-z_$][\w$]*)(?![\w$-])(\s*\()?/g)].filter(([, tag, name]) => !LANGUAGE.has(name) && !(tag && /^[a-z]/.test(name)));
-    for (const [, tag, name, called] of found) if (found.length === 1 || tag || called || /.[A-Z\d_$]/.test(name)) names.add(name);
+      .replace(FILE_IN_CODE, ' ');
+    const found = [...code.matchAll(/(<\/?)?(?<![\w$-])([A-Za-z_$][\w$]*)(?![\w$-])(?=(\s*\()?)(?=(\.\w)?)/g)].filter(([, tag, name]) => !LANGUAGE.has(name) && !(tag && /^[a-z]/.test(name)));
+    for (const { 2: name, 1: tag, 3: called, 4: member, index } of found) {
+      const functionCalled = called && code[index - 1] !== '.'; // `answer.json()` calls the platform's own
+      if (found.length === 1 || tag || functionCalled || (member && /^[A-Z]/.test(name)) || /.[A-Z\d_$]/.test(name)) names.add(name);
+    }
   }
   return [...names];
 }
@@ -386,19 +394,21 @@ function declaredNames(text) {
   return names;
 }
 
+const escaped = name => name.replace(/\$/g, '\\$');
+
 /** Whether a script's text exports the name: a declaration (`export function name`, a class, a type…), any binding of
  * `export const|let|var` (`export const other = 1, name = 2`), or the name an export list gives (`export { name }`,
  * `export { other as name } from '…'`). A comment exports nothing. */
 export function exportsName(source, name) {
   const text = withoutComments(source);
-  const word = name.replace(/\$/g, '\\$');
+  const word = escaped(name);
   return new RegExp(`\\bexport\\s+(?:declare\\s+)?(?:default\\s+)?(?:async\\s+)?(?:abstract\\s+)?(?:function\\*?|class|type|interface|enum)\\s+${word}(?![\\w$])|\\bexport\\s+default\\s+${word}\\s*(?:;|$)`, 'm').test(text)
     || declaredNames(text).includes(name)
     || [...text.matchAll(/\bexport\s+(?:type\s+)?\{([^}]*)\}/g)].some(([, list]) => list.split(',').some(item => oneLine(item).replace(/^type\s+/, '').split(/\s+as\s+/).at(-1) === name));
 }
 
 /** Whether a text holds the name as a whole word (`ChatCounts` is not in `ChatCountsOld`, nor `card` in `pb-card`). */
-const holdsName = (text, name) => new RegExp(`(?<![\\w$-])${name.replace(/\$/g, '\\$&')}(?![\\w$-])`).test(text);
+const holdsName = (text, name) => new RegExp(`(?<![\\w$-])${escaped(name)}(?![\\w$-])`).test(text);
 
 /** A refusal the command exits 2 on: the finding belongs on a pull request, not on `main`'s findings ticket (#3775). */
 export class HeldOnPull extends Error {
@@ -431,20 +441,20 @@ function refuseUnmergedBase({ repository, body, gh }) {
   for (const { path, names } of namedPaths(parts['What is wrong'])) {
     const text = onMain.get(path);
     const lacking = SCRIPT.test(path) ? names.filter(name => text === undefined || !exportsName(text, name)) : [];
-    const holds = lacking.length && (head => lacking.every(name => exportsName(head, name)));
-    if (text === undefined) missing.push({ paths: [path], holds, absent: true, what: `\`${path}\` is not on \`main\`` });
-    else if (lacking.length) missing.push({ paths: [path], holds, what: `\`${path}\` has no export ${lacking.map(name => `\`${name}\``).join(', ')} on \`main\`` });
+    const headHolds = lacking.length ? head => lacking.every(name => exportsName(head, name)) : undefined;
+    if (text === undefined) missing.push({ kind: 'file', paths: [path], headHolds, what: `\`${path}\` is not on \`main\`` });
+    else if (lacking.length) missing.push({ kind: 'export', paths: [path], headHolds, what: `\`${path}\` has no export ${lacking.map(name => `\`${name}\``).join(', ')} on \`main\`` });
     for (const item of [path, ...lacking]) reported.add(item);
   }
   for (const { path } of paths) {
-    if (onMain.get(path) === undefined && !reported.has(path)) missing.push({ paths: [path], mayBeNew: true, what: `\`${path}\` is not on \`main\`` });
+    if (onMain.get(path) === undefined && !reported.has(path)) missing.push({ kind: 'other file', paths: [path], what: `\`${path}\` is not on \`main\`` });
   }
   const present = [...onMain].filter(([, text]) => text !== undefined);
-  for (const name of new Set([...namedIdentifiers(whole), ...paths.flatMap(({ names }) => names)])) {
+  for (const name of new Set([...namedIdentifiers(whole), ...paths.flatMap(({ path, names }) => (SCRIPT.test(path) ? names : []))])) {
     if (reported.has(name) || present.some(([, text]) => holdsName(text, name))) continue;
     // A comment at a head holds no code; one on `main` still counts, as it names code of another file there.
-    const holds = (head, path) => holdsName(SCRIPT.test(path) ? withoutComments(head) : head, name);
-    missing.push({ paths: present.map(([path]) => path), holds, mayBeNew: true, identifier: true, what: `\`${name}\` is in no file the brief names on \`main\`` });
+    const headHolds = (head, path) => holdsName(SCRIPT.test(path) ? withoutComments(head) : head, name);
+    missing.push({ kind: 'name', paths: present.map(([path]) => path), headHolds, what: `\`${name}\` is in no file the brief names on \`main\`` });
   }
   if (!missing.length) return;
   const pulls = pages(gh, `repos/${repository}/pulls?state=open`);
@@ -465,28 +475,28 @@ function refuseUnmergedBase({ repository, body, gh }) {
   };
   // Each candidate holds the code, lacks it, or has a head that could not be read: an unread head is named apart, to
   // check by hand, and never hides a holder or stops the others being read (CodeRabbit's review of #3780).
-  const verdict = (pull, touched, holds) => {
-    if (!holds) return 'holds';
+  const verdict = (pull, touched, headHolds) => {
+    if (!headHolds) return 'holds'; // the file itself is what `main` lacks
     const texts = touched.map(path => [headText(pull, path), path]);
-    if (texts.some(([text, path]) => typeof text === 'string' && holds(text, path))) return 'holds';
+    if (texts.some(([text, path]) => typeof text === 'string' && headHolds(text, path))) return 'holds';
     return texts.some(([text]) => text === null) ? 'unread' : 'lacks';
   };
-  const held = missing.map(({ paths: where, holds, absent, mayBeNew, identifier, what }) => {
+  const held = missing.map(({ kind, paths: where, headHolds, what }) => {
     const judged = files.map(({ pull, kept }) => ({ pull, touched: where.filter(path => kept.has(path)) }))
-      .filter(({ touched }) => touched.length).map(({ pull, touched }) => ({ pull, is: verdict(pull, touched, holds) }));
+      .filter(({ touched }) => touched.length).map(({ pull, touched }) => ({ pull, is: verdict(pull, touched, headHolds) }));
     const of = is => judged.filter(item => item.is === is).map(({ pull }) => pull);
-    return { what, by: of('holds'), unread: of('unread'), file: Boolean(absent), mayBeNew, identifier };
-  }).filter(({ by, unread, mayBeNew }) => !mayBeNew || by.length || unread.length);
+    return { kind, what, by: of('holds'), unread: of('unread') };
+  }).filter(({ kind, by, unread }) => ['file', 'export'].includes(kind) || by.length || unread.length);
   if (!held.length) return;
   const named = pull => `#${pull.number} ${pull.html_url ?? ''}`.trim();
   throw new HeldOnPull([
     'A fault is built on `main`, and this one names code `main` does not have (#3775, #5494):',
-    ...held.filter(({ by, unread }) => by.length || !unread.length).map(({ what, by, file }) => by.length
+    ...held.filter(({ by, unread }) => by.length || !unread.length).map(({ kind, what, by }) => by.length
       ? `  ${what}: an open pull request holds it, ${by.map(named).join(', ')}.`
-      : `  ${what}, and no open pull request holds it: ${file ? 'name the file as `main` has it (its path from the repository\'s root); a file the fix creates is named under **The fix** alone' : 'name an export `main` has, or the file alone'}.`),
+      : `  ${what}, and no open pull request holds it: ${kind === 'file' ? 'name the file as `main` has it (its path from the repository\'s root); a file the fix creates is named under **The fix** alone' : 'name an export `main` has, or the file alone'}.`),
     ...held.flatMap(({ what, unread }) => unread.map(pull => `  ${what}: the head of ${named(pull)} could not be read: check it by hand.`)),
     ...(held.some(({ by }) => by.length) ? ['A finding about code only an open pull request has is not filed: post it as a comment on that pull request, so its own session fixes it before the merge; once it is merged, the finding is filed.'] : []),
-    ...(held.some(({ identifier }) => identifier) ? ['A name `main` has in another file is filed once the brief names that file too.'] : []),
+    ...(held.some(({ kind }) => kind === 'name') ? ['A name `main` has in another file is filed once the brief names that file too.'] : []),
   ].join('\n'));
 }
 
