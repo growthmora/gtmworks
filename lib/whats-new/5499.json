@@ -1,0 +1,5 @@
+{
+ "issue": 5499,
+ "date": "2026-12-29",
+ "en": { "title": "After Try again, the answer shows once", "body": "When you pressed Try again on a message with no reply, the agent’s answer could show twice for a moment while it was finishing. It now shows once." }
+}
