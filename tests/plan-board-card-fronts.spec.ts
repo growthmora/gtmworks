@@ -506,6 +506,38 @@ test('a link on a front is selected with Shift and keeps the focus, a bulk act g
  } finally { await context.close(); }
 });
 
+test("the quick editor's Labels popover keeps its place under its button when another person's change draws the board again (#5498)",async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Labels stay'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Autumn pictures'})).body.id as string;
+  expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  await frontOf(inner,card).focus();
+  await page.keyboard.press('e');
+  const quick=inner.getByRole('dialog',{name:fill(en.quickEditor,'Autumn pictures')});
+  const button=quick.getByRole('button',{name:en.editLabels});
+  await button.click();
+  const labels=quick.getByRole('dialog',{name:en.labels});
+  await expect(labels).toHaveAttribute('data-placed','true');
+  await expect(labels.getByRole('searchbox')).toBeFocused();
+  /** Where the popover stands from its button's start edge and foot, and its width. */
+  const stands=async()=>{ const [shown,from]=await Promise.all([labels.boundingBox(),button.boundingBox()]); return shown&&from&&{x:Math.round(shown.x-from.x),y:Math.round(shown.y-from.y-from.height),width:Math.round(shown.width)}; };
+  expect(await stands()).toEqual({x:0,y:8,width:304});
+
+  // The other person's new label shows in the popover, so the editor was drawn again under it.
+  expect((await call(other.page.request,'POST',`boards/${board}/labels`,{name:'Photography',colour:'green'})).status).toBeLessThan(300);
+  await expect(labels.getByRole('checkbox',{name:'Photography'})).toBeVisible();
+  await expect(labels.getByRole('searchbox')).toBeFocused();
+  await expect(labels).toHaveAttribute('data-placed','true');
+  expect(await stands()).toEqual({x:0,y:8,width:304});
+ } finally { await Promise.all([context.close(),other.context.close()]); }
+});
+
 test("a label's long name shown on a card's front stays on one line inside its card, cut with an ellipsis, at 1400 and 390 px (#4911)",async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
