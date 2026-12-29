@@ -135,8 +135,10 @@ All paths are in the image this was first measured on, v0.23.0, under `/opt/herm
   `message_agent` takes a comma-separated `target`, each destination once (`split_targets`, `bots/dm_coordination.py`). The
   tool answers `{"status": "queued", "fan_out": [{"to": "@beta", "status": "queued", "delivery_id": "…"}, …], "process_id":
   "proc_…", "reply_delivery": "…", "detail": "…"}` (`fan_out`); an entry refused before it was sent holds an `error`, and the
-  runner does not wait for it. A single call refused is `{"error": "…"}` alone. The message never went only when the status beside
-  the `error` is none or `failed` (`_definitely_not_sent`, `bots/dm_chain.py`); with `ambiguous` it is not known (read in the source for #5511). One runner, `dm_delivery.py --fan-out <spec file>`, delivers to the rest and wakes the sender
+  runner does not wait for it. A single call refused holds an `error` and its `reason`, and no `to`. The message never
+  went only when the status beside the `error` is none or `failed` (`_definitely_not_sent`, `bots/dm_chain.py`); with
+  `ambiguous` it is not known (read in the source for #5511). One runner, `dm_delivery.py --fan-out <spec file>`,
+  delivers to the rest and wakes the sender
   once, its `process_complete` notice holding one JSON line, `{"outcome": "…", "replies": [{"to": "@beta", "delivery_id": "…",
   "reply": "…", "status": "settled"}, {"to": "@gamma", "delivery_id": "…", "error": "…", "status": "failed"}], "settled": 1,
   "of": 2}` (`run_fan_out`). A status is `settled`, `failed`, or one that does not say the message was lost (`pending`,

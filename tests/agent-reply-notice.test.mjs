@@ -234,4 +234,7 @@ test('a call that withdraws an earlier message sends none, whatever else it hold
  const call=callToSeveral(team[0]);
  call.tool_calls[0].function.arguments=JSON.stringify({target:team[0],message:body,cancel:'1'.repeat(64)});
  assert.equal(agentTurn(call,[call,answerOf({error:'No request with that delivery_id.'})]),null);
+ // The Engine reads a blank one as none, and sends the message.
+ call.tool_calls[0].function.arguments=JSON.stringify({target:team[0],message:body,cancel:' '});
+ assert.deepEqual(agentTurn(call,[call,answerOf({status:'queued',to:`@${team[0]}`})]),askedOf([team[0]]));
 });
