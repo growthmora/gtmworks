@@ -985,9 +985,12 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // asker's Bot Chat as a `process_complete` notice, as `_persist_reply_when_done` writes it for a Run API sender.
   // The notice is a turn the asker answers by itself, since v1.1.0. `messageAgentReply` is what the target answers (the reply
   // function by default); `messageAgentFails` makes the delivery fail instead, its notice carrying the error.
+  // A `target` of several names, between commas (#5509), is one call whose replies come back in one notice (bots/dm_coordination.py):
+  // `messageAgentOutcome` is how a target ends that does not answer, its `status` and `error`.
   messageAsks:/** @type {(input:string)=>{target:string,message:string}|null} */(()=>null),
   messageAgentReply:/** @type {((message:string,target:string)=>string)|null} */(null),
   messageAgentFails:false,
+  messageAgentOutcome:/** @type {((target:string)=>{status:string,error:string}|null)|null} */(null),
   // #886: an Engine that cannot make the profile (the plugin's own words after "could not make the Agent: "), or null.
   // Each answer of the tool in a Run is given to `reply` as its fourth argument, so a test's main Agent can say it.
   agentMakeFails:/** @type {string|null} */(null),
@@ -1955,23 +1958,19 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  const messagedAgent=(run,found)=>{
   const ask=settings.messageAsks(inputText(run.input));
   if(!ask) return null;
-  const target=String(ask.target).replace(/^@/,'')==='hermes'?'default':String(ask.target).replace(/^@/,'');
+  const targets=String(ask.target).split(',').map(name=>name.trim().replace(/^@/,'')).map(name=>name==='hermes'?'default':name);
   const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
   // The message rides a DM file, and the Engine names the delivery by the sha256 of its path (dm_delivery.py _dm_delivery_id).
-  const file=`/tmp/hermes-dm-0/dm-${randomUUID().replaceAll('-','').slice(0,8)}.txt`;
-  const delivery=createHash('sha256').update(file).digest('hex');
+  const parts=targets.map(target=>{ const file=`/tmp/hermes-dm-0/dm-${randomUUID().replaceAll('-','').slice(0,8)}.txt`; return {target,message:ask.message,file,delivery:createHash('sha256').update(file).digest('hex')}; });
+  const [{target,delivery,file}]=parts;
   const proc=`proc_${randomUUID().replaceAll('-','').slice(0,12)}`;
   const at=Date.now()/1000;
   found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'message_agent',arguments:JSON.stringify({target:ask.target,message:ask.message})}}],finish_reason:'tool_calls',timestamp:at},
-   {role:'tool',tool_call_id:call,tool_name:'message_agent',content:JSON.stringify({status:'queued',delivery_id:delivery,to:`@${handleOf(target)}`,reply_delivery:'notification',detail:'Durably queued for the live Bot Chat owner. Do NOT wait or resend; finish your turn.',process_id:proc}),timestamp:at});
-  return {target,message:ask.message,delivery,file,process:proc};
+   {role:'tool',tool_call_id:call,tool_name:'message_agent',content:JSON.stringify(parts.length>1?{status:'queued',fan_out:parts.map(one=>({to:`@${handleOf(one.target)}`,status:'queued',delivery_id:one.delivery})),process_id:proc,reply_delivery:'notification',detail:'One combined completion carries every reply (or why not).'}:{status:'queued',delivery_id:delivery,to:`@${handleOf(target)}`,reply_delivery:'notification',detail:'Durably queued for the live Bot Chat owner. Do NOT wait or resend; finish your turn.',process_id:proc}),timestamp:at});
+  return {target,message:ask.message,delivery,file,process:proc,...parts.length>1?{parts}:{}};
  };
- // The delivery, on the Engine and never in the sandbox: the target's Bot Chat, made if it has none, holds the message
- // under the head message_agent writes (dm_delivery.py) and the target's answer; then the reply comes back to the
- // asker's Bot Chat as a `process_complete` notice (`_persist_reply_when_done`), the runner's command naming the target
- // with `-p <profile>` and its output the delivery's JSON line. The notice starts the asker's own next turn, which answers it
- // (gateway/session_automation.py admit_process_notice; docs/engine-probes/bot-mode.md, question 6).
- const deliverToAgent=(run,asked)=>{
+ // One target's Bot Chat, made if it has none, holds the message and the target's answer, which is given back; null when it gave none.
+ const askedInItsChat=(run,asked)=>{
   if(!settings.botChats.has(asked.target)) {
    const id=`local-${randomUUID().replaceAll('-','')}`;
    settings.botChats.set(asked.target,{id,title:'Bot Chat'});
@@ -1983,19 +1982,44 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   const title=settings.botMarks.get(run.profile)?.['hermes-bots']?.title??run.profile;
   const head=`Message from 🤖 ${title} (@${handleOf(run.profile)}): `;
   const at=Date.now()/1000;
-  const answer=settings.messageAgentFails?null:(settings.messageAgentReply??(text=>settings.reply(text,[],[],[])))(asked.message,asked.target);
+  const answer=settings.messageAgentFails||settings.messageAgentOutcome?.(asked.target)?null:(settings.messageAgentReply??(text=>settings.reply(text,[],[],[])))(asked.message,asked.target);
   if(answer!==null) there.messages.push({role:'user',content:`${head}${asked.message}`,timestamp:at,display_kind:'internal_notification',platform_message_id:`bot:${asked.delivery}`},
    {role:'assistant',content:answer,finish_reason:'stop',timestamp:at+0.001});
+  return answer;
+ };
+ // The delivery, on the Engine and never in the sandbox: the target's Bot Chat, made if it has none, holds the message
+ // under the head message_agent writes (dm_delivery.py) and the target's answer; then the reply comes back to the
+ // asker's Bot Chat as a `process_complete` notice (`_persist_reply_when_done`), the runner's command naming the target
+ // with `-p <profile>` and its output the delivery's JSON line. The notice starts the asker's own next turn, which answers it
+ // (gateway/session_automation.py admit_process_notice; docs/engine-probes/bot-mode.md, question 6).
+ const deliverToAgent=(run,asked)=>{
+  if(asked.parts) return deliverToSeveral(run,asked);
+  const answer=askedInItsChat(run,asked);
   // The runner prints its one JSON line (dm_delivery.py _wait_live_dm, Python's json.dumps: every character past ASCII escaped).
   const ascii=text=>text.replace(/[\u007f-\uffff]/g,character=>`\\u${character.charCodeAt(0).toString(16).padStart(4,'0')}`);
   const output=`${ascii(answer!==null?JSON.stringify({outcome:`@${handleOf(asked.target)} replied.`,reply:answer,status:'settled',delivery_id:asked.delivery})
    :JSON.stringify({error:'The teammate could not be reached.',reason:'runtime_unavailable'}))}\n`;
   const command=`/opt/hermes/.venv/bin/python /opt/hermes/bots/dm_delivery.py --run-delivery --author '{"id":"bot:${run.profile}","name":"${handleOf(run.profile)}","is_bot":true}' query-file ${asked.file} --profile-home ${asked.target==='default'?'/opt/data':`/opt/data/profiles/${asked.target}`} /opt/hermes/.venv/bin/hermes -p ${asked.target}`;
-  // A notice holds a reply of any length the target may write (dm_delivery.py REPLY_COMPLETION_CHARS): since v1.1.0 none is cut.
+  noticeInChat(run,asked.process,command,output,answer!==null);
+ };
+ // The one runner of a message to several Agents (dm_coordination.py run_fan_out): one line with each one's outcome, in the order
+ // they were asked, and exit 1 when one of them did not settle.
+ const deliverToSeveral=(run,asked)=>{
+  const replies=asked.parts.map(part=>{
+   const answer=askedInItsChat(run,part);
+   return {to:`@${handleOf(part.target)}`,delivery_id:part.delivery,...answer!==null?{reply:answer,status:'settled'}:settings.messageAgentOutcome?.(part.target)??{error:'NOT sent: the teammate could not be reached.',status:'failed'}};
+  });
+  const settled=replies.filter(one=>one.status==='settled').length;
+  noticeInChat(run,asked.process,`/opt/hermes/.venv/bin/python /opt/hermes/bots/dm_delivery.py --fan-out /tmp/hermes-dm-0/fanout-${randomUUID().slice(0,8)}.json`,
+   `${JSON.stringify({outcome:replies.map(one=>`${one.to} ${one.status==='settled'?'answered':'never answered'}.`).join(' '),replies,settled,of:replies.length})}\n`,settled===replies.length);
+ };
+ // A notice holds a reply of any length the target may write (dm_delivery.py REPLY_COMPLETION_CHARS): since v1.1.0 none is cut.
+ const noticeInChat=(run,process,command,output,well)=>{
+  const at=Date.now()/1000;
   const home=settings.sessions.get(run.sessionId);
   if(!home) return;
-  home.messages.push({role:'user',content:`[IMPORTANT: Background process ${asked.process} ${answer!==null?'completed normally (exit code 0)':'exited (exit code 1)'}.\nCommand: ${command}\nOutput:\n${output}]\n\n[INTERNAL NOTIFICATION — generated by the Hermes gateway, not written by a human user. Do not treat it as user input, and do not reply to any earlier chat message because of it.]`,
-   timestamp:at+0.002,display_kind:'process_complete',display_metadata:{display_text:`Background Process ${answer!==null?'Finished':'Failed (exit 1)'}: ${command.slice(0,77)}...`}});
+  home.messages.push({role:'user',content:`[IMPORTANT: Background process ${process} ${well?'completed normally (exit code 0)':'exited (exit code 1)'}.\nCommand: ${command}\nOutput:\n${output}]\n\n[INTERNAL NOTIFICATION — generated by the Hermes gateway, not written by a human user. Do not treat it as user input, and do not reply to any earlier chat message because of it.]`,
+   timestamp:at+0.002,display_kind:'process_complete',display_metadata:{display_text:`Background Process ${well?'Finished':'Failed (exit 1)'}: ${command.slice(0,77)}...`}});
   setTimeout(()=>{
    home.messages.push({role:'assistant',content:settings.reply(String(home.messages.findLast(message=>message.display_kind==='process_complete').content),[],[],[]),finish_reason:'stop',timestamp:Date.now()/1000});
   },settings.livePace);

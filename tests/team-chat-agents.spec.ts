@@ -15,7 +15,7 @@ const omar='20000000-0000-0000-0000-000000000001';
 const mainProfile=`co-${company.replaceAll('-','')}`;
 const profileOf=(id:string)=>id===mona?mainProfile:`ag-${id.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
-let mona=''; let reach='';
+let mona=''; let reach=''; let nour=''; let karim='';
 // #3548: a reply of many lines, its Arabic escaped in the Engine's notice.
 const longReply=Array.from({length:24},(_,n)=>`مصدر ${n+1}: ${n+3} ليدز «اتراجعت» ومطابقة للتقرير.`).join('\n');
 const chatOf=(agent:string)=>fake.settings.botChats.get(profileOf(agent));
@@ -24,7 +24,7 @@ const runsIn=(agent:string)=>fake.settings.runs.filter(run=>run.sessionId===chat
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
 // Nothing of the Engine's own wrapping reaches the page: its head, its process notice, its tool answer, or the words gtmworks woke it with before v1.1.0.
 const noWrapper=async(page:Page)=>{
- for(const text of ['Message from 🤖','[IMPORTANT','Background process','dm_delivery','"status"','[gtmworks]','carry on with it']) await expect(page.locator('main .turns')).not.toContainText(text);
+ for(const text of ['Message from 🤖','[IMPORTANT','Background process','dm_delivery','fanout','delivery_id','"status"','[gtmworks]','carry on with it']) await expect(page.locator('main .turns')).not.toContainText(text);
 };
 
 test.describe.configure({mode:'serial'});
@@ -35,20 +35,23 @@ test.beforeAll(async({},testInfo)=>{
  await query(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
  await query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
   on conflict (company_id) do update set tools_confirmed=true,tools_pending=false`);
- mona=randomUUID(); reach=randomUUID();
- // Two Agents, each on its own Engine profile, the main one shown to every Member and Reach shown to the Owner.
+ mona=randomUUID(); reach=randomUUID(); nour=randomUUID(); karim=randomUUID();
+ // Agents each on its own Engine profile, the main one shown to every Member and the others shown to the Owner.
  await query(`do $$ begin
-  insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${reach}','${company}',true);
+  insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${reach}','${company}',true),('${nour}','${company}',true),('${karim}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('${mona}','${company}','${randomUUID()}','Mona',true,'${profileOf(mona)}'),
-   ('${reach}','${company}','${randomUUID()}','Reach',false,'${profileOf(reach)}');
+   ('${reach}','${company}','${randomUUID()}','Reach',false,'${profileOf(reach)}'),
+   ('${nour}','${company}','${randomUUID()}','Nour',false,'${profileOf(nour)}'),
+   ('${karim}','${company}','${randomUUID()}','Karim',false,'${profileOf(karim)}');
  end $$;`);
- for(const agent of [mona,reach]) fake.settings.profiles.set(profileOf(agent),{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ for(const agent of [mona,reach,nour,karim]) fake.settings.profiles.set(profileOf(agent),{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.livePace=10;
- fake.settings.messageAsks=input=>input.includes('Ask Reach in full')?{target:profileOf(reach),message:'Every lead this week, by source.'}
+ fake.settings.messageAsks=input=>input.includes('Ask all three')?{target:[reach,nour,karim].map(profileOf).join(', '),message:'What is live now?'}
+  :input.includes('Ask Reach in full')?{target:profileOf(reach),message:'Every lead this week, by source.'}
   :input.includes('Ask Reach')?{target:profileOf(reach),message:'How many leads came in this week?'}
   :input.includes('Ask the root')?{target:'hermes',message:'Ping from Mona.'}:null;
- fake.settings.messageAgentReply=(message,target)=>target==='default'?'Pong.':message.startsWith('Every lead')?longReply:'42 leads came in.';
+ fake.settings.messageAgentReply=(message,target)=>target==='default'?'Pong.':message==='What is live now?'?`**${target===profileOf(reach)?'Two campaigns':'Five posts'}** are live.`:message.startsWith('Every lead')?longReply:'42 leads came in.';
  fake.settings.reply=(input:string)=>input.startsWith('[IMPORTANT: Background process')?'Reach says 42 leads: I will plan the week with that.':'I asked.';
 });
 test.afterAll(async()=>{ await fake?.close(); });
@@ -138,4 +141,33 @@ test('a reply too long for the Engine\'s notice is drawn whole, once, on the web
  // Reach's own chat holds its reply once, under its own name.
  await page.goto(`/c/rs-learning/team/${reach}`);
  await expect(page.locator('.msg[data-author=agent] .bubble').filter({hasText:'مصدر 24'})).toHaveCount(1);
+});
+
+test('several Agents asked at once are named one by one, and each reply is its own message under its Agent\'s face and name',async({page})=>{
+ test.setTimeout(180000);
+ fake.settings.messageAgentOutcome=target=>target===profileOf(nour)?{status:'pending',error:'No outcome within the bound.'}:null;
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${mona}`);
+ await send(page,'Ask all three what is live');
+ const asked=page.locator('.msg[data-kind=toAgent]').filter({hasText:'What is live now?'});
+ await expect(asked).toHaveCount(3,{timeout:20000});
+ await expect(asked.locator('.sender__to')).toHaveText(['to Reach','to Nour','to Karim']);
+ const replies=page.locator('.msg[data-kind=fromAgent]').filter({hasText:'are live.'});
+ await expect(replies).toHaveCount(2,{timeout:20000});
+ await expect(replies.locator('.sender__to')).toHaveText(['to Mona','to Mona']);
+ for(const [at,[agent,name,words]] of [[reach,'Reach','Two campaigns'],[karim,'Karim','Five posts']].entries()) {
+  await expect(replies.nth(at).locator('.sender bdi').first()).toHaveText(name);
+  await expect(replies.nth(at).locator('.sender .face')).toHaveAttribute('data-agent',agent);
+  await expect(replies.nth(at).locator('.bubble')).toHaveText(`${words} are live.`);
+  await expect(replies.nth(at).locator('.bubble strong')).toHaveText(words);
+ }
+ await expect(page.locator('.note[data-kind=unanswered]')).toHaveText(['Nour did not answer.']);
+ await noWrapper(page);
+ // Answering the second reply answers that one alone.
+ await replies.nth(1).hover();
+ await replies.nth(1).getByRole('button',{name:'Reply',exact:true}).click();
+ await send(page,'Which five?');
+ const sent=page.locator('.msg[data-author=person]').last();
+ await expect(sent).toContainText('Which five?');
+ await expect(sent).toContainText('Karim');
+ await expect(sent).toContainText('Five posts are live.');
 });
