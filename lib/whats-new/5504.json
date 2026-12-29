@@ -1,5 +1,5 @@
 {
  "issue": 5504,
  "date": "2026-12-29",
- "en": { "title": "Every agent can open a web page", "body": "An agent with no web search key of its own could search the web but not open the pages it found. It now reads them, with no key to add. Every agent reads pages through Parallel, one with a search key of its own included." }
+ "en": { "title": "Every agent can open a web page", "body": "An agent with no web search key of its own could search the web but not open the pages it found. It now reads them, with no key to add. It uses Parallel unless a web search or page reader is chosen for it; a key alone no longer chooses one." }
 }

@@ -15,5 +15,5 @@
   "heldCompaction": "A long Conversation is shortened by a summary gtmworks can read, started before it is needed and given time to finish, for every Agent.",
   "heldQuestion": "A question an Agent asks waits an hour for its person.",
   "heldChats": "Every Agent’s private Conversations run in one place, set for the whole install.",
-  "heldWebPages": "Every Agent reads web pages through Parallel, which needs no key."
+  "heldWeb": "An Agent searches the web and reads pages through Parallel, which needs no key, unless it has a search or page backend of its own."
 }
