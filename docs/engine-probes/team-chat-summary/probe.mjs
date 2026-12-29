@@ -1,9 +1,9 @@
-// One Engine's half of the probe of a summary written in the middle of a Team chat's Turn (#5505, run.sh beside it). Each case is a
-// Bot Chat of its own Agent, spoken to as gtmworks speaks to it (lib/engine/bot-chat.mjs): message A is answered, then B, whose Turn
-// calls tools until a summary is written in it. The fake model follows the newest request it is given, so a summary that asks for A
+// One Engine's half of the probe of a summary written in a Team chat's Turn (#5505, run.sh beside it). Each case is a
+// Bot Chat of its own Agent, spoken to as gtmworks speaks to it (lib/engine/bot-chat.mjs): message A is answered, then B, and a
+// summary is written in its Turn. The fake model follows the newest request it is given, so a summary that asks for A
 // again has A answered twice. It exits non-zero when an answer is not as recorded.
 import {randomUUID} from 'node:crypto';
-import {engine,main,fail,must,manage,api,runs,makeProfile,waitRun,sleep,docker} from '../engine-stack/engine.mjs';
+import {engine,main,fail,must,manage,makeProfile,waitRun,sleep,docker} from '../engine-stack/engine.mjs';
 import {liveRows} from '../../../lib/compaction-carrier.mjs';
 import {deliveryOf} from '../../../lib/team-chat-message.mjs';
 import {openBotChat,readBotChat,sendBotChat} from '../../../lib/engine/bot-chat.mjs';
@@ -88,6 +88,11 @@ await main(async()=>{
   'summarised':async one=>{ await one.say(A); await one.say([PLAN,...work(22,{wait:.4}),'REPLY the plan is written'].join('\n')); return left(one,{messages,replies}); },
   'kept':async one=>{ await fill(one,18); await one.say(A); await one.say([PLAN,...work(5),'REPLY the plan is written'].join('\n')); return left(one,{messages,replies}); },
   'twice':async one=>{ await one.say(A); await one.say([PLAN,...work(44,{wait:.2}),'REPLY the plan is written'].join('\n')); return left(one,{messages,replies}); },
+  'at its start':async one=>{
+   const long=Array.from({length:12},(_,i)=>`LATER CALL terminal ${JSON.stringify({command:`echo ${i}; : ${'words '.repeat(1400)}`})}`);
+   await one.say(['Message from Mona: hello','REPLY hello',...long,'LATER REPLY the budget is ten'].join('\n'));
+   await one.say('Message from Mona: what is the budget?'); await one.say([PLAN,FILLER.repeat(6),'REPLY the plan is written'].join('\n')); return left(one,{messages,replies});
+  },
   'news':async one=>{
    await one.say(['Message from Mona: what is the budget?',`CALL kanban_create ${JSON.stringify({title:'Logo',assignee:one.profile,body:`CALL kanban_complete ${JSON.stringify({summary:'the logo'})}\nREPLY ok`})}`,'REPLY the budget is ten',...work(22,{wait:.4}).map(line=>`LATER ${line}`),'LATER REPLY the news is told'].join('\n'));
    const news=rows=>rows.find(row=>/Kanban t_|^\[kanban\]/.test(text(row)));
@@ -118,7 +123,7 @@ await main(async()=>{
  };
  const once={'the budget is ten':1,'the plan is written':1};
  const recorded={
-  summarised:once,kept:once,twice:once,
+  summarised:once,kept:once,twice:once,'at its start':once,
   news:{'the budget is ten':1,'the news is told':1},
   corrected:{'the budget is ten':1,'the plan is written':0,'the short plan is written':1},
   stopped:{'the budget is ten':1,'the plan is written':0,'you are welcome':1},

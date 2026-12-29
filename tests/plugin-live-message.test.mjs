@@ -19,15 +19,15 @@ def rows(kind='internal_notification'):
 agent = lambda uid='b': (lambda session: types.SimpleNamespace(_current_turn_message_uid=uid))
 def ask(kind='internal_notification', platform='cli', session='s', agent_of=agent()):
     held = rows(kind)
-    return [live.owed(held, session, platform, agent_of=agent_of), [passed_over(row) for row in held if row['role'] == 'user']]
+    return [live.make_live(held, session, platform, agent_of=agent_of), [passed_over(row) for row in held if row['role'] == 'user']]
 def broken(session): raise RuntimeError('gone')
-held = rows(); live.owed(held, 's', 'cli', agent_of=agent()); live.owed(held, 's', 'cli', agent_of=agent())
+held = rows(); live.make_live(held, 's', 'cli', agent_of=agent()); live.make_live(held, 's', 'cli', agent_of=agent())
 kind = copy.deepcopy(held[2])['display_kind']
 db = sqlite3.connect(':memory:'); db.execute('CREATE TABLE m (kind TEXT)'); db.execute('INSERT INTO m VALUES (?)', (kind,))
 print(json.dumps({
  'asked': {name: ask(name) for name in ('internal_notification', 'process_complete', 'async_delegation_complete', 'hidden', None)},
  'elsewhere': [ask(platform='tui'), ask(session=''), ask(agent_of=lambda session: None), ask(agent_of=agent('z')), ask(agent_of=broken)],
- 'none': live.owed(None, 's', 'cli', agent_of=agent()),
+ 'none': live.make_live(None, 's', 'cli', agent_of=agent()),
  'copied': passed_over({'display_kind': kind}), 'same': kind == 'internal_notification' and kind in {'internal_notification'},
  'stored': db.execute('SELECT kind, typeof(kind) FROM m WHERE kind IS ?', ('internal_notification',)).fetchall(), 'wire': json.loads(json.dumps(kind)),
 }))

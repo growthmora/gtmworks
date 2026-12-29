@@ -58,12 +58,14 @@ def page(db, session_id: str, *, offset: int, limit: int, include_compacted: boo
     return landed, as_sent(db, landed, db.messages(landed, limit=limit, offset=offset, compacted=include_compacted))
 
 
+# The kinds of a message no person typed that begins a Turn, or that Hermes files as such (session_rules/display_kinds.py).
+NOTICES = ("internal_notification", "process_complete", "async_delegation_complete")
 # What a message's archived rows were first written with: the delivery it came by, and the kind of one no person typed. A chat no
 # message was delivered to has nothing to look for, which the Engine's own index of the deliveries answers without its rows.
 DELIVERED = "SELECT 1 FROM messages WHERE session_id IN ({}) AND platform_message_id IS NOT NULL LIMIT 1"
 SENT = ("SELECT message_uid, platform_message_id, display_kind FROM messages WHERE session_id IN ({}) AND active = 0 AND role = 'user' "
-        "AND message_uid IN ({}) AND (platform_message_id IS NOT NULL OR display_kind IN "
-        "('internal_notification', 'process_complete', 'async_delegation_complete')) ORDER BY id")
+        "AND message_uid IN ({}) AND (platform_message_id IS NOT NULL "
+        f"OR display_kind IN {NOTICES}) ORDER BY id")
 
 
 def as_sent(db, landed: str, rows: list) -> list:
@@ -160,7 +162,7 @@ def find(db, session_id: str, *, message=None, below: int = 0, row=None):
         offset += len(read)
         if size is None or len(read) < size or len(found) >= matching:
             break
-    return landed, found
+    return landed, list(zip([at for at, _ in found], as_sent(db, landed, [each for _, each in found]), strict=True))
 
 
 # The words a row that may name a file holds: a person's image as the Engine keeps it on their row, and what an Agent names one

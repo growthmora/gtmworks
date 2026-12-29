@@ -318,7 +318,7 @@ test('the plugin finds the message of a number or a row however long ago it was 
 });
 
 // #5505: a compaction writes a person's message again without the delivery it came by, by which the page names who wrote it, and
-// restates the one being worked on behind its summary, in a row with an uid and no kind of its own.
+// restates the one being worked on behind its summary, in a row with a uid and no kind of its own.
 const sent=String.raw`
 import contextlib, importlib.util, json, pathlib, sqlite3, sys
 spec = importlib.util.spec_from_file_location('session_reads', pathlib.Path(sys.argv[1]) / 'session_reads.py')
@@ -326,7 +326,7 @@ reads = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(reads)
 conn = sqlite3.connect(':memory:')
 conn.row_factory = sqlite3.Row
-conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, message_uid TEXT, platform_message_id TEXT, display_kind TEXT, absorbed_message_uids TEXT, active INTEGER)")
+conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, message_uid TEXT, platform_message_id TEXT, display_kind TEXT, absorbed_message_uids TEXT, active INTEGER, compacted INTEGER GENERATED ALWAYS AS (1 - active))")
 note = 'internal_notification'
 for row in [(1, 's', 'user', 'A', 'a', 'bot:a', note, None, 0), (2, 's', 'assistant', 'done', 'x', None, None, None, 0), (3, 's', 'user', 'B', 'b', 'bot:b', note, None, 0),
             (4, 's', 'user', 'a result', 'c', None, 'async_delegation_complete', None, 0), (5, 'other', 'user', 'theirs', 'd', 'bot:d', note, None, 0),
@@ -351,7 +351,8 @@ def project(rows, **how):
 db = Store()
 _, rows = reads.page(db, 's', offset=0, limit=50, include_compacted=True)
 whole = reads.as_sent(db, 's', [row for row in rows if row['id'] == 10])
-print(json.dumps({'rows': [[row['id'], row['platform_message_id'], row.get('display_kind'), 'sent_kind' in row] for row in reads.shown(project, rows)], 'opened': db.opened, 'whole': len(whole)}))
+print(json.dumps({'rows': [[row['id'], row['platform_message_id'], row.get('display_kind'), 'sent_kind' in row] for row in reads.shown(project, rows)], 'opened': db.opened, 'whole': len(whole),
+                  'found': [row['platform_message_id'] for _, row in reads.find(db, 's', row=7)[1]]}))
 `;
 test('a message a compaction wrote again keeps the delivery it came by and the kind it was written with',()=>{
  const run=spawnSync('python3',['-c',sent,plugin],{encoding:'utf8'});
@@ -366,4 +367,5 @@ test('a message a compaction wrote again keeps the delivery it came by and the k
   [12,null,null,false],
  ],'the message restated is the last the summary\'s row absorbed, and another session\'s row of the same uid is never it');
  assert.deepEqual([out.opened,out.whole],[1,1],'a row that has both is not looked up');
+ assert.deepEqual(out.found,['bot:b'],'one message found is as its page shows it');
 });

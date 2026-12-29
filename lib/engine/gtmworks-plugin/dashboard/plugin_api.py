@@ -1009,7 +1009,9 @@ def sessions_searched(asked: SessionSearch):
 
     def said_in_chat(db):
         chat = teamchat.chat_in(db, INTERNAL_LISTING_SOURCES, archived=True)
-        return with_messages(session_search.said(db, asked.q, chat)) if chat else []
+        hits = session_search.said(db, asked.q, chat) if chat else []
+        rows = iter(session_reads.as_sent(db, db.landing(chat), [one["row"] for one in hits if "row" in one]) if hits else [])
+        return with_messages([{**one, "row": next(rows)} if "row" in one else one for one in hits])
 
     def found(db):
         answer = {"hits": with_messages(session_search.find(db, asked.q, asked.sessions, limit=asked.limit)) if asked.sessions else []}

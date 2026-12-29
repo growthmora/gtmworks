@@ -1,5 +1,5 @@
 #!/bin/sh
-# The probe of a summary written in the middle of a Team chat's Turn (docs/engine-probes/team-chat-summary.md, #5505): the same chats on
+# The probe of a summary written in a Team chat's Turn (docs/engine-probes/team-chat-summary.md, #5505): the same chats on
 # two throwaway Engines of the pinned image, side by side, each with this release's managed configuration and gtmworks's plugin mounted
 # as an install mounts them. One writes its summaries ahead, the other when they are needed; the changes to the file are those of
 # prepared-summary/run.sh. It exits non-zero when an answer is not as recorded, and removes everything it made. About three minutes.
