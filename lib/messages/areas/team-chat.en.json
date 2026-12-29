@@ -80,5 +80,7 @@
   "teamShelfLoopStop": "Stop loop",
   "teamShelfLoopStopAsk": "Stop this loop? {0} does not run it again. What it made stays.",
   "teamShelfLoopKeep": "Keep it",
-  "teamShelfLoopResumeRole": "A Manager or an Administrator can resume it."
+  "teamShelfLoopResumeRole": "A Manager or an Administrator can resume it.",
+  "teamChatNoReply": "{0} did not answer.",
+  "teamChatRepliesUnread": "The replies could not be read here."
 }

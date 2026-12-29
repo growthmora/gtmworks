@@ -143,3 +143,62 @@ test('two requests at once each read back their own reply',()=>{
  assert.deepEqual(turnOf(messages,noticeAt),answered(fixture.reply));
  assert.deepEqual(turnOf(messages,noticeAt+1),answered(reply));
 });
+
+// #5509: `message_agent` to several Agents at once (Hermes v1.1.0, bots/dm_coordination.py). One runner delivers to them all, and
+// their replies come back in one notice, its one JSON line holding an outcome for each.
+const team=['a','b','c','d','e'].map(letter=>`ag-${letter.repeat(32)}`);
+const arabic='الأرقام:\n\n- **٤٢** ليد من الموقع.\n- ١٧ من الإعلانات [مهم].';
+const outcomes=[
+ {to:`@${team[0]}`,delivery_id:'1'.repeat(64),reply:arabic,status:'settled'},
+ {to:`@${team[1]}`,delivery_id:'2'.repeat(64),error:'NOT sent: the teammate could not be reached.',status:'failed'},
+ {to:`@${team[2]}`,delivery_id:'3'.repeat(64),error:'No reply yet.',status:'pending'},
+ {to:'@hermes',delivery_id:'4'.repeat(64),reply:'Two campaigns are live.',status:'settled'},
+ {to:`@${team[4]}`,delivery_id:'5'.repeat(64),error:'The outcome is not known.',status:'ambiguous'}];
+const fanOutLine=JSON.stringify({outcome:`@${team[0]} answered. @${team[1]} never answered: NOT sent.`,replies:outcomes,settled:2,of:5});
+const several='proc_0a1b2c3d4e5f';
+const combined=(/** @type {string} */ output,exit='exited (exit code 1)')=>({role:'user',display_kind:'process_complete',timestamp:1797000100,
+ content:`[IMPORTANT: Background process ${several} ${exit}.\nCommand: /opt/hermes/.venv/bin/python /opt/hermes/bots/dm_delivery.py --fan-out /tmp/hermes-dm-0/fanout-7c1d2e3f.json\nOutput:\n${output}\n]\n\n${fixture.footer}`});
+const clippedOutput='[… output truncated — showing last 0 chars]';
+const callToSeveral=(/** @type {string} */ target)=>({role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id:'call_several',type:'function',function:{name:'message_agent',arguments:JSON.stringify({target,message:'What is live now?'})}}]});
+// The last was refused before anything was sent, so the runner never waited for it.
+const ack={role:'tool',tool_call_id:'call_several',tool_name:'message_agent',content:JSON.stringify({status:'queued',
+ fan_out:[...outcomes.map(({to,delivery_id})=>({to,status:'queued',delivery_id})),{to:'@Nobody',error:'No teammate named \'Nobody\' on this install.'}],process_id:several,reply_delivery:'notification',detail:'Do NOT wait.'})};
+const targets=[team[0],team[1],team[2],'default',team[4]];
+const noEngineText=(/** @type {unknown} */ parts)=>{ for(const raw of ['[IMPORTANT','dm_delivery','fanout','delivery_id','INTERNAL NOTIFICATION','NOT sent',several]) assert.ok(!JSON.stringify(parts).includes(raw),raw); };
+
+test('several replies in one notice read as one part for each Agent asked, in order, with nothing of the Engine\'s',()=>{
+ const parts=[{kind:'answered',profile:team[0],body:arabic},{kind:'undelivered',profile:team[1]},{kind:'noReply',profile:team[2]},
+  {kind:'answered',profile:'default',body:'Two campaigns are live.'},{kind:'noReply',profile:team[4]}];
+ for(const notice of [combined(fanOutLine),combined(fanOutLine,'completed normally (exit code 0)')]) {
+  assert.deepEqual(agentTurn(notice,[notice]),parts);
+  assert.deepEqual(agentTurn(notice,[ack,notice]),parts,'the same with the tool\'s answer beside it');
+  noEngineText(agentTurn(notice,[notice]));
+ }
+ for(const status of ['queued','claimed','cancelled','settled']) {
+  const notice=combined(JSON.stringify({outcome:'',replies:[{to:`@${team[0]}`,status}],settled:0,of:1}));
+  assert.deepEqual(agentTurn(notice,[notice]),[{kind:'noReply',profile:team[0]}],status);
+ }
+});
+
+test('a clipped notice of several replies names who was asked from the tool\'s answer, and without it is one line; never the notice',()=>{
+ for(const output of [clippedOutput,fanOutLine.slice(-900),'']) {
+  const notice=combined(output);
+  assert.deepEqual(agentTurn(notice,[ack,notice]),targets.map(profile=>({kind:'unread',profile})));
+  assert.deepEqual(agentTurn(notice,[notice]),[{kind:'unread',profile:''}]);
+  const other={...ack,content:ack.content.replace(several,'proc_ffffffffffff')};
+  assert.deepEqual(agentTurn(notice,[other,notice]),[{kind:'unread',profile:''}],'the answer of another call');
+ }
+});
+
+test('a call to several Agents asks each by the profile the Engine resolved, and by the names given when its answer is on no page',()=>{
+ const body='What is live now?';
+ const call=callToSeveral(`Reach, ${team[1]},${team[2]} , @hermes, default, ${team[4]}, Nobody`);
+ assert.deepEqual(agentTurn(call,[call,ack]),[...targets,'Nobody'].map(profile=>({kind:'asked',profile,body})));
+ assert.deepEqual(agentTurn(call,[call]),['Reach',...targets.slice(1),'Nobody'].map(profile=>({kind:'asked',profile,body})));
+});
+
+test('a single delivery whose reply names the combined runner is still the one reply',()=>{
+ const reply='Command: dm_delivery.py --fan-out /tmp/x.json';
+ const notice=withNotice(`${head}${JSON.stringify({outcome:'replied',reply,status:'settled'})}\n]\n\n${fixture.footer}`);
+ assert.deepEqual(turnOf(notice),answered(reply));
+});

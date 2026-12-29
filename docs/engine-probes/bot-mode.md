@@ -131,6 +131,16 @@ All paths are in the image this was first measured on, v0.23.0, under `/opt/herm
   did not, on a headless Engine: the notice was stored and no model request carried it for 60 s. v1.1.0 does (`6-woken`), and
   its notice holds a reply of up to 100,000 characters whole (`REPLY_COMPLETION_CHARS`, `bots/dm_delivery.py`), where
   v0.23.0's kept the last 2,000. gtmworks reads both runners' names, because a chat keeps the notices it got before.
+- **Agent to Agent, several at once** (question 6; read in the v1.1.0 source and in a stored chat for #5509, not probed).
+  `message_agent` takes a comma-separated `target`, each destination once (`split_targets`, `bots/dm_coordination.py`). The
+  tool answers `{"status": "queued", "fan_out": [{"to": "@beta", "status": "queued", "delivery_id": "…"}, …], "process_id":
+  "proc_…", "reply_delivery": "…", "detail": "…"}` (`fan_out`); an entry refused before it was sent holds an `error`, and the
+  runner does not wait for it. One runner, `dm_delivery.py --fan-out <spec file>`, delivers to the rest and wakes the sender
+  once, its `process_complete` notice holding one JSON line, `{"outcome": "…", "replies": [{"to": "@beta", "delivery_id": "…",
+  "reply": "…", "status": "settled"}, {"to": "@gamma", "delivery_id": "…", "error": "…", "status": "failed"}], "settled": 1,
+  "of": 2}` (`run_fan_out`). A status is `settled`, `failed`, or one that does not say the message was lost (`pending`,
+  `queued`, `claimed`, `ambiguous`, `cancelled`), and the runner exits 1 unless every one settled. `lib/engine/bot-chat.mjs`
+  `agentTurn` reads both shapes.
 - **A question in a Bot Chat turn.** `clarify_tool` calls the platform's callback (`tools/clarify_tool.py:115`); the
   gateway's callback is `_clarify_callback_sync` (`gateway/run_turn_runner.py:582`), and `_send_shared_clarify` (:573)
   registers the prompt with the authority's `PendingControls` and the `local_viewer_events.prompt_timeout_s` window
