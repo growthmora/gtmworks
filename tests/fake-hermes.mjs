@@ -991,6 +991,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   messageAgentReply:/** @type {((message:string,target:string)=>string)|null} */(null),
   messageAgentFails:false,
   messageAgentOutcome:/** @type {((target:string)=>{status:string,error:string}|null)|null} */(null),
+  // `messageAgentRefuses` is the Engine's words for a target it refuses before anything is sent (#5511): the tool's answer alone
+  // holds them, and no delivery is made for it.
+  messageAgentRefuses:/** @type {((target:string)=>string|null)|null} */(null),
   // #886: an Engine that cannot make the profile (the plugin's own words after "could not make the Agent: "), or null.
   // Each answer of the tool in a Run is given to `reply` as its fourth argument, so a test's main Agent can say it.
   agentMakeFails:/** @type {string|null} */(null),
@@ -1963,11 +1966,17 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // The message rides a DM file, and the Engine names the delivery by the sha256 of its path (dm_delivery.py _dm_delivery_id).
   const parts=targets.map(target=>{ const file=`/tmp/hermes-dm-0/dm-${randomUUID().replaceAll('-','').slice(0,8)}.txt`; return {target,message:ask.message,file,delivery:createHash('sha256').update(file).digest('hex')}; });
   const [{target,delivery,file}]=parts;
+  const refusals=parts.map(one=>settings.messageAgentRefuses?.(one.target)??null);
+  const sent=parts.filter((_,at)=>!refusals[at]);
   const proc=`proc_${randomUUID().replaceAll('-','').slice(0,12)}`;
   const at=Date.now()/1000;
+  const answer=parts.length>1?{status:'queued',fan_out:parts.map((one,at)=>({to:`@${handleOf(one.target)}`,...refusals[at]?{error:refusals[at]}:{status:'queued',delivery_id:one.delivery}})),...sent.length?{process_id:proc,reply_delivery:'notification',detail:'One combined completion carries every reply (or why not).'}:{}}
+   :refusals[0]?{error:refusals[0],reason:'unknown'}
+   :{status:'queued',delivery_id:delivery,to:`@${handleOf(target)}`,reply_delivery:'notification',detail:'Durably queued for the live Bot Chat owner. Do NOT wait or resend; finish your turn.',process_id:proc};
   found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'message_agent',arguments:JSON.stringify({target:ask.target,message:ask.message})}}],finish_reason:'tool_calls',timestamp:at},
-   {role:'tool',tool_call_id:call,tool_name:'message_agent',content:JSON.stringify(parts.length>1?{status:'queued',fan_out:parts.map(one=>({to:`@${handleOf(one.target)}`,status:'queued',delivery_id:one.delivery})),process_id:proc,reply_delivery:'notification',detail:'One combined completion carries every reply (or why not).'}:{status:'queued',delivery_id:delivery,to:`@${handleOf(target)}`,reply_delivery:'notification',detail:'Durably queued for the live Bot Chat owner. Do NOT wait or resend; finish your turn.',process_id:proc}),timestamp:at});
-  return {target,message:ask.message,delivery,file,process:proc,...parts.length>1?{parts}:{}};
+   {role:'tool',tool_call_id:call,tool_name:'message_agent',content:JSON.stringify(answer),timestamp:at});
+  if(!sent.length) return null;
+  return {target,message:ask.message,delivery,file,process:proc,...parts.length>1?{parts:sent}:{}};
  };
  // One target's Bot Chat, made if it has none, holds the message and the target's answer, which is given back; null when it gave none.
  const askedInItsChat=(run,asked)=>{
