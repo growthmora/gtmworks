@@ -244,7 +244,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   if(message.kind==='plain') return `plain${message.id}`;
   if(message.kind&&message.kind in profileLines) return `${message.kind}${message.id}`;
   if(message.kind==='undelivered') return `undelivered${message.id}`;
-  if(message.kind==='unanswered'||message.kind==='replyUnread') return `${message.kind}${message.id}`;
+  if(message.kind==='noReply'||message.kind==='replyUnread') return `${message.kind}${message.id}`;
   if(message.kind==='stoppedBy') return `stoppedBy${message.id}`;
   if(message.kind==='goalTurn'||message.kind==='loopTurn') return `${message.kind}${message.id}`;
   if(message.kind==='routineFailed') return `routineFailed${message.id}`;

@@ -484,8 +484,9 @@ async function saidMessage(db:Database,target:{engine:AgentEngine,agent:{agent:s
  const delivery=deliveryOf(at.message); const names=await writerNames(db,{company,agent,deliveries:delivery?[delivery]:[]});
  const inPage=(messages:SessionMessage[],before:SessionMessage[]=[],after:SessionMessage[]=[])=>drawn({messages,context:[...before,...messages,...after],from:before.length,newest:false,names,agentName:target.agent.name,agents:otherAgents(shown,agent),waits:new Map(),files:teamFiles(engine.profile)}).find(one=>one.id===id);
  let message=inPage([at.message]);
- if(!message) {
-  // One drawn from the messages round it, as a reply of a voice note alone, whose sound an earlier row holds.
+ if(!message||agentTurn(at.message,[at.message])?.[0].kind==='asked') {
+  // One drawn from the messages round it, as a reply of a voice note alone, whose sound an earlier row holds, or a message to other
+  // Agents, whom the tool's answer after it names (#5509).
   const read=await engine.botChat.read(session,{offset:Math.max(0,at.offset-24),limit:50});
   if(read.state!=='found') return {state:read.state==='missing'?'missing':'notNow'};
   message=inPage(read.messages,read.prefix,read.suffix);

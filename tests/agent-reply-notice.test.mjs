@@ -167,8 +167,8 @@ const targets=[team[0],team[1],team[2],'default',team[4]];
 const noEngineText=(/** @type {unknown} */ parts)=>{ for(const raw of ['[IMPORTANT','dm_delivery','fanout','delivery_id','INTERNAL NOTIFICATION','NOT sent',several]) assert.ok(!JSON.stringify(parts).includes(raw),raw); };
 
 test('several replies in one notice read as one part for each Agent asked, in order, with nothing of the Engine\'s',()=>{
- const parts=[{kind:'answered',profile:team[0],body:arabic},{kind:'undelivered',profile:team[1]},{kind:'unanswered',profile:team[2]},
-  {kind:'answered',profile:'default',body:'Two campaigns are live.'},{kind:'unanswered',profile:team[4]}];
+ const parts=[{kind:'answered',profile:team[0],body:arabic},{kind:'undelivered',profile:team[1]},{kind:'noReply',profile:team[2]},
+  {kind:'answered',profile:'default',body:'Two campaigns are live.'},{kind:'noReply',profile:team[4]}];
  for(const notice of [combined(fanOutLine),combined(fanOutLine,'completed normally (exit code 0)')]) {
   assert.deepEqual(agentTurn(notice,[notice]),parts);
   assert.deepEqual(agentTurn(notice,[ack,notice]),parts,'the same with the tool\'s answer beside it');
@@ -176,7 +176,7 @@ test('several replies in one notice read as one part for each Agent asked, in or
  }
  for(const status of ['queued','claimed','cancelled','settled']) {
   const notice=combined(JSON.stringify({outcome:'',replies:[{to:`@${team[0]}`,status}],settled:0,of:1}));
-  assert.deepEqual(agentTurn(notice,[notice]),[{kind:'unanswered',profile:team[0]}],status);
+  assert.deepEqual(agentTurn(notice,[notice]),[{kind:'noReply',profile:team[0]}],status);
  }
 });
 

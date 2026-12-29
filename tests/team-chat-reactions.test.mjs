@@ -203,7 +203,7 @@ test('each reply of a notice several Agents answered in has its own number, and 
  const chat=world(()=>[person('Ask them all.',byOmar),notice(),reply('I have both.')]); globalThis.reactionsWorld.agents=agents;
  const {messages}=(await chat.page()).record; const [,reach,nour,karim]=messages;
  assert.deepEqual([reach,nour,karim].map(({kind,author_name,to,body,face})=>[kind,author_name,to,body,face??null]),
-  [['fromAgent','Reach','Lead','**42** leads.',agents[0].agent],['unanswered','','Nour','',null],['fromAgent','Karim','Lead','Three posts.',agents[2].agent]]);
+  [['fromAgent','Reach','Lead','**42** leads.',agents[0].agent],['noReply','','Nour','',null],['fromAgent','Karim','Lead','Three posts.',agents[2].agent]]);
  assert.equal(new Set(messages.map(message=>message.id)).size,messages.length);
  assert.deepEqual([reach,nour,karim].map(message=>message.reaction?.row),[reach.id,undefined,karim.id]);
  assert.deepEqual([await chat.react(reach.id,'good'),await chat.react(karim.id,'love')],[{state:'kept'},{state:'kept'}]);
@@ -211,4 +211,17 @@ test('each reply of a notice several Agents answered in has its own number, and 
  assert.deepEqual(await chat.react(nour.id,'good'),{state:'gone'},'a line that says nobody answered is no message');
  assert.equal((await chat.send('Which posts?',{answers:karim.id})).state,'started');
  assert.deepEqual(marksOf(chat.sent[0].slice('Message from Mona: '.length)).to,{id:karim.id,own:false,name:'Karim',quote:'Three posts.'});
+});
+
+test('a message to several Agents given by name is answered as the one drawn, though its row alone names them otherwise',async()=>{
+ const agents=['Reach','Nour'].map((name,n)=>({agent:`30000000-0000-4000-8000-00000000000${n+2}`,name,profile:`ag-${String(n+2).repeat(32)}`}));
+ // The Engine asks each destination once: the first two names are one Agent.
+ const chat=world(()=>[person('Ask them.',byOmar),
+  {role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id:'c1',type:'function',function:{name:'message_agent',arguments:JSON.stringify({target:`Reach, ${agents[0].profile}, Nour`,message:'What is live?'})}}],...at()},
+  {role:'tool',tool_call_id:'c1',tool_name:'message_agent',content:JSON.stringify({status:'queued',fan_out:agents.map(one=>({to:`@${one.profile}`,status:'queued'})),process_id:'proc_1'}),...at()},reply('I asked.')]);
+ globalThis.reactionsWorld.agents=agents;
+ const asks=(await chat.page()).record.messages.filter(message=>message.kind==='toAgent');
+ assert.deepEqual(asks.map(message=>message.to),['Reach','Nour']);
+ for(const ask of asks) assert.deepEqual(await chat.react(ask.id,'good'),{state:'kept'},ask.to);
+ assert.deepEqual(chat.rows.map(one=>one.message),asks.map(ask=>ask.id));
 });

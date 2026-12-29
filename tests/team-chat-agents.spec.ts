@@ -160,7 +160,7 @@ test('several Agents asked at once are named one by one, and each reply is its o
   await expect(replies.nth(at).locator('.bubble')).toHaveText(`${words} are live.`);
   await expect(replies.nth(at).locator('.bubble strong')).toHaveText(words);
  }
- await expect(page.locator('.note[data-kind=unanswered]')).toHaveText(['Nour did not answer.']);
+ await expect(page.locator('.note[data-kind=noReply]')).toHaveText(['Nour did not answer.']);
  await noWrapper(page);
  // Answering the second reply answers that one alone.
  await replies.nth(1).hover();
