@@ -440,9 +440,10 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  const welcome=bare&&!!engine.page&&!engine.hasMore&&!turnOpen&&agent?.main;
  const gathering=bare&&(engine.hasMore||unreadFollowed);
  // A read of the session that already holds the reply the live read is writing draws it once: the stored one (#876), as
- // it does the open Turn's reply its live read has not told yet (#3028).
+ // it does the open Turn's reply its live read has not told yet (#3028). That Turn is looked for in the read itself: a retry's
+ // own row is taken out of the messages drawn (#980), and its reply was drawn twice (#5499).
  const last=shown.messages.findLast(message=>!isAsked(message));
- const stored=!!run.reply&&last?.author==='agent'&&last.body.trim()===run.reply.trim()||repliedInRead(shown.messages,openRow);
+ const stored=!!run.reply&&last?.author==='agent'&&last.body.trim()===run.reply.trim()||repliedInRead(drawnPage?.messages??[],openRow);
  // A Turn that ended before its live read told anything (#1473: a Turn on the Engine's socket can end in a moment, before a slow
  // page's live read opens): the session's read already ends on the Agent's reply, after every message sent here, so it is drawn alone.
  const answered=!run.view&&!run.reply&&!run.thought&&!run.asking&&(last?.author==='agent'||!!last?.silent);

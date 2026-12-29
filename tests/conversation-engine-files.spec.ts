@@ -164,6 +164,31 @@ test('Try again on an image message with no reply sends its words as they were a
  await expect(sent).toHaveCount(1);
 });
 
+// #5499: the retry's own row is not drawn (#980), so the page did not see that its read held the retry's reply already.
+test('Try again draws its answer once while the live words are behind the reply the session already holds',async({page})=>{
+ test.setTimeout(120000);
+ const {session}=await openConversation(page,[{role:'user',content:'Count the leads\nPARTIAL There are\nHOLD\nREPLY There are twelve leads.',timestamp:1}]);
+ const running=()=>[...fake.settings.chat.live.values()].find(chat=>chat.stored===session&&chat.running);
+ const rows=fake.settings.sessions.get(session)!.messages;
+ // The Engine has stored the reply while the last words and the end of its Turn are still on their way to the page.
+ const ahead={id:900001,role:'assistant',content:'There are twelve leads.',finish_reason:'stop',timestamp:Date.now()/1000+5};
+ const end=()=>{ const at=rows.indexOf(ahead); if(at>=0) rows.splice(at,1); const chat=running(); if(chat) fake.settings.chat.release(chat.live); };
+ try {
+  await page.locator('[data-outcome=no-reply]').getByRole('button',{name:'Try again'}).click();
+  const agent=page.locator('.msg[data-author=agent]');
+  await expect(page.locator('.msg[data-live]')).toContainText('There are',{timeout:30000});
+  rows.push(ahead);
+  await expect(agent.filter({hasText:'There are twelve leads.'})).toBeVisible({timeout:30000});
+  await expect(agent,'the stored reply alone, not the live one beside it').toHaveCount(1);
+  expect(running(),'its Turn is still open').toBeTruthy();
+  // The Turn's own end changes nothing: one answer, under the message drawn once.
+  end();
+  await expect.poll(()=>!!running()).toBe(false);
+  await expect(agent).toHaveText(/There are twelve leads\./);
+  await expect(page.locator('.msg[data-author=person]')).toHaveCount(1);
+ } finally { end(); }
+});
+
 test('a message of images alone shows each image and none of the Engine\'s own words, and one the Engine no longer keeps does not open',async({page})=>{
  test.setTimeout(120000);
  const url=`data:image/png;base64,${png.toString('base64')}`;
