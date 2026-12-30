@@ -70,8 +70,11 @@ RUN apt-get update \
 # both run: the versions and the reasons are in the file. They sit in the system's site-packages, which Python reads after
 # the Agent's own (~/.local), so a version an Agent installs for itself is the one it gets. A virtual environment does not
 # see them, as before, so a command server uvx starts keeps to its own.
+# pip trusts the build machine's extra CA, when scripts/docker-build.sh hands one over as the secret build-ca (a cloud
+# session's network, #562, #5623), for this step only: no layer keeps it, and a build without it sets nothing.
 COPY requirements.txt /usr/local/lib/gtmworks/requirements.txt
-RUN pip install --no-cache-dir --disable-pip-version-check --root-user-action=ignore \
+RUN --mount=type=secret,id=build-ca if [ -f /run/secrets/build-ca ]; then export PIP_CERT=/run/secrets/build-ca; fi; \
+    pip install --no-cache-dir --disable-pip-version-check --root-user-action=ignore \
       --no-deps --only-binary=:all: --require-hashes --requirement /usr/local/lib/gtmworks/requirements.txt \
  && pip check
 

@@ -60,7 +60,7 @@ docker image inspect "$SANDBOX" >/dev/null 2>&1 || docker pull "$SANDBOX" >/dev/
 # The second container is the install's own work sandbox image (#392, sandbox/Dockerfile): the Engine's
 # published sandbox image pinned by digest, with the sshd the ssh backend needs, the work user `pn`, and
 # the work folder at /work. Nothing about it is made up for the probe.
-docker build -q -t "$IMAGE" -f "$REPO/sandbox/Dockerfile" "$REPO/sandbox" >/dev/null
+bash "$REPO/scripts/docker-build.sh" -q -t "$IMAGE" -f "$REPO/sandbox/Dockerfile" "$REPO/sandbox" >/dev/null
 
 # --- what the probe needs in place before anything starts ---------------------------------------
 mkdir -p "$WORK/keys"

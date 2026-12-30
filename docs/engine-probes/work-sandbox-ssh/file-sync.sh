@@ -45,7 +45,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 docker image inspect "$ENGINE" >/dev/null 2>&1 || docker pull "$ENGINE" >/dev/null
-docker build -q -t "$IMAGE" -f "$REPO/sandbox/Dockerfile" "$REPO/sandbox" >/dev/null
+bash "$REPO/scripts/docker-build.sh" -q -t "$IMAGE" -f "$REPO/sandbox/Dockerfile" "$REPO/sandbox" >/dev/null
 
 mkdir -p "$WORK/keys"
 ssh-keygen -q -t ed25519 -N '' -C gw393-probe -f "$WORK/keys/id_ed25519"
