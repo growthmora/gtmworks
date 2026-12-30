@@ -77,7 +77,8 @@ button.view-bar-title:hover { background: var(--pb-hover); }
   opacity: 0; cursor: grab; touch-action: none; }
 .row-handle:hover, .row-handle:focus-visible, tr:hover .row-handle { opacity: 1; }
 .row-handle .views-icon { width: 16px; }
-.row-card { display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 8px; min-width: 0; }
+/* A name too long for one line makes its row taller: at a set height its lines ran over the rows beside it. */
+.row-card { display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 8px; min-width: 0; }
 .row-complete { flex: none; width: 20px; height: 20px; padding: 2px; border: 0; border-radius: var(--pb-r-6); display: inline-flex; align-items: center; justify-content: center;
   background: none; color: var(--pb-list-fg-subtle); opacity: 0; cursor: pointer; }
 tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked="true"] { opacity: 1; }

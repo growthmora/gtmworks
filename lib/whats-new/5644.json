@@ -1,0 +1,5 @@
+{
+ "issue": 5644,
+ "date": "2026-12-30",
+ "en": { "title": "A long card name no longer runs over the rows beside it", "body": "On the Plan board's Table views, Home, Your activity and an open card, a long name or label, a pasted link above all, stays in its own place." }
+}
