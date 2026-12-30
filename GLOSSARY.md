@@ -161,7 +161,7 @@ The role that can do everything in its company; only an Administrator can make a
 _Avoid_: Owner (old name until 2026-11-26), super admin
 
 **Install owner / صاحب التثبيت**:
-The person who runs the install from its server: installs and updates it, makes Companies, and sets how people reach it. An install owner enters a Company only as one of its Members. Their account in the app is the one first-run made with the server's setup code, or the Administrator it was handed to with `gtmworks install-owner --email` on the server (#2685): only they press Update now and open Settings › Backup (#917), and only they open a Company's Engine dashboard, in a Company they are an Administrator of (#915).
+The person who runs the install from its server: installs and updates it, makes Companies, and sets how people reach it. An install owner enters a Company only as one of its Members. Their account in the app is the one first-run made with the server's setup code, or the Administrator it was handed to with `gtmworks install-owner --email` on the server (#2685): only they press Update now and open Settings › Backup (#917), and only they open a Company's Engine dashboard, in a Company they are an Administrator of (#915). Decided and not built yet: the install's Craft is theirs, and they pick the Companies that take it (ADR 0108).
 _Avoid_: admin, super admin, agency, instance admin
 
 **Updater / المحدّث**:
@@ -379,15 +379,23 @@ Other people's code that gives one Agent a tool, from Hermes's own catalogue, wh
 _Avoid_: extension; Add-on (a gtmworks part of its own, as the Plan board is)
 
 **Company's shared Skills / مهارات الشركة المشتركة**:
-One folder of Skills per Company, kept in the Company's shared space (`cs-<company id>`), which every Agent of that Company reads. The Company knowledge is kept there: what the whole team shares. No Run ever starts on the shared space.
+One folder of Skills per Company, kept in the Company's shared space (`cs-<company id>`), which every Agent of that Company reads. The Company knowledge is kept there: what the whole team shares. No Run ever starts on the shared space. Decided and not built yet: in a Company picked for it the Craft stands there too, for reading only (ADR 0108), and the Company knowledge goes once the Company memory is there (ADR 0109).
 _Avoid_: team skills, global skills
+
+**Craft / الصنعة**:
+The way of doing a thing, written as Skills that hold no fact of a Company: methods, guides for a case, and what the install owner likes in any Company's work. It is the install owner's own, kept once for the install, and gtmworks ships with none. They pick the Companies that take it, and it grows only when they ask for it and have read the text. Decided and not built yet (ADR 0108).
+_Avoid_: playbook, know-how, best practices, templates; Company memory (what is true of one Company)
+
+**Company memory / ذاكرة الشركة**:
+What a Company's Agents know about it together: the pages they write and read (its customers, numbers, taste, strategy and decisions) and the recall that finds the page a question needs. It never leaves the Company, and each Agent's own memory is apart from it. Decided and not built yet (ADR 0109).
+_Avoid_: wiki, knowledge base, memory bank
 
 **Install-wide / للتثبيت كله**:
 A setting the install holds once for every Company, such as the address people reach it at. Changing it changes it for every Company. A model sign-in is never install-wide: each Company signs in on its own Engine.
 _Avoid_: global, system-wide, default
 
 **Inbox / الوارد**:
-What waits for one person: the Tasks of the Kanban board that wait on them (a question, a Review they may decide), agents' questions and requests, and what they were mentioned in. Includes notifications and My work. Decided and not built yet (ADR 0101): a Goal, a Strategy or a Decision that an Agent asks them to agree to waits there too, and what the main Agent agreed to by itself is told there. What the main Agent did by itself with its team will be told there as well, and what a Member asked it for beyond their Role will wait there for an Administrator (ADR 0104).
+What waits for one person: the Tasks of the Kanban board that wait on them (a question, a Review they may decide), agents' questions and requests, and what they were mentioned in. Includes notifications and My work. Decided and not built yet (ADR 0101): a Goal, a Strategy or a Decision that an Agent asks them to agree to waits there too, and what the main Agent agreed to by itself is told there. What the main Agent did by itself with its team will be told there as well, and what a Member asked it for beyond their Role will wait there for an Administrator (ADR 0104). Under it, apart from what waits and never in its count, one closed line leads to the person's own chats that ended on a question nobody answered (#5560).
 
 **Left question / سؤال متساب**:
 A decision an Agent needs from one person, left with its tool so that it waits in that person's Inbox until they answer, the Agent withdraws it, or the day it named passes with nothing done (ADR 0103). It holds the question, its facts, two to four answers and the Agent's pick, and an answer from the Inbox is that person's own message in the chat it came from. The Engine's own question (`clarify`) is another thing: it is asked of a person who is in the chat, holds the Turn open and ends with it. A Task that waits on a person is a third, and is a Card's.

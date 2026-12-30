@@ -85,6 +85,22 @@
 /* What every Agent under it waits for, said once (#4463). */
 .gw .waiting-view .waiting-why { margin: var(--s2) 0 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
 @media (max-width: 767px) { .gw .waiting-view .waiting-list { padding-inline: var(--s3); } }
+/* The chats that ended on a question nobody answered (#5560): one quiet line under what waits, never in its colour. */
+.gw .waiting-view .chats-left { max-width: calc(760px - 2 * var(--s8)); margin: 0 var(--s8) var(--s8); border: 1px solid var(--gw-border-1); border-radius: var(--gw-r-md); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
+.gw .waiting-view .waiting-list + .chats-left { margin-top: calc(var(--s2) - var(--s8)); }
+.gw .waiting-view .chats-left :is(p, ul) { margin: 0; }
+.gw .waiting-view .chats-left__line { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 44px; padding: var(--s2) var(--s4); border: 0; border-radius: var(--gw-r-md); background: none; font: inherit; color: inherit; text-align: start; }
+.gw .waiting-view .chats-left__line[aria-expanded="true"] { border-end-start-radius: 0; border-end-end-radius: 0; }
+@media (hover: hover) { .gw .waiting-view button.chats-left__line:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .waiting-view .chats-left__list { padding: 0; list-style: none; }
+.gw .waiting-view .chats-left__row { display: grid; gap: var(--s2); justify-items: start; padding: var(--s3) var(--s4); border-top: 1px solid var(--gw-border-1); }
+.gw .waiting-view .chats-left__top { display: flex; align-items: baseline; gap: var(--s2); width: 100%; }
+.gw .waiting-view .chats-left__top b { font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .waiting-view .chats-left__top time { flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .waiting-view .chats-left__words { width: 100%; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+@media (hover: hover) { .gw .waiting-view .chats-left__words:hover { color: var(--gw-text-1); text-decoration: underline; } }
+.gw .waiting-view .chats-left .chats-left__error { color: var(--gw-danger-text); }
+@media (max-width: 767px) { .gw .waiting-view .chats-left { margin-inline: var(--s3); } .gw .waiting-view .chats-left__row .btn { min-height: 44px; } .gw .waiting-view .chats-left__words { padding-block: 10px; } }
 /* "Show archived" (#2154): a tick that puts the archived Tasks in the columns' place, and takes them away again. */
 .gw .board-view .board-tools .bt-check { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--gw-fs-sm); color: var(--gw-text-2); cursor: pointer; }
 .gw .board-view .board-tools .bt-check input { accent-color: var(--gw-primary); }
