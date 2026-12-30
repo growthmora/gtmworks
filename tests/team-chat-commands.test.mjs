@@ -169,9 +169,9 @@ test('a Skill\'s message is sent with the board beside the chat, one that may no
 
 // #5069 (ADR 0097): a goal and a loop go on by themselves, so each runs only where the shelf shows it and ends it.
 test('a goal is the Member\'s own message in its own words, a loop answers its words, and neither runs without a shelf to end it',async()=>{
- world.answer=()=>({state:'send',message:'draft the plan',notice:'⊙ Goal set (20-turn budget): draft the plan'});
+ world.answer=()=>({state:'send',message:'draft the plan',notice:'⊙ Goal set (250-turn budget): draft the plan'});
  const goal=await run('/goal draft the plan');
- assert.deepEqual([goal.state,goal.words,goal.notice],['started','draft the plan','⊙ Goal set (20-turn budget): draft the plan']);
+ assert.deepEqual([goal.state,goal.words,goal.notice],['started','draft the plan','⊙ Goal set (250-turn budget): draft the plan']);
  assert.deepEqual(world.shelves,[{agent,company}],'the shelf was read first, with no act');
  // Words the chat's last message already said come back as the Engine's instruction: the goal's own words go in its place.
  world.answer=()=>({state:'send',message:'[Goal set] The goal text matches your previous message. Start on it now.',notice:''});

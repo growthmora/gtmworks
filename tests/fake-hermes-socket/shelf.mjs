@@ -97,7 +97,7 @@ export function shelfOf(ctx) {
    const {title,contract}=goalOf(words);
    goals.set(chat.stored,{title,status:'active',turns_used:0,max_turns:250,contract,subgoals:[],gates:[],created_at:Date.now()/1000});
    changed(chat);
-   return ok({type:'send',notice:`⊙ Goal set (20-turn budget): ${title}`,message:title});
+   return ok({type:'send',notice:`⊙ Goal set (250-turn budget): ${title}`,message:title});
   },
  };
  function act(chat,verb,ok,fail) {

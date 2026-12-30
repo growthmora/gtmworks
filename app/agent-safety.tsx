@@ -13,8 +13,8 @@ import { ShellIcon } from '@/components/shell-icon';
 // for every Member who sees the Agent through the read of its listed settings (GET /api/agent-settings) and changed by an
 // Administrator through the one write path for an Engine setting (POST /api/agent-settings, lib/engine-settings.mjs
 // designedSafety), each saved as it changes and logged. gtmworks keeps nothing of them.
-// A Run, a Routine or a board card is held to run its code by the managed configuration, so that row is drawn held. "It may reach" is not
-// drawn: the Engine's egress proxy does not reach the work sandbox (written on #3707 for Omar).
+// A Run, a Routine and a board card are held to run their code by the managed configuration, so the line that says so is
+// drawn held. "It may reach" is not drawn: the Engine's egress proxy does not reach the work sandbox (written on #3707 for Omar).
 const keys={mode:'approvals.mode',deny:'approvals.deny',breaker:'approvals.denial_breaker_threshold',
  redact:'security.redact_secrets',blockOn:'security.website_blocklist.enabled',blocked:'security.website_blocklist.domains'} as const;
 type Key=keyof typeof keys;
