@@ -11,6 +11,20 @@ never write the same file to add their entries, so neither puts the other in con
 that reads the folder. The install owner reads the entry in Update ready and
 What's new (#442, #917).
 
+## Pictures in a pull request
+
+A pull request's pictures are shown in its body and never reach `main` (#5601): `.gitignore` names `design/compare/`,
+where the specs and the `Design compare` captures go, and `tests/public-tree.test.mjs` fails a tracked file there. To
+show pictures:
+
+1. Commit them alone: `git add -f design/compare/<issue>/`, then `git commit`. Note the commit's full SHA.
+2. Take them out in the next commit: `git rm -r --cached design/compare/<issue>/`, then `git commit`.
+3. Push both commits together, so no head of the pull request holds a picture.
+4. Show each in the body by the first commit's address:
+   `https://raw.githubusercontent.com/<owner>/<repository>/<commit>/design/compare/<issue>/<name>.png`.
+
+GitHub keeps a pull request's commits after the squash merge, so the pictures go on showing.
+
 ## A flaky-test row
 
 A pull request that adds or changes a flaky-test row writes only that row's file, `docs/testing/flaky/<issue>.md`,

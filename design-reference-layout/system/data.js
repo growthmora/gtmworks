@@ -1,18 +1,18 @@
 /* gtmworks · sample data for the prototype.
    People, Agents, the Team chat, the Content Calendar board and the Agents' Kanban board
-   come from reference/A-v2.html (RS Learning). Menus list every option of FEATURES.md and
+   come from reference/A-v2.html (PQ Learning). Menus list every option of FEATURES.md and
    reference/trello-options/, so later rounds only add panels, never new homes. */
 (function () {
   const GW = (window.GW = window.GW || {});
 
-  GW.company = { name: 'RS Learning', initial: 'R' };
+  GW.company = { name: 'PQ Learning', initial: 'P' };
   GW.me = 'omar';
 
   GW.people = {
-    mona:  { n: 'Mona',  full: 'Mona Adel',  r: 'Manager',       i: 'M', c: 'var(--person-1)', email: 'mona@rslearning.com' },
+    mona:  { n: 'Mona',  full: 'Mona Adel',  r: 'Manager',       i: 'M', c: 'var(--person-1)', email: 'mona@pqlearn.example' },
     karim: { n: 'Karim', full: 'Karim Fawzy', r: 'Member',       i: 'K', c: 'var(--person-3)' },
-    omar:  { n: 'Omar',  full: 'Omar',        r: 'Administrator', i: 'O', c: 'var(--person-2)', email: 'omar@rslearning.com' },
-    nour:  { n: 'Nour',  full: 'Nour Hassan', r: 'Observer',      i: 'N', c: 'var(--person-1)', email: 'nour@rslearning.com' }
+    omar:  { n: 'Omar',  full: 'Omar',        r: 'Administrator', i: 'O', c: 'var(--person-2)', email: 'omar@pqlearn.example' },
+    nour:  { n: 'Nour',  full: 'Nour Hassan', r: 'Observer',      i: 'N', c: 'var(--person-1)', email: 'nour@pqlearn.example' }
   };
 
   GW.agents = [
@@ -28,7 +28,7 @@
     { id: 'c2', t: 'Meta ads budget split', a: 'ads', time: '10:42', g: 'Today', unread: true },
     { id: 'c3', t: 'Rewrite the course landing page', a: 'copy', time: '09:15', g: 'Today', unread: true },
     { id: 'c4', t: 'December newsletter outline', a: 'lead', time: 'Yesterday', g: 'Yesterday' },
-    { id: 'c5', t: 'ردود جاهزة لأسئلة الفواتير', a: 'lead', time: 'Yesterday', g: 'Yesterday' },
+    { id: 'c5', t: 'Ready answers on invoices', a: 'lead', time: 'Yesterday', g: 'Yesterday' },
     { id: 'c6', t: 'Competitor pricing check', a: 'lead', time: 'Dec 12', g: 'Earlier' },
     { id: 'c7', t: 'SEO: cash-flow keywords', a: 'seo', time: 'Dec 11', g: 'Earlier' }
   ];
@@ -42,7 +42,7 @@
     { who: 'lead', time: '10:03', for: 'Mona', text: 'Yes. I drafted three subject lines and gave the email to Copywriter. Mona, the final price line needs your approval before it goes out.',
       task: { id: 't2', t: 'Write the December course launch email', a: 'copy', col: 'Todo' } },
     { who: 'karim', time: '10:09', text: 'The early-bird price ends on the 20th, so let’s say that in the first line.' },
-    { who: 'karim', time: '10:10', text: 'وهبعت صور الكورس النهارده بالليل.' },
+    { who: 'karim', time: '10:10', text: 'I’ll send the course photos tonight.' },
     { who: 'lead', time: '10:11', for: 'Karim', text: 'Added both to the task brief. Karim, I’ll attach your photos to the card on the Plan board when they arrive.' }
   ];
 
@@ -100,24 +100,24 @@
      plus cover, complete, link card, separator card, stickers */
   GW.cards = {
     k1:  { t: 'Excel SUM silently skips amounts stored as text', l: ['excel', 'evergreen'], desc: 1, com: 1, ck: [0, 2], watch: true },
-    k2:  { t: 'إزاي تراجع ميزان المراجعة قبل الإقفال؟', l: ['explainer', 'arabic'], votes: 3, active: 20 },
+    k2:  { t: 'Checking the trial balance before close', l: ['explainer', 'arabic'], votes: 3, active: 20 },
     k3:  { t: 'Year-end checklist for small businesses', l: ['guide'], tpl: true, active: 35 },
-    k17: { t: 'rslearning.com/courses/year-end', link: true, active: 9 },
+    k17: { t: 'pqlearn.example/courses/year-end', link: true, active: 9 },
     k4:  { t: 'Cash flow vs. profit in 60 seconds', l: ['explainer', 'reel'], cover: 'sky', desc: 1, com: 1, att: 2, ck: [1, 2], m: ['omar', 'mona'], watch: true,
            due: { d: 'Dec 19', s: 'soon' }, loc: true, cf: [{ n: 'Channel', v: 'Reels' }] },
-    k5:  { t: 'دليل القيد المزدوج للمبتدئين', l: ['guide', 'arabic'], stickers: [{ k: 'star', x: 90, y: 62, r: -8 }] },
+    k5:  { t: 'Double entry: a starter guide', l: ['guide', 'arabic'], stickers: [{ k: 'star', x: 90, y: 62, r: -8 }] },
     k6:  { t: 'December course launch email', l: ['launch'], m: ['mona', 'karim'], com: 2, due: { d: 'Dec 16', s: 'over' }, unread: 1 },
-    k7:  { t: 'تكلفة الشراء بعد الخصم والشحن', l: ['guide'], desc: 1, com: 1, ck: [0, 2] },
+    k7:  { t: 'Cost after discount and freight', l: ['guide'], desc: 1, com: 1, ck: [0, 2] },
     k8:  { t: 'Excel shortcuts for accountants', l: ['launch', 'excel'], m: ['karim'], mirror: true },
-    k9:  { t: 'إزاي تقرأ قائمة الدخل؟', l: ['qa', 'arabic'] },
-    k10: { t: 'فرق العملة: نفس الفاتورة أرقام مختلفة', l: ['launch'], cover: 'purple', desc: 1, com: 1, ck: [0, 2] },
-    k11: { t: 'ليه الفاتورة اتسجلت مرتين؟', l: ['qa'], votes: 1 },
+    k9:  { t: 'Read an income statement', l: ['qa', 'arabic'] },
+    k10: { t: 'Exchange rates: one invoice, two totals', l: ['launch'], cover: 'purple', desc: 1, com: 1, ck: [0, 2] },
+    k11: { t: 'Why is the bill booked twice?', l: ['qa'], votes: 1 },
     k12: { t: 'Account reconciliation worksheet', l: ['worksheet'], m: ['mona'], cf: [{ n: 'Format', v: 'PDF' }], att: 1 },
     k13: { t: 'VAT deadlines reel', l: ['worksheet', 'reel'], due: { d: 'Dec 28', s: 'later' }, m: ['karim'] },
-    k14: { t: 'المصروفات المدفوعة مقدمًا ببساطة', l: ['excel'], due: { d: 'Dec 30', s: 'later' }, loc: true },
+    k14: { t: 'Prepaid expenses made simple', l: ['excel'], due: { d: 'Dec 30', s: 'later' }, loc: true },
     k18: { t: 'December', sep: true },
     k15: { t: '5 signs your books need a cleanup', l: ['excel'], done: true, ck: [3, 3], due: { d: 'Dec 10', s: 'done' } },
-    k16: { t: 'الفرق بين الإيراد والربح', l: ['explainer'], done: true }
+    k16: { t: 'Sales revenue versus profit', l: ['explainer'], done: true }
   };
 
   /* the open card's full detail */
@@ -129,22 +129,22 @@
       checklists: [{ id: 'cl1', n: 'Before publishing', items: [
         { t: 'Check the example', d: false, due: '2026-12-18', who: 'karim' },
         { t: 'Review the copy', d: true },
-        { t: 'راجع الترجمة العربية', d: false }
+        { t: 'Check the Arabic copy', d: false }
       ] }],
       attachments: [
         { id: 'a1', kind: 'image', n: 'cashflow-frame.svg', src: 'assets/cashflow-frame.svg', w: 960, h: 540, meta: '18 KB', when: 'Dec 15', cover: true },
         { id: 'a2', kind: 'image', n: 'reel-storyboard.svg', src: 'assets/reel-storyboard.svg', w: 720, h: 960, meta: '9 KB', when: 'Dec 15' },
         { id: 'a3', kind: 'file', n: 'cashflow-reel-script.docx', ext: 'DOCX', meta: '24 KB', when: 'Dec 15' },
         { id: 'a5', kind: 'file', n: 'cashflow-reel-brief.pdf', ext: 'PDF', src: 'assets/cashflow-reel-brief.pdf', meta: '2 KB', when: 'Dec 15' },
-        { id: 'a4', kind: 'link', n: 'Course page · Year-end accounting', url: 'https://rslearning.com/courses/year-end', meta: 'rslearning.com', when: 'Dec 16' }
+        { id: 'a4', kind: 'link', n: 'Course page · Year-end accounting', url: 'https://pqlearn.example/courses/year-end', meta: 'pqlearn.example', when: 'Dec 16' }
       ],
       fields: { channel: 'reels', length: '60 seconds', budget: '', approved: false, publish: '' },
-      location: { n: 'RS Learning studio', a: 'Abbas El Akkad St, Nasr City, Cairo', x: 58, y: 44 },
+      location: { n: 'PQ Learning studio', a: 'Palm Garden St, Nasr City, Cairo', x: 58, y: 44 },
       votes: 2, voters: ['mona', 'karim'],
       stickers: [],
       buttons: ['Send to Review', 'Due next Friday'],
       comments: [
-        { id: 'cm1', who: 'omar', time: 'Dec 16, 10:18 PM', text: 'راجع الأرقام والمثال قبل النشر.', react: { '👍': ['mona'] } },
+        { id: 'cm1', who: 'omar', time: 'Dec 16, 10:18 PM', text: 'Check the figures and the example first.', react: { '👍': ['mona'] } },
         { id: 'cm2', who: 'mona', time: 'Dec 16, 6:02 PM', text: '@Omar can we use the bakery example from the last course? People liked it.', react: {} },
         { id: 'cm3', who: 'lead', time: 'Dec 16, 4:40 PM', text: 'Summary: a 60-second reel on cash versus profit. The script is ready; the example and the Arabic captions are still open.', agent: true, run: 'R-118', react: {} }
       ],
@@ -193,7 +193,7 @@
     { k: 'bolt', n: 'Bolt', d: 'M13 2L4 14h8l-1 8 9-12h-8z' },
     { k: 'eyes', n: 'Eyes', d: 'M7.5 15a3.5 4.5 0 1 0 0-9 3.5 4.5 0 0 0 0 9zM16.5 15a3.5 4.5 0 1 0 0-9 3.5 4.5 0 0 0 0 9zM8 11h.01M17 11h.01' }
   ];
-  GW.teamStickers = [{ k: 'rs', n: 'RS Learning tick', d: 'M4 12l4 4 12-12M4 20h16' }, { k: 'reel', n: 'Reel', d: 'M4 5h16v14H4zM10 9l5 3-5 3z' }, { k: 'money', n: 'Money', d: 'M3 7h18v10H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' }];
+  GW.teamStickers = [{ k: 'pq', n: 'PQ Learning tick', d: 'M4 12l4 4 12-12M4 20h16' }, { k: 'reel', n: 'Reel', d: 'M4 5h16v14H4zM10 9l5 3-5 3z' }, { k: 'money', n: 'Money', d: 'M3 7h18v10H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' }];
 
   /* reactions: 8 quick ones, then the full grid (emoji are content here, never controls) */
   GW.quickReactions = ['👍', '👏', '❤️', '😂', '🎉', '😮', '👀', '✅'];
@@ -201,7 +201,7 @@
 
   /* place search (Map Power-Up): real places in Cairo */
   GW.places = [
-    { n: 'RS Learning studio', a: 'Abbas El Akkad St, Nasr City, Cairo', x: 58, y: 44 },
+    { n: 'PQ Learning studio', a: 'Palm Garden St, Nasr City, Cairo', x: 58, y: 44 },
     { n: 'City Stars', a: 'Omar Ibn El Khattab St, Nasr City, Cairo', x: 64, y: 34 },
     { n: 'Cairo Festival City Mall', a: 'Ring Road, New Cairo', x: 82, y: 66 },
     { n: 'Cairo University', a: 'Giza', x: 18, y: 58 },
@@ -212,7 +212,7 @@
   /* the board itself */
   GW.boardInfo = {
     name: 'Content Calendar', made: { by: 'omar', on: 'Oct 2, 2026' }, admins: ['omar'],
-    desc: 'Every post and reel for RS Learning, from idea to published.',
+    desc: 'Every post and reel for PQ Learning, from idea to published.',
     vis: 'Company', watch: false, closed: false, template: false, category: 'Marketing',
     settings: { comment: 'members', addMembers: 'admins', companyEditing: true, showComplete: true, covers: true, counts: true, aging: 'off' },
     background: { kind: 'none' }, colourBlind: false,
@@ -223,7 +223,7 @@
     activity: [
       { who: 'mona', what: 'commented on “Cash flow vs. profit in 60 seconds”', when: 'Dec 16, 6:02 PM', comment: true },
       { who: 'lead', what: 'summarised “Cash flow vs. profit in 60 seconds”', when: 'Dec 16, 4:40 PM', comment: true },
-      { who: 'karim', what: 'moved “إزاي تقرأ قائمة الدخل؟” to In Production', when: 'Dec 16, 8:05 AM' },
+      { who: 'karim', what: 'moved “Read an income statement” to In Production', when: 'Dec 16, 8:05 AM' },
       { who: 'mona', what: 'moved “Cash flow vs. profit in 60 seconds” to Brief & Copy', when: 'Dec 15, 11:12 AM' },
       { who: 'omar', what: 'added “Cash flow vs. profit in 60 seconds” to Triage', when: 'Dec 15, 10:30 AM' },
       { who: 'karim', what: 'commented on “Excel SUM silently skips amounts stored as text”', when: 'Dec 13, 9:02 AM', comment: true },
@@ -231,14 +231,14 @@
     ]
   };
   GW.archive = {
-    cards: [{ id: 'z1', t: 'Old cash-flow reel draft', list: 'l2' }, { id: 'z2', t: 'كاروسيل قديم: الخصم والإضافة', list: 'l1' }, { id: 'z3', t: 'November webinar promo', list: 'z-list' }],
+    cards: [{ id: 'z1', t: 'Old cash-flow reel draft', list: 'l2' }, { id: 'z2', t: 'Old carousel: withholding tax', list: 'l1' }, { id: 'z3', t: 'November webinar promo', list: 'z-list' }],
     lists: [{ id: 'z-list', n: 'Webinars (Nov)', cards: ['z3'] }]
   };
   GW.recent = [
     { kind: 'card', id: 'k6', n: 'December course launch email' },
-    { kind: 'card', id: 'k9', n: 'إزاي تقرأ قائمة الدخل؟' },
+    { kind: 'card', id: 'k9', n: 'Read an income statement' },
     { kind: 'board', n: 'Course launch · Dec' },
-    { kind: 'link', n: 'Early-bird page', url: 'https://rslearning.com/courses/year-end/early-bird' },
+    { kind: 'link', n: 'Early-bird page', url: 'https://pqlearn.example/courses/year-end/early-bird' },
     { kind: 'link', n: 'Meta Ads library', url: 'https://www.facebook.com/ads/library' }
   ];
 
@@ -250,7 +250,7 @@
     { id: 't3', t: 'Draft three Instagram captions for the bakery example', col: 'Triage', a: 'copy', p: 'P3', age: '20m', line: 'Content' },
     { id: 't2', t: 'Write the December course launch email', col: 'Todo', a: 'copy', p: 'P1', age: '8m', line: 'Courses' },
     { id: 't4', t: 'Weekly Meta ads report', col: 'Scheduled', a: 'ads', p: 'P2', age: 'Mon 09:00', line: 'Ads' },
-    { id: 't5', t: 'Refresh SEO brief: ميزان المراجعة', col: 'Ready', a: 'seo', p: 'P2', age: '3h', line: 'SEO' },
+    { id: 't5', t: 'Refresh SEO brief: trial balance', col: 'Ready', a: 'seo', p: 'P2', age: '3h', line: 'SEO' },
     { id: 't6', t: 'Plan the January content calendar', col: 'In progress', a: 'lead', p: 'P1', age: '40m', prog: [3, 5], line: 'Content' },
     { id: 't7', t: 'Rewrite the course landing page hero', col: 'In progress', a: 'copy', p: 'P1', age: '1h', prog: [1, 3], line: 'Courses' },
     { id: 't8', t: 'Split January budget between Meta and Google', col: 'In progress', a: 'ads', p: 'P2', age: '2d', stale: true, prog: [2, 4], line: 'Ads' },

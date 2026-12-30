@@ -50,7 +50,7 @@ A Viewer never starts or writes in a private conversation: "Any Member except a 
 14. "except X" removes X's cards from the set, or is named back; it is never dropped (Fix 2).
 15. A card named in the sentence wins over a label match ("the VAT reel" → "VAT deadlines reel"); a name that matches no card is said so (Fix 3).
 16. Two-action sentences keep both actions ("give … to Mona and move it to Review") (Fix 7); a rename's new name ends at "and", and the rest is a second action (Fix 8).
-17. "assign" means "give". Lead also reads the four core verbs in Egyptian Arabic (move, give, archive, label), as a person may type to it; the interface stays English.
+17. "assign" means "give".
 18. Create a board with AI: "sale", "campaign", "launch", "channel" and "newsletter" are head nouns over "course"; a "for X" qualifier goes into the title or the brief, never into a card (Fix 9).
 
 ## E. How round 10 is checked (written in NOTES.md "Round 10")

@@ -135,7 +135,7 @@
     const p = app.mem.photo && app.mem.photo.kind === kind ? app.mem.photo : null;
     const lib = GW.photoLibrary(), res = p && p.s === 'results' ? lib.filter(x => !p.q || x.tags.toLowerCase().includes(p.q.toLowerCase()) || x.n.toLowerCase().includes(p.q.toLowerCase())) : [];
     const shown = res.slice(0, (p && p.n) || 2);
-    return `<div class="od-field"><label class="field-label" for="ph-q-${kind}">Photos · RS Learning library</label><input class="input" id="ph-q-${kind}" type="search" placeholder="Search photos, then press Enter" data-photo-q value="${esc(p ? p.q : '')}"></div>
+    return `<div class="od-field"><label class="field-label" for="ph-q-${kind}">Photos · PQ Learning library</label><input class="input" id="ph-q-${kind}" type="search" placeholder="Search photos, then press Enter" data-photo-q value="${esc(p ? p.q : '')}"></div>
       ${!p ? '<p class="muted t-12">The library holds the images your team uploaded. Unsplash isn’t set up on this server.</p>'
         : p.s === 'searching' ? '<p class="muted t-12" aria-live="polite">Searching…</p>'
         : !res.length ? `<p class="muted t-12" aria-live="polite">No photo matches “${esc(p.q)}”. Try “reel” or “cash”.</p>`
