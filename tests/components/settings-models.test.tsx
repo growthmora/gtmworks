@@ -84,8 +84,18 @@ test('a provider whose key is given elsewhere is a row only when it has one, wit
   expect([...document.querySelectorAll('#md-stt .md-key')].map(row => row.id)).toEqual(['deepgram', 'elevenlabs', 'openai', 'groq', 'mistral', 'xai'].map(id => `mdl-stt-row-${id}`));
   await expect.element(page.getByText(en.settingsSpeechFromProviders)).toBeVisible();
   await expect.element(page.getByRole('button', { name: 'Use xAI with its saved key' })).toBeVisible();
-  await expect.element(page.getByRole('button', { name: 'Remove the Mistral key' })).toBeVisible();
+  await expect.element(page.getByRole('button', { name: 'Turn off Mistral' })).toBeVisible();
   expect(document.querySelector('#mdl-stt-row-mistral .link-btn, #mdl-stt-row-xai .link-btn')).toBeNull();
+});
+
+test('OpenAI on its model key alone is turned off, not removed, and says so', async () => {
+  const sent = stub({ provider: null, keys: [], missing: [], failed: [] });
+  const screen = await renderNode(<><ToastHost/><SpeechToText readAt={Date.now()} company={company} owner data={{ provider: 'openai', keys: ['openai'], missing: [], kept: ['openai'] }}/></>);
+  await screen.getByRole('button', { name: 'Turn off OpenAI' }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toEqual({ url: '/api/speech-provider', body: { company, provider: 'openai', intent: 'remove' } });
+  await expect.element(screen.getByText(en.settingsSpeechTurnedOff)).toBeVisible();
+  expect(screen.container.textContent).not.toContain(en.settingsModelsKeyRemoved);
 });
 
 // #862: a provider whose key the Engine holds says so; the Owner switches back to it with no new key, and removing
@@ -679,7 +689,7 @@ test('a speech-to-text key shows its provider in use with "Saving" at once, and 
   await expect.element(screen.getByText(en.settingsSpeechInUse)).toBeVisible();
   await expect.element(screen.getByText(new RegExp(en.settingsSpeechMissing))).toBeVisible();
   // Removing it says "Saving" on the row it leaves.
-  await screen.getByRole('button', { name: 'Remove the Groq key' }).click();
+  await screen.getByRole('button', { name: 'Turn off Groq' }).click();
   await expect.element(page.elementLocator(document.getElementById('mdl-stt-groq-state')!)).toHaveTextContent(en.settingsSaving);
   engine.answer(200, { provider: null, keys: ['groq'], missing: [], failed: [], savedAt: Date.now() });
   await expect.element(screen.getByText(en.settingsSpeechNone)).toBeVisible();

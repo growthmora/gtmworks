@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 export type SpeechProvider='deepgram'|'elevenlabs'|'openai'|'groq'|'mistral'|'xai'|'deepinfra'|'gemini';
 export const deepgramArabic:readonly string[];
 export const deepgramCommand:string;
-export type CompanySpeech={provider:SpeechProvider|null,missing:{agent:string|null,name:string|null}[]|null};
+export type CompanySpeech={provider:SpeechProvider|null,missing:{agent:string|null,name:string|null}[]|null,kept?:SpeechProvider[]|null};
 export function readCompanySpeech(db:SupabaseClient,request:{company:string}):Promise<CompanySpeech>;
 export function changeCompanySpeech(db:SupabaseClient,request:{company:string,provider?:unknown,intent:unknown,value?:unknown}):Promise<{status:number,body:(CompanySpeech&{failed:{agent:string|null,name:string|null}[]})|{error:string}}>;
 export type CompanyVoice={provider:SpeechProvider|null,keys:SpeechProvider[]|null,language:string|null,model:string|null,prompt:string|null,trimSilence:boolean|null,languages:string[]|null,models:string[]|null,live:boolean|null,liveReady:boolean|null,liveApart?:{agent:string|null,name:string|null}[]|null};

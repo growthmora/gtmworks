@@ -290,7 +290,8 @@ test('a provider whose key was given elsewhere is shown as the one in use, chose
   for(const name of all) assert.equal(profileOf(fake,name).env.MISTRAL_API_KEY,key,name);
   // The model key alone is enough for OpenAI, as it is for the dictation itself; unused, it offers nothing.
   for(const name of all) { profileOf(fake,name).env={OPENAI_API_KEY:key}; delete profileOf(fake,name).config.stt; }
-  assert.deepEqual([(await read(owner,fake)).provider,(await read(owner,fake)).keys],['openai',['openai']]);
+  const model=await read(owner,fake);
+  assert.deepEqual([model.provider,model.keys,model.kept],['openai',['openai'],['openai']],'the model key is not this page\'s to remove');
   for(const name of all) profileOf(fake,name).config.stt={provider:'none'};
   assert.deepEqual((await read(owner,fake)).keys,[]);
  } finally { await fake.close(); }
