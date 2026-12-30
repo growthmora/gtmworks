@@ -9,6 +9,8 @@ import './run-cause.css';
 /** Why a Task's or a Routine's run failed, in the interface's words (lib/run-cause.mjs, #4908, #5382). */
 export const causeKey:Record<RunCause,string>={limit:'causeLimit',credit:'causeCredit',signIn:'causeSignIn',model:'causeModel',noModel:'causeNoModel',provider:'causeProvider',
  time:'causeTime',worker:'causeWorker',gaveUp:'causeGaveUp',unknown:'causeUnknown'};
+// A Routine has no Worker log to point at.
+export const routineCauseKey:Record<RunCause,string>={...causeKey,unknown:'causeRoutineUnknown'};
 // Where each cause of the Company's model account is put right: what a Conversation says of the same one (app/model-line.tsx).
 const fixes:{[cause in RunCause]?:[link:string,ask:string]}={limit:['modelNoAccessFix','modelRefusedAskOwner'],credit:['modelRefusedFix','modelRefusedAskOwner'],signIn:['modelRefusedFix','modelRefusedAskOwner'],
  model:['modelRefusedFix','modelRefusedAskOwner'],provider:['modelRefusedFix','modelRefusedAskOwner'],noModel:['noModelConnect','noModelAskOwner']};

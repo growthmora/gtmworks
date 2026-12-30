@@ -1540,8 +1540,8 @@ op_restore() {
   # The release the install is moving to is this one, whatever an update that did not finish had recorded.
   save_pending "$version" "$stage"
   place_release "$stage"
-  run_installer
-  run_installer restore "$archive"
+  go_back_step
+  go_back_step restore "$archive"
   rm -f "$restoring_file"
   # The archive may predate migrations $version carries: its update applies them, as an update to it would.
   run_installer update
@@ -1577,6 +1577,15 @@ restoring_file=.gtmworks-restoring
 restore_command() { printf 'gtmworks restore %s --version %s --yes --no-backup' "$(quote "$(sed -n 1p "$dir/$restoring_file")")" "$(sed -n 2p "$dir/$restoring_file")"; }
 not_restoring() {
   [ ! -s "$dir/$restoring_file" ] || fail "A restore of $dir stopped in the middle, and its data is not back yet. The updater finishes it, or run: $(restore_command). Nothing was changed."
+}
+# A go-back's installer run that stops leaves gtmworks down until the restore finishes, and its own last line is a tool's
+# error (a full disk's `tar: write error`): this says what to do, and where the data from before is.
+go_back_step() {
+  run_installer "$@" || {
+    step_status=$?
+    say "The restore did not finish (the reason is above), so gtmworks does not serve until it does. The updater tries again; or put the reason right (a full disk: free space) and run: $(restore_command).${archive_made:+ The data from before is in $archive_made.}" >&2
+    exit "$step_status"
+  }
 }
 # The updater finishes a restore that was cut off, before anything else and with nobody asked: no data of the install is
 # there to serve until it does. One that fails is tried again an hour later. Returns 1 when there is none.

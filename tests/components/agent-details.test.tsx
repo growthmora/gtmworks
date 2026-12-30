@@ -162,6 +162,7 @@ test('an Agent\'s page shows its own usage and says when a Routine failed on its
  const usage = { state: 'found', input: 1200, output: 34, sessions: 2, cost: 0.77, actual: 0.6, apiCalls: 5, daily: [], models: [], skills: [], tools: [], byKind: null };
  const failed = { id: 'r1', name: 'Weekly report', prompt: 'Report', lastStatus: 'failed' };
  const passed = { id: 'r2', name: 'Morning brief', prompt: 'Brief', lastStatus: 'ok' };
+ let more: (typeof passed)[] = [];
  const fetchMock = vi.fn(async (url: string) => {
   const address = String(url);
   if (address.includes('part=agentUsage')) {
@@ -188,12 +189,17 @@ test('an Agent\'s page shows its own usage and says when a Routine failed on its
  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
   const address = String(url);
   if (address.includes('part=agentUsage')) return new Response(JSON.stringify(address.includes('kept=1') ? { kept: false } : { data: { state: 'found', usage }, readAt: 1 }), { status: 200 });
-  if (address.includes('/api/agent-routines?')) return new Response(JSON.stringify({ routines: [passed] }), { status: 200 });
+  if (address.includes('/api/agent-routines?')) return new Response(JSON.stringify({ routines: [passed, ...more] }), { status: 200 });
   return new Response('{}', { status: 404 });
  }));
  const quiet = await render(<><div className="gw"><div className="sov"><AgentNeeds company="co-1" agent="ag-1" slug="rs-learning"/></div></div></>);
  await expect.poll(() => !document.querySelector('[data-routine-failed]')).toBe(true);
  expect(quiet.getByRole('link', { name: 'Open its routines' }).elements()).toHaveLength(0);
+ await quiet.unmount();
+ // One whose result could not be sent is said apart from a failure.
+ more = [{ ...passed, id: 'r3', name: 'Night digest', lastStatus: 'unsent' }];
+ const unsent = await render(<div className="gw"><div className="sov"><AgentNeeds company="co-1" agent="ag-9" slug="rs-learning"/></div></div>);
+ await expect.element(unsent.getByRole('status')).toHaveTextContent('Needs your attention: the result of the last run of Night digest wasn’t sent. Open its routines');
 });
 
 // #4011: while its usage is read, the section is the busy region and says so in words; the drawn lines are only a picture.

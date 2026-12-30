@@ -712,7 +712,9 @@ echo 'cp: cannot copy' >&2; exit 8
 `,{mode:0o755});
  const uncopied=run({});
  assert.equal(uncopied.status,1,uncopied.stdout);
- assert.match(uncopied.stderr,/^Could not read the backup\.$/m);
+ // A full disk is what most often stops the copy: the message says so, and does not call the backup unreadable.
+ assert.match(uncopied.stderr,/^Could not copy the backup into .* to restore it: the reason is above \(most often that disk is full\)\. The backup itself was not judged/m);
+ assert.doesNotMatch(uncopied.stderr,/Could not read the backup/);
  assert.equal(uncopied.file,'original-private-key');
  assert.doesNotMatch(uncopied.commands,/:\/checked |stop|--volumes-from/);
 });

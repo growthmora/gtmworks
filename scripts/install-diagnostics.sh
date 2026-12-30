@@ -17,7 +17,9 @@ done
 # has answered nothing for about 90 seconds and writes its threads' stacks in the Engine's own volume, which goes with the
 # machine: run 52822568345 failed on a connection its Engine closed, and nothing was left to say why. Of what Hermes wrote only
 # the shapes below are printed: a record's name and time, a stack's heading, a thread's number, and a frame's file, line and
-# function, never a value. Of the stacks, the last ones, from their start: the stuck loop's own come first.
+# function, never a value. Of the stacks and of a crash, the last ones, from their start: the stuck loop's own come first.
+# last <start>: from the last line that matches it, so a long dump keeps the line that names it (#5666).
+last() { awk -v start="$1" '$0 ~ start { n = 0 } n < 3000 { line[n++] = $0 } END { for (i = 0; i < n; i++) print line[i] }'; }
 kept() { docker cp "$1:/opt/data/logs/$2" - 2>/dev/null | tar -xO 2>/dev/null; }
 for engine in $(docker ps -a --filter 'name=^gtmworks-engine-' --format '{{.Names}}' 2>/dev/null); do
   echo "--- $engine ---" >&2
@@ -25,9 +27,8 @@ for engine in $(docker ps -a --filter 'name=^gtmworks-engine-' --format '{{.Name
     echo "$engine state unavailable" >&2
   # Copied, not read inside: an Engine that stopped still has its records.
   { kept "$engine" gateway-exit-diag.log | tail -n 200
-    kept "$engine" gateway_faulthandler.log | tail -n 200
-    kept "$engine" gateway-shutdown-watchdog.log |
-      awk '/^[{]"event"/ { n = 0 } n < 3000 { line[n++] = $0 } END { for (i = 0; i < n; i++) print line[i] }'; } |
+    kept "$engine" gateway_faulthandler.log | last '^Fatal Python error'
+    kept "$engine" gateway-shutdown-watchdog.log | last '^[{]"event"'; } |
     sed -n -E \
       -e 's/^\{"ts": "([0-9T:.+-]+)", "tag": "([A-Za-z_.]+)".*$/engine record \2 \1/p' \
       -e 's/^\{"event": "([a-z_]+)".*"fired_at": "([0-9T:.+-]+)".*$/engine record \1 \2/p' \

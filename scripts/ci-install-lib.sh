@@ -113,6 +113,16 @@ db() { compose exec -T db psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -At
 # The stack's superuser over the container's own socket: for an Add-on's tables, which `postgres` does not reach (#1367).
 admin_db() { compose exec -T db psql -X -h /var/run/postgresql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -At "$@"; }
 migrations() { db -c 'select name from gtmworks_install.schema_migrations order by name'; }
+# Waits until the worker made the main Agent of Company $1 on its profile $2. That is the last thing it does for a new
+# Company, after the profile is in the Engine with its tools written, so stopping it then leaves the Company whole (#5664).
+main_agent_made() {
+  local attempt
+  for attempt in $(seq 1 180); do
+    [[ $(db -c "select count(*) from public.hermes_agents where company_id='$1' and profile='$2' and is_default") == 1 ]] && return 0
+    sleep 1
+  done
+  return 1
+}
 # The install's secrets no Engine, sandbox or exit may hold, as the NAME=value lines the keys scan reads on stdin (#4472).
 # SUPABASE_JWT_SIGNING_KEYS is a JSON list, so its private part has a line of its own: a copy of that part written any
 # other way is found too. A list without it is refused, so no scan passes for want of it.

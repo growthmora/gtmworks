@@ -1980,12 +1980,8 @@ docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_A
 company=$(db -c "select id from public.companies where name='Proxy Company'") || fail 'read the previous release Company'
 [[ -n $company ]] || fail 'first run made the previous release Company'
 profile=co-${company//-/}
-for attempt in $(seq 1 180); do
-  if docker run --rm --network gtmworks-install_default "$curl_image" -sf -H "Authorization: Bearer $key" http://hermes:9119/api/profiles \
-    | grep -qF "$profile"; then break; fi
-  if [[ $attempt == 180 ]]; then fail 'the worker made the Company profile in the previous release Engine'; fi
-  sleep 1
-done
+main_agent_made "$company" "$profile" \
+  || fail 'the worker made the Company profile in the previous release Engine and its main Agent'
 # What the Agent was told, and the sign-in the Company made, before the update: both live in the Engine's data,
 # which the update must carry over (#385, ADR 0018).
 marker="release-update-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
@@ -2322,8 +2318,8 @@ staged_soul_b64=$(printf '%s' "$staged_person" | base64 -w0) || fail 'encode the
 }
 
 # The published release named (its tag), installed from its own two files in stable-release-install, its first run made
-# and the worker's Company profile in its Engine: what an update from a published release starts from. It leaves the shell
-# in that folder with stable, company, people, engine_before and profile set.
+# and the worker's Company profile in its Engine with its main Agent: what an update from a published release starts from.
+# It leaves the shell in that folder with stable, company, people, engine_before and profile set.
 stable_release_install() {
 dir="$root/stable-release-install"
 docker run --rm -v "$root:/root-folder" "$alpine_image" rm -rf /root-folder/stable-release-install
@@ -2344,11 +2340,8 @@ people=$(db -c "select person_id||' '||role from public.members where company_id
 # service of the releases before it. The worker makes the Company's profile there.
 if [[ -f .engines/first/.env ]]; then engine_before=$(engine_value .engines/first NAME); else engine_before=gtmworks-install-hermes-1; fi
 profile=co-${company//-/}
-for attempt in $(seq 1 180); do
-  docker exec "$engine_before" test -d "/opt/data/profiles/$profile" 2> /dev/null && break
-  [[ $attempt == 180 ]] && fail "the worker made the Company profile in the Engine $stable runs"
-  sleep 1
-done
+main_agent_made "$company" "$profile" \
+  || fail "the worker made the Company profile in the Engine $stable runs and its main Agent"
 }
 
 # One update a stable install takes: the published release named (its tag), installed from its own two files, then updated
@@ -2368,6 +2361,39 @@ for store in (Path("/opt/data/state.db"), home / "state.db"):
             held[str(store)] = [db.execute("select version from schema_version").fetchall(), sorted(row[0] for row in db.execute("select id from sessions")),
                                 db.execute("select count(*) from messages").fetchone()[0]]
 print(json.dumps(held, sort_keys=True))
+PYTHON
+}
+# #5638: Hermes's image takes only the root config.yaml to a new Engine's schema; gtmworks's start hook
+# (scripts/engine-profile-configs.sh) takes every profile's. `stage`, on the older Engine, writes a setting a person chose
+# into the Company's profile and prints the root's schema; `verify` <that schema>, on the Engine the update brought up,
+# finds every config.yaml at the root's new one, the setting where it was, and the profile's settings from before kept.
+engine_settings() {
+  docker exec -i -u hermes "$1" /opt/hermes/.venv/bin/python - "$profile" "${@:2}" <<'PYTHON'
+import sys
+from pathlib import Path
+sys.path.insert(0, "/opt/hermes")
+# The Engine reads YAML through its own module; v0.3.0's has no PyYAML (scripts/check-install-learning.py).
+try:
+    import hermes_yaml as yaml
+except ImportError:
+    import yaml
+data = Path("/opt/data")
+own = data / "profiles" / sys.argv[1]
+read = lambda path: yaml.safe_load(path.read_text()) or {}
+root = read(data / "config.yaml")["_config_version"]
+if sys.argv[2] == "stage":
+    config = read(own / "config.yaml")
+    assert config["_config_version"] == root, (config["_config_version"], root)
+    config.setdefault("agent", {})["max_turns"] = 37
+    with open(own / "config.yaml", "w") as file:
+        yaml.safe_dump(config, file, sort_keys=False)
+    print(root)
+else:
+    assert root > int(sys.argv[3]), f"the root config.yaml stayed at {root}"
+    behind = {str(path): read(path).get("_config_version") for path in data.glob("profiles/*/config.yaml") if read(path).get("_config_version") != root}
+    assert not behind, f"not at {root}: {behind}"
+    assert read(own / "config.yaml")["agent"]["max_turns"] == 37, "the chosen setting"
+    assert list(own.glob("backups/config/config.yaml.pre-docker-migrate.*")), "no backup of the settings from before"
 PYTHON
 }
 failed_hermes_update() {
@@ -2411,6 +2437,12 @@ if [[ -f .engines/first/.env ]]; then
 fi
 compose stop worker > /dev/null || fail "stop the worker of $stable before staging the update check"
 stage_legacy_profile "$engine_before"
+# #5638: staged when this release's Engine is another one, as from v0.3.0.
+settings_before=
+if [[ $(engine_image_of "$PWD") != "$(engine_image_of "$root")" ]]; then
+  settings_before=$(engine_settings "$engine_before" stage) || fail "choose a setting in the Company's profile on $stable"
+fi
+[[ $stable != v0.3.0 || -n $settings_before ]] || fail 'the update from v0.3.0 proves the settings of every profile (#5638)'
 # The migrations the install has applied, read once, its stdin closed: `compose exec` forwards stdin, and inside a pipeline
 # it would swallow what the pipe carries. A proof below whose migration the release already applied has nothing to update.
 applied=$(migrations 2> /dev/null < /dev/null || true)
@@ -2483,6 +2515,9 @@ plugin_gateway_no_restart "$gateway_before" "$gateway_after" "$(backed_up_before
 EXPECTED_SOUL_B64="$staged_soul_b64" engine_node "$(first_engine_key)" - < "$root/scripts/check-install-update-first-start.mjs" \
   || fail "the update's first start takes out the old plugin copy, the line enabling it and the section, and keeps the person's instructions byte for byte"
 engine_learning_step "$(first_engine_id)" verify "$held_sha" || fail "after the update from $stable every Agent learns by itself and the held note is untouched"
+if [[ -n $settings_before ]]; then
+  engine_settings "$(first_engine_id)" verify "$settings_before" || fail "the update from $stable takes every profile's settings to the new Engine's schema and keeps them"
+fi
 # The Engine the update brought up has gtmworks's theme as its dashboard's default (#872), read before the Good morning
 # check points the main Agent's profile at the fake model. Moved here from the update area (#1349).
 [[ $(dashboard_theme "$(first_engine_key)") == gtmworks ]] || fail "the Engine the update from $stable brought up shows gtmworks's theme by default"

@@ -43,7 +43,7 @@ export function holdFiles(key:string,files:readonly File[]) {
 export const filesOf=({key,files}:Asked):File[]|null=>{ const held=filesBy.get(key)??[]; return held.length===(files??0)?[...held]:null; };
 
 /** A message marked as not answered: with the cause, and whether its reader is who can fix it, or with neither. */
-export const notAnswered=(message:ConversationMessage,{cause,resets}:NotAnswered,owner:boolean):ConversationMessage=>({...message,unanswered:cause?{cause,owner,...(resets?{resets}:{})}:true});
+export const notAnswered=(message:ConversationMessage,{cause,limited,resets}:NotAnswered,owner:boolean):ConversationMessage=>({...message,unanswered:cause?{cause,owner,...(resets?{resets}:{})}:limited?{limited,...(resets?{resets}:{})}:true});
 
 // A message's words with its files, each by the name the Engine kept it under (#2084).
 export const sentAs=(message:ConversationMessage)=>message.files?.length?`${message.files.map(file=>file.ref??'').join('\n')}\n\n${message.body}`:message.body;

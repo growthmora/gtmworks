@@ -15,13 +15,13 @@ import { ReplyFiles } from '@/app/reply-files';
 import { RoutineAsk } from '@/app/routine-ask';
 import { fullTimeOf } from '@/lib/routine-schedule.mjs';
 import type { ModelCause } from '@/lib/run-cause.mjs';
-import { CauseFix, causeKey } from '@/app/run-cause';
+import { CauseFix, routineCauseKey } from '@/app/run-cause';
 
 // One run of a Routine as its page draws it (#1825): what the Routine asked, the steps the Agent took, drawn by the
 // Conversation's own line and card (app/turn-work.tsx), and the words it ended with, drawn as a reply is, with the files they hand over. A run still going says "Running…" and reads again every
 // five seconds until it ends, as its row's last result does (app/settings-routines.tsx).
 export type RoutineRunData={agent:string,agentName:string,routine:string,routineName:string,routineTimezone?:string|null,
- outcome:'text'|'silent'|'empty'|'failed'|'running',cause?:ModelCause,prompt:string|null,steps:RunSteps|null,text:string|null,files?:MessageFile[],missed?:string[]};
+ outcome:'text'|'silent'|'empty'|'failed'|'running',cause?:ModelCause|'unknown',prompt:string|null,steps:RunSteps|null,text:string|null,files?:MessageFile[],missed?:string[]};
 
 // How long one read may be out before it counts as failed and is asked again (#5016). A long run is read from the Engine a
 // page after another, each up to five seconds and eleven pages at most (lib/engine/sessions.mjs), after its Routine and its
@@ -64,7 +64,7 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now,ca
   {run.text||run.files?.length||run.missed?.length?<MadeArea chat={session} texts={[run.text??'']} files={run.files??[]} c={c}><div className="plan-run-reply">
    {(!!run.text||!!run.files?.length)&&<AgentBubble text={run.text??''} c={c} files={run.files} href={fileHref} agent={run.agentName}/>}
    <ReplyFiles files={run.files} missed={run.missed} href={fileHref}/></div></MadeArea>:theEnd&&<p className="plan-run-note">{theEnd}</p>}
-  {run.cause&&<p className="plan-run-note">{t(causeKey[run.cause])}<CauseFix cause={run.cause}/></p>}
+  {run.cause&&<p className="plan-run-note">{t(routineCauseKey[run.cause])}<CauseFix cause={run.cause}/></p>}
   {canWrite&&run.outcome!=='running'&&run.text&&<p className="plan-run-note"><RoutineAsk slug={slug} agent={agent} routine={run.routineName} text={run.text}
    when={fullTimeOf(locale,earlier?.runs.find(each=>each.session===session)?.at,run.routineTimezone??null)}/></p>}
   {earlier!==undefined&&<section className="plan-run-earlier" aria-labelledby="run-earlier-h">

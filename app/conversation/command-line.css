@@ -1,0 +1,19 @@
+/* Pulled in by app/shell.css at its place in the cascade (#1753): the thread's quiet line (app/conversation/command-line.tsx,
+   and the branched line of reply-row.tsx). A new chat and a Team chat draw it too, so it comes with the shell and not with
+   an open Conversation (#5640). */
+.gw .turn--note { align-items: center; }
+.gw .turn-note { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 4px 12px; border-radius: var(--gw-r-full); background: var(--gw-bg-subtle); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw .turn-note > .gw-icon { flex: none; width: 14px; height: 14px; }
+.gw .turn-note b { font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .turn-note .link-btn { display: inline-flex; align-items: center; min-height: 24px; padding: 0 6px; margin-inline-end: -6px; border-radius: var(--gw-r-xs); color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); text-decoration: none; }
+@media (hover: hover) { .gw .turn-note .link-btn:hover { background: var(--gw-bg-hover); } }
+@media (max-width: 767px) {
+  .gw .turn-note .link-btn { min-height: 44px; }
+  .gw .turn--note .turn-note { flex-wrap: wrap; justify-content: center; text-align: center; border-radius: var(--gw-r-lg); }
+}
+/* a command's line is the same quiet line, its words able to run to more lines than one: read from their start, in a box
+   whose corners cut into none of them */
+.gw .turn--note[data-kind="command"] .turn-note { max-width: 100%; flex-wrap: nowrap; align-items: flex-start; text-align: start; border-radius: var(--gw-r-lg); }
+.gw .turn--note[data-kind="command"] .turn-note > .gw-icon { margin-top: 2px; }
+.gw .turn-note .menu__code { color: var(--gw-text-1); }
+.gw .turn-note__out { white-space: pre-wrap; overflow-wrap: anywhere; }

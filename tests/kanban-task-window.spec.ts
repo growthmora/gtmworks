@@ -299,3 +299,15 @@ test('a Task printed holds its description, every comment and its result, withou
  for(const part of ['.cw','.cw-body','.cw-main']) await expect.poll(()=>page.locator(part).evaluate(element=>element.scrollHeight-element.clientHeight),{message:part}).toBeLessThanOrEqual(1);
  for(const round of ['.board','.shell-rail','.sidebar']) await expect(page.locator(round).first(),round).toBeHidden();
 });
+
+// A code line no line holds scrolls in its own box: it widened the whole description past the window, where the rest of
+// a right-to-left line stood out of sight and the code itself was cut off with nothing to scroll.
+test('a long code line in a Task\'s description scrolls in its own box, and the words above it stay in the window', async ({page})=>{
+ const id=kanban().task({title:'Paste the tracking code',status:'ready',assignee:adsProfile,body:`ضع الكود في الصفحة\n\n\`\`\`\n${'x'.repeat(300)}\n\`\`\``}).id;
+ await signIn(page,'omar@example.com',`${board}?card=${id}`);
+ const description=windowOf(page).locator('.cw-desc-sec');
+ await expect(description).toContainText('ضع الكود في الصفحة');
+ expect(await description.evaluate(section=>{ const room=section.closest('dialog')!.getBoundingClientRect(); const [words,code]=[...section.querySelectorAll('.de-t')];
+  const read=document.createRange(); read.selectNodeContents(words); const text=read.getBoundingClientRect(), box=code.getBoundingClientRect();
+  return {words:text.left>=room.left&&text.right<=room.right,code:box.right<=room.right,scrolls:code.scrollWidth>code.clientWidth}; })).toEqual({words:true,code:true,scrolls:true});
+});
