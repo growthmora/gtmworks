@@ -37,9 +37,10 @@ function boxOf(node:Element):Box {
 }
 
 // The place under a point: the column there, and the first Card whose middle is below it (null at the column's end). A column
-// is as tall as its Cards: the board's floor under it is its end too (#5329). One hit test answers for the Trash zone too. On a board that snaps and scrolls, held at its edge until it
-// has come to its end, the hand is past the last column, over the board's own padding: it is over that column, as at the
-// start (#5474). Where the columns all fit, nothing moved under the hand, and beside them is no column.
+// is as tall as its Cards: the board's floor under it is its end too (#5329). One hit test answers for the Trash zone too.
+// On a board that snaps and scrolls, held at its edge until it has come to its end, the hand is past the last column, over
+// the board's own padding: it is over that column, as at the start (#5474). Where the columns all fit, nothing moved under
+// the hand, and beside them is no column.
 function underAt(board:HTMLElement,{x,y}:Point,carried:Id,idOf:Board['idOf'],snaps:boolean):Under&{over:HTMLElement|null} {
  const on=document.elementFromPoint(x,y) as HTMLElement|null;
  const inside=!!on&&board.contains(on);
