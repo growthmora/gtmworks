@@ -151,5 +151,10 @@
   "causeWorker": "Its worker stopped.",
   "causeGaveUp": "The Agent stopped without finishing.",
   "causeUnknown": "Cause not known. The Worker log may say.",
+  "settingsSpeechFromProviders": "Uses the key given under Providers.",
+  "settingsSpeechFromTools": "Uses the key given under Tools.",
+  "settingsSpeechTurnOff": "Turn off",
+  "settingsSpeechTurnOffLabel": "Turn off {0}",
+  "settingsSpeechTurnedOff": "Turned off.",
   "causeRoutineUnknown": "Cause not known."
 }

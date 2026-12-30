@@ -754,13 +754,17 @@ test('a first install the machine stopped in is finished with the build it began
  assert.equal(stopped.signal,'SIGKILL',stopped.stderr);
  assert.equal(m.file('.gtmworks-version'),'','the installer stopped before it could be recorded after the run');
  assert.equal(m.file('.gtmworks-pending'),`main@sha256:${mainHex}\n`);
+ // Nothing was ever installed here, so nothing speaks of an update.
+ const status=m.gtmworks(['status']).stdout;
+ assert.match(status,/^The install of gtmworks main@sha256:[a-f0-9]+ did not finish: run gtmworks install to finish it\.$/m);
+ assert.doesNotMatch(status,/An update to/);
  assert.equal(m.file('.gtmworks-pending.d/install.sh'),readFileSync(join(m.env.FIXTURE,'template-install.sh'),'utf8').replaceAll('@REF@',mainRef).replaceAll('@SANDBOX@',mainSandboxRef).replaceAll('@ALPINE@',alpineRef));
  const newer=hex('9');
  writeFileSync(join(m.env.FIXTURE,'migrations',newer),'001.sql\n002.sql\n003.sql\n004.sql\n');
  m.clear();
  const finished=m.line([],{extra:{MAIN_HEX:newer}});
  ok(finished);
- assert.match(finished.stdout,/^Finishing the update of .* to gtmworks main@sha256:/m);
+ assert.match(finished.stdout,/^Finishing the install of gtmworks main@sha256:[a-f0-9]+ in .*, which did not finish/m);
  assert.deepEqual(m.installer(),[`${mainHex} `],'the build it began with ran, not the one main names now');
  assert.equal(m.file('.install-release'),`${mainRef}\n`);
  assert.equal(m.file('.gtmworks-version'),'main\n');
