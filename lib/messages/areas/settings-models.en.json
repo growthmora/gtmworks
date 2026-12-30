@@ -150,5 +150,6 @@
   "causeTime": "It ran out of time.",
   "causeWorker": "Its worker stopped.",
   "causeGaveUp": "The Agent stopped without finishing.",
-  "causeUnknown": "Cause not known. The Worker log may say."
+  "causeUnknown": "Cause not known. The Worker log may say.",
+  "causeRoutineUnknown": "Cause not known."
 }

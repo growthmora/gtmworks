@@ -75,6 +75,21 @@ test('a server the previous version limited is cleared of its tool filter the ne
  } finally { await fake.close(); }
 });
 
+test('a tool filter set in the Engine\'s dashboard stays through a reconnect and a new token', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const entry=key=>fake.settings.profiles.get(target.profile).config.mcp_servers[key];
+  const filters={klaviyo:{exclude:['delete_campaign']},'client-kb':{include:['search'],resources:false}};
+  const kb=token=>prepareServer(target,{key:'client-kb',url:'https://kb.example/mcp',auth:'header',token,redirectUri:null});
+  assert.equal(await prepareApp(target,'klaviyo',back('klaviyo')),null);
+  assert.equal(await kb('mon-1'),null);
+  for(const [key,tools] of Object.entries(filters)) entry(key).tools=structuredClone(tools);
+  assert.equal(await prepareApp(target,'klaviyo',back('klaviyo')),null);
+  assert.equal(await replaceServerToken(target,'client-kb','wed-2'),null);
+  assert.deepEqual([servers().klaviyo.tools,servers()['client-kb'].tools],[filters.klaviyo,filters['client-kb']]);
+ } finally { await fake.close(); }
+});
+
 test('an app with no sign-in is installed and turned on with no vendor window, and its state is the Engine’s reach', async () => {
  const {fake,target,servers}=await companyEngine();
  try {
@@ -443,7 +458,7 @@ test('clearing one server\'s tool filter leaves another server in the profile un
  const {fake,target}=await companyEngine();
  try {
   const canva={url:'https://mcp.canva.example/mcp',auth:'oauth',enabled:false,oauth:{redirect_uri:back('canva')}};
-  fake.settings.profiles.get(target.profile).config.mcp_servers={klaviyo:{url:appByKey('klaviyo')?.url,auth:'oauth',enabled:true,tools:{include:['get_campaigns']}},canva};
+  fake.settings.profiles.get(target.profile).config.mcp_servers={klaviyo:{url:appByKey('klaviyo')?.url,auth:'oauth',enabled:true,tools:{include:['get_campaigns'],prompts:false,resources:false}},canva};
   fake.settings.appTokens.add(`${target.profile}:klaviyo`);
   assert.equal(await prepareApp(target,'klaviyo',back('klaviyo')),null);
   const read=fake.settings.profiles.get(target.profile).config.mcp_servers;

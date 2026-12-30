@@ -304,7 +304,7 @@ test('another Provider\'s model of the same name does not stand in for the one s
  try {
   at.change();
   assert.equal((await endOf(at.conversation,at.retry.turn)).outcome,'done');
-  assert.deepEqual(at.engine.settings.chat.modelSets.map(set=>set.value),[`${paid.model} --provider anthropic`]);
+  assert.deepEqual(at.engine.settings.chat.modelSets.map(set=>set.value),[`${paid.model} --provider anthropic --session`]);
   assert.equal(at.answered(),true);
  } finally { await at.engine.close(); }
 });
@@ -416,14 +416,14 @@ test('a message, and its Try again, on a Provider switched off is not answered b
   at.change();
   const again=await rerunTurn({conversation:at.conversation,row:first.row,text:'REPLY run again',offer:await offerNow()});
   assert.equal((await endOf(at.conversation,again.turn)).outcome,'done');
-  assert.deepEqual([at.engine.settings.chat.modelSets.map(set=>set.value),at.answered('run again')],[[`${other.model} --provider ${other.provider}`],true]);
+  assert.deepEqual([at.engine.settings.chat.modelSets.map(set=>set.value),at.answered('run again')],[[`${other.model} --provider ${other.provider} --session`],true]);
  } finally { await at.engine.close(); }
  const sent=await onPaid({lists:namesake});
  try {
   sent.change();
   const {turn}=await sendTurn({conversation:sent.conversation,text:'REPLY on the Agent\'s',offer:await offerNow()});
   assert.equal((await endOf(sent.conversation,turn)).outcome,'done');
-  assert.deepEqual([sent.engine.settings.chat.modelSets.map(set=>set.value),sent.answered('on the Agent\'s')],[[`${other.model} --provider ${other.provider}`],true]);
+  assert.deepEqual([sent.engine.settings.chat.modelSets.map(set=>set.value),sent.answered('on the Agent\'s')],[[`${other.model} --provider ${other.provider} --session`],true]);
  } finally { await sent.engine.close(); }
 });
 
@@ -439,7 +439,7 @@ test('a message on a Provider switched off, its Agent moved to another\'s model 
    return [at.engine.settings.chat.modelSets.map(set=>set.value),lists];
   } finally { await at.engine.close(); }
  };
- assert.deepEqual(await sent(true),[[`${paid.model} --provider anthropic`],1]);
+ assert.deepEqual(await sent(true),[[`${paid.model} --provider anthropic --session`],1]);
  assert.deepEqual(await sent(false),[[],0]);
 });
 

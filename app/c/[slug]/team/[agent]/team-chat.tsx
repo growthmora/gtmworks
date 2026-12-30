@@ -97,8 +97,9 @@ const withReacted=(messages:ConversationMessage[],older:readonly [number,Reacted
  return messages.map(message=>{ const now=changed.get(message.id); return now?{...message,reaction:{agent:null,...message.reaction,...now}}:message; });
 };
 type FailedTurn={id:number,asked?:Asked}&NotAnswered;
-// The message a Run of the reader's ended without a reply to (#3250), marked so the thread says so under it.
-const withUnanswered=(messages:ConversationMessage[],failed:FailedTurn|null,owner:boolean)=>!failed?messages:messages.map(message=>message.id===failed.id?notAnswered(message,failed,owner):message);
+// The message a Run of the reader's ended without a reply to (#3250), marked so the thread says so under it, and not said
+// again by the session's own line right under it.
+const withUnanswered=(messages:ConversationMessage[],failed:FailedTurn|null,owner:boolean)=>!failed?messages:messages.flatMap((message,at)=>message.id===failed.id?[notAnswered(message,failed,owner)]:message.kind==='noReply'&&messages[at-1]?.id===failed.id?[]:[message]);
 // The session's past cards (#2834) the live read also draws, told by the question's words or the command asked for.
 const withoutLive=(record:ConversationRecord,asking:readonly Asking[]):ConversationRecord=>{
  if(!asking.length) return record;

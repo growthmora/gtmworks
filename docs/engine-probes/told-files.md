@@ -32,10 +32,12 @@ its size (`tools/tool_result_storage.py`) is written into the sandbox when it ca
 
 The plugin's `pre_tool_call` hook sees every call before it runs, whichever way the Agent learned the path: a tool's answer,
 a Skill a person called by its name (`agent/skill_commands.py` writes the same folder), or a line from earlier in the chat.
-It copies what the call names and nothing else, so nothing in Hermes's words has to be changed.
+It copies what the call names and nothing else, so nothing in Hermes's words has to be changed. A call that names a Skill the
+Engine no longer holds takes its copy away, so a deleted Skill's script is as gone as on stock Hermes.
 
 # 3. What it leans on
 
-`agent.skill_utils.get_external_skills_dirs`; the profile's ssh workspace, as the Library's writes do
+`agent.skill_utils.get_external_skills_dirs`; a plugin's Skill lying in `<profile>/plugins/<name>/` (only the folder with its
+`SKILL.md` is copied, never the plugin's other files); the profile's ssh workspace, as the Library's writes do
 ([library-writes.md](library-writes.md)); and the folder names of `CACHES` there. `HERMES_SKILL_DIR`'s and the notes'
 wording is not read.

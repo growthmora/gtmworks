@@ -164,6 +164,7 @@ const aboutArabic = new Map([
  ['tests/components/whiteboards-list.test.tsx', 'search reads two spellings as one'],
  ['tests/composer-mentions.test.mjs', 'a mention of an Arabic name'],
  ['tests/composer-undo.test.mjs', "an Arabic keyboard's keys"],
+ ['tests/conversation-choice.spec.ts', "a long Arabic message's room beside Send on a phone"],
  ['tests/conversation-search.test.mjs', 'Arabic words reach the Engine as typed'],
  ['tests/conversation-seven-tasks.spec.ts', 'a message dictated in Arabic'],
  ['tests/conversation-shelf.spec.ts', 'the direction of a line'],

@@ -172,6 +172,7 @@ function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limit
    {entry.kind==='subscription'
     ?<div className="sub-row" id={`sub-${entry.account?`${entry.provider}-${entry.account}`:entry.provider}`}><SubscriptionActions company={company} companyName={companyName} owner={owner} provider={entry.provider as SubscriptionProvider} name={entry.name} state={entry.state as SubscriptionState} dead={!!entry.dead} account={entry.account}
      known={placed.filter(found=>found.provider===entry.provider).map(found=>found.account!)}/></div>
+    :entry.needsAddress&&owner?<p className="panel-empty" id={`mdl-key-row-${entry.provider}`}>{t('providersNeedsAddress')}</p>
     :<div className="md-key" id={`mdl-key-row-${entry.provider}`}><KeyActions company={company} owner={owner} row={{provider:entry.provider,label:entry.name,set:true}} out={entry.exhausted}/></div>}
   </div>
   <PlaceFacts company={company} owner={owner} entry={entry} placed={placed} gate={gate}/>

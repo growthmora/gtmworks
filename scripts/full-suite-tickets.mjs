@@ -88,6 +88,9 @@ const ASSERTION_LINES = 100;
 /** The fault of a job whose runner was shut down (#5449): the runner prints it, and it is no check's failure. */
 export const RUNNER_SHUTDOWN = 'the runner received a shutdown signal before the job ended';
 const SHUTDOWN = rules.find(({ cause }) => cause === 'runner shutdown').pattern;
+/** The fault of a job whose runner GitHub lost (#5650): it leaves no log, and only its check run's annotation says so. */
+export const RUNNER_LOST = 'GitHub lost the runner before the job ended, so the job has no log';
+const LOST = /^The (?:hosted|self-hosted) runner\b.* lost communication with the server/;
 
 /** The fault a job's log names, in one line, or undefined (#4902): in an install area's, the sentence of the last line `fail` of
  * scripts/ci-install-lib.sh printed, whatever the area's prefix, with what stands above it: each check the pages switch
@@ -110,7 +113,8 @@ export function logFault(log) {
   return [said[at], ...missed, assertion].filter(Boolean).map(text => text.replace(RUN_VALUE, '…').slice(0, 300)).join(': ');
 }
 
-/** Reads the fault a job's log names (`logFault`) through `gh api`; a log that cannot be read names none. */
+/** Reads the fault a job's log names (`logFault`) through `gh api`. A log that cannot be read names none, unless the
+ * job's annotations say its runner was lost (`RUNNER_LOST`); a job's id is its check run's. */
 export const logFaults = ({ repository, gh, log = console.log }) => job => {
   if (!job.id) return undefined;
   const path = `repos/${repository}/actions/jobs/${job.id}/logs`;
@@ -124,7 +128,15 @@ export const logFaults = ({ repository, gh, log = console.log }) => job => {
     }
   };
   try { return logFault(read()); }
-  catch (error) { log(`::warning::could not read the log of ${job.name} (${firstLineOf(error)}); its fault is not named`); return undefined; }
+  catch (error) {
+    try {
+      const annotations = JSON.parse(gh(['api', `repos/${repository}/check-runs/${job.id}/annotations`]));
+      if (annotations.some(({ message }) => LOST.test(message))) return RUNNER_LOST;
+    }
+    catch (unread) { log(`::warning::could not read the annotations of ${job.name} (${firstLineOf(unread)})`); }
+    log(`::warning::could not read the log of ${job.name} (${firstLineOf(error)}); its fault is not named`);
+    return undefined;
+  }
 };
 
 // The jobs whose failure is no ticket of its own: `check` only reads the others, this ticket job and flaky-record judge
@@ -254,7 +266,7 @@ const jobCheck = name => `The job \`${name}\` passes again on \`main\``;
 const checkLine = (job, sha, runUrl) => `- [ ] ${jobCheck(job.name)} (${job.step ? `failed at the step \`${job.step}\`` : 'no failed step recorded'}, [job](${job.url}), at ${sha}, [run](${runUrl})).`;
 /** The line that names a job's fault from its log, under the job's own (#4902). It holds the job's name and the whole fault,
  * so a closed incident's body that holds the line held that fault of that job. */
-const faultLines = job => job.fault ? [`  - \`${job.name}\` names its fault in its log: ${quote(job.fault)}`] : [];
+const faultLines = job => job.fault ? [`  - \`${job.name}\` names its fault${job.fault === RUNNER_LOST ? '' : ' in its log'}: ${quote(job.fault)}`] : [];
 const causeOf = job => job.step ? `The step \`${job.step}\`` : 'No failed step recorded';
 const names = jobs => jobs.map(job => `\`${job.name}\``).join(', ');
 /** Each job's evidence lines, under the cause it shares with others: the step it failed at. `marked` names the jobs
@@ -339,7 +351,7 @@ const testName = test => `  - \`${test.name}\` (`;
 /** The tickets a run's failures open or comment on: a failing test each, and one CI incident for every failing job whose
  * failure names no test (#3598); past the limit, the failing jobs list their tests in the incident. `nodes` holds the
  * reports of each shard of the node tests that failed, by its job's name (`node (2)`), in the fast job's shape. `faultIn`
- * gives the fault the log of a job that names no test names (`logFaults`). */
+ * gives the fault of a job that names no test, from its log or its annotations (`logFaults`). */
 export function tickets({ jobs, shards, fast, nodes = {}, sha, runUrl, faultIn = () => undefined }) {
   const steps = { fast, ...nodes };
   const failed = jobs.map(job => ({ ...job, name: jobName(job.name) }))
@@ -390,9 +402,9 @@ export function tickets({ jobs, shards, fast, nodes = {}, sha, runUrl, faultIn =
     // The tests it names, as an incident's body lists them (`testName`) up to their place, which a fix may move, and its
     // comment on a closed incident that held them all whose fix the run lacks (#3873). A job naming none is held so by the
     // fault its log names (#4902), and never without one, nor is one with a red step its tests do not account for (the
-    // fast job's lint, say), which a closed incident never held. A runner's shutdown is no fault a fix can have ended (#5449).
+    // fast job's lint, say), which a closed incident never held. A runner shut down or lost is no fault a fix can have ended (#5449, #5650).
     let heldLines = [];
-    if (own.length === 0) heldLines = fault === RUNNER_SHUTDOWN ? [] : faultLines({ name: job.name, fault });
+    if (own.length === 0) heldLines = fault === RUNNER_SHUTDOWN || fault === RUNNER_LOST ? [] : faultLines({ name: job.name, fault });
     else if (unnamed?.length === 0) heldLines = own.map(testName);
     const olderThanFix = heldLines.length === 0 ? undefined : [`Failed at ${sha} ([run](${runUrl})), a commit older than @FIX@, the fix that closed this incident: the run did not have the fix, and this incident held ${own.length === 0 ? 'the fault the job\'s log names' : 'each of the job\'s failing tests'}, so it stays closed and no new one is opened (#3873, #4902).`, '', ...evidence].join('\n');
     incident.push({ name: job.name, url, step, line, tests, fault, title, comment, heldLines, olderThanFix });

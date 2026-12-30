@@ -42,5 +42,6 @@
   "settingsLiveVoiceSwitchD": "Talk with Agents out loud. Billed per minute on the Company’s OpenAI key.",
   "settingsLiveVoiceNeeds": "Needs a speech-to-text provider and an OpenAI key in Providers.",
   "settingsLiveVoiceEngine": "Live voice engine",
-  "settingsLiveVoiceEngineD": "Billed on the Company’s OpenAI key in Providers."
+  "settingsLiveVoiceEngineD": "Billed on the Company’s OpenAI key in Providers.",
+  "settingsVoiceSpeedOther": "Now {0}×, set elsewhere. It stays until you choose a step."
 }

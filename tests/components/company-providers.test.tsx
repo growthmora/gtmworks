@@ -810,3 +810,11 @@ test('a healthy account draws no empty line for a Manager, and "partly connected
   await expect.poll(() => state().map(each => each.textContent)).toEqual([en.providersPartly]);
   expect(state()[0].closest('.sr-only')).toBeNull();
 });
+
+// A provider that also needs an address gtmworks does not set (ADR 0076): a key already held can only be removed.
+test('a held key of a provider that needs its own address says so, with Remove and no Change key', async () => {
+  await providers({ signIns: signIns('notConnected', 'notConnected'), keys: keys({ keys: [{ provider: 'lmstudio', label: 'LM Studio', set: true, needsAddress: true }] }) });
+  expect(document.querySelector('#mdl-key-row-lmstudio')?.textContent).toBe(en.providersNeedsAddress);
+  expect(buttons('pv-d-key-lmstudio')).toContain(en.providersRemoveLabel.replace('{0}', 'LM Studio'));
+  expect(buttons('pv-d-key-lmstudio')).not.toContain(en.providersChangeKeyLabel.replace('{0}', 'LM Studio'));
+});

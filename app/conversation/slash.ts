@@ -3,6 +3,7 @@ import type { SlashList, SlashSource } from '@/app/conversation-composer';
 import type { RefusedFor } from '@/lib/engine-commands.mjs';
 import { withinLimit } from '@/lib/within-limit';
 import type { CommandNote, CommandSaid } from '@/lib/command-notes';
+import type { Moved } from '@/lib/chat-choice';
 
 // "/" of a chat's box, the same for a private Conversation (#1490) and an Agent's new chat, whose first message may be a
 // command (#4828), both on app/api/conversation-commands; and for an Agent's Team chat (#4476, app/api/team-chat-commands).
@@ -63,13 +64,13 @@ export const isCommand=(typed:string)=>/^\/\w/.test(typed)&&!/^\/agent(\s|$)/.te
 
 /** The line inside the box for a command the person may not run, by who may. */
 export const refusalKey=(who:RefusedFor)=>commandRefusals[who]??commandRefusals.hidden;
-const commandRefusals:Record<RefusedFor,string>={writer:'commandRefusedWriter',manager:'commandRefusedManager',administrator:'commandRefusedAdministrator',nobody:'commandRefusedNobody',hidden:'commandRefusedHidden',team:'commandRefusedTeam',fresh:'commandRefusedFresh'};
+const commandRefusals:Record<RefusedFor,string>={writer:'commandRefusedWriter',manager:'commandRefusedManager',administrator:'commandRefusedAdministrator',nobody:'commandRefusedNobody',hidden:'commandRefusedHidden',team:'commandRefusedTeam',fresh:'commandRefusedFresh',others:'chatChoiceCommandOthers',control:'chatChoiceCommandWords'};
 
 /** What a command answered (lib/conversation-commands.mjs, CommandRun). */
-export type CommandAnswer={state:'words'}|{state:'refused',name:string,who:RefusedFor}|{state:'output',name:string,output:string,began?:string}|{state:'prefill',name:string,text:string,turns?:number,notice?:string}
+export type CommandAnswer={state:'words'}|{state:'control',name:string}|{state:'refused',name:string,who:RefusedFor}|{state:'output',name:string,output:string,began?:string}|{state:'prefill',name:string,text:string,turns?:number,notice?:string}
  // #1509: a command the Engine runs once the reply ends, and an /undo with nothing to take back.
  |{state:'busy'|'nothing',name:string}
- |{state:'started',name:string,words:string,run?:string,queued?:boolean,row?:number,notice?:string}
+ |{state:'started',name:string,words:string,run?:string,queued?:boolean,row?:number,notice?:string,moved?:Moved}
  // Hermes's own commands of #1502, worded in the reader's language (command-line.tsx).
  |{state:'whoami',name:string,role:string}|{state:'needsWords',name:string}|{state:'background',name:string,conversation:string}|{state:'side',name:string,asked:string,answer:string|null}
  |({state:'agents',name:string}&Omit<Extract<CommandSaid,{kind:'agents'}>,'kind'>);

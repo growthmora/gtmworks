@@ -65,3 +65,22 @@ test('a file read by its name is named where the chat works, and a name that say
     ['read_file',{},'chat'],
   ]),[{action:'modify',args:{path:'/work/agent/Łódź notes/dvořák.md'}},null,null,null,null]);
 });
+
+test('a write refused for a file of the Agent\'s own Skills says that skill_manage writes it, and any other answer is left as it is',()=>{
+  const refused=(path,extra={})=>JSON.stringify({success:false,error:`Write denied: '${path}' is outside HERMES_WRITE_SAFE_ROOT (/work). Unset the variable or add this path's directory prefix.`,...extra});
+  const own=`/opt/data/profiles/ag-${'a'.repeat(32)}`;
+  const script=String.raw`
+import importlib.util, json, sys, types
+spec = importlib.util.spec_from_file_location('patch_paths', sys.argv[1]); module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+print(json.dumps([module.skill_refused(result, sys.argv[2]) for result in json.load(sys.stdin)]))
+`;
+  const ran=spawnSync('python3',['-c',script,join(plugin,'patch_paths.py'),`ag-${'a'.repeat(32)}`],{encoding:'utf8',input:JSON.stringify([
+    refused(`${own}/skills/data/sheet/SKILL.md`),refused(`${own}/memories/MEMORY.md`),refused(`/opt/data/profiles/ag-${'b'.repeat(32)}/skills/theirs/SKILL.md`),
+    refused('/tmp/a.md'),'{"success":true}','not JSON',
+  ])});
+  assert.equal(ran.status,0,ran.stderr);
+  const [skill,...others]=JSON.parse(ran.stdout);
+  assert.match(JSON.parse(skill).error,/SKILL\.md' is a Skill's file.*skill_manage.*'patch'.*'write_file'/);
+  assert.doesNotMatch(skill,/HERMES_WRITE_SAFE_ROOT/);
+  assert.deepEqual(others,[null,null,null,null,null]);
+});

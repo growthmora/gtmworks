@@ -19,7 +19,7 @@
 .hm-upnext, .hm-recent, .exports { list-style: none; margin: 0 0 var(--pb-home-feed-gap); padding: 0; display: grid; gap: var(--pb-space-sm); }
 .hm-upnext a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--pb-space-md); align-items: center; padding: var(--pb-space-md); border-radius: var(--pb-r-8); background: var(--pb-surface); box-shadow: var(--pb-shadow-card); color: var(--pb-page-text); text-decoration: none; }
 .hm-upnext a:hover { background: var(--pb-surface-hovered); }
-.hm-upnext .od-field { display: grid; min-width: 0; }
+.hm-upnext .od-field { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .hm-upnext .where { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-page-text-subtle); overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .due-pill { height: var(--pb-home-due-pill-h); padding: 0 var(--pb-space-sm); border-radius: var(--pb-r-4); font-size: var(--pb-fs-12); line-height: var(--pb-home-due-pill-h); font-weight: var(--pb-fw-500); white-space: nowrap; background: var(--pb-btn2); color: var(--pb-page-text-subtle); display: inline-flex; align-items: center; gap: var(--pb-space-xs); }
 .due-pill svg { width: 12px; height: 12px; }
