@@ -415,7 +415,7 @@ const release=()=>{ const chat=[...fake.settings.chat.live.values()].find((each:
 test('a command sent while the Agent works is drawn once: as it waits, once its Turn begins and after a reload',async({page,context})=>{
  test.setTimeout(240000);
  await signIn(page,'reviewer@example.com','/c/rs-learning');
- for(const [typed,drawn] of [['/moa which headline is better?','which headline is better?'],['/plan the spring sale','/plan the spring sale'],['/learn how we greet a guest','/learn how we greet a guest'],['/launch-report for April','/launch-report for April']]) {
+ for(const [typed,drawn] of [['/moa which headline is better?','which headline is better?'],['/plan the spring sale','/plan the spring sale'],['/learn how we greet a guest','/learn how we greet a guest'],['/blueprint morning-brief','/blueprint morning-brief'],['/launch-report for April','/launch-report for April']]) {
   await test.step(typed,async()=>{
    const conversation=await fresh(contributor);
    await page.goto(`/c/rs-learning/conversations/${conversation}`);

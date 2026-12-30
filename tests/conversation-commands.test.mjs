@@ -199,16 +199,21 @@ test('the message /plan writes names the board beside the chat, one that may not
 
 // #5571: the page draws the words the session will hold, so the message sent and the Engine's row of it are one.
 test('the Turn a command starts answers the words the session will hold: /moa\'s without the command, /plan\'s and a Skill\'s as typed', async () => {
- await newChat(async({fake,send,profile})=>{
+ await newChat(async({fake,state,send,profile})=>{
   fake.settings.skills.set(profile,new Map([['launch-report','---\nname: launch-report\ndescription: Write it\n---\n\nWrite it.\n']]));
   const conversation=randomUUID();
   // The live line another page of the Conversation draws holds the same words, never the prompt the command wrote.
-  const words=async text=>{ const answer=await send(conversation,text); const told=chatOf(conversation).events.findLast(event=>event.kind==='sent'); assert.deepEqual([answer.state,told?.text],['started',answer.words]);
+  const sentAs=async text=>{ const answer=await send(conversation,text);
+   const told=chatOf(conversation).events.findLast(event=>event.kind==='sent');
+   assert.deepEqual([answer.state,told?.text],['started',answer.words]);
    while(openTurn(conversation)) await new Promise(done=>setTimeout(done,5));
    return answer.words; };
-  assert.equal(await words('/moa which headline is better'),'which headline is better');
-  assert.equal(await words('/plan a launch week'),'/plan a launch week');
-  assert.equal(await words('/learn how we write a caption'),'/learn how we write a caption');
-  assert.equal(await words('/launch-report for March'),'/launch-report for March');
+  assert.equal(await sentAs('/moa which headline is better'),'which headline is better');
+  assert.equal(await sentAs('/plan a launch week'),'/plan a launch week');
+  assert.equal(await sentAs('/learn how we write a caption'),'/learn how we write a caption');
+  assert.equal(await sentAs('/blueprint morning-brief'),'/blueprint morning-brief');
+  // A command of the Agent's own that names another one answers as that one does.
+  state.quick.set('best','alias → /moa'); assert.equal(await sentAs('/best which headline is better'),'which headline is better');
+  assert.equal(await sentAs('/launch-report for March'),'/launch-report for March');
  });
 });
