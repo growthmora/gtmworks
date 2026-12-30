@@ -12,7 +12,7 @@ Omar's decision of 2026-12-15 (vault decisions 0201 to 0205, a grill of twenty-s
 ## Context
 
 - Today an Agent on a Plan board is only mentioned: the worker starts its Run with a grant good for the mention's card and board, acting for the Member who mentioned it, while the Run lasts; its tools read the card and the board and comment (`lib/engine/gtmworks-plugin/plan.py`, `lib/plan-board-agent.mjs`, `addons/plan-board/routes/agent.mjs`). No tool makes, moves or changes a card.
-- gtmworks's Agents work RS's Trello board with Trello's own MCP server: they make cards, write descriptions, attach files and move cards. Omar's review of their drafts stalled there and moved to a side prototype.
+- A Company's Agents work its Trello board with Trello's own MCP server: they make cards, write descriptions, attach files and move cards. Omar's review of their drafts stalled there and moved to a side prototype.
 - Omar, asked whether an Agent should only make and version its own draft cards on boards with a drafts feature: «لا يفضل انه يقدر يتحكم فيها بالكامل زي تريلو كدا»; and on how: «ندخل الـagents نفسهم كأعضاء ونعمل لهم permissions كأعضاء زي تريلو بالظبط»; a board's Admin picks the Agents it wants «زي ما بيبعت الـusers بالضبط».
 - Trello has no permission narrower than the Board role (its board prefs, read with REA on 2026-12-04); its way to keep a list for one person is an automation rule that moves a card back.
 

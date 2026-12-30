@@ -44,7 +44,7 @@ Omar's decision of 2026-12-08 (vault decisions 0154 and 0155, a grill of eleven 
 
 ## Expected effect
 
-Measured by how many times a week a person gives an Agent work or answers one from an Outside assistant, counted from the Activity log, two weeks after it works on the RS install.
+Measured by how many times a week a person gives an Agent work or answers one from an Outside assistant, counted from the Activity log, two weeks after it works on the live install.
 
 ## Considered options
 

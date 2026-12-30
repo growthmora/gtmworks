@@ -426,7 +426,7 @@ What gtmworks tells every Administrator of a Company, and nobody else, when some
 _Avoid_: notification (the word for what one person is told: a Plan board's, and that an Agent answered them), warning, incident
 
 **Pillar / ركيزة محتوى**:
-A kind of content a company publishes, with a target share of its posts (RS: promotional, educational, interactive). Each company keeps its own list.
+A kind of content a company publishes, with a target share of its posts (promotional, educational and interactive, for example). Each company keeps its own list.
 _Avoid_: content type, category
 
 **Diagnosis / تشخيص**:
