@@ -55,12 +55,9 @@ used_mib() {
     /^Block count/ { count = $2 } /^Free blocks/ { free = $2 } /^Block size/ { size = $2 }
     END { printf "%d\n", ((count - free) * size + 1048575) / 1048576 }'
 }
-unmount() {
-  mounted || return 0
-  umount "$mounted_at" 2> /dev/null || true
-  in_daemon umount "$host/fs"
-  # The loop device goes with its last mount, a moment after it: one still attached after that means a container still
-  # holds the disk.
+# The loop device goes with its last mount, a moment after it: one still attached after that means a container still holds
+# the disk.
+released() {
   for wait in 1 2 3 4 5 6 7 8 9 10; do
     [ -n "$(losetup -j "$image" 2> /dev/null)" ] || return 0
     sleep 1
@@ -68,16 +65,23 @@ unmount() {
   echo 'work-disk: the disk is still in use by a running container' >&2
   return 1
 }
+unmount() {
+  mounted || return 0
+  umount "$mounted_at" 2> /dev/null || true
+  in_daemon umount "$host/fs"
+  released
+}
 
 # A disk that an earlier release mounted in another daemon's namespace is unmounted there first (#5514): a check or a
 # resize never runs on a mounted filesystem, and its loop device would keep the disk in use until the next restart.
 if ! mounted; then
   loop=$(losetup -n -O MAJ:MIN -j "$image" 2> /dev/null | tr -d ' ') || loop=
   for pid in ${loop:+$dockerds}; do
-    if awk -v dev="$loop" -v at="$host/fs" '$3 == dev && $5 == at { found = 1 } END { exit !found }' "/proc/$pid/mountinfo" 2> /dev/null; then
-      nsenter --target "$pid" --mount -- umount "$host/fs"
+    if awk -v dev="$loop" '$3 == dev { found = 1 } END { exit !found }' "/proc/$pid/mountinfo" 2> /dev/null; then
+      nsenter --target "$pid" --mount -- umount "$host/fs" || true
     fi
   done
+  [ -z "$loop" ] || released
 fi
 
 case "$action" in

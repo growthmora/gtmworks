@@ -17,6 +17,7 @@ echo "$pid $*" >> "$STAND/log"
 case "$1" in
   stat) exec stat -L -c "$3" "$STAND/root/$pid$4";;
   mount) [ -n "\${MOUNTS_NOTHING:-}" ] || touch "$STAND/mounted-$pid";;
+  umount) [ -n "\${BUSY:-}" ] || rm -f "$STAND/loop";;
   mountpoint) [ -f "$STAND/mounted-$pid" ];;
 esac
 `;
@@ -42,8 +43,10 @@ async function workDisk(t, processes, { action = 'mount', loop = '', env = {} } 
     if (sees === 'disk') symlinkSync(join(stand, 'disk'), seen); else mkdirSync(seen);
   }
   writeFileSync(join(stand, 'bin/nsenter'), nsenter, { mode: 0o755 });
-  writeFileSync(join(stand, 'bin/losetup'), `#!/bin/sh\nprintf '%s' '${loop}'\n`, { mode: 0o755 });
+  writeFileSync(join(stand, 'bin/losetup'), `#!/bin/sh\ncat "$STAND/loop" 2> /dev/null\n`, { mode: 0o755 });
   writeFileSync(join(stand, 'bin/e2fsck'), '#!/bin/sh\necho e2fsck >> "$STAND/log"\n', { mode: 0o755 });
+  writeFileSync(join(stand, 'bin/sleep'), '#!/bin/sh\n', { mode: 0o755 });
+  if (loop) writeFileSync(join(stand, 'loop'), loop);
   const script = join(stand, 'work-disk');
   writeFileSync(script, readFileSync('sandbox/work-disk', 'utf8').replaceAll('/proc/', `${stand}/proc/`).replace(/(?<=[= ])\/disk\b/g, `${stand}/disk`));
   const { status, stderr } = await new Promise(resolve => execFile('sh', [script, action, host, '1m'],
@@ -79,12 +82,18 @@ test('a mount the daemon does not see fails and names the daemon', async t => {
 });
 
 test('a disk an earlier release mounted for another daemon is unmounted there before it is checked', async t => {
-  const stranded = (/** @type {string} */ device) => `90 80 ${device} / ${host}/fs rw,nosuid,nodev - ext4 /dev/loop0 rw\n`;
+  // The kernel names the mount by its resolved path, a space escaped, which need not read as the path the installer gave.
+  const stranded = (/** @type {string} */ device) => `90 80 ${device} / /mnt/resolved\\040path/fs rw,nosuid,nodev - ext4 /dev/loop0 rw\n`;
   const processes = {
     1: { comm: 'systemd' }, 1495: { comm: 'dockerd', user: 'user:[2]', mountinfo: stranded('7:0') }, 1580: { comm: 'dockerd' },
-    // The disk of an install of its own at the same path is not this one's.
+    // Another daemon's own disk is not this one's.
     1600: { comm: 'dockerd', sees: /** @type {const} */ ('other'), mountinfo: stranded('7:3') },
   };
+  // One that something there still holds is not checked while it is mounted.
+  const held = await workDisk(t, processes, { loop: '  7:0\n', env: { BUSY: '1' } });
+  assert.equal(held.status, 1);
+  assert.match(held.stderr, /the disk is still in use by a running container/);
+  assert.deepEqual(held.log, [`1495 umount ${host}/fs`]);
   const { status, stderr, log } = await workDisk(t, processes, { loop: '  7:0\n' });
   assert.equal(status, 0, stderr);
   assert.deepEqual(log, [`1495 umount ${host}/fs`, ...mountedBy('1580')]);
