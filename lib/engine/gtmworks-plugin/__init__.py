@@ -133,7 +133,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, board_manage, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, reference_audio, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
+from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, board_manage, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, listing, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, reference_audio, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_message
@@ -1695,8 +1695,9 @@ def _transform_tool_result(tool_name="", result=None, session_id="", **kwargs):
     """The scheduling tool's answer, with where the Routine's results really go (#4658, results.told), without Hermes's line on a
     job saved with no card, and a Routine just made given every tool its runs have (made_routines.py). The connections tool's
     answer, with what the Agent does next (#4561, app_box.told). An image or video the Agent generated, copied into its own work folder and given that path as `agent_visible_image` (#2396, generated.py); Hermes's `post_tool_call` is
-    observer-only, so this is the hook that may replace the result. A right-to-left PDF read again, as it is written (arabic_pdfs.py). An
-    answer made while the sandbox was away says that (sandbox_away.told). Any other answer is left as it is."""
+    observer-only, so this is the hook that may replace the result. A folder read with ``read_file``, listed
+    (listing.py). A right-to-left PDF read again, as it is written (arabic_pdfs.py). An answer made while the sandbox was
+    away says that (sandbox_away.told). Any other answer is left as it is."""
     if tool_name in sandbox_away.TOOLS:
         try:
             said = sandbox_away.told(tool_name, result)
@@ -1707,7 +1708,8 @@ def _transform_tool_result(tool_name="", result=None, session_id="", **kwargs):
             return said
     if tool_name == arabic_pdfs.TOOL:
         try:
-            return arabic_pdfs.reread(kwargs.get("args"), result, str(kwargs.get("task_id") or ""))
+            args, task = kwargs.get("args"), str(kwargs.get("task_id") or "")
+            return listing.listed(args, result, task) or arabic_pdfs.reread(args, result, task)
         except Exception:  # noqa: BLE001 - an answer the hook cannot read is left as the tool gave it
             return None
     if tool_name in generated.TOOLS:

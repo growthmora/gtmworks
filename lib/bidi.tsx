@@ -48,7 +48,7 @@ const scriptIn=(text:string,rtl:boolean):'own'|'other'|'none'=>{
 export const isolate=(text:string,rtl:boolean)=>otherRuns(text,rtl).map((part,index)=>index%2?<bdi key={index} dir={rtl?'ltr':'rtl'}>{part}</bdi>:part);
 // A line of drawn parts (an Agent's reply, a Card's description), cut into pieces: a run of the other script, a piece that
 // may join two runs, or one that keeps the line's own direction. A run is found across bold, struck, italic and links, so
-// «راجع **Google** Ads» isolates "Google Ads" as one run and never reads it reversed. A piece with no `node` is its text.
+// an Arabic "review" before "**Google** Ads" isolates "Google Ads" as one run and never reads it reversed. A piece with no `node` is its text.
 export type Piece={kind:'run'|'join'|'own',text:string,node?:ReactNode};
 export const textPieces=(text:string,rtl:boolean):Piece[]=>otherRuns(text,rtl).flatMap((bit,at)=>bit?[{kind:at%2?'run':joinsRuns(bit,rtl)?'join':'own',text:bit}]:[]);
 /** A part that holds words of its own (bold, a link): `draw` is given the line's direction when its runs are its own to isolate. */

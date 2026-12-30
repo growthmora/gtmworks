@@ -52,7 +52,7 @@ function WaitingCard({card,slug}:{card:BoardCard,slug:string}) {
   <span className="panel-row__text"><bdi className="panel-row__t">{card.title}</bdi>{card.agent&&<bdi className="panel-row__d">{card.agent.name}</bdi>}{card.board&&<span className="panel-row__d"><bdi>{card.board.name}</bdi></span>}</span></Link>;
 }
 
-// The Agents' own figures for the page's period (#3369, decision 0199 س4): the Tasks they finished and stopped on from
+// The Agents' own figures for the page's period (#3369, decision 0199, question 4): the Tasks they finished and stopped on from
 // the board's one week read (lib/numbers.mjs agentCounts), and the runs and chats, tokens and the Engine's estimated cost
 // from the same usage read Settings' Usage makes (the Engine's `total_sessions` counts every session of the profile, a
 // Task's or a Routine's Run as well as a Conversation, so it is never called Conversations) (app/settings-part-read.tsx, the `usage` part). A reader who may not open

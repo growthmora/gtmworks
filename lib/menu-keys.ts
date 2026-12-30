@@ -10,7 +10,7 @@ const sideSteps:typeof steps={ArrowRight:steps.ArrowDown,ArrowLeft:steps.ArrowUp
 // Letters typed closer together than this are one word.
 const pause=700;
 let typed:{menu:EventTarget|null,words:string,at:number}={menu:null,words:'',at:0};
-/** One letter, as any keyboard writes it (an Arabic one's لا is two), and no key that has a name of its own. */
+/** One letter, as any keyboard writes it (an Arabic one's lam-alef key writes two), and no key that has a name of its own. */
 const letter=(key:string)=>[...key].length===1||!/[\x00-\x7f]/.test(key);
 const named=(row:HTMLElement)=>(row.querySelector('.menu__t')??row).textContent??'';
 

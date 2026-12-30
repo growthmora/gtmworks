@@ -6,9 +6,9 @@ import { readFileSync } from 'node:fs';
 // `GLOSSARY.md`" line names are the glossary's own words, so a word a removed feature took with it (Version and
 // Approval left with the old board, #846) cannot stay in it (#3677).
 
-/** The English name of each GLOSSARY.md entry, lower-cased: the part of its bold heading before " / ". @param {string} glossary */
+/** The English name of each GLOSSARY.md entry, lower-cased. @param {string} glossary */
 const glossaryTerms = glossary =>
-  new Set([...glossary.matchAll(/^\*\*([^*]+?)\*\*/gm)].map(([, heading]) => heading.split(' / ')[0].trim().toLowerCase()));
+  new Set([...glossary.matchAll(/^\*\*([^*]+?)\*\*/gm)].map(([, heading]) => heading.trim().toLowerCase()));
 
 /** The terms PRODUCT.md's "Terms follow `GLOSSARY.md`" line names. @param {string} product */
 const productTerms = product => {
@@ -26,7 +26,7 @@ test('every term PRODUCT.md names as following GLOSSARY.md has its own entry the
 });
 
 test('the reading finds a term with no entry, whatever its case', () => {
-  const glossary = '**Task / مهمة**:\nA thing.\n\n**Review / مراجعة**:\nA check.\n';
+  const glossary = '**Task**:\nA thing.\n\n**Review**:\nA check.\n';
   assert.deepEqual(productTerms('- Terms follow `GLOSSARY.md`: Task, Version and Approval. More.'), ['Task', 'Version', 'Approval']);
   const entries = glossaryTerms(glossary);
   assert.ok(entries.has('task') && entries.has('review'));

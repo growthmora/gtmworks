@@ -69,7 +69,7 @@ test('over a phone\'s keyboard the people an @ offers are seen, and once one is 
   await page.setViewportSize({width,height:Math.round(height*0.55)});
   // The box stands on the keyboard, as Safari puts a field it is typed in: the list under it is out of sight.
   await comment.evaluate(box=>box.scrollIntoView({block:'end'}));
-  await compose(page,cdp,'@Mar');
+  await compose(page,cdp,'@Mart');
   await expect(option).toBeInViewport({ratio:1});
   await option.tap();
   await expect(comment).toHaveValue('@Marta ');
@@ -83,7 +83,7 @@ test('over a phone\'s keyboard the people an @ offers are seen, and once one is 
   await expect(inner.locator('.description-input')).toBeFocused();
   await page.setViewportSize({width,height:Math.round(height*0.55)});
   await inner.locator('.description-input').evaluate(box=>box.scrollIntoView({block:'end'}));
-  await compose(page,cdp,'@Mar');
+  await compose(page,cdp,'@Mart');
   await expect(inner.locator('#description-suggestions').getByRole('option',{name:'Marta'})).toBeInViewport({ratio:1});
  } finally { await context.close(); }
 });

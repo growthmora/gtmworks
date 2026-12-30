@@ -62,7 +62,7 @@ own Skill first; a weak point's Card takes the weak point's line (`tests/busines
 
 # 3. Counting the measure after two weeks
 
-The measure (decision 0092 س8): two weeks after Business lines reach the install, at least 90% of the Cards any Agent
+The measure (decision 0092, question 8): two weeks after Business lines reach the install, at least 90% of the Cards any Agent
 made sit under their right line; right means no line-change comment, and not left under Whole Company while the work
 belongs to a line; Omar checks 20 random Whole Company Cards.
 

@@ -17,19 +17,19 @@ The nine stages carry rules: an approval starts when a card enters the review st
 
   | Stage | Column |
   | --- | --- |
-  | أفكار (Ideas) | Ideas |
-  | بريف جاهز (Brief ready) | Planned |
-  | كتابة (Writing) | In progress |
-  | تصميم ومونتاج (Design and editing) | In progress |
-  | مراجعة (Review) | Waiting on you |
-  | معتمد (Approved) | Planned |
-  | مجدول للنشر (Scheduled) | Planned |
-  | منشور (Published) | Live |
-  | إعلانات شغالة (Running ads) | Live |
-  | خلص (Done), added | Done |
+  | Ideas | Ideas |
+  | Brief ready | Planned |
+  | Writing | In progress |
+  | Design and editing | In progress |
+  | Review | Waiting on you |
+  | Approved | Planned |
+  | Scheduled | Planned |
+  | Published | Live |
+  | Running ads | Live |
+  | Done, added | Done |
 
 - A renamed or added stage is placed by what it is: Ideas and review by their kind, a keyed stage (writing, design, approved, scheduled) by its key, another stage before review is Planned when it comes before writing and In progress after it, and any other stage after review is Live. Only the review stage is "Waiting on you".
-- Every Company gets a «خلص» (Done) stage after the others. It is after review, so, as for every stage after review, only Owners and Managers move a card there.
+- Every Company gets a Done stage after the others. It is after review, so, as for every stage after review, only Owners and Managers move a card there.
 - A card moved on the board names a column (`move_work_card_to_column`). It goes to that column's stage of the card's own kind when there is one (Live back to Planned is Approved, so an approved card stays approved), otherwise to the column's first stage. The move runs as the person, so every stage rule and row-level security apply, and it is logged like any stage change.
 - Version approval stays a decision inside a Card. A card waiting for a decision shows in "Waiting on you"; it leaves the column by the decision, not by a drag, and the board does not drop a card into the column (a card is sent for approval from the Card).
 - "Waiting on you" also shows a Card whose chat waits on its person (#146): its stage does not change, and it leaves the column by the answer or "Done it", not by a drag.

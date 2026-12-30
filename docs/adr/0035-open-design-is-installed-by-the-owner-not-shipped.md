@@ -5,9 +5,9 @@ date: 2026-11-27
 
 # Open Design is installed by the Owner, not shipped
 
-> Since 2026-11-26 (#902) the Role these ADRs call **Owner** is named **Administrator / أدمن**: same Role, new word; the code keeps `owner`.
+> Since 2026-11-26 (#902) the Role these ADRs call **Owner** is named **Administrator**: same Role, new word; the code keeps `owner`.
 
-Omar's decision of 2026-11-27 (vault decision 0079, spec #909): «تنزيلة دي حسب رغبة اللي هيحمل gtmworks، وطالما هيعرف ينزل gtmworks يبقي هيعرف ينزل opendesign ويربطه بيه». Open Design is the Owner's to install, and it connects exactly as Hermes connects it: as a command MCP server. This record supersedes [ADR 0025](0025-open-design-draws-with-the-company-engine.md) entirely and the "Open Design" paragraph of [ADR 0024](0024-command-mcp-servers-run-in-the-work-sandbox.md); the rest of ADR 0024 holds. It is reversible.
+Omar's decision of 2026-11-27 (vault decision 0079, spec #909): Open Design is downloaded only if the person who installs gtmworks wants it, and whoever can install gtmworks can install Open Design and connect it. Open Design is the Owner's to install, and it connects exactly as Hermes connects it: as a command MCP server. This record supersedes [ADR 0025](0025-open-design-draws-with-the-company-engine.md) entirely and the "Open Design" paragraph of [ADR 0024](0024-command-mcp-servers-run-in-the-work-sandbox.md); the rest of ADR 0024 holds. It is reversible.
 
 ## Context
 

@@ -32,7 +32,7 @@ def answer(name, asked):
         filters = {one["field"]: one["value"] for one in asked.get("filtering", [])}
         gone, ads = "effective_status" in filters, asked["level"] == "ad"
         rows = [] if asked["ad_account_id"] != "1" else [("a9", "Old ad", 200)] if gone and ads else [("c99", "Archived", 200)] if gone else (
-            [("a1", "فيديو 1", 900), ("a2", "Static", 100)] if ads else [("c1", "حملة الشتاء", 1000)] + [(f"c{n}", f"Campaign {n}", 0) for n in range(2, 31)])
+            [("a1", "Video 1", 900), ("a2", "Static", 100)] if ads else [("c1", "Winter campaign", 1000)] + [(f"c{n}", f"Campaign {n}", 0) for n in range(2, 31)])
         if ads and filters["campaign.id"] != (["c99"] if gone else ["c1"]):
             rows = []
         at = int(asked.get("cursor") or 0)

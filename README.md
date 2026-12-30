@@ -10,6 +10,7 @@ Open-source, self-hosted marketing operating system where the people who run one
 - **Plan campaigns on the Plan board**, with lists, cards and routines. <img src="docs/images/plan-board-1440.webp" width="420" alt="Plan board">
 - **Follow the Agents' work on the Kanban board** and open a card to read its runs. <img src="docs/images/kanban-card-1440.webp" width="420" alt="A Kanban card">
 - **Read the numbers** and what needs your attention on Numbers. <img src="docs/images/numbers-1440.webp" width="420" alt="Numbers">
+- **Write in Arabic or in English.** The interface is in English, and what people and Agents write is shown in its own direction, Arabic from right to left.
 
 ## Install
 

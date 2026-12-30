@@ -2,24 +2,22 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-test('agent work glossary defines every agreed term in English and Arabic', () => {
+test('agent work glossary defines every agreed term', () => {
  const glossary=readFileSync('GLOSSARY.md','utf8');
- for(const [english,arabic] of [['Agent','وكيل'],['Run','تشغيل'],['Kanban board','الكانبان بورد'],['Task','مهمة'],['Assignee','المسؤول'],['Attachment','مرفق'],['Archived','مؤرشف'],['Review','مراجعة'],['Business line','خط عمل'],['Routine','روتين'],['Skill','مهارة'],['Connection','ربط'],['Inbox','الوارد']]) {
-  assert.ok(glossary.includes(`**${english} / ${arabic}**:`), `${english} / ${arabic}`);
- }
+ for(const term of ['Agent','Run','Kanban board','Task','Assignee','Attachment','Archived','Review','Business line','Routine','Skill','Connection','Inbox']) assert.ok(glossary.includes(`**${term}**:`),term);
 });
 // Spec #831 (#846): the board is the Engine's own Kanban board. Its terms say what was built, and the old board's leave:
 // no Version, no Approval, no Handed to you and no Handover.
 test('the glossary says what the Engine\'s board is and holds none of the old board\'s terms', () => {
  const glossary=readFileSync('GLOSSARY.md','utf8');
- const entry=term=>{ const start=glossary.indexOf(`**${term} /`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
- for(const gone of ['Version','Approval','Handed to you','Handover']) assert.ok(!glossary.includes(`**${gone} /`),`${gone} has left the glossary`);
+ const entry=term=>{ const start=glossary.indexOf(`**${term}**:`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
+ for(const gone of ['Version','Approval','Handed to you','Handover']) assert.ok(!glossary.includes(`**${gone}**`),`${gone} has left the glossary`);
  // The old board's Project (a group of Cards) left with it; the word came back for a folder an Agent works in (#1497).
  assert.doesNotMatch(entry('Project'),/Card/);
  assert.match(entry('Project'),/folder of one Agent's own folder of the Work sandbox/);
  // ADR 0050 (vault decision 0152): the Card is now a Task on the Kanban board, which follows Hermes's rules: archived,
  // and deleted for good only by an Administrator or a Manager; given to an Agent only.
- assert.ok(!glossary.includes('**Card /'),'Card has left the glossary');
+ assert.ok(!glossary.includes('**Card**'),'Card has left the glossary');
  assert.match(entry('Task'),/Hermes Kanban task/);
  assert.match(entry('Task'),/an Administrator or a Manager may also delete one for good/);
  assert.match(entry('Kanban board'),/exactly as Hermes draws it/);
@@ -33,8 +31,8 @@ test('the glossary says what the Engine\'s board is and holds none of the old bo
 // old way leave: no Agent request, no Request to open an Agent and no Change proposal.
 test('the glossary says how the main Agent makes an Agent and holds none of the old way\'s terms', () => {
  const glossary=readFileSync('GLOSSARY.md','utf8');
- const entry=term=>{ const start=glossary.indexOf(`**${term} /`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
- for(const gone of ['Agent request','Request to open an Agent','Change proposal']) assert.ok(!glossary.includes(`**${gone} /`),`${gone} has left the glossary`);
+ const entry=term=>{ const start=glossary.indexOf(`**${term}**:`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
+ for(const gone of ['Agent request','Request to open an Agent','Change proposal']) assert.ok(!glossary.includes(`**${gone}**`),`${gone} has left the glossary`);
  assert.match(entry('Main Agent'),/one tool that gtmworks's plugin gives it inside the Company's Engine, which the Engine calls natively/);
  assert.match(entry('Main Agent'),/Anyone else who asks is refused/);
  assert.match(entry('Main Agent'),/nothing waits on anyone/);
@@ -44,8 +42,8 @@ test('the glossary says how the main Agent makes an Agent and holds none of the 
 // or a Conversation.
 test('the glossary holds no Channel, and no term names a channel', () => {
  const glossary=readFileSync('GLOSSARY.md','utf8');
- const entry=term=>{ const start=glossary.indexOf(`**${term} /`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
- assert.ok(!glossary.includes('**Channel /'),'Channel has left the glossary');
+ const entry=term=>{ const start=glossary.indexOf(`**${term}**:`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
+ assert.ok(!glossary.includes('**Channel**'),'Channel has left the glossary');
  assert.doesNotMatch(glossary.replace(/marketing channels?/gi,''),/channel|قناة|قنوات/i,'a channel is named only as a marketing one');
  assert.match(entry('Run'),/a Task's work is a Run on that Task, and a Routine's is a Run too\./);
  assert.match(entry('Archived'),/Said of a Task \(the Engine's own archived status, which stops its open Run first, after one confirmation\) or a Conversation; archiving deletes neither\./);
@@ -54,8 +52,8 @@ test('the glossary holds no Channel, and no term names a channel', () => {
 // Company's shared Skills carry the Company knowledge, not a lesson: what the whole team shares is written there.
 test('the glossary holds no Lesson, and the Company\'s shared Skills name no lesson', () => {
  const glossary=readFileSync('GLOSSARY.md','utf8');
- const entry=term=>{ const start=glossary.indexOf(`**${term} /`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
- assert.ok(!glossary.includes('**Lesson /'),'Lesson has left the glossary');
+ const entry=term=>{ const start=glossary.indexOf(`**${term}**:`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
+ assert.ok(!glossary.includes('**Lesson**'),'Lesson has left the glossary');
  assert.doesNotMatch(glossary,/\blessons?\b|team-lessons|درس/i,'no term names a lesson');
  assert.match(entry('Company\'s shared Skills'),/The Company knowledge is kept there/);
  assert.doesNotMatch(entry('Skill'),/team-lessons/);
@@ -64,8 +62,8 @@ test('the glossary holds no Lesson, and the Company\'s shared Skills name no les
 // untouched ones. Vault decision 0152 (ADR 0050) names it Routine again, on the screens too, so that «مهمة» is only a Task.
 test('the glossary says what a Routine does, under one word', () => {
  const glossary=readFileSync('GLOSSARY.md','utf8');
- const entry=term=>{ const start=glossary.indexOf(`**${term} /`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
- assert.ok(!glossary.includes('**Recurring task /'),'the entry is under the word Routine');
+ const entry=term=>{ const start=glossary.indexOf(`**${term}**:`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
+ assert.ok(!glossary.includes('**Recurring task**'),'the entry is under the word Routine');
  assert.match(entry('Routine'),/cron job of its Agent's own Engine profile/);
  assert.doesNotMatch(entry('Routine'),/ordinary card|untouched|alert/i);
  assert.doesNotMatch(glossary.replace(entry('Routine'),''),/Recurring tasks?|مهمة متكررة/,'every other entry says Routine');
@@ -117,7 +115,7 @@ test('the four roles are documented with fixed meanings, and no Grant', () => {
  const glossary=readFileSync('GLOSSARY.md','utf8');
  assert.ok(!/reviewer/i.test(glossary),'the reviewer Role is gone');
  assert.ok(glossary.includes('Administrator, Manager, Contributor, or Viewer'));
- assert.ok(!glossary.includes('**Grant /'),'Grant has left the glossary');
+ assert.ok(!glossary.includes('**Grant**'),'Grant has left the glossary');
  assert.doesNotMatch(glossary,/\bgrants?\b|money figures|customer data|صلاحية منفصلة/i,'no term names a Grant');
  assert.doesNotMatch(glossary,/may change what every role/i,'no Company changes a Role\'s permissions');
 });
@@ -489,7 +487,7 @@ test('a failed app sign-in\'s log line is redacted whole before it is bounded, s
 // Engine's, with a waiting message in the Engine's queue.
 test('the glossary says a Conversation is its Engine session, with one row in gtmworks', () => {
  const glossary=readFileSync('GLOSSARY.md','utf8');
- const entry=term=>{ const start=glossary.indexOf(`**${term} /`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
+ const entry=term=>{ const start=glossary.indexOf(`**${term}**:`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
  assert.match(entry('Conversation'),/that session is its only record/);
  assert.match(entry('Conversation'),/gtmworks keeps one row for it/);
  assert.doesNotMatch(entry('Conversation'),/append-only record/);

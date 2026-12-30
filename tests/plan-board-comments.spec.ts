@@ -276,7 +276,7 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   await open.getByRole('button',{name:t.bold}).click();
   await author.page.keyboard.type('Draft');
   await box.press('End');
-  await author.page.keyboard.type(' is ready @Mar');
+  await author.page.keyboard.type(' is ready @Mart');
   const offered=open.getByRole('listbox',{name:t.mentionSomeone});
   await expect(offered.getByRole('option',{name:'Marta'})).toBeVisible();
   await box.press('Enter');
