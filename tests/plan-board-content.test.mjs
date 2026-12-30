@@ -19,7 +19,7 @@ function scripted() {
    if(text.includes('from plan_board.content_reviewers r')&&text.startsWith('select p.person_id as id')) return [{id:person,name:'Reviewer'}];
    if(text.includes('from plan_board.boards b where b.id=$1 and b.company_id=$2')) return [{id:board}];
    if(text.includes('b.template_category as "templateCategory"')) return [{id:board,name:'Board',visibility:'private',closedAt:null,madeAt:new Date(0),madeBy:person}];
-   if(text.startsWith('select role from plan_board.members')) return [{role:'admin'}];
+   if(text.startsWith('select role')&&text.includes('from plan_board.members')) return [{role:'admin'}];
    return [{ok:true}];
   }};
  return db;

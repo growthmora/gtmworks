@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(31);
+select plan(37);
 -- #1384: a Member mentions an Agent on a Plan card. RS Learning's main Agent is everyone's; "Nour" is picked for the
 -- Contributor (…03) alone; the Owner (…01) sees every Agent. The Agents each may mention (plan_board.agent_picks) are
 -- the ones public.agent_visible_to shows them. The worker reads open mentions with whether each may still go on, a Run's
@@ -137,6 +137,32 @@ select is((select allowed from public.plan_board_mention_work() where id='b13840
  'the worker reads a withdrawn mention as refused');
 select is((select count(*)::int from public.plan_board_mention_granted('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')),0,'and its grant answers nothing');
 reset role;
+
+-- #5563: a rule an Agent made on a board it manages asks another Agent of the board: the mention names the Agent that
+-- asked and no person, whoever is shown either Agent, and its Run acts as the mentioned Agent itself.
+set local role plan_board;
+select set_config('plan_board.company','10000000-0000-0000-0000-000000000001',true);
+select lives_ok($$insert into public.plan_board_mentions(id,company_id,board_id,card_id,comment_id,agent_id,asked_by_agent) values
+ ('b1384000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','b1384100-0000-0000-0000-000000000001','b1384200-0000-0000-0000-000000000001',
+  'b1384300-0000-0000-0000-000000000003','a1384000-0000-0000-0000-000000000001','a1384000-0000-0000-0000-000000000002')$$,'the Add-on asks an Agent for another Agent');
+reset role;
+select throws_ok($$update public.plan_board_mentions set person_id='20000000-0000-0000-0000-000000000003' where id='b1384000-0000-0000-0000-000000000003'$$,'23514',null,
+ 'a mention is asked by a person or by an Agent, never both');
+delete from public.member_agent_access where agent_id='a1384000-0000-0000-0000-000000000001';
+update public.plan_board_mentions set session='plan-mention-3',
+ grant_hash=encode(sha256(convert_to('CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA','UTF8')),'hex') where id='b1384000-0000-0000-0000-000000000003';
+set local role service_role;
+select is((select allowed from public.plan_board_mention_work() where id='b1384000-0000-0000-0000-000000000003'),true,
+ 'the worker lets it go on whoever the Agent is picked for');
+select is((select row(person_id,agent_id,role)::text from public.plan_board_mention_granted('CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')),
+ '(a1384000-0000-0000-0000-000000000001,a1384000-0000-0000-0000-000000000001,agent)','its grant answers as the mentioned Agent itself, for nobody');
+reset role;
+update public.plan_board_mentions set withdrawn_at=now() where id='b1384000-0000-0000-0000-000000000003';
+set local role service_role;
+select is((select count(*)::int from public.plan_board_mention_granted('CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')),0,'withdrawn, as when the mentioned Agent leaves the board, its grant answers nothing');
+reset role;
+delete from public.hermes_agents where id='a1384000-0000-0000-0000-000000000002';
+select is((select count(*)::int from public.plan_board_mentions where id='b1384000-0000-0000-0000-000000000003'),0,'and it goes with the Agent that asked');
 
 select * from finish();
 rollback;

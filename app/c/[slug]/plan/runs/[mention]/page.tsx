@@ -43,7 +43,8 @@ export default async function PlanRunPage({params}:{params:Promise<{slug:string,
  if(!readable.every(Boolean)) notFound();
  const [{data:agent},{data:person}]=await Promise.all([
   db.from('hermes_agents').select('id,name,profile').eq('company_id',company.id).eq('id',run.agent_id).maybeSingle(),
-  db.from('people').select('name').eq('id',run.person_id).maybeSingle(),
+  // One a rule another Agent made asked (#5563) names no person.
+  run.person_id?db.from('people').select('name').eq('id',run.person_id).maybeSingle():{data:null},
  ]);
  if(!agent) notFound();
  const {t}=i18n();
@@ -62,7 +63,7 @@ export default async function PlanRunPage({params}:{params:Promise<{slug:string,
     <AgentFace agent={agent.id} size={40}/>
     <div>
      <h1 className="page-title"><bdi>{t('planRunTitle',agent.name)}</bdi></h1>
-     <p className="page-sub"><bdi>{t('planRunAskedBy',person?.name??t('logSomeone'))}</bdi> · <span className={`plan-run-state ${state}`}>{t(`planRunState_${state}`)}</span></p>
+     <p className="page-sub"><bdi>{run.person_id?t('planRunAskedBy',person?.name??t('logSomeone')):t('planRunAskedByRule')}</bdi> · <span className={`plan-run-state ${state}`}>{t(`planRunState_${state}`)}</span></p>
     </div>
     <Link className="btn btn--secondary" href={card}>{t('planRunBack')}</Link>
    </header>

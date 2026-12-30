@@ -112,3 +112,20 @@ test('a long keyword is cut at 200 characters, never in the middle of one (#1878
  assert.equal([...keyword].length,200);
  assert.ok(keyword.isWellFormed());
 });
+
+test('the keyword finds a card by its number, with or without #, that number and no other, and by its list\'s name in either language (#5556)',()=>{
+ const cards=[{id:'1',name:'Launch',number:1,list:'Ideas'},{id:'12',name:'Reel',number:12,list:'جاهز للنشر'},{id:'112',name:'Story about 12 lessons',number:112,list:'Ready to post'}];
+ const shown=(/** @type {string} */ keyword)=>cards.filter(card=>shownBy(card,{...noFilter(),keyword},{listName:card.list})).map(card=>card.id);
+ assert.deepEqual(shown('#12'),['12']);
+ assert.deepEqual(shown('#1'),['1']);
+ // A number is the start of a word of a title too, so the last card's text is found; card 12 is not, by its number.
+ assert.deepEqual(shown('1'),['1','112']);
+ assert.deepEqual(shown('12'),['12','112']);
+ // Written in the digits of the other keyboard.
+ assert.deepEqual(shown('#١٢'),['12']);
+ assert.deepEqual(shown('ready to'),['112']);
+ assert.deepEqual(shown('للنشر'),['12']);
+ assert.deepEqual(shown('ideas'),['1']);
+ // A card not saved yet has no number.
+ assert.equal(shownBy({id:'new',name:'New',number:null},{...noFilter(),keyword:'#12'},{}),false);
+});

@@ -613,7 +613,7 @@ test.setTimeout(180_000);
   await expect(open).toBeVisible();
   const menu=open.getByRole('group',{name:en.actions});
   await open.getByRole('button',{name:en.actions,exact:true}).click();
-  await expect(menu.getByRole('button')).toHaveText([en.join,en.moveAction,en.copyAction,en.mirrorAction,en.makeTemplate,en.watch,en.shareAction,en.handOverCard,en.archiveCard,en.mergeAction]);
+  await expect(menu.getByRole('button')).toHaveText([en.join,en.moveAction,en.copyAction,en.mirrorAction,en.makeTemplate,en.watch,en.shareAction,en.handOverCard,en.archiveCard,en.mergeAction,en.pieceAction]);
 
   // Voting: the board has it on; the vote shows on the card and its front.
   await open.getByRole('button',{name:en.vote,exact:true}).click();

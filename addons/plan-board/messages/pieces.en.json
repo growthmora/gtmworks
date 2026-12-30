@@ -1,0 +1,15 @@
+{
+ "pieceAction": "Another channel of…",
+ "pieceTitle": "Another channel of",
+ "pieceSaid": "Choose the card this one is another channel of. The Calendar shows the two as one entry when they are due at the same time.",
+ "pieceSection": "Channels of this piece",
+ "pieceLeave": "No longer a channel of it",
+ "pieceJoined": "{0} is now another channel of {1}.",
+ "pieceLeft": "{0} is no longer a channel of another card.",
+ "pieceEntry": "One piece on {0} channels",
+ "pieceNotMoved": "Nothing was moved. Every card kept its date.",
+ "didPieceJoined": "{0} made {1} another channel of {3}",
+ "didPieceLeft": "{0} took {1} out of its piece",
+ "historyPieceJoined": "made it another channel of {0}",
+ "historyPieceLeft": "took it out of its piece"
+}

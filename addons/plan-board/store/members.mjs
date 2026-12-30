@@ -4,6 +4,8 @@ import { foldedSql, likes, nameOrder } from '../public/folded.mjs';
 import { askedAs } from '../public/meant.mjs';
 import { accessOf, actingRole, boardFor, cappedRole, guestLock, idOf, mayAdd, notFound, personAsking, readBoard, readsBoardOf, roleOf, roleRefused, sharedUsername, withUsername } from './access.mjs';
 import { recordActivity, mirrorsOfBoard } from './activity.mjs';
+import { withdrawAgentAsked } from './comments.mjs';
+import { managingEnded } from './managing.mjs';
 
 // Who is on a board (#1370, #1701): its members, the people a member is invited from, added, given a role and removed.
 /** @typedef {import('./frame.mjs').Asker} Asker */
@@ -74,15 +76,18 @@ export const membersStore=({inCompany})=>({
    */
   members:(by,boardId)=>inCompany(by,async db=>{
    const access=await readBoard(db,by,boardId);
-   // An Agent on the board (#3421) is listed beside its people, with its own name and its face's colour.
+   // An Agent on the board (#3421) is listed beside its people, with its own name, its face's colour and whether it
+   // manages the board (#5563).
    // A person with a photo is marked so (#3420). One removed from the Company since is no one's to list or change: their
    // place on the board is kept beside it, and is theirs again if they come back.
-   const members=(await db.query(`select m.person_id as id,coalesce(p.name,g.name,'') as name,m.role,${memberStanding} as "companyRole",
+   const members=(await db.query(`select m.person_id as id,coalesce(p.name,g.name,'') as name,m.role,m.manages_since as manages,(select b.name from plan_board.people b where b.person_id=m.manages_by and b.company_id=$2) as "managesBy",${memberStanding} as "companyRole",
     case when g.agent_id is null then null else g.colour end as colour,p.photo is not null as photo,${!by.person||by.role===guest?'null':sharedUsername} as username from plan_board.members m
     left join plan_board.people p on p.person_id=m.person_id and p.company_id=$2 left join plan_board.agents g on g.agent_id=m.person_id and g.company_id=$2
     where m.board_id=$1 and (p.person_id is not null or g.agent_id is not null)
     order by m.added_at,m.person_id`,[access.id,by.company]))
-    .map(withUsername).map(({colour,photo,...row})=>({...row,role:actingRole(row.companyRole,row.role),...row.companyRole===agentRole?{agent:true,colour}:photo?{photo:true}:{}}));
+    .map(withUsername).map(({colour,photo,manages,managesBy,...row})=>({...row,role:actingRole(row.companyRole,row.role),...row.companyRole===agentRole
+     // Who let it, and when, is its Admins' to read.
+     ?{agent:true,colour,manages:Boolean(manages),...manages&&access.role==='admin'?{managing:{by:managesBy??null,at:new Date(manages).toISOString()}}:{}}:photo?{photo:true}:{}}));
    const [asked]=by.person?await db.query('select 1 from plan_board.join_requests where board_id=$1 and person_id=$2',[access.id,by.person]):[];
    const answer={visibility:access.visibility,members,you:{id:by.person||null,role:access.role,member:access.member,asked:Boolean(asked),mayAdd:mayAdd(access)}};
    if(access.role!=='admin') return answer;
@@ -178,8 +183,10 @@ export const membersStore=({inCompany})=>({
    if(cappedRole(member.companyRole,role)!==role) throw roleRefused(member.companyRole);
    if(member.role===role) return {id:member.id,role};
    if(member.role==='admin'&&await lastAdmin(db,by,access.id,member.id)) throw new Refused(409,'lastAdmin');
-   await db.query('update plan_board.members set role=$3 where board_id=$1 and person_id=$2',[access.id,member.id,role]);
+   // An Agent made an Observer manages the board no more (#5563): the permission is a Member's.
+   await db.query("update plan_board.members set role=$3,manages_since=case when $3='member' then manages_since end,manages_by=case when $3='member' then manages_by end where board_id=$1 and person_id=$2",[access.id,member.id,role]);
    await recordActivity(db,by,{board:access.id,kind:'member.role',before:{person:member.id,role:member.role},after:{person:member.id,role}});
+   if(member.companyRole===agentRole&&role!=='member') await managingEnded(db,by,access.id,member.id);
    return {id:member.id,role};
   }),
 
@@ -205,6 +212,8 @@ export const membersStore=({inCompany})=>({
    await mirrorsOfBoard(db,access.id);
    await recordActivity(db,by,leaving?{board:access.id,kind:'member.left',before:{person:member.id,role:member.role}}
     :{board:access.id,kind:'member.removed',before:{person:member.id,role:member.role}});
+   // An Agent off the board manages it no more, and a Run another Agent's rule asked of it there is not started (#5563).
+   if(member.companyRole===agentRole) { await managingEnded(db,by,access.id,member.id); await withdrawAgentAsked(db,access.id,member.id); }
    return {id:member.id};
   }),
 });

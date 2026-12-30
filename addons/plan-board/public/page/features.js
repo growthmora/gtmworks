@@ -238,7 +238,7 @@ export function drawDirectory() {
   const back = t('automationBackTo', held.board.name);
   const pageHead = el('header', { class: 'au-pagehead pu-pagehead' },
     el('button', { type: 'button', class: 'ibtn', id: 'power-ups-close', 'aria-label': back, title: back, onclick: closePowerUps }, icon('chevLeft', 16)),
-    icon('plug', 16), el('p', { class: 'au-pagetitle' }, el('strong', { text: t('powerUps') }), el('span', { class: 'au-pageboard', dir: 'auto', text: ` · ${held.board.name}` })),
+    icon('plug', 16), el('p', { class: 'au-pagetitle' }, el('strong', { text: t('powerUps') }), el('span', { class: 'au-pageboard' }, ' · ', el('bdi', { text: held.board.name }))),
     mayChange() ? null : el('span', { class: 'au-viewonly', text: t('automationViewOnly') }));
   const dir = el('section', { class: 'pu-dir', id: 'power-ups-directory', role: 'dialog', 'aria-label': t('powerUps') }, pageHead, el('div', { class: 'pu-page' }, drawNav(), drawDirectoryBody()));
   dir.addEventListener('keydown', event => {

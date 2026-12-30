@@ -7,7 +7,7 @@ import { everyAgentTools, mainAgentTools, planBoardTools } from '../lib/engine/p
 
 // #3539: the Plan board tools every Agent's profile is offered are named once, in the plugin's manifest (plugin.yaml),
 // and the install checks read them from lib/engine/plan-board-tools.mjs. The plugin's own Python runs here with a ctx
-// that records what plan.py and board.py register: a tool either module registers that the manifest leaves out would be
+// that records what plan.py, board.py and board_manage.py register: a tool either module registers that the manifest leaves out would be
 // refused by every install check as a tool of the main Agent's own, so it fails here first.
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const plugin=join(root,'lib/engine/gtmworks-plugin');
@@ -35,6 +35,7 @@ class Ctx:
 ctx = Ctx()
 importlib.import_module('gp.plan').register(ctx)
 importlib.import_module('gp.board').register(ctx)
+importlib.import_module('gp.board_manage').register(ctx)
 print(json.dumps(ctx.tools))
 `;
 const registered=()=>{
@@ -43,9 +44,9 @@ const registered=()=>{
  return JSON.parse(ran.stdout);
 };
 
-test('the Plan board tools plan.py and board.py register are the ones the plugin manifest names, each in its toolset (#3539)',()=>{
+test('the Plan board tools plan.py, board.py and board_manage.py register are the ones the plugin manifest names, each in its toolset (#3539)',()=>{
  const tools=registered();
- assert.ok(tools.length>0,'plan.py and board.py register their tools');
+ assert.ok(tools.length>0,'plan.py, board.py and board_manage.py register their tools');
  assert.deepEqual(tools.filter(([,toolset])=>toolset!=='gtmworks'),[],'every Plan board tool is in the plugin\'s toolset');
  assert.deepEqual(tools.map(([name])=>name).sort(),[...planBoardTools].sort());
 });

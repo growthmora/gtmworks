@@ -1,0 +1,21 @@
+/* "Manage this board" under an Agent's row of the Share dialog (#5563, page/managing.js): a line that says whether it is on,
+   and opened, what it allows and what it does not. Values are tokens.css's; logical properties throughout. */
+.people li:has(> .managing) { flex-wrap: wrap; row-gap: 4px; }
+.people li > .managing { flex: 1 1 100%; min-width: 0; padding-inline-start: 44px; }
+.managing-open { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px; margin-inline-start: -8px; border: 0; border-radius: var(--pb-r-6); background: none; color: var(--pb-list-fg);
+  font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); text-align: start; cursor: pointer; }
+.managing-open:hover { background: var(--pb-hover); }
+.managing-state { padding: 0 8px; border-radius: var(--pb-r-full); background: var(--pb-btn-bg); color: var(--pb-list-fg-subtle); font-size: var(--pb-fs-12); }
+.managing-open[data-manages="true"] .managing-state { background: var(--pb-primary-bg); color: var(--pb-primary-fg); }
+.managing-panel { display: grid; gap: 8px; margin-block-start: 4px; padding: 12px; border-radius: var(--pb-r-8); background: var(--pb-pane); font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); overflow-wrap: anywhere; }
+.managing-panel p, .managing-panel ul { margin: 0; }
+.managing-panel ul { padding-inline-start: 20px; }
+.managing-panel li { display: list-item; padding: 0; }
+.managing-panel .managing-title { font-weight: 500; }
+.managing-panel > button { justify-self: start; max-width: 100%; min-height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-6); background: var(--pb-btn-bg); color: var(--pb-list-fg);
+  font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.managing-panel > button.primary { background: var(--pb-primary-bg); color: var(--pb-primary-fg); }
+@media (max-width: 640px) {
+  .people li > .managing { padding-inline-start: 0; }
+  .managing-open, .managing-panel > button { min-height: 44px; }
+}

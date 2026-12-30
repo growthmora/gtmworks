@@ -105,7 +105,7 @@ export function goneAddressTo(slug,segment,{guest:isGuest=false}={}) {
 }
 /**
  * A member Agent's standing (#3421, ADR 0068): one of the Company's Agents working a Plan board it is a member of, as
- * itself. The gate passes it with its own id as the person and as the Agent, and no mention or act; its reach is its
+ * itself. The gate passes it with its own id as the person and as the Agent, and no act; its reach is its
  * member row and Board role alone (store/access.mjs), never the Company's editing or a board's visibility.
  */
 export const agentRole='agent';
@@ -116,7 +116,7 @@ export const agentRole='agent';
  */
 export const adminsAlone=Object.freeze(['link.made','link.deleted','join.asked','join.declined','guest.invited']);
 /**
- * Every kind of a board's activity entry, as its database checks them (the last of migrations/ to set them, 0025_automation_kinds.sql): its Activity
+ * Every kind of a board's activity entry, as its database checks them (the last of migrations/ to set them): its Activity
  * panel (#1381) has a sentence for each. A comment's kinds start `comment.`: the panel's Comments tab reads those alone.
  */
 export const activityKinds=Object.freeze(['board.created','list.created','list.renamed','list.moved',
@@ -137,7 +137,9 @@ export const activityKinds=Object.freeze(['board.created','list.created','list.r
  'card.template','card.merged','card.voted','card.unvoted','board.background','board.template',
  'board.feature','field.created','field.changed','field.moved','field.deleted','card.field_set','card.field_changed','card.field_cleared',
  'board.imported','card.location_set','card.location_removed','rule.made','rule.changed','rule.deleted','rule.stopped',
- 'board.content_reviewer','card.content_submitted','card.content_withdrawn','card.content_answered','card.content_allowed']);
+ 'board.content_reviewer','card.content_submitted','card.content_withdrawn','card.content_answered','card.content_allowed',
+ 'member.manages_given','member.manages_taken',
+ 'board.schedule_list','card.content_held','card.content_released','card.piece_joined','card.piece_left']);
 /**
  * A board's settings (#1381) as its API names them, each with the values it may take; only its Admins change them.
  * `commenting`: who may comment on its Plan cards; `addingMembers`: who may add and remove its members;
@@ -512,8 +514,9 @@ export function cameThroughGate(headers,key) {
  if(!uuid.test(company)) return null;
  if(onSince&&!isInstant(onSince)) return null;
  const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention), act=read(gateHeaders.act);
- // A member Agent (#3421) is its own person, with no mention and no act.
- if(role===agentRole) { if(!uuid.test(agent)||person.toLowerCase()!==agent.toLowerCase()||mention||act) return null; }
+ // A member Agent (#3421) is its own person, with no act; the mention only of the Run a rule another Agent made asked of
+ // it (#5563), which acts for nobody.
+ if(role===agentRole) { if(!uuid.test(agent)||person.toLowerCase()!==agent.toLowerCase()||(mention&&!uuid.test(mention))||act) return null; }
  else if(role===visitor?person!=='':!uuid.test(person)||!roles.includes(/** @type {any} */(role))) return null;
  if(!prefixPattern.test(prefix)) return null;
  if((agent||mention||act)&&role!==agentRole) { if(!uuid.test(agent)||(mention?!uuid.test(mention)||act:!uuid.test(act))||role===guest||role===visitor) return null; }

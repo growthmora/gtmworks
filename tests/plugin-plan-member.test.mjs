@@ -105,6 +105,30 @@ class Route(BaseHTTPRequestHandler):
                 return self.answer(400, {'error': 'contentNoText', 'channel': body['channels'][0]['name']})
             return self.answer(201, {'reviewer': {'id': OTHER, 'name': 'Rana'}, 'repeated': False,
                                      'submissions': [{'id': ITEM, 'version': 2, 'state': 'waiting'}]})
+        # #5556: a card's content put on hold and taken off it, and a card said to be another channel of one piece.
+        if path == f'cards/{CARD}/content/hold':
+            return self.answer(200, {'submissions': [{'id': ITEM, 'version': 1, 'state': 'waiting' if self.command == 'DELETE' else 'onHold'}]})
+        if path == f'cards/{CARD}/piece':
+            return self.answer(400, {'error': 'pieceCardInvalid'}) if body and body['of'] == CARD else self.answer(200, {'id': CARD, 'piece': None if self.command == 'DELETE' else ITEM})
+        # #5563: a board the Agent manages (LIST), and one it does not (OTHER).
+        if path == f'boards/{OTHER}/lists':
+            return self.answer(403, {'error': 'agentNotManager'})
+        if path == f'boards/{LIST}/lists':
+            return self.answer(201, {'id': ITEM, 'name': body['name']})
+        if path == f'lists/{ITEM}':
+            return self.answer(200, {'id': ITEM, **body})
+        if path == f'boards/{LIST}/rules' and self.command == 'GET':
+            return self.answer(200, {'rules': [], 'agents': [{'id': OTHER, 'name': 'Sami'}]})
+        if path == f'boards/{LIST}/rules/log':
+            return self.answer(200, [{'id': 1, 'outcome': 'done'}])
+        if path == f'boards/{LIST}/rules':
+            return self.answer(201, {'id': CHECKLIST, **body})
+        if path == f'rules/{CHECKLIST}':
+            return self.answer(200, {'deleted': CHECKLIST} if self.command == 'DELETE' else {'id': CHECKLIST, **body})
+        if path == f'rules/{OTHER}':
+            return self.answer(403, {'error': 'ruleNotYours'})
+        if path == f'boards/{LIST}':
+            return self.answer(403, {'error': 'notManaged'}) if 'visibility' in body else self.answer(200, {'id': LIST, **body})
         return self.answer(404, {'error': 'notFound'})
     do_GET = do_POST = do_PATCH = do_PUT = do_DELETE = handle_one
 
@@ -179,6 +203,34 @@ said['file_lines_length'] = len(asked[-1]['body']['description'])
 said['edited_first'] = call(board.add_card_to_list, {'listId': LIST, 'name': 'Edited', 'descriptionFile': 'ag-x/approved.md'}, 'run-2')
 (work / 'ag-x' / 'approved.md').write_text('changed since', encoding='utf-8')
 said['edited_again'] = call(board.add_card_to_list, {'listId': LIST, 'name': 'Edited', 'descriptionFile': 'ag-x/approved.md'}, 'run-2')
+# #5556: a card's content held with its reason and released, and a card joined to another channel of its piece and taken out.
+def sent(handler, args):
+    before = len(asked)
+    read = call(handler, args)
+    return {'read': read, 'asks': [[one['method'], one['path'].removeprefix('/api/plan-board/member/'), one['body']] for one in asked[before:]]}
+said['held'] = sent(board.hold_content, {'cardId': CARD, 'reason': 'Waits for the price'})
+said['released'] = sent(board.hold_content, {'cardId': CARD, 'reason': None})
+said['joined'] = sent(board.join_channel, {'cardId': CARD, 'ofCardId': OTHER})
+said['left'] = sent(board.join_channel, {'cardId': CARD, 'ofCardId': None})
+said['joined_itself'] = sent(board.join_channel, {'cardId': CARD, 'ofCardId': CARD})
+# #5563: what an Agent that manages a board does beside a Member's acts.
+manage = importlib.import_module('gp.board_manage')
+BUTTON = {'kind': 'button', 'on': 'card', 'icon': 'check'}
+ACTS = [{'do': 'mention', 'agent': OTHER, 'text': 'take this'}]
+said['manage'] = {
+    'list': sent(manage.add_list, {'boardId': LIST, 'name': ' Review '}),
+    'list_changed': sent(manage.update_list, {'listId': ITEM, 'name': 'Done', 'afterListId': OTHER}),
+    'list_first': sent(manage.update_list, {'listId': ITEM, 'afterListId': None}),
+    'rules': sent(manage.get_rules, {'boardId': LIST}),
+    'log': sent(manage.get_rule_log, {'boardId': LIST}),
+    'rule': sent(manage.add_rule, {'boardId': LIST, 'name': 'Hand over', 'trigger': BUTTON, 'actions': ACTS}),
+    'rule_off': sent(manage.update_rule, {'ruleId': CHECKLIST, 'enabled': False}),
+    'rule_gone': sent(manage.delete_rule, {'ruleId': CHECKLIST}),
+    'board': sent(manage.update_board, {'boardId': LIST, 'name': 'Launch', 'covers': False, 'visibility': 'public'}),
+    'not_manager': sent(manage.add_list, {'boardId': OTHER, 'name': 'Review'}),
+    'not_its_rule': sent(manage.update_rule, {'ruleId': OTHER, 'enabled': False}),
+    'nothing': [sent(manage.update_list, {'listId': ITEM}), sent(manage.update_rule, {'ruleId': CHECKLIST}), sent(manage.update_board, {'boardId': LIST}), sent(manage.add_rule, {'name': 'No board'})],
+}
 said['schemas'] = {name: sorted(board.SCHEMAS[name][1]) for name in ('plan_add_card_to_list', 'plan_update_card_details')}
 said['every_ask'] = sorted({(one['auth'], one['profile'], one['session'] in ('run-1', 'run-2')) for one in asked})
 saved = board._ask
@@ -193,6 +245,7 @@ class Ctx:
         self.tools.append([name, toolset, schema['parameters']['required']])
 ctx = Ctx()
 board.register(ctx)
+importlib.import_module('gp.board_manage').register(ctx)
 said['tools'] = ctx.tools
 server.shutdown()
 print(json.dumps(said))
@@ -309,4 +362,37 @@ test('a card\'s content is submitted with each channel\'s text and attachments a
  assert.deepEqual(said.submitted,{success:true,submission:item,version:2,state:'waiting',reviewer:'Rana',repeated:false});
  assert.deepEqual(said.no_text,{success:false,error:'This channel has no text.',reason:'contentNoText',channel:'X'});
  assert.deepEqual([said.no_channels.success,said.no_channels_asked],[false,0]);
+});
+
+test('content is put on hold with its reason and taken off it, and a card is said to be another channel of one piece and taken out of it (#5556)',()=>{
+ const said=run(), card='71000000-0000-4000-8000-000000000001', other='71000000-0000-4000-8000-000000000002';
+ assert.deepEqual(said.held.asks,[['PUT',`cards/${card}/content/hold`,{reason:'Waits for the price'}]]);
+ assert.deepEqual(said.released.asks,[['DELETE',`cards/${card}/content/hold`,null]]);
+ assert.deepEqual([said.held.read.success,said.held.read.state,said.released.read.state],[true,'onHold','waiting']);
+ assert.deepEqual(said.joined.asks,[['PUT',`cards/${card}/piece`,{of:other}]]);
+ assert.deepEqual(said.left.asks,[['DELETE',`cards/${card}/piece`,null]]);
+ assert.deepEqual([said.joined.read.success,said.left.read.success],[true,true]);
+ assert.deepEqual([said.joined_itself.read.success,said.joined_itself.read.reason],[false,'pieceCardInvalid']);
+});
+
+test('an Agent that manages a board makes, renames and moves its lists, makes and changes its rules and buttons and sets how the board shows, a change at a time (#5563)',()=>{
+ const said=run().manage, board='70000000-0000-4000-8000-000000000001', list='73000000-0000-4000-8000-000000000001', rule='72000000-0000-4000-8000-000000000001', other='71000000-0000-4000-8000-000000000002';
+ assert.deepEqual(said.list.asks,[['POST',`boards/${board}/lists`,{name:'Review'}]]);
+ assert.deepEqual(said.list_changed.asks,[['PATCH',`lists/${list}`,{name:'Done'}],['PATCH',`lists/${list}`,{after:other}]]);
+ assert.deepEqual(said.list_first.asks,[['PATCH',`lists/${list}`,{after:null}]]);
+ assert.deepEqual(said.rules,{read:{success:true,rules:[],agents:[{id:other,name:'Sami'}]},asks:[['GET',`boards/${board}/rules`,null]]});
+ assert.deepEqual(said.log.read,{success:true,runs:[{id:1,outcome:'done'}]});
+ assert.deepEqual(said.rule.asks,[['POST',`boards/${board}/rules`,{name:'Hand over',trigger:{kind:'button',on:'card',icon:'check'},actions:[{do:'mention',agent:other,text:'take this'}]}]]);
+ assert.deepEqual(said.rule_off.asks,[['PATCH',`rules/${rule}`,{enabled:false}]]);
+ assert.deepEqual(said.rule_gone.asks,[['DELETE',`rules/${rule}`,null]]);
+ // What was done and what was refused of one call, each on its own.
+ assert.deepEqual([said.board.read.success,said.board.read.changed,said.board.read.refused.map(one=>[one.change,one.reason])],[false,['name','covers'],[['visibility','notManaged']]]);
+ for(const one of said.nothing) assert.deepEqual([one.read.success,one.asks],[false,[]]);
+});
+
+test('without the permission an Agent is told which one is missing and that an Admin of the board gives it, and a rule it did not make is not its to change (#5563)',()=>{
+ const said=run().manage;
+ assert.deepEqual([said.not_manager.read.success,said.not_manager.read.reason],[false,'agentNotManager']);
+ assert.match(said.not_manager.read.error,/"Manage this board".*An Admin of the board gives it/);
+ assert.deepEqual([said.not_its_rule.read.success,said.not_its_rule.read.reason],[false,'ruleNotYours']);
 });

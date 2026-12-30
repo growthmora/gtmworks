@@ -6,6 +6,7 @@ import { drawTable, leaveTable } from './table-view.js';
 import { drawCalendar } from './calendar-view.js';
 import { drawMap, leaveMap, mapShown } from './map-view.js';
 import { drawTimeline, leaveTimeline } from './timeline.js';
+import { drawFocus, focusShown } from './focus-view.js';
 import { drawDashboard, leaveDashboard } from './dashboard.js';
 import { draw } from './lists.js';
 import { held } from './state.js';
@@ -14,14 +15,16 @@ import { held } from './state.js';
 export const starts = { when: 'after-menu', after: ['filter'] };
 
 // A board's views (#1387, spec #1365 stories 68 to 70; Trello's look from spec #2350): the switcher in the board's head,
-// drawn as Trello's 50 px icon button that opens its 304 px popover, and the Table, Calendar, Timeline, Dashboard or Map
+// drawn as Trello's 50 px icon button that opens its 304 px popover, and the Focus, Table, Calendar, Timeline, Dashboard or Map
 // view in the board's place from the same read, every change anyone makes drawn in it as on the board. The view a person
 // leaves a board in is theirs alone, saved with them (store/views.mjs), so the board opens in it again on any device; a
 // visitor's stays on their page. The Timeline and the Dashboard
 // (#1388) keep what is open in them until the person leaves for another view. The Map view (#1389) is offered while the
-// board has the Map on (`offered`); off, a board left in it shows the Board view.
+// board has the Map on (`offered`); off, a board left in it shows the Board view. Focus (#5556) is offered on a board that
+// has a content reviewer.
 const views = [
   { name: 'board', word: 'viewBoard', icon: 'board' },
+  { name: 'focus', word: 'viewFocus', icon: 'focus', draw: drawFocus, offered: focusShown },
   { name: 'table', word: 'viewTable', icon: 'table', draw: drawTable, leave: leaveTable },
   { name: 'calendar', word: 'viewCalendar', icon: 'calendar', draw: drawCalendar },
   { name: 'timeline', word: 'viewTimeline', icon: 'timeline', draw: drawTimeline, leave: leaveTimeline },
@@ -37,6 +40,7 @@ const shownView = () => offeredViews().find(view => view.name === held.view) ?? 
 const path = 'http://www.w3.org/2000/svg';
 const ICONS = {
   board: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6.2 2.5v11M9.8 2.5v11"/>',
+  focus: '<circle cx="8" cy="8" r="5.75"/><circle cx="8" cy="8" r="1.75"/>',
   table: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6.5h12M2 10h12M6 6.5V13"/>',
   calendar: '<rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M5 2v3M11 2v3"/>',
   timeline: '<path d="M2.5 4h6M5 8h8M3.5 12h5.5"/>',

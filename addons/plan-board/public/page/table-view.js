@@ -304,7 +304,8 @@ function drawRow(card, list, fields, movable) {
       !card.mirrorOf && canChange && el('button', { type: 'button', role: 'checkbox', class: 'row-complete', 'data-key': `complete-${card.id}`, 'aria-checked': String(complete), disabled: !mine,
         'aria-label': t('markComplete', name), title: t(complete ? 'markIncomplete' : 'markCompleteShort'), onclick: () => { if (mine) toggleComplete(card); } }, viewIcon(complete ? 'checkCircle' : 'circle')),
       el('button', { type: 'button', class: 'row-name', 'data-key': `open-${card.id}`, dir: 'auto', text: name, disabled: shown?.hidden,
-        onclick: () => { if (!held.dragged) open(card); } }))),
+        onclick: () => { if (!held.dragged) open(card); } }),
+      card.number && !card.mirrorOf ? el('span', { class: 'card-number', text: `#${card.number}` }) : null)),
     cell('list', 'rowList', 'cellList', list.name, 'table-cell', el('bdi', { text: list.name })),
     cell('labels', 'labels', 'cellLabels', labels.length ? labels.map(labelText).join(', ') : t('emptyCell'), 'table-cell labels-cell', labels.length ? labels.map(label => chip(label)) : empty()),
     cell('members', 'members', 'cellMembers', members.length ? members.map(id => personOf(id).name).join(', ') : t('emptyCell'), 'table-cell faces row-faces', members.length ? members.map(id => {

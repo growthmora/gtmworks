@@ -212,6 +212,11 @@ function describe(entry) {
     case 'card.content_withdrawn': return t('historyContentWithdrawn', String(after.version));
     case 'card.content_answered': return t({ changes: 'historyContentChanges', rejected: 'historyContentRejected' }[after.answer] ?? 'historyContentAccepted', String(after.version));
     case 'card.content_allowed': return t('historyContentAllowed');
+    // On hold and off it, and a channel of another card's piece (#5556).
+    case 'card.content_held': return t('historyContentHeld', String(after.version), `\u2068${after.reason}\u2069`);
+    case 'card.content_released': return t('historyContentReleased', String(after.version));
+    case 'card.piece_joined': return t('historyPieceJoined', `\u2068${after.ofName}\u2069`);
+    case 'card.piece_left': return t('historyPieceLeft');
     default: return t('historyChanged');
   }
 }

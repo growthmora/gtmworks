@@ -136,8 +136,8 @@ test('the board\'s page areas start in the order its parts need (#1829)',()=>{
  // An area that adds its panel to the board menu when it starts does so before the menu is first drawn; the board's
  // sharing buttons go among its tools before the menu's.
  const panelsAtStart=order.filter(name=>/^[ \t]+morePanels\.push\(|^export const start = \(\) => morePanels\.push\(/m.test(source(name)));
- // The board's Stickers panel (#2448) and Report abuse (#2450) are two more.
- assert.deepEqual([...panelsAtStart].sort(),['abuse-reports','automation','board-background','board-export','board-stickers','custom-fields','features']);
+ // The board's Stickers panel (#2448) and Report abuse (#2450) are two more, and the schedule list's (#5556) another.
+ assert.deepEqual([...panelsAtStart].sort(),['abuse-reports','automation','board-background','board-export','board-stickers','custom-fields','features','schedule']);
  for(const name of [...panelsAtStart,'sharing']) assert.ok(at(name)<at('board-menu'),`${name} before the board menu`);
  assert.ok(at('features')<at('custom-fields'),'Custom Fields\' item follows Board features\'');
  assert.ok(at('custom-fields')<at('automation'),'Automation\'s item follows Custom Fields\' (#1392)');

@@ -1,4 +1,4 @@
-import { holds } from './folded.mjs';
+import { folded, holds } from './folded.mjs';
 
 // The board's filter (#1390, spec #1365 story 75): which of a board's Plan cards are shown while it is on. Its choices
 // are a keyword; members (no members, the person's own cards, each member); complete or not; due dates (no dates,
@@ -7,7 +7,8 @@ import { holds } from './folded.mjs';
 // a card is shown when it matches one of that part's options. The match mode is about labels and members, as the reading
 // says it: with Any match ("Matches any label and any member") a card matches when it has any chosen label or member;
 // with Exact match ("Matches all labels and all members") only when it has every one. The keyword narrows too: a card
-// shown holds it in its name, its description, a label's name or a member's name. The filter is kept in the board's address
+// shown holds it in its name, its description, a label's name, a member's name or the name of the list it is in, or is
+// numbered so (`12` or `#12`, that number and no other, #5556). The filter is kept in the board's address
 // (`?filter=…`), so it holds when the board is read again, as a card opens and closes, and in every view of the board.
 // This file imports only folded.mjs: the page reads it, and tests/plan-board-filter.test.mjs.
 
@@ -67,18 +68,19 @@ export function filterValue(filter) {
 }
 
 /**
- * @typedef {{id:string,name?:string|null,description?:string|null,members?:string[],labels?:string[],complete?:boolean,due?:string|null,touched?:string|null}} FilteredCard
- * @typedef {{me?:string|null,now?:number,labelName?:(id:string)=>string,personName?:(id:string)=>string}} FilterContext
+ * @typedef {{id:string,name?:string|null,description?:string|null,members?:string[],labels?:string[],number?:number|null,complete?:boolean,due?:string|null,touched?:string|null}} FilteredCard
+ * @typedef {{me?:string|null,now?:number,labelName?:(id:string)=>string,personName?:(id:string)=>string,listName?:string}} FilterContext
  */
 /**
  * Whether a Plan card is shown under a filter. @param {FilteredCard} card @param {Filter} filter
- * @param {FilterContext} [context] the person (`me`), the time it is now, and the names of the board's labels and people
+ * @param {FilterContext} [context] the person (`me`), the time it is now, the names of the board's labels and people, and the name of the card's list
  */
-export function shownBy(card,filter,{me=null,now=Date.now(),labelName=()=>'',personName=()=>''}={}) {
+export function shownBy(card,filter,{me=null,now=Date.now(),labelName=()=>'',personName=()=>'',listName=''}={}) {
  if(!filterOn(filter)) return true;
  const members=card.members??[], labels=card.labels??[];
  if(filter.keyword) {
-  if(!holds([card.name,card.description,...labels.map(labelName),...members.map(personName)].join('\n'),filter.keyword)) return false;
+  const number=/^#?([0-9]+)$/.exec(folded(filter.keyword).trim())?.[1];
+  if(!(number&&card.number&&Number(number)===card.number)&&!holds([card.name,listName,card.description,...labels.map(labelName),...members.map(personName)].join('\n'),filter.keyword)) return false;
  }
  const due=card.due?Date.parse(card.due):null, touched=card.touched?Date.parse(card.touched):null;
  const inMonth=new Date(now); inMonth.setMonth(inMonth.getMonth()+1);
