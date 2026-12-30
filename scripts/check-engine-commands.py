@@ -173,24 +173,30 @@ def a_sub_agent_in_a_folder_of_its_own() -> None:
     agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
     if agent is None:
         return told("a parent reads by name after its sub-agent's cd", False, "this Engine has no Agent")
-    code = ("from hermes_cli.plugins import discover_plugins; discover_plugins(); import json, model_tools\n"
+    # Each call has an id of its own, as an Agent's has: without one, Hermes refuses a call made beside another.
+    code = ("from hermes_cli.plugins import discover_plugins; discover_plugins(); import json, model_tools, threading, time, uuid\n"
             "from tools.terminal_tool import register_container_alias\n"
-            "call = lambda tool, args, task: json.loads(model_tools.handle_function_call(tool, args, task_id=task))\n"
+            "call = lambda tool, args, task: json.loads(model_tools.handle_function_call(tool, args, task_id=task, tool_call_id=uuid.uuid4().hex))\n"
             "call('terminal', {'command': 'echo made > check-child.md'}, 'parent')\n"
             "register_container_alias('child', 'parent')\n"
             "call('terminal', {'command': 'mkdir -p check-child && cd check-child'}, 'child')\n"
             "print('SAID', json.dumps(call('read_file', {'path': 'check-child.md'}, 'parent')))\n"
             "here = {'code': 'import os; print(os.path.basename(os.getcwd()))'}\n"
-            "print('SAID', json.dumps(call('execute_code', here, 'parent')))\n"
+            "over = threading.Event()\n"
+            "def files():\n"
+            "    while not over.is_set(): call('write_file', {'path': '/tmp/check-child.txt', 'content': 'x'}, 'child')\n"
+            "beside = threading.Thread(target=files); beside.start(); time.sleep(1)\n"
+            "print('SAID', json.dumps(call('execute_code', {**here, 'reset': True}, 'parent')))\n"
+            "over.set(); beside.join()\n"
             "call('terminal', {'command': 'true'}, 'parent')\n"
             "print('SAID', json.dumps(call('execute_code', here, 'child')))\n"
-            "call('terminal', {'command': 'rm -r check-child check-child.md'}, 'parent')")
+            "call('terminal', {'command': 'rm -r check-child check-child.md /tmp/check-child.txt'}, 'parent')")
     ran = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=180,
                          env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
     said = [json.loads(line[5:]) for line in ran.stdout.splitlines() if line.startswith("SAID ")]
     read, after, made = said if len(said) == 3 else ({}, {}, {})
     told("a parent reads by name after its sub-agent's cd", "made" in read.get("content", ""), read or ran.stderr[-300:])
-    told("and its code is not in the sub-agent's folder", str(after.get("output", "")).strip() not in ("", "check-child"), after or ran.stderr[-300:])
+    told("and its code is not in the sub-agent's folder, with the sub-agent's file tools beside it", str(after.get("output", "")).strip() not in ("", "check-child"), after or ran.stderr[-300:])
     told("a sub-agent's code is where the sub-agent is", str(made.get("output", "")).strip() == "check-child", made or ran.stderr[-300:])
 
 
