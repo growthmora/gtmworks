@@ -51,7 +51,8 @@ the Engine's disk, and nothing is copied out of it. A recording attached in any 
 The image or video Hermes's own ``image_generate`` and ``video_generate`` make is copied after the call into the Agent's
 own folder of the work folder, and named in Hermes's own ``agent_visible_image`` field, so its terminal, file tools and
 Apps open it there; the Engine's disk stays out of the sandbox otherwise, as the ssh backend's file sync stays off
-(#2396, generated.py). The image backend ``codex-gemini`` is the plugin's on every profile (#3697, image_fallback.py):
+(#2396, generated.py). A path in ``video_generate``'s ``reference_audio_urls`` is read out of the sandbox as the call's
+reference images and videos are (reference_audio.py). The image backend ``codex-gemini`` is the plugin's on every profile (#3697, image_fallback.py):
 OpenAI through the ChatGPT sign-in first, and Gemini at 2K only when OpenAI is out, never after a content refusal, under
 the Company's monthly cap, each fallback image written with its price to a ledger in the Engine.
 
@@ -132,7 +133,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, board_manage, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
+from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, board_manage, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, reference_audio, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_message
@@ -1657,9 +1658,12 @@ def _transform_tool_result(tool_name="", result=None, session_id="", **kwargs):
     answer made while the sandbox was away says that (sandbox_away.told). Any other answer is left as it is."""
     if tool_name in sandbox_away.TOOLS:
         try:
-            return sandbox_away.told(tool_name, result)
+            said = sandbox_away.told(tool_name, result)
         except Exception:  # noqa: BLE001 - an answer the hook cannot read is left as the tool gave it
-            return None
+            said = None
+        # An image or video that was made still goes on to be copied into the Agent's folder, below.
+        if said is not None or tool_name not in generated.TOOLS:
+            return said
     if tool_name == arabic_pdfs.TOOL:
         try:
             return arabic_pdfs.reread(kwargs.get("args"), result, str(kwargs.get("task_id") or ""))
@@ -1775,6 +1779,9 @@ def register(ctx) -> None:
     # Any Agent's images may fall back to Gemini when OpenAI is out, under the Company's monthly cap (#3697,
     # image_fallback.py): the image backend `codex-gemini`, which a profile's `image_gen.provider` may name.
     image_fallback.register(ctx)
+    # A video's reference audio may be a file in the work sandbox, as its reference images and videos may
+    # (reference_audio.py).
+    reference_audio.register()
     # An outside system's event is told to its Run whole and in its own letters (#4203, webhooks.py).
     try:
         webhooks.refresh(_profile())

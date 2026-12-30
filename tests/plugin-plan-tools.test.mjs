@@ -63,12 +63,16 @@ constants = types.ModuleType('hermes_constants')
 constants.get_hermes_home = lambda: home
 constants.get_default_hermes_root = lambda: home.parent
 sys.modules['hermes_constants'] = constants
-# What the saved sign-ins (vault.py) ask of Hermes as they register: its own tool's handler, and its list of tools.
+# What the saved sign-ins (vault.py) ask of Hermes as they register: its own tool's handler, and its list of tools. And what a
+# video's reference audio (reference_audio.py) asks: the video tool's own check of it, and the reader it uses.
 for name, values in {'tools': {}, 'tools.browser_vault_tool': {'_handle_vault': lambda *a, **k: ''}, 'tools.registry': {'registry': types.SimpleNamespace(get_entry=lambda name: None)},
+                     'tools.video_generation_tool': {'_confine_reference_media': lambda *a: None}, 'tools.context': {'run_async': lambda *a: None},
+                     'tools.image_source': {'ImageResolutionError': Exception, '_is_local_terminal_backend': lambda: True, 'resolve_local_source_to_data_url': lambda *a, **k: None},
                      'agent': {}, 'agent.browser_page_backend': {'BrowserPageBackend': types.SimpleNamespace}}.items():
     sys.modules[name] = types.ModuleType(name)
     vars(sys.modules[name]).update(values)
 sys.modules['tools'].browser_vault_tool = sys.modules['tools.browser_vault_tool']
+sys.modules['tools'].video_generation_tool = sys.modules['tools.video_generation_tool']
 spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])
 module = importlib.util.module_from_spec(spec)
 sys.modules['gtmworks'] = module
