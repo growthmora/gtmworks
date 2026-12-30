@@ -10,6 +10,12 @@ const largestBody=64*1024;
 // A Plan card's change may carry its whole description: 16384 characters, each up to six bytes as JSON writes it (#1373).
 export const largestCardBody=128*1024;
 /**
+ * The largest body of a card's content submitted (#5555): every channel store/content.mjs takes at its longest text, each
+ * character an escaped surrogate pair (12 bytes in JSON), and room for the names and the attachments' ids. What a channel
+ * may hold is the store's to refuse.
+ */
+export const largestContent=2*1024*1024;
+/**
  * The largest body of a comment's write (#1376): its longest text with every character sent as an escaped surrogate pair
  * (12 bytes in JSON), and room for the rest of the JSON. Its length in characters is the store's to refuse.
  */

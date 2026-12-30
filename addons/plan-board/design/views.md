@@ -123,3 +123,14 @@ The name at the head of a board and the arrow after it are one button (`#switche
 Renaming is not on the name: "Rename board" is the board menu's first row for whoever may change the board, and puts the name in edit in place (Enter saves, Escape cancels).
 
 Switch boards ends with two rows, "All Plan boards" (Home) and, for whoever may make a board, "Create board", which opens the one Create board form over the board (`home.md`).
+
+## Review content (#5555)
+
+The reviewer's feed of finished content (`public/page/content-feed.js`, `public/content.css`), a page of its own at `/b/<board>/content`, opened from "Review content" in the board's head: `pb-btn2`, 28 px, first of the board's tools, with the number waiting on `pb-primary`. On a phone the button keeps its eye and its number, and its words are its label. It draws with the shared `pb-` tokens and no new one.
+
+- One piece at a time, on `pb-bg-list`: the channels as tabs over it, then the text at `pb-fs-lg` as written, each line in its own direction, then its pictures. A tab says whether it was opened: a check in `pb-ok`, or a dot in `pb-wait`, and the same in words for a screen reader.
+- Several pictures are a carousel that snaps, with the previous and next buttons and "2 of 6" under it; it runs left to right in every language, as the audience's does. A video has the browser's own player and never starts by itself.
+- The answers stand beside the piece from 861 px up and stay in view; on a phone they stay at the foot of the screen, in one row, under the reasons and the note. Accept is the one filled button; Reject the idea is `pb-text-danger` words without a fill, so it is not the loudest of the three.
+- The reasons are toggles, pressed ones on `pb-primary`. A line above them says they are optional: every answer is one press.
+- A picture or a video that did not load says so in its place with "Try again", and Accept is off until it loads. A save that failed says so over the answers with "Try again".
+- With none left, the page says so and leads back to the board.

@@ -20,16 +20,18 @@ export function storedOf(request) {
  * the Add-on answers with its bytes itself, #1719). An image (not drawn as a page: no SVG) or a PDF is shown in place;
  * any other file is saved, never opened as a page of gtmworks's address. An image shown in place is kept by the browser
  * for the file's life (its id never changes, #3916); a download, a PDF and every other answer is never kept.
- * @param {{name:string,type:string}} file @param {string|null} id @param {boolean} save
+ * With `play` an MP4 video is answered to be played in place, and never kept (#5555): its address says nothing of who
+ * asks, so the next person signed in on this browser would be played it with nobody asked whether they may.
+ * @param {{name:string,type:string}} file @param {string|null} id @param {boolean} save @param {boolean} [play]
  */
-export function fileAnswer(file,id,save) {
- const inPlace=!save&&viewable(file.type);
- const kept=inPlace&&file.type!=='application/pdf';
+export function fileAnswer(file,id,save,play=false) {
+ const inPlace=!save&&(viewable(file.type)||(play&&file.type==='video/mp4'));
+ const plays=inPlace&&file.type==='video/mp4', kept=inPlace&&!plays&&file.type!=='application/pdf';
  const named=encodeURIComponent(file.name).replace(/['()*]/g,mark=>`%${mark.charCodeAt(0).toString(16).toUpperCase()}`);
  return {...(id?{[fileHeaders.send]:id}:{}),'Content-Type':inPlace?file.type:'application/octet-stream',
   'Content-Disposition':`${inPlace?'inline':'attachment'}; filename*=UTF-8''${named}`,
   'Cache-Control':kept?'private, max-age=31536000, immutable':'private, no-store','X-Content-Type-Options':'nosniff',
-  ...(file.type==='application/pdf'&&inPlace?{}:{'Content-Security-Policy':"sandbox; default-src 'none'; img-src 'self'"})};
+  ...(file.type==='application/pdf'&&inPlace?{}:{'Content-Security-Policy':`sandbox; default-src 'none'; img-src 'self'${plays?"; media-src 'self'":''}`})};
 }
 
 /** @type {Route[]} */

@@ -1,0 +1,5 @@
+{
+ "issue": 5557,
+ "date": "2026-12-30",
+ "en": { "title": "A message that waits its turn keeps saying so", "body": "A message you send while your agent answers a task's news keeps the line \"It’ll read this after the current reply\" until the agent gets to it, also on a slow connection." }
+}
