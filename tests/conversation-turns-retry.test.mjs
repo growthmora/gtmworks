@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { readRowsBack } from '../lib/engine/sessions.mjs';
 import { retryWriter } from '../lib/engine/turns/retry.mjs';
 import { linkOf } from '../lib/engine/turns/socket.mjs';
-import { cancelScheduledRetry, letRetryGo, openTurn, openTurns, rerunTurn, scheduledRetry, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
+import { actOnGoal, cancelScheduledRetry, runCommand, letRetryGo, openTurn, openTurns, rerunTurn, scheduledRetry, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
 import { fake, connection, until, read, ended, rows, liveOf, writerRecords, onTheFakeEngine, KEY, PROFILE } from './conversation-turns-helpers.mjs';
 import { recordConversationWriter } from '../lib/conversation-writers.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
@@ -506,4 +506,39 @@ test('a record that could not be moved leaves the retried message going (#4482)'
  const {conversation,session,retry}=await limited('sent all the same');
  assert.equal((await until(()=>endsOf(conversation,retry.turn)[0],'the retry to end')).outcome,'done');
  assert.deepEqual(rows(session),['user REPLY sent all the same','assistant sent all the same']);
+});
+
+// A Turn the Engine began by itself is no person's message to send again: only a goal's next is, while its goal is active.
+const goalNext=()=>`[Continuing toward your standing goal]\nGoal: ${randomUUID()}\nLIMIT 2\nREPLY went on`;
+const liveChatOf=session=>[...fake.settings.chat.live.values()].find(chat=>chat.stored===session);
+
+test('a goal\'s next step a rate limit ended is retried while the goal is active, and not once the goal was cleared',async()=>{
+ for(const cleared of [false,true]) {
+  const conversation=randomUUID();
+  const {session}=await openTurns(connection,{conversation,session:null});
+  await runCommand({conversation,name:'/goal',arg:'write the notes'});
+  await sendTurn({conversation,text:'write the notes'});
+  await ended(conversation);
+  const words=goalNext();
+  fake.settings.chat.begin(liveChatOf(session),words);
+  await until(()=>endOf(conversation)?.cause==='rateLimit','the goal\'s step to end on the limit');
+  const {retry}=endOf(conversation);
+  assert.ok(retry,'the retry is scheduled');
+  if(cleared) assert.equal((await actOnGoal({conversation,act:'clear'})).state,'done');
+  await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===retry.turn),'the retry to end');
+  const end=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===retry.turn);
+  assert.equal(end.outcome,cleared?'stopped':'done');
+  assert.equal(rows(session).filter(row=>row.startsWith('assistant went on')).length,cleared?0:1);
+ }
+});
+
+test('a Turn the Engine began with no goal active, a loop\'s run or a process\'s end, is not sent again on a limit',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'REPLY first'});
+ await ended(conversation);
+ fake.settings.chat.begin(liveChatOf(session),`[/loop wakeup #1, every 5m]\nRecurring task: ${randomUUID()}\nLIMIT 2`);
+ await until(()=>endOf(conversation)?.cause==='rateLimit','the loop\'s run to end on the limit');
+ assert.equal(endOf(conversation).retry,undefined);
+ assert.equal(scheduledRetry(conversation),null);
 });

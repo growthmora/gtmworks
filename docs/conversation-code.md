@@ -168,7 +168,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A voice note (#4567): its player, with the words it says folded under it (`VoiceNote` in `app/reply-media.tsx`) | | `files.css` |
 | The lines in the thread: stopped, a rate limit and its retry (the day it resets, #2520), cut, no connection, and the Engine's compaction summary folded (#2142); a turn queued | `notes.tsx` | `notes.css` |
 | A message not sent, its answer lost and its Turn never begun, and its "Send again" (#1940) | `unsent.tsx` | |
-| A command's answer in the thread, and where it stands: under the reply of the Turn it came during (`notePlace`, `noteIndex` in `lib/command-notes.ts`, #5390) | `command-line.tsx` | |
+| A command's answer in the thread, and where it stands: under the reply of the Turn it came during (`notePlace`, `noteIndex` in `lib/command-notes.ts`, #5390); the thread's quiet line, which a new chat and a Team chat draw too, so its rules come with the shell | `command-line.tsx` | `command-line.css` |
 | The "?" quick help in an empty box | `quick-help.tsx` | `conversation.css` |
 | A steer: the person's words in the running Turn, waiting or where they landed (#1499), and how they are sent, once however often the answer is lost (#4235) | `steer-in.tsx`, `steer-send.ts` | `steer.css` |
 | The composer and the chat's own box | `composer.tsx`, `chat-composer.tsx` | `composer.css` |

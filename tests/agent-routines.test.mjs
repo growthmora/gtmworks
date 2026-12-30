@@ -635,7 +635,9 @@ test('a run that failed or was cut off is told as failed everywhere, however lon
   Object.assign(job,{enabled:false,state:'paused'});
   for(const [why,stopped] of [['Auto-paused by scheduler: Cron job has nothing to run: the prompt is blank and no script or skill(s) are set.','empty'],
    ['Auto-paused by scheduler: no_agent=True requires a script — with no agent and no script there is nothing for the job to run.','empty'],
-   ['auto-disabled: enabled+paused contradiction','engine'],['Created paused; awaiting operator approval.',undefined],['Waiting for the new list',undefined],[null,undefined]]) {
+   ['auto-disabled: enabled+paused contradiction','engine'],
+   // A fire a restart left unproven is held until the Engine can tell how it ended.
+   ['Cron execution unverified; reconcile /opt/data/profiles/x/cron/admissions/1.json: Gateway disconnected','engine'],['unknown_execution: cron admission was not replayed','engine'],['Created paused; awaiting operator approval.',undefined],['Waiting for the new list',undefined],[null,undefined]]) {
    job.paused_reason=why; const one=await read();
    assert.equal(one.stopped,stopped,String(why)); assert.ok(!JSON.stringify(one).includes('scheduler'));
   }

@@ -1,0 +1,5 @@
+{
+ "issue": 5685,
+ "date": "2026-12-31",
+ "en": { "title": "A routine cut off by a restart says what happened", "body": "After an engine restart, a routine the engine is holding now says it was paused, and a cut-off run no longer says its cause is unknown." }
+}
