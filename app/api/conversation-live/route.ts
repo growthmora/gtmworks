@@ -4,8 +4,8 @@ import { agentEngine, companyEngine, followSubagents, turnEnded, turnMessages, w
 import { ranOutAccounts } from '@/lib/ran-out-accounts.mjs';
 import { placedName, readProviderNames } from '@/lib/provider-names.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
-import { wholeView } from '@/lib/live-steps.mjs';
-import type { LiveChange, LiveView, LiveDelta, LiveDetail, LiveLine, LiveRetry, LiveSent, LiveSteer, LiveThought, LiveSumming, LiveWait, LiveReacted } from '@/lib/live-steps.mjs';
+import { viewFolder } from '@/lib/live-steps.mjs';
+import type { LiveChange, LiveDelta, LiveDetail, LiveLine, LiveRetry, LiveSent, LiveSteer, LiveThought, LiveSumming, LiveWait, LiveReacted } from '@/lib/live-steps.mjs';
 import { turnLines, type LiveAskingLine } from '@/lib/conversation-live.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from '@/lib/supabase-config';
@@ -175,7 +175,7 @@ function turnStream(request:NextRequest,db:Database,{still,company,conversation,
  const since=request.nextUrl.searchParams.get('shelf');
  const shelfSince=since!==null&&/^\d{1,9}$/.test(since)?Number(since):undefined;
  const turn=untilMoved(whileAllowed(withBeat(withShelf(turnLines(conversation,ended.signal,may,{mine,sends:true,administrator}),conversation,ended.signal,shelfSince)),still,{refused:()=>ended.abort()}));
- let doneCalls=0; let view:LiveView|null=null;
+ let doneCalls=0; const fold=viewFolder();
  return new Response(new ReadableStream({
   async pull(controller) {
    try {
@@ -185,9 +185,8 @@ function turnStream(request:NextRequest,db:Database,{still,company,conversation,
     if('moved' in value) ended.abort();
     if('beat' in value||'shelf' in value||'moved' in value) { controller.enqueue(line(value)); return; }
     if('end' in value&&(value.end==='ended'||value.end==='none'&&endedHere)) await kept(controller,'row' in value&&typeof value.row==='number'?value.row:undefined);
-    const seen=hooks?wholeView(view,value):null;
-    if(seen&&'steps' in seen&&hooks) {
-     view=seen;
+    const seen=fold(value);
+    if(hooks&&seen&&'steps' in seen) {
      const done=seen.steps.filter(step=>[madeAgentTool,agentSettingTool,giveAppsTool,agentRemovalTool].includes(step.tool)&&step.state==='done').length;
      if(done>doneCalls) { doneCalls=done; const made=main?await hooks.adopted():null; if(made) controller.enqueue(line(made)); }
     }

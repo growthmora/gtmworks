@@ -5,7 +5,7 @@ import type { LiveRun } from '@/app/run-activity';
 import type { LiveMade } from '@/lib/made-agents.mjs';
 import type { LiveBeat } from '@/lib/live-beat.mjs';
 import type { LiveMoved } from '@/lib/holding.mjs';
-import { caughtUp, wholeView, withThought } from '@/lib/live-steps.mjs';
+import { caughtUp, viewFolder, withThought } from '@/lib/live-steps.mjs';
 import type { LiveChange, LiveDelta, LiveDetail, LiveLine, LiveReacted, LiveRetry, LiveSent, LiveSteer, LiveSumming, LiveThought, LiveView, LiveWait } from '@/lib/live-steps.mjs';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
@@ -205,8 +205,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   const letDrawnGo=()=>{ drawn.current={run:null,said:'',thought:''}; setDetails(new Map()); setReply(''); setThoughts([]); setThinking(false); setAsking(null); setSteers([]); };
   const read=async(failures:number):Promise<void>=>{
    let end:string|null=null; let said=''; let thoughtSaid=''; let thought:Thought[]=[]; let told:Unfinished|null=null;
-   // The view this read has told so far, which each change goes into (#5542): never the one drawn, which an earlier read told.
-   let heldView:LiveView|null=null;
+   // Each change goes into the view this read has told so far (#5542), never the one drawn, which an earlier read told.
+   const fold=viewFolder();
    // Another process of gtmworks's server holds the Turn from here on (#4494): it is read there at once.
    let moved=false;
    // The asked Turn whose own end this read told, its name let go (#1944).
@@ -231,7 +231,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
       buffer+=value;
       for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
        const rawLine=JSON.parse(buffer.slice(0,at)) as Line; buffer=buffer.slice(at+1);
-       const line:Exclude<Line,LiveChange>|null=wholeView(heldView,rawLine); if(!line) continue;
+       const line=fold(rawLine); if(!line) continue;
        // The stream's beat (#2512) only keeps the gateway from cutting a read while the Turn is silent: nothing is drawn for it.
        if('beat' in line) continue;
        if('moved' in line) { moved=true; continue; }
@@ -316,7 +316,6 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         else { const held=steersRef.current.some(each=>each.id===id)||sentSteers.current.has(id); if(state==='dropped'&&!held&&steersAsked.current>0) unheldDrops.current.set(id,text); setSteers(now=>now.filter(each=>each.id!==id)); if(state!=='dropped'||held) steerMovedRef.current({id,text,...(files?{files}:{}),...(carries?{carries}:{}),state}); }
        }
        else {
-        heldView=line;
         // A view says the Turn goes on: a wait the Engine told earlier, of a Turn that ended since a read was cut, is over (#2520).
         setWait(''); setSumming(false);
         // Another Turn than the one drawn (#4789): that one ended and no read told its end, so what it drew goes here, and the

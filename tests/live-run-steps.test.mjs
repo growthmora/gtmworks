@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { detailLine, foldedLines, liveChange, liveView, wholeView, withStep } from '../lib/live-steps.mjs';
+import { detailLine, foldedLines, liveChange, liveView, viewFolder, withStep } from '../lib/live-steps.mjs';
 
 // #646 as a Conversation's live page folds what its Turn's socket sends (lib/conversation-live.mjs): each call starting
 // and ending, folded into what its reader sees, and nothing kept.
@@ -50,15 +50,15 @@ test('each change folds into the view that names every call, one of several open
   {call:'a',tool:'terminal',preview:'ls',state:'started',label:'List'},{call:'b',tool:'read_file',preview:'x.md',state:'started'},
   {call:'b',tool:'read_file',preview:null,state:'done'},{call:'c',tool:'whiteboard_change',preview:null,state:'started'},
   {call:'a',tool:'terminal',preview:null,state:'failed',error:'no such file'},{call:'c',tool:'whiteboard_change',preview:null,state:'done',whiteboard:'b-1'}];
- let calls=[]; let held=liveView('r',calls,{named:true}); const lines=[held];
+ let calls=[]; let held=liveView('r',calls,{named:true}); const lines=[held]; const fold=viewFolder(); fold(held);
  for(const step of steps) {
   const next=withStep(calls,/** @type {any} */(step)); const line={change:{run:'r',...liveChange(calls,next)}}; calls=next; lines.push(line);
-  held=wholeView(held,line);
+  held=fold(line);
   assert.deepEqual(held,liveView('r',calls,{named:true}),`after ${step.call} ${step.state}`);
  }
  assert.deepEqual(held.steps.map(step=>step.call),['a','b','c']);
  assert.deepEqual(foldedLines(lines),[held],'a late reader is told one whole view');
- assert.equal(wholeView(null,lines[1]),null,'a change of a view never read draws nothing');
- assert.equal(wholeView({...held,run:'other'},lines[1]),null,'nor does one of another Turn');
- assert.equal(wholeView(held,lines[0]),lines[0],'any other line is itself');
+ assert.equal(viewFolder()(lines[1]),null,'a change of a view never read draws nothing');
+ const other=viewFolder(); other({...held,run:'other'}); assert.equal(other(lines[1]),null,'nor does one of another Turn');
+ assert.equal(other(lines[0]),lines[0],'any other line is itself');
 });

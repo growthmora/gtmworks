@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { openTurn, openTurns, sendTurn, steerTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
-import { foldedLines, wholeView, withThought } from '../lib/live-steps.mjs';
+import { foldedLines, viewFolder, withThought } from '../lib/live-steps.mjs';
 import { turnStretches } from '../lib/conversation-stretches.mjs';
 import { fake, connection, until, liveOf, ended, asking, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
@@ -21,9 +21,9 @@ function reader(conversation) {
 /** What a page holds once it read the lines, by the page's own rules (app/conversation/engine-run.ts). Times are left out. */
 function stands(lines) {
  const page={sends:[],view:null,details:{},reply:'',thoughts:[],thinking:false,wait:'',steers:{},cards:{},settled:{},end:null};
- let held=null;
- for(const told of lines) {
-  const line=wholeView(held,told); if(!line) continue;
+ const fold=viewFolder();
+ for(const rawLine of lines) {
+  const line=fold(rawLine); if(!line) continue;
   if('sent' in line) { const {ago:_ago,...sent}=line.sent; page.sends=[...page.sends.filter(each=>each.turn!==sent.turn),sent]; }
   else if('detail' in line) { const {call,...detail}=line.detail; page.details[call]=detail; }
   else if('thought' in line) { page.thoughts=withThought(page.thoughts,line); page.thinking=!line.over; page.wait=''; }
@@ -32,7 +32,7 @@ function stands(lines) {
   else if('steer' in line) page.steers[line.steer.id]=line.steer;
   else if('asking' in line) page.cards[line.asking.id]=line.asking;
   else if('settled' in line) page.settled[line.settled.id]=line.settled;
-  else if('steps' in line) { held=line; const {ran:_ran,now,...view}=line; page.view={...view,now:now?{...now,ran:undefined}:now}; page.wait=''; if(line.steps.length||now) page.thinking=false; }
+  else if('steps' in line) { const {ran:_ran,now,...view}=line; page.view={...view,now:now?{...now,ran:undefined}:now}; page.wait=''; if(line.steps.length||now) page.thinking=false; }
   else if('end' in line) page.end=line;
  }
  return JSON.parse(JSON.stringify(page));
