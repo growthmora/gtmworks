@@ -1,0 +1,5 @@
+{
+ "issue": 5571,
+ "date": "2026-12-30",
+ "en": { "title": "A message sent with /moa shows once", "body": "In a private chat, a message sent with /moa is no longer drawn a second time with the command in front of it." }
+}

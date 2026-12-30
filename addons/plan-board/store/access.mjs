@@ -203,7 +203,7 @@ export const boardFor=async(db,by,id,least,{closed=false,lock=true}={})=>{
  return access;
 };
 /**
- * The board, locked, when the Agent asking manages it (#5563, ADR 0103): as boardFor for a Member, then 403
+ * The board, locked, when the Agent asking manages it (#5563, ADR 0106): as boardFor for a Member, then 403
  * agentNotManager without the permission. Read after the board's lock, in the change's own transaction, so one taken back
  * while a call waited for the board refuses that call. @param {Connection} db @param {Asker} by @param {string} id @param {{lock?:boolean}} [options]
  */

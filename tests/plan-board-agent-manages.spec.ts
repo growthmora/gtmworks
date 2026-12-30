@@ -7,7 +7,7 @@ import { planBoardHostOf, planBoardKey } from './lane.mjs';
 import { connectOutsideAssistant, outsideAssistantTokens } from './outside-assistant';
 import { signIn } from './sign-in';
 
-// #5563 (ADR 0103): a board's Admin lets one Agent manage the board. The Agent then shapes its lists, its own rules and
+// #5563 (ADR 0106): a board's Admin lets one Agent manage the board. The Agent then shapes its lists, its own rules and
 // buttons and how it shows, as itself, and nothing more; its rules run as it, on that board alone; and taking it back ends
 // all of it at once, for a call on its way and a rule due too. Through gtmworks's gate and the member tools' route, against
 // the real database; then given and taken in the Share window at 1440 and 390 px, by keyboard.

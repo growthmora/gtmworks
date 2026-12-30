@@ -5,7 +5,7 @@ date: 2026-12-15
 
 # An Agent works a Plan board as a board member, as itself
 
-Amended by [ADR 0103](0103-a-board-admin-lets-one-agent-manage-one-plan-board.md) (#5563): a board's Admin can let one Member Agent manage one board, so it makes automation rules there (item 1), and its rule may mention an Agent of the board (item 5).
+Amended by [ADR 0106](0106-a-board-admin-lets-one-agent-manage-one-plan-board.md) (#5563): a board's Admin can let one Member Agent manage one board, so it makes automation rules there (item 1), and its rule may mention an Agent of the board (item 5).
 
 Omar's decision of 2026-12-15 (vault decisions 0201 to 0205, a grill of twenty-seven questions in five rounds). It replaces the line "an Agent never works on it" of the Plan board, and item 2 of vault decision 0121 that [ADR 0045](0045-the-plan-board-is-an-add-on-a-container-behind-gtmworkss-gate.md)'s context carries. Not built yet; spec #3414 carries it. Until it lands, the code, `GLOSSARY.md` and the tests describe today's board.
 

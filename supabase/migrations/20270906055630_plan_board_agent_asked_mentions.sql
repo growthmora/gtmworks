@@ -1,4 +1,4 @@
--- #5563 (ADR 0103): a rule an Agent made on a Plan board it manages mentions another Agent of the board. The mention
+-- #5563 (ADR 0106): a rule an Agent made on a Plan board it manages mentions another Agent of the board. The mention
 -- names the Agent that asked and no person, and its Run acts as the mentioned Agent itself, for nobody. Every mention a
 -- person made is as it was.
 

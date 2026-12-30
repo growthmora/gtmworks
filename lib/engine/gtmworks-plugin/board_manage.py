@@ -1,4 +1,4 @@
-"""An Agent a Plan board's Admin lets manage that board (#5563, ADR 0103): its lists, its own buttons and rules, and how the
+"""An Agent a Plan board's Admin lets manage that board (#5563, ADR 0106): its lists, its own buttons and rules, and how the
 board shows, as tools beside its member tools (board.py), on every Agent's profile, in any Run.
 
 Each calls gtmworks's route for member Agents as board.py's do, as the Agent itself. The permission is the Add-on's to read,

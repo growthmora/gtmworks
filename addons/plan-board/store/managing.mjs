@@ -8,7 +8,7 @@ import { boardChanged } from './board-menu.mjs';
 import { listAdded, listChanged } from './lists.mjs';
 import { origin, step } from './positions.mjs';
 
-// "Manage this board" (#5563, ADR 0103): what a board's Admin lets one Agent do on that board beside a Member's acts. It is
+// "Manage this board" (#5563, ADR 0106): what a board's Admin lets one Agent do on that board beside a Member's acts. It is
 // kept with the Agent's member row (members.manages_since and .manages_by) and read where the Agent's role is
 // (access.mjs accessOf), after the board's lock and in the write's own transaction, so taking it back holds for a call
 // already on its way. The Agent then makes, renames and moves the board's lists, changes its name, its description and

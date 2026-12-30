@@ -1,4 +1,4 @@
--- #5563 (ADR 0103): a board's Admin lets one Agent manage one board's lists, its own buttons and rules, and how it shows.
+-- #5563 (ADR 0106): a board's Admin lets one Agent manage one board's lists, its own buttons and rules, and how it shows.
 -- staged: it adds columns no older version reads, and widens the kinds and the reasons beside the ones it writes.
 -- No Agent is given it here, and no board, list, card, rule or setting is changed.
 

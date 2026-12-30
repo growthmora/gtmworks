@@ -44,6 +44,7 @@ provides_tools:
   - whiteboard_read
   - whiteboard_make
   - whiteboard_change
+  - gtmworks_question
   - gtmworks_read_zip
   - gtmworks_voice_note
   - gtmworks_listen

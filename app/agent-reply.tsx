@@ -14,9 +14,9 @@ import type { MessageFile } from '@/lib/conversations';
 // An Agent's turn, being written or stored (#5124): one root with one place for each part, so the stored reply that takes
 // the live one's key keeps its elements, and a press that went down before the reply was stored still lands. `work`: its thinking
 // and Steps in the order they happened (app/turn-work.tsx, #5523). `under`: what
-// a stored reply has between its words and its whiteboards (`boards`). `after`: the lines under the turn, outside its item.
-export function ReplyTurn({sender,work,words,under,boards,after,children,...item}:Omit<ComponentProps<'li'>,'className'>&{className:string,sender:ReactNode,work:ReactNode,words:ReactNode,under?:ReactNode,boards?:ReactNode,after?:ReactNode}) {
- return <><li {...item} data-author="agent"><div className="sender">{sender}</div>{work}{words}{under}{boards}{children}</li>{after}</>;
+// a stored reply has between its words and its whiteboards (`boards`); then the questions it left (`questions`, #5559). `after`: the lines under the turn, outside its item.
+export function ReplyTurn({sender,work,words,under,boards,questions,after,children,...item}:Omit<ComponentProps<'li'>,'className'>&{className:string,sender:ReactNode,work:ReactNode,words:ReactNode,under?:ReactNode,boards?:ReactNode,questions?:ReactNode,after?:ReactNode}) {
+ return <><li {...item} data-author="agent"><div className="sender">{sender}</div>{work}{words}{under}{boards}{questions}{children}</li>{after}</>;
 }
 
 type Text=(key:string,...values:unknown[])=>string;

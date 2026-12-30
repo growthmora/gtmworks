@@ -334,8 +334,9 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
     if(answer.state==='started') {
      // A Turn a command starts may come with the Engine's notice (/moa's model for this one Turn): a line of its own.
      if(answer.notice) noted({name:answer.name,output:answer.notice});
-     // The Skill's run is drawn as the message the person sent, as any message is, while its Turn works.
-     newest?.(); sending?.(sendKey,typed,[],{files:[],links:[],chats:[],carries})?.(null,{...(answer.run?{run:answer.run}:{}),...(answer.queued?{queued:true}:{}),...(answer.row!==undefined?{row:answer.row}:{})});
+     // Drawn as any message sent, while its Turn works, by the words the session will hold (/moa's are without the
+     // command), so the Engine's row of it stands for it (#5571).
+     newest?.(); sending?.(sendKey,answer.words,[],{files:[],links:[],chats:[],carries})?.(null,{...(answer.run?{run:answer.run}:{}),...(answer.queued?{queued:true}:{}),...(answer.row!==undefined?{row:answer.row}:{})});
      asked(answer.run); sent?.();
      return null;
     }

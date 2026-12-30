@@ -42,6 +42,8 @@ test('a live step that wrote on a whiteboard keeps which one and what it wrote t
  const started=withStep([],{call:'c1',tool:'whiteboard_change',preview:null,state:'started'});
  const ended=withStep(started,{call:'c1',tool:'whiteboard_change',preview:null,state:'done',whiteboard:'b-1',whiteboardThings:['1a2b3c4d']});
  assert.deepEqual(liveView('r',ended).steps,[{tool:'whiteboard_change',preview:null,state:'done',whiteboard:'b-1',whiteboardThings:['1a2b3c4d']}]);
+ // #5559: and the question a call left for a person, so its card stands as the Agent goes on.
+ assert.deepEqual(liveView('r',withStep([{call:'c2',tool:'gtmworks_question',preview:null,state:'started'}],{call:'c2',tool:'gtmworks_question',preview:null,state:'done',question:7})).steps,[{tool:'gtmworks_question',preview:null,state:'done',question:7}]);
 });
 
 // #5542: after a read's first view, a line tells the one call that started or ended, and the reader's fold makes the whole view of it.

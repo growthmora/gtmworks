@@ -18,6 +18,7 @@ export type CompanyPageReads={
  sidebar_view:{view:unknown,revision:number}|null,
  waiting:Record<string,unknown>[],
  done:Record<string,unknown>[],
+ questions_done:Record<string,unknown>[],
 };
 
 // The reads started for each request's own client (lib/supabase's `supabase`, one per request), by the Company's address.

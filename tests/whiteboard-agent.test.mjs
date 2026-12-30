@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 import { given, seenIn } from '../lib/whiteboards/seen.mjs';
 import { asked, mapped, shortIds } from '../lib/whiteboards/agent-acts.mjs';
 import { askedOf, firstOf, hasLevels, newOf, outlineOf } from '../lib/whiteboards/agent-read.mjs';
-import { whoOf } from '../lib/whiteboards/agent.mjs';
 import { branches } from '../lib/whiteboards/doc.mjs';
-import { teamChatOf, wordsJoin } from '../lib/whiteboards/here.mjs';
+import { teamChatOf, whoOf, wordsJoin } from '../lib/agent-turn.mjs';
 import { insideOf } from '../lib/whiteboards/loose.mjs';
 
 // #5051 (ADR 0092): what an Agent asks of a board, and how it reads one. Whose right it has is supabase/tests/whiteboard_agents.sql's.

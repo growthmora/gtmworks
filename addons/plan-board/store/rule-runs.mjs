@@ -28,7 +28,7 @@ import { stickerOff } from './stickers.mjs';
 // whose maker left the Company, or no longer changes cards on its board (taken off it, or made an Observer), stops, says
 // why on the board's activity and in its log, and runs no more until an Admin turns it on again (store/automation.mjs).
 // A change a rule made sets no rule going, so rules never run in a loop.
-// A rule an Agent made (#5563, ADR 0103) runs as that Agent, with a board Member's rights on this board alone, while the
+// A rule an Agent made (#5563, ADR 0106) runs as that Agent, with a board Member's rights on this board alone, while the
 // Agent manages the board; no longer, it stops, whether it was due, waiting or pressed.
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {import('./frame.mjs').Connection} Connection */

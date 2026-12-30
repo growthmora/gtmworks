@@ -77,7 +77,7 @@ test('another Agent picked from the chips: "/" asks for that Agent\'s list, and 
 });
 
 test('a Skill sent first is run on the Agent, in the chat\'s project, and the page moves to its Conversation with the message drawn', async () => {
- answers = [{ state: 'started', name: '/weekly-recap', run: 'turn-1', queued: false }];
+ answers = [{ state: 'started', name: '/weekly-recap', run: 'turn-1', queued: false, words: '/weekly-recap for March' }];
  const screen = await chat({ project: 'p_launch' });
  await send(screen, '/weekly-recap for March');
  await expect.poll(() => push.mock.calls.length).toBe(1);
@@ -121,7 +121,7 @@ test('a refused command, one with nothing to act on, a failed one and a lost one
   await expect.element(screen.getByText(line)).toBeVisible();
   await expect.element(box(screen)).toHaveValue(words);
  }
- ran = []; answers = [{ error: 'conversationHermesFailed' }, 'lost', { state: 'started', name: '/plan', run: 'turn-1', queued: false }];
+ ran = []; answers = [{ error: 'conversationHermesFailed' }, 'lost', { state: 'started', name: '/plan', run: 'turn-1', queued: false, words: '/plan a launch week' }];
  for (const times of [1, 2]) {
   await send(screen, '/plan a launch week');
   await expect.poll(() => ran.length).toBe(times);
