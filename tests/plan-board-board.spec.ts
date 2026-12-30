@@ -1685,12 +1685,12 @@ test('a new Plan card is made with the people and labels its title names, in one
   await inner.locator('.composer').getByRole('button',{name:en.addCardButton}).click();
   await expect.poll(async()=>(await read()).at(-1)).toMatchObject({name:'Poster #',labels:[social]});
   // Escape closes the list and keeps the composer; Enter on the one offered writes it, and Shift+Enter adds the card and opens it.
-  await title.pressSequentially('Reel @Mart');
-  await expect(offered.getByRole('option')).toHaveText([/Marta/]);
+  await title.pressSequentially('Reel @Mar');
+  await expect(offered.getByRole('option')).toHaveText([/Marta/,/Omar/]);
   await title.press('Escape');
   await expect(offered).toBeHidden();
-  await expect(title).toHaveValue('Reel @Mart');
-  await title.pressSequentially('a');
+  await expect(title).toHaveValue('Reel @Mar');
+  await title.pressSequentially('t');
   await title.press('Enter');
   await title.pressSequentially('#soc');
   await title.press('Enter');
