@@ -180,6 +180,7 @@ const aboutArabic = new Map([
  ['tests/hand-over.spec.ts', 'the direction of a line'],
  ['tests/hand-over.test.mjs', 'Arabic words quoted as they are'],
  ['tests/kanban-face.spec.ts', 'search reads two spellings as one'],
+ ['tests/kanban-task-window.spec.ts', 'a right-to-left line stays in sight above long code'],
  ['tests/language.spec.ts', 'the direction of a title and its numbers'],
  ['tests/layout-walk.spec.ts', 'long Arabic names in a narrow window'],
  ['tests/library-files.test.mjs', "a kind read from an Arabic file's name, and two spellings read as one"],
