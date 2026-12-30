@@ -2,7 +2,7 @@
 
 2026-12-24, checked again on 2026-12-30.
 
-**In short:** 23 faults were found by driving real work from a person's message to the result. 20 are fixed in gtmworks and merged or in the merge queue, 2 were fixed by Hermes v1.1.0 itself, and 1 is left with the reason. The worst was that one use of a sub-agent closed an Agent's Team chat for good.
+**In short:** 23 faults were found by driving real work from a person's message to the result. 20 are fixed in gtmworks and merged, 2 were fixed by Hermes v1.1.0 itself, and 1 is left with the reason. The worst was that one use of a sub-agent closed an Agent's Team chat for good.
 
 Everything was run on the pinned Engine, started from the install's own `scripts/engine-template.yml` with its real work sandbox, its limits, its 10 GB work disk, its exit and gtmworks's plugin. The messages are sent with the app's own code. A stand-in for the model calls the tools in the order it is told, so what a real model would say or choose is not judged here.
 
@@ -42,7 +42,7 @@ Each was reproduced before it was fixed, and each fix has a test or a check in t
 | 19 | **No Skill with a script could be used, and the rest of a long answer could not be opened.** Both were on a disk the Agent cannot reach. | Fixed, #4826 |
 | 20 | **An Agent on an OpenAI model could change no file by its name** with the edit form Hermes offers those models. | Fixed, #4867 |
 | 21 | **No Word, sheet or PDF conversion, and an installed program was not found by its name.** The image grew from 3.34 to 3.71 GB. | Fixed, #4834 |
-| 22 | **An Agent whose sandbox was away was told something else:** to install Python, or that a command had ended by itself. | #5594 |
+| 22 | **An Agent whose sandbox was away was told something else:** to install Python, or that a command had ended by itself. | Fixed, #5594 |
 
 ### Left
 
@@ -53,7 +53,7 @@ Each was reproduced before it was fixed, and each fix has a test or a check in t
 ## Faults my own fixes brought
 
 - **The sandbox's new login shell (#4818, #4897) had three**, found by others after the merge and fixed: it could wait too long for a command that ended just as it began to wait (#5063), take a whole processor for a command that stopped itself (#5064), and kill a stopped command before it could end by itself (#5074).
-- **The Screen's message (#4910)** says that another Agent has the Screen when in truth the sandbox is away. #5594 fixes it.
+- **The Screen's message (#4910)** says that another Agent has the Screen when in truth the sandbox is away. #5594 fixed it.
 
 ## Left as it is
 
