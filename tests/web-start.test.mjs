@@ -68,8 +68,8 @@ test('a held Add-on port stops the stack at start, naming the address and the ho
 test('a neighbour lane\'s listener on the same port is not named as the holder', async t => {
  // The lanes' Add-ons share a port on different loopback addresses (scripts/web.sh): lane 1's must not be named for lane 0's.
  const neighbour = createServer();
- const { port, address } = ownAddress();
- await new Promise(resolve => neighbour.listen(port, '127.0.0.2', resolve));
+ const { host, port } = ownAddress(), address = `http://127.0.0.2:${port}`;
+ await new Promise(resolve => neighbour.listen(port, host, resolve));
  t.after(() => neighbour.close());
  const run = await webSh(t, { address, addon: 'exit 1' });
  assert.notEqual(run.status, 0, run.output);
