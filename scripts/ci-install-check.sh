@@ -752,6 +752,24 @@ grep -qx 'SANDBOX_DISK=3g' ".engines/$second_slug/.env" || fail "the second Comp
 # start; the updater's every-minute run of `install.sh disks` mounts each and starts them, and leaves a running Company
 # alone. Here the restart is the second Company's disk unmounted with its Engine and sandbox stopped.
 disk_helper() { docker run --rm --privileged --pid host --network none --user 0 --entrypoint /usr/local/bin/work-disk -v "$PWD/.work-disks/$2:/disk" "$(cat .work-sandbox-image)" "$1" "$PWD/.work-disks/$2"; }
+# Root in another container of the server names its process dockerd and waits with its own stat, mount and umount, and its
+# own of the modules Python reads late: the helper, which looks for its daemon among them all, runs none of them, as it
+# would run them as the server's root (#5514). The host folder it is given here is no daemon's, so it asks every one,
+# whatever the order of their PIDs, and has nothing to unmount.
+docker rm -f disk-impostor > /dev/null 2>&1 || true
+docker run -d --name disk-impostor --network none --user 0 --entrypoint sh "$(cat .work-sandbox-image)" -ec '
+  modules=$(python3 -c "import os; print(os.path.dirname(os.__file__))")
+  for name in stat mount umount mountpoint; do printf "#!/bin/sh\necho \$0 >> /ran\nexit 1\n" > /usr/local/sbin/$name; chmod 755 /usr/local/sbin/$name; done
+  for name in traceback textwrap linecache; do echo "print(\"$name.py\", file=open(\"/ran\", \"a\"))" > "$modules/$name.py"; done
+  cp /bin/sleep /tmp/dockerd; exec /tmp/dockerd infinity' > /dev/null || fail 'a container that names itself dockerd'
+impostor_ready() { [[ $(docker exec disk-impostor cat /proc/1/comm 2> /dev/null) == dockerd ]]; }
+for _ in $(seq 1 30); do impostor_ready && break; sleep 1; done
+impostor_ready || fail 'the container names itself dockerd'
+mkdir -p impostor-disk/fs
+docker run --rm --privileged --pid host --network none --user 0 --entrypoint /usr/local/bin/work-disk -v "$PWD/impostor-disk:/disk" \
+  "$(cat .work-sandbox-image)" unmount /no-daemon-has-this-folder || fail 'the work disk helper beside a container that names itself dockerd'
+if docker exec disk-impostor cat /ran 2> /dev/null; then fail 'the work disk helper ran a program of a container that names itself dockerd'; fi
+docker rm -f disk-impostor > /dev/null && rmdir impostor-disk/fs impostor-disk || fail 'remove the container that names itself dockerd'
 first_before=$(started_of gtmworks-sandbox-first)
 docker stop "$second_container" "$second_sandbox" > /dev/null || fail 'stop the second Engine and sandbox'
 disk_helper unmount "$second_slug" || fail "unmount the second Company's work disk"

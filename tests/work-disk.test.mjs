@@ -8,19 +8,23 @@ import { join } from 'node:path';
 // A server can run more than one Docker daemon, and a Company's work disk is of use only in the mount namespace of the one
 // that runs its Engine and sandbox (#5514, sandbox/work-disk). Here the script itself runs on a stand-in /proc and /disk,
 // with the commands that need root (nsenter and those on the image) standing in too: each process of the stand-in has a
-// folder that is its root, and `nsenter` answers from it. The install job mounts a real disk (scripts/ci-install-check.sh).
+// folder that is its root, and `python3` (the look from its namespace) and `nsenter` answer from it. The install job mounts a real disk (scripts/ci-install-check.sh).
 const host = '/srv/gtmworks/.work-disks/first';
-const nsenter = `#!/bin/sh
-# nsenter --target <pid> --mount -- <command> ... The folder is a link here, as an owner may keep it on another disk.
-pid=$2; shift 4
-echo "$pid $*" >> "$STAND/log"
+const commands = {
+  // python3 -ISc <code> <pid> <path>: what the path is from that process's namespace, with nothing of it run.
+  python3: 'exec stat -L -c %d:%i "$STAND/root/$3$4"',
+  // nsenter --target <pid> --mount -- <command> ...: the command is that namespace's own, run as the host's root.
+  nsenter: `pid=$2; shift 4
+echo "$pid runs $*" >> "$STAND/log"
 case "$1" in
-  stat) exec stat "$2" "$3" "$4" "$STAND/root/$pid$5";;
   mount) [ -n "\${MOUNTS_NOTHING:-}" ] || touch "$STAND/mounted-$pid";;
-  umount) [ -n "\${BUSY:-}" ] || rm -f "$STAND/loop";;
   mountpoint) [ -f "$STAND/mounted-$pid" ];;
-esac
-`;
+esac`,
+  umount: 'echo "umount $*" >> "$STAND/log"; [ -n "${BUSY:-}" ] || rm -f "$STAND/loop"',
+  losetup: 'cat "$STAND/loop" 2> /dev/null',
+  e2fsck: 'echo e2fsck >> "$STAND/log"',
+  sleep: '',
+};
 
 /** The script run on a server with these processes. @param {import('node:test').TestContext} t
  * @param {Record<string, {comm: string, user?: string, sees?: 'disk' | 'other', mountinfo?: string}>} processes
@@ -42,20 +46,17 @@ async function workDisk(t, processes, { action = 'mount', loop = '', env = {} } 
     mkdirSync(join(seen, '..'), { recursive: true });
     if (sees === 'disk') symlinkSync(join(stand, 'disk'), seen); else mkdirSync(seen);
   }
-  writeFileSync(join(stand, 'bin/nsenter'), nsenter, { mode: 0o755 });
-  writeFileSync(join(stand, 'bin/losetup'), `#!/bin/sh\ncat "$STAND/loop" 2> /dev/null\n`, { mode: 0o755 });
-  writeFileSync(join(stand, 'bin/e2fsck'), '#!/bin/sh\necho e2fsck >> "$STAND/log"\n', { mode: 0o755 });
-  writeFileSync(join(stand, 'bin/sleep'), '#!/bin/sh\n', { mode: 0o755 });
+  for (const [name, body] of Object.entries(commands)) writeFileSync(join(stand, 'bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   if (loop) writeFileSync(join(stand, 'loop'), loop);
   const script = join(stand, 'work-disk');
   writeFileSync(script, readFileSync('sandbox/work-disk', 'utf8').replaceAll('/proc/', `${stand}/proc/`).replace(/(?<=[= ])\/disk\b/g, `${stand}/disk`));
   const { status, stderr } = await new Promise(resolve => execFile('sh', [script, action, host, '1m'],
     { env: { ...process.env, PATH: `${stand}/bin:${process.env.PATH}`, STAND: stand, ...env } },
     (error, _out, stderr) => resolve({ status: error ? error.code : 0, stderr })));
-  const log = readFileSync(join(stand, 'log'), 'utf8').trimEnd().split('\n').filter(line => !/^\d+ stat /.test(line));
+  const log = readFileSync(join(stand, 'log'), 'utf8').trimEnd().split('\n');
   return { status, stderr, log };
 }
-const mountedBy = (/** @type {string} */ pid) => ['e2fsck', `${pid} mount -o loop,nodev,nosuid ${host}/fs.img ${host}/fs`, `${pid} mountpoint -q ${host}/fs`];
+const mountedBy = (/** @type {string} */ pid) => ['e2fsck', `${pid} runs mount -o loop,nodev,nosuid ${host}/fs.img ${host}/fs`, `${pid} runs mountpoint -q ${host}/fs`];
 
 test('the disk is mounted for the daemon that started the helper, not for a rootless one met first', async t => {
   const { status, stderr, log } = await workDisk(t, { 1: { comm: 'systemd' }, 1495: { comm: 'dockerd', user: 'user:[2]' }, 1580: { comm: 'dockerd' } });
@@ -63,7 +64,7 @@ test('the disk is mounted for the daemon that started the helper, not for a root
   assert.deepEqual(log, mountedBy('1580'));
 });
 
-test('a daemon inside a container, which has another folder at the same path, is passed over', async t => {
+test('a daemon inside a container, which has another folder at the same path, is passed over and none of its programs is run', async t => {
   const { status, stderr, log } = await workDisk(t, { 1: { comm: 'systemd' }, 1495: { comm: 'dockerd', sees: 'other' }, 1580: { comm: 'dockerd' } });
   assert.equal(status, 0, stderr);
   assert.deepEqual(log, mountedBy('1580'));
@@ -93,8 +94,8 @@ test('a disk an earlier release mounted for another daemon is unmounted there be
   const held = await workDisk(t, processes, { loop: '  7:0\n', env: { BUSY: '1' } });
   assert.equal(held.status, 1);
   assert.match(held.stderr, /the disk is still in use by a running container/);
-  assert.deepEqual(held.log, [`1495 umount ${host}/fs`]);
+  assert.deepEqual(held.log, [`umount -i -N 1495 ${host}/fs`]);
   const { status, stderr, log } = await workDisk(t, processes, { loop: '  7:0\n' });
   assert.equal(status, 0, stderr);
-  assert.deepEqual(log, [`1495 umount ${host}/fs`, ...mountedBy('1580')]);
+  assert.deepEqual(log, [`umount -i -N 1495 ${host}/fs`, ...mountedBy('1580')]);
 });
