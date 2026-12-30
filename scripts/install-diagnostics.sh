@@ -1,6 +1,6 @@
 #!/bin/sh
-# A failed install check prints a summary of the web and gateway logs before the install is torn down
-# (.github/workflows/ci.yml). Logs pass only through scripts/log-summary.mjs, which prints counted fixed fields and never
+# A failed install check prints a summary of the web and gateway logs, and how each Engine stands (below), before the install is torn
+# down (.github/workflows/ci.yml). The web and gateway logs pass only through scripts/log-summary.mjs, which prints counted fixed fields and never
 # log text, and prints nothing when it cannot run. The caller keeps its own exit status whatever this returns. Its node
 # helper is pinned by its index digest, as the installer's is (#3186). The logs are those of the install in the folder this
 # starts in, which may be a folder of its own; the script that sums them up is this file's checkout's (#4766).
@@ -16,18 +16,24 @@ done
 # How each Engine stands and, when Hermes ended it itself, where it was stuck (#5636). Hermes ends a gateway whose event loop
 # has answered nothing for about 90 seconds and writes its threads' stacks in the Engine's own volume, which goes with the
 # machine: run 52822568345 failed on a connection its Engine closed, and nothing was left to say why. Of what Hermes wrote only
-# fixed shapes are printed, its last stacks whole, the stuck loop's own first: an event's name, count and time, a thread's heading, and a frame's file, line and function.
+# the shapes below are printed: a record's name and time, a stack's heading, a thread's number, and a frame's file, line and
+# function, never a value. Of the stacks, the last ones, from their start: the stuck loop's own come first.
+kept() { docker cp "$1:/opt/data/logs/$2" - 2>/dev/null | tar -xO 2>/dev/null; }
 for engine in $(docker ps -a --filter 'name=^gtmworks-engine-' --format '{{.Names}}' 2>/dev/null); do
   echo "--- $engine ---" >&2
   docker inspect -f 'engine {{.State.Status}} exit {{.State.ExitCode}} out-of-memory {{.State.OOMKilled}} restarts {{.RestartCount}} started {{.State.StartedAt}}' "$engine" >&2 2>/dev/null ||
     echo "$engine state unavailable" >&2
-  docker exec "$engine" sh -c 'cd /opt/data/logs && for kept in gateway-exit-diag.log gateway_faulthandler.log; do [ ! -f "$kept" ] || tail -n 200 "$kept"; done
-    [ ! -f gateway-shutdown-watchdog.log ] || awk "/^[{]\"event\"/ { n = 0 } n < 3000 { kept[n++] = \$0 } END { for (i = 0; i < n; i++) print kept[i] }" gateway-shutdown-watchdog.log' 2>/dev/null |
+  # Copied, not read inside: an Engine that stopped still has its records.
+  { kept "$engine" gateway-exit-diag.log | tail -n 200
+    kept "$engine" gateway_faulthandler.log | tail -n 200
+    kept "$engine" gateway-shutdown-watchdog.log |
+      awk '/^[{]"event"/ { n = 0 } n < 3000 { line[n++] = $0 } END { for (i = 0; i < n; i++) print line[i] }'; } |
     sed -n -E \
-      -e 's/^\{"ts": "([0-9T:.+-]+)", "tag": "([a-z_.]+)".*$/engine record \2 \1/p' \
+      -e 's/^\{"ts": "([0-9T:.+-]+)", "tag": "([A-Za-z_.]+)".*$/engine record \2 \1/p' \
       -e 's/^\{"event": "([a-z_]+)".*"fired_at": "([0-9T:.+-]+)".*$/engine record \1 \2/p' \
-      -e 's/^--- ([a-z ()]+) ---$/engine stacks: \1/p' \
-      -e 's/^(Fatal Python error: [A-Za-z ]+).*$/engine \1/p' \
+      -e 's/^--- (monitored gateway loop thread stack|faulthandler dump \(all threads\)) ---$/engine stacks: \1/p' \
+      -e 's/^Fatal Python error: (Segmentation fault|Aborted|Bus error|Illegal instruction|Floating point exception).*$/engine crashed: \1/p' \
       -e 's/^((Current thread|Thread) 0x[0-9a-f]+)( .*)?$/  \1/p' \
-      -e 's/^  File "\/opt\/hermes\/([A-Za-z0-9_.\/+-]+)", line ([0-9]+),? in ([A-Za-z0-9_<>.]+)$/    \1:\2 \3/p' >&2 || true
+      -e 's/^  File "(\/opt\/hermes\/|<)([A-Za-z0-9_.\/+ -]+)>?", line ([0-9]+),? in ([A-Za-z0-9_<>.]+)$/    \2:\3 \4/p' |
+    grep . >&2 || echo "$engine kept no record" >&2
 done
