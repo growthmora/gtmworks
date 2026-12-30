@@ -110,7 +110,6 @@ const aboutArabic = new Map([
  ['tests/components/settings-find.test.tsx', "an Arabic keyboard's keys"],
  ['tests/components/settings-info.test.tsx', "an Arabic label's help, read from the right"],
  ['tests/components/settings-providers-status.test.tsx', 'a long Arabic name on a phone'],
- ['tests/components/sidebar-rows.test.tsx', "an Arabic title's place in its row"],
  ['tests/components/team-chat-answers.test.tsx', 'the direction of a quoted line'],
  ['tests/components/team-chat-mentions.test.tsx', 'a mention inside Arabic words, and an Arabic keyboard'],
  ['tests/components/team-chat-shelf.test.tsx', 'the direction of a line'],
@@ -150,12 +149,12 @@ const aboutArabic = new Map([
  ['tests/page-press.test.mjs', 'a joiner inside a word is kept'],
  ['tests/phone-overlay.spec.ts', "an Arabic keyboard's keys"],
  ['tests/plan-board-board.spec.ts', "the direction of a table and a title, and an Arabic keyboard's keys"],
- ['tests/plan-board-content.spec.ts', "the direction of a post's words"],
+ ['tests/plan-board-content.spec.ts', "the direction of a post's words, and a note in two languages"],
  ['tests/plan-board-email.test.mjs', "Arabic in a letter's subject, its sender's name and its lines' direction"],
  ['tests/plan-board-faces.test.mjs', "an Arabic name's initials stand apart"],
  ['tests/plan-board-filter.spec.ts', 'search reads two spellings as one, and an Arabic keyboard'],
  ['tests/plan-board-filter.test.mjs', 'search reads two spellings as one'],
- ['tests/plan-board-focus.spec.ts', 'cards named in Arabic, English and both, found by their words'],
+ ['tests/plan-board-focus.spec.ts', 'cards and lists found by their Arabic words'],
  ['tests/plan-board-key-of.test.mjs', "an Arabic keyboard's keys"],
  ['tests/plan-board-list-menu.spec.ts', 'Arabic names in the order they are read'],
  ['tests/plan-board-markdown.test.mjs', 'the direction of a list, a table and a quote'],
@@ -253,6 +252,7 @@ function places(tree, pattern, keep) {
  return [...found];
 }
 const arabicOutside = tree => places(tree, arabicLetter, path => cleaned(path) && !aboutArabic.has(path));
+const withoutArabic = (tree, listed) => listed.filter(path => !places(tree, arabicLetter, one => one === path).length);
 const namesOutside = (tree, names = businessNames) => places(tree, namesPattern(names), () => true);
 const none = (found, instead) => assert.equal(found.length, 0, `${instead}\n${found.join('\n')}`);
 
@@ -263,10 +263,8 @@ test('no picture of a pull request is tracked', () => {
 
 test('no Arabic letter stands outside the files about Arabic writing', () => {
  none(arabicOutside(texts), 'Write these in English. A file that is about Arabic writing goes on `aboutArabic` in this test, with its reason:');
- for (const [path, reason] of aboutArabic) {
-  assert.ok(reason.trim(), `${path} says why it holds Arabic`);
-  assert.match(texts.get(path) ?? '', /\p{Script=Arabic}/u, `${path} holds no Arabic: take it off this list`);
- }
+ for (const [path, reason] of aboutArabic) assert.ok(reason.trim(), `${path} says why it holds Arabic`);
+ none(withoutArabic(texts, [...aboutArabic.keys()]), 'These hold no Arabic any more. Take them off `aboutArabic` in this test:');
 });
 
 test('no name of a real business', () => {
@@ -283,6 +281,7 @@ test('each of the three finds its fault in a made-up tree, and says the place an
   ['lib/search.mjs', arabic], ['GLOSSARY.md', arabic], ['tests/a.test.mjs', `one\n${arabic}`], ['supabase/seed.sql', arabic], ['tests/arabic-search.test.mjs', arabic], ['PRODUCT.md', 'Plain English.'],
  ]);
  assert.deepEqual(arabicOutside(tree), ['README.md:2', 'design-reference/app.js:1', 'lib/whats-new/1.json:2', 'lib/whats-new.json:1', 'tests/a.test.mjs:2', 'supabase/seed.sql:1']);
+ assert.deepEqual(withoutArabic(tree, ['README.md', 'PRODUCT.md', 'gone.md']), ['PRODUCT.md', 'gone.md']);
  const named = new Map([
   ['ROADMAP.md', 'First.\nFor Z&Q Bakery.\nAt zqbakery.example.\nzq-bakery\nZ.Q.\nBakery'], ['PRODUCT.md', "'a\\nQuuxCo'"], ['SECURITY.md', 'example.com/a%20quuxco'],
   ['README.md', 'Jazz q bakery, aquuxco.'], ['lib/whats-new/2.json', 'Quuxco'], ['tests/a.test.mjs', 'Quuxco'],

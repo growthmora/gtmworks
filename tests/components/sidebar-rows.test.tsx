@@ -24,7 +24,7 @@ const chats: Chat[] = [
  { id: 'pin', title: 'Spring plan', agent: 'gm', at: minutes(200), pinned: true, last: 'Week 3 moved.' },
  { id: 'done', title: 'Pricing page', agent: 'cd', at: minutes(8), unread: true, last: 'Five headlines are ready.' },
  { id: 'list', title: 'Setup list', agent: 'gm', at: minutes(9), unread: true, tasksDone: true },
- { id: 'work', title: 'مراجعة الأرقام', agent: 'long', at: minutes(3), status: 'running' },
+ { id: 'work', title: 'Review of the numbers', agent: 'long', at: minutes(3), status: 'running' },
  { id: 'hers', title: 'Invoice wording', agent: 'gm', at: minutes(26), owner: 'p-2', ownerName: 'Sara', asks: true },
  { id: 'snoozed', title: 'Survey', agent: 'gm', at: minutes(30), snoozedUntil: tomorrowAt(9) },
 ];
@@ -48,7 +48,7 @@ test('a row says who it is and how it stands: the face and name of its Agent, an
  expect(name('pin')).toMatch(/^Spring plan, Growth Manager, (\d+:\d\d [AP]M|Yesterday)$/);
  expect(name('done')).toBe('Pricing page, Creative Director, Finished, 8m');
  expect(name('list')).toBe('Setup list, Growth Manager, Tasks completed');
- expect(name('work')).toBe('مراجعة الأرقام, Distribution, Analytics and Weekly Reporting Lead, Working, 3m');
+ expect(name('work')).toBe('Review of the numbers, Distribution, Analytics and Weekly Reporting Lead, Working, 3m');
  expect(name('hers')).toBe('Invoice wording, SSara, Growth Manager, Waiting on Sara');
  expect(name('snoozed')).toBe('Survey, Growth Manager, Tomorrow, 9:00 AM');
  expect(row('pin-asks').querySelector('[data-icon="pin"]'), 'a pinned one that waits keeps a small pin').not.toBeNull();

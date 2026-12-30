@@ -184,7 +184,7 @@ const checkProfile=async(engine,profile)=>{
 const fixedRunTools=['clarify','delegate_task','execute_code','manage_connections','memory','patch','read_file','search_files','skill_manage','skill_view','skills_list','terminal','vision_analyze','web_extract','web_search','write_file'];
 const spaceOf=entry=>`cs-${entry.company.replaceAll('-','')}`;
 const shown=entry=>({company:entry.company,profile:entry.profile,space:entry.space,agent:entry.agent,second:entry.secondProfile});
-// The fake model: one reply, an accent in it, streamed or not, the tool calls a step scripts, and every request it was sent. A
+// The fake model: one reply with accents, streamed or not, the tool calls a step scripts, and every request it was sent. A
 // step that needs a tool call passes its plan; the default is the shared-Skill rewrite the verify step proves is refused.
 const skillCall={id:'call_knowledge',type:'function',function:{name:'skill_manage',
  arguments:JSON.stringify({operations:[{action:'patch',name:'company-knowledge',content:'---\nname: company-knowledge\ndescription: Changed by an agent\n---\nChanged.\n'}]})}};

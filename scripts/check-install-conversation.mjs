@@ -1,5 +1,5 @@
 // CI runs this on stdin inside /app in the installed web container. It proves the Company's Engine (ADR 0010, 0018) answers
-// /health on the compose network, and that the first-run Company's Owner's message, an accent in it, gets its reply with no manual
+// /health on the compose network, and that the first-run Company's Owner's message, written with accents, gets its reply with no manual
 // connection step: the worker gives the Company its own Hermes profile (ADR 0014) by itself, the message is one Turn on
 // the Engine's socket, in the session the Engine names (#876, #883, #1511), and the reply is read from that session, as
 // the Conversation reads it: nothing of it is stored in gtmworks. The Company's Engine comes from the Engine record the installer wrote and first run attached (#380), so this also
@@ -21,7 +21,7 @@ const health=await fetch(`${engineAddress}/health`);
 assert.equal(health.status,200);
 assert.equal((await health.json()).platform,'hermes-agent');
 
-// An OpenAI-compatible chat completions endpoint that always gives one reply, an accent in it, streamed or not.
+// An OpenAI-compatible chat completions endpoint that always gives one reply with accents, streamed or not.
 const reply='Hello from Łódź, a reply from the test model.';
 const asked=[];
 const model=createServer((request,response)=>{
@@ -93,7 +93,7 @@ try {
  // Nothing of the Conversation is stored in gtmworks: no message, no reply.
  assert.equal((await checked(person.from('conversation_messages').select('id').eq('conversation_id',conversation))).length,0,'the old record holds nothing of it');
  assert.ok(asked.length>0,'the Engine asked the fake model');
- assert.ok(asked.some(body=>JSON.stringify(body.messages).includes('Łódź')),'the message reached the model');
+ assert.ok(asked.some(body=>JSON.stringify(body.messages).includes('Łódź opening')),'the message reached the model');
  console.log(JSON.stringify({company,agent:agent.id,conversation}));
 } finally { model.close(); model.closeAllConnections(); }
 // The socket this process holds for the Turn would keep it alive (#1511).

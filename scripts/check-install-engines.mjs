@@ -61,7 +61,7 @@ assert.ok(distinct(target=>target.engine.address),'each Company is on its own En
 assert.ok(distinct(target=>target.engine.key),'each Engine has its own key');
 assert.ok(distinct(target=>target.profile),'each Company has its own profile');
 
-// The fake model: one reply, an accent in it, streamed or not, and every request it was sent. It stands in for each Company's own
+// The fake model: one reply with accents, streamed or not, and every request it was sent. It stands in for each Company's own
 // model access; what an Engine puts in the request is the memory it kept. In sandbox mode a message naming SANDBOX-RUN and
 // a file gets one terminal call that writes that file in the work folder, then the reply.
 const asked=[];

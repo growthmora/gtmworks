@@ -43,7 +43,7 @@ function silence(seconds:number) {
  return `data:audio/wav;base64,${file.toString('base64')}`;
 }
 const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/pq-learning/agents/${lead}/settings`);
-// The sample Listen speaks carries the reader's own first name as the database holds it (the seed's Omar is «Omar»).
+// The sample Listen speaks carries the reader's own first name as the database holds it.
 const sample='Hi Omar, I finished the December campaign analysis and I have three new angles.';
 
 test('the Owner changes the speed, saves, and the Engine and the log hold it; Listen plays the saved voice',async({page})=>{

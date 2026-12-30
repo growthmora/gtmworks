@@ -69,24 +69,24 @@ const cardsOf=(focus:Focus)=>({waiting:focus.waiting.map(one=>one.card),changes:
 
 /** A board with one card of each kind (#5556), each named, listed or ticked against what it is. */
 async function everyKind(admin:APIRequestContext,reviewer:APIRequestContext,name:string) {
- const {board,lists}=await boardWith(admin,name,['أفكار Ideas','Approved ✅','جاهز للنشر']), [ideas,approved,schedule]=Object.values(lists);
+ const {board,lists}=await boardWith(admin,name,['First Ideas','Approved ✅','Ready to post']), [ideas,approved,schedule]=Object.values(lists);
  await done(admin,'PUT',`boards/${board}/schedule-list`,{list:schedule});
  const card:Record<string,string>={};
- for(const [kind,list,title] of [['waiting',approved,'Approved: إطلاق الدورة'],['changes',approved,'ريل ٣٠ ثانية — final'],['again',ideas,'Carousel, second try'],['refused',ideas,'Meme about exams'],['hold',approved,'سعر الخريف'],
+ for(const [kind,list,title] of [['waiting',approved,'Approved: course launch'],['changes',approved,'A reel of 30 seconds — final'],['again',ideas,'Carousel, second try'],['refused',ideas,'Meme about exams'],['hold',approved,'Autumn price'],
   ['changed',approved,'Story done'],['never',approved,'Accepted by everyone']]) card[kind]=await cardIn(admin,list,title);
  const by=reviewer;
  const pieces:Record<string,string>={};
  for(const kind of ['waiting','changes','again','refused','hold','changed']) pieces[kind]=await submitted(admin,card[kind]);
- await answer(by,pieces.changes,'changes',{reasons:['facts'],note:'السعر is wrong'});
+ await answer(by,pieces.changes,'changes',{reasons:['facts'],note:'The price is wrong'});
  await answer(by,pieces.again,'changes',{note:'Shorter'});
  pieces.again=await submitted(admin,card.again,'Shorter now');
  await answer(by,pieces.refused,'rejected',{note:'Not our tone'});
- await done(admin,'PUT',`cards/${card.hold}/content/hold`,{reason:'ننتظر السعر الجديد'});
+ await done(admin,'PUT',`cards/${card.hold}/content/hold`,{reason:'We wait for the new price'});
  await done(admin,'PATCH',`cards/${card.changed}`,{description:'New words'});
  // The ticks and the lists say otherwise: they are not read.
  for(const kind of ['waiting','never','changed']) await done(admin,'PATCH',`cards/${card[kind]}`,{complete:true});
  card.dated=await cardIn(admin,schedule,'Post of the week',new Date(Date.now()+3*86400000).toISOString());
- card.undated=await cardIn(admin,schedule,'بودكاست الحلقة الأولى');
+ card.undated=await cardIn(admin,schedule,'Podcast, episode one');
  return {board,lists,card,pieces,schedule,approved,ideas};
 }
 
@@ -98,8 +98,8 @@ test('one card of each kind is in the section its submission says or in none, wh
   const expected={waiting:[card.waiting,card.again],changes:[card.changes],hold:[card.hold],rejected:[card.refused]};
   for(const by of [admin.request,reviewer.request]) expect(cardsOf(await focusOf(by,board))).toEqual(expected);
   const focus=await focusOf(admin.request,board);
-  expect(focus.changes[0]).toMatchObject({reasons:['facts'],note:'السعر is wrong'});
-  expect(focus.hold[0]).toMatchObject({reason:'ننتظر السعر الجديد',by:'Marta'});
+  expect(focus.changes[0]).toMatchObject({reasons:['facts'],note:'The price is wrong'});
+  expect(focus.hold[0]).toMatchObject({reason:'We wait for the new price',by:'Marta'});
   // The feed and the board's own number hold the same pieces in the same order.
   const feed=(await done(reviewer.request,'GET',`boards/${board}/content`)).waiting as {id:string}[];
   expect(focus.waiting.map(one=>one.submission)).toEqual(feed.map(one=>one.id));
@@ -210,7 +210,7 @@ for(const viewport of sizes) test(`at ${viewport.width} px Focus shows each kind
  const shot=(name:string)=>reviewer.page.screenshot({path:testInfo.outputPath(`${name}-${viewport.width}.png`)});
  try {
   // Empty first: a board whose reviewer was only named.
-  const bare=await boardWith(admin.request,'بداية جديدة New board',['Ideas']);
+  const bare=await boardWith(admin.request,'A New board',['Ideas']);
   const {page,inner}=reviewer;
   await page.goto(`${frame}/b/${bare.board}`);
   await showView(inner,'focus');
@@ -221,7 +221,7 @@ for(const viewport of sizes) test(`at ${viewport.width} px Focus shows each kind
   for(const name of ['scheduled','undated']) await expect(sectionOf(inner,name)).toHaveCount(0);
   await shot('focus-empty');
 
-  const {board,card,schedule,approved}=await everyKind(admin.request,reviewer.request,'خطة المحتوى Content plan');
+  const {board,card,schedule,approved}=await everyKind(admin.request,reviewer.request,'The Content plan');
   await page.goto(`${frame}/b/${board}`);
   await showView(inner,'focus');
   const focus=inner.locator('.focus-view');
@@ -231,7 +231,7 @@ for(const viewport of sizes) test(`at ${viewport.width} px Focus shows each kind
   expect(await listed('waiting')).toEqual([card.waiting,card.again]);
   expect(await listed('changes')).toEqual([card.changes]);
   expect(await listed('scheduled')).toEqual([card.dated]);
-  await expect(sectionOf(inner,'changes')).toContainText('السعر is wrong');
+  await expect(sectionOf(inner,'changes')).toContainText('The price is wrong');
   await expect(sectionOf(inner,'changes')).toContainText(en.contentReasonFacts);
   // The three closed until opened, each with its number, opened by the keyboard.
   for(const [name,shown] of [['hold',card.hold],['rejected',card.refused],['undated',card.undated]]) {
@@ -243,7 +243,7 @@ for(const viewport of sizes) test(`at ${viewport.width} px Focus shows each kind
    await expect(section.locator('.focus-card')).toBeVisible();
    expect(await listed(name)).toEqual([shown]);
   }
-  await expect(sectionOf(inner,'hold')).toContainText('ننتظر السعر الجديد');
+  await expect(sectionOf(inner,'hold')).toContainText('We wait for the new price');
   await expect(sectionOf(inner,'rejected')).toContainText('Not our tone');
   for(const none of [card.changed,card.never]) await expect(focus.locator(`[data-card-id="${none}"]`)).toHaveCount(0);
   await fits(inner.locator('.focus-scroll'));
@@ -302,9 +302,9 @@ test('an Admin names the schedule list in the board menu, a Member puts a card o
  test.setTimeout(120000);
  const admin=await signedIn(browser,'manager@example.com'), observer=await signedIn(browser,'multi@example.com');
  try {
-  const {board,lists}=await boardWith(admin.request,'By hand',['Ready','جدول النشر']);
+  const {board,lists}=await boardWith(admin.request,'By hand',['Ready','Posting plan']);
   await done(admin.request,'POST',`boards/${board}/members`,{person:people.multi,role:'observer'});
-  const card=await cardIn(admin.request,lists.Ready,'Post'), dated=await cardIn(admin.request,lists['جدول النشر'],'Scheduled post','2027-03-01T10:00:00.000Z');
+  const card=await cardIn(admin.request,lists.Ready,'Post'), dated=await cardIn(admin.request,lists['Posting plan'],'Scheduled post','2027-03-01T10:00:00.000Z');
   await submitted(admin.request,card);
   const {page,inner}=admin;
   await page.goto(`${frame}/b/${board}`);
@@ -315,10 +315,10 @@ test('an Admin names the schedule list in the board menu, a Member puts a card o
   await inner.locator('.focus-name-schedule button').click();
   const select=inner.locator('#schedule-list');
   await expect(select).toBeVisible();
-  await select.selectOption({label:'جدول النشر'});
+  await select.selectOption({label:'Posting plan'});
   await expect(count(inner,'scheduled')).toHaveText('1');
   await expect(sectionOf(inner,'scheduled').locator('.focus-card')).toHaveAttribute('data-card-id',dated);
-  await expect(select).toHaveValue(lists['جدول النشر']);
+  await expect(select).toHaveValue(lists['Posting plan']);
 
   // On the card: a hold is not sent without its reason.
   await page.goto(`${frame}/c/${card}`);
@@ -327,10 +327,10 @@ test('an Admin names the schedule list in the board menu, a Member puts a card o
   await expect(reason).toBeFocused();
   await inner.locator('[data-focus="content-hold-send"]').click();
   expect((await focusOf(admin.request,board)).hold).toEqual([]);
-  await reason.fill('ننتظر السعر until Sunday');
+  await reason.fill('We wait until Sunday');
   await inner.locator('[data-focus="content-hold-send"]').click();
   await expect(inner.locator('[data-focus="content-release"]')).toBeFocused();
-  await expect(inner.locator('.card-window')).toContainText('ننتظر السعر until Sunday');
+  await expect(inner.locator('.card-window')).toContainText('We wait until Sunday');
   expect(cardsOf(await focusOf(admin.request,board))).toMatchObject({waiting:[],hold:[card]});
 
   // The Observer: the same Focus, and no control that changes a thing.
@@ -368,13 +368,13 @@ for(const viewport of sizes) test(`at ${viewport.width} px the Calendar shows tw
  const admin=await signedIn(browser,'manager@example.com',viewport,'Africa/Cairo');
  const shot=(name:string)=>admin.page.screenshot({path:testInfo.outputPath(`${name}-${viewport.width}.png`)});
  try {
-  const {page,inner,request}=admin, {board,lists}=await boardWith(request,'تقويم Calendar',['Ready','Schedule']);
+  const {page,inner,request}=admin, {board,lists}=await boardWith(request,'The Calendar',['Ready','Schedule']);
   await done(request,'PUT',`boards/${board}/schedule-list`,{list:lists.Schedule});
   // Due at 23:30 UTC on the 12th: the 13th in Cairo, the 12th in New York.
-  const late=`${dayKey(12)}T23:30:00.000Z`, title='إطلاق دورة الربيع Spring';
+  const late=`${dayKey(12)}T23:30:00.000Z`, title='Course launch in Spring';
   const one=await cardIn(request,lists.Ready,title,late), two=await cardIn(request,lists.Ready,title,late), same=await cardIn(request,lists.Ready,title,late), other=await cardIn(request,lists.Ready,'Reel',`${dayKey(12)}T23:31:00.000Z`);
-  const undated=await cardIn(request,lists.Schedule,'بلا موعد No date yet');
-  await submitted(request,one,'نص','Instagram');
+  const undated=await cardIn(request,lists.Schedule,'No date yet');
+  await submitted(request,one,'Text','Instagram');
   await submitted(request,two,'Text','LinkedIn');
   await page.goto(`${frame}/c/${two}`);
   // Joined on the card, by the keyboard.
@@ -398,7 +398,7 @@ for(const viewport of sizes) test(`at ${viewport.width} px the Calendar shows tw
   await expect(entry.locator('.cal-open')).toHaveText(['Instagram','LinkedIn']);
   await expect(entry.locator('.cal-piece-name')).toHaveText(title);
   await expect(cell(12).locator('.cal-card')).toHaveCount(0);
-  await expect(inner.locator('.calendar-undated')).toContainText('بلا موعد No date yet');
+  await expect(inner.locator('.calendar-undated')).toContainText('No date yet');
   await entry.evaluate(drawn=>drawn.scrollIntoView({block:'center'}));
   await shot('calendar-joined');
   // A press on a channel opens that card.

@@ -53,7 +53,7 @@ const signIn=await until('the Company signed in from its Engine',async()=>{
 assert.equal(signIn.signIns.anthropic.state,'connected');
 writeProof({step:'sign-in',state:signIn.signIns.anthropic.state,company});
 
-// The fake model: one reply, an accent in it, streamed or not, and every request it was sent. It stands in for the Company's own
+// The fake model: one reply with accents, streamed or not, and every request it was sent. It stands in for the Company's own
 // model access; the Agent's memory is what the Engine itself puts in the request.
 const asked=[];
 const reply='Hello from Łódź, a reply from the test model.';
