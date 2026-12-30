@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { stepsBetween } from '../lib/engine/sessions.mjs';
 import { errorLine, partSize, stepDetail } from '../lib/step-detail.mjs';
 
 // #1475: what a Step opens to, from the Engine's own arguments and answer (design-reference-conversation
@@ -32,6 +33,22 @@ test('a read opens to its path and output, a write to its path and code',()=>{
   [{name:'path',text:'/work/co-1/plan.md'},{name:'output',text:'# Plan\nWeek one'}]);
  assert.deepEqual(stepDetail({tool:'write_file',args:{path:'/work/co-1/a.py',content:'print(1)\n'},answer:{bytes_written:9},ended:true,failed:false}).fields,
   [{name:'path',text:'/work/co-1/a.py'},{name:'code',text:'print(1)\n'}]);
+});
+
+test('a file call names a file in the Agent\'s own folder from there, live and read back from the session',()=>{
+ const profile=`ag-${'a'.repeat(32)}`; const own=`/work/${profile}`;
+ const opened=(tool,args)=>stepDetail({tool,args,ended:false,failed:false,profile});
+ assert.deepEqual(opened('read_file',{path:`${own}/notes/plan.md`}),{...opened('read_file',{path:'notes/plan.md'}),fields:[{name:'path',text:'notes/plan.md'}]});
+ // A patch of several files names each on its header line; the lines it changes are the file's own words.
+ const patch=(folder,word)=>`*** Begin Patch\n*** Update File: ${folder}plan.md\n-see ${word}\n*** Move File: ${folder}a.md -> ${folder}b.md\n*** End Patch`;
+ assert.deepEqual(opened('patch',{mode:'patch',patch:patch(`${own}/`,`${own}/a.md`)}).fields,[{name:'code',text:patch('',`${own}/a.md`)}]);
+ // Another folder's file keeps its whole name, and a command its words.
+ assert.deepEqual(opened('read_file',{path:'/work/cs-1/brand.md'}).fields,[{name:'path',text:'/work/cs-1/brand.md'}]);
+ assert.deepEqual(opened('terminal',{command:`cat ${own}/plan.md`}).fields,[{name:'command',text:`cat ${own}/plan.md`}]);
+ const read=stepsBetween([{role:'user',content:'read it',timestamp:1},
+  {role:'assistant',timestamp:2,tool_calls:[{id:'c1',function:{name:'read_file',arguments:JSON.stringify({path:`${own}/plan.md`})}}]},
+  {role:'tool',tool_call_id:'c1',timestamp:3,content:'{"content":"# Plan"}'}],0,2,{details:true,profile});
+ assert.deepEqual(read.list[0].detail.fields,[{name:'path',text:'plan.md'},{name:'output',text:'# Plan'}]);
 });
 
 test('a failed call shows its error text, and its output is not drawn twice',()=>{

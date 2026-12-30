@@ -5,7 +5,7 @@ export function readSessionUsage(connection:import('../engine.mjs').EngineConnec
 // The Engine's own row of a session: the source it was made under and its start (#2009).
 export type SessionRecord={state:'found',source:string|null,startedAt:number|null}|{state:'missing'|'unreachable'};
 export function readSessionRecord(connection:import('../engine.mjs').EngineConnection,session:string):Promise<SessionRecord>;
-export function stepsBetween(messages:import('../engine.mjs').SessionMessage[],from:number,to:number,options?:{details?:boolean}):{list:import('../engine.mjs').RunStep[],seconds:number}|null;
+export function stepsBetween(messages:import('../engine.mjs').SessionMessage[],from:number,to:number,options?:{details?:boolean,profile?:string}):{list:import('../engine.mjs').RunStep[],seconds:number}|null;
 export type UsageModel={model:string,input:number,output:number,sessions:number,cost:number|null};
 export type UsageDay={day:string,sessions:number,cost:number|null,input:number,output:number,apiCalls:number};
 export type UsageSkill={skill:string,views:number,edits:number,total:number,lastUsed:string|null};

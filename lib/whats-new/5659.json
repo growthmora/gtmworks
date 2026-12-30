@@ -1,0 +1,8 @@
+{
+  "issue": 5659,
+  "date": "2026-12-30",
+  "en": {
+    "title": "A step at work names its file",
+    "body": "Opening a file step while an Agent is still working shows the file by its name, as it does once the reply is done, not by its whole path in the work sandbox."
+  }
+}
