@@ -1,0 +1,5 @@
+{
+ "issue": 5608,
+ "date": "2026-12-30",
+ "en": { "title": "Your agent can use a voice or music file in a video", "body": "A voice or music file an agent made, or one you attached, can now be the audio a video is made from, with a video model that takes reference audio." }
+}
