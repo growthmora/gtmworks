@@ -11,11 +11,15 @@ Kept as each Turn begins and let go as it ends, by the Engine's own record of th
 - nobody, for a press on an Agent's page, a Run a webhook began, a board Task, another Agent's message, and a Turn the Engine began;
 - unknown, for a Team chat's message with no author: a person's too long to name one, or a Turn that began by itself.
 
+A message an Outside assistant sent in the person's name (#5561) is that person's by right, and is told as such (``assistant``): it answers
+no question that waits on the person. It is known by the mark gtmworks's server alone writes (lib/outside-assistant-mark.mjs).
+
 A sub-agent acts for whoever the Turn that sent it answers, while that Turn runs: it can wait for its place and begin after it, or
 go on working, and is nobody's from then on (#5277). What cannot be told is nobody's.
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 import time
 
@@ -23,7 +27,10 @@ from . import auto_load, presses, routine_prints, surface, writers
 
 PERSON, WRITER, ROUTINE, NOBODY, UNKNOWN = "person", "writer", "routine", "nobody", "unknown"
 # What a sub-agent has of the Turn that sent it.
-COPIED = "how, writer, message_row, message_uid, session, began, routine, print"
+COPIED = "how, writer, message_row, message_uid, session, began, routine, print, assistant"
+# The mark (lib/outside-assistant-mark.mjs): the first line of a private Conversation's message, where a person is refused one of their own, or
+# in a Team chat's head beside its Member's name, which the names of the message's files stand before.
+ASSISTANT = re.compile(r"\A\[from [^\[\]\r\n]{1,100}\]\r?\n|^Message from [^:\r\n]{1,100}\rfrom ", re.MULTILINE)
 # A Turn whose end was not told is let go after a day.
 LIFE = 86400
 
@@ -33,9 +40,9 @@ def _db():
     db = store.opened()
     db.execute("CREATE TABLE IF NOT EXISTS turn_askers (session_id TEXT PRIMARY KEY, turn_id TEXT NOT NULL, how TEXT NOT NULL, "
                "writer TEXT NOT NULL, message_row INTEGER, message_uid TEXT, session TEXT NOT NULL, began REAL NOT NULL, "
-               "parent TEXT NOT NULL DEFAULT '', routine TEXT NOT NULL DEFAULT '', print TEXT NOT NULL DEFAULT '')")
+               "parent TEXT NOT NULL DEFAULT '', routine TEXT NOT NULL DEFAULT '', print TEXT NOT NULL DEFAULT '', assistant TEXT NOT NULL DEFAULT '')")
     had = {column[1] for column in db.execute("PRAGMA table_info(turn_askers)")}
-    for name in {"parent", "routine", "print"} - had:
+    for name in {"parent", "routine", "print", "assistant"} - had:
         try:
             db.execute(f"ALTER TABLE turn_askers ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
         except sqlite3.OperationalError as error:
@@ -86,6 +93,7 @@ def began(session_id="", turn_id="", user_message=None, conversation_history=Non
                 _let_go(db, before)
             db.execute("DELETE FROM turn_askers WHERE session_id = ? AND turn_id != '' OR began <= ?", (session, now - LIFE))
         how, writer, row, uid, chat, since, routine, was, parent, own = NOBODY, "", None, None, session, now, "", "", "", True
+        assistant = "1" if ASSISTANT.search(presses._text(user_message)) else ""
         if presses.PRESSED.match(presses._text(user_message)):
             pass
         elif surface.chat_of(platform) == writers.PLATFORM:
@@ -104,11 +112,11 @@ def began(session_id="", turn_id="", user_message=None, conversation_history=Non
             db.execute("BEGIN IMMEDIATE")
             held = db.execute(f"SELECT {COPIED}, parent FROM turn_askers WHERE session_id = ?", (session,)).fetchone()
             if held and not own:
-                how, writer, row, uid, chat, since, routine, was, parent = held
+                how, writer, row, uid, chat, since, routine, was, assistant, parent = held
             db.execute("DELETE FROM turn_askers WHERE session_id = ?", (session,))
-            db.execute(f"INSERT INTO turn_askers (session_id, turn_id, {COPIED}, parent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            db.execute(f"INSERT INTO turn_askers (session_id, turn_id, {COPIED}, parent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        (session, str(turn_id or ""), how, writer, row if isinstance(row, int) else None,
-                        str(uid) if uid else None, chat, since, routine, was, parent))
+                        str(uid) if uid else None, chat, since, routine, was, assistant, parent))
     finally:
         db.close()
 
@@ -134,11 +142,11 @@ def asking(sessions: list[str]) -> dict:
         for session in sessions:
             held = db.execute(f"SELECT turn_id, {COPIED}, parent FROM turn_askers WHERE session_id = ?", (session,)).fetchone()
             if held:
-                turn, how, writer, row, uid, chat, since, routine, was, parent = held
+                turn, how, writer, row, uid, chat, since, routine, was, assistant, parent = held
                 # The chat first: a sub-agent's own session is none gtmworks knows.
                 return {"turn": turn, "child": bool(parent), "by": {"how": how, "sessions": list(dict.fromkeys([chat, *sessions])), "began": since,
                                              **({"writer": writer} if writer else {}), **({"row": row} if row else {}),
-                                             **({"uid": uid} if uid else {}),
+                                             **({"uid": uid} if uid else {}), **({"assistant": True} if assistant else {}),
                                              # A Routine as it was when its Run began, and as it is now: it may be changed while it runs.
                                              **({"routine": routine, "print": was, "now": routine_prints.now(routine)} if how == ROUTINE else {})}}
     finally:

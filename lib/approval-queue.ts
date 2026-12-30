@@ -1,6 +1,6 @@
 import { cache } from 'react';
 import type { supabase } from './supabase';
-import type { Question } from './agent-questions/words.mjs';
+import { askerName, type Question } from './agent-questions/words.mjs';
 import { companyPageReads } from './company-page-reads';
 // One item of "Waiting on you" (ADR 0013): anything addressed to this person by kind.
 export type WaitingItem={kind:string,id:number,title:string,body:string,asked_by:string,card_id:number|null,conversation_id:string|null,created_at:string,agent?:{id:string,name:string}|null};
@@ -37,7 +37,7 @@ const queue=cache(async(db:Awaited<ReturnType<typeof supabase>>,company:string,p
  const items=((listResult.data || []) as WaitingItem[]).filter(item=>!switchedOff(item));
  return {items,waiting:items.length,available:!listResult.error};
 });
-// The questions Agents left that wait on this person (#5559, ADR 0103), each whole, newest first: the Inbox draws them as cards, and the
+// The questions Agents, and the person's own Outside assistants (#5561, ADR 0107), left that wait on this person (#5559, ADR 0103), each whole, newest first: the Inbox draws them as cards, and the
 // list above holds a row for each, which the counts and Home read.
 export async function questionsWaiting(db:Awaited<ReturnType<typeof supabase>>,company:string):Promise<{questions:Question[],available:boolean}> {
  const {data,error}=await db.rpc('agent_questions_waiting',{c:company});
@@ -45,7 +45,7 @@ export async function questionsWaiting(db:Awaited<ReturnType<typeof supabase>>,c
 }
 // The most ended questions the database lists (public.agent_questions_done): Done then has at least that many (`more`).
 const questionsKept=200;
-const questionDone=(question:Question):DoneItem=>({kind:'agent_question',id:question.id,title:question.question,body:'',asked_by:question.agent.name,card_id:null,conversation_id:question.conversation??null,
+const questionDone=(question:Question):DoneItem=>({kind:'agent_question',id:question.id,title:question.question,body:'',asked_by:askerName(question),card_id:null,conversation_id:question.conversation??null,
  created_at:question.asked_at,resolved_at:question.ended_at??question.asked_at,question});
 const newestEnded=(items:DoneItem[],questions:Question[])=>questions.length?[...items,...questions.map(questionDone)].sort((a,b)=>Date.parse(b.resolved_at)-Date.parse(a.resolved_at)):items;
 // The items this person decided (#3997), newest decision first: the person's own waiting_items rows with resolved_at set,

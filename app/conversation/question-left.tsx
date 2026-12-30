@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import Link from '@/lib/link';
-import { endSaid, type Question } from '@/lib/agent-questions/words.mjs';
+import { askerName, endSaid, type Question } from '@/lib/agent-questions/words.mjs';
 import { useI18n } from '@/lib/i18n-client';
 import { readOrder } from '@/lib/read-order';
 
@@ -47,7 +47,7 @@ function QuestionLeft({id,company,slug,times}:{id:number,company:string,slug:str
  const open=left.state==='open';
  const head=open?left.mine?<>{t('questionWaitsYou')} · <Link className="qleft__in" href={`/c/${slug}/approvals`}>{t('questionAlsoInbox')}</Link></>:t('questionWaitsPerson',`\u2068${left.person}\u2069`)
   // What another person said in a chat of their own, and why it was taken back there, is not told here.
-  :left.mine||left.state==='closed'?endSaid(left):left.state==='withdrawn'?t('questionWithdrawnBy',`\u2068${left.agent.name}\u2069`)
+  :left.mine||left.state==='closed'?endSaid(left):left.state==='withdrawn'?t('questionWithdrawnBy',`\u2068${askerName(left)}\u2069`)
   :left.answer?t('questionAnsweredBy',`\u2068${left.person}\u2069`,`\u2068${left.answer}\u2069`):t('questionAnsweredElsewhere',`\u2068${left.person}\u2069`);
  return <section className={`qleft${open?' is-open':''}`} data-question={id} aria-label={left.question}><p className="qleft__head" role="status">{head}</p><p className="qleft__q" dir="auto">{left.question}</p></section>;
 }

@@ -142,6 +142,28 @@ test('/moa is refused as busy while a Turn runs or waits to begin, with nothing 
  await ended(conversation,2);
 });
 
+// #5574, CodeRabbit on #5584: the Turn the Engine runs on is known only once the missed events are in.
+test('/moa is refused as busy while the events missed over the Engine\'s restart are asked for, a failed ask leaves it no longer refused',async()=>{
+ const conversation=randomUUID(); const asks=[];
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY picked up'});
+ await until(()=>chatOf(conversation).turn===first.turn&&liveOf(session)?.running,'the Turn to run');
+ const ran=fake.settings.chat.ran.length;
+ fake.settings.chat.beforeReplay=()=>{ asks.push({turn:chatOf(conversation).turn,answer:runCommand({conversation,name:'/moa',arg:'which headline is better'})}); };
+ fake.settings.chat.failReplay=1;
+ fake.settings.chat.restart();
+ await until(()=>asks.length&&fake.settings.chat.failReplay===0&&liveOf(session)?.running,'the Engine to run it again past a failed ask');
+ assert.equal(asks[0].turn,null,'the cut Turn is over, the one run again not known yet');
+ assert.deepEqual(await asks[0].answer,{state:'refused',message:'session busy',code:4009});
+ assert.equal(fake.settings.chat.ran.length,ran,'the Engine was asked nothing');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+ assert.equal((await runCommand({conversation,name:'/moa',arg:'REPLY the second'})).state,'send');
+ const next=await sendTurn({conversation,text:'REPLY the second'});
+ // By its own name: the log no longer holds the cut Turn's end once this one begins.
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===next.turn),'its Turn to end');
+});
+
 // #1502: Hermes's own side tasks and read-outs, as Hermes Desktop runs them (docs/engine-probes/conversation-socket.md
 // lines 17.x).
 test('a /btw is answered beside a running Turn, which it neither stops nor adds to, and a /bg runs in a session of its own',async()=>{

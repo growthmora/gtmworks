@@ -604,7 +604,7 @@
   },
   "agent_questions": {
    "group": "people",
-   "why": "What an Agent asked one person and left in their Inbox: its words as the Agent gave them to its tool, who it is for, the chat it came from, the day it closes with nothing done, and how it ended (#5559, ADR 0103). No message of the Engine's is copied; the Engine's own question ends with its Turn and is not kept here."
+   "why": "What an Agent, or an Outside assistant the person signed in (#5561, ADR 0107), asked one person and left in their Inbox: its words as they were given to the tool, who it is for, the chat or the assistant it came from, the day it closes with nothing done, and how it ended (#5559, ADR 0103). No message of the Engine's is copied; the Engine's own question ends with its Turn and is not kept here."
   },
   "whiteboard_image_drops": {
    "group": "people",

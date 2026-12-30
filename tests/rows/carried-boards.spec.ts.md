@@ -2,7 +2,6 @@ file: `carried-boards.spec.ts`
 promise: A board open beside a chat, of each of the three kinds, is in the message by its kind, id and name and nothing of what is on it, and with none beside or the chip off the message is the person's words alone (#5173).
 promise: A Task and a node dropped onto the message box, from either side, go into the message and change nothing on the board; Escape and a drop elsewhere change nothing at all (#5173).
 promise: A message that waits its turn carries the board it was sent beside (#5173).
-promise: The box shows the board for `/goal` with words and `/blueprint` with a name, and not for `/goal pause` or a bare `/blueprint` (#5585).
 promise: A Plan board the Agent is not on, and in a Team chat a private whiteboard, are named to nobody (#5173).
 runtime: 2 min
 also guarded by: carried-boards.test.mjs (how it travels), carried-check.test.mjs (what may be named), components/carried-boards.test.tsx (the chips)
