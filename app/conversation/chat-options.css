@@ -1,7 +1,7 @@
 /* A Conversation's context gauge and own options, on its Agent's Activity Conversations section (#3707, #4042). */
 .gw .chat-options { --chat-gear: 28px; --chat-line: calc(var(--gw-fs-sm) * 1.5); display: grid; gap: 6px; min-width: 0; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 /* The gear's column is kept while it is not drawn. The gear is taller than the title's first line, whose middle it stands
-   on, and adds no height to it: it reaches into the row's own padding. */
+   on, and adds no height to it: it reaches into the row's padding, and 2px past it under a finger. */
 .gw .chat-options__head { display: grid; grid-template-columns: minmax(0, 1fr) var(--chat-gear); column-gap: 6px; align-items: start; min-width: 0; margin-inline-end: -6px; }
 .gw .chat-options .chat-options__toggle { grid-column: 2; inline-size: var(--chat-gear); block-size: var(--chat-gear); margin-block: calc((var(--chat-line) - var(--chat-gear)) / 2); }
 .gw .chat-gauge { display: grid; gap: 3px; min-width: 0; }

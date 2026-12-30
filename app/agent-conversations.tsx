@@ -47,7 +47,7 @@ export function AgentConversations({company,agent,agentName,slug,writer,asked:dr
    :<ul className="panel-card agent-convos__list">{conversations.map(chat=><li key={chat.id} className="agent-convo" data-conversation={chat.id}>
      <ChatOptions company={company} conversation={chat.id} writer={writer} refresh={String(asked)}
       onPlan={writer?()=>router.push(sayHref(`/c/${slug}/conversations/${chat.id}`,'plan')):undefined}>
-      <p className="agent-convo__t"><Link className="agent-convo__link" href={`/c/${slug}/conversations/${chat.id}`}>{chat.title}</Link></p>
+      <p className="agent-convo__t"><Link className="agent-convo__link" dir="auto" href={`/c/${slug}/conversations/${chat.id}`}>{chat.title}</Link></p>
      </ChatOptions>
     </li>)}</ul>)}
  </section>;
