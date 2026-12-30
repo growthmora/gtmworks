@@ -25,12 +25,19 @@ test('every command of the pinned Engine\'s catalogue has a written Role', () =>
  assert.ok(template.includes(`image: ${pinned.engine}`),'the commands snapshot is of the pinned Engine image; run the probe again');
 });
 
+// A lock's group is its reason: `gateway` says the socket never offers the command, so the pinned catalogue proves it wrong
+// when an Engine brings one there (#5549, /pause since v1.1.0).
+test('no command locked as the messaging gateway\'s is on the pinned Engine\'s socket', () => {
+ const offered=pinned.commands.map(command=>command.name.toLowerCase()).filter(name=>commandRoles[name]?.group==='gateway');
+ assert.deepEqual(offered,[],`locked as the gateway's in lib/engine-commands.mjs, and the socket lists them: ${offered.join(', ')}`);
+});
+
 test('the ticket\'s named Roles are written as #1490 names them', () => {
  for(const name of ['/update','/restart','/import','/export','/snapshot','/debug','/topup','/subscription','/login','/quit']) assert.equal(commandRoles[name].role,'nobody',name);
  for(const name of ['/yolo','/approvals','/model','/reasoning','/fast','/tools','/plugins','/reload-mcp']) assert.equal(commandRoles[name].role,'locked',name);
  assert.equal(commandRoles['/cron'].role,'manager');
- // /pause is the messaging gateway's: the pinned Engine runs it on no socket (conversation-socket.md 17.22 to 17.24),
- // so it is hidden and written on #1460 (#1502).
+ // /pause runs on the socket at the pinned Engine (conversation-socket.md 17.22 to 17.24), and stays hidden until the
+ // design of a stop is decided (#5535).
  assert.equal(commandRoles['/pause'].role,'locked');
  for(const sub of ['pending','approve','reject','diff']) assert.equal(commandRoles['/skills'].sub?.[sub]?.role,'manager',`/skills ${sub}`);
  assert.equal(commandRoles['/memory'].role,'manager');
