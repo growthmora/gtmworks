@@ -26,7 +26,7 @@ Agents take on ongoing work, keep working when a person steps away and bring bac
 
 Each installation runs Hermes inside it, on its private network, with gtmworks calling Hermes directly through the engine contract (ADR 0008, 0009, 0010).
 
-Omar's installation starts with RS Learning; R&S Consultations, Aleem and others follow on the same structure. One installation can serve several companies. Each Company's data stays isolated, and a person's role in one Company grants no access to another.
+One installation can serve several companies. Each Company's data stays isolated, and a person's role in one Company grants no access to another.
 
 Agents' work is on the Kanban board: Hermes's own Kanban board, drawn in gtmworks exactly as Hermes draws it, behind gtmworks's Roles, with nothing about publishing on it (ADR 0050). People's own work and the content calendar are outside it, on the team's Trello today (vault decision 0146). gtmworks builds no separate task engine.
 

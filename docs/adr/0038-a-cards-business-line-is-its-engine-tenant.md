@@ -5,13 +5,13 @@ date: 2026-11-29
 
 # A Card's Business line is its Engine tenant, and the Project leaves
 
-Omar's decisions of 2026-11-29 (vault gtmworks decision 0092, a grill of nine questions; RS Academy's lines in rs-learning `2026-11-29-rs-academy-two-business-lines.md`). It changes vault decision 0090, where a Project is the name a Card's work goes under, and replaces Q3 of rs-learning decision 0082, which kept a Company's lines in its knowledge only.
+Omar's decisions of 2026-11-29 (vault gtmworks decision 0092, a grill of nine questions). It changes vault decision 0090, where a Project is the name a Card's work goes under, and replaces an earlier decision, which kept a Company's lines in its knowledge only.
 
-Built by spec #1050 (#1157–#1165): a Card's line is its `tenant`, the lines are the Company's shared Skills, and the word Project has left the product. Writing RS Academy's two lines on Omar's install is install work, not the product's.
+Built by spec #1050 (#1157–#1165): a Card's line is its `tenant`, the lines are the Company's shared Skills, and the word Project has left the product. Writing a Company's own lines is its install's work, not the product's.
 
 ## Context
 
-- RS Academy's targets are split by line: 2,000,000 EGP a month for the Company, 500,000 for the platform alone, 290,000 for the platform in January 2027. The board, Lead's Cards and the monthly Diagnosis knew no line.
+- A Company may split its target by line: one for the whole Company and one for a line alone. The board, Lead's Cards and the monthly Diagnosis knew no line.
 - Read in the pinned Engine (Hermes v0.23.0):
   - A Kanban task has one `tenant`, set when it is made; no route changes it after (`plugins/kanban/dashboard/plugin_api.py`).
   - The dispatcher starts a worker with `HERMES_TENANT` set to its task's tenant, and a task the worker makes takes it when none is given (`hermes_cli/kanban_db_dispatch.py`, `tools/kanban_tools.py`).
@@ -25,7 +25,7 @@ Built by spec #1050 (#1157–#1165): a Card's line is its `tenant`, the lines ar
 3. What a line is (its audience, Offerings, prices and currency, rules, language, look, monthly target and measure) is one of the Company's shared Skills in the Engine. gtmworks stores no line (ADR 0033). An Administrator makes and edits a line in a Business lines section of the Company's settings, which writes that Skill; Lead may fill in its detail when asked in a Conversation. The board's filter and New card offer the lines read from those Skills, never a typed name.
 4. Lead picks a Card's line from the request and the lines' Skills when no Card hands one down, and asks one question first when it is unsure.
 5. A person may change a Card's line after it is made. The Engine has no route for it, so gtmworks's Engine plugin changes the tenant and writes a comment on the Card naming the old line, the new one and the person, so every correction is counted.
-6. Until the rs-learning analytics spec (#1304) defines the platform's number, each line's Skill names its Odoo products and the Analyst splits ad spend by campaign, writing beside each line's number that it is provisional.
+6. Until a line's number has a definition of its own (#1304), each line's Skill names its Odoo products and the Analyst splits ad spend by campaign, writing beside each line's number that it is provisional.
 
 ## Considered options
 

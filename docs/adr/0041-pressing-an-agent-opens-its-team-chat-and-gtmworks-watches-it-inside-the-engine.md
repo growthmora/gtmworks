@@ -37,7 +37,7 @@ Nothing here is built yet. The code, `GLOSSARY.md` and the tests describe today'
 8. **A Member with the Role Viewer reads the team chat and its live Steps.** No composer, no Stop, no answering, no pen.
 9. **A message is still sent as a Run on the Run API.** Its `delivery_id` is what links a message to the Member who wrote it (ADR 0037 item 2).
 10. **Files in the team chat are part of the same spec.** Its first ticket asks the pinned Engine whether a Bot Chat turn takes a file with a message; if it does not, the question goes back to Omar.
-11. **It is judged by two numbers** on RS Academy, two weeks after it ships: the share of Members' messages to Agents written in team chats against private Conversations, and the number of team chat turns stopped.
+11. **It is judged by two numbers** on the Company whose Members use it most, two weeks after it ships: the share of Members' messages to Agents written in team chats against private Conversations, and the number of team chat turns stopped.
 
 Technical calls of the grill, told to Omar:
 

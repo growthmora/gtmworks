@@ -17,7 +17,7 @@ Omar chose this on 2026-10-05.
 
 ## Considered Options
 
-- **A Supabase project per company.** Rejected on cost: about $515 a month at 50 companies, against $25 for one project. That is the $25 Pro plan plus at least $10 compute for each extra project (read from supabase.com/pricing, 2026-10-05). Also rejected on sign-in: Supabase Auth is per project, so an agency member serving RS and Aleem would need one login per company. That breaks the settled rule that one person is a member of many companies.
+- **A Supabase project per company.** Rejected on cost: about $515 a month at 50 companies, against $25 for one project. That is the $25 Pro plan plus at least $10 compute for each extra project (read from supabase.com/pricing, 2026-10-05). Also rejected on sign-in: Supabase Auth is per project, so a person serving two companies would need one login per company. That breaks the settled rule that one person is a member of many companies.
 - **A Postgres schema per company.** Rejected: one migration has to run 50 times, Supabase Auth and Storage stay shared anyway, and RLS gives the same separation for under 50 companies.
 - **App-code checks only, as an earlier internal tool did** (its dashboard used the service key, which bypasses RLS; reviewed 2026-10-05). Rejected: one forgotten `where` leaks a company.
 
