@@ -19,6 +19,7 @@ registerHooks({resolve(specifier,context,next) {
 const {readLists}=await import('../lib/lists-at-start.ts');
 const {listBegan,noteSession,sessionFor}=await import('../lib/conversation-list.ts');
 const {heldWords,refreshWords}=await import('../lib/session-words.ts');
+const {measuredRead}=await import('../lib/settings-part-kept.mjs');
 
 const said=(/** @type {string} */ role,/** @type {string} */ content,/** @type {number} */ timestamp)=>({id:timestamp,role,content,timestamp,...(role==='assistant'?{finish_reason:'stop'}:{})});
 // What the start may read: the Companies and their Agents' profiles, and nothing of a person's.
@@ -90,6 +91,21 @@ test('a Company whose Engine does not answer is named, so the start asks again, 
   asked();
   assert.deepEqual(await readLists(db,[company]),[]);
   assert.deepEqual(asked(),[]);
+ } finally { await fake.close(); }
+});
+
+// #5517: the list is every reader's, so a browser that left the Settings part whose read began it (the part asked again as a
+// chat's first message landed) does not end it: it was held as an Engine that failed, and the chat was missing for 15 s.
+test('a list a left Settings read began is read to its end, and the next reader finds a chat just started in it',async()=>{
+ const company=randomUUID(); const {fake,agents:[{agent,profile}],asked,db}=await place(company);
+ try {
+  await sessionFor(db,company,agent,`${profile}-one`);
+  fake.settings.sessions.set(`${profile}-new`,{profile,messages:[said('user','First words',2000)]});
+  asked();
+  const left=new AbortController(); left.abort();
+  await measuredRead(()=>sessionFor(db,company,agent,`${profile}-new`),{signal:left.signal});
+  assert.equal((await sessionFor(db,company,agent,`${profile}-new`))?.preview,'First words');
+  assert.deepEqual(asked(),['session-list'],'one read, which both share');
  } finally { await fake.close(); }
 });
 

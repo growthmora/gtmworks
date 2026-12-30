@@ -9,6 +9,7 @@ import { conversationAt, settleSnooze } from './sidebar.mjs';
 import { referenceWords } from './reference-text.mjs';
 import { askList, notMadeYet, readList, youngFor, type SessionsKept } from './session-list-reads';
 import { refreshWords } from './session-words';
+import { sharedWork } from './settings-part-kept.mjs';
 import type { ConversationStatus } from './conversation-filter.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -77,7 +78,9 @@ async function profileSessions(company:string,profile:string,on:Profile|null,wan
  // first words (lib/session-list-reads.ts, #2731).
  const {begin,wait}=askList(kept,wanted,young,now,!!on,opened);
  if(begin!==null&&on) {
-  const reading=readList(kept,on.sessions,begin,{chatOf:listedBotChat}).catch(()=>{}).finally(()=>{ kept.reading=null; });
+  // Every reader's, so the one whose ask began it leaving its page does not end it (#5517): ended, it counted as an Engine
+  // that failed, and a chat just started read as still starting until the list was stale.
+  const reading=sharedWork(()=>readList(kept,on.sessions,begin,{chatOf:listedBotChat})).catch(()=>{}).finally(()=>{ kept.reading=null; });
   kept.reading=reading;
  }
  if(kept.reading&&wait) await Promise.race([kept.reading,new Promise(done=>setTimeout(done,good?newWait:firstWait))]);
