@@ -57,8 +57,32 @@ test('a Routine\'s result begins another Turn: the Agent\'s answer to it is no r
  assert.equal(failedOf(session,omarDelivery),'lost hello');
 });
 
-test('a Run whose message the Agent answered, by its reply or the Engine\'s closing line, is no failed turn',()=>{
+test('a Run whose message the Agent answered is no failed turn',()=>{
  assert.equal(failedOf([person('Omar','hello',omarDelivery,0),reply('Your request was not processed.',3),person('Nour','my hello',nourDelivery,5)],omarDelivery),null);
+});
+
+// The row the pinned Engine closes a failed turn with: its own words, marked with the error.
+const boundary=(seconds,meta={error:'HTTP 401: Incorrect API key provided',error_surface:{layer:'auth',code:'auth'}})=>({id:++row,role:'assistant',display_kind:'failed_turn',display_metadata:meta,finish_reason:'stop',
+ content:'Your request was not processed. Send it again if you still want me to carry it out.',timestamp:start+seconds});
+
+test('the Engine\'s line for a turn that failed or was cut short is never the Agent\'s words, and answers no message',async()=>{
+ for(const meta of [undefined,null]) {
+  const session=[person('Omar','lost hello',omarDelivery,0),boundary(3,meta)];
+  assert.deepEqual(draw(session).map(message=>[message.author,message.kind,message.to,message.body]),[['person',undefined,undefined,'lost hello'],['engine','noReply','Mona','']]);
+  assert.equal(failedOf(session,omarDelivery),'lost hello');
+  const end=await endOf(session,{state:'failed',delivery:omarDelivery,modelRefused:'key'});
+  assert.deepEqual([end.failed,end.runEnd,end.drawn,end.writing],['lost hello',{unstored:false,cause:'keyRefused'},['lost hello',''],false]);
+  // Another Member's page names no Run: the chat is over, not writing.
+  const now=session.map(message=>({...message,timestamp:Date.now()/1000}));
+  assert.equal((await endOf(now)).writing,false);
+ }
+});
+
+test('a turn that failed after its Steps keeps them, as one cut off',()=>{
+ const session=[person('Omar','look it up',omarDelivery,0),...steps(1,2),boundary(3)];
+ const last=draw(session).at(-1);
+ assert.deepEqual([last.author,last.cut,last.body,last.steps.list.length],['agent',true,'',1]);
+ assert.equal(failedOf(session,omarDelivery),'look it up');
 });
 
 test('a Run with no delivery, or one whose message the page does not hold, names no message',()=>{
@@ -118,7 +142,7 @@ async function endOf(session,held) {
   const requests=fake.settings.managementRequests.length; const thread=[...page.record.messages];
   for(let last=page;page.failedMessage!==null&&last.more;) { last=await teamChatPage(db,{company,agent,make:false,offset:last.nextOffset}); assert.equal(last.state,'found'); thread.push(...last.record.messages); }
   const failed=page.failedMessage===null?null:thread.find(message=>message.id===page.failedMessage)?.body??'?';
-  return {failed,runEnd:page.runEnd,drawn:page.record.messages.map(message=>message.body),requests};
+  return {failed,runEnd:page.runEnd,drawn:page.record.messages.map(message=>message.body),writing:page.writing,requests};
  } finally { await fake.close(); }
 }
 const steps=(count,seconds)=>Array.from({length:count},(_,n)=>{ const id=`step-${seconds}-${n}`; return [

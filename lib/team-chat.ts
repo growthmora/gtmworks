@@ -29,7 +29,7 @@ import { carriedFor } from './carried-check.mjs';
 import { spokenReply } from './silent-reply.mjs';
 import { leftWork, silentRow } from './silent-turn';
 import { standingTurn } from './standing-turn.mjs';
-import { isCutRow, isStopRow } from './stopped-turn';
+import { isCutRow, isFailedRow, isStopRow } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
 import { answerWindow, namedAnswers } from './team-chat-answers.mjs';
 import { pastCards, type CardWait } from './team-chat-cards';
@@ -281,7 +281,12 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
    const id=idOf(message);
    return [{id,author:'agent' as const,author_name:agentName,...withSpoken(handedOver(textOf(message?.content),id,handed.profile,handed),from+at),created_at:atOf(message),...replySteps(context,from+at),stoppedBy:''}];
   }
-  // A call that asked a question or a Member's permission is drawn as its card once the Turn moved on (#2834).
+  // The line the Engine closes a turn that failed (#1493) or was cut short (#3194) with is its own, never the Agent's words:
+  // the Steps the Turn made stay, under the line that it was cut off, and a Turn that made none says the Agent did not answer.
+  if(isFailedRow(message)&&!isStopRow(message)||isCutRow(message)) {
+   const id=idOf(message); const steps=replySteps(context,from+at);
+   return [steps.steps?{id,author:'agent' as const,author_name:agentName,body:'',created_at:atOf(message),...steps,cut:true as const}:{id,author:'engine' as const,author_name:'',body:'',to:agentName,created_at:atOf(message),kind:'noReply' as const}];
+  }
   const cards=message?.role==='assistant'?pastCards(context,from+at,newest,agentName):[];
   if(cards.length) {
    for(const card of cards) waits.set(card.message.id,{from:card.from,to:card.to,settled:card.settled});
@@ -451,9 +456,9 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  const between=deliveredFrom>=0&&deliveredFrom<read.prefix.length?drawnBare(rows,deliveredFrom,read.prefix.length,true):[];
  const failedMessage=unansweredMessageId(rows,[...between,...messages],unansweredDelivery);
  return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.rows,readAt,
-  // A Turn the Engine closed with its stop line is over, though that line may be one it hides (#2082).
+  // A Turn the Engine closed with its stop line, or as failed, is over, though that line may be one it hides (#2082).
   // A Run that could not be read now says nothing: the chat itself does, as it does for another Member's page (#4214).
-  writing:offset===0&&(heldRun&&heldRun.state!=='unreachable'?heldRun.state==='running':(openTurn(messages)||delegationOpen(read.messages))&&!isStopRow(read.messages.at(-1))&&!silentRow(read.messages.at(-1))),failedMessage,runEnd:runEndOf(heldRun,rows),
+  writing:offset===0&&(heldRun&&heldRun.state!=='unreachable'?heldRun.state==='running':(openTurn(messages)||delegationOpen(read.messages))&&!isStopRow(read.messages.at(-1))&&!isFailedRow(read.messages.at(-1))&&!silentRow(read.messages.at(-1))),failedMessage,runEnd:runEndOf(heldRun,rows),
   record:{conversation:{id:row.id,agent_id:row.id,agent_name:row.name,face:row.id},messages,usage:null,pending:false,failed:false,working:null,canStop:false},
   reacted:reactions&&{at:reactions.at,older:[...reactions.of].filter(([id])=>!inPage.has(id))}};
 }
