@@ -10,9 +10,9 @@ import { consoleErrors, expectNoFaults, faultsIn, measureScrolled, type Fault } 
 // and a phone's menu opens on the Conversations. Measured as a person meets it: a chat with the Agent's details beside it.
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
-const slug='rs-learning';
+const slug='pq-learning';
 // Long ones in both languages, the first of the list after Lead (the database orders them by name).
-const names=['A senior international partnerships and lifecycle marketing manager','مديرة المحتوى والحملات الإعلانية الموسمية للسوق المحلي','Critic','Distribution & Analytics',...Array.from({length:13},(_,at)=>`Helper ${at+1}`)];
+const names=['A senior international partnerships and lifecycle marketing manager','Content and seasonal ad campaigns manager of the home market','Critic','Distribution & Analytics',...Array.from({length:13},(_,at)=>`Helper ${at+1}`)];
 const agents=['Lead',...names].map((name,at)=>{ const id=randomUUID(); return {id,name,profile:at?`ag-${id.replaceAll('-','')}`:`co-${company.replaceAll('-','')}`}; });
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const add=(list:typeof agents)=>laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ${list.map(({id,name,profile})=>`('${id}','${company}',gen_random_uuid(),'${name}',${name==='Lead'},'${profile}')`).join(',')} on conflict do nothing`);

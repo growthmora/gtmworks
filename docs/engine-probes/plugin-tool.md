@@ -27,8 +27,8 @@ answer. The install's own backup and restore with the plugin in place run apart,
 | The plugin's route with no key / a wrong key | 401 `unauthenticated` / 401 `invalid_or_expired` |
 | The line route (`POST /api/plugins/gtmworks/card-lines?profile=default`) with no key / a wrong key | 401 `unauthenticated` / 401 `invalid_or_expired`; the next row's first change finds the Card at none with no comment |
 | The line route for a Card the board does not hold (`t_00000000`) | 404 `{"detail": "Card t_00000000 not found"}` |
-| The line route with a line that is no slug (`RS Learning`) | 422 |
-| A Card's line set to `rs-learning`, then `rs-learning` again, then to none (`null`) | `changed: true`, tenant `rs-learning`, one comment `Line changed: none -> rs-learning, by Omar Abdo`; then `changed: false` and no new comment; then `changed: true`, tenant `null`, a second comment `Line changed: rs-learning -> none, by Mona Said`. Both comments under the author `gtmworks`. The Card's events: `created, edited, commented, edited, commented` |
+| The line route with a line that is no slug (`PQ Learning`) | 422 |
+| A Card's line set to `pq-learning`, then `pq-learning` again, then to none (`null`) | `changed: true`, tenant `pq-learning`, one comment `Line changed: none -> pq-learning, by Omar Hale`; then `changed: false` and no new comment; then `changed: true`, tenant `null`, a second comment `Line changed: pq-learning -> none, by Mona Said`. Both comments under the author `gtmworks`. The Card's events: `created, edited, commented, edited, commented` |
 | Counting the changes with one search of the board's comments (`/opt/data/kanban.db`) | `SELECT count(*) FROM task_comments WHERE author = 'gtmworks' AND body LIKE 'Line changed: %'` answers 2 |
 | Mark `conversation-owner` (`POST /api/plugins/gtmworks/owner-sessions?profile=co-…`) | 200 `{ok: true}` |
 | A Run naming the tool directly | not offered: `Tool 'gtmworks_make_agent' does not exist. Available tools: … tool_call, tool_describe, tool_search …` |
@@ -141,9 +141,9 @@ the line route with no key: 401 {"error":"unauthenticated","detail":"Unauthorize
 the line route with a wrong key: 401 {"error":"session_expired","detail":"Unauthorized","reason":"invalid_or_expired_
 the line route for an unknown Card: 404 {"detail":"Card t_00000000 not found"}
 the line route with a line that is no slug: 422
-the Card's line to a slug: changed=true, tenant "rs-learning", comments [["gtmworks","Line changed: none -> rs-learning, by Omar Abdo"]]
-the Card's line the same line again: changed=false, tenant "rs-learning", comments [["gtmworks","Line changed: none -> rs-learning, by Omar Abdo"]]
-the Card's line to none: changed=true, tenant null, comments [["gtmworks","Line changed: none -> rs-learning, by Omar Abdo"],["gtmworks","Line changed: rs-learning -> none, by Mona Said"]]
+the Card's line to a slug: changed=true, tenant "pq-learning", comments [["gtmworks","Line changed: none -> pq-learning, by Omar Hale"]]
+the Card's line the same line again: changed=false, tenant "pq-learning", comments [["gtmworks","Line changed: none -> pq-learning, by Omar Hale"]]
+the Card's line to none: changed=true, tenant null, comments [["gtmworks","Line changed: none -> pq-learning, by Omar Hale"],["gtmworks","Line changed: pq-learning -> none, by Mona Said"]]
 the Card's events: ["created","edited","commented","edited","commented"]
 counted with one search of the board's comments: 2
 mark conversation-owner: {"ok":true,"session_id":"conversation-owner","until":1796145821.630083}

@@ -26,7 +26,7 @@ test.beforeAll(async({},testInfo)=>{
  await giveSharedSpace(fake,company);
  for(const [id,one] of Object.entries({
   [brief]:skill('launch-brief','Writes a launch brief: goal, audience, message.'),
-  [copy]:skill('ad-copy','يكتب إعلانات قصيرة with a clear offer.',{source:'skills-sh',trust_level:'trusted',verdict:'caution',findings:[{severity:'medium',category:'network',file:'SKILL.md',line:9,description:'Calls an outside address.'}]}),
+  [copy]:skill('ad-copy','Writes short ads with a clear offer.',{source:'skills-sh',trust_level:'trusted',verdict:'caution',findings:[{severity:'medium',category:'network',file:'SKILL.md',line:9,description:'Calls an outside address.'}]}),
   'skills-sh/someone/tools/leak':skill('leak','Sends keys out.',{source:'skills-sh',trust_level:'community',verdict:'dangerous',policy:'block'}),
   'skills-sh/someone/tools/line-shoes':skill('line-shoes','Takes a shared name.',{source:'skills-sh',trust_level:'community'}),
  })) fake.settings.hubCatalogue.set(id,one);
@@ -40,7 +40,7 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 test.afterEach(()=>{ fake.settings.hubInstalled.clear(); fake.settings.boxes=()=>[]; });
 
-const chats={private:'/c/rs-learning/chat',team:`/c/rs-learning/team/${agent}`} as const;
+const chats={private:'/c/pq-learning/chat',team:`/c/pq-learning/team/${agent}`} as const;
 type Kind=keyof typeof chats;
 const box=(page:Page,id:string)=>page.locator(`.app-box[data-box="${id}"]`);
 const send=async(page:Page,text:string)=>{ const words=page.getByLabel('Message',{exact:true}); await words.fill(text); await words.press('Enter'); };

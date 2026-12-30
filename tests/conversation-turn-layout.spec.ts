@@ -7,7 +7,7 @@ import { motionEnded } from './settled';
 import { opensBeneath } from './opened-step';
 
 // #2742: a Lead turn of 19 tool calls, some of them failed with a long error path, read on a desktop (1920 px) and a phone
-// (390 px, 360 px), in English and in Arabic. Each step's status reads in full, the list keeps to the Conversation's column,
+// (390 px, 360 px). Each step's status reads in full, the list keeps to the Conversation's column,
 // a long error wraps inside it, nothing in the turn scrolls sideways, and the pinned question (the prompt kept under the
 // head, `.kept`) never covers a message: the place under it holds no text.
 const query=(sql:string)=>laneRunAsync(sql);
@@ -20,7 +20,7 @@ const words=JSON.parse(readFileSync('lib/messages/conversation.en.json','utf8'))
 
 const spillover=`/opt/data/profiles/${profile}/cache/spillover/toolu_01TXjEbFkQ2m8vYpL3cN9RzA.txt`;
 const missing=`FileNotFoundError: [Errno 2] No such file or directory: '${spillover}'`;
-const prompt='اعرفلي ال Deal lines اللي عندنا في كل Scheduele ونتايج آخر أسبوع وقارنها بالأسبوع اللي قبله وقولي أنهي منها محتاجة تتعدل';
+const prompt='Find out the Deal lines that we have in every Scheduele and the results of last week, compare them with the week before and tell me which of them need a change';
 const reply=Array.from({length:8},(_,n)=>`Deal lines, paragraph ${n+1}: every line of the schedule was read and compared with last week, and the ones that moved are listed here with what changed and why it matters for the week ahead.`).join('\n\n');
 const call=(id:string,name:string,args:object)=>({id,type:'function',function:{name,arguments:JSON.stringify(args)}});
 
@@ -83,11 +83,11 @@ for(const width of [1920,390,360]) {
    {role:'assistant',content:'',tool_calls:calls,timestamp:sent+3},
    ...calls.map((each,n)=>({role:'tool',tool_call_id:each.id,tool_name:each.function.name,content:failed(n)?JSON.stringify({success:false,error:missing}):'{"results":[]}',timestamp:sent+10+n})),
    {role:'assistant',content:reply,timestamp:sent+60},
-   {role:'user',content:'تمام شكرا',timestamp:sent+90},
+   {role:'user',content:'Fine, thank you',timestamp:sent+90},
    {role:'assistant',content:reply,timestamp:sent+95}]});
   await page.setViewportSize({width,height:900});
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
-  await page.goto(`/c/rs-learning/conversations/${conversation}`);
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
+  await page.goto(`/c/pq-learning/conversations/${conversation}`);
   const toggle=page.locator('.steps__toggle').first();
   await expect(toggle).toBeVisible();
   await toggle.click();

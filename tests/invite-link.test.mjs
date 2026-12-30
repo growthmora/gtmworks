@@ -80,12 +80,12 @@ test('a Person with an account signs in on the join page and the signed-in sessi
 });
 
 test('the join page asks for a name, email and password, and nothing about the Company or the Role', () => {
- const values={name:' نور ',email:' Nour@Example.com ',password:'long-enough-1',confirm:'long-enough-1'};
+ const values={name:' Zoë ',email:' Nour@Example.com ',password:'long-enough-1',confirm:'long-enough-1'};
  const read=entries=>({get:name=>Object.hasOwn(entries,name)?entries[name]:null});
- assert.deepEqual(inviteLinkInput(read(values)),{name:'نور',email:'nour@example.com',password:'long-enough-1'});
+ assert.deepEqual(inviteLinkInput(read(values)),{name:'Zoë',email:'nour@example.com',password:'long-enough-1'});
  for(const change of [{name:''},{email:'bad'},{password:'short'},{confirm:'another-password'}])
   assert.equal(inviteLinkInput(read({...values,...change})),null,JSON.stringify(change));
- assert.deepEqual(inviteLinkInput(read({...values,role:'owner',company:'Other'})),{name:'نور',email:'nour@example.com',password:'long-enough-1'});
+ assert.deepEqual(inviteLinkInput(read({...values,role:'owner',company:'Other'})),{name:'Zoë',email:'nour@example.com',password:'long-enough-1'});
 });
 
 test('an email taken by an account an ended invitation left unused is taken over on the server, never deleted (#966)', () => {
@@ -104,8 +104,8 @@ test('an email taken by an account an ended invitation left unused is taken over
 test('a refused join sends the typed name and email back after #, never the password (#3466)', () => {
  assert.match(route,/const again=[^\n]*#\$\{typedFragment\(secret,form\)\}`\)/);
  const sent=new FormData();
- for(const [field,value] of Object.entries({code:'other',name:'نور + Co',email:'nour+gtm@example.com',password:'long-enough-1',confirm:'long-enough-1'})) sent.set(field,value);
- assert.deepEqual(Object.fromEntries(new URLSearchParams(typedFragment('secret',sent))),{code:'secret',name:'نور + Co',email:'nour+gtm@example.com'});
+ for(const [field,value] of Object.entries({code:'other',name:'Zoë + Co',email:'nour+gtm@example.com',password:'long-enough-1',confirm:'long-enough-1'})) sent.set(field,value);
+ assert.deepEqual(Object.fromEntries(new URLSearchParams(typedFragment('secret',sent))),{code:'secret',name:'Zoë + Co',email:'nour+gtm@example.com'});
  assert.match(form,/defaultValue=\{typed\.name/);
  assert.match(form,/defaultValue=\{typed\.email\}/);
 });

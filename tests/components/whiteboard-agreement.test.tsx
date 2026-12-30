@@ -17,7 +17,7 @@ type Kept = { id: number, how: 'agreed' | 'kept' | 'stopped', by: string, at: st
 const day = (from: number) => { const at = new Date(Date.now() + from * 86400000); return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`; };
 const agreed = (n: number, more: Partial<Kept> = {}): Kept => ({ id: n, how: 'agreed', by: omar, at: '2026-12-20T10:00:00Z', owner: omar, look: day(90), ...more });
 const put = (n: number, title: string, parent: number | null, data: Record<string, unknown> = {}, marks?: Kept[]): Thing => ({ id: id(n), seq: 1, kind: 'topic', parent: parent === null ? null : id(parent), rank: n, x: null, y: null, data: { title, ...data }, ...marks ? { marks: marks as Thing['marks'] } : {} });
-const items = () => [put(0, 'Plan', null), put(1, 'Forty schools', 0, { level: 'goal', note: 'They **stay**.\n\n- [ ] Call' }), put(2, 'No discounts', 1, { level: 'decision', note: 'Never.' }, [agreed(1, { look: day(0) })]), put(3, 'قرار قديم', 1, { level: 'decision' }, [agreed(2, { look: day(-3) })]),
+const items = () => [put(0, 'Plan', null), put(1, 'Forty schools', 0, { level: 'goal', note: 'They **stay**.\n\n- [ ] Call' }), put(2, 'No discounts', 1, { level: 'decision', note: 'Never.' }, [agreed(1, { look: day(0) })]), put(3, 'An old decision', 1, { level: 'decision' }, [agreed(2, { look: day(-3) })]),
  put(4, 'Private ones first', 0, { level: 'strategy' }, [agreed(3, { look: day(1), owner: mona })]), put(5, 'Call them', 4, { level: 'work' }), put(6, 'Visit them', 4, { level: 'work', join: 'task:default:t1' }), put(7, 'A thought', 0)];
 class Socket extends EventTarget { static OPEN = 1; readyState = 1; close() {} send() {} }
 beforeEach(async () => { sessionStorage.clear(); localStorage.clear(); vi.stubGlobal('WebSocket', Socket); await page.viewport(1400, 900); });
@@ -26,7 +26,7 @@ let asked: Record<string, unknown>[]; let elsewhere: (n: number, data: Record<st
 
 const visited: Record<string, unknown> = { state: 'found', title: 'Visit', status: 'Done', done: true, who: [] };
 async function open({ edits = true, work = visited } = {}) {
- const people: Record<string, { name: string, here: boolean }> = { [omar]: { name: 'Omar', here: true }, [mona]: { name: 'منى', here: false } }; const board = { id: 'b', company: 'c', title: null, shared: true, grows: 'right', root, seq: 1, archived: false, mine: true, maker: 'Omar', edits, restores: false, people } as Answer['board'];
+ const people: Record<string, { name: string, here: boolean }> = { [omar]: { name: 'Omar', here: true }, [mona]: { name: 'Zoë', here: false } }; const board = { id: 'b', company: 'c', title: null, shared: true, grows: 'right', root, seq: 1, archived: false, mine: true, maker: 'Omar', edits, restores: false, people } as Answer['board'];
  let state = opened({ board, items: items() }); const first = { board, items: items() }; let seq = 1; let next = 10; asked = []; things = () => state.things;
  const whole = () => ({ board: { ...board, seq }, items: [...state.things.values()].map(one => ({ ...one, seq })) }); const set = (n: string, marks: unknown[]) => { state.things.set(n, { ...state.things.get(n)!, marks: marks as Thing['marks'] }); seq += 1; };
  elsewhere = (n, data, marked) => { const marks = state.things.get(id(n))!.marks ?? []; if (marked) { set(id(n), marked === 'marked' ? [{ ...marks[0], id: next += 1, by: mona }, ...marks] : [{ ...marks[0], ...marked }, ...marks.slice(1)]); return; } state = play(state, [{ op: 'patch', id: id(n), set: { data } }]); seq += 1; };
@@ -99,10 +99,10 @@ test('the words of three agreements in a row can all be read in Earlier, with th
 
 test('what needs a look is counted over the map and gone to one after another, and is kept, changed or stopped there', async () => {
  await open(); const due = button(/^Needs a look: /); await expect.element(due).toHaveAccessibleName('Needs a look: 2'); const at = () => document.querySelector('.wb-side__title')?.textContent;
- await due.click(); await expect.poll(at).toBe('No discounts'); await due.click(); await expect.poll(at).toBe('قرار قديم'); await due.click(); await expect.poll(at).toBe('No discounts');
+ await due.click(); await expect.poll(at).toBe('No discounts'); await due.click(); await expect.poll(at).toBe('An old decision'); await due.click(); await expect.poll(at).toBe('No discounts');
  expect(now()).toMatch(/The day to look at it again was /); await button('Change it').click(); await expect.poll(() => document.activeElement?.tagName).toBe('TEXTAREA'); await button('Cancel').click();
  await button('Keep it').click(); await expect.poll(() => state(2)).toBe('Agreed'); expect(now()).toMatch(/^Agreed Kept by Omar/); await expect.element(due).toHaveAccessibleName('Needs a look: 1');
- await due.click(); await button('Stop it').click(); await userEvent.keyboard('بطّلنا نبيع كده{Enter}'); await expect.poll(() => state(3)).toBe('Stopped'); expect(now()).toContain('بطّلنا نبيع كده'); await expect.element(due).not.toBeInTheDocument();
+ await due.click(); await button('Stop it').click(); await userEvent.keyboard('We stopped selling that way{Enter}'); await expect.poll(() => state(3)).toBe('Stopped'); expect(now()).toContain('We stopped selling that way'); await expect.element(due).not.toBeInTheDocument();
  await button('Agree').click(); await expect.poll(() => state(3)).toBe('Agreed'); await button('Earlier (3)').click(); expect([...document.querySelectorAll('.wb-agree__all li > p:first-child')].map(one => one.textContent!.split(' by ')[0])).toEqual(['Agreed', 'Stopped', 'Agreed']);
 });
 

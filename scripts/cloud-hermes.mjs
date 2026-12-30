@@ -13,12 +13,12 @@ const fake=await fakeHermes({host,port:8642,managementPort:9119,webhookPort:8644
 fake.settings.bundledPlugin=true;
 // It opens in the Card window (#835) with a description, a comment and its Run, as the Engine keeps them.
 const card=fake.settings.kanban.task({title:'Weekly report for the team',status:'running',body:'## Steps\n- [x] Read the week’s numbers\n- [ ] Write the report\n- [ ] Send it to the team'}).id;
-fake.settings.kanban.comment(card,'Omar Abdo','Cover 29 Oct to 4 Nov, please.');
+fake.settings.kanban.comment(card,'Omar Hale','Cover 29 Oct to 4 Nov, please.');
 fake.settings.kanban.run(card,{});
 // Every Company's Meta Ads app sees two ad accounts, none picked yet (#4198), so Numbers asks for them and then shows a
 // spend: the plugin's own answers (lib/engine/gtmworks-plugin/ad_spend.py), kept here by the Company's profile.
 const picked=new Map(),rules=new Map(),property=new Map();
-const accounts=[{id:'100000000000001',name:'RS Learning',business:'RS',currency:'EGP',usable:true,reason:null},{id:'100000000000002',name:'Another business',business:'',currency:'USD',usable:true,reason:null}];
+const accounts=[{id:'100000000000001',name:'PQ Learning',business:'PQ',currency:'EGP',usable:true,reason:null},{id:'100000000000002',name:'Another business',business:'',currency:'USD',usable:true,reason:null}];
 const day=back=>new Date(Date.now()-back*86400000).toISOString().slice(0,10);
 // When the Apps were read: the plugin keeps a reading for a while.
 const readAt=Date.now()/1000;
@@ -43,14 +43,14 @@ fake.settings.adAnswers={
  // Its campaigns and one campaign's ads (#4200), which come to the spend above and to the sales below.
  '/gtmworks/ad-campaigns':({company,days})=>{
   const own=accounts.filter(one=>picked.get(company)?.includes(one.id));
-  const rows=[['حملة الشتاء – خصم 20%','6200.5'],['Summer course','4100'],['Old offer','2000.17'],['Never ran','0']];
+  const rows=[['Winter sale – save 20%','6200.5'],['Summer course','4100'],['Old offer','2000.17'],['Never ran','0']];
   return own.length?{state:'read',app:'meta-ads',since:day(days),until:day(1),at:Date.now()/1000,other:own.map(({currency})=>({currency,value:'45'})),
    rows:rows.map(([campaign,value],at)=>({campaign,ids:[String(at+1)],spend:own.map(({currency})=>({currency,value}))}))}:{state:'pick'};
  },
  '/gtmworks/ad-campaigns/ads':({days,campaign})=>({state:'read',app:'meta-ads',since:day(days),until:day(1),at:Date.now()/1000,other:[],
-  ads:campaign==='Summer course'?[{id:'1',name:'Video 1',currency:'EGP',value:'3000'},{id:'2',name:'فيديو 2 – شهادة عميل',currency:'EGP',value:'1100'},{id:'3',name:'Static',currency:'EGP',value:'0'}]:[]}),
+  ads:campaign==='Summer course'?[{id:'1',name:'Video 1',currency:'EGP',value:'3000'},{id:'2',name:'Video 2 – a client story',currency:'EGP',value:'1100'},{id:'3',name:'Static',currency:'EGP',value:'0'}]:[]}),
  // Its Google Analytics app sees two properties, so one is chosen first (#5160, visits.py).
- '/gtmworks/analytics/properties':({company})=>({state:'read',partial:false,picked:property.get(company)??null,properties:[{id:'312000001',name:'RS Learning website',account:'RS Learning'},{id:'312000002',name:'Another site',account:'Another business'}]}),
+ '/gtmworks/analytics/properties':({company})=>({state:'read',partial:false,picked:property.get(company)??null,properties:[{id:'312000001',name:'PQ Learning website',account:'PQ Learning'},{id:'312000002',name:'Another site',account:'Another business'}]}),
  '/gtmworks/analytics/properties/pick':body=>{ property.set(body.company,body.property); return {state:'saved'}; },
  '/gtmworks/analytics/campaigns':({company,days})=>property.has(company)?{state:'read',app:'google-analytics',since:day(days),until:day(1),at:readAt,recorded:true,zones:['Africa/Cairo'],
   rows:[{id:'1',visits:1101,checkout:16},{id:'2',visits:87,checkout:0},{id:'3',visits:12,checkout:1},{id:null,visits:640,checkout:22}]}:{state:'pick'},
@@ -59,13 +59,13 @@ fake.settings.adAnswers={
   const period=(from,to,leads,sales,value)=>({since:day(from),until:day(to),leads:{state:'read',at:readAt,count:leads},sales:{state:'read',at:readAt,count:sales,revenue:[{currency:'EGP',value}]}});
   return {state:'read',app:'odoo',rule:rules.get(company)??{sales:null,leads:null},current:period(days,1,412,57,'171000'),previous:period(2*days,days+1,390,49,'147500')};
  },
- '/gtmworks/sales/charts':({days})=>({state:'read',app:'odoo',since:day(days),until:day(1),leads:drawn(412,days,['Facebook',null,'صفحة الحجز','Instagram','Google','Referral','Newsletter','WhatsApp']),
-  sales:drawn(57,days,[null,'Facebook','صفحة الحجز','Instagram'])}),
+ '/gtmworks/sales/charts':({days})=>({state:'read',app:'odoo',since:day(days),until:day(1),leads:drawn(412,days,['Facebook',null,'Booking page','Instagram','Google','Referral','Newsletter','WhatsApp']),
+  sales:drawn(57,days,[null,'Facebook','Booking page','Instagram'])}),
  '/gtmworks/sales/campaigns':({days})=>{
   const at=Date.now()/1000,egp=value=>[{currency:'EGP',value}];
-  return {state:'read',app:'odoo',since:day(days),until:day(1),known:{state:'read',at,names:['حملة الشتاء – خصم 20%','Summer course','Referral week','Never ran']},
-   sales:{state:'read',at,rows:[{campaign:'حملة الشتاء – خصم 20%',count:31,revenue:egp('93000')},{campaign:'Referral week',count:4,revenue:egp('12000')},{campaign:null,count:22,revenue:egp('66000')}]},
-   leads:{state:'read',at,rows:[{campaign:'حملة الشتاء – خصم 20%',count:210},{campaign:'Summer course',count:88},{campaign:null,count:114}]}};
+  return {state:'read',app:'odoo',since:day(days),until:day(1),known:{state:'read',at,names:['Winter sale – save 20%','Summer course','Referral week','Never ran']},
+   sales:{state:'read',at,rows:[{campaign:'Winter sale – save 20%',count:31,revenue:egp('93000')},{campaign:'Referral week',count:4,revenue:egp('12000')},{campaign:null,count:22,revenue:egp('66000')}]},
+   leads:{state:'read',at,rows:[{campaign:'Winter sale – save 20%',count:210},{campaign:'Summer course',count:88},{campaign:null,count:114}]}};
  },
  '/gtmworks/sales/rule':({company,sales,leads})=>{
   if(sales?.filter.includes('wrong')) return {state:'refused',part:'sales',why:'odoo',said:"Invalid field 'sale.order.wrong' in request"};

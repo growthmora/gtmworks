@@ -10,14 +10,14 @@ import { FailureNotice } from '@/lib/failure-notice';
 import { useAtWork } from '@/app/conversation/left-at';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams(), unstable_isUnrecognizedActionError: () => false }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/home', useSearchParams: () => new URLSearchParams(), unstable_isUnrecognizedActionError: () => false }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-archive', () => ({ useConversationArchive: () => ({ archive: vi.fn(), confirm: null }) }));
 vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({ rename: vi.fn(), dialog: null }) }));
 vi.mock('@/app/conversation-archive-actions', () => ({ markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 
 const drawn = (company: string, chats: { id: string, title: string, at: string }[] | null, person = 'p-1') => <>
- <RecentChats person={person} slug="rs" company={company} chats={chats}/>
+ <RecentChats person={person} slug="pq" company={company} chats={chats}/>
 </>;
 
 // #776: a page whose read of the Conversations failed keeps the ones the sidebar showed; a Company never shown, or another reader, gets no list and a line that says so.
@@ -48,10 +48,10 @@ test('a second test in the same file renders the chats', async () => {
 
 // #4072: a Viewer cannot write, so their empty list says why it stays empty.
 test('an empty list says there is no chat yet, and to a Viewer that their account is view-only', async () => {
- const writer = await render(<RecentChats person="p-1" slug="rs" company="co-w" chats={[]}/>);
+ const writer = await render(<RecentChats person="p-1" slug="pq" company="co-w" chats={[]}/>);
  await expect.element(writer.getByText('No chats yet')).toBeVisible();
  await writer.unmount();
- const viewer = await render(<RecentChats person="p-1" slug="rs" company="co-v" chats={[]} writer={false}/>);
+ const viewer = await render(<RecentChats person="p-1" slug="pq" company="co-v" chats={[]} writer={false}/>);
  await expect.element(viewer.getByText('No chats here. Your account is view-only.')).toBeVisible();
  await viewer.unmount();
 });
@@ -60,7 +60,7 @@ test('an empty list says there is no chat yet, and to a Viewer that their accoun
 // #4434: its rows keep their places while the pointer or the keyboard is on the list too, and settle when it leaves; what a
 // row says of itself is drawn at once.
 const byDay = (chats: Chat[]) => <SidebarViewProvider company="co-m" person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
- <button type="button">Elsewhere</button><RecentChats person="p-1" slug="rs" company="co-m" chats={chats}/>
+ <button type="button">Elsewhere</button><RecentChats person="p-1" slug="pq" company="co-m" chats={chats}/>
 </SidebarViewProvider>;
 const chatsAt = (at: Date, extra: Partial<Chat> = {}): Chat[] => [{ id: 'c-1', title: 'Plan the launch week', at: at.toISOString(), ...extra }, { id: 'c-2', title: 'Ad copy', at: yesterday().toISOString() }];
 const yesterday = () => { const day = new Date(); day.setDate(day.getDate() - 1); return day; };
@@ -107,7 +107,7 @@ test('the rows keep their places while the pointer is on the list, each still sa
 // #5302: a chat is started and left again before the sidebar's next read lists it, the pointer on the row pressed.
 test('a chat just started and left before the list was told of it takes its place at once, the pointer still on the list', async () => {
  const page = (current: string, chats: Chat[]) => <SidebarViewProvider company="co-s" person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
-  <button type="button">Elsewhere</button><RecentChats person="p-1" slug="rs" company="co-s" current={current} chats={chats}/>
+  <button type="button">Elsewhere</button><RecentChats person="p-1" slug="pq" company="co-s" current={current} chats={chats}/>
  </SidebarViewProvider>;
  const [started, old] = chatsAt(new Date());
  const long: Chat = { id: 'c-4', title: 'Answered after a year', at: new Date().toISOString() };
@@ -137,10 +137,10 @@ test('newer activity in the open chat is marked read on a page of an older build
   const body = JSON.parse(String(init?.body)); marks.push(body);
   return Response.json({ done: body.chats });
  }));
- vi.mocked(markConversations).mockImplementation(async () => { await window.fetch('/c/rs/conversations/c-1', { method: 'POST', headers: { 'next-action': 'gone' } }); throw new Error('not found'); });
+ vi.mocked(markConversations).mockImplementation(async () => { await window.fetch('/c/pq/conversations/c-1', { method: 'POST', headers: { 'next-action': 'gone' } }); throw new Error('not found'); });
  try {
   const at = (minute: number) => new Date(Date.UTC(2026, 11, 26, 9, minute)).toISOString();
-  const page = (minute: number, unread: boolean) => { const chats = [{ id: 'c-1', title: 'Plan', at: at(minute), unread }]; return <><FailureNotice/><ChatCounts person="p-1" company="co-old" current="c-1" chats={chats}/><RecentChats person="p-1" slug="rs" company="co-old" current="c-1" chats={chats}/></>; };
+  const page = (minute: number, unread: boolean) => { const chats = [{ id: 'c-1', title: 'Plan', at: at(minute), unread }]; return <><FailureNotice/><ChatCounts person="p-1" company="co-old" current="c-1" chats={chats}/><RecentChats person="p-1" slug="pq" company="co-old" current="c-1" chats={chats}/></>; };
   const screen = await render(page(1, false));
   await expect.poll(() => marks).toEqual([{ company: 'co-old', person: 'p-1', chats: ['c-1'], shown: { 'c-1': at(1) } }]);
   await screen.rerender(page(2, true));
@@ -163,7 +163,7 @@ test('a chat left while its Turn is at work is not read by leaving it, and one w
  }));
  const Open = ({ chat, working }: { chat: string, working: boolean }) => { useAtWork(chat, working); return null; };
  const at = new Date().toISOString(); const chats = [{ id: 'c-1', title: 'Plan', at }, { id: 'c-2', title: 'Prices', at }];
- const page = (chat: string, working: boolean) => <><Open key={chat} chat={chat} working={working}/><ChatCounts person="p-1" company="co-left" current={chat} chats={chats}/><RecentChats person="p-1" slug="rs" company="co-left" current={chat} chats={chats}/></>;
+ const page = (chat: string, working: boolean) => <><Open key={chat} chat={chat} working={working}/><ChatCounts person="p-1" company="co-left" current={chat} chats={chats}/><RecentChats person="p-1" slug="pq" company="co-left" current={chat} chats={chats}/></>;
  try {
   const screen = await render(page('c-1', false));
   await screen.rerender(page('c-1', true));

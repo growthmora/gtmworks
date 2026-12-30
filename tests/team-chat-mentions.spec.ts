@@ -17,7 +17,7 @@ import { signIn } from './sign-in';
 const company='10000000-0000-0000-0000-000000000001'; const agent=randomUUID(), profile=`ag-${agent.replaceAll('-','')}`;
 const [omar,manager,reviewer,viewer]=[1,2,3,4].map(n=>`20000000-0000-0000-0000-00000000000${n}`);
 const nour='نور عبد الرحمن عبد العزيز المنصوري الإسكندراني', long='Bartholomew Featherstonehaugh-Cholmondeley';
-const chat=`/c/rs-learning/team/${agent}`;
+const chat=`/c/pq-learning/team/${agent}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -52,7 +52,7 @@ const inside=(page:Page)=>page.evaluate(()=>document.documentElement.scrollWidth
 /** A person's page away from the chat, in a browser that has notifications turned on. */
 async function away(browser:Browser,email:string) {
  const context=await browser.newContext(); const page=await context.newPage(); await context.addInitScript(keptPushService);
- const account='/c/rs-learning/settings?section=account';
+ const account='/c/pq-learning/settings?section=account';
  await signIn(page,email,account); await context.grantPermissions(['notifications'],{origin:new URL(page.url()).origin}); await page.reload();
  const toggle=page.locator('#account-notifications').getByRole('switch').first();
  await expect(toggle).toHaveAttribute('aria-checked','false',{timeout:20000}); await toggle.click(); await expect(toggle).toHaveAttribute('aria-checked','true');
@@ -94,7 +94,7 @@ test('a Member mentioned by keyboard is told once in the bell and on their brows
  // The one who wrote it is told nothing.
  expect(await rows(omar)).toEqual([]);
 
- await colleague.goto('/c/rs-learning/home');
+ await colleague.goto('/c/pq-learning/home');
  await bell(colleague,1).click({timeout:20000});
  const line=colleague.locator('.bell-note'); await expect(line).toHaveCount(1); await expect(line).toContainText('Omar mentioned you in Mona’s team chat'); await expect(line).not.toContainText('figures');
  await line.getByRole('link').press('Enter');
@@ -129,7 +129,7 @@ test('with the chat open and visible the mention is read already and no notifica
  await colleague.reload(); await expect(box(colleague)).toBeVisible({timeout:20000});
  await bell(colleague,0).click({timeout:20000}); await expect(colleague.locator('.bell-note.is-unread')).toHaveCount(0); await expect(colleague.locator('.bell-note')).toHaveCount(held+1);
 
- await watcher.goto('/c/rs-learning/home'); await bell(watcher,1).click({timeout:20000}); await watcher.locator('.bell-note').getByRole('link').click();
+ await watcher.goto('/c/pq-learning/home'); await bell(watcher,1).click({timeout:20000}); await watcher.locator('.bell-note').getByRole('link').click();
  const [{message}]=await rows(viewer);
  await expect(watcher.locator(`li[data-prompt="${message}"]`)).toHaveAttribute('data-cited','',{timeout:30000}); await expect(box(watcher)).toHaveCount(0);
  expect((await watcher.request.get(`/api/team-chat-readers?company=${company}&agent=${agent}`)).status()).toBe(403);
@@ -160,7 +160,7 @@ test('the list, a sent mention and the bell are right at 390, 900 and 1440 px; a
   await page.keyboard.press('Escape'); await box(page).fill('');
   await said(page,'راجعوا').scrollIntoViewIfNeeded(); expect(await inside(page)).toBe(true);
   await page.screenshot({path:`test-results/screenshots/team-chat-mention-sent-${width}.png`});
-  await page.goto('/c/rs-learning/home'); await bell(page,0).click({timeout:20000}); await expect(page.locator('.bell-note').first()).toBeVisible(); expect(await inside(page)).toBe(true);
+  await page.goto('/c/pq-learning/home'); await bell(page,0).click({timeout:20000}); await expect(page.locator('.bell-note').first()).toBeVisible(); expect(await inside(page)).toBe(true);
   await page.screenshot({path:`test-results/screenshots/team-chat-mention-bell-${width}.png`});
   await page.goto(chat); await expect(box(page)).toBeVisible({timeout:20000});
  }
@@ -182,7 +182,7 @@ test('on a phone, by finger: a tap on a name in the list mentions them, and a ta
  await expect.poll(async()=>(await rows(manager)).length,{timeout:20000}).toBe(had+1);
  // Kept as read, the server still counted her as looking at the chat (`leaves`, above); kept as new, a bell without it did not read it.
  expect((await rows(manager))[0].read,'the mention is kept as new').toBe(false);
- await signIn(colleague,'manager@example.com','/c/rs-learning/home');
+ await signIn(colleague,'manager@example.com','/c/pq-learning/home');
  await bell(colleague,1).tap({timeout:20000}); await colleague.locator('.bell-note').first().getByRole('link').tap();
  const [{message}]=await rows(manager);
  await expect(colleague.locator(`li[data-prompt="${message}"]`)).toHaveAttribute('data-cited','',{timeout:30000});

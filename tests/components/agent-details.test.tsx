@@ -12,7 +12,7 @@ import { AgentNeeds, AgentUsagePart } from '@/app/agent-usage';
 import { AgentScreen } from '@/app/agent-screen';
 import { readsApart } from './reads-apart';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.unstubAllGlobals(); document.cookie = 'gw-details=; max-age=0; path=/'; });
 
@@ -20,7 +20,7 @@ const mona = { id: 'ag-1', connection_id: 'c-1', name: 'Mona', main: true };
 const tabs = { activity: <p>Nothing yet</p>, tasks: <p>No cards</p>, files: <p>No files</p>, memory: <p>No notes</p>, log: <p>No log</p> };
 const panel = (screen: Awaited<ReturnType<typeof render>>) => screen.getByRole('complementary', { includeHidden: true, name: 'Details: Mona' });
 const chat = (width: number) => page.viewport(width, 900).then(() => render(<div className="gw"><><AgentAboutsValue abouts={{ 'ag-1': 'Marketing' }}>
- <AgentChat slug="rs-learning" company="co-1" agent={mona} details={{ status: 'idle', tab: 'activity', tabs }} writer/>
+ <AgentChat slug="pq-learning" company="co-1" agent={mona} details={{ status: 'idle', tab: 'activity', tabs }} writer/>
 </AgentAboutsValue></></div>));
 
 test('beside the chat the details start open, named for the Agent; the title pill hides and shows them, and the panel has no Close', async () => {
@@ -30,7 +30,7 @@ test('beside the chat the details start open, named for the Agent; the title pil
  await expect.element(details).toBeVisible();
  await expect.element(pill).toHaveAttribute('aria-expanded', 'true');
  expect(details.element().textContent).toContain('MonaMainMarketing\u00a0·\u00a0Idle');
- await expect.element(details.getByRole('link', { name: 'Settings for Mona' })).toHaveAttribute('href', '/c/rs-learning/agents/ag-1/settings');
+ await expect.element(details.getByRole('link', { name: 'Settings for Mona' })).toHaveAttribute('href', '/c/pq-learning/agents/ag-1/settings');
  // Memory opens now that it shows the Agent's own notes (#350).
  await expect.element(details.getByRole('tab', { name: 'Memory', exact: true })).toHaveAttribute('aria-selected', 'false');
  await pill.click();
@@ -41,7 +41,7 @@ test('beside the chat the details start open, named for the Agent; the title pil
  // What shows it hides it (#4548): no X beside the chat, and the head has no second button for it.
  expect(screen.getByRole('button', { name: 'Close details' }).elements()).toHaveLength(0);
  expect(screen.getByRole('button', { name: 'Hide details', exact: true }).elements()).toHaveLength(0);
- await expect.element(details.getByRole('link', { name: 'Open its page' })).toHaveAttribute('href', '/c/rs-learning/agents/ag-1');
+ await expect.element(details.getByRole('link', { name: 'Open its page' })).toHaveAttribute('href', '/c/pq-learning/agents/ag-1');
 });
 
 test('a chat opened with the kept choice closed starts closed, and opening it keeps the choice', async () => {
@@ -86,7 +86,7 @@ test('below 1024px the details start closed and open over the chat with the focu
 test('the gear is a link to the Agent\'s page in Settings, with no dialog to open', async () => {
  const screen = await chat(1440);
  const gear = panel(screen).getByRole('link', { name: 'Settings for Mona' });
- await expect.element(gear).toHaveAttribute('href', '/c/rs-learning/agents/ag-1/settings');
+ await expect.element(gear).toHaveAttribute('href', '/c/pq-learning/agents/ag-1/settings');
  await expect.element(gear).not.toHaveAttribute('aria-haspopup');
 });
 
@@ -110,10 +110,10 @@ test('the arrow keys move from the tab that has the focus, so a press that lands
 
 test('below 1024px "N" pressed in the details over the new chat closes them and focuses the composer', async () => {
  const start = location.href;
- history.replaceState(history.state, '', '/c/rs-learning/chat');
+ history.replaceState(history.state, '', '/c/pq-learning/chat');
  try {
   const screen = await chat(900);
-  await render(<NewChatKey href="/c/rs-learning/chat"/>);
+  await render(<NewChatKey href="/c/pq-learning/chat"/>);
   await screen.getByRole('button', { name: 'New chat · Details: Mona' }).click();
   const details = panel(screen);
   await expect.element(details.getByRole('button', { name: 'Close details' })).toHaveFocus();
@@ -124,7 +124,7 @@ test('below 1024px "N" pressed in the details over the new chat closes them and 
 });
 
 const nothingYet = () => page.viewport(1440, 900).then(() => render(<div className="gw"><><AgentAboutsValue abouts={{ 'ag-2': 'Writes the blog.' }}>
- <AgentChat slug="rs-learning" company="co-1" agent={seo} details={{ status: 'idle', tab: 'activity', tabs: detailsTabs({ t: i18n().t, slug: 'rs-learning', agent: seo.id, agentName: seo.name, logCount: 0 }) }} writer/>
+ <AgentChat slug="pq-learning" company="co-1" agent={seo} details={{ status: 'idle', tab: 'activity', tabs: detailsTabs({ t: i18n().t, slug: 'pq-learning', agent: seo.id, agentName: seo.name, logCount: 0 }) }} writer/>
 </AgentAboutsValue></></div>));
 
 test('the Activity tab starts with the Agent\'s screen, asleep: the engine shows none, and nothing on it can be pressed', async () => {
@@ -174,7 +174,7 @@ test('an Agent\'s page shows its own usage and says when a Routine failed on its
  vi.stubGlobal('fetch', fetchMock);
  const screen = await render(<><div className="gw"><div className="sov">
   <AgentUsagePart company="co-1" agent="ag-1" asked={1}/>
-  <AgentNeeds company="co-1" agent="ag-1" slug="rs-learning"/>
+  <AgentNeeds company="co-1" agent="ag-1" slug="pq-learning"/>
  </div></div></>);
  await expect.element(screen.getByRole('heading', { name: /Usage Last 30 days/ })).toBeVisible();
  const figure = (name: string) => document.querySelector(`[data-figure="${name}"] dd`)?.textContent;
@@ -183,7 +183,7 @@ test('an Agent\'s page shows its own usage and says when a Routine failed on its
  expect(screen.container.querySelector('[role="status"]')?.querySelector('[data-figure]')).toBeNull();
  await expect.element(screen.getByText('Needs your attention: Weekly report failed on its last run.')).toBeVisible();
  const open = screen.getByRole('link', { name: 'Open its routines' });
- await expect.element(open).toHaveAttribute('href', '/c/rs-learning/agents/ag-1/routines');
+ await expect.element(open).toHaveAttribute('href', '/c/pq-learning/agents/ag-1/routines');
  await screen.unmount();
  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
   const address = String(url);
@@ -191,7 +191,7 @@ test('an Agent\'s page shows its own usage and says when a Routine failed on its
   if (address.includes('/api/agent-routines?')) return new Response(JSON.stringify({ routines: [passed] }), { status: 200 });
   return new Response('{}', { status: 404 });
  }));
- const quiet = await render(<><div className="gw"><div className="sov"><AgentNeeds company="co-1" agent="ag-1" slug="rs-learning"/></div></div></>);
+ const quiet = await render(<><div className="gw"><div className="sov"><AgentNeeds company="co-1" agent="ag-1" slug="pq-learning"/></div></div></>);
  await expect.poll(() => !document.querySelector('[data-routine-failed]')).toBe(true);
  expect(quiet.getByRole('link', { name: 'Open its routines' }).elements()).toHaveLength(0);
 });

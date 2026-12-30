@@ -12,7 +12,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.unstubAllGlobals(); document.cookie = 'sb-probe=; max-age=0; path=/'; });
 
@@ -28,7 +28,7 @@ const talk = (messages: Messages, more: Partial<ConversationRecord> = {}): Conve
 type Live = ComponentProps<typeof ConversationTurns>['live'];
 const transcript = (record: ConversationRecord, { team = false, live = { view: null, reply: '', working: false } }: { team?: boolean, live?: Live } = {}): ReactNode =>
  <><div className="gw"><div className="chat"><div className="transcript"><div className="transcript__col">
-  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={live} names={team}/></div></div></div></div></>;
+  <ConversationTurns slug="pq-learning" company="co-1" record={record} writer asked={() => {}} live={live} names={team}/></div></div></div></div></>;
 // What a person reads, without the marks that keep a value's direction apart.
 const words = (part: { element: () => Element }) => { try { return part.element().textContent!.replace(/[\u2066-\u2069]/g, ''); } catch { return ''; } };
 const sent = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Make me the page.', created_at: at };

@@ -35,10 +35,10 @@ const counts=(baseURL:string)=>localQuery(`select
  (select count(*)::int from public.members where role='owner') owners`,baseURL)[0];
 const linkState=(baseURL:string)=>localQuery(`select claimed_at is not null used, secret_hash from public.company_owner_links`,baseURL);
 async function fillOwner(page:Page,values:typeof input=input) {
- await page.getByLabel(/^(Your name|اسمك)$/).fill(values.name);
- await page.getByLabel(/^(Email|البريد الإلكتروني)$/).fill(values.email);
- await page.getByLabel(/^(Password|كلمة المرور)$/).fill(values.password);
- await page.getByLabel(/^(Confirm password|تأكيد كلمة المرور)$/).fill(values.confirm);
+ await page.getByLabel(/^Your name$/).fill(values.name);
+ await page.getByLabel(/^Email$/).fill(values.email);
+ await page.getByLabel(/^Password$/).fill(values.password);
+ await page.getByLabel(/^Confirm password$/).fill(values.confirm);
 }
 test.beforeEach(({baseURL})=>resetFirstRun(baseURL));
 test.afterAll(({baseURL})=>resetFirstRun(baseURL,true));

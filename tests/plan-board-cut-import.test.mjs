@@ -8,7 +8,7 @@ import { drawn, pageInNode, textOf } from './plan-board-page.mjs';
 // the address keeping it, with a word that the Guests' links (in the answer alone) were lost; never a report or a retry
 // for an undefined board. With no board named, the form says to look for it before trying again and stays as it was.
 
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'owner', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'owner', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(importPage(at), { address: 'import' });
 const { document } = page;
 const only = (method, path) => { const open = page.open(method, path); assert.equal(open.length, 1, `one ${method} ${path} open, not ${open.length}`); return open[0]; };
@@ -52,7 +52,7 @@ test('an import whose answer is cut reads the report of the board its 201 named,
   only('POST', 'imports').answerCut(201, { 'X-Plan-Board-Made': 'b5' });
   await drawn();
   assert.equal(page.open('GET', 'boards').length, 0, 'no board is looked for by its name');
-  assert.deepEqual(addresses, ['/c/rs/plan/addon/import?board=b5'], 'the address keeps the board read back');
+  assert.deepEqual(addresses, ['/c/pq/plan/addon/import?board=b5'], 'the address keeps the board read back');
   only('GET', 'imports/b5').answer(reportOf('b5'));
   await drawn();
   assert.equal(page.sent.filter(one => /undefined/.test(one.path)).length, 0, 'nothing is read for an undefined board');

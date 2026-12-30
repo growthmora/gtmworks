@@ -5,7 +5,7 @@ select plan(19);
 -- value to write, the proposal keeps what the Agent proposed beside it, and the approval logs both. An edit that is not
 -- a valid value is refused, one equal to the proposal approves as proposed, a claim given back drops the edit, and a
 -- decline after an unconfirmed claim keeps it.
--- RS Learning: 1 Owner, 2 Manager.
+-- PQ Learning: 1 Owner, 2 Manager.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('ee000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','ee000000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
  ('ee000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','ee000000-0000-0000-0000-000000000003','Analyst',false,'edit-test-analyst');

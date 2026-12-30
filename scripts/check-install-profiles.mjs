@@ -184,7 +184,7 @@ const checkProfile=async(engine,profile)=>{
 const fixedRunTools=['clarify','delegate_task','execute_code','manage_connections','memory','patch','read_file','search_files','skill_manage','skill_view','skills_list','terminal','vision_analyze','web_extract','web_search','write_file'];
 const spaceOf=entry=>`cs-${entry.company.replaceAll('-','')}`;
 const shown=entry=>({company:entry.company,profile:entry.profile,space:entry.space,agent:entry.agent,second:entry.secondProfile});
-// The fake model: one Arabic reply, streamed or not, the tool calls a step scripts, and every request it was sent. A
+// The fake model: one reply, an accent in it, streamed or not, the tool calls a step scripts, and every request it was sent. A
 // step that needs a tool call passes its plan; the default is the shared-Skill rewrite the verify step proves is refused.
 const skillCall={id:'call_knowledge',type:'function',function:{name:'skill_manage',
  arguments:JSON.stringify({operations:[{action:'patch',name:'company-knowledge',content:'---\nname: company-knowledge\ndescription: Changed by an agent\n---\nChanged.\n'}]})}};
@@ -193,7 +193,7 @@ const skillPlan=messages=>{
  return last?.role==='user'&&JSON.stringify(last.content).includes(trigger)?skillCall:null;
 };
 const fakeModel=async(requests,results=[],plan=skillPlan)=>{
- const reply='أهلاً، هذا رد من النموذج التجريبي.';
+ const reply='Hello and voilà, a reply from the test model.';
  const model=createServer((request,response)=>{
   let raw=''; request.on('data',chunk=>{raw+=chunk;}); request.on('end',async()=>{
    if(request.method!=='POST'||!request.url.endsWith('/chat/completions')) { response.writeHead(404); return response.end(); }
@@ -234,7 +234,7 @@ const previousReleaseRun=async(client,conversation,message='Install check')=>{
 };
 // A message from the Owner to an Agent of the Company in a new Conversation, answered: whether the marker reached the
 // model, the Conversation, and what the model was sent. The verify and second steps each ask through their own fake model.
-const askerFor=({asked,reply,person})=>async(entry,agent,label,message='مرحباً، اكتب عنواناً قصيراً.',client=person)=>{
+const askerFor=({asked,reply,person})=>async(entry,agent,label,message='Café opening: write one short headline.',client=person)=>{
  const before=asked.length;
  const conversation=randomUUID();
  // A profile the worker has not made yet is none the Engine handle offers: the send is refused with nothing started, so
@@ -514,7 +514,7 @@ try {
  // A Run on a shared space is refused: each Engine serves its space but gives it no Run API key.
  for(const [index,entry] of pair.entries()) {
   const before=asked.length;
-  const refusedRun=await fetch(`${engines[index].address}/p/${encodeURIComponent(entry.space)}/v1/runs`,{method:'POST',headers:{Authorization:`Bearer ${engines[index].key}`,'Content-Type':'application/json'},body:JSON.stringify({input:'مرحباً'})});
+  const refusedRun=await fetch(`${engines[index].address}/p/${encodeURIComponent(entry.space)}/v1/runs`,{method:'POST',headers:{Authorization:`Bearer ${engines[index].key}`,'Content-Type':'application/json'},body:JSON.stringify({input:'Café'})});
   assert.ok([401,403].includes(refusedRun.status),`a Run on ${entry.space} is refused (HTTP ${refusedRun.status})`);
   assert.equal(asked.length,before,`${entry.space} reaches no model`);
  }
@@ -709,7 +709,7 @@ try {
  const person=await signedIn();
  const conversation=randomUUID();
  const firstKey=randomUUID();
- const sent=await until('the first Agent ready for a Turn',async()=>{ const result=await startConversationTurn(person,service,{person:first.person??(await person.auth.getUser()).data.user.id,company:first.company,conversation,sendKey:firstKey,agent:first.agent,message:'مرحباً، اكتب عنواناً قصيراً.'}); return result.state==='started'?result:null; },180);
+ const sent=await until('the first Agent ready for a Turn',async()=>{ const result=await startConversationTurn(person,service,{person:first.person??(await person.auth.getUser()).data.user.id,company:first.company,conversation,sendKey:firstKey,agent:first.agent,message:'Café opening: write one short headline.'}); return result.state==='started'?result:null; },180);
  assert.equal(sent.conversation,conversation);
  const answer=await until('the first Agent still answers',async()=>sessionReply(person,conversation,reply),240);
  assert.ok(answer.body.includes(reply),answer.body);
@@ -1347,7 +1347,7 @@ const {agentLibrary,agentFilePreview,agentFileDownload,agentFileUpload,agentFold
 const first=JSON.parse(readFileSync(state,'utf8'))[0];
 const firstEngine=await engineFor(first.company);
 await pointAtFakeModel(firstEngine,first.profile);
-const text=`# ${marker}\n\nمسودة الحملة: Arabic and English in one file.\n`;
+const text=`# ${marker}\n\nCafé campaign draft: letters outside ASCII in one file.\n`;
 const picture=[137,80,78,71,13,10,26,10,0,1,2,3,254,255];
 const textName=`${marker}-brief.md`; const pictureName=`${marker}-shot.png`;
 const octal=picture.map(byte=>`\\${byte.toString(8).padStart(3,'0')}`).join('');

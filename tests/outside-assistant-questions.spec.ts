@@ -12,7 +12,7 @@ import { signIn } from './sign-in';
 // and reads the answer they press there. A real MCP client goes through /mcp with each assistant's own token. The database's rules are
 // supabase/tests/assistant_questions.sql's, and how the card draws components/question-cards.test.tsx's.
 const company = '10000000-0000-0000-0000-000000000001'; const manager = '20000000-0000-0000-0000-000000000002';
-const profile = `co-${company.replaceAll('-', '')}`; const lead = randomUUID(); const inbox = '/c/rs-learning/approvals';
+const profile = `co-${company.replaceAll('-', '')}`; const lead = randomUUID(); const inbox = '/c/pq-learning/approvals';
 type Flow = Awaited<ReturnType<typeof outsideAssistantTokens>>;
 let fake: Awaited<ReturnType<typeof laneHermes>>; let claude: Flow; let other: Flow;
 test.describe.configure({ mode: 'serial' });
@@ -27,12 +27,12 @@ test.beforeAll(async ({ browser }, testInfo) => {
 });
 test.afterAll(async () => { for (const flow of [claude, other]) await flow?.context.close(); await fake?.close(); });
 
-const words = (question: string, more: object = {}) => ({ company: 'rs-learning', question, facts: ['Meta brought 60 of the last 100 leads.'], answers: ['60 / 40', '50 / 50'], pick: '60 / 40', reason: 'because Meta still brings more leads.', without_answer: 'waits', ...more });
+const words = (question: string, more: object = {}) => ({ company: 'pq-learning', question, facts: ['Meta brought 60 of the last 100 leads.'], answers: ['60 / 40', '50 / 50'], pick: '60 / 40', reason: 'because Meta still brings more leads.', without_answer: 'waits', ...more });
 const card = (page: Page, question: string) => page.locator('.qcard').filter({ has: page.getByRole('heading', { name: question }) });
 const as = async <T>(flow: Flow, body: (client: Client) => Promise<T>) => { const client = await connectOutsideAssistant(flow.tokens.access_token); try { return await body(client); } finally { await client.close(); } };
 const callTool = async (client: Client, name: string, args: object) => { const result = await client.callTool({ name, arguments: args as Record<string, unknown> }); return { refused: !!result.isError, text: (result.content as Array<{ text?: string }>)[0]?.text ?? '' }; };
 const call = async (flow: Flow, name: string, args: object) => { const { refused, text } = await as(flow, client => callTool(client, name, args)); expect(refused, text).toBe(false); return JSON.parse(text); };
-const listed = async (flow: Flow) => (await call(flow, 'list_questions', { company: 'rs-learning' })).questions as Array<Record<string, unknown>>;
+const listed = async (flow: Flow) => (await call(flow, 'list_questions', { company: 'pq-learning' })).questions as Array<Record<string, unknown>>;
 const elsewhere = async (browser: Browser, email: string, look: (page: Page) => Promise<void>) => { const context = await browser.newContext(); try { const page = await context.newPage(); await signIn(page, email, inbox); await look(page); } finally { await context.close(); } };
 
 test('a question left through the tool stands in its person\'s Inbox alone, with the assistant\'s name, once however often it is sent, and the answer is read back by that assistant alone', async ({ browser }, testInfo) => {
@@ -44,23 +44,23 @@ test('a question left through the tool stands in its person\'s Inbox alone, with
  await page.screenshot({ path: testInfo.outputPath('assistant-question-1440.png') }); await testInfo.attach('assistant-question-1440', { path: testInfo.outputPath('assistant-question-1440.png'), contentType: 'image/png' });
  for (const email of ['omar@example.com', 'viewer@example.com']) await elsewhere(browser, email, async theirs => { await expect(theirs.getByText('Nothing waiting on you')).toBeVisible({ timeout: 20000 }); await expect(theirs.locator('.qcard')).toHaveCount(0); });
  expect((await listed(claude)).map(row => [row.id, row.state])).toEqual([[id, 'open']]); expect(await listed(other)).toEqual([]);
- await one.getByRole('button', { name: 'Answer in words' }).click(); await page.getByRole('textbox', { name: 'Your answer' }).fill('خليها 70 / 30'); await one.getByRole('button', { name: 'Send', exact: true }).click();
+ await one.getByRole('button', { name: 'Answer in words' }).click(); await page.getByRole('textbox', { name: 'Your answer' }).fill('Make it 70 / 30'); await one.getByRole('button', { name: 'Send', exact: true }).click();
  await expect(page.locator('.toast')).toContainText('Your answer is kept.'); await expect(one).toHaveCount(0);
- const [answered] = await listed(claude); expect(answered).toMatchObject({ id, state: 'answered', answer: 'خليها 70 / 30' }); expect(Math.abs(Date.parse(String(answered.answered_at)) - Date.now())).toBeLessThan(120_000); expect(await listed(other)).toEqual([]);
- await page.goto(`${inbox}?view=done`); await expect(page.locator('.inbox-card').filter({ hasText: question })).toContainText('You answered in your Inbox: خليها 70 / 30');
+ const [answered] = await listed(claude); expect(answered).toMatchObject({ id, state: 'answered', answer: 'Make it 70 / 30' }); expect(Math.abs(Date.parse(String(answered.answered_at)) - Date.now())).toBeLessThan(120_000); expect(await listed(other)).toEqual([]);
+ await page.goto(`${inbox}?view=done`); await expect(page.locator('.inbox-card').filter({ hasText: question })).toContainText('You answered in your Inbox: Make it 70 / 30');
 });
 
 test('the assistant changes its question, so an answer to the earlier words is refused, and withdraws it; another assistant can do neither, and the Activity log names it on each', async () => {
  test.setTimeout(120000); const page = claude.page; const question = 'Which split for next month?'; const { question: { id } } = await call(claude, 'leave_question', { ...words(question), key: randomUUID() });
  await page.route('**/api/agent-questions?*', route => route.abort()); await page.goto(inbox); await expect(card(page, question)).toBeVisible({ timeout: 20000 });
  const anew = 'Which split for the next two weeks?'; const changed = 'It now asks about two weeks, not a month.';
- for (const [name, args] of [['change_question', { ...words(anew), id, changed }], ['withdraw_question', { company: 'rs-learning', id, why: 'Not mine.' }]] as const) { const { refused, text } = await as(other, client => callTool(client, name, args)); expect(refused).toBe(true); expect(text).toContain('You left no question with that id'); }
+ for (const [name, args] of [['change_question', { ...words(anew), id, changed }], ['withdraw_question', { company: 'pq-learning', id, why: 'Not mine.' }]] as const) { const { refused, text } = await as(other, client => callTool(client, name, args)); expect(refused).toBe(true); expect(text).toContain('You left no question with that id'); }
  expect(await call(claude, 'change_question', { ...words(anew), id, changed })).toMatchObject({ done: true, question: { version: 2, question: anew } });
  await card(page, question).getByRole('button', { name: '60 / 40' }).click(); await expect(card(page, anew).getByRole('alert')).toContainText(`your answer was not sent. ${changed}`); expect((await listed(claude)).find(row => row.id === id)).toMatchObject({ state: 'open', version: 2 }); await page.unroute('**/api/agent-questions?*');
- expect(await call(claude, 'withdraw_question', { company: 'rs-learning', id, why: 'The budget was cut.' })).toMatchObject({ done: true, question: { state: 'withdrawn' } });
+ expect(await call(claude, 'withdraw_question', { company: 'pq-learning', id, why: 'The budget was cut.' })).toMatchObject({ done: true, question: { state: 'withdrawn' } });
  await page.goto(`${inbox}?view=done`); await expect(page.locator('.inbox-card').filter({ hasText: anew })).toContainText(/Claude.? withdrew it: .?The budget was cut\./);
  expect(await laneRowsAsync(`select via,action,actor_id from public.company_log where (details->>'question')::bigint=${id} order by id`)).toEqual(['left', 'changed', 'withdrawn'].map(act => ({ via: 'Claude', action: `assistant_question_${act}`, actor_id: manager })));
- await page.goto('/c/rs-learning/log'); for (const said of ['left a question in their own Inbox', 'changed a question in their own Inbox', 'withdrew a question from their own Inbox']) { const row = page.locator('.lg-row').filter({ hasText: said }).first(); await expect(row).toBeVisible({ timeout: 20000 }); await expect(row).toContainText('from Claude'); }
+ await page.goto('/c/pq-learning/log'); for (const said of ['left a question in their own Inbox', 'changed a question in their own Inbox', 'withdrew a question from their own Inbox']) { const row = page.locator('.lg-row').filter({ hasText: said }).first(); await expect(row).toBeVisible({ timeout: 20000 }); await expect(row).toContainText('from Claude'); }
 });
 
 test('no way in answers a question with an assistant\'s sign-in: not a tool, not the Inbox\'s route, not the Agents\', not the database\'s API, and not through an Agent it writes to', async ({ browser, request }) => {
@@ -95,7 +95,7 @@ test('an Agent closes no question as answered in a Turn of the person\'s that an
  test.setTimeout(150000); const page = claude.page; const state = async (id: number) => (await laneRowsAsync(`select state from public.agent_questions where id=${id}`))[0].state;
  const chat = async (question: string) => { const conversation = randomUUID(); const session = `gtmworks-${randomUUID()}`; await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${manager}','${lead}','Mona','${session}');
   insert into public.agent_questions(company_id,person_id,agent_id,conversation_id,key,question,facts,answers,pick,reason) values ('${company}','${manager}','${lead}','${conversation}','key-${conversation}','${question}','{}',array['Yes','No'],'Yes','because they cost more.')`); fake.settings.sessions.set(session, { profile, messages: [] });
-  const id = Number((await laneRowsAsync(`select id from public.agent_questions where key='key-${conversation}'`))[0].id); await page.goto(`/c/rs-learning/conversations/${conversation}`);
+  const id = Number((await laneRowsAsync(`select id from public.agent_questions where key='key-${conversation}'`))[0].id); await page.goto(`/c/pq-learning/conversations/${conversation}`);
   const box = page.getByLabel('Message', { exact: true }); return { conversation, session, id, closes: `CALL gtmworks_question ${JSON.stringify({ do: 'answered', id, answer: 'Yes' })}`, send: async (text: string) => { await box.fill(text); await box.press('Enter'); } }; };
  const told = (session: string) => JSON.stringify(fake.settings.sessions.get(session)?.messages ?? []);
  const alone = await chat('Pause the video ads?'); await alone.send(`Yes, pause them\n${alone.closes}\nREPLY Paused.`); await expect.poll(() => state(alone.id), { timeout: 30000 }).toBe('answered');
@@ -116,7 +116,7 @@ test('an Agent closes no question as answered in a Turn of the person\'s that an
 test('revoking the assistant closes its open questions and says so on them, and signing in again brings none back', async ({ browser }) => {
  test.setTimeout(150000); const page = claude.page; const question = 'Book the hall for May?'; await call(claude, 'leave_question', { ...words(question), key: randomUUID() }); const kept = (await call(other, 'leave_question', { ...words('Print the menus?'), key: randomUUID() })).question.id;
  await page.goto(inbox); await expect(card(page, question)).toBeVisible({ timeout: 20000 });
- await page.goto('/c/rs-learning/settings?section=account'); await page.getByRole('button', { name: 'Revoke Claude' }).click(); await expect(page.getByRole('button', { name: 'Revoke Claude' })).toHaveCount(0);
+ await page.goto('/c/pq-learning/settings?section=account'); await page.getByRole('button', { name: 'Revoke Claude' }).click(); await expect(page.getByRole('button', { name: 'Revoke Claude' })).toHaveCount(0);
  await page.goto(inbox); await expect(card(page, 'Print the menus?')).toBeVisible({ timeout: 20000 }); await expect(card(page, question)).toHaveCount(0);
  await page.goto(`${inbox}?view=done`); await expect(page.locator('.inbox-card').filter({ hasText: question })).toContainText(/It closed when the access of .?Claude.? was revoked, so nobody reads an answer\. Nothing was changed\./);
  expect((await listed(other)).map(row => [row.id, row.state])).toEqual([[kept, 'open']]);

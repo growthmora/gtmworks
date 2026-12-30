@@ -8,7 +8,7 @@ const verify=readFileSync('supabase/migrations/20261228000000_agent_profile_move
 const sql=`begin;
 create extension if not exists pgtap with schema extensions;
 select plan(13);
--- RS Learning (1) runs Lead on its own profile; R&S Consultations (2) still runs Lead on the shared default profile,
+-- PQ Learning (1) runs Lead on its own profile; P&Q Consultations (2) still runs Lead on the shared default profile,
 -- which only a release before this one made (the current one refuses the mark there).
 set local session_replication_role=replica;
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values

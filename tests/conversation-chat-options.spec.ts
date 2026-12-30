@@ -35,7 +35,7 @@ test.beforeAll(async ({}, testInfo) => {
 test.afterAll(async () => { await fake?.close(); });
 
 const boxOf = (page: Page) => page.getByLabel('Message', { exact: true });
-const activityOf = () => `/c/rs-learning/agents/${lead}`;
+const activityOf = () => `/c/pq-learning/agents/${lead}`;
 const fresh = async (person: string) => {
  const conversation = randomUUID();
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${lead}','Lead',null)`);
@@ -52,7 +52,7 @@ const sendTurn = async (page: Page, name: string) => {
 test('an Administrator reads a chat\'s context gauge and changes its options on its Agent\'s Activity tab, and Plan first opens the chat with /plan in its box', async ({ page }) => {
  test.setTimeout(180000);
  adminConversation = await fresh(omar);
- await signIn(page, 'omar@example.com', `/c/rs-learning/conversations/${adminConversation}`);
+ await signIn(page, 'omar@example.com', `/c/pq-learning/conversations/${adminConversation}`);
  await sendTurn(page, 'Hello options.');
  // The Conversation keeps none of its own options under the composer: they live on the Agent's Activity tab (#4042).
  await expect(page.locator('.chat').getByRole('button', { name: 'This chat’s options' })).toHaveCount(0);
@@ -84,7 +84,7 @@ test('an Administrator reads a chat\'s context gauge and changes its options on 
  await reasoning.click();
  await expect(reasoning).toHaveAttribute('aria-checked', 'true');
  await options.getByRole('button', { name: 'Plan first' }).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/conversations/${adminConversation}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/conversations/${adminConversation}$`));
  await expect(boxOf(page)).toHaveValue('/plan ');
  // Session-only: the Agent's profile is as it was.
  expect(fake.settings.profiles.get(profile)).toEqual(profileBefore);
@@ -115,7 +115,7 @@ test('a Manager and a Contributor change their own chat\'s options, while a View
   const person = role === 'Manager' ? people.manager : people.contributor;
   const conversation = await fresh(person);
   await page.context().clearCookies();
-  await signIn(page, email, `/c/rs-learning/conversations/${conversation}`);
+  await signIn(page, email, `/c/pq-learning/conversations/${conversation}`);
   await sendTurn(page, `Hello from ${role}.`);
   await expect(page.locator('.chat').getByRole('button', { name: 'This chat’s options' })).toHaveCount(0);
   await page.goto(activityOf());
@@ -130,8 +130,8 @@ test('a Manager and a Contributor change their own chat\'s options, while a View
   await expect(options.getByRole('button', { name: 'Plan first' }), role).toBeVisible();
  }
  await page.context().clearCookies();
- await signIn(page, 'viewer@example.com', '/c/rs-learning/home');
- const opened = await page.goto(`/c/rs-learning/conversations/${adminConversation}`);
+ await signIn(page, 'viewer@example.com', '/c/pq-learning/home');
+ const opened = await page.goto(`/c/pq-learning/conversations/${adminConversation}`);
  expect(opened!.status(), 'a Viewer opens no private Conversation').toBe(404);
  await page.goto(activityOf());
  await expect(page.getByRole('heading', { name: 'Conversations' })).toBeVisible({ timeout: 20000 });
@@ -147,7 +147,7 @@ test('the first message in an empty chat brings that chat into its Agent\'s Conv
  test.setTimeout(120000);
  // A Conversation opened before anything was said in it has no session yet, so the list read with the page lacks it (#4132).
  const conversation = await fresh(omar);
- await signIn(page, 'omar@example.com', `/c/rs-learning/conversations/${conversation}`);
+ await signIn(page, 'omar@example.com', `/c/pq-learning/conversations/${conversation}`);
  const details = page.getByRole('complementary', { name: 'Details: Lead', exact: true });
  const pill = page.locator('#btn-details');
  await expect(pill).toBeWired();
@@ -172,7 +172,7 @@ if (process.env.DELIVERY_SHOTS) test('the delivery screenshots', async ({ browse
    const conversation = await fresh(person);
    const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: 'dark', hasTouch: width < 768 });
    const page = await context.newPage();
-   await signIn(page, email, `/c/rs-learning/conversations/${conversation}`);
+   await signIn(page, email, `/c/pq-learning/conversations/${conversation}`);
    await sendTurn(page, 'Ready.');
    await page.goto(activityOf());
    const chat = page.locator(`[data-conversation="${conversation}"]`);

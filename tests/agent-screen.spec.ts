@@ -42,7 +42,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 async function openScreen(page:Page,email:string,{id=ads,name='Ads'}={}) {
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,email,`/c/rs-learning/chat/${id}`);
+ await signIn(page,email,`/c/pq-learning/chat/${id}`);
  const details=page.getByRole('complementary',{name:`Details: ${name}`,exact:true});
  await expect(details).toBeVisible();
  const card=details.locator('section.dp-sec').filter({has:page.getByRole('heading',{name:/^Agent’s screen/})});
@@ -178,7 +178,7 @@ test('a Viewer watches a Screen but cannot wake it, and the server refuses a Vie
 
 test('the server answers the Screen per Role, and finds nothing of an Agent hidden from the caller',async({page})=>{
  // A Manager the Agent is hidden from: no state, no wake and no picture.
- await signIn(page,'manager@example.com','/c/rs-learning/home');
+ await signIn(page,'manager@example.com','/c/pq-learning/home');
  for(const answer of [await page.request.get(`/api/agent-screen?company=${company}&agent=${ads}`),await page.request.post('/api/agent-screen',{data:{company,agent:ads}}),
   await page.request.get(`/api/agent-screen/picture?company=${company}&agent=${ads}`)]) {
   expect(answer.status()).toBe(404);
@@ -187,7 +187,7 @@ test('the server answers the Screen per Role, and finds nothing of an Agent hidd
  expect(fake.settings.screens.get(adsProfile)?.running).toBe(false);
  // A Contributor who sees it wakes it; one already awake is woken again with nothing more logged.
  await page.context().clearCookies();
- await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+ await signIn(page,'reviewer@example.com','/c/pq-learning/home');
  const before=(await laneRowsAsync(`select count(*)::int as n from public.company_log where agent_id='${ads}' and action='agent_screen_woken'`))[0].n;
  const woken=await page.request.post('/api/agent-screen',{data:{company,agent:ads}});
  expect([woken.status(),await woken.json()]).toEqual([200,{screen:'awake'}]);
@@ -292,7 +292,7 @@ test('a Member takes control of the Screen for this session, works it with their
  await card.getByRole('button',{name:'Watch',exact:true}).click();
  await view.getByRole('button',{name:'Take control'}).click();
  await expect(done).toBeVisible();
- await page.goto('/c/rs-learning/home');
+ await page.goto('/c/pq-learning/home');
  await expect.poll(()=>fake.settings.screens.get(adsProfile)?.holder).toBe('agent');
  await expect.poll(released).toBe(3);
 
@@ -323,8 +323,8 @@ test('a person in control pastes from their computer onto the Screen, and Escape
  const from=fake.settings.screenInputs.length;
  const arrived=()=>fake.settings.screenInputs.slice(from).filter(input=>input.kind!=='pointer').map(input=>input.kind==='clipboard'?input.text:`${input.down?'+':'-'}${input.key?.toString(16)}`);
 
- // The person's own words, Arabic included, as the Screen's clipboard, and then its paste keys.
- const words='كلمة السر: Pa$$ 1\nsecond line';
+ // The person's own words, accents included, as the Screen's clipboard, and then its paste keys.
+ const words='Café: Pa$$ 1\nsecond line';
  await paste(page,words);
  await expect.poll(arrived).toEqual(expect.arrayContaining(['-ffe3']));
  await expect.poll(()=>arrived()[arrived().findIndex(each=>each===words)]).toBe(words);
@@ -336,7 +336,7 @@ test('a person in control pastes from their computer onto the Screen, and Escape
  await expect.poll(()=>arrived().slice(menu)).toEqual(['from the menu','+ffe3','+76','-76','-ffe3']);
  // What cannot go says so and sends nothing.
  const refused=arrived().length;
- await canvas.evaluate(element=>{ const clipboardData=new DataTransfer(); clipboardData.setData('text/plain','م'.repeat(130_000)); element.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true})); });
+ await canvas.evaluate(element=>{ const clipboardData=new DataTransfer(); clipboardData.setData('text/plain','é'.repeat(130_000)); element.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true})); });
  await expect(page.locator('.toast')).toContainText('That’s too long to paste on the screen at once.');
  await canvas.evaluate(element=>element.dispatchEvent(new ClipboardEvent('paste',{clipboardData:new DataTransfer(),bubbles:true,cancelable:true})));
  await expect(page.locator('.toast').filter({hasText:'Only words can be pasted on the screen.'})).toBeVisible();
@@ -394,7 +394,7 @@ test.describe('on a phone',()=>{
  test.use({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
  test('a person in control types on the Screen with the phone\'s keyboard, and a tap on the Screen leaves it open',async({page})=>{
   fake.settings.screens.set(adsProfile,{running:true}); fake.settings.screens.set(seoProfile,{});
-  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${ads}`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/chat/${ads}`);
   await page.locator('.chat__top .dp-toggle').tap();
   const view=page.getByRole('dialog',{name:'Ads’s screen'});
   await page.getByRole('button',{name:'Watch',exact:true}).tap();
@@ -418,8 +418,8 @@ test.describe('on a phone',()=>{
   await page.keyboard.type('n1'); await page.keyboard.press('Enter');
   await expect.poll(typed).toEqual([0x50,0x61,0x73,0xff08,0x6e,0x31,0xff0d]);
   // What the phone pastes into the field is pasted on the Screen (#5401).
-  await field.evaluate(element=>{ const clipboardData=new DataTransfer(); clipboardData.setData('text/plain','رمز 42'); element.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true})); });
-  await expect.poll(()=>fake.settings.screenInputs.slice(from).find(input=>input.kind==='clipboard')?.text).toBe('رمز 42');
+  await field.evaluate(element=>{ const clipboardData=new DataTransfer(); clipboardData.setData('text/plain','Né 42'); element.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true})); });
+  await expect.poll(()=>fake.settings.screenInputs.slice(from).find(input=>input.kind==='clipboard')?.text).toBe('Né 42');
   await expect.poll(()=>typed().slice(-2)).toEqual([0xffe3,0x76]);
   await expect(field).toBeFocused();
   await expect(field).toHaveValue('');
@@ -598,7 +598,7 @@ test('while one person holds the Screen, another sees Watching only with who has
   const {card:otherCard}=await openScreen(other,'reviewer@example.com');
   await otherCard.getByRole('button',{name:'Watch',exact:true}).click();
   const otherView=other.getByRole('dialog',{name:'Ads’s screen'});
-  await expect(otherView.locator('.vw-mode')).toHaveText('Watching onlyعمر has control of the screen now.');
+  await expect(otherView.locator('.vw-mode')).toHaveText('Watching onlyOmar has control of the screen now.');
   await expect(otherView.getByRole('button',{name:'Take control'})).toHaveCount(0);
   await expect(otherView.locator('.scr__off')).toHaveText('Someone has control of the screen, so its picture is hidden.');
   await expect(otherView.locator('.scr__live:not(.is-waiting)')).toHaveCount(0);
@@ -645,7 +645,7 @@ test('the server takes control only for a Member who is not a Viewer and sees th
  expect(await (await stream(page,{origin:'https://elsewhere.example'})).refused).toBe(403);
  // A Manager the Agent is hidden from is not shown its Screen; with no session at all it is refused for signing in.
  await page.context().clearCookies();
- await signIn(page,'manager@example.com','/c/rs-learning/home');
+ await signIn(page,'manager@example.com','/c/pq-learning/home');
  expect(await (await stream(page)).closed).toBe(4404);
  await page.context().clearCookies();
  expect(await (await stream(page)).closed).toBe(4401);

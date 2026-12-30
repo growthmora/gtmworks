@@ -1,13 +1,13 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(20);
--- #660. RS Learning (1) holds a key; Lead on the Company's own profile; two Agents on profiles of their own waiting for a
--- model. R&S Consultations (2) holds no key. Since #1097 an Agent's profile is named in its row alone, written once the
+-- #660. PQ Learning (1) holds a key; Lead on the Company's own profile; two Agents on profiles of their own waiting for a
+-- model. P&Q Consultations (2) holds no key. Since #1097 an Agent's profile is named in its row alone, written once the
 -- Engine made it, so no set-up flag holds a wait back: every waiting Agent on a profile of its own is listed.
 insert into public.hermes_agents(id,company_id,name,is_default,profile) values
  ('e6600000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
- ('e6600000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','المحتوى',false,'ag-e6600000000000000000000000000001'),
- ('e6600000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','الإعلانات',false,'ag-e6600000000000000000000000000002'),
+ ('e6600000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Contént',false,'ag-e6600000000000000000000000000001'),
+ ('e6600000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','Adverts',false,'ag-e6600000000000000000000000000002'),
  ('e6600000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000002','Lead two',true,'co-10000000000000000000000000000002'),
  ('e6600000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000002','Writer two',false,'ag-e6600000000000000000000000000003');
 insert into public.company_shared_spaces(company_id,folder) values
@@ -58,7 +58,7 @@ set local role service_role;
 select is((select count(*)::int from public.agent_key_wait_work()),0,'an Agent on its Company''s profile has no profile of its own to give keys to');
 reset role;
 
--- #1152: R&S Consultations (2) holds no key, so its Agent's wait is a clean-up: the worker takes from its own profile any
+-- #1152: P&Q Consultations (2) holds no key, so its Agent's wait is a clean-up: the worker takes from its own profile any
 -- key a pass wrote after the removal, then ends it the same way.
 set local role authenticated;
 select throws_ok($$select * from public.agent_key_clean_work()$$,'42501',null,'a signed-in person cannot list the clean-ups');

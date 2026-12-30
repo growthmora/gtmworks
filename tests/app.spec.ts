@@ -19,12 +19,12 @@ test('Paperclip Inter loads locally and draws every page',async({page,context})=
   if(['fonts.googleapis.com','fonts.gstatic.com'].includes(url.hostname)) externalFonts.push(request.url());
  });
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'manager@example.com','/c/rs-learning/home');
+ await signIn(page,'manager@example.com','/c/pq-learning/home');
  await expect(page.locator('html')).toHaveAttribute('lang','en');
  {
   for(const [path,width] of [...['home','work/kanban','approvals','agents','settings'].map(path=>[path,1440] as const),['work/kanban',390] as const,['agents',390] as const]) {
    await page.setViewportSize({width,height:900});
-   await page.goto(`/c/rs-learning/${path}`);
+   await page.goto(`/c/pq-learning/${path}`);
    await page.evaluate(()=>document.fonts.ready);
    const family=await page.locator('body').evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,''));
    expect(family).toMatch(/^InterVariable$/);
@@ -71,8 +71,8 @@ test('IBM Plex Sans Arabic is bundled locally and draws an Arabic paragraph',asy
   if(request.resourceType()==='font'||/\.(?:otf|ttf|woff2?|eot)(?:$|\?)/i.test(url.pathname)) fontRequests.push(request.url());
   if(['fonts.googleapis.com','fonts.gstatic.com'].includes(url.hostname)) externalFonts.push(request.url());
  });
- await signIn(page,'manager@example.com','/c/rs-learning/home');
- await page.goto('/c/rs-learning/home');
+ await signIn(page,'manager@example.com','/c/pq-learning/home');
+ await page.goto('/c/pq-learning/home');
  await page.evaluate(()=>{
   const paragraph=document.createElement('p');
   paragraph.id='arabic-probe';
@@ -112,10 +112,10 @@ test('IBM Plex Sans Arabic is bundled locally and draws an Arabic paragraph',asy
 // in, and does not scroll sideways.
 test('every page in English at 390 draws in faces that loaded, Inter for its own text',async({page})=>{
  await page.setViewportSize({width:390,height:900});
- await signIn(page,'manager@example.com','/c/rs-learning/home');
+ await signIn(page,'manager@example.com','/c/pq-learning/home');
  await expect(page.locator('html')).toHaveAttribute('lang','en');
  for(const path of ['home','work/kanban','approvals','agents','settings']) {
-  await page.goto(`/c/rs-learning/${path}`);
+  await page.goto(`/c/pq-learning/${path}`);
   await page.evaluate(()=>document.fonts.ready);
   expect(await page.locator('body').evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,'')),path).toBe('InterVariable');
   const unloaded=await page.evaluate(()=>[...new Set([...document.querySelectorAll('body *')].filter(el=>el.getClientRects().length&&[...el.childNodes].some(node=>node.nodeType===Node.TEXT_NODE&&node.textContent!.trim())).map(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,'')))].filter(font=>!Array.from(document.fonts).some(face=>face.family.replaceAll(/["']/g,'')===font&&face.status==='loaded')));
@@ -125,11 +125,11 @@ test('every page in English at 390 draws in faces that loaded, Inter for its own
 });
 
 test('sign-in returns to requested page, company switch preserves section, and access is isolated',async({page})=>{
- await signIn(page,'multi@example.com','/c/rs-learning/approvals'); await expect(page).toHaveURL(/\/c\/rs-learning\/approvals/); await chooseCompany(page,'aleem'); await expect(page).toHaveURL(/\/c\/aleem\/approvals/); const response=await page.goto('/c/rs-consultations/home'); expect(response?.status()).toBe(404); const unknown=await page.goto('/c/unknown/home'); expect(unknown?.status()).toBe(404);
+ await signIn(page,'multi@example.com','/c/pq-learning/approvals'); await expect(page).toHaveURL(/\/c\/pq-learning\/approvals/); await chooseCompany(page,'alder'); await expect(page).toHaveURL(/\/c\/alder\/approvals/); const response=await page.goto('/c/pq-consultations/home'); expect(response?.status()).toBe(404); const unknown=await page.goto('/c/unknown/home'); expect(unknown?.status()).toBe(404);
 });
 test('an expired session is refreshed and the rotated cookies survive another request', async ({ page, context }) => {
- await signIn(page, 'manager@example.com', '/c/rs-learning/home');
- await expect(page).toHaveURL(/\/c\/rs-learning\/home/);
+ await signIn(page, 'manager@example.com', '/c/pq-learning/home');
+ await expect(page).toHaveURL(/\/c\/pq-learning\/home/);
  const readCookies = async () => (await context.cookies()).filter(cookie => /^sb-.*-auth-token(?:\.\d+)?$/.test(cookie.name)).sort((a,b) => a.name.localeCompare(b.name, 'en', {numeric:true}));
  const cookies = await readCookies();
  expect(cookies.length).toBeGreaterThan(0);
@@ -143,18 +143,18 @@ test('an expired session is refreshed and the rotated cookies survive another re
  for (const cookie of cookies) await context.clearCookies({name:cookie.name});
  const chunks = expired.match(/.{1,3000}/g) || [];
  await context.addCookies(chunks.map((value, index) => ({name: chunks.length === 1 ? baseName : `${baseName}.${index}`, value, url:appOrigin})));
- await page.goto('/c/rs-learning/approvals');
- await expect(page).toHaveURL(/\/c\/rs-learning\/approvals/);
+ await page.goto('/c/pq-learning/approvals');
+ await expect(page).toHaveURL(/\/c\/pq-learning\/approvals/);
  const refreshed = (await readCookies()).map(cookie => cookie.value).join('');
  const newSession = JSON.parse(Buffer.from(refreshed.slice(7), 'base64url').toString('utf8'));
  expect(newSession.refresh_token).not.toBe(oldRefreshToken);
- await page.goto('/c/rs-learning/home');
- await expect(page).toHaveURL(/\/c\/rs-learning\/home/);
+ await page.goto('/c/pq-learning/home');
+ await expect(page).toHaveURL(/\/c\/pq-learning\/home/);
 });
 
 // The three Grants' words (#931), which neither Settings › Members nor the invitation form shows.
 const grantWords=['Publishing','Money figures','Customer data'];
-const rsLearning='10000000-0000-0000-0000-000000000001';
+const pqLearning='10000000-0000-0000-0000-000000000001';
 // A Member's row in Settings › Members (#1351), by their whole name, and the Members' change log under the table.
 const membersPage=(page:Page)=>{
  const settings=page.getByRole('main',{name:'Settings'});
@@ -168,8 +168,8 @@ test('the database refuses a Viewer the Member change history, directly, as each
  const counted=async(email:string)=>{
   const client=await memberSession(email);
   const [audit,log]=await Promise.all([
-   client.from('member_audit').select('id').eq('company_id',rsLearning),
-   client.from('company_log').select('id').eq('company_id',rsLearning).eq('source','member_audit'),
+   client.from('member_audit').select('id').eq('company_id',pqLearning),
+   client.from('company_log').select('id').eq('company_id',pqLearning).eq('source','member_audit'),
   ]);
   expect(audit.error).toBeNull(); expect(log.error).toBeNull();
   return {audit:audit.data?.length??-1,log:log.data?.length??-1};
@@ -183,44 +183,44 @@ test('the database refuses a Viewer the Member change history, directly, as each
 });
 
 test('an Administrator changes a Member\'s Role and removes a Member in Settings › Members, the last Administrator stays, and a Viewer changes nothing',async({page,context})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings/members');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings/members');
  // #1351: the old Members address opens Settings › Members, where every power over a Member is; no menu lists it.
- await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=members$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/settings\?section=members$/);
  const {settings,row,log}=membersPage(page);
  // #931: a Member has no Grant. A row changes the Role and removes the Member, and no row shows a Grant switch or value.
  for(const gone of grantWords) await expect(settings.getByText(gone)).toHaveCount(0);
  await expect(settings.getByRole('button',{name:"Make an invite link"})).toBeVisible();
- for(const name of ['عمر','مشاهد','ليلى']) await openedRow(row(name));
- await settings.getByRole('button',{name:'Remove · عمر'}).click();
- await settings.getByRole('group',{name:'Remove عمر'}).getByRole('button',{name:'Remove عمر'}).click();
- await expect(row('عمر').getByRole('alert')).toHaveText('The last Administrator can’t be removed or given another Role.');
- await row('عمر').getByRole('combobox',{name:'Member role · عمر'}).selectOption('manager'); await settings.getByRole('button',{name:'Save · عمر'}).click();
- await expect(row('عمر').getByRole('alert')).toHaveText('The last Administrator can’t be removed or given another Role.');
- const role=settings.getByRole('combobox',{name:'Member role · مشاهد',exact:true});
+ for(const name of ['Omar','Vera','Layla']) await openedRow(row(name));
+ await settings.getByRole('button',{name:'Remove · Omar'}).click();
+ await settings.getByRole('group',{name:'Remove Omar'}).getByRole('button',{name:'Remove Omar'}).click();
+ await expect(row('Omar').getByRole('alert')).toHaveText('The last Administrator can’t be removed or given another Role.');
+ await row('Omar').getByRole('combobox',{name:'Member role · Omar'}).selectOption('manager'); await settings.getByRole('button',{name:'Save · Omar'}).click();
+ await expect(row('Omar').getByRole('alert')).toHaveText('The last Administrator can’t be removed or given another Role.');
+ const role=settings.getByRole('combobox',{name:'Member role · Vera',exact:true});
  expect(await role.locator('option').evaluateAll(options=>options.map(option=>(option as HTMLOptionElement).value))).toEqual(['owner','manager','contributor','viewer']);
  await expect(settings.getByRole('combobox',{name:/Agent role/})).toHaveCount(0);
- await role.selectOption('contributor'); await settings.getByRole('button',{name:'Save · مشاهد'}).click();
- await expect(row('مشاهد').locator('.ta-role')).toHaveText('Contributor');
+ await role.selectOption('contributor'); await settings.getByRole('button',{name:'Save · Vera'}).click();
+ await expect(row('Vera').locator('.ta-role')).toHaveText('Contributor');
  await expect(role).toHaveValue('contributor');
  // Every change is in the change log, newest first, and in the Activity log as before (member_audit, #1351).
- await expect(log.getByRole('listitem').first()).toContainText('عمر: Changed member permissions · مشاهد');
+ await expect(log.getByRole('listitem').first()).toContainText('Omar: Changed member permissions · Vera');
  await expect(log.getByRole('listitem').first()).toContainText('Member role: Viewer to Contributor');
- expect((await laneRowsAsync(`select action,details->>'old_role' as old,details->>'new_role' as new from public.company_log where company_id='${rsLearning}' and source='member_audit' and details->>'person_name'='مشاهد' order by created_at desc limit 1`))).toEqual([{action:'member_changed',old:'viewer',new:'contributor'}]);
- await role.selectOption('viewer'); await settings.getByRole('button',{name:'Save · مشاهد'}).click();
- await expect(row('مشاهد').locator('.ta-role')).toHaveText('Viewer');
+ expect((await laneRowsAsync(`select action,details->>'old_role' as old,details->>'new_role' as new from public.company_log where company_id='${pqLearning}' and source='member_audit' and details->>'person_name'='Vera' order by created_at desc limit 1`))).toEqual([{action:'member_changed',old:'viewer',new:'contributor'}]);
+ await role.selectOption('viewer'); await settings.getByRole('button',{name:'Save · Vera'}).click();
+ await expect(row('Vera').locator('.ta-role')).toHaveText('Viewer');
  // A removal names the Member before it happens; the Member leaves the table and the log says so.
- await settings.getByRole('button',{name:'Remove · ليلى'}).click();
- await expect(settings.getByRole('group',{name:'Remove ليلى'})).toContainText('Remove ليلى? They lose access to this Company at once. The Activity log keeps their name.');
- await settings.getByRole('group',{name:'Remove ليلى'}).getByRole('button',{name:'Remove ليلى'}).click();
- await expect(row('ليلى')).toHaveCount(0);
- await expect(log.getByRole('listitem').first()).toContainText('عمر: Removed a member · ليلى');
- expect((await laneRowsAsync(`select action from public.company_log where company_id='${rsLearning}' and source='member_audit' and details->>'person_name'='ليلى' order by created_at desc limit 1`))).toEqual([{action:'member_removed'}]);
+ await settings.getByRole('button',{name:'Remove · Layla'}).click();
+ await expect(settings.getByRole('group',{name:'Remove Layla'})).toContainText('Remove Layla? They lose access to this Company at once. The Activity log keeps their name.');
+ await settings.getByRole('group',{name:'Remove Layla'}).getByRole('button',{name:'Remove Layla'}).click();
+ await expect(row('Layla')).toHaveCount(0);
+ await expect(log.getByRole('listitem').first()).toContainText('Omar: Removed a member · Layla');
+ expect((await laneRowsAsync(`select action from public.company_log where company_id='${pqLearning}' and source='member_audit' and details->>'person_name'='Layla' order by created_at desc limit 1`))).toEqual([{action:'member_removed'}]);
  expect((await page.goto('/all-brands'))?.status()).toBe(404);
  // A Viewer reads the Members, changes nothing, and sees no change log (#3995).
- await context.clearCookies(); await signIn(page,'viewer@example.com','/c/rs-learning/settings/members');
- await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=members$/);
+ await context.clearCookies(); await signIn(page,'viewer@example.com','/c/pq-learning/settings/members');
+ await expect(page).toHaveURL(/\/c\/pq-learning\/settings\?section=members$/);
  const viewer=membersPage(page);
- await expect(viewer.settings.locator('[aria-labelledby="co-h-mem"] .panel-row').filter({hasText:'مشاهد'})).toContainText('Viewer');
+ await expect(viewer.settings.locator('[aria-labelledby="co-h-mem"] .panel-row').filter({hasText:'Vera'})).toContainText('Viewer');
  await expect(viewer.settings.getByRole('button',{name:/^Remove/})).toHaveCount(0);
  await expect(viewer.settings.getByRole('combobox')).toHaveCount(0);
  await expect(viewer.log).toHaveCount(0);
@@ -232,32 +232,32 @@ test('an Administrator changes a Member\'s Role and removes a Member in Settings
 // own Role, no Administrator among the Roles, and no Invite link, which is the Administrator's alone (#950); they still
 // change a Viewer. Asked directly, with the Manager's own session, the database refuses all the rest.
 test('a Manager has no control on an Administrator\'s row or their own, still changes a Viewer, and the database refuses the rest',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/settings/members');
+ await signIn(page,'manager@example.com','/c/pq-learning/settings/members');
  const {settings,row}=membersPage(page);
- for(const name of ['عمر','مدير','مشاهد']) await openedRow(row(name));
- for(const name of ['عمر','مدير']) { await expect(row(name).getByRole('button',{name:/^Remove/})).toHaveCount(0); await expect(row(name).getByRole('combobox')).toHaveCount(0); }
- await expect(row('عمر').locator('.ta-role')).toHaveText('Administrator');
+ for(const name of ['Omar','Marta','Vera']) await openedRow(row(name));
+ for(const name of ['Omar','Marta']) { await expect(row(name).getByRole('button',{name:/^Remove/})).toHaveCount(0); await expect(row(name).getByRole('combobox')).toHaveCount(0); }
+ await expect(row('Omar').locator('.ta-role')).toHaveText('Administrator');
  await expect(settings.getByRole('button',{name:"Make an invite link"})).toHaveCount(0);
- const role=settings.getByRole('combobox',{name:'Member role · مشاهد',exact:true});
+ const role=settings.getByRole('combobox',{name:'Member role · Vera',exact:true});
  expect(await role.locator('option').evaluateAll(options=>options.map(option=>(option as HTMLOptionElement).value))).toEqual(['manager','contributor','viewer']);
  // The Viewer goes back to Viewer, as the other specs sign in as one.
  for(const next of ['contributor','viewer'] as const) {
-  await role.selectOption(next); await settings.getByRole('button',{name:'Save · مشاهد'}).click();
-  await expect(row('مشاهد').locator('.ta-role')).toHaveText(next==='viewer'?'Viewer':'Contributor');
+  await role.selectOption(next); await settings.getByRole('button',{name:'Save · Vera'}).click();
+  await expect(row('Vera').locator('.ta-role')).toHaveText(next==='viewer'?'Viewer':'Contributor');
  }
  const manager=await memberSession('manager@example.com');
  const omar='20000000-0000-0000-0000-000000000001', self='20000000-0000-0000-0000-000000000002', viewer='20000000-0000-0000-0000-000000000004';
  const refused=async(write:PromiseLike<{error:{message:string}|null}>)=>expect((await write).error?.message).toBeTruthy();
- await refused(manager.from('members').update({role:'viewer'}).eq('company_id',rsLearning).eq('person_id',omar));
- await refused(manager.rpc('remove_member',{target_company:rsLearning,target_person:omar}));
- await refused(manager.from('members').update({role:'owner'}).eq('company_id',rsLearning).eq('person_id',self));
- await refused(manager.from('members').update({role:'owner'}).eq('company_id',rsLearning).eq('person_id',viewer));
- expect((await laneRowsAsync(`select person_id::text,role from public.members where company_id='${rsLearning}' and person_id in ('${omar}','${self}','${viewer}') and removed_at is null order by person_id`)))
+ await refused(manager.from('members').update({role:'viewer'}).eq('company_id',pqLearning).eq('person_id',omar));
+ await refused(manager.rpc('remove_member',{target_company:pqLearning,target_person:omar}));
+ await refused(manager.from('members').update({role:'owner'}).eq('company_id',pqLearning).eq('person_id',self));
+ await refused(manager.from('members').update({role:'owner'}).eq('company_id',pqLearning).eq('person_id',viewer));
+ expect((await laneRowsAsync(`select person_id::text,role from public.members where company_id='${pqLearning}' and person_id in ('${omar}','${self}','${viewer}') and removed_at is null order by person_id`)))
   .toEqual([{person_id:omar,role:'owner'},{person_id:self,role:'manager'},{person_id:viewer,role:'viewer'}]);
 });
 
 test('Invite link signs the new member into the company',async({page,context})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=members');
  await page.getByRole('button',{name:"Make an invite link"}).click();
  await page.getByLabel("Person’s name").fill('Invited Person');
  // #931: the form sets the Role and the Agents, and no Grant.
@@ -270,10 +270,10 @@ test('Invite link signs the new member into the company',async({page,context})=>
  await page.getByLabel('Your name').fill('Invited Person'); await page.getByLabel('Email').fill('invited@example.com');
  await page.getByLabel('Password',{exact:true}).fill('invited-password'); await page.getByLabel('Confirm password').fill('invited-password');
  await page.getByRole('button',{name:'Join and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/); await expect(page.locator('.chat')).toBeVisible();
+ await expect(page).toHaveURL(/\/c\/pq-learning\/(?:chat|team\/[0-9a-f-]{36})$/); await expect(page.locator('.chat')).toBeVisible();
  // The joined Person reads and works by the Role the link gave, a Contributor: the Members page shows it, and offers them
  // no change to a Member.
- await page.goto('/c/rs-learning/settings?section=members');
+ await page.goto('/c/pq-learning/settings?section=members');
  await expect(membersPage(page).settings.locator('[aria-labelledby="co-h-mem"] .panel-row').filter({hasText:'Invited Person'})).toContainText('Contributor');
  await expect(membersPage(page).settings.getByRole('button',{name:/^Remove/})).toHaveCount(0);
 });
@@ -281,13 +281,13 @@ test('Invite link signs the new member into the company',async({page,context})=>
 test('the Owner of every company lands on a Company home from the sign-in page and opens each one with no extra verification step',async({page})=>{
  // Signing in from the sign-in page itself, with no page asked for, lands a person of several companies on a Company home.
  await signIn(page,'omar@example.com','/sign-in'); await expect(page).toHaveURL(/\/c\/[^/]+\/(?:chat|team\/[0-9a-f-]{36})$/);
- await page.goto('/c/rs-learning/home'); await expect(page.locator('.home-dashboard')).toBeVisible();
- for(const slug of ['rs-consultations','aleem']) { await chooseCompany(page,slug); await expect(page).toHaveURL(new RegExp(`/c/${slug}/home$`)); await expect(page.locator('.home-dashboard')).toBeVisible(); }
+ await page.goto('/c/pq-learning/home'); await expect(page.locator('.home-dashboard')).toBeVisible();
+ for(const slug of ['pq-consultations','alder']) { await chooseCompany(page,slug); await expect(page).toHaveURL(new RegExp(`/c/${slug}/home$`)); await expect(page.locator('.home-dashboard')).toBeVisible(); }
 });
 
 test('the old agent API routes answer not found', async ({request}) => {
  const key={Authorization:'Bearer agt_local_fixture_for_tests_only'};
- const root='/api/v1/companies/rs-learning';
+ const root='/api/v1/companies/pq-learning';
  for(const [method,path] of [['GET',`${root}/cards?next_actor=me`],['POST',`${root}/cards`],['PATCH',`${root}/cards/1`],['POST',`${root}/cards/1/comment`],
   ['POST',`${root}/cards/1/run-keys`],['DELETE',`${root}/cards/1/run-keys`],['GET',`${root}/skills`],['GET',`${root}/cards/1/files/1`]] as const)
   for(const headers of [key,{}]) expect((await request.fetch(path,{method,headers,data:method==='GET'||method==='DELETE'?undefined:{}})).status(),`${method} ${path}`).toBe(404);

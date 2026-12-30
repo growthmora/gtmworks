@@ -6,7 +6,7 @@ import { AskingCard } from '@/app/conversation/asking-card';
 import { MessageBox } from '@/app/conversation-composer';
 import type { Asking } from '@/app/conversation/engine-run';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 // #3156: when the place a Stop or an answer read overlaps the watch's own latest read, and is another, the server declines

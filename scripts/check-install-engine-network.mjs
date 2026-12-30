@@ -49,7 +49,7 @@ assert.equal(health.status,200,'the app answers on the Engine network');
 // A request that reaches the app from this network gets the internet's answer, whatever address it names. The route needs
 // a signed-in person (a request from the internet has none), so the signed-out answer is the one both receive.
 for(const [path,init] of [
- ['/api/conversations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({company:'00000000-0000-4000-8000-000000000001',conversation:'00000000-0000-4000-8000-000000000002',sendKey:'00000000-0000-4000-8000-000000000003',message:'مرحباً'})}],
+ ['/api/conversations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({company:'00000000-0000-4000-8000-000000000001',conversation:'00000000-0000-4000-8000-000000000002',sendKey:'00000000-0000-4000-8000-000000000003',message:'Café'})}],
  ['/api/conversations',{method:'GET'}],
  ['/api/company-name',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({company:'00000000-0000-4000-8000-000000000001',name:'Forged'})}]
 ]) {

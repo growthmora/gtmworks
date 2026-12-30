@@ -10,12 +10,12 @@ import '@/app/globals.css';
 // #2501 drew a note under a Team chat's thread that sent a Member to their private chat for a question or a permission
 // request, as one link. Since #2083 these are answered in the Team chat itself, so the note and its link are gone, in both
 // languages, for a Member who may write and for a Viewer.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
 
 const record: ConversationRecord = { conversation: { id: 'cv-1', agent_id: null, agent_name: 'Mona', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
-const chat = (name: string, writer: boolean) => render(<><TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name }} personName="Laila" record={record} writer={writer} writing={false} more={false} nextOffset={0}/></>);
+const chat = (name: string, writer: boolean) => render(<><TeamChat slug="pq-learning" company="co-1" agent={{ id: 'ag-1', name }} personName="Laila" record={record} writer={writer} writing={false} more={false} nextOffset={0}/></>);
 
 for (const writer of [true, false]) {
  test(`${writer ? 'a Member who may write' : 'a Viewer'}: no line under the thread sends them to a private chat`, async () => {
@@ -24,7 +24,7 @@ for (const writer of [true, false]) {
   await expect.poll(() => document.body.textContent).toContain('Mona');
   expect(document.querySelector('.note[data-outcome=team-chat]')).toBeNull();
   // The header's pen still opens the private chat (#2080); no note under the thread links there.
-  expect(document.querySelector('.note a[href="/c/rs-learning/chat/ag-1"]')).toBeNull();
-  expect(document.body.textContent).not.toMatch(/Open your private chat|افتح محادثتك الخاصة/);
+  expect(document.querySelector('.note a[href="/c/pq-learning/chat/ag-1"]')).toBeNull();
+  expect(document.body.textContent).not.toMatch(/Open your private chat/);
  });
 }

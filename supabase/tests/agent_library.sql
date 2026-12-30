@@ -5,7 +5,7 @@ select plan(24);
 -- database checks who may before the Engine is asked (check_library_change) and logs one row of the Company log with who,
 -- the Agent, the Library folder and the path in it (log_library_change); never a file's content. #1263: in the work
 -- folder a file is also uploaded and a folder made, each logged the same way, and only there.
--- RS Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; Aleem (…0003) is another Company.
+-- PQ Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; Alder (…0003) is another Company.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('e1000000-0000-0000-0000-000000001260','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001260','Librarian',false,'ab-librarian'),
  ('e1000000-0000-0000-0000-000000001261','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001261','Hidden',false,'ab-hidden'),

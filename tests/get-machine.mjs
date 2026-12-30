@@ -124,7 +124,7 @@ kept=$(cat .install-release 2> /dev/null || true)
 rm -f .install-release
 # An Engine that does not start after the migrations ran (#3411): an update records the release from before again, an
 # install records none, and this release's files stay, as the real installer and get.sh leave them.
-if [ "$release_image" = "\${ENGINE_FAIL_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; [ "$op" != update ] || [ -z "$kept" ] || printf '%s\\n' "$kept" > .install-release; echo 'The Engine gtmworks-engine-rs-learning-d2b7a0a8 did not start.' >&2; exit 1; fi
+if [ "$release_image" = "\${ENGINE_FAIL_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; [ "$op" != update ] || [ -z "$kept" ] || printf '%s\\n' "$kept" > .install-release; echo 'The Engine gtmworks-engine-pq-learning-d2b7a0a8 did not start.' >&2; exit 1; fi
 if [ "$release_image" = "\${DIE_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; kill -9 "$PPID"; kill -9 $$; fi
 if [ "$release_image" = "\${LATE_FAIL_REF:-}" ]; then cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"; printf '%s\\n' "$release_image" > .install-release; echo 'setup_is_open returned 502' >&2; exit 5; fi
 if [ "$op" = update ] && [ "$release_image" = "\${PUT_BACK_FAIL_REF:-}" ]; then echo 'Error: http://gateway:8080/api/health returned 503' >&2; exit 4; fi

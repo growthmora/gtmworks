@@ -48,7 +48,7 @@ test('a row says who it is under its title in both densities, One line does not,
   const storedRows=async()=>(await laneRowsAsync<{view:{conversations?:{rows?:string}}}>(`select view from public.sidebar_views where person_id='${owner}' and company_id='${company}'`))[0]?.view?.conversations?.rows;
   const whoOf=()=>rowOf(page,title).locator('.thread-item__who');
 
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await openNavigation(page);
   const row=rowOf(page,title);
   await expect(row).toBeVisible({timeout:20000});
@@ -74,10 +74,10 @@ test('a row says who it is under its title in both densities, One line does not,
   expect(await storedRows()).toBe('one');
 
   // Comfortable density (Settings › Your account): Two lines chosen again is 44px there too.
-  await page.goto('/c/rs-learning/settings?section=account');
+  await page.goto('/c/pq-learning/settings?section=account');
   await page.getByRole('radio',{name:/Comfortable/}).click();
   await expect(page.locator('html')).toHaveAttribute('data-density','comfortable');
-  await page.goto('/c/rs-learning/home');
+  await page.goto('/c/pq-learning/home');
   await openNavigation(page);
   await expect(rowOf(page,title)).toBeVisible({timeout:20000});
   await shot('comfortable-one');

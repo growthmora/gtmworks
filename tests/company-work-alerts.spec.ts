@@ -44,7 +44,7 @@ const raised=(kind:string)=>expect.poll(()=>laneRowsAsync(`select kind,subject,r
 test('an App that lost its connection is in the bell within five minutes and opens in Settings › Apps',async({page},testInfo)=>{
  test.setTimeout(420000);
  await raised('app').toEqual([{kind:'app',subject:'notion',reason:'disconnected',names:['Notion']}]);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await page.getByRole('button',{name:/^Notifications, \d+ unread$/}).click({timeout:30000});
  const alert=page.getByRole('dialog',{name:'Notifications'}).getByRole('link',{name:/Disconnected: Notion/});
  await expect(alert).toBeVisible();
@@ -58,7 +58,7 @@ test('an App that lost its connection is in the bell within five minutes and ope
 test('a Routine that failed is in the bell within five minutes and opens that Routine',async({page})=>{
  test.setTimeout(420000);
  await raised('routine').toEqual([{kind:'routine',subject:`${agent}/${routine}`,reason:'failed',names:['Weekly report','Lead']}]);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await page.getByRole('button',{name:/^Notifications, \d+ unread$/}).click({timeout:30000});
  await page.getByRole('dialog',{name:'Notifications'}).getByRole('link',{name:/Routine failed: Weekly report \(Lead\)/}).click();
  await expect(page).toHaveURL(new RegExp(`section=routines&agent=${agent}&routine=${routine}$`));
@@ -68,7 +68,7 @@ test('a Routine that failed is in the bell within five minutes and opens that Ro
 test('a request from outside that failed is in the bell within five minutes, opens its webhook, and goes once marked handled',async({page})=>{
  test.setTimeout(420000);
  await raised('request').toEqual([{kind:'request',subject:`${agent}/new-leads/${request}`,reason:'failed',names:['new-leads','Lead']}]);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const bell=page.getByRole('button',{name:/^Notifications/}); const panel=page.getByRole('dialog',{name:'Notifications'});
  await bell.click({timeout:30000});
  const alert=panel.getByRole('link',{name:/Request from outside failed, not tried again: new-leads \(Lead\)/});

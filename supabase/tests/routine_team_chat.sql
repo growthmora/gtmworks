@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(6);
 -- #1029: a Routine's "send the result to the team chat" switch is turned by an active Owner or Manager only, as every
--- Routine change is, and each turn is one row of the Company log naming the Routine and no schedule. RS Learning: 1
+-- Routine change is, and each turn is one row of the Company log naming the Routine and no schedule. PQ Learning: 1
 -- Owner, 2 Manager, 3 Contributor. The setting itself is the Engine's: no table keeps it.
 insert into public.agent_profiles(agent_id,company_id) values ('e1000000-0000-0000-0000-000000001029','10000000-0000-0000-0000-000000000001');
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('e1000000-0000-0000-0000-000000001029','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001029','Ads',false,'ag-e1000000000000000000000000001029');

@@ -69,13 +69,13 @@ test('a Conversation dragged from the list onto the box is linked, and the Agent
  test.setTimeout(180000);
  // A Conversation with Juno, which the person has had already.
  launch=await chatWith(juno,'Juno');
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${launch}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${launch}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await send(page,'Our launch subject line is Cold & Bold.\nREPLY Noted: Cold & Bold.');
  await expect(lastReply(page)).toHaveText(/Noted: Cold & Bold\./,{timeout:30000});
  // Now a Conversation with Mira: the open one's own row does not drag; Juno's does.
  const here=await chatWith(mira,'Mira');
- await page.goto(`/c/rs-learning/conversations/${here}`);
+ await page.goto(`/c/pq-learning/conversations/${here}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(row(page,launch)).toBeVisible({timeout:20000});
  await expect(row(page,launch)).toHaveAttribute('data-beside',`conversations/${launch}`);
@@ -95,7 +95,7 @@ test('a Conversation dragged from the list onto the box is linked, and the Agent
  // Its preview says what linking does.
  await page.getByRole('button',{name:new RegExp(`^Preview ${title.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`)}).click();
  await expect(page.getByText('Mira reads it when you send. The chat itself stays as it is.')).toBeVisible();
- await expect(page.getByRole('link',{name:'Open the conversation'})).toHaveAttribute('href',`/c/rs-learning/conversations/${launch}`);
+ await expect(page.getByRole('link',{name:'Open the conversation'})).toHaveAttribute('href',`/c/pq-learning/conversations/${launch}`);
  await page.keyboard.press('Escape');
  // The Agent's reply names what the linked Conversation's person said first, from its session_search read.
  fake.settings.chat.replyFrom=(reply,answers)=>{ const read=answers.find(answer=>answer?.mode==='read'); return read?`In that chat you said: ${read.messages.find((message:{role:string})=>message.role==='user')?.content.split('\n')[0]}`:reply; };
@@ -108,7 +108,7 @@ test('a Conversation dragged from the list onto the box is linked, and the Agent
  await page.reload();
  const chip=page.locator('.msg[data-author=person] .file-chip[data-ref=chat]');
  await expect(chip).toHaveText(title,{timeout:20000});
- await expect(chip).toHaveAttribute('href',`/c/rs-learning/conversations/${launch}`);
+ await expect(chip).toHaveAttribute('href',`/c/pq-learning/conversations/${launch}`);
 });
 
 test('a row\'s menu links it in the message, and is off on the open Conversation\'s own row',async({page})=>{
@@ -116,7 +116,7 @@ test('a row\'s menu links it in the message, and is off on the open Conversation
  // Its own Conversation with Juno, so it never depends on the one the test above made (#2466).
  const linked=await talkedWith('Our spring menu goes out on Monday.');
  const here=await chatWith(mira,'Mira');
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${here}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${here}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(row(page,linked)).toBeVisible({timeout:20000});
  const title=await titleOnceNamed(page,linked,/^Our spring menu goes out on Monday\./);
@@ -145,7 +145,7 @@ test('only the person\'s own Conversations can be linked: another person\'s is r
  // Another Member's Conversation with Juno, with a session the Engine holds.
  const theirs=await chatWith(juno,'Juno',manager);
  await query(`update public.conversations set hermes_session_id='${await storedOf(launch)}' where id='${theirs}'`);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${here}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${here}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  const sent=await page.evaluate(async([here,theirs])=>{
   const response=await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company:'10000000-0000-0000-0000-000000000001',conversation:here,message:'What did they say?',sendKey:crypto.randomUUID(),chats:[theirs]})});
@@ -163,7 +163,7 @@ test('"Link a conversation" in the + menu lists the person\'s own Conversations 
  fake.settings.sessions.set(bot,{profile:miraProfile,messages:[],started_at:Date.now()/1000});
  const mine=await talkedWith('Our autumn sale starts on the first.');
  const here=await chatWith(juno,'Juno');
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${here}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${here}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(row(page,mine)).toBeVisible({timeout:20000});
  const title=await titleOnceNamed(page,mine,/^Our autumn sale starts on the first\./);

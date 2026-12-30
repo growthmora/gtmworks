@@ -29,7 +29,7 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.profiles.set(writerProfile,profile({agent:{reasoning_effort:'low'}}));
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   // The Writer's own profile record comes first: its Agent names `ag-` and the guard reads that record (deferred FK).
   await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${writer}','${company}',true);
@@ -43,8 +43,8 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/agents/${lead}/settings`);
-const modelsPage=(email:string,page:Page)=>signIn(page,email,'/c/rs-learning/settings?section=models');
+const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/pq-learning/agents/${lead}/settings`);
+const modelsPage=(email:string,page:Page)=>signIn(page,email,'/c/pq-learning/settings?section=models');
 const english=(...ids:string[])=>laneRunAsync(`update public.people set language='en' where id in (${ids.map(id=>`'${id}'`).join(',')})`);
 
 test('the Owner picks a level, saves it with the bar, and the Engine and the log hold it with the old and the new',async({page})=>{
@@ -126,7 +126,7 @@ test('a Manager reads the level as text, and the server refuses their save',asyn
  expect(await refused.json()).toEqual({error:'agentPageNotAllowed'});
  expect(fake.settings.profiles.get(co)?.config?.agent?.reasoning_effort).toBe('max');
  // The default is a fact for the Manager too, with no control. (The page is already signed in, so the section is opened, not signed in.)
- await page.goto('/c/rs-learning/settings?section=models');
+ await page.goto('/c/pq-learning/settings?section=models');
  await expect(overlay.locator('#md-effort-value')).toHaveText('High');
  await overlay.locator('#md-effort-head').click();
  await expect(overlay.locator('#md-effort [data-fact="true"]')).toBeVisible();

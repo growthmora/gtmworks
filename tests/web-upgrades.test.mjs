@@ -25,17 +25,17 @@ test('the web server takes the Screen\'s, the board\'s and the Hermes dashboard\
   assert.equal(route(asked(`${screenStreamPath}?agent=a`),request,screen,Buffer.alloc(0)),true);
   assert.equal(route(asked(`${boardStreamPath}?company=c`),request,board,Buffer.alloc(0)),true);
   // Taken here, so Next's own handler, which ends an upgrade on a path an app route matches, never sees it.
-  assert.equal(route(asked('/c/rs-learning/hermes/api/ws?ticket=t'),request,dashboard,Buffer.alloc(0)),true);
+  assert.equal(route(asked('/c/pq-learning/hermes/api/ws?ticket=t'),request,dashboard,Buffer.alloc(0)),true);
   assert.equal(route(asked('/_next/webpack-hmr'),request,other,Buffer.alloc(0)),!dev);
-  route(asked('/c/rs-learning/hermesx/api/ws'),request,near,Buffer.alloc(0));
+  route(asked('/c/pq-learning/hermesx/api/ws'),request,near,Buffer.alloc(0));
   assert.equal(screen.destroyed,false);
   assert.equal(board.destroyed,false);
   assert.equal(dashboard.destroyed,false);
   assert.equal(other.destroyed,!dev,dev?'hot reload is Next\'s':'nothing else upgrades');
   assert.equal(near.destroyed,!dev);
  }
- assert.deepEqual(taken,[[true,'screen','a'],[true,'board','c'],[true,'dashboard','/c/rs-learning/hermes/api/ws'],
-  [false,'screen','a'],[false,'board','c'],[false,'dashboard','/c/rs-learning/hermes/api/ws']]);
+ assert.deepEqual(taken,[[true,'screen','a'],[true,'board','c'],[true,'dashboard','/c/pq-learning/hermes/api/ws'],
+  [false,'screen','a'],[false,'board','c'],[false,'dashboard','/c/pq-learning/hermes/api/ws']]);
 });
 
 // #1366 (ADR 0045): a socket of a Company's Plan board Add-on goes to its own gate (lib/plan-board-gate.mjs), and a path
@@ -47,15 +47,15 @@ test('the web server takes a Plan board socket to the Add-on\'s gate',()=>{
  for(const dev of [true,false]) {
   const route=webUpgrades({dev,streams:{},dashboard:(_request,_socket,_head,at)=>{ taken.push([dev,'dashboard',at.pathname]); },planBoard:(_request,_socket,_head,at)=>{ taken.push([dev,'plan',at.pathname]); }});
   const plan=socket(), frame=socket(), near=socket();
-  assert.equal(route(asked('/c/rs-learning/plan/addon/live'),request,plan,Buffer.alloc(0)),true);
+  assert.equal(route(asked('/c/pq-learning/plan/addon/live'),request,plan,Buffer.alloc(0)),true);
   // The frame's own address is gtmworks's page, never a socket of the Add-on.
-  route(asked('/c/rs-learning/plan/live'),request,frame,Buffer.alloc(0));
-  route(asked('/c/rs-learning/plan/addonx/live'),request,near,Buffer.alloc(0));
+  route(asked('/c/pq-learning/plan/live'),request,frame,Buffer.alloc(0));
+  route(asked('/c/pq-learning/plan/addonx/live'),request,near,Buffer.alloc(0));
   assert.equal(plan.destroyed,false);
   assert.equal(frame.destroyed,!dev);
   assert.equal(near.destroyed,!dev);
  }
- assert.deepEqual(taken,[[true,'plan','/c/rs-learning/plan/addon/live'],[false,'plan','/c/rs-learning/plan/addon/live']]);
+ assert.deepEqual(taken,[[true,'plan','/c/pq-learning/plan/addon/live'],[false,'plan','/c/pq-learning/plan/addon/live']]);
 });
 
 /** A raw request, sent as HTTP/1.1 bytes on its own connection: its answer until the connection ends. */

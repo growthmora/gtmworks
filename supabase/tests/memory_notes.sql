@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(17);
 -- Review of spec #353 (#191): one note of an Agent's memory is edited by an active Owner or Manager of its Company and
 -- forgotten by the Owner alone, and each change is one row of the Company log naming the person and the Agent with
--- nothing of the note. RS Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer. Ads is not the main Agent, so a Member
+-- nothing of the note. PQ Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer. Ads is not the main Agent, so a Member
 -- without a grant for it does not see it (#15). Written without the guards, as company_apps.sql does.
 insert into public.agent_profiles(agent_id,company_id) values ('e1000000-0000-0000-0000-000000000092','10000000-0000-0000-0000-000000000001');
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('e1000000-0000-0000-0000-000000000091','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000091','Lead',true,'co-10000000000000000000000000000001'),

@@ -413,14 +413,14 @@ test('a key inside any file of a Skill is masked in the file and the rest of tha
  const key = `ghp_${'a1B2'.repeat(9)}`;
  const pem = '-----BEGIN OPENSSH PRIVATE KEY-----\nMARKERBODY\nMARKERBODY2\n-----END OPENSSH PRIVATE KEY-----';
  return copied({ about: { soul: `Post with ${key}.` }, files: [
-  ['skills/kit/SKILL.md', 'Kit.'], ['skills/kit/publish.rb', `TOKEN = "${key}"\nputs "نشر"\n`], ['skills/kit/id_rsa', `${pem}\n`],
+  ['skills/kit/SKILL.md', 'Kit.'], ['skills/kit/publish.rb', `TOKEN = "${key}"\nputs "né"\n`], ['skills/kit/id_rsa', `${pem}\n`],
   ['skills/kit/logo.png', Buffer.from([0x89, 0x50, 0xff, 0x00, 0xfe])],
  ] }, ({ exported, files }) => {
   const sent = filesOf(exported.body);
   assert.equal(contains(sent, key), false);
   assert.equal(contains(sent, 'MARKERBODY'), false, 'the whole private key block goes');
   assert.equal(Buffer.from(files.get('SOUL.md')).toString(), 'Post with ***.');
-  assert.equal(Buffer.from(files.get('skills/kit/publish.rb')).toString(), 'TOKEN = "***"\nputs "نشر"\n');
+  assert.equal(Buffer.from(files.get('skills/kit/publish.rb')).toString(), 'TOKEN = "***"\nputs "né"\n');
   assert.deepEqual([...files.get('skills/kit/logo.png')], [0x89, 0x50, 0xff, 0x00, 0xfe], 'a picture is left as it is');
  });
 });

@@ -55,10 +55,10 @@ const entry=(page:Page,name:string)=>page.locator('.sidebar .agent-tile').filter
 
 test('a Member who is not shown the Agent finds no team chat for it, on the page and on its routes',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'manager@example.com','/c/rs-learning/chat');
+ await signIn(page,'manager@example.com','/c/pq-learning/chat');
  await expect(entry(page,'Mona')).toBeVisible();
  await expect(entry(page,'Sami')).toHaveCount(0);
- const opened=await page.goto(`/c/rs-learning/team/${hidden}`);
+ const opened=await page.goto(`/c/pq-learning/team/${hidden}`);
  expect(opened?.status()).toBe(404);
  const read=await page.request.get(`/api/team-chat?company=${company}&agent=${hidden}`);
  expect(read.status()).toBe(404);
@@ -70,7 +70,7 @@ test('a Member who is not shown the Agent finds no team chat for it, on the page
  expect(await rows(`select 1 from public.team_chat_opens where agent_id='${hidden}'`)).toHaveLength(0);
  // The Owner, who is shown Sami, has its team chat.
  const owner=await page.context().browser()!.newPage();
- await signIn(owner,'omar@example.com',`/c/rs-learning/team/${hidden}`);
+ await signIn(owner,'omar@example.com',`/c/pq-learning/team/${hidden}`);
  await expect(owner.locator('main .chat__h').filter({hasText:'Team chat with Sami'})).toBeVisible();
  await owner.close();
 });
@@ -78,16 +78,16 @@ test('a Member who is not shown the Agent finds no team chat for it, on the page
 test('two messages sent at the same moment are answered one after the other, each turn whole',async({page,browser})=>{
  test.setTimeout(120000);
  fake.settings.liveHold=true;
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const second=await browser.newPage();
- await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(second,'manager@example.com',`/c/pq-learning/team/${lead}`);
  // A third Member only reads the chat: no Run of theirs, so the page knows an open turn only by the chat's own last message.
  // Their page's live read is let through only once the first turn ended, as a page opened last on a loaded machine reads
  // the second turn alone: the first one's reply, which it never held while a turn was drawn live, is still drawn (#2695).
  const reader=await browser.newPage();
  let letLiveGo=()=>{}; const liveHeld=new Promise<void>(resolve=>{ letLiveGo=resolve; });
  await reader.route(/\/api\/team-chat-live\?/,async route=>{ await liveHeld; await route.continue(); });
- await signIn(reader,'viewer@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(reader,'viewer@example.com',`/c/pq-learning/team/${lead}`);
  await Promise.all([send(page,'Plan the launch'),send(second,'Write the ad')]);
  // Each sender sees their own message at once, before its turn starts.
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Plan the launch'})).toBeVisible();
@@ -131,16 +131,16 @@ test('two messages sent at the same moment are answered one after the other, eac
 
 test('the entry is marked when another Member wrote since the reader last opened the chat, and the mark goes when they open it',async({page,browser})=>{
  test.setTimeout(150000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible();
  // The chat open now is never marked.
  await expect(entry(page,'Mona').locator('[data-new]')).toHaveCount(0);
- await page.locator('.sb-icons a[href="/c/rs-learning/chat"]').click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/chat$/);
+ await page.locator('.sb-icons a[href="/c/pq-learning/chat"]').click();
+ await expect(page).toHaveURL(/\/c\/pq-learning\/chat$/);
  // gtmworks keeps when Omar opened it, and no text or session of the chat.
  expect(await rows(`select person_id from public.team_chat_opens where agent_id='${lead}' and person_id='${omar}'`)).toHaveLength(1);
  const second=await browser.newPage();
- await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(second,'manager@example.com',`/c/pq-learning/team/${lead}`);
  await send(second,'News for the team');
  await expect(second.locator('.msg[data-author=agent] .bubble').filter({hasText:'News for the team'})).toBeVisible({timeout:15000});
  // The sidebar's own reads bring the mark: the writer, who has the chat open, is not marked.
@@ -153,7 +153,7 @@ test('the entry is marked when another Member wrote since the reader last opened
  // The router may hold the chat from the open above and fetch nothing: whatever the pointing asks for has ended once two
  // frames have drawn and every request for the chat that began has finished.
  const chatRequests={started:0,ended:0};
- const isChat=(request:{url:()=>string})=>new URL(request.url()).pathname===`/c/rs-learning/team/${lead}`;
+ const isChat=(request:{url:()=>string})=>new URL(request.url()).pathname===`/c/pq-learning/team/${lead}`;
  page.on('request',request=>{ if(isChat(request)) chatRequests.started++; });
  const ended=(request:{url:()=>string})=>{ if(isChat(request)) chatRequests.ended++; };
  page.on('requestfinished',ended); page.on('requestfailed',ended);
@@ -167,8 +167,8 @@ test('the entry is marked when another Member wrote since the reader last opened
  await entry(page,'Mona').click();
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'News for the team'})).toBeVisible();
  await expect(entry(page,'Mona').locator('[data-new]')).toHaveCount(0);
- await page.locator('.sb-icons a[href="/c/rs-learning/chat"]').click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/chat$/);
+ await page.locator('.sb-icons a[href="/c/pq-learning/chat"]').click();
+ await expect(page).toHaveURL(/\/c\/pq-learning\/chat$/);
  // Two of the sidebar's polls and a fresh read of the Engine's list later, the mark has not come back: the server's
  // clock moves past the list's freshness, and the next poll starts the read the one after it draws.
  await moveServerClockOn(16000);
@@ -184,14 +184,14 @@ test('the entry is marked when another Member wrote since the reader last opened
 
 test('the team chat offers no archive, rename or delete',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible();
  // The sidebar's face has no menu, as a Conversation's row does, and the page has no such control.
  await expect(entry(page,'Mona').locator('xpath=..').locator('.thread-more')).toHaveCount(0);
  await expect(page.locator('main').getByRole('button',{name:/archive|rename|delete/i})).toHaveCount(0);
  await expect(page.locator('main').getByRole('menuitem')).toHaveCount(0);
  // Nor is it one of the person's Conversations, where those controls are.
- await page.goto('/c/rs-learning/conversations');
+ await page.goto('/c/pq-learning/conversations');
  await expect(page.locator('main')).toBeVisible();
  await expect(page.locator('main').getByText('Bot Chat')).toHaveCount(0);
 });
@@ -214,7 +214,7 @@ test('what the Agent made in the chat is under its reply for each reader as they
   {role:'assistant',content:'The ad is ready.',finish_reason:'stop',timestamp:at+64});
  const read=async(each:Page,email:string)=>{
   const answers:string[]=[]; each.on('response',async answer=>{ if(answer.url().includes('/team/')||answer.url().includes('/api/team-chat')) answers.push(await answer.text().catch(()=>'')); });
-  await signIn(each,email,`/c/rs-learning/team/${lead}`);
+  await signIn(each,email,`/c/pq-learning/team/${lead}`);
   await expect(each.locator('.msg[data-author=agent] .bubble').filter({hasText:'Both are set up.'})).toBeVisible({timeout:20000});
   await expect(each.locator('.msg[data-author=agent] .bubble').filter({hasText:'The ad is ready.'})).toBeVisible();
   await expect(each.locator('.turns')).not.toContainText('[kanban]');
@@ -229,14 +229,14 @@ test('what the Agent made in the chat is under its reply for each reader as they
  await page.locator('.turns .note[data-kind=routine]').getByRole('button',{name:'See it in details'}).click();
  await expect(page.locator('#details')).toBeVisible();
  const card=page.locator('.turns .ac-card').filter({hasText:'Sami'});
- await expect(card.getByRole('link',{name:'Open Sami'})).toHaveAttribute('href',`/c/rs-learning/chat/${hidden}`);
+ await expect(card.getByRole('link',{name:'Open Sami'})).toHaveAttribute('href',`/c/pq-learning/chat/${hidden}`);
  const task=page.locator('.turns .note[data-kind=card]');
  await expect(task).toContainText('Draft the ad');
- await expect(task.getByRole('link')).toHaveAttribute('href','/c/rs-learning/work/kanban?card=t_4651');
+ await expect(task.getByRole('link')).toHaveAttribute('href','/c/pq-learning/work/kanban?card=t_4651');
  // What became of the Task is one line, with the way to it (#4787).
  const news=page.locator('.turns [data-kind=notice]');
  await expect(news).toContainText('Draft the ad'); await expect(news).toContainText('is done');
- await expect(news.getByRole('link',{name:'Draft the ad'})).toHaveAttribute('href','/c/rs-learning/work/kanban?card=t_4651');
+ await expect(news.getByRole('link',{name:'Draft the ad'})).toHaveAttribute('href','/c/pq-learning/work/kanban?card=t_4651');
  for(const email of ['manager@example.com','viewer@example.com']) {
   const reader=await browser.newPage(); const answers=await read(reader,email);
   await expect(reader.locator('.turns [data-kind=notice]')).toHaveCount(0);
@@ -252,7 +252,7 @@ test('what the Agent made in the chat is under its reply for each reader as they
 test('a Member removed from the Company still has their name over their earlier messages',async({page})=>{
  test.setTimeout(120000);
  await query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${manager}'`);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const theirs=page.locator('.msg[data-author=person]').filter({hasText:'News for the team'});
  await expect(theirs).toBeVisible();
  await expect(theirs.locator('.sender--user')).toHaveText('Nour');
@@ -264,7 +264,7 @@ test('a Member removed from the Company still has their name over their earlier 
 test('a name changed on Your profile shows in the sidebar and over the person\'s earlier messages at once',async({page})=>{
  test.setTimeout(120000);
  try {
-  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
   const mine=page.locator('.msg[data-author=person]').filter({hasText:'Plan the launch'});
   await expect(mine.locator('.sender--user')).toHaveText('Omar');
   await page.locator('.shell-rail #btn-settings').click();

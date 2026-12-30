@@ -14,7 +14,7 @@ import '@/app/settings.css';
 // Company's default and each Agent's model; every Agent has sub-agents (#1055), so its Engine settings are drawn for each;
 // a member reads every value and has no control.
 const refresh = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/settings' }));
 afterEach(() => { refresh.mockReset(); vi.unstubAllGlobals(); forgetSaved(); });
 
 const company = '10000000-0000-0000-0000-000000000001';

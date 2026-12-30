@@ -16,7 +16,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 
 const replace = vi.fn(), refresh = vi.fn(), push = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, refresh, push, prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/home' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, refresh, push, prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/home' }));
 vi.mock('@/lib/link', () => ({
  default: ({ onClick, ...props }: ComponentProps<'a'> & { replace?: boolean }) => <a {...Object.fromEntries(Object.entries(props).filter(([name]) => name !== 'replace'))} onClick={(event: MouseEvent<HTMLAnchorElement>) => { onClick?.(event); event.preventDefault(); }}/>,
  pageBeingOpened: () => null,
@@ -570,7 +570,7 @@ test('the sheet can open at one app\'s page from outside it', async () => {
 // #3997: a page the sheet was opened from is where closing it goes back to, the ready-made gallery after an App tile.
 function OpenerAfter() {
  const open = useAppsSheet();
- return <button type="button" onClick={() => open?.(null, 'klaviyo', undefined, '/c/rs-learning/chat?new=ready&q=meta&cat=ads')}>Open Klaviyo after</button>;
+ return <button type="button" onClick={() => open?.(null, 'klaviyo', undefined, '/c/pq-learning/chat?new=ready&q=meta&cat=ads')}>Open Klaviyo after</button>;
 }
 test('the sheet opened from a page goes back to that page when it closes', async () => {
  engine(items);
@@ -582,7 +582,7 @@ test('the sheet opened from a page goes back to that page when it closes', async
  replace.mockClear();
  await screen.getByRole('button', { name: 'Close', exact: true }).click();
  await expect.poll(() => document.querySelector('dialog.apps-sheet'), busyBrowser).toBeNull();
- expect(replace).toHaveBeenCalledWith('/c/rs-learning/chat?new=ready&q=meta&cat=ads');
+ expect(replace).toHaveBeenCalledWith('/c/pq-learning/chat?new=ready&q=meta&cat=ads');
 });
 
 // The Agent that asked (a connect card or Connected tools of a non-main Agent) is the one picked on the app's page.

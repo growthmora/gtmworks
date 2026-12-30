@@ -6,7 +6,7 @@ import { signIn } from './sign-in';
 // #5207: a node of a whiteboard opened beside the map, in the browser with the database, a second person and a Viewer, on a phone too. What
 // the panel holds and keeps is components/whiteboard-node.test.tsx's; an Agent at the same node and the board beside a chat
 // whiteboards-agent.spec.ts's; its Task and Plan card whiteboards-work.spec.ts's.
-const list = '/c/rs-learning/work/whiteboards'; const company = '10000000-0000-0000-0000-000000000001';
+const list = '/c/pq-learning/work/whiteboards'; const company = '10000000-0000-0000-0000-000000000001';
 test.beforeAll(({}, testInfo) => { freshSeed(testInfo); });
 
 const call = (page: Page, path: string, method = 'GET', body?: object) => page.evaluate(async ([url, how, sent]) => { const answer = await fetch(url as string, { method: how as string, ...(sent ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sent) } : {}) }); return { status: answer.status, body: await answer.json().catch(() => null) }; }, [path, method, body] as const);

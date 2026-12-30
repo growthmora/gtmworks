@@ -3,7 +3,7 @@ import { laneHermes } from './lane-hermes';
 import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
 
-// #922 (spec #921): a Channel can no longer be opened or made. RS Learning is worked as a team and its database still
+// #922 (spec #921): a Channel can no longer be opened or made. PQ Learning is worked as a team and its database still
 // holds the general channel the seed made (supabase/seed.sql): nothing draws it, an old address of it opens the
 // Company's Conversations page, the address that opened New channel opens its page with no dialog, and the Channel API
 // route is not found. The tables stay, so the channel's row is still there.
@@ -43,7 +43,7 @@ test('a team\'s sidebar has no Channels group and no New channel button, and the
  expect(await rows(`select work_mode from public.companies where id='${company}'`)).toEqual([{work_mode:'team'}]);
  expect(await rows(`select kind from public.channels where id='${general}'`)).toEqual([{kind:'general'}]);
  for(const email of ['omar@example.com','manager@example.com']) {
-  await signIn(page,email,`/c/rs-learning/chat/${lead}`);
+  await signIn(page,email,`/c/pq-learning/chat/${lead}`);
   const sidebar=page.locator('.sidebar');
   await expect(sidebar.getByRole('heading',{name:'Agents',exact:true})).toBeVisible();
   await expect(sidebar.getByRole('link',{name:'All conversations'})).toBeVisible();
@@ -61,24 +61,24 @@ test('a team\'s sidebar has no Channels group and no New channel button, and the
 });
 
 test('an old Channel address opens the Conversations page, and the New channel address opens its page with no dialog',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/home');
- for(const path of [`/c/rs-learning/channels/${general}`,`/c/rs-learning/channels/${general}?new=channel`,'/c/rs-learning/channels']) {
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
+ for(const path of [`/c/pq-learning/channels/${general}`,`/c/pq-learning/channels/${general}?new=channel`,'/c/pq-learning/channels']) {
   const opened=await page.goto(path);
   expect(opened?.status(),path).toBe(200);
-  await expect(page,path).toHaveURL(/\/c\/rs-learning\/conversations$/);
+  await expect(page,path).toHaveURL(/\/c\/pq-learning\/conversations$/);
   await expect(page.getByRole('heading',{name:'Could not load this page'}),path).toHaveCount(0);
   await expect(page.getByRole('heading',{name:'Page not found'}),path).toHaveCount(0);
  }
- await page.goto('/c/rs-learning/home?new=channel');
+ await page.goto('/c/pq-learning/home?new=channel');
  await expect(page.locator('.home-dashboard')).toBeVisible();
  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('the former Channel API route and a Channel file\'s route are not found',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  expect((await page.request.get(`/api/channels?company=${company}&channel=${general}`)).status()).toBe(404);
  expect((await page.request.post('/api/channels',{data:{company,channel:general,sendKey:randomUUID(),message:'Hello'}})).status()).toBe(404);
- expect((await page.request.get('/c/rs-learning/files/channel/1')).status()).toBe(404);
+ expect((await page.request.get('/c/pq-learning/files/channel/1')).status()).toBe(404);
  // Nothing was written: the general channel holds no message from this request.
  expect(await rows(`select count(*)::int as n from public.channel_messages where channel_id='${general}' and body='Hello'`)).toEqual([{n:0}]);
 });
@@ -92,7 +92,7 @@ test('All conversations, its search and its Archived list hold no Channel, thoug
   update public.channels set archived_at=now(),archived_by='${omar}' where id='${launch}';
  end $$;`);
  expect(await rows(`select count(*)::int as n from public.channel_messages where body like 'Spring launch plan%'`)).toEqual([{n:2}]);
- await signIn(page,'omar@example.com','/c/rs-learning/conversations');
+ await signIn(page,'omar@example.com','/c/pq-learning/conversations');
  const list=page.locator('.all-convos');
  await expect(page.getByRole('heading',{level:1,name:'All conversations'})).toBeVisible();
  await expect(list).toBeVisible();
@@ -105,13 +105,13 @@ test('All conversations, its search and its Archived list hold no Channel, thoug
  await page.getByRole('searchbox',{name:'Search conversations'}).fill('Spring launch');
  await expect(list.getByText(/No conversation matches/)).toBeVisible();
  await noChannel('the search');
- await page.goto('/c/rs-learning/conversations?tab=archived');
+ await page.goto('/c/pq-learning/conversations?tab=archived');
  await expect(list.getByRole('button',{name:/^Archived/,pressed:true})).toBeVisible();
  await noChannel('Archived');
 });
 
 test('an item of each Channel kind, written straight into the database, is neither listed nor counted in Waiting on you',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/approvals');
+ await signIn(page,'omar@example.com','/c/pq-learning/approvals');
  const before=await (await page.request.get(`/api/sidebar?company=${company}`)).json() as {approvals:number};
  await query(`do $$ declare asked bigint; said bigint; begin
   insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key) values ('${company}','${general}','person','${omar}','Omar','@Lead plan the spring launch','${randomUUID()}') returning id into asked;
@@ -140,14 +140,14 @@ test('an item of each Channel kind, written straight into the database, is neith
  await expect(page.locator('a[href*="/channels/"]')).toHaveCount(0);
  const after=await (await page.request.get(`/api/sidebar?company=${company}`)).json() as {approvals:number};
  expect([before.approvals,after.approvals],'the sidebar\'s count').toEqual([0,0]);
- await page.goto('/c/rs-learning/numbers');
+ await page.goto('/c/pq-learning/numbers');
  await expect(page.locator('main')).toBeVisible();
  await expect(page.getByText(asked)).toHaveCount(0);
  await expect(page.locator('a[href*="/channels/"]')).toHaveCount(0);
 });
 
 test('the routes for dictation and an Agent\'s face refuse a Channel as any unknown place, and the steps route is gone',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const unknown=randomUUID();
  // Dictation: a Channel, which once listened with the main Agent, is refused as an Agent nobody knows is.
  for(const ask of [`channel=${general}`,`agent=${unknown}`]) {
@@ -170,7 +170,7 @@ test('the routes for dictation and an Agent\'s face refuse a Channel as any unkn
 test('a log row written earlier about a Channel reads in words and links nowhere',async({page})=>{
  await query(`insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
   values ('${company}','${omar}','person','Omar','company','channel_archived','{"channel_id":"${launch}","channel":"launch"}','channel_archives',nextval('public.agent_log_ids'),now())`);
- await signIn(page,'omar@example.com','/c/rs-learning/log');
+ await signIn(page,'omar@example.com','/c/pq-learning/log');
  const row=page.locator('.lg-body').filter({hasText:'archived the channel'}).filter({hasText:'#launch'});
  await expect(row).toHaveCount(1);
  await expect(row.locator('xpath=..').locator('a')).toHaveCount(0);

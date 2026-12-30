@@ -11,7 +11,7 @@ import '@/app/shell.css';
 
 const refresh = vi.hoisted(() => vi.fn());
 const segments = vi.hoisted(() => ({ now: [] as string[] }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams(), useSelectedLayoutSegments: () => segments.now }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh }), usePathname: () => '/c/pq/home', useSearchParams: () => new URLSearchParams(), useSelectedLayoutSegments: () => segments.now }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { refresh.mockClear(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
@@ -21,7 +21,7 @@ afterEach(() => visibility('visible'));
 // The sidebar: one Agent the reader sees, idle when the page was drawn.
 const sidebar = () => render(<>
  <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}>
-  <ul><li><AgentTile agent="reach" href="/c/rs/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></li></ul>
+  <ul><li><AgentTile agent="reach" href="/c/pq/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></li></ul>
  </SidebarLive>
 </>);
 const answer = (agents: Record<string, string>) => new Response(JSON.stringify({ agents }));
@@ -134,7 +134,7 @@ test('a draw that lists other Agents than the ones asked for asks again for them
  vi.stubGlobal('fetch', async () => answer({ reach: 'idle', seo: 'idle' }));
  const drawn = (agents: string[]) => <>
   <SidebarLive person="p-1" company="co-1" agents={agents} states={Object.fromEntries(agents.map(agent => [agent, 'idle' as const]))}>
-   <ul><li><AgentTile agent="reach" href="/c/rs/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></li></ul>
+   <ul><li><AgentTile agent="reach" href="/c/pq/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></li></ul>
   </SidebarLive>
  </>;
  const screen = await render(drawn(['reach']));
@@ -206,7 +206,7 @@ test('a read that still holds a watched Run that ended draws the tile idle after
  function Chat() { const [run, setRun] = useState<WatchedRun>('working'); watch = next => setRun(next); useReportRun('reach', run); return null; }
  const screen = await render(<>
   <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'working' }}>
-   <ul><li><AgentTile agent="reach" href="/c/rs/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></li></ul>
+   <ul><li><AgentTile agent="reach" href="/c/pq/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></li></ul>
    <Chat/>
   </SidebarLive>
  </>);
@@ -332,7 +332,7 @@ test('a read that is never answered does not hold the next one, and changes noth
  asked.mockImplementationOnce(() => new Promise<Response>(resolve => { late = () => resolve(landed); }));
  vi.stubGlobal('fetch', asked);
  const screen = await render(<SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}>
-  <SidebarRegion aria-label="Agents"><AgentTile agent="reach" href="/c/rs/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></SidebarRegion>
+  <SidebarRegion aria-label="Agents"><AgentTile agent="reach" href="/c/pq/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></SidebarRegion>
  </SidebarLive>);
  await vi.advanceTimersByTimeAsync(5000);
  expect(asked).toHaveBeenCalledTimes(1);
@@ -367,7 +367,7 @@ test('on a server slower than the poll, the regions settle as an answer is drawn
  const land: ((state: string) => void)[] = [];
  vi.stubGlobal('fetch', () => new Promise<Response>(resolve => { land.push(state => resolve(answer({ reach: state }))); }));
  const screen = await render(<SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}>
-  <SidebarRegion aria-label="Agents"><AgentTile agent="reach" href="/c/rs/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></SidebarRegion>
+  <SidebarRegion aria-label="Agents"><AgentTile agent="reach" href="/c/pq/chat/reach" named={['Reach', 'Runs the ads.']} title="Reach"><bdi>Reach</bdi></AgentTile></SidebarRegion>
  </SidebarLive>);
  const region = screen.getByRole('region', { name: 'Agents' });
  await vi.advanceTimersByTimeAsync(5000);

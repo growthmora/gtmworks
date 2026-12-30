@@ -36,10 +36,203 @@ test('the scan sees the tree', () => {
 // takes the tree as a map of path to text, so the made-up tree below shows it failing, and answers `file:line` alone:
 // what it found is not for a public log.
 
-// The files that are about Arabic writing, each with its reason in a few words. #5602 and #5603 fill it.
-const aboutArabic = new Map([]);
-// The places still to be cleaned. #5602 and #5603 take theirs off, until this list and its uses are gone.
-const toClean = ['GLOSSARY.md', 'docs/', 'app/', 'components/', 'lib/', 'addons/', 'sandbox/', 'scripts/', 'tests/', 'supabase/'];
+// The files that are about Arabic writing, each with its reason in a few words. #5602 adds the product's own.
+const aboutArabic = new Map([
+ ['scripts/check-engine-commands.py', 'an Arabic folder and PDF in the work sandbox'],
+ ['scripts/check-engine-store.py', 'search reads two spellings as one'],
+ ['scripts/check-i18n.mjs', "a whiteboard's headings in Arabic"],
+ ['scripts/check-work-sandbox.mjs', 'Arabic drawn, joined and read in the work sandbox'],
+ ['supabase/tests/all_conversations.sql', 'search reads two spellings as one'],
+ ['supabase/tests/channels.sql', 'the Arabic comma ends a mention'],
+ ['supabase/tests/company_knowledge.sql', 'a password told in an Arabic sentence'],
+ ['supabase/tests/team_channels.sql', "the general Channel's name is kept in Arabic too"],
+ ['tests/agent-answer-push.test.mjs', "a long Arabic name in a notification's direction"],
+ ['tests/agent-files.test.mjs', "an Arabic file's name, and an Arabic letter cut in two"],
+ ['tests/agent-made-page.spec.ts', 'an Arabic page an Agent makes, and a file named in Arabic'],
+ ['tests/agent-questions.spec.ts', "a long Arabic question's room on a phone"],
+ ['tests/agent-reply-notice.test.mjs', "a long Arabic reply, cut or escaped in the Engine's notice"],
+ ['tests/agent-reports.test.mjs', 'a Member named in Arabic, and Arabic digits, in a report'],
+ ['tests/agent-voice.test.mjs', 'an Agent that speaks Arabic'],
+ ['tests/all-conversations.spec.ts', 'search reads two spellings as one'],
+ ['tests/app-catalogue.test.mjs', 'an App found by its Arabic name'],
+ ['tests/app-skills.test.mjs', 'search reads two spellings as one'],
+ ['tests/app.spec.ts', 'the bundled face draws Arabic'],
+ ['tests/arabic-search.test.mjs', 'search reads two spellings as one'],
+ ['tests/attachments.test.mjs', "an Arabic file's name in a header"],
+ ['tests/board-face.test.mjs', 'an age said in Arabic, for a reader of Arabic'],
+ ['tests/board-put.spec.ts', 'a reply in Arabic put on a whiteboard, read from the right'],
+ ['tests/board-tabs.spec.ts', "an Arabic keyboard's keys, and a long Arabic title"],
+ ['tests/business-lines.spec.ts', "an Arabic name's slug, and Arabic counted by its letters"],
+ ['tests/business-lines.test.mjs', "an Arabic name's slug, and Arabic counted by its letters"],
+ ['tests/card-archive-list.spec.ts', 'search reads two spellings as one'],
+ ['tests/card-description.test.mjs', 'the direction of a line'],
+ ['tests/chat-tabs.spec.ts', 'a long Arabic title in the strip of tabs'],
+ ['tests/chats-left.spec.ts', 'a question that ends in the Arabic question mark'],
+ ['tests/cites.spec.ts', 'a quote that crosses an Arabic run in an English line'],
+ ['tests/cites.test.mjs', 'a quote and a comment in Arabic, kept as written'],
+ ['tests/command-search.spec.ts', 'a message found by its Arabic words'],
+ ['tests/command-search.test.mjs', 'search reads two spellings as one'],
+ ['tests/company-apps.test.mjs', 'a name written in Arabic letters alone leaves no key'],
+ ['tests/company-board-archive.test.mjs', 'search reads two spellings as one'],
+ ['tests/components/add-member-section.test.tsx', "an Arabic name's place in a list"],
+ ['tests/components/agent-face.test.tsx', "an Arabic name's first letter, held apart"],
+ ['tests/components/agent-file-preview.test.tsx', 'the direction of a table'],
+ ['tests/components/agent-library.test.tsx', "the direction of an Arabic file's name"],
+ ['tests/components/agent-made-page.test.tsx', 'the bundled face draws Arabic'],
+ ['tests/components/agent-memory.test.tsx', 'search reads two spellings as one'],
+ ['tests/components/bidi.test.tsx', 'the direction of a line, a mark and a digit'],
+ ['tests/components/board-moves.test.tsx', "an Arabic keyboard's keys"],
+ ['tests/components/card-window.test.tsx', 'the direction of a line'],
+ ['tests/components/card-words-direction.test.tsx', 'the direction of a line'],
+ ['tests/components/chat-stands-still.test.tsx', 'a name selected in an Arabic line'],
+ ['tests/components/chat-tabs.test.tsx', "an Arabic keyboard's keys"],
+ ['tests/components/chats-left.test.tsx', "the direction of a question's words"],
+ ['tests/components/cites.test.tsx', 'a quote that crosses runs of two directions'],
+ ['tests/components/command-search.test.tsx', "words typed on an Arabic keyboard's keys"],
+ ['tests/components/company-knowledge-editor.test.tsx', 'the Enter key in an Arabic list'],
+ ['tests/components/conversation-first-page.test.tsx', 'the direction of a line'],
+ ['tests/components/conversation.test.tsx', 'the direction of a message'],
+ ['tests/components/cut-line-direction.test.tsx', 'the direction of a cut line'],
+ ['tests/components/menu-keys.test.tsx', "an Arabic keyboard's keys"],
+ ['tests/components/message-box-input.test.tsx', "an Arabic message's direction, and an Arabic keyboard's undo"],
+ ['tests/components/message-box.test.tsx', 'an Agent found by its Arabic name'],
+ ['tests/components/new-chat-commands.test.tsx', "words typed on an Arabic keyboard's keys"],
+ ['tests/components/new-chat-key.test.tsx', "an Arabic keyboard's keys"],
+ ['tests/components/numbers-campaigns.test.tsx', "the direction of a campaign's name"],
+ ['tests/components/question-card.test.tsx', 'the direction of a question and its choices'],
+ ['tests/components/question-cards.test.tsx', 'long Arabic questions on a phone'],
+ ['tests/components/ready-made.test.tsx', 'a ready-made role found by its Arabic name'],
+ ['tests/components/reply-markdown.test.tsx', 'the direction of a line and a table'],
+ ['tests/components/reply-media.test.tsx', "the direction of a voice note's words"],
+ ['tests/components/settings-apps.test.tsx', 'a name written in Arabic letters alone leaves no key'],
+ ['tests/components/settings-find.test.tsx', "an Arabic keyboard's keys"],
+ ['tests/components/settings-info.test.tsx', "an Arabic label's help, read from the right"],
+ ['tests/components/sidebar-rows.test.tsx', "an Arabic title's place in its row"],
+ ['tests/components/team-chat-answers.test.tsx', 'the direction of a quoted line'],
+ ['tests/components/team-chat-mentions.test.tsx', 'a mention inside Arabic words, and an Arabic keyboard'],
+ ['tests/components/team-chat-shelf.test.tsx', 'the direction of a line'],
+ ['tests/components/thinking-block.test.tsx', 'the direction of a line'],
+ ['tests/components/toast.test.tsx', "an Arabic name's direction in a line"],
+ ['tests/components/turn-cards.test.tsx', "the direction of a changed file's line"],
+ ['tests/components/unsent-draft.test.tsx', 'an Arabic draft comes back as written'],
+ ['tests/components/whiteboard-came-back.test.tsx', 'the direction of a result'],
+ ['tests/components/whiteboard-levels.test.tsx', "a whiteboard's headings in Arabic"],
+ ['tests/components/whiteboard-map.test.tsx', "an Arabic keyboard's keys, and an Arabic map's side"],
+ ['tests/components/whiteboard-node.test.tsx', "the direction of a node's details"],
+ ['tests/components/whiteboard-tasks.test.tsx', "long Arabic titles, and a whiteboard's headings in Arabic"],
+ ['tests/components/whiteboard-walk.test.tsx', "a whiteboard's headings in Arabic"],
+ ['tests/components/whiteboards-list.test.tsx', 'search reads two spellings as one'],
+ ['tests/composer-mentions.test.mjs', 'a mention of an Arabic name'],
+ ['tests/composer-undo.test.mjs', "an Arabic keyboard's keys"],
+ ['tests/conversation-search.test.mjs', 'Arabic words reach the Engine as typed'],
+ ['tests/conversation-seven-tasks.spec.ts', 'a message dictated in Arabic'],
+ ['tests/conversation-shelf.spec.ts', 'the direction of a line'],
+ ['tests/conversation-turn-cards.spec.ts', "the direction of a changed file's line"],
+ ['tests/conversation-voice-and-reactions.spec.ts', 'a voice note in Arabic, its words read from the right'],
+ ['tests/cut-names.test.mjs', "the Arabic letters' dots and feet a cut name lost"],
+ ['tests/emoji-shortcodes.test.mjs', 'a shortcode beside Arabic letters and marks'],
+ ['tests/engine-commands.test.mjs', 'a joiner inside a word, and Arabic digits in an interval'],
+ ['tests/engine-name.test.mjs', "the Engine's name spelled in Arabic letters"],
+ ['tests/fake-hermes.mjs', "Hermes's own dashboard in Arabic"],
+ ['tests/first-run-migration.mjs', "an Arabic Company name's slug"],
+ ['tests/fixtures/agent-reply-notice.json', "a long Arabic reply, escaped in the Engine's notice"],
+ ['tests/hand-over.spec.ts', 'the direction of a line'],
+ ['tests/hand-over.test.mjs', 'Arabic words quoted as they are'],
+ ['tests/kanban-face.spec.ts', 'search reads two spellings as one'],
+ ['tests/language.spec.ts', 'the direction of a title and its numbers'],
+ ['tests/layout-walk.spec.ts', 'long Arabic names in a narrow window'],
+ ['tests/library-files.test.mjs', "a kind read from an Arabic file's name, and two spellings read as one"],
+ ['tests/meant.test.mjs', "words typed on an Arabic keyboard's keys"],
+ ['tests/mentioned-agent.test.mjs', 'the Arabic comma ends a mention'],
+ ['tests/page-press.test.mjs', 'a joiner inside a word is kept'],
+ ['tests/phone-overlay.spec.ts', "an Arabic keyboard's keys"],
+ ['tests/plan-board-board.spec.ts', "the direction of a table and a title, and an Arabic keyboard's keys"],
+ ['tests/plan-board-content.spec.ts', "the direction of a post's words"],
+ ['tests/plan-board-email.test.mjs', "Arabic in a letter's subject, its sender's name and its lines' direction"],
+ ['tests/plan-board-faces.test.mjs', "an Arabic name's initials stand apart"],
+ ['tests/plan-board-filter.spec.ts', 'search reads two spellings as one, and an Arabic keyboard'],
+ ['tests/plan-board-filter.test.mjs', 'search reads two spellings as one'],
+ ['tests/plan-board-focus.spec.ts', 'cards named in Arabic, English and both, found by their words'],
+ ['tests/plan-board-key-of.test.mjs', "an Arabic keyboard's keys"],
+ ['tests/plan-board-list-menu.spec.ts', 'Arabic names in the order they are read'],
+ ['tests/plan-board-markdown.test.mjs', 'the direction of a list, a table and a quote'],
+ ['tests/plan-board-notifications.test.mjs', 'an Arabic name held apart in a sentence, and Arabic cut by whole letters'],
+ ['tests/plan-board-roles.spec.ts', 'search reads two spellings as one'],
+ ['tests/plan-board-shortcuts.spec.ts', "an Arabic keyboard's keys"],
+ ['tests/plan-board-titled.test.mjs', "a title read from an Arabic comment's first line"],
+ ['tests/plan-board-work-opens.spec.ts', 'a long Arabic name, cut at its side'],
+ ['tests/plugin-arabic-pdfs.test.mjs', 'an Arabic PDF read as it is written'],
+ ['tests/plugin-charts.test.mjs', 'a day written in Arabic digits'],
+ ['tests/plugin-plan-member.test.mjs', 'Arabic with its marks, approved and kept as written'],
+ ['tests/plugin-session-reads.test.mjs', 'a question that ends in the Arabic question mark'],
+ ['tests/plugin-session-search.test.mjs', 'search reads two spellings as one'],
+ ['tests/plugin-voice-note.test.mjs', 'a voice note in Arabic'],
+ ['tests/plugin-webhooks.test.mjs', "an event's Arabic words, escaped and cut by the Engine"],
+ ['tests/plugin-whiteboards.test.mjs', "a whiteboard's headings in Arabic, and two spellings read as one"],
+ ['tests/ready-made-roles.spec.ts', 'a ready-made role found by its Arabic name'],
+ ['tests/reply-embeds.test.mjs', 'a file named from an Arabic title'],
+ ['tests/reply-files.test.mjs', "Arabic files' names in an Arabic reply"],
+ ['tests/reply-html.test.mjs', 'the direction of a line and a table'],
+ ['tests/reply-speech.test.mjs', 'speech cut at the Arabic question mark'],
+ ['tests/routine-options.spec.ts', "a Routine's long Arabic name on a phone"],
+ ['tests/routine-sentence.test.mjs', 'a Routine said in Arabic'],
+ ['tests/same-name.test.mjs', 'a username held apart beside an Arabic name'],
+ ['tests/secret-text.test.mjs', 'a password told in an Arabic sentence'],
+ ['tests/settings-apps.spec.ts', 'an App found by its Arabic name'],
+ ['tests/settings-list.test.mjs', 'search reads two spellings as one, and Arabic names in order'],
+ ['tests/settings-page.test.mjs', 'a cost with no Arabic sign of a currency, for a reader of Arabic'],
+ ['tests/settings-sign-ins.spec.ts', 'Arabic names in a sign-in, read from the right'],
+ ['tests/sidebar-waiting.spec.ts', 'a question that ends in the Arabic question mark'],
+ ['tests/sidebar.test.mjs', 'Arabic names in the order they are read'],
+ ['tests/sign-in-box.spec.ts', 'the direction of a username'],
+ ['tests/skill-text.test.mjs', 'an Arabic line keeps its letters without its marks'],
+ ['tests/skills-page.test.mjs', 'search reads two spellings as one'],
+ ['tests/team-chat-agents.spec.ts', "a long Arabic reply, escaped in the Engine's notice"],
+ ['tests/team-chat-marks.test.mjs', 'the Arabic comma after a mention'],
+ ['tests/team-chat-mentions.spec.ts', 'two people mentioned in one Arabic sentence'],
+ ['tests/team-chat-mentions.test.mjs', "an Arabic name held apart in a notification's title"],
+ ['tests/team-chat-search.spec.ts', 'long Arabic names, and a match inside an Arabic line'],
+ ['tests/team-chat-search.test.mjs', 'a match on a word with the Arabic article'],
+ ['tests/team-chat-shelf.spec.ts', 'the direction of a line'],
+ ['tests/ui-words.mjs', "the Engine's name and removed Roles, spelled in Arabic letters"],
+ ['tests/updates.test.mjs', 'the Arabic an older release note carries is not read'],
+ ['tests/webhook-box.spec.ts', "Arabic words held apart in a webhook's line"],
+ ['tests/webhook-words.test.mjs', "Arabic words held apart in a webhook's line"],
+ ['tests/whiteboard-agent.test.mjs', "a whiteboard's headings in Arabic, and two spellings read as one"],
+ ['tests/whiteboard-details.test.mjs', "a whiteboard's headings in Arabic"],
+ ['tests/whiteboard-levels.test.mjs', "a whiteboard's headings in Arabic"],
+ ['tests/whiteboard-map.test.mjs', "a map's side, by its title's direction"],
+ ['tests/whiteboard-permissions.spec.ts', 'long Arabic names on a phone'],
+ ['tests/whiteboard-tasks.test.mjs', 'the longest Arabic a Task may hold'],
+ ['tests/whiteboard-walk.test.mjs', "a whiteboard's headings in Arabic"],
+ ['tests/whiteboards-agreement.spec.ts', 'a Decision written and agreed in Arabic'],
+ ['tests/whiteboards-came-back.spec.ts', 'an Arabic result, read from the right'],
+ ['tests/whiteboards-levels.spec.ts', "a whiteboard's headings in Arabic, and a card's direction"],
+ ['tests/whiteboards-node.spec.ts', "the direction of a node's details"],
+ ['tests/whiteboards-tasks.spec.ts', 'long Arabic titles on a phone'],
+ ['tests/whiteboards-things.spec.ts', 'the direction of each line in one note'],
+ ['tests/whiteboards-walk.spec.ts', 'a board written in Arabic, walked from right to left'],
+ ['tests/whiteboards-work.spec.ts', 'long Arabic titles on a card'],
+ ['tests/whiteboards.spec.ts', 'search reads two spellings as one'],
+ // A migration that has run is never edited.
+ ...['20261106000000_work.sql',
+  '20261107000000_approvals.sql',
+  '20261110000000_agent_roles.sql',
+  '20261117000000_card_requests.sql',
+  '20261206000000_board_columns.sql',
+  '20261211000000_team_work.verify.sql',
+  '20261217000000_agent_rules.sql',
+  '20261227000000_team_channels.sql',
+  '20270326000000_channel_invitees.sql',
+  '20270415999993_all_conversations.sql',
+  '20270415999993_all_conversations.verify.sql',
+  '20270426000000_email_invitations_end.sql',
+  '20270621019260_password_in_a_sentence.sql'].map(name => [`supabase/migrations/${name}`, 'a migration that has run']),
+ ['supabase/schema.sql', 'generated from the migrations'],
+]);
+// The places still to be cleaned of Arabic. #5602 takes them off, until this list and its uses are gone: the four files at
+// its end read the glossary's Arabic names or the demo's Arabic messages, which it changes.
+const toClean = ['GLOSSARY.md', 'docs/', 'app/', 'components/', 'lib/', 'addons/', 'sandbox/', 'scripts/demo-seed.mjs', 'tests/demo-seed.spec.ts', 'tests/product-terms.test.mjs', 'tests/unit.test.mjs'];
 const releaseNote = path => path === 'lib/whats-new.json' || path.startsWith('lib/whats-new/');
 const cleaned = path => releaseNote(path) || !toClean.some(place => path === place || (place.endsWith('/') && path.startsWith(place)));
 const arabicLetter = /\p{Script=Arabic}/gu;
@@ -57,7 +250,7 @@ function places(tree, pattern, keep) {
  return [...found];
 }
 const arabicOutside = tree => places(tree, arabicLetter, path => cleaned(path) && !aboutArabic.has(path));
-const namesOutside = (tree, names = businessNames) => places(tree, namesPattern(names), cleaned);
+const namesOutside = (tree, names = businessNames) => places(tree, namesPattern(names), () => true);
 const none = (found, instead) => assert.equal(found.length, 0, `${instead}\n${found.join('\n')}`);
 
 test('no picture of a pull request is tracked', () => {
@@ -67,11 +260,14 @@ test('no picture of a pull request is tracked', () => {
 
 test('no Arabic letter stands outside the files about Arabic writing', () => {
  none(arabicOutside(texts), 'Write these in English. A file that is about Arabic writing goes on `aboutArabic` in this test, with its reason:');
- for (const [path, reason] of aboutArabic) assert.ok(reason.trim(), `${path} says why it holds Arabic`);
+ for (const [path, reason] of aboutArabic) {
+  assert.ok(reason.trim(), `${path} says why it holds Arabic`);
+  assert.match(texts.get(path) ?? '', /\p{Script=Arabic}/u, `${path} holds no Arabic: take it off this list`);
+ }
 });
 
 test('no name of a real business', () => {
- none(namesOutside(texts), 'These lines name a real business. Say "a Company", or give it a made-up name, such as PQ Learning:');
+ none(namesOutside(texts), 'These lines name a real business. Say "a Company", or use the seed\'s made-up names (supabase/seed.sql): PQ Learning, P&Q Consultations, Alder:');
 });
 
 test('each of the three finds its fault in a made-up tree, and says the place and never the words', () => {
@@ -81,14 +277,14 @@ test('each of the three finds its fault in a made-up tree, and says the place an
   ['README.md', `One line.\nA word: ${arabic}, and ${arabic} again.\n`],
   ['design-reference/app.js', `// ${arabic}`],
   ['lib/whats-new/1.json', `{\n "ar": "${arabic}"\n}`], ['lib/whats-new.json', arabic],
-  ['lib/search.mjs', arabic], ['GLOSSARY.md', arabic], ['PRODUCT.md', 'Plain English.'],
+  ['lib/search.mjs', arabic], ['GLOSSARY.md', arabic], ['tests/a.test.mjs', `one\n${arabic}`], ['supabase/seed.sql', arabic], ['tests/arabic-search.test.mjs', arabic], ['PRODUCT.md', 'Plain English.'],
  ]);
- assert.deepEqual(arabicOutside(tree), ['README.md:2', 'design-reference/app.js:1', 'lib/whats-new/1.json:2', 'lib/whats-new.json:1']);
+ assert.deepEqual(arabicOutside(tree), ['README.md:2', 'design-reference/app.js:1', 'lib/whats-new/1.json:2', 'lib/whats-new.json:1', 'tests/a.test.mjs:2', 'supabase/seed.sql:1']);
  const named = new Map([
   ['ROADMAP.md', 'First.\nFor Z&Q Bakery.\nAt zqbakery.example.\nzq-bakery\nZ.Q.\nBakery'], ['PRODUCT.md', "'a\\nQuuxCo'"], ['SECURITY.md', 'example.com/a%20quuxco'],
   ['README.md', 'Jazz q bakery, aquuxco.'], ['lib/whats-new/2.json', 'Quuxco'], ['tests/a.test.mjs', 'Quuxco'],
  ]);
- assert.deepEqual(namesOutside(named, names), ['ROADMAP.md:2', 'ROADMAP.md:3', 'ROADMAP.md:4', 'ROADMAP.md:5', 'PRODUCT.md:1', 'SECURITY.md:1', 'lib/whats-new/2.json:1']);
+ assert.deepEqual(namesOutside(named, names), ['ROADMAP.md:2', 'ROADMAP.md:3', 'ROADMAP.md:4', 'ROADMAP.md:5', 'PRODUCT.md:1', 'SECURITY.md:1', 'lib/whats-new/2.json:1', 'tests/a.test.mjs:1']);
  // The names themselves: four, each read back whole.
  assert.deepEqual(namesOutside(new Map(businessNames.map((name, index) => [`${index}.md`, name.toUpperCase()]))), ['0.md:1', '1.md:1', '2.md:1', '3.md:1']);
  for (const found of [arabicOutside(tree), namesOutside(named, names)]) {

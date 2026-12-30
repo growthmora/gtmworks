@@ -11,7 +11,7 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // (every write, as a Member who may make it, a Viewer who may not and a Member of another Company), then as a person
 // sees it in the browser, in English.
 const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const en=catalogues.en;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const company='10000000-0000-0000-0000-000000000001';
@@ -94,7 +94,7 @@ test('through the gate, every write of a board, a list and a Plan card is made a
    ['board.created',null,{name:'Content plan',visibility:'company'}],
   ]);
   for(const entry of entries) {
-   expect(entry.person).toEqual({id:reviewer,name:'مراجع',photo:false});
+   expect(entry.person).toEqual({id:reviewer,name:'Rita',photo:false});
    expect(Date.parse(entry.at)).toBeGreaterThanOrEqual(started-2000);
    expect(Date.parse(entry.at)).toBeLessThanOrEqual(Date.now()+2000);
   }
@@ -623,28 +623,28 @@ test('the database keeps each Company to its own boards too: the Add-on\'s role 
  try {
   const board=(await call(page.request,'POST','boards',{name:'Ours alone'})).body.id;
   await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'});
-  const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000003';
+  const pq='10000000-0000-0000-0000-000000000001', alder='10000000-0000-0000-0000-000000000003';
   /** One statement as the Add-on's own role, in a transaction that names a Company (or none). */
   const asAddon=async(company:string|null,sql:string)=>(await query(`begin; set local role plan_board;${company?` select set_config('plan_board.company','${company}',true);`:''}\n${sql};\nrollback;`)).split('\n').at(-1);
   const seen=`select (select count(*) from plan_board.boards where id='${board}')||'/'||(select count(*) from plan_board.lists where board_id='${board}')||'/'||(select count(*) from plan_board.activity where board_id='${board}')`;
-  expect((await asAddon(rs,seen))).toBe('1/1/2');
-  expect((await asAddon(aleem,seen))).toBe('0/0/0');
+  expect((await asAddon(pq,seen))).toBe('1/1/2');
+  expect((await asAddon(alder,seen))).toBe('0/0/0');
   expect((await asAddon(null,seen))).toBe('0/0/0');
   // gtmworks's people too: the view shows only the Company the transaction names.
-  const people=`select (select count(*) from plan_board.people)||'/'||(select count(*) from plan_board.people where company_id<>'${rs}')`;
-  expect((await asAddon(rs,people))).toMatch(/^[1-9]\d*\/0$/);
-  expect((await asAddon(aleem,people))).toMatch(/^[1-9]\d*\/\d+$/);
-  expect((await asAddon(aleem,`select count(*) from plan_board.people where company_id='${rs}'`))).toBe('0');
+  const people=`select (select count(*) from plan_board.people)||'/'||(select count(*) from plan_board.people where company_id<>'${pq}')`;
+  expect((await asAddon(pq,people))).toMatch(/^[1-9]\d*\/0$/);
+  expect((await asAddon(alder,people))).toMatch(/^[1-9]\d*\/\d+$/);
+  expect((await asAddon(alder,`select count(*) from plan_board.people where company_id='${pq}'`))).toBe('0');
   expect((await asAddon(null,people))).toBe('0/0');
   // Nor can it write a row of another Company than the one it named.
-  await expect(asAddon(aleem,`insert into plan_board.boards(company_id,name,made_by) values ('${rs}','Theirs','${reviewer}')`)).rejects.toThrow(/row-level security/);
+  await expect(asAddon(alder,`insert into plan_board.boards(company_id,name,made_by) values ('${pq}','Theirs','${reviewer}')`)).rejects.toThrow(/row-level security/);
  } finally { await context.close(); }
 });
 
 test('through the gate, a write that cannot be made is refused, and refused writes leave no activity',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const viewer=await signedIn(browser,'viewer@example.com');
- const other=await signedIn(browser,'multi@example.com','/c/aleem/home');
+ const other=await signedIn(browser,'multi@example.com','/c/alder/home');
  try {
   const board=(await call(page.request,'POST','boards',{name:'Refusals'})).body.id;
   const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
@@ -685,13 +685,13 @@ test('through the gate, a write that cannot be made is refused, and refused writ
   for(const [method,path] of [['POST','boards'],['POST',`boards/${board}/lists`],['PATCH',`lists/${list}`],['POST',`lists/${list}/cards`],['PATCH',`cards/${card}`]]) {
    expect(await call(viewer.page.request,method,path,{name:'Mine',position:5}),`${method} ${path}`).toEqual({status:403,body:{error:'readOnly'}});
   }
-  // A Member of another Company (Aleem), through that Company's gate (the Add-on on for it too, #1367), reaches nothing
+  // A Member of another Company (Alder), through that Company's gate (the Add-on on for it too, #1367), reaches nothing
   // of this one.
   await query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
    on conflict (company_id,addon) do update set turned_on=true`);
-  expect((await call(other.page.request,'GET','boards',undefined,'/c/aleem/plan/addon')).body).toEqual([]);
+  expect((await call(other.page.request,'GET','boards',undefined,'/c/alder/plan/addon')).body).toEqual([]);
   for(const [method,path] of [['GET',`boards/${board}`],['GET',`boards/${board}/activity`],['POST',`boards/${board}/lists`],['PATCH',`lists/${list}`],['POST',`lists/${list}/cards`],['PATCH',`cards/${card}`]]) {
-   expect((await call(other.page.request,method,path,method==='GET'?undefined:{name:'Mine',position:5},'/c/aleem/plan/addon')).status,`${method} ${path}`).toBe(404);
+   expect((await call(other.page.request,method,path,method==='GET'?undefined:{name:'Mine',position:5},'/c/alder/plan/addon')).status,`${method} ${path}`).toBe(404);
   }
   expect((await activity(page.request,board)).length).toBe(before);
  } finally { await Promise.all([context.close(),viewer.context.close(),other.context.close()]); }
@@ -841,7 +841,7 @@ async function upload(request:APIRequestContext,card:string,name:string,bytes:Bu
 test('through the gate, a Plan card\'s description is kept as the Markdown written and reads back the same, and its images are the card\'s files, each an activity entry (#1373)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const viewer=await signedIn(browser,'viewer@example.com');
- const other=await signedIn(browser,'multi@example.com','/c/aleem/home');
+ const other=await signedIn(browser,'multi@example.com','/c/alder/home');
  const request=page.request;
  const manager='20000000-0000-0000-0000-000000000002';
  try {
@@ -864,7 +864,7 @@ test('through the gate, a Plan card\'s description is kept as the Markdown writt
   // What every slash command writes, a mention, an emoji and the image, kept exactly as written: line ends as \n, the
   // spaces and the blank lines a person typed.
   const written=['# Brief','## Goal  ','### Audience','','- **Bold** and _italic_ and `code`','  - nested','1. first','2. second','','> a quote',
-   '```','const a = 1;','```','','---','',`Ask [@مدير](mention:${manager}) for a [link](https://example.com) 🎉`,'',`![cover.png](${image.body.address})`,'  '].join('\r\n');
+   '```','const a = 1;','```','','---','',`Ask [@Marta](mention:${manager}) for a [link](https://example.com) 🎉`,'',`![cover.png](${image.body.address})`,'  '].join('\r\n');
   const kept=written.replace(/\r\n/g,'\n');
   expect((await call(request,'PATCH',`cards/${card.id}`,{description:written})).body.description).toBe(kept);
   let read=(await call(request,'GET',`boards/${board}`)).body;
@@ -917,8 +917,8 @@ test('through the gate, a Plan card\'s description is kept as the Markdown writt
   expect((await viewer.page.request.get(`${addon}/${image.body.address}`)).status()).toBe(404);
   await query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
    on conflict (company_id,addon) do update set turned_on=true`);
-  expect((await other.page.request.get(`/c/aleem/plan/addon/${image.body.address}`)).status()).toBe(404);
-  expect((await upload(other.page.request,card.id,'theirs.png',pixel,'image/png','/c/aleem/plan/addon')).status).toBe(404);
+  expect((await other.page.request.get(`/c/alder/plan/addon/${image.body.address}`)).status()).toBe(404);
+  expect((await upload(other.page.request,card.id,'theirs.png',pixel,'image/png','/c/alder/plan/addon')).status).toBe(404);
   // A public board's images are read by anyone with its address, signed in or not, as the board is.
   await call(request,'PATCH',`boards/${board}`,{visibility:'public'});
   const signedOut=await browser.newContext();
@@ -1544,13 +1544,13 @@ test(`a Member opens a Plan card at its own address and sets its title, list, me
   await open.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await expect(open.getByRole('button',{name:en.leave})).toBeVisible();
   await open.getByRole('dialog',{name:en.addToCard}).getByRole('button',{name:en.members,exact:true}).click();
-  await open.getByRole('searchbox',{name:en.searchMembers}).fill('مدير');
-  await open.getByRole('button',{name:'مدير'}).click();
-  await expect(open.getByRole('button',{name:fill(en.removeCardMember,'مدير')})).toBeVisible();
+  await open.getByRole('searchbox',{name:en.searchMembers}).fill('Marta');
+  await open.getByRole('button',{name:'Marta'}).click();
+  await expect(open.getByRole('button',{name:fill(en.removeCardMember,'Marta')})).toBeVisible();
   await page.keyboard.press('Escape');
-  await open.getByRole('button',{name:fill(en.removeCardMember,'مدير')}).click();
-  await expect(open.getByRole('button',{name:fill(en.removeCardMember,'مدير')})).toHaveCount(0);
-  await expect(open.getByRole('button',{name:fill(en.removeCardMember,'مراجع')})).toBeVisible();
+  await open.getByRole('button',{name:fill(en.removeCardMember,'Marta')}).click();
+  await expect(open.getByRole('button',{name:fill(en.removeCardMember,'Marta')})).toHaveCount(0);
+  await expect(open.getByRole('button',{name:fill(en.removeCardMember,'Rita')})).toBeVisible();
   // Labels: the board's six unnamed ones, one picked; a new one made with a name and a colour, then changed.
   await open.getByRole('button',{name:en.addLabels}).click();
   const labels=open.getByRole('dialog',{name:en.labels});
@@ -1685,12 +1685,12 @@ test('a new Plan card is made with the people and labels its title names, in one
   await inner.locator('.composer').getByRole('button',{name:en.addCardButton}).click();
   await expect.poll(async()=>(await read()).at(-1)).toMatchObject({name:'Poster #',labels:[social]});
   // Escape closes the list and keeps the composer; Enter on the one offered writes it, and Shift+Enter adds the card and opens it.
-  await title.pressSequentially('Reel @مد');
-  await expect(offered.getByRole('option')).toHaveText([/مدير/]);
+  await title.pressSequentially('Reel @Ma');
+  await expect(offered.getByRole('option')).toHaveText([/Marta/]);
   await title.press('Escape');
   await expect(offered).toBeHidden();
-  await expect(title).toHaveValue('Reel @مد');
-  await title.pressSequentially('ي');
+  await expect(title).toHaveValue('Reel @Ma');
+  await title.pressSequentially('r');
   await title.press('Enter');
   await title.pressSequentially('#soc');
   await title.press('Enter');
@@ -1872,8 +1872,8 @@ test(`a Member writes a Plan card's description with slash commands, a mention, 
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
   // `@` lists the board's people; `:` and two letters the emoji.
-  await page.keyboard.type('Ask @مد');
-  await options.getByRole('option',{name:'مدير'}).click();
+  await page.keyboard.type('Ask @Ma');
+  await options.getByRole('option',{name:'Marta'}).click();
   await page.keyboard.type(':ta');
   await options.getByRole('option',{name:':tada:'}).click();
   await expect(options).toBeHidden();
@@ -1896,13 +1896,13 @@ test(`a Member writes a Plan card's description with slash commands, a mention, 
   await page.keyboard.press('Control+Enter');
   await expect(text).toHaveCount(0);
   const saved=async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].description as string;
-  await expect.poll(saved).toMatch(new RegExp(`^# Plan\\n- First\\n\\nAsk \\[@مدير\\]\\(mention:${manager}\\) 🎉\\n\\n!\\[cover\\.png\\]\\(files/[0-9a-f-]{36}\\)\\n!\\[pasted\\.png\\]\\(files/[0-9a-f-]{36}\\)$`));
+  await expect.poll(saved).toMatch(new RegExp(`^# Plan\\n- First\\n\\nAsk \\[@Marta\\]\\(mention:${manager}\\) 🎉\\n\\n!\\[cover\\.png\\]\\(files/[0-9a-f-]{36}\\)\\n!\\[pasted\\.png\\]\\(files/[0-9a-f-]{36}\\)$`));
   const description=await saved();
   // It reads as what was written: a heading, a list, a mention, the emoji and both images, shown from the card's files.
   const shown=open.locator('.markdown');
   await expect(shown.getByRole('heading',{name:'Plan'})).toHaveAttribute('aria-level','4');
   await expect(shown.getByRole('listitem')).toHaveText('First');
-  await expect(shown.locator('.mention')).toHaveText('@مدير');
+  await expect(shown.locator('.mention')).toHaveText('@Marta');
   await expect(shown).toContainText('🎉');
   for(const name of ['cover.png','pasted.png']) await expect.poll(()=>shown.getByRole('img',{name}).evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
   // The card front shows the description's badge; a card with none shows none.
@@ -1937,7 +1937,7 @@ test(`a Member writes a Plan card's description with slash commands, a mention, 
   const viewer=await signedIn(browser,'viewer@example.com',`${frame}/c/${brief}`);
   try {
    const seen=inside(viewer.page).getByRole('dialog',{name:'Brief'});
-   await expect(seen.locator('.markdown .mention')).toHaveText('@مدير');
+   await expect(seen.locator('.markdown .mention')).toHaveText('@Marta');
    await expect(seen.getByRole('button',{name:en.edit,exact:true})).toHaveCount(0);
    await seen.locator('.markdown p').first().click();
    await expect(seen.getByRole('textbox')).toHaveCount(0);

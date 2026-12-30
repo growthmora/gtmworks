@@ -16,16 +16,16 @@ import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 // ready tasks", which a Viewer has no button for and the server refuses. The header says what the board is for in one line,
 // with the Engine's `?` link to its Kanban docs (#2941). Every word is in Egyptian Arabic too, right to left.
 const query=(sql:string)=>laneRunAsync(sql);
-const rs='10000000-0000-0000-0000-000000000001';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
-const space=`cs-${rs.replaceAll('-','')}`;
+const pq='10000000-0000-0000-0000-000000000001';
+const pqProfile=`co-${pq.replaceAll('-','')}`;
+const space=`cs-${pq.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const seo=randomUUID(), seoProfile=`ag-${seo.replaceAll('-','')}`;
 const omar=`(select id from auth.users where email='omar@example.com')`;
-const board='/c/rs-learning/work/kanban';
+const board='/c/pq-learning/work/kanban';
 // The Engine's Kanban docs, the `?` link's address (#2941); built from parts, as no test names a model provider's host (#266).
 const kanbanDocs=`https://${['hermes-agent','nousresearch','com'].join('.')}/docs/user-guide/features/kanban`;
-const lines=[{slug:'rs-learning',name:'RS Learning',description:'The online platform.'},{slug:'offline-courses',name:'Offline courses',description:'Workshops in Cairo.'}];
+const lines=[{slug:'pq-learning',name:'PQ Learning',description:'The online platform.'},{slug:'offline-courses',name:'Offline courses',description:'Workshops in Cairo.'}];
 const day=24*60*60, now=Math.floor(Date.now()/1000);
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const cards:Record<string,string>={};
@@ -35,19 +35,19 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  await query(`do $$ begin
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${seo}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}'),
-    ('${seo}','${rs}','Seo',false,'${seoProfile}');
-   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','20000000-0000-0000-0000-000000000004','${ads}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}'),('${seo}','${pq}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${pq}','Ads',false,'${adsProfile}'),
+    ('${seo}','${pq}','Seo',false,'${seoProfile}');
+   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${pq}','20000000-0000-0000-0000-000000000004','${ads}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);
- fake.settings.profiles.set(rsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- await giveSharedSpace(fake,rs,{key:null});
+ fake.settings.profiles.set(pqProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ await giveSharedSpace(fake,pq,{key:null});
  fake.settings.skills.set(space,new Map(lockedSkills.map(({name,content})=>[name,content])));
  fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill(lines));
  const put=(name:string,fields:Record<string,unknown>)=>{ cards[name]=fake.settings.kanban.task(fields).id; };
- put('parent',{title:'Launch the December course',body:'Everything for the launch, the zebra checklist included.',status:'running',assignee:adsProfile,priority:3,tenant:'rs-learning',
+ put('parent',{title:'Launch the December course',body:'Everything for the launch, the zebra checklist included.',status:'running',assignee:adsProfile,priority:3,tenant:'pq-learning',
   created_at:now-2*day,started_at:now-11*60,warnings:{count:3,kinds:{stale_running:1,repeated_failures:2},latest_at:now-60,highest_severity:'error'}});
  put('child',{title:'Write the sales page',status:'done',assignee:adsProfile});
  put('waiting',{title:'Record the welcome video',status:'todo',assignee:adsProfile});
@@ -74,7 +74,7 @@ test('a Task\'s face shows its warning, priority, line, progress, Agent, comment
  const face=cardOn(page,cards.parent);
  await expect(face.getByRole('img',{name:'3 warnings · Error'})).toBeVisible();
  await expect(face.getByText('P3',{exact:true})).toHaveAttribute('title',/Priority 3/);
- await expect(face.locator('.kt-line')).toContainText('RS Learning');
+ await expect(face.locator('.kt-line')).toContainText('PQ Learning');
  await expect(face.locator('.kt-prog')).toHaveText('1/2');
  await expect(face.locator('.kt-prog')).toHaveAttribute('title','1 of 2 child tasks done');
  await expect(face.locator('.kcard__title')).toHaveText('Launch the December course');
@@ -277,7 +277,7 @@ test('with the Plan board on, the header says work for a Member goes there and l
  await page.setViewportSize({width:1440,height:900});
  const planAbout=page.locator('.board-plan');
  // The seed has the Add-on on for the Company (its company_addons row on an install that has it); off, the line goes.
- const turned=(on:boolean)=>query(`update public.company_addons set turned_on=${on} where company_id='${rs}' and addon='plan-board'`);
+ const turned=(on:boolean)=>query(`update public.company_addons set turned_on=${on} where company_id='${pq}' and addon='plan-board'`);
  try {
   // In the new layout (#3705) the line is the board switcher's last, as design-reference-layout's board menu has it.
   const switcher=async()=>{ await page.locator('.bsw__button').click(); await expect(page.locator('.bsw__list')).toBeVisible(); };
@@ -289,7 +289,7 @@ test('with the Plan board on, the header says work for a Member goes there and l
   await page.reload();
   await switcher();
   await expect(planAbout).toHaveText('Work for a Member goes on the Plan board.');
-  await expect(planAbout.getByRole('link',{name:'Plan board'})).toHaveAttribute('href','/c/rs-learning/plan');
+  await expect(planAbout.getByRole('link',{name:'Plan board'})).toHaveAttribute('href','/c/pq-learning/plan');
   await turned(false);
   await page.reload();
   await switcher();
@@ -305,8 +305,8 @@ test('the Business line and Agent filters read from the Company\'s Skills and th
  await open(page);
  await page.locator('#bf-line').click();
  const lineMenu=page.getByRole('menu',{name:'Business line'});
- await expect(lineMenu.getByRole('menuitemradio')).toHaveText(['All lines','RS Learning','Offline courses','Whole company']);
- await lineMenu.getByRole('menuitemradio',{name:'RS Learning',exact:true}).click();
+ await expect(lineMenu.getByRole('menuitemradio')).toHaveText(['All lines','PQ Learning','Offline courses','Whole company']);
+ await lineMenu.getByRole('menuitemradio',{name:'PQ Learning',exact:true}).click();
  await expect(shownCards(page)).toHaveCount(1);
  await expect(cardOn(page,cards.parent)).toBeVisible();
  await page.getByRole('button',{name:'Clear filters'}).click();
@@ -324,7 +324,7 @@ test('the Business line and Agent filters read from the Company\'s Skills and th
   await viewer.locator('#bf-who').click();
   await expect(viewer.getByRole('menu',{name:'Assignee'}).getByRole('menuitemradio')).toHaveText(['Everyone','No one','Ads']);
   await expect(viewer.locator('#board-cols').getByText('Keyword research for the diploma')).toHaveCount(0);
-  expect(await (await viewer.request.get(`/api/board?company=${rs}`)).text()).not.toContain(cards.seoRun);
+  expect(await (await viewer.request.get(`/api/board?company=${pq}`)).text()).not.toContain(cards.seoRun);
  } finally { await viewer.close(); }
 });
 
@@ -375,14 +375,14 @@ test('a Viewer has no Start ready tasks, and the server refuses it before the En
  await expect(page.getByRole('button',{name:'Start ready tasks'})).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Refresh'})).toBeVisible();
  const ticks=fake.settings.kanban.ticks;
- const refused=await page.request.post('/api/board/dispatch',{data:{company:rs}});
+ const refused=await page.request.post('/api/board/dispatch',{data:{company:pq}});
  expect(refused.status()).toBe(403);
  expect(await refused.json()).toEqual({error:'boardNotAllowed'});
  expect(fake.settings.kanban.ticks).toBe(ticks);
  // A person who is no Member finds no such route; nothing crosses sites.
  const other=await page.request.post('/api/board/dispatch',{data:{company:'10000000-0000-0000-0000-000000000003'}});
  expect(other.status()).toBe(404);
- expect((await page.request.post('/api/board/dispatch',{data:{company:rs},headers:{origin:'https://elsewhere.example'}})).status()).toBe(403);
+ expect((await page.request.post('/api/board/dispatch',{data:{company:pq},headers:{origin:'https://elsewhere.example'}})).status()).toBe(403);
  expect(fake.settings.kanban.ticks).toBe(ticks);
 });
 

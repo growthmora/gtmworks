@@ -5,7 +5,7 @@ select plan(14);
 -- and read back only for the session the page draws. One Agent has two sessions, as an Agent moved to another profile has
 -- (#2957): a stop and an answer the first took name nothing in the second, and the second's own receipts are kept beside the
 -- first's, though it numbers its Turns from the start again. A receipt kept before the session was named (the previous
--- release's writers, which leave it empty) is read beside either session's, as before. RS Learning: 1 Owner, 2 Manager,
+-- release's writers, which leave it empty) is read beside either session's, as before. PQ Learning: 1 Owner, 2 Manager,
 -- 4 Viewer.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('a3122000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f3122000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001');

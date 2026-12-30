@@ -15,7 +15,7 @@ import '@/app/settings.css';
 // helps: all answer (Check now), some on the Fallback model (Let them wait without a fallback), some stopped (Continue
 // them on a working model, with Undo, or open the account) and not sure (Try again). The Agents the heading does not speak for
 // are gathered under their state, said once, stopped first (#4465).
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/settings' }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const back = '2026-12-13T19:40:00.000Z';

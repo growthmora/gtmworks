@@ -9,7 +9,7 @@ import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/home' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/home' }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 // Home's four figures (spec #1554): "Waiting on you", "Published this week" and "Bookings this week" say why they have no
@@ -36,14 +36,14 @@ beforeEach(() => {
 });
 afterEach(async () => { vi.unstubAllGlobals(); Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' }); await page.viewport(1440, 900); });
 const show = (rows: number | null = 0) => render(<><div className="gw"><main className="content"><div className="home-dashboard">
- <section className="stats" aria-label={i18n().t('workFigures')}><HomeFigures company={company} slug="rs-learning" rows={rows}/></section>
+ <section className="stats" aria-label={i18n().t('workFigures')}><HomeFigures company={company} slug="pq-learning" rows={rows}/></section>
 </div></main></div></>);
 const statOf = (label: string) => [...document.querySelectorAll<HTMLElement>('.stats .stat')].find(article => article.textContent?.includes(label))!;
 
 test('Stopped tasks counts the stopped and failed Cards from the board read and opens the board', async () => {
  await show();
  await expect.poll(() => statOf('Stopped tasks').querySelector('strong')?.textContent).toBe('2');
- expect(statOf('Stopped tasks').querySelector('a')?.getAttribute('href')).toBe('/c/rs-learning/work/kanban');
+ expect(statOf('Stopped tasks').querySelector('a')?.getAttribute('href')).toBe('/c/pq-learning/work/kanban');
  await expect.poll(() => statOf('Waiting on you').querySelector('strong')?.textContent).toBe('1');
 });
 
@@ -52,7 +52,7 @@ test('with the board unreadable Stopped tasks says it could not be read, as Wait
  await show(null);
  await expect.poll(() => statOf('Stopped tasks').textContent).toContain(i18n().t('unavailable'));
  expect(statOf('Waiting on you').textContent).toContain(i18n().t('unavailable'));
- expect(statOf('Stopped tasks').querySelector('a')?.getAttribute('href')).toBe('/c/rs-learning/work/kanban');
+ expect(statOf('Stopped tasks').querySelector('a')?.getAttribute('href')).toBe('/c/pq-learning/work/kanban');
 });
 
 // #3338: while the board's read is on its way the figure says nothing; when it failed with nothing kept it says the figure

@@ -2,7 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from 
 import { openMore, signIn } from './sign-in';
 
 // #10: a person working alone sees no channels (nor does a team, #922), no Member permissions and no per-member
-// Agents, and keeps the Activity log; when the first invited Member accepts, the Company is a team and nothing earlier is moved or lost. RS
+// Agents, and keeps the Activity log; when the first invited Member accepts, the Company is a team and nothing earlier is moved or lost. PQ
 // Consultations, where Omar is the only Member, is set to alone for this file (the seed is put back per file).
 const company='10000000-0000-0000-0000-000000000002';
 const omar='20000000-0000-0000-0000-000000000001';
@@ -27,7 +27,7 @@ test.beforeAll(async({},testInfo)=>{
 });
 
 test('alone: the sidebar has no channels and keeps the log; settings has no members, permissions or per-member agents',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-consultations/home');
+ await signIn(page,'omar@example.com','/c/pq-consultations/home');
  await expect(page.locator('.home-dashboard')).toBeVisible();
  // The log is an item of the rail's More (#3701).
  await openMore(page);
@@ -36,10 +36,10 @@ test('alone: the sidebar has no channels and keeps the log; settings has no memb
  await expect(channels(page)).toHaveCount(0);
  await expect(page.locator('#lbl-ch')).toHaveCount(0);
 
- await page.goto('/c/rs-consultations/settings');
+ await page.goto('/c/pq-consultations/settings');
  await expect(page.getByText('Alone · just you and the agents')).toBeVisible();
  // The Invite link for the first Member is on Members (#612, #953).
- await page.goto('/c/rs-consultations/settings?section=members');
+ await page.goto('/c/pq-consultations/settings?section=members');
  await page.getByRole('button',{name:'Make an invite link'}).click();
  await expect(page.locator('#lnk-role')).toHaveValue('contributor');
  await expect(page.locator('#lnk-role-d')).toHaveCount(0);
@@ -48,19 +48,19 @@ test('alone: the sidebar has no channels and keeps the log; settings has no memb
  await expect(page.getByRole('heading',{name:'Members and the agents they work with'})).toHaveCount(0);
  await expect(page.getByRole('switch')).toHaveCount(0);
 
- await page.goto('/c/rs-consultations/settings?section=agents');
+ await page.goto('/c/pq-consultations/settings?section=agents');
  await expect(page.locator('.sov-page--agents')).toBeVisible();
  await expect(page.getByRole('switch')).toHaveCount(0);
 
  // The old Members address opens Settings › Members (#1351); alone, it has no Member's Role to change.
- await page.goto('/c/rs-consultations/settings/members');
- await expect(page).toHaveURL(/\/c\/rs-consultations\/settings\?section=members$/);
+ await page.goto('/c/pq-consultations/settings/members');
+ await expect(page).toHaveURL(/\/c\/pq-consultations\/settings\?section=members$/);
  await expect(page.locator('.ta-change')).toHaveCount(0);
 });
 
 test('the first Person who joins with an Invite link makes the Company a team and every earlier Conversation, Card and log row is unchanged',async({page,browser})=>{
  const label='Alone Person', email=`alone-${Date.now()}@example.com`;
- await signIn(page,'omar@example.com','/c/rs-consultations/settings?section=members');
+ await signIn(page,'omar@example.com','/c/pq-consultations/settings?section=members');
  await page.getByRole('button',{name:'Make an invite link'}).click();
  await page.locator('#lnk-label').fill(label);
  await page.getByRole('button',{name:'Make link'}).click();
@@ -69,7 +69,7 @@ test('the first Person who joins with an Invite link makes the Company a team an
  const link=await field.inputValue();
  await page.locator('section[aria-labelledby="lnk-h"]').getByRole('button',{name:'Done'}).click();
  // A link is not a Member yet: the Company stays alone until its Person joins.
- await page.goto('/c/rs-consultations/settings');
+ await page.goto('/c/pq-consultations/settings');
  await expect(page.getByText('Alone · just you and the agents')).toBeVisible();
  expect((await laneRowsAsync(`select work_mode from public.companies where id='${company}'`))[0].work_mode).toBe('alone');
 
@@ -80,19 +80,19 @@ test('the first Person who joins with an Invite link makes the Company a team an
  await person.getByLabel('Password',{exact:true}).fill('alone-joined-password');
  await person.getByLabel('Confirm password').fill('alone-joined-password');
  await person.getByRole('button',{name:'Join and sign in'}).click();
- await expect(person).toHaveURL(/\/c\/rs-consultations\/(?:chat|team\/[0-9a-f-]{36})$/);
+ await expect(person).toHaveURL(/\/c\/pq-consultations\/(?:chat|team\/[0-9a-f-]{36})$/);
  await fresh.close();
  expect((await laneRowsAsync(`select work_mode from public.companies where id='${company}'`))[0].work_mode).toBe('team');
 
  // Omar's own page is still signed in: the new Person joined in a separate context.
- await page.goto('/c/rs-consultations/home');
+ await page.goto('/c/pq-consultations/home');
  await expect(page.locator('#lbl-agents')).toBeVisible();
  // Channels are switched off (#922): a team's sidebar has no Channels group either.
  await expect(channels(page)).toHaveCount(0);
  await expect(page.locator('#lbl-ch')).toHaveCount(0);
- await page.goto('/c/rs-consultations/settings');
+ await page.goto('/c/pq-consultations/settings');
  await expect(page.getByText('With a team · two members')).toBeVisible();
- await page.goto('/c/rs-consultations/settings?section=members');
+ await page.goto('/c/pq-consultations/settings?section=members');
  await expect(page.getByRole('heading',{name:'Members and the agents they work with'})).toBeVisible();
 
  expect(await counts()).toEqual(before);

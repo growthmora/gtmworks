@@ -12,7 +12,7 @@ import { signIn } from './sign-in';
 // trigger fires once on its event, each new action does what it says, a malformed one is refused with its own error), then
 // the rule editor in the browser, in English on the dark page.
 const people={reviewer:'20000000-0000-0000-0000-000000000003',manager:'20000000-0000-0000-0000-000000000002'};
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const {en}=cataloguesOf('addons/plan-board/messages');
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 type Run={rule:string,card:string|null,outcome:string,why:string|null,did:string[],severity:string};

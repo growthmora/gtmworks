@@ -32,7 +32,7 @@ assert.equal((await engineFor({...connection,key:randomBytes(32).toString('hex')
 // One Agent is one profile: a Run for it uses the Agent's name as the profile, with the same key, and a session key of
 // its own as a Conversation's first start names one.
 const agent=engineFor({...connection,profile:name});
-const run=await startRun({...connection,profile:name,input:'مرحباً، اكتب عنواناً قصيراً.',sessionKey:randomUUID(),idempotencyKey:randomUUID()});
+const run=await startRun({...connection,profile:name,input:'Café opening: write one short headline.',sessionKey:randomUUID(),idempotencyKey:randomUUID()});
 assert.equal(typeof run,'string','a Run started for the new Agent');
 // The Engine knows the Run under that profile; it is read until it ends or a minute passes. Unreachable is the contract's
 // "could not be asked this time, the run may still finish" (lib/engine.mjs), so it is read again like a running Run, and

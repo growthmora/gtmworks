@@ -10,7 +10,7 @@ const management=process.env.HERMES_MANAGEMENT_ADDRESS||'http://gtmworks-engine-
 const key=process.env.ENGINE_KEY;
 const hold=Number(process.env.BUSY_SECONDS||30)*1000;
 assert.ok(key,'the Engine key is given to this check alone');
-const reply='أهلاً، هذا رد من النموذج التجريبي.';
+const reply='Hello and voilà, a reply from the test model.';
 
 const model=createServer((request,response)=>{
  let raw=''; request.on('data',chunk=>{ raw+=chunk; });

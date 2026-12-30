@@ -22,7 +22,7 @@ import '@/app/print.css';
 // round it. The browser is told to draw for paper, as it does when it prints.
 vi.mock('next/navigation', () => ({
  useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
- usePathname: () => '/c/rs-learning/work/kanban', useSearchParams: () => new URLSearchParams(),
+ usePathname: () => '/c/pq-learning/work/kanban', useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('@/app/shell-bell', () => ({ ShellBell: () => null }));
 const paper = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', { media: on ? 'print' : '' });
@@ -47,7 +47,7 @@ test('a chat printed holds every message, dark on white, over as many pages as i
  await page.viewport(1200, 700);
  await render(<Frame sidebar={sidebar}><PageFrame title="Chat"><main className="convo-page h-full"><div className="convo"><div className="chat">
   <div className="transcript-pane"><div className="transcript"><div className="transcript__col">
-   <ConversationTurns slug="rs-learning" company="co-1" record={record} writer={false} asked={() => {}} live={{ view: null, reply: '', working: false }}/>
+   <ConversationTurns slug="pq-learning" company="co-1" record={record} writer={false} asked={() => {}} live={{ view: null, reply: '', working: false }}/>
   </div></div></div>
   <div className="composer-area"><textarea aria-label="Message"/></div>
  </div></div></main></PageFrame></Frame>);

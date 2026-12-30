@@ -12,7 +12,7 @@ import { alpineImage, copyRepository, withoutFilesRevision, fromOwnRelease } fro
 // The backup's round trip and the archives of earlier installs, by scripts/install.sh with Docker replaced. The rest of the
 // installer is in install.test.mjs and install-restore.test.mjs, beside this one, so they run side by side.
 
-const plainNames=[['How to link to your shop.md','a guide'],['Lead -> Sale.png','a picture'],['to be continued../part 2.md','a chapter'],['عربي -> إنجليزي.md','a list']];
+const plainNames=[['How to link to your shop.md','a guide'],['Lead -> Sale.png','a picture'],['to be continued../part 2.md','a chapter'],['café -> thé.md','a list']];
 
 // Every Company's Engine is in one archive (#386): each Engine's data volume, under the Engine's own folder name, and
 // its key folder. A restore puts each Engine's data back into its own volume, starts every Engine and joins the app and

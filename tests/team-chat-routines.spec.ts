@@ -8,7 +8,7 @@ import {openedRow} from './opened-row';
 // result. The switch is the Engine's own `deliver` setting on the job (`bot-chat` or `local`), read back from the job;
 // gtmworks keeps nothing of it and nothing of a result. The fake Engine delivers a run's result into the profile's Bot Chat
 // as the probe of #969 measured (tests/fake-hermes.mjs): under the Engine's wrapper, answered by the Agent; nothing for a
-// silent run; a diagnostic notice for a failed one. RS Learning: Owner, Manager, Contributor (reviewer@) and Viewer.
+// silent run; a diagnostic notice for a failed one. PQ Learning: Owner, Manager, Contributor (reviewer@) and Viewer.
 // Mona is every Member's Agent; Quiet is not shown to the Contributor.
 const query=(sql:string)=>laneRunAsync(sql);
 const rows=async(sql:string)=>await laneRowsAsync(sql);
@@ -40,7 +40,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await query(`update public.people set language='en' where id in (${people.map(id=>`'${id}'`).join(',')})`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await query(`do $$ begin
    set local session_replication_role=replica;
    update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
@@ -68,7 +68,7 @@ const run=async(page:Page)=>{
 test('a Manager turns the switch on: the team chat is made, the job delivers to it, and it reads on after a reload; a Contributor cannot change it',async({page})=>{
  test.setTimeout(120000);
  expect(chat(),'no team chat yet').toBeUndefined();
- await signIn(page,'manager@example.com','/c/rs-learning/settings?section=routines');
+ await signIn(page,'manager@example.com','/c/pq-learning/settings?section=routines');
  await openedRow(row(page,'Leads brief'));
  await expect(chatSwitch(page)).toHaveAttribute('aria-checked','false');
  // The line under it says what it costs: the Agent answers each result.
@@ -86,7 +86,7 @@ test('a Manager turns the switch on: the team chat is made, the job delivers to 
 
  // A Contributor reads that it sends its result and has no switch; the route refuses the change and the job keeps it.
  await page.context().clearCookies();
- await signIn(page,'reviewer@example.com','/c/rs-learning/settings?section=routines');
+ await signIn(page,'reviewer@example.com','/c/pq-learning/settings?section=routines');
  await openedRow(row(page,'Leads brief'));
  await expect(row(page,'Leads brief').locator('.rt-chat')).toHaveText('Sends its result to the team chat');
  await expect(row(page,'Leads brief').getByRole('switch')).toHaveCount(0);
@@ -98,7 +98,7 @@ test('a Manager turns the switch on: the team chat is made, the job delivers to 
 test('after a run the result is in the team chat as that Routine\'s, with the Agent\'s answer under it and no wrapper; a silent run leaves nothing and a failed one says so',async({page})=>{
  test.setTimeout(120000);
  fake.settings.cronReply='Three new leads came in overnight.';
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${mona}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${mona}`);
  await run(page);
  await page.reload();
  const result=page.locator('.msg[data-author=agent][data-kind=routine]');
@@ -129,7 +129,7 @@ test('after a run the result is in the team chat as that Routine\'s, with the Ag
 
 test('with the switch off a run leaves nothing in the team chat',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=routines');
  await openedRow(row(page,'Leads brief'));
  await chatSwitch(page).click();
  await expect(chatSwitch(page)).toHaveAttribute('aria-checked','false');
@@ -145,10 +145,10 @@ test('a Routine\'s row opens its last result for anyone shown the Agent; a silen
  test.setTimeout(120000);
  // The Owner runs the Routine in a page of their own; the Contributor reads its rows.
  const owner=await browser.newPage();
- await signIn(owner,'omar@example.com','/c/rs-learning/home');
+ await signIn(owner,'omar@example.com','/c/pq-learning/home');
  fake.settings.cronReply='Spend 806 EGP, 22 leads.';
  await run(owner);
- await signIn(page,'reviewer@example.com',`/c/rs-learning/chat/${mona}`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/chat/${mona}`);
  const details=page.getByRole('complementary',{name:'Details: Mona',exact:true});
  const briefRow=details.locator('#dp-routines .rt-row').filter({hasText:'Leads brief'});
  await openedRow(briefRow);

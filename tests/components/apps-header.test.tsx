@@ -20,7 +20,7 @@ const lead: AppAgent = { id: 'a-1', name: 'Lead', connection: 'c-1', main: true,
 const app = (key: string, name: string, state: AppItem['state']): AppItem => ({ key, name, mark: key.slice(0, 2).toUpperCase(), category: 'more', source: 'custom', auth: 'none', state, use: '', can: '', words: name,
   agents: [{ ...lead, state }] });
 const items = [app('one', 'one', 'connected'), app('two', 'two', 'connected'), app('three', 'three', 'connected'), app('wait', 'wait', 'waiting'), app('fix', 'fix', 'attention')];
-const sheet: AppsPlace = { kind: 'sheet', slug: 'rs', open: vi.fn(), back: vi.fn(), close: vi.fn() };
+const sheet: AppsPlace = { kind: 'sheet', slug: 'pq', open: vi.fn(), back: vi.fn(), close: vi.fn() };
 const drawn = (body: React.ReactNode) => render(<>
   <div className="gw"><div className="apps-sheet" style={{ width: 390, padding: 16, boxSizing: 'border-box' }}>{body}</div></div></>);
 // One line of the title: its box is no taller than one line, and wider than its longest word.
@@ -59,7 +59,7 @@ test('at 390 px an App page with a long name and the own-tool form keep their ti
 // the list under it starts where it will stay: it used to drop by up to 72 px as a person reached for it.
 for (const width of [390, 760]) test(`at ${width} px the list starts where it will stay once the apps are read`, async () => {
   vi.stubGlobal('fetch', () => new Promise(() => {}));
-  const settings: AppsPlace = { kind: 'address', slug: 'rs' };
+  const settings: AppsPlace = { kind: 'address', slug: 'pq' };
   const own: AppItem = { key: 'own', name: 'Your own tool (MCP)', mark: 'MC', category: 'more', source: 'own', state: 'off', use: '', can: '', words: '', agents: [{ ...lead, state: 'off' }] };
   const list = (read: AppItem[] | undefined) => <div className="gw"><div className="sov sov-apps" style={{ width }}><AppsList company="c-header" place={settings} owner items={read} text={en as Record<string, string>}/></div></div>;
   const screen = await render(list(undefined));

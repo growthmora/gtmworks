@@ -19,7 +19,7 @@ const liveLine=()=>document.querySelector('.convo-status[role="status"]');
 // the send is answered, and the line under the transcript reads "Thinking" from then; a refused send takes the message
 // back to the box with its error; the message the Engine's session holds, once read after its Run, takes the drawn
 // one's place, once and without rising in again.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const reducedMotion = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] });
@@ -53,7 +53,7 @@ const talk = (messages: ConversationRecord['messages'], more: Partial<Conversati
 // The page draws the Conversation's frame at once and reads its messages from the Engine's session (#875): unless the
 // test answers the read itself, the session holds the record's messages.
 const conversation = (initial: ConversationRecord) => render(<div className="gw"><>
- <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false}/></ConversationView></></div>);
+ <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false}/></ConversationView></></div>);
 const session = (messages: ConversationRecord['messages']) => async () => found(messages);
 const userTurns = () => [...document.querySelectorAll('.turns > li.turn--user')];
 const turnOf = (text: string) => userTurns().filter(turn => turn.textContent?.includes(text));
@@ -181,7 +181,7 @@ test('a Run that fails before its send is answered still ends its message, and t
  });
  const initial = talk([before, hello]);
  const screen = await render(<div className="gw"><>
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView></></div>);
+  <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView></></div>);
  await expect.element(screen.getByText('Hi, Omar.')).toBeVisible();
  // The page follows the next Run.
  await expect.poll(() => reads.length).toBe(0);
@@ -265,7 +265,7 @@ test('a Turn whose failed end comes on the read open when its send was answered 
  });
  const initial = talk([before, hello]);
  const screen = await render(<div className="gw"><>
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView></></div>);
+  <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView></></div>);
  await expect.element(screen.getByText('Hi, Omar.')).toBeVisible();
  await expect.poll(() => reads.length).toBe(0);
  await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Hello');
@@ -308,7 +308,7 @@ test('an earlier Turn\'s failed end told while a send is answered leaves no line
  });
  const initial = talk([before, hello]);
  const screen = await render(<div className="gw"><>
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView></></div>);
+  <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView></></div>);
  await expect.element(screen.getByText('Hi, Omar.')).toBeVisible();
  await expect.poll(() => reads.length).toBe(0);
  await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Plan the week');
@@ -351,7 +351,7 @@ test('a first message whose Turn failed keeps the line that says why when a foll
  const initial = talk([]);
  handSent(initial.conversation.id, { key: 'k-first', body: 'Plan the launch week', run: 't-first' });
  const page = (open: boolean) => <div className="gw"><>
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open={open}/></ConversationView></></div>;
+  <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open={open}/></ConversationView></></div>;
  const screen = await render(page(false));
  await expect.poll(() => asked.length).toBe(1);
  expect(asked[0], 'the first read names the handed Turn').toContain('&turn=t-first');
@@ -383,7 +383,7 @@ test('a new chat\'s first message drawn over a read that already holds its row i
  handSent(initial.conversation.id, { key: 'k-first', body: first.body, run: 't-first', row: 1 });
  const served = Promise.resolve({ state: 'found' as const, messages: [first, reply], nextOffset: 2, hasMore: false });
  render(<div className="gw"><><Suspense fallback={null}>
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} first={served}/></ConversationView></Suspense></></div>);
+  <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} first={served}/></ConversationView></Suspense></></div>);
  await expect.poll(() => document.querySelectorAll('.turns > li.turn--agent').length).toBe(1);
  await expect.poll(() => turnOf(first.body).length).toBe(1);
  await new Promise(resolve => setTimeout(resolve, 300));
@@ -399,7 +399,7 @@ const arriving = (initial: ConversationRecord) => {
  const arrived = new Promise<void>(resolve => { arrive = resolve; });
  const Later = () => { use(arrived); return <EngineLoaded initial={{ ...initial, messages: [] }} team={false}/>; };
  const opened = render(<div className="gw"><>
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><Later/></ConversationView></></div>);
+  <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><Later/></ConversationView></></div>);
  return { opened, arrive: () => act(async () => { arrive(); await arrived; }) };
 };
 test.each([
@@ -461,7 +461,7 @@ test('a Turn the sidebar names while a read that finds none is still open is fol
   return found([asked]);
  });
  render(<div className="gw"><><SidebarLive person="p-1" company="co-1" agents={[]} states={{}}>
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={initial} team={false} open/></ConversationView>
+  <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={initial} team={false} open/></ConversationView>
  </SidebarLive></></div>);
  await expect.poll(() => lives.length).toBe(1);
  named = true;
@@ -490,7 +490,7 @@ test('a message this page is still sending is drawn once when the live read alre
  });
  const initial = talk([before, hello]);
  const screen = await render(<div className="gw"><>
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView>
+  <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView>
  </></div>);
  await expect.poll(() => live).not.toBeNull();
  await act(async () => { live!.enqueue(lines({ run: 't-1', steps: [], now: null })); });
@@ -632,7 +632,7 @@ test('a lost send is offered again only after a read that landed with no row of 
 // #4565: a press on a button of a page in a reply goes from the tab it was made in, and sent again after its answer was lost
 // it is a press still, so its words never go as the person's own.
 const plans = '```html title="plans.html"\n<button data-hermes-send="Pick B">B</button>\n```';
-const pressing = (initial: ConversationRecord) => render(<div className="gw"><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={{ ...initial.conversation, agent_id: 'ag-1' }} title="" writer person="p-1" personName="Omar">
+const pressing = (initial: ConversationRecord) => render(<div className="gw"><ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={{ ...initial.conversation, agent_id: 'ag-1' }} title="" writer person="p-1" personName="Omar">
  <EngineLoaded initial={{ ...initial, conversation: { ...initial.conversation, agent_id: 'ag-1' }, messages: [] }} team={false}/></ConversationView><ToastHost/></div>);
 test('a press whose answer was lost is sent again as a press, and one the server refuses leaves nothing in the person\'s name', async () => {
  const bodies: Record<string, unknown>[] = []; let follows = 0; let answer = () => Response.json({ error: 'pagePressArchived' }, { status: 409 });

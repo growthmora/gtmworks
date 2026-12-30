@@ -52,7 +52,7 @@ test('the export dialog says what travels and what does not, and only then sends
 test('the import dialog chooses an Agent file, says the new Agent starts with no connected App or Routine, and links to where to connect them', async () => {
  await page.viewport(390, 844);
  const fetchSpy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(JSON.stringify({ agent: { id: '4c000000-0000-0000-0000-000000000022', name: 'Copy' } }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
- const screen = await render(<div className="gw"><ImportAgent slug="rs-learning" company={company}/></div>);
+ const screen = await render(<div className="gw"><ImportAgent slug="pq-learning" company={company}/></div>);
  await screen.getByRole('button', { name: 'Import an Agent' }).click();
  await expect.element(screen.getByRole('dialog')).toBeVisible();
  await expect.element(screen.getByText(/The Agent starts with no Apps and no Routines\./)).toBeVisible();
@@ -66,8 +66,8 @@ test('the import dialog chooses an Agent file, says the new Agent starts with no
  expect((form.get('file') as File).name).toBe('writer.tar.gz');
  await expect.element(screen.getByText('Imported Copy.')).toBeVisible();
  await expect.element(screen.getByText(/Copy starts with no Apps and no Routines\./)).toBeVisible();
- await expect.element(screen.getByRole('link', { name: 'Connect its Apps' })).toHaveAttribute('href', '/c/rs-learning/agents/4c000000-0000-0000-0000-000000000022/tools');
- await expect.element(screen.getByRole('link', { name: 'Add its Routines' })).toHaveAttribute('href', '/c/rs-learning/agents/4c000000-0000-0000-0000-000000000022/routines');
+ await expect.element(screen.getByRole('link', { name: 'Connect its Apps' })).toHaveAttribute('href', '/c/pq-learning/agents/4c000000-0000-0000-0000-000000000022/tools');
+ await expect.element(screen.getByRole('link', { name: 'Add its Routines' })).toHaveAttribute('href', '/c/pq-learning/agents/4c000000-0000-0000-0000-000000000022/routines');
 });
 
 test('an export refusal and an import refusal are said under the dialog', async () => {
@@ -79,7 +79,7 @@ test('an export refusal and an import refusal are said under the dialog', async 
  await expect.element(exported.getByRole('alert')).toHaveTextContent('This Company has no agent engine yet, so nothing was exported.');
  await exported.unmount();
  vi.spyOn(window, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({ error: 'agentImportTaken' }), { status: 409, headers: { 'Content-Type': 'application/json' } }));
- const imported = await render(<div className="gw"><ImportAgent slug="rs-learning" company={company}/></div>);
+ const imported = await render(<div className="gw"><ImportAgent slug="pq-learning" company={company}/></div>);
  await imported.getByRole('button', { name: 'Import an Agent' }).click();
  const input = document.querySelector<HTMLInputElement>('#im-file')!;
  await act(async () => { input.files = carried('writer.tar.gz'); input.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -90,8 +90,8 @@ test('an export refusal and an import refusal are said under the dialog', async 
 // #5463: a person in more than one Company is told which one the Agent goes to; in one, the box reads as before.
 test('the import dialog names the Company the Agent goes to, only for a person in more than one', async () => {
  await page.viewport(1440, 900);
- for (const [name, heading] of [[null, 'Import an Agent'], ['R&S Consultations', 'Import an Agent into R&S Consultations'], ['شركة الأمل', 'Import an Agent into شركة الأمل']] as const) {
-  const screen = await render(<CompanyHere name={name}><div className="gw"><ImportAgent slug="rs-learning" company={company}/></div></CompanyHere>);
+ for (const [name, heading] of [[null, 'Import an Agent'], ['P&Q Consultations', 'Import an Agent into P&Q Consultations'], ['Société Hope', 'Import an Agent into Société Hope']] as const) {
+  const screen = await render(<CompanyHere name={name}><div className="gw"><ImportAgent slug="pq-learning" company={company}/></div></CompanyHere>);
   await screen.getByRole('button', { name: 'Import an Agent' }).click();
   await expect.element(screen.getByRole('dialog', { name: heading, exact: true })).toBeVisible();
   await screen.unmount();

@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 // #5150: a node of a whiteboard, a Task, a Plan card and an Agent's reply are handed to an Agent from their own menu, in two
 // presses, by the Engine's own commands. What is sent is read from the fake Engine; the words themselves are
 // tests/hand-over.test.mjs's and the window's own rules tests/components/hand-over.test.tsx's.
-const company='10000000-0000-0000-0000-000000000001'; const slug='rs-learning';
+const company='10000000-0000-0000-0000-000000000001'; const slug='pq-learning';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const ads=randomUUID(), designer=randomUUID(), designerProfile=`ag-${designer.replaceAll('-','')}`;

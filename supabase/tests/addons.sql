@@ -37,12 +37,12 @@ select is(public.update_addon('10000000-0000-0000-0000-000000000001','plan-board
 select ok(public.remove_addon('10000000-0000-0000-0000-000000000003','plan-board'),'removing turns it off for the Company');
 select is(public.addons_on('10000000-0000-0000-0000-000000000003'),'{}'::text[],'it is off there');
 select is(public.addons_on('10000000-0000-0000-0000-000000000001'),'{plan-board}'::text[],'and still on for the other Company');
-select throws_ok($$select public.delete_addon_data('10000000-0000-0000-0000-000000000001','plan-board','RS Learning')$$,'55000','addonStillOn','a Company''s data is not deleted while it is on');
-select throws_ok($$select public.delete_addon_data('10000000-0000-0000-0000-000000000003','plan-board','aleem')$$,'22023','addonDataNotConfirmed','without the Company''s name typed again nothing is deleted');
-select ok(public.delete_addon_data('10000000-0000-0000-0000-000000000003','plan-board','Aleem'),'with it typed the Company''s data is asked of the Add-on');
+select throws_ok($$select public.delete_addon_data('10000000-0000-0000-0000-000000000001','plan-board','PQ Learning')$$,'55000','addonStillOn','a Company''s data is not deleted while it is on');
+select throws_ok($$select public.delete_addon_data('10000000-0000-0000-0000-000000000003','plan-board','alder')$$,'22023','addonDataNotConfirmed','without the Company''s name typed again nothing is deleted');
+select ok(public.delete_addon_data('10000000-0000-0000-0000-000000000003','plan-board','Alder'),'with it typed the Company''s data is asked of the Add-on');
 select is((select details->>'private' from public.company_log where source='company_addons' and action='addon_data_deleted'),'owners','and the deletion is in the Activity log');
 select ok((public.company_addons('10000000-0000-0000-0000-000000000003')->0->>'erasing')::boolean,'the page says it is being deleted until the Add-on has');
-select ok(public.delete_addon_data('10000000-0000-0000-0000-000000000003','plan-board','Aleem'),'confirming again while it waits');
+select ok(public.delete_addon_data('10000000-0000-0000-0000-000000000003','plan-board','Alder'),'confirming again while it waits');
 select is((select count(*)::int from public.company_log where source='company_addons' and action='addon_data_deleted'),2,'and is in the Activity log too');
 select throws_ok($$select * from public.addon_erasures$$,'42501',null,'an Administrator cannot read the erasures');
 reset role;

@@ -14,7 +14,7 @@ sys.modules['gtmworks_plugin'] = importlib.util.module_from_spec(package)
 recordings = importlib.import_module('gtmworks_plugin.recordings')
 root = pathlib.Path(tempfile.mkdtemp()); profile, other = 'ag-' + 'a' * 32, 'ag-' + 'b' * 32
 home = root / profile; (home / 'attachments').mkdir(parents=True); (root / other / 'attachments').mkdir(parents=True)
-for name in ('note.ogg', 'رسالة صوتية.m4a', 'call.MOV', 'theirs.ogg', 'plan.pdf', 'old.mp3'): (home / 'attachments' / name).write_bytes(name.encode())
+for name in ('note.ogg', 'Café voice note.m4a', 'call.MOV', 'theirs.ogg', 'plan.pdf', 'old.mp3'): (home / 'attachments' / name).write_bytes(name.encode())
 (root / other / 'attachments' / 'note.ogg').write_bytes(b'another Agent')
 os.symlink(home / 'attachments' / 'theirs.ogg', home / 'attachments' / 'link.ogg')
 (home / 'attachments' / 'long.ogg').write_bytes(b'0' * (20 * 1024 * 1024 + 1))
@@ -24,7 +24,7 @@ def say(session, content, role='user', kind=None):
     db.execute("INSERT INTO messages (session_id, role, content, display_kind) VALUES (?, ?, ?, ?)", (session, role, content, kind)); db.commit()
 whole = f'/opt/data/profiles/{profile}/attachments/'
 say('one', '@file:attachments/old.mp3\n\nA first one'); say('one', 'Heard.', 'assistant')
-say('one', '@file:attachments/note.ogg\n@file:' + '${'`'}attachments/رسالة صوتية.m4a${'`'}' + '\n@file:attachments/call.MOV\n@file:attachments/plan.pdf\n@file:attachments/link.ogg\n@file:attachments/long.ogg\n\nWhat do they say?')
+say('one', '@file:attachments/note.ogg\n@file:' + '${'`'}attachments/Café voice note.m4a${'`'}' + '\n@file:attachments/call.MOV\n@file:attachments/plan.pdf\n@file:attachments/link.ogg\n@file:attachments/long.ogg\n\nWhat do they say?')
 say('one', 'And in short?')
 say('alone', '@file:attachments/note.ogg')
 say('team', f'@file:{whole}note.ogg\n\nMessage from Mona: hear this', kind='internal_notification')
@@ -40,7 +40,7 @@ def broken(path): raise RuntimeError('/opt/data/secret')
 def listen(name, session='one', platform='tui', transcribe=hears):
     return json.loads(recordings.listen({'attachment': name}, session_id=session, platform=platform, home=home, profile=profile, transcribe=transcribe))
 print(json.dumps({
- 'heard': [listen('attachments/note.ogg'), listen('@file:attachments/رسالة صوتية.m4a'), listen('attachments/call.MOV'), listen('attachments/old.mp3'), listen('attachments/note.ogg', 'alone'), listen(whole + 'note.ogg', 'team', 'cli')],
+ 'heard': [listen('attachments/note.ogg'), listen('@file:attachments/Café voice note.m4a'), listen('attachments/call.MOV'), listen('attachments/old.mp3'), listen('attachments/note.ogg', 'alone'), listen(whole + 'note.ogg', 'team', 'cli')],
  'copies': heard[:], 'left': [str(one) for one in pathlib.Path(tempfile.gettempdir()).glob('gtmworks-listen-*')],
  'refused': [listen(*one) for one in (('attachments/theirs.ogg', 'named'), ('attachments/theirs.ogg',), ('theirs.ogg',), (str(home / 'attachments' / 'note.ogg'),), ('/work/x/note.ogg',), ('https://example.com/a.mp3',),
    (f'/opt/data/profiles/{other}/attachments/note.ogg', 'elsewhere'), ('attachments/../state.db', 'elsewhere'), ('attachments/note.ogg', 'nobody'), ('attachments/link.ogg',), ('attachments/plan.pdf',), ('attachments/long.ogg',), ('',), (None,))],
@@ -55,7 +55,7 @@ print(json.dumps({
 
 test('a recording a person attached in the chat is heard, in a private Conversation and a Team chat, an earlier message\'s too, from a copy that is thrown away',()=>{
  for(const answer of out.heard) { assert.equal(answer.success,true); assert.equal(answer.said,'Launch on Sunday'); assert.match(answer.note,/only when a person asks for that exact thing in writing/); }
- assert.deepEqual(out.copies.map(([name,body])=>[name,body.slice(0,4)]).slice(0,4),[['recording.ogg','note'],['recording.m4a','رسالة صوتية'.slice(0,4)],['recording.mp4','call'],['recording.mp3','old.']]);
+ assert.deepEqual(out.copies.map(([name,body])=>[name,body.slice(0,4)]).slice(0,4),[['recording.ogg','note'],['recording.m4a','Café voice note'.slice(0,4)],['recording.mp4','call'],['recording.mp3','old.']]);
  assert.ok(out.copies.every(([,,inHome])=>!inHome)); assert.deepEqual(out.left,[]);
 });
 

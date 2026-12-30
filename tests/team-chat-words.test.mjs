@@ -47,7 +47,7 @@ test('the block of work folder copies is written after the words and never drawn
  assert.equal(withWorkCopies(words,[]),words,'no files, no block');
  assert.equal(withoutEngineBlocks(sent,[ref]),words);
  assert.equal(withoutEngineBlocks(`${sent}\n\n--- Attached Context ---\n\n${file}`,[ref]),words,'before the Engine\'s blocks');
- const two=withWorkCopies(words,[copy,copy.replace('sample (1)','تقرير')]);
+ const two=withWorkCopies(words,[copy,copy.replace('sample (1)','résumé')]);
  assert.equal(withoutEngineBlocks(two,[ref,'@file:/opt/data/b']),words);
 });
 

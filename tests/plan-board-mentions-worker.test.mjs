@@ -68,7 +68,7 @@ test('one mention starts one Run on the Agent\'s profile, in its own session, af
  assert.ok(updates[1].values.started_at);
  assert.ok(engine.calls.some(([kind,profile])=>kind==='on'&&profile==='ag-x'),'on the Agent\'s own profile');
  // The instruction opens with words, not the Member's name, so it reads left to right whatever the name's script.
- assert.match(mentionInput({name:'مراجع'}),/^A Member, مراجع, mentioned you in a comment on a Plan card/);
+ assert.match(mentionInput({name:'Rita'}),/^A Member, Rita, mentioned you in a comment on a Plan card/);
 });
 
 test('a start tried again sends the words it sent first, and a mention no longer allowed when its Run would be sent is not sent (#1384)',async()=>{

@@ -12,7 +12,7 @@ import '@/app/numbers.css';
 
 // #4202: the tiles of Numbers added, taken off and ordered, over the page's own routes. The layout's route is stood in for by one
 // that makes each change on what it keeps, as the real one does (tests/numbers-tiles.test.mjs).
-vi.mock('next/navigation', () => ({ usePathname: () => '/c/rs-learning/numbers', useRouter: () => ({ push: vi.fn(), refresh: () => { said.push('read again'); }, replace: vi.fn(), prefetch: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/c/pq-learning/numbers', useRouter: () => ({ push: vi.fn(), refresh: () => { said.push('read again'); }, replace: vi.fn(), prefetch: vi.fn() }) }));
 const said = vi.hoisted(() => [] as string[]);
 vi.mock('@/app/toast', () => ({ toast: (text: string) => { said.push(text); } }));
 afterEach(() => { vi.unstubAllGlobals(); said.length = 0; });

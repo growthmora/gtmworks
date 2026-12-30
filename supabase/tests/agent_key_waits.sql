@@ -15,8 +15,8 @@ select is(public.finish_provider_key_change('10000000-0000-0000-0000-00000000000
 reset role;
 select is(public.company_holds_provider_key('10000000-0000-0000-0000-000000000002'),false,'which was holding none');
 
--- RS Learning (1): Lead on the Company's own profile, the Owner's (Omar's) Conversation with Lead and the Manager's.
--- R&S Consultations (2), where Omar is Owner too, has its own Lead. The Manager (2) is a member of RS Learning only, and
+-- PQ Learning (1): Lead on the Company's own profile, the Owner's (Omar's) Conversation with Lead and the Manager's.
+-- P&Q Consultations (2), where Omar is Owner too, has its own Lead. The Manager (2) is a member of PQ Learning only, and
 -- an Outsider of neither.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('e2990000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','e2990000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
@@ -209,7 +209,7 @@ select is((select ctid::text from public.company_key_holds where company_id='100
 set local role authenticated;
 select throws_ok($$select public.settle_provider_key_holds('10000000-0000-0000-0000-000000000001','{}')$$,'42501',null,'the Owner cannot settle the holds from the browser');
 reset role;
--- R&S Consultations' Anthropic hold is set aside, so its OpenRouter hold alone says whether it holds a key. It has a
+-- P&Q Consultations' Anthropic hold is set aside, so its OpenRouter hold alone says whether it holds a key. It has a
 -- shared space, and Omar's Conversation with its Lead.
 insert into public.company_shared_spaces(company_id,folder) values ('10000000-0000-0000-0000-000000000002','/opt/data/profiles/cs-10000000000000000000000000000002/skills');
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values

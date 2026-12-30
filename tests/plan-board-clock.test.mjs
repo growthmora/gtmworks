@@ -5,7 +5,7 @@ import { drawn, pageInNode } from './plan-board-page.mjs';
 
 // #4191: a board left open follows the clock. A due date that goes by is drawn overdue, and today on the Calendar view is
 // today, with no change of the board and no reload. The board's page in node (plan-board-page.mjs), the test's own clock.
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }));
 const { held } = await page.module('state');
 const board = await page.module('board');

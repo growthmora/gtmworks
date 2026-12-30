@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(19);
 -- #619 (spec #611). The Owner puts the Company's Providers in order and switches one off and on again; its place and its
 -- name stay. Every Member reads the order, only the Owner changes it, and no other Company reads or changes it.
--- RS Learning (1): Omar is its Owner (…01), …02 a Manager, …04 a Viewer; …02 is no Member of R&S Consultations (2),
+-- PQ Learning (1): Omar is its Owner (…01), …02 a Manager, …04 a Viewer; …02 is no Member of P&Q Consultations (2),
 -- whose Owner is …01 too.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);

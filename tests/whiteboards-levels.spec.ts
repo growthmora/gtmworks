@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 // #5239: the levels of a whiteboard's nodes in the browser with the database: the card at three widths, a level set from the page, the map
 // zoomed past where a summary is read, a Viewer and the picture. Each place a level is set from, several at once and what is missing are
 // components/whiteboard-levels.test.tsx's; what a level says and its Tasks whiteboard-levels.test.mjs's.
-const list = '/c/rs-learning/work/whiteboards'; const company = '10000000-0000-0000-0000-000000000001';
+const list = '/c/pq-learning/work/whiteboards'; const company = '10000000-0000-0000-0000-000000000001';
 test.beforeAll(({}, testInfo) => { freshSeed(testInfo); });
 
 const call = (page: Page, path: string, method = 'GET', body?: object) => page.evaluate(async ([url, how, sent]) => { const answer = await fetch(url as string, { method: how as string, ...(sent ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sent) } : {}) }); return { status: answer.status, body: await answer.json().catch(() => null) }; }, [path, method, body] as const);

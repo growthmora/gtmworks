@@ -39,7 +39,7 @@ const logged=async(agent:string)=>(await laneRowsAsync<{action:string,actor:stri
 test('an Administrator reads what an Agent learned, teaches it through a chat, and pauses, resumes and runs its curator',async({page})=>{
  const {id,profile}=await scout();
  try {
-  await signIn(page,'omar@example.com',`/c/rs-learning/agents/${id}/learning`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/agents/${id}/learning`);
   const panel=page.getByRole('tabpanel',{name:'Learning'});
   // Newest first, a step with no time last.
   const journey=panel.getByRole('list',{name:'What it learned, and when'}).getByRole('listitem');
@@ -54,24 +54,24 @@ test('an Administrator reads what an Agent learned, teaches it through a chat, a
   const chat=randomUUID();
   await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,last_message_at) values ('${chat}','${company}','${omar}','${id}','Scout',now())`);
   await page.reload();
-  await expect(panel.getByRole('link',{name:'Open my last chat'})).toHaveAttribute('href',`/c/rs-learning/conversations/${chat}?say=refine`);
-  await expect(panel.getByRole('link',{name:'List Scout’s bundles in a chat'})).toHaveAttribute('href',`/c/rs-learning/chat/${id}?say=bundles`);
+  await expect(panel.getByRole('link',{name:'Open my last chat'})).toHaveAttribute('href',`/c/pq-learning/conversations/${chat}?say=refine`);
+  await expect(panel.getByRole('link',{name:'List Scout’s bundles in a chat'})).toHaveAttribute('href',`/c/pq-learning/chat/${id}?say=bundles`);
   // /refine is written in that chat's box, and the address loses it.
   await panel.getByRole('link',{name:'Open my last chat'}).click();
-  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/conversations/${chat}$`));
+  await expect(page).toHaveURL(new RegExp(`/c/pq-learning/conversations/${chat}$`));
   await expect(page.getByRole('textbox',{name:'Message'})).toHaveValue('/refine');
-  await page.goto(`/c/rs-learning/agents/${id}/learning`);
+  await page.goto(`/c/pq-learning/agents/${id}/learning`);
   // /learn opens a new chat with the command in its box, for the person to send.
   const make=panel.getByRole('button',{name:'Make the Skill'});
   await expect(make).toBeDisabled();
   await panel.getByLabel('Make a Skill from').fill('https://example.com/style-guide');
   await make.click();
-  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/chat/${id}$`));
+  await expect(page).toHaveURL(new RegExp(`/c/pq-learning/chat/${id}$`));
   await expect(page.getByRole('textbox',{name:'Message'})).toHaveValue('/learn https://example.com/style-guide');
   expect(fake.settings.runs.length).toBe(0);
 
   // The curator: the Engine's own state and thresholds.
-  await page.goto(`/c/rs-learning/agents/${id}/learning`);
+  await page.goto(`/c/pq-learning/agents/${id}/learning`);
   const curator=panel.getByRole('region',{name:'Tidying Skills'});
   await expect(curator.getByRole('definition').first()).toHaveText('On');
   await expect(curator).toContainText('Every 7 days, when the Agent is idle');
@@ -97,7 +97,7 @@ test('a Manager pauses, resumes and runs an Agent\'s curator from its Learning t
  const {id,profile}=await scout();
  await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${id}')`);
  try {
-  await signIn(page,'manager@example.com',`/c/rs-learning/agents/${id}/learning`);
+  await signIn(page,'manager@example.com',`/c/pq-learning/agents/${id}/learning`);
   const curator=page.getByRole('tabpanel',{name:'Learning'}).getByRole('region',{name:'Tidying Skills'});
   await expect(curator.getByText('Only a Manager or an Administrator pauses or runs it.')).toHaveCount(0);
   await curator.getByRole('button',{name:'Pause'}).click();
@@ -113,7 +113,7 @@ test('a Manager pauses, resumes and runs an Agent\'s curator from its Learning t
   expect(await resumed.json()).toEqual({state:'resumed'});
   await expect.poll(()=>logged(id)).toEqual(['curator_paused','curator_resumed','curator_run'].map(action=>({action,actor:manager})));
   // The Activity log says what the Manager did.
-  await page.goto('/c/rs-learning/log');
+  await page.goto('/c/pq-learning/log');
   await expect(page.getByText(/paused Tidying Skills for Scout/).first()).toBeVisible();
  } finally {
   await laneRunAsync(`delete from public.member_agent_access where person_id='${manager}' and agent_id='${id}'`);
@@ -125,7 +125,7 @@ test('a Viewer reads what an Agent learned and its curator, and is offered nothi
  const {id,profile}=await scout();
  await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${viewer}','${id}')`);
  try {
-  await signIn(page,'viewer@example.com',`/c/rs-learning/agents/${id}/learning`);
+  await signIn(page,'viewer@example.com',`/c/pq-learning/agents/${id}/learning`);
   const panel=page.getByRole('tabpanel',{name:'Learning'});
   await expect(panel.getByRole('list',{name:'What it learned, and when'}).getByRole('listitem')).toHaveCount(3);
   await expect(panel.getByRole('heading',{name:'Teach it now'})).toHaveCount(0);

@@ -8,7 +8,7 @@ import { fakeClock, untilDrawn } from './fake-clock';
 import '@/app/shell.css';
 
 vi.mock('@/lib/link', () => ({ default: (props: { children?: unknown }) => <a {...props as object}/> }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams() }));
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('@/app/toast', () => ({ toast }));
 
@@ -45,7 +45,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); toast.mockClear(); 
 
 const drawn = () => render(<>
  <div className="gw"><div className="details is-open">
-  <AgentLibrary company="co-1" slug="rs-learning" agent="ag-1" name="Lead"/>
+  <AgentLibrary company="co-1" slug="pq-learning" agent="ag-1" name="Lead"/>
  </div></div>
 </>);
 
@@ -66,7 +66,7 @@ test('the Library counts every file of the Agent, and each folder row says how m
  expect([...screen.container.querySelectorAll('li.lib-file .panel-row__t')].slice(0, 3).map(name => name.textContent)).toEqual(['brief.md', 'drafts', 'reports']);
  // The file's time is the Engine's, drawn as the log draws one, and its download is the route beside it.
  expect(section.element().querySelector('time')?.getAttribute('datetime')).toBe(at);
- await expect.element(screen.getByRole('link', { name: 'Download brief.md' })).toHaveAttribute('href', '/c/rs-learning/agent-files/ag-1?name=brief.md');
+ await expect.element(screen.getByRole('link', { name: 'Download brief.md' })).toHaveAttribute('href', '/c/pq-learning/agent-files/ag-1?name=brief.md');
  // The work folder is the Company's (#395): a line in the hint's own style says every Agent of it can read and change it.
  const hints = [...section.element().querySelectorAll('.lib-hint')].map(hint => hint.textContent);
  expect(hints).toEqual(['Every agent can read and change these files.']);
@@ -91,9 +91,9 @@ test('the Library lists the Agent\'s generated images by the newest file it hold
  await row.click();
  await expect.element(screen.getByRole('heading', { name: 'Generated images 2' })).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Library of Lead' })).toHaveFocus();
- await expect.element(screen.getByRole('link', { name: 'Download promo.png' })).toHaveAttribute('href', '/c/rs-learning/agent-files/ag-1?root=images&name=promo.png');
+ await expect.element(screen.getByRole('link', { name: 'Download promo.png' })).toHaveAttribute('href', '/c/pq-learning/agent-files/ag-1?root=images&name=promo.png');
  const picture = screen.container.querySelector<HTMLImageElement>('li.lib-file .lib-thumb img');
- expect(picture?.getAttribute('src')).toBe('/c/rs-learning/agent-files/ag-1?root=images&name=promo.png');
+ expect(picture?.getAttribute('src')).toBe('/c/pq-learning/agent-files/ag-1?root=images&name=promo.png');
  // The way back is the Library, and the images row has the keyboard again.
  await screen.getByRole('button', { name: 'Library of Lead' }).click();
  await expect.element(screen.getByRole('heading', { name: 'Library of Lead 6' })).toBeVisible();
@@ -113,7 +113,7 @@ test('the Library\'s videos row counts the videos the Agent generated, opens the
  await expect.element(screen.getByRole('heading', { name: 'Generated videos 1' })).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Library of Lead' })).toHaveFocus();
  // A video is no raster picture: its row keeps the file icon, and its download and preview name the videos root.
- await expect.element(screen.getByRole('link', { name: 'Download teaser.mp4' })).toHaveAttribute('href', '/c/rs-learning/agent-files/ag-1?root=videos&name=teaser.mp4');
+ await expect.element(screen.getByRole('link', { name: 'Download teaser.mp4' })).toHaveAttribute('href', '/c/pq-learning/agent-files/ag-1?root=videos&name=teaser.mp4');
  expect(screen.container.querySelector('li.lib-file .lib-thumb img')).toBeNull();
  await screen.getByRole('button', { name: 'Library of Lead' }).click();
  await expect.element(row).toHaveFocus();
@@ -155,7 +155,7 @@ test('a raster file\'s row is its own picture, drawn through its download route,
  // their names order them, #1609).
  const row = (name: string) => [...screen.container.querySelectorAll('li.lib-file')].find(li => li.textContent?.includes(name))!;
  const picture = row('shot.png').querySelector<HTMLImageElement>('.lib-thumb img');
- expect(picture?.getAttribute('src')).toBe('/c/rs-learning/agent-files/ag-1?name=shot.png');
+ expect(picture?.getAttribute('src')).toBe('/c/pq-learning/agent-files/ag-1?name=shot.png');
  expect(picture?.getAttribute('alt')).toBe('');
  expect(row('brief.pdf').querySelector('.lib-thumb img')).toBeNull();
  expect(row('brief.pdf').querySelector('.lib-thumb svg')).not.toBeNull();
@@ -253,10 +253,10 @@ test('in English the folder chevron and the breadcrumb point right', async () =>
 // (GET /api/agent-files refuses a Contributor and a Viewer, #194).
 test('the Library is above the Files list when the server draws it, and the files tab is the same without it', () => {
  const { t } = i18n();
- const html = renderToString(detailsTabs({ t, slug: 'rs-learning', agent: 'ag-1', library: <p className="dp-library">The Library</p>, agentName: 'SEO', logCount: 0 }).files);
+ const html = renderToString(detailsTabs({ t, slug: 'pq-learning', agent: 'ag-1', library: <p className="dp-library">The Library</p>, agentName: 'SEO', logCount: 0 }).files);
  expect(html.indexOf('The Library')).toBeGreaterThan(-1);
  expect(html.indexOf('The Library')).toBeLessThan(html.indexOf('id="dp-files-h"'));
- expect(renderToString(detailsTabs({ t, slug: 'rs-learning', agent: 'ag-1', agentName: 'SEO', logCount: 0 }).files)).not.toContain('dp-library');
+ expect(renderToString(detailsTabs({ t, slug: 'pq-learning', agent: 'ag-1', agentName: 'SEO', logCount: 0 }).files)).not.toContain('dp-library');
 });
 
 // #4222: a part that could not be read is read again by its button, and a failure is said wherever the reader has gone.
@@ -277,12 +277,12 @@ test('an upload that fails after the reader opened another folder, or another ta
   vi.stubGlobal('fetch', vi.fn((input: string, init?: RequestInit) => init?.method === 'PUT' ? new Promise<Response>(resolve => { refuse = () => resolve(Response.json({ error: 'agentLibraryExists' }, { status: 409 })); }) : listing(input, init)));
   const screen = await drawn();
   await expect.element(screen.getByRole('button', { name: /^reports/ })).toBeVisible();
-  const input = screen.container.querySelector<HTMLInputElement>('input[type=file]')!; const picked = new DataTransfer(); picked.items.add(new File(['x'], 'تقرير.csv')); input.files = picked.files; input.dispatchEvent(new Event('change', { bubbles: true }));
+  const input = screen.container.querySelector<HTMLInputElement>('input[type=file]')!; const picked = new DataTransfer(); picked.items.add(new File(['x'], 'résumé.csv')); input.files = picked.files; input.dispatchEvent(new Event('change', { bubbles: true }));
   await expect.poll(() => toast.mock.calls.length).toBe(1);
   if (away === 'folder') { await screen.getByRole('button', { name: /^reports/ }).click(); await expect.element(screen.getByText('q3.csv')).toBeVisible(); } else await screen.unmount();
   refuse();
   await expect.poll(() => toast.mock.calls.length).toBe(2);
-  expect(String(toast.mock.lastCall?.[0])).toContain('تقرير.csv');
+  expect(String(toast.mock.lastCall?.[0])).toContain('résumé.csv');
   expect(toast.mock.lastCall?.[1]).toMatchObject({ icon: 'alert' });
   if (away === 'folder') await screen.unmount();
  }

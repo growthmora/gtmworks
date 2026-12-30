@@ -46,7 +46,7 @@ test('A person exports their Conversation from its head and gets the Engine\'s o
  const chat=await conversation(fake,zein,title);
  await laneRunAsync(`insert into public.waiting_items(company_id,person_id,kind,title,conversation_id) values ('${company}','${owner}','question','Which offer?','${chat.id}')`);
  try {
-  await ownerSignIn(page,`/c/rs-learning/conversations/${chat.id}`);
+  await ownerSignIn(page,`/c/pq-learning/conversations/${chat.id}`);
   await expect(page.locator('.msg[data-author=agent]').filter({hasText:`Done: ${title}`})).toBeVisible();
   const menu=async(item:string)=>{
    await page.getByRole('button',{name:'More: this conversation'}).click();
@@ -103,7 +103,7 @@ test('A person exports their Conversation from its head and gets the Engine\'s o
   await menu('Delete');
   await deleting().getByRole('button',{name:'Delete for good'}).click();
   await expect(page.locator('.toast').filter({hasText:'Deleted'})).toBeVisible();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/conversations$/);
   expect(fake.settings.sessions.has(chat.session)).toBe(false);
   expect(fake.settings.sessionDeletes.at(-1)).toEqual({profile:zein.profile,session:chat.session,authorization:`Bearer ${fake.settings.key}`});
   expect((await rows(`select count(*)::int as n from public.conversations where id='${chat.id}'`))[0].n).toBe(0);
@@ -125,7 +125,7 @@ test('A person exports and deletes a Conversation from its row in All conversati
  const chat=await conversation(fake,zein,title);
  const theirs=await conversation(fake,zein,`The Manager's ${mark}`,manager);
  try {
-  await ownerSignIn(page,'/c/rs-learning/conversations');
+  await ownerSignIn(page,'/c/pq-learning/conversations');
   const row=page.locator('.cv-list .cv-row').filter({hasText:title});
   // A page served before the lists' first read of Zein's new profile landed names the row by its Agent
   // (lib/conversation-list.ts); that read waits at most 1.5 s, so the page is read again until it names it by its title.
@@ -141,7 +141,7 @@ test('A person exports and deletes a Conversation from its row in All conversati
   expect(JSON.parse(readFileSync((await (await downloading).path())!,'utf8')).id).toBe(chat.session);
 
   // Another person's Conversation: an Administrator reads its export, and deleting it (an act, #3903) is still refused.
-  const other=await page.request.get(`/c/rs-learning/conversations/${theirs.id}/export`);
+  const other=await page.request.get(`/c/pq-learning/conversations/${theirs.id}/export`);
   expect(other.status()).toBe(200);
 
   await menu('Delete');
@@ -166,18 +166,18 @@ test('deleting a Conversation whose reply waits for a limit\'s reset lets that r
   const kept=await conversation(fake,zein,`Kept ${randomUUID().slice(0,6)}`);
   const sent=(words:string)=>fake.settings.chat.submitted.filter((each:{text:string})=>each.text.includes(words)).length;
   const limited=async(id:string,words:string)=>{
-   await page.goto(`/c/rs-learning/conversations/${id}`);
+   await page.goto(`/c/pq-learning/conversations/${id}`);
    const box=page.getByLabel('Message',{exact:true}); await expect(box).toBeVisible({timeout:20000});
    await box.fill(`LIMIT 20\nREPLY ${words}`); await box.press('Enter');
    await expect(page.locator('[data-outcome="retry-at"]')).toBeVisible({timeout:20000});
    expect(sent(`REPLY ${words}`)).toBe(1);
   };
-  await ownerSignIn(page,`/c/rs-learning/conversations/${chat.id}`);
+  await ownerSignIn(page,`/c/pq-learning/conversations/${chat.id}`);
   await limited(chat.id,'never sent again');
   await page.getByRole('button',{name:'More: this conversation'}).click();
   await page.getByRole('menuitem',{name:'Delete'}).click();
   await page.getByRole('dialog',{name:'Delete this conversation?'}).getByRole('button',{name:'Delete for good'}).click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations$/,{timeout:20000});
+  await expect(page).toHaveURL(/\/c\/pq-learning\/conversations$/,{timeout:20000});
   // A Conversation limited after it, and kept, has its own retry go: the deleted one's reset is past by then.
   await limited(kept.id,'sent again');
   await expect.poll(()=>sent('REPLY sent again'),{timeout:60000}).toBe(2);

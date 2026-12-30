@@ -10,7 +10,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
@@ -42,8 +42,8 @@ const draw = async (kind: Kind, stored: ConversationMessage[] = []) => {
  const conversation = { id, agent_id: null, agent_name: 'Mona', face: 'ag-1' };
  const record = { conversation, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
  const screen = await render(<div className="gw">{kind === 'a Team chat'
-  ? <ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}><TeamChat slug="rs-learning" company="co-1" agent={{ id, name: 'Mona' }} personName="Laila" writer writing={false} more={false} nextOffset={0} record={{ ...record, messages: stored }}/></ComposerPlaceProvider>
-  : <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={conversation} title="" writer><EngineLoaded initial={record} team={false}/></ConversationView>}</div>);
+  ? <ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}><TeamChat slug="pq-learning" company="co-1" agent={{ id, name: 'Mona' }} personName="Laila" writer writing={false} more={false} nextOffset={0} record={{ ...record, messages: stored }}/></ComposerPlaceProvider>
+  : <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={conversation} title="" writer><EngineLoaded initial={record} team={false}/></ConversationView>}</div>);
  const box = screen.getByRole('textbox', { name: 'Message', exact: true });
  const send = async (words: string, files: File[]) => {
   await userEvent.fill(box, words);

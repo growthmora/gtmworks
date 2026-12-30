@@ -42,7 +42,7 @@ test('a phone that composes a word as it is typed: each change goes at once, and
 });
 
 test('text that comes whole, as a code the phone offers or a paste, is typed out, any script included', async () => {
- await commit('12\n34\tم€😀');
+ await commit('12\n34\té€😀');
  expect(keys).toEqual([...latin('12'), Return, ...latin('34'), Tab, 0x01000645, 0x010020ac, 0x0101f600]);
  expect(field.value).toBe('');
 });

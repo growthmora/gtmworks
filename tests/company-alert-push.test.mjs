@@ -69,7 +69,7 @@ test('it says what the bell says and opens the page that puts it right, with no 
   for:sara,neutral:'An alert for an Administrator is waiting in gtmworks',endpoint:phone.endpoint,made:phone.made,mark:install.mark(company,sara,phone.endpoint,phone.made)});
  // Every kind and reason has its words here, and a long name is cut to one push record.
  for(const [kind,{reasons}] of Object.entries(alertKinds)) for(const reason of Object.keys(reasons)) assert.ok(JSON.parse(alertMessage(anAlert([],{kind,reason}),phone,install)).body.includes('ChatGPT'),`${kind} ${reason}`);
- assert.ok(Buffer.byteLength(alertMessage(anAlert([],{names:['ح'.repeat(5000)]}),phone,install))<=largestMessage);
+ assert.ok(Buffer.byteLength(alertMessage(anAlert([],{names:['é'.repeat(5000)]}),phone,install))<=largestMessage);
  // What #4440 raises is sent as the bell says it, each opening what failed (lib/company-work-faults.mjs names the subjects).
  const work=(kind,subject,reason,names)=>{ const {body,open}=JSON.parse(alertMessage(anAlert([],{kind,subject,reason,names}),phone,install)); return [body.split('\n')[0],open]; };
  assert.deepEqual(work('app','notion','disconnected',['Notion']),['Disconnected: Notion','/c/acme/settings?section=apps&app=notion']);

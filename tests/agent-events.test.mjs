@@ -32,7 +32,7 @@ async function install(work) {
 const answer = async response => [response.status, await response.text()];
 
 test('a signed event reaches its own Agent as it came, starts one Run however often it is sent, and is one line in the log', () => install(async ({ one, two, door, logged }) => {
- const body = ' {"type":"lead.new",  "name":"منى"}\n';
+ const body = ' {"type":"lead.new",  "name":"Zoë"}\n';
  const headers = { ...v2(one.hook.secret, body), cookie: 'sb-token=x', authorization: 'Bearer person', 'x-forwarded-for': '1.2.3.4', 'x-hermes-session-key': 'other', 'x-github-delivery': 'forged' };
  assert.deepEqual(await answer(await door(one.agent, { body, headers })), [202, '{"status":"accepted"}']);
  const [got] = one.fake.settings.webhookRequests;

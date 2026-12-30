@@ -15,9 +15,9 @@ const audio={dataUrl,mimeType:'audio/webm'};
 test('the driver posts one recording to the Engine for the Agent\'s profile and returns its words',async()=>{
  const fake=await fakeHermes(); settings(fake);
  try {
-  fake.settings.transcriptionTranscript='اكتب خطة الإطلاق الأسبوع الجاي';
+  fake.settings.transcriptionTranscript='Write the launch plan next week';
   const engine=engineFor(connection(fake));
-  assert.deepEqual(await engine.transcribe(audio),{state:'transcribed',text:'اكتب خطة الإطلاق الأسبوع الجاي'});
+  assert.deepEqual(await engine.transcribe(audio),{state:'transcribed',text:'Write the launch plan next week'});
   const sent=fake.settings.managementRequests.find(request=>request.path.startsWith('/api/audio/transcribe'));
   assert.deepEqual({method:sent.method,path:sent.path,authorization:sent.authorization},{method:'POST',path:`/api/audio/transcribe?profile=${profile}`,authorization:'Bearer test-only-key'});
   assert.deepEqual(sent.body,{data_url:dataUrl,mime_type:'audio/webm'});

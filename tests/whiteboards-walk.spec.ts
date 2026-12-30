@@ -9,7 +9,7 @@ import { signIn } from './sign-in';
 // #5244: a whiteboard walked through by a person who did not build it, in the browser with the server and the Engine's board: at three widths, on
 // a board written in English and one in Arabic, with what that person may not open counted and never named, and with no request more. Which pages
 // there are is whiteboard-walk.test.mjs's, and each word, key and change components/whiteboard-walk.test.tsx's.
-const company = '10000000-0000-0000-0000-000000000001'; const list = '/c/rs-learning/work/whiteboards';
+const company = '10000000-0000-0000-0000-000000000001'; const list = '/c/pq-learning/work/whiteboards';
 const profile = `co-${company.replaceAll('-', '')}`; const [mona, payroll] = [randomUUID(), randomUUID()]; const profileOf = (agent: string) => `ag-${agent.replaceAll('-', '')}`;
 let fake: Awaited<ReturnType<typeof fakeHermes>>;
 test.describe.configure({ mode: 'default' });

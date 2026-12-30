@@ -16,7 +16,7 @@ const people={
  omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003',
  viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005',
 };
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const en=catalogues.en;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
@@ -61,21 +61,21 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
   const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Brief'})).body.id as string;
   expect((await call(admin.request,'POST',`cards/${card}/members`,{person:people.manager})).status).toBe(200);
-  // Its length is counted in characters, however its JSON is written: 16384 Arabic letters each sent as an escape (six
+  // Its length is counted in characters, however its JSON is written: 16384 accented letters each sent as an escape (six
   // bytes each) are a comment, and one more is refused as too long, not as too large a request.
   const escaped=(text:string)=>JSON.stringify({body:text}).replace(/[\u0080-\uffff]/g,char=>`\\u${char.charCodeAt(0).toString(16).padStart(4,'0')}`);
   const sentAs=async(body:string)=>{ const answer=await member.request.fetch(`${addon}/api/cards/${card}/comments`,{method:'POST',headers:{'content-type':'application/json'},data:body}); return [answer.status(),answer.status()===201?null:(await answer.json()).error]; };
-  expect(await sentAs(escaped('ك'.repeat(16384)))).toEqual([201,null]);
-  expect(await sentAs(escaped('ك'.repeat(16385)))).toEqual([400,'commentTooLong']);
+  expect(await sentAs(escaped('é'.repeat(16384)))).toEqual([201,null]);
+  expect(await sentAs(escaped('é'.repeat(16385)))).toEqual([400,'commentTooLong']);
   const long=(await laneRowsAsync(`select id from plan_board.comments where card_id='${card}' and length(body)=16384`))[0].id as string;
   expect((await call(member.request,'DELETE',`comments/${long}`)).status).toBe(200);
   const before=(await kinds(board)).length;
 
   // A comment in Markdown that mentions a member of the board: kept as written, the mention by the person's id.
-  const text=`**Draft** is ready, [@مدير](mention:${people.manager}) please look.\n- one\n- two`;
+  const text=`**Draft** is ready, [@Marta](mention:${people.manager}) please look.\n- one\n- two`;
   const made=await call(admin.request,'POST',`cards/${card}/comments`,{body:`  ${text}  `});
   expect(made.status).toBe(201);
-  expect(made.body).toMatchObject({card,body:text,editedAt:null,person:{id:people.reviewer,name:'مراجع'},mentions:[{id:people.manager,name:'مدير'}],reactions:[]});
+  expect(made.body).toMatchObject({card,body:text,editedAt:null,person:{id:people.reviewer,name:'Rita'},mentions:[{id:people.manager,name:'Marta'}],reactions:[]});
   const first=made.body.id as string;
   // The Member comments too.
   const second=(await call(member.request,'POST',`cards/${card}/comments`,{body:'Looking now'})).body.id as string;
@@ -107,10 +107,10 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   expect((await kinds(board)).length).toBe(before+2);
 
   // Its author edits it: marked edited; the same text again writes nothing.
-  const edited=await call(admin.request,'PATCH',`comments/${first}`,{body:`**Draft v2** is ready, [@مدير](mention:${people.manager}).`});
+  const edited=await call(admin.request,'PATCH',`comments/${first}`,{body:`**Draft v2** is ready, [@Marta](mention:${people.manager}).`});
   expect(edited.status).toBe(200);
   expect(edited.body.editedAt).not.toBeNull();
-  expect((await call(admin.request,'PATCH',`comments/${first}`,{body:`**Draft v2** is ready, [@مدير](mention:${people.manager}).`})).status).toBe(200);
+  expect((await call(admin.request,'PATCH',`comments/${first}`,{body:`**Draft v2** is ready, [@Marta](mention:${people.manager}).`})).status).toBe(200);
 
   // Reactions: each emoji once per person, put on and taken off; taking off what is not on writes nothing.
   await call(member.request,'PUT',`comments/${first}/reactions`,{emoji:'👍',on:true});
@@ -122,7 +122,7 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   expect((await call(admin.request,'PUT',`comments/${first}/reactions`,{emoji:'🦄',on:true})).status).toBe(200);
   await call(admin.request,'PUT',`comments/${first}/reactions`,{emoji:'🦄',on:false});
   const reacted=await call(member.request,'PUT',`comments/${first}/reactions`,{emoji:'❤️',on:false});
-  expect(reacted.body.reactions).toEqual([{emoji:'👍',people:[{id:people.manager,name:'مدير',photo:false},{id:people.reviewer,name:'مراجع',photo:false}]}]);
+  expect(reacted.body.reactions).toEqual([{emoji:'👍',people:[{id:people.manager,name:'Marta',photo:false},{id:people.reviewer,name:'Rita',photo:false}]}]);
 
   // Watching: anyone signed in who reads the board, an Observer and the Company's Viewer among them, for themselves.
   expect((await call(observer.request,'PUT',`cards/${card}/watch`,{watching:true})).body).toEqual({id:card,watching:true});
@@ -141,7 +141,7 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   // activity, without its comments' and its watchers' entries.
   const history=(await call(observer.request,'GET',`cards/${card}/history`)).body;
   expect(history.comments.map((one:{id:string})=>one.id)).toEqual([second,first]);
-  expect(history.comments[1]).toMatchObject({body:`**Draft v2** is ready, [@مدير](mention:${people.manager}).`,reactions:[{emoji:'👍'}]});
+  expect(history.comments[1]).toMatchObject({body:`**Draft v2** is ready, [@Marta](mention:${people.manager}).`,reactions:[{emoji:'👍'}]});
   expect(history.activity.map((entry:{kind:string})=>entry.kind)).toEqual(['card.member_added','card.created']);
   // Every comment, edit, reaction and watch is an entry of the board's activity, naming the comment alone: none of its text.
   const entries=(await laneRowsAsync(`select kind,after,before from plan_board.activity where board_id='${board}' order by id offset ${before}`)) as Array<{kind:string,after:Record<string,unknown>|null,before:Record<string,unknown>|null}>;
@@ -235,16 +235,16 @@ test('a card\'s history gives its other activity a page at a time too, to the ca
 });
 
 test('the database keeps each Company to its own comments, reactions and watchers (row-level security)',async()=>{
- const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000003';
+ const pq='10000000-0000-0000-0000-000000000001', alder='10000000-0000-0000-0000-000000000003';
  /** One statement as the Add-on's own role, in a transaction that names a Company (or none). */
  const asAddon=async(company:string|null,sql:string)=>(await query(`begin; set local role plan_board;${company?` select set_config('plan_board.company','${company}',true);`:''}\n${sql};\nrollback;`)).split('\n').at(-1);
  const seen=`select (select count(*) from plan_board.comments)||'/'||(select count(*) from plan_board.comment_reactions)||'/'||(select count(*) from plan_board.card_watchers)||'/'||(select count(*) from plan_board.board_watchers)`;
  // The first test left this Company a comment with a reaction, a card watched and a board watched.
- expect((await asAddon(rs,seen))).toMatch(/^[1-9]\d*\/[1-9]\d*\/[1-9]\d*\/[1-9]\d*$/);
- expect((await asAddon(aleem,seen))).toBe('0/0/0/0');
+ expect((await asAddon(pq,seen))).toMatch(/^[1-9]\d*\/[1-9]\d*\/[1-9]\d*\/[1-9]\d*$/);
+ expect((await asAddon(alder,seen))).toBe('0/0/0/0');
  expect((await asAddon(null,seen))).toBe('0/0/0/0');
  const [row]=(await laneRowsAsync('select board_id,card_id,person_id from plan_board.comments limit 1')) as Array<{board_id:string,card_id:string,person_id:string}>;
- await expect(asAddon(aleem,`insert into plan_board.comments(company_id,board_id,card_id,person_id,body) values ('${rs}','${row.board_id}','${row.card_id}','${row.person_id}','Theirs')`)).rejects.toThrow(/row-level security/);
+ await expect(asAddon(alder,`insert into plan_board.comments(company_id,board_id,card_id,person_id,body) values ('${pq}','${row.board_id}','${row.card_id}','${row.person_id}','Theirs')`)).rejects.toThrow(/row-level security/);
 });
 
 const t=en;
@@ -276,11 +276,11 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   await open.getByRole('button',{name:t.bold}).click();
   await author.page.keyboard.type('Draft');
   await box.press('End');
-  await author.page.keyboard.type(' is ready @مد');
+  await author.page.keyboard.type(' is ready @Mar');
   const offered=open.getByRole('listbox',{name:t.mentionSomeone});
-  await expect(offered.getByRole('option',{name:'مدير'})).toBeVisible();
+  await expect(offered.getByRole('option',{name:'Marta'})).toBeVisible();
   await box.press('Enter');
-  await expect(box).toHaveValue('**Draft** is ready @مدير ');
+  await expect(box).toHaveValue('**Draft** is ready @Marta ');
   await author.page.keyboard.type('please look');
   await box.press('Control+Enter');
   // Sent, its box closes to the button and the card has the keyboard, so J and K go through the list at once (#5455).
@@ -299,32 +299,32 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   await expect(open).toBeFocused();
   const comment=open.locator('.history-item.comment').first();
   await expect(comment.locator('strong')).toHaveText('Draft');
-  await expect(comment.locator('.mention')).toHaveText('@مدير');
+  await expect(comment.locator('.mention')).toHaveText('@Marta');
   const stored=(await laneRowsAsync(`select id,body from plan_board.comments where card_id='${card}'`)) as Array<{id:string,body:string}>;
-  expect(stored).toEqual([{id:expect.any(String),body:`**Draft** is ready [@مدير](mention:${people.manager}) please look`}]);
+  expect(stored).toEqual([{id:expect.any(String),body:`**Draft** is ready [@Marta](mention:${people.manager}) please look`}]);
   const id=stored[0].id;
 
   // It reaches the Member's open card as it happens; they react to it from the picker, and the author sees the count.
   const theirComment=seen.locator(`[data-comment="${id}"]`);
-  await expect(theirComment.locator('.mention')).toHaveText('@مدير');
+  await expect(theirComment.locator('.mention')).toHaveText('@Marta');
   await theirComment.getByRole('button',{name:t.addReaction}).click();
   await theirComment.getByRole('button',{name:'👍'}).click();
-  await expect(theirComment.getByRole('button',{name:fill(t.reactionLabel,'👍','1','مدير')})).toHaveAttribute('aria-pressed','true');
-  await expect(open.locator(`[data-comment="${id}"]`).getByRole('button',{name:fill(t.reactionLabel,'👍','1','مدير')})).toHaveAttribute('aria-pressed','false');
+  await expect(theirComment.getByRole('button',{name:fill(t.reactionLabel,'👍','1','Marta')})).toHaveAttribute('aria-pressed','true');
+  await expect(open.locator(`[data-comment="${id}"]`).getByRole('button',{name:fill(t.reactionLabel,'👍','1','Marta')})).toHaveAttribute('aria-pressed','false');
   // Between the comment and the reply, the card changes: its activity goes between them with Show details.
   expect((await call(author.request,'POST',`cards/${card}/members`,{person:people.manager})).status).toBe(200);
   // They reply: the box opens mentioning the comment's author.
   await theirComment.getByRole('button',{name:t.reply}).click();
   const theirBox=seen.getByRole('textbox',{name:t.writeComment});
   await expect(theirBox).toBeFocused();
-  await expect(theirBox).toHaveValue('@مراجع ');
+  await expect(theirBox).toHaveValue('@Rita ');
   await reader.page.keyboard.type('on it');
   await seen.getByRole('button',{name:t.postComment,exact:true}).click();
   // Sent by a press of Comment, which is disabled while it sends, the card has the keyboard too.
   await expect(theirBox).toHaveCount(0);
   await expect(seen).toBeFocused();
-  await expect(open.locator('.history-item.comment').first().locator('.mention')).toHaveText('@مراجع');
-  expect((await laneRowsAsync(`select body from plan_board.comments where card_id='${card}' and person_id='${people.manager}'`))).toEqual([{body:`[@مراجع](mention:${people.reviewer}) on it`}]);
+  await expect(open.locator('.history-item.comment').first().locator('.mention')).toHaveText('@Rita');
+  expect((await laneRowsAsync(`select body from plan_board.comments where card_id='${card}' and person_id='${people.manager}'`))).toEqual([{body:`[@Rita](mention:${people.reviewer}) on it`}]);
   // Another's comment offers neither Edit nor Delete.
   await expect(open.locator('.history-item.comment').first().getByRole('button',{name:t.edit,exact:true})).toHaveCount(0);
 
@@ -332,13 +332,13 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   const ownComment=open.locator(`[data-comment="${id}"]`);
   await ownComment.getByRole('button',{name:t.edit,exact:true}).click();
   const editing=ownComment.getByRole('textbox',{name:t.editComment});
-  await expect(editing).toHaveValue('**Draft** is ready @مدير please look');
-  await editing.fill('**Draft v2** is ready @مدير please look');
+  await expect(editing).toHaveValue('**Draft** is ready @Marta please look');
+  await editing.fill('**Draft v2** is ready @Marta please look');
   await ownComment.getByRole('button',{name:t.save}).click();
   await expect(ownComment.locator('strong')).toHaveText('Draft v2');
   await expect(ownComment.getByText(`(${t.edited})`)).toBeVisible();
   await expect(theirComment.locator('strong')).toHaveText('Draft v2');
-  expect((await laneRowsAsync(`select body from plan_board.comments where id='${id}'`))).toEqual([{body:`**Draft v2** is ready [@مدير](mention:${people.manager}) please look`}]);
+  expect((await laneRowsAsync(`select body from plan_board.comments where id='${id}'`))).toEqual([{body:`**Draft v2** is ready [@Marta](mention:${people.manager}) please look`}]);
 
   // Show details puts the card's other activity between the comments, newest first.
   await open.getByRole('button',{name:t.showDetails}).click();
@@ -346,7 +346,7 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   const items=open.locator('.history-items > li');
   await expect(items).toHaveCount(5);
   await expect(items.nth(0)).toHaveAttribute('data-comment',/.+/);
-  await expect(items.nth(1)).toContainText(fill(t.historyMemberAdded,'مدير'));
+  await expect(items.nth(1)).toContainText(fill(t.historyMemberAdded,'Marta'));
   await expect(items.nth(2)).toHaveAttribute('data-comment',id);
   await expect(items.nth(3)).toContainText(t.historyJoined);
   await expect(items.nth(4)).toContainText(fill(t.historyCreated,'Ideas'));

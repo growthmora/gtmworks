@@ -3,7 +3,7 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
 // #929 (spec #926): the rule record and the approval of a lesson are gone. A person tells an Agent what to remember and
-// the Agent keeps it in its own memory; what the whole team shares is written in Company knowledge. RS Learning's
+// the Agent keeps it in its own memory; what the whole team shares is written in Company knowledge. PQ Learning's
 // database is given what a previous release left: two rules Ads was told, one Contributor's rule waiting as a learning
 // suggestion with its item in "Waiting on you" for Omar, and the log rows they wrote, all written straight into it. The
 // table stays, unread: Ads's page has no Rules list, Learning shows no rule or lesson (and no learning mode since #1483), "Waiting on
@@ -14,7 +14,7 @@ const omar='20000000-0000-0000-0000-000000000001';
 const reviewer='20000000-0000-0000-0000-000000000003';
 const id=(n:number)=>`67000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const [connection,ads,told,suggested,conversation]=[1,2,3,4,6].map(id);
-const rule='من دلوقتي ما تبعتش حاجة للعميل من غير ما أشوفها';
+const rule='From now on, send nothing to the client before I see it';
 const later='From now on, answer every comment within the day';
 const suggestion='Every Saudi ad is written in a light Saudi dialect';
 // What waiting_list answers Omar, read as him (auth.uid() reads the claims set first).
@@ -40,21 +40,21 @@ test.beforeAll(async({},testInfo)=>{
    ('${id(5)}','${company}','${ads}','${later}','${omar}',now()-interval '1 minute','${conversation}','rule-run-2','call-0');
   insert into public.agent_rules(id,company_id,agent_id,body,said_by,said_at,conversation_id,run_id,call_id,suggestion) values
    ('${suggested}','${company}','${ads}','${suggestion}','${reviewer}',now(),'${conversation}','rule-run-3','call-0','pending');
-  insert into public.waiting_items(company_id,person_id,kind,title,body,asked_by,agent_rule_id) values ('${company}','${omar}','rule_suggestion','${suggestion}','Ads','مراجع','${suggested}');
+  insert into public.waiting_items(company_id,person_id,kind,title,body,asked_by,agent_rule_id) values ('${company}','${omar}','rule_suggestion','${suggestion}','Ads','Rita','${suggested}');
   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at) values
    ('${company}','${omar}','person','Omar','agent','${ads}','agent_rule_saved',jsonb_build_object('agent_name','Ads','rule','${rule}'),'hermes_agent_audit',929001,now()),
-   ('${company}','${omar}','person','Omar','agent','${ads}','agent_rule_approved',jsonb_build_object('agent_name','Ads','rule','${suggestion}','taught_by','مراجع'),'hermes_agent_audit',929002,now());
+   ('${company}','${omar}','person','Omar','agent','${ads}','agent_rule_approved',jsonb_build_object('agent_name','Ads','rule','${suggestion}','taught_by','Rita'),'hermes_agent_audit',929002,now());
  end $$;`);
 });
 
 test('an Agent\'s page has no Rules list, though the database holds its rules',async({page})=>{
  expect(await laneRowsAsync(`select count(*)::int as n from public.agent_rules where agent_id='${ads}'`)).toEqual([{n:3}]);
  for(const email of ['omar@example.com','manager@example.com','reviewer@example.com']) {
-  await signIn(page,email,`/c/rs-learning/agents/${ads}/settings`);
+  await signIn(page,email,`/c/pq-learning/agents/${ads}/settings`);
   await expect(page.locator('#agp')).toBeVisible();
   await expect(page.locator('#set-h-how')).toBeVisible();
   await expect(page.locator('.sov-rules, .rl-row, #rl-h')).toHaveCount(0);
-  await expect(page.getByText(/Rules it was told|قواعد اتقالتله/)).toHaveCount(0);
+  await expect(page.getByText(/Rules it was told/)).toHaveCount(0);
   for(const body of [rule,later,suggestion]) await expect(page.getByText(body)).toHaveCount(0);
   await expect(page.getByRole('button',{name:/^Remove the rule/})).toHaveCount(0);
   await page.context().clearCookies();
@@ -62,7 +62,7 @@ test('an Agent\'s page has no Rules list, though the database holds its rules',a
 });
 
 test('Learning shows nothing about rules or lessons',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=learning');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=learning');
  await expect(page.getByRole('main',{name:'Settings'}).getByRole('heading',{name:'Learning',exact:true})).toBeVisible();
  await expect(page.locator('#ln-h-rules')).toBeVisible();
  for(const gone of ['A rule it was told','Lessons for the whole company','Forget this','Bring it back',rule,later,suggestion]) await expect(page.getByText(gone)).toHaveCount(0);
@@ -74,7 +74,7 @@ test('Learning shows nothing about rules or lessons',async({page})=>{
 test('a lesson suggestion written straight into the database is neither listed nor counted in Waiting on you',async({page})=>{
  // The database no longer returns it to Omar: the suggestion left "Waiting on you" (#1093).
  expect(await waitingKinds()).not.toContain('rule_suggestion');
- await signIn(page,'omar@example.com','/c/rs-learning/approvals');
+ await signIn(page,'omar@example.com','/c/pq-learning/approvals');
  const column=page.getByRole('region',{name:'Waiting on you'});
  await expect(column.getByText('Nothing waiting on you')).toBeVisible();
  // The rail's Inbox counts nothing (#3701): its name carries no count, and its badge is not drawn.
@@ -85,13 +85,13 @@ test('a lesson suggestion written straight into the database is neither listed n
  await expect(page.getByRole('button',{name:'Make it team-wide'})).toHaveCount(0);
  const sidebar=await (await page.request.get(`/api/sidebar?company=${company}`)).json() as {approvals:number};
  expect(sidebar.approvals,'the sidebar\'s count').toBe(0);
- await page.goto('/c/rs-learning/numbers');
+ await page.goto('/c/pq-learning/numbers');
  await expect(page.locator('main')).toBeVisible();
  await expect(page.getByText(suggestion)).toHaveCount(0);
 });
 
 test('the Activity log still reads the rows already written about a rule and a lesson',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/log');
+ await signIn(page,'omar@example.com','/c/pq-learning/log');
  await expect(page.locator('.lg-body').filter({hasText:'saved a new rule for Ads'})).toHaveCount(1);
- await expect(page.locator('.lg-body').filter({hasText:'approved what مراجع taught Ads'})).toHaveCount(1);
+ await expect(page.locator('.lg-body').filter({hasText:'approved what Rita taught Ads'})).toHaveCount(1);
 });

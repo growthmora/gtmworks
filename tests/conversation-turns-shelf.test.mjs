@@ -189,9 +189,9 @@ const release=id=>fake.settings.chat.release(id);
 
 test('two sub-agents working are in the shelf with goal, start and count; one ends well, one fails, Stop ends one, and one that had ended is not told as stopped',async()=>{
  const {conversation}=await opened(); const before=Date.now()-1000;
- await fanOut(conversation,[{goal:'count the posts',context:'DELAY 1\nCALL skills_list {}\nDELAY 1\nREPLY counted'},{goal:'break it',context:'DELAY 1\nFAIL\nREPLY could not'},{goal:'أعدّ قائمة بالمنشورات',context:'DELAY 1\nREPLY listed'}]);
+ await fanOut(conversation,[{goal:'count the posts',context:'DELAY 1\nCALL skills_list {}\nDELAY 1\nREPLY counted'},{goal:'break it',context:'DELAY 1\nFAIL\nREPLY could not'},{goal:'list the posts',context:'DELAY 1\nREPLY listed'}]);
  const started=await subsOf(conversation);
- assert.deepEqual(started.map(each=>[each.goal,each.state,each.count,each.last,each.seconds]),['count the posts','break it','أعدّ قائمة بالمنشورات'].map(goal=>[goal,'working',0,null,null]));
+ assert.deepEqual(started.map(each=>[each.goal,each.state,each.count,each.last,each.seconds]),['count the posts','break it','list the posts'].map(goal=>[goal,'working',0,null,null]));
  assert.ok(started.every(each=>each.since>=before&&each.since<=Date.now()+1000),'each says since when it works');
  const [counting,breaking,listing]=started.map(each=>each.id);
  // A Step moves the count and marks nothing (#3891): the page reads again by itself while one works.

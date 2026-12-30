@@ -28,10 +28,10 @@ const binary=name=>`📎 ${staged(name)} (application/zip, 147 B) — binary fil
 const context=(...blocks)=>`\n\n--- Attached Context ---\n\n${blocks.join('\n\n')}`;
 
 test('the words are the person\'s alone, and each file keeps its copy\'s path',()=>{
- const words=withWorkCopies('Raise every price',[copy('أسعار الشتاء.csv'),copy('brief.zip')]);
- const shown=said(`${staged('أسعار الشتاء.csv')}\n${staged('brief.zip')}\n\n${words}${context(inlined('أسعار الشتاء.csv'),binary('brief.zip'))}`);
+ const words=withWorkCopies('Raise every price',[copy('Café winter prices.csv'),copy('brief.zip')]);
+ const shown=said(`${staged('Café winter prices.csv')}\n${staged('brief.zip')}\n\n${words}${context(inlined('Café winter prices.csv'),binary('brief.zip'))}`);
  assert.equal(shown.body,'Raise every price');
- assert.deepEqual(shown.files.map(file=>[file.name,file.copy]),[['أسعار الشتاء.csv',copy('أسعار الشتاء.csv')],['brief.zip',copy('brief.zip')]]);
+ assert.deepEqual(shown.files.map(file=>[file.name,file.copy]),[['Café winter prices.csv',copy('Café winter prices.csv')],['brief.zip',copy('brief.zip')]]);
 });
 
 test('a file sent with no words, a picture beside it, a paste with no copy, and a link that could not be read',()=>{

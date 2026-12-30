@@ -12,7 +12,7 @@ import type { CompanyCard } from '@/lib/company-card.mjs';
 // for a person who is no Member (app/api/board/guard.ts notAllowed).
 // #4468: the page follows a changed Role by itself (#4402) and draws the window again for a Viewer, often before anything
 // is refused: the window says the Role changed in place of each box it had offered, and only there.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/work/kanban' }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const company = '10000000-0000-0000-0000-000000000001';

@@ -29,10 +29,10 @@ test('the page is served over https from the public host name through the proxy'
 
 test('a Company page tells the gateway to pass it as it renders, and an API answer keeps its own head', async ({ page }) => {
   watch(page);
-  await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+  await signIn(page, 'omar@example.com', '/c/pq-learning/home');
   // nginx holds a streamed answer until its end unless the answer says not to (#852): the install's gateway keeps its
   // default (buffering on) at `location /`, and the app's pages carry the refusal instead (next.config.mjs).
-  expect((await page.goto('/c/rs-learning/home'))?.headers()['x-accel-buffering']).toBe('no');
+  expect((await page.goto('/c/pq-learning/home'))?.headers()['x-accel-buffering']).toBe('no');
   // The live stream sets the same header itself (app/api/conversation-live/route.ts:34), and no other API answer the
   // app writes gains one: the refusal is the pages'.
   expect((await page.goto('/api/health'))?.headers()['x-accel-buffering']).toBeUndefined();
@@ -41,7 +41,7 @@ test('a Company page tells the gateway to pass it as it renders, and an API answ
 test('Make an invite link shows it on the public origin, and the new Person joins through it', async ({ page, context }) => {
   watch(page);
   // Only the Owner makes a link (#950), from the Members settings overlay.
-  await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=members');
+  await signIn(page, 'omar@example.com', '/c/pq-learning/settings?section=members');
   await page.getByRole('button', { name: 'Make an invite link' }).click();
   await page.getByLabel('Person’s name').fill('Proxy Invited');
   await page.getByRole('button', { name: 'Make link' }).click();
@@ -56,31 +56,31 @@ test('Make an invite link shows it on the public origin, and the new Person join
   await page.getByLabel('Confirm password').fill('proxy-invited-password');
   await page.getByRole('button', { name: 'Join and sign in' }).click();
   // The Company opens on Chats (#3701): its main Agent's Team chat, or a new chat while it has no Agent.
-  await expect(page).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
   await expect(page.locator('.chat')).toBeVisible();
 });
 
 test('the old all-companies address is not found through the proxy', async ({ page }) => {
   watch(page);
   // Omar is the Owner of every seeded company; there is no list of companies beyond his own.
-  await signIn(page, 'omar@example.com', '/c/rs-learning/settings');
+  await signIn(page, 'omar@example.com', '/c/pq-learning/settings');
   expect((await page.goto('/all-brands'))?.status()).toBe(404);
 });
 
 test('a server action whose request fails shows an error and reports it', async ({ page, clientErrors }) => {
   clientErrors.expect({ source: 'server-action', message: 'Failed to fetch' }); // the aborted save below
   watch(page);
-  await signIn(page, 'manager@example.com', '/c/rs-learning/settings?section=members');
-  await page.route('**/c/rs-learning/settings*', route => route.request().method() === 'POST' ? route.abort() : route.continue());
+  await signIn(page, 'manager@example.com', '/c/pq-learning/settings?section=members');
+  await page.route('**/c/pq-learning/settings*', route => route.request().method() === 'POST' ? route.abort() : route.continue());
   // The failed request is reported to the server's log with where it happened, so a live failure can be read from `docker logs`.
   const reported = page.waitForRequest(request => request.url().endsWith('/api/client-errors') && request.postDataJSON()?.source === 'server-action');
   // A Manager's change of a Viewer's Role in Settings › Members (#1351), a server action; the request is aborted, so
   // nothing changes.
-  await openedMember(page.getByRole('main', { name: 'Settings' }), 'مشاهد');
-  await page.getByRole('combobox', { name: 'Member role · مشاهد', exact: true }).selectOption('contributor');
-  await page.getByRole('button', { name: 'Save · مشاهد' }).click();
+  await openedMember(page.getByRole('main', { name: 'Settings' }), 'Vera');
+  await page.getByRole('combobox', { name: 'Member role · Vera', exact: true }).selectOption('contributor');
+  await page.getByRole('button', { name: 'Save · Vera' }).click();
   await expect(alerts(page).first()).toBeVisible({ timeout: 10000 });
-  expect((await reported).postDataJSON()).toMatchObject({ source: 'server-action', path: '/c/rs-learning/settings' });
+  expect((await reported).postDataJSON()).toMatchObject({ source: 'server-action', path: '/c/pq-learning/settings' });
 });
 
 test('a rejection nobody handled is shown on the page', async ({ page, clientErrors }) => {

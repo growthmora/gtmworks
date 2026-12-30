@@ -122,7 +122,7 @@ test('a CSV is read as its rows, quotes and all, and only its first rows are kep
 });
 
 test('a CSV that starts with a byte-order mark, as one written for Excel does, has no mark in its first cell (#1605)', () => {
- assert.deepEqual(csvRows('\uFEFFالتاريخ,اليوم\n2026-12-05,السبت\n'),[['التاريخ','اليوم'],['2026-12-05','السبت']]);
+ assert.deepEqual(csvRows('\uFEFFCafé,Day\n2026-12-05,Saturday\n'),[['Café','Day'],['2026-12-05','Saturday']]);
  assert.deepEqual(csvRows('\uFEFF"name",spend\n'),[['name','spend']]);
  // Only the text's very first character is the mark: one inside a field is the field's own.
  assert.deepEqual(csvRows('a,\uFEFFb\n'),[['a','\uFEFFb']]);

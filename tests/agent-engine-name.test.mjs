@@ -13,7 +13,7 @@ import { provideAgent } from '../lib/engine/agents.mjs';
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const plugin=join(root,'lib/engine/gtmworks-plugin');
 const own=`ag-${'a'.repeat(32)}`;
-const named='المحتوى';
+const named='Contént';
 const connection=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'});
 
 test('an Agent made on the worker path carries its name, so the team tools list it and give it an App',async()=>{

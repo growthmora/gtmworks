@@ -14,7 +14,7 @@ export const fixture = {
   // Analyst, for which Lead proposed a faster model (#19), waiting on Omar's OK (#178).
   analyst: '61000000-0000-0000-0000-000000000004',
 };
-const company = '/c/rs-learning/';
+const company = '/c/pq-learning/';
 const board = 'plan/b/61000000-0000-0000-0000-000000000011';
 const route = (hash, path) => ({ hash: '#/' + hash, builtPath: company + path });
 export const screens = {

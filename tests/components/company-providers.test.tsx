@@ -19,14 +19,14 @@ import '@/app/archive-confirm.css';
 // place, its name, Sign in again or Change the key, its models, and Remove the account, which asks first and names the
 // Agents that stop. The last row opens the Add an account dialog: a search box and a grid of the providers' logos.
 const refresh = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/settings' }));
 // No dialog is torn out of the page here: each is React's, and vitest-browser-react unmounts every tree before the next
 // test. A dialog removed by hand while its close event still waited left React a node no longer on the page, and its
 // removal threw NotFoundError (removeChild) into whichever test ran next (#3172).
 afterEach(() => { refresh.mockReset(); vi.unstubAllGlobals(); });
 
 const company = 'c-1';
-const companyName = 'RS Learning';
+const companyName = 'PQ Learning';
 const command = `gtmworks sign-in claude --company "${companyName}"`;
 const secret = 'sk-or-v1-component-test-0123456789abcdef';
 const signIns = (chatgpt: SubscriptionState, claude: SubscriptionState): CompanySignIns['signIns'] =>
@@ -548,10 +548,10 @@ test('a removed key that Agents still hold says whose it is, and is removed agai
   const sent: object[] = [];
   let status = 503;
   vi.stubGlobal('fetch', (_: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return Promise.resolve(new Response(JSON.stringify(status === 200 ? {} : { error: 'keyFailed' }), { status })); });
-  const held = keys({ keys: [{ provider: 'openrouter', label: 'OpenRouter', set: false }], leftover: [{ agent: 'a-1', name: 'Writer', providers: ['openrouter'] }, { agent: 'a-2', name: 'كاتب', providers: ['openrouter'] }] });
+  const held = keys({ keys: [{ provider: 'openrouter', label: 'OpenRouter', set: false }], leftover: [{ agent: 'a-1', name: 'Writer', providers: ['openrouter'] }, { agent: 'a-2', name: 'Editor', providers: ['openrouter'] }] });
   const screen = await providers({ signIns: signIns('notConnected', 'notConnected'), keys: held });
   const line = () => document.querySelector<HTMLElement>('#pv-left-openrouter');
-  expect(line()?.querySelector('span')?.textContent).toBe('The removed OpenRouter key is still held by: Writer, كاتب');
+  expect(line()?.querySelector('span')?.textContent).toBe('The removed OpenRouter key is still held by: Writer, Editor');
   const remove = screen.getByRole('button', { name: 'Remove the OpenRouter key' });
   await remove.click();
   await expect.poll(() => line()?.querySelector('[role=alert]')?.textContent).toBeTruthy();
@@ -618,7 +618,7 @@ test('a name the database refuses says why', async () => {
   vi.stubGlobal('fetch', () => Promise.resolve(new Response('{"error":"providerNotAllowed"}', { status: 403 })));
   const screen = await providers({ signIns: signIns('connected', 'notConnected'), accounts: accounts.slice(0, 1) });
   const detail = screen.getByRole('region', { name: /^ChatGPT/ });
-  await detail.getByLabelText(en.providersName).fill('اسم جديد');
+  await detail.getByLabelText(en.providersName).fill('New name');
   await detail.getByRole('button', { name: en.providersNameSave }).click();
   await expect.element(screen.getByRole('alert')).toHaveTextContent(en.providersNotAllowed);
   expect(refresh).not.toHaveBeenCalled();

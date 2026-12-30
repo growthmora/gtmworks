@@ -36,7 +36,7 @@ const rowOf = (page: Page, name: string) => panelOf(page).getByRole('list', { na
 
 test('an Administrator adds a route whose secret is shown once with how to sign, an event sent to its address starts a Run, it is toggled and deleted, and a bad name never reaches the Engine', async ({ page }) => {
  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
- await signIn(page, 'omar@example.com', `/c/rs-learning/agents/${lead}/tools`);
+ await signIn(page, 'omar@example.com', `/c/pq-learning/agents/${lead}/tools`);
  const panel = panelOf(page);
  await expect(panel.getByRole('heading', { name: 'Webhooks that wake it' })).toBeVisible();
  await expect(panel.getByText('None yet. A form, a CRM or n8n can wake this Agent.')).toBeVisible();
@@ -118,7 +118,7 @@ test('an Administrator adds a route whose secret is shown once with how to sign,
  await panel.getByRole('button', { name: 'Cancel' }).click();
 
  // The log says each event started a Run and through which webhook, once, and nothing of what it said.
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  const line = page.getByText(/started a run of .*Lead.* for an outside event, through the webhook/);
  await expect(line).toHaveCount(2);
  // And who added the webhook, turned it off and on and deleted it (#5335); the two that were refused left no line.
@@ -132,7 +132,7 @@ test('an Administrator adds a route whose secret is shown once with how to sign,
 // Somebody else deletes a webhook while its row is on this page (#5090).
 test('a webhook that is already gone is deleted with no error, and turning one off says it was already deleted', async ({ page }) => {
  giveWebhook(fake.settings, profile, 'gone-delete'); giveWebhook(fake.settings, profile, 'gone-toggle');
- await signIn(page, 'omar@example.com', `/c/rs-learning/agents/${lead}/tools`);
+ await signIn(page, 'omar@example.com', `/c/pq-learning/agents/${lead}/tools`);
  const panel = panelOf(page);
  await rowOf(page, 'gone-delete').getByRole('button', { name: 'Delete', exact: true }).click();
  await expect(rowOf(page, 'gone-toggle')).toBeVisible();
@@ -147,7 +147,7 @@ test('a webhook that is already gone is deleted with no error, and turning one o
  await expect(rowOf(page, 'gone-toggle')).toHaveCount(0);
 
  // Neither was this person's act, so the log does not say they did it (#5335).
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  await expect(page.getByText(/deleted from Lead the webhook/)).toHaveCount(1);
  await expect(page.getByText(/gone-(delete|toggle)/)).toHaveCount(0);
 });
@@ -156,7 +156,7 @@ test('a Manager, a Contributor and a Viewer read the Agent\'s webhooks with no w
  giveWebhook(fake.settings, profile, 'lead-form', { events: ['form.submitted'], prompt: 'Read the lead and add it.' });
  for (const [role, email] of [['Manager', 'manager@example.com'], ['Contributor', 'reviewer@example.com'], ['Viewer', 'viewer@example.com']] as const) {
   await page.context().clearCookies();
-  await signIn(page, email, `/c/rs-learning/agents/${lead}/tools`);
+  await signIn(page, email, `/c/pq-learning/agents/${lead}/tools`);
   const panel = panelOf(page);
   const row = rowOf(page, 'lead-form');
   await expect(row, role).toContainText(`/api/agent-events/${lead}/lead-form`);
@@ -180,7 +180,7 @@ if (process.env.DELIVERY_SHOTS) test('the delivery screenshots', async ({ browse
  for (const [role, email] of [['admin', 'omar@example.com'], ['manager', 'manager@example.com'], ['contributor', 'reviewer@example.com'], ['viewer', 'viewer@example.com']]) for (const width of [1440, 390]) {
   const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: 'dark', hasTouch: width < 768 });
   const page = await context.newPage();
-  await signIn(page, email, `/c/rs-learning/agents/${lead}/tools`);
+  await signIn(page, email, `/c/pq-learning/agents/${lead}/tools`);
   const panel = panelOf(page);
   await expect(panel.getByRole('heading', { name: 'Webhooks that wake it' })).toBeVisible();
   await expect(rowOf(page, 'lead-form')).toContainText('form.submitted');

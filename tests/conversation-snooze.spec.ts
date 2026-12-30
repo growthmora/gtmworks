@@ -58,7 +58,7 @@ test('a person snoozes a Conversation from the row menu, sees it under Snoozed a
  }
  try {
   await laneRunAsync(`update public.people set language='en' where id='${owner}'`);
-  await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+  await signIn(page, 'omar@example.com', '/c/pq-learning/home');
   await openNavigation(page);
   await expect(rowOf(page, 'Launch plan')).toBeVisible({ timeout: 20000 });
 

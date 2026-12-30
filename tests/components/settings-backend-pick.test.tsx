@@ -11,7 +11,7 @@ import '@/app/settings.css';
 // #3778: what every Agent makes videos with. A fresh profile makes them with nothing (docs/engine-probes/models.md M3): the
 // page said it could not read it, and with a key saved it drew the first backend as the one in use, which then could not
 // be picked.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/settings' }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const json = (body: object) => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));

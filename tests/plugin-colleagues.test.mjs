@@ -18,12 +18,12 @@ spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py'
 module = importlib.util.module_from_spec(spec); sys.modules['gtmworks'] = module; spec.loader.exec_module(module)
 print(json.dumps([module._pre_tool_call(tool_name='kanban_create', args=args, session_id='s') for args in calls]))
 `;
-const team=[['default',''],[main,''],[writer,'كاتب المحتوى'],[twin,'Data  Analyst'],[other,'data analyst'],[space,'Shared']];
+const team=[['default',''],[main,''],[writer,'Élan Writer'],[twin,'Data  Analyst'],[other,'data analyst'],[space,'Shared']];
 const asks=(calls,who=team)=>{ const ran=spawnSync('python3',['-c',script,JSON.stringify(who),JSON.stringify(calls)],{encoding:'utf8'}); assert.equal(ran.status,0,ran.stderr); return JSON.parse(ran.stdout); };
 const card=assignee=>({title:'A logo',assignee});
 
 test('a Card for an Agent called by its name, in any script or case, goes to that Agent\'s profile, and one for a profile goes as it is',()=>{
- assert.deepEqual(asks([card('كاتب المحتوى'),card(' @كاتب  المحتوى '),card('lead'),card('@'+writer),card(writer.toUpperCase())]),
+ assert.deepEqual(asks([card('Élan Writer'),card(' @Élan  Writer '),card('lead'),card('@'+writer),card(writer.toUpperCase())]),
   [writer,writer,main,writer,writer].map(assignee=>({action:'modify',args:{assignee}})));
  assert.deepEqual(asks([card(writer),card(main),{title:'No one'},card(''),card(7),null]),[null,null,null,null,null,null]);
 });
@@ -32,12 +32,12 @@ test('a Card for the profile of an Agent that shows no name yet goes to it, and 
  const unnamed='ag-'+'f'.repeat(32), who=[...team,[unnamed,'']];
  assert.deepEqual(asks([card(unnamed),card('@'+unnamed.toUpperCase())],who),[null,{action:'modify',args:{assignee:unnamed}}]);
  const [refused]=asks([card('Designer')],who);
- assert.equal(refused.action,'block'); assert.ok(refused.message.includes('as its assignee: Data Analyst; Lead; data analyst; كاتب المحتوى.'),refused.message);
+ assert.equal(refused.action,'block'); assert.ok(refused.message.includes('as its assignee: Data Analyst; Lead; data analyst; Élan Writer.'),refused.message);
 });
 
 test('a name no Agent has, the Engine\'s own and the shared space\'s included, makes no Card and answers the names there are; one two have asks which',()=>{
  for(const answer of asks([card('Designer'),card('default'),card('@hermes'),card(space)])) {
-  assert.equal(answer.action,'block'); assert.match(answer.message,/The Card was not made: no Agent here is called/); assert.match(answer.message,/Data Analyst; Lead; data analyst; كاتب المحتوى/); assert.doesNotMatch(answer.message.split('its assignee: ')[1]??answer.message.split('as its assignee')[1],/ag-|co-|cs-|Shared/);
+  assert.equal(answer.action,'block'); assert.match(answer.message,/The Card was not made: no Agent here is called/); assert.match(answer.message,/Data Analyst; Lead; data analyst; Élan Writer/); assert.doesNotMatch(answer.message.split('its assignee: ')[1]??answer.message.split('as its assignee')[1],/ag-|co-|cs-|Shared/);
  }
  const [two]=asks([card('Data Analyst')]);
  assert.match(two.message,/more than one Agent is called Data Analyst/); assert.ok(two.message.includes(`Data Analyst (${twin})`)&&two.message.includes(`data analyst (${other})`)&&!two.message.includes('Lead'));

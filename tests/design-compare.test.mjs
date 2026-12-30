@@ -33,7 +33,7 @@ test('the comparison accepts every named layout screen against the seeded Compan
   };
   for (const [name, [hash, path]] of Object.entries(routes)) {
     const options = parseArgs(['--screen', name, '--width', '390']);
-    assert.equal(options.builtPath, '/c/rs-learning/' + path);
+    assert.equal(options.builtPath, '/c/pq-learning/' + path);
     assert.equal(screens[name].hash, '#/' + hash);
   }
   const paths = outputPaths({ screen: 'chats', width: 390, out: 'shots/chats' });

@@ -404,16 +404,16 @@ test('the archived list\'s search reads the seven fields the live board\'s searc
  const fake=await engineServing(company);
  try {
   assert.equal((await makeSharedSpace(await companyEngine(company),company)).state,'provided');
-  fake.settings.skills.get(`cs-${company.replaceAll('-','')}`).set('business-lines',businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The platform.'}]));
+  fake.settings.skills.get(`cs-${company.replaceAll('-','')}`).set('business-lines',businessLinesSkill([{slug:'pq-learning',name:'PQ Learning',description:'The platform.'}]));
   const kanban=fake.settings.kanban;
-  const done=kanban.task({title:'Landing headlines',body:'Three headlines for the Excel course.',status:'done',assignee:profileOf(ads),tenant:'rs-learning'});
+  const done=kanban.task({title:'Landing headlines',body:'Three headlines for the Excel course.',status:'done',assignee:profileOf(ads),tenant:'pq-learning'});
   done.result='Recorded the winning headline: «وفّر ساعتين».';
   kanban.run(done.id,{profile:profileOf(ads),status:'done',outcome:'completed',summary:'Picked the shortest one after a lookback.',ended_at:1});
   done.status='archived';
   const other=kanban.task({title:'Weekly report',status:'archived'});
   const found=async query=>(await readArchivedCards(reader(),{company,me,query})).cards.map(card=>card.title);
   // Its id, title, body, result, latest summary, Agent and Business line (its name and its slug); Arabic as a search reads it.
-  for(const query of [done.id,'headlines','EXCEL COURSE','winning headline','وفر ساعتين','lookback','ads','RS Learning','rs-learning']) assert.deepEqual(await found(query),['Landing headlines'],query);
+  for(const query of [done.id,'headlines','EXCEL COURSE','winning headline','وفر ساعتين','lookback','ads','PQ Learning','pq-learning']) assert.deepEqual(await found(query),['Landing headlines'],query);
   assert.deepEqual(await found(other.id),['Weekly report']);
   assert.deepEqual(await found('nothing like it'),[]);
  } finally { await fake.close(); }

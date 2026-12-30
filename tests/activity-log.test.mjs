@@ -8,8 +8,8 @@ import { activityLogHref } from '../lib/settings-sections.mjs';
 const omar = '20000000-0000-0000-0000-000000000001', writer = '30000000-0000-0000-0000-000000000001', lead = 'a0000000-0000-0000-0000-000000000001';
 
 test('Card, Member and Agent rows say who changed what', () => {
- const moved = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'stage_id', old_name: 'أفكار', new_name: 'كتابة' } });
- assert.deepEqual([moved.act, moved.from, moved.to], [['logActMoved'], { text: 'أفكار' }, { text: 'كتابة' }]);
+ const moved = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'stage_id', old_name: 'Ideas', new_name: 'Writing' } });
+ assert.deepEqual([moved.act, moved.from, moved.to], [['logActMoved'], { text: 'Ideas' }, { text: 'Writing' }]);
  // A message an Outside assistant sent in a Conversation (#2135) names the Agent it went to, not a change to it.
  const sent = describeEntry({ subject: 'agent', action: 'conversation_message', agent_id: lead, details: { agent_name: 'Lead' } },
   { agentName: id => id === lead ? 'Lead' : undefined });
@@ -44,8 +44,8 @@ test('Card, Member and Agent rows say who changed what', () => {
   const row = describeEntry({ subject: 'company', action: `assistant_question_${act}`, details: { question: 4 } });
   assert.deepEqual([row.act, row.obj, row.note, i18n('en').t(key)], [[key], undefined, undefined, en], act);
  }
- const note = describeEntry({ subject: 'card', action: 'note', body: 'ملاحظة' });
- assert.deepEqual([note.act, note.note], [['logActNote'], 'ملاحظة']);
+ const note = describeEntry({ subject: 'card', action: 'note', body: 'A note' });
+ assert.deepEqual([note.act, note.note], [['logActNote'], 'A note']);
  // An idea added in the Ideas column (#188) says so.
  const idea = describeEntry({ subject: 'card', action: 'idea_added', details: {} });
  assert.deepEqual([idea.act, idea.to, i18n('en').t('logActIdeaAdded')], [['logActIdeaAdded'], { key: 'boardColIdeas' }, 'added an idea'], 'with the column it landed in');
@@ -83,8 +83,8 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([chatDeleted.act, chatDeleted.obj, chatDeleted.from, chatDeleted.to], [['logActConversationDeleted'], 'Plan the launch', undefined, undefined]);
  assert.deepEqual(i18n().t('logActConversationDeleted'), 'deleted the conversation');
  assert.deepEqual(['logActConversationArchived', 'logActConversationRestored'].map(key => i18n().t(key)), ['archived the conversation', 'restored the conversation']);
- const handed = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'next_actor', old: omar, new: writer } }, { name: id => ({ [omar]: 'عمر', [writer]: 'وكيل المحتوى' })[id] });
- assert.deepEqual([handed.act, handed.from, handed.to], [['logActHandedOver'], { text: 'عمر' }, { text: 'وكيل المحتوى' }]);
+ const handed = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'next_actor', old: omar, new: writer } }, { name: id => ({ [omar]: 'Omar', [writer]: 'Cora' })[id] });
+ assert.deepEqual([handed.act, handed.from, handed.to], [['logActHandedOver'], { text: 'Omar' }, { text: 'Cora' }]);
  const caption = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'caption', old: 'a', new: 'b' } });
  assert.deepEqual([caption.act, caption.from, caption.to], [['logActChanged', { key: 'caption' }], undefined, undefined], 'a caption is named, not quoted');
  // An old Card's goal change (#1034): the field's name stays because the log names it, though the Projects page that
@@ -92,13 +92,13 @@ test('Card, Member and Agent rows say who changed what', () => {
  const goal = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'goal', old: 'Sell the course', new: 'Sell the spring course' } });
  assert.deepEqual([goal.act, goal.from, goal.to], [['logActChanged', { key: 'goal' }], { text: 'Sell the course' }, { text: 'Sell the spring course' }]);
  assert.deepEqual(i18n().t('goal'), 'Goal');
- const role = describeEntry({ subject: 'member', action: 'member_changed', details: { person_name: 'سارة', old_role: 'viewer', new_role: 'manager' } });
- assert.deepEqual([role.act, role.obj, role.from, role.to], [['logActMemberRole'], 'سارة', { key: 'viewer' }, { key: 'manager' }]);
+ const role = describeEntry({ subject: 'member', action: 'member_changed', details: { person_name: 'Sara', old_role: 'viewer', new_role: 'manager' } });
+ assert.deepEqual([role.act, role.obj, role.from, role.to], [['logActMemberRole'], 'Sara', { key: 'viewer' }, { key: 'manager' }]);
  const added = describeEntry({ subject: 'agent', action: 'agent_added', agent_id: lead, details: {} }, { agentName: id => id === lead ? 'Lead' : undefined });
  assert.deepEqual([added.act, added.obj], [['logActAgentAdded'], 'Lead']);
  const requested = describeEntry({ subject: 'agent', action: 'agent_requested', details: { agent_name: 'Meta Ads', job: 'Runs the Meta ads.' } });
  assert.deepEqual([requested.act, requested.obj, requested.to], [['logActAgentRequested'], 'Meta Ads', { text: 'Runs the Meta ads.' }]);
- const rule = 'من دلوقتي ما تبعتش حاجة للعميل من غير ما أشوفها';
+ const rule = 'From now on, send nothing to the client before I see it';
  const saved = describeEntry({ subject: 'agent', action: 'agent_rule_saved', agent_id: lead, details: { agent_name: 'Ads', rule } });
  assert.deepEqual([saved.act, saved.obj, saved.to], [['logActRuleSaved', { text: 'Ads' }], rule, { key: 'logRuleInEffect' }], 'the rule is the object, said in the chat and in effect now');
  const removed = describeEntry({ subject: 'agent', action: 'agent_rule_removed', agent_id: lead, details: { rule: 'x'.repeat(200) } }, { agentName: id => id === lead ? 'Ads' : undefined });
@@ -209,14 +209,14 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.equal(i18n('en').t('logActMemoryEdit', 'Ads'), 'edited a note in the memory of Ads');
  assert.equal(i18n('en').t('logActMemoryForget', 'Ads'), 'forgot a note in the memory of Ads');
  // A Contributor's rule suggested for the team, then approved or refused, naming who taught it (#25).
- const [suggested, approved, rejected] = ['agent_rule_suggested', 'agent_rule_approved', 'agent_rule_rejected'].map(action => describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Ads', rule, ...(action === 'agent_rule_suggested' ? {} : { taught_by: 'يوسف' }) } }));
+ const [suggested, approved, rejected] = ['agent_rule_suggested', 'agent_rule_approved', 'agent_rule_rejected'].map(action => describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Ads', rule, ...(action === 'agent_rule_suggested' ? {} : { taught_by: 'Youssef' }) } }));
  assert.deepEqual([suggested.act, suggested.obj, suggested.to], [['logActRuleSuggested', { text: 'Ads' }, { text: '' }], rule, { key: 'logRuleWaiting' }]);
- assert.deepEqual([approved.act, approved.obj, approved.to], [['logActRuleApproved', { text: 'Ads' }, { text: 'يوسف' }], rule, { key: 'logRuleTeamWide' }]);
- assert.deepEqual([rejected.act, rejected.obj, rejected.to], [['logActRuleRejected', { text: 'Ads' }, { text: 'يوسف' }], rule, { key: 'logRuleOwnWork' }]);
+ assert.deepEqual([approved.act, approved.obj, approved.to], [['logActRuleApproved', { text: 'Ads' }, { text: 'Youssef' }], rule, { key: 'logRuleTeamWide' }]);
+ assert.deepEqual([rejected.act, rejected.obj, rejected.to], [['logActRuleRejected', { text: 'Ads' }, { text: 'Youssef' }], rule, { key: 'logRuleOwnWork' }]);
  assert.equal(i18n('en').t('logActRuleApproved', 'Ads', 'Youssef'), 'approved what Youssef taught Ads');
  // An invitation names the email and "{Role} · Invite sent" (#185).
- const invited = describeEntry({ subject: 'member', action: 'member_invited', details: { email: 'nour@rslearning.com', role: 'contributor', private: 'managers' } });
- assert.deepEqual([invited.act, invited.obj, invited.to], [['logActMemberInvited'], 'nour@rslearning.com', { key: 'logInvitedContributor' }]);
+ const invited = describeEntry({ subject: 'member', action: 'member_invited', details: { email: 'nour@pqlearn.example', role: 'contributor', private: 'managers' } });
+ assert.deepEqual([invited.act, invited.obj, invited.to], [['logActMemberInvited'], 'nour@pqlearn.example', { key: 'logInvitedContributor' }]);
  assert.deepEqual([i18n().t('logActMemberInvited'), i18n().t('logInvitedContributor')], ['invited a member', 'Contributor · Invite sent']);
  // An Invite link made, the Person who joined with it, and one its Administrator cancelled: each names the link by its
  // label and its Role (#950, #951).
@@ -273,16 +273,16 @@ test('Card, Member and Agent rows say who changed what', () => {
 });
 
 test('an Agent delivered the draft, named by its title; a card kind with no words reads as a change (#136)', () => {
- const shown = describeEntry({ subject: 'agent', action: 'agent_card_shown', agent_id: lead, details: { card: { kind: 'draft', title: 'خطة الحملة' }, private: true } });
- assert.deepEqual([shown.act, shown.obj, shown.from, shown.to], [['logActDraftShown'], 'خطة الحملة', undefined, undefined]);
+ const shown = describeEntry({ subject: 'agent', action: 'agent_card_shown', agent_id: lead, details: { card: { kind: 'draft', title: 'Campaign plan' }, private: true } });
+ assert.deepEqual([shown.act, shown.obj, shown.from, shown.to], [['logActDraftShown'], 'Campaign plan', undefined, undefined]);
  assert.deepEqual(i18n().t('logActDraftShown'), 'delivered the draft');
  const later = describeEntry({ subject: 'agent', action: 'agent_card_shown', agent_id: lead, details: { card: { kind: 'question', title: 'Which angle?' } } }, { agentName: () => 'Ads' });
  assert.deepEqual([later.act, later.obj], [['logActAgentChanged'], 'Ads']);
 });
 
 test('an Agent reviewed, named by the review\'s title, with how many texts are fine and how many need an edit; a row with no counts still reads (#137)', () => {
- const reviewed = describeEntry({ subject: 'agent', action: 'agent_card_shown', agent_id: lead, details: { card: { kind: 'review', title: 'مراجعة نصوص إعلانات ديسمبر', fine: 2, edits: 1 }, private: true } });
- assert.deepEqual([reviewed.act, reviewed.obj, reviewed.from, reviewed.to], [['logActReviewShown'], 'مراجعة نصوص إعلانات ديسمبر', undefined, { key: 'logReviewCounts', values: ['2', '1'] }]);
+ const reviewed = describeEntry({ subject: 'agent', action: 'agent_card_shown', agent_id: lead, details: { card: { kind: 'review', title: 'Review of the December ad texts', fine: 2, edits: 1 }, private: true } });
+ assert.deepEqual([reviewed.act, reviewed.obj, reviewed.from, reviewed.to], [['logActReviewShown'], 'Review of the December ad texts', undefined, { key: 'logReviewCounts', values: ['2', '1'] }]);
  { const { t } = i18n(); assert.deepEqual([t('logActReviewShown'), t('logReviewCounts', '2', '1')], ['reviewed', 'Fine: 2 · To edit: 1']); }
  for (const card of [{ kind: 'review', title: 'Hooks review' }, { kind: 'review', title: 'Hooks review', fine: '2', edits: 1 }, { kind: 'review', title: 'Hooks review', fine: -1, edits: 1 }]) {
   const line = describeEntry({ subject: 'agent', action: 'agent_card_shown', agent_id: lead, details: { card } });
@@ -292,8 +292,8 @@ test('an Agent reviewed, named by the review\'s title, with how many texts are f
 
 // #138: the person who answered is the row's actor; the row keeps the question and the answer, privately.
 test('a person answered an Agent\'s question: the Agent is named, the question is the object and the answer what it went to', () => {
- const answered = describeEntry({ subject: 'agent', action: 'agent_question_answered', agent_id: lead, details: { question: { text: 'اختار زاوية الإعلان', answer: 'من خريج لمحاسب شغال' }, private: true } }, { agentName: () => 'Ads' });
- assert.deepEqual([answered.act, answered.obj, answered.from, answered.to], [['logActQuestionAnswered', { text: 'Ads' }], 'اختار زاوية الإعلان', undefined, { text: 'من خريج لمحاسب شغال' }]);
+ const answered = describeEntry({ subject: 'agent', action: 'agent_question_answered', agent_id: lead, details: { question: { text: 'Choose the ad angle', answer: 'From graduate to working accountant' }, private: true } }, { agentName: () => 'Ads' });
+ assert.deepEqual([answered.act, answered.obj, answered.from, answered.to], [['logActQuestionAnswered', { text: 'Ads' }], 'Choose the ad angle', undefined, { text: 'From graduate to working accountant' }]);
  assert.deepEqual(i18n().t('logActQuestionAnswered', 'Ads'), 'answered Ads’s question');
  const bare = describeEntry({ subject: 'agent', action: 'agent_question_answered', agent_id: lead, details: { question: { text: 7 } } }, { agentName: () => 'Ads' });
  assert.deepEqual([bare.act, bare.obj, bare.to], [['logActQuestionAnswered', { text: 'Ads' }], undefined, undefined]);
@@ -302,8 +302,8 @@ test('a person answered an Agent\'s question: the Agent is named, the question i
 // #139: a handed step has one log row, its person's "Done it", with the step's title, from "Handed to you" to "Done it"
 // (design-reference: handDone's log line).
 test('a person did a step an Agent handed them, named by the step\'s title', () => {
- const done = describeEntry({ subject: 'agent', action: 'agent_hand_done', agent_id: lead, details: { hand: { title: 'انشر المقال' }, private: true } }, { agentName: () => 'SEO' });
- assert.deepEqual([done.act, done.obj, done.from, done.to], [['logActHandDone'], 'انشر المقال', { key: 'logHandOpen' }, { key: 'logHandDone' }]);
+ const done = describeEntry({ subject: 'agent', action: 'agent_hand_done', agent_id: lead, details: { hand: { title: 'Publish the article' }, private: true } }, { agentName: () => 'SEO' });
+ assert.deepEqual([done.act, done.obj, done.from, done.to], [['logActHandDone'], 'Publish the article', { key: 'logHandOpen' }, { key: 'logHandDone' }]);
  { const { t } = i18n(); assert.deepEqual([t('logActHandDone'), t('logHandOpen'), t('logHandDone')], ['did it', 'Handed to you', 'Done it']); }
  const bare = describeEntry({ subject: 'agent', action: 'agent_hand_done', agent_id: lead, details: { hand: { title: 7 } } });
  assert.deepEqual([bare.act, bare.obj], [['logActHandDone'], undefined]);
@@ -349,8 +349,8 @@ test('a revoked standing permission names the permission, from Standing to Will 
 // #146: a chat with a Card writes these rows on the Card, with no teller; each reads as its row on the Agent does.
 test('a draft, a review, an answer and a Done it written on the chat\'s Card read as they do on its Agent', () => {
  const names = { agentName: () => 'Ads' };
- for (const [action, details] of [['agent_card_shown', { card: { kind: 'draft', title: 'خطة الحملة' } }], ['agent_card_shown', { card: { kind: 'review', title: 'مراجعة', fine: 2, edits: 1 } }],
-  ['agent_question_answered', { question: { text: 'اختار زاوية الإعلان', answer: 'من خريج لمحاسب شغال' } }], ['agent_hand_done', { hand: { title: 'انشر المقال' } }]]) {
+ for (const [action, details] of [['agent_card_shown', { card: { kind: 'draft', title: 'Campaign plan' } }], ['agent_card_shown', { card: { kind: 'review', title: 'Review', fine: 2, edits: 1 } }],
+  ['agent_question_answered', { question: { text: 'Choose the ad angle', answer: 'From graduate to working accountant' } }], ['agent_hand_done', { hand: { title: 'Publish the article' } }]]) {
   const onCard = describeEntry({ subject: 'card', action, agent_id: lead, details }, names);
   assert.notDeepEqual(onCard.act, ['logActCardOther'], action);
   assert.deepEqual(onCard, describeEntry({ subject: 'agent', action, agent_id: lead, details: { ...details, private: true } }, names), action);
@@ -387,29 +387,29 @@ test('an Agent called in a note replies in the log, with its reply as the note u
 test('a request for an Agent says who asked whom, and the Owner\'s yes or no with its reason', () => {
  const sent = describeEntry({ subject: 'agent', action: 'agent_request_sent', agent_id: lead, details: { agent_name: 'Lead', asked_for: 'WhatsApp Leads', job: 'Follows up the leads.' } });
  assert.deepEqual([sent.act, sent.obj, sent.from, sent.to], [['logActAgentRequestSent', { text: 'Lead' }], 'WhatsApp Leads', undefined, { key: 'logAgentRequestWaiting' }]);
- const made = describeEntry({ subject: 'agent', action: 'agent_request_made', agent_id: writer, details: { agent_name: 'WhatsApp Leads', asked_by: 'يوسف' } });
- assert.deepEqual([made.act, made.obj, made.from, made.to], [['logActAgentRequestMade', { text: 'يوسف' }], 'WhatsApp Leads', { key: 'logAgentRequest' }, { key: 'logAgentShowsFor', values: ['يوسف'] }]);
- const declined = describeEntry({ subject: 'agent', action: 'agent_request_declined', agent_id: lead, details: { agent_name: 'Lead', asked_for: 'WhatsApp Leads', asked_by: 'يوسف', reason: 'Ads follows WhatsApp leads now.' } });
- assert.deepEqual([declined.act, declined.obj, declined.from, declined.to], [['logActAgentRequestDeclined', { text: 'يوسف' }], 'WhatsApp Leads', { key: 'logAgentRequest' }, { text: 'Ads follows WhatsApp leads now.' }]);
+ const made = describeEntry({ subject: 'agent', action: 'agent_request_made', agent_id: writer, details: { agent_name: 'WhatsApp Leads', asked_by: 'Youssef' } });
+ assert.deepEqual([made.act, made.obj, made.from, made.to], [['logActAgentRequestMade', { text: 'Youssef' }], 'WhatsApp Leads', { key: 'logAgentRequest' }, { key: 'logAgentShowsFor', values: ['Youssef'] }]);
+ const declined = describeEntry({ subject: 'agent', action: 'agent_request_declined', agent_id: lead, details: { agent_name: 'Lead', asked_for: 'WhatsApp Leads', asked_by: 'Youssef', reason: 'Ads follows WhatsApp leads now.' } });
+ assert.deepEqual([declined.act, declined.obj, declined.from, declined.to], [['logActAgentRequestDeclined', { text: 'Youssef' }], 'WhatsApp Leads', { key: 'logAgentRequest' }, { text: 'Ads follows WhatsApp leads now.' }]);
  { const { t } = i18n(); assert.deepEqual([t('logActAgentRequestSent', 'Lead'), t('logActAgentRequestMade', 'Youssef'), t('logAgentShowsFor', 'Youssef'), t('logActAgentRequestDeclined', 'Youssef'), t('logAgentRequest'), t('logAgentRequestWaiting')], ['asked Lead for an agent', 'made an agent Youssef asked for', 'Shows for Youssef', 'declined an agent request from Youssef', 'Request', 'Waiting for an Administrator’s answer']); }
 });
 
 // #167: an Owner's or a Manager's answer to a Member's request for a hidden Agent names that Member and the Agent.
 test('an Agent opened for a Member, or kept hidden from them, names both', () => {
- const opened = describeEntry({ subject: 'agent', action: 'agent_opened_for', agent_id: writer, details: { agent_name: 'Reach', asked_by: 'يوسف' } });
- assert.deepEqual([opened.act, opened.obj, opened.from, opened.to], [['logActAgentOpenedFor', { text: 'يوسف' }], 'Reach', { key: 'logAgentAccessRequest' }, { key: 'logAgentShowsFor', values: ['يوسف'] }]);
- const kept = describeEntry({ subject: 'agent', action: 'agent_kept_hidden', agent_id: writer, details: { agent_name: 'Reach', asked_by: 'يوسف', private: 'managers' } });
- assert.deepEqual([kept.act, kept.obj, kept.to], [['logActAgentKeptHidden', { text: 'يوسف' }], 'Reach', { key: 'logAgentStaysHidden' }]);
+ const opened = describeEntry({ subject: 'agent', action: 'agent_opened_for', agent_id: writer, details: { agent_name: 'Reach', asked_by: 'Youssef' } });
+ assert.deepEqual([opened.act, opened.obj, opened.from, opened.to], [['logActAgentOpenedFor', { text: 'Youssef' }], 'Reach', { key: 'logAgentAccessRequest' }, { key: 'logAgentShowsFor', values: ['Youssef'] }]);
+ const kept = describeEntry({ subject: 'agent', action: 'agent_kept_hidden', agent_id: writer, details: { agent_name: 'Reach', asked_by: 'Youssef', private: 'managers' } });
+ assert.deepEqual([kept.act, kept.obj, kept.to], [['logActAgentKeptHidden', { text: 'Youssef' }], 'Reach', { key: 'logAgentStaysHidden' }]);
  { const { t } = i18n(); assert.deepEqual([t('logActAgentOpenedFor', 'Youssef'), t('logActAgentKeptHidden', 'Youssef'), t('logAgentAccessRequest'), t('logAgentStaysHidden')], ['opened an agent for Youssef', 'kept an agent closed for Youssef', 'Request to open', 'Stays hidden']); }
 });
 
 // #1354: an Administrator or a Manager showing an Agent to a Member, or hiding it, in Settings › Members names the
 // Member and the Agent.
 test('an Agent shown to a Member, or hidden from them, names both', () => {
- const shown = describeEntry({ subject: 'member', action: 'agent_shown', person_id: omar, agent_id: writer, details: { person_name: 'منى', agent_name: 'Marketing Weekly Reporter' } });
- assert.deepEqual([shown.act, shown.obj, shown.from, shown.to], [['logActAgentShownTo', { text: 'منى' }], 'Marketing Weekly Reporter', undefined, undefined]);
- const hidden = describeEntry({ subject: 'member', action: 'agent_hidden', person_id: omar, agent_id: writer, details: { person_name: 'منى', agent_name: 'board-watch' } });
- assert.deepEqual([hidden.act, hidden.obj], [['logActAgentHiddenFrom', { text: 'منى' }], 'board-watch']);
+ const shown = describeEntry({ subject: 'member', action: 'agent_shown', person_id: omar, agent_id: writer, details: { person_name: 'Zoë', agent_name: 'Marketing Weekly Reporter' } });
+ assert.deepEqual([shown.act, shown.obj, shown.from, shown.to], [['logActAgentShownTo', { text: 'Zoë' }], 'Marketing Weekly Reporter', undefined, undefined]);
+ const hidden = describeEntry({ subject: 'member', action: 'agent_hidden', person_id: omar, agent_id: writer, details: { person_name: 'Zoë', agent_name: 'board-watch' } });
+ assert.deepEqual([hidden.act, hidden.obj], [['logActAgentHiddenFrom', { text: 'Zoë' }], 'board-watch']);
  { const { t } = i18n(); assert.deepEqual([t('logActAgentShownTo', 'Mona'), t('logActAgentHiddenFrom', 'Mona')], ['showed an agent to Mona', 'hid an agent from Mona']); }
 });
 
@@ -474,9 +474,9 @@ test('an older page starts at a cursor of time and id, and anything else is the 
 });
 
 test('a Company rename names the old name and the new one', () => {
- const renamed = describeEntry({ subject: 'company', action: 'company_renamed', details: { old_name: 'RS Learning', new_name: 'RS Learning Academy' } });
+ const renamed = describeEntry({ subject: 'company', action: 'company_renamed', details: { old_name: 'PQ Learning', new_name: 'PQ Learning Academy' } });
  assert.deepEqual(renamed.act, ['logActCompanyRenamed']);
- assert.deepEqual([renamed.from, renamed.to], [{ text: 'RS Learning' }, { text: 'RS Learning Academy' }]);
+ assert.deepEqual([renamed.from, renamed.to], [{ text: 'PQ Learning' }, { text: 'PQ Learning Academy' }]);
  assert.equal(i18n('en').t('logActCompanyRenamed'), 'renamed the company');
 });
 
@@ -626,22 +626,22 @@ test('an edit of the Company knowledge names the part by its title, and says whe
 });
 
 test('a Business line made names the line and the slug its Cards carry (#1157)', () => {
- const made = describeEntry({ subject: 'company', action: 'business_line_made', details: { slug: 'rs-learning', name: 'RS Learning' } });
- assert.deepEqual([made.act, made.obj, made.to], [['logActBusinessLineMade'], 'RS Learning', { text: 'rs-learning' }]);
+ const made = describeEntry({ subject: 'company', action: 'business_line_made', details: { slug: 'pq-learning', name: 'PQ Learning' } });
+ assert.deepEqual([made.act, made.obj, made.to], [['logActBusinessLineMade'], 'PQ Learning', { text: 'pq-learning' }]);
  assert.notEqual(i18n().t('logActBusinessLineMade'), 'logActBusinessLineMade');
 });
 
 test('a Business line edited names the line, and its old and new names when it was renamed (#1159)', () => {
- const renamed = describeEntry({ subject: 'company', action: 'business_line_edited', details: { slug: 'rs-learning', old_name: 'RS Learning', name: 'RS Platform' } });
- assert.deepEqual([renamed.act, renamed.obj, renamed.from, renamed.to], [['logActBusinessLineEdited'], 'RS Platform', { text: 'RS Learning' }, { text: 'RS Platform' }]);
- const described = describeEntry({ subject: 'company', action: 'business_line_edited', details: { slug: 'rs-learning', old_name: 'RS Platform', name: 'RS Platform' } });
- assert.deepEqual([described.act, described.obj, described.from, described.to], [['logActBusinessLineEdited'], 'RS Platform', undefined, undefined]);
+ const renamed = describeEntry({ subject: 'company', action: 'business_line_edited', details: { slug: 'pq-learning', old_name: 'PQ Learning', name: 'PQ Platform' } });
+ assert.deepEqual([renamed.act, renamed.obj, renamed.from, renamed.to], [['logActBusinessLineEdited'], 'PQ Platform', { text: 'PQ Learning' }, { text: 'PQ Platform' }]);
+ const described = describeEntry({ subject: 'company', action: 'business_line_edited', details: { slug: 'pq-learning', old_name: 'PQ Platform', name: 'PQ Platform' } });
+ assert.deepEqual([described.act, described.obj, described.from, described.to], [['logActBusinessLineEdited'], 'PQ Platform', undefined, undefined]);
  assert.notEqual(i18n().t('logActBusinessLineEdited'), 'logActBusinessLineEdited');
 });
 
 test('a Business line removed names the line as it was and the slug its archived Cards keep (#1160)', () => {
- const removed = describeEntry({ subject: 'company', action: 'business_line_removed', details: { slug: 'rs-learning', name: 'RS Learning' } });
- assert.deepEqual([removed.act, removed.obj, removed.from, removed.to], [['logActBusinessLineRemoved'], 'RS Learning', undefined, { text: 'rs-learning' }]);
+ const removed = describeEntry({ subject: 'company', action: 'business_line_removed', details: { slug: 'pq-learning', name: 'PQ Learning' } });
+ assert.deepEqual([removed.act, removed.obj, removed.from, removed.to], [['logActBusinessLineRemoved'], 'PQ Learning', undefined, { text: 'pq-learning' }]);
  assert.notEqual(i18n().t('logActBusinessLineRemoved'), 'logActBusinessLineRemoved');
 });
 
@@ -737,8 +737,8 @@ test('a visit to the Engine dashboard, a change made there and a refused action 
  assert.equal(say(elsewhere), 'made a change on the Engine dashboard');
  const unknown = describeEntry({ subject: 'company', action: 'engine_dashboard_changed', details: { page: 'later', change: 'later' } });
  assert.deepEqual(unknown.act, ['logActDashboardChangedSomewhere', { key: 'logDashboardChangeChanged' }]);
- for (const [kind, en, ar] of [['engineKey', 'show a key', 'يشوف مفتاح'], ['hermesUpdate', 'update the Engine', 'يحدّث المحرك'],
-  ['backupImport', 'import a backup', 'يستورد نسخة احتياطية'], ['agentProfile', 'make, rename or delete an Agent', 'يعمل وكيل أو يغيّر اسمه أو يمسحه']]) {
+ for (const [kind, en] of [['engineKey', 'show a key'], ['hermesUpdate', 'update the Engine'],
+  ['backupImport', 'import a backup'], ['agentProfile', 'make, rename or delete an Agent']]) {
   const refused = describeEntry({ subject: 'company', action: 'engine_dashboard_refused', details: { refused: kind } });
   // Its words name the Engine or an Agent: English keeps their capitals inside the sentence.
   assert.equal(refused.act[1].proper, true, kind);
@@ -874,7 +874,7 @@ test('a line about a Task carries its address on its own board (#5283)', () => {
   const line = details => describeEntry({ subject: 'company', action, details: { [id]: 't_1a2b3c4d', title: 'December ads', ...details } });
   const { link, obj } = line({ board: 'launch' });
   assert.deepEqual([link, obj], [{ kind: 'task', id: 't_1a2b3c4d', board: 'launch' }, 'December ads'], action);
-  assert.equal(activityLogHref('rs', 'viewer', link), '/c/rs/work/kanban?card=t_1a2b3c4d&board=launch');
+  assert.equal(activityLogHref('pq', 'viewer', link), '/c/pq/work/kanban?card=t_1a2b3c4d&board=launch');
   assert.equal(line({}).link, undefined, `${action} with no board`);
   assert.equal(line({ board: '../etc' }).link, undefined, `${action} on no board the Engine reads`);
  }

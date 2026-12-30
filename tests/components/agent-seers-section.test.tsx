@@ -20,7 +20,7 @@ const team = (on: string[]): AgentSeers => ({ seen: on.includes('p-mona') ? 'som
  { person: 'p-sara', name: 'Sara', role: 'manager', on: on.includes('p-sara') },
  { person: 'p-mona', name: 'Mona', role: 'contributor', on: on.includes('p-mona') },
 ] });
-const show = (agent: { id: string; name: string; is_default: boolean }) => render(<div className="gw"><div className="sov"><AgentSeersSection slug="rs-learning" company="co-1" agent={agent}/></div></div>);
+const show = (agent: { id: string; name: string; is_default: boolean }) => render(<div className="gw"><div className="sov"><AgentSeersSection slug="pq-learning" company="co-1" agent={agent}/></div></div>);
 
 test('an Agent\'s page names the Members who see it, Administrators included, and links to Members', async () => {
  read.mockResolvedValue(team(['p-mona']));
@@ -31,7 +31,7 @@ test('an Agent\'s page names the Members who see it, Administrators included, an
  await expect.element(screen.getByText('Omar')).toBeVisible();
  await expect.element(screen.getByText('Mona')).toBeVisible();
  expect(screen.getByText('Sara').elements()).toEqual([]);
- await expect.element(screen.getByRole('link', { name: 'Change who sees it in Members.' })).toHaveAttribute('href', '/c/rs-learning/settings?section=members');
+ await expect.element(screen.getByRole('link', { name: 'Change who sees it in Members.' })).toHaveAttribute('href', '/c/pq-learning/settings?section=members');
 });
 
 test('the main Agent is seen by everyone, and every Member is named', async () => {

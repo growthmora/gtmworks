@@ -4,8 +4,8 @@ select plan(62);
 -- #166. Who allowed each entry an "Always allow" keeps in the Engine, and when, is the person's own
 -- record (record_permission_allowed, #883); the old reply cards are read by none of these functions
 -- (#1094); everyone who sees the Agent reads that, only an active Owner or Manager who sees it may revoke,
--- and a revoke is one Company log row. RS Learning: 1 Owner, 2 Manager, 3 and 5 Contributors, 4 Viewer. Ads (own
--- profile) is shown to 2-5; SEO (own profile) to nobody but the Owner. Karim is a Manager of Aleem only, whose Sara is
+-- and a revoke is one Company log row. PQ Learning: 1 Owner, 2 Manager, 3 and 5 Contributors, 4 Viewer. Ads (own
+-- profile) is shown to 2-5; SEO (own profile) to nobody but the Owner. Karim is a Manager of Alder only, whose Sara is
 -- another Company's Agent.
 insert into public.agent_profiles(agent_id,company_id) values
  ('e5000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001'),('e5000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001');

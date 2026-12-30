@@ -66,7 +66,7 @@ for line in sys.stdin:
 const asks = []; let allowed = null; let writes = true;
 const held = who => who.routine === 'aaaaaa' && allowed;
 const answers = {
- whiteboard_permissions: who => { const as = held(who); return as && as === who.print && as === who.now ? { boards: [{ id: board, title: 'خطة 2027 "plan"', permission: { writes, words: 'Each Sunday' } }], closed: 0 } : { boards: [], closed: as ? 1 : 0 }; },
+ whiteboard_permissions: who => { const as = held(who); return as && as === who.print && as === who.now ? { boards: [{ id: board, title: 'café 2027 "plan"', permission: { writes, words: 'Each Sunday' } }], closed: 0 } : { boards: [], closed: as ? 1 : 0 }; },
  whiteboard_list: () => [], whiteboard_run_ended: () => null, whiteboard_spent: () => null,
  whiteboard_who: who => ({ agent: 'a0000000-0000-4000-8000-000000000001', slug: 'acme', person: held(who) && who.board === board ? omar : null, ...held(who) && who.board === board ? { permission: { writes } } : {} }),
  whiteboard_changes: who => { if (!held(who)) throw Object.assign(new Error('whiteboardNotFound'), { code: 'P0002' }); return who.print === allowed && who.now === allowed ? drawn() : { refused: 'whiteboardRoutineChanged' }; },
@@ -117,7 +117,7 @@ test('a script is held by its words, and the one gtmworks writes by what a perso
 test('a picked Routine is told of its board as its Run begins, and asks as that Routine, its sub-agent too', async () => {
  await send({ job }); allowed = await send({ print: 'aaaaaa' });
  const { context } = await send({ session: 'local-1', turn: 't1', fires: 'aaaaaa' });
- assert.match(context, /standing permission for this whiteboard/); assert.match(context, /"خطة 2027 \\"plan\\"" \(id b0000000-0000-4000-8000-000000000001\): read and write\. The Administrator's words: "Each Sunday"/); assert.match(context, /a node of their own under the Decision/); assert.match(context, /only to recommend changing it/);
+ assert.match(context, /standing permission for this whiteboard/); assert.match(context, /"café 2027 \\"plan\\"" \(id b0000000-0000-4000-8000-000000000001\): read and write\. The Administrator's words: "Each Sunday"/); assert.match(context, /a node of their own under the Decision/); assert.match(context, /only to recommend changing it/);
  const read = await reads('local-1'); assert.equal(read.success, true, JSON.stringify(read)); assert.equal(read.board.mayChange, true);
  assert.deepEqual(last(), { company, profile, board, sessions: ['local-1'], asked: false, routine: 'aaaaaa', name: 'Weekly look', print: allowed, now: allowed });
  await send({ session: 'local-1', in: 't1', sends: 'child' }); await send({ session: 'child', turn: 't2', platform: 'subagent' }); assert.equal((await reads('child')).success, true); assert.deepEqual([last().routine, last().sessions[0]], ['aaaaaa', 'local-1'], 'it is its Run\'s');
@@ -147,7 +147,7 @@ test('a Routine that changed is refused, before its Run and in the middle of it,
  // Each thing an Administrator allowed it to run: any one changed refuses the very next call, and put back it does not.
  for (const change of [{ skills: ['reports'] }, { script: 'own.py' }, { deliver: 'telegram:1' }, { context_from: ['cccccc', 'dddddd'] }]) { await send({ job: { ...job, ...change } }); assert.equal((await reads('local-2')).reason, 'whiteboardRoutineChanged', JSON.stringify(change)); await send({ job }); assert.equal((await reads('local-2')).success, true); }
  await send({ job: { ...job, prompt: 'Send it to me' } });
- const { context } = await send({ session: 'local-3', turn: 't6', fires: 'aaaaaa' }); assert.match(context, /changed since an Administrator allowed it/); assert.doesNotMatch(context, /خطة/);
+ const { context } = await send({ session: 'local-3', turn: 't6', fires: 'aaaaaa' }); assert.match(context, /changed since an Administrator allowed it/); assert.doesNotMatch(context, /café/);
  await send({ job }); assert.equal((await reads('local-3')).reason, 'whiteboardRoutineChanged', 'put back while it runs, the Run is still the changed one\'s'); assert.equal((await reads('local-2')).success, true);
  await send({ gone: 'aaaaaa' }); await reads('local-2'); assert.equal(last().now, undefined, 'one the Engine cannot read is said to be nothing'); await send({ job });
 });

@@ -11,11 +11,11 @@ import {openedMember} from './opened-row';
 // makes the Agent go on, its next Run given the answer; Stop ends the Card's open Run and the Card shows the stopped
 // symbol until Start; a Card stopped after two failures shows its symbol and Continue; a Viewer reads every comment and
 // writes none, on the page and on the server.
-const rs='10000000-0000-0000-0000-000000000001';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
+const pq='10000000-0000-0000-0000-000000000001';
+const pqProfile=`co-${pq.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const viewer='20000000-0000-0000-0000-000000000004', manager='20000000-0000-0000-0000-000000000002';
-const board='/c/rs-learning/work/kanban';
+const board='/c/pq-learning/work/kanban';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -23,11 +23,11 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  await laneRunAsync(`do $$ begin
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${pq}','Ads',false,'${adsProfile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','${viewer}','${ads}'),('${rs}','${manager}','${ads}');
+   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${pq}','${viewer}','${ads}'),('${pq}','${manager}','${ads}');
   end $$;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
@@ -52,11 +52,11 @@ test('a comment shows under the writer\'s name for every Member who opens the Ca
  await expect(field).toHaveValue('');
  const rows=sheet.getByRole('tabpanel').locator('.lg-row');
  await expect(rows).toHaveCount(1);
- await expect(rows.locator('.lg-name')).toHaveText('عمر');
+ await expect(rows.locator('.lg-name')).toHaveText('Omar');
  await expect(rows.locator('.lg-note')).toHaveText('Keep the price in every ad.');
  // Drawn as it is sent (#5323), and then the Engine's own: on the Engine, under the person's name, which gtmworks wrote as its author.
  await expect(rows).not.toHaveAttribute('aria-busy','true'); await expect(rows).toHaveCount(1);
- expect(kanban.comments.filter(comment=>comment.task_id===card).map(comment=>[comment.author,comment.body])).toEqual([['عمر','Keep the price in every ad.']]);
+ expect(kanban.comments.filter(comment=>comment.task_id===card).map(comment=>[comment.author,comment.body])).toEqual([['Omar','Keep the price in every ad.']]);
  // A comment on a Card that is not stopped starts nothing.
  expect(taskOf(card)?.status).toBe('running');
  expect(kanban.ticks).toBe(ticks);
@@ -66,7 +66,7 @@ test('a comment shows under the writer\'s name for every Member who opens the Ca
   try {
    await signIn(other,email,`${board}?card=${card}`);
    const theirs=windowOf(other).getByRole('tabpanel').locator('.lg-row');
-   await expect(theirs.locator('.lg-name')).toHaveText('عمر');
+   await expect(theirs.locator('.lg-name')).toHaveText('Omar');
    await expect(theirs.locator('.lg-note')).toHaveText('Keep the price in every ad.');
   } finally { await other.close(); }
  }
@@ -102,7 +102,7 @@ test('a Card stopped on a question shows it at the top with an answer box, and t
  // The Agent's next Run on the fake Engine is given the answer under the person's name.
  const next=kanban.prompts.filter(prompt=>prompt.task===card).at(-1);
  expect(next?.profile).toBe(adsProfile);
- expect(next?.prompt).toContain('comment from worker `عمر`:\nThe accountant who works from home.');
+ expect(next?.prompt).toContain('comment from worker `Omar`:\nThe accountant who works from home.');
  await expect(sheet.getByRole('tabpanel').locator('.lg-note')).toHaveText(['The accountant who works from home.']);
 });
 
@@ -181,7 +181,7 @@ test('a Viewer reads the comments and the question and writes nothing; the serve
  const kanban=fake.settings.kanban;
  const card=kanban.task({title:'Webinar invite',status:'blocked',assignee:adsProfile}).id;
  kanban.run(card,{profile:adsProfile,status:'blocked',outcome:'blocked',summary:'Which date works?',ended_at:Math.floor(Date.now()/1000)});
- kanban.comment(card,'مدير','I will check the calendar.');
+ kanban.comment(card,'Marta','I will check the calendar.');
  const running=kanban.task({title:'Course reel',status:'running',assignee:adsProfile,claim_lock:'host:2'}).id;
  await signIn(page,'viewer@example.com',`${board}?card=${card}`);
  const sheet=windowOf(page);
@@ -195,8 +195,8 @@ test('a Viewer reads the comments and the question and writes nothing; the serve
  await expect(sheet.getByRole('button',{name:/Stop/})).toHaveCount(0);
  // Asked straight, the server refuses a Viewer before anything reaches the Engine.
  const before=kanbanWrites().length;
- const asks=[['/api/board/card/comments',{company:rs,card,body:'Hello.'}],['/api/board/card/comments',{company:rs,card,body:'Monday.',answer:true}],
-  ['/api/board/card/run',{company:rs,card:running,action:'stop'}],['/api/board/card/run',{company:rs,card,action:'continue'}]] as const;
+ const asks=[['/api/board/card/comments',{company:pq,card,body:'Hello.'}],['/api/board/card/comments',{company:pq,card,body:'Monday.',answer:true}],
+  ['/api/board/card/run',{company:pq,card:running,action:'stop'}],['/api/board/card/run',{company:pq,card,action:'continue'}]] as const;
  for(const [path,data] of asks) {
   const answer=await page.request.post(path,{data});
   expect(answer.status(),path).toBe(403);
@@ -249,17 +249,17 @@ test('at 390 wide a comment and a description being typed come back after a relo
 // draws it again), so #4468 has a case for each of the two that may come first: the refusal, or that redraw.
 const contributor='20000000-0000-0000-0000-000000000003';
 const roleLine='Your role changed: you can read this task but not comment.';
-const grantAds=()=>laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','${contributor}','${ads}') on conflict do nothing;`);
-const roleBack=()=>laneRunAsync(`update public.members set role='contributor' where company_id='${rs}' and person_id='${contributor}';`);
+const grantAds=()=>laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${pq}','${contributor}','${ads}') on conflict do nothing;`);
+const roleBack=()=>laneRunAsync(`update public.members set role='contributor' where company_id='${pq}' and person_id='${contributor}';`);
 // The Owner saves the Contributor's Role as Viewer, in a browser of their own.
 async function lowerRole(browser:Browser) {
  const owner=await browser.newPage();
  try {
-  await signIn(owner,'omar@example.com','/c/rs-learning/settings?section=members');
-  await openedMember(owner.getByRole('main',{name:'Settings'}),'مراجع');
-  await owner.getByRole('combobox',{name:'Member role · مراجع',exact:true}).selectOption('viewer');
-  await owner.getByRole('button',{name:'Save · مراجع',exact:true}).click();
-  await expect(owner.getByRole('row').filter({hasText:'مراجع'}).locator('.ta-role')).toHaveText('Viewer');
+  await signIn(owner,'omar@example.com','/c/pq-learning/settings?section=members');
+  await openedMember(owner.getByRole('main',{name:'Settings'}),'Rita');
+  await owner.getByRole('combobox',{name:'Member role · Rita',exact:true}).selectOption('viewer');
+  await owner.getByRole('button',{name:'Save · Rita',exact:true}).click();
+  await expect(owner.getByRole('row').filter({hasText:'Rita'}).locator('.ta-role')).toHaveText('Viewer');
  } finally { await owner.close(); }
 }
 

@@ -14,38 +14,38 @@ test.afterAll(async()=>{ await fake?.close(); });
 test('a tab left open for one person writes nothing once another signs in on the browser, and says so',async({context,page,clientErrors})=>{
  test.setTimeout(120000);
  clientErrors.expect({source:'server-action',message:'A server action was refused with status 409: another account is signed in'});
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
- const row=page.getByRole('row').filter({hasText:'مشاهد'});
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=members');
+ const row=page.getByRole('row').filter({hasText:'Vera'});
  await openedRow(row);
- const role=row.getByRole('combobox',{name:'Member role · مشاهد'});
+ const role=row.getByRole('combobox',{name:'Member role · Vera'});
  await expect(role).toHaveValue('viewer');
  const other=await context.newPage();
  expect((await other.request.post('/api/account/sign-out',{data:{all:false},headers:{'content-type':'application/json'}})).status()).toBe(200);
- await signIn(other,'manager@example.com','/c/rs-learning/settings?section=members');
+ await signIn(other,'manager@example.com','/c/pq-learning/settings?section=members');
  // A Manager may change a Viewer's Role too, so nothing but whose page it is refuses this one.
  await role.selectOption('contributor');
  await row.getByRole('button',{name:'Save'}).click();
- await expect(row.getByRole('alert')).toContainText('Couldn’t save the change for مشاهد.');
+ await expect(row.getByRole('alert')).toContainText('Couldn’t save the change for Vera.');
  await expect(page.locator('.toast')).toContainText('Another account is signed in, so this page no longer works.',{timeout:30000});
  const stored=async()=>(await laneRowsAsync(`select role::text as role from public.members where company_id='${company}' and person_id='${viewer}'`))[0].role;
  expect(await stored()).toBe('viewer');
  // The page the Manager opened is theirs, and writes as them.
- const own=other.getByRole('row').filter({hasText:'مشاهد'});
+ const own=other.getByRole('row').filter({hasText:'Vera'});
  await openedRow(own);
- await own.getByRole('combobox',{name:'Member role · مشاهد'}).selectOption('contributor');
+ await own.getByRole('combobox',{name:'Member role · Vera'}).selectOption('contributor');
  await own.getByRole('button',{name:'Save'}).click();
  await expect.poll(stored).toBe('contributor');
- expect((await laneRowsAsync(`select actor_name from public.company_log where company_id='${company}' and person_id='${viewer}' order by id desc limit 1`))[0].actor_name).toBe('مدير');
+ expect((await laneRowsAsync(`select actor_name from public.company_log where company_id='${company}' and person_id='${viewer}' order by id desc limit 1`))[0].actor_name).toBe('Marta');
 });
 
 test('a password typed in a tab left open for one person never becomes the password of whoever signed in since',async({context,page})=>{
  test.setTimeout(120000);
- await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=account');
+ await signIn(page,'viewer@example.com','/c/pq-learning/settings?section=account');
  const form=page.locator('form.password-form');
  await expect(form).toBeVisible();
  const other=await context.newPage();
  expect((await other.request.post('/api/account/sign-out',{data:{all:false},headers:{'content-type':'application/json'}})).status()).toBe(200);
- await signIn(other,'reviewer@example.com','/c/rs-learning/settings?section=account');
+ await signIn(other,'reviewer@example.com','/c/pq-learning/settings?section=account');
  const kept=async(email:string)=>(await laneRowsAsync(`select encrypted_password as kept from auth.users where email='${email}'`))[0].kept;
  const before=[await kept('viewer@example.com'),await kept('reviewer@example.com')];
  await form.getByLabel('New password').fill('typed-by-the-viewer-1');

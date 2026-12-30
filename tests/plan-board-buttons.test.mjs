@@ -50,7 +50,7 @@ const cards=[
  {id:'c3',number:3,name:'Story',list:'l2',due:'2026-12-20T09:00:00Z',complete:false,members:[person]},
  {id:'c4',number:4,name:'Done one',list:'l2',due:'2026-12-02T09:00:00Z',complete:true,members:[person]},
 ];
-const base={lists,cards,at,zone:'UTC',language:'en',words,link:id=>`https://gtm.example/c/rs/plan/c/${id}`};
+const base={lists,cards,at,zone:'UTC',language:'en',words,link:id=>`https://gtm.example/c/pq/plan/c/${id}`};
 
 test('a report\'s card: the snapshot counts each list\'s cards, and due soon (the next 7 days), my cards (the maker\'s) and overdue list theirs with their lists and due dates (#1393)',()=>{
  const snapshot=reportOf({...base,report:{what:'snapshot'}});
@@ -59,9 +59,9 @@ test('a report\'s card: the snapshot counts each list\'s cards, and due soon (th
  const soon=reportOf({...base,cards:[...cards,{id:'c5',number:5,name:'Later',list:'l1',due:'2026-12-14T10:00:01Z',complete:false,members:[]}],report:{what:'dueSoon'}});
  assert.equal(soon.name,'reportNameDueSoon(Dec 7, 2026)');
  // The next 7 days: Reel (tomorrow) is in, Later (a second past 7 days) and Post (past) are not.
- assert.equal(soon.description,'reportDueSoonSaid(7)\n\n- reportCardLine([Reel](https://gtm.example/c/rs/plan/c/c1)|Ideas|Dec 8, 2026, 9:00 AM)');
+ assert.equal(soon.description,'reportDueSoonSaid(7)\n\n- reportCardLine([Reel](https://gtm.example/c/pq/plan/c/c1)|Ideas|Dec 8, 2026, 9:00 AM)');
  const mine=reportOf({...base,report:{what:'mine',person},personName:'Omar'});
- assert.equal(mine.description,'reportMineSaid(Omar)\n\n- reportCardLine([Reel](https://gtm.example/c/rs/plan/c/c1)|Ideas|Dec 8, 2026, 9:00 AM)\n- reportCardLine([Story](https://gtm.example/c/rs/plan/c/c3)|Review|Dec 20, 2026, 9:00 AM)');
+ assert.equal(mine.description,'reportMineSaid(Omar)\n\n- reportCardLine([Reel](https://gtm.example/c/pq/plan/c/c1)|Ideas|Dec 8, 2026, 9:00 AM)\n- reportCardLine([Story](https://gtm.example/c/pq/plan/c/c3)|Review|Dec 20, 2026, 9:00 AM)');
  const overdue=reportOf({...base,report:{what:'overdue'},link:()=>''});
  assert.equal(overdue.description,'reportOverdueSaid()\n\n- reportCardLine(#2 Post|Review|Dec 1, 2026, 9:00 AM)');
  assert.equal(reportOf({...base,cards:[],report:{what:'overdue'}}).description,'reportOverdueSaid()\n\nreportNothing()');

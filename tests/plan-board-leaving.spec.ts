@@ -5,7 +5,7 @@ import { signIn } from './sign-in';
 // #4226: what a person changed on a Plan board is saved when they go on to another page of gtmworks at once. The page's
 // writes go one after another, so on a slow line, or behind a file on its way, some still wait as the page is left. The
 // line is made slow in the browser: each write of a card is held until the test lets it go.
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
 
 async function opened(browser:Browser) {
@@ -62,16 +62,16 @@ test('changes made just before going to another page of gtmworks are saved, a fi
   await expect.poll(line.asked).toBe(1);
   await inside.locator(`[data-card="${cards[1]}"] .card-name`).click();
   await inside.locator('.card-window [data-focus="attach-action"]').click();
-  await inside.locator('.popover input[type=file]').setInputFiles({name:'إعلان المنتج.png',mimeType:'image/png',buffer:Buffer.alloc(200_000,7)});
+  await inside.locator('.popover input[type=file]').setInputFiles({name:'Café product ad.png',mimeType:'image/png',buffer:Buffer.alloc(200_000,7)});
   await inside.locator('.card-window').press('Escape');
   await completed(inside,cards[2]);
   // Another page of gtmworks's, opened in the same tab: the board is gone from it, and what it had not saved is sent on.
-  await page.getByRole('navigation').locator('a[href^="/c/rs-learning/"]:visible').first().click();
+  await page.getByRole('navigation').locator('a[href^="/c/pq-learning/"]:visible').first().click();
   await expect(page.locator('iframe')).toHaveCount(0);
   expect(line.asked()).toBe(1);
   expect(await saved()).toEqual({done:[],files:[]});
   line.letGo();
-  await expect.poll(saved,{timeout:20000}).toEqual({done:['Post','Reel'],files:[['إعلان المنتج.png',200_000]]});
+  await expect.poll(saved,{timeout:20000}).toEqual({done:['Post','Reel'],files:[['Café product ad.png',200_000]]});
  } finally { await context.close(); }
 });
 
@@ -134,10 +134,10 @@ test('what is added and changed while the connection is gone stays on the board,
   const list=inside.locator('[data-list]').first(), names=list.locator('.card .card-name');
   await context.setOffline(true);
   await list.getByRole('button',{name:'Add a card'}).click();
-  for(const words of ['Call the roaster about the lids','اطلب قايمة الأسعار']) { await page.keyboard.type(words); await page.keyboard.press('Enter'); }
+  for(const words of ['Call the roaster about the lids','Ask for the price list']) { await page.keyboard.type(words); await page.keyboard.press('Enter'); }
   await expect(inside.locator('#status')).toHaveText('You’re offline. Your changes are saved once you’re connected.');
   await completed(inside,cards[0]);
-  const all=['Post','Story','Reel','Call the roaster about the lids','اطلب قايمة الأسعار'];
+  const all=['Post','Story','Reel','Call the roaster about the lids','Ask for the price list'];
   await expect(names).toHaveText(all);
   // What the person writes next is theirs through the board's catching up.
   await list.getByRole('textbox',{name:'Card title'}).fill('Half a tit');
@@ -160,7 +160,7 @@ test('another page asked for while the connection is gone opens once it is back,
   await context.setOffline(true);
   await completed(inside,cards[0]);
   await completed(inside,cards[2]);
-  await page.getByRole('navigation').locator('a[href^="/c/rs-learning/"]:visible').first().click();
+  await page.getByRole('navigation').locator('a[href^="/c/pq-learning/"]:visible').first().click();
   await context.setOffline(false);
   await expect(page.locator('iframe')).toHaveCount(0);
   await expect.poll(saved,{timeout:20000}).toEqual({done:['Post','Reel'],files:[]});

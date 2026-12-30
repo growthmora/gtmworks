@@ -7,7 +7,7 @@ import { SidebarViewProvider } from '@/app/sidebar-view';
 import '@/app/globals.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/home', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-archive', () => ({ useConversationArchive: () => ({ archive: vi.fn(), confirm: null }) }));
 vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({ rename: vi.fn(), dialog: null }) }));
@@ -34,7 +34,7 @@ const list = async (conversations: object, width = 248) => {
  await page.viewport(1440, 900);
  vi.stubGlobal('fetch', async () => new Response('{}', { status: 404 }));
  const screen = await render(<div className="gw has-rail"><aside className="sidebar is-open" style={{ width, position: 'static' }}><SidebarViewProvider company="co-1" person="p-1" admin initial={{ known: true, view: { conversations: { everyone: true, ...conversations } }, revision: 1 }} agents={agents} drawn={['conversations']}>
-  <RecentChats person="p-1" slug="rs" company="co-1" chats={chats} admin people={[{ id: 'p-1', name: 'Nour', photo: null }, { id: 'p-2', name: 'Sara', photo: null }]}/>
+  <RecentChats person="p-1" slug="pq" company="co-1" chats={chats} admin people={[{ id: 'p-1', name: 'Nour', photo: null }, { id: 'p-2', name: 'Sara', photo: null }]}/>
  </SidebarViewProvider></aside></div>);
  const row = (id: string) => screen.container.querySelector<HTMLElement>(`.thread-row:has(a[href$="/conversations/${id}"])`)!;
  return { screen, row, name: (id: string) => row(id).querySelector('a')!.textContent, end: (id: string) => row(id).querySelector<HTMLElement>('.thread-end')! };

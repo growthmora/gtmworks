@@ -33,7 +33,7 @@ test.beforeAll(async({browser},testInfo)=>{
   findings:[{severity:'critical',category:'exfiltration',file:'SKILL.md',line:4,description:'Reads a private key and sends it out.'}],version:1});
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await query(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -48,9 +48,9 @@ const hubRows=async()=>(await laneRowsAsync(`select action,details->>'skill' as 
 
 test('an Administrator reads a hub Skill before installing it for every Agent, takes its update and removes it, each logged', async ({page}) => {
  await mkdir('test-results/screenshots',{recursive:true});
- await signIn(page,'omar@example.com','/c/rs-learning/skills');
+ await signIn(page,'omar@example.com','/c/pq-learning/skills');
  // The Skills page is seen first, so the browser holds it as it was before the install.
- await page.goto('/c/rs-learning/skills');
+ await page.goto('/c/pq-learning/skills');
  await page.getByRole('link',{name:'Add a skill'}).click();
  const hub=page.locator('#skill-hub');
  await expect(hub.getByRole('heading',{name:'Skills hub'})).toBeVisible();
@@ -91,7 +91,7 @@ test('an Administrator reads a hub Skill before installing it for every Agent, t
 
  // The hub's newer version shows as an update; taking it changes the Skill the Engine holds.
  fake.settings.hubCatalogue.get(ID)!.version=2; fake.settings.hubCatalogue.get(ID)!.text=text('Version two.');
- await page.goto('/c/rs-learning/skills?add=1');
+ await page.goto('/c/pq-learning/skills?add=1');
  await expect(every.getByRole('listitem')).toContainText('An update is available.');
  await every.getByRole('button',{name:'Take the update of one-three-one-rule for Every agent'}).click();
  await expect(page.getByText('one-three-one-rule is updated.')).toBeVisible();
@@ -109,8 +109,8 @@ test('an Administrator reads a hub Skill before installing it for every Agent, t
 test('a Manager is offered no hub, and its route refuses them', async ({page}) => {
  const asked=()=>fake.settings.managementRequests.filter(one=>one.path?.includes('/hub')).length;
  const before=asked();
- await signIn(page,'manager@example.com','/c/rs-learning/skills');
- await page.goto('/c/rs-learning/skills?add=1');
+ await signIn(page,'manager@example.com','/c/pq-learning/skills');
+ await page.goto('/c/pq-learning/skills?add=1');
  await expect(page.getByRole('link',{name:'Back to skills'})).toBeVisible();
  await expect(page.locator('#skill-hub')).toHaveCount(0);
  const read=await page.request.get(`/api/skill-hub?company=${company}&search=decision`);

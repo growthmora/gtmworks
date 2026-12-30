@@ -184,7 +184,7 @@ function fresh(actor) {
   lead_opening:false,created_at:'2026-12-20T10:00:00Z',archived_at:null};
  const rows={conversations:[row],members:[{company_id:company,person_id:actor,role:roles[actor],removed_at:null}],
   hermes_agents:[{id:agent,company_id:company,connection_id:'conn-1',name:'Lead',profile:'co-x',is_default:true}],
-  people:[{id:actor,name:roles[actor]==='owner'?'Omar':'Mona',photo:null}],companies:[{id:company,name:'RS Learning'}]};
+  people:[{id:actor,name:roles[actor]==='owner'?'Omar':'Mona',photo:null}],companies:[{id:company,name:'PQ Learning'}]};
  const filtered=(table,filters)=>{
   const source=rows[table]??[];
   return source.filter(item=>filters.every(([op,key,value])=>{

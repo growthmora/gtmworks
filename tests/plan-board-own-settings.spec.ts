@@ -7,7 +7,7 @@ import { signIn } from './sign-in';
 // shortcuts switched there are drawn on the board gone back to. A Settings left open after someone else signed in on the browser names the
 // earlier person: its change is refused, said as such, and the choice of whoever is signed in now is kept.
 const omar='20000000-0000-0000-0000-000000000001', manager='20000000-0000-0000-0000-000000000002';
-const slug='rs-learning', frame=`/c/${slug}/plan`, addon=`/c/${slug}/plan/addon`;
+const slug='pq-learning', frame=`/c/${slug}/plan`, addon=`/c/${slug}/plan/addon`;
 const settingsOf=(page:import('@playwright/test').Page)=>page.getByRole('main',{name:'Settings'});
 const choicesOf=async(person:string)=>(await laneRowsAsync<{colour_blind:boolean,shortcuts:boolean}>(`select colour_blind,shortcuts from plan_board.person_settings where person_id='${person}'`))[0]??null;
 const makeBoard=async(request:APIRequestContext,name:string)=>{

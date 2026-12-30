@@ -17,7 +17,7 @@ import '@/app/shell.css';
 import '@/app/settings.css';
 import { motionEnded } from '../settled';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const change = vi.fn<(company: string, agent: string, part: string, choice: string | null) => Promise<KeptLook | null>>(), reset = vi.fn<(company: string, agent: string) => Promise<KeptLook | null>>();
 afterEach(async () => { change.mockReset(); reset.mockReset(); await page.viewport(1280, 900); await cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }); });
@@ -30,7 +30,7 @@ const answer = (picked: KeptLook['picked'], at = '2026-11-24T11:00:00Z'): KeptLo
 const deferred = <T,>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; };
 function Page({ agent, owner = true, picked, children }: { agent: string, owner?: boolean, picked?: KeptLook['picked'], children: ReactNode }) {
  return <div className="gw"><><ToastHost/>
-  <LooksProvider looks={company(agent, picked)} change={owner ? { company: 'co-1', slug: 'rs-learning', save: change, reset } : null}>
+  <LooksProvider looks={company(agent, picked)} change={owner ? { company: 'co-1', slug: 'pq-learning', save: change, reset } : null}>
    <div className="sidebar-face"><AgentFace agent={agent} size={56}/></div>{children}
   </LooksProvider></></div>;
 }
@@ -43,7 +43,7 @@ const toastText = () => document.querySelector('.toast-host')?.textContent ?? ''
 test('the Owner opens the window from a made Agent\'s card; every press shows at once in every face behind it and saves, and Reset gives back the look it was given', async () => {
  const saved = deferred<KeptLook | null>();
  change.mockReturnValueOnce(saved.promise);
- await render(<Page agent="ag-card"><MadeCard slug="rs-learning" agent={made('ag-card')}/></Page>);
+ await render(<Page agent="ag-card"><MadeCard slug="pq-learning" agent={made('ag-card')}/></Page>);
  const opener = page.getByRole('button', { name: 'Change Reach’s look' });
  await expect.element(opener).toHaveTextContent('Change its look');
  await opener.click();
@@ -78,7 +78,7 @@ test('the Owner opens the window from a made Agent\'s card; every press shows at
 
 test('a save that fails puts the pick back with one short toast, and the keyboard stays on the choice that holds', async () => {
  change.mockResolvedValueOnce(null);
- await render(<Page agent="ag-fail"><MadeCard slug="rs-learning" agent={made('ag-fail')}/></Page>);
+ await render(<Page agent="ag-fail"><MadeCard slug="pq-learning" agent={made('ag-fail')}/></Page>);
  await page.getByRole('button', { name: 'Change Reach’s look' }).click();
  const circle = dialog().getByRole('radio', { name: 'Circle' });
  await expect.element(circle).toHaveFocus();
@@ -92,7 +92,7 @@ test('a save that fails puts the pick back with one short toast, and the keyboar
 test('answers out of order: an older failed save never undoes a newer pick, and a failed reset gives back the whole look kept before it', async () => {
  const first = deferred<KeptLook | null>(), second = deferred<KeptLook | null>();
  change.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
- await render(<Page agent="ag-order" picked={{ shape: 'blob', colour: 'jade' }}><MadeCard slug="rs-learning" agent={made('ag-order')}/></Page>);
+ await render(<Page agent="ag-order" picked={{ shape: 'blob', colour: 'jade' }}><MadeCard slug="pq-learning" agent={made('ag-order')}/></Page>);
  await page.getByRole('button', { name: 'Change Reach’s look' }).click();
  await dialog().getByRole('radio', { name: 'Rose' }).click();
  await dialog().getByRole('radio', { name: 'Sky' }).click();
@@ -113,8 +113,8 @@ test('answers out of order: an older failed save never undoes a newer pick, and 
 });
 
 test('any other Role sees no way to change a look, and the details\' face only hops', async () => {
- function Details() { const panel = useDetailsPanel('ag-viewer'); return <AgentDetails panel={panel} agent={{ id: 'ag-viewer', connection_id: 'c-1', name: 'Reach', main: false }} details={{ status: 'idle', tab: 'activity', tabs: { activity: null, tasks: null, files: null, memory: null, log: null } }} slug="rs-learning"/>; }
- await render(<Page agent="ag-viewer" owner={false}><MadeCard slug="rs-learning" agent={made('ag-viewer')}/><Details/><ul><LookRow agent={{ id: 'ag-viewer', name: 'Reach' }}/></ul></Page>);
+ function Details() { const panel = useDetailsPanel('ag-viewer'); return <AgentDetails panel={panel} agent={{ id: 'ag-viewer', connection_id: 'c-1', name: 'Reach', main: false }} details={{ status: 'idle', tab: 'activity', tabs: { activity: null, tasks: null, files: null, memory: null, log: null } }} slug="pq-learning"/>; }
+ await render(<Page agent="ag-viewer" owner={false}><MadeCard slug="pq-learning" agent={made('ag-viewer')}/><Details/><ul><LookRow agent={{ id: 'ag-viewer', name: 'Reach' }}/></ul></Page>);
  await expect.element(page.getByText('Open Reach')).toBeVisible();
  expect(page.getByRole('button', { name: 'Change Reach’s look' }).elements()).toHaveLength(0);
  expect(document.querySelector('.lk-pen')).toBeNull();
@@ -128,7 +128,7 @@ test('any other Role sees no way to change a look, and the details\' face only h
 });
 
 test('the Owner opens it from the pencil on the details\' face and from the Look row in Settings, whose words follow each press', async () => {
- function Details() { const panel = useDetailsPanel('ag-owner'); return <AgentDetails panel={panel} agent={{ id: 'ag-owner', connection_id: 'c-1', name: 'Reach', main: false }} details={{ status: 'idle', tab: 'activity', tabs: { activity: null, tasks: null, files: null, memory: null, log: null } }} slug="rs-learning"/>; }
+ function Details() { const panel = useDetailsPanel('ag-owner'); return <AgentDetails panel={panel} agent={{ id: 'ag-owner', connection_id: 'c-1', name: 'Reach', main: false }} details={{ status: 'idle', tab: 'activity', tabs: { activity: null, tasks: null, files: null, memory: null, log: null } }} slug="pq-learning"/>; }
  await render(<Page agent="ag-owner"><Details/><ul className="panel-card"><LookRow agent={{ id: 'ag-owner', name: 'Reach' }}/></ul></Page>);
  const pencil = page.getByRole('button', { name: 'Change Reach’s look' }).first();
  await expect.element(pencil).toHaveAttribute('aria-haspopup', 'dialog');
@@ -137,7 +137,7 @@ test('the Owner opens it from the pencil on the details\' face and from the Look
  await expect.element(dialog()).toBeVisible();
  // The big face is pressed from the keyboard too, and the link leads to all of the Agent's settings.
  await expect.element(dialog().getByRole('button', { name: 'Press Reach’s face' })).toBeVisible();
- await expect.element(dialog().getByRole('link', { name: 'All of the Agent’s settings' })).toHaveAttribute('href', '/c/rs-learning/agents/ag-owner/settings');
+ await expect.element(dialog().getByRole('link', { name: 'All of the Agent’s settings' })).toHaveAttribute('href', '/c/pq-learning/agents/ag-owner/settings');
  await dialog().getByRole('button', { name: 'Close' }).click();
  await expect.element(dialog()).not.toBeInTheDocument();
  await expect.element(pencil).toHaveFocus();
@@ -154,9 +154,9 @@ test('the Owner opens it from the pencil on the details\' face and from the Look
 
 // A look the page could not read is not in hand to change (#5127): no control is drawn, rather than one that opens nothing.
 test('while the looks could not be read, the Owner sees the face alone and no control that opens nothing', async () => {
- await render(<LooksProvider looks={{ agents: {}, removed: {} }} change={{ company: 'co-1', slug: 'rs-learning', save: change, reset }}>
+ await render(<LooksProvider looks={{ agents: {}, removed: {} }} change={{ company: 'co-1', slug: 'pq-learning', save: change, reset }}>
   <DetailsFace agent={{ id: 'ag-unread', name: 'Reach' }}><AgentFace agent="ag-unread" size={56}/></DetailsFace>
-  <MadeCard slug="rs-learning" agent={made('ag-unread')}/><ul><LookRow agent={{ id: 'ag-unread', name: 'Reach' }}/></ul>
+  <MadeCard slug="pq-learning" agent={made('ag-unread')}/><ul><LookRow agent={{ id: 'ag-unread', name: 'Reach' }}/></ul>
  </LooksProvider>);
  await expect.element(page.getByText('Open Reach')).toBeVisible();
  expect(behind('ag-unread')).toHaveLength(3);
@@ -181,7 +181,7 @@ test('the outlines every face draws from are drawn once, by the outermost provid
 test('chosen is never shown by colour alone, and on a phone it is a sheet from the bottom whose glow is not cut off', async () => {
  await page.viewport(390, 844);
  change.mockResolvedValue(answer({ shape: 'squircle' }));
- await render(<Page agent="ag-phone"><MadeCard slug="rs-learning" agent={made('ag-phone')}/></Page>);
+ await render(<Page agent="ag-phone"><MadeCard slug="pq-learning" agent={made('ag-phone')}/></Page>);
  await page.getByRole('button', { name: 'Change Reach’s look' }).click();
  const sheet = dialog();
  await expect.element(sheet).toBeVisible();

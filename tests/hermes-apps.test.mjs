@@ -468,11 +468,11 @@ test('a command server\'s keys are saved in the profile, referenced by its entry
  const {fake,target,servers}=await companyEngine();
  try {
   const profile=fake.settings.profiles.get(target.profile);
-  const keys=[{name:'ODOO_API_KEY',value:'odoo-secret-value'},{name:'GA4_TOKEN',value:'سطر\nثاني'}];
+  const keys=[{name:'ODOO_API_KEY',value:'odoo-secret-value'},{name:'GA4_TOKEN',value:'café\nnaïve'}];
   fake.settings.managementRequests.length=0;
   assert.equal(await prepareCommandServer(target,{key:'odoo',command:'uvx',args:['odoo-mcp'],keys}),null);
   assert.equal(profile.env[entryKey(profile,'odoo','ODOO_API_KEY')],b64('odoo-secret-value'));
-  assert.equal(profile.env[entryKey(profile,'odoo','GA4_TOKEN')],b64('سطر\nثاني'),'a value with a line break and Arabic letters is stored whole');
+  assert.equal(profile.env[entryKey(profile,'odoo','GA4_TOKEN')],b64('café\nnaïve'),'a value with a line break and accented letters is stored whole');
   const added=refsOf(servers().odoo);
   assert.equal(added.length,2,'the entry holds only the references');
   for(const [name,value] of added) assert.equal(value,`\${${name}}`);

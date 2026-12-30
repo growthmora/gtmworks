@@ -67,7 +67,7 @@ async function openConversationsMenu(page:Page) {
  return conversationsMenu(page);
 }
 async function signedIn(page:Page) {
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await openNavigation(page);
  await expect(sidebar(page).getByRole('link',{name:'Echo brief'})).toBeVisible({timeout:20000});
 }
@@ -233,11 +233,11 @@ test('sections are hidden, reordered by the keyboard and by dragging, and folded
  await page.reload(); await openNavigation(page);
  await expect(page).toHaveTitle(/^\(2\) /);
  // Each tab names its page (#5418), the count still in front: a chat by its title, a part of Settings by its name.
- await page.goto(`/c/rs-learning/conversations/${chatId(1)}`);
- await expect(page).toHaveTitle('(2) Charlie plan · \u2068RS Learning\u2069 · gtmworks');
- await page.goto('/c/rs-learning/settings?section=members');
- await expect(page).toHaveTitle('(2) Members · \u2068RS Learning\u2069 · gtmworks');
+ await page.goto(`/c/pq-learning/conversations/${chatId(1)}`);
+ await expect(page).toHaveTitle('(2) Charlie plan · \u2068PQ Learning\u2069 · gtmworks');
+ await page.goto('/c/pq-learning/settings?section=members');
+ await expect(page).toHaveTitle('(2) Members · \u2068PQ Learning\u2069 · gtmworks');
  // Inbox's own panel stands in the list's place, and the count stays in the tab (#5463).
- await page.goto('/c/rs-learning/approvals');
- await expect(page).toHaveTitle(/^\(2\) .* · \u2068RS Learning\u2069 · gtmworks$/);
+ await page.goto('/c/pq-learning/approvals');
+ await expect(page).toHaveTitle(/^\(2\) .* · \u2068PQ Learning\u2069 · gtmworks$/);
 });

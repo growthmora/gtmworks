@@ -49,10 +49,10 @@ async function listen() {
 }
 
 for (const [name, path] of [
-  ['the board', '/c/rs-learning/work/kanban'],
-  ['Settings', '/c/rs-learning/settings'],
-  ['Settings › Models, with its parts streaming in', '/c/rs-learning/settings?section=models'],
-  ['the Plan board', '/c/rs-learning/plan'],
+  ['the board', '/c/pq-learning/work/kanban'],
+  ['Settings', '/c/pq-learning/settings'],
+  ['Settings › Models, with its parts streaming in', '/c/pq-learning/settings?section=models'],
+  ['the Plan board', '/c/pq-learning/plan'],
 ] as const) {
   test(`${name} hydrates with no error however late the rows of its page arrive`, async ({ page }) => {
     test.setTimeout(300_000);

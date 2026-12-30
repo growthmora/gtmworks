@@ -2,8 +2,8 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(14);
 -- #621 (spec #611). The Company's Engine moved a request from one subscription account to the next: the worker copies
--- each move into the Company's log once, as gtmworks's own entry, with the two accounts' names. RS Learning (1): Omar
--- (…01) is its Owner, …02 a Manager who is no Member of R&S Consultations (2).
+-- each move into the Company's log once, as gtmworks's own entry, with the two accounts' names. PQ Learning (1): Omar
+-- (…01) is its Owner, …02 a Manager who is no Member of P&Q Consultations (2).
 set local role service_role;
 select is(public.record_provider_switches('10000000-0000-0000-0000-000000000001',
  '[{"id":"0123456789abcdef0123456789abcdef","provider":"openai-codex","from":"c0dex1","to":"c0dex2","from_name":"ChatGPT · Said","to_name":"ChatGPT 2","at":1795000000.5},
@@ -12,7 +12,7 @@ select is(public.record_provider_switches('10000000-0000-0000-0000-000000000001'
 select is(public.record_provider_switches('10000000-0000-0000-0000-000000000001',
  '[{"id":"0123456789abcdef0123456789abcdef","provider":"openai-codex","from":"c0dex1","to":"c0dex2","from_name":"ChatGPT · Said","to_name":"ChatGPT 2","at":1795000000.5}]'),
  0,'a move read again is not copied again');
--- R&S Consultations' own Engine moved one request too.
+-- P&Q Consultations' own Engine moved one request too.
 select public.record_provider_switches('10000000-0000-0000-0000-000000000002',
  '[{"id":"55555555555555555555555555555555","provider":"openai-codex","from":"other1","to":"other2","from_name":"ChatGPT","to_name":"ChatGPT 2","at":1795000000}]');
 select throws_ok($$select public.record_provider_switches('10000000-0000-0000-0000-000000000001',

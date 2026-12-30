@@ -10,10 +10,10 @@ import { twoFrames } from './two-frames';
 import '@/app/settings.css';
 
 // The page the host is on; a test that opens another page sets it and draws the host again.
-const at = vi.hoisted(() => ({ path: '/c/rs-learning/chat' }));
+const at = vi.hoisted(() => ({ path: '/c/pq-learning/chat' }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => at.path, useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); at.path = '/c/rs-learning/chat'; history.replaceState(null, '', '/'); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); at.path = '/c/pq-learning/chat'; history.replaceState(null, '', '/'); });
 
 // A modal window over the page, as a Card's window opens over the board (app/card-window.tsx: a dialog shown modal).
 function Window({ title }: { title: string }) {
@@ -105,7 +105,7 @@ test('a toast’s 2.8 seconds start once it is drawn, so a page that draws nothi
 // the Card, so its 2.8 seconds start once the Card's page is shown, however long it takes to arrive (#746).
 test('a toast raised as its page opens another starts its 2.8 seconds once that page is shown', async () => {
  fakeClock();
- history.replaceState(null, '', '/c/rs-learning/work/kanban'); at.path = '/c/rs-learning/work/kanban';
+ history.replaceState(null, '', '/c/pq-learning/work/kanban'); at.path = '/c/pq-learning/work/kanban';
  const page = () => <><ToastHost/></>;
  const screen = await render(page());
  toast('It needs your OK first. Decide here and the card moves on its own', { icon: 'hand', opensPage: true });
@@ -116,7 +116,7 @@ test('a toast raised as its page opens another starts its 2.8 seconds once that 
  await vi.advanceTimersByTimeAsync(5000);
  expect([...toasts()].map(each => each.textContent)).toEqual(['It needs your OK first. Decide here and the card moves on its own']);
  expect(leaving()).toHaveLength(0);
- at.path = '/c/rs-learning/work/kanban/5';
+ at.path = '/c/pq-learning/work/kanban/5';
  await screen.rerender(page());
  await untilDrawn(() => vi.getTimerCount() > 0, 'the toast\'s clock');
  await vi.advanceTimersByTimeAsync(2799);

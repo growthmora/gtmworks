@@ -13,7 +13,7 @@ import { toast } from '@/app/toast';
 // A page opened after a provider's usage limit (#2520): the limit a Turn ended on is read again from the server, so a
 // reset three days away still shows its day and offers Retry; the press arms the retry and the page then follows it,
 // saying when it is sent. A reset today is retried by itself, so the page opened meanwhile follows the retry waiting.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 vi.mock('@/app/toast', () => ({ toast: vi.fn() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
@@ -39,7 +39,7 @@ function server(live: object[]) {
 }
 const page = ({ limited, open = false }: { limited?: string, open?: boolean }) => {
  const frame = { ...record, conversation: { ...record.conversation, id: `${record.conversation.id}-${++opens}` } };
- return <><div><ConversationView slug="rs" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
+ return <><div><ConversationView slug="pq" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
   <EngineLoaded initial={frame} team={false} open={open} limited={limited}/></ConversationView></div></>;
 };
 const dayOf = (at: number) => new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'short' }).format(at);
@@ -132,7 +132,7 @@ test.each([
  expect(posts).toEqual([{ company: 'co-1', conversation: expect.any(String), run: 't-near', intent: 'stop' }]);
  const [text] = vi.mocked(toast).mock.calls[0];
  expect(text).toBe(said);
- expect(text).not.toMatch(/message|box|رسالت|المربع/);
+ expect(text).not.toMatch(/message|box/);
 });
 
 // #2669: the Engine's wait line is the Turn's while it runs: the Turn's end line lets it go at once, not only once the

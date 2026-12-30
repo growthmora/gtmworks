@@ -5,7 +5,7 @@ select plan(11);
 -- #16, #1093: "Waiting on you" lists the waiting items addressed to the reader, of kinds still drawn, and the Agents
 -- waiting for their keys; the old board's approval, the three request queues, a stored question, hand or permission, the
 -- rule record, a Channel's item and a note's mention are no rows of it, also where an install holds them. Two Members of
--- RS Learning: Omar (Owner) and the Manager, each with a Conversation. The test brings its own Agent and both
+-- PQ Learning: Omar (Owner) and the Manager, each with a Conversation. The test brings its own Agent and both
 -- Conversations, so it needs no fixture.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('61000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-0000000000f1','Lead',false,'waiting') on conflict do nothing;
 insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'61000000-0000-0000-0000-000000000001' from public.members where company_id='10000000-0000-0000-0000-000000000001' and removed_at is null and role<>'owner' on conflict do nothing;
@@ -49,7 +49,7 @@ select is((select count(*)::int from public.waiting_list('10000000-0000-0000-000
 
 -- Acting where an item came from clears it, and only it.
 reset role;
-insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id) values ('10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','عمر','The early-price offer','62000000-0000-0000-0000-00000000aaa1','waiting-test-run');
+insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id) values ('10000000-0000-0000-0000-000000000001','62000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','Omar','The early-price offer','62000000-0000-0000-0000-00000000aaa1','waiting-test-run');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is((select string_agg(kind||':'||title,' | ') from public.waiting_list('10000000-0000-0000-0000-000000000001')),null,'a reply in the Conversation clears the item that names it');

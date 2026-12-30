@@ -9,7 +9,7 @@ import '@/app/settings.css';
 
 // #5426: what a Routine starts after, chosen in its settings. Each choice that may not be kept says why where it was made, and is sent
 // before every other change, so a refused one leaves them all unmade.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useParams: () => ({ slug: 'rs-learning' }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useParams: () => ({ slug: 'pq-learning' }) }));
 vi.mock('@/app/toast', () => ({ toast: vi.fn() }));
 afterEach(() => { vi.unstubAllGlobals(); });
 

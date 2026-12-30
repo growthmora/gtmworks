@@ -14,7 +14,7 @@ const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000
  viewer:'20000000-0000-0000-0000-000000000004',multi:'20000000-0000-0000-0000-000000000005'};
 const company='10000000-0000-0000-0000-000000000001';
 const nour={id:'a5555000-0000-4000-8000-000000000001',name:'Nour',profile:'ag-a5555000000040008000000000000001'};
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const {en}=cataloguesOf('addons/plan-board/messages');
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 const clip=readFileSync('tests/fixtures/plan-board-content.mp4');

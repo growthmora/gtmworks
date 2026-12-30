@@ -10,7 +10,7 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 // steps back and forth and to today, shows each card on its due day and each checklist item on its own, moves a card to
 // another day (its due date with it) and adds a card on a day. Through gtmworks's gate, in English.
 const people={ reviewer:'20000000-0000-0000-0000-000000000003', manager:'20000000-0000-0000-0000-000000000002', viewer:'20000000-0000-0000-0000-000000000004' };
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const en=catalogues.en;
 const zone='Africa/Cairo';
@@ -153,7 +153,7 @@ test(`a Member switches a board to the Table and Calendar views, sorts, moves an
   // Trello's measured switcher: its popover 304 px wide, its rows 32 px high, with no lock or paid mark.
   expect(Math.round((await inner.locator('.views-menu').boundingBox())!.width)).toBe(304);
   expect((await viewItems.first().boundingBox())!.height).toBe(32);
-  await expect(inner.locator('.views-menu')).not.toContainText(/Premium|Upgrade|بريميوم|ترقية/i);
+  await expect(inner.locator('.views-menu')).not.toContainText(/Premium|Upgrade/i);
   await viewsButton.click();
   await expect(inner.locator('#canvas .list')).toHaveCount(2);
 
@@ -164,7 +164,7 @@ test(`a Member switches a board to the Table and Calendar views, sorts, moves an
   // Trello's panel: the sheet inset 12 px over the board on every side, there being no bottom bar here to stay clear of
   // (#4102), its close, and no lock or paid mark on the view.
   await expect(inner.locator('.view-panel .table-view .view-close')).toBeVisible();
-  await expect(inner.locator('.view-panel')).not.toContainText(/Premium|Upgrade|بريميوم|ترقية/i);
+  await expect(inner.locator('.view-panel')).not.toContainText(/Premium|Upgrade/i);
   const panel=(await inner.locator('.view-panel').boundingBox())!, canvasBox=(await inner.locator('#canvas').boundingBox())!;
   expect([Math.round(panel.x-canvasBox.x),Math.round(canvasBox.x+canvasBox.width-panel.x-panel.width),Math.round(canvasBox.y+canvasBox.height-panel.y-panel.height)]).toEqual([12,12,12]);
   const table=inner.getByRole('table',{name:en.tableCaption});
@@ -174,7 +174,7 @@ test(`a Member switches a board to the Table and Calendar views, sorts, moves an
   const rowOf=(name:string)=>table.locator('tbody tr',{has:inner.locator(`.row-name:text-is("${name}")`)});
   await expect(rowOf('Reel').locator('td').nth(1)).toHaveText('Ideas');
   await expect(rowOf('Reel').locator('.chip.label')).toHaveCount(1);
-  await expect(rowOf('Reel').getByRole('img',{name:'مراجع'})).toBeVisible();
+  await expect(rowOf('Reel').getByRole('img',{name:'Rita'})).toBeVisible();
   await expect(rowOf('Reel').locator('.dates-badge')).toBeVisible();
   await expect(rowOf('Webinar').locator('td').last()).toHaveText('YouTube');
   // Sorted by the card's name, up then down; by due date, the undated last; then the board's order again.
@@ -274,7 +274,7 @@ test(`a Member switches a board to the Table and Calendar views, sorts, moves an
   // A card on its day: its name, a box marking it complete and its members' faces.
   const reelEntry=dayCell(today).locator('.cal-card');
   await expect(reelEntry).toHaveText(['Reel']);
-  await expect(reelEntry.getByRole('img',{name:'مراجع'})).toBeVisible();
+  await expect(reelEntry.getByRole('img',{name:'Rita'})).toBeVisible();
   await expect(reelEntry.getByRole('checkbox',{name:fill(en.markComplete,'Reel')})).not.toBeChecked();
   // Moved a week on with Alt and the down arrow, at the same time of day: the Calendar follows it, the keyboard on it.
   // Its time of day in Cairo, which Cairo's summer time moves an hour from winter's.

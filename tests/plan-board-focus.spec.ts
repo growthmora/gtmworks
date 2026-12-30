@@ -12,7 +12,7 @@ import { signIn } from './sign-in';
 const people={manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003',viewer:'20000000-0000-0000-0000-000000000004',multi:'20000000-0000-0000-0000-000000000005'};
 const company='10000000-0000-0000-0000-000000000001';
 const nour={id:'a5556000-0000-4000-8000-000000000001',name:'Nour',profile:'ag-a5556000000040008000000000000001'};
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const {en}=cataloguesOf('addons/plan-board/messages');
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 const wide={width:1440,height:900}, phone={width:390,height:844}, sizes=[wide,phone];
@@ -99,7 +99,7 @@ test('one card of each kind is in the section its submission says or in none, wh
   for(const by of [admin.request,reviewer.request]) expect(cardsOf(await focusOf(by,board))).toEqual(expected);
   const focus=await focusOf(admin.request,board);
   expect(focus.changes[0]).toMatchObject({reasons:['facts'],note:'السعر is wrong'});
-  expect(focus.hold[0]).toMatchObject({reason:'ننتظر السعر الجديد',by:'مدير'});
+  expect(focus.hold[0]).toMatchObject({reason:'ننتظر السعر الجديد',by:'Marta'});
   // The feed and the board's own number hold the same pieces in the same order.
   const feed=(await done(reviewer.request,'GET',`boards/${board}/content`)).waiting as {id:string}[];
   expect(focus.waiting.map(one=>one.submission)).toEqual(feed.map(one=>one.id));
@@ -310,7 +310,7 @@ test('an Admin names the schedule list in the board menu, a Member puts a card o
   await page.goto(`${frame}/b/${board}`);
   await showView(inner,'focus');
   await settled(inner.locator('.focus-view'),'Focus');
-  await expect(sectionOf(inner,'waiting').locator('.focus-title')).toHaveText(new RegExp(`^Waiting for .*مراجع`));
+  await expect(sectionOf(inner,'waiting').locator('.focus-title')).toHaveText(new RegExp(`^Waiting for .*Rita`));
   // Focus says what the schedule list is for, and opens the board menu there.
   await inner.locator('.focus-name-schedule button').click();
   const select=inner.locator('#schedule-list');

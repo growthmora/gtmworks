@@ -299,19 +299,19 @@ test('a failed server action writes one structured log line with its name and no
  const env={SUPABASE_SERVICE_ROLE_KEY:'service-role-value-1234',WEBHOOK_ENCRYPTION_KEY:'webhook-key-value-5678',NODE_ENV:'production'};
  const lines=[];
 
- const form=new FormData(); form.set('company','0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90'); form.set('slug','rs-learning'); form.set('secret','must-not-appear-in-the-log');
+ const form=new FormData(); form.set('company','0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90'); form.set('slug','pq-learning'); form.set('secret','must-not-appear-in-the-log');
  const changeMember=withActionLog('changeMember',async()=>{ const error=new Error('invite failed for key service-role-value-1234 with token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl and code 123456'); error.status=422; throw error; },{write:line=>lines.push(line),env});
  await assert.rejects(changeMember(form),/invite failed/);
  assert.equal(lines.length,1);
  const entry=JSON.parse(lines[0]);
  assert.deepEqual([entry.event,entry.action,entry.outcome,entry.status,entry.errorClass],['server_action_failed','changeMember','threw',422,'Error']);
  assert.match(entry.message,/invite failed for key \[redacted\]/);
- assert.deepEqual([entry.company,entry.slug],['0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90','rs-learning']);
+ assert.deepEqual([entry.company,entry.slug],['0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90','pq-learning']);
  for(const secret of ['must-not-appear-in-the-log','service-role-value-1234','webhook-key-value-5678','eyJhbGciOiJIUzI1NiJ9','123456']) assert.ok(!lines[0].includes(secret),secret);
  logActionFailure('saveLanguage',{message:'permission denied',code:'42501'},{write:line=>lines.push(line),env});
  logActionFailure('revokeAgentKey',{message:'no key matched'},{write:line=>lines.push(line),env,form});
  const handled=JSON.parse(lines[2]);
- assert.deepEqual([handled.action,handled.outcome,handled.company,handled.slug],['revokeAgentKey','returned','0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90','rs-learning']);
+ assert.deepEqual([handled.action,handled.outcome,handled.company,handled.slug],['revokeAgentKey','returned','0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90','pq-learning']);
  const bad=new FormData(); bad.set('company','not-an-id'); bad.set('slug','Has Spaces and \n newline');
  assert.deepEqual(companyContext(bad),{company:null,slug:null});
  const returned=JSON.parse(lines[1]);
@@ -343,12 +343,12 @@ test('a Settings open writes one line in the chat_opened shape, with its section
  assert.equal(JSON.parse(settingsOpenLine({company:'x',section:'<script>',steps:{}})).section,null);
  const headers=values=>({get:name=>values[name]??null});
  const query={section:'agents',agent:'a'};
- assert.equal(settingsRenderKind(headers({'next-router-prefetch':'1'}),'rs',query),'prefetch');
+ assert.equal(settingsRenderKind(headers({'next-router-prefetch':'1'}),'pq',query),'prefetch');
  // Moving to another section is an open; the same section and Agent drawn again, in any order of the address, a refresh.
- assert.equal(settingsRenderKind(headers({rsc:'1',referer:'http://x/c/rs/settings?section=models'}),'rs',query),'open');
- assert.equal(settingsRenderKind(headers({rsc:'1',referer:'http://x/c/rs/settings?agent=a&section=agents'}),'rs',query),'refresh');
- assert.equal(settingsRenderKind(headers({rsc:'1',referer:'http://x/c/rs/home'}),'rs',query),'open');
- assert.equal(settingsRenderKind(headers({}),'rs',query),'open');
+ assert.equal(settingsRenderKind(headers({rsc:'1',referer:'http://x/c/pq/settings?section=models'}),'pq',query),'open');
+ assert.equal(settingsRenderKind(headers({rsc:'1',referer:'http://x/c/pq/settings?agent=a&section=agents'}),'pq',query),'refresh');
+ assert.equal(settingsRenderKind(headers({rsc:'1',referer:'http://x/c/pq/home'}),'pq',query),'open');
+ assert.equal(settingsRenderKind(headers({}),'pq',query),'open');
 });
 
 test('an Engine\'s change of state is one line with its cause, and a failed call names why (#772)',async()=>{
@@ -377,28 +377,28 @@ test('an apps read that failed is one line with its cause, ids only (#770)',asyn
 
 test('a page render is told apart as an open, a prefetch or a refresh from the router\'s headers (#762)',async()=>{
  const {renderKind}=await import('../lib/diagnostics.mjs');
- const path='/c/rs-learning/conversations/0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90';
+ const path='/c/pq-learning/conversations/0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90';
  assert.equal(renderKind(new Headers(),path),'open');
- assert.equal(renderKind(new Headers({rsc:'1','next-router-prefetch':'1',referer:'http://app/c/rs-learning/numbers'}),path),'prefetch');
+ assert.equal(renderKind(new Headers({rsc:'1','next-router-prefetch':'1',referer:'http://app/c/pq-learning/numbers'}),path),'prefetch');
  assert.equal(renderKind(new Headers({rsc:'1',referer:`http://app${path}`}),path),'refresh');
- assert.equal(renderKind(new Headers({rsc:'1',referer:'http://app/c/rs-learning/numbers'}),path),'open');
+ assert.equal(renderKind(new Headers({rsc:'1',referer:'http://app/c/pq-learning/numbers'}),path),'open');
  assert.equal(renderKind(new Headers({rsc:'1'}),path),'open');
 });
 
 test('a page read whole ahead of a press is a prefetch in the log, and still carries what an open does (#5459)',async()=>{
  const {renderKind,settingsRenderKind,carriesWholePage}=await import('../lib/diagnostics.mjs');
  const {readAheadHeader}=await import('../lib/read-ahead.mjs');
- const path='/c/rs-learning/conversations/0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90';
+ const path='/c/pq-learning/conversations/0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90';
  // What Next.js sends for it is an open's request to the letter (no `next-router-prefetch`), and the mark lib/link.tsx adds.
  const ahead=referer=>new Headers({rsc:'1',[readAheadHeader]:'1',referer:`http://app${referer}`});
- assert.equal(renderKind(ahead('/c/rs-learning/numbers'),path),'prefetch');
- assert.equal(settingsRenderKind(ahead('/c/rs/settings?section=models'),'rs',{section:'agents'}),'prefetch');
+ assert.equal(renderKind(ahead('/c/pq-learning/numbers'),path),'prefetch');
+ assert.equal(settingsRenderKind(ahead('/c/pq/settings?section=models'),'pq',{section:'agents'}),'prefetch');
  // The page shown, read again, stays a refresh: nobody waited for either.
  assert.equal(renderKind(ahead(path),path),'refresh');
  // The press opens the page read ahead, so it holds what an open's does; the short prefetch and a refresh do not.
- assert.equal(carriesWholePage(ahead('/c/rs-learning/numbers'),path),true);
+ assert.equal(carriesWholePage(ahead('/c/pq-learning/numbers'),path),true);
  assert.equal(carriesWholePage(new Headers(),path),true);
- assert.equal(carriesWholePage(new Headers({rsc:'1',referer:'http://app/c/rs-learning/numbers'}),path),true);
+ assert.equal(carriesWholePage(new Headers({rsc:'1',referer:'http://app/c/pq-learning/numbers'}),path),true);
  assert.equal(carriesWholePage(new Headers({rsc:'1','next-router-prefetch':'1'}),path),false);
  assert.equal(carriesWholePage(ahead(path),path),false);
 });

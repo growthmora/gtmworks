@@ -13,7 +13,7 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 // boards a person picks, only boards they may see. Through gtmworks's gate, in English. The install's map is
 // the lane's fake (playwright.config.ts): tiles at :8647, the place search at :8648, so no test reaches OpenStreetMap.
 const people={ reviewer:'20000000-0000-0000-0000-000000000003', manager:'20000000-0000-0000-0000-000000000002', viewer:'20000000-0000-0000-0000-000000000004' };
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const en=catalogues.en;
 const query=async(sql:string)=>(await laneRunAsync(sql)).trim();
@@ -222,7 +222,7 @@ test(`a Member sets a card's location, sees it on the Map view, adds a card from
   // ---------- the Map view ----------
   await inner.getByRole('button',{name:en.views,exact:true}).click();
   await expect(inner.locator('.views-menu .views-item')).toHaveText([en.viewBoard,en.viewTable,en.viewCalendar,en.viewTimeline,en.viewDashboard,en.viewMap,en.workspaceTable,en.workspaceCalendar]);
-  await expect(inner.locator('.views-menu')).not.toContainText(/Premium|Upgrade|بريميوم|ترقية/i);
+  await expect(inner.locator('.views-menu')).not.toContainText(/Premium|Upgrade/i);
   await inner.locator('.views-menu .views-item[data-view="map"]').click();
   const map=inner.getByRole('application',{name:en.mapOfBoard});
   await expect(map).toBeVisible();
@@ -262,7 +262,7 @@ test(`a Member sets a card's location, sees it on the Map view, adds a card from
   const views=page.frameLocator('iframe');
   await expect(views.getByRole('heading',{name:en.viewTable,level:1})).toBeVisible();
   // No billing entry appears (#2360).
-  expect(await views.locator('body').innerText()).not.toMatch(/billing|premium|upgrade|فاتورة|ترقية/i);
+  expect(await views.locator('body').innerText()).not.toMatch(/billing|premium|upgrade/i);
   // Trello's filter popover holds the boards the table and calendar show (#2360).
   await views.getByRole('button',{name:en.filter}).click();
   await expect(views.getByRole('dialog',{name:en.filter})).toBeVisible();
