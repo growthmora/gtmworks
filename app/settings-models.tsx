@@ -1,7 +1,7 @@
 'use client';
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
-import { speechProviders } from '@/lib/speech-providers.mjs';
+import { speechProviders } from '@/lib/settings-voice-providers.mjs';
 import { companyEffortOf, companyEfforts, effortHintKey, effortLabelKey } from '@/lib/engine-effort.mjs';
 import { counted } from '@/lib/i18n.mjs';
 import { toast } from './toast';

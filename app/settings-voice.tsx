@@ -1,6 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
-import { speechProviders } from '@/lib/speech-providers.mjs';
+import { speechProviders } from '@/lib/settings-voice-providers.mjs';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
 import { withinLimit } from '@/lib/within-limit';
 import { useEffect, useState, type ReactNode } from 'react';

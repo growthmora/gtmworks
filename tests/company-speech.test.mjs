@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { heardBy, speechProviders } from '../lib/speech-providers.mjs';
+import { heardBy, speechProviders } from '../lib/settings-voice-providers.mjs';
 import { readSpeech, writeSpeech, readConversing } from '../lib/engine/speech.mjs';
 import { hermesEngine } from '../lib/engine/contract.mjs';
 import { changeCompanySpeech, readCompanySpeech, changeCompanyVoice, readCompanyVoice, deepgramCommand, deepgramArabic, openingLiveVoice } from '../lib/company-speech.mjs';
