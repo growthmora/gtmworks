@@ -8,7 +8,7 @@ promise: Only an active Owner sets or removes a key; every member reads only nam
 promise: No key reaches an answer, a log line or a database call when the Engine takes it, refuses it or never answers; a change reads in the log by its provider in both languages; the install guide says the key lives in the agent engine only.
 promise: Work on a Company's keys queues behind work on the same Company whatever the letter case of its id (#634).
 promise: An Agent a removal missed is named with the providers whose removed key it still holds.
-promise: A provider that answers only at its own address is not offered and takes no key; a key already held is listed and removed (ADR 0076).
+promise: A provider that answers only at its own address is not offered and takes no key; a key already held is listed and removed (ADR 0076); with the address set on an Agent's own profile it is as any other, while the space's address alone changes nothing.
 runtime: 10.3 s
 also guarded by: supabase/tests/provider_keys.sql (the profiles per member, the change per Role and its audit and log rows)
 also guarded by, install job (a key set and removed on the pinned Engine)

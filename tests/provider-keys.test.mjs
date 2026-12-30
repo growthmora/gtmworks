@@ -49,6 +49,17 @@ test('a provider that answers only at its own address is not offered and takes n
   assert.ok([one.space,...one.agents].every(name=>!envOf(fake,name).LM_API_KEY&&!envOf(fake,name).AZURE_FOUNDRY_API_KEY),'nothing is written');
   for(const name of [one.space,...one.agents]) fake.settings.profiles.get(name).env={LM_API_KEY:known};
   assert.deepEqual(await listed(),[{provider:'lmstudio',label:'LM Studio',set:true,needsAddress:true}]);
+  // The install owner's address, set in the Engine's dashboard: an Agent reads its own profile's alone.
+  fake.settings.envRows.push({env:'LM_BASE_URL',provider:'lmstudio',label:'LM Studio',primary:false,password:false,category:'provider'});
+  const asOwner=async()=>(await readProviderKeys(install(fake),{space:one.space,profiles:one.agents})).keys.find(row=>row.provider==='lmstudio');
+  const address='http://models.example:1234/v1';
+  fake.settings.profiles.get(one.space).env.LM_BASE_URL=address;
+  assert.equal((await asOwner()).needsAddress,true,'the space\'s address reaches no Agent');
+  assert.equal((await setProviderKey(install(fake),{space:one.space,profiles:one.agents,provider:'lmstudio',value:known})).state,'unknownProvider');
+  fake.settings.profiles.get(one.agents[1]).env.LM_BASE_URL=address;
+  assert.deepEqual(await asOwner(),{provider:'lmstudio',label:'LM Studio',set:true});
+  assert.equal((await setProviderKey(install(fake),{space:one.space,profiles:one.agents,provider:'lmstudio',value:`${known}-new`})).state,'written');
+  assert.ok([one.space,...one.agents].every(name=>envOf(fake,name).LM_API_KEY===`${known}-new`));
   assert.equal((await removeProviderKey(install(fake),{space:one.space,profiles:one.agents,provider:'lmstudio'})).state,'removed');
   assert.ok([one.space,...one.agents].every(name=>!envOf(fake,name).LM_API_KEY));
  } finally { await fake.close(); }
