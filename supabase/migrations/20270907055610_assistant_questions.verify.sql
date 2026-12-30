@@ -6,6 +6,6 @@ select json_build_object(
    and (select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid=f))
   from unnest(array['public.outside_assistant_question(uuid,text,jsonb)','public.forget_outside_assistant(uuid)']::regprocedure[]) f),
  'nobody_closes_anothers',(select bool_and(not has_function_privilege(r,'public.close_assistant_questions(uuid,uuid)','execute')) from unnest(array['anon','authenticated','service_role']) r),
- 'an_assistant_answers_none',(select prosrc like '%questionNotAnAssistants%' from pg_proc where oid='public.answer_agent_question(bigint,integer,text,uuid)'::regprocedure),
+ 'an_assistant_answers_none',(select bool_and(prosrc like '%questionNotAnAssistants%') from pg_proc where oid in ('public.answer_agent_question(bigint,integer,text,uuid)'::regprocedure,'public.put_off_agent_question(bigint,timestamptz)'::regprocedure)),
  'one_asker_each',(select count(*)=1 from pg_constraint where conname='agent_questions_asker_check' and conrelid='public.agent_questions'::regclass)
 );

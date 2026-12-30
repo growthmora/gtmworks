@@ -18,7 +18,7 @@ const questionId = (value: unknown): value is number => Number.isSafeInteger(val
 
 async function reader(method: 'GET' | 'POST', company: unknown) {
  const db = await supabase(); const { data: { user } } = await db.auth.getUser();
- // An Outside assistant's token is no session here, so it answers nothing that waits on its person (#5561, ADR 0106).
+ // An Outside assistant's token is no session here, so it answers nothing that waits on its person (#5561, ADR 0107).
  if (!user || !tokenClaims((await db.auth.getSession()).data.session?.access_token)) return { refused: refuse('signedOut', 401) };
  if (!isUuid(company)) return { refused: refuse('questionInvalid', 400) };
  const allowed = await routePermission(db, file, method, company, user.id);

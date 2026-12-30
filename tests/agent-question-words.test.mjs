@@ -19,5 +19,5 @@ test('an Outside assistant\'s question has its name, no chat to open, and says w
  const { agent: _, ...rest } = question; const its = /** @type {any} */ ({ ...rest, assistant: 'Claude' });
  assert.equal(askerName(its), 'Claude'); assert.equal(questionChat('acme', its), null); assert.equal(questionChat('acme', /** @type {any} */ (question)), '/c/acme/team/a');
  assert.equal(endSaid({ ...its, state: 'withdrawn', why: 'It was cut.' }).replace(/[\u2068\u2069]/g, ''), 'Claude withdrew it: It was cut.');
- assert.equal(endSaid({ ...its, state: 'closed', disconnected: true }).replace(/[\u2068\u2069]/g, ''), 'It closed when Claude was disconnected, so nobody reads an answer. Nothing was changed.');
+ assert.equal(endSaid({ ...its, state: 'closed', revoked: true }).replace(/[\u2068\u2069]/g, ''), 'It closed when the access of Claude was revoked, so nobody reads an answer. Nothing was changed.');
 });

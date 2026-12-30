@@ -859,20 +859,20 @@ CREATE TABLE public.agent_questions (
     sending_since timestamp with time zone,
     client_id uuid,
     assistant text,
-    disconnected boolean DEFAULT false NOT NULL,
+    revoked boolean DEFAULT false NOT NULL,
     CONSTRAINT agent_questions_answered_in_check CHECK ((answered_in = ANY (ARRAY['inbox'::text, 'chat'::text]))),
     CONSTRAINT agent_questions_answers_check CHECK (((cardinality(answers) >= 2) AND (cardinality(answers) <= 4))),
     CONSTRAINT agent_questions_asker_check CHECK ((((agent_id IS NULL) = (client_id IS NOT NULL)) AND ((client_id IS NULL) = (assistant IS NULL)) AND ((client_id IS NULL) OR (conversation_id IS NULL)))),
     CONSTRAINT agent_questions_assistant_check CHECK (((char_length(btrim(assistant)) >= 1) AND (char_length(btrim(assistant)) <= 100))),
     CONSTRAINT agent_questions_changed_check CHECK (((char_length(btrim(changed)) >= 1) AND (char_length(btrim(changed)) <= 500))),
     CONSTRAINT agent_questions_day_check CHECK (((closes_on IS NULL) = (closes_at IS NULL))),
-    CONSTRAINT agent_questions_disconnected_check CHECK (((disconnected = (state = 'closed'::text)) AND ((NOT disconnected) OR (client_id IS NOT NULL)))),
     CONSTRAINT agent_questions_end_check CHECK ((((state = 'open'::text) = (ended_at IS NULL)) AND ((state = 'answered'::text) = (answer IS NOT NULL)) AND ((state = 'answered'::text) = (answered_in IS NOT NULL)) AND ((state = 'withdrawn'::text) = (why IS NOT NULL)))),
     CONSTRAINT agent_questions_facts_check CHECK ((cardinality(facts) <= 3)),
     CONSTRAINT agent_questions_key_check CHECK (((char_length(key) >= 8) AND (char_length(key) <= 200))),
     CONSTRAINT agent_questions_pick_check CHECK ((pick = ANY (answers))),
     CONSTRAINT agent_questions_question_check CHECK (((char_length(btrim(question)) >= 1) AND (char_length(btrim(question)) <= 500))),
     CONSTRAINT agent_questions_reason_check CHECK (((char_length(btrim(reason)) >= 1) AND (char_length(btrim(reason)) <= 500))),
+    CONSTRAINT agent_questions_revoked_check CHECK (((revoked = (state = 'closed'::text)) AND ((NOT revoked) OR (client_id IS NOT NULL)))),
     CONSTRAINT agent_questions_sending_check CHECK ((((sending IS NULL) = (sending_since IS NULL)) AND ((sending IS NULL) = (sending_answer IS NULL)))),
     CONSTRAINT agent_questions_state_check CHECK ((state = ANY (ARRAY['open'::text, 'answered'::text, 'withdrawn'::text, 'closed'::text]))),
     CONSTRAINT agent_questions_why_check CHECK (((char_length(btrim(why)) >= 1) AND (char_length(btrim(why)) <= 500)))
@@ -884,7 +884,7 @@ ALTER TABLE public.agent_questions OWNER TO postgres;
 -- Name: TABLE agent_questions; Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON TABLE public.agent_questions IS 'What an Agent (#5559, ADR 0103) or a person''s own Outside assistant (#5561, ADR 0106) asked one person and left in their Inbox: the question as it was given, the chat an Agent''s came from (none for a Team chat), the day it closes with nothing done, and how it ended. `version` counts its wordings, so an answer is for the words that were read; `sending` is the one answer on its way to an Agent''s chat; `disconnected` is an assistant''s that closed because its person or an Administrator ended the assistant.';
+COMMENT ON TABLE public.agent_questions IS 'What an Agent (#5559, ADR 0103) or a person''s own Outside assistant (#5561, ADR 0107) asked one person and left in their Inbox: the question as it was given, the chat an Agent''s came from (none for a Team chat), the day it closes with nothing done, and how it ended. `version` counts its wordings, so an answer is for the words that were read; `sending` is the one answer on its way to an Agent''s chat; `revoked` is an assistant''s that closed because its person or an Administrator ended the assistant.';
 
 --
 -- Name: agent_question_card(public.agent_questions); Type: FUNCTION; Schema: public; Owner: postgres
@@ -895,7 +895,7 @@ CREATE FUNCTION public.agent_question_card(asked public.agent_questions) RETURNS
     SET search_path TO ''
     AS $$
  select jsonb_strip_nulls(jsonb_build_object('id',q.id,'version',q.version,'agent',(select jsonb_build_object('id',a.id,'name',a.name) from public.hermes_agents a where a.id = q.agent_id),
-  'assistant',q.assistant,'disconnected',case when q.disconnected then true end,'conversation',q.conversation_id,'question',q.question,'facts',to_jsonb(q.facts),'answers',to_jsonb(q.answers),'pick',q.pick,'reason',q.reason,'closes_on',q.closes_on,'closes_at',q.closes_at,
+  'assistant',q.assistant,'revoked',case when q.revoked then true end,'conversation',q.conversation_id,'question',q.question,'facts',to_jsonb(q.facts),'answers',to_jsonb(q.answers),'pick',q.pick,'reason',q.reason,'closes_on',q.closes_on,'closes_at',q.closes_at,
   'changed',q.changed,'asked_at',q.asked_at,'state',q.state,'answer',q.answer,'answered_in',q.answered_in,'why',q.why,'ended_at',q.ended_at,
   -- An answer that may be in the chat: the server that sent it stopped before it could say.
   'held',case when q.sending_since <= now() - interval '5 minutes' then q.sending_answer end))
@@ -1008,8 +1008,8 @@ declare ended timestamptz;
 begin
  if q.state = 'open' and q.client_id is not null and not exists(select 1 from auth.oauth_consents s where s.user_id = q.person_id and s.client_id = q.client_id and s.revoked_at is null) then
   select max(s.revoked_at) into ended from auth.oauth_consents s where s.user_id = q.person_id and s.client_id = q.client_id;
-  -- A day that passed before the assistant was disconnected had closed it already.
-  if q.closes_at <= coalesce(ended, now()) then ended := q.closes_at; else q.disconnected := true; end if;
+  -- A day that passed before the assistant was revoked had closed it already.
+  if q.closes_at <= coalesce(ended, now()) then ended := q.closes_at; else q.revoked := true; end if;
   q.state := 'closed'; q.ended_at := coalesce(ended, now());
  elsif q.state = 'open' and q.sending_since <= now() - interval '5 minutes' and exists(select 1 from public.conversation_writers w where w.conversation_id = q.conversation_id and w.send_key = q.sending) then
   q.state := 'answered'; q.answer := q.sending_answer; q.answered_in := 'inbox'; q.ended_at := q.sending_since; q.sending := null; q.sending_answer := null; q.sending_since := null;
@@ -1603,7 +1603,7 @@ CREATE FUNCTION public.answer_agent_question(asked bigint, read integer, said te
 #variable_conflict use_variable
 declare q public.agent_questions; key uuid := send;
 begin
- -- An Outside assistant acts as the person everywhere but here: a question that waits on them is answered by nobody else (ADR 0106).
+ -- An Outside assistant acts as the person everywhere but here: a question that waits on them is answered by nobody else (ADR 0107).
  if coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb ->> 'client_id','') <> '' then raise exception 'questionNotAnAssistants' using errcode = '42501'; end if;
  if btrim(coalesce(said,'')) = '' or read is null or send is null then raise exception 'questionInvalid' using errcode = '22023'; end if;
  select a.* into q from public.agent_questions a where a.id = asked for update;
@@ -3919,8 +3919,8 @@ CREATE FUNCTION public.close_assistant_questions(person uuid, client uuid) RETUR
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO ''
     AS $$
- update public.agent_questions q set state = 'closed', disconnected = true, ended_at = (public.agent_question_now(q)).ended_at
-  where q.person_id = person and q.client_id = client and q.state = 'open' and (public.agent_question_now(q)).disconnected;
+ update public.agent_questions q set state = 'closed', revoked = true, ended_at = (public.agent_question_now(q)).ended_at
+  where q.person_id = person and q.client_id = client and q.state = 'open' and (public.agent_question_now(q)).revoked;
 $$;
 
 ALTER FUNCTION public.close_assistant_questions(person uuid, client uuid) OWNER TO postgres;
@@ -10992,6 +10992,7 @@ CREATE FUNCTION public.put_off_agent_question(asked bigint, until timestamp with
 #variable_conflict use_variable
 declare q public.agent_questions;
 begin
+ if coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb ->> 'client_id','') <> '' then raise exception 'questionNotAnAssistants' using errcode = '42501'; end if;
  select a.* into q from public.agent_questions a where a.id = asked for update;
  if q.id is null or not public.agent_question_is_theirs(q, auth.uid()) then raise exception 'questionNotFound' using errcode = 'P0002'; end if;
  if public.agent_question_stands(q) <> 'open' then return false; end if;

@@ -20,7 +20,7 @@ import { workDate } from '@/lib/work-date.mjs';
 // when, the question, its facts, the Agent's pick, what happens without an answer, then the answers. A press, or words, goes to the
 // server with the version the card showed; one that has changed since sends nothing, and the card says so over its new words. The cards
 // follow the database while the page is open, so one answered in the chat, or in another browser, leaves by itself. While nobody can tell whether an answer went, only that one can be sent again.
-// The reader's own Outside assistant leaves one too (#5561, ADR 0106): it came from no chat, so its answer stays with it for the assistant
+// The reader's own Outside assistant leaves one too (#5561, ADR 0107): it came from no chat, so its answer stays with it for the assistant
 // to read, and a Viewer answers it, for nothing is sent in the Company.
 const readEvery=5000;
 type Said={state?:string,question?:Question,error?:string};

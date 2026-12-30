@@ -268,8 +268,8 @@ async function writable(caller:Caller,conversation:string):Promise<{found:Owned}
  return {found};
 }
 
-/** The assistant's words go into the Turn that runs: from then on it closes no question that waits on the person (#5561, ADR 0106). */
-function joins(conversation:string) {
+/** The assistant's words go into the Turn that runs: from then on it closes no question that waits on the person (#5561, ADR 0107). */
+function assistantSpoke(conversation:string) {
  const held=heldSession(conversation);
  if(held&&'session' in held) assistantJoins(held.session);
 }
@@ -319,7 +319,7 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   if(!via) return failure(assistantUnread);
   const open=await turnOf(caller,own.found,run);
   if(!open) return failure('The Agent is not running a Turn now: it may have just finished. Call wait_for_reply to read its reply.');
-  joins(conversation);
+  assistantSpoke(conversation);
   const done=await steerConversationTurn(db,{company:own.found.company_id,conversation,run:open,text:words,via:assistantMarkName(via),person});
   if('error' in done) return steerRefusal(done,'steer');
   const logged=await logAct(caller,own.found,'conversation_steer');
@@ -365,7 +365,7 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   if(parts.some(part=>!part)) return failure('Give each part exactly one of pick, picks, text or skip, and text that is not empty.');
   if(answers.some(each=>each.text!==undefined&&messageTooLong(each.text))) return failure(tooLong);
   const steer={company:own.found.company_id,conversation,run:open,question,person};
-  joins(conversation);
+  assistantSpoke(conversation);
   const done=await answerConversationTurn(db,{...steer,answer:parts.length>1?{parts:parts as NonNullable<(typeof parts)[number]>[]}:parts[0]!});
   if('error' in done) return steerRefusal(done,'answer');
   const logged=await logAct(caller,own.found,'conversation_answer');

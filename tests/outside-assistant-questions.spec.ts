@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Browser, type Page } from './fresh-seed';
+import { questionCall } from './fake-questions.mjs';
+import { askedBy } from './fake-whiteboards.mjs';
 import { laneHermes } from './lane-hermes';
+import { webOriginOf } from './lane.mjs';
 import { connectOutsideAssistant, outsideAssistantOrigin, outsideAssistantTokens } from './outside-assistant';
 import { signIn } from './sign-in';
 
-// #5561 (ADR 0106): an Outside assistant leaves the person who signed it in a question, which stands in their Inbox beside the Agents',
+// #5561 (ADR 0107): an Outside assistant leaves the person who signed it in a question, which stands in their Inbox beside the Agents',
 // and reads the answer they press there. A real MCP client goes through /mcp with each assistant's own token. The database's rules are
 // supabase/tests/assistant_questions.sql's, and how the card draws components/question-cards.test.tsx's.
 const company = '10000000-0000-0000-0000-000000000001'; const manager = '20000000-0000-0000-0000-000000000002';
@@ -74,8 +77,9 @@ test('no way in answers a question with an assistant\'s sign-in: not a tool, not
   for (const id of [own, agents]) {
    const press = { company, person: manager, id, version: 1, answer: '60 / 40', key: randomUUID() };
    for (const [from, headers] of [[request, token], [asBrowser.request, {}]] as const) expect((await from.post(`${outsideAssistantOrigin}/api/agent-questions`, { headers: { ...headers, origin: outsideAssistantOrigin }, data: press })).status()).toBe(401);
+   expect((await request.post(`${outsideAssistantOrigin}/api/agent-questions`, { headers: { ...token, origin: outsideAssistantOrigin }, data: { company, person: manager, id, until: new Date(Date.now() + 3_600_000).toISOString() } })).status()).toBe(401);
    expect([401, 403]).toContain((await request.post(`${outsideAssistantOrigin}/api/agent-question-tool`, { headers: { ...token, 'x-gtmworks-profile': profile }, data: { call: 'answered', by: { how: 'person', sessions: [session], began: Date.now() / 1000 }, turn: 'turn', ask: { id, answer: 'Yes' } } })).status());
-   for (const [rpc, args] of [['answer_agent_question', { asked: id, read: 1, said: 'Yes', send: randomUUID() }], ['agent_question_sent', { asked: id, send: randomUUID(), went: true }], ['agent_question_for_agent', { who: {}, call: 'answered', args: { id } }], ['outside_assistant_question', { c: company, call: 'answered', args: { id, answer: 'Yes' } }]] as const) expect([401, 403], rpc).toContain((await request.post(`${outsideAssistantOrigin}/rest/v1/rpc/${rpc}`, { headers: { ...token, apikey: anonKey }, data: args })).status());
+   for (const [rpc, args] of [['answer_agent_question', { asked: id, read: 1, said: 'Yes', send: randomUUID() }], ['put_off_agent_question', { asked: id, until: new Date(Date.now() + 3_600_000).toISOString() }], ['agent_question_sent', { asked: id, send: randomUUID(), went: true }], ['agent_question_for_agent', { who: {}, call: 'answered', args: { id } }], ['outside_assistant_question', { c: company, call: 'answered', args: { id, answer: 'Yes' } }]] as const) expect([401, 403], rpc).toContain((await request.post(`${outsideAssistantOrigin}/rest/v1/rpc/${rpc}`, { headers: { ...token, apikey: anonKey }, data: args })).status());
   }
  } finally { await asBrowser.close(); }
  await as(claude, async client => {
@@ -87,12 +91,34 @@ test('no way in answers a question with an assistant\'s sign-in: not a tool, not
  await expect.poll(() => JSON.stringify(fake.settings.sessions.get(session)?.messages ?? []), { timeout: 30000 }).toContain('questionByAssistant'); expect(await states()).toEqual(before);
 });
 
+test('an Agent closes no question as answered in a Turn of the person\'s that an assistant steered or answered in, and does in one that is theirs alone', async () => {
+ test.setTimeout(150000); const page = claude.page; const state = async (id: number) => (await laneRowsAsync(`select state from public.agent_questions where id=${id}`))[0].state;
+ const chat = async (question: string) => { const conversation = randomUUID(); const session = `gtmworks-${randomUUID()}`; await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${manager}','${lead}','Mona','${session}');
+  insert into public.agent_questions(company_id,person_id,agent_id,conversation_id,key,question,facts,answers,pick,reason) values ('${company}','${manager}','${lead}','${conversation}','key-${conversation}','${question}','{}',array['Yes','No'],'Yes','because they cost more.')`); fake.settings.sessions.set(session, { profile, messages: [] });
+  const id = Number((await laneRowsAsync(`select id from public.agent_questions where key='key-${conversation}'`))[0].id); await page.goto(`/c/rs-learning/conversations/${conversation}`);
+  const box = page.getByLabel('Message', { exact: true }); return { conversation, session, id, closes: `CALL gtmworks_question ${JSON.stringify({ do: 'answered', id, answer: 'Yes' })}`, send: async (text: string) => { await box.fill(text); await box.press('Enter'); } }; };
+ const told = (session: string) => JSON.stringify(fake.settings.sessions.get(session)?.messages ?? []);
+ const alone = await chat('Pause the video ads?'); await alone.send(`Yes, pause them\n${alone.closes}\nREPLY Paused.`); await expect.poll(() => state(alone.id), { timeout: 30000 }).toBe('answered');
+ // A question of the Engine's own that the assistant answers in the person's Turn.
+ const asked = await chat('Pause the search ads?'); await asked.send(`Look at the ads\nCALL clarify {"question":"Pause them?","choices":["Yes","No"]}\n${asked.closes}\nREPLY Looked.`);
+ await as(claude, async client => { const wait = async () => JSON.parse((await use(client, 'wait_for_reply', { conversation: asked.conversation, seconds: 5 })).text || '{}'); let asking: { state?: string, question?: { id: string } } = {}; await expect.poll(async () => { asking = await wait().catch(() => ({})); return asking.state; }, { timeout: 30000 }).toBe('question');
+  const answered = await use(client, 'answer_question', { conversation: asked.conversation, question: asking.question!.id, answers: [{ pick: 0 }] }); expect(answered.refused, answered.text).toBe(false); });
+ await expect.poll(() => told(asked.session), { timeout: 30000 }).toContain('questionByAssistant'); expect(await state(asked.id)).toBe('open');
+ // Its words steered into one that runs: what the plugin tells of that Turn is the person's own message still.
+ const steered = await chat('Pause the map ads?'); await steered.send('Look again\nHOLD\nREPLY Looked again.'); type Live = { live: string, stored: string, running: boolean }; const live = () => ([...fake.settings.chat.live.values()] as Live[]).find(one => one.stored === steered.session);
+ await expect.poll(() => live()?.running, { timeout: 30000 }).toBe(true);
+ await as(claude, async client => { const done = await use(client, 'steer_turn', { conversation: steered.conversation, message: 'They said yes.' }); expect(done.refused, done.text).toBe(false); });
+ const own = fake.settings.sessions.get(steered.session)!.messages.find((row: { role?: string }) => row.role === 'user'); const by = askedBy({ sessions: [steered.session], row: own.id, uid: own.message_uid, began: own.timestamp });
+ expect(await questionCall('answered', { id: steered.id, answer: 'Yes' }, { address: webOriginOf(), key: fake.settings.key, profile, turn: randomUUID(), by })).toMatchObject({ status: 403, read: { error: 'questionByAssistant' } }); expect(await state(steered.id)).toBe('open');
+ fake.settings.chat.release(live()!.live);
+});
+
 test('revoking the assistant closes its open questions and says so on them, and signing in again brings none back', async ({ browser }) => {
  test.setTimeout(150000); const page = claude.page; const question = 'Book the hall for May?'; await call(claude, 'leave_question', { ...words(question), key: randomUUID() }); const kept = (await call(other, 'leave_question', { ...words('Print the menus?'), key: randomUUID() })).question.id;
  await page.goto(inbox); await expect(card(page, question)).toBeVisible({ timeout: 20000 });
  await page.goto('/c/rs-learning/settings?section=account'); await page.getByRole('button', { name: 'Revoke Claude' }).click(); await expect(page.getByRole('button', { name: 'Revoke Claude' })).toHaveCount(0);
  await page.goto(inbox); await expect(card(page, 'Print the menus?')).toBeVisible({ timeout: 20000 }); await expect(card(page, question)).toHaveCount(0);
- await page.goto(`${inbox}?view=done`); await expect(page.locator('.inbox-card').filter({ hasText: question })).toContainText(/It closed when .?Claude.? was disconnected, so nobody reads an answer\. Nothing was changed\./);
+ await page.goto(`${inbox}?view=done`); await expect(page.locator('.inbox-card').filter({ hasText: question })).toContainText(/It closed when the access of .?Claude.? was revoked, so nobody reads an answer\. Nothing was changed\./);
  expect((await listed(other)).map(row => [row.id, row.state])).toEqual([[kept, 'open']]);
  const back = await outsideAssistantTokens(browser, 'manager@example.com', 'Claude'); try { expect(await listed(back)).toEqual([]); } finally { await back.context.close(); }
 });

@@ -9,7 +9,7 @@ Omar's decision of 2026-12-08 (vault decisions 0154 and 0155, a grill of eleven 
 
 > Amended by [ADR 0077](0077-screen-notes-stay-in-the-install-and-an-outside-assistant-files-them.md) (2026-12-22): item 6 gains tools for Screen notes, used by an Administrator's Outside assistant. Its rights are unchanged.
 
-> Amended by [ADR 0106](0106-an-outside-assistant-leaves-its-person-a-question-that-only-the-person-answers.md) (2026-12-30): item 6 gains tools that leave the person a question in their Inbox. An assistant never answers a question that waits there, an Agent's or its own.
+> Amended by [ADR 0107](0107-an-outside-assistant-leaves-its-person-a-question-that-only-the-person-answers.md) (2026-12-30): item 6 gains tools that leave the person a question in their Inbox. An assistant never answers a question that waits there, an Agent's or its own.
 
 ## Context
 

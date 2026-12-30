@@ -37,7 +37,7 @@
   "questionAnsweredChat": "Answered in the chat: {0}",
   "questionWithdrawn": "{0} withdrew it: {1}",
   "questionClosedUnanswered": "It closed on {0} without an answer. Nothing was changed.",
-  "questionDisconnected": "It closed when {0} was disconnected, so nobody reads an answer. Nothing was changed.",
+  "questionRevoked": "It closed when the access of {0} was revoked, so nobody reads an answer. Nothing was changed.",
   "questionWaitsYou": "Waiting on you",
   "questionAlsoInbox": "also in your Inbox",
   "questionWaitsPerson": "Waiting on {0}",

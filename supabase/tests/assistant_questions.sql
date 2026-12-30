@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(57);
--- #5561 (ADR 0106): a question an Outside assistant leaves waits on the person who signed it in, in the one list with the Agents'; the
+select plan(59);
+-- #5561 (ADR 0107): a question an Outside assistant leaves waits on the person who signed it in, in the one list with the Agents'; the
 -- assistant that asked reads the answer and no other does; no assistant answers one; revoking the assistant closes what still waits.
 insert into auth.oauth_clients(id,client_secret_hash,registration_type,redirect_uris,grant_types,client_name,token_endpoint_auth_method) values
  ('c5561000-0000-4000-8000-000000000001','x','dynamic','["http://127.0.0.1/oauth/callback"]','["authorization_code","refresh_token"]','Claude','none'),
@@ -54,6 +54,8 @@ select throws_ok($$select pg_temp.leave('five',3,1,'{"answers":["The new one","b
 -- No assistant answers.
 select throws_ok($$select pg_temp.answer(3,pg_temp.q('one'),1,'The new one',1)$$,'42501','questionNotAnAssistants','the assistant that asked does not answer for its person');
 select throws_ok($$select pg_temp.answer(3,pg_temp.q('one'),1,'The new one',2)$$,'42501','questionNotAnAssistants','nor another one of theirs');
+select pg_temp.act_as(3,1); select throws_ok(format('select public.put_off_agent_question(%s,now()+interval ''1 day'')',pg_temp.q('one')),'42501','questionNotAnAssistants','and it puts none off');
+select pg_temp.act_as(3); select lives_ok(format('select public.put_off_agent_question(%s,now()+interval ''1 second'')',pg_temp.q('one')),'which its person may'); update public.agent_questions set snoozed_until=null;
 select throws_ok($$select pg_temp.assistant(3,1,'answered',jsonb_build_object('id',pg_temp.q('one'),'answer','The new one'))$$,'22023','questionInvalid','and its own door has no call for it');
 select is((select state from public.agent_questions),'open','it still waits');
 
@@ -97,15 +99,15 @@ select pg_temp.act_as(3); select public.forget_outside_assistant('c5561000-0000-
 select is((select state from public.agent_questions where id=pg_temp.q('two')),'open','while the grant stands nothing closes');
 update auth.oauth_consents set revoked_at=now() where id='e5561000-0000-4000-8000-000000000001';
 select is(pg_temp.inbox(3),array[pg_temp.q('hermes')],'a question of an assistant that was revoked waits no more, and another assistant''s still does');
-select is((select jsonb_build_array(d->'state',d->'disconnected') from pg_temp.done(3,pg_temp.q('two')) d),'["closed",true]'::jsonb,'and says so'); select is(pg_temp.answer(3,pg_temp.q('two'),1,'The new one')->>'state','over','it takes no answer');
+select is((select jsonb_build_array(d->'state',d->'revoked') from pg_temp.done(3,pg_temp.q('two')) d),'["closed",true]'::jsonb,'and says so'); select is(pg_temp.answer(3,pg_temp.q('two'),1,'The new one')->>'state','over','it takes no answer');
 select pg_temp.act_as(3,2); select throws_ok($$select public.forget_outside_assistant('c5561000-0000-4000-8000-000000000001')$$,'42501','outsideAssistantNotAllowed','an assistant ends none');
 select pg_temp.act_as(3); select public.forget_outside_assistant('c5561000-0000-4000-8000-000000000001');
 update auth.oauth_consents set revoked_at=null,granted_at=now() where id='e5561000-0000-4000-8000-000000000001';
 select is(pg_temp.inbox(3),array[pg_temp.q('hermes')],'signed in again, it does not bring them back');
-select is((select jsonb_build_array(l->'state',l->'disconnected') from jsonb_array_elements(pg_temp.assistant(3,1,'list')) l where (l->>'id')::bigint=pg_temp.q('two')),'["closed",true]'::jsonb,'and reads that they closed');
+select is((select jsonb_build_array(l->'state',l->'revoked') from jsonb_array_elements(pg_temp.assistant(3,1,'list')) l where (l->>'id')::bigint=pg_temp.q('two')),'["closed",true]'::jsonb,'and reads that they closed');
 select is(pg_temp.inbox(2),array[pg_temp.q('others')],'another person''s questions from the same assistant wait on');
 select pg_temp.act_as(1); select public.revoke_company_outside_assistant('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','c5561000-0000-4000-8000-000000000002',(select granted_at from auth.oauth_consents where id='e5561000-0000-4000-8000-000000000002'));
-select is((select jsonb_build_array(state,disconnected) from public.agent_questions where id=pg_temp.q('hermes')),'["closed",true]'::jsonb,'an Administrator who ends it closes them too');
+select is((select jsonb_build_array(state,revoked) from public.agent_questions where id=pg_temp.q('hermes')),'["closed",true]'::jsonb,'an Administrator who ends it closes them too');
 select is(pg_temp.done(3,pg_temp.q('hermes'))->>'assistant','Hermes','with the assistant''s name');
 
 -- A removed Member.

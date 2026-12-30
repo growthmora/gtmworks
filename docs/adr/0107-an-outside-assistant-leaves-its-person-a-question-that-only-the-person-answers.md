@@ -18,7 +18,7 @@ Inbox, and who may answer it. It extends [ADR 0103](0103-a-question-an-agent-lea
    reads, changes and withdraws only its own, so another that the same person signed in finds none of them.
 3. **Only the person answers.** An Outside assistant acts as the person everywhere else (ADR 0051), and this is the one act it does not
    have: what waits on a person would mean nothing if the asker could say yes for them. No tool of `/mcp` answers a question in the Inbox, and
-   the database refuses an answer that comes with an assistant's sign-in. An Agent may not close its question as answered on
+   the database refuses an answer that comes with an assistant's sign-in, and a put-off too, which would hide the question from the person. An Agent may not close its question as answered on
    words an assistant wrote in the person's name either: gtmworks's plugin knows such a message by the mark the server puts on it, and the
    server knows of the words an assistant put into a Turn that was running.
 4. **The answer stays with the question.** It came from no chat, so no message is sent and no Turn begins: the assistant reads the
@@ -29,10 +29,15 @@ Inbox, and who may answer it. It extends [ADR 0103](0103-a-question-an-agent-lea
 7. **The Activity log names the assistant** on each question it left, changed or withdrew, in a row only that person reads and with none of the
    question's words.
 
+The rule is for a question left for a person's decision. A request about the server, which whoever runs it may answer, their Outside assistant
+included, is another thing and is decided with #5541.
+
 ## Consequences
 
 - The Engine's own question (`clarify`), which holds a running Turn open for whoever is in the chat, is still answered through
   `answer_question` (#2136). It is never in the Inbox and ends with its Turn.
+- Which running Turns an assistant put words into is kept in the web server's memory, as another person's words are (`lib/agent-turn.mjs`), so a
+  restart in the middle of such a Turn forgets it. A message the assistant sent is known by its own mark and forgets nothing.
 - Agents are not told of an assistant's questions, which came from no chat of theirs.
 - Nothing of Hermes changes: no patch and no fork.
 

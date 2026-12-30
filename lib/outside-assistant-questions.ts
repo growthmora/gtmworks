@@ -8,7 +8,7 @@ import { logActionFailure } from './diagnostics.mjs';
 import { assistantUnread, companyNotFound, companyOf, failure, text, type PersonDb } from './outside-assistant-gate';
 import { knownZone } from './time-zone.mjs';
 
-// The questions an Outside assistant leaves for the person who signed it in (#5561, ADR 0106): left, written anew, withdrawn and read
+// The questions an Outside assistant leaves for the person who signed it in (#5561, ADR 0107): left, written anew, withdrawn and read
 // back, each held to what an Agent's may be (questionCalls, ADR 0103). They stand in that person's Inbox beside the Agents'. The
 // database reads the person and the assistant from the token itself (public.outside_assistant_question), so one assistant's are never
 // another's, and writes the Activity log row of each act. No tool answers a question: the person does, in gtmworks.
@@ -37,8 +37,8 @@ const over: Record<string, string> = {
 const waits = 'It stands in the person\'s Inbox until they answer it there. You are not told when: call list_questions to read the answer. Do nothing that needs it before then.';
 
 /** A question as its assistant reads it. */
-const asRead = ({ id, version, question, facts, answers, pick, reason, closes_on, asked_at, changed, state, answer, why, ended_at, disconnected }: Question) =>
- ({ id, state, version, question, facts, answers, pick, reason, without_answer: closes_on ? 'closes' : 'waits', closes_on, asked_at, changed, ...(state === 'answered' ? { answer, answered_at: ended_at } : { why, ended_at }), ...(disconnected ? { disconnected } : {}) });
+const questionAsRead = ({ id, version, question, facts, answers, pick, reason, closes_on, asked_at, changed, state, answer, why, ended_at, revoked }: Question) =>
+ ({ id, state, version, question, facts, answers, pick, reason, without_answer: closes_on ? 'closes' : 'waits', closes_on, asked_at, changed, ...(state === 'answered' ? { answer, answered_at: ended_at } : { why, ended_at }), ...(revoked ? { revoked } : {}) });
 
 const company = z.string().min(1).describe('The Company slug from list_companies.');
 const id = z.number().int().positive().describe('The question\'s id, from leave_question or list_questions.');
@@ -74,8 +74,8 @@ export function registerQuestionTools(server: McpServer, { db }: { db: PersonDb 
   const done = await asked(slug, call, { ...held.words, ...(ask.id === undefined ? {} : { id: ask.id }), ...(ask.key === undefined ? {} : { key: ask.key }) });
   if (done.refusal) return done.refusal;
   const question = done.data as Question & { over?: true; again?: true };
-  if (question.over || question.again && question.state !== 'open') return text({ question: asRead(question), done: false, note: over[question.state] });
-  return text({ question: asRead(question), done: !question.again, ...(question.again ? { note: `A question was left under this key already, and it stands as it is here. To give it other words call change_question. ${waits}` } : note ? { note } : {}) });
+  if (question.over || question.again && question.state !== 'open') return text({ question: questionAsRead(question), done: false, note: over[question.state] });
+  return text({ question: questionAsRead(question), done: !question.again, ...(question.again ? { note: `A question was left under this key already, and it stands as it is here. To give it other words call change_question. ${waits}` } : note ? { note } : {}) });
  }
 
  server.registerTool('leave_question', {
@@ -88,7 +88,7 @@ export function registerQuestionTools(server: McpServer, { db }: { db: PersonDb 
   inputSchema: { company },
  }, async ({ company: slug }) => {
   const done = await asked(slug, 'list', {});
-  return done.refusal ?? text({ questions: (done.data as Question[]).map(asRead) });
+  return done.refusal ?? text({ questions: (done.data as Question[]).map(questionAsRead) });
  });
 
  server.registerTool('change_question', {

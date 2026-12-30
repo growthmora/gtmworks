@@ -1,4 +1,4 @@
--- #5561 (ADR 0106): a question an Outside assistant leaves for the person who signed it in. It stands in the one list of what waits on
+-- #5561 (ADR 0107): a question an Outside assistant leaves for the person who signed it in. It stands in the one list of what waits on
 -- them, beside the Agents' (ADR 0103), so it is kept in the same table: `client_id` and `assistant` say which assistant asked, where an
 -- Agent's names its Agent. It came from no chat, so its answer is kept here and the assistant reads it when it next asks. Additive: the
 -- release before writes none of these and reads an Agent's as it did.
@@ -6,13 +6,13 @@ alter table public.agent_questions
  alter column agent_id drop not null,
  add column client_id uuid,
  add column assistant text constraint agent_questions_assistant_check check (char_length(btrim(assistant)) between 1 and 100),
- add column disconnected boolean not null default false,
+ add column revoked boolean not null default false,
  add constraint agent_questions_asker_check check ((agent_id is null) = (client_id is not null) and (client_id is null) = (assistant is null) and (client_id is null or conversation_id is null)),
  drop constraint agent_questions_state_check,
  add constraint agent_questions_state_check check (state in ('open','answered','withdrawn','closed')),
  -- Every other question that closes does so as it is read, by its day alone.
- add constraint agent_questions_disconnected_check check (disconnected = (state = 'closed') and (not disconnected or client_id is not null));
-comment on table public.agent_questions is 'What an Agent (#5559, ADR 0103) or a person''s own Outside assistant (#5561, ADR 0106) asked one person and left in their Inbox: the question as it was given, the chat an Agent''s came from (none for a Team chat), the day it closes with nothing done, and how it ended. `version` counts its wordings, so an answer is for the words that were read; `sending` is the one answer on its way to an Agent''s chat; `disconnected` is an assistant''s that closed because its person or an Administrator ended the assistant.';
+ add constraint agent_questions_revoked_check check (revoked = (state = 'closed') and (not revoked or client_id is not null));
+comment on table public.agent_questions is 'What an Agent (#5559, ADR 0103) or a person''s own Outside assistant (#5561, ADR 0107) asked one person and left in their Inbox: the question as it was given, the chat an Agent''s came from (none for a Team chat), the day it closes with nothing done, and how it ended. `version` counts its wordings, so an answer is for the words that were read; `sending` is the one answer on its way to an Agent''s chat; `revoked` is an assistant''s that closed because its person or an Administrator ended the assistant.';
 create index agent_questions_assistant on public.agent_questions(person_id, client_id) where client_id is not null;
 
 -- As they were (#5559), and an assistant's question too, which has no Agent to be hidden and no chat to open.
@@ -22,14 +22,14 @@ create or replace function public.agent_question_is_theirs(q public.agent_questi
   and (q.agent_id is null or public.agent_visible_to(q.company_id, person, q.agent_id))
   and (q.conversation_id is null or public.conversation_can_act(q.company_id, q.conversation_id, person));
 $$;
--- One of an assistant that was disconnected is closed by that alone, whichever way it was ended.
+-- One of an assistant that was revoked is closed by that alone, whichever way it was ended.
 create or replace function public.agent_question_now(q public.agent_questions) returns public.agent_questions language plpgsql stable security definer set search_path = '' as $$
 declare ended timestamptz;
 begin
  if q.state = 'open' and q.client_id is not null and not exists(select 1 from auth.oauth_consents s where s.user_id = q.person_id and s.client_id = q.client_id and s.revoked_at is null) then
   select max(s.revoked_at) into ended from auth.oauth_consents s where s.user_id = q.person_id and s.client_id = q.client_id;
-  -- A day that passed before the assistant was disconnected had closed it already.
-  if q.closes_at <= coalesce(ended, now()) then ended := q.closes_at; else q.disconnected := true; end if;
+  -- A day that passed before the assistant was revoked had closed it already.
+  if q.closes_at <= coalesce(ended, now()) then ended := q.closes_at; else q.revoked := true; end if;
   q.state := 'closed'; q.ended_at := coalesce(ended, now());
  elsif q.state = 'open' and q.sending_since <= now() - interval '5 minutes' and exists(select 1 from public.conversation_writers w where w.conversation_id = q.conversation_id and w.send_key = q.sending) then
   q.state := 'answered'; q.answer := q.sending_answer; q.answered_in := 'inbox'; q.ended_at := q.sending_since; q.sending := null; q.sending_answer := null; q.sending_since := null;
@@ -38,7 +38,7 @@ begin
 end $$;
 create or replace function public.agent_question_card(asked public.agent_questions) returns jsonb language sql stable security definer set search_path = '' as $$
  select jsonb_strip_nulls(jsonb_build_object('id',q.id,'version',q.version,'agent',(select jsonb_build_object('id',a.id,'name',a.name) from public.hermes_agents a where a.id = q.agent_id),
-  'assistant',q.assistant,'disconnected',case when q.disconnected then true end,'conversation',q.conversation_id,'question',q.question,'facts',to_jsonb(q.facts),'answers',to_jsonb(q.answers),'pick',q.pick,'reason',q.reason,'closes_on',q.closes_on,'closes_at',q.closes_at,
+  'assistant',q.assistant,'revoked',case when q.revoked then true end,'conversation',q.conversation_id,'question',q.question,'facts',to_jsonb(q.facts),'answers',to_jsonb(q.answers),'pick',q.pick,'reason',q.reason,'closes_on',q.closes_on,'closes_at',q.closes_at,
   'changed',q.changed,'asked_at',q.asked_at,'state',q.state,'answer',q.answer,'answered_in',q.answered_in,'why',q.why,'ended_at',q.ended_at,
   -- An answer that may be in the chat: the server that sent it stopped before it could say.
   'held',case when q.sending_since <= now() - interval '5 minutes' then q.sending_answer end))
@@ -66,7 +66,7 @@ language plpgsql security definer set search_path = '' as $$
 #variable_conflict use_variable
 declare q public.agent_questions; key uuid := send;
 begin
- -- An Outside assistant acts as the person everywhere but here: a question that waits on them is answered by nobody else (ADR 0106).
+ -- An Outside assistant acts as the person everywhere but here: a question that waits on them is answered by nobody else (ADR 0107).
  if coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb ->> 'client_id','') <> '' then raise exception 'questionNotAnAssistants' using errcode = '42501'; end if;
  if btrim(coalesce(said,'')) = '' or read is null or send is null then raise exception 'questionInvalid' using errcode = '22023'; end if;
  select a.* into q from public.agent_questions a where a.id = asked for update;
@@ -90,6 +90,21 @@ begin
  end if;
  update public.agent_questions a set sending = key, sending_answer = said, sending_since = now() where a.id = q.id;
  return jsonb_build_object('state','send','key',key,'company',q.company_id,'question',public.agent_question_card(q));
+end $$;
+-- As it was (#5559); an assistant puts none out of its person's sight either.
+create or replace function public.put_off_agent_question(asked bigint, until timestamptz) returns boolean
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_variable
+declare q public.agent_questions;
+begin
+ if coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb ->> 'client_id','') <> '' then raise exception 'questionNotAnAssistants' using errcode = '42501'; end if;
+ select a.* into q from public.agent_questions a where a.id = asked for update;
+ if q.id is null or not public.agent_question_is_theirs(q, auth.uid()) then raise exception 'questionNotFound' using errcode = 'P0002'; end if;
+ if public.agent_question_stands(q) <> 'open' then return false; end if;
+ if until is null or until <= now() or until > now() + interval '2 days' then raise exception 'questionInvalid' using errcode = '22023'; end if;
+ if until >= q.closes_at then raise exception 'questionClosesFirst' using errcode = '22023'; end if;
+ update public.agent_questions a set snoozed_until = until where a.id = q.id;
+ return true;
 end $$;
 -- As it was, but that no Agent is told of what a person's own assistant asked them.
 create or replace function public.agent_question_for_agent(who jsonb, call text, args jsonb) returns jsonb
@@ -163,8 +178,8 @@ end $$;
 -- An assistant that was ended asks nothing more, and one signed in again under the same client starts with none that wait. What closes
 -- here already reads as closed (agent_question_now); this keeps it so after a new sign-in.
 create function public.close_assistant_questions(person uuid, client uuid) returns void language sql security definer set search_path = '' as $$
- update public.agent_questions q set state = 'closed', disconnected = true, ended_at = (public.agent_question_now(q)).ended_at
-  where q.person_id = person and q.client_id = client and q.state = 'open' and (public.agent_question_now(q)).disconnected;
+ update public.agent_questions q set state = 'closed', revoked = true, ended_at = (public.agent_question_now(q)).ended_at
+  where q.person_id = person and q.client_id = client and q.state = 'open' and (public.agent_question_now(q)).revoked;
 $$;
 revoke all on function public.close_assistant_questions(uuid,uuid) from public, anon, authenticated, service_role;
 -- The person's own Revoke, after Auth ended the grant: gtmworks's last-use row goes, and the assistant's questions close.

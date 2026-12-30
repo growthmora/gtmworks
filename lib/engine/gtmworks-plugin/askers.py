@@ -28,8 +28,9 @@ from . import auto_load, presses, routine_prints, surface, writers
 PERSON, WRITER, ROUTINE, NOBODY, UNKNOWN = "person", "writer", "routine", "nobody", "unknown"
 # What a sub-agent has of the Turn that sent it.
 COPIED = "how, writer, message_row, message_uid, session, began, routine, print, assistant"
-# The mark at the head of a private Conversation's message, on a line of its own, or in a Team chat's own head beside its Member's name.
-ASSISTANT = re.compile(r"^(?:\[from [^\[\]\r\n]{1,100}\]\r?$|Message from [^:\r\n]{1,100}\rfrom )", re.MULTILINE)
+# The mark (lib/outside-assistant-mark.mjs): the first line of a private Conversation's message, where a person is refused one of their own, or
+# in a Team chat's head beside its Member's name, which the names of the message's files stand before.
+ASSISTANT = re.compile(r"\A\[from [^\[\]\r\n]{1,100}\]\r?\n|^Message from [^:\r\n]{1,100}\rfrom ", re.MULTILINE)
 # A Turn whose end was not told is let go after a day.
 LIFE = 86400
 

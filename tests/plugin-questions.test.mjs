@@ -109,11 +109,11 @@ test('its own question is written anew, withdrawn or closed as answered, and wha
 test('a message an Outside assistant sent, and its words in a Turn that runs, close no question as answered (#5561)', async () => {
  const says = async (turn, more, session = 'chat-1') => { await send({ session, turn, history: sent, ...more }); return uses({ do: 'answered', id: 1, answer: '60 / 40' }, { session, in: turn }); };
  const team = { platform: 'cli', author: { id: `gtmworks:${omar}:${company}` } };
- for (const [turn, more] of [['private', { said: `${outsideAssistantMark('Claude')}\nThey said 60 / 40.` }], ['with-a-file', { said: `[a.png]\n${outsideAssistantMark('Claude')}\r\nThey said 60 / 40.` }], ['team', { ...team, said: `${teamChatHead('Omar', 'Claude')}They said 60 / 40.` }]]) {
+ for (const [turn, more] of [['private', { said: `${outsideAssistantMark('Claude')}\nThey said 60 / 40.` }], ['team-with-a-file', { ...team, said: `@file:a.png\n\n${teamChatHead('Omar', 'Claude')}They said 60 / 40.` }], ['team', { ...team, said: `${teamChatHead('Omar', 'Claude')}They said 60 / 40.` }]]) {
   const count = asked.length; const answer = await says(turn, more); assert.deepEqual([answer.success, answer.reason], [false, 'questionByAssistant'], turn); assert.match(answer.error, /only the person themselves answers/);
   assert.ok(asked.slice(count).every(({ call }) => call !== 'answered'), 'the database is not asked');
  }
- for (const [turn, more] of [['own', { said: 'Go with 60 / 40.' }], ['own-words-that-name-it', { said: '[from Sara] says 60 / 40' }], ['own-in-the-team', { ...team, said: `${teamChatHead('Omar')}60 / 40` }]]) assert.equal((await says(turn, more)).state, 'answered', turn);
+ for (const [turn, more] of [['own', { said: 'Go with 60 / 40.' }], ['own-words-that-name-it', { said: '[from Sara] says 60 / 40' }], ['own-words-with-a-pasted-log', { said: 'Yes, 60 / 40. The log:\n[from Sara]\nhello' }], ['own-in-the-team', { ...team, said: `${teamChatHead('Omar')}60 / 40` }]]) assert.equal((await says(turn, more)).state, 'answered', turn);
  assert.equal((await uses(words, { in: (await send({ session: 'chat-1', turn: 'asks', history: sent, said: `${outsideAssistantMark('Claude')}\nPlan it.` }), 'asks') })).success, true, 'an Agent it wrote to still leaves the person one');
  await send({ session: 'chat-9', turn: 'steered', history: sent }); assistantJoins('chat-9'); assert.equal((await uses({ do: 'answered', id: 1, answer: 'yes' }, { session: 'chat-9', in: 'steered' })).reason, 'questionByAssistant', 'a steer of the assistant\'s answers nothing either');
 });
