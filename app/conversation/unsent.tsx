@@ -1,6 +1,7 @@
 'use client';
 // A message sent here whose answer was lost and whose Turn never began (#1940): the Engine's chat socket carries no key,
-// so the Engine may or may not have it, and the session holds no row of it. It is drawn as not sent, with "Send again",
+// so the Engine may or may not have it, and the session holds no row of it. So is one that waited in the Engine's queue
+// when the Engine restarted (lib/engine/turns/resume.mjs). It is drawn as not sent, with "Send again",
 // which sends its words, and what this tab still holds of its files, as a new message; nothing is sent on its own. The
 // line says it shows twice if the Agent did get it. Where each part of the Conversation lives: docs/conversation-code.md.
 import { useI18n } from '@/lib/i18n-client';
