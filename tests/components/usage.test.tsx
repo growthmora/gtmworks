@@ -185,7 +185,7 @@ test('a long Agent name pushes neither the Per agent figures nor a head button o
     await page.viewport(width, 800);
     const screen = await render(<div className="gw sov-root"><div className="sov"><div className="sov-page sov-page--usage">
       <Head title="Agents" extra={<a className="btn btn--secondary btn--sm" href="#ask"><svg width="16" height="16"/><span>{t('settingsAskLead', long)}</span></a>}/>
-      <UsageSection t={t} locale={locale} company="rs" rows={named}/>
+      <UsageSection t={t} locale={locale} company="co" rows={named}/>
     </div></div></div>);
     const wrap = document.querySelector('.table-wrap:has(> .usage-table)')!;
     expect(wrap.scrollWidth, `${width}: the figures`).toBeLessThanOrEqual(wrap.clientWidth);
