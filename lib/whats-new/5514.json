@@ -1,0 +1,5 @@
+{
+ "issue": 5514,
+ "date": "2026-12-30",
+ "en": { "title": "Companies come back after a restart on a server that runs a second Docker", "body": "On a server that also runs a rootless Docker, or a Docker inside a container, every company's agent engine and work sandbox could stay down after the server restarted; each one now starts again by itself." }
+}
