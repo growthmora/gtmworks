@@ -313,6 +313,8 @@ test('a Team chat\'s live read asks for the acts once a team tool\'s call is don
   assert.deepEqual([view(), view(['web_search', 'done']), { delta: 'Done.' }, { end: 'ended', run: 't-1' }].map(due), [false, false, false, false], 'a Turn that called none of them reads nothing');
   assert.deepEqual([view(), view([made, 'started']), view([made, 'done']), view([made, 'done']), { end: 'ended', run: 't-2' }].map(due), [false, false, true, false, true]);
   assert.deepEqual([{ end: 'ended', run: 't-3' }, view(), { end: 'ended', run: 't-4' }].map(due), [true, false, false], 'what a Turn called is not known when only its end is told');
+  const ended = (at, tool) => ({ change: { run: 't-1', now: null, ended: { at, step: { tool, state: 'done' } } } });
+  assert.deepEqual([view(), ended(0, 'web_search'), ended(1, made), ended(2, 'web_search'), ended(3, made), { end: 'ended', run: 't-1' }].map(due), [false, false, true, false, true, true], 'a call told as a change counts as one in a view (#5542)');
   assert.equal(due({ end: 'unreachable' }), false);
 });
 

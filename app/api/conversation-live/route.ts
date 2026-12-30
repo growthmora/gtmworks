@@ -4,7 +4,8 @@ import { agentEngine, companyEngine, followSubagents, turnEnded, turnMessages, w
 import { ranOutAccounts } from '@/lib/ran-out-accounts.mjs';
 import { placedName, readProviderNames } from '@/lib/provider-names.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
-import type { LiveDelta, LiveDetail, LiveLine, LiveRetry, LiveSent, LiveSteer, LiveThought, LiveSumming, LiveWait, LiveReacted } from '@/lib/live-steps.mjs';
+import { viewFolder } from '@/lib/live-steps.mjs';
+import type { LiveChange, LiveDelta, LiveDetail, LiveLine, LiveRetry, LiveSent, LiveSteer, LiveThought, LiveSumming, LiveWait, LiveReacted } from '@/lib/live-steps.mjs';
 import { turnLines, type LiveAskingLine } from '@/lib/conversation-live.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from '@/lib/supabase-config';
@@ -24,8 +25,8 @@ import { conversationWriterAt } from '@/lib/conversation-writers.mjs';
 // gtmworks's server holds in this process (lib/engine/turns.mjs) from the Turn's start to its end, whether or not a page
 // is open; this route reads it from there and relays it to the Conversation's owner or an Administrator of its Company
 // (lib/conversation-access), one JSON line each, as it carries the Screen's stream (ADR 0011, ADR 0060: no browser
-// reaches the Engine or holds its key). A view line is the
-// Turn's steps so far and the call it makes now; a `{delta}` line is the next words of the reply; the last line says how
+// reaches the Engine or holds its key). The read opens with a view line, the
+// Turn's steps so far and the call it makes now, and a `{change}` line is what each call then changes in it (#5542); a `{delta}` line is the next words of the reply; the last line says how
 // it ended. Between them (#1484), what the Turn waits on its person for, a question or a request to act, with the choices
 // of the request this person's Role may send (permission_choices: "Always allow" for an Owner and a Manager only).
 // Nothing of it is kept. Since #1511 no Conversation's turn is a Run: every Company's run on the socket.
@@ -38,7 +39,7 @@ import { conversationWriterAt } from '@/lib/conversation-writers.mjs';
 type LiveBeat=import('@/lib/live-beat.mjs').LiveBeat;
 type LiveSubagents={relay:import('@/lib/engine/turns.mjs').SubagentView[]};
 type LiveShelf=import('@/lib/engine/turns.mjs').LiveShelf;
-type Line=LiveBeat|LiveMoved|LiveShelf|LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveSumming|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent|LiveReacted|LiveSubagents;
+type Line=LiveBeat|LiveMoved|LiveShelf|LiveLine|LiveChange|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveSumming|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent|LiveReacted|LiveSubagents;
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Engine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
 // no-transform: the server's compression would hold the lines back until enough of them came.
@@ -174,7 +175,7 @@ function turnStream(request:NextRequest,db:Database,{still,company,conversation,
  const since=request.nextUrl.searchParams.get('shelf');
  const shelfSince=since!==null&&/^\d{1,9}$/.test(since)?Number(since):undefined;
  const turn=untilMoved(whileAllowed(withBeat(withShelf(turnLines(conversation,ended.signal,may,{mine,sends:true,administrator}),conversation,ended.signal,shelfSince)),still,{refused:()=>ended.abort()}));
- let doneCalls=0;
+ let doneCalls=0; const fold=viewFolder();
  return new Response(new ReadableStream({
   async pull(controller) {
    try {
@@ -184,8 +185,9 @@ function turnStream(request:NextRequest,db:Database,{still,company,conversation,
     if('moved' in value) ended.abort();
     if('beat' in value||'shelf' in value||'moved' in value) { controller.enqueue(line(value)); return; }
     if('end' in value&&(value.end==='ended'||value.end==='none'&&endedHere)) await kept(controller,'row' in value&&typeof value.row==='number'?value.row:undefined);
-    if('steps' in value&&hooks) {
-     const done=value.steps.filter(step=>[madeAgentTool,agentSettingTool,giveAppsTool,agentRemovalTool].includes(step.tool)&&step.state==='done').length;
+    const seen=fold(value);
+    if(hooks&&seen&&'steps' in seen) {
+     const done=seen.steps.filter(step=>[madeAgentTool,agentSettingTool,giveAppsTool,agentRemovalTool].includes(step.tool)&&step.state==='done').length;
      if(done>doneCalls) { doneCalls=done; const made=main?await hooks.adopted():null; if(made) controller.enqueue(line(made)); }
     }
     controller.enqueue(line(await named(db,company,profile,value)));

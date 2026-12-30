@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { openTurn, openTurns, sendTurn, steerTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
-import { foldedLines, withThought } from '../lib/live-steps.mjs';
+import { foldedLines, viewFolder, withThought } from '../lib/live-steps.mjs';
 import { turnStretches } from '../lib/conversation-stretches.mjs';
 import { fake, connection, until, liveOf, ended, asking, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
@@ -21,7 +21,9 @@ function reader(conversation) {
 /** What a page holds once it read the lines, by the page's own rules (app/conversation/engine-run.ts). Times are left out. */
 function stands(lines) {
  const page={sends:[],view:null,details:{},reply:'',thoughts:[],thinking:false,wait:'',steers:{},cards:{},settled:{},end:null};
- for(const line of lines) {
+ const fold=viewFolder();
+ for(const rawLine of lines) {
+  const line=fold(rawLine); if(!line) continue;
   if('sent' in line) { const {ago:_ago,...sent}=line.sent; page.sends=[...page.sends.filter(each=>each.turn!==sent.turn),sent]; }
   else if('detail' in line) { const {call,...detail}=line.detail; page.details[call]=detail; }
   else if('thought' in line) { page.thoughts=withThought(page.thoughts,line); page.thinking=!line.over; page.wait=''; }
@@ -53,7 +55,7 @@ test('a reader who joins after 122 finished calls is told one view that names th
  const late=reader(conversation);
  await until(()=>late.lines.some(line=>line.asking),'the late reader to be asked');
  const [from,joined]=[stands(first.lines),stands(late.lines)];
- assert.ok(first.lines.filter(line=>line.steps).length>200,'the first reader was told each call as it came');
+ assert.ok(first.lines.filter(line=>line.change).length>200,'the first reader was told each call as it came');
  const views=late.lines.filter(line=>line.steps);
  assert.equal(views.length,1,'one view');
  assert.equal(views[0].steps.length,122); assert.equal(new Set(views[0].steps.map(step=>step.call)).size,122);
@@ -106,6 +108,35 @@ test('a reader who joins in the middle is told the thinking and the calls in the
  fake.settings.chat.release(liveOf(session).live);
  await ended(conversation);
  assert.deepEqual(fake.settings.sessions.get(session).messages.filter(row=>row.role==='assistant').map(row=>row.reasoning??null),['Look first.',null,'Now the totals.','Enough.']);
+ await Promise.all([first.stop(),late.stop()]);
+});
+
+// #5542: a live read used to name a Turn's first 200 calls only, and to send every one of them again with each call.
+test('a Turn of 250 calls with thinking between them is told whole, in its order, to a reader from the start and to one who joins at the end',async()=>{
+ const conversation=randomUUID(); const count=250;
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const work=Array.from({length:count},(_,n)=>`THINK Piece ${n}.\nCALL skills_list {}`).join('\n');
+ await sendTurn({conversation,text:`DELAY 1\n${work}\nTHINK Enough.\nHOLD\nREPLY done`});
+ const first=reader(conversation);
+ await until(()=>first.lines.some(line=>line.steps),'the first view');
+ fake.settings.chat.release(liveOf(session).live);
+ await until(()=>first.lines.some(line=>line.thought?.includes('Enough')),'the last thinking');
+ const late=reader(conversation);
+ await until(()=>late.lines.some(line=>line.thought?.includes('Enough')),'the late reader to be told');
+ const order=[...Array.from({length:count},(_,n)=>[n,`Piece ${n}.`]),[count,'Enough.']];
+ for(const {lines} of [first,late]) {
+  const page=stands(lines);
+  assert.equal(page.view.steps.length,count); assert.equal(new Set(page.view.steps.map(step=>step.call)).size,count);
+  assert.equal(page.view.now,null);
+  assert.deepEqual(page.thoughts.map(thought=>[thought.after,thought.text.trim()]),order);
+ }
+ assert.deepEqual(stands(late.lines),stands(first.lines));
+ // One whole view opens a read (another says when the Turn began); after it each line tells one call, however many came before.
+ assert.ok(first.lines.filter(line=>line.steps).every(line=>line.steps.length===0),'no call is sent again with a later one');
+ const changes=first.lines.filter(line=>line.change).map(line=>JSON.stringify(line).length);
+ assert.equal(changes.length,count*2); assert.ok(Math.max(...changes)<500,`${Math.max(...changes)} letters`);
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
  await Promise.all([first.stop(),late.stop()]);
 });
 

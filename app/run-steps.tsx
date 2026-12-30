@@ -100,7 +100,7 @@ function Step({step,index,opening,used,c,cb}:{step:RunStep,index:number,opening?
 }
 
 // A stored Step names no call, so each keeps the name it had in the live Turn it takes the place of, by its place (#5124). The live
-// one may have told fewer: it stops at the most a read tells (`mostLiveSteps`), so those it told keep their names when they are the
+// one may have told fewer: a read can be cut before the Turn's last calls, so those it told keep their names when they are the
 // first of the stored ones.
 export function useCallNames(steps:readonly RunStep[]):(at:number)=>string|undefined {
  const [told,setTold]=useState<{call:string,tool:string}[]>([]);

@@ -6,6 +6,7 @@ import { agentEngine, askedTurn, followTurns, openTurn, turnEvents } from './eng
 import { appByKey } from './app-catalogue.mjs';
 import { onlyWaits } from './holding-wait.mjs';
 import { buildLink, isBuild } from './asked-build.mjs';
+import { viewFolder } from './live-steps.mjs';
 import { turnLines, type LiveAsking } from './conversation-live.mjs';
 import { conversationMessagesPage, readConversationFile } from './conversation-messages';
 import { answerConversationTurn, permitConversationTurn, steerConversationTurn, stopConversationTurn } from './conversation-steer';
@@ -145,7 +146,9 @@ async function wait(caller:Caller,conversation:string,seconds:number) {
   for(;;) {
    let next:number|null=null;
    // The Turn named is the one followed: another Turn queued behind it (a steer carried on, then refused) is not its reply.
-   for await(const line of turnLines(found.id,stop.signal,may??[],{mine:run??null})) {
+   const fold=viewFolder();
+   for await(const rawLine of turnLines(found.id,stop.signal,may??[],{mine:run??null})) {
+    const line=fold(rawLine); if(!line) continue;
     if('asking' in line) {
      // Replayed from the Turn's start: one the Engine no longer waits on is told as settled next, so only an open one answers.
      if(askedTurn({conversation:found.id,turn:line.asking.run,request:line.asking.id})) return pendingOf(line.asking);

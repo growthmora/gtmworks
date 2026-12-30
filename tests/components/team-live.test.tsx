@@ -95,3 +95,19 @@ test('a Turn told again from its start by another process loses none of the thin
  expect(drawn.slice(drawn.indexOf('0 Look first. | 1 Now the totals.')), 'nothing drawn went and came back').toEqual(['0 Look first. | 1 Now the totals.', '0 Look first. | 1 Now the totals. Then write.']);
  await screen.unmount();
 });
+
+// #5542: a read opens with the whole view, and each call after it is told alone.
+test('calls told one by one are drawn together, and a read again starts from its own whole view', async () => {
+ const line = (value: object) => `${JSON.stringify(value)}\n`; const step = (call: string) => ({ call, tool: 'terminal', preview: null, state: 'done' });
+ const first = line({ run: 'a', steps: [], now: null }) + line({ change: { run: 'a', now: { call: 'c0', tool: 'terminal', preview: null } } }) + line({ change: { run: 'a', now: { call: 'c1', tool: 'terminal', preview: null } } })
+  + line({ change: { run: 'a', now: { call: 'c0', tool: 'terminal', preview: null }, ended: { at: 0, step: step('c1') } } }) + line({ change: { run: 'a', now: null, ended: { at: 0, step: step('c0') } } }) + line({ moved: true });
+ const again = line({ run: 'a', steps: [step('c0'), step('c1')], now: null }) + line({ change: { run: 'a', now: null, ended: { at: 2, step: step('c2') } } });
+ let asked = 0;
+ vi.stubGlobal('fetch', vi.fn(async (_url: string) => new Response(new ReadableStream({ start: stream => { stream.enqueue(new TextEncoder().encode(asked === 0 ? first : again)); if (asked++ === 0) stream.close(); } }), { headers: { 'Content-Type': 'application/x-ndjson' } })));
+ const drawn: string[] = [];
+ function Told() { const { view } = useTeamLive({ company, agent, ended: async () => 'read' }); const calls = view?.steps.map(each => each.call).join(' ') ?? ''; useEffect(() => { drawn.push(calls); }, [calls]); return <p data-testid="calls">{calls}</p>; }
+ const screen = await render(<Told/>);
+ await expect.element(screen.getByTestId('calls')).toHaveTextContent('c0 c1 c2');
+ expect(drawn.filter(each => each.includes('c2'))).toEqual(['c0 c1 c2']);
+ await screen.unmount();
+});

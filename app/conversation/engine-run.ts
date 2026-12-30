@@ -5,8 +5,8 @@ import type { LiveRun } from '@/app/run-activity';
 import type { LiveMade } from '@/lib/made-agents.mjs';
 import type { LiveBeat } from '@/lib/live-beat.mjs';
 import type { LiveMoved } from '@/lib/holding.mjs';
-import { caughtUp, withThought } from '@/lib/live-steps.mjs';
-import type { LiveDelta, LiveDetail, LiveLine, LiveReacted, LiveRetry, LiveSent, LiveSteer, LiveSumming, LiveThought, LiveView, LiveWait } from '@/lib/live-steps.mjs';
+import { caughtUp, viewFolder, withThought } from '@/lib/live-steps.mjs';
+import type { LiveChange, LiveDelta, LiveDetail, LiveLine, LiveReacted, LiveRetry, LiveSent, LiveSteer, LiveSumming, LiveThought, LiveView, LiveWait } from '@/lib/live-steps.mjs';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
 import type { RunEnd } from '@/lib/run-outcome.mjs';
@@ -43,6 +43,7 @@ type Unfinished=Extract<RunEnd,{end:'ended'}>&{outcome:'failed'|'stopped'|'unkno
 // Told by the live read from the Turn's end, and again each time it is read while the retry waits; let go once the retry
 // begins, ends or is cancelled.
 type Retry={run:string,at:number};
+type Line=LiveLine|LiveChange|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveSumming|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent|LiveReacted|LiveBeat|LiveShelf|LiveMoved;
 const isRetry=(line:object):line is LiveRetry=>'retry' in line&&!('end' in line);
 // A view says how long its Turn and its call made now have run (#1549): counted on from here on this page's clock, so the
 // page and the server need not agree on the time, and a page opened mid-Turn counts from the Turn's start.
@@ -204,6 +205,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   const letDrawnGo=()=>{ drawn.current={run:null,said:'',thought:''}; setDetails(new Map()); setReply(''); setThoughts([]); setThinking(false); setAsking(null); setSteers([]); };
   const read=async(failures:number):Promise<void>=>{
    let end:string|null=null; let said=''; let thoughtSaid=''; let thought:Thought[]=[]; let told:Unfinished|null=null;
+   // Each change goes into the view this read has told so far (#5542), never the one drawn, which an earlier read told.
+   const fold=viewFolder();
    // Another process of gtmworks's server holds the Turn from here on (#4494): it is read there at once.
    let moved=false;
    // The asked Turn whose own end this read told, its name let go (#1944).
@@ -227,13 +230,14 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
       if(done) break;
       buffer+=value;
       for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
-       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveDetail|LiveThought|LiveWait|LiveSumming|LiveAskingLine|LiveMade|LiveRetry|LiveSteer|LiveSent|LiveReacted|LiveBeat|LiveShelf|LiveMoved; buffer=buffer.slice(at+1);
+       const rawLine=JSON.parse(buffer.slice(0,at)) as Line; buffer=buffer.slice(at+1);
+       const line=fold(rawLine); if(!line) continue;
        // The stream's beat (#2512) only keeps the gateway from cutting a read while the Turn is silent: nothing is drawn for it.
        if('beat' in line) continue;
        if('moved' in line) { moved=true; continue; }
        // The shelf above the box changed during the Turn (#3028): it reads the shelf again.
        if('shelf' in line) { shelfChanged(conversation); continue; }
-       const kept=(line as {key?:unknown}).key; const key=typeof kept==='string'?kept:undefined;
+       const kept=(rawLine as {key?:unknown}).key; const key=typeof kept==='string'?kept:undefined;
        // The retry of a Turn a rate limit ended waits for the limit's reset: nothing works on it yet.
        if(isRetry(line)) { setRetry({run:line.retry.run,at:Date.now()+line.retry.in}); setWorking(false); }
        else if('end' in line) {

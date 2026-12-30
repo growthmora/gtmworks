@@ -9,7 +9,7 @@ import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation
 import type { LiveRun } from '@/app/run-activity';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { Thought } from '@/lib/conversations';
-import { caughtUp, withThought } from '@/lib/live-steps.mjs';
+import { caughtUp, viewFolder, withThought } from '@/lib/live-steps.mjs';
 import type { LiveDelta, LiveDetail, LiveLine, LiveSumming, LiveThought, LiveView, LiveWait } from '@/lib/live-steps.mjs';
 import type { LiveBeat } from '@/lib/live-beat.mjs';
 import type { TeamShelf } from '@/lib/engine/turns.mjs';
@@ -68,7 +68,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
    // drawn of the open Turn stays until that read has it.
    let open=false; let moved=false;
    for(let failures=0;!stopped.signal.aborted;) {
-    let said=''; let thoughtSaid=''; let thought:Thought[]=[]; let got=false; let unreachable=false; const following=moved&&open; if(!moved) open=false; moved=false;
+    let said=''; let thoughtSaid=''; let thought:Thought[]=[]; const fold=viewFolder(); let got=false; let unreachable=false; const following=moved&&open; if(!moved) open=false; moved=false;
     try {
      const response=await fetch(`/api/team-chat-live?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}${following?'&following=1':''}`,{cache:'no-store',signal:stopped.signal});
      // Not allowed, or the Agent gone: no later read can answer. Signed out is asked again, slower each time (#4225): the person
@@ -82,8 +82,8 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
       if(done) break;
       buffer+=value;
       for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
-       const line=JSON.parse(buffer.slice(0,at)) as Line; buffer=buffer.slice(at+1);
-       got=true;
+       const line=fold(JSON.parse(buffer.slice(0,at)) as Line); buffer=buffer.slice(at+1);
+       got=true; if(!line) continue;
        if('beat' in line) continue;
        if('moved' in line) { moved=true; continue; }
        // The main Agent made or removed an Agent (#4607): the lists that show the team are read again.

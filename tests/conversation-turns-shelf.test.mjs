@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { actOnGoal, followShelf, forgetTurns, openTurn, openTurns, readShelf, runCommand, sendTurn, stopProcess, stopSubagent, tasksDone, turnEvents, withShelf } from '../lib/engine/turns.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
+import { foldedLines } from '../lib/live-steps.mjs';
 import { fake, connection, until, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). The
@@ -175,7 +176,7 @@ test('a Turn of several Steps that does not touch the shelf sends no shelf line'
  await reading;
  stop.abort();
  assert.deepEqual(lines.filter(line=>typeof line==='object'&&'shelf' in line),[]);
- const steps=Math.max(0,...lines.flatMap(line=>'run' in line&&Array.isArray(line.steps)?[line.steps.length]:[]));
+ const steps=Math.max(0,...foldedLines(lines.filter(line=>typeof line==='object')).flatMap(line=>'run' in line&&Array.isArray(line.steps)?[line.steps.length]:[]));
  assert.ok(steps>=3,`the Turn had ${steps} Steps`);
 });
 
