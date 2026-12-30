@@ -60,16 +60,19 @@ async function readCard(card) {
 }
 /** A write of the open card's content; its answer is the content as it is now. @returns {Promise<any>} the refusal, or null once saved */
 async function change(card, method, path, body, said) {
+  const asked = turn, done = hold('card');
   saving = true;
   try {
     await held.writes;
     const made = await api(method, `cards/${card.id}/content${path}`, body);
     cardReads.fence();
-    if (cutShort(made)) turn++; else if (held.opened === card.id) kept = { card: card.id, turn, read: made, failed: false };
+    // Changed by someone since it was sent, its answer may be the older of the two: the content is read again.
+    if (cutShort(made) || turn !== asked) turn++; else if (held.opened === card.id) kept = { card: card.id, turn, read: made, failed: false };
     say(t(said));
     return null;
   } catch (error) { turn++; return error; }
-  finally { saving = false; if (held.opened === card.id) redraw(); }
+  // Busy until it is drawn, or until the read the redraw asks for has taken its own hold.
+  finally { saving = false; if (held.opened === card.id) redraw(); queueMicrotask(done); }
 }
 const changeAndSay = async (...asked) => { const refused = await change(...asked); if (refused) notice(contentRefused(refused)); };
 
@@ -163,19 +166,22 @@ function openForm(card, last) {
     if (focus !== undefined) list.querySelector(`#content-name-${focus}`)?.focus();
   };
   const close = () => { box.close(); box.remove(); document.querySelector(`.card-window [data-focus="${back ?? 'content-submit'}"]`)?.focus(); };
+  const written = el('div', { class: 'content-form-body' }, el('p', { class: 'note', text: t('contentFormSaid', reviewer.name) }), list, el('label', { for: 'content-checked-by', text: t('contentCheckedBy') }), checked);
   const box = el('dialog', { class: 'content-form', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'content-form-title' },
     el('form', { onsubmit: async event => {
       event.preventDefault();
       if (send.disabled) return;
-      problem.textContent = ''; send.disabled = true; send.textContent = t('contentSubmitting');
+      // What is written is what is sent: nothing of the form changes until the answer, so no later word is lost with it.
+      const at = document.activeElement;
+      problem.textContent = ''; send.disabled = true; send.textContent = t('contentSubmitting'); written.inert = true;
       const refused = await change(card, 'POST', '', { channels: draft.channels, checkedBy: draft.checkedBy }, 'contentSubmitted');
-      send.disabled = false; send.textContent = t('contentSubmit');
-      if (refused) { problem.textContent = contentRefused(refused); return; }
+      send.disabled = false; send.textContent = t('contentSubmit'); written.inert = false;
+      if (refused) { problem.textContent = contentRefused(refused); at?.focus(); return; }
       drafts.delete(card.id);
       close();
     } },
     el('div', { class: 'content-form-head' }, el('h2', { id: 'content-form-title', text: t('contentFormTitle') }), el('button', { type: 'button', class: 'content-close', 'aria-label': t('close'), onclick: () => close() }, icon('close'))),
-    el('div', { class: 'content-form-body' }, el('p', { class: 'note', text: t('contentFormSaid', reviewer.name) }), list, el('label', { for: 'content-checked-by', text: t('contentCheckedBy') }), checked),
+    written,
     el('div', { class: 'content-form-foot' }, problem, el('button', { type: 'button', class: 'content-cancel', text: t('cancel'), onclick: () => close() }), send)));
   // Its keys are its own: none reaches the card's or the board's shortcuts, and Escape closes it alone.
   box.addEventListener('keydown', event => { event.stopPropagation(); });

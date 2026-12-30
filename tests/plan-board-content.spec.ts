@@ -273,9 +273,18 @@ test('through the gate, an answer is kept once with its reasons and note or neit
   const card=cards.rejected;
   expect((await call(admin.request,'POST',`cards/${card}/content`,{channels:[{name:'X',text:'Again'}],checkedBy:'Sami'})).body.error).toBe('contentRejected');
   expect((await call(admin.request,'POST',`cards/${card}/content/allow`,{})).body.error).toBe('contentReviewerOnly');
+  // Not while the board is closed, which changes nothing of it.
+  expect((await call(admin.request,'PATCH',`boards/${board}`,{closed:true})).status).toBe(200);
+  expect(await call(reviewer.request,'POST',`cards/${card}/content/allow`,{})).toMatchObject({status:409,body:{error:'boardClosed'}});
+  expect((await call(admin.request,'PATCH',`boards/${board}`,{closed:false})).status).toBe(200);
   expect((await call(reviewer.request,'POST',`cards/${card}/content/allow`,{})).status).toBe(200);
   await submitted(admin.request,card,[{name:'X',text:'Again'}]);
   expect((await contentOf(admin.request,card)).submissions.map(one=>[one.version,one.state])).toEqual([[2,'waiting'],[1,'rejected']]);
+  // As many channels as it takes, each at its longest, in letters JSON writes longest: a person's page and an Agent's tool both send it.
+  const long=Array.from({length:10},(_,at)=>({name:`Channel ${at}`,text:'🙂'.repeat(16384)})), body=JSON.stringify({channels:long,checkedBy:'Sami'}).replace(/[\ud800-\udfff]/g,half=>`\\u${half.charCodeAt(0).toString(16)}`);
+  const full=await cardIn(admin.request,list,'Long');
+  expect((await admin.request.fetch(`${addon}/api/cards/${full}/content`,{method:'POST',headers:{'content-type':'application/json'},data:body})).status()).toBe(201);
+  expect((await request.fetch(`/api/plan-board/member/cards/${full}/content`,{method:'POST',headers:{authorization:`Bearer ${fake.settings.key}`,'x-gtmworks-profile':nour.profile,'content-type':'application/json'},data:body})).status()).toBe(200);
   // What is no answer is refused whole.
   const [last]=await waitingOn(reviewer.request,board);
   for(const body of [{answer:'maybe'},{answer:'changes',reasons:['other']},{answer:'accepted',reasons:['tone']},{answer:'changes',note:5}]) expect((await call(reviewer.request,'POST',`content/${last.id}/answer`,body)).body.error).toBe('contentAnswerInvalid');
@@ -289,6 +298,8 @@ test('an attached MP4 is read a range at a time from the Company\'s own storage 
   const ask=(by:APIRequestContext,range?:string)=>by.fetch(`${addon}/api/files/${video.file}?play`,{headers:range?{range}:{},maxRedirects:0});
   const whole=await ask(reviewer.request);
   expect([whole.status(),whole.headers()['content-type'],whole.headers()['accept-ranges']]).toEqual([200,'video/mp4','bytes']);
+  // Never kept by the browser, whose next person may be someone who may not read it.
+  expect(whole.headers()['cache-control']).toBe('private, no-store');
   expect((await whole.body()).equals(clip)).toBe(true);
   const part=await ask(reviewer.request,'bytes=100-299');
   expect([part.status(),part.headers()['content-range']]).toEqual([206,`bytes 100-299/${clip.length}`]);
@@ -330,6 +341,7 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) {
    await page.goto(`${frame}/b/${board}`);
    const button=inner.getByRole('link',{name:fill(en.contentReviewCount,3)});
    await expect(button).toBeVisible();
+   if(width===390) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
    await shot('board');
    await button.click();
    await settled(inner.locator('#content-feed'),'Review content');
@@ -350,6 +362,7 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) {
    await expect(inner.locator('#content-feed')).not.toContainText('A team note');
    await loaded(inner);
    await shot('feed-album');
+   if(width===390) expect(await inner.locator('#content-feed button:visible, #content-feed .content-back').evaluateAll(all=>all.filter(one=>{ const box=one.getBoundingClientRect(); return box.width<44||box.height<44; }).map(one=>one.textContent)),'each control is a finger\'s 44 px target').toEqual([]);
    await expect(panel.locator('.content-place')).toHaveText(fill(en.contentPlace,1,6));
    await inner.getByRole('button',{name:en.contentNext}).click();
    await expect(panel.locator('.content-place')).toHaveText(fill(en.contentPlace,2,6));
@@ -478,10 +491,17 @@ test('in the feed, Accept waits for every picture, a piece that changed says so 
   // Neither a reason nor a word: said to be optional, refused by nothing, and saved on the retry after a failed save.
   await inner.getByLabel(en.contentNote).fill('');
   await expect(inner.locator('#content-optional')).toHaveText(en.contentOptional);
-  let failing=true;
-  await page.route('**/api/content/*/answer',route=>failing?route.fulfill({status:500,contentType:'application/json',body:'{}'}):route.continue());
+  let failing=true, letGo=()=>{};
+  const held=new Promise<void>(done=>{ letGo=done; });
+  await page.route('**/api/content/*/answer',async route=>{ if(!failing) return route.continue(); await held; return route.fulfill({status:500,contentType:'application/json',body:'{}'}); });
   await inner.getByRole('button',{name:en.contentRequestChanges}).click();
+  // While it is being saved nothing of the answer changes, so no word is written that the save would lose.
+  await expect(inner.getByLabel(en.contentNote)).not.toBeEditable();
+  await expect(inner.getByRole('button',{name:en.contentReasonTone,exact:true})).toBeDisabled();
+  letGo();
   await expect(inner.locator('#content-problem')).toHaveText(en.contentNotSaved);
+  await expect(inner.getByLabel(en.contentNote)).toBeEditable();
+  await expect(inner.getByRole('button',{name:en.contentReasonTone,exact:true})).toBeEnabled();
   failing=false;
   await inner.getByRole('button',{name:en.tryAgain}).click();
   await expect(inner.getByRole('heading',{name:en.contentNoneLeft})).toBeVisible();
@@ -577,7 +597,20 @@ test('a board Admin names the reviewer in the board menu, a card is submitted fr
   await shot('card-no-reason');
   await section.getByRole('button',{name:en.contentSubmitAgain}).click();
   await form.getByLabel(en.contentCheckedBy).fill('Sami');
+  // Its answer comes late, after a teammate submitted a newer one: until then the form does not change and the card says it is busy, and the newer one stays.
+  let letGo=()=>{};
+  const late=new Promise<void>(done=>{ letGo=done; });
+  await page.route(`**/api/cards/${card}/content`,async route=>{ if(route.request().method()!=='POST') return route.continue(); const response=await route.fetch(); await late; return route.fulfill({response}); });
   await form.getByRole('button',{name:en.contentSubmit}).click();
+  await expect(form.locator('.content-form-body')).toHaveJSProperty('inert',true);
+  await expect(inner.locator('.card-window')).toHaveAttribute('aria-busy','true');
+  await expect.poll(async()=>(await waitingOn(reviewer.request,board)).map(at=>at.version)).toEqual([2]);
+  await submitted(reviewer.request,card,[{name:'Instagram',text:'A newer one'}]);
+  await expect(section.locator('.content-submission').first()).toHaveAttribute('data-version','3');
+  letGo();
+  await expect(form).toHaveCount(0);
+  await settled(inner.locator('.card-window'),'the open card');
+  await expect(section.locator('.content-submission').first()).toHaveAttribute('data-version','3');
   await expect(section.locator('.content-state')).toHaveAttribute('data-state','waiting');
   expect((await call(reviewer.request,'PATCH',`cards/${card}`,{description:'Edited by a teammate'})).status).toBe(200);
   await expect(section).toContainText(en.contentStateChanged);

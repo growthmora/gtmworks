@@ -32,7 +32,7 @@ test('an image shown in place is kept by the browser, while a download, a PDF an
 test('an MP4 video is played in place only when it is asked for to play, by a page that may load it alone (#5555)', () => {
  const id='0b0a0000-0000-4000-8000-000000000001', video={name:'reel.mp4',type:'video/mp4'};
  const played=fileAnswer(video,id,false,true);
- assert.deepEqual([played['Content-Type'],played['Cache-Control']],['video/mp4','private, max-age=31536000, immutable']);
+ assert.deepEqual([played['Content-Type'],played['Cache-Control']],['video/mp4','private, no-store']);
  assert.match(String(played['Content-Disposition']),/^inline; /);
  assert.match(String(played['Content-Security-Policy']),/media-src 'self'/);
  // Opened as any file it is a download, and nothing else is played, whatever its address asks.

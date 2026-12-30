@@ -78,7 +78,9 @@ function draw() {
     const loading = [...states.values()].includes('loading');
     stateSaid.textContent = missing.length ? t('contentMediaMissing', missing.join(', ')) : loading ? t('contentMediaLoading') : '';
     accept.disabled = saving || loading || missing.length > 0;
-    for (const one of [request, reject, again]) one.disabled = saving;
+    // The words are the ones being sent: none is changed until they are saved or refused.
+    for (const one of [request, reject, again, ...reasonBoxes.children]) one.disabled = saving;
+    note.readOnly = saving;
   };
   const drawMedia = (key, media) => {
     const box = el('figure', { class: 'content-media' });

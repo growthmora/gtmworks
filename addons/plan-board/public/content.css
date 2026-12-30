@@ -121,4 +121,7 @@ body:has(#content-feed) > :is(.status, .hint) { position: absolute; width: 1px; 
   .content-feed { padding-block-end: 0; }
   .content-answer textarea, .content-form :is(input, textarea) { font-size: var(--pb-fs-lg); }
   .content-button .content-button-words { display: none; }
+  /* Each control is a finger's 44 px target. */
+  .content-button, .content-feed :is(button, .content-back), .content-form :is(button, input) { min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); }
+  .content-button { justify-content: center; }
 }

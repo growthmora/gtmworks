@@ -217,6 +217,7 @@ export const contentStore=({inCompany})=>({
   allowContent:(by,cardId)=>inCompany(by,async db=>{
    const card=await lockedCard(db,by,cardId,{may:'read'});
    await reviewerAlone(db,by,card.board);
+   if((await accessOf(db,by,card.board)).closed) throw new Refused(409,'boardClosed');
    const [newest]=await submissionsOf(db,card.id,1);
    if(newest?.state!=='rejected') throw new Refused(409,'contentNotRejected');
    if(!newest.allowed) {

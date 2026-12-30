@@ -229,16 +229,12 @@ One item on a Plan board, made, moved and worked by its board's members: people,
 _Avoid_: Task, مهمة, Card, بطاقة, ticket
 
 **Content submission / محتوى متقدّم**:
-A Plan card's finished content as a member of its Plan board (a person or a member Agent) submitted it to the board's Content reviewer: for each channel its name, its exact text and its pictures and videos in order, and who checked it (#5555). Each time is a version of its own, kept as submitted. Only a card's newest one waits, until it is answered, taken back, or its description or a submitted attachment changed, or the card was archived; then it is submitted again.
+A Plan card's finished content as a member of its Plan board (a person or a member Agent) submitted it to be answered: for each marketing channel its name, its exact text and its pictures and videos in order, and who checked it (#5555). Each time is a version of its own, kept as submitted. Only a card's newest one waits, until it is answered or taken back, or its description or a submitted attachment changed, or the card was archived; then it is submitted again.
 _Avoid_: Review (a Task's), draft, request, post, version on its own
 
 **Content answer / رد على محتوى**:
-What the Content reviewer said of one Content submission: Accepted, Changes requested or Idea rejected, with ready-made reasons, a note, both or neither, and their name and the time. It is about the content alone: it moves, schedules and publishes nothing. A card whose idea was rejected is submitted again only once the reviewer allows it.
+What the one person a Plan board's Admin named for it said of a Content submission: Accepted, Changes requested or Idea rejected, with ready-made reasons, a note, both or neither, and their name and the time. That person is an Admin or a Member of the board, never an Agent, an Observer or a Guest, and being named is no Role: it lets them answer that board's content, one piece at a time in "Review content", and nothing more. An answer is about the content alone: it moves, schedules and publishes nothing. A card whose idea was rejected is submitted again only once that person allows it.
 _Avoid_: Approval (a Permission request's), Agreement (a Whiteboard's), Review (a Task's), verdict, sign-off
-
-**Content reviewer / مسؤول المحتوى**:
-The one person a Plan board's Admin names to answer its Content submissions, an Admin or a Member of the board, never an Agent, an Observer or a Guest. They answer in "Review content", one piece at a time.
-_Avoid_: approver, reviewer on its own (a Task's Review may be passed by any Member who may write)
 
 **List / قايمة**:
 A column of a Plan board, named and ordered by the people who use it; a Plan card is in exactly one. Lists are not statuses: what each means is the team's own.
