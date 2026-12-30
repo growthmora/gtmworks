@@ -22,7 +22,7 @@ const pages: Record<string, string> = {
 
 export default function EngineCapabilities({slug,role,installOwner,main}:{slug:string,role:string,installOwner:boolean,main:{id:string,name:string}|null}) {
  const shared=useI18n().t;
- const t=(key:string,...values:string[])=>Object.hasOwn(own,key)?own[key].replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??''):shared(key,...values);
+ const t=(key:string,...values:unknown[])=>Object.hasOwn(own,key)?own[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??'')):shared(key,...values);
  const [query,setQuery]=useState('');
  const wanted=useDeferredValue(query);
  const groups=findCapabilities(wanted,t);
