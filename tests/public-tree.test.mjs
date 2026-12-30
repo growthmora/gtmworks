@@ -235,6 +235,7 @@ const aboutArabic = new Map([
  ['tests/team-chat-search.test.mjs', 'a match on a word with the Arabic article'],
  ['tests/team-chat-shelf.spec.ts', 'the direction of a line'],
  ['tests/ui-words.mjs', "the Engine's name and removed Roles, spelled in Arabic letters"],
+ ['tests/unit.test.mjs', 'Arabic words the glossary and the interface refuse'],
  ['tests/updates.test.mjs', 'the Arabic an older release note carries is not read'],
  ['tests/webhook-box.spec.ts', "Arabic words held apart in a webhook's line"],
  ['tests/webhook-words.test.mjs', "Arabic words held apart in a webhook's line"],
