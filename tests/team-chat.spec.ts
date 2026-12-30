@@ -426,13 +426,13 @@ test('a turn the Agent could not answer stops saying it is writing, and says it 
  await expect(page.getByText('The Agent did not answer')).toBeVisible({timeout:15000});
  await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
  await expect(page.locator('[data-live]')).toHaveCount(0);
- // The line the Engine closes a failed turn with is never drawn as the Agent's words, and the session alone still says, once
- // the tab holds the Run no more, that the message was not answered.
- await expect(page.locator('main')).not.toContainText('Your request was not processed');
- await expect(page.locator('.note[data-kind=noReply]')).toHaveCount(0);
+ // The line the Engine closes a failed turn with is never drawn as the Agent's words: nothing stands under the message, and
+ // the session alone still says, once the tab holds the Run no more, that it was not answered. Only what follows this
+ // message is read: an earlier turn somebody stopped keeps the Engine's line (#2082).
+ const under=page.locator('li[data-author=person]').filter({hasText:'Unanswered hello'}).last().locator('xpath=following-sibling::li');
+ await expect(under).toHaveCount(0);
  await page.reload();
- await expect(page.locator('.note[data-kind=noReply]')).toHaveText([/did not answer\./],{timeout:15000});
- await expect(page.locator('main')).not.toContainText('Your request was not processed');
+ await expect(under).toHaveText([/did not answer\./],{timeout:15000});
 });
 
 // #2434: the page's own read of the session saw the Run fail first, and only then did the live read bring the Turn's end.
