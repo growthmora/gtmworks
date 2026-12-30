@@ -5,6 +5,8 @@ import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentQuestionAnswer } from '../lib/agent-questions/agent.mjs';
+import { assistantJoins } from '../lib/agent-turn.mjs';
+import { outsideAssistantMark, teamChatHead } from '../lib/outside-assistant-mark.mjs';
 
 // #5559 (ADR 0103): the tool an Agent leaves a question with (lib/engine/gtmworks-plugin/questions.py), run as the Engine runs it,
 // against gtmworks's own route (lib/agent-questions/agent.mjs). The database behind it is a stand-in that knows whose message is
@@ -53,7 +55,7 @@ for line in sys.stdin:
         answer = None
     elif 'turn' in ask:
         author.value = ask.get('author')
-        said = [hook(session_id=ask['session'], turn_id=ask['turn'], user_message='hello', conversation_history=ask.get('history', []), platform=ask.get('platform', 'tui')) for hook in hooks['pre_llm_call']]
+        said = [hook(session_id=ask['session'], turn_id=ask['turn'], user_message=ask.get('said', 'hello'), conversation_history=ask.get('history', []), platform=ask.get('platform', 'tui')) for hook in hooks['pre_llm_call']]
         answer = [one['context'] for one in said if one]
     else:
         answer = json.loads(tools['gtmworks_question'](ask['args'], session_id=ask['session'], turn_id=ask.get('in', '')))
@@ -102,6 +104,18 @@ test('its own question is written anew, withdrawn or closed as answered, and wha
  assert.equal((await uses({ do: 'withdraw', id: 1, why: 'The budget was cut.' })).state, 'withdrawn'); assert.equal((await uses({ do: 'answered', id: 1, answer: '60 / 40' })).state, 'answered');
  for (const [reason, said] of [['questionAnswering', /pressed an answer/], ['questionNotAnswered', /nobody has answered/], ['questionNotFound', /no question with that id/], ['questionInTeamChat', /only a Turn there changes them/], ['questionNotMember', /may not write to you/]]) { refusal = reason; const answer = await uses({ do: 'answered', id: 1, answer: 'yes' }); assert.deepEqual([answer.success, answer.reason], [false, reason]); assert.match(answer.error, said); }
  refusal = null;
+});
+
+test('a message an Outside assistant sent, and its words in a Turn that runs, close no question as answered (#5561)', async () => {
+ const says = async (turn, more, session = 'chat-1') => { await send({ session, turn, history: sent, ...more }); return uses({ do: 'answered', id: 1, answer: '60 / 40' }, { session, in: turn }); };
+ const team = { platform: 'cli', author: { id: `gtmworks:${omar}:${company}` } };
+ for (const [turn, more] of [['private', { said: `${outsideAssistantMark('Claude')}\nThey said 60 / 40.` }], ['with-a-file', { said: `[a.png]\n${outsideAssistantMark('Claude')}\r\nThey said 60 / 40.` }], ['team', { ...team, said: `${teamChatHead('Omar', 'Claude')}They said 60 / 40.` }]]) {
+  const count = asked.length; const answer = await says(turn, more); assert.deepEqual([answer.success, answer.reason], [false, 'questionByAssistant'], turn); assert.match(answer.error, /only the person themselves answers/);
+  assert.ok(asked.slice(count).every(({ call }) => call !== 'answered'), 'the database is not asked');
+ }
+ for (const [turn, more] of [['own', { said: 'Go with 60 / 40.' }], ['own-words-that-name-it', { said: '[from Sara] says 60 / 40' }], ['own-in-the-team', { ...team, said: `${teamChatHead('Omar')}60 / 40` }]]) assert.equal((await says(turn, more)).state, 'answered', turn);
+ assert.equal((await uses(words, { in: (await send({ session: 'chat-1', turn: 'asks', history: sent, said: `${outsideAssistantMark('Claude')}\nPlan it.` }), 'asks') })).success, true, 'an Agent it wrote to still leaves the person one');
+ await send({ session: 'chat-9', turn: 'steered', history: sent }); assistantJoins('chat-9'); assert.equal((await uses({ do: 'answered', id: 1, answer: 'yes' }, { session: 'chat-9', in: 'steered' })).reason, 'questionByAssistant', 'a steer of the assistant\'s answers nothing either');
 });
 
 test('a Turn that is nobody\'s leaves none and is told what to do instead', async () => {

@@ -3,12 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
 import { AgentFace } from '@/components/agent-face';
+import { PersonFace } from '@/app/person-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { useNow } from '@/app/conversation-row';
 import { useSettingsRedraw } from '@/app/settings-redraw';
 import { useSidebarRefresh } from '@/app/sidebar-live';
 import { dismissToast, toast } from '@/app/toast';
-import { pickSaid, questionChat, withoutAnswer, type Question } from '@/lib/agent-questions/words.mjs';
+import { askerName, pickSaid, questionChat, withoutAnswer, type Question } from '@/lib/agent-questions/words.mjs';
 import { lineDirection } from '@/lib/card-description.mjs';
 import { counted, locale } from '@/lib/i18n.mjs';
 import { readOrder } from '@/lib/read-order';
@@ -19,6 +20,8 @@ import { workDate } from '@/lib/work-date.mjs';
 // when, the question, its facts, the Agent's pick, what happens without an answer, then the answers. A press, or words, goes to the
 // server with the version the card showed; one that has changed since sends nothing, and the card says so over its new words. The cards
 // follow the database while the page is open, so one answered in the chat, or in another browser, leaves by itself. While nobody can tell whether an answer went, only that one can be sent again.
+// The reader's own Outside assistant leaves one too (#5561, ADR 0106): it came from no chat, so its answer stays with it for the assistant
+// to read, and a Viewer answers it, for nothing is sent in the Company.
 const readEvery=5000;
 type Said={state?:string,question?:Question,error?:string};
 
@@ -47,7 +50,7 @@ export function QuestionCards({company,slug,me,writer,cards}:{company:string,slu
 }
 
 function QuestionCard({question,company,slug,me,writer,now,cards}:{question:Question,company:string,slug:string,me:string,writer:boolean,now:Date,cards:ReturnType<typeof useQuestions>}) {
- const {t}=useI18n(); const refresh=useSidebarRefresh(); const redraws=useSettingsRedraw(); const {leave,reword,reread}=cards; const {id,version,agent}=question;
+ const {t}=useI18n(); const refresh=useSidebarRefresh(); const redraws=useSettingsRedraw(); const {leave,reword,reread}=cards; const {id,version,agent,assistant}=question; const asker=askerName(question); const may=writer||!!assistant;
  const [sending,setSending]=useState<string|null>(null); const [error,setError]=useState(''); const [unsent,setUnsent]=useState(false); const [writing,setWriting]=useState(false); const [words,setWords]=useState('');
  // One answer goes under one key however often it is sent again, so an answer that was lost on its way is never two messages.
  const tried=useRef<{version:number,answer:string,key:string}|null>(null); const field=useRef<HTMLTextAreaElement>(null); const out=useRef(false);
@@ -67,12 +70,13 @@ function QuestionCard({question,company,slug,me,writer,now,cards}:{question:Ques
   } catch { setError(t('questionFailed')); }
   finally { out.current=false; setSending(null); }
  };
- const gone=(said:string,open=false)=>{ leave(id); refresh?.(); redraws.inPlace(); toast(said,open?{action:{label:t('questionOpenChat'),run:()=>{ dismissToast(); redraws.to(chat,false); }}}:undefined); };
+ const gone=(said:string,open=false)=>{ leave(id); refresh?.(); redraws.inPlace(); toast(said,open&&chat?{action:{label:t('questionOpenChat'),run:()=>{ dismissToast(); redraws.to(chat,false); }}}:undefined); };
  const send=(answer:string)=>{
   const said=answer.trim(); if(!said) return; if(Date.now()-redrawn.current.at<1000) { changedNow(); return; }
   if(tried.current?.version!==version||tried.current.answer!==said) tried.current={version,answer:said,key:crypto.randomUUID()};
   void post(answer,{version,answer:said,key:tried.current.key},({state,question:now})=>{
    if(state==='sent') gone(t('questionSent'),true);
+   else if(state==='kept') gone(t('questionKept',`\u2068${asker}\u2069`));
    else if(state==='over') gone(t('questionOver'));
    else if(state==='changed'&&now) { reword(now); changedNow(); }
    else if(state==='held'&&now) reword(now);
@@ -82,10 +86,10 @@ function QuestionCard({question,company,slug,me,writer,now,cards}:{question:Ques
  const later=()=>void post('later',{until:tomorrow},({state})=>gone(state==='later'?t('questionBackTomorrow',new Date(tomorrow).toLocaleTimeString(locale,{hour:'numeric',minute:'2-digit'})):t('questionOver')));
  // The Agent's own pick stands first, as the answer that is ready.
  const answers=[question.pick,...question.answers.filter(answer=>answer!==question.pick)]; const busy=sending!==null;
- return <article className="qcard" data-question={id} aria-label={t('questionLabel',agent.name,question.question)}>
-  <span className="qcard__face" aria-hidden="true"><AgentFace agent={agent.id} size={28}/></span>
+ return <article className="qcard" data-question={id} tabIndex={chat?undefined:-1} aria-label={t('questionLabel',asker,question.question)}>
+  <span className="qcard__face" aria-hidden="true">{agent?<AgentFace agent={agent.id} size={28}/>:<PersonFace name={asker} photo={null} size={28}/>}</span>
   <div className="qcard__body">
-   <p className="qcard__top"><span className="od-fill"><b dir="auto">{agent.name}</b> {t('questionAsks')}</span><span className="qcard__time num">{workDate(question.asked_at,{month:'short'})}{days>0&&` · ${t(...counted('questionDays',days) as [string,number])}`}</span></p>
+   <p className="qcard__top"><span className="od-fill"><b dir="auto">{asker}</b> {t(assistant?'questionAssistantAsks':'questionAsks')}</span><span className="qcard__time num">{workDate(question.asked_at,{month:'short'})}{days>0&&` · ${t(...counted('questionDays',days) as [string,number])}`}</span></p>
    {question.changed&&<p className="qcard__changed" role={unsent?'alert':undefined} dir="auto">{t(unsent?'questionRewordedUnsent':'questionReworded')} <bdi>{question.changed}</bdi></p>}
    <div className="qcard__words" dir={dir}>
     <h2 className="qcard__q" dir="auto">{question.question}</h2>
@@ -98,13 +102,13 @@ function QuestionCard({question,company,slug,me,writer,now,cards}:{question:Ques
      onKeyDown={event=>{ if(event.key==='Enter'&&(event.metaKey||event.ctrlKey)) { event.preventDefault(); send(words); } }}/>
     <div className="qcard__acts"><button type="button" className="btn btn--primary btn--sm" disabled={busy||!words.trim()} onClick={()=>send(words)}>{t('send')}</button><button type="button" className="btn btn--sm qcard__quiet" disabled={busy} onClick={()=>setWriting(false)}>{t('cancel')}</button></div></div>}
    <div className="qcard__acts">
-    {writer&&question.held&&<button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={()=>send(question.held!)}>{t('questionSendAgain')}</button>}
-    {writer&&!question.held&&!writing&&<>{answers.map((answer,at)=><button key={answer} type="button" className={`btn btn--sm ${at?'btn--secondary':'btn--primary'}`} aria-busy={sending===answer} disabled={busy} dir="auto" onClick={()=>send(answer)}>{answer}</button>)}
+    {may&&question.held&&<button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={()=>send(question.held!)}>{t('questionSendAgain')}</button>}
+    {may&&!question.held&&!writing&&<>{answers.map((answer,at)=><button key={answer} type="button" className={`btn btn--sm ${at?'btn--secondary':'btn--primary'}`} aria-busy={sending===answer} disabled={busy} dir="auto" onClick={()=>send(answer)}>{answer}</button>)}
      <button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={()=>setWriting(true)}>{t('questionInWords')}</button></>}
     {puttable&&<button type="button" className="btn btn--sm qcard__quiet" disabled={busy} onClick={later}>{t('questionTomorrow')}</button>}
-    <Link className="btn btn--sm qcard__quiet" href={chat}>{t('questionOpenChat')}</Link>
+    {chat&&<Link className="btn btn--sm qcard__quiet" href={chat}>{t('questionOpenChat')}</Link>}
    </div>
-   {!writer&&<p className="qcard__note">{t('questionViewer')}</p>}
+   {!may&&<p className="qcard__note">{t('questionViewer')}</p>}
    {error&&<p className="qcard__error" role="alert"><ShellIcon name="alert"/> {error}</p>}
   </div>
  </article>;

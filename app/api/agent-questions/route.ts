@@ -3,13 +3,14 @@ import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { answerQuestion, refusalOf } from '@/lib/agent-questions/answer';
 import { messages } from '@/lib/i18n.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
+import { tokenClaims } from '@/lib/session-token.mjs';
 import { supabase } from '@/lib/supabase';
 import { isUuid } from '@/lib/uuid.mjs';
 
-// The questions Agents left for the person signed in (#5559, ADR 0103). GET reads those that wait on them, as their Inbox shows them,
+// The questions Agents, and the person's own Outside assistants (#5561), left for the person signed in (#5559, ADR 0103). GET reads those that wait on them, as their Inbox shows them,
 // or, with `ids`, those a chat draws at the end of its replies, for whoever may read that chat. POST is their own answer, sent to the
 // chat the question came from as their message, or a question put off to the next day. Whose each question is, and that a Viewer sends
-// nothing, the database says; the Agent's own route is app/api/agent-question-tool.
+// nothing, the database says; the Agent's own route is app/api/agent-question-tool, and an Outside assistant's tools are /mcp's.
 const file = 'app/api/agent-questions/route.ts';
 const reply = (body: object, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 const refuse = (error: string, status: number) => reply({ error: Object.hasOwn(messages, error) ? error : 'questionNotSent' }, status);
@@ -17,7 +18,8 @@ const questionId = (value: unknown): value is number => Number.isSafeInteger(val
 
 async function reader(method: 'GET' | 'POST', company: unknown) {
  const db = await supabase(); const { data: { user } } = await db.auth.getUser();
- if (!user) return { refused: refuse('signedOut', 401) };
+ // An Outside assistant's token is no session here, so it answers nothing that waits on its person (#5561, ADR 0106).
+ if (!user || !tokenClaims((await db.auth.getSession()).data.session?.access_token)) return { refused: refuse('signedOut', 401) };
  if (!isUuid(company)) return { refused: refuse('questionInvalid', 400) };
  const allowed = await routePermission(db, file, method, company, user.id);
  if (allowed !== 'allowed') return { refused: allowed === 'failed' ? refuse('questionFailed', 503) : refuse('questionNotFound', 404) };

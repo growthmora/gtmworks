@@ -5,6 +5,8 @@ date: 2026-12-30
 
 # A question an Agent leaves for a person is kept by gtmworks until it ends
 
+> Extended by [ADR 0106](0106-an-outside-assistant-leaves-its-person-a-question-that-only-the-person-answers.md) (2026-12-30): an Outside assistant leaves its person one too, and a message it wrote in the person's name answers none (item 6).
+
 An Agent that needed a decision ended its reply with it in plain words. The question then stood in one chat, among everything else the
 Agent wrote, and the work stopped there until its person read that chat again (#5559, one part of #5541). The Engine's own question
 (`clarify`) serves a person who is there: it holds the Turn open, ends with it, and is lost when the Engine starts again. A board

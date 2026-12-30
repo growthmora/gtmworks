@@ -20,6 +20,7 @@ import { everyAgentTools, mainAgentTools } from '../lib/engine/plan-board-tools.
 import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
 import { askedBy, isWhiteboardTool, whiteboardTool } from './fake-whiteboards.mjs';
 import { questionTool } from './fake-questions.mjs';
+import { outsideAssistantOf } from '../lib/outside-assistant-mark.mjs';
 import { walkTip } from './fake-hermes-socket/sessions.mjs';
 import { vaultCall } from './fake-hermes-socket/vault.mjs';
 import { originOf, readLaneClock } from './lane.mjs';
@@ -5002,7 +5003,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // The plugin's make tool on a Turn (#1485), gated by the Owner mark on the stored session id as on a Run, where the
    // main Agent's profile has the plugin, loaded or bundled (`pluginToolOffered`).
    // The whiteboard tools (#5051) and the question left for a person (#5559), on every Agent's profile, for the person whose message this Turn answers.
-   pluginTool:(name,args,{profile,stored,asked})=>isWhiteboardTool(name)?whiteboardTool(name,args??{},{address:settings.appAddress,key:settings.key,profile,turn:`${stored}:${asked?.id}`,by:askedBy({sessions:[stored],row:asked?.id,uid:asked?.message_uid,began:asked?.timestamp??0})}):name==='gtmworks_question'?questionTool(args??{},{address:settings.appAddress,key:settings.key,profile,turn:`${stored}:${asked?.id}`,by:askedBy({sessions:[stored],row:asked?.id,uid:asked?.message_uid,began:asked?.timestamp??0})}):name==='gtmworks_make_agent'&&pluginToolOffered(settings,profile)?makeAgentAnswer(profile,stored,args??{},Date.now()/1000):name==='gtmworks_manage_webhook'&&pluginToolOffered(settings,profile)?webhookAnswer(profile,stored,args??{}):undefined,
+   pluginTool:(name,args,{profile,stored,asked})=>isWhiteboardTool(name)?whiteboardTool(name,args??{},{address:settings.appAddress,key:settings.key,profile,turn:`${stored}:${asked?.id}`,by:askedBy({sessions:[stored],row:asked?.id,uid:asked?.message_uid,began:asked?.timestamp??0})}):name==='gtmworks_question'?questionTool(args??{},{address:settings.appAddress,key:settings.key,profile,turn:`${stored}:${asked?.id}`,by:{...askedBy({sessions:[stored],row:asked?.id,uid:asked?.message_uid,began:asked?.timestamp??0}),...(outsideAssistantOf(asked?.content)?{assistant:true}:{})}}):name==='gtmworks_make_agent'&&pluginToolOffered(settings,profile)?makeAgentAnswer(profile,stored,args??{},Date.now()/1000):name==='gtmworks_manage_webhook'&&pluginToolOffered(settings,profile)?webhookAnswer(profile,stored,args??{}):undefined,
  });
  settings.chat=chat.state;
  // The plugin's watch route (#2081): attaches to the profile's own Bot Chat as a viewer, sends the state it attached with

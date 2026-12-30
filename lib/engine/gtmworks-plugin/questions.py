@@ -34,6 +34,8 @@ REASONS = {
     "questionInTeamChat": "It was left in your Team chat, whose readers see its words, and only a Turn there changes them. Withdraw it, and leave the new one here.",
     "questionAnswering": "They pressed an answer to it a moment ago. It comes to you as their message: do nothing to the question.",
     "questionNotAnswered": "No message of theirs came after they could read these words, so nobody has answered it. If they decided while you worked, withdraw it and say what they decided.",
+    "questionByAssistant": "An outside assistant wrote in this person's name here, and only the person themselves answers a question. It still waits in their Inbox: tell the "
+                           "assistant so, and do nothing that needs the answer.",
     "questionWords": "question is one sentence of at most 300 characters.",
     "questionFacts": "facts are at most three, each one line of at most 200 characters: only what is needed to decide.",
     "questionAnswers": "answers are two to four, all different, each at most 80 characters.",

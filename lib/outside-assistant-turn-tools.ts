@@ -2,7 +2,8 @@ import 'server-only';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { agentEngine, askedTurn, followTurns, openTurn, turnEvents } from './engine/handle.mjs';
+import { agentEngine, askedTurn, followTurns, heldSession, openTurn, turnEvents } from './engine/handle.mjs';
+import { assistantJoins } from './agent-turn.mjs';
 import { appByKey } from './app-catalogue.mjs';
 import { onlyWaits } from './holding-wait.mjs';
 import { buildLink, isBuild } from './asked-build.mjs';
@@ -267,6 +268,12 @@ async function writable(caller:Caller,conversation:string):Promise<{found:Owned}
  return {found};
 }
 
+/** The assistant's words go into the Turn that runs: from then on it closes no question that waits on the person (#5561, ADR 0106). */
+function joins(conversation:string) {
+ const held=heldSession(conversation);
+ if(held&&'session' in held) assistantJoins(held.session);
+}
+
 /** The Turn an act names: the one the assistant read, or the Conversation's open one; the refusal when none runs. */
 async function turnOf(caller:Caller,found:Owned,named:string|undefined) {
  const run=await openRun(caller.db,found);
@@ -312,6 +319,7 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   if(!via) return failure(assistantUnread);
   const open=await turnOf(caller,own.found,run);
   if(!open) return failure('The Agent is not running a Turn now: it may have just finished. Call wait_for_reply to read its reply.');
+  joins(conversation);
   const done=await steerConversationTurn(db,{company:own.found.company_id,conversation,run:open,text:words,via:assistantMarkName(via),person});
   if('error' in done) return steerRefusal(done,'steer');
   const logged=await logAct(caller,own.found,'conversation_steer');
@@ -334,7 +342,7 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   return text({stopped:done.stopped,run:open,...logged});
  });
  server.registerTool('answer_question',{
-  description:'Answer a question the Agent asks this person (state "question" in wait_for_reply). Give one answer per part of the question, in its order: a pick (the number of a choice, from 0), picks (several choices, where the part takes several), your own text, or skip on a question of several parts. The Agent\'s Turn goes on with the answer.',
+  description:'Answer a question the Agent asks in its running Turn (state "question" in wait_for_reply). A question that waits in the person\'s Inbox is another thing: only the person answers it, in gtmworks. Give one answer per part of the question, in its order: a pick (the number of a choice, from 0), picks (several choices, where the part takes several), your own text, or skip on a question of several parts. The Agent\'s Turn goes on with the answer.',
   inputSchema:{
    conversation:z.string().min(1).describe('The Conversation id start_conversation or list_conversations answered.'),
    question:z.string().min(1).describe('The question id wait_for_reply answered.'),
@@ -357,6 +365,7 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   if(parts.some(part=>!part)) return failure('Give each part exactly one of pick, picks, text or skip, and text that is not empty.');
   if(answers.some(each=>each.text!==undefined&&messageTooLong(each.text))) return failure(tooLong);
   const steer={company:own.found.company_id,conversation,run:open,question,person};
+  joins(conversation);
   const done=await answerConversationTurn(db,{...steer,answer:parts.length>1?{parts:parts as NonNullable<(typeof parts)[number]>[]}:parts[0]!});
   if('error' in done) return steerRefusal(done,'answer');
   const logged=await logAct(caller,own.found,'conversation_answer');
