@@ -107,7 +107,7 @@ test('a goal set with /goal shows its state, turns and criteria; Pause, Resume a
  await replied(page,'Reply to: Write three posts');
  const goal=shelf(page).locator('[data-shelf-goal]');
  await expect(goal).toContainText('Write three posts',{timeout:20000});
- await expect(goal).toContainText('Turn 0 of 20');
+ await expect(goal).toContainText('Turn 0 of 250');
  await expect(goal.locator('[data-goal-state]')).toHaveText('Active');
  await goal.getByRole('button',{name:'Show more of Goal'}).click();
  await expect(goal.locator('.schecks li')).toHaveText(['Checked by: three posts saved','Constraints: no prices']);

@@ -164,7 +164,7 @@ test('a retry with the same key and fields is the one Card; a changed retry is c
   const made=await makeCompanyCard(db,first);
   assert.equal(made.state,'made');
   const id=/** @type {{id:string}} */(made).id;
-  const count=kanban.tasks.length;
+  let count=kanban.tasks.length;
   assert.deepEqual(await makeCompanyCard(db,first),{state:'made',id});
   assert.deepEqual(await makeCompanyCard(db,{...first,title:'  S3 run2 — typo titel '}),{state:'made',id},'the title as it is kept');
   assert.equal(kanban.tasks.length,count,'no second Card');
@@ -172,6 +172,13 @@ test('a retry with the same key and fields is the one Card; a changed retry is c
    {goalMode:true,goalMaxTurns:12},{triage:true}]) {
    assert.deepEqual(await makeCompanyCard(db,{...first,...changed}),{state:'alreadyMade',id},JSON.stringify(changed));
   }
+  // A goal sent again with no limit, then with the Engine's own of 250, is the same Task; with another it is not (#5582).
+  const goal={...first,key:crypto.randomUUID(),title:'A goal',goalMode:true}; const same=await makeCompanyCard(db,goal);
+  assert.equal(same.state,'made');
+  assert.deepEqual(await makeCompanyCard(db,{...goal,goalMaxTurns:''}),same);
+  assert.deepEqual(await makeCompanyCard(db,{...goal,goalMaxTurns:250}),same);
+  assert.equal((await makeCompanyCard(db,{...goal,goalMaxTurns:20})).state,'alreadyMade');
+  count++;
   // A Member is no Task's Assignee (ADR 0050 item 5): the write is refused before the Engine is asked.
   assert.deepEqual(await makeCompanyCard(db,{...first,key:crypto.randomUUID(),assignee:`member:${mona}`}),{state:'invalid'});
   assert.equal(kanban.tasks.length,count,'no second Card');

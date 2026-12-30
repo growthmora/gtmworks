@@ -109,7 +109,7 @@ test('Add task sends every field Hermes asks once, with one key, and hands the b
  await userEvent.fill(screen.getByLabelText('Path'), '/srv/repo');
  await screen.getByLabelText('Waits for').selectOptions(tasks[0].id);
  await screen.getByRole('checkbox', { name: /^Goal mode/ }).click();
- await userEvent.fill(screen.getByLabelText('Most turns (20 if empty)'), '12');
+ await userEvent.fill(screen.getByLabelText('Most turns (250 if empty)'), '12');
  expect(document.getElementById('nc-date')).toBeNull();
  await screen.getByRole('button', { name: 'Add task' }).dblClick();
  await expect.poll(() => onMade.mock.calls.length).toBe(1);
@@ -205,11 +205,11 @@ test('a priority or a turn limit out of range is refused before anything is sent
  expect(sent).toEqual([]);
  await screen.getByLabelText(/^Priority/).fill('0');
  await screen.getByRole('checkbox', { name: /^Goal mode/ }).click();
- await screen.getByLabelText('Most turns (20 if empty)').fill('0');
+ await screen.getByLabelText('Most turns (250 if empty)').fill('0');
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Use a whole number of turns from 1 to 1000.');
  expect(sent).toEqual([]);
- await screen.getByLabelText('Most turns (20 if empty)').fill('1001');
+ await screen.getByLabelText('Most turns (250 if empty)').fill('1001');
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Use a whole number of turns from 1 to 1000.');
  expect(sent).toEqual([]);

@@ -1,5 +1,5 @@
 file: `agent-safety.spec.ts`
-promise: An Agent's Tools tab says how it asks first and what it keeps away from (#3707, the Tools and safety slice): an Administrator sets the approval mode (Never ask confirmed first), the commands it never runs, what a Routine does with a risky step and nobody there, when it stops after refusals, hiding secrets in what it writes and the sites it never opens, each the Engine's own key of the Agent's profile, read back after a reload and one Company log row per change
+promise: An Agent's Tools tab says how it asks first and what it keeps away from (#3707, the Tools and safety slice): an Administrator sets the approval mode (Never ask confirmed first), the commands it never runs, when it stops after refusals, hiding secrets in what it writes and the sites it never opens, each the Engine's own key of the Agent's profile, read back after a reload and one Company log row per change
 promise; a Manager and a Viewer read every value with no control to change it, a direct request from either is refused, and the approval and security keys the tab does not draw are refused for an Administrator too.
 runtime: 10 s
 also guarded by: engine-settings.test.mjs (the keys written, the lists checked and every other approval and security key refused, no browser)

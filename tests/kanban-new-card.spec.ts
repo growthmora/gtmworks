@@ -80,7 +80,7 @@ test('an Owner\'s "+" on Triage makes a triage Task with every field Hermes asks
  await dialog.getByLabel('Path').fill('/srv/repo');
  await dialog.getByLabel('Waits for').selectOption(parent);
  await dialog.getByRole('checkbox',{name:'Goal mode'}).check();
- await dialog.getByLabel('Most turns (20 if empty)').fill('12');
+ await dialog.getByLabel('Most turns (250 if empty)').fill('12');
  await dialog.getByRole('button',{name:'Business line: Whole company'}).click();
  await dialog.getByRole('menuitemradio',{name:'RS Learning'}).click();
  await mkdir('test-results/screenshots',{recursive:true});

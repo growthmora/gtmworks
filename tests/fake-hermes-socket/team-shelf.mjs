@@ -79,9 +79,9 @@ export function teamShelfOf(ctx,watch) {
    // Every gate removed; with `noGateClear` the Engine keeps them.
    if(words==='gate clear') { const had=chat.goal?.gates.length??0; if(!had||settings.noGateClear) return {type:'exec',output:'/goal gate clear: refused'}; chat.goal.gates=[]; changed(id); return {type:'exec',output:`✓ Cleared ${had} gate${had===1?'':'s'}.`}; }
    const {title,contract}=goalOf(words);
-   chat.goal={title,status:'active',turns_used:0,max_turns:20,contract,subgoals:[],gates:[],created_at:seconds()};
+   chat.goal={title,status:'active',turns_used:0,max_turns:250,contract,subgoals:[],gates:[],created_at:seconds()};
    changed(id);
-   return {type:'send',notice:`⊙ Goal set (20-turn budget): ${title}`,message:title};
+   return {type:'send',notice:`⊙ Goal set (250-turn budget): ${title}`,message:title};
   },
   subgoal(id,arg) {
    const {goal}=of(id); if(!goal) return {type:'exec',output:'No active goal. Set one with /goal <text>.'};

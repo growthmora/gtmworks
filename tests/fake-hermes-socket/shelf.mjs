@@ -75,7 +75,7 @@ export function shelfOf(ctx) {
    loops.set(chat.stored,{prompt:words,status:'active',created_at:Date.now()/1000}); changed(chat);
    return `↻ Loop set: ${words}`;
   },
-  // `/goal <words>` (20.8): kept active, its turn count from 0 of 20, and sent as the person's message.
+  // `/goal <words>` (20.8): kept active, its turn count from 0 of 250, and sent as the person's message.
   goalCommand(chat,arg,ok,fail) {
    const words=arg.trim();
    if(!words) return goals.has(chat.stored)?ok({type:'exec',output:`⊙ Goal (${goals.get(chat.stored).status}): ${goals.get(chat.stored).title}`}):ok({type:'exec',output:'No active goal.'});
@@ -95,13 +95,13 @@ export function shelfOf(ctx) {
     return ok({type:'exec',output:`✓ Cleared ${had} gate${had===1?'':'s'}.`});
    }
    const {title,contract}=goalOf(words);
-   goals.set(chat.stored,{title,status:'active',turns_used:0,max_turns:20,contract,subgoals:[],gates:[],created_at:Date.now()/1000});
+   goals.set(chat.stored,{title,status:'active',turns_used:0,max_turns:250,contract,subgoals:[],gates:[],created_at:Date.now()/1000});
    changed(chat);
    // goal_kick_prompt (hermes_cli/goals/manager.py, read in the image of v1.1.0): a goal of 400 characters or more that the
    // last message already said is answered with an instruction in its place.
    const last=String((settings.sessions.get(chat.stored)?.messages??[]).findLast(row=>row.role==='user')?.content??'').split(/\s+/).join(' ');
    const seen=title.length>=400&&last.includes(title)&&title.length>=0.8*last.length;
-   return ok({type:'send',notice:`⊙ Goal set (20-turn budget): ${title}`,message:seen?goalSeenKick:title});
+   return ok({type:'send',notice:`⊙ Goal set (250-turn budget): ${title}`,message:seen?goalSeenKick:title});
   },
  };
  function act(chat,verb,ok,fail) {

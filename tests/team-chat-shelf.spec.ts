@@ -155,7 +155,7 @@ test('on a phone the shelf starts folded with the box and the last message on sc
  await page.setViewportSize({width:390,height:844});
  const arabic='اكتب خطة إطلاق كاملة للمنتج الجديد مع جدول أسبوعي ومسؤول لكل خطوة وميزانية مفصلة لكل قناة '.repeat(5).trim(); const english='Check every campaign and report what changed since the last run, with its owner, its budget and its next step. '.repeat(4).trim();
  await signIn(page,'omar@example.com',at); await expect(box(page)).toBeVisible({timeout:20000});
- team().set(session(),{goal:{title:arabic,status:'paused',paused_reason:'user-paused',turns_used:3,max_turns:20,contract:{},subgoals:[],gates:[],created_at:1},
+ team().set(session(),{goal:{title:arabic,status:'paused',paused_reason:'user-paused',turns_used:3,max_turns:250,contract:{},subgoals:[],gates:[],created_at:1},
   loop:{prompt:english,status:'active',mode:'interval',interval_seconds:3600,times:0,until:'',max_ticks:100,ticks_fired:2,created_at:1,last_fired_at:1,next_due_at:Date.now()/1000+3600,awaiting_response:false}});
  const fold=page.locator('.shelf-fold'); await expect(fold).toBeVisible({timeout:20000}); await expect(page.locator('[data-shelf]')).toHaveCount(0);
  await expect(box(page)).toBeInViewport(); await expect(page.locator('.turns > li').last()).toBeInViewport();

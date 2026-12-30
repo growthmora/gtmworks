@@ -1,0 +1,5 @@
+{
+ "issue": 5582,
+ "date": "2026-12-30",
+ "en": { "title": "Goals, sub-agents and Routines finish more of their work alone", "body": "A goal now goes on for up to 250 turns, a sub-agent has no limit of steps, and a Routine runs its scripts and commands without being refused, as a Task does; a command you listed as never run stays refused." }
+}

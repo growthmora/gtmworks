@@ -9,8 +9,9 @@ Nothing in gtmworks stops a Company's Agents at once. A Manager ends one Agent's
 Nothing limits their use of the models, and three limits stand below Hermes's own that nobody asked for. This records what holds
 work back on purpose when nobody is there, and what no longer does (Omar, 2026-12-30, #5535).
 
-**Decided, not built yet.** Hermes's `/pause` stays locked, and the managed configuration (`scripts/engine-managed.yml`) keeps its
-values, until the spec that follows is built.
+**Decided, not built yet**, but for three limits of item 9, which #5582 built: a goal and a sub-agent take Hermes's numbers, and a
+flagged command passes in a Routine's Run (`scripts/engine-managed.yml`). Hermes's proposals of Routines still wait for the Inbox that
+shows them, and Hermes's `/pause` stays locked, until the spec that follows is built.
 
 ## Context
 

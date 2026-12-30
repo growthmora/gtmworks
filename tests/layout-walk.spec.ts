@@ -103,7 +103,7 @@ test.beforeAll(async({},testInfo)=>{
  // Its approval policy and the sites it never opens (#3707, the Tools and safety slice), with the longest items each list
  // holds, so the chips wrap at both sizes.
  fake.settings.profiles.set(scoutProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,credentials:{},display_name:'Scout',config:{
-  approvals:{mode:'manual',cron_mode:'approve',denial_breaker_threshold:5,deny:['rm -rf *','git push --force*',`curl ${'https://a-very-long-address-the-agent-must-never-fetch.example.com/'.repeat(3)}*`]},
+  approvals:{mode:'manual',denial_breaker_threshold:5,deny:['rm -rf *','git push --force*',`curl ${'https://a-very-long-address-the-agent-must-never-fetch.example.com/'.repeat(3)}*`]},
   security:{redact_secrets:true,website_blocklist:{enabled:true,domains:['*.onion','an-unusually-long-subdomain-name-for-a-site-the-agents-must-not-open.example.com','pastebin.com']}},
   // A personality given in a chat that the tab does not offer, and a time zone with a long name (#3707, the Models slice).
   display:{personality:'shakespeare'},timezone:'America/Argentina/ComodRivadavia',

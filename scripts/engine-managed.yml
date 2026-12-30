@@ -53,9 +53,13 @@ known_plugin_toolsets:
 # `unattended_mode` lets an Agent's `execute_code` and terminal run on the Run API's surface with no person present (probe,
 # question 2); without it every Agent's code is refused. Since v1.1.0 the plugin gives a watched Run's code the same
 # (gtmworks-plugin/granted.py). The dispatcher and the review dispatch are not named here: they stay as Hermes ships them, on.
+# `cron_mode` makes a Routine's Run as a Task's (ADR 0105, item 9): without it Hermes refuses there each command it flags and
+# every `execute_code` script. What an Administrator lists as never run, and a tool under an `ask` or a `deny` rule, stay
+# refused in it (docs/engine-probes/command-approval.md).
 approvals:
   unattended_mode: approve
   single_query_mode: approve
+  cron_mode: approve
   # Hermes's own browser tools, whose code runs in the Engine's container, refused by name whoever calls them (ADR 0042): of
   # their toolset an Agent has `browser_vault` alone, which gtmworks's plugin points at its Screen (#5402, ADR 0098).
   tools:
@@ -113,12 +117,6 @@ display:
 # socket on to its gateway unless this says otherwise (hermes_cli/web_server_session_relay.py).
 dashboard:
   sessions: legacy
-# How far work runs with nobody watching stays what it was before v1.1.0, which raised a goal's turns from 20 to 250 and took
-# a sub-agent's limit of steps away: both are the Company's money.
-goals:
-  max_turns: 20
-delegation:
-  max_iterations: 250
 # How a long conversation is made shorter (#5221). Hermes writes the summary itself: the way v1.1.0 turned on keeps a ChatGPT
 # account's history at OpenAI in a form no one can read, where gtmworks reads the summary's own rows
 # (lib/compaction-carrier.mjs). It writes it in the background, from within 12% of the trigger, so the Turn goes on meanwhile, and

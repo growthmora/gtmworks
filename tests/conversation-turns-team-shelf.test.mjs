@@ -21,7 +21,7 @@ const begun=()=>turns().length;
 const onChat=()=>{ const told=[]; readers.push(watchTeamChat(connection,at,undefined,shelf=>told.push(shelf))); return told; };
 const attached=()=>until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
 const act=what=>controlTeamChat(connection,{...at,act:what});
-const goal=(more={})=>({title:'Draft the launch plan',status:'active',turns_used:3,max_turns:20,contract:{},subgoals:[],gates:[],created_at:1,...more});
+const goal=(more={})=>({title:'Draft the launch plan',status:'active',turns_used:3,max_turns:250,contract:{},subgoals:[],gates:[],created_at:1,...more});
 const loop=(more={})=>({prompt:'Check the inbox',status:'active',mode:'interval',interval_seconds:300,times:0,until:'',max_ticks:100,ticks_fired:2,created_at:1,last_fired_at:1,next_due_at:Date.now()/1000+300,awaiting_response:false,...more});
 /** The watch follows its nth Turn of the chat, so a Stop finds it. */
 const followed=turns=>until(()=>turnEvents(teamChatKey(agent),0).filter(event=>event.kind==='turn').length>=turns,'the Turn to be followed');
