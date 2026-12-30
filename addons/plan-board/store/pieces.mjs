@@ -49,8 +49,8 @@ export const piecesStore=({inCompany})=>({
   /**
    * Cards of one piece moved together to other dates, as the Calendar's joined entry is dragged: `cards`, each with its
    * `card`, the dates it goes to (as a card's own change names them, store/cards.mjs changeDates) and the due date the
-   * person saw. All are changed or none: one that is of the piece no longer, or is due at another time by now, refuses the
-   * whole. @param {Asker} by @param {string} cardId one of them @param {{cards?:unknown}} body
+   * person saw. All are changed or none: one that is of the piece no longer, is due at another time by now, or is due with
+   * them and was not named, refuses the whole. @param {Asker} by @param {string} cardId one of them @param {{cards?:unknown}} body
    */
   movePiece:(by,cardId,body)=>inCompany(by,async db=>{
    const first=await lockedCard(db,by,cardId);
@@ -60,6 +60,10 @@ export const piecesStore=({inCompany})=>({
    const same=await db.query(`select c.id from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.id=any($1::uuid[]) and c.board_id=$2 and c.archived_at is null
     and l.archived_at is null and c.piece=(select piece from plan_board.cards where id=$3)`,[ids,first.board,first.id]);
    if(same.length!==ids.length) throw new Refused(409,'pieceChanged');
+   // One joined to them meanwhile, due at the same minute, is of the entry too: left behind, the piece would come apart.
+   const [left]=await db.query(`select c.id from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.cards f on f.id=$2
+    where c.piece=f.piece and c.board_id=f.board_id and not c.id=any($1::uuid[]) and c.archived_at is null and l.archived_at is null and date_trunc('minute',c.due_at)=date_trunc('minute',f.due_at) limit 1`,[ids,first.id]);
+   if(left) throw new Refused(409,'pieceChanged');
    const cards=[];
    for(const [at,one] of asked.entries()) {
     const card=await lockedCard(db,by,ids[at],{board:first.board}), seen=dateOf(one.due,'dueInvalid');

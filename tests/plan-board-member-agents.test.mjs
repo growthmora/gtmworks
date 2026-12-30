@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { planBoardServer } from '../addons/plan-board/app.mjs';
 import { agentRole, cameThroughGate } from '../addons/plan-board/contract.mjs';
@@ -96,6 +97,16 @@ test('without "Manage this board" a member Agent reaches exactly what it reached
   await assert.rejects(work(stores,{person:agent,agent,company,role:agentRole},[board],request),error=>error.status===403&&error.message==='agentNotManager',`${method} ${managing[at]}`);
  }
  assert.deepEqual(db.written,[]);
+});
+
+test('the migrations of "Manage this board" and of Focus only add what is empty until someone uses it: no board, list, card, rule or member is written (#5563, #5556)',()=>{
+ for(const [file,empty] of [['0047_agent_manages.sql',['manages_since','manages_by','maker']],['0048_focus.sql',['schedule_list','held_at','held_by','held_reason','piece']]]) {
+  const said=readFileSync(new URL(`../addons/plan-board/migrations/${file}`,import.meta.url),'utf8').replace(/--.*$/gm,'');
+  const statements=said.replace(/'[^']*'/g,"''").split(';').map(one=>one.trim()).filter(Boolean);
+  for(const one of statements) assert.match(one,/^(alter table|create index|comment on column) /,`${file}: ${one.slice(0,80)}`);
+  // Each new column is empty; the one with a value says of every rule there is that a person made it.
+  for(const [,column,rest] of said.matchAll(/add column (\w+) ([^,;]+)/g)) assert.equal(/default|not null/.test(rest),!empty.includes(column),`${file}: ${column}`);
+ }
 });
 
 test('gtmworks\'s route maps a tool\'s path to the Add-on\'s, and nothing else',()=>{

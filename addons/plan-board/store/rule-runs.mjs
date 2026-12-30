@@ -341,14 +341,14 @@ export const ruleRunsStore=frame=>{
      try {
       const {amount,unit,zone}=/** @type {{amount:number,unit:string,zone:string}} */(rule.trigger);
       const cards=await inCompany({company},db=>db.query(`select c.id,c.due_at as due,
-       (select a.in_rule_run from plan_board.activity a where a.card_id=c.id and a.kind in ('card.due_changed','card.repeated') order by a.id desc limit 1) as "inRuleRun"
+       (select a.in_rule_run from plan_board.activity a where a.card_id=c.id and a.kind in ('card.created','card.due_changed','card.repeated') order by a.id desc limit 1) as "inRuleRun"
        from plan_board.cards c join plan_board.lists l on l.id=c.list_id
        where c.board_id=$1 and c.due_at is not null and not c.complete and c.archived_at is null and l.archived_at is null and not c.template
         and c.due_at>now() and c.due_at<=$2
         and not exists(select 1 from plan_board.rule_dues d where d.rule_id=$3 and d.card_id=c.id and d.due_at=c.due_at) order by c.due_at limit ${pageOfDues}`,[rule.board,later(new Date(),amount,unit,zone),rule.id]),{snapshot:true});
       for(const card of cards) {
-       // A due date set in a Run a rule's mention started sets no Agent's rule's mention going (#5563, ADR 0068 item 5).
-       await runRule(company,rule,{card:card.id,quiet:Boolean(rule.byAgent&&card.inRuleRun),
+       // A due date set in a Run a rule's mention started sets no rule's mention going, as any act in it (ADR 0068 item 5).
+       await runRule(company,rule,{card:card.id,quiet:Boolean(card.inRuleRun),
         // The card still due then, within the rule's time as it now stands, and not acted on by another pass.
         still:async (db,now)=>{
          const asks=/** @type {{kind:string,amount:number,unit:string,zone:string}} */(now.trigger);

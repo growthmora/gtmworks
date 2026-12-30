@@ -321,5 +321,10 @@
   "ruleMe": "me",
   "ruleSaidByMember": "{0}, by {1}",
   "ruleSaidByAnyoneExcept": "{0}, by anyone except {1}",
-  "ruleLastRan": "Last ran {0}"
+  "ruleLastRan": "Last ran {0}",
+  "ruleNoLongerManages": "The Agent no longer manages this board",
+  "ruleStoppedManages": "Stopped: The Agent no longer manages this board",
+  "ruleRunMaker": "Made by {0}",
+  "ruleOtherBoard": "an Agent’s rule acts on its own board only",
+  "ruleAgentNotOnBoard": "the Agent it mentions isn’t a member of this board"
 }

@@ -33,7 +33,7 @@ it stands (#5563).
 6. **Taking it back stops what the Agent made, in the same change.** Each of its rules and buttons that is on stops with "The Agent
    no longer manages this board", and one that was due, waiting or on an open page does nothing. They stay on the board. An
    Admin who turns one on becomes its maker, as for any rule. Removing the Agent from the board or the Company, or making it an
-   Observer, ends it the same way. Giving it again starts none of them.
+   Observer, ends it the same way. Giving it again starts none of them. A rule that was off stays off, with nothing to stop.
 
 ## Considered options
 
@@ -50,6 +50,6 @@ it stands (#5563).
 ## Consequences
 
 - A rule has a maker who is a person or an Agent, and a mention's request names one or the other as who asked.
-- A Run already asked for by an Agent's rule is not withdrawn when the permission is taken back; it acts as the mentioned Agent,
-  by that Agent's own membership.
+- What an Agent's rule asked of another Agent is withdrawn with the permission while no Run has started on it. A Run already
+  going goes on: it acts as the mentioned Agent, by that Agent's own membership.
 - An Agent's button is no person's decision on content: only the board's named reviewer answers a submission.

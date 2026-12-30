@@ -16,10 +16,5 @@
   "managingTakeBack": "Take it back from {0}",
   "managesMembersOnly": "An Observer can’t manage the board. Make the Agent a Member first.",
   "didManagesGiven": "{0} let {3} manage this board",
-  "didManagesTaken": "{0} took back managing this board from {3}",
-  "ruleNoLongerManages": "The Agent no longer manages this board",
-  "ruleStoppedManages": "Stopped: The Agent no longer manages this board",
-  "ruleRunMaker": "Made by {0}",
-  "ruleOtherBoard": "an Agent’s rule acts on its own board only",
-  "ruleAgentNotOnBoard": "the Agent it mentions isn’t a member of this board"
+  "didManagesTaken": "{0} took back managing this board from {3}"
 }

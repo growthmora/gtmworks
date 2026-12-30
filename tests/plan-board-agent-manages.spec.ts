@@ -261,6 +261,10 @@ test('two rules an Agent made, each mentioning an Agent on the other\'s act, sta
    await expect.poll(async()=>(await runs()).length,{timeout:20000}).toBe(at+2);
   }
   expect((await runs()).map(one=>one.did)).toEqual([['comment'],['comment'],['mention','comment']]);
+  // Nor does a due date set in that Run set a person's rule's mention going when it comes due.
+  expect((await call(admin.request,'POST',`boards/${board}/rules`,{name:'Due soon',trigger:{kind:'due',amount:1,unit:'days',zone:'UTC'},actions:[{do:'mention',agent:tala.id,text:'take this'},{do:'comment',text:'Due soon'}]})).status).toBe(201);
+  expect((await tool(request,sami,'PATCH',`cards/${card}`,{dates:{start:null,due:new Date(Date.now()+12*3600000).toISOString(),repeat:null,reminder:null}},{'x-gtmworks-session':session})).status).toBe(200);
+  await expect.poll(async()=>(await runs()).map(one=>one.did),{timeout:20000}).toEqual([['comment'],['comment'],['comment'],['mention','comment']]);
   expect(await runsOf(card)).toEqual([sami.id]);
  } finally { await admin.context.close(); }
 });
@@ -339,6 +343,17 @@ test('taken back between two calls the second is refused, and so is one that was
    expect(await laneWaits(`select id from plan_board.boards where id='${board}' for update`,()=>tool(request,nour,method,path,body),
     run=>run(`update plan_board.members set manages_since=null,manages_by=null where board_id='${board}' and person_id='${nour.id}'`)),`${method} ${path}`).toEqual(missing);
   }
+  // A list moved meanwhile to a board the Agent only works on: the permission read is not that board's.
+  const other=await boardWith(admin.request,'Moved to',['There'],[nour]);
+  expect((await manages(admin.request,board,nour,true)).status).toBe(200);
+  const gone=(await add('Going')).body.id as string;
+  expect(await laneWaits(`select id from plan_board.boards where id='${board}' for update`,()=>tool(request,nour,'PATCH',`lists/${gone}`,{name:'Third'}),
+   run=>run(`update plan_board.lists set board_id='${other.board}' where id='${gone}'`))).toEqual({status:409,body:{error:'changed'}});
+  // What its rule asked of another Agent is withdrawn too, while no Run has started on it.
+  await query(`insert into public.plan_board_mentions(company_id,board_id,card_id,comment_id,agent_id,asked_by_agent,started_at,session,run,input,profile)
+   select '${company}','${board}',gen_random_uuid(),gen_random_uuid(),'${sami.id}','${nour.id}',null,null,null,null,null`);
+  expect((await manages(admin.request,board,nour,false)).status).toBe(200);
+  expect(await laneRowsAsync(`select withdrawn_at is not null as withdrawn from public.plan_board_mentions where board_id='${board}'`)).toEqual([{withdrawn:true}]);
   const read=(await call(admin.request,'GET',`boards/${board}`)).body;
   expect([read.name,read.lists.map((list:{name:string})=>list.name),await rulesOf(admin.request,board)]).toEqual(['Between calls',['Doing','First'],[]]);
  } finally { await admin.context.close(); }

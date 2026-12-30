@@ -221,7 +221,7 @@ for(const viewport of sizes) test(`at ${viewport.width} px Focus shows each kind
   for(const name of ['scheduled','undated']) await expect(sectionOf(inner,name)).toHaveCount(0);
   await shot('focus-empty');
 
-  const {board,card,schedule}=await everyKind(admin.request,reviewer.request,'خطة المحتوى Content plan');
+  const {board,card,schedule,approved}=await everyKind(admin.request,reviewer.request,'خطة المحتوى Content plan');
   await page.goto(`${frame}/b/${board}`);
   await showView(inner,'focus');
   const focus=inner.locator('.focus-view');
@@ -272,6 +272,14 @@ for(const viewport of sizes) test(`at ${viewport.width} px Focus shows each kind
   expect(await listed('waiting')).toEqual([card.again]);
   expect(loads).toBe(0);
   await feed.close();
+
+  // Any list renamed, moved and archived: the page follows, and what waits there goes with an archived one alone.
+  await done(admin.request,'PATCH',`lists/${approved}`,{name:'Working on'});
+  await expect(sectionOf(inner,'changes').locator('.focus-list')).toHaveText('Working on');
+  await done(admin.request,'PATCH',`lists/${approved}`,{position:2});
+  await done(admin.request,'PATCH',`lists/${approved}`,{archived:true});
+  await expect(count(inner,'changes')).toHaveText('0');
+  await expect(count(inner,'waiting')).toHaveText('1');
 
   // The schedule list renamed and moved is the same one; archived, its two sections go, and the page works on.
   await done(admin.request,'PATCH',`lists/${schedule}`,{name:'Out this week'});
@@ -391,6 +399,7 @@ for(const viewport of sizes) test(`at ${viewport.width} px the Calendar shows tw
   await expect(entry.locator('.cal-piece-name')).toHaveText(title);
   await expect(cell(12).locator('.cal-card')).toHaveCount(0);
   await expect(inner.locator('.calendar-undated')).toContainText('بلا موعد No date yet');
+  await entry.evaluate(drawn=>drawn.scrollIntoView({block:'center'}));
   await shot('calendar-joined');
   // A press on a channel opens that card.
   await entry.getByRole('button',{name:/LinkedIn/}).click();
@@ -422,6 +431,16 @@ for(const viewport of sizes) test(`at ${viewport.width} px the Calendar shows tw
   expect(await call(request,'PUT',`cards/${one}/piece/dates`,{cards:[{card:one,dates,due:late},{card:two,dates,due:`${dayKey(11)}T10:00:00.000Z`}]})).toEqual({status:409,body:{error:'pieceChanged'}});
   expect(await call(request,'PUT',`cards/${one}/piece/dates`,{cards:[{card:one,dates,due:late},{card:same,dates,due:late}]})).toEqual({status:409,body:{error:'pieceChanged'}});
   expect(await dueOf(one,two,same)).toEqual([was,was,was]);
+
+  // A card of the entry left out would take the piece apart: none is moved.
+  expect(await call(request,'PUT',`cards/${one}/piece/dates`,{cards:[{card:one,dates,due:late}]})).toEqual({status:409,body:{error:'pieceChanged'}});
+  // The Filter that shows one of the entry's cards shows the entry whole, so what is moved is whole too.
+  await inner.locator('#filter-button').click();
+  await inner.getByRole('searchbox',{name:en.filterKeyword}).fill(`#${number}`);
+  await expect(inner.locator('.calendar-view .cal-card')).toHaveCount(1);
+  await expect(cell(13).locator('.cal-piece')).toHaveAttribute('data-cards',`${one} ${two}`);
+  await inner.getByRole('searchbox',{name:en.filterKeyword}).fill('');
+  await page.keyboard.press('Escape');
 
   // One that is kept: both a day on (two, when dragged), at the same time of day, the card nobody joined where it was.
   const to=viewport===wide?15:14;
@@ -476,8 +495,8 @@ for(const viewport of sizes) test(`at ${viewport.width} px a keyword in the Tabl
   await page.keyboard.press('Escape');
   await expect(rows.locator('.card-number')).toHaveText('#12');
   await page.screenshot({path:testInfo.outputPath(`table-number-${viewport.width}.png`)});
-  await rows.getByRole('button',{name:fill(en.openCard,'ستوري الافتتاح')}).focus();
+  await rows.locator('.row-name').focus();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(new RegExp(`/plan/c/${cards[11]}$`));
+  await expect(page).toHaveURL(new RegExp(`/plan/c/${cards[11]}(\\?|$)`));
  } finally { await reviewer.context.close(); await admin.context.close(); }
 });

@@ -74,9 +74,10 @@ function pickMonth(year, month) {
 function entriesByDay() {
   const byDay = new Map();
   const put = (iso, entry) => { const key = localDate(new Date(iso)); if (!byDay.has(key)) byDay.set(key, []); byDay.get(key).push(entry); };
-  // A card the board's filter hides is not drawn here, and neither is a checklist item of one (#1390).
-  const cards = held.board.lists.flatMap(list => list.cards.filter(card => !card.mirrorOf && shown(card)));
-  for (const joined of entriesOf([...cards].filter(card => card.due).sort((one, other) => Date.parse(one.due) - Date.parse(other.due)))) put(joined[0].due, { cards: joined });
+  // A card the board's filter hides is not drawn here, and neither is a checklist item of one (#1390). An entry of several
+  // cards (#5556) is drawn whole while it shows one of them, since it moves whole.
+  const every = held.board.lists.flatMap(list => list.cards.filter(card => !card.mirrorOf)), cards = every.filter(card => shown(card));
+  for (const joined of entriesOf(every.filter(card => card.due).sort((one, other) => Date.parse(one.due) - Date.parse(other.due)))) if (joined.some(card => shown(card))) put(joined[0].due, { cards: joined });
   for (const card of cards) for (const checklist of card.checklists ?? []) for (const item of checklist.items) if (item.due) put(item.due, { card, item });
   return byDay;
 }

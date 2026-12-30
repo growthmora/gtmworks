@@ -157,6 +157,9 @@ export const withdrawMentions=async(db,of,id)=>{
  */
 export const withdrawAgentAsked=(db,board,agent)=>db.query(`update public.plan_board_mentions set withdrawn_at=now()
  where board_id=$1 and agent_id=$2 and asked_by_agent is not null and ended_at is null and withdrawn_at is null`,[board,agent]);
+/** The mentions an Agent's rules asked on a board it no longer manages (#5563), withdrawn while no Run has started on them. @param {Connection} db @param {string} board @param {string} agent */
+export const withdrawAskedBy=(db,board,agent)=>db.query(`update public.plan_board_mentions set withdrawn_at=now()
+ where board_id=$1 and asked_by_agent=$2 and started_at is null and ended_at is null and withdrawn_at is null`,[board,agent]);
 
 /**
  * A comment written on a Plan card by one who may comment on it (#1376): Markdown, mentioning people of the board. In the
