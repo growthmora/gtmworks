@@ -1,0 +1,5 @@
+{
+ "issue": 5618,
+ "date": "2026-12-30",
+ "en": { "title": "A chat you steered no longer stays working", "body": "Steering twice, or steering while a message waits, now ends with the reply, and your next message is answered as usual." }
+}

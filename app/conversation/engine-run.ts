@@ -60,7 +60,7 @@ export const onThisClock=(view:LiveView,before:LiveRun|null,at=Date.now()):LiveR
  return {...view,...(since!==undefined?{since}:{}),...(calls?{calls}:{}),now:view.now&&{...view.now,...(nowSince!==undefined?{since:nowSince}:{})}};
 };
 // A steer sent into the open Turn (#1499), as the page draws it: waiting for the current Step to end, or landed after the
-// first `after` Steps of the view, with the files it carries (#5168). One that becomes the next Turn, or is let go with a stop, leaves the Turn (`steerMoved`).
+// first `after` Steps of the view, with the files it carries (#5168). One that becomes the next Turn, or is let go with a stop, leaves the Turn (`steerMoved`), as does one told with another.
 export type ShownSteer={id:string,text:string,files?:MessageFile[],carries?:BoardCarried[],state:'waiting'|'landed',after?:number};
 // How many Steps a view tells: a read again tells them one by one from the first, and none drawn goes away meanwhile.
 const stepsIn=(view:Pick<LiveView,'steps'|'now'>)=>view.steps.length+(view.now?1:0);
@@ -313,7 +313,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         if(state==='waiting'||state==='landed') { const shown:ShownSteer={id,text,...(files?{files:files.map((name,at)=>({id:at,name,own:sentImageName(steerKey(id),at)}))}:{}),...(carries?{carries}:{}),state,...(after!==undefined?{after}:{})}; setSteers(now=>now.some(each=>each.id===id)?now.map(each=>each.id===id&&!(state==='waiting'&&each.state==='landed')?shown:each):[...now,shown]); }
         // A steer let go goes back to the box only on a page that held it: a read that opens after its Turn ended is told
         // too (#1837), and a page that never drew it has nothing to give back.
-        else { const held=steersRef.current.some(each=>each.id===id)||sentSteers.current.has(id); if(state==='dropped'&&!held&&steersAsked.current>0) unheldDrops.current.set(id,text); setSteers(now=>now.filter(each=>each.id!==id)); if(state!=='dropped'||held) steerMovedRef.current({id,text,...(files?{files}:{}),...(carries?{carries}:{}),state}); }
+        else { const held=steersRef.current.some(each=>each.id===id)||sentSteers.current.has(id); if(state==='dropped'&&!held&&steersAsked.current>0) unheldDrops.current.set(id,text); setSteers(now=>now.filter(each=>each.id!==id)); if(state!=='merged'&&(state!=='dropped'||held)) steerMovedRef.current({id,text,...(files?{files}:{}),...(carries?{carries}:{}),state}); }
        }
        else {
         // A view says the Turn goes on: a wait the Engine told earlier, of a Turn that ended since a read was cut, is over (#2520).
