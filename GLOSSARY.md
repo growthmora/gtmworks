@@ -229,7 +229,7 @@ One item on a Plan board, made, moved and worked by its board's members: people,
 _Avoid_: Task, مهمة, Card, بطاقة, ticket
 
 **Content submission / محتوى متقدّم**:
-A Plan card's finished content as a member of its Plan board (a person or a member Agent) submitted it to the board's Content reviewer: for each channel its name, its exact text and its pictures and videos in order, and who checked it (#5555). Each time is a version of its own, kept as submitted. Only a card's newest one waits, until it is answered, taken back, or no longer what the card holds: its description or a submitted attachment changed, or the card was archived.
+A Plan card's finished content as a member of its Plan board (a person or a member Agent) submitted it to the board's Content reviewer: for each channel its name, its exact text and its pictures and videos in order, and who checked it (#5555). Each time is a version of its own, kept as submitted. Only a card's newest one waits, until it is answered, taken back, or its description or a submitted attachment changed, or the card was archived; then it is submitted again.
 _Avoid_: Review (a Task's), draft, request, post, version on its own
 
 **Content answer / رد على محتوى**:

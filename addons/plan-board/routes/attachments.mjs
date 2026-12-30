@@ -20,7 +20,8 @@ export function storedOf(request) {
  * the Add-on answers with its bytes itself, #1719). An image (not drawn as a page: no SVG) or a PDF is shown in place;
  * any other file is saved, never opened as a page of gtmworks's address. An image shown in place is kept by the browser
  * for the file's life (its id never changes, #3916); a download, a PDF and every other answer is never kept.
- * @param {{name:string,type:string}} file @param {string|null} id @param {boolean} save
+ * With `play` an MP4 video is answered to be played in place (#5555).
+ * @param {{name:string,type:string}} file @param {string|null} id @param {boolean} save @param {boolean} [play]
  */
 export function fileAnswer(file,id,save,play=false) {
  const inPlace=!save&&(viewable(file.type)||(play&&file.type==='video/mp4'));

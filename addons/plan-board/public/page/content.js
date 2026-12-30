@@ -1,9 +1,10 @@
 import { readOrder } from './read-order.js';
 import { api, cutShort, el, notice, say, t, visitor } from './shared.js';
-import { boardId } from './board.js';
+import { boardId, write } from './board.js';
 import { closed, drawBoardMenu, drawHead, heads, morePanels, showPanel } from './board-menu.js';
 import { myself, redraw } from './card.js';
-import { answerWords, contentRefused, mediaSrc, reasons } from './content-parts.js';
+import { answerWords, contentRefused, isVideo, mediaSrc, reasons } from './content-parts.js';
+import { imageTypes } from './description.js';
 import { when } from './activity-words.js';
 import { icon } from './plan-icons.js';
 import { hold } from './settled.js';
@@ -22,16 +23,23 @@ const button = el('a', { class: 'content-button', id: 'review-content', href: `b
 function drawButton() {
   const content = held.board?.content;
   if (content?.reviewer?.id !== myself) { button.remove(); return; }
-  button.setAttribute('aria-label', t('contentReviewCount', String(content.waiting)));
-  button.replaceChildren(icon('eye'), el('span', { class: 'content-button-words', text: t('contentReview') }), el('span', { class: 'count-pill', text: String(content.waiting) }));
+  // The number is of the last read alone: one that failed shows none rather than an old one.
+  const known = content.waiting !== null;
+  button.setAttribute('aria-label', known ? t('contentReviewCount', String(content.waiting)) : t('contentReview'));
+  button.replaceChildren(icon('eye'), el('span', { class: 'content-button-words', text: t('contentReview') }), known ? el('span', { class: 'count-pill', text: String(content.waiting) }) : '');
   if (!button.isConnected) document.getElementById('board-tools')?.prepend(button);
 }
 const countReads = readOrder();
 /** How many wait, read again: a change of a card may have ended one. */
 async function readCount() {
-  const taken = await countReads.take(() => api('GET', `boards/${boardId}/content`)).catch(() => null);
-  if (!taken || !held.board?.content) return;
-  held.board.content.waiting = taken.answer.waiting.length;
+  let waiting = null;
+  try {
+    const taken = await countReads.take(() => api('GET', `boards/${boardId}/content`));
+    if (!taken) return;
+    waiting = taken.answer.waiting.length;
+  } catch { /* not known */ }
+  if (!held.board?.content) return;
+  held.board.content.waiting = waiting;
   drawButton();
 }
 
@@ -68,7 +76,7 @@ const changeAndSay = async (...asked) => { const refused = await change(...asked
 /** What a submission is now, as a line. */
 function stateSaid(one, reviewer) {
   const word = { waiting: 'contentStateWaiting', held: 'contentStateHeld', withdrawn: 'contentStateWithdrawn', replaced: 'contentStateReplaced', changed: 'contentStateChanged' }[one.state] ?? answerWords[one.state];
-  return el('p', { class: 'content-state', 'data-state': one.state }, el('span', { text: t(word, reviewer?.name ?? t('noteSomeone')) }));
+  return el('p', { class: 'content-state', 'data-state': one.state }, el('span', { text: one.state === 'waiting' && !reviewer ? t('contentStateNoReviewer') : t(word, `\u2068${reviewer?.name ?? ''}\u2069`) }));
 }
 /** One submission: what it is now, who submitted and checked it, and its answer with its reasons and its note as written. */
 function drawSubmission(one, reviewer) {
@@ -112,14 +120,16 @@ export function drawCardContent(card, live) {
 // ---------- submitting it ----------
 /** What a person was writing for a card, kept while the page is open, so a form closed by mistake opens again as it was. */
 const drafts = new Map();
-const pictures = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], playable = type => pictures.includes(type) || type === 'video/mp4';
+const submittable = type => imageTypes.includes(type) || isVideo(type);
 /**
  * The form that submits a card, in a window over it: each channel with its name, its text and the card's pictures and
  * videos in the order they are pressed, and who checked it. A card submitted before starts from what was submitted.
  */
 function openForm(card, last) {
-  const usable = card.attachments.filter(one => !one.url && playable(one.type)), reviewer = held.board.content.reviewer;
-  const draft = drafts.get(card.id) ?? { checkedBy: '', channels: last ? last.channels.map(one => ({ ...one, attachments: one.attachments.filter(id => usable.some(file => file.id === id)) })) : [{ name: '', text: '', attachments: [] }] };
+  const usable = card.attachments.filter(one => !one.url && submittable(one.type)), reviewer = held.board.content.reviewer;
+  const draft = drafts.get(card.id) ?? { checkedBy: '', channels: last ? last.channels.map(one => ({ ...one })) : [{ name: '', text: '', attachments: [] }] };
+  // A picture taken off the card since has no tile to unpick it by: it leaves what is being written too.
+  for (const channel of draft.channels) channel.attachments = channel.attachments.filter(id => usable.some(file => file.id === id));
   drafts.set(card.id, draft);
   const back = document.activeElement?.dataset?.focus;
   const problem = el('p', { class: 'error', role: 'alert', id: 'content-form-error' }), list = el('div', { class: 'content-form-channels' });
@@ -133,7 +143,7 @@ function openForm(card, last) {
           const number = channel.attachments.indexOf(file.id) + 1;
           return el('button', { type: 'button', class: 'content-pick', 'data-file': file.id, 'aria-pressed': String(number > 0), 'aria-label': number ? t('contentMediaPlace', file.name, String(number)) : file.name, title: file.name,
             onclick: () => { channel.attachments = number ? channel.attachments.filter(id => id !== file.id) : [...channel.attachments, file.id]; drawMedia(file.id); } },
-          file.type === 'video/mp4' ? el('video', { src: mediaSrc(file), preload: 'metadata', muted: true, tabindex: '-1', 'aria-hidden': 'true' }) : el('img', { src: `${mediaSrc(file)}?front`, alt: '', loading: 'lazy' }),
+          isVideo(file.type) ? el('video', { src: mediaSrc(file), preload: 'metadata', muted: true, tabindex: '-1', 'aria-hidden': 'true' }) : el('img', { src: `${mediaSrc(file)}?front`, alt: '', loading: 'lazy' }),
           number ? el('span', { class: 'content-pick-number', 'aria-hidden': 'true', text: String(number) }) : null);
         }));
         if (pressed) place.querySelector(`[data-file="${pressed}"]`)?.focus();
@@ -191,11 +201,10 @@ async function choose(person) {
   choosing = true;
   held.menuSaid = '';
   drawBoardMenu();
-  try {
-    const made = await api('PUT', `boards/${boardId}/content-reviewer`, { person: person || null });
-    if (!cutShort(made)) held.board.content = made;
-    held.menuSaid = t('contentReviewerSaved');
-  } catch (error) { held.menuSaid = contentRefused(error); }
+  let refused = null;
+  const made = await write('PUT', `boards/${boardId}/content-reviewer`, { person: person || null }, { answered: error => { refused = error; return true; }, usable: answer => 'reviewer' in answer });
+  if (made && held.board) held.board.content = { reviewer: made.reviewer, submitted: made.submitted, waiting: made.waiting };
+  held.menuSaid = made ? t('contentReviewerSaved') : contentRefused(refused);
   choosing = false;
   turn++;
   drawHead();

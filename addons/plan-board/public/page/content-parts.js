@@ -5,8 +5,9 @@ import { failedWith, t } from './shared.js';
 /** The ready-made reasons in the order they are offered, as ../../store/content.mjs keeps them, each with its word. */
 export const reasons = { wording: 'contentReasonWording', tone: 'contentReasonTone', facts: 'contentReasonFacts', length: 'contentReasonLength',
   picture: 'contentReasonPicture', video: 'contentReasonVideo', brand: 'contentReasonBrand' };
-/** What each answer is called. */
-export const answerWords = { accepted: 'contentStateAccepted', changes: 'contentStateChanges', rejected: 'contentStateRejected' };
+export { answerWords } from './note-words.js';
+/** Whether an attachment is a video the page plays. @param {string} type */
+export const isVideo = type => type === 'video/mp4';
 /** Why the store refused a submission or an answer, each by its own words; the channel and the attachment it is about are put in. */
 const refusals = new Set(['contentReviewerInvalid', 'contentReviewerOnly', 'contentNoReviewer', 'contentRejected', 'contentMirror', 'contentNoChannels', 'contentTooManyChannels', 'contentChannelName',
   'contentChannelTwice', 'contentNoText', 'contentTextTooLong', 'contentTooManyAttachments', 'contentAttachmentMissing', 'contentAttachmentLink', 'contentAttachmentKind', 'contentAttachmentTwice',
@@ -14,4 +15,4 @@ const refusals = new Set(['contentReviewerInvalid', 'contentReviewerOnly', 'cont
 /** What a refused write of a card's content says. @param {any} error */
 export const contentRefused = error => refusals.has(error?.reason) ? t(error.reason, error.answered?.channel ?? '', error.answered?.attachment ?? '') : failedWith(error);
 /** An attachment's file, under the gate's address: a video as one to play. @param {{file:string,type:string}} attachment */
-export const mediaSrc = attachment => `api/files/${attachment.file}${attachment.type === 'video/mp4' ? '?play' : ''}`;
+export const mediaSrc = attachment => `api/files/${attachment.file}${isVideo(attachment.type) ? '?play' : ''}`;

@@ -1,6 +1,5 @@
 /* A Plan card's content and its reviewer (#5555): "Review content" in the board's head, the open card's section, the form that
    submits it, and the reviewer's feed at an address of its own. Values are tokens.css's; logical properties throughout. */
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ───────── the board's head ───────── */
 .content-button { display: inline-flex; align-items: center; gap: 6px; flex: none; height: var(--pb-row); padding: 0 8px; border-radius: var(--pb-r-6); color: var(--pb-text-1); background: var(--pb-btn2);

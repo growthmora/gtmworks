@@ -30,7 +30,8 @@ create table plan_board.content_submissions (
  submitted_at timestamptz not null default now(),
  withdrawn_by uuid,
  withdrawn_at timestamptz,
- -- When the card's description or one of the submitted attachments changed after it was submitted.
+ -- When the card's description or one of the submitted attachments changed after it was submitted, or the card was
+ -- archived while it waited.
  changed_at timestamptz,
  answer text check (answer in ('accepted','changes','rejected')),
  -- What the reviewer gave with it, both optional whatever the answer.
@@ -71,6 +72,15 @@ begin
 end $$;
 create trigger content_text_changes after update of description on plan_board.cards for each row
  when (old.description is distinct from new.description) execute function plan_board.content_text_changed();
+-- A card archived ends the wait of the submission it had, for good: restored, it is submitted again. One already answered or
+-- taken back is what it was.
+create function plan_board.content_card_archived() returns trigger language plpgsql as $$
+begin
+ update plan_board.content_submissions set changed_at=now() where card_id=new.id and changed_at is null and answer is null and withdrawn_at is null;
+ return null;
+end $$;
+create trigger content_card_archives after update of archived_at on plan_board.cards for each row
+ when (old.archived_at is null and new.archived_at is not null) execute function plan_board.content_card_archived();
 create function plan_board.content_file_changed() returns trigger language plpgsql as $$
 begin
  update plan_board.content_submissions set changed_at=now() where card_id=old.card_id and changed_at is null and old.id=any(attachments);

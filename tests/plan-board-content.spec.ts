@@ -200,9 +200,19 @@ test('through the gate, a submission keeps what was submitted or is refused with
   expect((await call(admin.request,'PATCH',`cards/${made.Changed}`,{description:'Later'})).status).toBe(200);
   const newer=await submitted(admin.request,made.Replaced,[{name:'Instagram',text:'Better'}]);
   await call(admin.request,'PATCH',`cards/${made.Never}`,{complete:true});
+  // Restored, the archived one is submitted again: it does not come back by itself.
+  expect((await call(admin.request,'PATCH',`cards/${made.Archived}`,{archived:false})).status).toBe(200);
+  expect((await contentOf(admin.request,made.Archived)).submissions[0]).toMatchObject({state:'changed',answer:null});
   expect((await waitingOn(reviewer.request,board)).map(at=>at.id)).toEqual([asked.Waits,newer]);
   expect((await call(reviewer.request,'GET',`boards/${board}`)).body.content).toMatchObject({waiting:2});
   expect((await call(admin.request,'GET',`boards/${board}`)).body.content).toMatchObject({waiting:0});
+  // Moved to another board, a piece waits for that board's reviewer, and for nobody while it has none.
+  const away=(await call(admin.request,'POST','boards',{name:'Another board',visibility:'private'})).body.id as string, there=(await call(admin.request,'POST',`boards/${away}/lists`,{name:'Ready'})).body.id as string;
+  expect((await call(admin.request,'PATCH',`cards/${made.Waits}`,{board:away,list:there,position:1000})).status).toBe(200);
+  expect((await waitingOn(reviewer.request,board)).map(at=>at.id)).toEqual([newer]);
+  expect((await answer(reviewer.request,asked.Waits,'accepted')).status).toBe(404);
+  expect((await call(admin.request,'PUT',`boards/${away}/content-reviewer`,{person:people.manager})).status).toBe(200);
+  expect((await waitingOn(admin.request,away)).map(at=>at.id)).toEqual([asked.Waits]);
   for(const name of ['Taken back','Archived','Changed','Replaced']) expect(await answer(reviewer.request,asked[name],'accepted'),name).toEqual(changed);
  } finally { await admin.context.close(); await reviewer.context.close(); }
 });
@@ -388,12 +398,14 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) {
    await player.evaluate((one:HTMLVideoElement)=>{ one.pause(); one.currentTime=6; });
    await expect.poll(()=>player.evaluate((one:HTMLVideoElement)=>!one.seeking&&one.currentTime>=5.9&&one.readyState>=2)).toBe(true);
    await shot('feed-video');
-   await inner.getByRole('button',{name:en.contentAccept,exact:true}).click();
+   // By the keyboard on a computer, by a press on a phone, as Reject below.
+   const press=async(name:string)=>{ const one=inner.getByRole('button',{name,exact:true}); if(width===1440) { await one.focus(); await page.keyboard.press('Enter'); } else await one.click(); };
+   await press(en.contentAccept);
    await expect(inner.locator('#content-left')).toHaveText(fill(en.contentLeft,1));
    await expect(inner.getByRole('heading',{level:1})).toBeFocused();
 
    // Rejected by one press; then none is left, with the way back to the board.
-   await inner.getByRole('button',{name:en.contentReject}).click();
+   await press(en.contentReject);
    await expect(inner.getByRole('heading',{name:en.contentNoneLeft})).toBeVisible();
    await shot('feed-none-left');
    expect((await contentOf(admin.request,reel)).submissions[0].answer).toMatchObject({answer:'accepted',reasons:[],note:null});
@@ -424,6 +436,9 @@ test('in the feed, Accept waits for every picture, a piece that changed says so 
   const {board,list}=await boardWith(admin.request,'Careful'), card=await cardIn(admin.request,list,'Post');
   const [data]=await pictures(admin.page,1), picture=await attach(admin.request,card,'cover.png','image/png',data), reel=await attach(admin.request,card,'reel.mp4','video/mp4',clip);
   await submitted(admin.request,card,[{name:'Instagram',text:'First'},{name:'LinkedIn',text:'Second',attachments:[picture.id,reel.id]}]);
+  // Another piece waits behind it, so the version that takes its place comes after that one.
+  const behind=await cardIn(admin.request,list,'Behind');
+  await submitted(admin.request,behind,[{name:'X',text:'Behind it'}]);
   // The other channel's picture and video do not load: both say so, Accept is off and names the channel, and Try again brings each.
   let broken=true;
   await page.route(url=>[picture.file,reel.file].some(file=>url.pathname.endsWith(file)),route=>broken?route.abort():route.continue());
@@ -445,7 +460,7 @@ test('in the feed, Accept waits for every picture, a piece that changed says so 
   await failed.getByRole('button',{name:en.tryAgain}).click();
   await expect(accept).toBeEnabled();
 
-  // The team changes it while it is open: the feed says so, saves nothing, and carries the note to the version that waits now.
+  // The team changes it while it is open: the feed says so, saves nothing, and keeps the note for the version that takes its place, behind the other piece.
   await inner.getByLabel(en.contentNote).fill('للنسخة الجاية');
   expect((await call(admin.request,'PATCH',`cards/${card}`,{description:'New'})).status).toBe(200);
   await submitted(admin.request,card,[{name:'Instagram',text:'Better'}]);
@@ -453,6 +468,9 @@ test('in the feed, Accept waits for every picture, a piece that changed says so 
   await expect(inner.locator('#content-changed')).toContainText(en.contentChanged);
   await testInfo.attach('feed-changed',{body:await page.screenshot({animations:'disabled'}),contentType:'image/png'});
   await inner.getByRole('button',{name:en.contentSeeNow}).click();
+  await expect(inner.getByRole('tabpanel').locator('.content-text')).toHaveText('Behind it');
+  await expect(inner.getByLabel(en.contentNote)).toHaveValue('');
+  await accept.click();
   await expect(inner.getByRole('tabpanel').locator('.content-text')).toHaveText('Better');
   await expect(inner.getByLabel(en.contentNote)).toHaveValue('للنسخة الجاية');
   expect((await contentOf(admin.request,card)).submissions.map(one=>one.answer)).toEqual([null,null]);
@@ -527,6 +545,20 @@ test('a board Admin names the reviewer in the board menu, a card is submitted fr
   await expect(form).toHaveCount(0);
   await section.getByRole('button',{name:en.contentSubmit}).click();
   await expect(form.getByLabel(en.contentText,{exact:true})).toHaveValue(arabic);
+  // A picture deleted meanwhile leaves the draft too, so nothing that cannot be unpicked is sent.
+  await page.keyboard.press('Escape');
+  const extra=await attach(admin.request,card,'extra.png','image/png',one);
+  await page.reload();
+  await section.getByRole('button',{name:en.contentSubmit}).click();
+  await form.getByLabel(en.contentChannel,{exact:true}).fill('Instagram');
+  await form.getByLabel(en.contentText,{exact:true}).fill(arabic);
+  await form.getByLabel(en.contentCheckedBy).fill('Sami');
+  for(const name of ['extra.png','two.png','one.png']) await form.getByRole('button',{name}).click();
+  await page.keyboard.press('Escape');
+  expect((await call(reviewer.request,'DELETE',`attachments/${extra.id}`)).status).toBe(200);
+  await expect(inner.locator('.card-window')).not.toContainText('extra.png');
+  await section.getByRole('button',{name:en.contentSubmit}).click();
+  await expect(form.getByRole('button',{name:fill(en.contentMediaPlace,'two.png',1)})).toBeVisible();
   await form.getByRole('button',{name:en.contentAddChannel}).click();
   await form.getByLabel(en.contentChannel,{exact:true}).nth(1).fill('LinkedIn');
   await form.getByLabel(en.contentText,{exact:true}).nth(1).fill(english);

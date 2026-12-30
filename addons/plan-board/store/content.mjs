@@ -149,7 +149,8 @@ export const contentStore=({inCompany})=>({
    const [had]=await db.query('select person_id as person from plan_board.content_reviewers where board_id=$1',[board.id]);
    const person=body.person===null?null:typeof body.person==='string'&&uuid.test(body.person)?body.person.toLowerCase():undefined;
    if(person===undefined) throw new Refused(400,'contentReviewerInvalid');
-   if((had?.person??null)!==person) {
+   const changes=(had?.person??null)!==person;
+   if(changes) {
     if(person===null) await db.query('delete from plan_board.content_reviewers where board_id=$1',[board.id]);
     else {
      const [may]=await db.query(`select 1 from plan_board.members m join plan_board.people p on p.person_id=m.person_id and p.company_id=$3 where m.board_id=$1 and m.person_id=$2 and ${reviews}`,[board.id,person,by.company]);
@@ -159,7 +160,8 @@ export const contentStore=({inCompany})=>({
     }
     await recordActivity(db,by,{board:board.id,kind:'board.content_reviewer',before:{person:had?.person??null},after:{person}});
    }
-   return contentOnBoard(db,by,board.id);
+   // How many changes of the board it made, which the page that asked waits for on its socket (page/board.js write).
+   return {...await contentOnBoard(db,by,board.id),entries:changes?1:0};
   }),
 
   /** The pieces of a board that wait for the person asking, its reviewer alone. @param {Asker} by @param {string} boardId */

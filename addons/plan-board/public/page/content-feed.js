@@ -1,6 +1,6 @@
 import { readOrder } from './read-order.js';
 import { api, cutShort, el, say, t, readLimit } from './shared.js';
-import { answerWords, contentRefused, mediaSrc, reasons } from './content-parts.js';
+import { answerWords, contentRefused, isVideo, mediaSrc, reasons } from './content-parts.js';
 import { when } from './activity-words.js';
 import { keepWords, keptWords } from './kept-words.js';
 import { icon } from './plan-icons.js';
@@ -62,11 +62,12 @@ function carousel(media, drawOne) {
 }
 const pauseIn = box => { for (const video of box.querySelectorAll('video')) video.pause(); };
 
-/** The first piece that waits drawn, or that none is left. @param {{text:string,reasons:string[]}|null} [carried] words written for the version this one takes the place of */
-function draw(carried = null) {
+/** The first piece that waits drawn, or that none is left. */
+function draw() {
   const piece = waiting[0];
   if (!piece) { nothing('content-none-left', t('contentNoneLeft'), t('contentNoneLeftSaid')); return; }
-  const place = `content:${piece.id}`, kept = keptWords(place) ?? carried;
+  // Kept by its card, not by the version: what was written is still there for the version that takes this one's place, whenever it comes.
+  const place = `content:${piece.card}`, kept = keptWords(place);
   const chosen = new Set((kept?.reasons ?? []).filter(reason => Object.hasOwn(reasons, reason)));
   let saving = false, failed = null;
 
@@ -84,8 +85,8 @@ function draw(carried = null) {
     const load = tries => {
       states.set(key, 'loading');
       const settle = state => { if (!box.contains(shown)) return; states.set(key, state); if (state === 'failed') fail(tries); follow(); };
-      const src = `${mediaSrc(media)}${tries ? `${media.type === 'video/mp4' ? '&' : '?'}again=${tries}` : ''}`;
-      const shown = media.type === 'video/mp4'
+      const src = `${mediaSrc(media)}${tries ? `${isVideo(media.type) ? '&' : '?'}again=${tries}` : ''}`;
+      const shown = isVideo(media.type)
         ? el('video', { controls: true, playsinline: true, preload: 'metadata', 'aria-label': media.name, onloadedmetadata: event => settle(event.target.videoWidth ? 'loaded' : 'failed'), onerror: () => settle('failed') })
         : el('img', { alt: media.name, onload: () => settle('loaded'), onerror: () => settle('failed') });
       box.replaceChildren(shown);
@@ -110,7 +111,7 @@ function draw(carried = null) {
     several.forEach(({ tab, panel, mark, pause }, at) => {
       if (at !== now) pause();
       tab.setAttribute('aria-selected', String(at === now)); tab.tabIndex = at === now ? 0 : -1; tab.dataset.opened = String(opened.has(at)); panel.hidden = at !== now;
-      mark.replaceChildren(el('span', { 'aria-hidden': 'true', text: opened.has(at) ? '✓' : '•' }), el('span', { class: 'sr-only', text: ` ${t(opened.has(at) ? 'contentOpened' : 'contentNotOpened')}` }));
+      mark.replaceChildren(el('span', { 'aria-hidden': 'true', text: opened.has(at) ? '✓' : '•' }), el('span', { class: 'visually-hidden', text: ` ${t(opened.has(at) ? 'contentOpened' : 'contentNotOpened')}` }));
     });
     if (focus) several[now].tab.focus();
   };
@@ -159,17 +160,15 @@ function draw(carried = null) {
       if (!refused) again.focus();
     }
   }
-  /** The piece changed since it was opened: nothing more is answered here, and what waits now is one press away, with the words written. */
+  /** The piece changed since it was opened: nothing more is answered here, and what waits now is one press away. The words stay kept for the card. */
   function changed() {
-    const words = note.value || chosen.size ? { text: note.value, reasons: [...chosen] } : null;
     const go = el('button', { type: 'button', class: 'primary', id: 'content-see-now', text: t('contentSeeNow'), onclick: async () => {
       go.disabled = true;
       try {
         const taken = await reading('content-feed', () => reads.take(() => api('GET', `boards/${boardId}/content`)));
         if (!taken) return;
         waiting = taken.answer.waiting;
-        keepWords(place, null);
-        draw(waiting[0]?.card === piece.card ? words : null);
+        draw();
       } catch (error) { go.disabled = false; if (!ended(error)) problem.textContent = t('loadFailed'); }
     } });
     answerBox.replaceChildren(el('div', { class: 'content-changed', id: 'content-changed', role: 'alert' }, el('p', { text: t('contentChanged') }), problem, go));
@@ -189,7 +188,6 @@ function draw(carried = null) {
       el('section', { class: 'content-piece', id: 'content-piece', 'aria-label': t('contentPiece') }, tabs, several.map(one => one.panel),
         el('p', { class: 'content-by' }, el('span', { text: t('contentSubmittedBy', `\u2068${piece.by ?? t('noteSomeone')}\u2069`, when(piece.at), `\u2068${piece.checkedBy}\u2069`) }), ' ', el('a', { id: 'content-open-card', href: `c/${piece.card}`, text: t('contentOpenCard') }))),
       answerBox));
-  if (kept) keep();
   show(0);
   follow();
   scrollTo(0, 0);
