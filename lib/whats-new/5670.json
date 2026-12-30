@@ -1,0 +1,5 @@
+{
+ "issue": 5670,
+ "date": "2026-12-30",
+ "en": { "title": "A routine the engine stopped says so", "body": "A routine the engine paused because it had nothing to run now says so, and a run whose result could not be sent is no longer shown as unfinished." }
+}
