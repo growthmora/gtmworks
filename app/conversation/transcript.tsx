@@ -15,7 +15,7 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 import { sentHere, sentTurn, takeSent } from '@/lib/sending';
 import { handImagesOver, steerKey } from '@/lib/sent-images';
 import { useReplyWait } from '@/lib/waits';
-import { isAside, isAsked, unanswered, type ConversationMessage } from '@/lib/conversations';
+import { beginsTurn, isAside, isAsked, unanswered, type ConversationMessage } from '@/lib/conversations';
 import { postMessage, postMessageAnswer } from '@/app/conversation-composer';
 import { sendAnswer, type Attached } from './answer-send';
 import { answerWith } from './answer-with';
@@ -354,8 +354,10 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  const waiting=run.asking&&!run.asking.settled&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,openRow)?run.asking.card:null;
  // Typed /retry (typed-retry.ts) and /undo (#1509): /undo cut the session, so it is read again, and the messages sent here
  // that it still draws on their own are let go, as a rerun's cut lets them go.
+ // A Turn the Engine began by itself since the person's last message leaves typed /retry nothing of theirs to run again.
+ const begun=drawnRecord.messages.findLast(beginsTurn);
  const typedRetry=useTypedRetry({working:run.working,shown:!!run.view||run.noConnection,replied:drawnRecord.messages.at(-1)?.author==='agent'||!!drawnRecord.messages.at(-1)?.silent,
-  asked:drawnRecord.messages.findLast(message=>message.author==='person'),rerunning:!!rerunning.rerunning},rerunning.retry);
+  asked:begun?.author==='person'?begun:undefined,rerunning:!!rerunning.rerunning},rerunning.retry);
  const session=useMemo(():Steer|undefined=>writer?{
   retry:typedRetry,
    // eslint-disable-next-line react-hooks/memo-dependencies -- the read the cut takes, listed below
