@@ -77,6 +77,7 @@ acts = _beside("acts")
 lines = _beside("lines")
 edits = _beside("edits")
 hub = _beside("hub")
+kept_commands = _beside("kept_commands")
 session_store = _beside("session_store")
 skill_locks = _beside("skill_locks")
 reserved = _beside("reserved")
@@ -893,8 +894,10 @@ unchanged = profile_reads.Unchanged(profile_reads.Unchanged.USAGE, _store_mark, 
 # A Company of 40 Agents, each with its seven settings reads, and as many again.
 settled = profile_reads.Unchanged(profile_reads.Unchanged.SETTINGS, settings_files.of, most=600)
 
-# Only in the dashboard itself, which mounts this file: a test or a tool that imports it loads nothing.
-if "hermes_cli.web_server" in sys.modules:
+# Only in the dashboard's own process. The gateway mounts this file too, with the dashboard's own module loaded (the Engine's
+# gateway/run_api.py `ensure`): there the warm-up would load every platform and profile beside the Agents' Runs, and a gateway
+# that restarts alone would remove the folders of sign-ins open in the dashboard (#5652).
+if kept_commands.role() == "dashboard":
     warm.start()
     app_sign_ins.clear_apart()
 
