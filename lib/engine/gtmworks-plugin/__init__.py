@@ -1658,9 +1658,12 @@ def _transform_tool_result(tool_name="", result=None, session_id="", **kwargs):
     answer made while the sandbox was away says that (sandbox_away.told). Any other answer is left as it is."""
     if tool_name in sandbox_away.TOOLS:
         try:
-            return sandbox_away.told(tool_name, result)
+            said = sandbox_away.told(tool_name, result)
         except Exception:  # noqa: BLE001 - an answer the hook cannot read is left as the tool gave it
-            return None
+            said = None
+        # An image or video that was made still goes on to be copied into the Agent's folder, below.
+        if said is not None or tool_name not in generated.TOOLS:
+            return said
     if tool_name == arabic_pdfs.TOOL:
         try:
             return arabic_pdfs.reread(kwargs.get("args"), result, str(kwargs.get("task_id") or ""))
