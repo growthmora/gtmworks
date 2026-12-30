@@ -128,6 +128,7 @@ with its own CA, which the VM's Node trusts through `NODE_EXTRA_CA_CERTS` and a 
 that file to the build as the BuildKit secret `build-ca` (a bundle of the VM's own roots and that CA), and the
 Dockerfile's npm steps trust it only while they run, through `NODE_EXTRA_CA_CERTS` for Node and `SSL_CERT_FILE` for
 Turbopack, which fetches the Google fonts in its own code (#3641).
+The work sandbox image is built the same way, and its pip step trusts the secret through `PIP_CERT` (#5623).
 Nothing of it reaches the image, and where the variable names no file (CI, a release) it is the plain `docker build`. A
 build you type yourself does the same with `bash scripts/docker-build.sh -t gtmworks:ci .`. `./ci.sh install <area>`
 builds the app image on the VM the same way and loads it into its isolated machine, as CI's install jobs load the image
