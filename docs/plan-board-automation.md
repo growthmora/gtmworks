@@ -9,20 +9,37 @@ activity and in Automation › Activity.
 ## Rules
 
 A rule acts when something happens on the board: a card is added to a list, moved into one, marked complete, given a
-label or a member, or has a checklist finished.
+label or a member, or has a checklist finished; or when the board's content reviewer answers it: its content is
+accepted, changes are requested, or it is rejected. Each answer is a trigger of its own, in one list or any.
 
 > **Example.** *When a card is moved into "Published", mark the due date complete and move the card to the top of the
 > list.* In Automation › Rules press **Create automation**, choose the trigger *when a card is moved into a list* with the list
 > "Published", add the actions *mark the due date complete* and *move the card to the top of the list*, and save.
 
+> **Example.** *When a card has its content accepted in "Review", move it to the top of "To publish".* The reviewer
+> accepts the piece, and within seconds its card is in the next list with no move by hand.
+
+A rule acts on an answer once, and only while what was answered still stands: when a newer version was submitted, or the
+card's description or a submitted attachment changed, before the rule ran, it changes nothing and its line in Activity
+says why. No rule or button gives, changes or replaces an answer, and moving a card publishes nothing. With no such rule,
+an answer leaves the card where it is.
+
 ## Buttons
 
-A button does its actions when a person presses it: a **card button** shows on every card's back and acts on that card,
+A button does its actions when a person presses it: a **card button** shows on a card's back and acts on that card,
 a **board button** shows in the board's head and acts on the board.
 
 > **Example.** *A card button "Ready for review" that moves the card to "In review", adds the label "Review" and adds
 > the board's editor as a member.* In Automation › Card buttons press **Create button**, name it, add the three actions,
 > and save. It shows under Automation on each card's back.
+
+A card button shows on every card until lists are chosen for it under **Show only in these lists**; then it shows only on
+the cards in those lists, and comes and goes as a card moves. A press from a page that has not seen the card move is
+refused and changes nothing. When every list chosen for a button was archived, deleted or moved to another board, the
+button shows on no card, and Card buttons says so under its name, until a list is chosen again or one of them is restored.
+
+> **Example.** *A card button "Send to review" that shows only in "Ideas" and "Drafts".* In its editor tick the two
+> lists: a card in "Published" never offers it.
 
 ## Scheduled
 

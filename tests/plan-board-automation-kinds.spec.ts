@@ -236,7 +236,7 @@ test(`the rule editor offers each new trigger and action, Custom Fields only whi
   await panel.locator('#rule-new').click();
   await panel.locator('#pick-trigger-event').selectOption('labelAdded');
   await expect(panel.locator('#pick-trigger-label')).toBeVisible();
-  await expect(panel.locator('#pick-trigger-event option')).toHaveCount(15);
+  await expect(panel.locator('#pick-trigger-event option')).toHaveCount(18);
   await panel.locator('#pick-trigger-label').selectOption({label:'Ready'});
   await panel.locator('.au-trigger .au-sent .go').last().click();
   await expect(panel.locator('#rule-label option:checked')).toHaveText('Ready');
@@ -288,7 +288,7 @@ test(`the rule editor offers each new trigger and action, Custom Fields only whi
   // The Automation page is in the address (?automation=…, #3704), so the reload opens it again.
   await expect(panel).toBeVisible();
   await panel.locator('#rule-new').click();
-  await expect(panel.locator('#pick-trigger-event option')).toHaveCount(17);
+  await expect(panel.locator('#pick-trigger-event option')).toHaveCount(20);
   await panel.locator('.au-trigger .au-sent .go').last().click();
   await panel.locator('#rule-add-action').click();
   await panel.locator('[data-cat="fields"]').click();

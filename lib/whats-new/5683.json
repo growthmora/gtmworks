@@ -1,0 +1,8 @@
+{
+ "issue": 5683,
+ "date": "2026-12-30",
+ "en": {
+  "title": "A restore that stops now says what to do",
+  "body": "If going back to an earlier version stops partway, the last line now gives the command that finishes it and where your earlier data is saved."
+ }
+}

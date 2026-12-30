@@ -10,6 +10,7 @@ import { copyOne } from './card-actions.mjs';
 import { changeOne, memberOff, memberOn } from './cards.mjs';
 import { checklistOff } from './checklists.mjs';
 import { commentOne, copyComments } from './comments.mjs';
+import { answerStands } from './content.mjs';
 import { labelOff, labelOn } from './labels.mjs';
 import { sortList } from './lists.mjs';
 import { origin, step } from './positions.mjs';
@@ -21,7 +22,7 @@ import { stickerOff } from './stickers.mjs';
 // Running a board's automation rules (#1392, spec #1365 "Automation and board features"): inside the Add-on, on its own
 // clock (server.mjs, `automate`), as the person who made each rule, with no quota. A card rule reads its board's activity
 // after the last entry it read, and acts on each card an event of its trigger happened to (#2594: made or moved into its
-// list, marked complete, given a label or a member, and so on); a list rule, on a list made, renamed or archived; a due rule acts on each card whose due
+// list, marked complete, given a label or a member, its content answered by the reviewer, and so on); a list rule, on a list made, renamed or archived; a due rule acts on each card whose due
 // date comes within its time, once for each due date; a calendar rule runs when its time comes, on each card of its list.
 // Each run is one transaction: its actions are made as its maker would make them, each an activity entry naming the rule,
 // and the run is a line of the rule's log, done or failed with why. A failed run changes nothing on the board. A rule
@@ -166,7 +167,8 @@ export const ruleRunner=({inCompany,words})=>{
   * reading stands, the due date it acted on, when it runs next.
   * @param {string} company @param {{id:string,board:string}} asked
   * `stopOnly` only stops a rule whose maker is gone, and runs nothing. `list` is the list a list rule (#2594) heard made,
-  * renamed or archived: its actions create cards there, or where they name.
+  * renamed or archived: its actions create cards there, or where they name. `answered` is the submission whose answer a
+  * card rule heard (#5657): one that no longer stands fails the run with why, and nothing is changed.
   * `still` says, under the rule's lock, whether what the pass read still sets this rule going as it now stands: a rule
   * changed, turned on again or run by another pass meanwhile does not act on it.
   * `pressed` names who pressed a button (#1393), written on its line of the log; `link` the address of a card a report
@@ -175,10 +177,10 @@ export const ruleRunner=({inCompany,words})=>{
   * when the rule did not run. One run of a rule on a card (or on its list) at a time: a press while that run is going is
   * refused (409 buttonRunning), not run again after it, so a double press or a second tab copies nothing twice; the
   * clock's runs wait for it instead.
-  * @param {{card?:string|null,list?:string|null,calendar?:boolean,stopOnly?:boolean,pressed?:string|null,onSince?:string|null,link?:(card:string)=>string,still?:(db:Connection,rule:Rule)=>Promise<boolean>|boolean,after:(db:Connection,rule:Rule)=>Promise<void>}} run
+  * @param {{card?:string|null,list?:string|null,answered?:string|null,calendar?:boolean,stopOnly?:boolean,pressed?:string|null,onSince?:string|null,link?:(card:string)=>string,still?:(db:Connection,rule:Rule)=>Promise<boolean>|boolean,after:(db:Connection,rule:Rule)=>Promise<void>}} run
   * @returns {Promise<{outcome:'done'|'failed'|'stopped',why:string|null,did:string[]}|undefined>}
   */
- const runRule=(company,asked,{card=null,list:heardList=null,calendar=false,stopOnly=false,pressed=null,onSince=null,link=()=>'',still=()=>true,quiet=false,after})=>inCompany({company,onSince},async db=>{
+ const runRule=(company,asked,{card=null,list:heardList=null,answered=null,calendar=false,stopOnly=false,pressed=null,onSince=null,link=()=>'',still=()=>true,quiet=false,after})=>inCompany({company,onSince},async db=>{
   // Taken before any other lock, and only here, so it orders nothing against a person's change.
   const runKey=[`${asked.id}:${card??heardList??''}`];
   if(pressed) { const [free]=await db.query("select pg_try_advisory_xact_lock(hashtext('plan_board.rule_run'),hashtext($1)) as free",runKey); if(!free.free) throw new Refused(409,'buttonRunning'); }
@@ -243,6 +245,7 @@ export const ruleRunner=({inCompany,words})=>{
    } else if(card) {
     const [there]=await db.query('select 1 from plan_board.cards where id=$1 and board_id=$2 and archived_at is null',[card,rule.board]);
     if(!there) throw new Refused(404,'cardGone');
+    if(answered) await answerStands(db,answered);
     // An act in a Run a rule's "mention an Agent" started sets no rule's mention going (#3421, ADR 0068): no loop of
     // Runs. The rule's other actions still run.
     for(const action of rule.actions) if(!(quiet&&action.do==='mention')) did.push(didOf(action,await actOn(db,by,card,action,agentNames,rule.board,who)));
@@ -330,7 +333,7 @@ export const ruleRunsStore=frame=>{
       for(const entry of entries) if(heard(rule.trigger,entry,rule.maker)) {
        // Unread still, and read with the rule as it now stands: a page read before a change is read again after it, so
        // an entry the old trigger passed over is not left behind by one that both triggers hear.
-       await runRule(company,rule,{card:entry.card,list:entry.card?null:entry.list,quiet:Boolean(entry.inRuleRun),still:(_db,now)=>now.changed===rule.changed&&Number(now.seen)<Number(entry.id)&&heard(now.trigger,entry,now.maker),after:async db=>{ await db.query('update plan_board.rules set seen=greatest(seen,$2) where id=$1',[rule.id,entry.id]); }});
+       await runRule(company,rule,{card:entry.card,list:entry.card?null:entry.list,answered:entry.kind==='card.content_answered'?entry.after.submission:null,quiet:Boolean(entry.inRuleRun),still:(_db,now)=>now.changed===rule.changed&&Number(now.seen)<Number(entry.id)&&heard(now.trigger,entry,now.maker),after:async db=>{ await db.query('update plan_board.rules set seen=greatest(seen,$2) where id=$1',[rule.id,entry.id]); }});
        runs++;
       }
       // The page is read past only by the rule as it was read: one changed meanwhile reads it again as it now stands.

@@ -1,6 +1,6 @@
 import { readOrder } from './read-order.js';
 import { api, canChange, el, say, t, visitor } from './shared.js';
-import { afterBoardRead, boardId } from './board.js';
+import { afterBoardRead, boardId, refresh } from './board.js';
 import { closed, heads } from './board-menu.js';
 import { held } from './state.js';
 import { choose, editorHeads, editRule, listOptions, mayChange, moreTriggers, openAutomation, reasonSaid, reasons, redraw, ruleListeners, zone } from './automation.js';
@@ -49,7 +49,9 @@ export const starts = { when: 'menu-panels', after: ['automation'] };
 // once, as the button's maker (store/buttons.mjs), and a line of the automation log names who pressed it; one that could
 // not run says so and leads to the log.
 Object.assign(held, { buttons: [], pressing: null, pressSaid: null });
-Object.assign(reasons, { iconInvalid: 'ruleIncomplete', buttonOff: 'buttonOff', buttonChanged: 'buttonChanged', buttonRunning: 'buttonRunning' });
+/** Why a press was refused, each said in its own words. */
+const refusals = { buttonOff: 'buttonOff', buttonChanged: 'buttonChanged', buttonRunning: 'buttonRunning', buttonCardMoved: 'buttonCardMoved' };
+Object.assign(reasons, { iconInvalid: 'ruleIncomplete', ...refusals });
 
 /** An icon drawn as an SVG element, hidden from screen readers: the button's name says what it does. @param {string} name */
 function iconOf(name) {
@@ -108,16 +110,54 @@ const iconPicker = trigger => el('fieldset', { class: 'button-icons' }, el('lege
   Object.keys(iconPaths).map(name => el('button', { type: 'button', id: `button-icon-${name}`, 'aria-pressed': String(trigger.icon === name), 'aria-label': t(`buttonIcon_${name}`),
     title: t(`buttonIcon_${name}`), onclick: () => { trigger.icon = name; redraw(); document.getElementById(`button-icon-${name}`)?.focus(); } }, iconOf(name))));
 
+/**
+ * A card button's lists (#5657): `open` those still open on the board, by name, and `gone` the ids of those archived,
+ * deleted or moved to another board since. One that names none shows on every card; one whose lists are all gone, on none.
+ */
+const listsOf = trigger => {
+  const lists = trigger.lists ?? [], open = held.board.lists.filter(list => lists.includes(list.id));
+  return { open, gone: lists.filter(id => !open.some(list => list.id === id)) };
+};
+const nowhere = trigger => Boolean(trigger.lists) && !listsOf(trigger).open.length;
+export const cardButtons = () => held.buttons.filter(button => button.trigger.on === 'card');
+/** The card buttons shown on a card of a list, on the open card and in its Automation popover alike. */
+export const cardButtonsIn = list => cardButtons().filter(button => (!button.trigger.lists || button.trigger.lists.includes(list?.id)));
+/** The lists a card button is for, each to tick, with what the choice means under them; the ones gone since are one line, kept until it is unticked. */
+function listPicker(trigger) {
+  const { gone } = listsOf(trigger);
+  const means = () => t(nowhere(trigger) ? 'buttonListsGoneSaid' : trigger.lists ? 'buttonListsSome' : 'buttonListsEvery');
+  const note = el('p', { class: 'note', id: 'button-lists-said', role: 'status', text: means() });
+  const row = (id, ids, name) => el('label', { class: 'button-list' }, el('input', { type: 'checkbox', id, checked: ids.every(one => trigger.lists?.includes(one)), onchange: event => {
+    const others = (trigger.lists ?? []).filter(one => !ids.includes(one));
+    const lists = event.target.checked ? [...others, ...ids] : others;
+    if (lists.length) trigger.lists = lists; else delete trigger.lists;
+    note.textContent = means();
+  } }), name);
+  return el('fieldset', { class: 'button-lists', 'aria-describedby': 'button-lists-said' }, el('legend', { text: t('buttonLists') }),
+    held.board.lists.map(list => row(`button-list-${list.id}`, [list.id], el('bdi', { text: list.name }))),
+    gone.length ? row('button-list-gone', gone, el('span', { text: t('buttonListsGone', String(gone.length)) })) : null, note);
+}
+/** When a card button is pressed, in words: on a card, or on one in its lists. */
+const cardButtonSaid = trigger => {
+  if (!trigger.lists) return t('ruleCardButtonSaid');
+  const { open } = listsOf(trigger);
+  return open.length ? t('ruleCardButtonInSaid', open.map(list => list.name).join(t('ruleJoiner'))) : t('ruleCardButtonNowhereSaid');
+};
+
 for (const on of ['card', 'board']) {
   moreTriggers.push({
     kind: `${on}Button`, word: on === 'card' ? 'ruleTriggerCardButton' : 'ruleTriggerBoardButton',
     of: trigger => trigger.kind === 'button' && trigger.on === on, nameWord: 'buttonTitle', deleteWords: { sure: 'buttonDeleteSure', said: 'buttonDeleteSaid' },
     fresh: () => ({ kind: 'button', on, icon: 'bolt', zone: zone(), ...on === 'board' ? { list: held.board.lists[0]?.id ?? null } : {} }),
-    said: trigger => on === 'card' ? t('ruleCardButtonSaid') : trigger.list ? t('ruleBoardButtonSaid', held.board.lists.find(list => list.id === trigger.list)?.name ?? '…') : t('ruleBoardButtonReportSaid'),
+    warns: trigger => on === 'card' && nowhere(trigger) && t('buttonListsGoneSaid'),
+    // A copy is a new button, which names open lists alone; one with none left is not copied (rule-copy.js), as it would show everywhere.
+    copied: trigger => trigger.lists ? { ...trigger, lists: listsOf(trigger).open.map(list => list.id) } : trigger,
+    said: trigger => on === 'card' ? cardButtonSaid(trigger) : trigger.list ? t('ruleBoardButtonSaid', held.board.lists.find(list => list.id === trigger.list)?.name ?? '…') : t('ruleBoardButtonReportSaid'),
     draw: (box, trigger) => {
       box.append(iconPicker(trigger));
       // A board button acts on each card of its list, or sorts it; one that only makes reports needs none.
       if (on === 'board') box.append(choose('rule-list', t('ruleScheduleList'), trigger.list ?? '', [...listOptions(), ['', t('ruleNoList')]], list => { trigger.list = list || null; }));
+      if (on === 'card') box.append(listPicker(trigger));
       // A card button may close its card once its actions are done (#2594).
       if (on === 'card') box.append(el('label', { class: 'rule-field button-close' }, el('input', { type: 'checkbox', id: 'button-close', checked: Boolean(trigger.close),
         onchange: event => { if (event.target.checked) trigger.close = true; else delete trigger.close; } }), el('span', { text: t('buttonClose') })));
@@ -150,7 +190,12 @@ export async function press(button, card = null) {
     failed = ran.outcome !== 'done';
     closes = ran.close === true;
     said = t(failed ? 'buttonFailed' : 'buttonRan');
-  } catch (error) { failed = true; said = ['buttonOff', 'buttonChanged', 'buttonRunning'].includes(error.reason) ? reasonSaid(error.reason) : t('buttonFailed'); }
+  } catch (error) {
+    failed = true;
+    said = error.reason in refusals ? reasonSaid(error.reason) : t('buttonFailed');
+    // The card is in another list than this page shows, or the button is for others: both are read again.
+    if (error.reason === 'buttonCardMoved') { refresh(); readButtons(); }
+  }
   held.pressing = null;
   const shown = held.pressSaid = { said, failed, at: card?.id ?? null };
   say(said);
@@ -179,14 +224,17 @@ export const addButton = () => {
   editRule({ name: '', trigger: moreTriggers.find(one => one.kind === 'cardButton').fresh(), actions: [{ do: 'complete', on: true }] });
 };
 
-/** The open card's Automation, under its actions: its buttons, each pressed on this card, and Add button for an Admin. */
-export function drawCardButtons(card, live) {
-  const these = live && !closed ? held.buttons.filter(button => button.trigger.on === 'card') : [];
-  const adds = live && mayChange();
-  if (!these.length && !adds) return null;
+/**
+ * The open card's Automation, under its actions: the buttons for its list, each pressed on this card, and Add button for
+ * an Admin. What a press did is said though the press took the card out of its button's lists (#5657).
+ */
+export function drawCardButtons(card, live, list) {
+  const these = live && !closed ? cardButtonsIn(list) : [];
+  const adds = live && mayChange(), said = pressedSaid(card.id);
+  if (!these.length && !adds && !said) return null;
   return el('section', { class: 'card-buttons card-section', 'aria-labelledby': 'card-buttons-title' }, el('h3', { id: 'card-buttons-title', text: t('automation') }),
     el('div', { class: 'row' }, these.map(button => buttonOf(button, () => press(button, card))),
-      adds && el('button', { type: 'button', class: 'add-button', id: 'card-button-add', text: t('buttonAdd'), onclick: addButton })), pressedSaid(card.id));
+      adds && el('button', { type: 'button', class: 'add-button', id: 'card-button-add', text: t('buttonAdd'), onclick: addButton })), said);
 }
 
 /** The board's buttons, in its head beside Automation. */

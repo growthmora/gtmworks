@@ -20,5 +20,6 @@
   "agentConversationsLoading": "Loading conversations",
   "agentConversationsUnread": "The Agent’s conversations can’t be read right now.",
   "agentConversationsEmpty": "{0} has no conversation yet.",
-  "partTryingAgain": "Trying again…"
+  "partTryingAgain": "Trying again…",
+  "agentRoutineUnsent": "Needs your attention: the result of the last run of {0} wasn’t sent."
 }

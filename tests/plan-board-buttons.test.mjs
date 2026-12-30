@@ -23,6 +23,15 @@ test('a card or board button keeps its icon and its zone, and a board button the
  assert.equal(listOfTrigger(triggerOf({kind:'button',on:'card',icon:'flag',zone:'UTC'})),null);
 });
 
+test('a card button keeps the lists it shows in, once each and in one order, and none is every list, as a button saved before (#5657)',()=>{
+ const button={kind:'button',on:'card',icon:'flag',zone:'UTC'}, other='aaaaaaaa-0000-4000-8000-000000000002';
+ assert.deepEqual(triggerOf({...button,lists:[other,list.toUpperCase(),other]}),{...button,lists:[list,other]});
+ for(const none of [undefined,null,[]]) assert.deepEqual(triggerOf({...button,lists:none}),button);
+ for(const wrong of [list,'all',{},[1],['x'],[null]]) refused(()=>triggerOf({...button,lists:wrong}),'listInvalid');
+ // A board button names its one list, as it did.
+ assert.deepEqual(triggerOf({...button,on:'board',list,lists:[other]}),{...button,on:'board',list});
+});
+
 test('a report is an action of a scheduled rule or a board button, and one that only reports names no list (#1393)',()=>{
  // As the reading records them: no day count (due soon is the next 7 days) and no one else's cards (my cards are the maker's).
  assert.deepEqual(['snapshot','dueSoon','mine','overdue'].map(what=>actionsOf([{do:'report',what,list,days:3,person}])[0]),
