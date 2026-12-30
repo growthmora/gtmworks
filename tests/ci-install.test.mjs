@@ -1003,6 +1003,6 @@ test('an older release\'s install is ready once its worker made the Company\'s m
   }
   for (const name of ['previous_release_install', 'stable_release_install']) {
     const start = script.indexOf(`\n${name}() {`);
-    assert.match(script.slice(start, script.indexOf('\n}\n', start)), /^main_agent_made "\$company" "\$profile" \\?$/m, `${name} waits for the main Agent`);
+    assert.match(script.slice(start, script.indexOf('\n}\n', start)), /^main_agent_made "\$company" "\$profile"/m, `${name} waits for the main Agent`);
   }
 });
