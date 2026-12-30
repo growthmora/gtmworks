@@ -1,0 +1,5 @@
+{
+ "issue": 5658,
+ "date": "2026-12-30",
+ "en": { "title": "A failed routine always says why, or that it cannot", "body": "When a routine's run failed for a reason gtmworks does not know, it now says the cause is not known instead of saying nothing." }
+}
