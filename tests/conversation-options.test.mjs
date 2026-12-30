@@ -44,8 +44,7 @@ test('the chat reads its model, fast mode, reasoning and context count, and chan
  assert.equal(moved.state, 'saved');
  assert.deepEqual([moved.options.model, moved.options.provider], ['fake-model', 'openai-codex']);
  assert.equal(fake.settings.chat.modelSets.length, 1);
- // The chat keeps how much it thinks with its new model.
- assert.equal(fake.settings.chat.modelSets[0].value, 'fake-model --provider openai-codex --reasoning medium');
+ assert.equal(fake.settings.chat.modelSets[0].value, 'fake-model --provider openai-codex');
  assert.equal(fake.settings.chat.modelSets[0].confirmed, true);
  assert.equal(liveOf(opened.session).model, 'fake-model');
  assert.deepEqual(fake.settings.profiles.get('chat'), profileBefore, 'the Agent profile is left as it was');
@@ -90,6 +89,44 @@ test('the chat reads and sets how much it thinks on its own session, and keeps i
  for (const value of ['hardest', '', true, 'show']) assert.equal((await setOption(connection, { ...of, key: 'effort', value })).state, 'invalid', String(value));
  assert.equal(await effort(), 'high');
  assert.deepEqual(fake.settings.profiles.get('chat'), profileBefore, 'the Agent profile is left as it was');
+});
+
+// The Engine reports the Agent's level for a chat given none: carried with a model change, it would pin the chat to it, and a
+// later change of the Agent's level would never reach that chat.
+test('a chat given no effort of its own carries none with a new model, and follows its Agent\'s level after', async () => {
+ const conversation = randomUUID();
+ const opened = await openTurns(connection, { conversation, session: null });
+ assert.equal(opened.state, 'open');
+ const of = { conversation, session: opened.session };
+ const effort = async () => (await readOptions(connection, { ...of, models: true })).options.reasoningEffort;
+ const saved = structuredClone(fake.settings.profiles.get('chat'));
+ try {
+  assert.equal(await effort(), 'medium');
+  assert.equal((await setOption(connection, { ...of, key: 'model', value: 'openai-codex/fake-model' })).state, 'saved');
+  assert.equal(fake.settings.chat.modelSets.at(-1).value, 'fake-model --provider openai-codex');
+  const agent = fake.settings.profiles.get('chat');
+  agent.config = { ...agent.config, agent: { ...agent.config?.agent, reasoning_effort: 'xhigh' } };
+  assert.equal((await setOption(connection, { ...of, key: 'model', value: 'openai-codex/fake-model' })).state, 'saved');
+  assert.equal(fake.settings.chat.modelSets.at(-1).value, 'fake-model --provider openai-codex');
+  assert.equal(await effort(), 'xhigh', 'the Agent\'s new level reaches the chat at its next model');
+ } finally { fake.settings.profiles.set('chat', saved); }
+});
+
+// gtmworks restarted beside a running Engine knows of no choice, and the Engine's switch leaves the agent on the Agent's level
+// while the session still holds the chosen one: the two differ, and the choice is given back.
+test('a choice made before a restart of gtmworks outlives a model change', async () => {
+ const conversation = randomUUID();
+ const opened = await openTurns(connection, { conversation, session: null });
+ const of = { conversation, session: opened.session };
+ await setOption(connection, { ...of, key: 'effort', value: 'xhigh' });
+ await sendTurn({ conversation, text: 'REPLY one' });
+ await ended(conversation);
+ restartHolder();
+ assert.equal((await setOption(connection, { ...of, key: 'model', value: 'openai-codex/fake-model' })).state, 'saved');
+ assert.equal(fake.settings.chat.modelSets.at(-1).value, 'fake-model --provider openai-codex', 'no choice is known before the switch');
+ const chat = fake.settings.chat.live.get(liveOf(opened.session).live);
+ assert.deepEqual([chat.runs, chat.reasoning], ['xhigh', 'xhigh'], 'the agent runs on the choice again');
+ assert.equal((await readOptions(connection, { ...of, models: true })).options.reasoningEffort, 'xhigh');
 });
 
 // #5521: a session resumed afresh has no context in its usage until its next model call, so the Engine's own breakdown says it.
