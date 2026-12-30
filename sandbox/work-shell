@@ -38,12 +38,6 @@ if (my ($terminal) = $text =~ m{/tmp/hermes-snap-([0-9a-f]+)\.sh}) {
         if ($text =~ m{cat \S*cell_res_\d}) { put("$code/waited", '') }
         elsif ($text =~ m{rm -f \S*cell_res_\d}) { unlink "$code/waited" }
     }
-    # Each of these commands of Hermes's own runs from the root and says at its end where it is, as every command does, and
-    # Hermes takes that for where the chat works now: after any code, the Agent's file tools found nothing by its name and
-    # searched the whole sandbox, other Agents' folders with it. So they say where the chat works.
-    if (-e $place && $text =~ m{builtin cd -- / } && $text =~ m{/tmp/hermes_(?:rkernel|exec)_|command -v python3 >/dev/null 2>&1 && echo OK|echo ALIVE|pkill -TERM -P }) {
-        s{(__HERMES_CWD_$terminal\__\S* )"\$\(pwd -P\)"}{$1"\$(cat $place)"} for @ARGV;
-    }
 }
 # While an Agent's Screen is up, Hermes tells it that a program with a window it starts from its terminal opens there. It
 # sees to that only for a terminal on its own machine (tools/environments/local.py); here a command had no display, and a
