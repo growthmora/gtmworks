@@ -22,7 +22,7 @@
     [0, 1, 2, 3].map(k => `<rect x="${4 + k * 80}" y="16" width="64" height="32" rx="6"/>`).join('') + [0, 1, 2].map(k => `<path d="M${68 + k * 80} 32h12m-4 -4l4 4l-4 4"/>`).join('') + '</g><g fill="currentColor" font-size="11" text-anchor="middle">' +
     ['Ideas', 'Script', 'Shoot', 'Published'].map((n, k) => `<text x="${36 + k * 80}" y="36">${n}</text>`).join('') + '</g></svg>';
   const SEED = [
-    { kind: 'embed', name: 'Reel cut · Cash flow vs. profit (38 s)', site: 'youtube.com', url: 'https://youtube.com/shorts/rs-cashflow', body: 'Lead’s cut of the cash-flow reel: hook at 0:02, the two numbers at 0:09, the call to the course at 0:33.' },
+    { kind: 'embed', name: 'Reel cut · Cash flow vs. profit (38 s)', site: 'youtube.com', url: 'https://youtube.com/shorts/pq-cashflow', body: 'Lead’s cut of the cash-flow reel: hook at 0:02, the two numbers at 0:09, the call to the course at 0:33.' },
     { kind: 'diagram', name: 'Reel pipeline.mmd', site: 'mermaid', url: 'https://mermaid.live', body: 'flowchart LR\n  Ideas --> Script --> Shoot --> Published' }
   ];
   const baseCard = GW.cpCard;
@@ -224,7 +224,7 @@
   window.addEventListener('click', e => { if (eat) { e.stopPropagation(); e.preventDefault(); eat = false; } }, true);
   window.addEventListener('contextmenu', e => { if (hold) e.preventDefault(); }, true);
   /* ── weak home: the Power-Up admin portal, a real page in Settings › Add-ons ── */
-  GW.customPU = GW.customPU || [{ id: 'cpu1', n: 'RS course links', url: 'https://rslearning.com/powerup/connector.html', caps: ['Card buttons', 'Card badges'], key: 'pu_live_8f2c…41d', by: 'omar', made: 'Nov 30', boards: 1 }];
+  GW.customPU = GW.customPU || [{ id: 'cpu1', n: 'PQ course links', url: 'https://pqlearn.example/powerup/connector.html', caps: ['Card buttons', 'Card badges'], key: 'pu_live_8f2c…41d', by: 'omar', made: 'Nov 30', boards: 1 }];
   const CAPS = ['Card buttons', 'Card badges', 'Card back section', 'Board buttons', 'Attachment previews', 'Show settings'];
   const baseAddons = ST.sec.addons;
   ST.sec.addons = app => { const s = (app.mem.st = app.mem.st || {}), admin = GW.atLeast('admin'), f = s.r10pu;
@@ -233,7 +233,7 @@
     const form = f ? `<div class="ag-setup"><label class="field-label" for="r10pu-n">Name</label><input class="input" id="r10pu-n" data-r10pu="n" value="${esc(f.n || '')}"><label class="field-label" for="r10pu-u">Connector address (iframe)</label><input class="input" id="r10pu-u" data-r10pu="url" placeholder="https://…/connector.html" value="${esc(f.url || '')}">
       <p class="field-label">What it may add</p><div class="ag-chips">${CAPS.map(c => `<button class="chip m-press" aria-pressed="${(f.caps || []).includes(c)}" data-act="r10PuCap" data-arg="${esc(c)}">${esc(c)}</button>`).join('')}</div>${f.err ? `<p class="bad-ink t-12" role="alert">${esc(f.err)}</p>` : ''}
       <div class="od-row"><button class="btn btn-solid m-press" data-act="r10PuSave">Make the Power-Up</button><button class="btn m-press" data-act="r10PuCancel">Cancel</button></div></div>` : '';
-    return baseAddons(app) + U.sec('Power-Up admin portal', `<p class="ink2 t-12">Power-Ups RS Learning made for its own boards. Each shows under Power-Ups › Custom on every board, and a board Admin turns it on.</p>${rows}${admin ? (f ? form : `<div class="od-row"><button class="btn btn-fill m-press" data-act="r10PuNew">${icon('plus', 14)}New Power-Up</button></div>`) : '<p class="muted t-12">Only an Administrator makes or changes custom Power-Ups.</p>'}`, { icon: 'plug', id: 'pu-portal' }); };
+    return baseAddons(app) + U.sec('Power-Up admin portal', `<p class="ink2 t-12">Power-Ups PQ Learning made for its own boards. Each shows under Power-Ups › Custom on every board, and a board Admin turns it on.</p>${rows}${admin ? (f ? form : `<div class="od-row"><button class="btn btn-fill m-press" data-act="r10PuNew">${icon('plus', 14)}New Power-Up</button></div>`) : '<p class="muted t-12">Only an Administrator makes or changes custom Power-Ups.</p>'}`, { icon: 'plug', id: 'pu-portal' }); };
   const puForm = app => (app.mem.st = app.mem.st || {}).r10pu;
   const readForm = () => { const v = {}; document.querySelectorAll('[data-r10pu]').forEach(i => { v[i.dataset.r10pu] = i.value; }); return v; };
   Object.assign(A, {
@@ -249,6 +249,6 @@
   });
   need('admin', 'r10PuNew r10PuCancel r10PuCap r10PuSave r10PuKey r10PuDel');
   /* Power-Ups › Custom lists them, and opens the portal */
-  GW.r10PuCustom = () => `<h2 class="t-16 semi" tabindex="-1">Custom Power-Ups</h2>${GW.customPU.map(p => `<div class="st-hub"><div class="od-row"><span class="semi grow">${esc(p.n)}</span><span class="muted t-12">by ${esc(GW.people[p.by] ? GW.people[p.by].n : p.by)}</span></div><p class="t-12">${p.caps.map(c => `<span class="tag">${esc(c)}</span>`).join(' ')}</p></div>`).join('') || '<p class="muted">RS Learning has no custom Power-Ups yet.</p>'}${GW.atLeast('admin') ? '<button class="btn btn-fill m-press" data-act="r10PuPortal">Open the Power-Up admin portal</button>' : '<p class="muted t-12">An Administrator makes them in Settings › Add-ons › Power-Up admin portal.</p>'}`;
+  GW.r10PuCustom = () => `<h2 class="t-16 semi" tabindex="-1">Custom Power-Ups</h2>${GW.customPU.map(p => `<div class="st-hub"><div class="od-row"><span class="semi grow">${esc(p.n)}</span><span class="muted t-12">by ${esc(GW.people[p.by] ? GW.people[p.by].n : p.by)}</span></div><p class="t-12">${p.caps.map(c => `<span class="tag">${esc(c)}</span>`).join(' ')}</p></div>`).join('') || '<p class="muted">PQ Learning has no custom Power-Ups yet.</p>'}${GW.atLeast('admin') ? '<button class="btn btn-fill m-press" data-act="r10PuPortal">Open the Power-Up admin portal</button>' : '<p class="muted t-12">An Administrator makes them in Settings › Add-ons › Power-Up admin portal.</p>'}`;
   A.r10PuPortal = app => { app.closeAll && app.closeAll(); GW.st.open(app, 'addons'); setTimeout(() => { const s = document.getElementById('pu-portal'); s && s.scrollIntoView({ block: 'start' }); }, 60); };
 })();

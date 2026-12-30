@@ -2,6 +2,8 @@ node_modules/
 .next/
 next-env.d.ts
 test-results/
+# A pull request's pictures: shown in its body from its commits, never on main (#5601, docs/agents/pull-requests.md)
+design/compare/
 playwright-report/
 supabase/.temp/
 *.tsbuildinfo

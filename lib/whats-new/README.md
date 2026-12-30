@@ -11,10 +11,15 @@ adds its own file, so two pull requests never write the same file to add their e
 }
 ```
 
-An entry is in English only: the interface has one language (ADR 0070). Entries from before ADR 0070 also carry an `ar`
-half, which nothing reads now. `3700.json`, the change that made the interface English only, carries one too, once: an
-installed server from before it reads a newer build's entries and keeps only those with both halves, so that entry is
-how it learns the update makes it English only. It shows no later entry until it has updated.
+An entry is in English only: the interface has one language (ADR 0070). An installed server from before #3700 reads a
+newer build's entries and drops one without an `ar` half, so that half stays in two places, holding the English text word
+for word (#5601):
+
+- `3700.json`, the change that made the interface English only, which is how a server from before #3700 learns of it;
+- the closed `lib/whats-new.json`, all that a server from before #1231 reads.
+
+A server from between the two sees fewer notes until it updates, and still sees #3700's. No other file has an `ar` half,
+and a new entry never gets one.
 
 The date is the merge date, by the Cairo day (`Africa/Cairo`). What's new compares it with the day an Owner joined in that
 same zone: an Owner who joins late in the UTC evening is already on the next Cairo day, so an entry dated that day did not

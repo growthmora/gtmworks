@@ -7,14 +7,14 @@
   const S = app => (app.mem.st = app.mem.st || {});
   const redraw = app => ST.redrawKeep(app);
   const C = GW.company;
-  Object.assign(C, { website: 'https://rslearning.com', desc: 'Accounting courses for Egyptian accountants and small businesses.', logo: null, ai: true, makeBoards: 'members', boardVis: 'company', deleteBoards: 'admins', outsiders: 'admins', domain: '' });
+  Object.assign(C, { website: 'https://pqlearn.example', desc: 'Accounting courses for Egyptian accountants and small businesses.', logo: null, ai: true, makeBoards: 'members', boardVis: 'company', deleteBoards: 'admins', outsiders: 'admins', domain: '' });
   GW.members = [
     { id: 'omar', role: 'Administrator', last: 'Now', boards: ['Content Calendar', 'Course launch · Dec', 'Social posts'], agents: ['lead', 'copy', 'ads', 'seo'], active: true },
     { id: 'mona', role: 'Manager', last: 'Today 9:12 AM', boards: ['Content Calendar', 'Course launch · Dec'], agents: ['lead', 'copy', 'seo'], active: true },
     { id: 'karim', role: 'Contributor', last: 'Dec 15', boards: ['Content Calendar'], agents: ['lead', 'seo'], active: true },
     { id: 'nour', role: 'Viewer', last: 'Nov 30', boards: ['Content Calendar'], agents: ['lead'], active: true }
   ];
-  GW.joinReqs = [{ n: 'Sara Ibrahim', email: 'sara@rslearning.com', when: 'Today', note: 'I run the Arabic courses.' }];
+  GW.joinReqs = [{ n: 'Sara Ibrahim', email: 'sara@pqlearn.example', when: 'Today', note: 'I run the Arabic courses.' }];
   GW.invites = [{ n: 'Hany', role: 'Contributor', by: 'omar', ends: 'Dec 22' }, { n: 'Old invite to laila@…', role: 'Viewer', by: 'mona', ends: 'ended', email: true }];
   GW.assistants = [{ who: 'omar', n: 'Claude (desktop)', granted: 'Nov 2', used: 'Today' }, { who: 'mona', n: 'Claude (web)', granted: 'Dec 1', used: 'Dec 14' }];
   GW.changeLog = [['Today', 'Omar gave Karim access to SEO Writer'], ['Dec 12', 'Mona changed Nour’s role to Viewer'], ['Dec 1', 'Omar added Mona as Manager']];
@@ -26,7 +26,7 @@
   ST.sec.company = app => {
     const s = S(app), can = ST.canChange('company'), d = s.co || (s.co = { name: C.name, short: C.short || '', website: C.website, desc: C.desc });
     return U.sec('Company name', `${U.field('co-n', 'Company name', d.name, 'co.name', { max: 80, dis: !can, hint: 'Shown to members, in settings and in the agents’ messages. 1–80 characters.' })}${s.coErr ? `<p class="field-error" role="alert">${esc(s.coErr)}</p>` : ''}`, { find: 'Company name' }) +
-      U.sec('Company details', `${U.field('co-s', 'Short name', d.short, 'co.short', { dis: !can, max: 20, ph: 'rs-learning' })}${U.field('co-w', 'Website', d.website, 'co.website', { type: 'url', dis: !can })}${U.field('co-d', 'Description', d.desc, 'co.desc', { area: true, rows: 2, max: 280, dis: !can })}
+      U.sec('Company details', `${U.field('co-s', 'Short name', d.short, 'co.short', { dis: !can, max: 20, ph: 'pq-learning' })}${U.field('co-w', 'Website', d.website, 'co.website', { type: 'url', dis: !can })}${U.field('co-d', 'Description', d.desc, 'co.desc', { area: true, rows: 2, max: 280, dis: !can })}
         <div class="od-field" data-find="Logo"><span class="field-label">Logo</span><div class="od-row"><span class="st-logo">${C.logo ? '<img alt="" src="' + C.logo + '">' : esc(C.initial)}</span>${can ? `<button class="btn btn-sm m-press" data-act="coLogo">${icon('upload', 14)}${C.logo ? 'Change' : 'Upload a logo'}</button>${C.logo ? `<button class="btn btn-sm m-press" data-act="coLogoDel">Remove</button>` : ''}` : ''}<span class="muted t-12">Square, at least 128 px. It shows in the rail.</span></div></div>
         ${can ? `<div class="ag-savebar" data-savebar${d.name !== C.name || d.short !== (C.short || '') || d.website !== C.website || d.desc !== C.desc ? '' : ' hidden'}><span class="grow">You have unsaved changes</span><button class="btn m-press" data-act="coCancel">Cancel</button><button class="btn btn-solid m-press" data-act="coSave">Save</button></div>` : ''}`, { find: 'Website' }) +
       U.sec('Alone or with a team', `<p>${GW.members.length > 1 ? `With a team · ${GW.members.length} members` : 'Alone · just you and the agents'}</p>`) +
@@ -34,7 +34,7 @@
       U.sec('Boards', `<div class="od-field" data-find="Who may create boards">${U.sel('co-mk', 'Who may create boards', [['everyone', 'Every member'], ['members', 'Contributors and up'], ['admins', 'Administrators only'], ['nobody', 'Nobody']], C.makeBoards, 'co.makeBoards', !can)}</div>
         <div class="od-field">${U.sel('co-vis', 'Most open a new board may be', [['public', 'Public'], ['company', 'Company'], ['private', 'Private only']], C.boardVis, 'co.boardVis', !can)}</div>
         <div class="od-field" data-find="Who may delete boards">${U.sel('co-del', 'Who may delete boards', [['boardAdmins', 'Each board’s Admins'], ['admins', 'Company Administrators only'], ['nobody', 'Nobody; boards are only closed']], C.deleteBoards, 'co.deleteBoards', !can)}</div>`, { icon: 'work' }) +
-      U.sec('People from outside', `<div class="od-field" data-find="Inviting people from outside">${U.sel('co-out', 'Who may invite someone outside the Company to a board', [['anyone', 'Any board member'], ['admins', 'Administrators only'], ['nobody', 'Nobody']], C.outsiders, 'co.outsiders', !can)}</div>${U.field('co-dom', 'Only emails from this domain may join', C.domain, 'co.domain', { ph: 'rslearning.com (empty: any)', dis: !can })}`, { icon: 'users' }) +
+      U.sec('People from outside', `<div class="od-field" data-find="Inviting people from outside">${U.sel('co-out', 'Who may invite someone outside the Company to a board', [['anyone', 'Any board member'], ['admins', 'Administrators only'], ['nobody', 'Nobody']], C.outsiders, 'co.outsiders', !can)}</div>${U.field('co-dom', 'Only emails from this domain may join', C.domain, 'co.domain', { ph: 'pqlearn.example (empty: any)', dis: !can })}`, { icon: 'users' }) +
       U.sec('What every agent can use', `<p class="ink2">Every Agent has the same tools: web search, files, the work sandbox, images, video, Kanban, its screen and the Apps you connect. Settings › Agents shows them per Agent.</p><p class="refused">${icon('info', 14)}<span>This Company’s work sandbox is running. If it stops, Agents can’t run commands or open files until it is back.</span></p>`, { find: 'What every agent can use' });
   };
   ST.save.company = app => A.coSave(app); ST.discard.company = app => { S(app).co = null; };
@@ -102,14 +102,14 @@
   ST.sec.planboard = app => { const BI = GW.boardInfo, can = GW.can('boardAdmin');
     return `<div class="od-field">${U.sel('pb-b', 'Board', GW.boards.plan.map(b => [b.id, b.n]), GW.curBoard || 'cc', 'pb.board')}</div>
       ${U.sec('Your preferences', `${U.sw(BI.settings.labelNames, 'pbPref', 'labelNames', 'Show label names on cards')}${GW.cbLink ? GW.cbLink() : ''}${U.sw(true, 'pbPref', 'shortcuts', 'Keyboard shortcuts on this board')}`, { icon: 'user', find: 'Your preferences' })}
-      ${U.sec('Company tools', `${can ? '' : `<p class="refused">${icon('lock', 14)}<span>Only a board Admin can change these settings.</span></p>`}${U.sw(BI.settings.showComplete !== false, 'pbSet', 'showComplete', 'Show complete status on card fronts', '', !can)}${U.sw(BI.settings.covers !== false, 'pbSet', 'covers', 'Card covers', '', !can)}${U.sw(BI.settings.counts, 'pbSet', 'counts', 'Card counts on lists', '', !can)}${U.sw(BI.settings.companyEditing, 'pbSet', 'companyEditing', 'Company editing', 'Any Member of RS Learning can edit and join this board.', !can)}`, { icon: 'work', find: 'Company tools' })}
+      ${U.sec('Company tools', `${can ? '' : `<p class="refused">${icon('lock', 14)}<span>Only a board Admin can change these settings.</span></p>`}${U.sw(BI.settings.showComplete !== false, 'pbSet', 'showComplete', 'Show complete status on card fronts', '', !can)}${U.sw(BI.settings.covers !== false, 'pbSet', 'covers', 'Card covers', '', !can)}${U.sw(BI.settings.counts, 'pbSet', 'counts', 'Card counts on lists', '', !can)}${U.sw(BI.settings.companyEditing, 'pbSet', 'companyEditing', 'Company editing', 'Any Member of PQ Learning can edit and join this board.', !can)}`, { icon: 'work', find: 'Company tools' })}
       ${U.sec('Export', `${U.sw(GW.exportAtt, 'pbExpAtt', '', 'Include attachments', 'The export becomes a .zip with every attached file beside the JSON.')}<div class="od-row"><button class="btn m-press" data-act="pbExport" data-arg="json">Export as JSON${GW.exportAtt ? ' with attachments' : ''}</button><button class="btn m-press" data-act="pbExport" data-arg="csv">Export as CSV</button></div>`, { icon: 'download', find: 'Export with attachments' })}`; };
   GW.r4on('pb', (app, key, val) => { if (GW.boardOpen && val !== (GW.curBoard || 'cc')) { app.toast(`Showing the settings of ${GW.boards.plan.find(b => b.id === val).n}.`); } redraw(app); });
 
   Object.assign(A, {
     coSave(app) { const s = S(app), n = (s.co.name || '').trim(); if (!n || n.length > 80) { s.coErr = 'A Company name has 1–80 characters.'; redraw(app); return; } if (s.co.website && !/^https?:\/\/\S+\.\S+/.test(s.co.website)) { s.coErr = 'A website starts with https:// and has a dot.'; redraw(app); return; } const renamed = n !== C.name; if (s.co.short && !/^[a-z0-9-]{2,20}$/.test(s.co.short)) { s.coErr = 'A short name has 2–20 lowercase letters, digits or dashes.'; redraw(app); return; } Object.assign(C, { name: n, short: s.co.short || '', website: s.co.website, desc: s.co.desc, initial: n[0].toUpperCase() }); s.co = null; s.coErr = null; ST.mark(app, false); redraw(app); app.render && setTimeout(() => app.toast(renamed ? `The company is now called ${n}.` : 'Company details saved.'), 0); },
     coCancel(app) { S(app).co = null; S(app).coErr = null; ST.mark(app, false); redraw(app); },
-    coLogo(app) { C.logo = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="8" fill="#5a58de"/><text x="20" y="27" font-size="20" text-anchor="middle" fill="#fff" font-family="sans-serif">RS</text></svg>'); redraw(app); app.toast('Logo saved. It shows in the rail.'); },
+    coLogo(app) { C.logo = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="8" fill="#5a58de"/><text x="20" y="27" font-size="20" text-anchor="middle" fill="#fff" font-family="sans-serif">PQ</text></svg>'); redraw(app); app.toast('Logo saved. It shows in the rail.'); },
     coLogoDel(app) { C.logo = null; redraw(app); },
     coFlag(app, el) { C[el.dataset.arg] = !C[el.dataset.arg]; if (el.dataset.arg === 'ai') GW.aiOn = C.ai ? GW.aiOn : false; redraw(app); app.toast(C.ai ? 'AI is on for the whole Company.' : 'AI is off for the whole Company. Agents still work in chats.'); },
     mbBoards(app, el) { const s = S(app); s.boardsOf = s.boardsOf === el.dataset.arg ? null : el.dataset.arg; redraw(app); },
@@ -134,7 +134,7 @@
       app.toast(`${EXT[pick].full} was added as a${/^[AEIOU]/.test(role) ? 'n' : ''} ${role}.${role === 'Viewer' ? ' They see only what you share.' : ''}`, () => { GW.members.splice(GW.members.indexOf(row), 1); redraw(app); }); },
     mbAsstDel(app, el) { const x = GW.assistants.splice(+el.dataset.arg, 1)[0]; redraw(app); app.toast(`${x.n} can no longer reach gtmworks for ${GW.nameOf(x.who)}.`); },
     mbLeave(app) { S(app).leave = true; redraw(app); },
-    mbLeaveGo(app) { S(app).leave = false; redraw(app); app.toast('In the prototype you stay: leaving would sign you out of RS Learning and keep your account.'); },
+    mbLeaveGo(app) { S(app).leave = false; redraw(app); app.toast('In the prototype you stay: leaving would sign you out of PQ Learning and keep your account.'); },
     stBoard(app) { app.closeModal(); app.go('plan'); },
     knEdit(app, el) { S(app).kEdit = +el.dataset.arg; S(app).kConflict = +el.dataset.arg === 0 ? 0 : null; redraw(app); },
     knCancel(app) { S(app).kEdit = null; S(app).kConflict = null; redraw(app); },
