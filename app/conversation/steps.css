@@ -34,7 +34,7 @@
 }
 .gw .step__open > .chev { margin-inline-start: auto; }
 .gw .step__label { display: flex; gap: 6px; min-width: 0; }
-.gw :is(.step__said, .step__subject, .think__start) { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw :is(.step__said, .step__subject, .think__start) { min-width: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; }
 .gw .step__said { flex: 0 1 auto; }
 .gw .step__subject { flex: 0 1000 auto; color: var(--gw-text-1); }
 .gw .step__subject--code { font-family: var(--gw-font-mono); font-size: var(--gw-fs-sm); }
