@@ -115,6 +115,13 @@ test('every catalogue key has use and alias lines, and one line says what an app
  }
 });
 
+// #5572: Hootsuite's content server (Perch) saves drafts and never sends one, a dated draft included
+// (https://developer.hootsuite.com/ai-mcp/perch/).
+test('the Hootsuite content App says it prepares drafts, never that it schedules and publishes', () => {
+ assert.match(en['use.hootsuite-content'],/\bdrafts\b/i);
+ assert.doesNotMatch(en['use.hootsuite-content'],/^Schedule and publish/);
+});
+
 // Decision 0079 (ADR 0035): Open Design is a preset of the own-tool card, never an app gtmworks connects itself. A command
 // server added under its name keeps its name and guide; any other server of that name is the Owner's own.
 test('Open Design is a preset of the command card, linking its guide, and no app source runs it', () => {
