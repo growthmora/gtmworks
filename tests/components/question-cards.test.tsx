@@ -68,7 +68,7 @@ test('an answer to words that have changed is not sent: the card says so over th
  await expect.element(screen.getByText('Not sent: the question changed. Read it as it is now.')).toBeVisible(); await expect.element(screen.getByRole('heading', { name: now.question })).toBeVisible();
  // A second press on the way answers nothing: the new words were not read yet.
  (screen.getByRole('button', { name: '50 / 50' }).element() as HTMLButtonElement).click(); expect(sent).toHaveLength(1);
- await expect.poll(async () => { (screen.getByRole('button', { name: '50 / 50' }).element() as HTMLButtonElement | null)?.click(); return sent.length; }, { timeout: 5000 }).toBe(2); expect(sent[1].version).toBe(2);
+ const read = Date.now() + 2000; vi.spyOn(Date, 'now').mockImplementation(() => read); await screen.getByRole('button', { name: '50 / 50' }).click(); await expect.poll(() => sent.length).toBe(2); vi.restoreAllMocks(); expect(sent[1].version).toBe(2);
 });
 
 test('put off, it leaves until nine tomorrow; one that closes before then cannot be', async () => {
