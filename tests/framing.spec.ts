@@ -10,7 +10,7 @@ import { drawnFromHere } from '../next.config.mjs';
 // addons/plan-board/frame-ancestors.mjs); a page of another origin that frames a signed-in person's page to trick them
 // into pressing Allow, Approve or Delete gets an empty frame. gtmworks's own frame of the Plan board, and reply cards'
 // sandboxed frames, are proved by their own journeys (tests/plan-board.spec.ts, the Conversation's specs), unchanged.
-const plan='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const plan='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 
 // The refusal stands alone, or beside the policy gtmworks's own pages carry for what they draw (#1489, next.config.mjs): two
 // policies in one header, which a browser enforces both. Each answer's whole header is said, so neither policy is lost to the other.

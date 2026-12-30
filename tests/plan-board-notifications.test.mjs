@@ -45,7 +45,7 @@ test('every kind of notification is the database\'s list, has its sentence in th
  assert.deepEqual(noteSaid(noteOf('mentioned'),fill(en)),{text:'Sara mentioned you on Brief',path:`c/${card.id}`});
  // One about a comment opens its card at that comment; one that names none, at the card.
  const comment='a0000000-0000-4000-8000-00000000000c';
- assert.equal(noteSaid(noteOf('commented',{comment,text:'تمام'}),fill(en)).path,`c/${card.id}?comment=${comment}`);
+ assert.equal(noteSaid(noteOf('commented',{comment,text:'Fine'}),fill(en)).path,`c/${card.id}?comment=${comment}`);
  assert.deepEqual(noteSaid(noteOf('cardMoved',{from:'Doing',to:'Done'}),fill(en)),{text:'Sara moved Brief to Done',path:`c/${card.id}`});
  assert.deepEqual(noteSaid(noteOf('addedToBoard',{role:'observer'}),fill(en)),{text:'Sara added you to the board Content plan as Observer',path:`b/${board.id}`});
  // A request to join opens its board at the requests, where it is answered (#5189).
@@ -105,12 +105,12 @@ test('a desktop notification is encrypted to the browser as RFC 8291 writes it, 
  assert.notEqual(pushKeys(randomBytes(32).toString('hex')).publicKey,install.publicKey);
  assert.equal(Buffer.from(install.publicKey,'base64url').length,65);
  const browser=aBrowser();
- const sent=pushRequest('https://push.example.com/send/abc',browser.keys,'{"title":"بورد"}',install);
+ const sent=pushRequest('https://push.example.com/send/abc',browser.keys,'{"title":"Łódź"}',install);
  assert.equal(sent.method,'POST');
  assert.equal(sent.headers['Content-Encoding'],'aes128gcm');
  assert.equal(sent.headers.TTL,'86400');
  // Only the browser reads it.
- assert.equal(decrypted(sent.body,browser.ecdh,browser.auth),'{"title":"بورد"}');
+ assert.equal(decrypted(sent.body,browser.ecdh,browser.auth),'{"title":"Łódź"}');
  // The token names the push service's origin, the install as whom to ask, and is signed by the install's key, whose public
  // half is the one the browser subscribed with.
  const [, token, key]=/^vapid t=([^,]+), k=(.+)$/.exec(sent.headers.Authorization);
@@ -221,7 +221,7 @@ function aWorker(me,{forgotten=true,deleted=Promise.resolve(),refusals=0,subscri
   if(init.method==='DELETE') { await deleted; if(forgotten) dropped.push('row'); return answer(200,{subscribed:false,forgotten}); }
   return answer(404,{});
  };
- const self={registration:{scope:'https://gtm.example/c/rs-learning/plan/addon/',showNotification:async(title,options)=>{ if(refusals>0) { refusals--; throw new Error('the browser did not store it'); } shown.push({title,options}); },
+ const self={registration:{scope:'https://gtm.example/c/pq-learning/plan/addon/',showNotification:async(title,options)=>{ if(refusals>0) { refusals--; throw new Error('the browser did not store it'); } shown.push({title,options}); },
   pushManager:{getSubscription:async()=>held,subscribe}},
   clients:{matchAll:async()=>own.tabs??[],openWindow:async url=>{ opened.push(url); }},addEventListener:(name,fn)=>{ listeners[name]=fn; }};
  new Function('self','fetch',readFileSync('addons/plan-board/public/sw.js','utf8'))(self,fetch);
@@ -238,14 +238,14 @@ test('the service worker shows a pushed notification to the person it is for, si
  // A path that is not a card's or a board's opens the Plan board itself.
  await worker.push({...pushed,path:'https://elsewhere.example/'});
  // Who is signed in is asked of gtmworks (#4439), with the browser's own cookies.
- assert.deepEqual(worker.asked[0],['GET','https://gtm.example/c/rs-learning/plan/addon/api/push','same-origin',undefined,true]);
- assert.deepEqual(worker.shown[0],{title:'Content plan',options:{body:'Sara نقل Brief لـDone',tag:`card-${card.id}`,lang:'en',dir:'auto',data:{url:`https://gtm.example/c/rs-learning/plan/c/${card.id}`}}});
- assert.equal(worker.shown[1].options.data.url,'https://gtm.example/c/rs-learning/plan/');
+ assert.deepEqual(worker.asked[0],['GET','https://gtm.example/c/pq-learning/plan/addon/api/push','same-origin',undefined,true]);
+ assert.deepEqual(worker.shown[0],{title:'Content plan',options:{body:'Sara نقل Brief لـDone',tag:`card-${card.id}`,lang:'en',dir:'auto',data:{url:`https://gtm.example/c/pq-learning/plan/c/${card.id}`}}});
+ assert.equal(worker.shown[1].options.data.url,'https://gtm.example/c/pq-learning/plan/');
  // A comment's own address keeps its place in the card, as it is given now and as a push on its way was given it (#5006).
  for(const place of ['?comment=','#comment-']) {
   const at=`c/${card.id}${place}a0000000-0000-4000-8000-00000000000c`;
   await worker.push({...pushed,path:at});
-  assert.equal(worker.shown.at(-1).options.data.url,`https://gtm.example/c/rs-learning/plan/${at}`);
+  assert.equal(worker.shown.at(-1).options.data.url,`https://gtm.example/c/pq-learning/plan/${at}`);
  }
  assert.deepEqual(worker.dropped,[]);
  let closed=false;
@@ -253,12 +253,12 @@ test('the service worker shows a pushed notification to the person it is for, si
  worker.listeners.notificationclick({notification:{close:()=>{ closed=true; },data:worker.shown[0].options.data},waitUntil:promise=>waits.push(promise)});
  await Promise.all(waits);
  assert.ok(closed);
- assert.deepEqual(worker.opened,[`https://gtm.example/c/rs-learning/plan/c/${card.id}`]);
+ assert.deepEqual(worker.opened,[`https://gtm.example/c/pq-learning/plan/c/${card.id}`]);
 });
 
 test('an Agent\'s answer is told anew over the chat\'s last one, and its press goes to the tab that has the chat open, else to a new one (#5081)',async()=>{
- const chat='10000000-0000-4000-8000-00000000000c', page=`https://gtm.example/c/rs-learning/conversations/${chat}`;
- const told={title:'Lead',body:'Answered you',open:`/c/rs-learning/conversations/${chat}`,tag:`chat-${chat}`,lang:'en',for:sara,neutral:'An Agent has news'};
+ const chat='10000000-0000-4000-8000-00000000000c', page=`https://gtm.example/c/pq-learning/conversations/${chat}`;
+ const told={title:'Lead',body:'Answered you',open:`/c/pq-learning/conversations/${chat}`,tag:`chat-${chat}`,lang:'en',for:sara,neutral:'An Agent has news'};
  const press=async tabs=>{
   const worker=aWorker(sara,{tabs}); await worker.push(told);
   assert.deepEqual(worker.shown,[{title:'Lead',options:{body:'Answered you',tag:`chat-${chat}`,renotify:true,lang:'en',dir:'auto',data:{url:page}}}]);
@@ -267,7 +267,7 @@ test('an Agent\'s answer is told anew over the chat\'s last one, and its press g
   return worker.opened;
  };
  const tab=url=>{ const seen={url,did:[],postMessage:message=>seen.did.push(message),focus:async()=>{ seen.did.push('focus'); }}; return seen; };
- const elsewhere=tab('https://gtm.example/c/rs-learning/home');
+ const elsewhere=tab('https://gtm.example/c/pq-learning/home');
  assert.deepEqual(await press([elsewhere]),[page]);
  // A message's place in the address is the same chat still.
  for(const url of [page,`${page}?message=7#m7`]) {
@@ -282,7 +282,7 @@ test('an Agent\'s answer is told anew over the chat\'s last one, and its press g
 });
 
 test('a mention is shown in the words it was sent with, and its press takes the tab that has the Team chat open to the message, else opens it there (#5084)',async()=>{
- const chat='https://gtm.example/c/rs-learning/team/10000000-0000-4000-8000-00000000000c', page=`${chat}?message=712`;
+ const chat='https://gtm.example/c/pq-learning/team/10000000-0000-4000-8000-00000000000c', page=`${chat}?message=712`;
  const told={title:'Omar',body:'Mentioned you in Lead’s team chat',open:page.slice('https://gtm.example'.length),tag:'mention-10000000-0000-4000-8000-00000000000c-712',lang:'en',for:sara,neutral:'Someone was mentioned in gtmworks'};
  const press=async tabs=>{
   const worker=aWorker(sara,{tabs}); await worker.push(told);
@@ -299,9 +299,9 @@ test('a mention is shown in the words it was sent with, and its press takes the 
 });
 
 test('an alert is shown as written to its Administrator alone, and opens the page of the Company that puts it right (#4439)',async()=>{
- const alert={title:'Acme',body:'Signed out: ChatGPT',open:'/c/rs-learning/settings?section=models#md-providers',tag:'alert-1',lang:'en',for:sara,neutral:'An alert is waiting',
+ const alert={title:'Acme',body:'Signed out: ChatGPT',open:'/c/pq-learning/settings?section=models#md-providers',tag:'alert-1',lang:'en',for:sara,neutral:'An alert is waiting',
   endpoint:'https://push.example.com/send/sent',made:'1700000000000001',mark:'the-mark'};
- const page='https://gtm.example/c/rs-learning/settings?section=models#md-providers';
+ const page='https://gtm.example/c/pq-learning/settings?section=models#md-providers';
  const worker=aWorker(sara);
  await worker.push(alert);
  assert.deepEqual(worker.shown,[{title:'Acme',options:{body:'Signed out: ChatGPT',tag:'alert-1',lang:'en',dir:'auto',data:{url:page}}}]);
@@ -319,7 +319,7 @@ test('an alert is shown as written to its Administrator alone, and opens the pag
  for(const open of ['https://elsewhere.example/','//elsewhere.example/','/c/another/settings','../../another/settings','javascript:alert(1)',7]) {
   const strange=aWorker(sara);
   await strange.push({...alert,open});
-  assert.equal(strange.shown[0].options.data.url,'https://gtm.example/c/rs-learning/plan/',String(open));
+  assert.equal(strange.shown[0].options.data.url,'https://gtm.example/c/pq-learning/plan/',String(open));
  }
 });
 
@@ -327,7 +327,7 @@ test('a browser given a new subscription by its push service has the Add-on send
  const key=new Uint8Array([4,1,2]).buffer;
  const at=(endpoint,options={applicationServerKey:key})=>({endpoint,options,toJSON:()=>({endpoint,keys:{p256dh:'p',auth:'a'}})});
  const change=async(worker,event)=>{ const waits=[]; worker.listeners.pushsubscriptionchange({...event,waitUntil:promise=>waits.push(promise)}); await Promise.all(waits); };
- const told=endpoint=>[['PUT','https://gtm.example/c/rs-learning/plan/addon/api/push','same-origin',{endpoint,keys:{p256dh:'p',auth:'a'},refresh:true,previous:'https://push.example.com/send/old'},true]];
+ const told=endpoint=>[['PUT','https://gtm.example/c/pq-learning/plan/addon/api/push','same-origin',{endpoint,keys:{p256dh:'p',auth:'a'},refresh:true,previous:'https://push.example.com/send/old'},true]];
  // The browser names the new one itself.
  const named=aWorker(sara);
  await change(named,{oldSubscription:at('https://push.example.com/send/old'),newSubscription:at('https://push.example.com/send/new')});
@@ -363,7 +363,7 @@ test('a notification the browser did not store is asked for once more, and what 
 test('a push for a person who is not signed in to the browser shows only the neutral line; another person signed in there has the Add-on forget the first person\'s subscription (#1799)',async()=>{
  // The neutral line names no board, card or person.
  assert.ok(en.pushNeutral); assert.doesNotMatch(en.pushNeutral,/\{\d\}/);
- const neutral={title:en.pushNeutral,options:{body:'',tag:'plan-board',lang:'en',dir:'auto',data:{url:'https://gtm.example/c/rs-learning/plan/'}}};
+ const neutral={title:en.pushNeutral,options:{body:'',tag:'plan-board',lang:'en',dir:'auto',data:{url:'https://gtm.example/c/pq-learning/plan/'}}};
  // Nobody signed in (the session ended): the neutral line, and the subscription is kept for when they sign back in.
  const ended=aWorker(null);
  await ended.push(pushed);
@@ -385,7 +385,7 @@ test('a push for a person who is not signed in to the browser shows only the neu
  await changed.push(pushed);
  assert.deepEqual(changed.shown,[neutral]);
  assert.deepEqual(changed.dropped,['row']);
- assert.deepEqual(changed.asked.at(-1).slice(0,4),['DELETE','https://gtm.example/c/rs-learning/plan/addon/api/push','same-origin',{endpoint:'https://push.example.com/send/sent',person:sara,made:'1700000000000001',mark:'the-mark'}]);
+ assert.deepEqual(changed.asked.at(-1).slice(0,4),['DELETE','https://gtm.example/c/pq-learning/plan/addon/api/push','same-origin',{endpoint:'https://push.example.com/send/sent',person:sara,made:'1700000000000001',mark:'the-mark'}]);
  // Both questions have a deadline, so a network that stalls never holds the push back for long.
  assert.ok(changed.asked.every(one=>one[4]));
  // The row is the person's signed in now (the bell gave the subscription to them, at the same address): it stays.
@@ -440,7 +440,7 @@ let addon;
 before(async()=>{ addon=planBoardServer({key,store}); await new Promise(resolve=>addon.listen(0,'127.0.0.1',resolve)); port=addon.address().port; });
 after(()=>{ addon?.closeAllConnections(); addon?.close(); });
 const gate=(over={})=>({'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,'x-gtmworks-role':'contributor',
- 'x-forwarded-prefix':'/c/rs-learning/plan/addon',...over});
+ 'x-forwarded-prefix':'/c/pq-learning/plan/addon',...over});
 
 test('a person\'s page hears each of their notifications on its socket, and stops when it closes; a visitor\'s page opens none',{timeout:10000},async()=>{
  const socket=await new Promise((resolve,reject)=>{
@@ -477,8 +477,8 @@ test('a person\'s page hears each of their notifications on its socket, and stop
 });
 
 test('a comment quoted in a notification shows each person it mentions by name, as the comment does', () => {
- assert.equal(noteQuote('Look [@مدير](mention:20000000-0000-0000-0000-000000000002), and [@Sam Lee](mention:20000000-0000-0000-0000-000000000003).'),
-  'Look @مدير, and @Sam Lee.');
+ assert.equal(noteQuote('Look [@Marta](mention:20000000-0000-0000-0000-000000000002), and [@Sam Lee](mention:20000000-0000-0000-0000-000000000003).'),
+  'Look @Marta, and @Sam Lee.');
  assert.equal(noteQuote('A [link](https://example.com) stays as written'), 'A [link](https://example.com) stays as written');
 });
 

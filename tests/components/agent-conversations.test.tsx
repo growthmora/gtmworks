@@ -32,11 +32,11 @@ test('the Agent Activity Conversations lists a chat with its gauge and changes i
   }
   return new Response('{}', { status: 404 });
  }));
- const screen = await render(<div className="gw"><div className="ag-panel"><AgentConversations company="co-1" agent="ag-1" agentName="Lead" slug="rs-learning" writer asked={1}/></div></div>);
+ const screen = await render(<div className="gw"><div className="ag-panel"><AgentConversations company="co-1" agent="ag-1" agentName="Lead" slug="pq-learning" writer asked={1}/></div></div>);
  await expect.poll(() => screen.container.querySelector('[data-conversation="cv-1"]') !== null).toBe(true);
  const row = screen.container.querySelector('[data-conversation="cv-1"]');
  expect(screen.container.querySelector('[role="status"]')?.contains(row!)).toBe(false);
- expect(row!.querySelector('a')?.getAttribute('href')).toBe('/c/rs-learning/conversations/cv-1');
+ expect(row!.querySelector('a')?.getAttribute('href')).toBe('/c/pq-learning/conversations/cv-1');
  expect(row!.textContent).toContain('Plan the launch');
  await expect.element(screen.getByText('1.2k of 200k tokens · 1%')).toBeVisible();
  expect(row!.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('1');
@@ -67,7 +67,7 @@ test('a long list reads the gauges on the screen, one at a time, and the models 
   open--;
   return Response.json({ state: 'found', options: { model: 'gpt-5.5', provider: 'openai-codex', fast: false, showReasoning: false }, usage: { context: { used: 10, max: 100, percent: 10 } }, models: address.includes('models=1') ? [{ provider: 'openai-codex', providerName: 'ChatGPT', model: 'gpt-5.5-codex-max' }] : [] });
  })));
- const screen = await render(<div className="gw"><div className="ag-panel" style={{ blockSize: 300, overflowY: 'auto' }}><AgentConversations company="co-1" agent="ag-long" agentName="Lead" slug="rs-learning" writer asked={1}/></div></div>);
+ const screen = await render(<div className="gw"><div className="ag-panel" style={{ blockSize: 300, overflowY: 'auto' }}><AgentConversations company="co-1" agent="ag-long" agentName="Lead" slug="pq-learning" writer asked={1}/></div></div>);
  await expect.poll(() => asked).toEqual(['long-0']);
  // Every read on the screen is let go in turn; the rows past it are never asked for.
  const box = screen.container.querySelector('.ag-panel')!.getBoundingClientRect();
@@ -97,7 +97,7 @@ test('the Agent Activity Conversations announces loading then unread in one stat
   }
   return new Response('{}', { status: 404 });
  }));
- const screen = await render(<div className="gw"><div className="ag-panel"><AgentConversations company="co-1" agent="ag-status" agentName="Lead" slug="rs-learning" writer asked={1}/></div></div>);
+ const screen = await render(<div className="gw"><div className="ag-panel"><AgentConversations company="co-1" agent="ag-status" agentName="Lead" slug="pq-learning" writer asked={1}/></div></div>);
  const status = screen.container.querySelector('[role="status"]');
  await expect.poll(() => status?.textContent).toBe('Loading conversations');
  expect(status!.querySelector('ul, [data-conversation]')).toBeNull();
@@ -117,7 +117,7 @@ const besideNewChat = async (agent: string, later: () => Response) => {
   return ++reads <= 2 ? Response.json({ data: { state: 'found', conversations: [] }, readAt: reads }) : later();
  }));
  const view = { live: { get: () => ({ record: { messages: [{ row: 1 }] } }), subscribe: () => () => {} } } as unknown as ComponentProps<typeof ChatView.Provider>['value'];
- const { container } = await render(<ChatView.Provider value={view}><div className="gw"><div className="ag-panel"><AgentConversations company="co-1" agent={agent} agentName="Lead" slug="rs-learning" writer asked={1} ownChat="cv-1"/></div></div></ChatView.Provider>);
+ const { container } = await render(<ChatView.Provider value={view}><div className="gw"><div className="ag-panel"><AgentConversations company="co-1" agent={agent} agentName="Lead" slug="pq-learning" writer asked={1} ownChat="cv-1"/></div></div></ChatView.Provider>);
  // The list was read with the page and again after the message, and holds nothing yet: it is loading, not empty.
  await expect.poll(() => reads).toBe(2);
  await expect.poll(() => container.querySelector('.agent-convos .sk') !== null).toBe(true);
@@ -143,7 +143,7 @@ test('a chat being started elsewhere joins the Agent Activity Conversations once
   const started = ++reads > 1;
   return Response.json({ data: { state: 'found', conversations: started ? [{ id: 'cv-new', title: 'First words' }] : [], ...(started ? {} : { starting: true }) }, readAt: reads });
  }));
- const { container } = await render(<div className="gw"><div className="ag-panel"><AgentConversations company="co-1" agent="ag-starting" agentName="Lead" slug="rs-learning" writer asked={1}/></div></div>);
+ const { container } = await render(<div className="gw"><div className="ag-panel"><AgentConversations company="co-1" agent="ag-starting" agentName="Lead" slug="pq-learning" writer asked={1}/></div></div>);
  await expect.poll(() => reads).toBe(1);
  await expect.poll(() => container.querySelector('.agent-convos .sk') !== null).toBe(true);
  expect(container.textContent).not.toContain('Lead has no conversation yet.');
@@ -167,7 +167,7 @@ test.for([['ltr', 1280], ['rtl', 1280], ['ltr', 390], ['rtl', 390]] as const)('t
   const kind = Object.keys(usage).find(one => address.includes(`conversation=${one}-`))!;
   return Response.json({ state: 'found', options: { model: 'gpt-5.5', provider: 'openai-codex', fast: false, showReasoning: false }, usage: usage[kind], models: [] });
  })));
- const screen = await render(<div className="gw" dir={dir}><div className="ag-panel" style={{ inlineSize: 300 }}><AgentConversations company="co-1" agent={`ag-${dir}-${width}`} agentName="Lead" slug="rs-learning" writer asked={1}/></div></div>);
+ const screen = await render(<div className="gw" dir={dir}><div className="ag-panel" style={{ inlineSize: 300 }}><AgentConversations company="co-1" agent={`ag-${dir}-${width}`} agentName="Lead" slug="pq-learning" writer asked={1}/></div></div>);
  const row = (kind: string) => screen.container.querySelector<HTMLElement>(`[data-conversation="${kind}-${dir}-${width}"]`)!;
  await expect.poll(() => row('long')).not.toBeNull();
  const title = (kind: string) => row(kind).querySelector('.agent-convo__t')!.getBoundingClientRect();

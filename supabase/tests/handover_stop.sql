@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(44);
--- #478 (spec #474): Stop ends the whole Handover chain. RS Learning has Lead, Writer, Ads and Critic, each on its own
+-- #478 (spec #474): Stop ends the whole Handover chain. PQ Learning has Lead, Writer, Ads and Critic, each on its own
 -- profile. The Owner (1) talks to Writer in a Conversation; in the "launch" team channel the Contributor (3) and the
 -- Viewer (4) work with Writer, and the Manager (2) made the channel but is not in it.
 -- The old board's part of this test left with its tables (#1296): the handovers are kept as rows, with no call that makes them.
@@ -165,8 +165,8 @@ insert into public.member_agent_access(company_id,person_id,agent_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a4780000-0000-0000-0000-000000000014'),
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000004','a4780000-0000-0000-0000-000000000013');
 insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key) values
- ('10000000-0000-0000-0000-000000000001','c4780000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000003','مراجع','@Writer @Critic the launch post',gen_random_uuid()),
- ('10000000-0000-0000-0000-000000000001','c4780000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000003','مراجع','@Writer the tone',gen_random_uuid());
+ ('10000000-0000-0000-0000-000000000001','c4780000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000003','Rita','@Writer @Critic the launch post',gen_random_uuid()),
+ ('10000000-0000-0000-0000-000000000001','c4780000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000003','Rita','@Writer the tone',gen_random_uuid());
 select set_config('test.m1',(select min(id)::text from public.channel_messages where channel_id='c4780000-0000-0000-0000-000000000002'),true);
 select set_config('test.m2',(select max(id)::text from public.channel_messages where channel_id='c4780000-0000-0000-0000-000000000002'),true);
 -- Message 1: Writer's Run is still going, and Critic, called after it, has not started. Message 2's Writer Run ended.

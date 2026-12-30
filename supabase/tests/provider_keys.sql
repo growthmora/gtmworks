@@ -1,9 +1,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(36);
--- #124. RS Learning (1): Lead on the Company's own profile through its bundled Connection, the Writer on its own Agent
--- profile, and the Company's shared space. R&S Consultations (2), where the Manager (2) is no member, has the same.
--- The Contributor (5) of RS Learning is made a removed Owner. Only an active Owner records a key change, once, by the
+-- #124. PQ Learning (1): Lead on the Company's own profile through its bundled Connection, the Writer on its own Agent
+-- profile, and the Company's shared space. P&Q Consultations (2), where the Manager (2) is no member, has the same.
+-- The Contributor (5) of PQ Learning is made a removed Owner. Only an active Owner records a key change, once, by the
 -- provider's name, in company_audit and in the log.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('e1260000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','e1260000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),

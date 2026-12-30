@@ -19,7 +19,7 @@ test.beforeAll(async ({},testInfo)=>{
 
 test('the Owner changes a look from Settings and the details; it is kept, logged, and a Manager sees it with no way to change it',async({page,browser})=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com',`/c/rs-learning/agents/${reach}/settings`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/agents/${reach}/settings`);
  const before=await sidebarFace(page).getAttribute('data-colour');
  const row=page.locator('#set-look');
  await expect(row.locator('#set-look-val')).toHaveText(/^Automatic · /);
@@ -43,22 +43,22 @@ test('the Owner changes a look from Settings and the details; it is kept, logged
  await page.reload();
  await expect(sidebarFace(page)).toHaveAttribute('data-colour',colour.toLowerCase());
  // The Activity log names the part and the values.
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  await expect(page.getByText('changed the colour of Reach').first()).toBeVisible();
  // A Manager sees it on their next read, and has no pencil, no Change.
  const context=await browser.newContext({baseURL:appOrigin});
  try {
   const manager=await context.newPage();
   await manager.setViewportSize({width:1440,height:900});
-  await signIn(manager,'manager@example.com',`/c/rs-learning/chat/${reach}`);
+  await signIn(manager,'manager@example.com',`/c/pq-learning/chat/${reach}`);
   await expect(sidebarFace(manager)).toHaveAttribute('data-colour',colour.toLowerCase());
   await expect(manager.getByRole('button',{name:'Change Reach’s look'})).toHaveCount(0);
-  await manager.goto(`/c/rs-learning/agents/${reach}/settings`);
+  await manager.goto(`/c/pq-learning/agents/${reach}/settings`);
   await expect(manager.locator('#set-look-val')).toHaveText(new RegExp(`^Custom · ${colour} · `));
   await expect(manager.getByRole('button',{name:'Change Reach’s look'})).toHaveCount(0);
  } finally { await context.close(); }
  // The Owner resets it from the pencil on the details' face.
- await page.goto(`/c/rs-learning/chat/${reach}`);
+ await page.goto(`/c/pq-learning/chat/${reach}`);
  await page.locator('#dp-look').click();
  const again=page.getByRole('dialog',{name:'Change Reach’s look'});
  await again.getByRole('button',{name:'Reset to automatic'}).click();
@@ -76,7 +76,7 @@ test('the Owner changes a look from Settings and the details; it is kept, logged
 // text: a chat or an Agent's page downloaded the italic face (388 KB) with no italic word on it (#4317, app/globals.css).
 test('a page with an Agent\'s large face and no italic word never asks for the italic face, and an italic word still does',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com',`/c/rs-learning/agents/${reach}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/agents/${reach}`);
  await expect(page.locator(`.face--big[data-agent="${reach}"]`).first()).toBeVisible();
  const italic=()=>page.evaluate(async()=>{ await document.fonts.ready; return [...document.fonts].filter(face=>face.style==='italic').map(face=>face.status); });
  expect(await italic()).toEqual(['unloaded','unloaded']);

@@ -9,7 +9,7 @@ import type { ConversationMessage } from '@/lib/conversations';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 
@@ -26,7 +26,7 @@ const thread = (container: HTMLElement, words: string[]) => [...container.queryS
 
 test('a command\'s line that comes while a Turn runs stands under its reply, live and stored, and one that came before it over it', async () => {
  const conversation = { id: 'cv-below', agent_id: null, agent_name: 'Mona', face: 'c-2' };
- const show = (messages: ConversationMessage[], reply: string) => <div className="gw chat"><ConversationTurns slug="rs-learning" company="co-1" writer={false} asked={() => {}}
+ const show = (messages: ConversationMessage[], reply: string) => <div className="gw chat"><ConversationTurns slug="pq-learning" company="co-1" writer={false} asked={() => {}}
   record={{ conversation, messages, usage: { input: 0, output: 0 }, pending: !!reply, failed: false, working: null, canStop: false }} live={{ view: reply ? { run: 'r-1', steps: [], now: null } : null, reply, working: !!reply }}/></div>;
  const note = (output: string, messages: ConversationMessage[], running: boolean) => addCommandNote(conversation.id, { name: '/btw', output, ...notePlace(messages, running) });
  const words = ['Earlier', 'Before it', 'Ask one', 'First reply', 'During it', 'Waiting one', 'Ask two', 'Second reply'];
@@ -57,7 +57,7 @@ test('Team chat messages sent while the Agent writes wait under its reply, each 
  }));
  const live = (...sent: unknown[]) => stream.enqueue(new TextEncoder().encode(sent.map(line => `${JSON.stringify(line)}\n`).join('')));
  const chat = () => <div className="gw"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
-  <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing more={false} nextOffset={messages.length}
+  <TeamChat slug="pq-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing more={false} nextOffset={messages.length}
    record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>;
  let screen = await render(chat());
  const words = ['Plan the week', 'The week', 'The budget', 'And the posts', 'And the venue'];
@@ -97,7 +97,7 @@ test('a Team chat message sent while nobody is answered stands over its reply fr
   return Response.json({});
  }));
  const screen = await render(<div className="gw"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
-  <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={false} more={false} nextOffset={0}
+  <TeamChat slug="pq-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={false} more={false} nextOffset={0}
    record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages: [], usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>);
  await vi.waitUntil(() => !!stream);
  for (const text of ['Plan the week', 'And the budget']) { await screen.getByRole('textbox', { name: 'Message' }).fill(text); await screen.getByRole('button', { name: 'Send', exact: true }).click(); }

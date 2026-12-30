@@ -15,7 +15,7 @@ import { readsApart } from './reads-apart';
 
 // #4510: the Agent's details beside a chat ask the Engine for a dozen parts. They come after the chat's own messages, only
 // while the panel is open, and the two parts that show the Agent's Routines ask for them once.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/team/ag-1', useParams: () => ({ slug: 'rs' }), useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq/team/ag-1', useParams: () => ({ slug: 'pq' }), useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 const roots: Root[] = []; let asked: string[] = [];
@@ -24,10 +24,10 @@ afterEach(() => { roots.splice(0).forEach(root => root.unmount()); document.quer
 const routines = () => asked.filter(url => url.startsWith('/api/agent-routines')).length;
 const mona = { id: 'ag-1', connection_id: 'c-1', name: 'Mona', main: true };
 const view = { status: 'idle', tab: 'activity', tabs: { tasks: null, files: null, memory: null, log: null,
- activity: <><p data-activity>Latest</p><AgentNeeds company="co-1" agent="ag-1" slug="rs"/><AgentRoutines company="co-1" agent="ag-1" name="Mona" canManage canWrite/></> } } as unknown as AgentDetailsView;
+ activity: <><p data-activity>Latest</p><AgentNeeds company="co-1" agent="ag-1" slug="pq"/><AgentRoutines company="co-1" agent="ag-1" name="Mona" canManage canWrite/></> } } as unknown as AgentDetailsView;
 function Chat({ chat }: { chat?: ChatRead }) {
  const panel = useDetailsPanel(mona.id);
- return <><button type="button" onClick={() => panel.toggle()}>Details</button><AgentDetails panel={panel} agent={mona} details={view} slug="rs" chat={chat}/></>;
+ return <><button type="button" onClick={() => panel.toggle()}>Details</button><AgentDetails panel={panel} agent={mona} details={view} slug="pq" chat={chat}/></>;
 }
 const box = (html = '') => { const made = document.createElement('div'); made.dataset.chat = ''; made.className = 'gw'; made.innerHTML = html; document.body.append(made); return made; };
 // The page as the server sends it, its tab drawn: this browser is no server, so its own render holds the tab back and the tab's

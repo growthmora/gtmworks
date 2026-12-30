@@ -132,19 +132,19 @@ await main(async()=>{
  const lineRoute='/api/plugins/gtmworks/card-lines?profile=default';
  const lineCard=(await must('make a Card for its line',manage('/api/plugins/kanban/tasks',{method:'POST',body:{title:`Probe line card ${randomUUID().slice(0,8)}`}}))).task;
  for(const [label,key] of [['no key',''],['a wrong key',`probe-${randomUUID()}`]]) {
-  const answer=await manage(lineRoute,{key,method:'POST',body:{card:lineCard.id,line:'rs-learning',person:'Intruder'}});
+  const answer=await manage(lineRoute,{key,method:'POST',body:{card:lineCard.id,line:'pq-learning',person:'Intruder'}});
   say(`the line route with ${label}: ${answer.status} ${answer.text.slice(0,80)}`);
   if(answer.status!==401) fail(`the line route refuses ${label}`,`${answer.status} ${answer.text}`);
  }
- const unknownCard=await manage(lineRoute,{method:'POST',body:{card:'t_00000000',line:'rs-learning',person:'Omar Abdo'}});
+ const unknownCard=await manage(lineRoute,{method:'POST',body:{card:'t_00000000',line:'pq-learning',person:'Omar Hale'}});
  say(`the line route for an unknown Card: ${unknownCard.status} ${unknownCard.text}`);
  if(unknownCard.status!==404||unknownCard.json?.detail!=='Card t_00000000 not found') fail('an unknown Card is refused with a clear answer',`${unknownCard.status} ${unknownCard.text}`);
- const notSlug=await manage(lineRoute,{method:'POST',body:{card:lineCard.id,line:'RS Learning',person:'Omar Abdo'}});
+ const notSlug=await manage(lineRoute,{method:'POST',body:{card:lineCard.id,line:'PQ Learning',person:'Omar Hale'}});
  say(`the line route with a line that is no slug: ${notSlug.status}`);
  if(notSlug.status!==422) fail('a line that is no slug is refused',`${notSlug.status} ${notSlug.text}`);
  const lineState=async()=>{ const detail=await must('read the Card',manage(`/api/plugins/kanban/tasks/${lineCard.id}`));
   return {tenant:detail.task.tenant,comments:detail.comments.map(one=>[one.author,one.body]),events:detail.events.map(one=>one.kind)}; };
- const lineSteps=[['to a slug','rs-learning','Omar Abdo',1],['the same line again','rs-learning','Omar Abdo',1],['to none','',null,2]];
+ const lineSteps=[['to a slug','pq-learning','Omar Hale',1],['the same line again','pq-learning','Omar Hale',1],['to none','',null,2]];
  for(const [label,line,person,count] of lineSteps.map(([label,line,person,count])=>[label,line||null,person??'Mona Said',count])) {
   const changed=await must(`change the Card's line ${label}`,manage(lineRoute,{method:'POST',body:{card:lineCard.id,line,person}}));
   const state=await lineState();
@@ -152,7 +152,7 @@ await main(async()=>{
   if(state.tenant!==line||state.comments.length!==count) fail(`the Card's line ${label}`,JSON.stringify({changed,state}));
  }
  const lineEnd=await lineState();
- if(JSON.stringify(lineEnd.comments)!==JSON.stringify([['gtmworks','Line changed: none -> rs-learning, by Omar Abdo'],['gtmworks','Line changed: rs-learning -> none, by Mona Said']])) fail('each change leaves one comment in the fixed form',JSON.stringify(lineEnd.comments));
+ if(JSON.stringify(lineEnd.comments)!==JSON.stringify([['gtmworks','Line changed: none -> pq-learning, by Omar Hale'],['gtmworks','Line changed: pq-learning -> none, by Mona Said']])) fail('each change leaves one comment in the fixed form',JSON.stringify(lineEnd.comments));
  say(`the Card's events: ${JSON.stringify(lineEnd.events)}`);
  // Counting them is a plain search of the board's comments.
  const counted=docker('exec',engine.container,'/opt/hermes/.venv/bin/python','-c',

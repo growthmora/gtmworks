@@ -7,7 +7,7 @@ import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/work/kanban' }));
 vi.mock('@/app/board-live', () => ({ useCardChanges: () => {} }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -26,7 +26,7 @@ const open = async (more: Partial<CompanyCard>) => {
   activity: [{ id: 1, kind: 'created', at: null, agent: null }, { id: 2, kind: 'madeWaiting', at: null, agent: null }], runs: [], files: [], ...more };
  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card } : {}), { status: url.startsWith('/api/board/card?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
  const screen = await render(<><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
-  <CardWindow company={company} id={id} me="p1" seen={null} writer={true} cardHref={id => `/c/rs-learning/work/kanban/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
+  <CardWindow company={company} id={id} me="p1" seen={null} writer={true} cardHref={id => `/c/pq-learning/work/kanban/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
  </div></LooksProvider></>);
  await expect.poll(() => document.querySelector('.cw-call')).not.toBeNull();
  const activity = async () => {

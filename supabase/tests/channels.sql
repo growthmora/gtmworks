@@ -59,7 +59,7 @@ select isnt(public.post_channel_message((select id from general),'c2300000-0000-
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
 select throws_ok($$select public.post_channel_message((select id from general),'c2300000-0000-0000-0000-000000000004','I want to write')$$,'42501','channelNotAllowed','a Viewer cannot write');
 select is((select array_agg(body order by id) from public.channel_messages where channel_id=(select id from general)),array['Morning, team','Meta is ready this week','Google Search two days later'],'a Viewer reads every message');
-select is((select array_agg(author_name order by id) from public.channel_messages where channel_id=(select id from general)),array['عمر','مدير','مراجع'],'each message carries its writer, from the session');
+select is((select array_agg(author_name order by id) from public.channel_messages where channel_id=(select id from general)),array['Omar','Marta','Rita'],'each message carries its writer, from the session');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select is((select count(*)::int from public.channel_messages),3,'the Manager reads them');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
@@ -115,14 +115,14 @@ select is((select count(*)::int from public.channels where company_id='10000000-
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 insert into sent select x.label, public.post_channel_message((select id from general),gen_random_uuid(),x.body) from (values
  ('plain','Morning all'),('faye','@Faye plan the launch week'),('first','@faye, then @Lead'),('longest','@Lead Writer draft the teaser'),
- ('email','write to x@faye.com'),('longer word','@Fayed is not an Agent'),('member','@مدير شوف ده'),('arabic','شوف ده يا @Faye،'),('hidden','@Secret look')) x(label,body);
+ ('email','write to x@faye.com'),('longer word','@Fayed is not an Agent'),('member','@Marta look'),('arabic','شوف ده يا @Faye،'),('hidden','@Secret look')) x(label,body);
 reset role;
 select is((select count(*)::int from public.channel_runs r join sent s on s.id=r.message_id where s.label in ('plain','email','longer word','member','hidden')),0,
  'no Run for ordinary talk, an address, a longer word, a Member, or an Agent hidden from the sender');
 select is((select array_agg(s.label||':'||r.agent_name order by s.id,r.ordinal) from public.channel_runs r join sent s on s.id=r.message_id),
  array['faye:Faye','first:Faye','first:Lead','longest:Lead Writer','arabic:Faye'],
  'a mention starts one Run for each name it calls, in the order named and the longest at one place (#152)');
-select is((select input from public.channel_runs r join sent s on s.id=r.message_id where s.label='faye'),'مراجع: @Faye plan the launch week','the Agent reads the message with its writer''s first name');
+select is((select input from public.channel_runs r join sent s on s.id=r.message_id where s.label='faye'),'Rita: @Faye plan the launch week','the Agent reads the message with its writer''s first name');
 select is((select instructions from public.channel_runs r join sent s on s.id=r.message_id where s.label='faye'),'Write short.','with its own instructions');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
@@ -180,18 +180,18 @@ insert into public.hermes_agents(company_id,name,is_default,profile) select c.id
  where not exists(select 1 from public.hermes_agents a where a.company_id=c.id) and exists(select 1 from public.members m where m.company_id=c.id and m.role='owner' and m.removed_at is null);
 set local session_replication_role=origin;
 set local role service_role;
-select cmp_ok((select count(*)::int from public.hermes_agents where profile='default'),'>=',1,'Aleem gets Lead on the shared profile');
+select cmp_ok((select count(*)::int from public.hermes_agents where profile='default'),'>=',1,'Alder gets Lead on the shared profile');
 select lives_ok($$select public.record_company_profile('10000000-0000-0000-0000-000000000003','co-10000000000000000000000000000003')$$,'and its own profile is made');
 reset role;
 update public.company_profiles set skills_shared=true where company_id='10000000-0000-0000-0000-000000000003';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','b2300000-0000-0000-0000-000000000003',true);
-insert into sent values ('aleem',public.post_channel_message((select id from public.channels where company_id='10000000-0000-0000-0000-000000000003'),gen_random_uuid(),'@Lead hello'));
+insert into sent values ('alder',public.post_channel_message((select id from public.channels where company_id='10000000-0000-0000-0000-000000000003'),gen_random_uuid(),'@Lead hello'));
 reset role;
 set local role service_role;
-select is((select attempt from public.begin_channel_start((select id from sent where label='aleem'))),1,'Aleem''s Lead is asked');
+select is((select attempt from public.begin_channel_start((select id from sent where label='alder'))),1,'Alder''s Lead is asked');
 select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),0,'its open channel Run holds the move');
-select ok(public.close_channel_run((select id from sent where label='aleem'),null,'lost',null,null,null),'once it ended');
+select ok(public.close_channel_run((select id from sent where label='alder'),null,'lost',null,null,null),'once it ended');
 select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),1,'the Company moves');
 reset role;
 set local role service_role;

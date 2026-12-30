@@ -66,7 +66,7 @@ print(json.dumps(said, ensure_ascii=False))
 `;
 /** @param {import('node:test').TestContext} t @param {[string,string][]} steps */
 function walked(t,steps) {
- const work=mkdtempSync(join(tmpdir(),'file-versions-')); t.after(()=>rmSync(work,{recursive:true,force:true})); mkdirSync(join(work,'تقارير'));
+ const work=mkdtempSync(join(tmpdir(),'file-versions-')); t.after(()=>rmSync(work,{recursive:true,force:true})); mkdirSync(join(work,'dvořák'));
  const ran=spawnSync('python3',['-c',script,plugin,work],{encoding:'utf8',input:JSON.stringify(steps)});
  assert.equal(ran.status,0,ran.stderr);
  return JSON.parse(ran.stdout);
@@ -75,11 +75,11 @@ const unseen='exists and this chat has not seen its full current content'; const
 
 test('one chat never takes the place of what another wrote, and goes on once it has read it', t => {
  const said=walked(t,[
-  ['first',`[call('one', 'write_file', 'تقارير/report.md', 'by one'), call('one', 'write_file', 'تقارير/report.md', 'by one, again'), call('one', 'patch', 'تقارير/report.md', ['again', 'better']), call('one', 'write_file', 'تقارير/report.md', 'by one, whole')]`],
-  ['second',`call('two', 'write_file', 'تقارير/report.md', 'by two')`],
-  ['kept',`(work / 'تقارير/report.md').read_text()`],
-  ['read',`[call('two', 'read_file', 'تقارير/report.md'), call('two', 'write_file', 'تقارير/report.md', 'both')]`],
-  ['back',`call('one', 'write_file', 'تقارير/report.md', 'by one, a last time')`],
+  ['first',`[call('one', 'write_file', 'dvořák/report.md', 'by one'), call('one', 'write_file', 'dvořák/report.md', 'by one, again'), call('one', 'patch', 'dvořák/report.md', ['again', 'better']), call('one', 'write_file', 'dvořák/report.md', 'by one, whole')]`],
+  ['second',`call('two', 'write_file', 'dvořák/report.md', 'by two')`],
+  ['kept',`(work / 'dvořák/report.md').read_text()`],
+  ['read',`[call('two', 'read_file', 'dvořák/report.md'), call('two', 'write_file', 'dvořák/report.md', 'both')]`],
+  ['back',`call('one', 'write_file', 'dvořák/report.md', 'by one, a last time')`],
   ['person',`[(work / 'sheet.csv').write_text('a,b'), call('one', 'read_file', 'sheet.csv'), (work / 'sheet.csv').write_text('a,c'), call('one', 'write_file', 'sheet.csv', 'x')][-1]`],
   ['patched',`[call('one', 'read_file', 'sheet.csv'), (work / 'sheet.csv').write_text('a,d'), call('one', 'patch', 'sheet.csv', ['d', 'e']), call('one', 'write_file', 'sheet.csv', 'x')][-2:]`]]);
  assert.deepEqual(said.first,['done','done','done','done'],'a chat goes on writing its own file');

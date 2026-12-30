@@ -166,7 +166,7 @@ test('the made Invite links are shown once to copy, and the question leaves only
 test('on a phone a long name leaves Copy link on the screen', async () => {
  await page.viewport(390, 844);
  try {
-  const label = 'محمدعبدالرحمن'.repeat(9);
+  const label = 'Bartholomewes'.repeat(9);
   finish.mockResolvedValue({ opened: '/c/acme-abcd1234/chat', links: [{ label, link: `http://127.0.0.1:3000/join#code=${'d'.repeat(64)}` }] });
   const screen = await show();
   await showStepTwo(screen);
@@ -181,7 +181,7 @@ test('on a phone a long name leaves Copy link on the screen', async () => {
 test('Enter in a name field opens the links, never Skip, the form\'s first submit button', async () => {
  const screen = await show();
  await showStepTwo(screen);
- await userEvent.fill(fields()[0], 'نور');
+ await userEvent.fill(fields()[0], 'Nour');
  await userEvent.keyboard('{Enter}');
  await expect.poll(() => finish.mock.calls.length).toBe(1);
  expect(finish.mock.calls[0][1].get('choice')).toBe('open');

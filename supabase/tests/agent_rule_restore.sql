@@ -9,7 +9,7 @@ insert into public.member_agent_access(company_id,person_id,agent_id)
  select '10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000000'||n)::uuid,'e6000000-0000-0000-0000-000000000002' from generate_series(2,4) n;
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('e6000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000002','Ads');
 insert into public.agent_rules(company_id,agent_id,body,said_by,conversation_id,run_id,call_id) values
- ('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000002','من دلوقتي ما تبعتش حاجة للعميل من غير ما أشوفها','20000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000003','rule-run-1','call-0'),
+ ('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000002','From now on, send nothing to the client before I see it','20000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000003','rule-run-1','call-0'),
  ('10000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000002','Answer every comment within the day','20000000-0000-0000-0000-000000000001','e6000000-0000-0000-0000-000000000003','rule-run-2','call-0');
 select set_config('test.restore_rule',(select id::text from public.agent_rules where run_id='rule-run-1'),true);
 select set_config('test.other_rule',(select id::text from public.agent_rules where run_id='rule-run-2'),true);
@@ -52,9 +52,9 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001'
 select is(public.restore_agent_rule('10000000-0000-0000-0000-000000000001',current_setting('test.restore_rule')::uuid),true,'the Owner brings the rule back');
 reset role;
 select results_eq($$select removed_at is null,removed_by is null,body from public.agent_rules where id=current_setting('test.restore_rule')::uuid$$,
- $$values (true,true,'من دلوقتي ما تبعتش حاجة للعميل من غير ما أشوفها'::text)$$,'the rule is in force again, with its own words');
+ $$values (true,true,'From now on, send nothing to the client before I see it'::text)$$,'the rule is in force again, with its own words');
 select results_eq($$select action,actor_id,agent_id,details->>'rule' from public.company_log where action='agent_rule_restored'$$,
- $$values ('agent_rule_restored'::text,'20000000-0000-0000-0000-000000000001'::uuid,'e6000000-0000-0000-0000-000000000002'::uuid,'من دلوقتي ما تبعتش حاجة للعميل من غير ما أشوفها'::text)$$,
+ $$values ('agent_rule_restored'::text,'20000000-0000-0000-0000-000000000001'::uuid,'e6000000-0000-0000-0000-000000000002'::uuid,'From now on, send nothing to the client before I see it'::text)$$,
  'the log names the Owner, the Agent and the rule');
 select is((select count(*)::int from public.company_log where action='agent_rule_removed'),1,'the removal keeps its own row');
 

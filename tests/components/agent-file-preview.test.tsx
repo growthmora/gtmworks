@@ -7,7 +7,7 @@ import { fakeClock, untilDrawn } from './fake-clock';
 import '@/app/shell.css';
 
 vi.mock('@/lib/link', () => ({ default: (props: { children?: unknown }) => <a {...props as object}/> }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams() }));
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('@/app/toast', () => ({ toast }));
 
@@ -66,7 +66,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); toast.mockClear(); 
 
 const drawn = () => render(<>
  <div className="gw"><div className="details is-open">
-  <AgentLibrary company="co-1" slug="rs-learning" agent="ag-1" name="Lead"/>
+  <AgentLibrary company="co-1" slug="pq-learning" agent="ag-1" name="Lead"/>
  </div></div>
 </>);
 const dialog = () => document.querySelector<HTMLDialogElement>('dialog.pv');
@@ -141,11 +141,11 @@ test('a PNG is drawn as a picture from its download route, in the dialog and in 
  await open(screen, 'shot.png');
  const image = screen.getByRole('img', { name: 'shot.png' });
  await expect.element(image).toBeVisible();
- expect(image.element().getAttribute('src')).toBe('/c/rs-learning/agent-files/ag-1?name=shot.png');
+ expect(image.element().getAttribute('src')).toBe('/c/pq-learning/agent-files/ag-1?name=shot.png');
  expect(dialog()!.querySelector('pre, table')).toBeNull();
  // The head draws the same picture, as the reference's libThumb does for a raster.
  const head = dialog()!.querySelector<HTMLImageElement>('.modal__head .lib-thumb img');
- expect(head?.getAttribute('src')).toBe('/c/rs-learning/agent-files/ag-1?name=shot.png');
+ expect(head?.getAttribute('src')).toBe('/c/pq-learning/agent-files/ag-1?name=shot.png');
  await screen.getByRole('button', { name: 'Close' }).click();
  await expect.poll(() => dialog()).toBeNull();
  // An SVG carries no content at all: no image, no text, just the icon and Download.
@@ -268,7 +268,7 @@ test('Download in the dialog saves the same file as the row\'s button, with the 
  await open(screen, 'brief.md');
  const download = screen.getByRole('link', { name: 'Download' });
  expect(download.element().getAttribute('href')).toBe(rowHref);
- expect(download.element().getAttribute('href')).toBe('/c/rs-learning/agent-files/ag-1?name=brief.md');
+ expect(download.element().getAttribute('href')).toBe('/c/pq-learning/agent-files/ag-1?name=brief.md');
  await download.click();
  expect(toast).toHaveBeenCalledWith('Downloading “brief.md”', { icon: 'download' });
 });

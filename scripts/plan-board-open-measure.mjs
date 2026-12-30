@@ -24,7 +24,7 @@ import { chromium } from 'playwright';
 import { assertLocalTarget } from './first-run-db.mjs';
 
 const origin='http://127.0.0.1:3000';
-const shell='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const shell='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const args=process.argv.slice(2);
 const option=(name,fallback)=>{ const at=args.indexOf(name); return at>=0&&args[at+1]?args[at+1]:fallback; };
 const runs=Number(option('--runs','20'));

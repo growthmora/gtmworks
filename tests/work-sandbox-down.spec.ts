@@ -33,8 +33,8 @@ test.afterAll(async()=>{ await fake?.close(); });
 test('Settings names a work sandbox that is not running, and stops when it answers again',async({page})=>{
  fake.settings.sandboxDown=true;
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
-  await page.goto('/c/rs-learning/settings?section=company');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
+  await page.goto('/c/pq-learning/settings?section=company');
   await expect(page.locator('#co-sandbox')).toHaveText(english);
   // The sandbox answers again: the same read says nothing, with no restart and nothing else changed.
   fake.settings.sandboxDown=false;
@@ -56,8 +56,8 @@ test('a reply whose command could not run because the sandbox is down says so un
   // What the pinned Engine answers when its ssh backend cannot reach the sandbox (tools/terminal_tool.py _degraded_result).
   {role:'tool',tool_call_id:'call_1',tool_name:'terminal',content:JSON.stringify({output:'',exit_code:-1,status:'degraded',reason:'SSH connection failed',error:'Terminal backend degraded: SSH connection failed'}),timestamp:sent+5},
   {role:'assistant',content:'I could not run that.',timestamp:sent+42}]});
- await signIn(page,'omar@example.com','/c/rs-learning/home');
- await page.goto(`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
+ await page.goto(`/c/pq-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toHaveText('I could not run that.');
  await expect(page.locator('[data-outcome=sandbox]')).toHaveText(english);
 
@@ -69,7 +69,7 @@ test('a reply whose command could not run because the sandbox is down says so un
  fake.settings.sessions.set(plainSession,{profile,messages:[
   {role:'user',content:'Say hello',timestamp:Date.parse('2026-11-16T11:12:00Z')/1000+1},
   {role:'assistant',content:'Hello.',timestamp:Date.parse('2026-11-16T11:12:00Z')/1000+2}]});
- await page.goto(`/c/rs-learning/conversations/${plain}`);
+ await page.goto(`/c/pq-learning/conversations/${plain}`);
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toHaveText('Hello.');
  await expect(page.locator('[data-outcome=sandbox]')).toHaveCount(0);
 });

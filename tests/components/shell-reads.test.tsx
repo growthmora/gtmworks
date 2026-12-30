@@ -12,13 +12,13 @@ import { readsApart } from './reads-apart';
 // What every page of a Company pays before it shows anything of its own: the Shell's reads. Each asks every Agent's
 // profile on the one Engine process, so each is asked once, and only when something on the page shows it. A page used to ask
 // the projects twice, the apps twice for a count in a closed menu, and the Abouts again on every press.
-const at = vi.hoisted(() => ({ path: '/c/rs/agents' }));
+const at = vi.hoisted(() => ({ path: '/c/pq/agents' }));
 vi.mock('next/navigation', () => ({ usePathname: () => at.path, useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push() {}, replace() {}, refresh() {}, prefetch() {} }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/>, pageBeingOpened: () => null }));
 const lead = '30000000-0000-0000-0000-000000000001', states = {}, ids = [lead];
 const chats = [{ id: 'cv-1', at: '', title: 'Launch' }, { id: 'cv-2', at: '', title: 'Budget' }];
 let polledChats: unknown[] = chats;
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); at.path = '/c/rs/agents'; polledChats = chats; });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); at.path = '/c/pq/agents'; polledChats = chats; });
 
 function server() {
  const asked: string[] = [];
@@ -34,8 +34,8 @@ function server() {
  return asked;
 }
 const shell = (page: ReactNode) => <AgentAboutsProvider company="co-1" person="p-1"><SidebarLive company="co-1" person="p-1" agents={ids} states={states}>
- <AppsSheetProvider company="co-1" slug="rs" person="p-1" owner><ProjectsProvider company="co-1" slug="rs" person="p-1" chats={chats}>
-  <SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: null, revision: 0 }} agents={[]} drawn={['agents', 'conversations']} admin><RailMore slug="rs" role="owner"/>{page}</SidebarViewProvider>
+ <AppsSheetProvider company="co-1" slug="pq" person="p-1" owner><ProjectsProvider company="co-1" slug="pq" person="p-1" chats={chats}>
+  <SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: null, revision: 0 }} agents={[]} drawn={['agents', 'conversations']} admin><RailMore slug="pq" role="owner"/>{page}</SidebarViewProvider>
  </ProjectsProvider></AppsSheetProvider></SidebarLive></AgentAboutsProvider>;
 const poll = async (asked: string[]) => { const before = asked.length; await vi.advanceTimersByTimeAsync(5000); await vi.waitFor(() => expect(asked.slice(before)).toContain('sidebar')); await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); };
 
@@ -46,7 +46,7 @@ test('a page opened asks each of the Shell\'s lists once, the apps not at all, a
  await vi.waitFor(() => expect([...asked].sort()).toEqual(['projects', 'settings-parts abouts']));
  // The sidebar's first poll tells the Conversations the page was drawn with: nothing is asked for them again.
  await poll(asked);
- at.path = '/c/rs/numbers'; await screen.rerender(shell(<main>Numbers</main>));
+ at.path = '/c/pq/numbers'; await screen.rerender(shell(<main>Numbers</main>));
  await poll(asked);
  expect(asked.filter(read => read !== 'sidebar').sort()).toEqual(['projects', 'settings-parts abouts']);
  // A Conversation started since is another list: the projects are read for it.

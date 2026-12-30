@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(8);
 -- #602: a handover whose asked Agent's model call could not succeed (#530's causes) tells the Agent that asked why, in
 -- the words the channel and the chat use, and what the Owner can fix, so its reply can say so. A leg that failed for
--- another reason, was stopped or was lost reads as before. RS Learning: Lead on the Company's own profile, Ads and
+-- another reason, was stopped or was lost reads as before. PQ Learning: Lead on the Company's own profile, Ads and
 -- Writer on profiles of their own; the Owner talks to Lead.
 insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared) values
  ('a6020000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001',true,true),

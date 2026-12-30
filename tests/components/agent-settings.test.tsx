@@ -17,7 +17,7 @@ import '@/app/settings.css';
 // the focus on Save.
 const push = vi.hoisted(() => vi.fn());
 const refresh = vi.hoisted(() => vi.fn());
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh, replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh, replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/settings' }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'> & { replace?: boolean }) => <a {...Object.fromEntries(Object.entries(props).filter(([name]) => name !== 'replace'))}/> }));
 
 beforeEach(async () => { await page.viewport(1440, 900); });
@@ -35,8 +35,8 @@ const agentPage = (description = 'Runs the Meta ads.', skills: AgentSkillRow[] =
   <a href="#out" id="rail-chats">Chats</a>
   <AgentDraftGuard>
    <a href="#all" id="ag-back">All agents</a>
-   <AgentPageTabs slug="rs-learning" agent={agent} tab="settings" name="Lead"/>
-   <div id="agp" role="tabpanel"><AgentAbout agent={agent} name="Lead" description={description}/><AgentSkills agent={agent} name="Lead" slug="rs-learning" learning skills={skills} editable={editable}/></div>
+   <AgentPageTabs slug="pq-learning" agent={agent} tab="settings" name="Lead"/>
+   <div id="agp" role="tabpanel"><AgentAbout agent={agent} name="Lead" description={description}/><AgentSkills agent={agent} name="Lead" slug="pq-learning" learning skills={skills} editable={editable}/></div>
    <AgentSaveBar company="10000000-0000-0000-0000-000000000001" agent={agent} name="Lead"/>
   </AgentDraftGuard>
  </>);

@@ -11,7 +11,7 @@ insert into auth.oauth_clients(id,client_secret_hash,registration_type,redirect_
  ('c2140000-0000-4000-8000-000000000001','x','dynamic','["http://127.0.0.1/oauth/callback"]','["authorization_code","refresh_token"]','Claude','none'),
  ('c2140000-0000-4000-8000-000000000002','x','dynamic','["http://127.0.0.1/oauth/callback"]','["authorization_code","refresh_token"]','Hermes','none'),
  ('c2140000-0000-4000-8000-000000000003','x','dynamic','["http://127.0.0.1/oauth/callback"]','["authorization_code","refresh_token"]','Gone','none');
--- The Contributor مراجع holds three grants; the Contributor عضو holds one; a person who is no Member of RS Learning holds
+-- The Contributor Rita holds three grants; the Contributor Milo holds one; a person who is no Member of PQ Learning holds
 -- one too, and one grant was revoked already. One client was soft-deleted, whose grant still stands.
 insert into auth.users(id,email) values ('c2140000-0000-4000-8000-000000000010','outsider-2140@example.test');
 insert into public.people(id,name) values ('c2140000-0000-4000-8000-000000000010','Outsider');
@@ -37,7 +37,7 @@ insert into auth.oauth_authorizations(id,authorization_id,client_id,user_id,redi
  ('f2140000-0000-4000-8000-000000000002','auth-pending-2140','c2140000-0000-4000-8000-000000000001','20000000-0000-0000-0000-000000000003','http://127.0.0.1/oauth/callback','email','code','pending',null,now()+interval '10 minutes');
 insert into public.outside_assistant_uses(person_id,client_id,last_used_at) values
  ('20000000-0000-0000-0000-000000000003','c2140000-0000-4000-8000-000000000001','2026-01-02 03:04:05+00');
--- عضو is an Administrator of Aleem alone, so they reach no other Company's Members.
+-- Milo is an Administrator of Alder alone, so they reach no other Company's Members.
 update public.members set role='owner' where company_id='10000000-0000-0000-0000-000000000003' and person_id='20000000-0000-0000-0000-000000000005';
 
 select ok(has_function_privilege('authenticated','public.company_outside_assistants(uuid)','execute')
@@ -60,7 +60,7 @@ select throws_ok($$select count(*) from public.company_outside_assistants('10000
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 select throws_ok($$select count(*) from public.company_outside_assistants('10000000-0000-0000-0000-000000000001')$$,'42501','outsideAssistantNotAllowed','another Company''s Administrator reads no list of this one');
 
--- The Administrator of RS Learning reads only its active Members' active grants: the person with no membership and the
+-- The Administrator of PQ Learning reads only its active Members' active grants: the person with no membership and the
 -- revoked grant are absent, while the soft-deleted client's grant stays, and the last use is gtmworks's row.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is((select count(*)::int from public.company_outside_assistants('10000000-0000-0000-0000-000000000001')),4,'the Administrator reads four grants: two Members'' active grants, the second client''s and the soft-deleted client''s');
@@ -82,7 +82,7 @@ select ok((select revoked_at is null and granted_at='2026-01-01 10:00:00+00' fro
 select is((select count(*)::int from auth.sessions where user_id='20000000-0000-0000-0000-000000000003' and oauth_client_id='c2140000-0000-4000-8000-000000000001'),1,'and its session stands');
 select is((select count(*)::int from auth.oauth_authorizations where user_id='20000000-0000-0000-0000-000000000003' and client_id='c2140000-0000-4000-8000-000000000001' and status='approved'),1,'nor is its approved code deleted');
 
--- Ending the Contributor مراجع's grant for Claude: that consent is revoked, its sessions and approved unexchanged code
+-- Ending the Contributor Rita's grant for Claude: that consent is revoked, its sessions and approved unexchanged code
 -- go, and the other Member's grant for the same client, the Contributor's other grant and their browser session stand.
 set local role authenticated;
 select set_config('request.jwt.claims','{"aal":"aal1"}',true);

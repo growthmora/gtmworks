@@ -1,9 +1,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(41);
--- #163. Ads in RS Learning on its own profile in the Engine (ADR 0016), shown to the Manager (2), the Contributors (3, 5)
+-- #163. Ads in PQ Learning on its own profile in the Engine (ADR 0016), shown to the Manager (2), the Contributors (3, 5)
 -- and the Viewer (4); the Owner (1) sees every Agent. One Conversation with Ads each, and in it the message of one Run.
--- Copy sits on a profile it shares, in one Conversation of the Owner's (6). Karim is a Manager of Aleem only.
+-- Copy sits on a profile it shares, in one Conversation of the Owner's (6). Karim is a Manager of Alder only.
 insert into public.agent_profiles(agent_id,company_id) values ('e1000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001');
 insert into public.hermes_agents(id,company_id,connection_id,name,profile) values
  ('e1000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000004','Ads','ag-e1000000000000000000000000000002'),

@@ -76,7 +76,7 @@ async function launchOpened(page:Page) {
  await projectsDrawn(page);
  if(![...fake.settings.chat.projects.values()].some(store=>store.list.some(project=>project.name==='launch'))) {
   await openLaunch(page);
-  await page.goto('/c/rs-learning/chat');
+  await page.goto('/c/pq-learning/chat');
  }
  await expect(projectRow(page,'launch')).toBeVisible({timeout:20000});
 }
@@ -92,11 +92,11 @@ async function dotsItems(page:Page,row:Locator) {
 
 test('a right-click on a Conversation or a Project opens its own ⋯ menu at the pointer, with the ⋯ menu\'s items',async({page})=>{
  test.setTimeout(150000);
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  await expect(chatRow(page,2)).toBeVisible({timeout:20000});
  await openLaunch(page);
  await expect(projectRow(page,'launch')).toBeVisible({timeout:20000});
- await page.goto('/c/rs-learning/conversations'); await page.goBack();
+ await page.goto('/c/pq-learning/conversations'); await page.goBack();
  await expect(chatRow(page,2)).toBeVisible({timeout:20000});
  for(const [what,row] of [['a Conversation',()=>chatRow(page,2)],['a Project',()=>projectRow(page,'launch')]] as const) {
   const expected=await dotsItems(page,row());
@@ -122,7 +122,7 @@ test('a right-click on a Conversation or a Project opens its own ⋯ menu at the
 
 test('a second right-click moves the menu, a press outside closes it, and an act chosen from it is the ⋯ item\'s own',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  await launchOpened(page);
  await chatRow(page,1).click({button:'right'});
  const menu=page.getByRole('menu'); await expect(menu).toBeVisible();
@@ -182,7 +182,7 @@ test('a second right-click moves the menu, a press outside closes it, and an act
 
 test('Shift+F10 and the menu key open it on the focused row with the focus on the first item, and the arrows, Home, End and Tab work as in ⋯',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  const link=chatRow(page,2).getByRole('link');
  for(const key of ['Shift+F10','ContextMenu']) {
   await link.focus();
@@ -218,7 +218,7 @@ test('a menu stays open, with the keyboard in it, while the sidebar\'s read move
   await route.fulfill({response,json:answer});
   if(moved) answers++;
  });
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  const inGroup=(group:string)=>page.locator(`[data-group="${group}"]`).getByRole('link',{name:'Right-click plan 2'});
  await expect(inGroup('older')).toBeVisible({timeout:20000});
  const menu=page.getByRole('menu'); const items=menu.getByRole('menuitem');
@@ -249,7 +249,7 @@ test('a menu stays open, with the keyboard in it, while the sidebar\'s read move
 
 test('the browser\'s own menu stays on selected text, in a text field, with Shift held, and on an empty spot',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  await projectsDrawn(page);
  const row=chatRow(page,2);
  await expect(row).toBeVisible({timeout:20000});
@@ -286,7 +286,7 @@ test('the browser\'s own menu stays on selected text, in a text field, with Shif
 test('a menu at the window\'s edge stays inside it',async({page})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width:1100,height:460});
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  await projectsDrawn(page);
  const row=chatRow(page,3);
  await expect(row).toBeVisible({timeout:20000});
@@ -303,7 +303,7 @@ test('a menu at the window\'s edge stays inside it',async({page})=>{
 
 test('a Viewer\'s right-click menu holds what the Viewer\'s ⋯ menu holds',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'viewer@example.com','/c/rs-learning/chat');
+ await signIn(page,'viewer@example.com','/c/pq-learning/chat');
  const row=page.locator('.thread-row').filter({has:page.getByRole('link',{name:'Right-click plan 4'})}).first();
  await expect(row).toBeVisible({timeout:20000});
  const expected=await dotsItems(page,row);
@@ -316,12 +316,12 @@ test('a Viewer\'s right-click menu holds what the Viewer\'s ⋯ menu holds',asyn
 test('"Copy link" copies the Conversation\'s address and "Open in a new tab" opens it',async({page,context})=>{
  test.setTimeout(120000);
  await context.grantPermissions(['clipboard-read','clipboard-write']);
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  await projectsDrawn(page);
  await chatRow(page,2).click({button:'right'});
  await page.getByRole('menuitem',{name:'Copy link'}).click();
  await expect(page.getByText('Link copied')).toBeVisible();
- expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(new URL(`/c/rs-learning/conversations/${chatId(2)}`,page.url()).href);
+ expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(new URL(`/c/pq-learning/conversations/${chatId(2)}`,page.url()).href);
  const opened=context.waitForEvent('page');
  await chatRow(page,2).click({button:'right'});
  await page.getByRole('menuitem',{name:'Open in a new tab'}).click();
@@ -340,7 +340,7 @@ test.describe('on a phone',()=>{
  const sheetItems=async(page:Page)=>{ await expect(sheet(page)).toBeVisible(); return sheet(page).locator('.menu__item').allInnerTexts(); };
  // Each gesture has a page of its own: a scroll's fling goes on firing scroll events, which end a long press.
  const phone=async(page:Page)=>{
-  await signIn(page,'omar@example.com','/c/rs-learning/chat');
+  await signIn(page,'omar@example.com','/c/pq-learning/chat');
   await openNavigation(page);
   const row=chatRow(page,2); await expect(row).toBeVisible({timeout:20000});
   // On a phone the row's ⋯ opens a sheet (#4435), which the list gives way to and comes back from.

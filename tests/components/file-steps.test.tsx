@@ -15,7 +15,7 @@ import '@/app/shell.css';
 // #5393: one viewer for a file wherever it stands, with its Download, and the files that stand with it a press or an arrow key
 // away. The pictures are drawn here and the addresses answered by a script.
 vi.mock('@/lib/link', () => ({ default: (props: { children?: unknown }) => <a {...props as object}/> }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/library', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/library', useSearchParams: () => new URLSearchParams() }));
 const picture = (width: number) => { const canvas = Object.assign(document.createElement('canvas'), { width, height: 40 }); canvas.getContext('2d')!.fillRect(0, 0, width, 40); return canvas.toDataURL(); };
 const pictures = [picture(60), picture(70), picture(80)];
 const before = location.href;
@@ -83,7 +83,7 @@ test('a picture that stands alone has no steps, and one that cannot be read says
 test('the images of a message a person sent open in the dialog, and with Ctrl held where the browser opens a link', async () => {
  const files: MessageFile[] = [{ id: 0, name: 'front.png', image: true, key: 's1' }, { id: 1, name: 'brief.pdf', key: 's2' }, { id: 2, name: '', image: true, key: 's3' }];
  const message = { id: 1, author: 'person', author_name: 'Laila', body: 'Which one?', created_at: new Date().toISOString(), files } as ConversationMessage;
- const screen = await render(<div className="gw"><SentFiles message={message} slug="rs-learning" href={file => file.image ? pictures[file.id] : '/brief.pdf'}/></div>);
+ const screen = await render(<div className="gw"><SentFiles message={message} slug="pq-learning" href={file => file.image ? pictures[file.id] : '/brief.pdf'}/></div>);
  const link = screen.getByRole('link', { name: 'Open front.png' });
  await withCtrl(link);
  await link.click();
@@ -130,13 +130,13 @@ test('the Library goes from file to file of the list as it is filtered, a table 
  const files = [file('f1-0', 'schedule.csv', 'Mona'), file('t0', 'notes.md', 'Adam'), file('f1-1', 'plan.md', 'Mona')];
  let letGo = () => {}; const held = new Promise<void>(resolve => { letGo = resolve; });
  vi.stubGlobal('fetch', async (address: string) => { if (address.endsWith('f1-1')) await held; return address.endsWith('/files/library') ? Response.json({ files, agents: [{ id: 'Mona', name: 'Mona' }, { id: 'Adam', name: 'Adam' }], partial: false }) : new Response(texts[address.split('/').at(-1)!]); });
- const screen = await render(<div className="gw"><Library slug="rs-learning"/></div>);
+ const screen = await render(<div className="gw"><Library slug="pq-learning"/></div>);
  await screen.getByRole('button', { name: 'Mona', exact: true }).click();
  const list = location.href;
  await screen.getByRole('button', { name: /schedule\.csv/ }).click();
  await shows('schedule.csv', '1 / 2');
  await expect.element(page.getByRole('button', { name: 'Copy' })).toBeVisible();
- expect([download().getAttribute('href'), download().download]).toEqual(['/c/rs-learning/files/conversation/cv-1/f1-0', 'schedule.csv']);
+ expect([download().getAttribute('href'), download().download]).toEqual(['/c/pq-learning/files/conversation/cv-1/f1-0', 'schedule.csv']);
  // The next file has no Copy yet as it is read: the keyboard that was on it stays in the dialog, so its keys go on.
  page.getByRole('button', { name: 'Copy' }).element().focus();
  await userEvent.keyboard('{ArrowRight}');
@@ -163,7 +163,7 @@ test('on a phone nothing of the dialog runs off its edge or over its name, in th
   expect(name.width, 'room for the name').toBeGreaterThan(200);
   return [parts.length > 5, parts.every(part => part.left >= left && part.right <= right), [...dialog()!.querySelectorAll('.circle-btn')].some(button => over(button.getBoundingClientRect(), name))];
  };
- const library = await render(<div className="gw"><Library slug="rs-learning"/></div>);
+ const library = await render(<div className="gw"><Library slug="pq-learning"/></div>);
  await library.getByRole('button', { name: /^Table\s*f3/ }).click();
  await shows('f3-schedule-of-the-autumn-posts.csv', '4 / 12');
  await expect.element(page.getByRole('button', { name: 'Copy' })).toBeVisible();
@@ -185,7 +185,7 @@ test('an Agent\'s files are looked through in the folder that is open, and folde
   if (url.pathname === '/api/agent-files/preview') return Response.json({ name: url.searchParams.get('name'), kind: 'text', type: 'text/plain', byteSize: 5, truncated: false, text: `Words of ${url.searchParams.get('name')}` });
   return Response.json({ folder: '', entries: ['images', 'videos'].includes(url.searchParams.get('root') ?? '') ? [] : [row('drafts', true), row('a.txt'), row('b.txt')] });
  });
- const screen = await render(<div className="gw"><div className="details is-open"><AgentLibrary company="co-1" slug="rs-learning" agent="ag-1" name="Lead"/></div></div>);
+ const screen = await render(<div className="gw"><div className="details is-open"><AgentLibrary company="co-1" slug="pq-learning" agent="ag-1" name="Lead"/></div></div>);
  await screen.getByRole('button', { name: /^a\.txt/ }).click();
  await shows('a.txt', '1 / 2');
  await expect.element(page.getByText('Words of a.txt')).toBeVisible();

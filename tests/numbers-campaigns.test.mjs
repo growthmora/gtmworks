@@ -20,12 +20,12 @@ const server=require('next/server');
 const one='10000000-0000-4000-8000-000000004200',two='20000000-0000-4000-8000-000000004200';
 const people={owner:'30000000-0000-4000-8000-000000000001',manager:'30000000-0000-4000-8000-000000000002',contributor:'30000000-0000-4000-8000-000000000003',viewer:'30000000-0000-4000-8000-000000000004'};
 const profiles={[one]:[`co-${one.replaceAll('-','')}`,`ag-${'1'.repeat(32)}`],[two]:[`co-${two.replaceAll('-','')}`,`ag-${'2'.repeat(32)}`]};
-const winter='حملة الشتاء – خصم 20% & more',at=1766455200.5,days={since:'2026-12-16',until:'2026-12-22'};
+const winter='Winter sale – save 20% & more',at=1766455200.5,days={since:'2026-12-16',until:'2026-12-22'};
 const egp=value=>[{currency:'EGP',value}];
 const spent=value=>({state:'read',app:'meta-ads',...days,at,rows:[{campaign:winter,ids:['11'],spend:egp(value)}],other:egp('5')});
 const sold={state:'read',app:'odoo',...days,sales:{state:'read',at,rows:[{campaign:winter,count:4,revenue:egp('8000')},{campaign:null,count:6,revenue:egp('100')}]},
  leads:{state:'read',at,rows:[{campaign:null,count:9}]},known:{state:'read',at,names:[winter]}};
-const opened={state:'read',app:'meta-ads',...days,at,ads:[{id:'1',name:'فيديو',currency:'EGP',value:'990'}],other:egp('10')};
+const opened={state:'read',app:'meta-ads',...days,at,ads:[{id:'1',name:'Video',currency:'EGP',value:'990'}],other:egp('10')};
 const fakes={[one]:await engineServing(one),[two]:await engineServing(two)};
 after(async()=>{ for(const fake of Object.values(fakes)) await fake.close(); });
 for(const [company,value] of [[one,'1000'],[two,'7']]) fakes[company].settings.adAnswers={'/gtmworks/ad-campaigns':()=>spent(value),'/gtmworks/sales/campaigns':()=>sold,'/gtmworks/ad-campaigns/ads':()=>opened};

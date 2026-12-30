@@ -52,7 +52,7 @@ const openConversation=async(page:Page,messages:object[]=[],box='Message')=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel(box,{exact:true})).toBeVisible({timeout:20000});
  return {conversation,session};
 };
@@ -94,7 +94,7 @@ test('an image a person attaches reaches the Agent\'s Turn and is drawn in the C
  // moved the chat back to its end.
  await expect.poll(async()=>{ await image.scrollIntoViewIfNeeded(); return image.evaluate(element=>(element as HTMLImageElement).naturalWidth); }).toBe(1);
  const href=(await sent.locator('.msg-files a.file-thumb').getAttribute('href'))!;
- expect(href).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/i\\d+-0$`));
+ expect(href).toMatch(new RegExp(`^/c/pq-learning/files/conversation/${conversation}/i\\d+-0$`));
  const opened=await page.request.get(href);
  expect(opened.status()).toBe(200);
  expect(opened.headers()['content-type']).toBe('image/png');
@@ -126,7 +126,7 @@ test('an image the Conversation drew is drawn again from the browser\'s copy aft
  // The browser's copy answers: each image entry of the page's resources carried no bytes over the network.
  const drawnFromCopy=async(what:string)=>{
   const entries=await page.evaluate(prefix=>performance.getEntriesByType('resource').filter(entry=>new URL(entry.name).pathname.startsWith(prefix))
-   .map(entry=>({path:new URL(entry.name).pathname,transfer:(entry as PerformanceResourceTiming).transferSize})),`/c/rs-learning/files/conversation/${conversation}/`);
+   .map(entry=>({path:new URL(entry.name).pathname,transfer:(entry as PerformanceResourceTiming).transferSize})),`/c/pq-learning/files/conversation/${conversation}/`);
   expect(entries.length,what).toBe(2);
   expect(entries.every(entry=>entry.transfer===0),`${what}: ${JSON.stringify(entries)}`).toBe(true);
  };
@@ -136,9 +136,9 @@ test('an image the Conversation drew is drawn again from the browser\'s copy aft
  await drawnFromCopy('a reload asks the server for no image');
  const other=randomUUID();
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${other}','${company}','${omar}','${lead}','Lead',null)`);
- await page.goto(`/c/rs-learning/conversations/${other}`);
+ await page.goto(`/c/pq-learning/conversations/${other}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
- await page.goto(`/c/rs-learning/conversations/${conversation}`);
+ await page.goto(`/c/pq-learning/conversations/${conversation}`);
  await expect.poll(()=>person.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
  await expect.poll(()=>cover.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
  await drawnFromCopy('a return from another chat asks the server for no image');
@@ -254,7 +254,7 @@ test('a file the Agent named is listed under its reply and downloads, read from 
  expect(await reply.innerHTML()).not.toMatch(/\/work\/|\/opt\/data|co-/);
  const pdf=reply.locator('a.file-chip',{hasText:'report.pdf'});
  const href=(await pdf.getAttribute('href'))!;
- expect(href).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-0$`));
+ expect(href).toMatch(new RegExp(`^/c/pq-learning/files/conversation/${conversation}/f\\d+-0$`));
  const download=await page.request.get(href);
  expect(download.status()).toBe(200);
  expect(download.headers()['content-disposition']).toMatch(/^attachment;/);
@@ -271,14 +271,14 @@ test('a file the Agent named is listed under its reply and downloads, read from 
 // does: the file is listed under its reply and downloads, the path is never drawn, and a path outside the folder is.
 test('a file the Agent named by its bare path in its own work folder is listed under its reply, and no path is drawn',async({page})=>{
  test.setTimeout(120000);
- const {conversation}=await openConversation(page,[{role:'user',content:'ابعتلي الخطة في ملف',timestamp:1},
-  {role:'assistant',content:`الخطة جاهزة.\nالمسار: /work/${profile}/report.pdf\nMEDIA:/work/${profile}/report.pdf\n/work/${profile}/gone.docx\nThe old copy is at /opt/data/old.pdf`,finish_reason:'stop',timestamp:2}]);
+ const {conversation}=await openConversation(page,[{role:'user',content:'Send me the plan in a file',timestamp:1},
+  {role:'assistant',content:`The plan is ready.\nPath: /work/${profile}/report.pdf\nMEDIA:/work/${profile}/report.pdf\n/work/${profile}/gone.docx\nThe old copy is at /opt/data/old.pdf`,finish_reason:'stop',timestamp:2}]);
  const reply=page.locator('.msg[data-author=agent]');
- await expect(reply.locator('.bubble--agent')).toHaveText('الخطة جاهزة.\nالمسار: report.pdf\nThe old copy is at /opt/data/old.pdf',{timeout:20000,useInnerText:true});
+ await expect(reply.locator('.bubble--agent')).toHaveText('The plan is ready.\nPath: report.pdf\nThe old copy is at /opt/data/old.pdf',{timeout:20000,useInnerText:true});
  await expect(reply.locator('.msg-files--reply .file-chip bdi')).toHaveText(['report.pdf','gone.docx']);
  expect(await reply.innerHTML()).not.toMatch(/\/work\/|co-/);
  const href=(await reply.locator('a.file-chip',{hasText:'report.pdf'}).getAttribute('href'))!;
- expect(href).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-0$`));
+ expect(href).toMatch(new RegExp(`^/c/pq-learning/files/conversation/${conversation}/f\\d+-0$`));
  expect(await (await page.request.get(href)).text()).toBe('%PDF the plan');
  expect((await page.request.get(href.replace(/-0$/,'-1'))).status(),'the missing file is not served').toBe(404);
 });
@@ -286,8 +286,8 @@ test('a file the Agent named by its bare path in its own work folder is listed u
 // #4445: a file named alone on its line, under a full path, is looked for in that path's folder.
 test('a file named alone on its line opens from the folder of the path above it, and a name the folder does not hold stays as words',async({page})=>{
  test.setTimeout(120000);
- const {conversation}=await openConversation(page,[{role:'user',content:'ابعتلي الخطة',timestamp:1},
-  {role:'assistant',content:`الخطة:\n/work/${profile}/report.pdf\nوفي نفس الفولدر:\n- **cover.png**\n- missing.png`,finish_reason:'stop',timestamp:2}]);
+ const {conversation}=await openConversation(page,[{role:'user',content:'Send me the plan',timestamp:1},
+  {role:'assistant',content:`The plan:\n/work/${profile}/report.pdf\nAnd in the same folder:\n- **cover.png**\n- missing.png`,finish_reason:'stop',timestamp:2}]);
  const reply=page.locator('.msg[data-author=agent]');
  await expect(reply.locator('.msg-files--reply .file-chip bdi')).toHaveText(['report.pdf'],{timeout:20000});
  await expect(reply.locator('.reply-media__name bdi')).toHaveText(['cover.png']);
@@ -296,7 +296,7 @@ test('a file named alone on its line opens from the folder of the path above it,
  await expect(reply.locator('[data-outcome=file-missed]')).toHaveCount(0);
  const cover=reply.locator('.reply-media__image');
  await expect.poll(()=>cover.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
- await expect.poll(()=>cover.getAttribute('src')).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-1$`));
+ await expect.poll(()=>cover.getAttribute('src')).toMatch(new RegExp(`^/c/pq-learning/files/conversation/${conversation}/f\\d+-1$`));
 });
 
 test('with the work sandbox stopped the Agent\'s file is listed and says it cannot be read now',async({page})=>{
@@ -309,7 +309,7 @@ test('with the work sandbox stopped the Agent\'s file is listed and says it cann
   await expect(reply.locator('.msg-files--reply a')).toHaveCount(0);
   await expect(reply.locator('[data-outcome=file-not-now]').first()).toHaveText('report.pdf can’t be read now: the work sandbox is stopped.');
   const key=(await reply.locator('.msg-files--reply [data-file]').first().getAttribute('data-file'))!;
-  expect((await page.request.get(`/c/rs-learning/files/conversation/${conversation}/${key}`,{failOnStatusCode:false})).status()).toBe(503);
+  expect((await page.request.get(`/c/pq-learning/files/conversation/${conversation}/${key}`,{failOnStatusCode:false})).status()).toBe(503);
  } finally { fake.settings.sandboxDown=false; }
 });
 
@@ -337,7 +337,7 @@ test('with the work sandbox stopped a picture or video the Engine generated stil
   await expect(banner).toHaveCount(1);
   await expect.poll(()=>banner.locator('img').evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
   const href=(await banner.locator('img').getAttribute('src'))!;
-  expect(href).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-0$`));
+  expect(href).toMatch(new RegExp(`^/c/pq-learning/files/conversation/${conversation}/f\\d+-0$`));
   const opened=await page.request.get(href);
   expect(opened.status()).toBe(200);
   expect(Buffer.from(await opened.body())).toEqual(png);
@@ -349,7 +349,7 @@ test('with the work sandbox stopped a picture or video the Engine generated stil
   await expect(reply.locator('.reply-media__name bdi')).toHaveText(['banner.png','clip.webm']);
   await expect.poll(()=>player.evaluate(element=>(element as HTMLVideoElement).readyState)).toBeGreaterThan(0);
   const src=(await player.getAttribute('src'))!;
-  expect(src).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-1$`));
+  expect(src).toMatch(new RegExp(`^/c/pq-learning/files/conversation/${conversation}/f\\d+-1$`));
   const video=await page.request.get(src);
   expect([video.status(),video.headers()['content-type'],video.headers()['accept-ranges']]).toEqual([200,'video/webm','bytes']);
   expect(Buffer.from(await video.body())).toEqual(webm);
@@ -421,7 +421,7 @@ for(const [words,label,box] of [['Here are the slides.','Preview ai-standards-1.
   expect(await page.locator('.turns').innerText()).not.toMatch(/\/work\/|\/opt\/data/);
   // Pressing it opens it large; the file is read through the Conversation's own route, from the shared folder.
   const src=(await reply.locator('.reply-media__image').first().getAttribute('src'))!;
-  expect(src).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-0$`));
+  expect(src).toMatch(new RegExp(`^/c/pq-learning/files/conversation/${conversation}/f\\d+-0$`));
   const read=await page.request.get(src);
   expect([read.status(),read.headers()['content-type']]).toEqual([200,'image/png']);
   expect(Buffer.from(await read.body())).toEqual(png);
@@ -438,7 +438,7 @@ test('only the Conversation\'s own person downloads its files',async({page,brows
  expect((await page.request.get(href)).status()).toBe(200);
  for(const email of ['manager@example.com','viewer@example.com']) {
   const context=await browser.newContext(); const other=await context.newPage();
-  await signIn(other,email,'/c/rs-learning/home');
+  await signIn(other,email,'/c/pq-learning/home');
   expect((await other.request.get(href)).status(),email).toBe(404);
   await context.close();
  }
@@ -499,9 +499,9 @@ test('the Files tab of a Conversation lists its files newest first, each opening
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${theirs}','${company}','${manager}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi.',finish_reason:'stop',timestamp:2}]});
  const context=await browser.newContext(); const other=await context.newPage();
- await signIn(other,'manager@example.com','/c/rs-learning/home');
- expect((await other.request.get(`/c/rs-learning/files/conversation/${conversation}`)).status()).toBe(404);
- const own=await other.request.get(`/c/rs-learning/files/conversation/${theirs}`);
+ await signIn(other,'manager@example.com','/c/pq-learning/home');
+ expect((await other.request.get(`/c/pq-learning/files/conversation/${conversation}`)).status()).toBe(404);
+ const own=await other.request.get(`/c/pq-learning/files/conversation/${theirs}`);
  expect(own.status()).toBe(200);
  expect(await own.json()).toEqual({files:[]});
  await context.close();

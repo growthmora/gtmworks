@@ -12,7 +12,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 
 const address = vi.hoisted(() => ({ search: '' }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/approvals', useSearchParams: () => new URLSearchParams(address.search) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/approvals', useSearchParams: () => new URLSearchParams(address.search) }));
 vi.mock('@/lib/link', () => ({ default: ({ prefetch: _prefetch, scroll: _scroll, ...props }: ComponentProps<'a'> & { prefetch?: unknown, scroll?: unknown }) => <a {...props}/> }));
 
 // The Kanban board and "Waiting on you" (spec #2118, #2154): the board's columns are the Engine's own workflow, and
@@ -45,7 +45,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); address.search = ''; });
 const show = (which: 'board' | 'waiting', more: Partial<ComponentProps<typeof Waiting>> = {}) => render(<><LooksProvider looks={{ agents: {}, removed: {} }}><main className="content">
- {which === 'board' ? <Board company={company} name="RS Learning" slug="rs-learning" writer manager me="p-1"/> : <Waiting company={company} slug="rs-learning" writer me="p-1" items={[item]} people={{ slug: 'rs-learning' }} {...more}/>}
+ {which === 'board' ? <Board company={company} name="PQ Learning" slug="pq-learning" writer manager me="p-1"/> : <Waiting company={company} slug="pq-learning" writer me="p-1" items={[item]} people={{ slug: 'pq-learning' }} {...more}/>}
 </main></LooksProvider></>);
 
 test('Waiting on you is its own page: the reader\'s waiting Tasks and their other rows, and no board column', async () => {
@@ -62,9 +62,9 @@ test('Inbox has Done with its count and lists what the person decided', async ()
  const done: DoneItem[] = [
   { kind: 'test_kind', id: 3, title: 'Which plan?', body: 'The annual one', asked_by: 'Lead', card_id: null, conversation_id: null, created_at: '2026-12-10T09:00:00Z', resolved_at: '2026-12-10T10:00:00Z' },
  ];
- const screen = await render(<div className="gw"><InboxPanel slug="rs-learning" company={company} plan={false} drawnCount={0} drawnDone={{ count: 3, more: false }}/><InboxDone items={done}/></div>);
+ const screen = await render(<div className="gw"><InboxPanel slug="pq-learning" company={company} plan={false} drawnCount={0} drawnDone={{ count: 3, more: false }}/><InboxDone items={done}/></div>);
  const entry = screen.getByRole('link', { name: /^Done/ });
- await expect.element(entry).toHaveAttribute('href', '/c/rs-learning/approvals?view=done');
+ await expect.element(entry).toHaveAttribute('href', '/c/pq-learning/approvals?view=done');
  expect(entry.element().textContent).toBe('Done3');
  const region = screen.getByRole('region', { name: 'Done' });
  await expect.element(region).toBeVisible();
@@ -124,7 +124,7 @@ test('where the Engine shows archived Tasks at first their list is under the boa
  await expect.poll(() => document.querySelector('dialog.cw')).not.toBeNull();
  expect(document.querySelectorAll('.arch-row').length).toBe(1);
  address.search = '';
- await screen.rerender(<LooksProvider looks={{ agents: {}, removed: {} }}><main className="content"><Board company={company} name="RS Learning" slug="rs-learning" writer manager me="p-1"/></main></LooksProvider>);
+ await screen.rerender(<LooksProvider looks={{ agents: {}, removed: {} }}><main className="content"><Board company={company} name="PQ Learning" slug="pq-learning" writer manager me="p-1"/></main></LooksProvider>);
  await screen.getByRole('checkbox', { name: /^Show archived/ }).click();
  await expect.poll(() => document.querySelector('.arch')).toBeNull();
  await expect.element(screen.getByRole('article', { name: /^December ad copy/ })).toBeVisible();
@@ -134,7 +134,7 @@ test('where the Engine shows archived Tasks at first their list is under the boa
 test('Triage says whether the Orchestrator works by itself, to a Viewer too', async () => {
  for (const [auto, words] of [[true, /breaks them up by itself/], [false, /waits until it is asked/]] as const) {
   orchestrates = auto; company = `10000000-0000-0000-0000-${String(++companies).padStart(12, '0')}`;
-  const screen = await render(<Board company={company} name="RS Learning" slug="rs-learning" writer={false} me="p-1"/>);
+  const screen = await render(<Board company={company} name="PQ Learning" slug="pq-learning" writer={false} me="p-1"/>);
   const triage = screen.getByRole('heading', { name: 'Triage' }).getByRole('button');
   await expect.element(triage).toHaveAttribute('title', expect.stringMatching(words)); await triage.click();
   await expect.element(screen.getByText(words)).toBeVisible();

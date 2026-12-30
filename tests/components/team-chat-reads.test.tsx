@@ -10,7 +10,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 
@@ -21,7 +21,7 @@ const messages = (from: number, to: number): ConversationMessage[] => Array.from
 const answer = (list: ConversationMessage[], more: boolean) => ({ messages: list, writing: false, failedMessage: null, more, runEnd: null, nextOffset: list.length });
 const drawn = () => [...document.querySelectorAll('.transcript .turn')].map(turn => Number(/Message (\d+)\./.exec(turn.textContent ?? '')?.[1]));
 const chat = (more: boolean, from = 51) => <div className="gw"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
- <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={false} more={more} nextOffset={10}
+ <TeamChat slug="pq-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={false} more={more} nextOffset={10}
   record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages: from > 60 ? [] : messages(from, 60), usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>;
 const newestPage = '/api/team-chat?company=co-1&agent=ag-1';
 // The reads of the newest page: an older page's address begins as theirs does.

@@ -9,7 +9,7 @@ import '@/app/settings.css';
 // #1437: an Administrator's edit of a Business line says what name and description its form opened. When another
 // Administrator changed the line meanwhile, the server refuses it with the line as it is now: the person's words stay in
 // the fields, the refusal says so, the line as it is now shows under the form, and the next save is made over it.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/settings' }));
 const { toast, editBusinessLine, makeBusinessLine, countBusinessLineCards, removeBusinessLine } = vi.hoisted(() => ({ toast: vi.fn(), editBusinessLine: vi.fn(), makeBusinessLine: vi.fn(), countBusinessLineCards: vi.fn(), removeBusinessLine: vi.fn() }));
 vi.mock('@/app/toast', () => ({ toast }));
 vi.mock('@/app/board-read', () => ({ rereadBoard: vi.fn() }));
@@ -17,8 +17,8 @@ vi.mock('@/app/business-lines-actions', () => ({ editBusinessLine, makeBusinessL
 afterEach(() => { vi.unstubAllGlobals(); toast.mockClear(); editBusinessLine.mockReset(); makeBusinessLine.mockReset(); countBusinessLineCards.mockReset(); removeBusinessLine.mockReset(); });
 
 const company = '10000000-0000-0000-0000-000000000001';
-const first = { slug: 'rs-learning', name: 'RS Learning', description: 'The online platform.', instance: '5f0c2b1e-0000-4000-8000-000000000001' };
-const theirs = { ...first, name: 'RS Platform', description: 'Courses on demand.' };
+const first = { slug: 'pq-learning', name: 'PQ Learning', description: 'The online platform.', instance: '5f0c2b1e-0000-4000-8000-000000000001' };
+const theirs = { ...first, name: 'PQ Platform', description: 'Courses on demand.' };
 // The Engine's business-lines Skill as the list reads it; `held` is what it holds now.
 function engine() {
  const state = { held: first };
@@ -31,27 +31,27 @@ const page = () => render(<><div className="gw">
 test('an edit refused as changed keeps the words, shows the line as it is now, and the next save is made over it', async () => {
  const state = engine();
  const screen = await page();
- await screen.getByRole('button', { name: 'Edit RS Learning' }).click();
+ await screen.getByRole('button', { name: 'Edit PQ Learning' }).click();
  const row = screen.getByRole('listitem');
  const name = row.getByLabelText('Name'); const description = row.getByLabelText('Short description');
- await name.fill('RS Courses'); await description.fill('Live rounds.');
+ await name.fill('PQ Courses'); await description.fill('Live rounds.');
  // Another Administrator saved first.
  state.held = theirs;
- editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineChanged', slug: 'rs-learning', line: theirs });
+ editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineChanged', slug: 'pq-learning', line: theirs });
  await row.getByRole('button', { name: 'Save' }).click();
- expect(editBusinessLine).toHaveBeenLastCalledWith(company, 'rs-learning', { instance: first.instance, name: 'RS Learning', description: 'The online platform.' }, 'RS Courses', 'Live rounds.');
+ expect(editBusinessLine).toHaveBeenLastCalledWith(company, 'pq-learning', { instance: first.instance, name: 'PQ Learning', description: 'The online platform.' }, 'PQ Courses', 'Live rounds.');
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Someone changed this line meanwhile. Check it below, then save yours again.');
- await expect.element(name).toHaveValue('RS Courses');
+ await expect.element(name).toHaveValue('PQ Courses');
  await expect.element(description).toHaveValue('Live rounds.');
  const now = screen.getByRole('group', { name: 'The line as it is now' });
- await expect.element(now.getByText('RS Platform', { exact: true })).toBeVisible();
+ await expect.element(now.getByText('PQ Platform', { exact: true })).toBeVisible();
  await expect.element(now.getByText('Courses on demand.', { exact: true })).toBeVisible();
  expect(toast).not.toHaveBeenCalled();
 
- editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineEdited', slug: 'rs-learning' });
+ editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineEdited', slug: 'pq-learning' });
  await row.getByRole('button', { name: 'Save' }).click();
- expect(editBusinessLine).toHaveBeenLastCalledWith(company, 'rs-learning', { instance: first.instance, name: 'RS Platform', description: 'Courses on demand.' }, 'RS Courses', 'Live rounds.');
- await expect.poll(() => toast.mock.calls).toEqual([['“RS Courses” saved.']]);
+ expect(editBusinessLine).toHaveBeenLastCalledWith(company, 'pq-learning', { instance: first.instance, name: 'PQ Platform', description: 'Courses on demand.' }, 'PQ Courses', 'Live rounds.');
+ await expect.poll(() => toast.mock.calls).toEqual([['“PQ Courses” saved.']]);
 });
 
 // #2182: the whole list, or a line's own Skill, over the Engine's 100,000 characters can never be saved as it is. The
@@ -61,27 +61,27 @@ test('a save the Engine refuses for size says which is too long and keeps the wo
  engine();
  const screen = await page();
  const row = screen.getByRole('listitem');
- await row.getByRole('button', { name: 'Edit RS Learning' }).click();
+ await row.getByRole('button', { name: 'Edit PQ Learning' }).click();
  const name = row.getByLabelText('Name'); const description = row.getByLabelText('Short description');
- await name.fill('RS Courses'); await description.fill('Live rounds.');
+ await name.fill('PQ Courses'); await description.fill('Live rounds.');
  editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineTooLongTogether' });
  await row.getByRole('button', { name: 'Save' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('The lines are too long together for the Agents. Remove one, then save again.');
- await expect.element(name).toHaveValue('RS Courses');
+ await expect.element(name).toHaveValue('PQ Courses');
  await expect.element(description).toHaveValue('Live rounds.');
  expect(toast).not.toHaveBeenCalled();
 
  editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineDetailsTooLong' });
  await row.getByRole('button', { name: 'Save' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('This line’s details are too long for the Agents. Ask Lead to shorten them.');
- await expect.element(name).toHaveValue('RS Courses');
+ await expect.element(name).toHaveValue('PQ Courses');
  await expect.element(description).toHaveValue('Live rounds.');
  expect(toast).not.toHaveBeenCalled();
 
  editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineFailed' });
  await row.getByRole('button', { name: 'Save' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Couldn’t save the line. Try again.');
- await expect.element(name).toHaveValue('RS Courses');
+ await expect.element(name).toHaveValue('PQ Courses');
 });
 
 // #1960: a change whose prompt refresh could not be recorded is made all the same; the screen draws it as success and
@@ -90,11 +90,11 @@ test('an edit whose prompt refresh could not be recorded is drawn as success and
  engine();
  const screen = await page();
  const row = screen.getByRole('listitem');
- await row.getByRole('button', { name: 'Edit RS Learning' }).click();
- await row.getByLabelText('Name').fill('RS Platform');
- editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineEditedOpenKept', slug: 'rs-learning' });
+ await row.getByRole('button', { name: 'Edit PQ Learning' }).click();
+ await row.getByLabelText('Name').fill('PQ Platform');
+ editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineEditedOpenKept', slug: 'pq-learning' });
  await row.getByRole('button', { name: 'Save' }).click();
- await expect.poll(() => toast.mock.calls).toEqual([['“RS Platform” saved. Conversations already open keep the old lines.']]);
+ await expect.poll(() => toast.mock.calls).toEqual([['“PQ Platform” saved. Conversations already open keep the old lines.']]);
 });
 
 test('a line added or removed while open conversations keep the old lines is drawn as success', async () => {
@@ -109,11 +109,11 @@ test('a line added or removed while open conversations keep the old lines is dra
  toast.mockClear();
 
  countBusinessLineCards.mockResolvedValueOnce({ outcome: 'businessLineCards', open: 0, archived: 0 });
- removeBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineRemovedOpenKept', slug: 'rs-learning', archived: 0 });
- await screen.getByRole('button', { name: 'Remove RS Learning' }).click();
+ removeBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineRemovedOpenKept', slug: 'pq-learning', archived: 0 });
+ await screen.getByRole('button', { name: 'Remove PQ Learning' }).click();
  await screen.getByRole('button', { name: 'Remove the line' }).click();
- expect(removeBusinessLine).toHaveBeenLastCalledWith(company, 'rs-learning', first.instance);
- await expect.poll(() => toast.mock.calls).toEqual([['“RS Learning” removed. Conversations already open keep it.']]);
+ expect(removeBusinessLine).toHaveBeenLastCalledWith(company, 'pq-learning', first.instance);
+ await expect.poll(() => toast.mock.calls).toEqual([['“PQ Learning” removed. Conversations already open keep it.']]);
 });
 
 // #3482: another Administrator removed the line and made a new one at its slug. The form still open on the old line sends
@@ -122,18 +122,18 @@ test('a line added or removed while open conversations keep the old lines is dra
 test('a line made again at its slug is a new row: a save from the form opened on the old one names the old line', async () => {
  const state = engine();
  const screen = await page();
- await screen.getByRole('button', { name: 'Edit RS Learning' }).click();
+ await screen.getByRole('button', { name: 'Edit PQ Learning' }).click();
  const row = screen.getByRole('listitem');
- await row.getByLabelText('Name').fill('RS Courses');
+ await row.getByLabelText('Name').fill('PQ Courses');
  state.held = { ...first, instance: '5f0c2b1e-0000-4000-8000-000000000002' };
  editBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineGone' });
  await row.getByRole('button', { name: 'Save' }).click();
- expect(editBusinessLine).toHaveBeenLastCalledWith(company, 'rs-learning', { instance: first.instance, name: 'RS Learning', description: 'The online platform.' }, 'RS Courses', 'The online platform.');
+ expect(editBusinessLine).toHaveBeenLastCalledWith(company, 'pq-learning', { instance: first.instance, name: 'PQ Learning', description: 'The online platform.' }, 'PQ Courses', 'The online platform.');
  await expect.poll(() => toast.mock.calls).toEqual([['This line isn’t there any more.']]);
  await expect.element(row.getByLabelText('Name')).not.toBeInTheDocument();
  countBusinessLineCards.mockResolvedValueOnce({ outcome: 'businessLineCards', open: 0, archived: 0 });
- removeBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineRemoved', slug: 'rs-learning', archived: 0 });
- await screen.getByRole('button', { name: 'Remove RS Learning' }).click();
+ removeBusinessLine.mockResolvedValueOnce({ outcome: 'businessLineRemoved', slug: 'pq-learning', archived: 0 });
+ await screen.getByRole('button', { name: 'Remove PQ Learning' }).click();
  await screen.getByRole('button', { name: 'Remove the line' }).click();
- expect(removeBusinessLine).toHaveBeenLastCalledWith(company, 'rs-learning', state.held.instance);
+ expect(removeBusinessLine).toHaveBeenLastCalledWith(company, 'pq-learning', state.held.instance);
 });

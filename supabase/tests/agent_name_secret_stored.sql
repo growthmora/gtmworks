@@ -4,7 +4,7 @@ select plan(15);
 -- #2297 (#2020): an Agent's name is judged by public.secret_like when it is written new, never when it is stored. A name the
 -- Agent had before the list grew is not copied into a new row of the Activity log: the row leaves it out and says it was
 -- withheld. A name written new is still refused, and the Engine's own list does not store a name that matches.
--- RS Learning: 1 Owner, 2 Manager. The Agent's name matches the wider list ("password: …"), as if stored before it grew.
+-- PQ Learning: 1 Owner, 2 Manager. The Agent's name matches the wider list ("password: …"), as if stored before it grew.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('b2297000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Desk password: hunter2hunter2',false,'ab-stored-desk'),
  ('b2297000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Plain Desk',false,'ab-plain-desk');

@@ -11,7 +11,7 @@ import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/work/kanban' }));
 vi.mock('@/lib/link', () => ({ default: ({ prefetch: _prefetch, scroll: _scroll, ...props }: ComponentProps<'a'> & { prefetch?: unknown, scroll?: unknown }) => <a {...props}/> }));
 afterEach(async () => { vi.unstubAllGlobals(); await cdp().send('Emulation.setEmulatedMedia', { features: [] }); });
 
@@ -126,9 +126,9 @@ test('an answer pasted in the title puts its first line there and the rest under
  const paste = (words: string, html = '') => { const data = new DataTransfer(); data.setData('text/plain', words); if (html) data.setData('text/html', html); const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }); title.element().dispatchEvent(event); return event.defaultPrevented; };
  expect(paste('Autumn captions'), 'one line is the browser’s own paste').toBe(false);
  await userEvent.fill(description, 'For the shop page.');
- expect(paste('## Three captions\r\n\r\nOne **idea** each.\n1. فنجان الخريف\n')).toBe(true);
+ expect(paste('## Three captions\r\n\r\nOne **idea** each.\n1. Autumn cup\n')).toBe(true);
  await expect.element(title).toHaveValue('Three captions');
- await expect.element(description).toHaveValue('For the shop page.\n\nOne **idea** each.\n1. فنجان الخريف');
+ await expect.element(description).toHaveValue('For the shop page.\n\nOne **idea** each.\n1. Autumn cup');
  // One line longer than a title may be is cut there and whole in the description.
  await userEvent.fill(title, ''); await userEvent.fill(description, '');
  const long = `${'word '.repeat(120)}end`;
@@ -337,7 +337,7 @@ test('a lost answer says so, not that the Task wasn’t added, keeps the form, a
 test('an answer with no JSON is a lost answer too', async () => {
  engine(() => new Response('<html>Bad gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } }));
  const screen = await open();
- await userEvent.fill(screen.getByLabelText('Title'), 'ريل');
+ await userEvent.fill(screen.getByLabelText('Title'), 'Reel');
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('No answer came back, so the task may be on the board. Add task again won’t add it twice.');
 });
@@ -385,14 +385,14 @@ test('after a lost answer, a new Task typed in the form opened again is told of 
 // #1161 (spec #1050): a Task's Business line is a choice, the Company's lines then Whole company, never a typed name. It
 // starts on the line the board is filtered by and sends that line's slug; Whole company sends none. A Company with no
 // lines sees no choice.
-const lines = [{ slug: 'rs-learning', name: 'RS Learning' }, { slug: 'courses', name: 'Offline courses' }];
+const lines = [{ slug: 'pq-learning', name: 'PQ Learning' }, { slug: 'courses', name: 'Offline courses' }];
 test('the Business line menu offers the lines and Whole company, starts on the filtered line, and sends its slug', async () => {
  const sent = engine(); const onMade = vi.fn();
  const screen = await open({ onMade, lines, line: 'courses' });
  expect(document.querySelector('#nc-proj, input[list]')).toBeNull();
  await screen.getByRole('button', { name: 'Business line: Offline courses' }).click();
  const items = screen.getByRole('menu', { name: 'Business line' }).getByRole('menuitemradio');
- await expect.poll(async () => (await items.all()).map(item => item.element().textContent)).toEqual(['RS Learning', 'Offline courses', 'Whole company']);
+ await expect.poll(async () => (await items.all()).map(item => item.element().textContent)).toEqual(['PQ Learning', 'Offline courses', 'Whole company']);
  await expect.element(screen.getByRole('menuitemradio', { name: 'Offline courses' })).toHaveAttribute('aria-checked', 'true');
  await expect.element(screen.getByRole('menuitemradio', { name: 'Offline courses' })).toHaveFocus();
  await userEvent.keyboard('{ArrowDown}');
@@ -413,15 +413,15 @@ test('Whole company sends no line, and a line gone meanwhile is said and kept fo
  const screen = await open({ onMade, lines });
  await expect.element(screen.getByRole('button', { name: 'Business line: Whole company' })).toBeVisible();
  await screen.getByRole('button', { name: 'Business line: Whole company' }).click();
- await screen.getByRole('menuitemradio', { name: 'RS Learning' }).click();
+ await screen.getByRole('menuitemradio', { name: 'PQ Learning' }).click();
  await userEvent.fill(screen.getByLabelText('Title'), 'Platform reel');
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('That business line isn’t there any more. Choose another.');
- await screen.getByRole('button', { name: 'Business line: RS Learning' }).click();
+ await screen.getByRole('button', { name: 'Business line: PQ Learning' }).click();
  await screen.getByRole('menuitemradio', { name: 'Whole company' }).click();
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.poll(() => onMade.mock.calls.length).toBe(1);
- expect(sent[0].line).toBe('rs-learning');
+ expect(sent[0].line).toBe('pq-learning');
  expect('line' in sent[1]).toBe(false);
 });
 
@@ -510,13 +510,13 @@ test('after an answer that never came, the Task added from the kept words goes w
 });
 
 test('a kept folder starts as the board\'s own, and a temporary workspace sends none', async () => {
- localStorage.clear(); tellBoards(company, { boards: [{ slug: 'default', name: 'Default', total: 0, folder: '/work/rs-learning' }] });
+ localStorage.clear(); tellBoards(company, { boards: [{ slug: 'default', name: 'Default', total: 0, folder: '/work/pq-learning' }] });
  const sent = engine();
  const screen = await open();
  await screen.getByLabelText('Title').fill('Platform reel');
  await expect.element(screen.getByLabelText('Workspace')).toHaveDisplayValue('Temporary: files deleted when done');
  await screen.getByLabelText('Workspace').selectOptions('dir');
- await expect.element(screen.getByLabelText('Path')).toHaveValue('/work/rs-learning');
+ await expect.element(screen.getByLabelText('Path')).toHaveValue('/work/pq-learning');
  await screen.getByLabelText('Workspace').selectOptions('scratch');
  await screen.getByRole('button', { name: 'Add task' }).click();
  await expect.poll(() => sent.length).toBe(1);

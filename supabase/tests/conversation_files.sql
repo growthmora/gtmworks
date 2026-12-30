@@ -15,7 +15,7 @@ insert into public.conversations(id,company_id,person_id,agent_id,agent_name) va
 insert into public.conversation_attachments(company_id,conversation_id,name,content_type,size,path) values
  ('10000000-0000-0000-0000-000000000001','c2100000-0000-0000-0000-000000000001','owner-brief.pdf','application/pdf',1200,'10000000-0000-0000-0000-000000000001/conversations/c2100000-0000-0000-0000-000000000001/owner-brief.pdf'),
  ('10000000-0000-0000-0000-000000000001','c2100000-0000-0000-0000-000000000002','reviewer-notes.txt','text/plain',300,'10000000-0000-0000-0000-000000000001/conversations/c2100000-0000-0000-0000-000000000002/reviewer-notes.txt'),
- ('10000000-0000-0000-0000-000000000003','c2100000-0000-0000-0000-000000000003','aleem-plan.csv','text/csv',90,'10000000-0000-0000-0000-000000000003/conversations/c2100000-0000-0000-0000-000000000003/aleem-plan.csv');
+ ('10000000-0000-0000-0000-000000000003','c2100000-0000-0000-0000-000000000003','alder-plan.csv','text/csv',90,'10000000-0000-0000-0000-000000000003/conversations/c2100000-0000-0000-0000-000000000003/alder-plan.csv');
 insert into storage.objects(bucket_id,name) select 'creatives',path from public.conversation_attachments;
 insert into storage.objects(bucket_id,name) values ('creatives','10000000-0000-0000-0000-000000000001/conversation-files-card/brief.pdf');
 select throws_ok($$insert into public.conversation_attachments(company_id,conversation_id,name,content_type,size,path) values ('10000000-0000-0000-0000-000000000001','c2100000-0000-0000-0000-000000000001','loose.pdf','application/pdf',1,'10000000-0000-0000-0000-000000000001/conversations/c2100000-0000-0000-0000-000000000002/loose.pdf')$$,
@@ -28,11 +28,11 @@ set local role authenticated;
 select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select is((select jsonb_agg(name order by name) from public.conversation_attachments),jsonb_build_array('aleem-plan.csv','owner-brief.pdf','reviewer-notes.txt'),'an Administrator reads the files of every Conversation in their Companies');
+select is((select jsonb_agg(name order by name) from public.conversation_attachments),jsonb_build_array('alder-plan.csv','owner-brief.pdf','reviewer-notes.txt'),'an Administrator reads the files of every Conversation in their Companies');
 select throws_ok($$insert into public.conversation_attachments(company_id,conversation_id,name,content_type,size,path) values ('10000000-0000-0000-0000-000000000001','c2100000-0000-0000-0000-000000000001','added.pdf','application/pdf',1,'10000000-0000-0000-0000-000000000001/added.pdf')$$,
  '42501',null,'nobody adds a file by hand');
 select is((select jsonb_agg(name order by name) from storage.objects where bucket_id='creatives' and name like '%/conversation%'),
- jsonb_build_array('10000000-0000-0000-0000-000000000001/conversations/c2100000-0000-0000-0000-000000000001/owner-brief.pdf','10000000-0000-0000-0000-000000000001/conversations/c2100000-0000-0000-0000-000000000002/reviewer-notes.txt','10000000-0000-0000-0000-000000000003/conversations/c2100000-0000-0000-0000-000000000003/aleem-plan.csv'),'an Administrator reads the bytes of every Conversation file in their Companies, and no old Card''s file, closed since the old board''s tables were dropped (#1296)');
+ jsonb_build_array('10000000-0000-0000-0000-000000000001/conversations/c2100000-0000-0000-0000-000000000001/owner-brief.pdf','10000000-0000-0000-0000-000000000001/conversations/c2100000-0000-0000-0000-000000000002/reviewer-notes.txt','10000000-0000-0000-0000-000000000003/conversations/c2100000-0000-0000-0000-000000000003/alder-plan.csv'),'an Administrator reads the bytes of every Conversation file in their Companies, and no old Card''s file, closed since the old board''s tables were dropped (#1296)');
 select throws_ok($$insert into storage.objects(bucket_id,name) values ('creatives','10000000-0000-0000-0000-000000000001/conversations/c2100000-0000-0000-0000-000000000002/planted.pdf')$$,'42501',null,'nobody puts bytes in a Conversation''s folder by hand');
 select throws_ok($$update public.conversation_attachments set name='renamed.pdf'$$,'42501',null,'nobody renames a file');
 select throws_ok($$delete from public.conversation_attachments$$,'42501',null,'nobody deletes a file');
@@ -47,8 +47,8 @@ select is((select count(*) from public.conversation_attachments),0::bigint,'a Ma
 select is((select count(*) from storage.objects where bucket_id='creatives' and name like '%/conversations/%'),0::bigint,'a Manager who knows the paths reads none of the bytes');
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
-select is((select jsonb_agg(name order by name) from public.conversation_attachments),jsonb_build_array('aleem-plan.csv'),'a Member of two Companies reads their own files in the other Company, and none of RS Learning''s');
+select is((select jsonb_agg(name order by name) from public.conversation_attachments),jsonb_build_array('alder-plan.csv'),'a Member of two Companies reads their own files in the other Company, and none of PQ Learning''s');
 select is((select jsonb_agg(name order by name) from storage.objects where bucket_id='creatives' and name like '%/conversations/%'),
- jsonb_build_array('10000000-0000-0000-0000-000000000003/conversations/c2100000-0000-0000-0000-000000000003/aleem-plan.csv'),'and reads only their own bytes there');
+ jsonb_build_array('10000000-0000-0000-0000-000000000003/conversations/c2100000-0000-0000-0000-000000000003/alder-plan.csv'),'and reads only their own bytes there');
 select * from finish();
 rollback;

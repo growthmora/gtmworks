@@ -1,8 +1,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(51);
--- #122. RS Learning (1): Lead on the Company's own profile, ready but for its shared folder, and the Writer Lead made on
--- its own profile. Aleem (3) has its own profile too. The Writer is shown to the Manager (2), the Contributor (3) and
+-- #122. PQ Learning (1): Lead on the Company's own profile, ready but for its shared folder, and the Writer Lead made on
+-- its own profile. Alder (3) has its own profile too. The Writer is shown to the Manager (2), the Contributor (3) and
 -- the Viewer (4).
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('c5000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','c5000000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001');
 insert into public.company_profiles(company_id,profile,tools_confirmed) values
@@ -152,7 +152,7 @@ create function pg_temp.lessons() returns jsonb language sql as $$ select lesson
 select is(pg_temp.lessons(),'[]'::jsonb,'a waiting suggestion and a rule told directly are no lessons');
 -- A Contributor and a Viewer holding an item for a suggestion still cannot decide it.
 insert into public.waiting_items(company_id,person_id,kind,title,body,asked_by,agent_rule_id)
- select company_id,p,'rule_suggestion',body,'Writer','مراجع',id from public.agent_rules,unnest(array['20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004']::uuid[]) p where run_id='l-a';
+ select company_id,p,'rule_suggestion',body,'Writer','Rita',id from public.agent_rules,unnest(array['20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004']::uuid[]) p where run_id='l-a';
 create function pg_temp.decided(person text, run text, approve boolean) returns text language plpgsql as $$
 declare item bigint:=(select i.id from public.waiting_items i join public.agent_rules r on r.id=i.agent_rule_id where r.run_id=decided.run and i.person_id=person::uuid);
 begin

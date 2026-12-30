@@ -17,7 +17,7 @@ const person='20000000-0000-0000-0000-000000000003', company='10000000-0000-0000
 const agent='30000000-0000-4000-8000-000000000001', mention='31000000-0000-4000-8000-000000000001';
 const board='70000000-0000-4000-8000-000000000001';
 const gate=(over={})=>Object.fromEntries(Object.entries({'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,'x-gtmworks-role':'contributor',
- 'x-forwarded-prefix':'/c/rs-learning/plan/addon',...over}).filter(([,value])=>value!==undefined));
+ 'x-forwarded-prefix':'/c/pq-learning/plan/addon',...over}).filter(([,value])=>value!==undefined));
 const asAgent=(over={})=>gate({'x-gtmworks-agent':agent,'x-gtmworks-mention':mention,...over});
 
 /** What the store was asked, by whom. */
@@ -114,7 +114,7 @@ test('an Agent\'s tool is passed to no Add-on built with another contract (#3429
  const { planBoardAgentAnswer }=await import('../lib/plan-board-agent.mjs');
  const { forgetContractAnswer }=await import('../lib/plan-board-contract.mjs');
  const { contractHash }=await import('../addons/plan-board/contract-hash.mjs');
- const run={person_id:person,company_id:company,role:'contributor',language:'en',theme:'device',slug:'rs-learning',agent_id:agent,mention};
+ const run={person_id:person,company_id:company,role:'contributor',language:'en',theme:'device',slug:'pq-learning',agent_id:agent,mention};
  const db={rpc:async name=>({data:name==='plan_board_mention_granted'?[run]:[],error:null})};
  /** @type {string[]} */
  const fetched=[];

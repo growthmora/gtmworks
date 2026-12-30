@@ -2,15 +2,15 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(13);
 -- #651. A channel's question where several choices may be picked: any Member of the channel who may write picks two of
--- four, sent as one answer the Engine takes. Ads in RS Learning's general channel, shown to the Contributors (3, 5);
+-- four, sent as one answer the Engine takes. Ads in PQ Learning's general channel, shown to the Contributors (3, 5);
 -- Viewer 4 reads it. One message asks a several-pick question and one a single-pick one.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('e6510000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','e6518000-0000-0000-0000-000000000001','Ads',false,'channel-picks-ads');
 insert into public.member_agent_access(company_id,person_id,agent_id)
  select '10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000000'||n)::uuid,'e6510000-0000-0000-0000-000000000001' from generate_series(2,5) n;
 insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key) values
- ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000003','مراجع','@Ads which formats?','e6511000-0000-0000-0000-000000000001'),
- ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000003','مراجع','@Ads which angle?','e6511000-0000-0000-0000-000000000002');
+ ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000003','Rita','@Ads which formats?','e6511000-0000-0000-0000-000000000001'),
+ ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000003','Rita','@Ads which angle?','e6511000-0000-0000-0000-000000000002');
 select set_config('test.many',(select id::text from public.channel_messages where send_key='e6511000-0000-0000-0000-000000000001'),true);
 select set_config('test.one',(select id::text from public.channel_messages where send_key='e6511000-0000-0000-0000-000000000002'),true);
 insert into public.channel_runs(message_id,ordinal,company_id,channel_id,agent_id,agent_name,session,input,run_id,profile,attempts,attempted_at)

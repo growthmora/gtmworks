@@ -9,10 +9,10 @@ import { signIn } from './sign-in';
 // person's name with the Task's title, and gtmworks's row beside the Task goes with it. A Contributor and a Viewer have no Trash and no
 // Delete, and the server refuses a delete from them whatever the browser sends. The board is the Company's fake Engine's, shaped as the pinned
 // one answers (tests/fake-hermes.mjs). The tests share the file's data in order.
-const rs='10000000-0000-0000-0000-000000000001';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
+const pq='10000000-0000-0000-0000-000000000001';
+const pqProfile=`co-${pq.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
-const board='/c/rs-learning/work/kanban';
+const board='/c/pq-learning/work/kanban';
 const manager=`(select id from auth.users where email='manager@example.com')`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const cards:Record<string,string>={};
@@ -24,12 +24,12 @@ test.beforeAll(async({},testInfo)=>{
  // This file's Tasks are deleted through gtmworks's delete route; the run's teardown otherwise fails on any delete (tests/engine-routes.mjs).
  fake.settings.taskDeletesAllowed=true;
  await query(`do $$ begin
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${pq}','Ads',false,'${adsProfile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    insert into public.member_agent_access(company_id,person_id,agent_id) select m.company_id,m.person_id,a.id from public.members m join public.hermes_agents a on a.company_id=m.company_id
-    where m.company_id='${rs}' and m.removed_at is null and m.role<>'owner' on conflict do nothing;
+    where m.company_id='${pq}' and m.removed_at is null and m.role<>'owner' on conflict do nothing;
   end $$;`);
  const kanban=fake.settings.kanban;
  cards.trashed=kanban.task({title:'Old webinar plan',status:'ready',assignee:adsProfile}).id;
@@ -38,10 +38,10 @@ test.beforeAll(async({},testInfo)=>{
  cards.second=kanban.task({title:'Draft email series',status:'ready',assignee:adsProfile}).id;
  cards.kept=kanban.task({title:'Meta campaign',status:'ready',assignee:adsProfile}).id;
  cards.loose=kanban.task({title:'Idea with no Agent',status:'triage'}).id;
- kanban.comment(cards.trashed,'Omar Abdo','Cut this one');
+ kanban.comment(cards.trashed,'Omar Hale','Cut this one');
  kanban.run(cards.trashed,{profile:adsProfile});
  // A Task with no Agent shows only where gtmworks's row beside it is (fail closed, ADR 0033), made from the board by the person.
- await query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${rs}','${cards.loose}',${manager}) on conflict do nothing`);
+ await query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${pq}','${cards.loose}',${manager}) on conflict do nothing`);
 });
 test.afterAll(async()=>{ await query(`update public.people set language='en' where id=${manager}`); await fake?.close(); });
 
@@ -53,8 +53,8 @@ const trash=(page:Page,name='Trash')=>page.locator('#board-trash').filter({hasTe
 const confirmOf=(page:Page,name:RegExp)=>page.getByRole('dialog',{name});
 const held=(id:string)=>fake.settings.kanban.tasks.some(task=>task.id===id);
 const deleteCalls=()=>fake.settings.managementRequests.filter(request=>request.method==='DELETE'&&/\/kanban\/tasks\//.test(String(request.path))).map(request=>String(request.path).split('?')[0].split('/').at(-1));
-const logged=()=>laneRowsAsync(`select actor_name,details->>'task' as task,details->>'title' as title,details->>'board' as board from public.company_log where action='task_deleted' and company_id='${rs}' order by created_at`);
-const madeRows=async(id:string)=>(await laneRowsAsync(`select 1 from public.kanban_cards where company_id='${rs}' and task_id='${id}'`)).length;
+const logged=()=>laneRowsAsync(`select actor_name,details->>'task' as task,details->>'title' as title,details->>'board' as board from public.company_log where action='task_deleted' and company_id='${pq}' order by created_at`);
+const madeRows=async(id:string)=>(await laneRowsAsync(`select 1 from public.kanban_cards where company_id='${pq}' and task_id='${id}'`)).length;
 const open=async(page:Page,email='manager@example.com')=>{ await signIn(page,email,board); await expect(onBoard(page,cards.kept)).toBeVisible(); };
 // Carry a Task with the mouse onto the Trash zone; the board is wide enough for all eight columns.
 async function carryToTrash(page:Page,id:string) {
@@ -184,7 +184,7 @@ test('a Contributor and a Viewer have no Trash and no Delete, and the server ref
    await expect(window.getByRole('menuitem',{name:'Delete the task'})).toHaveCount(0);
   }
   const asked=deleteCalls().length; const logs=(await logged()).length;
-  const refused=await page.request.delete('/api/board/delete',{data:{company:rs,cards:[cards.kept]}});
+  const refused=await page.request.delete('/api/board/delete',{data:{company:pq,cards:[cards.kept]}});
   expect(refused.status()).toBe(403);
   expect(deleteCalls().length).toBe(asked);
   expect(held(cards.kept)).toBe(true);

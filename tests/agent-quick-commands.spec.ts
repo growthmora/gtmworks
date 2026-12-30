@@ -37,7 +37,7 @@ const configOf = () => fake.settings.profiles.get(profile)?.config ?? {};
 
 test('an Administrator adds an alias quick command, sees it refused twice, removes it, adds it back, and a chat lists and runs it as its target', async ({ page }) => {
  test.setTimeout(120000);
- await signIn(page, 'omar@example.com', `/c/rs-learning/agents/${lead}/settings`);
+ await signIn(page, 'omar@example.com', `/c/pq-learning/agents/${lead}/settings`);
  const quick = quickOf(page);
  await expect(panelOf(page).getByRole('heading', { name: 'Quick commands' })).toBeVisible();
  await expect(quick.getByText('None yet.')).toBeVisible();
@@ -85,7 +85,7 @@ test('an Administrator adds an alias quick command, sees it refused twice, remov
 
  const conversation = randomUUID();
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead',null)`);
- await page.goto(`/c/rs-learning/conversations/${conversation}`);
+ await page.goto(`/c/pq-learning/conversations/${conversation}`);
  const box = page.getByLabel('Message', { exact: true });
  await expect(box).toBeVisible({ timeout: 20000 });
  await box.fill('/');
@@ -108,7 +108,7 @@ test('an Administrator adds an alias quick command, sees it refused twice, remov
 test('a Manager, a Contributor and a Viewer read the Agent\'s quick commands with no way to change them, and the route refuses them', async ({ page }) => {
  for (const [role, email] of [['Manager', 'manager@example.com'], ['Contributor', 'reviewer@example.com'], ['Viewer', 'viewer@example.com']] as const) {
   await page.context().clearCookies();
-  await signIn(page, email, `/c/rs-learning/agents/${lead}/settings`);
+  await signIn(page, email, `/c/pq-learning/agents/${lead}/settings`);
   const quick = quickOf(page);
   const list = quick.getByRole('list', { name: 'Quick commands' });
   await expect(list, role).toContainText('/weekly');
@@ -131,7 +131,7 @@ if (process.env.DELIVERY_SHOTS) test('the delivery screenshots', async ({ browse
  for (const [role, email] of [['admin', 'omar@example.com'], ['manager', 'manager@example.com'], ['contributor', 'reviewer@example.com'], ['viewer', 'viewer@example.com']]) for (const width of [1440, 390]) {
   const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: 'dark', hasTouch: width < 768 });
   const page = await context.newPage();
-  await signIn(page, email, `/c/rs-learning/agents/${lead}/settings`);
+  await signIn(page, email, `/c/pq-learning/agents/${lead}/settings`);
   const quick = quickOf(page);
   await expect(quick.getByRole('list', { name: 'Quick commands' })).toContainText('/weekly');
   await expect(panelOf(page).getByText('Reading…', { exact: true })).toHaveCount(0, { timeout: 30000 });

@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(37);
--- #1384: a Member mentions an Agent on a Plan card. RS Learning's main Agent is everyone's; "Nour" is picked for the
+-- #1384: a Member mentions an Agent on a Plan card. PQ Learning's main Agent is everyone's; "Nour" is picked for the
 -- Contributor (…03) alone; the Owner (…01) sees every Agent. The Agents each may mention (plan_board.agent_picks) are
 -- the ones public.agent_visible_to shows them. The worker reads open mentions with whether each may still go on, a Run's
 -- grant answers by its hash only while its Run goes on, and a person reads the Run behind a comment only while the Agent

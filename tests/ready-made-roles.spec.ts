@@ -8,7 +8,7 @@ import { roleTemplates } from '../lib/role-templates.mjs';
 import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
 import { appOrigin } from './lane.mjs';
 
-// #14, the ready-made gallery. Lead is RS Learning's main Agent on the Company's own profile in a fake Hermes. The Owner
+// #14, the ready-made gallery. Lead is PQ Learning's main Agent on the Company's own profile in a fake Hermes. The Owner
 // opens the gallery from "New agent", finds roles, and adds one: Lead gets the role's message as a Turn on the new
 // Conversation's Engine session (#883, #1511). Making the Agent from that message is the Engine plugin's tool (#884), not
 // gtmworks's: the old Conversation record's closer that carried out create_agent and request_agent from a reply is gone,
@@ -34,7 +34,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   // The Company's own Connection, saved through the Owner's route (its key encrypted), then given Lead as the worker does.
   const connection=randomUUID();
   await laneRunAsync(`do $$ begin
@@ -53,25 +53,25 @@ const sentIn=async (conversation:string)=>{
  return (fake.settings.sessions.get(session)?.messages??[]).filter(message=>message.role==='user').map(message=>message.content);
 };
 // Signing in returns to the page without its query, so the page is opened after.
-async function open(page:Page,email:string,path:string) { await signIn(page,email,'/c/rs-learning/home'); await page.goto(path); }
+async function open(page:Page,email:string,path:string) { await signIn(page,email,'/c/pq-learning/home'); await page.goto(path); }
 const conversationOf=(page:Page)=>new URL(page.url()).pathname.split('/').pop()!;
-const gallery=(page:Page)=>page.getByRole('dialog',{name:'Ready-made agents for RS Learning'});
+const gallery=(page:Page)=>page.getByRole('dialog',{name:'Ready-made agents for PQ Learning'});
 const roles=(page:Page)=>gallery(page).locator('.tpl__role');
 // What Lead gets from a pick (#993): the role's words, then its instructions with the Company's name, as the new Agent's
 // first instructions.
-const instructionsOf=(id:keyof typeof roleTemplates)=>roleTemplates[id].instructions.replaceAll('{company}','RS Learning');
+const instructionsOf=(id:keyof typeof roleTemplates)=>roleTemplates[id].instructions.replaceAll('{company}','PQ Learning');
 const pickOf=(words:string,id:keyof typeof roleTemplates,frame='Make it with these first instructions, as they are:')=>`${words}\n\n${frame}\n\n${instructionsOf(id)}`;
 
 test('the Owner finds a ready-made role and adds it: Lead gets the role\'s message and its instructions',async({page})=>{
  test.setTimeout(120000);
- await open(page,'omar@example.com','/c/rs-learning/chat?new=agent');
+ await open(page,'omar@example.com','/c/pq-learning/chat?new=agent');
  // The gallery's page holds no role's instructions: the server adds them to the message a pick sends.
- const html=await (await page.request.get('/c/rs-learning/chat?new=ready')).text();
+ const html=await (await page.request.get('/c/pq-learning/chat?new=ready')).text();
  expect(html).toContain('SEO content writer');
  for(const role of Object.values(roleTemplates)) expect(html).not.toContain(role.instructions.split('\n\n')[1].slice(0,60));
  const link=page.locator('.new-hint').getByRole('link',{name:'or pick a ready-made one'});
  await link.click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/chat\?new=ready$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/chat\?new=ready$/);
  const search=gallery(page).getByRole('searchbox',{name:'Search ready-made agents'});
  await expect(search).toBeFocused();
  await expect(roles(page)).toHaveText(['Meta ads manager','Ad critic','SEO content writer','Numbers analyst','Website coding agent']);
@@ -112,14 +112,14 @@ test('the Owner finds a ready-made role and adds it: Lead gets the role\'s messa
  // With no delay and the leave's own length, the exit starts at once and has run when the dialog goes.
  await recordDialogExit(page,{part:'.gw.modal',shown:'.gw.modal',alongside:['[data-slot="dialog-overlay"]']});
  await page.keyboard.press('Escape');
- await expect(page).toHaveURL(/\/c\/rs-learning\/chat\?new=agent$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/chat\?new=agent$/);
  await expect(page.getByRole('dialog')).toHaveCount(0);
- expect(await dialogRecords(page)).toEqual([['closing',dialogExit,'/c/rs-learning/chat?new=ready',true],['gone','/c/rs-learning/chat?new=ready']]);
+ expect(await dialogRecords(page)).toEqual([['closing',dialogExit,'/c/pq-learning/chat?new=ready',true],['gone','/c/pq-learning/chat?new=ready']]);
  await expect(page.getByRole('textbox',{name:'Message'})).toBeFocused();
 
  await link.click();
  await gallery(page).getByRole('button',{name:'Add SEO content writer'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
  const picked=conversationOf(page);
  const asked='Make me a “SEO content writer” agent like the ready-made one';
  await expect(page.locator('.msg[data-author=person]')).toContainText(asked);
@@ -132,38 +132,38 @@ test('the Owner finds a ready-made role and adds it: Lead gets the role\'s messa
 // there with its make tool, sees it added, opening that Agent; neither offers Add it.
 test('a role asked for in one browser is marked asked in another, added once Lead made its Agent, and offered again once that Agent is removed',async({page,browser})=>{
  test.setTimeout(180000);
- await open(page,'omar@example.com','/c/rs-learning/chat?new=ready');
+ await open(page,'omar@example.com','/c/pq-learning/chat?new=ready');
  await gallery(page).getByRole('button',{name:'Add Ad critic'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
  const asked=conversationOf(page);
  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Reply to: Make me a “Ad critic” agent',{timeout:30000});
  const other=await browser.newContext(); const second=await other.newPage();
  try {
-  await open(second,'omar@example.com','/c/rs-learning/chat?new=ready');
+  await open(second,'omar@example.com','/c/pq-learning/chat?new=ready');
   const card=gallery(second).getByRole('article',{name:'Ad critic'});
   await expect(card.locator('.tpl__added')).toHaveText('Asked');
   await expect(card.getByRole('button',{name:'Add Ad critic'})).toHaveCount(0);
   await expect(gallery(second).getByRole('article',{name:'Numbers analyst'}).getByRole('button',{name:'Add Numbers analyst'})).toBeVisible();
   await card.getByRole('button',{name:'Open the chat that asked for Ad critic'}).click();
-  await expect(second).toHaveURL(new RegExp(`/c/rs-learning/conversations/${asked}$`));
+  await expect(second).toHaveURL(new RegExp(`/c/pq-learning/conversations/${asked}$`));
   // Lead makes the Agent in that Conversation, with the plugin's tool (the fake model calls it as the CALL line says).
   const box=page.getByLabel('Message',{exact:true});
-  await box.fill(`Go ahead\nCALL gtmworks_make_agent ${JSON.stringify({name:'Critic',speciality:'Reads each ad as a customer would.',instructions:'You critique RS Learning\'s ads.'})}`);
+  await box.fill(`Go ahead\nCALL gtmworks_make_agent ${JSON.stringify({name:'Critic',speciality:'Reads each ad as a customer would.',instructions:'You critique PQ Learning\'s ads.'})}`);
   await box.press('Enter');
   await expect(page.getByRole('group',{name:'Agent made: Critic'})).toBeVisible({timeout:30000});
-  await second.goto('/c/rs-learning/chat?new=ready');
+  await second.goto('/c/pq-learning/chat?new=ready');
   const made=gallery(second).getByRole('article',{name:'Ad critic'});
   await expect(made.locator('.tpl__added')).toHaveText('Added');
   await expect(made.getByRole('button',{name:'Add Ad critic'})).toHaveCount(0);
   await made.getByRole('button',{name:'Open Critic'}).click();
-  await expect(second).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
+  await expect(second).toHaveURL(/\/c\/pq-learning\/chat\/[0-9a-f-]{36}$/);
   await expect(second.locator('.chat .head-pill')).toHaveAccessibleName(/Critic/);
   // Once Critic is removed (its profile goes in the Engine too), the role can be added again, in this browser too, whose
   // memory of the press no longer counts.
   const critic=new URL(second.url()).pathname.split('/').pop()!;
   expect((await second.request.post('/api/hermes-agents',{data:{company,agent:critic}})).status()).toBe(200);
   for(const each of [second,page]) {
-   await each.goto('/c/rs-learning/chat?new=ready');
+   await each.goto('/c/pq-learning/chat?new=ready');
    const again=gallery(each).getByRole('article',{name:'Ad critic'});
    await expect(again.getByRole('button',{name:'Add Ad critic'})).toBeVisible();
    await expect(again.locator('.tpl__added')).toHaveCount(0);
@@ -181,7 +181,7 @@ test('a card\'s App tiles say which App the Company connected, and open Connect 
  held.config={...before,mcp_servers:{'meta-ads':{url:'https://mcp.facebook.com/ads',auth:'oauth',...appConfig(appByKey('meta-ads')!,`${appOrigin}/api/apps/callback/meta-ads`).mcp_servers['meta-ads']}}};
  fake.settings.appTokens.add(`${profile}:meta-ads`);
  try {
-  await open(page,'omar@example.com','/c/rs-learning/chat?new=ready');
+  await open(page,'omar@example.com','/c/pq-learning/chat?new=ready');
   const meta=gallery(page).getByRole('article',{name:'Meta ads manager'});
   await expect(meta.getByRole('button',{name:'Meta Ads is connected. Open it in Connect apps'})).toBeVisible({timeout:30000});
   await expect(meta.getByRole('button',{name:'Meta Ads is connected. Open it in Connect apps'}).locator('.tpl__app-on')).toBeVisible();
@@ -190,8 +190,8 @@ test('a card\'s App tiles say which App the Company connected, and open Connect 
   await expect(analytics.locator('.tpl__app-on')).toHaveCount(0);
   await expect(gallery(page).getByRole('article',{name:'Numbers analyst'}).getByRole('button',{name:'Meta Ads is connected. Open it in Connect apps'})).toBeVisible();
   await analytics.click();
-  await expect(page.getByRole('dialog',{name:'Ready-made agents for RS Learning'})).toHaveCount(0);
-  await expect(page).toHaveURL(/\/c\/rs-learning\/chat\?new=agent$/);
+  await expect(page.getByRole('dialog',{name:'Ready-made agents for PQ Learning'})).toHaveCount(0);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/chat\?new=agent$/);
   const sheet=page.locator('dialog#apps');
   await expect(sheet).toBeVisible();
   await expect(sheet.locator('#apps-back')).toBeFocused();
@@ -200,30 +200,30 @@ test('a card\'s App tiles say which App the Company connected, and open Connect 
 });
 
 test('a Company worked alone hears the alone wording: no team, and the coder hands its merge to the Owner',async({page})=>{
- // R&S Consultations, where Omar is the only Member, worked alone, with a Lead of its own (never called here).
- const [rs,connection,itsLead]=['10000000-0000-0000-0000-000000000002',randomUUID(),randomUUID()];
+ // P&Q Consultations, where Omar is the only Member, worked alone, with a Lead of its own (never called here).
+ const [pq,connection,itsLead]=['10000000-0000-0000-0000-000000000002',randomUUID(),randomUUID()];
  await laneRunAsync(`do $$ begin
-    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${itsLead}','${rs}','${connection}','Lead',true,'co-${rs.replaceAll('-','')}');
-  update public.companies set work_mode='alone' where id='${rs}';
+    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${itsLead}','${pq}','${connection}','Lead',true,'co-${pq.replaceAll('-','')}');
+  update public.companies set work_mode='alone' where id='${pq}';
  end $$;`);
  try {
-  await open(page,'omar@example.com','/c/rs-consultations/chat?new=ready');
-  const alone=page.getByRole('dialog',{name:'Ready-made agents for R&S Consultations'});
+  await open(page,'omar@example.com','/c/pq-consultations/chat?new=ready');
+  const alone=page.getByRole('dialog',{name:'Ready-made agents for P&Q Consultations'});
   await expect(alone.locator('.tpl__cat').first()).toHaveText('Ads');
   await expect(alone.locator('.tpl').filter({hasText:'Website coding agent'}).locator('.tpl__hand')).toHaveText('You review and merge.');
   // "Start from scratch" goes back to Lead's chat, ready to type.
   await alone.locator('.modal__foot').getByRole('button',{name:'Start from scratch'}).click();
-  await expect(page).toHaveURL(/\/c\/rs-consultations\/chat\?new=agent$/);
+  await expect(page).toHaveURL(/\/c\/pq-consultations\/chat\?new=agent$/);
   await expect(page.getByRole('textbox',{name:'Message'})).toBeFocused();
- } finally { await laneRunAsync(`update public.companies set work_mode='team' where id='${rs}'`); }
+ } finally { await laneRunAsync(`update public.companies set work_mode='team' where id='${pq}'`); }
 });
 
 // Only an Administrator adds an Agent (#1012): a Manager, a Contributor and a Viewer get Lead's ordinary chat at either
 // address, with no hint line, no link and no gallery.
 for(const [role,email] of [['Manager','manager@example.com'],['Contributor','reviewer@example.com'],['Viewer','viewer@example.com']]) {
  test(`a ${role} sees no gallery link and no gallery, even at its address`,async({page})=>{
-  await signIn(page,email,'/c/rs-learning/home');
-  for(const path of ['/c/rs-learning/chat?new=agent','/c/rs-learning/chat?new=ready']) {
+  await signIn(page,email,'/c/pq-learning/home');
+  for(const path of ['/c/pq-learning/chat?new=agent','/c/pq-learning/chat?new=ready']) {
    await page.goto(path);
    await expect(page.locator('.chat .head-pill')).toHaveAccessibleName(/Lead/);
    await expect(page.locator('.new-hint__alt')).toHaveCount(0);

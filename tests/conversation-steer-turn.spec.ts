@@ -66,7 +66,7 @@ const thread=(page:Page)=>page.locator('.msg').evaluateAll(items=>items.map(item
 // A Conversation of Omar's whose first Turn runs, held at its DELAY.
 async function working(page:Page,text:string) {
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await send(page,text);
  await expect.poll(()=>running(conversation),{timeout:20000}).toBe(true);
@@ -149,7 +149,7 @@ test('a steer whose answers are lost on the network is given to the Agent once, 
 test('Steer is not offered when no Turn runs, and a steer naming no running Turn is refused',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await send(page,'REPLY Done at once.');
  await repliedOnce(page,/Done at once\./);
@@ -168,7 +168,7 @@ test('a Member who may not write in the Conversation is refused a steer',async({
  // Another Member of the Company does not reach someone else's Conversation; a Viewer writes in none.
  for(const [who,status] of [['reviewer@example.com',404],['viewer@example.com',403]] as const) {
   const other=await browser.newPage();
-  await signIn(other,who,'/c/rs-learning');
+  await signIn(other,who,'/c/pq-learning');
   const steered=await other.request.post('/api/conversations',{data:{company,conversation,run:'t-anything',intent:'steer',text:'REPLY not theirs'}});
   expect(steered.status(),who).toBe(status);
   await other.close();
@@ -203,7 +203,7 @@ test('a steer stopped from another tab before its answer came goes back into the
  test.setTimeout(120000);
  const conversation=await working(page,'Plan the month.\nDELAY 30\nCALL skills_list {}\nREPLY never seen');
  const other=await browser.newPage();
- await signIn(other,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(other,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(other.getByRole('button',{name:'Stop Ads'})).toBeVisible({timeout:20000});
  // The Engine takes the steer but its answer is held: a Stop from the other tab lets it go before this page hears its name.
  let answer=()=>{}; fake.settings.chat.steerTakenLate=(later:()=>void)=>{ answer=later; };

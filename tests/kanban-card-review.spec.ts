@@ -11,12 +11,12 @@ import { signIn } from './sign-in';
 // Pass and Send back, a Viewer does not and is refused on the server; a pass moves the Card to Done and its Activity names the person; a return needs a reason, which is a
 // comment under the person's name and reaches the Agent's next Run, and the Card says it was sent back; a reviewing
 // Agent's pass or return names that Agent the same way; and neither the board nor the Card says Approval or Version.
-const rs='10000000-0000-0000-0000-000000000001';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
+const pq='10000000-0000-0000-0000-000000000001';
+const pqProfile=`co-${pq.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const critic=randomUUID(), criticProfile=`ag-${critic.replaceAll('-','')}`;
 const viewer='20000000-0000-0000-0000-000000000004', manager='20000000-0000-0000-0000-000000000002', contributor='20000000-0000-0000-0000-000000000003';
-const board='/c/rs-learning/work/kanban';
+const board='/c/pq-learning/work/kanban';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -24,12 +24,12 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  await laneRunAsync(`do $$ begin
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${critic}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}'),
-    ('${critic}','${rs}','Critic',false,'${criticProfile}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}'),('${critic}','${pq}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${pq}','Ads',false,'${adsProfile}'),
+    ('${critic}','${pq}','Critic',false,'${criticProfile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-   insert into public.member_agent_access(company_id,person_id,agent_id) select '${rs}',person,agent from unnest(array['${viewer}','${manager}','${contributor}']::uuid[]) person
+   insert into public.member_agent_access(company_id,person_id,agent_id) select '${pq}',person,agent from unnest(array['${viewer}','${manager}','${contributor}']::uuid[]) person
     cross join unnest(array['${ads}','${critic}']::uuid[]) agent;
   end $$;`);
 });
@@ -75,15 +75,15 @@ test('a Manager\'s pass moves the Card to Done with its Agent\'s summary, and it
  await expect(sheet.locator('.cw-status [data-sym="passed"]')).toHaveAttribute('title','Passed');
  await expect(sheet.getByRole('region',{name:'Needs review'})).toHaveCount(0);
  await expect(sheet.locator('.cw-sum')).toHaveText('Wrote the article, 1,850 words.');
- await expect(sheet.locator('.cw-review')).toHaveText('Passed by مدير');
+ await expect(sheet.locator('.cw-review')).toHaveText('Passed by Marta');
  await expect(column(page,'done').locator(`.kcard[data-card="${id}"]`)).toBeVisible();
  expect(taskOf(id)?.status).toBe('done');
  await sheet.getByRole('tab',{name:/^Activity/}).click();
  const passed=sheet.getByRole('tabpanel').locator('.lg-row[data-event="passed"]');
  await expect(passed.locator('.lg-line')).toHaveText('Passed');
- await expect(passed.locator('.lg-meta bdi')).toHaveText('مدير');
+ await expect(passed.locator('.lg-meta bdi')).toHaveText('Marta');
  await sheet.getByRole('tab',{name:/^Runs/}).click();
- await expect(sheet.getByRole('tabpanel').locator('.cw-run__t').first()).toHaveText('#2 · مدير · Passed it');
+ await expect(sheet.getByRole('tabpanel').locator('.cw-run__t').first()).toHaveText('#2 · Marta · Passed it');
 });
 
 test('Send back needs a reason; the reason is a comment under the person\'s name, the Agent\'s next Run reads it, and the Card says who sent it back',async({page})=>{
@@ -113,15 +113,15 @@ test('Send back needs a reason; the reason is a comment under the person\'s name
  await expect(sheet.locator('.cw-status [data-sym="working"]')).toBeVisible();
  const back=sheet.locator('.cw-review');
  await expect(back.getByRole('img',{name:'Sent back'})).toBeVisible();
- await expect(back.locator('.cw-review__by')).toHaveText('Sent back by عمر');
+ await expect(back.locator('.cw-review__by')).toHaveText('Sent back by Omar');
  await expect(back.locator('.cw-review__why')).toHaveText('Use the course\'s real price.');
  await expect(sheet.getByRole('tabpanel').locator('.lg-row')).toHaveCount(1);
- await expect(sheet.getByRole('tabpanel').locator('.lg-name')).toHaveText('عمر');
+ await expect(sheet.getByRole('tabpanel').locator('.lg-name')).toHaveText('Omar');
  await expect(sheet.getByRole('tabpanel').locator('.lg-note')).toHaveText('Use the course\'s real price.');
  expect(kanban.ticks).toBe(ticks+1);
  const next=kanban.prompts.filter(prompt=>prompt.task===id).at(-1);
  expect(next?.profile).toBe(adsProfile);
- expect(next?.prompt).toContain('comment from worker `عمر`:\nUse the course\'s real price.');
+ expect(next?.prompt).toContain('comment from worker `Omar`:\nUse the course\'s real price.');
  expect(taskOf(id)?.assignee).toBe(adsProfile);
 });
 
@@ -137,12 +137,12 @@ test('a Card whose reviewing Agent failed reads as handed in, and a person passe
  await expect(callout.locator('.cw-call__why')).toHaveText('The agent reviewing it failed, so it waits for a person to decide. Its worker stopped.');
  await callout.getByRole('button',{name:'Pass'}).click();
  await expect(sheet.locator('.cw-status')).toContainText('Done');
- await expect(sheet.locator('.cw-review')).toHaveText('Passed by عمر');
+ await expect(sheet.locator('.cw-review')).toHaveText('Passed by Omar');
  await page.goto(`${board}?card=${returned}`);
  await callout.getByRole('button',{name:'Send back'}).click();
  await callout.getByRole('textbox',{name:'The reason'}).fill('Use the new price.');
  await callout.getByRole('button',{name:'Send back'}).click();
- await expect(sheet.locator('.cw-review__by')).toHaveText('Sent back by عمر');
+ await expect(sheet.locator('.cw-review__by')).toHaveText('Sent back by Omar');
  await expect(callout).toHaveCount(0);
  expect([taskOf(passed)?.status,taskOf(returned)?.status]).toEqual(['done','running']);
 });
@@ -180,10 +180,10 @@ test('a Contributor passes one Task and sends another back with a reason, each n
  let sheet=windowOf(page);
  await sheet.getByRole('region',{name:'Needs review'}).getByRole('button',{name:'Pass'}).click();
  await expect(sheet.locator('.cw-status [data-sym="passed"]')).toHaveAttribute('title','Passed');
- await expect(sheet.locator('.cw-review')).toHaveText('Passed by مراجع');
+ await expect(sheet.locator('.cw-review')).toHaveText('Passed by Rita');
  expect(taskOf(passed)?.status).toBe('done');
  await sheet.getByRole('tab',{name:/^Activity/}).click();
- await expect(sheet.getByRole('tabpanel').locator('.lg-row[data-event="passed"] .lg-meta bdi')).toHaveText('مراجع');
+ await expect(sheet.getByRole('tabpanel').locator('.lg-row[data-event="passed"] .lg-meta bdi')).toHaveText('Rita');
  await page.goto(`${board}?card=${returned}`);
  sheet=windowOf(page);
  const callout=sheet.getByRole('region',{name:'Needs review'});
@@ -192,9 +192,9 @@ test('a Contributor passes one Task and sends another back with a reason, each n
  await callout.getByRole('button',{name:'Send back'}).click();
  await expect(sheet.getByRole('region',{name:'Needs review'})).toHaveCount(0);
  const back=sheet.locator('.cw-review');
- await expect(back.locator('.cw-review__by')).toHaveText('Sent back by مراجع');
+ await expect(back.locator('.cw-review__by')).toHaveText('Sent back by Rita');
  await expect(back.locator('.cw-review__why')).toHaveText('Shorter, please.');
- await expect(sheet.getByRole('tabpanel').locator('.lg-name')).toHaveText('مراجع');
+ await expect(sheet.getByRole('tabpanel').locator('.lg-name')).toHaveText('Rita');
  await expect(sheet.getByRole('tabpanel').locator('.lg-note')).toHaveText('Shorter, please.');
  expect(fake.settings.kanban.comments.filter(comment=>comment.task_id===returned).map(comment=>comment.body)).toEqual(['Shorter, please.']);
 });
@@ -206,7 +206,7 @@ test('a Viewer sees the review and decides nothing; the server refuses them befo
  await expect(callout.locator('.cw-call__q')).toHaveText('Wrote the article, 1,850 words.');
  await expect(callout.getByRole('button')).toHaveCount(0);
  const before=kanbanWrites().length;
- for(const data of [{company:rs,card:id,action:'pass'},{company:rs,card:id,action:'sendBack',reason:'No.'}]) {
+ for(const data of [{company:pq,card:id,action:'pass'},{company:pq,card:id,action:'sendBack',reason:'No.'}]) {
   const answer=await page.request.post('/api/board/card/review',{data});
   expect(answer.status(),data.action).toBe(403);
  }

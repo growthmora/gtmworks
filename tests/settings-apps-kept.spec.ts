@@ -58,7 +58,7 @@ test('Apps opened a second time after a reload shows the list the web process ke
  await page.setViewportSize({width:1440,height:900});
  const from=(await readFile(serverLogOf(),'utf8').catch(()=>'')).length;
  // The first open reads the Engine: the list shows each app, Canva not connected.
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=apps');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=apps');
  await expect(cards(page)).toHaveCount(listed,{timeout:30000});
  await expect(page.locator('.sov .app__state',{hasText:'Checking…'})).toHaveCount(0,{timeout:30000});
  await expect(canva(page)).toHaveText(notConnected);
@@ -86,7 +86,7 @@ test('Apps opened a second time after a reload shows the list the web process ke
 test('a write to the Company\'s Engine drops the kept list, so the next open waits for the Engine\'s read',async({page})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=apps');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=apps');
  await expect(cards(page)).toHaveCount(listed,{timeout:30000});
  await expect(page.locator('.sov .app__state',{hasText:'Checking…'})).toHaveCount(0,{timeout:30000});
  // Opened again with nothing written: shown at once while the Engine is held.
@@ -111,7 +111,7 @@ test('a write to the Company\'s Engine drops the kept list, so the next open wai
 test('a reader is never given a list kept for another reader, nor for a view of the Agents they no longer have',async({browser,page})=>{
  test.setTimeout(150000);
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=apps');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=apps');
  await expect(cards(page)).toHaveCount(listed,{timeout:30000});
  await expect(page.locator('.sov .app__state',{hasText:'Checking…'})).toHaveCount(0,{timeout:30000});
  // A Manager, who sees the Agents the Administrator does not, reads while the Engine is held: nothing of the Administrator's
@@ -122,7 +122,7 @@ test('a reader is never given a list kept for another reader, nor for a view of 
   // The Manager's first page is this one: nothing they were shown has been read yet, so anything kept would be the Administrator's.
   const engine=holdEngine();
   const answer=keptAnswer(manager);
-  await signIn(manager,'manager@example.com','/c/rs-learning/settings?section=apps');
+  await signIn(manager,'manager@example.com','/c/pq-learning/settings?section=apps');
   expect((await answer).kept,'the web process kept nothing for this reader').toBe(false);
   await expect.poll(()=>engine.held(),'the Engine\'s read is asked for').toBeGreaterThan(0);
   await expect(cards(manager)).toHaveCount(0);

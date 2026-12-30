@@ -22,7 +22,7 @@ const notes = [
 ];
 const agent = { id: 'ag-1', name: 'Ads' };
 const tabs = (tab: 'settings' | 'memory' = 'settings') => render(<>
- <div className="gw"><AgentPageTabs slug="rs-learning" agent={agent.id} tab={tab} name={agent.name}/></div>
+ <div className="gw"><AgentPageTabs slug="pq-learning" agent={agent.id} tab={tab} name={agent.name}/></div>
 </>);
 
 test('the nine tabs are drawn, each with its own address, and the open tab is the only one in the tab stop', async () => {
@@ -31,8 +31,8 @@ test('the nine tabs are drawn, each with its own address, and the open tab is th
  expect(list.getByRole('tab').elements().map(tab => tab.textContent)).toEqual(['Activity', 'Tasks', 'Files', 'Memory', 'Routines', 'Tools', 'Learning', 'Log', 'Settings']);
  const settings = screen.getByRole('tab', { name: 'Settings', exact: true });
  const memory = screen.getByRole('tab', { name: 'Memory', exact: true });
- await expect.element(settings).toHaveAttribute('href', '/c/rs-learning/agents/ag-1/settings');
- await expect.element(memory).toHaveAttribute('href', '/c/rs-learning/agents/ag-1/memory');
+ await expect.element(settings).toHaveAttribute('href', '/c/pq-learning/agents/ag-1/settings');
+ await expect.element(memory).toHaveAttribute('href', '/c/pq-learning/agents/ag-1/memory');
  await expect.element(settings).toHaveAttribute('aria-selected', 'true');
  await expect.element(memory).toHaveAttribute('aria-selected', 'false');
  expect([settings.element().getAttribute('tabindex'), memory.element().getAttribute('tabindex')]).toEqual(['0', '-1']);
@@ -43,7 +43,7 @@ test('the arrow keys move to the next tab and leave the focus on it', async () =
  const settings = screen.getByRole('tab', { name: 'Settings', exact: true });
  settings.element().focus();
  await userEvent.keyboard('{ArrowRight}');
- expect(replace).toHaveBeenCalledWith('/c/rs-learning/agents/ag-1');
+ expect(replace).toHaveBeenCalledWith('/c/pq-learning/agents/ag-1');
  await expect.element(screen.getByRole('tab', { name: 'Activity', exact: true })).toHaveFocus();
 });
 
@@ -54,12 +54,12 @@ test('the Settings memory body draws the same rows as the details panel, and a V
  expect(rows(settings)).toEqual(notes.map(note => note.text));
  expect(settings.container.querySelectorAll('button')).toHaveLength(0);
  await settings.unmount();
- const panel = await render(<><div className="gw"><div className="dp-sections">{detailsTabs({ t: i18n().t, slug: 'rs-learning', agent: agent.id, agentName: 'SEO', logCount: 0, memory }).memory}</div></div></>);
+ const panel = await render(<><div className="gw"><div className="dp-sections">{detailsTabs({ t: i18n().t, slug: 'pq-learning', agent: agent.id, agentName: 'SEO', logCount: 0, memory }).memory}</div></div></>);
  expect(rows(panel)).toEqual(notes.map(note => note.text));
 });
 
 test('the Memory tab is the selected tab at its own address', async () => {
- const screen = await render(<><AgentPageTabs slug="rs-learning" agent={agent.id} tab="memory" name={agent.name}/></>);
+ const screen = await render(<><AgentPageTabs slug="pq-learning" agent={agent.id} tab="memory" name={agent.name}/></>);
  const memory = screen.getByRole('tab', { name: 'Memory', exact: true });
  await expect.element(memory).toHaveAttribute('aria-selected', 'true');
  await expect.element(memory).toHaveAttribute('tabindex', '0');

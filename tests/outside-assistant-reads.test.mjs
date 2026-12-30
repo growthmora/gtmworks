@@ -25,7 +25,7 @@ function load(file, imports) {
 
 /** The door over a database whose reads named in `broken` fail, and a send the Engine's module answers with `sent`. */
 function door({ broken = [], sent = { state: 'started', run: 'r1', queued: false }, unread = false, refusing = false } = {}) {
- const rows = { companies: { id: company, name: 'Aleem', slug: 'aleem' }, members: { role: 'contributor' }, hermes_agents: { id: agent, name: 'Lead' },
+ const rows = { companies: { id: company, name: 'Alder', slug: 'alder' }, members: { role: 'contributor' }, hermes_agents: { id: agent, name: 'Lead' },
   conversations: { id: conversation, company_id: company, agent_id: agent, agent_name: 'Lead', hermes_session_id: 's', lead_opening: false, person_id: person, created_at: '' } };
  const calls = { conversation_can_write: true, outside_assistant_started: new Date().toISOString(), permission_choices: [] };
  const answer = (name, data) => broken.includes(name) ? { data: null, error: { message: 'connection lost' } } : { data, error: null };
@@ -55,8 +55,8 @@ function door({ broken = [], sent = { state: 'started', run: 'r1', queued: false
 const could = { refused: true, words: marks.assistantReadFailed };
 
 test('a check that could not be read is told as that, never as a missing Company, Agent or Conversation or a Viewer', async () => {
- const start = ['start_conversation', { company: 'aleem', agent, message: 'Hello' }], send = ['send_message', { conversation, message: 'Hello' }];
- for (const [broken, [name, args]] of [['companies', start], ['conversation_can_write', start], ['hermes_agents', start], ['conversations', send], ['conversation_can_write', send], ['members', ['read_activity_log', { company: 'aleem' }]]])
+ const start = ['start_conversation', { company: 'alder', agent, message: 'Hello' }], send = ['send_message', { conversation, message: 'Hello' }];
+ for (const [broken, [name, args]] of [['companies', start], ['conversation_can_write', start], ['hermes_agents', start], ['conversations', send], ['conversation_can_write', send], ['members', ['read_activity_log', { company: 'alder' }]]])
   assert.deepEqual(await door({ broken: [broken] }).tool(name, args), could, `${name} with ${broken} unread`);
  assert.equal((await door().tool(...start)).refused, false, 'with every read answered the message goes');
 });

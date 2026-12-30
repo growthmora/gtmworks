@@ -10,7 +10,7 @@ import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/work/kanban', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: ({ prefetch: _prefetch, scroll: _scroll, ...props }: ComponentProps<'a'> & { prefetch?: unknown, scroll?: unknown }) => <a {...props}/> }));
 
 // The board's head (#1780; design-reference-card: renderBoard's one .board-tools row): the board names itself once, in
@@ -30,9 +30,9 @@ const manual = { triage: ['todo', 'ready'], todo: ['triage', 'scheduled', 'ready
 const card = (more: Partial<BoardCard> & { id: string, title: string }): BoardCard =>
  ({ column: 'ready', symbol: null, agent: null, comments: 0, line: null, ...more });
 const ads = { id: '3b000000-0000-0000-0000-000000000011', name: 'Ads' };
-const lines = [{ slug: 'rs-learning', name: 'RS Learning' }, { slug: 'courses', name: 'Offline courses' }];
+const lines = [{ slug: 'pq-learning', name: 'PQ Learning' }, { slug: 'courses', name: 'Offline courses' }];
 const cards = [
- card({ id: 't_idea', title: 'Ideas for Ramadan', column: 'triage', agent: ads, line: { kind: 'line', slug: 'rs-learning', name: 'RS Learning' } }),
+ card({ id: 't_idea', title: 'Ideas for Ramadan', column: 'triage', agent: ads, line: { kind: 'line', slug: 'pq-learning', name: 'PQ Learning' } }),
  card({ id: 't_copy', title: 'December ad copy', agent: ads, line: { kind: 'whole' } }),
 ];
 beforeEach(() => {
@@ -46,7 +46,7 @@ const frame = (body: React.ReactNode) => {
  return render(<><LooksProvider looks={{ agents: {}, removed: {} }}><Frame sidebar={null}>
   <PageFrame title={i18n().t('kanbanBoard')} actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content">{body}</main></PageFrame></Frame></LooksProvider></>);
 };
-const showBoard = (writer = true) => frame(<Board company={company} name="RS Learning" slug="rs-learning" writer={writer} manager me="p-1"/>);
+const showBoard = (writer = true) => frame(<Board company={company} name="PQ Learning" slug="pq-learning" writer={writer} manager me="p-1"/>);
 // As the app titles it (lib/navigation.ts sections), the board is "Kanban board".
 
 // Every tool the row draws sits on one line, inside the window: their vertical middles agree.
@@ -100,7 +100,7 @@ test('on a phone the Filter menu holds Assignee, Business line and Archived, and
  await filter.click();
  const menu = screen.getByRole('menu', { name: 'Filter' });
  await expect.element(menu.getByRole('menuitemradio', { name: 'Everyone' })).toHaveAttribute('aria-checked', 'true');
- await expect.element(menu.getByRole('menuitemradio', { name: 'RS Learning' })).toBeVisible();
+ await expect.element(menu.getByRole('menuitemradio', { name: 'PQ Learning' })).toBeVisible();
  await expect.element(menu.getByRole('menuitemcheckbox', { name: /Archived/ })).toHaveAttribute('aria-checked', 'false');
  const box = menu.element().getBoundingClientRect();
  expect(box.left).toBeGreaterThanOrEqual(0); expect(box.right).toBeLessThanOrEqual(390); expect(box.height).toBeGreaterThan(200);
@@ -135,7 +135,7 @@ test('a modified press on a Card\'s link leaves it to the browser and opens no C
   expect(document.querySelector('.cw'), 'no Card window over the board').toBeNull();
   // The same link with no modifier is the board's to open.
   link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
-  expect(push).toHaveBeenCalledWith(null, '', '/c/rs-learning/work/kanban?card=t_copy&board=default');
+  expect(push).toHaveBeenCalledWith(null, '', '/c/pq-learning/work/kanban?card=t_copy&board=default');
  } finally {
   window.removeEventListener('click', stay);
   push.mockRestore();

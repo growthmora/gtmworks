@@ -38,7 +38,7 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 async function asPerson(page:Page,email:string,id:string) {
  await query(`update public.people set language='en' where id='${id}'`);
- await signIn(page,email,'/c/rs-learning/home');
+ await signIn(page,email,'/c/pq-learning/home');
 }
 // The key is heard once the page is wired, which a press waits for (tests/wired.ts).
 async function pressSearchKey(page:Page,name='Search') {
@@ -55,7 +55,7 @@ test('Ctrl K finds a Contributor\'s Conversation by its title and opens it, and 
  const found=page.getByRole('option',{name:/Launch-week report/});
  await expect(found).toHaveAttribute('aria-selected','true');
  await page.keyboard.press('Enter');
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/conversations/${conversation}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/conversations/${conversation}$`));
  await expect(page.getByRole('dialog',{name:'Search'})).toBeHidden();
  // The Administrator's settings are not offered to a Contributor, by any word of their names.
  await pressSearchKey(page);
@@ -83,7 +83,7 @@ test('typing "skills" offers an Agent\'s Tools and skills and opens its Tools ta
  const found=page.getByRole('option',{name:/Tools and skills of Lead/});
  await expect(found).toContainText('Agents');
  await found.click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/agents/${lead}/tools#set-h-tools$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/agents/${lead}/tools#set-h-tools$`));
  const tools=page.getByRole('main').locator('#set-h-tools');
  await expect(tools).toBeInViewport();
  await expect(tools).toBeFocused();
@@ -106,7 +106,7 @@ test('a word inside a message is found under "In messages" and opens the Convers
   await expect(page.getByRole('group',{name:'Conversations'})).toHaveCount(0);
   if(words==='تلات') continue;
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/conversations/${conversation}$`));
+  await expect(page).toHaveURL(new RegExp(`/c/pq-learning/conversations/${conversation}$`));
   await expect(page.getByRole('dialog',{name:'Search'})).toBeHidden();
   await pressSearchKey(page);
  }
@@ -130,7 +130,7 @@ test('a word said long ago in a Conversation opens it at the message, and anothe
  await expect(said.locator('strong')).toBeInViewport();
  expect(await page.evaluate(()=>[...(CSS.highlights.get('gw-cited')??[])].map(range=>(range as Range).toString()).join(' '))).toBe('heron');
  // The address is the chat's own again, and what is typed next goes in its message box.
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/conversations/${long}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/conversations/${long}$`));
  await page.keyboard.type('Use that one');
  await expect(page.getByRole('textbox',{name:'Message',exact:true})).toHaveValue('Use that one');
  await pressSearchKey(page);
@@ -164,7 +164,7 @@ test('a Conversation that was archived is found by its name and by its words, sa
  await expect(said).toContainText('Archived · The marquee costs less');
  await page.keyboard.press('Enter');
  await expect(page.locator('li[data-reply]').filter({hasText:'The marquee costs less'})).toHaveAttribute('data-cited','');
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/conversations/${mine}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/conversations/${mine}$`));
 });
 
 // #2943: the Engine finds a word inside a tool's output too, its snippet the tool's raw JSON. The box lists no such match:
@@ -236,11 +236,11 @@ test('a Viewer is offered no writing action',async({page})=>{
 test('Ctrl K finds a Member by their name and opens their row in Settings › Members',async({page})=>{
  await asPerson(page,'omar@example.com','20000000-0000-0000-0000-000000000001');
  await pressSearchKey(page);
- await page.getByRole('combobox',{name:'Search'}).fill('مراجع');
- const found=page.getByRole('option',{name:/مراجع/});
+ await page.getByRole('combobox',{name:'Search'}).fill('Rita');
+ const found=page.getByRole('option',{name:/Rita/});
  await expect(found).toHaveAttribute('aria-selected','true');
  await page.keyboard.press('Enter');
  await expect(page).toHaveURL(new RegExp(`section=members#member-${contributor}$`));
  await expect(page.locator(`#member-${contributor}`)).toBeFocused();
- await expect(page.locator(`#member-${contributor}`)).toContainText('مراجع');
+ await expect(page.locator(`#member-${contributor}`)).toContainText('Rita');
 });

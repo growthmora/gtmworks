@@ -79,7 +79,7 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
   await laneRunAsync(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
   await page.setViewportSize({ width: 1440, height: 900 });
   await watch(page);
-  await signIn(page, 'omar@example.com', '/c/rs-learning/work/kanban');
+  await signIn(page, 'omar@example.com', '/c/pq-learning/work/kanban');
   await expect(page.locator('.board')).toBeVisible();
   await settle(page);
   // The first screen after sign-in faded in as it was drawn.
@@ -113,7 +113,7 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
   opened = (await pageFades(page)).length;
   // The pen on an Agent's face opens a new private Conversation with it (#2080); its tile, which opens the Agent's Team
   // chat, is the current one while that Conversation is open.
-  await open(`.sidebar .agent-cell__pen[href$="/chat/${agent.id}"]`, '.chat', `/c/rs-learning/team/${agent.id}`);
+  await open(`.sidebar .agent-cell__pen[href$="/chat/${agent.id}"]`, '.chat', `/c/pq-learning/team/${agent.id}`);
   const tile = page.locator(`.sidebar .agent-tile[href$="/team/${agent.id}"]`);
   await expect(tile).toHaveAttribute('aria-current', 'true');
   expect(await tile.evaluate(pressFade)).toEqual(shared);
@@ -128,7 +128,7 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
   const text = `Plan the fade week ${Date.now()}`;
   await page.getByLabel('Message', { exact: true }).fill(text);
   await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
   await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({ hasText: `Reply to: ${text}` })).toBeVisible({ timeout: 20000 });
   expect(polls, 'the Conversation followed its Run and read its messages').toBeGreaterThan(0);
   await settle(page);

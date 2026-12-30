@@ -78,8 +78,8 @@ test('a stop phrase is the whole utterance', () => {
   assert.equal(isStopPhrase('stop the campaign for Tidewater', null), false);
   assert.equal(isStopPhrase('', null), false);
   assert.equal(isStopPhrase('stop', []), false, 'spoken stop turned off');
-  assert.equal(isStopPhrase('خلاص.', ['خلاص', 'كفاية']), true);
-  assert.equal(isStopPhrase('stop', ['خلاص']), false, 'a list of its own replaces the English one');
+  assert.equal(isStopPhrase('basta.', ['basta', 'genug']), true);
+  assert.equal(isStopPhrase('stop', ['basta']), false, 'a list of its own replaces the English one');
 });
 
 test('a person who talks as the conversation opens is heard: speech never counts as the room\'s quiet', () => {

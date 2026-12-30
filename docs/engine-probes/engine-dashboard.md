@@ -5,7 +5,7 @@ keeps working.** Measured on 2026-11-26 on `nousresearch/hermes-agent:v0.23.0@sh
 the image `scripts/engine-template.yml` pins, unmodified, behind the install's pinned gateway
 `nginx:1.28.0-alpine@sha256:30f1c0d78e0ad60901648be663a710bdadf19e4c10ac6782c235200619158284`.
 
-An active Owner of Company A opens that Company's dashboard at `/engine/rs-learning/`, pages inside it included, in
+An active Owner of Company A opens that Company's dashboard at `/engine/pq-learning/`, pages inside it included, in
 gtmworks's colours with no choice made, and its live parts work through the gateway. A Manager, a Contributor, a Viewer,
 an Owner of Company B only and a signed-out person each get the missing-page answer, on the page and on an API route.
 The browser never holds the Engine's key. Once the Owner's Role is changed to Manager, the page, every API route, a
@@ -30,8 +30,8 @@ the pinned dashboard's own markup, and a changed markup brings the Engine's word
   Company's Engine, with the Company's Work sandbox beside it exactly as `scripts/engine-template.yml` wires it: the
   install's own sandbox image (`sandbox/Dockerfile`), the managed `ssh` backend (`scripts/engine-managed.yml` at
   `/etc/hermes/config.yaml`) and the file-sync hook, on a work network with no route out. No Engine port is published.
-- **The gateway** is the install's nginx image with one probe location (`gateway.conf.template`): `/engine/rs-learning/`
-  goes to the Engine's management listener with `X-Forwarded-Prefix: /engine/rs-learning`, the Engine's key added as
+- **The gateway** is the install's nginx image with one probe location (`gateway.conf.template`): `/engine/pq-learning/`
+  goes to the Engine's management listener with `X-Forwarded-Prefix: /engine/pq-learning`, the Engine's key added as
   `Authorization: Bearer` by the gateway, the browser's cookies dropped, and WebSocket upgrades passed on. It is
   published on `127.0.0.1` only.
 - **The gate** (`gate.mjs`) stands in for the check the Owner's dashboard spec builds: nginx's `auth_request` asks it
@@ -162,12 +162,12 @@ a path that does not exist (/engine/no-such-company/): 404 <!doctype html><title
 | a Viewer of A (seed) | 404 | 404 | yes |
 | an Owner of Company B only | 404 | 404 | yes |
 | a signed-out person | 404 | 404 | yes |
-the Owner's first page: /engine/rs-learning "Hermes Agent - Dashboard", body: Help improve Hermes? Shared metrics are bounded counters, never prompts, files, paths or error text. Sharing sends them 
+the Owner's first page: /engine/pq-learning "Hermes Agent - Dashboard", body: Help improve Hermes? Shared metrics are bounded counters, never prompts, files, paths or error text. Sharing sends them 
 its paint: body background rgb(250, 250, 250), --background-base #fafafa, the theme's first-paint block present
-a second page (/engine/rs-learning/sessions): Help improve Hermes? Shared metrics are bounded counters, never prompts, files, paths or error text.; responses through the gateway that were not 2xx/3xx: []
-the board's sockets through the gateway: [{"path":"/engine/rs-learning/api/plugins/kanban/events","query":["since","profile","ticket"],"frames":1,"first":"{\"events\":[{\"id\":1,\"task_id\":\"t_662d8382\",\"run_id\":null,\"kind\":\"create"},{"path":"/engine/rs-learning/api/plugins/kanban/events","query":["since","board","profile","ticket"],"frames":1,"first":"{\"events\":[{\"id\":1,\"task_id\":\"t_662d8382\",\"run_id\":null,\"kind\":\"create"}]; frames after a Card was made: 2
-the chat's sockets through the gateway: [{"path":"/engine/rs-learning/api/ws","query":["ticket"],"frames":6,"first":"{\"jsonrpc\": \"2.0\", \"method\": \"event\", \"params\": {\"type\": \"gateway.read"},{"path":"/engine/rs-learning/api/events","query":["channel","ticket"],"frames":1,"first":"{\"jsonrpc\": \"2.0\", \"method\": \"event\", \"params\": {\"type\": \"gateway.read"},{"path":"/engine/rs-learning/api/pty","query":["channel","attach","profile","ticket"],"frames":15,"first":"\u001b[0'z\u001b[0'{\u001b[?2029l\u001b[?1016l\u001b[?1015l\u001b[?1006l\u001b[?1005l\u001b[?1003l\u001b[?1002l\u001b[?1"}]
-what the browser holds: cookies ["sb-127-auth-token"]; Set-Cookie from the dashboard through the gateway []; window.__HERMES_SESSION_TOKEN__ absent; localStorage [["hermes-dashboard-theme","gtmworks"]]; sessionStorage [["hermes:plugin-manifests:default","[{\"name\":\"hermes-achievements\",\"label\":\"Achievements\",\"descr"],["hermes.pty.token.chat","e6ffcdd810f41cc1b0ef115b5508e84a"]]; credentials in addresses ["/engine/rs-learning/api/plugins/kanban/events?ticket=","/engine/rs-learning/api/ws?ticket=","/engine/rs-learning/api/events?ticket=","/engine/rs-learning/api/pty?ticket="]; the Engine's own key anywhere in the browser: no
+a second page (/engine/pq-learning/sessions): Help improve Hermes? Shared metrics are bounded counters, never prompts, files, paths or error text.; responses through the gateway that were not 2xx/3xx: []
+the board's sockets through the gateway: [{"path":"/engine/pq-learning/api/plugins/kanban/events","query":["since","profile","ticket"],"frames":1,"first":"{\"events\":[{\"id\":1,\"task_id\":\"t_662d8382\",\"run_id\":null,\"kind\":\"create"},{"path":"/engine/pq-learning/api/plugins/kanban/events","query":["since","board","profile","ticket"],"frames":1,"first":"{\"events\":[{\"id\":1,\"task_id\":\"t_662d8382\",\"run_id\":null,\"kind\":\"create"}]; frames after a Card was made: 2
+the chat's sockets through the gateway: [{"path":"/engine/pq-learning/api/ws","query":["ticket"],"frames":6,"first":"{\"jsonrpc\": \"2.0\", \"method\": \"event\", \"params\": {\"type\": \"gateway.read"},{"path":"/engine/pq-learning/api/events","query":["channel","ticket"],"frames":1,"first":"{\"jsonrpc\": \"2.0\", \"method\": \"event\", \"params\": {\"type\": \"gateway.read"},{"path":"/engine/pq-learning/api/pty","query":["channel","attach","profile","ticket"],"frames":15,"first":"\u001b[0'z\u001b[0'{\u001b[?2029l\u001b[?1016l\u001b[?1015l\u001b[?1006l\u001b[?1005l\u001b[?1003l\u001b[?1002l\u001b[?1"}]
+what the browser holds: cookies ["sb-127-auth-token"]; Set-Cookie from the dashboard through the gateway []; window.__HERMES_SESSION_TOKEN__ absent; localStorage [["hermes-dashboard-theme","gtmworks"]]; sessionStorage [["hermes:plugin-manifests:default","[{\"name\":\"hermes-achievements\",\"label\":\"Achievements\",\"descr"],["hermes.pty.token.chat","e6ffcdd810f41cc1b0ef115b5508e84a"]]; credentials in addresses ["/engine/pq-learning/api/plugins/kanban/events?ticket=","/engine/pq-learning/api/ws?ticket=","/engine/pq-learning/api/events?ticket=","/engine/pq-learning/api/pty?ticket="]; the Engine's own key anywhere in the browser: no
 in Arabic: lang=ar dir=rtl body direction rtl; first links ["المحادثة","الجلسات","Files"]
 before the change: a WebSocket ticket minted through the gateway: 200; sockets open: 5
 the Owner's Role changed to manager

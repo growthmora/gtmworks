@@ -56,7 +56,7 @@ test('beside a Conversation, "Working now" shows with the working dot while the 
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(details(page)).toBeVisible({timeout:20000});
  await expect(details(page).locator('.dp-id__state')).toHaveText('· Idle');
  await expect(now(page)).toHaveCount(0);
@@ -76,7 +76,7 @@ test('at 390 wide, details opened during a Run and left open show no "Working no
  test.setTimeout(120000);
  await page.setViewportSize({width:390,height:844});
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  const stored=await holding(page,conversation);
  await page.locator('.chat__top .dp-toggle').click();
  await expect(details(page)).toBeVisible();

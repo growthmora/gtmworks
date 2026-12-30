@@ -13,9 +13,9 @@ test('only /refine, /learn with what to learn from, and /bundles are ever writte
 });
 
 test('the address adds the command to a chat\'s own address, and what to learn from only to /learn', () => {
- assert.equal(sayHref('/c/rs/conversations/1','refine'),'/c/rs/conversations/1?say=refine');
- assert.equal(sayHref('/c/rs/chat/a','learn','newsletter/ notes'),'/c/rs/chat/a?say=learn&about=newsletter%2F+notes');
- assert.equal(sayHref('/c/rs/chat/a?project=p','bundles','x'),'/c/rs/chat/a?project=p&say=bundles');
+ assert.equal(sayHref('/c/pq/conversations/1','refine'),'/c/pq/conversations/1?say=refine');
+ assert.equal(sayHref('/c/pq/chat/a','learn','newsletter/ notes'),'/c/pq/chat/a?say=learn&about=newsletter%2F+notes');
+ assert.equal(sayHref('/c/pq/chat/a?project=p','bundles','x'),'/c/pq/chat/a?project=p&say=bundles');
 });
 
 // #3707, the Routines slice: an Agent's Routines tab opens a chat with /loop, or a regular check-in, started in its box, for the
@@ -25,12 +25,12 @@ test('/loop and a regular check-in are started in the box for the person to fini
  assert.equal(saidCommand('loop'),'/loop ');
  assert.equal(saidCommand('heartbeat','ignored'),'/loop --later --forever ');
  assert.equal(saidCommand('suggestions'),'/suggestions');
- assert.equal(sayHref('/c/rs/chat/a','loop'),'/c/rs/chat/a?say=loop');
- assert.equal(sayHref('/c/rs/chat/a','suggestions','x'),'/c/rs/chat/a?say=suggestions');
+ assert.equal(sayHref('/c/pq/chat/a','loop'),'/c/pq/chat/a?say=loop');
+ assert.equal(sayHref('/c/pq/chat/a','suggestions','x'),'/c/pq/chat/a?say=suggestions');
 });
 
 // #4042: the Agent's Activity Conversations opens a chat with Plan first started in its box.
 test('Plan first is started in the box', () => {
  assert.equal(saidCommand('plan','ignored'),'/plan ');
- assert.equal(sayHref('/c/rs/conversations/1','plan'),'/c/rs/conversations/1?say=plan');
+ assert.equal(sayHref('/c/pq/conversations/1','plan'),'/c/pq/conversations/1?say=plan');
 });

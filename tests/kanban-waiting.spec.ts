@@ -11,12 +11,12 @@ import { openMoreSection, signIn } from './sign-in';
 // decision there takes the row away, with no reload. With the Engine stopped the bell keeps its last count.
 const query=laneRunAsync;
 const rows=laneRowsAsync;
-const rs='10000000-0000-0000-0000-000000000001';
+const pq='10000000-0000-0000-0000-000000000001';
 // A waiting item names what it waits on; since the old board left (#1296) an item of a test kind names a Conversation of
 // its own, so it opens that chat.
-const waitOn=(person:string,title:string,body='')=>query(`with chat as (insert into public.conversations(id,company_id,person_id,agent_name) values (gen_random_uuid(),'${rs}','${person}','Lead') returning id)
- insert into public.waiting_items(company_id,person_id,kind,title,body,conversation_id) select '${rs}','${person}','test_kind','${title}','${body}',id from chat`);
-const rsProfile=`co-${rs.replaceAll('-','')}`;
+const waitOn=(person:string,title:string,body='')=>query(`with chat as (insert into public.conversations(id,company_id,person_id,agent_name) values (gen_random_uuid(),'${pq}','${person}','Lead') returning id)
+ insert into public.waiting_items(company_id,person_id,kind,title,body,conversation_id) select '${pq}','${person}','test_kind','${title}','${body}',id from chat`);
+const pqProfile=`co-${pq.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const seo=randomUUID(), seoProfile=`ag-${seo.replaceAll('-','')}`;
 const [omar,manager,reviewer,viewer]=['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004'];
@@ -42,12 +42,12 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  await query(`do $$ begin
    update public.people set language='en' where id in ('${omar}','${manager}','${reviewer}','${viewer}');
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${seo}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}'),
-    ('${seo}','${rs}','Seo',false,'${seoProfile}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}'),('${seo}','${pq}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${pq}','Ads',false,'${adsProfile}'),
+    ('${seo}','${pq}','Seo',false,'${seoProfile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','${manager}','${ads}'),('${rs}','${reviewer}','${ads}'),('${rs}','${viewer}','${ads}');
+   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${pq}','${manager}','${ads}'),('${pq}','${reviewer}','${ads}'),('${pq}','${viewer}','${ads}');
   end $$;`);
  const kanban=fake.settings.kanban;
  const put=(name:keyof typeof titles,fields:Record<string,unknown>)=>{ cards[name]=kanban.task({title:titles[name],...fields}).id; };
@@ -62,15 +62,15 @@ test.beforeAll(async({},testInfo)=>{
  put('planned',{status:'todo'});
  // The rows gtmworks keeps beside the Tasks (#836, #2155): who made each, and no Member Assignee.
  await query(`insert into public.kanban_cards(company_id,task_id,made_by) values
-  ('${rs}','${cards.given}','${omar}'),('${rs}','${cards.makerAsks}','${reviewer}'),('${rs}','${cards.review}','${reviewer}'),
-  ('${rs}','${cards.planned}','${omar}')`);
+  ('${pq}','${cards.given}','${omar}'),('${pq}','${cards.makerAsks}','${reviewer}'),('${pq}','${cards.review}','${reviewer}'),
+  ('${pq}','${cards.planned}','${omar}')`);
  // A question the Agent asked on its Task (#838), which the Task's window shows with its answer box.
  const asked=kanban.run(cards.agentAsks,{profile:adsProfile,status:'blocked',outcome:'blocked',summary:'Which month do the numbers cover?',ended_at:Math.floor(Date.now()/1000)});
  kanban.event(cards.agentAsks,'blocked',{reason:'Which month do the numbers cover?'},asked.id);
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const inbox='/c/rs-learning/approvals';
+const inbox='/c/pq-learning/approvals';
 const list=(page:Page)=>page.locator('.waiting-list');
 const listed=(page:Page)=>list(page).locator('.kcard[data-card]');
 const bell=(page:Page)=>page.locator('[data-place="inbox"]:visible .rail-badge');
@@ -86,7 +86,7 @@ async function holds(page:Page,names:(keyof typeof titles)[]) {
 }
 
 test('Waiting on you is its own page: each reader\'s list and bell hold the board\'s Tasks that wait on them, after the page\'s first content, and nothing else of the board',async({browser})=>{
- const before=(await rows(`select count(*)::int as n from public.waiting_items where company_id='${rs}'`))[0].n;
+ const before=(await rows(`select count(*)::int as n from public.waiting_items where company_id='${pq}'`))[0].n;
  // An item of another kind waits on Omar as before; the old board's approval in review (seed Task 5) is no part of the list.
  const stamp=Date.now();
  await waitOn(omar,`Another kind ${stamp}`);
@@ -127,7 +127,7 @@ test('Waiting on you is its own page: each reader\'s list and bell hold the boar
    } finally { fake.settings.managedDelay=null; await page.close(); }
   }
   // Nothing about a Task was written to the waiting list's table.
-  expect((await rows(`select count(*)::int as n from public.waiting_items where company_id='${rs}'`))[0].n).toBe(Number(before)+1);
+  expect((await rows(`select count(*)::int as n from public.waiting_items where company_id='${pq}'`))[0].n).toBe(Number(before)+1);
   expect((await rows(`select count(*)::int as n from public.waiting_items where ${Object.values(titles).map(title=>`title like '%${title.replaceAll("'","''")}%'`).join(' or ')}`))[0].n).toBe(0);
  } finally {
   await query(`update public.waiting_items set resolved_at=now() where resolved_at is null and title like '%${stamp}'`);
@@ -136,7 +136,7 @@ test('Waiting on you is its own page: each reader\'s list and bell hold the boar
 
 test('the board has no Waiting on you column: the Engine\'s eight columns, and the hand marks the Tasks that wait on the reader',async({browser})=>{
  for(const who of ['omar','reviewer','viewer'] as Reader[]) {
-  const page=await as(browser,who,'/c/rs-learning/work/kanban');
+  const page=await as(browser,who,'/c/pq-learning/work/kanban');
   try {
    await expect(page.locator('#board-cols .col__name')).toHaveText(['Triage','Todo','Scheduled','Ready','Running','Blocked','Review','Done']);
    await expect(page.locator('#board-cols .col[data-column="waiting"]')).toHaveCount(0);
@@ -197,7 +197,7 @@ test('answering, finishing and passing take the row away for everyone it was sho
 test('a Task is given to an Agent only: nobody\'s list or bell holds it until a question waits on them (#2155)',async({browser})=>{
  const kanban=fake.settings.kanban;
  const card=kanban.task({title:titles.passed,status:'todo',assignee:adsProfile}).id; cards.passed=card;
- await query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${rs}','${card}','${reviewer}')`);
+ await query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${pq}','${card}','${reviewer}')`);
  const mona=await as(browser,'reviewer');
  try {
   await expect(list(mona).locator(`.kcard[data-card="${card}"]`)).toHaveCount(0);

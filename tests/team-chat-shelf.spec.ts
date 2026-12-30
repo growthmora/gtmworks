@@ -10,7 +10,7 @@ import { signIn } from './sign-in';
 // (Roles, the route, the lines) and tests/conversation-turns-team-shelf.test.mjs (the way to the Engine).
 const company='10000000-0000-0000-0000-000000000001'; const profile=`co-${company.replaceAll('-','')}`; const agent=randomUUID();
 const people={omar:'20000000-0000-0000-0000-000000000001',nour:'20000000-0000-0000-0000-000000000002'};
-const at=`/c/rs-learning/team/${agent}`;
+const at=`/c/pq-learning/team/${agent}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});

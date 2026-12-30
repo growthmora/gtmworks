@@ -37,7 +37,7 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001'
 create temporary table answered as select public.start_engine_conversation('10000000-0000-0000-0000-000000000882','c8820000-0000-0000-0000-000000000001',null,'We sell courses') as answer;
 select is((select answer->>'state' from answered),'engine','the answer goes to the Engine');
 select matches((select answer->>'session' from answered),'^gtmworks-[0-9a-f-]{36}$','on a session the database chose for it now');
-select is((select answer->'opening' from answered),jsonb_build_object('owner','عمر','language','en','lead','Lead','company','Opening Co'),'with the names and the language its opening is said in');
+select is((select answer->'opening' from answered),jsonb_build_object('owner','Omar','language','en','lead','Lead','company','Opening Co'),'with the names and the language its opening is said in');
 select is(public.start_engine_conversation('10000000-0000-0000-0000-000000000882','c8820000-0000-0000-0000-000000000001',null,'And more')->>'session',(select answer->>'session' from answered),'a later send keeps that session');
 select is(public.open_engine_conversation('10000000-0000-0000-0000-000000000882','c8820000-0000-0000-0000-000000000001',null,'And more')->>'session',(select answer->>'session' from answered),'the previous release''s send answers as this one''s');
 reset role;

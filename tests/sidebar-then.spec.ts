@@ -60,7 +60,7 @@ test('Agent then Day draws the inner day groups, folds one inner group, and a re
    values ('${id}','${company}','${owner}','${one.agent}','${one.name}','${session}','${at}','${at}','${new Date(read).toISOString()}',${one.pinned?'now()':'null'})`);
  }
 
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await openNavigation(page);
  await expect(sidebar(page).getByRole('link',{name:'Pinned plan'})).toBeVisible({timeout:20000});
  await sidebar(page).getByRole('button',{name:'View options for Conversations'}).click();

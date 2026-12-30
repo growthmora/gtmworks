@@ -11,10 +11,10 @@ import { signIn } from './sign-in';
 // archive or restore, and the server refuses them both.
 // #3339: the Engine's own `archived` event names no actor, so gtmworks writes one Activity row a Task under the person.
 const taskLog=(task:string)=>laneRowsAsync(`select actor_name,action,details->>'title' as title from public.company_log where source='board_task' and details->>'task'='${task}' order by id`);
-const rs='10000000-0000-0000-0000-000000000001';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
+const pq='10000000-0000-0000-0000-000000000001';
+const pqProfile=`co-${pq.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
-const board='/c/rs-learning/work/kanban';
+const board='/c/pq-learning/work/kanban';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const cards:Record<string,string>={};
 
@@ -23,12 +23,12 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  await laneRunAsync(`do $$ begin
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${pq}','Ads',false,'${adsProfile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    insert into public.member_agent_access(company_id,person_id,agent_id) select m.company_id,m.person_id,a.id from public.members m join public.hermes_agents a on a.company_id=m.company_id
-    where m.company_id='${rs}' and m.removed_at is null and m.role<>'owner' on conflict do nothing;
+    where m.company_id='${pq}' and m.removed_at is null and m.role<>'owner' on conflict do nothing;
   end $$;`);
  const kanban=fake.settings.kanban;
  cards.copy=kanban.task({title:'December ad copy',status:'ready',assignee:adsProfile}).id;
@@ -40,7 +40,7 @@ test.beforeAll(async({},testInfo)=>{
  kanban.link(cards.page,cards.after);
  cards.old=kanban.task({title:'Old webinar',status:'archived'}).id;
  // A Card with no Agent shows only where gtmworks's row beside it is (fail closed, ADR 0033): these were made from the board.
- await laneRunAsync(`insert into public.kanban_cards(company_id,task_id) values ${[cards.email,cards.after,cards.old].map(id=>`('${rs}','${id}')`).join(',')} on conflict do nothing`);
+ await laneRunAsync(`insert into public.kanban_cards(company_id,task_id) values ${[cards.email,cards.after,cards.old].map(id=>`('${pq}','${id}')`).join(',')} on conflict do nothing`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
@@ -79,8 +79,8 @@ test('a Contributor archives a Card from its window\'s More menu with the keyboa
  // The Activity log says who archived it and who restored it, with the Task's title as it was (#3339). Read after Undo:
  // a query can take seconds, and the toast's Undo lives six.
  await expect.poll(()=>taskLog(cards.copy)).toEqual(expect.arrayContaining([
-  {actor_name:'مراجع',action:'task_archived',title:'December ad copy'},
-  {actor_name:'مراجع',action:'task_restored',title:'December ad copy'},
+  {actor_name:'Rita',action:'task_archived',title:'December ad copy'},
+  {actor_name:'Rita',action:'task_restored',title:'December ad copy'},
  ]));
 });
 
@@ -160,7 +160,7 @@ test('a Viewer reads the archived list and an archived Card with no control to a
  await sheet.getByRole('button',{name:'More',exact:true}).click();
  await expect(page.getByRole('menuitem',{name:/Restore|Archive/})).toHaveCount(0);
  // The search box finds it too, says that it is archived and on which board, and opens it there (#5276).
- await page.goto('/c/rs-learning/numbers');
+ await page.goto('/c/pq-learning/numbers');
  await expect(page.locator('[data-workspace]').first()).toBeWired();
  await page.keyboard.press('Control+k');
  await page.getByRole('combobox',{name:'Search'}).fill('old web');
@@ -168,9 +168,9 @@ test('a Viewer reads the archived list and an archived Card with no control to a
  await page.keyboard.press('Enter');
  await expect(sheet.getByRole('region',{name:'Archived'})).toBeVisible();
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('Old webinar');
- const archived=await page.request.post('/api/board/archive',{data:{company:rs,cards:[cards.email]}});
+ const archived=await page.request.post('/api/board/archive',{data:{company:pq,cards:[cards.email]}});
  expect(archived.status()).toBe(403);
- const restored=await page.request.patch('/api/board/archive',{data:{company:rs,cards:[cards.old]}});
+ const restored=await page.request.patch('/api/board/archive',{data:{company:pq,cards:[cards.old]}});
  expect(restored.status()).toBe(403);
  expect([status(cards.email),status(cards.old)]).toEqual(['todo','archived']);
  // Anyone who is no Member of the Company finds no such board.

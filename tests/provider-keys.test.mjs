@@ -98,7 +98,7 @@ test('the driver asks only a Company\'s own profiles, never the root, and checks
    assert.equal((await setProviderKey(install(fake),{...target,provider:'openrouter',value:known})).state,'failed',JSON.stringify(target));
    assert.equal((await removeProviderKey(install(fake),{...target,provider:'openrouter'})).state,'failed',JSON.stringify(target));
   }
-  for(const value of ['short',`${known} with a space`,'x'.repeat(4097),'مفتاح-عربي-طويل',null,42]) assert.equal((await setProviderKey(install(fake),{space:one.space,profiles:[],provider:'openrouter',value})).state,'invalid');
+  for(const value of ['short',`${known} with a space`,'x'.repeat(4097),'klucz-bardzo-długi',null,42]) assert.equal((await setProviderKey(install(fake),{space:one.space,profiles:[],provider:'openrouter',value})).state,'invalid');
   assert.deepEqual(fake.settings.managementRequests,[],'nothing reached the Engine');
  } finally { await fake.close(); }
 });

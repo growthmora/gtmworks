@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 const people={manager:'20000000-0000-0000-0000-000000000002'};
 const company='10000000-0000-0000-0000-000000000001';
 const nour='a3421000-0000-4000-8000-0000000000c1';
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);

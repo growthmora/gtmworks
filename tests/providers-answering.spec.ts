@@ -6,7 +6,7 @@ import { signIn } from './sign-in';
 import { giveSharedSpace } from './shared-space';
 
 // #2705, on the app: Settings › Providers says first whether the Agents can answer, then the connected accounts, then the
-// models and settings as closed rows, and fits a phone. RS Learning holds one ChatGPT subscription and a Claude one on its
+// models and settings as closed rows, and fits a phone. PQ Learning holds one ChatGPT subscription and a Claude one on its
 // Engine; Lead and the Critic run on ChatGPT. Each state is what the Engine says: every account working (all answering,
 // with Check now); ChatGPT out of usage until its reset, read from the Engine's pool (`last_status`) and its
 // /api/model/options (`limit.resets_at`): both Agents stopped, the reason and the back time, Open the ChatGPT account, and
@@ -49,7 +49,7 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const models='/c/rs-learning/settings?section=models';
+const models='/c/pq-learning/settings?section=models';
 const heading=(page:Page)=>page.locator('#md-status-h');
 const line=(page:Page)=>page.locator('#md-status-line');
 // Each state some Agents are in, said once with their names; none when the heading speaks for them all (#4465).

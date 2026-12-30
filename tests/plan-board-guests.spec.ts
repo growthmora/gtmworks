@@ -17,10 +17,10 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // within five seconds. First at the interfaces through gtmworks's gate, then as people see it, in English.
 const company='10000000-0000-0000-0000-000000000001';
 const people={ omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003', multi:'20000000-0000-0000-0000-000000000005' };
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 // A person who only calls the Add-on's API signs in at gtmworks's home: the Plan board's page is of no use to the test,
 // and each page load asks the gate's sign-in and Role checks for the Add-on's 54 files, and opens its live socket (#2216).
-const home='/c/rs-learning/home';
+const home='/c/pq-learning/home';
 const line=5000;
 const en=catalogues.en;
 const app=appMessages;
@@ -138,7 +138,7 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   // Plan board.
   const inviter=(await laneRowsAsync(`select name from public.people where id='${people.reviewer}'`))[0].name as string;
   const check=await admin.request.post('/join/submit',{form:{code:secret,check:'1'}});
-  expect(await check.json()).toEqual({company:'RS Learning',role:'guest',inviter,agents:[],label:null,member:true});
+  expect(await check.json()).toEqual({company:'PQ Learning',role:'guest',inviter,agents:[],label:null,member:true});
   const {context:guestContext,answer}=await claimed(browser,secret,'Sara Guest',email);
   contexts.push(guestContext);
   expect(answer.status()).toBe(303);
@@ -150,7 +150,7 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   expect((await (await browser.newContext()).request.post('/join/submit',{form:{code:secret,name:'Again',email:'again@example.com',password,confirm:password,language:'en'},maxRedirects:0})).status()).toBe(410);
   // An active Member of the Company is told so and spends nothing (a second link, for an email typed before they joined).
   const second=secretOf((await call(admin.request,'POST',`boards/${companyBoard}/guests`,{email:'later@example.com',role:'observer'})).body.link);
-  expect(await (await member.request.post('/join/submit',{form:{code:second,check:'1'}})).json()).toEqual({company:'RS Learning',role:'guest',inviter,agents:[],label:null,member:true});
+  expect(await (await member.request.post('/join/submit',{form:{code:second,check:'1'}})).json()).toEqual({company:'PQ Learning',role:'guest',inviter,agents:[],label:null,member:true});
 
   // Signed in, a Guest lands on the Plan board: the root of gtmworks sends them there.
   const landing=await guest.get('/',{maxRedirects:0});
@@ -208,7 +208,7 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   expect(await call(guest,'GET','guests')).toEqual({status:403,body:{error:'adminOnly'}});
 
   // Every other page of gtmworks is the missing page to a Guest: Conversations, Agents, the Agents' board, settings.
-  for(const path of ['/c/rs-learning/home','/c/rs-learning/conversations','/c/rs-learning/agents','/c/rs-learning/work/kanban','/c/rs-learning/settings','/c/rs-learning/team','/c/rs-learning/log','/c/rs-learning/hermes']) {
+  for(const path of ['/c/pq-learning/home','/c/pq-learning/conversations','/c/pq-learning/agents','/c/pq-learning/work/kanban','/c/pq-learning/settings','/c/pq-learning/team','/c/pq-learning/log','/c/pq-learning/hermes']) {
    expect((await guest.get(path,{maxRedirects:0})).status(),path).toBe(404);
   }
   // Its API routes refuse them, and the Agents never reach them: no Agent of the Company is listed or opened.
@@ -222,7 +222,7 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   const cookie=await cookieOf(guestContext);
   // The Agents' board's stream answers a refusal as its close code, 4404, once upgraded, and sends nothing first.
   expect(await closedWith(`/api/board/events?company=${company}`,cookie)).toEqual({messages:0,code:4404});
-  expect(await upgrade(`${origin()}/c/rs-learning/hermes/api/ws`,cookie)).toBe(404);
+  expect(await upgrade(`${origin()}/c/pq-learning/hermes/api/ws`,cookie)).toBe(404);
   for(const other of [companyBoard,publicBoard]) expect(await upgrade(`${origin()}${addon}/live?board=${other}`,cookie),other).toBe(404);
   expect(await upgrade(`${origin()}${addon}/live?board=${board}`,cookie)).toBe(101);
   // The database answers them nothing of the Company's own rows either.
@@ -231,7 +231,7 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   const cookies=await guestContext.cookies();
   const db=createServerClient(config.url,config.anonKey,{cookieOptions:config.cookieOptions,cookies:{getAll:()=>cookies,setAll:()=>{}}});
   for(const table of ['companies','members','hermes_agents','conversations','company_log']) expect((await db.from(table).select('*')).data,table).toEqual([]);
-  expect((await db.rpc('guest_companies')).data).toEqual([{id:company,slug:'rs-learning',name:'RS Learning'}]);
+  expect((await db.rpc('guest_companies')).data).toEqual([{id:company,slug:'pq-learning',name:'PQ Learning'}]);
 
   // Once a Guest, an Admin of another board adds them by name, as a Member or an Observer, never an Admin.
   const found=(await call(admin.request,'GET',`boards/${companyBoard}/people?q=Sara`)).body;
@@ -368,7 +368,7 @@ async function journey(browser:Browser) {
   guestContext=await browser.newContext({viewport:{width:1280,height:800}});
   const page=await guestContext.newPage();
   await page.goto(address);
-  await expect(page.getByText(fill(own.joinCompanyAsGuest,'RS Learning'))).toBeVisible();
+  await expect(page.getByText(fill(own.joinCompanyAsGuest,'PQ Learning'))).toBeVisible();
   // The email the link was made for is not offered as their name (#4008).
   await expect(page.getByLabel(own.yourName,{exact:true})).toHaveValue('');
   await page.getByLabel(own.yourName,{exact:true}).fill(name);
@@ -405,7 +405,7 @@ async function journey(browser:Browser) {
 
   // Anything else of gtmworks is the missing page to them.
   const missing=await guestContext.newPage();
-  for(const path of ['/c/rs-learning/home','/c/rs-learning/conversations','/c/rs-learning/agents','/c/rs-learning/settings']) {
+  for(const path of ['/c/pq-learning/home','/c/pq-learning/conversations','/c/pq-learning/agents','/c/pq-learning/settings']) {
    expect((await missing.goto(path))?.status(),path).toBe(404);
   }
   await missing.close();

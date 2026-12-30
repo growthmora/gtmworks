@@ -8,7 +8,7 @@ import { boardStreams, boardStreamPath } from '../lib/board-stream.mjs';
 // #840 (spec #831), ADR 0060's shape: an open board follows its Company's Engine's Kanban event stream, which gtmworks's
 // own web server relays; no browser reaches the Engine. The person is the relay's `people` seam (in the app, the session
 // cookie and the database): who they are when the socket opens, and whether they are still a Member now.
-const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000002';
+const pq='10000000-0000-0000-0000-000000000001', alder='10000000-0000-0000-0000-000000000002';
 const until=async(what,ready,ms=5000)=>{
  const end=Date.now()+ms;
  for(;;) { const found=ready(); if(found) return found; if(Date.now()>end) throw new Error(`${what} within ${ms}ms`); await new Promise(resolve=>setTimeout(resolve,20)); }
@@ -16,7 +16,7 @@ const until=async(what,ready,ms=5000)=>{
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 async function relay({fresh=0,recheck=60000,again=[100],linger=100,most=16}={}) {
- const engines={[rs]:await engineServing(rs),[aleem]:await engineServing(aleem)};
+ const engines={[pq]:await engineServing(pq),[alder]:await engineServing(alder)};
  // Each person's standing: a Member until a test says otherwise.
  const standing=new Map();
  const people={
@@ -28,7 +28,7 @@ async function relay({fresh=0,recheck=60000,again=[100],linger=100,most=16}={}) 
  server.on('upgrade',(request,socket,head)=>{ void handle(request,socket,head,new URL(request.url??'/','http://gtmworks').searchParams); });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolve(undefined)));
  const sockets=[];
- const open=(company=rs,as='mona',board='default')=>{
+ const open=(company=pq,as='mona',board='default')=>{
   const ws=new WebSocket(`ws://127.0.0.1:${/** @type {any} */(server.address()).port}${boardStreamPath}?company=${company}&as=${as}&board=${board}`);
   sockets.push(ws);
   const said=[], raw=[]; let code=null;
@@ -44,22 +44,22 @@ async function relay({fresh=0,recheck=60000,again=[100],linger=100,most=16}={}) 
 test('a Card moved or commented on the Engine reaches every open board of the Company within a second, through one stream of the Engine\'s',async()=>{
  const at=await relay();
  try {
-  const kanban=at.engines[rs].settings.kanban;
+  const kanban=at.engines[pq].settings.kanban;
   const card=kanban.task({title:'December ad copy',status:'ready',assignee:'ads'});
-  const mona=at.open(), omar=at.open(rs,'omar');
+  const mona=at.open(), omar=at.open(pq,'omar');
   await mona.heard('the stream open',message=>message.stream==='open');
   await omar.heard('the stream open',message=>message.stream==='open');
-  assert.equal(at.engines[rs].settings.kanbanStreams,1,'one stream of the Engine\'s carries every open board of the Company');
+  assert.equal(at.engines[pq].settings.kanbanStreams,1,'one stream of the Engine\'s carries every open board of the Company');
   const moved=Date.now();
   kanban.move(card.id,'running');
   await mona.heard('the move',at.changed(card.id));
   await omar.heard('the move',at.changed(card.id));
   assert.ok(Date.now()-moved<1000,`the move arrived ${Date.now()-moved}ms after it was made`);
-  kanban.comment(card.id,'Omar Abdo','Use the new price.');
+  kanban.comment(card.id,'Omar Hale','Use the new price.');
   await mona.heard('the comment',message=>at.changed(card.id)(message)&&mona.said.filter(at.changed(card.id)).length===2);
   // The browser is told which Cards changed and nothing else: no Engine address, key, ticket or event payload.
-  const fake=at.engines[rs];
-  for(const leak of [fake.settings.key,fake.managementAddress,new URL(fake.managementAddress).host,'Omar Abdo','ads','ticket']) assert.ok(!mona.raw.some(frame=>frame.includes(leak)),leak);
+  const fake=at.engines[pq];
+  for(const leak of [fake.settings.key,fake.managementAddress,new URL(fake.managementAddress).host,'Omar Hale','ads','ticket']) assert.ok(!mona.raw.some(frame=>frame.includes(leak)),leak);
   assert.ok(fake.settings.kanbanSockets.every(address=>/[?&]ticket=/.test(address)&&!address.includes(fake.settings.key)),'the Engine\'s stream opens with a one-use ticket, never the key in its address');
   // The last board to close ends the Engine's stream.
   mona.ws.close(); omar.ws.close();
@@ -70,7 +70,7 @@ test('a Card moved or commented on the Engine reaches every open board of the Co
 test('a board joined while the Engine\'s stream is open is told from when a read of it holds every change, and the stream outlives the last board for a moment (#4510)',async()=>{
  const at=await relay({linger:400});
  try {
-  const {settings}=at.engines[rs];
+  const {settings}=at.engines[pq];
   const card=settings.kanban.task({title:'December ad copy',status:'ready',assignee:'ads'});
   const opened=message=>message.stream==='open';
   const before=Date.now();
@@ -81,7 +81,7 @@ test('a board joined while the Engine\'s stream is open is told from when a read
   await mona.heard('the move',at.changed(card.id));
   mona.ws.close(); await mona.closed();
   // The page opened next joins the same stream: a read from after the last change needs no second one.
-  const omar=at.open(rs,'omar');
+  const omar=at.open(pq,'omar');
   const {since}=await omar.heard('the stream open',opened);
   assert.ok(since>=first.since&&since<=Math.max(first.since,Date.now()),'the last change, or the opening');
   assert.equal(settings.kanbanSockets.length,1,'the Engine\'s stream was opened once');
@@ -93,28 +93,28 @@ test('a board joined while the Engine\'s stream is open is told from when a read
 test('every board a Company has is live, however many it has, and a made-up one past the few followed unasked is not followed',async()=>{
  const at=await relay({most:2});
  try {
-  const {kanban}=at.engines[rs].settings;
+  const {kanban}=at.engines[pq].settings;
   for(const slug of ['launch','nile','spring']) kanban.makeBoard({slug});
   // As one page follows them all (app/board-read.ts), one after another.
-  const boards=[]; for(const slug of ['default','launch','nile','spring']) { const board=at.open(rs,'mona',slug); boards.push(board); await board.heard(`${slug} answered`,message=>message.stream); }
+  const boards=[]; for(const slug of ['default','launch','nile','spring']) { const board=at.open(pq,'mona',slug); boards.push(board); await board.heard(`${slug} answered`,message=>message.stream); }
   assert.deepEqual(boards.map(board=>board.said[0].stream),['open','open','open','open']);
   const late=kanban.on('spring').task({title:'Spring plan',status:'ready'});
   await boards[3].heard('the last board\'s Card',at.changed(late.id));
-  const made=at.open(rs,'mona','no-such-board');
+  const made=at.open(pq,'mona','no-such-board');
   await made.heard('the made-up board refused',message=>message.stream==='down');
-  assert.equal(at.engines[rs].settings.kanbanStreams,4,'no stream of the Engine\'s is held for it');
+  assert.equal(at.engines[pq].settings.kanbanStreams,4,'no stream of the Engine\'s is held for it');
  } finally { await at.close(); }
 });
 
 test('a board of Company A is never sent a change of Company B',async()=>{
  const at=await relay();
  try {
-  const mine=at.open(rs), theirs=at.open(aleem);
+  const mine=at.open(pq), theirs=at.open(alder);
   await mine.heard('A\'s stream open',message=>message.stream==='open');
   await theirs.heard('B\'s stream open',message=>message.stream==='open');
-  const b=at.engines[aleem].settings.kanban.task({title:'Aleem’s own launch plan',status:'ready'});
+  const b=at.engines[alder].settings.kanban.task({title:'Alder’s own launch plan',status:'ready'});
   await theirs.heard('B\'s Card',at.changed(b.id));
-  const a=at.engines[rs].settings.kanban.task({title:'Weekly report',status:'ready'});
+  const a=at.engines[pq].settings.kanban.task({title:'Weekly report',status:'ready'});
   await mine.heard('A\'s Card',at.changed(a.id));
   assert.ok(!mine.raw.some(frame=>frame.includes(b.id)),'A heard nothing of B');
   assert.ok(!theirs.raw.some(frame=>frame.includes(a.id)),'B heard nothing of A');
@@ -124,7 +124,7 @@ test('a board of Company A is never sent a change of Company B',async()=>{
 test('with the Engine\'s stream cut an open board is told it is down, and when it returns it is told so and follows again',async()=>{
  const at=await relay();
  try {
-  const fake=at.engines[rs];
+  const fake=at.engines[pq];
   const board=at.open();
   await board.heard('the stream open',message=>message.stream==='open');
   fake.settings.kanbanStreamDown=true;
@@ -145,8 +145,8 @@ test('with the Engine\'s stream cut an open board is told it is down, and when i
 test('a person whose membership ended is closed before the next change reaches them, and one whose session ran out is told to sign in again',async()=>{
  const at=await relay({recheck:200});
  try {
-  const kanban=at.engines[rs].settings.kanban;
-  const mona=at.open(), omar=at.open(rs,'omar'), sara=at.open(rs,'sara');
+  const kanban=at.engines[pq].settings.kanban;
+  const mona=at.open(), omar=at.open(pq,'omar'), sara=at.open(pq,'sara');
   for(const board of [mona,omar,sara]) await board.heard('the stream open',message=>message.stream==='open');
   at.standing.set('mona','none');
   const card=kanban.task({title:'After Mona left',status:'ready'});

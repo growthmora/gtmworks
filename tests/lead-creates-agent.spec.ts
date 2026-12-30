@@ -29,7 +29,7 @@ test.beforeAll(async({},testInfo)=>{
 });
 
 test('the list marks a made Agent new, and opening it takes the mark away',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await openNavigation(page);
  const tile=(name:string)=>page.locator('.sidebar .agent-tile').filter({hasText:name});
  // Made in June with no work since, it sleeps (#699) until its chat is opened, which wakes it for this person.
@@ -43,7 +43,7 @@ test('the list marks a made Agent new, and opening it takes the mark away',async
  // Its tile opens the Agent's Team chat, which these made Agents have no Engine profile for (tests/sidebar-doors.spec.ts takes the
  // mark away there); the pen on it opens the private chat, which does.
  await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Meta Ads'}).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/chat/${ads}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/chat/${ads}$`));
  expect(await (await opened).json()).toEqual({opened:true});
  await page.reload();
  await openNavigation(page);
@@ -53,37 +53,37 @@ test('the list marks a made Agent new, and opening it takes the mark away',async
 });
 
 test('the Agent\'s page and its details say when it was made and at whose request; only the requester sees it new',async({page,browser})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/agents/${seo}/settings`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/agents/${seo}/settings`);
  const made=page.getByRole('main').locator('.born--sov');
  // Made the old way, with a lead_made_agents row: the line is read from the Agent's own row and draws no link to the
  // Conversation it was asked in (#1033).
  await expect(made).toHaveText('Made on Jun 11 at your request');
  await expect(made.getByRole('link')).toHaveCount(0);
- await page.goto(`/c/rs-learning/chat/${seo}`);
+ await page.goto(`/c/pq-learning/chat/${seo}`);
  await expect(page.locator('#details .born--panel')).toHaveText('Made on Jun 11 at your request');
  await expect(page.locator('#details .born--panel a')).toHaveCount(0);
 
  const context=await browser.newContext({timezoneId:'UTC'}); const other=await context.newPage();
  try {
-  await signIn(other,'manager@example.com',`/c/rs-learning/agents/${ads}/settings`);
-  await expect(other.getByRole('main').locator('.born--sov')).toHaveText('Made on Jun 10 at the request of عمر');
-  await other.goto(`/c/rs-learning/chat/${ads}`);
-  await expect(other.locator('#details .born--panel')).toHaveText('Made on Jun 10 at the request of عمر');
+  await signIn(other,'manager@example.com',`/c/pq-learning/agents/${ads}/settings`);
+  await expect(other.getByRole('main').locator('.born--sov')).toHaveText('Made on Jun 10 at the request of Omar');
+  await other.goto(`/c/pq-learning/chat/${ads}`);
+  await expect(other.locator('#details .born--panel')).toHaveText('Made on Jun 10 at the request of Omar');
   await openNavigation(other);
   await expect(other.locator('.sidebar .agent-tile').filter({hasText:'SEO'})).toBeVisible();
   await expect(other.locator('.sidebar .agent-tile__new')).toHaveCount(0);
   // Lead, made before #13 and with nobody's request, has no line.
-  await other.goto(`/c/rs-learning/agents/${lead}/settings`);
+  await other.goto(`/c/pq-learning/agents/${lead}/settings`);
   await expect(other.getByRole('main').locator('#agt-settings')).toBeVisible();
   await expect(other.locator('.born')).toHaveCount(0);
  } finally { await context.close(); }
 });
 
 test('"New agent" opens Lead\'s chat with the composer focused and a hint line, and no form',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await openNavigation(page);
  await page.locator('.sidebar .sb-newagent').click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/chat\?new=agent$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/chat\?new=agent$/);
  await expect(page.locator('.new-hint[role="note"] .new-hint__t')).toHaveText('Tell Lead what you need, and it makes the agent right away.');
  const box=page.getByRole('textbox',{name:'Message'});
  await expect(box).toBeFocused();
@@ -91,9 +91,9 @@ test('"New agent" opens Lead\'s chat with the composer focused and a hint line, 
  await expect(page.getByRole('dialog')).toHaveCount(0);
  await expect(page.locator('main form')).toHaveCount(0);
  // The Owner's "Ask Lead for an agent" in Settings opens the same place.
- await page.goto('/c/rs-learning/settings?section=agents');
+ await page.goto('/c/pq-learning/settings?section=agents');
  await page.getByRole('main',{name:'Settings'}).getByRole('link',{name:'Ask Lead for an agent'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/chat\?new=agent$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/chat\?new=agent$/);
  await expect(page.getByRole('textbox',{name:'Message'})).toBeFocused();
  await expect(page.locator('.new-hint[role="note"]')).toBeVisible();
 });

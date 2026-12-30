@@ -50,7 +50,7 @@ async function talkFor(person:string,messages:Record<string,unknown>[]) {
 }
 // A Conversation of Omar's on its own Engine session, with the messages the fake Engine holds for it.
 const talk=(messages:Record<string,unknown>[])=>talkFor(omar,messages);
-const open=(page:Page,conversation:string)=>page.goto(`/c/rs-learning/conversations/${conversation}`,{waitUntil:'commit'});
+const open=(page:Page,conversation:string)=>page.goto(`/c/pq-learning/conversations/${conversation}`,{waitUntil:'commit'});
 const user=(timestamp:number,content:string,more:object={})=>({role:'user',content,timestamp,...more});
 const replied=(timestamp:number,content:string)=>({role:'assistant',content,timestamp});
 
@@ -61,7 +61,7 @@ test('a Conversation of 2 000 messages opens on its last 50, and scrolling back 
  const messages:Record<string,unknown>[]=[];
  for(let n=0;n<1000;n++) messages.push(user(n*2+1,`Message ${n*2}`),replied(n*2+2,`Reply ${n*2}`));
  const {conversation}=await talk(messages);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await open(page,conversation);
  const rows=page.locator('.msg');
  await expect(rows).toHaveCount(50,{timeout:20000});
@@ -87,7 +87,7 @@ test('a long Conversation draws at its last message in every frame of an open an
   user(n*2+1,`Message ${n+1}`),
   replied(n*2+2,Array.from({length:20},(_,line)=>`Paragraph ${line+1} of reply ${n+1} with a few words so the transcript is long.`).join('\n\n')));
  const {conversation}=await talk(messages);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await page.addInitScript(()=>{
   const store=window as unknown as {__frames:{turns:number,fromEnd:number}[]};
   store.__frames=[];
@@ -122,7 +122,7 @@ test('a long Conversation draws at its last message in every frame of an open an
 test('the frame, the Agent and the composer are in the first response; the messages arrive on a request of their own',async({page})=>{
  test.setTimeout(120000);
  const {conversation}=await talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  fake.settings.sessionDelay=4000;
  try {
   await open(page,conversation);
@@ -142,7 +142,7 @@ test('a compacted session shows the person\'s older words as theirs and the Engi
   user(3,'Long message 1. words words words',{compacted:1}),replied(4,'Reply 1.'),
   user(5,summary),replied(6,'Something from before the summary.'),
   user(7,'What next?'),replied(8,'Next.')]);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await open(page,conversation);
  const people=page.locator('.msg[data-author=person]');
  await expect(people).toHaveCount(3);
@@ -166,9 +166,9 @@ test('each reply lists the tool calls its own turn holds, with no matching by ti
   {role:'assistant',content:'Let me check.',tool_calls:[call('call_1','web_search',{query:'accounting courses Cairo'})],timestamp:101},
   {role:'tool',tool_call_id:'call_1',tool_name:'web_search',content:'{"results":[]}',timestamp:102},
   // The reply's own stamp is before its turn began: it is still the reply of the turn its session order puts it after.
-  replied(90,'Here is the plan.\n\n```gtmworks-tool\n{"name":"hand_to_agent","arguments":{"agent":"Ads","goal":"Audit the ads"}}\n```\n\nMEDIA:/work/co-rs-learning/plan.pdf'),
+  replied(90,'Here is the plan.\n\n```gtmworks-tool\n{"name":"hand_to_agent","arguments":{"agent":"Ads","goal":"Audit the ads"}}\n```\n\nMEDIA:/work/co-pq-learning/plan.pdf'),
   user(200,'And the budget?'),replied(201,'15,000 a month.')]);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await open(page,conversation);
  const replies=page.locator('.msg[data-author=agent]');
  await expect(replies).toHaveCount(2);
@@ -201,9 +201,9 @@ test('Copy takes the reply as written, and "Copy full response" every part of it
   user(300,'Send the report'),
   {role:'assistant',content:'Here is the report.',tool_calls:[call('call_3','web_search',{query:'report'})],timestamp:301},
   {role:'tool',tool_call_id:'call_3',tool_name:'web_search',content:'{"results":[]}',timestamp:302},
-  replied(303,'MEDIA:/work/co-rs-learning/report.pdf')]);
+  replied(303,'MEDIA:/work/co-pq-learning/report.pdf')]);
  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await open(page,conversation);
  const clipboard=()=>page.evaluate(()=>navigator.clipboard.readText());
  // What a document takes of it (#5307).
@@ -239,7 +239,7 @@ test('a newest page of only tool calls loads the messages before it, and a page 
  const messages:Record<string,unknown>[]=[user(1,'The older message'),replied(2,'The older reply')];
  for(let n=0;n<60;n++) messages.push({role:'assistant',content:'',tool_calls:[call(`tool_${n}`)],timestamp:10+n});
  const {conversation}=await talk(messages);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await open(page,conversation);
  // The newest 50 are tool calls alone, so the first page has nothing to draw and no scrollbar: the read goes on to the
  // page that holds the person's message and the reply, without the person scrolling.
@@ -256,7 +256,7 @@ test('a Card step of an Agent hidden from the reader names no Card',async({page}
   {role:'assistant',content:'',tool_calls:[call],timestamp:2},
   {role:'tool',tool_call_id:'call_card',tool_name:'kanban_create',content:JSON.stringify({ok:true,task_id:'t_12345678'}),timestamp:3},
   replied(4,'Here is the plan.')]);
- await signIn(page,'manager@example.com','/c/rs-learning/home');
+ await signIn(page,'manager@example.com','/c/pq-learning/home');
  await open(page,conversation);
  await expect(page.locator('.msg[data-author=agent]')).toContainText('Here is the plan.');
  // The Card was given to an Agent the Manager does not see: the tool step is there, its Card's title is not.
@@ -272,7 +272,7 @@ test('a long Conversation left partway up opens there again by its tab, by its r
  const messages:Record<string,unknown>[]=[];
  for(let n=1;n<=60;n++) messages.push(user(n*2,`Message ${n}`),replied(n*2+1,`Reply ${n}\n\nWith a second paragraph.`));
  const {conversation}=await talk(messages); const {conversation:other}=await talk([user(1,'Only this'),replied(2,'And its answer')]);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await open(page,other); await expect(page.locator('.chat-tab')).toHaveCount(1,{timeout:20000}); await open(page,conversation);
  const view=page.locator('.transcript:not(.sk-hold):not(.transcript--first)'); const settled=()=>expect(view).toHaveAttribute('aria-busy','false',{timeout:20000});
  const fromEnd=()=>view.evaluate(box=>Math.round(box.scrollHeight-box.scrollTop-box.clientHeight));
@@ -298,7 +298,7 @@ test('a tab that comes back keeps the pages the person scrolled back through',as
  const messages:Record<string,unknown>[]=[];
  for(let n=0;n<100;n++) messages.push(user(n*2+1,`Message ${n*2}`),replied(n*2+2,`Reply ${n*2}`));
  const {conversation}=await talk(messages);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await open(page,conversation);
  const rows=page.locator('.msg');
  await expect(rows).toHaveCount(50,{timeout:20000});
@@ -328,7 +328,7 @@ test('a reply split across the page boundary is drawn once',async({page})=>{
  for(let n=0;n<24;n++) messages.push(user(2000+n*2,`Newer ${n*2}`),replied(2001+n*2,`Newer ${n*2+1}`));
  messages.push(user(2100,'Newer last'));
  const {conversation}=await talk(messages);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await open(page,conversation);
  await expect(page.getByText('Here is the plan.')).toBeVisible();
  await expect(page.locator('.transcript:not(.sk-hold):not(.transcript--first)'),'the transcript is live, not the page\'s HTML (#3028)').toHaveAttribute('aria-busy','false',{timeout:20000});
@@ -345,7 +345,7 @@ test('a tab that comes back after more than a page replaces the window, never le
  const messages:Record<string,unknown>[]=[];
  for(let n=0;n<100;n++) messages.push(user(n*2+1,`Message ${n*2}`),replied(n*2+2,`Reply ${n*2}`));
  const {conversation,session}=await talk(messages);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await open(page,conversation);
  // The tab is away: hidden, so the sidebar's poll and the page's own return read ask nothing for this whole test. A read
  // asked before the push could otherwise land after it and replace the window with the newest page, and the scroll would
@@ -378,7 +378,7 @@ const readOf=(page:Page,conversation:string)=>page.request.get(`/api/conversatio
 test('a read that finds the session draws it without asking the Engine its profile list',async({page})=>{
  test.setTimeout(60000);
  const {conversation}=await talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await page.goto('about:blank');
  // The list no longer names the Agent's profile while the session still answers: a read that consulted the list would say
  // the Agent is missing. Two reads go at once, as a page open's do.
@@ -410,7 +410,7 @@ test('with the profile list held, two overlapping reads draw the newest messages
  // on it, the messages do not.
  const profileList=holdManaged(fake,isProfileList);
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   // The page's open asks its first page twice at once. The first read is answered by the Engine at once, before a newer
   // message arrives, and its answer is held in the browser's network until a read asked after that message has landed:
   // the two land out of order.
@@ -461,7 +461,7 @@ test('a Conversation printed holds every message drawn, running on past the scre
  const messages:Record<string,unknown>[]=[];
  for(let n=0;n<20;n++) messages.push(user(n*2+1,`Message ${n+1}`),replied(n*2+2,`Reply ${n+1}`));
  const {conversation}=await talk(messages);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await open(page,conversation);
  await expect(page.locator('.msg')).toHaveCount(40,{timeout:20000});
  const transcript=page.locator('.transcript:not(.sk-hold):not(.transcript--first)');
@@ -477,7 +477,7 @@ test('a Conversation printed holds every message drawn, running on past the scre
 test('with the Engine stopped after one good read, the Conversation keeps what it last read and says it could not refresh',async({page})=>{
  test.setTimeout(120000);
  const {conversation}=await talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await open(page,conversation);
  await expect(page.locator('.msg[data-author=agent]')).toContainText('Here is the plan.');
  // The page's HTML drew it first (#3028); the good read this tab keeps is its own, landed once the transcript settles.

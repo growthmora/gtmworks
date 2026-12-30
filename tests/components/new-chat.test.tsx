@@ -8,7 +8,7 @@ import '@/app/shell.css';
 
 // #4909: what only the Engine can say of a new chat (the provider's limit, no model at all) is read by the browser after the
 // chat is drawn, each on its own, and takes its place above the box without moving it, its words or its focus.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams(), useSelectedLayoutSegments: () => ['chat'] }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams(), useSelectedLayoutSegments: () => ['chat'] }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const { toast } = vi.hoisted(() => ({ toast: vi.fn<(text: string) => void>() }));
 vi.mock('@/app/toast', () => ({ toast }));
@@ -34,7 +34,7 @@ afterEach(() => { vi.unstubAllGlobals(); history.replaceState(history.state, '',
 const lead = { id: 'ag-1', connection_id: 'c-1', name: 'Lead', main: true };
 // First run's flag is in the address too, as on the page it lands on: its notice is said only while it is (#5368).
 const chat = (company: string, more: Partial<ComponentProps<typeof NewChat>> = {}) => page.viewport(1440, 900).then(() => { if (more.first) history.replaceState(history.state, '', `?first=${more.first}`); return render(<div className="gw" style={{ height: 900 }}>
- <NewChat slug="rs-learning" company={company} agent={lead} details={null} writer owner readAt={1} empty={{ state: 'known', example: null }} {...more}/></div>); });
+ <NewChat slug="pq-learning" company={company} agent={lead} details={null} writer owner readAt={1} empty={{ state: 'known', example: null }} {...more}/></div>); });
 const limit = () => document.querySelector('[data-provider-limit]');
 const noModel = () => document.querySelector('[data-no-model]');
 

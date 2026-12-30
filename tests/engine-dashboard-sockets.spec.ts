@@ -13,9 +13,9 @@ import { signIn } from './sign-in';
 // nothing changed, stay open and keep delivering.
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
-const prefix='/c/rs-learning/hermes';
+const prefix='/c/pq-learning/hermes';
 // Another Company the install owner is an Administrator of (the seed makes them one of every Company).
-const elsewhere='/c/aleem/hermes';
+const elsewhere='/c/alder/hermes';
 // The line (spec #866): every socket of the person closed within five seconds of the change.
 const line=5000;
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
@@ -69,7 +69,7 @@ async function makeCard(context:BrowserContext,title:string,at=prefix):Promise<s
 const told=(live:Live,card:string)=>live.frames.some(frame=>(JSON.parse(frame).events??[]).some((event:{kind:string,task_id:string})=>event.kind==='created'&&event.task_id===card));
 async function signedIn(browser:import('@playwright/test').Browser,email:string) {
  const context=await browser.newContext();
- await signIn(await context.newPage(),email,'/c/rs-learning/settings');
+ await signIn(await context.newPage(),email,'/c/pq-learning/settings');
  return context;
 }
 // Every socket closed within the line from `changed`, and a new one refused with the missing page's status.

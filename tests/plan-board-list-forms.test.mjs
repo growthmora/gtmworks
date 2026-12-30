@@ -7,7 +7,7 @@ import { drawn, pageInNode } from './plan-board-page.mjs';
 // A list's own forms (a copy's name, a move's place, a card limit) stay as the person filled them while the board is drawn
 // again under them, by someone's change, a read of the board or this page's own save (#4455, disorder seed 20261225-2: a
 // place chosen went back to the list's own as the move before it was answered, so Move moved nothing). The page in node.
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }));
 const listOf = (id, position) => ({ id, name: id, position, pinned: false, collapsed: false, watching: false, cards: [], cardLimit: null });
 const boardOf = lists => ({ id: 'b1', name: 'Plan', closed: false, lastChange: 1, madeAt: '2026-12-01T00:00:00Z', lists, archivedLists: [], archivedCards: [], labels: [], people: [{ id: 'p1', name: 'Mona' }], members: ['p1'],

@@ -9,7 +9,7 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // deletes one there, each change an activity entry with its author, and the change reaches a card open in someone
 // else's browser; an Observer reads them and changes none. Through gtmworks's gate, in English.
 const people={ reviewer:'20000000-0000-0000-0000-000000000003', manager:'20000000-0000-0000-0000-000000000002', viewer:'20000000-0000-0000-0000-000000000004' };
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const en=catalogues.en;
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 

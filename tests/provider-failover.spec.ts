@@ -4,7 +4,7 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { workerPasses } from './server-time';
 
-// #621 (spec #611), on the app: RS Learning holds three ChatGPT subscriptions on its Engine, and Lead runs on ChatGPT. The
+// #621 (spec #611), on the app: PQ Learning holds three ChatGPT subscriptions on its Engine, and Lead runs on ChatGPT. The
 // first has no quota left and the Owner switched the second off in Settings. A message to Lead is one request: the Engine
 // tries the first, finds it out of quota and goes on with the same model call on the third, skipping the second. The
 // person gets one reply and no word of the move; the Engine was asked once per account and the second never; the
@@ -51,7 +51,7 @@ const callsOf=(session:string)=>fake.settings.modelCalls.filter(call=>call.run==
 const sessionOf=async(page:Page)=>String((await laneRowsAsync<{hermes_session_id:string}>(`select hermes_session_id from public.conversations where id='${page.url().split('/').at(-1)}'`))[0]?.hermes_session_id);
 
 test('one request goes on on the next account switched on: one reply, no word of it in the chat, one entry in the log', async({page},testInfo)=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Email not known Working','ChatGPT 2 Email not known Working','ChatGPT 3 Email not known Working','Add an account']);
  // The Owner switches the second account off; the Engine takes the switch at once.
  const second=page.locator('#pv-d-sub-openai-codex-c0dex2');
@@ -62,7 +62,7 @@ test('one request goes on on the next account switched on: one reply, no word of
   .toEqual([['c0dex1',false],['c0dex2',true],['c0dex3',false]]);
  await testInfo.attach('providers-before',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
 
- await page.goto(`/c/rs-learning/chat/${lead}`);
+ await page.goto(`/c/pq-learning/chat/${lead}`);
  await field(page).fill('Plan the launch');
  await field(page).press('Enter');
  await page.waitForURL(/\/conversations\/[0-9a-f-]{36}$/);
@@ -86,17 +86,17 @@ test('one request goes on on the next account switched on: one reply, no word of
 
  // The worker copies the move into the Company's log once, as gtmworks's own entry, by the accounts' names in Settings.
  await expect.poll(()=>moves(),{timeout:30000}).toEqual([{actor_kind:'system',actor_id:null,details:{provider:'openai-codex',from_name:'ChatGPT',to_name:'ChatGPT 3'}}]);
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  const entry=page.locator('.lgp-body .lg-row').filter({hasText:'continued a request on the next account of'});
  await expect(entry).toHaveCount(1);
  await expect(entry).toContainText('gtmworks');
  await expect(entry).toContainText('ChatGPT 3');
  await testInfo.attach('activity-log',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
  // Settings shows the first account out of quota, still connected; no credential or Engine label is drawn anywhere.
- await page.goto('/c/rs-learning/settings?section=models');
+ await page.goto('/c/pq-learning/settings?section=models');
  await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Email not known Hit its limit','ChatGPT 2 Email not known Switched off','ChatGPT 3 Email not known Working','Add an account']);
  await testInfo.attach('providers-after',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
- for(const at of ['/c/rs-learning/settings?section=models','/c/rs-learning/log',`/c/rs-learning/conversations/${conversation}`]) {
+ for(const at of ['/c/pq-learning/settings?section=models','/c/pq-learning/log',`/c/pq-learning/conversations/${conversation}`]) {
   await page.goto(at);
   const html=await page.content();
   for(const secret of tokens) { expect(html).not.toContain(secret); expect(html).not.toContain(secret.slice(-6)); }
@@ -105,7 +105,7 @@ test('one request goes on on the next account switched on: one reply, no word of
 });
 
 test('the next request runs on the account that answered and logs nothing; one with no account left logs no move', async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
  await field(page).fill('Write the teaser');
  await field(page).press('Enter');
  await page.waitForURL(/\/conversations\/[0-9a-f-]{36}$/);
@@ -113,7 +113,7 @@ test('the next request runs on the account that answered and logs nothing; one w
  expect(callsOf(await sessionOf(page))).toEqual(['c0dex3']);
  // Now the third runs out too, and the second is still off: the request fails, and the Engine recorded no move.
  fake.settings.outOfQuota.add('c0dex3');
- await page.goto(`/c/rs-learning/chat/${lead}`);
+ await page.goto(`/c/pq-learning/chat/${lead}`);
  await field(page).fill('Draft the email');
  await field(page).press('Enter');
  await page.waitForURL(/\/conversations\/[0-9a-f-]{36}$/);
@@ -130,6 +130,6 @@ test('the next request runs on the account that answered and logs nothing; one w
  // supabase/tests/provider_switches.sql proves a Member reads their own Company's moves only.)
  await workerPasses();
  expect(await moves()).toHaveLength(1);
- await page.goto('/c/rs-learning/settings?section=models');
+ await page.goto('/c/pq-learning/settings?section=models');
  await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Email not known Hit its limit','ChatGPT 2 Email not known Switched off','ChatGPT 3 Email not known Hit its limit','Add an account']);
 });

@@ -4,7 +4,7 @@ import { render } from 'vitest-browser-react';
 import { SidebarLive } from '@/app/sidebar-live';
 import { ProjectsProvider, useProjects } from '@/app/projects';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/home', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const visibility = (state: 'visible' | 'hidden') => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); visibility('visible'); });
@@ -40,7 +40,7 @@ async function polled(times: number, polls: ReturnType<typeof vi.fn>) {
 }
 const sidebar = () => render(<>
  <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}>
-  <ProjectsProvider company="co-1" slug="rs" person="p-1"><Names/><Refresh/></ProjectsProvider>
+  <ProjectsProvider company="co-1" slug="pq" person="p-1"><Names/><Refresh/></ProjectsProvider>
  </SidebarLive>
 </>);
 
@@ -252,7 +252,7 @@ test('a Role lowered to Viewer takes the projects away and leaves the page under
  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
  const { state, reads, polls } = engine({ name: 'Launch', mark: 'm1' });
  const as = (writer: boolean) => <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}>
-  <ProjectsProvider company="co-1" slug="rs" person="p-1" on={writer}><Names/><input aria-label="Typed"/></ProjectsProvider>
+  <ProjectsProvider company="co-1" slug="pq" person="p-1" on={writer}><Names/><input aria-label="Typed"/></ProjectsProvider>
  </SidebarLive>;
  const screen = await render(as(true));
  await expect.element(screen.getByText('Launch')).toBeVisible();

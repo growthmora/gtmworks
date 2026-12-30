@@ -7,7 +7,7 @@ measurements. The second is at the spec's acceptance (`conversation-itself-accep
 
 ## How it was measured
 
-- **Who and where.** `manager@example.com` is a Manager of RS Learning, the seeded test Company. The walk runs in one new
+- **Who and where.** `manager@example.com` is a Manager of PQ Learning, the seeded test Company. The walk runs in one new
   private Conversation of theirs with Lead, on the local install `npm run cloud:up` starts (`docs/agents/cloud-verify.md`).
   Chromium is driven by Playwright and clicks and types as a person would. The walk is `conversation-itself/walk.mjs`
   beside this file. It was run four times, and the last three runs gave the same result.

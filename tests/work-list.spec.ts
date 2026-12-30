@@ -5,7 +5,7 @@ import { signIn } from './sign-in';
 // #5147: from a chat, a board opened lately is one press away, by the list that opens beside the rail as the pointer rests on
 // Work. What is in it is what the Plan board and the whiteboards say this person may see; its keys, its closing and its place are
 // tests/components/work-list.test.tsx's.
-const company = '10000000-0000-0000-0000-000000000001'; const slug = 'rs-learning'; const chat = `/c/${slug}/chat`; const addon = `/c/${slug}/plan/addon`;
+const company = '10000000-0000-0000-0000-000000000001'; const slug = 'pq-learning'; const chat = `/c/${slug}/chat`; const addon = `/c/${slug}/plan/addon`;
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({}, testInfo) => { freshSeed(testInfo); });
 

@@ -52,7 +52,7 @@ const prompts=()=>fake.settings.chat.prompts as string[];
 test('typing @ lists the work folder and narrows; a file picked is a chip, and the Agent\'s reply uses it; a link is fetched by the Engine',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await box(page).fill('@');
  const shown=list(page);
@@ -100,7 +100,7 @@ test('typing @ lists the work folder and narrows; a file picked is a chip, and t
 test('a path outside the Agent\'s own work folder is not offered nor accepted, and @diff typed by hand is refused',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh(); const before=prompts().length;
- await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  // "@" never lists what is above the Agent's own folder.
  await box(page).fill('@../');

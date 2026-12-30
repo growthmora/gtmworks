@@ -111,7 +111,7 @@ function server() {
 function Page({ agent, fresh }: { agent: string, fresh: boolean }) {
  return <Company>
   <a id="tile" className="agent-tile" data-agent={agent} data-birth href="#"><AgentFace agent={agent} size={56}/>{fresh&&<Birth agent={agent}/>}</a>
-  <div id="card"><MadeCard slug="rs" agent={made(agent, fresh)}/></div>
+  <div id="card"><MadeCard slug="pq" agent={made(agent, fresh)}/></div>
  </Company>;
 }
 
@@ -130,7 +130,7 @@ test('a made Agent is born once for the person who asked, on its card and its ti
  const reloaded = await import(/* @vite-ignore */ again) as typeof import('@/components/face-moments');
  await render(<Company>
   <a id="tile2" data-birth href="#"><AgentFace agent="b1" size={56}/><reloaded.Birth agent="b1"/></a>
-  <div id="card2"><MadeCard slug="rs" agent={made('b1', true)}/></div>
+  <div id="card2"><MadeCard slug="pq" agent={made('b1', true)}/></div>
  </Company>);
  await untilDrawn(() => asks.length === 2, 'the second ask');
  await settled();

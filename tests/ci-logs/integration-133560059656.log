@@ -35,11 +35,11 @@
       25 |   expect(new URL(page.url()).hostname).toBe('app.gtmworks.test');
 [excerpt: lines omitted]
 2026-11-16T19:43:03.5806787Z [evidence] POST https://app.gtmworks.test/api/recent-cards -> 200
-2026-11-16T19:43:03.6701189Z [evidence] request failed: GET https://app.gtmworks.test/c/rs-learning/chat?_rsc=M6dRPN-aUjhucU8N net::ERR_NETWORK_CHANGED
+2026-11-16T19:43:03.6701189Z [evidence] request failed: GET https://app.gtmworks.test/c/pq-learning/chat?_rsc=M6dRPN-aUjhucU8N net::ERR_NETWORK_CHANGED
 2026-11-16T19:43:03.6702221Z [evidence] console error: Failed to load resource: net::ERR_NETWORK_CHANGED
-2026-11-16T19:43:03.6707795Z [evidence] request failed: GET https://app.gtmworks.test/c/rs-learning/work/board?_rsc=M6dRPN-aUjhucU8N net::ERR_NETWORK_CHANGED
+2026-11-16T19:43:03.6707795Z [evidence] request failed: GET https://app.gtmworks.test/c/pq-learning/work/board?_rsc=M6dRPN-aUjhucU8N net::ERR_NETWORK_CHANGED
 2026-11-16T19:43:03.6708681Z [evidence] console error: Failed to load resource: net::ERR_NETWORK_CHANGED
-2026-11-16T19:43:03.6709662Z [evidence] request failed: GET https://app.gtmworks.test/c/rs-learning/approvals?_rsc=M6dRPN-aUjhucU8N net::ERR_NETWORK_CHANGED
+2026-11-16T19:43:03.6709662Z [evidence] request failed: GET https://app.gtmworks.test/c/pq-learning/approvals?_rsc=M6dRPN-aUjhucU8N net::ERR_NETWORK_CHANGED
 [excerpt: lines omitted]
 2026-11-16T19:43:22.4255380Z ##[error]  2) tests/proxy/production-shape.spec.ts:66:5 › a key that cannot be revoked says so instead of staying silently active 
     Error: expect(locator).toBeVisible() failed

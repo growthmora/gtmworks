@@ -1,8 +1,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(44);
--- #167: a Member asks the main Agent for work that belongs to an Agent hidden from them. RS Learning: 1 Owner, 2 Manager,
--- 3 and 5 Contributors, 4 Viewer. Reach (campaigns) is shown to the Manager; Quill (articles) to no one; Aleem has an
+-- #167: a Member asks the main Agent for work that belongs to an Agent hidden from them. PQ Learning: 1 Owner, 2 Manager,
+-- 3 and 5 Contributors, 4 Viewer. Reach (campaigns) is shown to the Manager; Quill (articles) to no one; Alder has an
 -- Agent of its own for reports. Each person talks to Lead in fb…n, run ax-n; the Contributor also talks to Lead in fb…6.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('fa000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','fa000000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
@@ -90,7 +90,7 @@ select is(public.press_agent_access(current_setting('test.c')::uuid,'fb000000-00
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select is((select count(*)::int from public.agent_access_requests),0,'the Member who asked never reads the rows, which name the Agent');
 select results_eq($$select state,named_first,named_role,opened is null and pressed_at is not null from public.conversation_agent_access('fb000000-0000-0000-0000-000000000003') order by id$$,
- $$values ('asked','مدير','manager',true),('asked','عمر','owner',true)$$,'their Conversation reads its two cards, with who each names and no Agent');
+ $$values ('asked','Marta','manager',true),('asked','Omar','owner',true)$$,'their Conversation reads its two cards, with who each names and no Agent');
 select is((select count(*)::int from public.waiting_list(current_setting('test.c')::uuid) where kind='agent_access'),0,'and nothing waits on them');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is((select count(*)::int from public.conversation_agent_access('fb000000-0000-0000-0000-000000000003')),0,'the Owner reads no card of another person''s Conversation');
@@ -124,8 +124,8 @@ select results_eq($$select id,state,answered_by from public.agent_access_request
 select results_eq($$select agent_id from public.member_agent_access where person_id='20000000-0000-0000-0000-000000000003'$$,
  $$values ('fa000000-0000-0000-0000-000000000004'::uuid)$$,'the Member now sees Reach, and Quill stays hidden');
 select results_eq($$select action,actor_id,agent_id,details->>'asked_by',details->>'private' from public.company_log where action in ('agent_opened_for','agent_kept_hidden') order by id$$,
- $$values ('agent_opened_for','20000000-0000-0000-0000-000000000002'::uuid,'fa000000-0000-0000-0000-000000000004'::uuid,'مراجع',null::text),
-  ('agent_kept_hidden','20000000-0000-0000-0000-000000000001'::uuid,'fa000000-0000-0000-0000-000000000006'::uuid,'مراجع','managers')$$,
+ $$values ('agent_opened_for','20000000-0000-0000-0000-000000000002'::uuid,'fa000000-0000-0000-0000-000000000004'::uuid,'Rita',null::text),
+  ('agent_kept_hidden','20000000-0000-0000-0000-000000000001'::uuid,'fa000000-0000-0000-0000-000000000006'::uuid,'Rita','managers')$$,
  'one log row for the opening and one for the no');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
@@ -151,7 +151,7 @@ update public.members set role='contributor' where company_id='10000000-0000-000
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select results_eq($$select named_first,named_role from public.conversation_agent_access('fb000000-0000-0000-0000-000000000006') where state='offered'$$,
- $$values ('عمر','owner')$$,'an offered card names the Owner once the Manager it named may no longer open the Agent');
+ $$values ('Omar','owner')$$,'an offered card names the Owner once the Manager it named may no longer open the Agent');
 reset role;
 select * from finish();
 rollback;

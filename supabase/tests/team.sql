@@ -5,7 +5,7 @@ insert into public.company_engines(id,address,key_encrypted) values ('e3821000-0
 insert into public.companies(id,slug,name,engine_id) values ('10000000-0000-0000-0000-000000000099','isolated-test','Test','e3821000-0000-4000-8000-000000000006');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select is((select count(*)::int from public.member_audit where company_id='10000000-0000-0000-0000-000000000001' and actor_name='عمر' and person_name='مراجع' and action='UPDATE'),1,'seed contains a named audit example');
+select is((select count(*)::int from public.member_audit where company_id='10000000-0000-0000-0000-000000000001' and actor_name='Omar' and person_name='Rita' and action='UPDATE'),1,'seed contains a named audit example');
 select lives_ok($$update public.members set grant_publishing=true where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000004'$$,'manager can edit');
 select throws_ok($$update public.members set role='owner' where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000004'$$,'P0001','only an owner can assign owner','manager cannot promote owner');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
@@ -29,7 +29,7 @@ select lives_ok($$select public.claim_invitations()$$,'removed member can claim 
 select is(public.is_member('10000000-0000-0000-0000-000000000002'),true,'reinvitation restores company access');
 select is((select role::text from public.members where company_id='10000000-0000-0000-0000-000000000002' and person_id=auth.uid()),'contributor','reinvitation applies the newly assigned role');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
-with changed as (update public.members set grant_money_figures=true where company_id='10000000-0000-0000-0000-000000000001' returning 1) select is((select count(*)::int from changed),0,'a RS Learning contributor cannot edit');
+with changed as (update public.members set grant_money_figures=true where company_id='10000000-0000-0000-0000-000000000001' returning 1) select is((select count(*)::int from changed),0,'a PQ Learning contributor cannot edit');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
 with changed as (update public.members set removed_at=now() where company_id='10000000-0000-0000-0000-000000000001' returning 1) select is((select count(*)::int from changed),0,'viewer cannot remove');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);

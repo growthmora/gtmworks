@@ -5,8 +5,8 @@ import { signIn } from './sign-in';
 
 // #4547: Work and the Plan tab open the board the person viewed last, the board's name is its switcher, and Create board
 // opens its form over the board. Through gtmworks's gate, in the browser, on a computer (1440) and on a phone (390).
-const slug='rs-learning', frame=`/c/${slug}/plan`, addon=`${frame}/addon`, work=`/c/${slug}/work`;
-const aleem='10000000-0000-0000-0000-000000000003', owner='20000000-0000-0000-0000-000000000001', reviewer='20000000-0000-0000-0000-000000000003';
+const slug='pq-learning', frame=`/c/${slug}/plan`, addon=`${frame}/addon`, work=`/c/${slug}/work`;
+const alder='10000000-0000-0000-0000-000000000003', owner='20000000-0000-0000-0000-000000000001', reviewer='20000000-0000-0000-0000-000000000003';
 const {en}=cataloguesOf('addons/plan-board/messages');
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const sizes=[1440,390];
@@ -61,12 +61,12 @@ test('the board Work opens is the person\'s own, in the Company they are in, and
   expect(await workOf(viewer.request)).toBe(frame);
   expect(await workOf(member.request)).toBe(`${frame}/b/${second}`);
   // And of each Company its own.
-  await query(`insert into public.company_addons (company_id,addon,turned_on,changed_by) values ('${aleem}','plan-board',true,'${owner}')
+  await query(`insert into public.company_addons (company_id,addon,turned_on,changed_by) values ('${alder}','plan-board',true,'${owner}')
    on conflict (company_id,addon) do update set turned_on=true`);
-  expect(await workOf(admin.request,'aleem')).toBe('/c/aleem/plan');
-  const there=await make(admin.request,'Another Company\'s','company','/c/aleem/plan/addon');
-  await view(admin.request,there,'/c/aleem/plan/addon');
-  expect(await workOf(admin.request,'aleem')).toBe(`/c/aleem/plan/b/${there}`);
+  expect(await workOf(admin.request,'alder')).toBe('/c/alder/plan');
+  const there=await make(admin.request,'Another Company\'s','company','/c/alder/plan/addon');
+  await view(admin.request,there,'/c/alder/plan/addon');
+  expect(await workOf(admin.request,'alder')).toBe(`/c/alder/plan/b/${there}`);
   expect(await workOf(admin.request)).toBe(`${frame}/b/${first}`);
   // The addresses that led to Home still do.
   expect((await member.request.get(frame,{maxRedirects:0})).status()).toBe(200);

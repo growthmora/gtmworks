@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(19);
 -- #3489: a view is kept over the revision it was built on; a write over an older one changes nothing and answers the
 -- view kept now, and Reset view keeps the revision rising. #3490: the database keeps only the sidebar's own choices, a
--- Member calling set_sidebar_view straight through PostgREST too. RS Learning: 1 Owner, 4 Viewer.
+-- Member calling set_sidebar_view straight through PostgREST too. PQ Learning: 1 Owner, 4 Viewer.
 
 set local role authenticated;
 select set_config('request.jwt.claims','{"aal":"aal1"}',true);

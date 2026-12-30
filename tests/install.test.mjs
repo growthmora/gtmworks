@@ -410,9 +410,9 @@ esac
   assert.doesNotMatch(unreadableAgents.commands,/--single-transaction/,mode);
   // #1096: a Company whose main mark sits on another Agent and has no Agent on its own profile cannot be put right:
   // the update stops before anything changes and names the Company.
-  const movedMain=install.run({COMPANIES:'1',MOVED_MAIN:'1',MOVED_COMPANIES:'RS Learning'});
+  const movedMain=install.run({COMPANIES:'1',MOVED_MAIN:'1',MOVED_COMPANIES:'PQ Learning'});
   assert.equal(movedMain.status,1,mode);
-  assert.match(movedMain.stderr,/This install has a Company with no Agent on its own profile: RS Learning\. The main Agent is the Company's own, so this release cannot put its mark back\. No migration ran: the release you run still serves\./,mode);
+  assert.match(movedMain.stderr,/This install has a Company with no Agent on its own profile: PQ Learning\. The main Agent is the Company's own, so this release cannot put its mark back\. No migration ran: the release you run still serves\./,mode);
   assert.equal(movedMain.migrated(),false,mode);
   assert.equal(movedMain.file(),existing,mode);
   // #4071: a health check with a start interval needs Docker Engine 25 (API 1.44), and Compose makes no container with it

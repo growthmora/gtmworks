@@ -21,7 +21,7 @@ const reader=({role='owner',rows=[]}={})=>({rpc:async name=>{
 },from:table=>{
  const listed=table==='kanban_cards'?{data:rows.map(task_id=>({task_id})),error:null}:{data:null,error:{message:table}};
  const read={select:()=>read,eq:()=>read,is:()=>read,then:(done,failed)=>Promise.resolve(listed).then(done,failed),
-  maybeSingle:async()=>table==='kanban_cards'?{data:null,error:null}:table==='people'?{data:{name:'Omar Abdo'},error:null}:table==='members'?{data:{role},error:null}:{data:null,error:{message:table}}};
+  maybeSingle:async()=>table==='kanban_cards'?{data:null,error:null}:table==='people'?{data:{name:'Omar Hale'},error:null}:table==='members'?{data:{role},error:null}:{data:null,error:{message:table}}};
  return read;
 }});
 const text=bytes=>new TextDecoder().decode(bytes);
@@ -34,11 +34,11 @@ test('a person\'s file is added to the Card on the Engine under their name, and 
   assert.deepEqual(await addCardFile(reader(),{company,card:id,person:omar,file:{name:'brief.txt',type:'text/plain',body}}),{state:'attached'});
   const [kept]=fake.settings.kanban.attachments;
   assert.equal(kept.filename,'brief.txt');
-  assert.equal(kept.uploaded_by,'Omar Abdo');
+  assert.equal(kept.uploaded_by,'Omar Hale');
   assert.equal(text(kept.body),'the brief');
   const card=(await readCompanyCard(reader(),{company,card:id})).card;
   const listed=card.files.find(file=>file.name==='brief.txt');
-  assert.deepEqual(listed.by,{person:'Omar Abdo'});
+  assert.deepEqual(listed.by,{person:'Omar Hale'});
   const read=await readCardFile(reader(),{company,card:id,file:listed.key});
   assert.equal(read.state,'found');
   assert.equal(read.name,'brief.txt');
@@ -117,16 +117,16 @@ test('a bare path in the Agent\'s own work folder, in a Card\'s note or comment,
  try {
   const ad=profileOf(ads);
   fake.settings.profiles.set(ad,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
-  fake.settings.files.set(`/opt/data/work/${ad}`,[{name:'خطة المحتوى.docx',size:4}]);
-  fake.settings.fileBytes.set(`/opt/data/work/${ad}/خطة المحتوى.docx`,{body:'plan',type:'application/octet-stream'});
+  fake.settings.files.set(`/opt/data/work/${ad}`,[{name:'Łódź content plan.docx',size:4}]);
+  fake.settings.fileBytes.set(`/opt/data/work/${ad}/Łódź content plan.docx`,{body:'plan',type:'application/octet-stream'});
   const id=fake.settings.kanban.task({title:'Content plan',status:'done',assignee:ad}).id;
   fake.settings.kanban.run(id,{profile:ad,status:'done',outcome:'completed',ended_at:3,
-   summary:`الخطة جاهزة.\nالمسار: /work/${ad}/خطة المحتوى.docx\nMEDIA:/work/${ad}/خطة المحتوى.docx\nThe key is in /opt/data/auth.json`});
+   summary:`The plan is ready.\nPath: /work/${ad}/Łódź content plan.docx\nMEDIA:/work/${ad}/Łódź content plan.docx\nThe key is in /opt/data/auth.json`});
   fake.settings.kanban.comment(id,ad,`Also:\n/work/${ad}/gone.pdf`);
   const {card}=await readCompanyCard(reader(),{company,card:id});
   // Named once though written bare and by a tag; the comment's missing file is listed, and read as missing.
-  assert.deepEqual(card?.files.map(file=>[file.key,file.name,file.state]),[['s0','خطة المحتوى.docx','ready'],[`c${card?.comments[0]?.id}-0`,'gone.pdf','ready']]);
-  assert.equal(card?.summary,'الخطة جاهزة.\nالمسار: خطة المحتوى.docx\nThe key is in /opt/data/auth.json');
+  assert.deepEqual(card?.files.map(file=>[file.key,file.name,file.state]),[['s0','Łódź content plan.docx','ready'],[`c${card?.comments[0]?.id}-0`,'gone.pdf','ready']]);
+  assert.equal(card?.summary,'The plan is ready.\nPath: Łódź content plan.docx\nThe key is in /opt/data/auth.json');
   assert.equal(card?.comments[0]?.body,'Also:');
   const read=await readCardFile(reader(),{company,card:id,file:'s0'});
   assert.equal(read.state,'found');
@@ -144,12 +144,12 @@ test('a bare path an earlier Run wrote in its Agent\'s own work folder is listed
   fake.settings.fileBytes.set(`/opt/data/work/${ad}/draft.pdf`,{body:'the draft',type:'application/pdf'});
   const id=fake.settings.kanban.task({title:'Course brochure',status:'done',assignee:ad}).id;
   const first=fake.settings.kanban.run(id,{profile:ad,status:'done',outcome:'review_requested',ended_at:3,
-   summary:`المسودة هنا: /work/${ad}/draft.pdf\n/work/${ad}/draft.pdf\nThe key is in /opt/data/auth.json`});
+   summary:`The draft is here: /work/${ad}/draft.pdf\n/work/${ad}/draft.pdf\nThe key is in /opt/data/auth.json`});
   fake.settings.kanban.run(id,{profile:ad,status:'done',outcome:'completed',ended_at:5,summary:'Done.'});
   const card=(await readCompanyCard(reader(),{company,card:id})).card;
   assert.deepEqual(card.files.map(file=>[file.key,file.name,file.from,file.state]),[[`r${first.id}-0`,'draft.pdf','run','ready']]);
   // Each place the path was keeps the file's name; a path outside the work folder stays as written.
-  assert.equal(card.runs[0].summary,'المسودة هنا: draft.pdf\ndraft.pdf\nThe key is in /opt/data/auth.json');
+  assert.equal(card.runs[0].summary,'The draft is here: draft.pdf\ndraft.pdf\nThe key is in /opt/data/auth.json');
   assert.ok(!JSON.stringify(card).includes('/work/'),'no work path reaches the browser');
   const read=await readCardFile(reader(),{company,card:id,file:`r${first.id}-0`});
   assert.equal(read.state,'found');
@@ -240,7 +240,7 @@ test('a person removes their own file from the Task on the Engine; an Agent\'s n
   assert.deepEqual(await removeCardFile(reader(),{company,card:id,person:omar,file:'a1'}),{state:'removed'});
   assert.equal(kanban.attachments.length,0);
   assert.deepEqual(kanban.comments.filter(comment=>comment.task_id===id).map(comment=>[comment.author,comment.body]),[
-   ['Omar Abdo','File removed: brief.txt by Omar Abdo']]);
+   ['Omar Hale','File removed: brief.txt by Omar Hale']]);
   assert.ok(!(await readCompanyCard(reader(),{company,card:id})).card.files.some(file=>file.name==='brief.txt'));
   // A named Agent file is listed but is not a person's attachment to remove.
   const named=kanban.task({title:'Course post',status:'done',assignee:profileOf(ads)}).id;
@@ -269,9 +269,9 @@ test('a file a worker hands in from the work sandbox reaches its Card and is rea
   fake.settings.profiles.set(ad,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   const id=kanban.task({title:'Landing page headlines',status:'done',assignee:ad}).id;
   fake.settings.files.set('/opt/data/work',[{name:id,isFolder:true},{name:ad,isFolder:true}]);
-  fake.settings.fileBytes.set(`/opt/data/work/${id}/landing-headlines-ar.txt`,{body:'وفّر ساعتين كل أسبوع',type:'text/plain'});
+  fake.settings.fileBytes.set(`/opt/data/work/${id}/landing-headlines-ar.txt`,{body:'Łódź: save two hours a week',type:'text/plain'});
   fake.settings.files.set(`/opt/data/work/${id}`,[{name:'landing-headlines-ar.txt',size:23},{name:'cta.txt',size:8}]);
-  fake.settings.fileBytes.set(`/opt/data/work/${id}/cta.txt`,{body:'سجّل الآن',type:'text/plain'});
+  fake.settings.fileBytes.set(`/opt/data/work/${id}/cta.txt`,{body:'Łódź: sign up now',type:'text/plain'});
   fake.settings.files.set(`/opt/data/work/${profileOf(seo)}`,[{name:'secret.txt',size:6}]);
   // Another Task's own folder in the same work folder, which its own Card's readers may see and this one's may not.
   const other=kanban.task({title:'Pricing page',status:'done',assignee:ad}).id;
@@ -292,10 +292,10 @@ test('a file a worker hands in from the work sandbox reaches its Card and is rea
   const read=await readCardFile(reader(),{company,card:id,file:`${handed}-0`});
   assert.equal(read.state,'found');
   assert.equal(read.name,'landing-headlines-ar.txt');
-  assert.equal(text(read.body),'وفّر ساعتين كل أسبوع');
+  assert.equal(text(read.body),'Łódź: save two hours a week');
   assert.ok(fake.settings.managementRequests.some(request=>String(request.path).startsWith('/api/fs/download?')&&String(request.path).includes(encodeURIComponent(`/work/${id}/landing-headlines-ar.txt`))),'read in the sandbox');
   // The Engine's own name for the work folder is the same file, read in the sandbox.
-  assert.equal(text((await readCardFile(reader(),{company,card:id,file:`${handed}-4`})).body),'سجّل الآن');
+  assert.equal(text((await readCardFile(reader(),{company,card:id,file:`${handed}-4`})).body),'Łódź: sign up now');
   // Outside the work folder, in another Agent's own folder, or in another Task's: never asked for.
   for(const n of [1,2,5]) assert.deepEqual(await readCardFile(reader(),{company,card:id,file:`${handed}-${n}`}),{state:'missing'});
   assert.ok(!fake.settings.managementRequests.some(request=>/auth\.json|secret\.txt|pricing\.txt/.test(decodeURIComponent(String(request.path)))));
@@ -314,14 +314,14 @@ test('a Card\'s text, Markdown and CSV files are read for the Library\'s preview
  try {
   const id=fake.settings.kanban.task({title:'Landing page',status:'ready',assignee:profileOf(ads)}).id;
   const add=(name,body)=>addCardFile(reader(),{company,card:id,person:omar,file:{name,type:'application/octet-stream',body:new TextEncoder().encode(body)}});
-  await add('headlines.txt','عناوين الصفحة\nTwo');
+  await add('headlines.txt','Łódź headlines\nTwo');
   await add('notes.md','# Plan\n- one');
   await add('leads.csv','name,city\nMona,Cairo\n');
   await add('brief.pdf','%PDF-1.4');
   const preview=file=>previewCardFile(reader(),{company,card:id,me:omar,file});
   const size=words=>new TextEncoder().encode(words).byteLength;
   const type='application/octet-stream';
-  assert.deepEqual(await preview('a1'),{state:'found',preview:{name:'headlines.txt',kind:'text',type,byteSize:size('عناوين الصفحة\nTwo'),truncated:false,text:'عناوين الصفحة\nTwo'}});
+  assert.deepEqual(await preview('a1'),{state:'found',preview:{name:'headlines.txt',kind:'text',type,byteSize:size('Łódź headlines\nTwo'),truncated:false,text:'Łódź headlines\nTwo'}});
   assert.deepEqual((await preview('a2')).preview,{name:'notes.md',kind:'text',type,byteSize:size('# Plan\n- one'),truncated:false,text:'# Plan\n- one'});
   assert.deepEqual((await preview('a3')).preview,{name:'leads.csv',kind:'table',type,byteSize:size('name,city\nMona,Cairo\n'),truncated:false,text:'name,city\nMona,Cairo\n'});
   assert.deepEqual((await preview('a4')).preview,{name:'brief.pdf',kind:'none',type,byteSize:8,truncated:false,text:null});

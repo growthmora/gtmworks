@@ -21,7 +21,7 @@ const open = async (findings: ReturnType<typeof finding>[]) => {
   const body = url.searchParams.has('skill') ? { skill: skill(findings) } : url.searchParams.has('search') ? { skills: [skill(findings)] } : { places: [] };
   return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
  }));
- const screen = await render(<SkillHub company="rs-learning" text={words()}/>);
+ const screen = await render(<SkillHub company="pq-learning" text={words()}/>);
  await screen.getByRole('searchbox').fill('excel');
  await screen.getByRole('button', { name: words().hubSearch, exact: true }).click();
  await screen.getByRole('button', { name: words().hubReadLabel.replace('{0}', 'excel-author') }).click();
@@ -53,7 +53,7 @@ test('a safe Skill with no findings says the check found nothing and shows no co
 test('a search cut at the best matches says how many are shown, and one that is whole says nothing', async () => {
  let more = true;
  vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => new Response(JSON.stringify(String(input).includes('search=') ? { skills: [skill([])], more } : { places: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
- const screen = await render(<SkillHub company="rs-learning" text={words()}/>);
+ const screen = await render(<SkillHub company="pq-learning" text={words()}/>);
  const search = async () => { await screen.getByRole('searchbox').fill('excel'); await screen.getByRole('button', { name: words().hubSearch, exact: true }).click(); };
  await search();
  await expect.element(screen.getByText('These are the first 1. Add a word to find others.')).toBeInTheDocument();

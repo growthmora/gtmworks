@@ -80,7 +80,7 @@ test('a new area of the Plan board is added by its own files alone: its route an
   try {
    const port=/** @type {import('node:net').AddressInfo} */(server.address()).port;
    const ask=(/** @type {string} */ path)=>fetch(`http://127.0.0.1:${port}${path}`,{headers:{'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,
-    'x-gtmworks-role':'contributor','x-forwarded-prefix':'/c/rs-learning/plan/addon'}});
+    'x-gtmworks-role':'contributor','x-forwarded-prefix':'/c/pq-learning/plan/addon'}});
    const answered=await ask('/api/demo-area');
    assert.equal(answered.status,200);
    assert.deepEqual(await answered.json(),{hello:person});
