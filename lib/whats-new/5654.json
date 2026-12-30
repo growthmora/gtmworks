@@ -1,0 +1,5 @@
+{
+ "issue": 5654,
+ "date": "2026-12-30",
+ "en": { "title": "A Skill from a plugin can run its scripts", "body": "When a plugin you added to an Agent brings a Skill with scripts, the Agent can now run them." }
+}

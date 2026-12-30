@@ -37,6 +37,7 @@ Engine no longer holds takes its copy away, so a deleted Skill's script is as go
 
 # 3. What it leans on
 
-`agent.skill_utils.get_external_skills_dirs`; the profile's ssh workspace, as the Library's writes do
+`agent.skill_utils.get_external_skills_dirs`; a plugin's Skill lying in `<profile>/plugins/<name>/` (only the folder with its
+`SKILL.md` is copied, never the plugin's other files); the profile's ssh workspace, as the Library's writes do
 ([library-writes.md](library-writes.md)); and the folder names of `CACHES` there. `HERMES_SKILL_DIR`'s and the notes'
 wording is not read.
