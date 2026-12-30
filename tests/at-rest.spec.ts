@@ -123,3 +123,17 @@ test('a press at a place the test measured scrolls to what it measured when its 
   await page.mouse.click(covered.x + 10, covered.y + 5);
   expect((await said()).at(-1)).toBe('over 10,5');
 });
+
+test('a press scrolls to what the test measured though the page draws it anew meanwhile', async ({ page }) => {
+  await page.setContent(page_('#list{width:200px;height:100px;overflow:auto}#list div{height:40px;position:relative}', '<div id="list"><div id="a"></div><div id="b"></div><div id="c"></div><div id="d"></div></div>'));
+  const row = (await page.locator('#c').boundingBox())!;
+  // As the press asks whether its list cuts the row off, the row moves for a few frames, and then another is drawn in its stead.
+  await page.evaluate(() => {
+    const said: string[] = []; Object.assign(window, { said }); addEventListener('mousedown', event => said.push(`${(event.target as Element).id} ${event.offsetX},${event.offsetY}`));
+    const old = document.getElementById('c')!, anew = old.cloneNode(true) as HTMLElement; let frames = 0;
+    const slide = () => { if (++frames > 10) { old.replaceWith(anew); said.push('drawn anew'); return; } old.style.left = `${frames * 3}px`; requestAnimationFrame(slide); };
+    old.contains = function (other) { if (!frames) slide(); return Node.prototype.contains.call(this, other); };
+  });
+  await page.mouse.move(row.x + 10, row.y + 30); await page.mouse.down(); await page.mouse.up();
+  expect(await page.evaluate(() => (window as unknown as { said: string[] }).said)).toEqual(['drawn anew', 'c 10,30']);
+});

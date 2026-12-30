@@ -96,22 +96,33 @@ export async function whereMeasuredIsNow(page: Page, point: { x: number, y: numb
   // The smallest thing measured there is the one meant: a card, not the board that holds it, which was measured too.
   const held = (measured.get(page) ?? []).filter(({ box }) => point.x >= box.x && point.x <= box.x + box.width && point.y >= box.y && point.y <= box.y + box.height)
     .sort((one, other) => one.box.width * one.box.height - other.box.width * other.box.height)[0];
-  const [element, another] = held ? await held.what.elementHandles() : [];
-  if (!element || another) return point;
+  if (!held) return point;
   const inside = (at: number, size: number) => Math.min(Math.max(at, 1), Math.max(size - 1, 1));
   const place = (box: Box) => Math.abs(box.x - held.box.x) < 1 && Math.abs(box.y - held.box.y) < 1 ? point
     : { x: box.x + inside(point.x - held.box.x, box.width), y: box.y + inside(point.y - held.box.y, box.height) };
-  let now = await element.boundingBox();
-  if (!now) return point;
-  if (place(now) !== point) now = await held.what.boundingBox();
-  // Its list may cut it off there (a card scrolled to, and then the window made larger): the pointer would press what holds
-  // the list. A person scrolls to the card first, and so does the press.
-  if (now && await element.evaluate(cutOff, place(now)).catch(() => false)) { await held.what.scrollIntoViewIfNeeded(); now = await held.what.boundingBox(); }
-  return now ? place(now) : point;
+  for (const until = Date.now() + patience; ;) {
+    const [element, another] = await held.what.elementHandles();
+    if (!element || another) return point;
+    try {
+      let now = await element.boundingBox();
+      if (now && place(now) !== point) now = await held.what.boundingBox();
+      // Its list may cut it off there (a card scrolled to, and then the window made larger): the pointer would press what holds
+      // the list. A person scrolls to the card first, and so does the press.
+      if (now && await element.evaluate(cutOff, place(now)).catch(() => false)) { await element.scrollIntoViewIfNeeded(); now = await held.what.boundingBox(); }
+      // Drawn anew meanwhile, what was read is of an element that left the page: the one there now is found and looked at (#5557).
+      if (Date.now() < until && await offThePage(element)) continue;
+      return now ? place(now) : point;
+    } catch (error) {
+      if (Date.now() >= until || !await offThePage(element)) throw error;
+    } finally { await element.dispose().catch(() => {}); }
+  }
 }
+/** Whether an element was taken off the page. */
+const offThePage = (element: ElementHandle<Node>) => element.evaluate(node => !node.isConnected).catch(() => false);
 /** In the page: whether something that scrolls or clips around the element, or the window, leaves the point out of sight. */
 function cutOff(element: Element, { x, y }: { x: number, y: number }) {
-  if (element.contains(document.elementFromPoint(x, y))) return false;
+  // One that left the page has no styles to read, and is cut off by nothing.
+  if (!element.isConnected || element.contains(document.elementFromPoint(x, y))) return false;
   if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return true;
   for (let around = element.parentElement; around; around = around.parentElement) {
     const style = getComputedStyle(around), box = around.getBoundingClientRect();
