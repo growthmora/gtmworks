@@ -237,18 +237,18 @@ What the one person a Plan board's Admin named for it said of a Content submissi
 _Avoid_: Approval (a Permission request's), Agreement (a Whiteboard's), Review (a Task's), verdict, sign-off
 
 **On hold / موقوف مؤقتًا**:
-What a Content submission is while the team keeps it from its reviewer: a member of the board, a person or a member Agent, put it there with a reason, kept with their name and the time (#5556). It leaves the reviewer's feed and is not submitted over until a member takes it off hold, and then it waits as it did. It is no Content answer: nobody decided about the content.
+What a Content submission is while the team keeps it from the person who answers it: a member of the board, a person or a member Agent, put it there with a reason, kept with their name and the time (#5556). It leaves that person's feed and is not submitted over until a member takes it off hold, and then it waits as it did. It is no Content answer: nobody decided about the content.
 _Avoid_: Blocked (a Task's), paused, parked, changes requested
 
 **Focus / فوكس**:
-A view of a Plan board that has a content reviewer: its cards by whom they wait for (#5556). Your Review (Waiting for someone, to everyone else), Changes requested, On hold and Rejected are read from the board's Content submissions and answers, never from a list, a title, a tick or a vote; Scheduled and No date from its Schedule list. It moves no card and answers nothing: an answer is given in Review content.
+A view of a Plan board whose Admin named the person who answers its content: its cards by whom they wait for (#5556). Your Review (Waiting for someone, to everyone else), Changes requested, On hold and Rejected are read from the board's Content submissions and answers, never from a list, a title, a tick or a vote; Scheduled and No date from its Schedule list. It moves no card and answers nothing: an answer is given in Review content.
 _Avoid_: dashboard, My work, inbox, review list
 
 **Schedule list / ليستة الجدول**:
 The one open list a Plan board's Admin named as where the board keeps what is ready to go out (#5556). Its cards with a due date are Scheduled in Focus, and its cards without one stand under No date there and over the days of the Calendar. It is kept by its id, so renaming or moving the list changes nothing; archived, the board has none. Being on it publishes nothing.
 _Avoid_: publishing queue, calendar list, Scheduled list by its name
 
-**Channel of a piece / قناة من نفس القطعة**:
+**Joined card / نفس القطعة**:
 A Plan card said by a member of its board to be the same piece of content as another card of that board, on another marketing channel (#5556). Each stays a card of its own, with its own dates and submissions. The Calendar shows the ones due at the same minute as one entry, which moves whole or not at all. Nothing joins two cards by a title or a text they share.
 _Avoid_: linked card, mirror, duplicate, campaign
 
