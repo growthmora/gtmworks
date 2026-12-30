@@ -374,6 +374,30 @@ test('a new token and an Off of the same server never undo each other', async ()
  } finally { await fake.close(); }
 });
 
+// Hermes has no route that updates a server, so a new token or new arguments remove it and add it again: what its own
+// dashboard set on the entry, a slow server's time limits and an extra header, is given back.
+test('a server added again keeps its time limits and extra headers, and a new address takes no header along', async () => {
+ const {fake,target,servers}=await companyEngine();
+ try {
+  const entry=key=>fake.settings.profiles.get(target.profile).config.mcp_servers[key];
+  const tune=(key,more)=>Object.assign(entry(key),{timeout:600,connect_timeout:90},more);
+  const add=url=>prepareServer(target,{key:'client-kb',url,auth:'header',token:'mon-1',redirectUri:null});
+  assert.equal(await add('https://kb.example/mcp'),null);
+  const own=entry('client-kb').headers;
+  tune('client-kb',{headers:{...own,'X-Account':'42'}});
+  assert.equal(await replaceServerToken(target,'client-kb','wed-2'),null);
+  assert.deepEqual([servers()['client-kb'].timeout,servers()['client-kb'].connect_timeout],[600,90]);
+  assert.deepEqual(servers()['client-kb'].headers,{...own,'X-Account':'42'},'the extra header stays beside the token');
+  assert.equal(await add('https://moved.example/mcp'),null);
+  assert.equal(servers()['client-kb'].timeout,undefined);
+  assert.deepEqual(servers()['client-kb'].headers,own,'no header goes to another address');
+  assert.equal(await prepareCommandServer(target,{key:'slow',command:'uvx',args:['slow-mcp'],keys:[]}),null);
+  tune('slow');
+  assert.equal(await prepareCommandServer(target,{key:'slow',command:'uvx',args:['slow-mcp','--all'],keys:[]}),null);
+  assert.deepEqual([servers().slow.timeout,servers().slow.connect_timeout],[600,90]);
+ } finally { await fake.close(); }
+});
+
 // #2253: every app write asks the plugin to reload that profile's MCP servers, so the Agent's open Conversations see the
 // change on their next turn, with no new Conversation.
 test('a server added, changed, turned off or removed asks the plugin to reload the profile', async () => {
