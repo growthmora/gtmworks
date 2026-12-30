@@ -9,7 +9,7 @@ import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation
 import type { LiveRun } from '@/app/run-activity';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { Thought } from '@/lib/conversations';
-import { caughtUp, withThought } from '@/lib/live-steps.mjs';
+import { caughtUp, wholeView, withThought } from '@/lib/live-steps.mjs';
 import type { LiveDelta, LiveDetail, LiveLine, LiveSumming, LiveThought, LiveView, LiveWait } from '@/lib/live-steps.mjs';
 import type { LiveBeat } from '@/lib/live-beat.mjs';
 import type { TeamShelf } from '@/lib/engine/turns.mjs';
@@ -68,7 +68,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
    // drawn of the open Turn stays until that read has it.
    let open=false; let moved=false;
    for(let failures=0;!stopped.signal.aborted;) {
-    let said=''; let thoughtSaid=''; let thought:Thought[]=[]; let got=false; let unreachable=false; const following=moved&&open; if(!moved) open=false; moved=false;
+    let said=''; let thoughtSaid=''; let thought:Thought[]=[]; let held:LiveView|null=null; let got=false; let unreachable=false; const following=moved&&open; if(!moved) open=false; moved=false;
     try {
      const response=await fetch(`/api/team-chat-live?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}${following?'&following=1':''}`,{cache:'no-store',signal:stopped.signal});
      // Not allowed, or the Agent gone: no later read can answer. Signed out is asked again, slower each time (#4225): the person
@@ -82,8 +82,9 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
       if(done) break;
       buffer+=value;
       for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
-       const line=JSON.parse(buffer.slice(0,at)) as Line; buffer=buffer.slice(at+1);
-       got=true;
+       // `held`: the view this read has told so far, which each change goes into (#5542).
+       const line=wholeView(held,JSON.parse(buffer.slice(0,at)) as Line); buffer=buffer.slice(at+1);
+       got=true; if(!line) continue;
        if('beat' in line) continue;
        if('moved' in line) { moved=true; continue; }
        // The main Agent made or removed an Agent (#4607): the lists that show the team are read again.
@@ -102,7 +103,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
         }
         // The Engine cannot be reached for this Agent: a read that says so is a failed read, asked again slower each time.
         if(line.end==='unreachable') unreachable=true;
-        said=''; thoughtSaid=''; thought=[]; clear();
+        said=''; thoughtSaid=''; thought=[]; held=null; clear();
        }
        else if('asking' in line&&line.asking&&typeof line.asking==='object') {
         const told=line.asking as LiveAsking;
@@ -117,7 +118,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
        else if('detail' in line&&line.detail&&typeof line.detail==='object') { const {call,...detail}=line.detail as {call:string}&StepDetail; setDetails(now=>new Map(now).set(call,detail)); }
        else if('thought' in line&&typeof line.thought==='string') { thoughtSaid+=line.thought; thought=withThought(thought,line as LiveThought); if(caughtUp(thoughtSaid,drawn.thought)) { drawn.thought=thoughtSaid; setThoughts(thought); } setThinking(!('over' in line)); setWait(''); setSumming(false); setWorking(true); }
        else if('delta' in line&&typeof line.delta==='string') { said+=line.delta; if(caughtUp(said,drawn.said)) { drawn.said=said; setReply(said); } setThinking(false); setWait(''); setSumming(false); setWorking(true); }
-       else if('steps' in line) { const next=line as LiveView; setWait(''); setSumming(false); if(next.steps.length||next.now) setThinking(false); setView(before=>onThisClock(next,before)); setWorking(true); }
+       else if('steps' in line) { const next=line as LiveView; held=next; setWait(''); setSumming(false); if(next.steps.length||next.now) setThinking(false); setView(before=>onThisClock(next,before)); setWorking(true); }
       }
      }
     } catch { if(stopped.signal.aborted) return; }

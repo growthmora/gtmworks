@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { detailLine, liveView, mostLiveSteps, withStep } from '../lib/live-steps.mjs';
+import { detailLine, foldedLines, liveChange, liveView, wholeView, withStep } from '../lib/live-steps.mjs';
 
 // #646 as a Conversation's live page folds what its Turn's socket sends (lib/conversation-live.mjs): each call starting
 // and ending, folded into what its reader sees, and nothing kept.
@@ -15,8 +15,6 @@ test('a replayed start is drawn once; an end with no id closes the oldest open c
  assert.equal(withStep(ended,{call:'zzz',tool:'web_search',preview:null,state:'done'}),ended);
  const mixed=withStep(withStep([],{call:'call_a',tool:'terminal',preview:'ls',state:'started'}),{call:'#7',tool:'terminal',preview:'pwd',state:'started'});
  assert.deepEqual(liveView('r',withStep(mixed,{call:null,tool:'terminal',preview:null,state:'done'})),{run:'r',steps:[{tool:'terminal',preview:'pwd',state:'done'}],now:{tool:'terminal',preview:'ls'}},'an end with no id never closes a call the Engine gave an id');
- const full=Array.from({length:mostLiveSteps},(_,index)=>({call:`c${index}`,tool:'t',preview:null,state:/** @type {const} */('done')}));
- assert.equal(withStep(full,{call:'more',tool:'t',preview:null,state:'started'}),full,'a Turn past its limit shows its first calls');
 });
 
 // #1329: Hermes's label of a call is kept from its start, on the call made now and on the call once it ended, beside its
@@ -44,4 +42,23 @@ test('a live step that wrote on a whiteboard keeps which one and what it wrote t
  const started=withStep([],{call:'c1',tool:'whiteboard_change',preview:null,state:'started'});
  const ended=withStep(started,{call:'c1',tool:'whiteboard_change',preview:null,state:'done',whiteboard:'b-1',whiteboardThings:['1a2b3c4d']});
  assert.deepEqual(liveView('r',ended).steps,[{tool:'whiteboard_change',preview:null,state:'done',whiteboard:'b-1',whiteboardThings:['1a2b3c4d']}]);
+});
+
+// #5542: after a read's first view, a line tells the one call that started or ended, and the reader's fold makes the whole view of it.
+test('each change folds into the view that names every call, one of several open at once ending in its own place',()=>{
+ const steps=[
+  {call:'a',tool:'terminal',preview:'ls',state:'started',label:'List'},{call:'b',tool:'read_file',preview:'x.md',state:'started'},
+  {call:'b',tool:'read_file',preview:null,state:'done'},{call:'c',tool:'whiteboard_change',preview:null,state:'started'},
+  {call:'a',tool:'terminal',preview:null,state:'failed',error:'no such file'},{call:'c',tool:'whiteboard_change',preview:null,state:'done',whiteboard:'b-1'}];
+ let calls=[]; let held=liveView('r',calls,{named:true}); const lines=[held];
+ for(const step of steps) {
+  const next=withStep(calls,/** @type {any} */(step)); const line={change:{run:'r',...liveChange(calls,next)}}; calls=next; lines.push(line);
+  held=wholeView(held,line);
+  assert.deepEqual(held,liveView('r',calls,{named:true}),`after ${step.call} ${step.state}`);
+ }
+ assert.deepEqual(held.steps.map(step=>step.call),['a','b','c']);
+ assert.deepEqual(foldedLines(lines),[held],'a late reader is told one whole view');
+ assert.equal(wholeView(null,lines[1]),null,'a change of a view never read draws nothing');
+ assert.equal(wholeView({...held,run:'other'},lines[1]),null,'nor does one of another Turn');
+ assert.equal(wholeView(held,lines[0]),lines[0],'any other line is itself');
 });
