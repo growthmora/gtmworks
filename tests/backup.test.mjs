@@ -19,12 +19,9 @@ function archivedPaths() {
   const start = install.indexOf('} > /tmp/entries', copy);
   assert.ok(copy >= 0 && start > copy && install.indexOf('cp /tmp/entries /staging/entries', start) > start, 'the held copy keeps its list for the archive');
   // Since #1803 tar archives each entry by its own path, listed by `find` from the folders and files the backup holds:
-  // the paths every walk that feeds the list starts from (written into it, or into /tmp/found, which it reads), up to
-  // each walk's first test.
+  // the paths every walk that writes the list starts from, up to each walk's first test.
   const list = install.slice(install.lastIndexOf('\n      {\n', start), start);
-  const found = install.slice(copy, start).split('\n').map(line => line.trim())
-    .filter(line => line.startsWith('find ') && /> \/tmp\/found( \|\| walked)?$/.test(line));
-  const finds = [...list.split('\n').map(line => line.trim()).filter(line => line.startsWith('find ')), ...found];
+  const finds = list.split('\n').map(line => line.trim()).filter(line => line.startsWith('find '));
   assert.ok(finds.length > 0, 'the archive is made from the paths its list finds');
   return finds.flatMap(line => {
    const args = line.split(/\s+/).slice(1).filter(arg => arg !== '\\');
@@ -56,11 +53,10 @@ test('every archive path belongs to one item the section names, and every item n
   }
 });
 
-// ADR 0048: a copy an Agent's Git made on the same disk shares its files by second names, and misses them after a restore.
 test('what the installer leaves out of the folders it copies is named as not included', () => {
   const installer = readFileSync('scripts/install.sh', 'utf8');
   const named = new Set(backupExcludes.map(item => item.title));
-  for (const [leavesOut, title] of [[/-type f -links \+1/, 'settingsBackupExcludeLinks'], [/node_modules/, 'settingsBackupExcludeCaches']]) {
+  for (const [leavesOut, title] of [[/! -type l /, 'settingsBackupExcludeLinks'], [/node_modules/, 'settingsBackupExcludeCaches']]) {
     assert.match(installer, leavesOut);
     assert.ok(named.has(title), title);
   }

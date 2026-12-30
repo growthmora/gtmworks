@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, statSync, existsSync, symlinkSync, linkSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, statSync, existsSync, symlinkSync, linkSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -91,7 +91,8 @@ test('backup and restore round-trip every Engine\'s volume and key; failed extra
  // Names a listing also uses to show a link, or a folder above, are names like any other: the check once refused the whole
  // backup for one, so no backup of such an install was ever kept.
  for(const [name,text] of plainNames) { mkdirSync(join(directory,'volumes/gtmworks-folder-second-company/ag-second',name,'..'),{recursive:true}); writeFileSync(join(directory,'volumes/gtmworks-folder-second-company/ag-second',name),text); }
- // The links an Agent can make in it: a restore refuses a link member, so the backup leaves them out and keeps the file.
+ // The links an Agent can make in it: a restore refuses a link member, so the backup leaves out the one that points to the
+ // file, and holds the file with two names under both.
  symlinkSync('brief.md',join(directory,'volumes/gtmworks-folder-first/co-first/latest.md'));
  linkSync(join(directory,'volumes/gtmworks-folder-first/co-first/brief.md'),join(directory,'volumes/gtmworks-folder-first/co-first/brief-again.md'));
  writeFileSync(join(directory,'volumes/gtmworks-folder-first/co-first/.cache/big.bin'),'cache');
@@ -199,7 +200,7 @@ if(args[0]==='compose') {
   if(process.env.FAIL_EXTRACTION==='1') process.exit(9);
  }
  // The compressing helper reads the staging volume alone.
- if(command[0]==='sh'&&String(command[2]).includes('tar -czf')&&!variables.SINCE) assert.ok(args.includes('gtmworks-install-backup:/staging:ro'),'the archive is compressed from the staging volume');
+ if(command[0]==='sh'&&String(command[2]).includes('tar -czf')&&!variables.SINCE) assert.ok(args.includes('gtmworks-install-backup:/staging'),'the archive is compressed from the staging volume');
  mkdirSync(root+'/tmp',{recursive:true});
  const mapped=command.map(arg=>arg==='/' ? root : arg
   .replaceAll('/tmp/',root+'/tmp/')
@@ -304,14 +305,13 @@ exit $status
  assert.ok(entries.includes('work/second-company/ag-second/site/index.html'));
  assert.ok(!entries.some(entry=>/\/(\.cache|node_modules)\//.test(entry)),'the archive holds no tool cache');
  assert.ok(!entries.includes('work/first/co-first/latest.md'),'the archive holds no symbolic link of a work folder');
- assert.equal(entries.filter(entry=>/^work\/first\/co-first\/brief(-again)?\.md$/.test(entry)).length,1,'a file with two names is archived once, by one of them');
  assert.ok(entries.includes('work/first/co-first/report.md'),'a file also linked into a cache keeps its name outside it');
  assert.ok(!entries.some(entry=>entry==='opt/data/'||entry.startsWith('opt/data/')),'the new layout holds no opt/data');
  // No Engine's rebuildable content and no link member at all: a restore refuses one, and never follows one (#1803).
  assert.ok(!entries.some(entry=>/^engines\/[^/]+\/(cache|installs|environments)\//.test(entry)),'the archive holds nothing an Engine rebuilds');
  assert.ok(entries.includes('work/second-company/ag-second/fixtures/engines/first/cache/kept.md'),'a nested path that ends like a left-out folder is kept');
- for(const name of ['ab','x1']) assert.ok(entries.includes(`engines/first/agents/${name}`),`the archive keeps engines/first/agents/${name}`);
- for(const name of ['latest.md','climbs','absolute','SOUL.md.copy','a*','x[1]']) assert.ok(!entries.includes(`engines/first/agents/${name}`),`the archive leaves out engines/first/agents/${name}`);
+ for(const name of ['ab','x1','SOUL.md.copy']) assert.ok(entries.includes(`engines/first/agents/${name}`),`the archive keeps engines/first/agents/${name}`);
+ for(const name of ['latest.md','climbs','absolute','a*','x[1]']) assert.ok(!entries.includes(`engines/first/agents/${name}`),`the archive leaves out engines/first/agents/${name}`);
  for(const socket of ['engines/first/gateway.sock','engines/first/agents/loop.sock']) assert.ok(!entries.includes(socket),`the archive names no socket: ${socket}`);
  const members=spawnSync('tar',['-tvzf',join(directory,archive)],{encoding:'utf8'});
  assert.equal(members.status,0,members.stderr);
@@ -325,7 +325,7 @@ exit $status
  // The archive holds the install as it was at the hold: what changed, appeared or changed kind at the boundary as it
  // was then, nothing removed before it, and no postmaster.pid, which would name a process a restored database is not.
  const read=entry=>spawnSync('tar',['-xzOf',join(directory,archive),entry],{encoding:'utf8'}).stdout;
- assert.equal(read('work/first/co-first/brief.md')||read('work/first/co-first/brief-again.md'),'changed at the boundary');
+ for(const name of ['brief.md','brief-again.md']) assert.equal(read(`work/first/co-first/${name}`),'changed at the boundary',`a file with two names is held under both: ${name}`);
  assert.equal(read('work/second-company/ag-second/site/new.html'),'made at the boundary');
  assert.equal(read('work/first/co-first/folder-later/note.md'),'inside');
  assert.equal(read('var/lib/postgresql/data/saved'),'row written at the boundary');
@@ -409,10 +409,9 @@ exit $status
  // Each Company's work folder is emptied and put back as the archive kept it, its caches left out (#399).
  const restored=readdirSync(join(directory,'volumes/gtmworks-folder-first/co-first'));
  assert.ok(restored.includes('report.md'),restored.join());
- const brief=restored.filter(name=>!['report.md','folder-later'].includes(name));
- assert.equal(brief.length,1,brief.join());
+ assert.deepEqual(restored.filter(name=>!['report.md','folder-later'].includes(name)).sort(),['brief-again.md','brief.md'],'both names of one file come back');
  // The brief as it was at the hold, written at the boundary through one of its two names.
- assert.equal(readFileSync(join(directory,'volumes/gtmworks-folder-first/co-first',brief[0]),'utf8'),'changed at the boundary');
+ for(const name of ['brief.md','brief-again.md']) assert.equal(readFileSync(join(directory,'volumes/gtmworks-folder-first/co-first',name),'utf8'),'changed at the boundary',name);
  assert.equal(readFileSync(join(directory,'volumes/gtmworks-folder-first/co-first/folder-later/note.md'),'utf8'),'inside');
  assert.deepEqual(readdirSync(join(directory,'volumes/gtmworks-folder-second-company/ag-second/site')).sort(),['index.html','new.html']);
  assert.doesNotMatch(restore.stdout,/Hermes data was not in this backup/);
@@ -715,4 +714,31 @@ test('the archive never takes the last of the disk, and is written once', t => {
  const failed=run({FREE:'2000',HELPER_EXIT:'1'});
  assert.equal(failed.status,1);
  assert.match(failed.stderr,/^The backup could not compress the archive \(is the disk full\?\), so nothing was archived\.$/m);
+});
+
+// ADR 0048: Git makes a copy on the same disk out of second names, and that copy was broken after a restore. tar writes a
+// second name as a link, which a restore refuses, so the helper's own script runs here over a staging folder.
+test('a file with several names is in the archive under each of them, and never as a link', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-names-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const staging=join(directory,'staging'), data=join(staging,'data');
+ mkdirSync(join(data,'work/first/copy'),{recursive:true}); mkdirSync(join(directory,'tmp'));
+ const files=['work/first/plan -> 1.txt','work/first/copy/plan.txt','work/first/copy/third.txt','work/first/alone.txt'];
+ writeFileSync(join(data,files[0]),'the plan',{mode:0o640}); utimesSync(join(data,files[0]),1e9,1e9);
+ for(const name of files.slice(1,3)) linkSync(join(data,files[0]),join(data,name));
+ writeFileSync(join(data,files[3]),'alone');
+ writeFileSync(join(staging,'entries'),['work','work/first','work/first/copy',...files].join('\n')+'\n');
+ const install=readFileSync('scripts/install.sh','utf8'), start=install.indexOf('backup_compress() {');
+ const script=(/sh -ec '\n([^]*?)\n {2}' \|\|/.exec(install.slice(start))?.[1]??'').replaceAll('/tmp/',`${directory}/tmp/`).replaceAll('/staging',staging);
+ assert.match(script,/tar -czf -/);
+ const made=spawnSync('sh',['-ec',script],{env:{...process.env,BACKUP_SLOW:''}});
+ assert.equal(made.status,0,String(made.stderr));
+ writeFileSync(join(directory,'backup.tgz'),made.stdout);
+ const listed=spawnSync('tar',['-tvzf',join(directory,'backup.tgz')],{encoding:'utf8'}).stdout.trimEnd().split('\n');
+ assert.equal(listed.length,7); assert.deepEqual(listed.filter(line=>/^[lh]| link to /.test(line)),[],'no link member');
+ mkdirSync(join(directory,'back')); assert.equal(spawnSync('tar',['-xpzf',join(directory,'backup.tgz'),'-C',join(directory,'back')]).status,0);
+ for(const name of files.slice(0,3)) {
+  const file=join(directory,'back',name), at=statSync(file);
+  assert.deepEqual([readFileSync(file,'utf8'),at.mode&0o777,at.mtimeMs,at.nlink],['the plan',0o640,1e12,1],name);
+ }
 });
