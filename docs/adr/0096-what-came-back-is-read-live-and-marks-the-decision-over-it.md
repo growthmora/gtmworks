@@ -29,6 +29,8 @@ Decision it marks, and when.
    words, and says that what came back could not be read.
 8. **An Agent looks a Decision over only when a person asks.** An outline says how much came back in one phrase; the results come with the read
    of one branch, on lines of their own mark (`|`), so they are not taken for the node's details (`>`). The Agent proposes and the person decides.
+   Under a Goal or a Strategy handed over to it, the main Agent looks over and decides what it agreed to, once
+   [ADR 0101](0101-the-main-agent-agrees-to-a-decision-under-a-strategy-a-person-handed-over.md) is built.
 
 ## Considered options
 
