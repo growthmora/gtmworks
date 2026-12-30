@@ -34,7 +34,8 @@ const refusals:Record<string,string>={cardMoveWaits:'cardMoveWaits',cardMoveRefu
  */
 export async function moveCard({company,card,from,to,t,columnName,workflow,onBoard,fromWindow=false,summary,board=boardChoice(company)}:{company:string,card:string,from:string,to:string,t:(key:string,...values:unknown[])=>string,
  columnName:(column:string)=>string,workflow:{columns?:BoardColumn[],manual?:Record<string,string[]>}|null,onBoard:(answer:ChangeAnswer)=>void,fromWindow?:boolean,summary?:string,board?:string}):Promise<boolean> {
- if(from===to) return false;
+ // Already there: a completion's note has nowhere to go, so it is said.
+ if(from===to) { if(summary) toast(t('cardMoveStale'),{icon:'x'}); return false; }
  // A move a Task window's act makes (the right-click menu's, #2535) is written as the window writes it: the person's name on the Task's Activity log.
  const as=fromWindow?{fromWindow:true}:{};
  const answer=await changeCard(company,card,{column:to,was:from,...as,...summary?{summary}:{}},board);

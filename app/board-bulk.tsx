@@ -75,9 +75,9 @@ export function useBulk({company,cards,columns,manual,columnName,onBoard,refresh
   return {changed:answers.flatMap(answer=>answer.changed??[]),left:[...answers.flatMap(answer=>[...answer.left??[],...(answer.unnamed??[]).map(id=>({id,why:'unnamed' as Why}))]),...unanswered.map(id=>({id,why:'unanswered' as Why}))]};
  }
  /** Moves the Tasks into the column `to`, told with Undo for six seconds where the Engine takes them back. */
- async function move(ids:string[],to:string,{summary,refused=[]}:{summary?:string,refused?:string[]}={}) {
+ async function move(ids:string[],to:string,{summary,refused=[],seen}:{summary?:string,refused?:string[],seen?:ReadonlyMap<string,string>}={}) {
   const board=boardChoice(company);
-  const before=new Map(ids.map(id=>[id,cards.find(card=>card.id===id)?.column??'']));
+  const before=new Map(ids.map(id=>[id,seen?.get(id)??cards.find(card=>card.id===id)?.column??'']));
   const done=ids.length?await apply(ids,{status:to,was:Object.fromEntries(before),...summary?{summary}:{}}):{changed:[],left:[]};
   if(!done) return null;
   const all=[...done.left,...refused.map(id=>({id,why:'engine' as Why}))];
