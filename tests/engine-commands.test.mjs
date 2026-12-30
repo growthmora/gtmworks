@@ -412,7 +412,10 @@ test('/model and /reasoning stand for the control of one\'s own private Conversa
 
 test('/context names the chat\'s model and Provider only to who may pick them (#5604)', () => {
  const said='Conversation: 2 messages\n  user: 1, assistant: 1\nModel: some/model-1\nProvider: auto\n\nContext window: 19,924 / 128,000 tokens (16%)';
- for(const role of ['manager','owner']) assert.equal(readableBy(role,'/context',said),said);
+ // "Provider: auto" is what the pinned Engine prints whatever the chat runs on: nobody is shown it.
+ for(const role of ['manager','owner']) assert.equal(readableBy(role,'/context',said),said.replace('Provider: auto\n',''));
+ // A Provider an Engine does name is a Manager's to read.
+ assert.equal(readableBy('manager','/context','Provider: openai-codex\n'),'Provider: openai-codex\n');
  assert.equal(readableBy('contributor','/context',said),'Conversation: 2 messages\n  user: 1, assistant: 1\n\nContext window: 19,924 / 128,000 tokens (16%)');
  // Another command's words are left as they are.
  assert.equal(readableBy('contributor','/version',said),said);
