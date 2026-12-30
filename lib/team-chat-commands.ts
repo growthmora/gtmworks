@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { agentEngine, type ProfileEngine } from './engine/handle.mjs';
-import { argumentsFor, beginsCommand, commandsFor, firstWord, helpWords, typedCommand, type Catalogue, type RefusedFor } from './engine-commands.mjs';
+import { argumentsFor, beginsCommand, commandsFor, firstWord, helpWords, readableBy, typedCommand, type Catalogue, type RefusedFor } from './engine-commands.mjs';
 import { keptRun, roleOf } from './conversation-commands.mjs';
 import { roleAtLeast } from './member-roles.mjs';
 import { commandInvocationText, onlyWrites, personsMessage, writesMessage } from './skill-invocation.mjs';
@@ -123,7 +123,7 @@ async function runOnce(db:Database,{company,agent,person,text,sendKey,carry=[]}:
   if(shelf.state!=='done') return {state:'failed',...failures[shelf.state==='replaced'?'failed':shelf.state]};
  }
  const ran=await read.engine.teamChat.command({agent,company,name,arg,builds});
- if(ran.state==='output') return {state:'output',name,output:ran.output};
+ if(ran.state==='output') return {state:'output',name,output:readableBy(read.role,name,ran.output)};
  if(ran.state==='unfit') return {state:'refused',name,who:'team'};
  if(ran.state!=='send') return {state:'failed',...failures[ran.state]};
  // The Member's own message from here: one Run under their name, checked and sent as every message of this chat is. A send that

@@ -1,0 +1,5 @@
+{
+ "issue": 5680,
+ "date": "2026-12-31",
+ "en": { "title": "A team chat says when a rate limit resets", "body": "When your message was stopped by your provider’s rate limit, the team chat now says so and when the limit resets." }
+}
