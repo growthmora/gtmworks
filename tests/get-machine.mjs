@@ -84,7 +84,10 @@ case "$op" in
  restore) [ -z "\${RESTORE_FAILS:-}" ] || exit 1; exit 0;;
  # The files written since a kept backup, saved before it is put back (#4451): the real one is proved in install-backup.test.mjs.
  save-since) [ -z "\${SAVE_FAILS:-}" ] || { echo 'tar: write error: No space left on device' >&2; exit 1; }
-  echo "files written since $2" > "$3"; exit 0;;
+  echo "files written since $2" > "$3"
+  # A folder where a restore writes its record, so that write fails after everything was stopped.
+  [ -z "\${RECORD_UNWRITABLE:-}" ] || mkdir "$RECORD_UNWRITABLE"
+  exit 0;;
  # Whether every Company's Agents can take the release after the pages (#4492): the real one is proved in leaves-agents.test.mjs.
  agents-follow) [ -z "\${AGENTS_FOLLOW:-}" ] || exit 0; echo "\${FOLLOW_SAYS:-it pins another Engine than gtmworks-engine-first runs.}"; exit "\${FOLLOW_STATUS:-82}";;
  # One Company's Agents updated alone (#4492): the real one is proved in company-agents-update.test.mjs. AGENTS_END is how
@@ -394,6 +397,7 @@ case "$*" in
   [ ! -f "$DB_FILE" ] || cat "$DB_FILE"
   case "$sql" in *plan_board.migrations*) [ ! -f "$ADDON_FILE" ] || sed 's#^#plan-board/#' "$ADDON_FILE";; esac;;
  *'config --services') printf 'db\\nweb\\nworker\\n'; [ "\${COMPOSE_PROFILES:-}" != addons ] || echo plan-board;;
+ 'ps -q --filter name=^gtmworks-') echo id-engine-running;;
  *' ps -aq '*) eval "service=\\\${$#}"; echo "id-$service";;
  inspect\\ *) eval "id=\\\${$#}"; case "$id" in "id-\${UNHEALTHY:-none}"|"\${ENGINE_STOPPED:-none}") echo exited;; "\${ENGINE_RESTARTING:-none}") echo restarting;; "\${ENGINE_UNKNOWN:-none}") exit 1;; id-worker) echo running;; *) echo 'running healthy';; esac;;
  # The Engines the updater asks before an automatic update (#2119): BUSY_ENGINES is what scripts/engines-busy.mjs prints

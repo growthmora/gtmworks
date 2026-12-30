@@ -74,8 +74,12 @@ def code_in_the_chats_folder() -> None:
     """An Agent's code makes a file by its name alone: it is where the chat's terminal is (sandbox/agent_code.py)."""
     from tools.code_kernel_remote import execute_in_remote_kernel, shutdown_all_remote_kernels
     env, name = terminal("code"), "check-engine-commands.txt"
-    run = lambda code: execute_in_remote_kernel(code, env=env, env_type="ssh", task_env_id="code", timeout=30, reset=False,
-                                                sandbox_tools=frozenset({"terminal"}), max_tool_calls=5)
+    run = lambda code, on=env, task="code": execute_in_remote_kernel(code, env=on, env_type="ssh", task_env_id=task,
+                                                                    timeout=30, reset=False,
+                                                                    sandbox_tools=frozenset({"terminal"}), max_tool_calls=5)
+    # An Agent's first call may be code: then its terminal has run no command but the login shell's, which went to /work.
+    first = run("import os; print(os.getcwd())", terminal("first"), "first")["stdout"].strip()
+    told("code that runs before any command is in the chat's folder", first == "/work", first)
     env.execute('mkdir -p "/work/تقارير يناير" && cd "/work/تقارير يناير"')
     answer = run(f"import os; open('{name}', 'w').write('whole'); print(os.getcwd())")
     at = env.cwd

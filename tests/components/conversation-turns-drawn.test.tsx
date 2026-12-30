@@ -80,3 +80,24 @@ test('an editor opened just after Regenerate keeps the words typed in it as the 
  await screen.rerender(thread([earlier], false));
  await expect.poll(() => screen.container.querySelectorAll('.editbox').length).toBe(0);
 });
+
+// A Turn the Engine began by itself is one line of its own, and its reply offers no Regenerate: there is no message of the
+// person's to run again since it, and the one before it would cut the Conversation back past every such Turn.
+test('a Turn the Engine began by itself is one line, and its reply offers no Regenerate', async () => {
+ const at = (id: number) => ({ id, row: id, author_name: '', created_at: new Date(Date.UTC(2026, 5, 10, 0, 0, id)).toISOString() });
+ const asked = { ...at(1), author: 'person' as const, body: 'Write the launch notes' };
+ const reply = (id: number) => ({ ...at(id), author: 'agent' as const, body: `Reply ${id}` });
+ const rerun = { regenerate: () => {}, edit: async () => true };
+ const thread = (messages: ConversationRecord['messages']) => <div className="chat">
+  <ConversationTurns slug="pq-learning" company="co-1" record={record(messages)} writer asked={() => {}} rerun={rerun}
+   live={{ view: null, reply: '', working: false }}/>
+ </div>;
+ const screen = await render(thread([asked, reply(2)]));
+ expect(screen.container.querySelector('[data-act="regenerate"]')).not.toBeNull();
+ for (const [line, words] of [[{ kind: 'goalTurn' as const, body: '' }, 'Went on with the goal'], [{ kind: 'loopTurn' as const, body: '', loopRun: 2 }, 'Loop, run 2'],
+  [{ kind: 'processTurn' as const, body: 'Background Process Finished: npm run build' }, 'Background Process Finished: npm run build'], [{ kind: 'processTurn' as const, body: '' }, 'A notice from the Agent’s background work']] as const) {
+  await screen.rerender(thread([asked, reply(2), { ...at(3), author: 'engine', ...line }, reply(4)]));
+  await expect.element(screen.getByText(words, { exact: true })).toBeVisible();
+  expect(screen.container.querySelector('[data-act="regenerate"]')).toBeNull();
+ }
+});

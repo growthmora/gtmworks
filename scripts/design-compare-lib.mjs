@@ -1,5 +1,5 @@
-// Pure helpers for scripts/design-compare.mjs (#285): argument checks, the screen table, output names and a
-// static server over design-reference-layout/ that never answers outside it.
+// Helpers for scripts/design-compare.mjs (#285): argument checks, the screen table, output names, a press
+// that waits for the page and a static server over design-reference-layout/ that never answers outside it.
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -76,6 +76,21 @@ export function outputPaths({ screen, width, out }) {
   const sideBySide = out ?? `test-results/design-compare/${screen}-${width}.png`;
   const stem = sideBySide.replace(/\.png$/i, '');
   return { sideBySide, report: stem + '.json', reference: `${stem}-reference.png`, built: `${stem}-built.png` };
+}
+
+// Presses a button until its panel shows: a press before the page has come alive does nothing (#5601). A button that
+// says it is pressed is left alone, as a second press on Lead's closes the dock.
+export async function pressUntilShown(button, panel, timeout = 30000) {
+  const end = Date.now() + timeout;
+  for (;;) {
+    try {
+      if (!await panel.isVisible() && await button.getAttribute('aria-pressed', { timeout: 1000 }) !== 'true') await button.click({ timeout: 1000 });
+      return await panel.waitFor({ timeout: 1000 });
+    } catch (error) {
+      if (error.name !== 'TimeoutError') throw error;
+      if (Date.now() >= end) throw new Error(`${panel} did not show within ${timeout / 1000} s: ${error.message}`);
+    }
+  }
 }
 
 // Maps a request path to a file inside root, or null when it is malformed or would leave root.

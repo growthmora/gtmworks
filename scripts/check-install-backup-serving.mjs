@@ -19,7 +19,7 @@ const {createChunks,stringToBase64URL}=await import('@supabase/ssr');
 const {supabaseSettings}=await import(`${process.cwd()}/lib/supabase-settings.mjs`);
 const {company,conversation}=JSON.parse(process.env.BACKUP_SERVING||'{}');
 assert.ok(company&&conversation,'the Conversation to read is named');
-const reply=process.env.SERVING_REPLY||'Łódź calling, a reply from the test model';
+const reply=process.env.SERVING_REPLY||'a reply from the test model';
 const settings=supabaseSettings();
 const gateway=process.env.SERVING_ORIGIN||'http://gateway:8080';
 const signedIn=await fetch(`${settings.url}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:settings.anonKey,'Content-Type':'application/json'},

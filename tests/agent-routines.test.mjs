@@ -629,6 +629,27 @@ test('a run that failed or was cut off is told as failed everywhere, however lon
  } finally { await fake.close(); }
 });
 
+// The pinned release closes a failed run's session with its own line, marked `failed_turn`: what the Engine says, so no
+// result, no reply and no words of the Agent's on the run's page.
+test('a failed run\'s result is what the Agent wrote, never the Engine\'s line that closes the failed turn', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Night report',prompt:'Report',schedule:'0 2 * * *'});
+  const id=`cron_${routine.id}_1`, now=Math.floor(Date.now()/1000);
+  const closing={role:'assistant',content:'Your request was not processed. Send it again if you still want me to carry it out.',display_kind:'failed_turn',display_metadata:{error:'HTTP 401: Incorrect API key provided',error_surface:{layer:'auth',code:'auth'}},timestamp:now-50};
+  const asked={role:'user',content:'Report',timestamp:now-60};
+  for(const [wrote,text] of [[[],null],[[{role:'assistant',content:'Half of it',timestamp:now-55}],'Half of it']]) {
+   fake.settings.sessions.set(id,{profile:adsProfile,started_at:now-60,ended_at:now-50,endedAs:'failed',messages:[asked,...wrote,closing]});
+   const last=(await readLastResult(at(fake,adsProfile),{id:routine.id})).result;
+   assert.deepEqual([last.outcome,last.text],['failed',text]);
+   assert.equal((await readRoutineRuns(at(fake,adsProfile),{id:routine.id})).runs[0].result,text);
+   assert.equal((await readRoutineReplies(at(fake,adsProfile),{id:routine.id})).runs[0].reply,text);
+   const page=await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:id,routine:routine.id});
+   assert.deepEqual([page.run.outcome,page.run.text],['failed',text]);
+  }
+ } finally { await fake.close(); }
+});
+
 // #4386: back from being off, the Engine writes one row for the times it missed, which is no run of the Routine.
 test('the times the Engine was off for are told as missed, and never counted or read as a run', async () => {
  const fake=await twoAgents();

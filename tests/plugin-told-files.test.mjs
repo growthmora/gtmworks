@@ -38,6 +38,11 @@ memory = write(home / 'memories' / 'MEMORY.md', 'private'); write(home / '.env',
 (home / 'cache' / 'web').mkdir(parents=True); (home / 'cache' / 'web' / 'linked.md').symlink_to(memory)
 page = write(home / 'cache' / 'web' / 'example.com-12ab.md', 'the whole page')
 log = write(home / 'cache' / 'terminal-output' / 'out-1-2-3.log', '1\n2\n')
+screen = write(home / 'cache' / 'computer_use' / 'elements_0f1e.json', '{"total_elements": 126}')
+
+report = write(home / 'cron' / 'output' / '886246c3f0f9' / '2026-12-30_19-20-08.md', 'the whole report')
+theirs = write(engine / 'profiles' / other / 'cron' / 'output' / '886246c3f0f9' / '2026-12-30_19-20-08.md', 'theirs')
+write(home / 'cron' / 'jobs.json', '{}')
 
 def stub(name, **values):
     module = types.ModuleType(name)
@@ -79,7 +84,7 @@ said = {}
 said['ordinary'] = call('terminal', {'command': 'ls -la'})
 said['forbidden'] = [call('terminal', {'command': f'cat {one}'})['sent'] for one in (
     memory, home / '.env', home / 'config.yaml', home / 'skills', home / 'skills' / 'data' / '..' / '..' / '.env', home / 'cache' / 'web' / 'linked.md',
-    engine / 'profiles' / other / 'skills' / 'theirs' / 'SKILL.md')]
+    engine / 'profiles' / other / 'skills' / 'theirs' / 'SKILL.md', theirs, home / 'cron' / 'jobs.json')]
 said['nothing'] = there()
 said['script'] = call('terminal', {'command': f'cd /work && python3 "{run}" in.csv > out.csv'})
 said['skill'] = there()
@@ -93,12 +98,15 @@ said['now'] = [copy.read_text(), there()]
 said['shared'] = [call('some_app_tool', {'files': [{'path': f'{shared}/brand/logo.svg'}]})['sent'], (sandbox / '.hermes/profiles' / space / 'skills/brand/logo.svg').exists()]
 said['page'] = [call('read_file', {'path': '~/.hermes/cache/web/example.com-12ab.md'})['sent'], (sandbox / '.hermes/cache/web/example.com-12ab.md').read_text()]
 said['log'] = [call('search_files', {'pattern': '2', 'path': str(log)})['sent'], (sandbox / '.hermes/profiles' / profile / 'cache/terminal-output/out-1-2-3.log').read_text()]
+said['screen'] = [call('read_file', {'path': str(screen)})['sent'], (sandbox / '.hermes/profiles' / profile / 'cache/computer_use/elements_0f1e.json').read_text()]
 live = write(home / 'cache' / 'delegation' / 'live' / 'deleg_12ab' / 'task-0.log', 'as it works')
 said['live'] = [call('terminal', {'command': f'tail -f {live}'})['sent'], (sandbox / '.hermes/profiles' / profile / 'cache/delegation/live/deleg_12ab/task-0.log').read_text()]
+said['report'] = [call('read_file', {'path': str(report)})['sent'], (sandbox / '.hermes/profiles' / profile / 'cron/output/886246c3f0f9' / report.name).read_text()]
 os.utime(sandbox / '.hermes/.copied/cache/web/example.com-12ab.md', (0, 0))
+os.utime(sandbox / '.hermes/.copied/profiles' / profile / 'cron/output/886246c3f0f9' / report.name, (0, 0))
 write(log, '1\n2\n3\n')
 call('read_file', {'path': str(log)})
-said['a week later'] = [one for one in there() if 'cache/' in one]
+said['a week later'] = [one for one in there() if 'cache/' in one or 'cron/' in one]
 async def down(target, timeout=None):
     raise module.library.Unavailable('the sandbox is stopped')
 module.library._dial = down
@@ -113,7 +121,7 @@ test('a Skill\'s folder and the rest of a long answer are where Hermes said when
  assert.equal(ran.status,0,ran.stderr);
  const said=JSON.parse(ran.stdout); const a=`ag-${'a'.repeat(32)}`; const own=`profiles/${a}/skills/data/sheet-cleaner`;
  assert.deepEqual(said.ordinary,{answer:null,sent:[]},'a call that names none of it costs nothing');
- assert.deepEqual(said.forbidden,Array(7).fill([]),'no memory, sign-in, setting, link or other Agent\'s Skill is ever sent');
+ assert.deepEqual(said.forbidden,Array(9).fill([]),'no memory, sign-in, setting, link, Routine list or other Agent\'s Skill or run is ever sent');
  assert.deepEqual(said.nothing,[]);
  assert.deepEqual(said.script,{answer:null,sent:[a,'tar']});
  assert.deepEqual(said.skill,[`${own}/SKILL.md`,`${own}/assets/Łódź report form.txt`,`${own}/scripts/clean.py`],'the whole Skill, without its links and leftovers');
@@ -124,7 +132,9 @@ test('a Skill\'s folder and the rest of a long answer are where Hermes said when
  assert.deepEqual(said.shared,[[a,'tar'],true],'the Company\'s shared Skills too, whichever tool names them');
  assert.deepEqual(said.page,[[a,'tar'],'the whole page']);
  assert.deepEqual(said.log,[[a,'tar'],'1\n2\n']);
+ assert.deepEqual(said.screen,[[a,'tar'],'{"total_elements": 126}'],'and the whole list of what is on the Screen');
  assert.deepEqual(said.live,[[a,'tar'],'as it works'],'and what a sub-agent is doing, while it does it');
- assert.deepEqual(said['a week later'],[`profiles/${a}/cache/delegation/live/deleg_12ab/task-0.log`,`profiles/${a}/cache/terminal-output/out-1-2-3.log`],'a saved answer nobody asked for in a week makes room');
+ assert.deepEqual(said.report,[[a,'tar'],'the whole report'],'and the whole output of a Routine the Agent ran by hand');
+ assert.deepEqual(said['a week later'],[`profiles/${a}/cache/computer_use/elements_0f1e.json`,`profiles/${a}/cache/delegation/live/deleg_12ab/task-0.log`,`profiles/${a}/cache/terminal-output/out-1-2-3.log`],'a saved answer nobody asked for in a week makes room');
  assert.equal(said.down.answer,null,'a sandbox that does not answer leaves the call to say so itself');
 });

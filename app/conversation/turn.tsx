@@ -145,6 +145,7 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
  if(message.kind==='stoppedBy') return <li className={`turn turn--note${rise}`} data-author="engine" data-kind="stoppedBy"><StoppedByNote name={message.stoppedBy||''}/></li>;
  if(message.kind==='goalTurn') return <li className={`note${rise}`} data-author="engine" data-kind="goalTurn"><span>{t('teamChatGoalTurn')}</span></li>;
  if(message.kind==='loopTurn'&&message.loopRun!==undefined) return <li className={`note${rise}`} data-author="engine" data-kind="loopTurn"><span>{t('teamChatLoopTurn',message.loopRun)}</span></li>;
+ if(message.kind==='processTurn') return <li className={`note${rise}`} data-author="engine" data-kind="processTurn"><span dir="auto">{message.body||c('conversationBackgroundNotice')}</span></li>;
  if(message.kind==='routineFailed') return <li className={`note note--icon${rise}`} data-author="engine" data-kind="routineFailed"><ShellIcon name="repeat" className="note__icon"/><span><bdi dir="auto">{t('teamChatRoutineFailed',message.to||'')}</bdi></span></li>;
  if(message.kind==='compacted') return <li className={`turn turn--note${rise}`} data-author="engine" data-kind="compacted"><CompactedLine c={c}/></li>;
  if(message.kind==='notice'&&message.notice) return <li className={`turn turn--note${rise}`} data-author="engine" data-kind="notice"><NoticeNote notice={message.notice} at={message.created_at} agent={agentName} slug={slug}/></li>;

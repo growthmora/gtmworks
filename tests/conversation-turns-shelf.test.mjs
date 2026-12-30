@@ -55,6 +55,7 @@ test('a goal set with /goal reads its state, turns and criteria; pause, resume a
  assert.deepEqual(await actOnGoal({conversation,act:'pause'}),{state:'done',goal:{...goal,state:'paused',why:'user-paused'}});
  assert.equal((await shelfOf(conversation)).shelf.goal.state,'paused');
  assert.equal((await actOnGoal({conversation,act:'resume'})).goal.state,'active');
+ await ended(conversation);
  // The wait condition the Engine parks a goal on (20.14).
  await runCommand({conversation,name:'/goal',arg:'wait 4242 build running'});
  assert.deepEqual((await shelfOf(conversation)).shelf.goal.waiting,{kind:'process',reason:'build running',until:null});
@@ -232,6 +233,35 @@ test('a server that lost its views still lists the working ones, and a refused l
   const {shelf}=await shelfOf(conversation);
   assert.deepEqual([shelf.processes.map(each=>each.command),shelf.goal,shelf.todos],[['npm run watch'],null,null]);
  } finally { fake.settings.chat.refuseSubagentList=false; release(found.id); }
+});
+
+// The Engine begins nothing on a Resume by itself: it answers the goal's next message, which the client sends, hidden.
+test('Resume, on the shelf and by /goal resume, sends the message it answered, hidden, so the goal goes on',async()=>{
+ for(const resume of [conversation=>actOnGoal({conversation,act:'resume'}),conversation=>runCommand({conversation,name:'/goal',arg:'resume'})]) {
+  const {conversation}=await opened();
+  await runCommand({conversation,name:'/goal',arg:'Write three posts'});
+  await actOnGoal({conversation,act:'pause'});
+  const before=fake.settings.chat.submitted.length;
+  const answer=await resume(conversation);
+  assert.ok(answer.state==='done'||answer.state==='output'&&answer.output.startsWith('▶ Goal resumed'),JSON.stringify(answer));
+  await ended(conversation);
+  const [sent,...more]=fake.settings.chat.submitted.slice(before);
+  assert.equal(more.length,0);
+  assert.match(sent.text,/^\[Continuing toward your standing goal\]/);
+  assert.deepEqual([sent.params.display_kind,typeof sent.params.goal_resume],['hidden','string']);
+ }
+});
+
+test('a Resume with a Turn running sends nothing: the Engine goes on with the goal once that Turn ends',async()=>{
+ const {conversation,session}=await opened();
+ await runCommand({conversation,name:'/goal',arg:'Write three posts'});
+ await actOnGoal({conversation,act:'pause'});
+ await sendTurn({conversation,text:'DELAY 1\nREPLY busy'});
+ const before=fake.settings.chat.submitted.length;
+ assert.equal((await actOnGoal({conversation,act:'resume'})).goal.state,'active');
+ assert.equal(fake.settings.chat.submitted.length,before);
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
 });
 
 // #5553: a gate is a command line the Engine runs after each Turn of a goal. Nobody adds one, and one a goal holds from before

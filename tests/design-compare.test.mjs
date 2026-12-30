@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { request } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { parseArgs, screens, outputPaths, resolveStaticPath, startStaticServer, fixture, referenceProblems } from '../scripts/design-compare-lib.mjs';
+import { parseArgs, screens, outputPaths, resolveStaticPath, startStaticServer, fixture, pressUntilShown, referenceProblems } from '../scripts/design-compare-lib.mjs';
 import { createHash } from 'node:crypto';
 
 const valid = ['--screen', 'chats', '--width', '1440'];
@@ -108,6 +108,40 @@ test('bad arguments are rejected with a message naming the problem', () => {
   rejects(['--width', '1440'], /--screen is required/);
   rejects([...valid, '--colour', 'red'], /Unknown option --colour/);
   rejects(['--screen'], /--screen needs a value/);
+});
+
+// A page whose button does nothing for its first `asleep` presses, as before the page has come alive (#5601). `toggles`
+// is Lead's button: it carries aria-pressed, a press on the open dock closes it, and the dock shows two waits after the press.
+function sleepyPage({ asleep, toggles }) {
+  const late = () => Object.assign(new Error('Timeout'), { name: 'TimeoutError' });
+  let presses = 0, open = false, waits = 0;
+  return {
+    presses: () => presses,
+    button: {
+      getAttribute: async () => (toggles ? String(open) : null),
+      click: async () => { if (++presses > asleep) { open = toggles ? !open : true; waits = toggles ? 2 : 0; } },
+    },
+    panel: {
+      isVisible: async () => open && waits === 0,
+      waitFor: async () => { if (!open || waits-- > 0) throw late(); },
+    },
+  };
+}
+
+test('a press the page was not ready for is made again until the panel shows, and never on an open dock', async () => {
+  const dock = sleepyPage({ asleep: 2, toggles: true });
+  await pressUntilShown(dock.button, dock.panel);
+  assert.equal(dock.presses(), 3, 'the dock was slow to show after the third press and was not pressed closed');
+  const search = sleepyPage({ asleep: 1, toggles: false });
+  await pressUntilShown(search.button, search.panel);
+  assert.equal(search.presses(), 2);
+});
+
+test('a panel that never shows fails at the time limit, and any other fault fails at once', async () => {
+  const dead = sleepyPage({ asleep: Infinity, toggles: true });
+  await assert.rejects(pressUntilShown(dead.button, dead.panel, 20), /did not show within 0\.02 s: Timeout/);
+  const closed = { getAttribute: async () => { throw new Error('page closed'); } };
+  await assert.rejects(pressUntilShown(closed, dead.panel), /page closed/);
 });
 
 test('the output name is deterministic and the single images sit next to it', () => {

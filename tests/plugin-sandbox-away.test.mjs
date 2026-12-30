@@ -39,4 +39,9 @@ test('a picture that is not there is told as that',()=>{
   const answer=told('vision_analyze',{success:false,error:said,analysis:`There was a problem. Error: ${said}`});
   assert.deepEqual(answer,{success:false,error:"There is no such file in the work sandbox, or it cannot be read: '/work/a/łódź 1.png'",analysis:"There is no such file in the work sandbox, or it cannot be read: '/work/a/łódź 1.png'"});
   assert.equal(told('vision_analyze',{success:true,analysis:'a cat'}),null);
+  // The other tools that read a file out of the sandbox say the same of one that is not there.
+  for(const [tool,path] of [['video_analyze','/work/a/clip.mp4'],['image_generate','/work/a/logo.png'],['video_generate','/work/a/voice.wav']]) {
+    assert.equal(told(tool,{success:false,error:`Could not read it: sandbox returned non-image data for '${path}': Only base64 data is allowed`}).error,`There is no such file in the work sandbox, or it cannot be read: '${path}'`);
+    assert.equal(told(tool,{success:true}),null);
+  }
 });
