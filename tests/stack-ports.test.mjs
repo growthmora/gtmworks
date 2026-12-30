@@ -77,8 +77,8 @@ async function planBoardDatabase(t, lane, { port = portOf('db', lane), databaseU
  stub('node', `if [[ \${1:-} == addons/plan-board/server.mjs ]]; then printf '%s\\n' "\${PLAN_BOARD_DATABASE_URL:-}" > "$GTMWORKS_TEST_DB"
  exec "$GTMWORKS_TEST_NODE" tests/fake-plan-board.mjs; fi
 if [[ \${1:-} == worker/index.mjs ]]; then exec sleep 30; fi
-if [[ \${1:-} == scripts/web-server.mjs ]]; then for _ in $(seq 1 500); do [[ -s "$GTMWORKS_TEST_DB" ]] && break; sleep 0.01; done; fi
-if [[ \${1:-} == --input-type=module ]]; then exec "$GTMWORKS_TEST_NODE" "$@"; fi`);
+if [[ \${1:-} == scripts/web-server.mjs ]]; then for _ in $(seq 1 500); do [[ -s "$GTMWORKS_TEST_DB" ]] && break; sleep 0.01; done; exit; fi
+exec "$GTMWORKS_TEST_NODE" "$@"`);
  const run = spawnSync('bash', ['scripts/web.sh'], { encoding: 'utf8', timeout: 60000, env: {
   ...process.env, LANE: String(lane), PATH: `${bin}:${process.env.PATH}`, GTMWORKS_TEST_DB: found, GTMWORKS_TEST_NODE: process.execPath, PLAN_BOARD_ADDRESS: `http://127.0.0.1:${addonPort}`,
   ...(databaseUrl === undefined ? {} : { PLAN_BOARD_DATABASE_URL: databaseUrl }),
