@@ -235,7 +235,8 @@ test('a button the Agent made moves the card and mentions another Agent of the b
   // What it did is the Agent's: the move, and the comment that asks.
   expect((await activityOf(admin.request,board)).filter(one=>one.card===card&&one.kind==='card.moved').map(one=>one.person.id)).toEqual([nour.id]);
   const comments=(await call(admin.request,'GET',`cards/${card}/history`)).body.comments as Array<{agent:{id:string}|null,body:string}>;
-  expect(comments.map(one=>[one.agent?.id,one.body])).toEqual([[nour.id,`[@Sami](agent:${sami.id}) review this`]]);
+  // Sami's own answer may stand there already: its Run starts when the worker comes to it.
+  expect(comments.filter(one=>one.agent?.id!==sami.id).map(one=>[one.agent?.id,one.body])).toEqual([[nour.id,`[@Sami](agent:${sami.id}) review this`]]);
   // The Run starts, and Sami acts in it as itself.
   const session=await sessionOf(card,sami);
   expect((await tool(request,sami,'POST',`cards/${card}/move`,{list:lists.Doing},{'x-gtmworks-session':session})).status).toBe(200);
@@ -349,10 +350,10 @@ test('taken back between two calls the second is refused, and so is one that was
   const gone=(await add('Going')).body.id as string;
   expect(await laneWaits(`select id from plan_board.boards where id='${board}' for update`,()=>tool(request,nour,'PATCH',`lists/${gone}`,{name:'Third'}),
    run=>run(`update plan_board.lists set board_id='${other.board}' where id='${gone}'`))).toEqual({status:409,body:{error:'changed'}});
-  // What its rule asked of another Agent is withdrawn too, while no Run has started on it.
-  await query(`insert into public.plan_board_mentions(company_id,board_id,card_id,comment_id,agent_id,asked_by_agent,started_at,session,run,input,profile)
-   select '${company}','${board}',gen_random_uuid(),gen_random_uuid(),'${sami.id}','${nour.id}',null,null,null,null,null`);
-  expect((await manages(admin.request,board,nour,false)).status).toBe(200);
+  // What its rule asked of another Agent is withdrawn too, while no Run has started on it: asked in the moment the
+  // take-back waits for the board, so the worker has no time to start it first.
+  expect((await laneWaits(`select id from plan_board.boards where id='${board}' for update; insert into public.plan_board_mentions(company_id,board_id,card_id,comment_id,agent_id,asked_by_agent,started_at,session,run,input,profile)
+   select '${company}','${board}',gen_random_uuid(),gen_random_uuid(),'${sami.id}','${nour.id}',null,null,null,null,null`,()=>manages(admin.request,board,nour,false))).status).toBe(200);
   expect(await laneRowsAsync(`select withdrawn_at is not null as withdrawn from public.plan_board_mentions where board_id='${board}'`)).toEqual([{withdrawn:true}]);
   const read=(await call(admin.request,'GET',`boards/${board}`)).body;
   expect([read.name,read.lists.map((list:{name:string})=>list.name),await rulesOf(admin.request,board)]).toEqual(['Between calls',['Doing','First'],[]]);

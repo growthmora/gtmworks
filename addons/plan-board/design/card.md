@@ -164,4 +164,4 @@ The open card and the quick card editor of the Plan board (#2355, #2352): the ca
 
 ## The channels of a piece (#5556)
 
-- "Another channel of…" in the card's ⋯ menu opens a popover to find the other card by its name or number (`public/page/pieces.js`). A joined card has the section "Channels of this piece": a row on `pb-btn-bg` for each other card, with its name, its channel and its number, which opens it, and "No longer a channel of it".
+- "Another channel of…", the last row of the card's ⋯ menu, opens a popover to find the other card by its name or number (`public/page/pieces.js`). A joined card has the section "Channels of this piece": a row on `pb-btn-bg` for each other card, with its name, its channel and its number, which opens it, and "No longer a channel of it".

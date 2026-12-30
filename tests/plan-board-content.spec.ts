@@ -377,6 +377,15 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) {
    await panel.locator('.content-track').focus();
    await page.keyboard.press('ArrowRight');
    await expect(panel.locator('.content-place')).toHaveText(fill(en.contentPlace,3,6));
+   // A step stopped half-way (the browser says the scroll ended while it is still on its way) is finished: the next step counts from it.
+   await panel.locator('.content-track').evaluate(async(track:HTMLElement)=>{
+    const next=track.parentElement!.querySelector<HTMLElement>('.content-step.next')!, drawn=()=>new Promise(requestAnimationFrame), from=track.scrollLeft;
+    next.click();
+    while(track.scrollLeft===from) await drawn();
+    track.dispatchEvent(new Event('scrollend')); next.click();
+   });
+   await expect.poll(()=>panel.locator('.content-track').evaluate(track=>Math.round(track.scrollLeft/track.clientWidth))).toBe(4);
+   await expect(panel.locator('.content-place')).toHaveText(fill(en.contentPlace,5,6));
 
    // Request changes: several reasons and an Arabic note as one answer, by the keyboard. A save that fails keeps them, and Try again saves once.
    const note='غيّروا الصورة الأولى، والسعر is wrong';
