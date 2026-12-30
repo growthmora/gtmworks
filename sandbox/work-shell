@@ -22,16 +22,25 @@ for my $argument (@ARGV) {
 # asks after that code with commands of the chat's own terminal, which all name the terminal, from the root. A command that
 # begins anywhere else says where the chat works; what the last one left behind, where it ended, is the folder in the
 # environment Hermes keeps of the terminal between commands. Kept in /tmp, as Hermes's own files of the terminal and of the code are.
+# A command starts in the folder it names, before bash does: a terminal's first one is a login shell's, which writes that
+# environment before it goes there, and its own home, where it stood, was taken for the chat's folder when code ran before
+# any other command (#4836 left this one).
+# A sub-agent has a shell of its own on its parent's terminal, `<terminal>-<its own>`, which Hermes names first, and then
+# the parent's, which it starts from: its `cd` is its own, and until it has one it works where its parent does.
 my $text = join ' ', @ARGV;
-if (my ($terminal) = $text =~ m{/tmp/hermes-snap-([0-9a-f]+)\.sh}) {
-    my $place = "/tmp/hermes-folder-$terminal";
-    if ($text =~ m{builtin cd -- (/(?!tmp/hermes_)[^\s'"\\]+)}) { put($place, $1) }
-    elsif (open my $kept, '<', "/tmp/hermes-snap-$terminal.sh") {
-        while (<$kept>) { put($place, $1) if m{^declare -x PWD="(/(?!tmp/hermes_)[^"\\]+)"$} }
+if (my @shells = $text =~ m{/tmp/hermes-snap-([0-9a-f]+(?:-[0-9a-f]+)?)\.sh}g) {
+    my ($terminal) = $shells[0] =~ m{^([0-9a-f]+)};
+    my $place = "/tmp/hermes-folder-$shells[0]";
+    if ($text =~ m{builtin cd -- (/(?!tmp/hermes_)[^\s'"\\]+)}) { put($place, $1); chdir $1 }
+    elsif (my ($environment) = grep { -e } map { "/tmp/hermes-snap-$_.sh" } @shells) {
+        if (open my $kept, '<', $environment) {
+            while (<$kept>) { put($place, $1) if m{^declare -x PWD="(/(?!tmp/hermes_)[^"\\]+)"$} }
+        }
     }
     if ($text =~ m{(/tmp/hermes_(?:rkernel|exec)_[0-9a-f]+)} && -d $1) {
         my $code = $1;
-        if (!-e "$code/folder" && open my $kept, '<', $place) { put("$code/folder", <$kept>) }
+        my ($named) = grep { -e } map { "/tmp/hermes-folder-$_" } @shells;
+        if (!-e "$code/folder" && $named && open my $kept, '<', $named) { put("$code/folder", <$kept>) }
         if ($text =~ m{cat \S*cell_res_\d}) { put("$code/waited", '') }
         elsif ($text =~ m{rm -f \S*cell_res_\d}) { unlink "$code/waited" }
     }

@@ -86,3 +86,32 @@ test('the login shell tells the code where its chat works, and marks that Hermes
   assert.equal(said('command -v python3 >/dev/null 2>&1 && echo OK'), '/work/ag-none/مشروع جديد');
   assert.equal(said('cd /usr; true'), '/usr');
 });
+
+// Hermes's first command of a terminal writes the environment it keeps, and only then goes to the chat's folder. Code that
+// ran before any other command, the first thing a chat, a Routine or a Task did, started in the sandbox user's home.
+test('code that runs before any command of the Agent\'s starts where the terminal\'s first command goes', t => {
+  const folder = codeFolder(t); const terminal = id();
+  const kept = [`/tmp/hermes-snap-${terminal}.sh`, `/tmp/hermes-folder-${terminal}`]; t.after(() => kept.forEach(file => rmSync(file, { force: true })));
+  const own = realpathSync(mkdtempSync(join(tmpdir(), 'ag-'))); t.after(() => rmSync(own, { recursive: true, force: true }));
+  command(`export -p > ${kept[0]}\nbuiltin cd -- ${own} 2>/dev/null || true`);
+  command(`source ${kept[0]} >/dev/null 2>&1 || true\nbuiltin cd -- / || exit 126\nmkdir -p ${folder}/cells`);
+  assert.equal(readFileSync(join(folder, 'folder'), 'utf8'), own);
+});
+
+test('a sub-agent\'s code starts where its own terminal is, and leaves its parent\'s alone', t => {
+  const terminal = id(); const child = `${terminal}-${id()}`;
+  const kept = [terminal, child].flatMap(shell => [`/tmp/hermes-snap-${shell}.sh`, `/tmp/hermes-folder-${shell}`]); t.after(() => kept.forEach(file => rmSync(file, { force: true })));
+  const [parentKept, parentPlace, childKept] = kept;
+  // As environment_session_env.py _wrap_command_script reads them for a sub-agent: its own, else its parent's.
+  const childs = `for __hermes_s in ${childKept} ${parentKept}; do if [ -f "$__hermes_s" ]; then source "$__hermes_s" >/dev/null 2>&1 || true; break; fi; done\n`;
+  const starts = from => { const folder = codeFolder(t); command(`${from}builtin cd -- / || exit 126\nmkdir -p ${folder}/cells`); return readFileSync(join(folder, 'folder'), 'utf8'); };
+  const parents = `source ${parentKept} >/dev/null 2>&1 || true\n`;
+  command(`${parents}builtin cd -- /work/ag-none 2> /dev/null || true\nexit 0`);
+  // The parent's last command was one of Hermes's own, from the root.
+  writeFileSync(parentKept, 'declare -x PWD="/"\n');
+  assert.equal(starts(childs), '/work/ag-none');
+  writeFileSync(childKept, 'declare -x PWD="/work/ag-none/child"\n');
+  assert.equal(starts(childs), '/work/ag-none/child');
+  assert.equal(starts(parents), '/work/ag-none');
+  assert.equal(readFileSync(parentPlace, 'utf8'), '/work/ag-none');
+});
