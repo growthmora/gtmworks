@@ -359,7 +359,7 @@ test('/journey, whose words the Engine reads as a shell does, keeps its subcomma
 });
 
 test('a command given to /loop or /heartbeat to repeat has the Role it has when typed, whatever interval and options stand round it',()=>{
- const ways=['X','10m X','1h30m X','1.5h X','every 5m X','every X','--forever X','--later 10m X','10m --forever --later X','10m --times 3 X','X --times 3','10m X --until the page is up','10m\u001cX','10m\nX'];
+ const ways=['X','10m X','1h30m X','1.5h X','every 5m X','every X','--forever X','--later 10m X','10m --forever --later X','10m --times 3 X','X --times 3','10m X --until the page is up','10m\u001cX','10m\nX','٥m X','５m X','every ١٠ minutes X','5 minuteſ X'];
  const quick={...older,quick:['/again','/shell'],quickAliases:{'/again':'/loop 5m /again'}};
  for(const loop of ['/loop','/heartbeat']) for(const way of ways) {
   const typed=(role,inner,place={})=>typedCommand(role,`${loop} ${way.replace('X',inner)}`,quick,place);

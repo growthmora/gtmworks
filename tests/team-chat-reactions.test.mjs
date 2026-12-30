@@ -35,7 +35,7 @@ const reply=text=>({role:'assistant',content:text,finish_reason:'stop',...at()})
 function world(make,{writes=true,shown=true,pending=[],readers=[],own=()=>[],run=()=>'run-1'}={}) {
  row=0; const session=make(); const sent=[], asked=[]; const rows=[];
  const named=new Map([[byOmar,'Omar'],[byMona,'Mona']]);
- const engine={profile:'co-test',files:{},runs:{read:async()=>null},teamChat:{attach:async({files})=>({state:'attached',refs:files.map(each=>`@file:/bots/co-test/attachments/${each.name}`),paths:files.map(()=>null)})},
+ const engine={profile:'co-test',files:{},runs:{read:async()=>null},teamChat:{beforeMessage:async()=>{},attach:async({files})=>({state:'attached',refs:files.map(each=>`@file:/bots/co-test/attachments/${each.name}`),paths:files.map(()=>null)})},
   botChat:{open:async()=>({state:'found',session:'bot-1'}),find:async()=>({state:'found',session:'bot-1'}),held:async()=>({state:'found',session:'bot-1'}),
    read:async(_session,{offset,limit})=>{ const end=session.length-offset; const from=Math.max(0,end-limit); return {state:'found',messages:session.slice(from,end),prefix:session.slice(0,from),suffix:session.slice(end),more:from>0}; },
    send:async message=>{ sent.push(message.input); return run(message); }},

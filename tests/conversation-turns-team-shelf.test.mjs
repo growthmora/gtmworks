@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { onTheFakeEngine, until, fake, connection, KEY, PROFILE, MOVED } from './conversation-turns-helpers.mjs';
-import { watchTeamChat, followTeamChat, controlTeamChat, stopTeamChatTurn, stopTeamSubagent, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
+import { beforeTeamMessage, runTeamChatCommand, watchTeamChat, followTeamChat, controlTeamChat, stopTeamChatTurn, stopTeamSubagent, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
 import { watchGrace, watchRetry } from '../lib/engine/turns/watch.mjs';
 import { teamShelf } from '../lib/engine/turns/team-shelf.mjs';
 
@@ -222,6 +222,20 @@ test('a Team chat\'s goal whose gate cannot be removed is paused, and again when
   assert.equal((await controlTeamChat(connection,at)).shelf.goal.state,'paused'); assert.equal(begun(),0);
   await act('goal.resume'); await until(()=>team().control(chat).goal.status==='paused','the goal to be paused again');
   const calls=fake.settings.teamControls.length; await quiet(); assert.equal(fake.settings.teamControls.length,calls);
-  assert.equal(fake.settings.teamCalls.length,1);
+  // Resumed, it is asked to go once more: what failed before may pass now.
+  assert.equal(fake.settings.teamCalls.length,2);
  } finally { fake.settings.noGateClear=false; }
+});
+test('a gate is gone before a message to the Team chat begins a Turn, with no page on it, and before a Resume or `/goal resume` does',async()=>{
+ team().set(chat,{goal:goal({gates:[gate]})});
+ await beforeTeamMessage(connection,at); assert.deepEqual([team().control(chat).goal.gates.length,team().control(chat).goal.status],[0,'active']);
+ for(const resume of [()=>act('goal.resume'),()=>runTeamChatCommand(connection,{...at,name:'/goal',arg:'resume'})]) {
+  team().clear(chat); team().set(chat,{goal:goal({status:'paused'})}); await quiet();
+  // Put on with nobody told, so only a read made before the Resume finds it.
+  team().unseen(chat,{gates:[gate]}); fake.settings.teamCalls.length=0;
+  await resume(); assert.deepEqual(fake.settings.teamCalls.map(call=>call.params.arg)[0],'gate clear'); assert.equal(team().control(chat).goal.gates.length,0);
+ }
+});
+test('a message to the Team chat goes on when the goal cannot be read',async()=>{
+ fake.settings.noTeamControl=true; await beforeTeamMessage(connection,at); assert.deepEqual(fake.settings.teamCalls,[]);
 });

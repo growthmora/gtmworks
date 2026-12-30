@@ -123,6 +123,8 @@ export function teamShelfOf(ctx,watch) {
    goOn:(/** @type {string} */ id)=>goOn(id),
    /** A test lays the goal or the loop as the Engine would have it. */
    set:(/** @type {string} */ id,/** @type {any} */ given)=>{ Object.assign(of(id),given); changed(id); },
+   /** The goal changed with no watch told. */
+   unseen:(/** @type {string} */ id,/** @type {any} */ more)=>{ Object.assign(of(id).goal,more); },
    clear:(/** @type {string} */ id)=>{ act(id,'goal','clear'); act(id,'loop','stop'); },
   },
  };

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { actOnGoal, followShelf, forgetTurns, openTurn, openTurns, readShelf, runCommand, sendTurn, stopProcess, stopSubagent, tasksDone, turnEvents, withShelf } from '../lib/engine/turns.mjs';
+import { withoutGates } from '../lib/engine/turns/goal-gates.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 import { foldedLines } from '../lib/live-steps.mjs';
 import { fake, connection, until, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
@@ -272,4 +273,19 @@ test('a goal whose gate cannot be removed is paused before the next Turn, and ag
   // Nothing goes round: it is asked of the Engine once, and left while it stays paused.
   const asked=goalWords().length; await new Promise(resolve=>setTimeout(resolve,100)); assert.equal(goalWords().length,asked);
  } finally { fake.settings.noGateClear=false; }
+});
+test('a gate told of while another is being removed is removed too, inside the same wait',async()=>{
+ let gates=['one']; let clears=0; let reads=0; const held=/** @type {any} */({});
+ const control=()=>({goal:{status:'active',created_at:1,gates:[...gates]}});
+ const ask={clear:async()=>{ clears++; gates=[]; },pause:async()=>{ throw new Error('nothing to pause'); },
+  // The second gate comes after the first look read that the first is gone.
+  read:async()=>{ const now=control(); if(++reads===1) { gates=['two']; void withoutGates(held,control(),ask); } return now; }};
+ await withoutGates(held,control(),ask);
+ assert.deepEqual([gates,clears,held.gating],[[],2,null]);
+});
+test('a goal that takes the place of the one whose gate is being removed has its own removed, and is not paused',async()=>{
+ let goal={status:'active',created_at:1,gates:['one']}; const held=/** @type {any} */({}); const cleared=[];
+ const ask={clear:async()=>{ cleared.push(goal.created_at); goal=cleared.length===1?{status:'active',created_at:2,gates:['two']}:{...goal,gates:[]}; },read:async()=>({goal}),pause:async()=>{ throw new Error('nothing to pause'); }};
+ await withoutGates(held,{goal},ask);
+ assert.deepEqual([cleared,goal.gates,held.gateKept],[[1,2],[],undefined]);
 });

@@ -640,6 +640,7 @@ export async function sendTeamChat(db:Database,{company,agent,person,message,sen
  // Beside words near the length the Engine takes with their author (lib/team-chat-writer.mjs) they wait for the next message.
  const told=withCarried(withMarks(message,{to:null,mentions:named,told:[]}),carried.carries).length>wordsWithTold?[]:await toldReactions(db,target,{company,session:opened.session,key:sendKey});
  const untold=()=>giveReactionsBack({company,agent,key:sendKey});
+ await target.engine.teamChat.beforeMessage({agent,company});
  // A send tried again with its key sends the same Run, its files staged once (lib/team-chat-sends.mjs).
  let kept:string[]|undefined; let without=false;
  const sent=await sendOnce({key:`${agent}:${person}:${sendKey}`,files,

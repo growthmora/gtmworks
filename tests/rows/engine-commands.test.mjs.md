@@ -3,7 +3,6 @@ promise: Every Engine command has a written Role (#1490, lib/engine-commands.mjs
 promise; `/pause`, on the Engine's socket and waiting for the design of a stop, hidden, no command locked as the messaging gateway's listed by the pinned catalogue (#5549), and a typed `/whoami` answered by gtmworks (#1502)
 promise; the built-ins the pinned Engine answers with a message (`/plan`, `/queue`, `/learn`, `/init`) are the ones whose "@" references are staged as a message's (#1501)
 promise; what the Engine completes after a command kept only where the Role may run the command it makes, and only for words after a command's name and a space (`argumentsFor`, #1509).
-promise: (#5553) A subcommand keeps its own Role however it is written: `/goal gate` refused to everyone in both chats, in any letter case and through a quick alias; every `sub` answers the same whichever control character or Unicode space stands round it, and the words handed on are the ones checked; what `/skills` changes is a Manager's and `publish` nobody's; `/journey`'s quotes and options hide no subcommand; what `/loop` and `/heartbeat` repeat has the Role it has when typed.
 runtime: 0.1 s
 also guarded by: the probe at each Engine pin bump (`docs/engine-probes/conversation-socket/run.sh`) and conversation-commands.spec.ts
 decision: new (#1490)
