@@ -107,6 +107,12 @@ os.utime(sandbox / '.hermes/.copied/profiles' / profile / 'cron/output/886246c3f
 write(log, '1\n2\n3\n')
 call('read_file', {'path': str(log)})
 said['a week later'] = [one for one in there() if 'cache/' in one or 'cron/' in one]
+(copy.parent / '__pycache__').mkdir(); (copy.parent / '__pycache__' / 'clean.pyc').write_text('x')
+import shutil; shutil.copytree(skill, engine.parent / 'kept'); shutil.rmtree(skill)
+said['climbs'] = call('terminal', {'command': f'ls {home}/skills/data/../gone'})['sent']
+said['gone'] = [call('terminal', {'command': f'python3 {run}'})['sent'], [one for one in there() if 'sheet-cleaner' in one], (copy.parent).exists()]
+shutil.copytree(engine.parent / 'kept', skill, symlinks=True)
+call('terminal', {'command': str(run)})
 async def down(target, timeout=None):
     raise module.library.Unavailable('the sandbox is stopped')
 module.library._dial = down
@@ -136,5 +142,7 @@ test('a Skill\'s folder and the rest of a long answer are where Hermes said when
  assert.deepEqual(said.live,[[a,'tar'],'as it works'],'and what a sub-agent is doing, while it does it');
  assert.deepEqual(said.report,[[a,'tar'],'the whole report'],'and the whole output of a Routine the Agent ran by hand');
  assert.deepEqual(said['a week later'],[`profiles/${a}/cache/computer_use/elements_0f1e.json`,`profiles/${a}/cache/delegation/live/deleg_12ab/task-0.log`,`profiles/${a}/cache/terminal-output/out-1-2-3.log`],'a saved answer nobody asked for in a week makes room');
+ assert.deepEqual(said.climbs,[]);
+ assert.deepEqual(said.gone,[[a],[`${own}/made by the agent.xlsx`],false],'a deleted Skill\'s copy goes when a call names it, and what the Agent made beside it stays');
  assert.equal(said.down.answer,null,'a sandbox that does not answer leaves the call to say so itself');
 });

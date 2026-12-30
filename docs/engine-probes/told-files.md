@@ -32,7 +32,8 @@ its size (`tools/tool_result_storage.py`) is written into the sandbox when it ca
 
 The plugin's `pre_tool_call` hook sees every call before it runs, whichever way the Agent learned the path: a tool's answer,
 a Skill a person called by its name (`agent/skill_commands.py` writes the same folder), or a line from earlier in the chat.
-It copies what the call names and nothing else, so nothing in Hermes's words has to be changed.
+It copies what the call names and nothing else, so nothing in Hermes's words has to be changed. A call that names a Skill the
+Engine no longer holds takes its copy away, so a deleted Skill's script is as gone as on stock Hermes.
 
 # 3. What it leans on
 
