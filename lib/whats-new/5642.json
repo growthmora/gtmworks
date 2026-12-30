@@ -1,0 +1,5 @@
+{
+ "issue": 5642,
+ "date": "2026-12-30",
+ "en": { "title": "Providers no longer offers accounts that cannot work", "body": "Azure Foundry and LM Studio also need an address of their own, which cannot be set yet, so they are not offered. A key you already gave one can be removed." }
+}
