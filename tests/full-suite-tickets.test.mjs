@@ -1384,7 +1384,7 @@ test('a log gh holds back for its terminal colours is asked for again with them,
 
 // #5650: GitHub lost the runner of integration (6). Such a job leaves no log at all, and only its check run's annotation,
 // copied here from that job, says what happened; the ticket said "no failed step recorded" and no more.
-const LOST = 'The hosted runner lost communication with the server. Anything in your workflow that terminates the runner process, starves it for CPU/Memory, or blocks its network access can cause this error.';
+const LOST_ANNOTATION = 'The hosted runner lost communication with the server. Anything in your workflow that terminates the runner process, starves it for CPU/Memory, or blocks its network access can cause this error.';
 test('a job whose runner GitHub lost names that from its annotation, as it leaves no log (#5650)', () => {
   const logged = [];
   const reading = annotations => logFaults({ repository: 'o/r', log: line => logged.push(line), gh: args => {
@@ -1392,9 +1392,9 @@ test('a job whose runner GitHub lost names that from its annotation, as it leave
     assert.equal(args[1], 'repos/o/r/check-runs/7/annotations');
     return annotations();
   } });
-  assert.equal(reading(() => JSON.stringify([{ message: 'Node.js 20 is deprecated.' }, { message: LOST }]))(installJob(7)), RUNNER_LOST);
+  assert.equal(reading(() => JSON.stringify([{ message: 'Node.js 20 is deprecated.' }, { message: LOST_ANNOTATION }]))(installJob(7)), RUNNER_LOST);
   assert.deepEqual(logged, [], 'the fault is named, so nothing is missing');
-  assert.equal(reading(() => JSON.stringify([{ message: `a test printed: ${LOST}` }]))(installJob(7)), undefined, 'a quoted line');
+  assert.equal(reading(() => JSON.stringify([{ message: `a test printed: ${LOST_ANNOTATION}` }]))(installJob(7)), undefined, 'a quoted line');
   assert.equal(logged.length, 1);
   assert.equal(reading(() => { throw new Error('HTTP 403'); })(installJob(7)), undefined);
   assert.equal(logged.length, 3, 'neither the log nor the annotations could be read');

@@ -129,7 +129,10 @@ export const logFaults = ({ repository, gh, log = console.log }) => job => {
   };
   try { return logFault(read()); }
   catch (error) {
-    try { if (JSON.parse(gh(['api', `repos/${repository}/check-runs/${job.id}/annotations`])).some(({ message }) => LOST.test(message))) return RUNNER_LOST; }
+    try {
+      const annotations = JSON.parse(gh(['api', `repos/${repository}/check-runs/${job.id}/annotations`]));
+      if (annotations.some(({ message }) => LOST.test(message))) return RUNNER_LOST;
+    }
     catch (unread) { log(`::warning::could not read the annotations of ${job.name} (${firstLineOf(unread)})`); }
     log(`::warning::could not read the log of ${job.name} (${firstLineOf(error)}); its fault is not named`);
     return undefined;
@@ -348,7 +351,7 @@ const testName = test => `  - \`${test.name}\` (`;
 /** The tickets a run's failures open or comment on: a failing test each, and one CI incident for every failing job whose
  * failure names no test (#3598); past the limit, the failing jobs list their tests in the incident. `nodes` holds the
  * reports of each shard of the node tests that failed, by its job's name (`node (2)`), in the fast job's shape. `faultIn`
- * gives the fault the log of a job that names no test names (`logFaults`). */
+ * gives the fault of a job that names no test, from its log or its annotations (`logFaults`). */
 export function tickets({ jobs, shards, fast, nodes = {}, sha, runUrl, faultIn = () => undefined }) {
   const steps = { fast, ...nodes };
   const failed = jobs.map(job => ({ ...job, name: jobName(job.name) }))
