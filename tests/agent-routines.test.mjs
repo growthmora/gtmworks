@@ -625,7 +625,20 @@ test('a run that failed or was cut off is told as failed everywhere, however lon
   assert.equal((await readRunningRoutines(at(fake,adsProfile))).running.length,1);
   // A result that waits to be delivered is not a run that did not finish.
   job.last_status='delivery_queued'; assert.equal((await readRoutines(at(fake,adsProfile))).routines[0].lastStatus,'ok');
-  for(const status of ['delivery_failed','blocked_config','cancelled']) { job.last_status=status; assert.equal((await readRoutines(at(fake,adsProfile))).routines[0].lastStatus,'failed',status); }
+  const read=async()=>(await readRoutines(at(fake,adsProfile))).routines[0];
+  for(const status of ['blocked_config','cancelled']) { job.last_status=status; assert.equal((await read()).lastStatus,'failed',status); }
+  // A run that finished and whose result could not be sent did not fail, in its row or in its history.
+  job.last_status='delivery_failed'; assert.equal((await read()).lastStatus,'unsent');
+  for(const [id,found] of fake.settings.sessions) if(id.endsWith('_5')) fake.settings.sessions.delete(id);
+  assert.equal((await outcomes())[0],'finished');
+  // One the Engine paused by itself says which way; a pause a person or the Agent made, with words or none, is no such one.
+  Object.assign(job,{enabled:false,state:'paused'});
+  for(const [why,stopped] of [['Auto-paused by scheduler: Cron job has nothing to run: the prompt is blank and no script or skill(s) are set.','empty'],
+   ['Auto-paused by scheduler: no_agent=True requires a script — with no agent and no script there is nothing for the job to run.','empty'],
+   ['auto-disabled: enabled+paused contradiction','engine'],['Created paused; awaiting operator approval.',undefined],['Waiting for the new list',undefined],[null,undefined]]) {
+   job.paused_reason=why; const one=await read();
+   assert.equal(one.stopped,stopped,String(why)); assert.ok(!JSON.stringify(one).includes('scheduler'));
+  }
  } finally { await fake.close(); }
 });
 

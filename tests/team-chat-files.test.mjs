@@ -62,6 +62,12 @@ test('an MCP tool\'s image and a picture of the Screen are drawn as images by th
  assert.deepEqual([message.body,message.files.map(each=>each.image),message.missed??[]],['Here:',[true,true],[]]);
 });
 
+test('an MCP tool\'s sound is a player and its file a file, by the path the tool gave',()=>{
+ const cache=`/opt/data/profiles/${lead.profile}/cache`;
+ const {thread:[message]}=draw([reply(`Here:\nMEDIA:${cache}/audio/audio_a105c772b175.mp3\nMEDIA:${cache}/documents/doc_8d3d3d5bd839_report.pdf`)]);
+ assert.deepEqual([message.body,message.files.map(each=>[each.name,each.media??null]),message.missed??[]],['Here:',[['audio_a105c772b175.mp3','audio'],['doc_8d3d3d5bd839_report.pdf',null]],[]]);
+});
+
 test('a Routine\'s result and the words of a stopped Turn hand over their files',()=>{
  const routine={role:'user',content:`[Cronjob "Weekly report" output — reply if needed.]\n${work(lead,'weekly.pdf')}`,...at()};
  const stopped={...reply(`So far ${work(lead,'draft.pdf')}`),display_metadata:{interrupted:true}};

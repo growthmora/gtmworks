@@ -300,3 +300,24 @@ test('a /goal in the words the last message said is sent and drawn in the goal\'
   }
  });
 });
+
+// /undo puts back what it took as the person typed it. The message that begins a goal's or a loop's Turn is the Engine's
+// instruction to the Agent, never the person's words, and a command's message goes back as the command.
+test('/undo gives back nothing of a message the Engine wrote, and a command\'s message as the command',async()=>{
+ await newChat(async({fake,send,as})=>{
+  as('manager');
+  const conversation=randomUUID(); await send(conversation,'/plan a launch week');
+  await until(()=>!chatOf(conversation)?.turn&&!chatOf(conversation)?.waiting.length,'the Turn to end');
+  for(const [written,given] of [
+   ['[Continuing toward your standing goal]\nGoal: write the notes\n\nContinue working toward this goal.',''],
+   ['[/loop wakeup #2, every 30s]\nRecurring task: check the inbox',''],
+   ['[IMPORTANT: The user has invoked the "launch-report" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\nWrite it.\n\nThe user has provided the following instruction alongside the skill invocation: for May','/launch-report for May'],
+   ['the person\'s own words','the person\'s own words'],
+  ]) {
+   const chat=[...fake.settings.chat.live.values()].at(-1);
+   fake.settings.chat.begin(chat,written);
+   await until(()=>!chat.running,'the Turn to end');
+   assert.equal((await send(conversation,'/undo')).text,given);
+  }
+ });
+});

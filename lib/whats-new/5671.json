@@ -1,0 +1,8 @@
+{
+ "issue": 5671,
+ "date": "2026-12-30",
+ "en": {
+  "title": "A backup cut off by a full disk is no longer listed as a backup",
+  "body": "When the disk your backups go to fills up, the half-written file is removed, and gtmworks says nothing was backed up."
+ }
+}

@@ -1980,12 +1980,8 @@ docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_A
 company=$(db -c "select id from public.companies where name='Proxy Company'") || fail 'read the previous release Company'
 [[ -n $company ]] || fail 'first run made the previous release Company'
 profile=co-${company//-/}
-for attempt in $(seq 1 180); do
-  if docker run --rm --network gtmworks-install_default "$curl_image" -sf -H "Authorization: Bearer $key" http://hermes:9119/api/profiles \
-    | grep -qF "$profile"; then break; fi
-  if [[ $attempt == 180 ]]; then fail 'the worker made the Company profile in the previous release Engine'; fi
-  sleep 1
-done
+main_agent_made "$company" "$profile" \
+  || fail 'the worker made the Company profile in the previous release Engine and its main Agent'
 # What the Agent was told, and the sign-in the Company made, before the update: both live in the Engine's data,
 # which the update must carry over (#385, ADR 0018).
 marker="release-update-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
@@ -2322,8 +2318,8 @@ staged_soul_b64=$(printf '%s' "$staged_person" | base64 -w0) || fail 'encode the
 }
 
 # The published release named (its tag), installed from its own two files in stable-release-install, its first run made
-# and the worker's Company profile in its Engine: what an update from a published release starts from. It leaves the shell
-# in that folder with stable, company, people, engine_before and profile set.
+# and the worker's Company profile in its Engine with its main Agent: what an update from a published release starts from.
+# It leaves the shell in that folder with stable, company, people, engine_before and profile set.
 stable_release_install() {
 dir="$root/stable-release-install"
 docker run --rm -v "$root:/root-folder" "$alpine_image" rm -rf /root-folder/stable-release-install
@@ -2344,11 +2340,8 @@ people=$(db -c "select person_id||' '||role from public.members where company_id
 # service of the releases before it. The worker makes the Company's profile there.
 if [[ -f .engines/first/.env ]]; then engine_before=$(engine_value .engines/first NAME); else engine_before=gtmworks-install-hermes-1; fi
 profile=co-${company//-/}
-for attempt in $(seq 1 180); do
-  docker exec "$engine_before" test -d "/opt/data/profiles/$profile" 2> /dev/null && break
-  [[ $attempt == 180 ]] && fail "the worker made the Company profile in the Engine $stable runs"
-  sleep 1
-done
+main_agent_made "$company" "$profile" \
+  || fail "the worker made the Company profile in the Engine $stable runs and its main Agent"
 }
 
 # One update a stable install takes: the published release named (its tag), installed from its own two files, then updated
