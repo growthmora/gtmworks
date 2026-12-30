@@ -30,9 +30,9 @@ import { workSandboxBase } from '../lib/work-sandbox-image.mjs';
 //   - a Word file and a sheet with Arabic become PDFs, the sheet's formula worked out, whose text and pages are read back,
 //     and a 7z is opened: what an Agent cannot install for itself;
 //   - a program an Agent installs for itself is found by its name in the same chat, and by a command that is no login;
-//   - the Python libraries Hermes tells an Agent it has (sandbox/requirements.txt) are there at their versions, the office
-//     and PDF Skills' own checks pass, a sheet, a Word file and a deck are made and read back, and a version an Agent
-//     installs for itself is the one it gets;
+//   - the Python libraries Hermes tells an Agent it has (sandbox/requirements.txt) are the versions and wheels of the
+//     pinned Engine's own uv.lock and are there at those versions, the office and PDF Skills' own checks pass, a sheet, a
+//     Word file and a deck are made and read back, and a version an Agent installs for itself is the one it gets;
 //   - a browser an Agent starts from its terminal opens on the Agent's own Screen, with the folder of sign-ins the Screen's
 //     Browser button uses (sandbox/chromium), and not on another Agent's;
 //   - the Screen's browser opens with its sign-ins after the container it was left open in was replaced;
@@ -381,7 +381,17 @@ echo "shared $shared other $other together $together after $(ssh $o $at 'echo wo
 
   // Criterion: the Python libraries an Agent finds, for its terminal and its code (sandbox/requirements.txt). A native part
   // that does not load fails at the import.
-  const pins = readFileSync('sandbox/requirements.txt', 'utf8').split('\n').map(line => line.match(/^([\w.-]+)==([\w.]+)/)?.slice(1)).filter(Boolean);
+  const requirements = readFileSync('sandbox/requirements.txt', 'utf8');
+  const pins = requirements.split('\n').map(line => line.match(/^([\w.-]+)==([\w.]+)/)?.slice(1)).filter(Boolean);
+  // Each version and wheel is the Engine's own, so an upgrade of the Engine that moves one fails here: they are looked for
+  // in the uv.lock of the image scripts/engine-template.yml pins, which names each package in lower case with hyphens.
+  const engine = readFileSync('scripts/engine-template.yml', 'utf8').match(/^\s*image: (nousresearch\/hermes-agent:\S+)$/m)[1];
+  const lock = docker(['run', '--rm', '--entrypoint', 'cat', engine, '/opt/hermes/uv.lock']).stdout;
+  const moved = [
+    ...pins.filter(([name, version]) => !lock.includes(`name = "${name.toLowerCase().replaceAll(/[_.]/g, '-')}"\nversion = "${version}"\n`)).map(pin => pin.join('==')),
+    ...requirements.match(/sha256:[a-f0-9]{64}/g).filter(hash => !lock.includes(`"${hash}"`)),
+  ];
+  if (moved.length) throw new Failed(`sandbox/requirements.txt is not what the Engine's uv.lock holds (${engine}): ${moved.join(', ')}`);
   inside('cat > /tmp/check/libraries.py', { input: `import importlib.metadata as metadata
 import cryptography.hazmat.bindings._rust, defusedxml, docx, httpx, lxml.etree, numpy, openpyxl, pdfplumber, pptx, pypdf, pypdfium2, reportlab, requests, yaml, youtube_transcript_api
 wrong = [name + " is " + metadata.version(name) + ", not " + pin for name, pin in ${JSON.stringify(pins)} if metadata.version(name) != pin]
