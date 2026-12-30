@@ -155,5 +155,6 @@
   "settingsSpeechFromTools": "Uses the key given under Tools.",
   "settingsSpeechTurnOff": "Turn off",
   "settingsSpeechTurnOffLabel": "Turn off {0}",
-  "settingsSpeechTurnedOff": "Turned off."
+  "settingsSpeechTurnedOff": "Turned off.",
+  "causeRoutineUnknown": "Cause not known."
 }

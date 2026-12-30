@@ -1,7 +1,7 @@
 import { api, t } from './shared.js';
 import { boardId } from './board.js';
 import { held } from './state.js';
-import { readRules, reasonSaid } from './automation.js';
+import { moreTriggers, readRules, reasonSaid, redraw } from './automation.js';
 
 // A rule's Copy (#2595, spec #2350): a second rule of the board equal to the first, its trigger and its actions as they
 // are, under a name of its own, "<name> (2)", or the first number that no rule of the board has. It is a rule made like
@@ -19,13 +19,16 @@ export function copyName(name, taken) {
 /** The rule copied, the rules read again and the copy's own Edit given the keyboard. */
 export async function copyRule(rule) {
   if (held.ruleSaving) return;
+  // A button whose chosen lists are all gone (#5657) has none to copy: said, not made into one for every list.
+  const kind = moreTriggers.find(one => one.of(rule.trigger)), warned = kind?.warns?.(rule.trigger);
+  if (warned) { held.autoSaid = warned; redraw(); return; }
   held.ruleSaving = true;
   let made = null;
   try {
     const name = copyName(rule.name, new Set(held.rules.map(one => one.name)));
     // A rule that is off, or stopped (its switch reads off), is copied off, made so in the same write: the copy is equal to it
     // in what it does as well as in what it says, and never runs before it is turned on.
-    made = await api('POST', `boards/${boardId}/rules`, { name, trigger: rule.trigger, actions: rule.actions, ...rule.enabled && !rule.stopped ? {} : { enabled: false } });
+    made = await api('POST', `boards/${boardId}/rules`, { name, trigger: kind?.copied?.(rule.trigger) ?? rule.trigger, actions: rule.actions, ...rule.enabled && !rule.stopped ? {} : { enabled: false } });
     held.autoSaid = t('ruleCopied', made.name, rule.name);
   } catch (error) { held.autoSaid = reasonSaid(error.reason); } finally { held.ruleSaving = false; }
   await readRules();

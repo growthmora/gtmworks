@@ -112,6 +112,16 @@ test('a bridge call refused as a whole fails each call it carried, and runs none
  assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='step'&&event.step.state!=='started').at(-1).step.state,'failed');
 });
 
+test('a live file Step opens to its file by the name in the Agent\'s own folder, though the call ran on the whole path',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ fake.settings.chat.tools.set('read_file',{run:()=>({content:'# Plan'})});
+ await sendTurn({conversation,text:`CALL read_file {"path":"/work/${connection.profile}/plan.md"}\nREPLY Read.`});
+ await ended(conversation);
+ const paths=turnEvents(conversation,0).filter(event=>event.kind==='step').map(event=>event.step.detail.fields.find(field=>field.name==='path')?.text);
+ assert.deepEqual(paths,['plan.md','plan.md']);
+});
+
 // #1640: a failed Step carries the first line of the Engine's error under its row, and a failed call with no error text
 // carries none.
 test('a failed Step carries the first line of the Engine\'s error, and a failed call with no error text carries none',async()=>{

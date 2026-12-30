@@ -9,7 +9,7 @@ import { AgentsOlder } from './agents-older';
 import { useState } from 'react';
 import { usePart } from './agent-details-parts';
 import { readRoutinesOf, type RoutinesRead } from './agent-routines-read';
-import { CauseFix, causeKey } from './run-cause';
+import { CauseFix, routineCauseKey } from './run-cause';
 
 // One Agent's own usage on its page (#3996), read live from its Engine profile by the reader's session (agentUsage part):
 // an Agent hidden from the reader reads nothing (lib/company-apps.mjs readAgentUsage). The route is the same Settings
@@ -50,9 +50,13 @@ export function AgentNeeds({company,agent,slug}:{company:string,agent:string,slu
  const [read]=usePart(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,routinesOf,{shared:()=>readRoutinesOf(company,agent)});
  if(read.state!=='found') return null;
  const failed=read.value.filter(routine=>routine.lastStatus==='failed');
- if(!failed.length) return null;
- const names=new Intl.ListFormat(locale,{type:'unit'}).format(failed.map(routine=>routine.name||routine.prompt));
+ const unsent=read.value.filter(routine=>routine.lastStatus==='unsent');
+ if(!failed.length&&!unsent.length) return null;
+ const list=(of:typeof failed)=>new Intl.ListFormat(locale,{type:'unit'}).format(of.map(routine=>routine.name||routine.prompt));
+ const open=<Link className="link-btn" href={agentPageHref(slug,agent,'routines')}>{t('agentRoutineOpen')}</Link>;
  // Why, when the model provider refused every one of them the same way (#5382).
- const cause=failed.every(routine=>routine.lastCause===failed[0].lastCause)?failed[0].lastCause:null;
- return <p className="ag-attn" role="status" data-routine-failed=""><span>{t('agentRoutineFailed',names)}{cause&&<> {t(causeKey[cause])}<CauseFix cause={cause}/></>}</span> <Link className="link-btn" href={agentPageHref(slug,agent,'routines')}>{t('agentRoutineOpen')}</Link></p>;
+ const cause=failed.every(routine=>routine.lastCause===failed[0]?.lastCause)?failed[0]?.lastCause:null;
+ // One whose run finished and whose result could not be sent did not fail: it is said apart.
+ return <>{failed.length>0&&<p className="ag-attn" role="status" data-routine-failed=""><span>{t('agentRoutineFailed',list(failed))}{cause&&<> {t(routineCauseKey[cause])}<CauseFix cause={cause}/></>}</span> {open}</p>}
+  {unsent.length>0&&<p className="ag-attn" role="status" data-routine-unsent=""><span>{t('agentRoutineUnsent',list(unsent))}</span> {open}</p>}</>;
 }

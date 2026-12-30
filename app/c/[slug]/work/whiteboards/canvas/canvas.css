@@ -59,7 +59,9 @@
 /* Written in place: the field lies over the same words unseen, so the node is as large as what is written. */
 .gw .wb-write { display: grid; min-width: 64px; }
 .gw .wb-write::after { content: attr(data-words); visibility: hidden; grid-area: 1 / 1; white-space: pre-wrap; overflow-wrap: anywhere; }
-.gw .wb-write__field { grid-area: 1 / 1; width: 0; min-width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; line-height: inherit; text-align: inherit; resize: none; overflow: hidden; outline: none; overflow-wrap: anywhere; cursor: text; user-select: text; }
+/* The box breaks its lines where the hidden words that size it do: a form control takes neither the board's text drawing
+   nor its height from the node, and drawn its own way it was wider than the words, wrapped them and hid a line. */
+.gw .wb-write__field { grid-area: 1 / 1; width: 0; min-width: 100%; height: 100%; min-height: 0; text-rendering: inherit; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; line-height: inherit; text-align: inherit; resize: none; overflow: hidden; outline: none; overflow-wrap: anywhere; cursor: text; user-select: text; }
 .gw .wb-write__field::placeholder { color: inherit; opacity: .55; }
 
 /* The button that hides a branch, on the side the branch grows: there when the node is chosen or under the pointer, and

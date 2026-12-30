@@ -1,0 +1,5 @@
+{
+ "issue": 5677,
+ "date": "2026-12-30",
+ "en": { "title": "You can see what you type in a whiteboard node", "body": "A node's words no longer wrap out of sight while you write them." }
+}

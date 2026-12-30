@@ -13,3 +13,10 @@
 .button-icons { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); }
 .button-icons button { display: inline-grid; place-items: center; inline-size: 36px; block-size: 36px; padding: 0; }
 .button-icons button[aria-pressed="true"] { background: var(--pb-primary); color: var(--pb-on-primary); }
+/* The lists a card button shows in (#5657): one to a line, each a finger's height on a phone, a long name wrapping beside its box. */
+.button-lists { display: grid; gap: var(--pb-space-xs); min-inline-size: 0; max-inline-size: 360px; margin: 0; padding: 0; border: 0; }
+.button-lists legend { padding: 0; margin-block-end: var(--pb-space-xs); font-size: 12px; line-height: 16px; font-weight: 500; color: var(--pb-list-fg-subtle); }
+.button-list { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 20px; cursor: pointer; }
+.au-panel .button-list > input[type="checkbox"] { flex: none; margin-block-start: 3px; }
+.button-list > :last-child { min-inline-size: 0; overflow-wrap: anywhere; }
+@media (max-width: 749px) { .button-list { min-block-size: 44px; padding-block: 12px; box-sizing: border-box; } }

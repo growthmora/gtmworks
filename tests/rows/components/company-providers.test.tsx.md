@@ -13,6 +13,7 @@ promise: Cancel on Remove's question takes its dialog off the page before the te
 promise: Removing a key that is switched off names the Agents that still answer on it: a key's switch reaches no Agent.
 promise: A removed key that Agents still hold is named with who holds it, and is removed again from its own line, by an Administrator only.
 promise: A lost check of a ChatGPT sign-in keeps its code and link on the page, and the next that gets through finishes it.
+promise: A held key of a provider that also needs an address gtmworks does not set says so, with Remove and no Change key (ADR 0076).
 runtime: 0.6 s
 also guarded by: company-profiles.test.mjs (the states the server reads)
 also guarded by; company-sign-in.spec.ts and agent-models.spec.ts (the section on the app)

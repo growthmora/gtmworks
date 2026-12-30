@@ -87,6 +87,15 @@ test('a Routine that failed is told until its next good run, or until it is paus
  held(lead).served=false; assert.deepEqual(await pass(),[]);
 });
 
+test('a Routine the Engine paused by itself is told, and one whose result could not be sent', async t => {
+ const {pass,job}=await setUp(t);
+ const paused={last_status:'error',enabled:false,state:'paused'};
+ job('aaaa01',{...paused,paused_reason:'Auto-paused by scheduler: Cron job has nothing to run.'});
+ job('bbbb02',{last_status:'delivery_failed'});
+ job('cccc03',{...paused,paused_reason:'Waiting for the new list'});
+ assert.deepEqual((await pass()).map(row=>row.slice(0,2)),[['routine',`${lead}/aaaa01`],['routine',`${lead}/bbbb02`]]);
+});
+
 test('a Routine whose run failed is told though its next look at an App found nothing new', async t => {
  const {settings,db,pass,job}=await setUp(t);
  job('aaaa01',{script:'gtmworks-look-aaaa01.py'});

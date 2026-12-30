@@ -90,6 +90,9 @@ test('a Routine whose last run the provider refused says why on its closed row, 
  await expect.element(screen.getByRole('link', { name: 'Check the agent’s model in Providers' })).toHaveAttribute('href', providers);
  await screen.rerender(row('noModel', false));
  await expect.element(screen.getByText('No model provider is connected for the Agent. Ask an Administrator of the company to connect one in Settings.')).toBeVisible();
+ // A Routine has no Worker log to point at, so a cause nothing knows is said by itself.
+ await screen.rerender(row('unknown'));
+ await expect.element(screen.getByText('Cause not known.', { exact: true })).toBeVisible();
  await screen.rerender(row(null));
  await expect.element(screen.getByText(/didn’t finish/)).toBeVisible();
  expect(screen.getByRole('link', { name: /Providers/ }).query()).toBeNull();

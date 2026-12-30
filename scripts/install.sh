@@ -2912,9 +2912,20 @@ backup_archive() {
   backup_ready || return 1
   echo "The backup held the install for $held_for seconds, and everything it held was ready again $(( $(date +%s) - held_at )) seconds after it began. The archive is compressed while gtmworks serves."
   backup_compress || return 1
-  archive="$1/gtmworks-$(date -u +%Y%m%dT%H%M%SZ)-$$.tgz"
-  mv .install-lock/backup.tgz "$archive" || return 1
+  backup_place "$1" || return 1
   backup_unstage
+}
+# The archive takes its name in $1 only once all of it is there: to a folder on another disk mv copies, and a copy a full
+# disk cut off once stayed under a backup's name, listed by status as the newest backup and counted by the pruning.
+backup_place() {
+  # A power cut in the middle of that copy leaves a `.part` as large as a backup, which nothing lists. The install lock
+  # keeps this install to one backup at a time; the hour untouched leaves another machine's copy into a shared folder.
+  find "$1" -maxdepth 1 -name 'gtmworks-????????T??????Z-*.tgz.part' -mmin +60 -exec rm -f {} + || true
+  archive="$1/gtmworks-$(date -u +%Y%m%dT%H%M%SZ)-$$.tgz"
+  if mv .install-lock/backup.tgz "$archive.part" && mv "$archive.part" "$archive"; then return 0; fi
+  rm -f "$archive.part"
+  echo "The archive could not be put in $1 (the reason is above; most often that disk is full), so nothing was archived." >&2
+  return 1
 }
 backup_let_go() {
   backup_release || { echo 'A container the backup held could not run again: run the install command again.' >&2; return 1; }
