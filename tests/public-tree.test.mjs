@@ -106,7 +106,7 @@ const aboutArabic = new Map([
  ['tests/components/reply-media.test.tsx', "the direction of a voice note's words"],
  ['tests/components/screen-typing.test.tsx', 'a letter of any script typed on the Screen'],
  ['tests/components/settings-apps.test.tsx', 'a name written in Arabic letters alone leaves no key'],
- ['tests/components/settings-capabilities.test.tsx', "an Arabic name's place beside a list's arrow"],
+ ['tests/components/settings-capabilities.test.tsx', 'an Arabic name held apart in a line'],
  ['tests/components/settings-find.test.tsx', "an Arabic keyboard's keys"],
  ['tests/components/settings-info.test.tsx', "an Arabic label's help, read from the right"],
  ['tests/components/settings-providers-status.test.tsx', 'a long Arabic name on a phone'],
