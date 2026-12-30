@@ -113,7 +113,8 @@ async function runOnce(db:Database,{company,agent,person,text,sendKey,carry=[]}:
  const shadowed=read.catalogue.plugins.some(each=>each.name.toLowerCase()===name.toLowerCase());
  const builds=typed.kind==='skill'?!shadowed:typed.kind==='command'&&onlyWrites(name);
  // The board open beside the chat (#5173) goes with the message it writes, and is asked before it runs.
- const refs=builds||typed.kind==='command'&&writesMessage(name,arg)?carry:[]; const carried=await carriedFor(db,{company,person,agent,refs});
+ const writes=builds||typed.kind==='command'&&writesMessage(name,arg);
+ const refs=writes?carry:[]; const carried=await carriedFor(db,{company,person,agent,refs});
  if(carried.state!=='ok') return {state:'failed',error:carried.error,status:carried.status};
  // A goal or a loop keeps the Agent working by itself, so it runs only where its shelf shows it and ends it (#5069): a plugin of
  // an earlier release runs the command and has no shelf.

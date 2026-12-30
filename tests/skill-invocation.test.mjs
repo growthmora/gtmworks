@@ -61,6 +61,9 @@ test('a row of several messages is each as its person typed it, with nothing of 
  assert.equal(joined(planMessage('the spring sale'),'Keep it short.\n\nAnd warm.'),'/plan the spring sale\n\nKeep it short.\n\nAnd warm.');
  assert.equal(joined('First this.',learnMessage('our tone'),'Then that.',blueprintMessage('morning-brief'),'Thanks.'),'First this.\n\n/learn our tone\n\nThen that.\n\n/blueprint morning-brief\n\nThanks.');
  assert.equal(joined('hello','and another'),null);
+ // Words that only look like the Engine's: an automation's opening, and the end of a prompt.
+ assert.equal(joined("Set up the 'Ads' board for me.",planMessage('the week')),"Set up the 'Ads' board for me.\n\n/plan the week");
+ assert.equal(joined(planMessage('the week'),'Keep it.','Do not start executing in this turn. Thanks.','Bye.'),'/plan the week\n\nKeep it.\n\nDo not start executing in this turn. Thanks.\n\nBye.');
  // A task that quotes a whole prompt is one command's still.
  assert.equal(commandInvocationText(planMessage(`a reader of:\n\n${planMessage('x')}`)),`/plan a reader of:\n\n${planMessage('x').trim()}`);
 });

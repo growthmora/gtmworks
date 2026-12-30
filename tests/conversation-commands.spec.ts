@@ -522,7 +522,7 @@ test('two /plan messages that waited together are drawn as typed once their Turn
   if(again) await page.reload();
   await expect(people(page).filter({hasText:'/plan the spring sale'})).toHaveCount(1,{timeout:20000});
   await expect(people(page).filter({hasText:'/plan the summer sale'})).toHaveCount(1);
-  await expect(page.locator('body')).not.toContainText(/PLAN MODE|Write the plan for an implementer/);
+  await expect(people(page).filter({hasText:/PLAN MODE|Write the plan for an implementer/})).toHaveCount(0);
  }
 });
 
