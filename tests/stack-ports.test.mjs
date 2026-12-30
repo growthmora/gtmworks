@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { freePort, mailOf, maxLanes, portOf, stackPorts } from './lane.mjs';
+import { mailOf, maxLanes, ownAddress, portOf, stackPorts } from './lane.mjs';
 import { supabaseSettings } from '../lib/supabase-settings.mjs';
 
 // The local stack's ports are written in supabase/config.toml alone (#1651): every script, library and agent doc reads
@@ -64,7 +64,6 @@ test('the guard fails on a stack port planted in a temporary copy of the tree', 
 // the database URL it reports, with its own role and password kept as they are (#1367, #1651). A port of null stands for
 // a status that reports no database URL.
 async function planBoardDatabase(t, lane, { port = portOf('db', lane), databaseUrl } = {}) {
- const addonPort = await freePort();
  const dir = mkdtempSync(join(tmpdir(), `gtmworks-web-${lane}-`));
  t.after(() => rmSync(dir, { recursive: true, force: true }));
  const bin = join(dir, 'bin');
@@ -80,7 +79,7 @@ if [[ \${1:-} == worker/index.mjs ]]; then exec sleep 30; fi
 if [[ \${1:-} == scripts/web-server.mjs ]]; then for _ in $(seq 1 500); do [[ -s "$GTMWORKS_TEST_DB" ]] && break; sleep 0.01; done; exit; fi
 exec "$GTMWORKS_TEST_NODE" "$@"`);
  const run = spawnSync('bash', ['scripts/web.sh'], { encoding: 'utf8', timeout: 60000, env: {
-  ...process.env, LANE: String(lane), PATH: `${bin}:${process.env.PATH}`, GTMWORKS_TEST_DB: found, GTMWORKS_TEST_NODE: process.execPath, PLAN_BOARD_ADDRESS: `http://127.0.0.1:${addonPort}`,
+  ...process.env, LANE: String(lane), PATH: `${bin}:${process.env.PATH}`, GTMWORKS_TEST_DB: found, GTMWORKS_TEST_NODE: process.execPath, PLAN_BOARD_ADDRESS: ownAddress().address,
   ...(databaseUrl === undefined ? {} : { PLAN_BOARD_DATABASE_URL: databaseUrl }),
   GTMWORKS_TEST_STATUS: [
    'API_URL="http://127.0.0.1:1"', 'ANON_KEY="anon"', 'SERVICE_ROLE_KEY="service"',
