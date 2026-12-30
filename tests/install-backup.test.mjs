@@ -734,6 +734,15 @@ test('an archive takes a backup\'s name only once all of it is there', t => {
  assert.match(whole.stdout,/^disk\/gtmworks-\d{8}T\d{6}Z-\d+\.tgz$/);
  assert.equal(readFileSync(join(directory,whole.stdout),'utf8'),'the whole archive');
  assert.equal(readdirSync(join(directory,'disk')).length,1);
+ // What a power cut left goes with the next backup there; a copy still being written (another machine's, into a shared
+ // folder) and a person's own file stay.
+ rmSync(join(directory,'disk'),{recursive:true}); mkdirSync(join(directory,'disk'));
+ const cut='gtmworks-20260101T000000Z-1.tgz.part', live='gtmworks-20260101T000000Z-2.tgz.part', own='notes.tgz.part';
+ const before=new Date(Date.now()-2*3600*1000);
+ for(const name of [cut,live,own]) writeFileSync(join(directory,'disk',name),'half');
+ for(const name of [cut,own]) utimesSync(join(directory,'disk',name),before,before);
+ assert.equal(run({}).status,0);
+ assert.deepEqual(readdirSync(join(directory,'disk')).filter(name=>name.endsWith('.part')).sort(),[live,own]);
 });
 
 // ADR 0048: Git makes a copy on the same disk out of second names, and that copy was broken after a restore. tar writes a
