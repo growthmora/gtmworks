@@ -472,7 +472,8 @@ anything, that command checks the archive as restore does (only a backup's own
 entries, each of them present) and refuses an archive whose database applied a
 migration `<previous>` does not carry, or whose `.env.install` that release's own
 check refuses; then it names what it replaces and asks you
-to type `yes` (`--yes` answers for a script). It then backs up the current data,
+to type `yes` (`--yes` answers for a script). It then downloads every image that
+release runs, and changes nothing when one cannot be downloaded. It then backs up the current data,
 makes the install anew with that release, restores the archive and applies that
 release's migrations the archive predates (every Engine's data, now in the
 archive, goes back with it).

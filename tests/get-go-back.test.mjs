@@ -337,6 +337,26 @@ test('a release GitHub marks prerelease is never the latest stable one, also whe
  assert.equal(oneLine.file('.gtmworks-version'),'v1.10.0\n');
 });
 
+// The data volumes go only once every image the older release runs is on this machine: a registry that refused after that
+// would leave no gtmworks at all.
+test('a go-back whose images cannot all be downloaded changes nothing', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ ok(m.gtmworks(['backup']));
+ const archive=join(m.dir,'backups/gtmworks-test.tgz');
+ m.clear();
+ const refused=m.gtmworks(['restore',archive,'--version','v1.2.3','--yes'],{extra:{PULL_FAILS:'Error response from daemon: toomanyrequests'}});
+ assert.equal(refused.status,1);
+ assert.match(refused.stderr,/toomanyrequests\n.*Could not download every image gtmworks v1\.2\.3 runs, so nothing was changed: the reason is above\./s);
+ assert.deepEqual(m.steps(),[],'no backup, install or restore ran');
+ assert.doesNotMatch(m.docker(),/^(compose .* down|volume rm)\b/m);
+ ok(m.gtmworks(['restore',archive,'--version','v1.2.3','--yes']));
+ const lines=m.docker().split('\n');
+ const down=lines.findLastIndex(line=>/^compose .* down$/.test(line));
+ assert.ok(lines.findLastIndex(line=>line.startsWith('pull '))<down,'every download comes before the install is taken down');
+ assert.ok(lines.slice(0,down).some(line=>line===`pull ${m.env.ENGINE_REF}`),'the Engine\'s image among them');
+});
+
 test('gtmworks restore --version goes back: backs up the current data, makes the install anew and restores the archive', t => {
  const m=machine(t);
  ok(m.line());
