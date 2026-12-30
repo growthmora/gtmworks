@@ -1,5 +1,6 @@
 import { serverRequests, autoContinueNote, usageFields, knownCommands, requestPrefix, hex } from './words.mjs';
 import { laneClock } from '../lane.mjs';
+import { effortLevels } from '../../lib/engine-effort.mjs';
 import { newVault } from './vault.mjs';
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: the live
@@ -436,6 +437,8 @@ export function sessionCalls(ctx) {
     if(state.refuseModelSet) return fail(5001,'model switch failed'),true;
     const deferred=chat.running===true;
     state.modelSets.push({live:chat.live,value,model,confirmed:params.confirm_expensive_model===true,deferred});
+    // A new model's effort is the Agent's again, unless the value names one (model_switch.py _apply_switch_reasoning).
+    chat.reasoning=/--reasoning (\S+)/.exec(value)?.[1]??'';
     if(deferred) chat.pendingModel=model;
     else { chat.model=model; chat.served=null; const kept=store(chat); if(kept) kept.model=model; emit(chat,'session.info',infoOf(chat)); }
     return ok({key:'model',value:model,scope:'session',warning:'',confirm_required:false}),true;
@@ -451,10 +454,17 @@ export function sessionCalls(ctx) {
    if(params.key==='reasoning') {
     if(['show','on'].includes(word)) chat.showReasoning=true;
     else if(['hide','off'].includes(word)) chat.showReasoning=false;
-    else return fail(4002,`unknown reasoning display: ${params.value}`),true;
+    else if(effortLevels.includes(word)) { chat.reasoning=word; emit(chat,'session.info',infoOf(chat)); return ok({key:'reasoning',value:word}),true; }
+    else return fail(4002,`unknown reasoning value: ${params.value}`),true;
     return ok({key:'reasoning',value:chat.showReasoning?'show':'hide'}),true;
    }
    return fail(4002,`unknown config key: ${params.key}`),true;
+  }],
+  // The session's own effort, else the profile's, else medium (methods_config.py _cfg_get_reasoning).
+  [['config.get'],({params,ok,fail,chatOf})=>{
+   const chat=chatOf(); if(!chat) return true;
+   if(params.key!=='reasoning') return fail(4002,`unknown config key: ${params.key}`),true;
+   return ok({value:chat.reasoning||settings.profiles.get(chat.profile)?.config?.agent?.reasoning_effort||'medium',display:chat.showReasoning?'show':'hide'}),true;
   }],
   // The pinned Engine lacks these (line 9.1).
   [['session.model','session.rewind'],({method,fail})=>{
