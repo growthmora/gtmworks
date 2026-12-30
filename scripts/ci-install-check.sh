@@ -2370,6 +2370,32 @@ for store in (Path("/opt/data/state.db"), home / "state.db"):
 print(json.dumps(held, sort_keys=True))
 PYTHON
 }
+# #5638: Hermes's image takes only the root config.yaml to a new Engine's schema; gtmworks's start hook
+# (scripts/engine-profile-configs.sh) takes every profile's. `stage`, on the older Engine, writes a setting a person chose
+# into the Company's profile and prints the root's schema; `verify` <that schema>, on the Engine the update brought up,
+# finds every config.yaml at the root's new one, the setting where it was, and the profile's settings from before kept.
+engine_settings() {
+  docker exec -i -u hermes "$1" /opt/hermes/.venv/bin/python - "$profile" "${@:2}" <<'PYTHON'
+import sys, yaml
+from pathlib import Path
+data = Path("/opt/data")
+own = data / "profiles" / sys.argv[1]
+read = lambda path: yaml.safe_load(path.read_text()) or {}
+root = read(data / "config.yaml")["_config_version"]
+if sys.argv[2] == "stage":
+    config = read(own / "config.yaml")
+    assert config["_config_version"] == root, (config["_config_version"], root)
+    config.setdefault("agent", {})["max_turns"] = 37
+    (own / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
+    print(root)
+else:
+    assert root > int(sys.argv[3]), f"the root config.yaml stayed at {root}"
+    behind = {str(path): read(path).get("_config_version") for path in data.glob("profiles/*/config.yaml") if read(path).get("_config_version") != root}
+    assert not behind, f"not at {root}: {behind}"
+    assert read(own / "config.yaml")["agent"]["max_turns"] == 37, "the chosen setting"
+    assert list(own.glob("backups/config/config.yaml.pre-docker-migrate.*")), "no backup of the settings from before"
+PYTHON
+}
 failed_hermes_update() {
   local image held said
   image=$(docker inspect -f '{{.Config.Image}}' "$engine_before")
@@ -2411,6 +2437,12 @@ if [[ -f .engines/first/.env ]]; then
 fi
 compose stop worker > /dev/null || fail "stop the worker of $stable before staging the update check"
 stage_legacy_profile "$engine_before"
+# #5638: staged when this release's Engine is another one, as from v0.3.0.
+settings_before=
+if [[ $(engine_image_of "$PWD") != "$(engine_image_of "$root")" ]]; then
+  settings_before=$(engine_settings "$engine_before" stage) || fail "choose a setting in the Company's profile on $stable"
+fi
+[[ $stable != v0.3.0 || -n $settings_before ]] || fail 'the update from v0.3.0 proves the settings of every profile (#5638)'
 # The migrations the install has applied, read once, its stdin closed: `compose exec` forwards stdin, and inside a pipeline
 # it would swallow what the pipe carries. A proof below whose migration the release already applied has nothing to update.
 applied=$(migrations 2> /dev/null < /dev/null || true)
@@ -2483,6 +2515,9 @@ plugin_gateway_no_restart "$gateway_before" "$gateway_after" "$(backed_up_before
 EXPECTED_SOUL_B64="$staged_soul_b64" engine_node "$(first_engine_key)" - < "$root/scripts/check-install-update-first-start.mjs" \
   || fail "the update's first start takes out the old plugin copy, the line enabling it and the section, and keeps the person's instructions byte for byte"
 engine_learning_step "$(first_engine_id)" verify "$held_sha" || fail "after the update from $stable every Agent learns by itself and the held note is untouched"
+if [[ -n $settings_before ]]; then
+  engine_settings "$(first_engine_id)" verify "$settings_before" || fail "the update from $stable takes every profile's settings to the new Engine's schema and keeps them"
+fi
 # The Engine the update brought up has gtmworks's theme as its dashboard's default (#872), read before the Good morning
 # check points the main Agent's profile at the fake model. Moved here from the update area (#1349).
 [[ $(dashboard_theme "$(first_engine_key)") == gtmworks ]] || fail "the Engine the update from $stable brought up shows gtmworks's theme by default"
