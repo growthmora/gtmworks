@@ -70,7 +70,7 @@ export const workdaysSaid = (zoneOf) => { const days = workdays(zoneOf); return 
 /** A month and day of the year. */
 const dayOfYear = (month, day) => new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, month - 1, day)));
 const reasons = { cardGone: 'ruleCardGone', listGone: 'ruleListGone', notFound: 'ruleCardGone', readOnly: 'ruleReadOnly', startAfterDue: 'startAfterDue', leftBoard: 'ruleLeftBoard',
-  leftCompany: 'ruleLeftCompany', agentInvalid: 'ruleAgentInvalid', triggerInvalid: 'ruleIncomplete', actionInvalid: 'ruleIncomplete', actionsInvalid: 'ruleIncomplete',
+  leftCompany: 'ruleLeftCompany', agentNotManager: 'ruleNoLongerManages', agentOtherBoard: 'ruleOtherBoard', agentNotOnBoard: 'ruleAgentNotOnBoard', agentInvalid: 'ruleAgentInvalid', triggerInvalid: 'ruleIncomplete', actionInvalid: 'ruleIncomplete', actionsInvalid: 'ruleIncomplete',
   closeInvalid: 'ruleIncomplete', nameMissing: 'ruleIncomplete', valueInvalid: 'ruleIncomplete', listRuleActions: 'ruleNotOnList', featureOff: 'customFieldsOff',
   listInvalid: 'ruleIncomplete', labelInvalid: 'ruleIncomplete', personInvalid: 'ruleIncomplete', messageMissing: 'ruleIncomplete', daysInvalid: 'ruleIncomplete',
   dateInvalid: 'ruleIncomplete', dayInvalid: 'ruleIncomplete', timeInvalid: 'ruleIncomplete', zoneInvalid: 'ruleIncomplete', titleInvalid: 'ruleIncomplete', amountInvalid: 'ruleIncomplete', sortInvalid: 'ruleIncomplete',
@@ -154,7 +154,7 @@ export function actionSaid(action) {
     case 'label': { const label = held.board.labels.find(one => one.id === action.label); return t('ruleLabel', label ? labelText(label) : '…'); }
     case 'member': return t('ruleMember', personNamed(action.person)?.name ?? '…');
     case 'comment': return t('ruleComment', action.text);
-    case 'mention': return t('ruleMention', held.ruleAgents.find(one => one.id === action.agent)?.name ?? t('ruleAnAgent'), action.text);
+    case 'mention': return t('ruleMention', (held.ruleAgents.find(one => one.id === action.agent) ?? personNamed(action.agent))?.name ?? t('ruleAnAgent'), action.text);
     default: return '…';
   }
 }
@@ -345,10 +345,11 @@ async function remove(rule) {
   document.getElementById('rule-new')?.focus();
 }
 /** A rule's state: on, off, or stopped and why. */
-const stateSaid = rule => rule.stopped ? t(rule.stopped === 'leftBoard' ? 'ruleStoppedBoard' : 'ruleStoppedCompany', rule.maker.name ?? '…')
+const stateSaid = rule => rule.stopped ? t({ leftBoard: 'ruleStoppedBoard', agentNotManager: 'ruleStoppedManages' }[rule.stopped] ?? 'ruleStoppedCompany', rule.maker.name ?? '…')
   : t(rule.enabled ? 'ruleIsOn' : 'ruleIsOff');
 export const when = iso => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
-/** When a run was, as the log writes it (rule-log.js tells each run of a rule's popover with it). */
+/** When a run was and whom it ran as (#5563), as the log writes it (rule-log.js tells each run of a rule's popover with it). */
+export const runAt = run => el('time', { datetime: run.at, text: [when(run.at), run.maker && t('ruleRunMaker', run.maker)].filter(Boolean).join(' · ') });
 /** One run of the log as a sentence. */
 export function runSaid(run) {
   return run.pressedBy ? t('rulePressedBy', ranSaid(run), run.pressedBy) : ranSaid(run);
@@ -460,7 +461,7 @@ function drawActivity(main) {
       readRules().then(() => document.getElementById('rule-log-problems')?.focus());
     } }), el('span', { text: t('ruleLogProblems') })),
     log.length > 0 && el('ul', { class: 'rule-log' }, log.map(run => el('li', { tabindex: '-1', 'data-outcome': run.outcome, 'data-severity': run.severity },
-      severities[run.severity] ? el('span', { class: 'rule-severity', text: t(severities[run.severity]) }) : null, el('p', { dir: 'auto', text: runSaid(run) }), el('time', { datetime: run.at, text: when(run.at) })))),
+      severities[run.severity] ? el('span', { class: 'rule-severity', text: t(severities[run.severity]) }) : null, el('p', { dir: 'auto', text: runSaid(run) }), runAt(run)))),
     end));
 }
 

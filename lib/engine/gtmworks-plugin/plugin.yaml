@@ -30,6 +30,16 @@ provides_tools:
   - plan_delete_checklist_item
   - plan_attach_file_to_card
   - plan_submit_content
+  - plan_hold_content
+  - plan_join_channel
+  - plan_add_list
+  - plan_update_list
+  - plan_get_rules
+  - plan_get_rule_log
+  - plan_add_rule
+  - plan_update_rule
+  - plan_delete_rule
+  - plan_update_board
   - whiteboard_list
   - whiteboard_read
   - whiteboard_make

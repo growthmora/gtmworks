@@ -160,3 +160,8 @@ The open card and the quick card editor of the Plan board (#2355, #2352): the ca
 - "Content review" (`drawCardContent`, `public/page/content.js`, `public/content.css`) is a section of the open card after its attachments, only on a board that has a content reviewer or had one.
 - The newest version is always whole: its number at `pb-fs-xs` in `pb-text-3`, what it is now in `pb-fw-semibold` (accepted in `pb-ok`, changes requested or changed since in `pb-wait`, rejected in `pb-text-danger`), who answered and when, the reasons as chips on `pb-btn2`, and the note as written. An answer that asks for changes or rejects with neither says "No reason was given". The versions before it open from one button.
 - "Submit for review" opens a window over the card (`.content-form`, 640 px at most, `pb-surface-overlay`): a box for each channel, the card's pictures and videos as square tiles that take their number in the order they are pressed, and who checked it.
+- On hold (#5556): "Put on hold" opens a box for the reason on the card itself, under the version, not a window; Escape and Cancel close it. While it is on hold the version says so, with the reason as written and who put it there, and "Take off hold" stands in the place of the other tools.
+
+## The channels of a piece (#5556)
+
+- "Another channel of…" in the card's ⋯ menu opens a popover to find the other card by its name or number (`public/page/pieces.js`). A joined card has the section "Channels of this piece": a row on `pb-btn-bg` for each other card, with its name, its channel and its number, which opens it, and "No longer a channel of it".

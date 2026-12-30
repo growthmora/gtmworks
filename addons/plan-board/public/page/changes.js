@@ -328,6 +328,7 @@ function apply({ entry, spreadOut }) {
     // changes; the visibility shown and an open Share dialog follow.
     case 'board.visibility': if (!held.savingVisibility) { held.visibility = after.visibility; drawVisibility(); } break;
     case 'member.added': case 'member.role': case 'member.removed': case 'member.left': case 'member.joined':
+    case 'member.manages_given': case 'member.manages_taken':
     case 'link.made': case 'link.deleted': case 'join.asked': case 'join.declined': {
       // The board's members are the people a comment mentions (#1376).
       const person = (entry.after ?? entry.before)?.person;
@@ -387,7 +388,13 @@ function apply({ entry, spreadOut }) {
     case 'comment.added': case 'comment.deleted': { const found = cardOf(entry.card); if (found) found.card.comments = Math.max(0, (found.card.comments ?? 0) + (entry.kind === 'comment.added' ? 1 : -1)); break; }
     case 'comment.edited': case 'comment.reacted': case 'comment.unreacted': break;
     // A card's content submitted, taken back, answered or allowed again (#5555) is its own section's (contentChanged, above).
-    case 'card.content_submitted': case 'card.content_withdrawn': case 'card.content_answered': case 'card.content_allowed': break;
+    // One submitted on a card of a piece may name other channels, which the Calendar says (#5556): the board is read again for them.
+    case 'card.content_submitted': if (cardOf(entry.card)?.card.piece) return 'read'; break;
+    case 'card.content_withdrawn': case 'card.content_answered': case 'card.content_allowed': case 'card.content_held': case 'card.content_released': break;
+    // The board's schedule list, and a card made a channel of another's piece or no more (#5556); its channels' names come with the board.
+    case 'board.schedule_list': if (held.board.content) held.board.content.schedule = after.list ?? null; break;
+    case 'card.piece_joined': for (const id of [entry.card, after.of]) { const card = anyCard(id); if (!card) return false; card.piece = after.piece; } return 'read';
+    case 'card.piece_left': { const card = anyCard(entry.card); if (!card) return false; card.piece = null; break; }
     case 'card.watched': case 'card.unwatched': {
       const found = cardOf(entry.card);
       if (!found) return false;

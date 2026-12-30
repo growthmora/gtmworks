@@ -15,9 +15,16 @@
  "contentSubmitAgain": "Submit again",
  "contentTakeBack": "Take back",
  "contentAllow": "Allow it to be submitted again",
+ "contentHold": "Put on hold",
+ "contentRelease": "Take off hold",
+ "contentHeld": "On hold",
+ "contentReleased": "Off hold",
+ "contentHoldReason": "Say why it’s on hold, in up to 1,000 characters.",
+ "contentOnHold": "This card is on hold. Take it off hold first.",
  "contentStateWaiting": "Waiting for {0}",
  "contentStateHeld": "Not waiting while its list is archived or its board is closed",
  "contentStateNoReviewer": "Submitted, with no one to review it",
+ "contentStateOnHold": "On hold",
  "contentStateWithdrawn": "Taken back",
  "contentStateReplaced": "Replaced by a newer version",
  "contentStateChanged": "The card changed or was archived after this was submitted. Submit it again.",
@@ -120,5 +127,9 @@
  "historyContentAccepted": "accepted version {0}",
  "historyContentChanges": "requested changes to version {0}",
  "historyContentRejected": "rejected the idea in version {0}",
- "historyContentAllowed": "allowed it to be submitted again"
+ "historyContentAllowed": "allowed it to be submitted again",
+ "didContentHeld": "{0} put {1} on hold",
+ "didContentReleased": "{0} took {1} off hold",
+ "historyContentHeld": "put version {0} on hold: {1}",
+ "historyContentReleased": "took version {0} off hold"
 }

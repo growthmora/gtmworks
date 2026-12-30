@@ -134,3 +134,20 @@ The reviewer's feed of finished content (`public/page/content-feed.js`, `public/
 - The reasons are toggles, pressed ones on `pb-primary`. A line above them says they are optional: every answer is one press.
 - A picture or a video that did not load says so in its place with "Try again", and Accept is off until it loads. A save that failed says so over the answers with "Try again".
 - With none left, the page says so and leads back to the board.
+
+## Focus, the schedule list and joined entries (#5556)
+
+Focus (`public/page/focus-view.js`, `public/focus.css`) is a view of the switcher, offered only on a board that has a content reviewer. It draws with the shared `pb-` tokens and no new one.
+
+- A single column, 840 px at most, in the views' panel: Your Review ("Waiting for" and the reviewer's name, to everyone else), Changes requested, Scheduled, then On hold, Rejected and No date, which are closed until opened. Every section shows its number beside its title, empty ones too; the reviewer's own number is on `pb-primary`, the others on `pb-btn-bg`.
+- A card is one row on `pb-card-bg`: its name and number, which open it, its list, its due date as on a card's front, and under them what the section says of it (who submitted it, the reasons and the note, why it is on hold). Names and notes keep their own direction.
+- It has no control that decides, moves or dates a card. Your Review leads to "Review content" with the one filled button.
+- The Filter narrows the cards listed and never a section's number; a section that hides some says how many.
+- The schedule list is chosen in a panel of the board menu, "Schedule list", by an Admin. With none, Focus shows no Scheduled and no No date, and tells an Admin so in one line with a button to choose it.
+- On the Calendar, cards said to be one piece's channels and due at the same minute are one entry (`.cal-piece`): the piece's name once in semibold, then a row for each channel with its own box and button. It is dragged, or moved by Alt and an arrow, whole; a move that is refused puts every card back on its date and says so. The schedule list's cards with no due date stand in one line over the days, which scrolls sideways.
+- In the Table a card's number stands after its name at `pb-fs-12` in `pb-list-fg-subtle`, as in Focus. The Filter's keyword finds that number alone, with or without `#`.
+- On a phone each control is 44 px high and a card's name has a line to itself.
+
+## "Manage this board" in Share (#5563)
+
+An Agent's row in the Share window has a line under it, "Manage this board" with On or Off (`public/page/managing.js`, `public/managing.css`), for the board's Admins. Pressed, it opens in place on `pb-pane`: what the Agent can do, what it can't, who gave it and when, and one button that gives it or takes it back and names the Agent. The words are there before the button is pressed; nothing opens over the window. A rule that stopped because of it says why on its own row of Automation and in the log.

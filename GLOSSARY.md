@@ -229,12 +229,28 @@ One item on a Plan board, made, moved and worked by its board's members: people,
 _Avoid_: Task, مهمة, Card, بطاقة, ticket
 
 **Content submission / محتوى متقدّم**:
-A Plan card's finished content as a member of its Plan board (a person or a member Agent) submitted it to be answered: for each marketing channel its name, its exact text and its pictures and videos in order, and who checked it (#5555). Each time is a version of its own, kept as submitted. Only a card's newest one waits, until it is answered or taken back, or its description or a submitted attachment changed, or the card was archived; then it is submitted again.
+A Plan card's finished content as a member of its Plan board (a person or a member Agent) submitted it to be answered: for each marketing channel its name, its exact text and its pictures and videos in order, and who checked it (#5555). Each time is a version of its own, kept as submitted. Only a card's newest one waits, until it is answered or taken back, or its description or a submitted attachment changed, or the card was archived; then it is submitted again. A member of the board can put one that waits On hold.
 _Avoid_: Review (a Task's), draft, request, post, version on its own
 
 **Content answer / رد على محتوى**:
 What the one person a Plan board's Admin named for it said of a Content submission: Accepted, Changes requested or Idea rejected, with ready-made reasons, a note, both or neither, and their name and the time. That person is an Admin or a Member of the board, never an Agent, an Observer or a Guest, and being named is no Role: it lets them answer that board's content, one piece at a time in "Review content", and nothing more. An answer is about the content alone: it moves, schedules and publishes nothing. A card whose idea was rejected is submitted again only once that person allows it.
 _Avoid_: Approval (a Permission request's), Agreement (a Whiteboard's), Review (a Task's), verdict, sign-off
+
+**On hold / موقوف مؤقتًا**:
+What a Content submission is while the team keeps it from its reviewer: a member of the board, a person or a member Agent, put it there with a reason, kept with their name and the time (#5556). It leaves the reviewer's feed and is not submitted over until a member takes it off hold, and then it waits as it did. It is no Content answer: nobody decided about the content.
+_Avoid_: Blocked (a Task's), paused, parked, changes requested
+
+**Focus / فوكس**:
+A view of a Plan board that has a content reviewer: its cards by whom they wait for (#5556). Your Review (Waiting for someone, to everyone else), Changes requested, On hold and Rejected are read from the board's Content submissions and answers, never from a list, a title, a tick or a vote; Scheduled and No date from its Schedule list. It moves no card and answers nothing: an answer is given in Review content.
+_Avoid_: dashboard, My work, inbox, review list
+
+**Schedule list / ليستة الجدول**:
+The one open list a Plan board's Admin named as where the board keeps what is ready to go out (#5556). Its cards with a due date are Scheduled in Focus, and its cards without one stand under No date there and over the days of the Calendar. It is kept by its id, so renaming or moving the list changes nothing; archived, the board has none. Being on it publishes nothing.
+_Avoid_: publishing queue, calendar list, Scheduled list by its name
+
+**Channel of a piece / قناة من نفس القطعة**:
+A Plan card said by a member of its board to be the same piece of content as another card of that board, on another marketing channel (#5556). Each stays a card of its own, with its own dates and submissions. The Calendar shows the ones due at the same minute as one entry, which moves whole or not at all. Nothing joins two cards by a title or a text they share.
+_Avoid_: linked card, mirror, duplicate, campaign
 
 **List / قايمة**:
 A column of a Plan board, named and ordered by the people who use it; a Plan card is in exactly one. Lists are not statuses: what each means is the team's own.
@@ -281,8 +297,8 @@ A person outside the Company invited to one or more Plan boards: a gtmworks acco
 _Avoid_: external member, client account, Viewer
 
 **Board role / دور في البورد**:
-What a person, or an Agent added to the board, may do on one Plan board: an Admin (أدمن) changes the board's settings and its people, a Member (عضو) changes its lists and Plan cards, an Observer (مراقب) only reads it. An added Agent works the board as a Member or an Observer, never an Admin (ADR 0068). It is not a Role in the Company, which it never raises: a Company Administrator acts as Admin on every board of the Company, and a Company Viewer is at most an Observer. A board Member is not a Company Member; say "board member" where the two could be confused.
-_Avoid_: board permission, Power-Up role
+What a person, or an Agent added to the board, may do on one Plan board: an Admin (أدمن) changes the board's settings and its people, a Member (عضو) changes its lists and Plan cards, an Observer (مراقب) only reads it. An added Agent works the board as a Member or an Observer, never an Admin (ADR 0068). A board Admin can let one Member Agent manage the board ("Manage this board", ADR 0103): it then also makes, renames and moves the board's lists, makes rules and buttons and changes the ones it made, and changes the board's name, its description and how its cards show. That is a permission on the Agent's member row, not a Board role: it stays a Member, it changes no member, setting of who reads or comments, or anyone else's rule, and it ends when an Admin takes it back or the Agent leaves the board, which stops every rule it made. It is not a Role in the Company, which it never raises: a Company Administrator acts as Admin on every board of the Company, and a Company Viewer is at most an Observer. A board Member is not a Company Member; say "board member" where the two could be confused.
+_Avoid_: board permission, Power-Up role; board Admin for an Agent that manages the board
 
 **Board visibility / مين يشوف البورد**:
 Who reads a Plan board without being on it: nobody (private), every Member of the Company (Company), or anyone with its address, signed in or not, read only (public). Someone who reads a public board without being a Member of the Company is a visitor to it, never a Guest.

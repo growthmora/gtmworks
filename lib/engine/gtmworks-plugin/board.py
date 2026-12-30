@@ -8,7 +8,8 @@ rows alone, by the board's own rules: an Observer is refused every change, and a
 Company-visible or public, is refused like a missing one. The tools are the Add-on's own routes, not a second copy of its
 rules. Names and shapes follow Trello's MCP server where they map, so instructions written for it carry over.
 
-- ``plan_list_boards``: the boards the Agent is a member of, with its Board role on each;
+- ``plan_list_boards``: the boards the Agent is a member of, with its Board role on each and whether it manages it (#5563,
+  board_manage.py);
 - ``plan_get_board``: a board's lists, cards, labels, Custom Fields and people;
 - ``plan_get_card``: a card, its description, dates, labels, people, checklists and comments;
 - ``plan_add_card_to_list``: a card made in a list, once for its key;
@@ -21,7 +22,9 @@ rules. Names and shapes follow Trello's MCP server where they map, so instructio
 - ``plan_attach_file_to_card``: a file of the Company's work folder attached, once for its key;
 - ``plan_add_comment``: a comment under the Agent's own name;
 - ``plan_submit_content``: a card's finished content submitted to the board's reviewer (#5555), whose answer
-  ``plan_get_card`` reads back.
+  ``plan_get_card`` reads back;
+- ``plan_hold_content``, ``plan_join_channel``: a submission put on hold with a reason or taken off it, and a card said to
+  be another channel of a card's piece, or no more (#5556).
 """
 from __future__ import annotations
 
@@ -69,6 +72,11 @@ REASONS = {
     "contentAttachmentLink": "This attachment is a link. Attach the picture or the video itself.",
     "contentAttachmentKind": "This attachment is neither a picture (PNG, JPEG, GIF or WebP) nor an MP4 video.",
     "contentAttachmentTwice": "One attachment is named twice in this channel.",
+    "contentOnHold": "This card is on hold. Take it off hold first (plan_hold_content).",
+    "contentNotWaiting": "Nothing of this card waits for the reviewer now, so there is nothing to put on hold.",
+    "contentHoldReason": "Say why it is on hold, in 1 to 1000 characters.",
+    "pieceCardInvalid": "That is not another open card of the same board.",
+    "mirrorCard": "A mirror is no channel of a piece. Name the card it shows.",
     "contentNotChecked": "Say who checked the piece (checkedBy), in 1 to 200 characters.",
 }
 
@@ -390,6 +398,28 @@ def submit_content(args: dict, **kwargs) -> str:
                    reviewer=(read.get("reviewer") or {}).get("name"), repeated=bool(read.get("repeated")))
 
 
+def hold_content(args: dict, **kwargs) -> str:
+    """A card's submission that waits put on hold with why, or taken off hold (#5556): never an answer."""
+    card, reason = _id(args.get("cardId")), args.get("reason")
+    if not card or "reason" not in args:
+        return _answer(False, error="Give the card's id and why it is on hold, or null to take it off hold.")
+    status, read = _ask("DELETE" if reason is None else "PUT", f"cards/{card}/content/hold", _session(kwargs),
+                        None if reason is None else {"reason": str(reason)})
+    if status != 200 or not isinstance(read, dict):
+        return _refusal(status, read)
+    return _answer(True, state=((read.get("submissions") or [{}])[0]).get("state"))
+
+
+def join_channel(args: dict, **kwargs) -> str:
+    """A card said to be another channel of a card of its board, or no channel of another any more (#5556)."""
+    card, other = _id(args.get("cardId")), args.get("ofCardId")
+    if not card or "ofCardId" not in args or (other is not None and not _id(other)):
+        return _answer(False, error="Give the card's id and the card it is another channel of, or null to undo it.")
+    status, read = _ask("DELETE" if other is None else "PUT", f"cards/{card}/piece", _session(kwargs),
+                        None if other is None else {"of": _id(other)})
+    return _answer(True, joined=other is not None) if status == 200 else _refusal(status, read)
+
+
 ID_FIELD = {"type": "string", "description": "An id, as plan_list_boards, plan_get_board or plan_get_card give it."}
 KEY_FIELD = {"type": "string", "description": ("Optional. The same key on a retry answers the first result instead of "
                                                "doing it twice; one is made for you from the call when you give none, so give each its own key "
@@ -399,7 +429,8 @@ DESCRIPTION_FILE_FIELD = {"type": "string", "description": (
     "description exactly as the file holds it (line ends kept as \\n). Use it for text you already wrote or approved in a file: write it once, "
     "check it there, and never retype it.")}
 SCHEMAS = {
-    "plan_list_boards": ("List the Plan boards you are a member of, with your Board role on each (member or observer).", {}, []),
+    "plan_list_boards": ("List the Plan boards you are a member of, with your Board role on each (member or observer) and whether you "
+                         "manage it (manages): its lists, your own rules and buttons, and how it shows.", {}, []),
     "plan_get_board": ("Read a Plan board you are a member of: its lists and cards, labels, Custom Fields and people.",
                        {"boardId": ID_FIELD}, ["boardId"]),
     "plan_get_card": ("Read a Plan card on a board you are a member of: its list, description, dates, labels, people, "
@@ -457,6 +488,15 @@ SCHEMAS = {
                                                   "Ids of the card's own pictures and MP4 videos, in the order they are shown.")}}}},
                              "checkedBy": {"type": "string", "description": "Who checked the piece before you submit it."}},
                             ["cardId", "channels", "checkedBy"]),
+    "plan_hold_content": ("Put a card's submission that waits for the reviewer on hold, with the reason the team paused it: it leaves "
+                          "the reviewer's feed and is no answer. Or take it off hold: it waits again, unless the card changed "
+                          "meanwhile, and then it is submitted again.",
+                          {"cardId": ID_FIELD, "reason": {"type": ["string", "null"], "description": "Why it is on hold, or null to take it off hold."}},
+                          ["cardId", "reason"]),
+    "plan_join_channel": ("Say a card is another channel of the same piece as another card of its board, so the board's Calendar shows "
+                          "the two as one entry when they are due at the same time; or undo it. Each card stays its own.",
+                          {"cardId": ID_FIELD, "ofCardId": {"type": ["string", "null"], "description": "A card of the piece, or null when the card is no channel of another any more."}},
+                          ["cardId", "ofCardId"]),
 }
 HANDLERS = {
     "plan_list_boards": list_boards, "plan_get_board": get_board, "plan_get_card": get_card,
@@ -465,6 +505,7 @@ HANDLERS = {
     "plan_add_checklist_item": add_checklist_item, "plan_update_checklist_item": update_checklist_item,
     "plan_delete_checklist_item": delete_checklist_item, "plan_attach_file_to_card": attach_file_to_card,
     "plan_add_comment": add_comment, "plan_submit_content": submit_content,
+    "plan_hold_content": hold_content, "plan_join_channel": join_channel,
 }
 TOOLS = tuple(SCHEMAS)
 

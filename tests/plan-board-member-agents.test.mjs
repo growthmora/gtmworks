@@ -1,9 +1,14 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { planBoardServer } from '../addons/plan-board/app.mjs';
 import { agentRole, cameThroughGate } from '../addons/plan-board/contract.mjs';
 import { heard, triggerOf } from '../addons/plan-board/rules.mjs';
+import { memberAgentReaches, memberAgentTools } from '../addons/plan-board/routes/agent.mjs';
+import { managingAgentTools } from '../addons/plan-board/routes/managing.mjs';
+import { automationStore } from '../addons/plan-board/store/automation.mjs';
+import { managingStore } from '../addons/plan-board/store/managing.mjs';
 import { timingLine } from '../addons/plan-board/timings.mjs';
 import { memberAgentOf, memberPath, planBoardMemberAnswer, uploadSettledAs } from '../lib/plan-board-member-agent.mjs';
 
@@ -29,15 +34,15 @@ after(()=>{ addon?.closeAllConnections(); addon?.close(); });
 const ask=(method,path,headers=asAgent())=>fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{...headers,...method==='GET'||method==='DELETE'?{}:{'content-type':'application/json'}},
  body:method==='GET'||method==='DELETE'?undefined:'{"name":"x"}'});
 
-test('the gate passes a member Agent as itself, its person its own id, with its tool\'s session, never with a mention or an act',()=>{
+test('the gate passes a member Agent as itself, its person its own id, with its tool\'s session, with a mention an Agent\'s rule made (#5563), never with an act',()=>{
  const at=cameThroughGate(asAgent({'x-gtmworks-person':agent.toUpperCase(),'x-gtmworks-agent':agent.toUpperCase()}),key);
  assert.deepEqual([at?.person,at?.agent,at?.role,at?.session,at?.mention??null],[agent,agent,agentRole,'s1',null]);
  for(const [how,headers] of Object.entries({
   'a person who is not the Agent':asAgent({'x-gtmworks-person':'20000000-0000-0000-0000-000000000003'}),
   'no Agent':asAgent({'x-gtmworks-agent':undefined}),
-  'a mention':asAgent({'x-gtmworks-mention':'31000000-0000-4000-8000-000000000001'}),
   'an act':asAgent({'x-gtmworks-act':'31000000-0000-4000-8000-000000000001'}),
  })) assert.equal(cameThroughGate(headers,key),null,how);
+ assert.equal(cameThroughGate(asAgent({'x-gtmworks-mention':'31000000-0000-4000-8000-000000000001'}),key)?.mention,'31000000-0000-4000-8000-000000000001');
  assert.equal(cameThroughGate(asAgent({'x-gtmworks-session':'no spaces allowed'}),key)?.session,null);
 });
 
@@ -46,7 +51,9 @@ test('a member Agent reaches a board Member\'s card routes and its own; a board\
  for(const [method,path] of [['GET','/api/agent/boards'],['GET',`/api/boards/${board}`],['GET',`/api/agent/cards/${card}`],['POST',`/api/agent/lists/${board}/cards`],
   ['PATCH',`/api/cards/${card}`],['POST',`/api/agent/cards/${card}/move`],['POST',`/api/cards/${card}/members`],['DELETE',`/api/cards/${card}/members/${agent}`],
   ['POST',`/api/cards/${card}/labels`],['PUT',`/api/cards/${card}/fields/${board}`],['PUT',`/api/cards/${card}/cover`],['POST',`/api/cards/${card}/checklists`],
-  ['POST',`/api/checklists/${board}/items`],['PATCH',`/api/items/${board}`],['DELETE',`/api/items/${board}`],['POST',`/api/cards/${card}/comments`],['POST',`/api/cards/${card}/content`]]) {
+  ['POST',`/api/checklists/${board}/items`],['PATCH',`/api/items/${board}`],['DELETE',`/api/items/${board}`],['POST',`/api/cards/${card}/comments`],['POST',`/api/cards/${card}/content`],
+  // #5556: its content put on hold and taken off it, and it said to be another channel of a card, or no more.
+  ['PUT',`/api/cards/${card}/content/hold`],['DELETE',`/api/cards/${card}/content/hold`],['PUT',`/api/cards/${card}/piece`],['DELETE',`/api/cards/${card}/piece`]]) {
   const got=await ask(method,path);
   assert.ok(got.status<300,`${method} ${path}: ${got.status}`);
  }
@@ -57,17 +64,45 @@ test('a member Agent reaches a board Member\'s card routes and its own; a board\
   ['POST',`/api/boards/${board}/members`],['DELETE',`/api/boards/${board}/members/${agent}`],['GET',`/api/boards/${board}/rules`],['POST',`/api/boards/${board}/rules`],
   ['POST',`/api/boards/${board}/lists`],['POST',`/api/boards/${board}/labels`],['DELETE',`/api/labels/${board}`],['DELETE',`/api/comments/${board}`],
   ['PUT',`/api/boards/${board}/content-reviewer`],['GET',`/api/boards/${board}/content`],['DELETE',`/api/cards/${card}/content`],['POST',`/api/cards/${card}/content/allow`],['POST',`/api/content/${card}/answer`],
+  ['GET',`/api/boards/${board}/focus`],['PUT',`/api/boards/${board}/schedule-list`],['PUT',`/api/cards/${card}/piece/dates`],['PUT',`/api/boards/${board}/members/${agent}/manages`],['PATCH',`/api/lists/${board}`],['PATCH',`/api/rules/${board}`],
   ['GET','/api/agent/card'],['POST','/api/agent/comments'],['GET','/api/me/agents']]) {
   assert.equal((await ask(method,path)).status,404,`${method} ${path}`);
  }
  assert.deepEqual(asked,[]);
 });
 
+test('without "Manage this board" a member Agent reaches exactly what it reached before #5563; every other route it is answered on asks the board for the permission first (#5563)',async()=>{
+ // What a member Agent reached on main before the permission (6ed5c750f, and #5555's), with #5556's four: the comparison is
+ // to this list, written out, so a route added to either side fails here.
+ const id='00000000-0000-4000-8000-000000000000', shape=path=>path.replaceAll(id,':id');
+ const before=['GET /api/boards/:id','PATCH /api/cards/:id','POST /api/cards/:id/members','DELETE /api/cards/:id/members/:id','POST /api/cards/:id/labels','DELETE /api/cards/:id/labels/:id','PUT /api/cards/:id/fields/:id',
+  'PUT /api/cards/:id/cover','DELETE /api/cards/:id/cover','POST /api/cards/:id/checklists','POST /api/checklists/:id/items','PATCH /api/items/:id','DELETE /api/items/:id','POST /api/cards/:id/comments','POST /api/cards/:id/content'];
+ const channels=['PUT /api/cards/:id/content/hold','DELETE /api/cards/:id/content/hold','PUT /api/cards/:id/piece','DELETE /api/cards/:id/piece'];
+ assert.deepEqual(memberAgentReaches.map(([method,path])=>`${method} ${shape(path)}`),[...before,...channels]);
+ const patterns=routes=>routes.map(([method,pattern])=>`${method} ${pattern.source.replaceAll('\\/','/').replace(/\([^)]*\)/g,':id').replace(/^\^|\$$/g,'')}`);
+ assert.deepEqual(patterns(memberAgentTools),['GET /api/agent/boards','GET /api/agent/cards/:id','POST /api/agent/lists/:id/cards','POST /api/agent/cards/:id/move','POST /api/agent/cards/:id/attachments']);
+ // The rest: the routes of managing, each refused with the permission off before it reads or writes anything of the board.
+ const managing=['PATCH /api/agent/boards/:id','POST /api/agent/boards/:id/lists','PATCH /api/agent/lists/:id','GET /api/agent/boards/:id/rules','POST /api/agent/boards/:id/rules','GET /api/agent/boards/:id/rules/log','PATCH /api/agent/rules/:id','DELETE /api/agent/rules/:id'];
+ assert.deepEqual(patterns(managingAgentTools),managing);
+ const db={changes:[],notes:[],turns:new Map(),mirrors:new Set(),took:()=>{},gaveBack:()=>{},written:[],query:async text=>{
+  if(/^\s*(insert|update|delete)/i.test(text)) { db.written.push(text); return []; }
+  if(text.includes('"templateCategory"')) return [{id:board,name:'Board',visibility:'company',companyEditing:true,closedAt:null,madeAt:new Date(0),madeBy:agent}];
+  if(text.includes('from plan_board.members')) return [{role:'member',manages:false}];
+  return [{id:board,board,ok:true}];
+ }};
+ const run=(_by,work)=>work(db), stores={...managingStore({inCompany:run}),...automationStore({inCompany:run})};
+ for(const [at,[method,,work]] of managingAgentTools.entries()) {
+  const request=Object.assign(Readable.from([Buffer.from('{"name":"x"}')]),{headers:{'content-type':'application/json'}});
+  await assert.rejects(work(stores,{person:agent,agent,company,role:agentRole},[board],request),error=>error.status===403&&error.message==='agentNotManager',`${method} ${managing[at]}`);
+ }
+ assert.deepEqual(db.written,[]);
+});
+
 test('gtmworks\'s route maps a tool\'s path to the Add-on\'s, and nothing else',()=>{
  assert.equal(memberPath('GET',['boards']),'/api/agent/boards');
  assert.equal(memberPath('POST',['lists',board.toUpperCase(),'cards']),`/api/agent/lists/${board}/cards`);
  assert.equal(memberPath('DELETE',['cards',card,'members',agent]),`/api/cards/${card}/members/${agent}`);
- for(const [method,tool] of [['GET',['boards','x']],['PATCH',['boards',board]],['POST',['boards',board,'members']],['GET',['cards',card,'history']],['POST',['cards',card]]])
+ for(const [method,tool] of [['GET',['boards','x']],['DELETE',['boards',board]],['POST',['boards',board,'members']],['PUT',['boards',board,'members',agent,'manages']],['GET',['cards',card,'history']],['POST',['cards',card]]])
   assert.equal(memberPath(method,tool),null,`${method} ${tool.join('/')}`);
 });
 

@@ -81,10 +81,13 @@ const sentenceKeys = {
   // Board templates (#1383).
   'board.template': 'didBoardTemplate',
   'board.content_reviewer': 'didContentReviewer', 'card.content_submitted': 'didContentSubmitted', 'card.content_withdrawn': 'didContentWithdrawn', 'card.content_answered': 'didContentAccepted', 'card.content_allowed': 'didContentAllowed',
+  // Focus's (#5556): the schedule list, a submission on hold, and a channel of a piece.
+  'board.schedule_list': 'didScheduleList', 'card.content_held': 'didContentHeld', 'card.content_released': 'didContentReleased', 'card.piece_joined': 'didPieceJoined', 'card.piece_left': 'didPieceLeft',
   // Board features and Custom Fields (#1386).
   'board.feature': 'didFeatureOn', 'field.created': 'didFieldCreated', 'field.changed': 'didFieldRenamed', 'field.moved': 'didFieldMoved',
   'field.deleted': 'didFieldDeleted', 'card.field_set': 'didCardFieldSet', 'card.field_changed': 'didCardFieldChanged', 'card.field_cleared': 'didCardFieldCleared',
   // Automation rules (#1392).
+  'member.manages_given': 'didManagesGiven', 'member.manages_taken': 'didManagesTaken',
   'rule.made': 'didRuleMade', 'rule.changed': 'didRuleChanged', 'rule.deleted': 'didRuleDeleted', 'rule.stopped': 'didRuleStopped',
   // A board brought in from another product's export (#1398).
   'board.imported': 'didBoardImported',
@@ -113,7 +116,7 @@ export function sentenceOf(entry) {
   if (['list.renamed', 'card.renamed', 'board.renamed'].includes(entry.kind)) detail = before.name ?? '';
   else if (entry.kind === 'list.copied') detail = before.name ?? '';
   else if (entry.kind === 'board.visibility') detail = visibilityWord(after.visibility);
-  else if (['member.added', 'member.removed', 'join.declined', 'card.member_added', 'card.member_removed'].includes(entry.kind)) detail = subject;
+  else if (['member.added', 'member.removed', 'member.manages_given', 'member.manages_taken', 'join.declined', 'card.member_added', 'card.member_removed'].includes(entry.kind)) detail = subject;
   else if (labelKinds.includes(entry.kind)) { const was = entry.kind === 'card.label_added' || entry.kind === 'label.created' ? after : before; detail = was.colour ? labelText(was) : ''; if (entry.kind === 'label.changed') extra = after.colour ? labelText(after) : ''; }
   else if (ofChecklist) detail = after.name ?? before.name ?? '…';
   // An attachment's entry names it (#1375): as attached, or as it was called before a change.
@@ -127,6 +130,8 @@ export function sentenceOf(entry) {
   // A board's content reviewer named or removed, and an answer by what it is (#5555).
   else if (entry.kind === 'board.content_reviewer') { detail = subject; if (!after.person) key = 'didContentReviewerNone'; }
   else if (entry.kind === 'card.content_answered') key = { changes: 'didContentChanges', rejected: 'didContentRejected' }[after.answer] ?? key;
+  else if (entry.kind === 'board.schedule_list' && !after.list) key = 'didScheduleNone';
+  else if (entry.kind === 'card.piece_joined') detail = after.ofName ?? '…';
   // A card merged into this one is named by its entry (#1379).
   else if (entry.kind === 'card.merged') detail = after.name ?? '…';
   else if (entry.kind === 'member.role') { detail = subject; extra = roleWord(after.role); }
@@ -157,11 +162,11 @@ export function sentenceOf(entry) {
     if ((after.kind ?? before.kind) === 'checkbox') key = entry.kind === 'card.field_cleared' ? 'didCardFieldUnchecked' : 'didCardFieldChecked';
     else extra = valueWords({ kind: after.kind }, after.value, { option: after.option });
   }
-  // A rule (#1392): its name; turned on or off, or stopped because its maker left.
+  // A rule (#1392): its name; turned on or off, or stopped because its maker left, or no longer manages the board (#5563).
   else if (/^rule\./.test(entry.kind)) {
     detail = after.name ?? before.name ?? '…';
     if (entry.kind === 'rule.changed' && !after.redone && after.name === before.name && after.enabled !== before.enabled) key = after.enabled ? 'didRuleOn' : 'didRuleOff';
-    if (entry.kind === 'rule.stopped') extra = t(after.why === 'leftBoard' ? 'ruleLeftBoard' : 'ruleLeftCompany');
+    if (entry.kind === 'rule.stopped') extra = t({ leftBoard: 'ruleLeftBoard', agentNotManager: 'ruleNoLongerManages' }[after.why] ?? 'ruleLeftCompany');
   }
   else if (entry.kind === 'board.setting') { const [name, value] = Object.entries(after)[0] ?? []; detail = name ? t(settingWords[name]?.[0] ?? 'boardSettings') : ''; extra = name ? settingValue(name, value) : ''; }
   const person = entry.person?.name ?? '…';

@@ -105,7 +105,7 @@ test('through the gate, only the board\'s named reviewer answers: an Admin, anot
   // Nothing is submitted until a reviewer is named, by a board Admin alone, and never an Agent, an Observer or a Guest.
   const card=await cardIn(admin.request,list,'Post'), body={channels:[{name:'Instagram',text:'Ready'}],checkedBy:'Sami'};
   expect(await call(member.request,'POST',`cards/${card}/content`,body)).toEqual({status:409,body:{error:'contentNoReviewer'}});
-  expect((await call(admin.request,'GET',`boards/${board}`)).body.content).toEqual({reviewer:null,submitted:false,waiting:0});
+  expect((await call(admin.request,'GET',`boards/${board}`)).body.content).toEqual({reviewer:null,submitted:false,waiting:0,schedule:null});
   const guestId=(await laneRowsAsync<{id:string}>(`select g.person_id as id from public.company_guests g join auth.users u on u.id=g.person_id where u.email='content.guest@example.com'`))[0].id;
   for(const person of [nour.id,people.viewer,guestId,'x']) expect(await call(admin.request,'PUT',`boards/${board}/content-reviewer`,{person}),person).toEqual({status:400,body:{error:'contentReviewerInvalid'}});
   for(const other of [reviewer,member,observer]) expect((await call(other.request,'PUT',`boards/${board}/content-reviewer`,{person:people.multi})).status).toBe(403);

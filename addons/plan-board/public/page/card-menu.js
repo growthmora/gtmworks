@@ -32,6 +32,7 @@ export function drawCardMenu(card, found, live, cardWindow) {
     live && row('archive', 'archive', t('archiveCard'), () => archiveCard(card)),
     found.archived && canChange && row('restore-action', 'move', t('sendToBoard'), () => restoreCard(card)),
     found.archived && canChange && action('delete-action', 'delete', 'trash', t('delete')),
+    live && !card.mirrorOf && action('piece-action', 'piece', 'link', t('pieceAction')),
     live && action('merge-action', 'merge', 'merge', t('mergeAction'))].filter(Boolean);
   const cardMenu = el('div', { class: 'popover card-menu-popover', role: 'dialog', 'aria-label': t('actions'), onkeydown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(); } } },
     el('div', { class: 'popover-body' }, el('div', { class: 'card-menu card-menu-panel', role: 'group', 'aria-label': t('actions') },
