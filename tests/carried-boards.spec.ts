@@ -61,7 +61,10 @@ test('the chip taken off is off for that chat and that board until the + menu pu
  await side.locator('.composer__btn[aria-haspopup="menu"]').press('Enter'); await side.getByRole('menuitem', { name: 'Let the Agent see Off map' }).press('Enter'); await expect(sees(side)).toHaveText('SeesOff map');
  expect((await send(side)).carries).toHaveLength(1);
  // What /plan writes is a message, so the board stays with it; a command that writes none says nothing of a board.
- await box(side).fill('/'); await expect(side.getByRole('option', { name: /\/plan/ }).first()).toBeVisible(); await box(side).fill('/title Launch'); await expect(sees(side)).toHaveCount(0); const word = randomUUID().slice(0, 8); await box(side).fill(`/plan ${word}`); await expect(sees(side)).toHaveText('SeesOff map'); await box(side).press('Enter');
+ await box(side).fill('/'); await expect(side.getByRole('option', { name: /\/plan/ }).first()).toBeVisible(); await box(side).fill('/title Launch'); await expect(sees(side)).toHaveCount(0);
+ // A goal's words are a message too; what only acts on the goal is none (#5585).
+ for (const [typed, count] of [['/goal ship it', 1], ['/goal pause', 0], ['/blueprint morning-brief', 1], ['/blueprint', 0]] as const) { await box(side).fill(typed); await expect(sees(side), typed).toHaveCount(count); }
+ const word = randomUUID().slice(0, 8); await box(side).fill(`/plan ${word}`); await expect(sees(side)).toHaveText('SeesOff map'); await box(side).press('Enter');
  const row = side.locator('li').filter({ hasText: `/plan ${word}` }).first(); await expect(row.locator('.msg-carried .file-chip')).toHaveText('Off map'); await expect.poll(() => carriedOf(heard().findLast(one => one.includes(word)) ?? '').carries).toHaveLength(1);
  await page.reload(); await expect(row.locator('.msg-carried .file-chip')).toHaveText('Off map', { timeout: 20000 }); await expect(side).not.toContainText(raw);
 });

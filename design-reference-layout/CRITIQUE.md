@@ -123,15 +123,13 @@ The mean holds at 9.0. Every round-9 reason for not reaching 10 is fixed, and th
     - "give … and move it" keeps both;
     - "rename … and archive …" is two actions;
     - "assign" reads as give;
-    - the four Arabic verbs work;
     - the AI board puts "for X" in the title and the brief.
   - Not a 10, because the reading is still keyword-shaped at the edges. Misses that still offer Apply, or say the wrong thing:
     - **"archive every card that Karim made"** previews archiving Karim's 3 cards (he's a member; "made" isn't read). Apply is offered.
     - **"assign the overdue cards to Karim and Mona"** reads Mona as a filter: "0 of the cards Mona's, overdue". Apply is offered, though it does nothing.
     - **"archive the cards due in two weeks"** answers "There's no card called 'due two weeks'": the date check reads digits ("in 2 weeks") but not words.
     - **"rename Triage to Inbox and Review to QA"** answers about "cards labelled Q&A": the second rename is read as a label.
-    - **«انقل الريلز للـ Review»** gets the "four verbs" help line although it has one: «للـ» isn't read as "to".
-    - **The AI board falls back to To do / Doing / Done** for "Content plan" (the product's core use), "Sales pipeline for B2B leads", "Landing page redesign …" and any Arabic description. "Giveaway on Instagram" gets the Instagram stages, not a giveaway's.
+    - **The AI board falls back to To do / Doing / Done** for "Content plan" (the product's core use), "Sales pipeline for B2B leads" and "Landing page redesign …". "Giveaway on Instagram" gets the Instagram stages, not a giveaway's.
 
 ## What a 10 needs
 
@@ -158,8 +156,7 @@ The mean holds at 9.0. Every round-9 reason for not reaching 10 is fixed, and th
   - Two people in one "give" are both added.
   - Number words count as dates.
   - Every rename in a sentence is read.
-  - «للـ» reads as "to".
-  - The AI board has stages for a content plan, a sales pipeline and a page redesign, and reads Arabic descriptions.
+  - The AI board has stages for a content plan, a sales pipeline and a page redesign.
 
 ## What improved since round 9 (checked here, not taken from NOTES.md)
 
@@ -206,23 +203,21 @@ The mean holds at 9.0. Every round-9 reason for not reaching 10 is fixed, and th
 11. **Lead's sentence box · date words written as words** (`r10-innov.js` `UNREAD`). Accept number words ("one" to "twelve", "a couple of") in `(in|within) N (days|weeks|months)` and name them back.
 12. **Lead's sentence box · "rename A to B and C to D".** Split on "and" between two `X to Y` pairs and preview both renames.
 13. **Lead's sentence box · destination list that doesn't exist** ("move it to Review" on "Partner webinars"). Answer "There's no list called 'Review' on this board." in place of the general help line.
-14. **Lead in Arabic · «للـ» / «لل»** (`r10-innov.js` `fromArabic`). Read both as "to", like «لـ».
+14. **Withdrawn on 2026-12-30.** It was about Lead's matching of Arabic words, which has left the prototype: the product asks the Agent.
 15. **Create a board with AI · stages** (`r10-innov.js` `GW.aiBoard`). Add:
     - "content plan" → Ideas, Drafting, Review, Scheduled, Published;
     - "pipeline" or "sales pipeline" → New, Contacted, Proposal, Won, Lost;
     - "redesign" or "landing page" → Brief, Wireframe, Copy, Build, Live;
     - "giveaway" → Rules, Promotion, Entries, Winner, Results.
-    Arabic descriptions get the same matching, through a few nouns («خطة محتوى», «حملة», «إطلاق»).
 
 ## Quick wins (5–15 min each)
 
 - Fix 5: one line in `shell.js:751`.
 - Fix 1: one filter.
 - Fix 8: a default tab for a Viewer.
-- Fix 14: two alternatives in one regex.
 - **The loaded embed's play glyph:** replace `icon('send', 20)` with a play triangle (`r10-homes.js`, `GW.cpCard`, embed).
 - **The diagram card's sentence:** "Nothing loads from mermaid until you ask." → "The preview draws when you ask." (`r10-homes.js` `GW.cpCard`, diagram).
-- **Settings › Add-ons › Power-Up admin portal · Delete on a Power-Up in use** (`p.boards > 0`): an inline confirm "Delete 'RS course links'? It comes off 1 board." with Delete and Keep.
+- **Settings › Add-ons › Power-Up admin portal · Delete on a Power-Up in use** (`p.boards > 0`): an inline confirm "Delete 'PQ course links'? It comes off 1 board." with Delete and Keep.
 - **Early returns** in `askRun` and `askImage` (no card detail), `approve` and `decline` (no Inbox row) and `auPage` (no page). The call part's 12 errors go away.
 
 ## Missing (no working home)
@@ -246,7 +241,7 @@ None found. Every figure I re-measured matches NOTES:
 - the md5;
 - the four walk runs' state counts and zeros;
 - the typing, touch, drag, call, click and board samples and their red runs;
-- every A–D feature line, including Shift = 64 px, the swipe that scrolls, the portal's Undo, and the Arabic two-action sentence.
+- every A–D feature line, including Shift = 64 px, the swipe that scrolls and the portal's Undo.
 
 One heading overstates what was measured. **"D. Lead reads what it is told, or says what it can't"** is true for every sentence NOTES lists. "archive every card that Karim made" does neither: it reads "made" as "is on", and offers Apply (Fix 3).
 

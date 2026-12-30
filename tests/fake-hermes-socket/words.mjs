@@ -43,13 +43,23 @@ export const skillMessage=(name,content,arg)=>`[IMPORTANT: The user has invoked 
 
 // On a Bot Chat (#4476, docs/engine-probes/team-chat-viewer.md question 6): the built-ins the Engine's gateway refuses as
 // `unsupported_command`, the ones it runs while a turn does, and the messages /plan and /learn write (agent/plan_prompt.py,
-// agent/learn_prompt.py), their rules cut to a line.
+// agent/learn_prompt.py), their rules cut to a line and each ended as the
+// Engine ends it, which is where a message joined after it begins (#5585).
 export const botChatRefuses=['history','retry','undo','bg','btw','agents','journey','queue','steer','config','reload','logs','stop','egress'];
 export const runsWhileWorking=['goal','loop','cron','version','profile','platforms','autoprune','whoami','help'];
-export const planMessage=arg=>`[/plan — plan mode]\n\nFor this turn, you are in PLAN MODE — planning only.\n\n${arg?`Task to plan:\n${arg}\n`:'No explicit task was given with /plan — infer the task from the current conversation context.\n'}\nWrite the plan for an implementer with zero context for the codebase and\nquestionable taste.`;
+export const planMessage=arg=>`[/plan — plan mode]\n\nFor this turn, you are in PLAN MODE — planning only.\n\n${arg?`Task to plan:\n${arg}\n`:'No explicit task was given with /plan — infer the task from the current conversation context.\n'}\nWrite the plan for an implementer with zero context for the codebase and\nquestionable taste.
+
+- After saving the plan, reply briefly with what you planned and the saved
+  path, and offer to execute it —
+  but do not start executing in this turn.
+`;
 // /blueprint with an automation's name (hermes_cli/blueprint_cmd.py), as commandInvocationText reads it; without one it answers words.
-export const blueprintMessage=arg=>`Set up the '${arg}' automation for me (automation blueprint '${arg.split(/\s/)[0]}'). Ask me for each detail you need.`;
-export const learnMessage=arg=>`[/learn] The user wants you to learn a reusable skill from the request below, and save it.\n\nTHE REQUEST:\n${arg||'the workflow we just went through in this conversation — review the steps taken and distill them into a reusable skill'}\n\nThe request is open-ended and may mix two kinds of content, in any order.`;
+export const blueprintMessage=arg=>`Set up the '${arg}' automation for me (automation blueprint '${arg.split(/\s/)[0]}'). Ask me for each detail you need.
+
+Once you have my answers, create the job by calling the cronjob tool. Confirm the schedule and what it will do before you create it.`;
+export const learnMessage=arg=>`[/learn] The user wants you to learn a reusable skill from the request below, and save it.\n\nTHE REQUEST:\n${arg||'the workflow we just went through in this conversation — review the steps taken and distill them into a reusable skill'}\n\nThe request is open-ended and may mix two kinds of content, in any order.
+
+When done, tell the user the skill name, its category, a one-line summary of what it captured, and — for a knowledge-base skill — the list of reference files it can load on demand.`;
 
 // The largest image image.attach_bytes takes (line 18.17).
 export const attachImageMost=25*1024*1024;

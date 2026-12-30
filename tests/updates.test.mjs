@@ -66,6 +66,13 @@ test('the closed list ends at #1231 and nothing is added to it: a new entry is a
  assert.deepEqual(whatsNew.slice(whatsNew.length - closed.length).map(item => item.issue), closed.map(item => item.issue));
 });
 
+// #5601: an install from before #3700 keeps an entry only when it has both halves, and one from before #1231 reads only
+// the closed list, so the `ar` half stays in those two places and says the English again (lib/whats-new/README.md).
+test('only #3700\'s entry and the closed list have an `ar` half, their English word for word', () => {
+ assert.deepEqual(own.filter(({ item }) => 'ar' in item).map(({ name }) => name), ['3700.json']);
+ for (const item of [json('lib/whats-new/3700.json'), ...closed]) assert.deepEqual(item.ar, item.en, `#${item.issue}`);
+});
+
 test('the list is newest first by date: on one day an entry\'s own file before the closed list, the higher issue first', () => {
  const closedList = [entry(5, '2026-12-02'), entry(3, '2026-12-01'), entry(4, '2026-12-01')];
  const files = [entry(7, '2026-12-01'), entry(9, '2026-12-03'), entry(8, '2026-12-01'), { issue: 10, date: '2026-12-04' }];

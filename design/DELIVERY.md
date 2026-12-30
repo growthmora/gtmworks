@@ -1,9 +1,9 @@
 # Delivery records
 
-Matching the frozen design (`design-reference/`), motion included, is a delivery check done once per screen, in the pull
+Matching the approved design (`design-reference-layout/`), motion included, is a delivery check done once per screen, in the pull
 request that ships it (Omar, 2026-11-17, #255). It is not a standing CI suite: the checks that compared the product with
 the frozen reference on every change retired in #271. After delivery the product's look is held to the design system
-(`DESIGN.md`, the tokens and `design-reference/`; no screenshot is compared in CI, #805), and its behaviour by the tests in
+(`DESIGN.md`, the tokens and `design-reference-layout/`; no screenshot is compared in CI, #805), and its behaviour by the tests in
 `docs/testing.md`. A delivered screen passes the design system's value checks (#808): its stylesheet writes tokens, not
 raw values (`tests/design-values.test.mjs`), and each component it draws has `DESIGN.md`'s values
 (`tests/design-components.spec.ts`; `docs/agents/checks.md`, "The design system's values").
@@ -82,9 +82,11 @@ The pull request is the one that added the screen to the tool, with its side-by-
 
 ## Screens from a design approved on their issue
 
-A screen `design-reference/` does not hold is built from the design Omar approved on its issue, not through the comparison
-tool: its pull request carries the approved pictures and its own captures side by side under `design/compare/<issue>/`, at
-each width, language and theme the issue names, with its delivery record in the pull request's body.
+A screen `design-reference-layout/` does not hold is built from the design Omar approved on its issue, not through the
+comparison tool: its pull request's body shows the approved pictures and its own captures side by side, at each width the
+issue names, with its delivery record. The pictures are commits of the pull request and never reach `main`
+([Pictures in a pull request](../docs/agents/pull-requests.md#pictures-in-a-pull-request)); those of the deliveries below
+left the tree with #5601 ([README.md](README.md)).
 
 | Screen | Approved design | Delivered in |
 | --- | --- | --- |

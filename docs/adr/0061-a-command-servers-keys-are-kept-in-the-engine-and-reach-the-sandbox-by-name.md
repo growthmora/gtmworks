@@ -9,7 +9,7 @@ Numbering: written as ADR 0038, a number [a Card's Business line is its Engine t
 
 > Since 2026-11-26 (#902) the Role these ADRs call **Owner** is named **Administrator / أدمن**: same Role, new word; the code keeps `owner`.
 
-Omar's decision of 2026-11-29 (spec #1019, ticket #1021; vault `businesses/rs-learning/decisions/2026-11-29-rs-academy-team-analyst-diagnosis-and-connections.md`, rs 0082 Q33): a command MCP server that needs an API key, a service-account file or a Page token must be connectable from the apps sheet, and its key must never be left on a command line or on the Company's work disk. This record keeps [ADR 0024](0024-command-mcp-servers-run-in-the-work-sandbox.md)'s route and changes its consequence that "the sandbox … holds no key": a running server's keys are now in the sandbox's memory. It is reversible.
+Omar's decision of 2026-11-29 (spec #1019, ticket #1021): a command MCP server that needs an API key, a service-account file or a Page token must be connectable from the apps sheet, and its key must never be left on a command line or on the Company's work disk. This record keeps [ADR 0024](0024-command-mcp-servers-run-in-the-work-sandbox.md)'s route and changes its consequence that "the sandbox … holds no key": a running server's keys are now in the sandbox's memory. It is reversible.
 
 ## Context
 

@@ -21,16 +21,19 @@ a correction to one delivered before #3209 edits its row in [DELIVERY.md](../DEL
 ```md
 # <screen>
 
-- Kind: reference screen (built against a frozen reference: `design-reference/`, `design-reference-conversation/`,
-  `design-reference-orb/` or `design-reference-card/`, named here), approved design (no frozen reference: the design
-  Omar approved on its issue), or motion.
+- Kind: reference screen (built against the reference in force, `design-reference-layout/`), approved design (not in the
+  reference: the design Omar approved on its issue), or motion.
 - Issue: #<issue>. Approved design: #<issue whose comment holds it>, for an approved design only.
 - Delivered in: #<pull request>, whose body holds the `## Delivery record` (design/COMPARE.md, "The delivery record").
-- Captures: `design/compare/<issue>/`, where the pull request commits its side-by-side pictures (the `Design compare`
-  workflow's artifact expires after 14 days, so a run alone is not enough).
+- Captures: in the body of #<pull request>, which shows its side-by-side pictures from its own commits
+  (docs/agents/pull-requests.md, "Pictures in a pull request"); none is on `main`. The `Design compare` workflow's
+  artifact expires after 14 days, so a run alone is not enough.
 - Motion: the test that holds what moves, or "none".
 ```
 
-The pull request's body still carries the whole delivery record: the comparison at each width, language and theme its
+A record from before #5601 that names a folder of `design/compare/` means it at the commit
+[design/README.md](../README.md) gives.
+
+The pull request's body still carries the whole delivery record: the comparison at each width its
 issue names, the motion and the differences kept on purpose. This file is where a reviewer finds it from
 [DELIVERY.md](../DELIVERY.md).

@@ -2,7 +2,7 @@
 
 BRIEF.md and the earlier round files still hold. Work on the same `app/` and `system/`; keep what works; new code in new files under `app/`, each under 1,000 lines.
 
-Omar's words for this round (2026-12-17): «فيه مميزات في هيرمز ما اتحطتش … زي حتة الميموري بتاعت الـagents والسكرين بتاعت الـagents … فيه options كتير قوي في هيرمز مش عايزين إن إحنا نتجاهلها». The Agents are the heart of gtmworks: people direct them. Their surfaces must feel as finished and as rich as the Plan board's.
+What Omar asked of this round (2026-12-17): bring in the Hermes features left out so far, such as the Agents' memory and the Agents' screen, and leave none of its many strong options aside. The Agents are the heart of gtmworks: people direct them. Their surfaces must feel as finished and as rich as the Plan board's.
 
 ## A. Fix everything in critique/round-3.md
 Every Fix, Quick win, Missing option and False claim. Measure what you claim.

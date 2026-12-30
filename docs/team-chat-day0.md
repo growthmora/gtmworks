@@ -2,7 +2,7 @@
 
 Spec #2076 judges the Team chat change by one number ([ADR 0041](adr/0041-pressing-an-agent-opens-its-team-chat-and-gtmworks-watches-it-inside-the-engine.md),
 item 11): **the share of Members' messages to Agents that are written in Team chats, against private Conversations**, on
-RS Academy, two weeks after the spec's last ticket ships. This file is how that number is read, so the day-0 reading (#2079)
+the Company whose Members use the Team chat most, two weeks after the spec's last ticket ships. This file is how that number is read, so the day-0 reading (#2079)
 and the reading two weeks after ship are the same count over the same kind of window. gtmworks keeps no counter for it: each
 side is read from where it already lives, never stored. Counts only, no names, no words.
 
@@ -24,8 +24,8 @@ messages and not their total**: a reading of 0 means no row, and the day-0 readi
 because the page does not exist yet. For the reading after ship, read it beside the Engine's own count: the user rows of
 each Agent's Bot Chat session whose `platform_message_id` begins `bot:` (a Member's message, or another Agent's, which this
 count cannot tell apart), which is the ceiling. A gap between floor and ceiling is reported with the share, not hidden. Run
-the SQL on the install's database as its owner. `<company>` is RS Academy's id:
-`select id from public.companies where name ilike 'RS Academy'`.
+the SQL on the install's database as its owner. `<company>` is that Company's id:
+`select id from public.companies where name = '<its name>'`.
 
 ```sql
 select count(*) as team_chat_messages, count(distinct person_id) as members
