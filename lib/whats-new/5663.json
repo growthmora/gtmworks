@@ -1,0 +1,5 @@
+{
+ "issue": 5663,
+ "date": "2026-12-30",
+ "en": { "title": "A Task with a long code line shows its whole description", "body": "The code scrolls in its own box instead of pushing the text beside it out of the Task window." }
+}

@@ -108,11 +108,14 @@ export function AgentVoiceSpeed({agent,speed:saved,editable}:{agent:string,speed
   setDraftValue(agent,'voice.speed',String(voiceSteps[next]));
   document.getElementById(`set-speed-${next}`)?.focus();
  };
+ // A speed set elsewhere is on no step: it is said, and the middle step stays reachable by the keyboard.
+ const other=!voiceSteps.includes(Number(speed));
  return <div className="panel-card set-card"><div className="set-field"><span className="set-label-row"><span className="set-label" id="set-speed-l">{t('settingsVoiceSpeed')}</span><InfoTip about={t('settingsVoiceSpeed')} id="set-speed-hint">{t('settingsVoiceSpeedHint')}</InfoTip></span>
   <div className="segmented segmented--field" role="radiogroup" aria-labelledby="set-speed-l" aria-describedby="set-speed-hint">
    {voiceSteps.map((step,index)=><button type="button" role="radio" key={step} id={`set-speed-${index}`} className="num" dir="ltr"
-     aria-checked={speed===String(step)} tabIndex={speed===String(step)?0:-1} onClick={()=>setDraftValue(agent,'voice.speed',String(step))}
+     aria-checked={speed===String(step)} tabIndex={speed===String(step)||other&&step===1?0:-1} onClick={()=>setDraftValue(agent,'voice.speed',String(step))}
      onKeyDown={event=>move(event,index)}>{step}×</button>)}
   </div>
+  {other&&<span className="set-hint" id="set-speed-other">{t('settingsVoiceSpeedOther',speed)}</span>}
   </div></div>;
 }

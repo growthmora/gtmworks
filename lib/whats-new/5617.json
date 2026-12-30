@@ -1,0 +1,5 @@
+{
+ "issue": 5617,
+ "date": "2026-12-30",
+ "en": { "title": "A failed team chat message says it was not answered, and why", "body": "When your agent cannot answer a message in a team chat, the message is marked with the reason and Try again, instead of an engine sentence shown as the agent's reply." }
+}

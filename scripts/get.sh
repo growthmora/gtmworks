@@ -1012,13 +1012,21 @@ ROW
 # installer, as before.
 automatic_images() {
   case "${GTMWORKS_AUTOMATIC_UPDATE:-}" in ''|*[!0-9]*) return 0;; esac
+  release_images ${1:+"$1"}
+}
+# Those downloads, for the update above and for a go-back, which removes the data volumes before its installer runs: a
+# registry that refused then would leave no gtmworks at all.
+release_images() {
   # The folder that holds the release's two files: the update's stage, or the install itself for a finish (#3411).
   files=${1:-$stage}
-  template=$(docker run --rm "$release_ref" cat /app/install/scripts/engine-template.yml) || return 1
-  # The first image the template names is the Engine's (scripts/release-assets.mjs checks it is pinned): one it cannot
-  # read stops the update rather than leave the Engine's download after the last asking.
-  engine_image=$(printf '%s\n' "$template" | sed -n 's/^ *image: *\([^$ ][^ ]*\) *$/\1/p' | head -n 1)
-  [ -n "$engine_image" ] || return 1
+  engine_image=
+  if template=$(docker run --rm "$release_ref" cat /app/install/scripts/engine-template.yml); then
+    # The first image the template names is the Engine's (scripts/release-assets.mjs checks it is pinned): one it cannot
+    # read stops the run rather than leave the Engine's download for later.
+    engine_image=$(printf '%s\n' "$template" | sed -n 's/^ *image: *\([^$ ][^ ]*\) *$/\1/p' | head -n 1)
+    [ -n "$engine_image" ] || return 1
+  # A release from before Engines had a template of their own (v0.1) names every image in its Compose file.
+  elif grep -q engine-template "$files/install.sh"; then return 1; fi
   helpers=$(sed -n 's/^node_image=//p; s/^alpine_image=//p; s/^sandbox_image=//p' "$files/install.sh")
   # Every service image the release's compose file pins: the gateway, and the database, auth, rest and storage services an
   # install starts before its Engines (#3411); the app's own images are the release, pulled already.
@@ -1505,6 +1513,7 @@ op_restore() {
   [ "$backup" = yes ] || first=' The current data is not backed up first (--no-backup).'
   confirm "This replaces the data of the gtmworks install in $dir (its database, its files, its Agents' memory, conversations and work folders, and .env.install with its keys and settings) with the data in $archive, and runs gtmworks $version on it.$first"
   say "Going back to gtmworks $version with the data of $archive.$first"
+  release_images || fail "Could not download every image gtmworks $version runs, so nothing was changed: the reason is above."
   archive_made= ran=
   if [ "$backup" = yes ] && [ -n "$copied" ]; then
     copy_database || fail 'The database could not be copied, so nothing was changed. To go back all the same, and lose what was written since that backup, add --no-backup.'

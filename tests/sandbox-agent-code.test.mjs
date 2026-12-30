@@ -80,7 +80,8 @@ test('the login shell tells the code where its chat works, and marks that Hermes
   assert.ok(!existsSync(join(folder, 'waited')), 'the answer is there: nobody waits, and nothing runs');
 });
 
-// A sub-agent shares its parent's terminal and keeps a shell of its own there, which its commands name beside the parent's.
+// A sub-agent shares its parent's terminal and keeps a shell of its own there, which its commands name beside the parent's,
+// as the commands of each run of code name the run's.
 test('a sub-agent\'s code starts where its own cd went, and its parent\'s where the parent works', t => {
   const terminal = id(); const root = `/tmp/hermes-snap-${terminal}.sh`; const own = `/tmp/hermes-snap-${terminal}-${id()}.sh`;
   const kept = [root, own, `/tmp/hermes-folder-${terminal}`, `/tmp/hermes-folder-${own.slice('/tmp/hermes-snap-'.length, -3)}`];

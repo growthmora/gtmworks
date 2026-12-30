@@ -57,6 +57,8 @@ jobs:
       contents: read
       actions: read
       issues: write
+      # A job whose runner GitHub lost has no log: only its annotations name that (#5650).
+      checks: read
       # GraphQL's `closer` of a closed ticket is a pull request only when the token may read pull requests (#3513).
       pull-requests: read
     steps:
@@ -92,6 +94,7 @@ jobs:
         run: |
           # The run's jobs, one page: the whole suite has fewer than a hundred. Each with the first step it failed at, which
           # tells the CI incident's causes apart (#3598), and its id, by which the log of a job that names no test is read for
-          # the fault it names (#4902). The step a runner was stopped in is `cancelled`, not failed (#5449).
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[] | {id, name, conclusion, html_url, step: ([.steps[]? | select(.conclusion == "failure")] + [.steps[]? | select(.conclusion == "cancelled")] | first | .name)}' > "$RUNNER_TEMP/jobs.jsonl"
+          # the fault it names (#4902). The step a runner was stopped in is `cancelled`, not failed (#5449), and
+          # the one a lost runner was in stays `in_progress` (#5650).
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[] | {id, name, conclusion, html_url, step: ([.steps[]? | select(.conclusion == "failure")] + [.steps[]? | select(.conclusion == "cancelled")] + [.steps[]? | select(.status == "in_progress")] | first | .name)}' > "$RUNNER_TEMP/jobs.jsonl"
           node scripts/full-suite-tickets.mjs file "$RUNNER_TEMP/jobs.jsonl" "$RUNNER_TEMP/reports" "$GITHUB_SHA" "$RUN_URL"

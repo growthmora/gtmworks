@@ -56,6 +56,12 @@ test('a reply\'s files are drawn under it with no path in its words, an image an
  assert.ok(!JSON.stringify(message).includes('/work/'));
 });
 
+test('an MCP tool\'s image and a picture of the Screen are drawn as images by the path the tool gave',()=>{
+ const cache=`/opt/data/profiles/${lead.profile}/cache/images`;
+ const {thread:[message]}=draw([reply(`Here:\nMEDIA:${cache}/img_81772d8dd4bb.png\nMEDIA:${cache}/computer_use_76847e185ba1421886e6a44203fb1338.png`)]);
+ assert.deepEqual([message.body,message.files.map(each=>each.image),message.missed??[]],['Here:',[true,true],[]]);
+});
+
 test('a Routine\'s result and the words of a stopped Turn hand over their files',()=>{
  const routine={role:'user',content:`[Cronjob "Weekly report" output — reply if needed.]\n${work(lead,'weekly.pdf')}`,...at()};
  const stopped={...reply(`So far ${work(lead,'draft.pdf')}`),display_metadata:{interrupted:true}};

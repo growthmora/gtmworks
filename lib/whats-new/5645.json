@@ -1,0 +1,5 @@
+{
+ "issue": 5645,
+ "date": "2026-12-30",
+ "en": { "title": "A screenshot your Agent hands you opens in the chat", "body": "A screenshot of an Agent's screen, or a picture one of its Apps made, no longer shows as a file that could not be attached." }
+}

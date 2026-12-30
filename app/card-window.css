@@ -46,8 +46,9 @@
 .gw .cw-said.is-bad { color: var(--gw-danger-text); }
 
 /* sections: the description and the Result */
-.gw .cw-sec { display: grid; gap: var(--s2); }
-.gw .cw-result { display: grid; gap: var(--s3); padding: var(--s4); border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); }
+/* One column no wider than the window: a code line no line holds scrolls in its own box, never widening the text above it. */
+.gw .cw-sec { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+.gw .cw-result { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); padding: var(--s4); border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); }
 .gw .cw-sum { margin: 0; font-size: var(--gw-fs-base); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* the details: one row each, an icon and its value */
