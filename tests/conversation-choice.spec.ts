@@ -55,7 +55,7 @@ const open = async (page: Page, who: Who) => {
  return { conversation, session: await sessionOf(conversation) };
 };
 const sessionOf = async (conversation: string) => (await laneRowsAsync(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id as string;
-const live = (session: string) => [...fake.settings.chat.live.values()].find((chat: { stored: string }) => chat.stored === session) as { live: string; model: string; runs: string; running: boolean };
+const live = (session: string) => [...fake.settings.chat.live.values()].find((chat: { stored: string }) => chat.stored === session) as { live: string; model: string; provider: string | null; reasoning: string; runs: string; fast: boolean; showReasoning: boolean; running: boolean };
 const post = (page: Page, conversation: string, key: string, value?: unknown) => page.request.post('/api/conversation-options', { data: { company, conversation, key, ...(value !== undefined ? { value } : {}) } });
 const readOf = (page: Page, conversation: string, more = '') => page.request.get(`/api/conversation-options?company=${company}&conversation=${conversation}${more}`);
 const sets = () => fake.settings.chat.modelSets.length + fake.settings.chat.effortSets.length;
@@ -167,9 +167,11 @@ test('a Contributor and a Viewer find no control, read none of it and change non
  expect([read.state, read.options, read.models]).toEqual(['found', { showReasoning: false }, []]);
  expect(JSON.stringify(read)).not.toMatch(/gpt|codex|"model"|effort|fast|provider/i);
  expect((await readOf(page, conversation, '&choice=1&models=1')).status()).toBe(403);
- const before = [sets(), JSON.stringify(live(session))];
+ // What the session is set to: the rest of what the fake holds of it is its socket's own traffic.
+ const held = () => { const { model, provider, reasoning, runs, fast, showReasoning } = live(session); return [sets(), model, provider, reasoning, runs, fast, showReasoning]; };
+ const before = held();
  for (const [key, value] of [['model', 'anthropic/claude-opus-4-6'], ['fast', true], ['effort', 'high'], ['default', undefined]] as const) expect((await post(page, conversation, key, value)).status(), key).toBe(403);
- expect([sets(), JSON.stringify(live(session))]).toEqual(before);
+ expect(held()).toEqual(before);
  // Their Activity tab keeps the gauge, Show its reasoning and Plan first.
  await page.goto(`/c/rs-learning/agents/${lead}`);
  const row = page.locator(`[data-conversation="${conversation}"]`);
