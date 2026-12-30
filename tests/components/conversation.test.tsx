@@ -227,6 +227,17 @@ for (const owner of [true, false]) test(`a reply that failed for want of a model
  }
 });
 
+// #5378: once a teammate put the account right, the chat left open runs the same message again from that line.
+test('the line that says why a reply failed has Try again for whoever writes there', async () => {
+ const again = vi.fn(); const live = { view: null, reply: '', working: false, ending: 'unfinished' as const, again };
+ const drawn = (writer: boolean) => <div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([asking], { failed: true, modelRefused: { reason: 'credit', owner: false } })} writer={writer} asked={() => {}} live={live}/></div>;
+ const screen = await render(drawn(true));
+ await screen.getByRole('alert').filter({ hasText: 'has no credit left' }).getByRole('button', { name: 'Try again' }).click();
+ expect(again).toHaveBeenCalledOnce();
+ await screen.rerender(drawn(false));
+ await expect.element(screen.getByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+});
+
 // #457: a model error a retry cannot fix names its cause, with no retry: the Owner gets the way to the Agent's model in
 // Subscription and models, a Member is told to ask the Owner, in English and Arabic.
 const refusedWords = {

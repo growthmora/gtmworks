@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { boxEntries, workEntries, findInBox, keepRecent, matchSpan, recentEntries } from '../lib/command-search.mjs';
+import { boxEntries, workEntries, findInBox, firstChoice, fromMatch, keepRecent, matchSpan, recentEntries } from '../lib/command-search.mjs';
 import { i18n, messages } from '../lib/i18n.mjs';
 
 const entry = (group, name) => ({ group, id: `${group}:${name}`, name });
@@ -62,7 +62,7 @@ const named = (entries, group) => entries.filter(entry => entry.group === group)
 test('an Administrator is offered every view, the Agents, the writing actions and every setting the Role opens', () => {
  const entries = offered('owner', true, true);
  // #3701: the rail's places first, then what its More holds.
- assert.deepEqual(named(entries, 'views'), ['chats', 'teamAgents', 'work', 'inbox', 'numbers', 'kanbanBoard', 'allConversations', 'activityLog', 'home', 'library', 'Lead', 'Mira']);
+ assert.deepEqual(named(entries, 'views'), ['chats', 'teamAgents', 'work', 'inbox', 'numbers', 'kanbanBoard', 'workWhiteboards', 'allConversations', 'activityLog', 'home', 'library', 'Lead', 'Mira']);
  assert.deepEqual(named(entries, 'actions'), ['newChat', 'newCard', 'plusCommandAgent', 'searchInviteMember']);
  assert.ok(named(entries, 'settings').includes('settingsToolKeys'));
  assert.ok(named(entries, 'settings').includes('settingsBackup'));
@@ -217,6 +217,13 @@ test('the box finds the work and the people, each opening where it lives (#3701,
  assert.deepEqual(where['kanban:launch'], ['boards', '/c/acme/work/kanban?board=launch', t('kanbanBoard')]);
  assert.deepEqual(where['plan-board:b1'], ['boards', '/c/acme/plan/b/b1', t('planBoard')]);
  assert.deepEqual(where['plan-card:c1'], ['cards', '/c/acme/plan/c/c1', 'Brief · Content calendar']);
+ // An archived Task comes after those on the boards, says so, and is offered once when it was archived a moment ago (#5276).
+ const put = workEntries({ slug: 'acme', t, tasks: [{ id: 't_1', title: 'Report of June', board: { slug: 'launch', name: 'Launch' } }, { id: 't_2', title: 'Report of July' }],
+  archived: [{ id: 't_1', title: 'Report of June', board: { slug: 'launch', name: 'Launch' } }] });
+ assert.deepEqual(findInBox(put, 'report').items.map(({ id, line, href }) => [id, line, href]),
+  [['task:t_2', '', '/c/acme/work/kanban?card=t_2'], ['task:t_1', 'Archived · Launch', '/c/acme/work/kanban?card=t_1&board=launch']]);
+ // An archived Plan card says so too, before its list and its board (#5304).
+ assert.equal(workEntries({ slug: 'acme', t, planCards: [{ id: 'c2', name: 'Spring brief', archived: true, list: { name: 'Done' }, board: { name: 'Content calendar' } }] })[0].line, 'Archived · Done · Content calendar');
  // A person opens their own row in Settings › Members, and answers to their Role as well as their name.
  assert.deepEqual(where['person:p2'], ['people', '/c/acme/settings?section=members#member-p2', 'Manager']);
  assert.deepEqual(findInBox(entries, 'manager').items.map(entry => entry.id), ['person:p2']);
@@ -234,4 +241,36 @@ test('Members, the people page, is found by "people", "team" and "members"', () 
   for (const word of ['people', 'team', 'members'])
    assert.deepEqual(findInBox(entries, word).items.filter(item => item.id === 'setting:members').map(item => item.name), ['Members'], `${role}: ${word}`);
  }
+});
+
+test('the row highlighted first is the name typed whole, else the first name, and a message only where no name is (#5174)', () => {
+ const items = [{ group: 'conversations', name: 'Copywriter brief for July' }, { group: 'messages', name: 'Weekly plan' }, { group: 'views', name: 'Copywriter' }, { group: 'settings', name: 'Copywriter’s tools and skills' }];
+ assert.equal(firstChoice(items, ' copywriter ')?.group, 'views');
+ assert.equal(firstChoice(items, 'copy')?.group, 'conversations');
+ assert.equal(firstChoice(items.slice(1), 'copy')?.group, 'views');
+ assert.equal(firstChoice(items.slice(1, 2), 'copy')?.group, 'messages');
+ assert.equal(firstChoice([{ group: 'messages', name: 'أحمد' }, { group: 'people', name: 'أحمد' }], 'احمد')?.group, 'people');
+ assert.equal(firstChoice([], 'copy'), undefined);
+});
+
+test('a word inside a Task\'s or a card\'s title, or of a setting\'s other words, leaves the highlight to the first message (#5193)', () => {
+ const message = { group: 'messages', name: 'Last week’s ad spend' }, task = { group: 'tasks', name: 'Pause the weaker carousel' }, card = { group: 'cards', name: 'أول كاروسيل للحملة' };
+ const setting = { group: 'settings', name: 'Providers', words: 'models carousel' }, person = { group: 'people', name: 'Omar Carousel' };
+ assert.equal(firstChoice([message, card, task, setting], 'carousel'), message);
+ assert.equal(firstChoice([message, card], 'كاروسيل'), message);
+ // A title that begins with it is the name typed, and so is a person's or an Agent's name by any of its words.
+ assert.equal(firstChoice([message, card, task], 'pause the'), task);
+ assert.equal(firstChoice([message, card], 'اول'), card);
+ assert.equal(firstChoice([message, task, setting, person], 'carousel'), person);
+ // With no message, the first row found.
+ assert.equal(firstChoice([card, task, setting], 'carousel'), card);
+});
+
+test('a message\'s words begin near the one looked for when it stands far into them (#5174)', () => {
+ const far = 'We should first agree on the budget, the dates and who is in the room, then film the video on Sunday.';
+ assert.equal(fromMatch(far, 'video'), '…is in the room, then film the video on Sunday.');
+ assert.equal(fromMatch('Film the video on Sunday.', 'video'), 'Film the video on Sunday.');
+ assert.equal(fromMatch(far, 'poster'), far);
+ // Arabic, after its article: the row begins with a whole word.
+ assert.equal(fromMatch('اتفقنا على الميزانية والمواعيد ومن يحضر الاجتماع ثم نصور الفيديو يوم الأحد', 'فيديو'), '…ومن يحضر الاجتماع ثم نصور الفيديو يوم الأحد');
 });

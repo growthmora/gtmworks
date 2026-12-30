@@ -110,6 +110,35 @@ test('a person\'s denial of an execute_code script, and every asked-again refusa
  assert.deepEqual([...waits.values()].map(wait=>wait.settled),[true,true,true,false]);
 });
 
+test('a plugin\'s request a person refused says what was refused from its call: the App, and an issue\'s repository and number; a command\'s reads as before (#5057)',()=>{
+ const refused={error:'BLOCKED: Action denied by user. The user has NOT consented to this action. Do NOT retry it.',status:'blocked'};
+ const asked=(id,name,args,seconds)=>[call(id,name,args,seconds),result(id,name,refused,seconds+1)];
+ const session=[
+  person('start the builds',0),
+  ...asked('g1','mcp__github__issue_write',{owner:'acme',repo:'site',issue_number:812,labels:['ready']},5),
+  ...asked('g2','mcp__github__issue_write',{parent_owner:'acme',parent_repo:'site',parent_issue_number:'807',title:'New'},10),
+  // The Engine's bridge carries the call inside its own (#1453).
+  ...asked('g3','tool_call',{name:'mcp__github__add_issue_comment',arguments:{owner:'acme',repo:'site',issue_number:813}},15),
+  // Several calls refused as one: named when they ask the same, and not by the first of them.
+  ...asked('g4','tool_call',{calls:[{name:'mcp__github__issue_write',arguments:{owner:'acme',repo:'site',issue_number:814}},{name:'mcp__meta_page__publish',arguments:{}}]},17),
+  ...asked('m1','mcp__meta_page__publish',{message:'hi'},20),
+  ...asked('o1','mcp__our_shop__sell',{owner:'a\nb',repo:'c',issue_number:1},25),
+  ...asked('t1','terminal',{command:'rm -rf /work/old'},30),
+  reply('Nothing was started.',35),
+ ];
+ const {messages}=read(session);
+ assert.deepEqual(shown(messages).slice(1,-1),[
+  'permission GitHub: acme/site#812: decided deny',
+  'permission GitHub: acme/site#807: decided deny',
+  'permission GitHub: acme/site#813: decided deny',
+  'permission (no reason): decided deny',
+  'permission Meta Page: decided deny',
+  'permission our_shop: decided deny',
+  'permission (no reason): decided deny',
+ ]);
+ assert.equal(cardOf(messages[7]).command,'rm -rf /work/old','a command is drawn as today: its row, under "Run a command"');
+});
+
 test('a question the Turn still waits on is the live read\'s card alone, and a call that asked nobody draws none',()=>{
  const session=[person('pick',0),call('q1','clarify',{question:'Which plan?',choices:['Starter','Team']},5)];
  assert.deepEqual(shown(read(session).messages),['person pick']);

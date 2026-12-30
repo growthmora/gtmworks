@@ -12,4 +12,6 @@ import ts from 'eslint-config-next/typescript';
 const hooks = next.find(config => config.plugins?.['react-hooks'])?.plugins['react-hooks'];
 const compilerLimits = ['todo', 'invariant'];
 const rules = Object.fromEntries(Object.keys(hooks.rules).filter(rule => !compilerLimits.includes(rule)).map(rule => [`react-hooks/${rule}`, 'error']));
-export default defineConfig([...next, ...ts, globalIgnores(['.next/**']), { rules }]);
+export default defineConfig([...next, ...ts, globalIgnores(['.next/**']), { rules },
+  // The Plan board's page is plain JavaScript no type check reads: a name its modules use and never declare is a page error.
+  { files: ['addons/plan-board/public/page/**/*.js'], rules: { 'no-undef': 'error' } }]);

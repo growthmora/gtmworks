@@ -20,12 +20,6 @@ export type HeldByProfile=ReadonlyMap<string,ReadonlySet<string>>;
 export type TeamFiles={profile:string,held?:HeldByProfile,named:Map<string,{profile:string,path:string,attached?:true}>,beside:Map<string,string[]>};
 export const teamFiles=(profile:string,held?:HeldByProfile):TeamFiles=>({profile,held,named:new Map(),beside:new Map()});
 
-/** A stored message's words, as the Engine keeps them. */
-export const textOf=(content:unknown)=>{
- if(typeof content==='string') return content.toWellFormed();
- if(Array.isArray(content)) return content.flatMap(part=>part&&typeof part==='object'&&typeof (part as {text?:unknown}).text==='string'?[(part as {text:string}).text]:[]).join('');
- return '';
-};
 /** A stored message's words with no control character but a tab and a line's end. */
 export const clean=(text:string)=>text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]+/g,' ').trim();
 
@@ -54,9 +48,6 @@ export function withEarlierFiles<Reply extends {files?:NamedFile[]}>(reply:Reply
  const earlier=earlierFiles(calls.map(({id,text})=>({id,text:clean(text)})),clean(said),files.profile,({id,text})=>handedOver(text,id,files.profile,files).files??[]);
  return earlier.length?{...reply,files:[...earlier,...reply.files??[]]}:reply;
 }
-
-/** Whether an Agent's message says anything: words, or a file it named. */
-export const says=(message:{body:string,files?:unknown[],missed?:unknown[]})=>!!message.body||!!message.files?.length||!!message.missed?.length;
 
 /** Of the files a drawn page named alone, those their folders hold, each folder listed once by the Engine of the Agent that
  * named it (`engineOf`); null when the page named none. */

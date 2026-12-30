@@ -2,7 +2,7 @@
 
 `./ci.sh tree`, before each push, runs in about a minute what the repository checks of its own files and nothing else needs: the discovery, docs, i18n, stale-words, temporary and knip steps of `./ci.sh fast`, and the node tests named in `treeTests` (`scripts/ci-fast.mjs`): a test without its row, a file without its area, a fixed wait, a synchronous call past its baseline, two ADRs of one number. A new test of that kind (it reads the checkout, and starts nothing) adds its name there. On GitHub a red `node` step names each failing test, its file, its line and its reason as an error of the run, so the log need not be read (#4182).
 
-`./ci.sh check` runs `./ci.sh fast` (the static checks, the node tests and the component tests at once; `./ci.sh static` leaves out the component tests), `./ci.sh database`, `./ci.sh budgets`, `./ci.sh integration`, `./ci.sh chat-open` then `./ci.sh cloud-verify`; `./ci.sh install [area]` runs the Docker install proof here, on an isolated Docker machine (below). Each file under `tests/` keeps its row beside it in `tests/rows/`, and `node scripts/testing-doc.mjs --print` prints those rows as a table (`./ci.sh static` fails when a test file has no row, a row names no file or a row is one long table line: "A test's row" below).
+`./ci.sh check` runs `./ci.sh fast` (the static checks, the node tests and the component tests at once, the node tests that make a Docker network after the component tests; `./ci.sh static` leaves out the component tests), `./ci.sh database`, `./ci.sh budgets`, `./ci.sh integration`, `./ci.sh chat-open` then `./ci.sh cloud-verify`; `./ci.sh install [area]` runs the Docker install proof here, on an isolated Docker machine (below). Each file under `tests/` keeps its row beside it in `tests/rows/`, and `node scripts/testing-doc.mjs --print` prints those rows as a table (`./ci.sh static` fails when a test file has no row, a row names no file or a row is one long table line: "A test's row" below).
 
 Which check proves what, and when CI runs it (on a pull request, in the merge queue, on a push to `main`, nightly, at a release), is said in one place: `docs/testing.md`, "What runs when". A number the workflow sets (a job's time limit, the shard count) is read in `.github/workflows/ci.yml`, beside the run it was measured on.
 
@@ -48,7 +48,7 @@ The updater stops one Company's Engine only after Hermes's own emergency stop, d
 
 ## Every Engine pin bump: the Team chat probe
 
-A Team chat's Steps reach gtmworks through one route of its plugin that attaches to the Agent's Bot Chat as the Engine's own viewer (#2081, ADR 0041), and that route leans on Engine internals (`hermes_cli.gateway_client`, the dashboard's plugin routes, the gateway's `session.resume`). The pull request that bumps the Engine image `scripts/engine-template.yml` pins runs `sh docs/engine-probes/team-chat-viewer/run.sh` on the new image (about five minutes, Docker needed; it mounts the plugin where the template does) and records its run in `docs/engine-probes/team-chat-viewer.md`, section 4. The probe exits non-zero when an Engine answer differs from the record, and `node --test tests/team-chat-probe-pin.test.mjs` (in `./ci.sh fast`) fails when the recorded run names another image than the pin or a question is not answered yes. A changed answer fails the bump: the route is changed in `lib/engine/gtmworks-plugin/` until the probe answers as recorded, never the probe loosened.
+A Team chat's Steps reach gtmworks through one route of its plugin that attaches to the Agent's Bot Chat as the Engine's own viewer (#2081, ADR 0041), and that route leans on Engine internals (`hermes_cli.gateway_client`, the dashboard's plugin routes, the gateway's `session.resume`). The pull request that bumps the Engine image `scripts/engine-template.yml` pins runs `sh docs/engine-probes/team-chat-viewer/run.sh` on the new image (about eight minutes, Docker needed; it mounts the plugin where the template does) and records its run in `docs/engine-probes/team-chat-viewer.md`, section 4. The probe exits non-zero when an Engine answer differs from the record, and `node --test tests/team-chat-probe-pin.test.mjs` (in `./ci.sh fast`) fails when the recorded run names another image than the pin or a question is not answered yes. A changed answer fails the bump: the route is changed in `lib/engine/gtmworks-plugin/` until the probe answers as recorded, never the probe loosened.
 
 ## Every Engine pin bump: the Apps read with no model
 
@@ -56,15 +56,49 @@ The Numbers page's ad spend (#4198) and a Routine that runs only when something 
 
 One sign-in of an App is shared by the Agents an Administrator picked (#4449, ADR 0080) through links in the Engine's own sign-in folders, which leans on how the Engine writes, locks and reads those files. The pull request that bumps the pin runs `sh docs/engine-probes/shared-app-sign-in/run.sh`, and the same with `idle` for an App no turn uses (#4551), on the new image (about three minutes each), and `sh docs/engine-probes/app-life/run.sh`, which has an App's vendor behave in each of the ways one can; each exits non-zero when an answer changed.
 
+## Every Engine pin bump: a Routine that starts after others
+
+A Routine that starts when other Agents' Routines finish (#5424, ADR 0099) leans on Hermes's run-now, run ledger, store lock and sessions, read across profiles from gtmworks's plugin. The pull request that bumps the pin runs `sh docs/engine-probes/routine-after/run.sh` on the new image (about eighteen minutes); it exits non-zero when an answer differs from `docs/engine-probes/routine-after.md`.
+
+## Every Engine pin bump: what a webhook's Run may do
+
+A webhook's power is Hermes's own `toolsets` on its route, and its Routine is one only an event starts (#5330, ADR 0078). The pull request that bumps the pin runs `sh docs/engine-probes/webhook-power/run.sh` on the new image (about four minutes); it exits non-zero when an answer differs from `docs/engine-probes/webhook-power.md`. It runs `sh docs/engine-probes/webhook-chat/run.sh` too (about a minute and a half), which has the main Agent make, test, change and delete one from a chat.
+
+A webhook's secret goes into a Vercel project through the Engine's own call of an App, and a guard in the plugin keeps it out of the Engine's log (#5331). The pull request that bumps the pin runs `sh docs/engine-probes/secret-argument/run.sh` (about two minutes) and `sh docs/engine-probes/webhook-vercel/run.sh` (about a minute and a half) on the new image and records each run at the end of its document. Each exits non-zero when an answer changed, and `node --test tests/secret-probe-pins.test.mjs` (in `./ci.sh fast`) fails while a recorded run names another image than the pin. When the value is found anywhere, `lib/engine/gtmworks-plugin/secret_call.py` is changed until it is not, never the probe loosened.
+
 ## Every Engine pin bump: what an Agent recalls
 
 What an Agent recalls in a chat is what that chat's person may read (ADR 0072): gtmworks's plugin answers Hermes's `session_search` over a view of the store that names each method the tool asks for (`lib/engine/gtmworks-plugin/recall.py`). The pull request that bumps the pin runs `sh docs/engine-probes/session-recall/run.sh` on the new image (about half a minute, no model); it exits non-zero when an answer changed, and the plugin is changed until it answers as recorded, never the probe loosened.
+
+## Every Engine pin bump: the names the plugin takes, and an Engine's data both ways
+
+gtmworks's plugin takes its names from the pinned Hermes's own modules, never from an alias a later release drops. The install job imports each inside the running Engine (`scripts/check-engine-names.py`), and reads a real session store through every verb the plugin asks (`scripts/check-engine-store.py`); by hand, each script's head says how. The pull request that bumps the pin runs `sh docs/engine-probes/engine-update/run.sh <the last commit with the old pin>` (about five minutes): an Engine of the release before is given a Conversation, settings, a Routine, a Task, two ChatGPT accounts and an App, the new release starts on that data, and then the release before does again, on what the installer kept (#4864). It exits non-zero when something does not read as it was.
+
+## Every Engine pin bump: a command that asks for permission
+
+The pull request that bumps the pin runs `sh docs/engine-probes/command-approval/run.sh` (about two minutes): a flagged command's question reaches its person, and a no, a yes and a Stop are each obeyed (#4864). It exits non-zero when an answer changed.
 
 ## Every Engine pin bump: an Engine that starts after a hard stop
 
 As an Engine starts, `scripts/engine-after-stop.sh` ends the leases its dead processes held on their chats and gives it back
 the files root took. It names two tables of the Engine's own store. The pull request that bumps the pin runs
 `sh docs/engine-probes/after-stop/run.sh` (about two minutes); it exits non-zero when an answer changed.
+
+## Every Engine pin bump: the whole call a request asks about
+
+Run `sh docs/engine-probes/asked-calls/run.sh` (about two minutes, #5144). gtmworks's plugin knows the call by the rule key and the queue of the Engine's own code; when either changed, a card falls back to the Engine's cut text and says so.
+
+## Every Engine pin bump: a summary written before it is needed
+
+Run `sh docs/engine-probes/prepared-summary/run.sh` (about two minutes, #5221): a long Turn goes on while its summary is written, and the summary leaves the rows `lib/compaction-carrier.mjs` reads. Run `sh docs/engine-probes/prepared-summary/growing.sh` too (about three minutes, #5310): a summary that grows at each compaction holds a Turn no longer than the managed limit each time. Each exits non-zero when an answer changed. When the new pin contains Hermes's own fix for that growth (`NousResearch/hermes-agent`, issue 169875, pull request 171783, open on 2026-12-26), measure the limit again with `growing.sh`: `compression.context_total_ceiling_seconds` in `scripts/engine-managed.yml` was set for summaries that grow. First make the probe's fake model write what the fixed Engine asks for: `longSummary` in `docs/engine-probes/engine-stack/fake-model.mjs` keeps the whole summary before it and adds to it, whatever it is asked. A new limit also changes `NAMED` in `growing.sh`.
+
+## Every Engine pin bump: a summary in a Team chat's Turn
+
+Run `sh docs/engine-probes/team-chat-summary/run.sh` (about three minutes, #5505): after a summary the Agent goes on with the message it was working on, never the one before, and the chat still names who wrote each. It exits non-zero when an answer changed. When the new pin contains Hermes's own fix (`NousResearch/hermes-agent` pull request 154683, issues 147339 and 161347, open on 2026-12-29), remove `lib/engine/gtmworks-plugin/live_message.py`, its two hooks in `__init__.py` (`_message_live`) and `tests/plugin-live-message.test.mjs`, and run the probe without them.
+
+## Every Engine pin bump: which Routine a Run is
+
+A standing permission holds in one Routine's own Run (#5427, ADR 0100). gtmworks's plugin knows that Run, and whether it was given words from outside, by the Engine's own record of the fire (`lib/engine/gtmworks-plugin/routine_prints.py`, `gateway.session_cron`), which is an Engine internal. The pull request that bumps the pin runs `sh docs/engine-probes/whiteboards/run.sh` (about eight minutes); it exits non-zero when an answer changed. A name that is gone makes every Run nobody's, so nothing opens by it.
 
 ## Every Engine pin bump: an App reaching the open Conversations
 

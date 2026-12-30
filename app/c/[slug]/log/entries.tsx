@@ -1,6 +1,6 @@
 import { AgentFace } from '@/components/agent-face';
 import type { LogRow } from '@/lib/activity-log.mjs';
-import { entryLine, whoOf, type LiveRoutines, type LogPeople, type Who } from '@/lib/activity-log-read';
+import { entryLine, whoOf, type LiveRoutines, type LogPeople, type SeenTasks, type Who } from '@/lib/activity-log-read';
 import type { I18n } from '@/lib/i18n.mjs';
 import Link from '@/lib/link';
 import { activityLogHref, learningSkillHref } from '@/lib/settings-sections.mjs';
@@ -20,7 +20,7 @@ export const quote=(text:string)=>`“${text}”`;
 // The page a row's quoted object opens (#2066): a learned or improved Skill's page, for a reader whose Role may read it.
 const skillHrefOf=(skill:{agent:string,name:string}|undefined,slug?:string,role?:string)=>
  skill&&slug&&role?learningSkillHref(slug,role,skill):undefined;
-// What the row is about opens its page (#3370): an App, a Routine, an Agent's settings or a Member. The Agent's name sits
+// What the row is about opens its page (#3370): an App, a Routine, an Agent's settings, a Member or a Task. The Agent's name sits
 // inside the act's own words for a setting, so that one occurrence becomes the link; every other row links its object.
 function ActText({line,href}:{line:ReturnType<typeof entryLine>,href?:string}) {
  const text=line.link?.inAct;
@@ -37,9 +37,9 @@ export function FeedText({row,people,t,slug,role,routines}:{row:LogRow,people:Lo
 
 // A Member's note on an old Card (#22) is its text, as it was written: the old board is switched off (#846), so it is
 // no longer edited here.
-export function LogEntry({row,people,me,t,faceSize,slug,role,routines}:{row:LogRow,people:LogPeople,me:string,t:I18n['t'],faceSize?:number,slug?:string,role?:string,routines?:LiveRoutines}) {
+export function LogEntry({row,people,me,t,faceSize,slug,role,routines,tasks}:{row:LogRow,people:LogPeople,me:string,t:I18n['t'],faceSize?:number,slug?:string,role?:string,routines?:LiveRoutines,tasks?:SeenTasks}) {
  const who=whoOf(row,people,t);
- const line=entryLine(row,people,t,routines);
+ const line=entryLine(row,people,t,routines,tasks);
  const href=skillHrefOf(line.skill,slug,role)??activityLogHref(slug??'',role??'',line.link);
  const objHref=line.link?.inAct?undefined:href;
  const note=line.note??(row.actor_kind==='person'&&row.body?row.body:null);

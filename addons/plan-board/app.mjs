@@ -10,7 +10,7 @@ import { abuseReportsPage } from './abuse-reports-page.mjs';
 import { mePage } from './account-pages.mjs';
 import { templateCategories } from './workspace-pages.mjs';
 import { createBoardForm } from './create-board.mjs';
-import { boardPage, cardEmbedPage, companyViewsPage, guestsPage, homePage, importPage, invitationPage, makesBoards, missingPage, privatePage, version, wordsOf, writes } from './pages.mjs';
+import { boardPage, cardEmbedPage, companyViewsPage, contentPage, guestsPage, homePage, importPage, invitationPage, makesBoards, missingPage, privatePage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
 import { agentTools, memberAgentReaches, memberAgentTools } from './routes/agent.mjs';
 import { actTools } from './routes/acts.mjs';
@@ -315,6 +315,14 @@ export function planBoardServer({key,store}) {
   if(reading&&path==='/views'&&at.person&&store.companyViews) return send(companyViewsPage(at,await settingsOf(at)));
   // The search page (#1390), drawn in the account frame (#2582): page/search.js reads what it finds from the API.
   if(reading&&path==='/search'&&at.person&&store.search) return send(mePage(at,'search',await settingsOf(at),{q:[...(new URL(request.url??'/','http://plan-board').searchParams.get('q')??'')].slice(0,500).join('')}));
+  // A board's content reviewed one piece at a time (#5555), for whoever reads the board: the feed itself says who may answer.
+  const content=reading&&at.person&&/^\/b\/([^/]+)\/content$/.exec(path);
+  if(content) {
+   const board=await store.board(by,content[1]);
+   if(!board) return notThere();
+   const {shortcuts}=await settingsOf(at);
+   return send(board.reads?contentPage(at,board,shortcuts):privatePage(at,board,shortcuts));
+  }
   const opened=reading&&/^\/b\/([^/]+)$/.exec(path);
   if(opened) {
    const board=await store.board(by,opened[1]);
@@ -453,13 +461,13 @@ export function planBoardServer({key,store}) {
    return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(boards));
   }
   // A file (#1375): read by whoever may read it (db.mjs fileOf), and sent by the gate from storage in this answer's
-  // place, or from the file a copied background is still copied from (#1774); `?download` saves it rather than showing it.
+  // place, or from the file a copied background is still copied from (#1774); `?download` saves it rather than showing it, and `?play` plays an MP4 video (#5555).
   const fileAsked=reading&&new RegExp(`^/api/files/${id}$`,'i').exec(path);
   if(fileAsked&&store.fileOf) {
    try {
     const file=await store.fileOf(by,fileAsked[1]);
-    const save=new URL(request.url??'/','http://plan-board').searchParams.has('download');
-    return response.writeHead(200,fileAnswer(file,file.send??fileAsked[1].toLowerCase(),save)).end();
+    const how=new URL(request.url??'/','http://plan-board').searchParams;
+    return response.writeHead(200,fileAnswer(file,file.send??fileAsked[1].toLowerCase(),how.has('download'),how.has('play'))).end();
    } catch(error) {
     if(!(error instanceof Refused)) throw error;
     return at.role===visitor?notThere():json(response,error.status,{error:error.reason});

@@ -2,6 +2,7 @@
 import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { panelCookies } from '@/lib/panel-cookies';
 import { readStore } from '@/lib/hydrated';
+import { besideNow, onBeside } from '@/app/beside-store';
 import { useShellPlace } from '@/app/shell-place';
 
 // The Agent's details panel, shown or hidden (#4171, #4548). One state for the whole frame: the chat page draws the panel, and
@@ -11,7 +12,8 @@ import { useShellPlace } from '@/app/shell-place';
 //
 // From 1024px up the panel stands beside the chat as the person left it, kept in a cookie the Shell reads, so the first paint
 // is theirs; below that it slides over the chat, starts closed, and opening it leaves the kept choice alone
-// (design-reference: state.detailsOpen, overlayDetails, @media (max-width: 1023px) .details).
+// (design-reference: state.detailsOpen, overlayDetails, @media (max-width: 1023px) .details). So it does in a chat that shares
+// the window with another page, whatever the window's width (app/shell/beside.css).
 export type DetailsPanel={overlay:boolean,expanded:boolean,toggle:(opener?:HTMLElement|null)=>void,open:(opener?:HTMLElement|null)=>void,close:()=>void,returnFocus:()=>void};
 // `of`: the Agent whose details the open chat has, null when it has none, undefined until a chat has said so.
 // `instead`: closes what stands beside the chat in the panel's place, what an Agent made (app/artifact-pane.tsx, #4562); the panel
@@ -19,8 +21,9 @@ export type DetailsPanel={overlay:boolean,expanded:boolean,toggle:(opener?:HTMLE
 type Held={of:string|null|undefined,beside:boolean,over:boolean,instead:(()=>void)|null};
 
 const overlayQuery='(max-width: 1023px)';
-const subscribe=(notify:()=>void)=>{const media=window.matchMedia(overlayQuery);media.addEventListener('change',notify);return ()=>media.removeEventListener('change',notify);};
-const covers=()=>window.matchMedia(overlayQuery).matches;
+const subscribe=(notify:()=>void)=>{const media=window.matchMedia(overlayQuery);media.addEventListener('change',notify);const off=onBeside(notify);return ()=>{media.removeEventListener('change',notify);off();};};
+// Half a window has no room for it beside the chat either (#5172).
+const covers=()=>window.matchMedia(overlayQuery).matches||!!besideNow().guest;
 const seen=(element:HTMLElement|null|undefined)=>element?.isConnected&&element.getClientRects().length?element:null;
 
 function panelStore(first:boolean) {

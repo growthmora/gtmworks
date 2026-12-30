@@ -1,10 +1,18 @@
 import 'server-only';
 import type { supabase } from './supabase';
-import { agentEngine, answerTurn, armRetry, askedTurn, chooseTurn, followTurns, leaveBox, openTurn, steeredBefore, turnEvents, turnsWriter } from './engine/handle.mjs';
+import { agentEngine, answerTurn, armRetry, askedTurn, chooseTurn, followTurns, giveSignIn, leaveBox, openTurn, steeredBefore, turnEvents, turnsWriter } from './engine/handle.mjs';
 import { joinsWithoutRight } from './conversation-start.mjs';
+import { letCopiesGo, oneSendAtATime, prepareAttachments, referenceEngine } from './conversation-references.mjs';
 import { liveAskingOf } from './conversation-live.mjs';
+import { choicesFor, isBuild } from './asked-build.mjs';
+import { buildPressUnread, logBuildPress } from './asked-build-log.mjs';
 import type { PermissionChoice } from './engine.mjs';
 import { outsideAssistantMark } from './outside-assistant-mark.mjs';
+import { answerAlone } from './attachments.mjs';
+import { withCarried, type CarriedRef } from './carried-boards.mjs';
+import { linkedChatLines } from './conversation-links.mjs';
+import type { AnswerWith } from './conversations';
+import { carriedFor } from './carried-check.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Refused={error:string,status:number};
@@ -17,7 +25,7 @@ type Refused={error:string,status:number};
 type Steer={company:string,conversation:string,run:string,person?:string};
 // A Conversation's row that the person may act on (#3903): its owner's or a Company Administrator's. `missing` and a
 // failed read both answer not found here, as the owner-filtered read did before.
-async function ownRow<T extends object>(db:Database,{company,conversation,person,columns}:{company:string,conversation:string,person?:string,columns:string}):Promise<{data:T|null}> {
+export async function ownRow<T extends object>(db:Database,{company,conversation,person,columns}:{company:string,conversation:string,person?:string,columns:string}):Promise<{data:T|null}> {
  const select=columns.includes('person_id')?columns:`${columns},person_id`;
  const {data,error}=await Promise.resolve(db.from('conversations').select(select).eq('id',conversation).eq('company_id',company).maybeSingle()).catch(()=>({data:null,error:true}));
  if(error||!data) return {data:null};
@@ -64,7 +72,11 @@ export async function armConversationRetry(db:Database,arm:{company:string,conve
 // keeps the words as the person's own row where they landed.
 // `via` (#2136): an Outside assistant's name, which heads the words the Engine is sent as the mark of a message does (#2135),
 // so the Agent and the thread read who wrote them; the live line keeps the words alone.
-export async function steerConversationTurn(db:Database,steer:Steer&{text:string,via?:string,key?:string}):Promise<{steered:string}|Refused> {
+// `files` (#5168): images and files go with the words, copied into the Agent's work folder as a send's are and named in the
+// words themselves (prepareAttachments `steer`): the Engine's own `attachments` of a steer take no file of a named Agent's
+// (docs/engine-probes/conversation-socket.md 24.1 to 24.3). Nothing of a steer that was not taken stays behind.
+// `carry` (#5173): the board beside the chat and what was put into the words, asked and written as a send's are.
+export async function steerConversationTurn(db:Database,steer:Steer&{text:string,files?:{name:string,type:string,body:Uint8Array}[],carry?:readonly CarriedRef[],via?:string,key?:string}):Promise<{steered:string}|Refused> {
  const {data:writer}=await db.rpc('conversation_can_write',{c:steer.company});
  if(!writer) return {error:'conversationNotAllowed',status:403};
  const {data:found}=await ownRow<{agent_id:string|null}>(db,{company:steer.company,conversation:steer.conversation,person:steer.person,columns:'agent_id'});
@@ -75,9 +87,25 @@ export async function steerConversationTurn(db:Database,steer:Steer&{text:string
  if(target.state==='missing') return {error:'conversationNotFound',status:404};
  if(target.state!=='found') return {error:'conversationEngineNotReached',status:502};
  if(!await joinsWithoutRight(db,target.engine,steer)) return {error:'agentsOlder',status:409};
- const steered=await target.engine.turns.steer({conversation:steer.conversation,turn:steer.run,text:steer.via?`${outsideAssistantMark(steer.via)}\n${steer.text}`:steer.text,words:steer.text,...(steer.key?{key:steer.key}:{})});
- if(steered.state==='steered') return {steered:steered.steer};
- return steered.state==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'steerNotRunning',status:409};
+ const {engine}=target; const {files=[]}=steer;
+ const carried=steeredBefore(steer.conversation,steer.key)||!steer.person?{state:'ok' as const,carries:[]}:await carriedFor(db,{company:steer.company,person:steer.person,agent:found.agent_id,conversation:steer.conversation,refs:steer.carry??[]});
+ if(carried.state!=='ok') return {error:carried.error,status:carried.status};
+ const {carries}=carried;
+ const into=(text:string)=>engine.turns.steer({conversation:steer.conversation,turn:steer.run,text:steer.via?`${outsideAssistantMark(steer.via)}\n${text}`:text,words:steer.text,person:steer.person,...(carries.length?{carries}:{}),...(files.length?{files:files.map(file=>file.name)}:{}),...(steer.key?{key:steer.key}:{})});
+ const answered=(steered:Awaited<ReturnType<typeof into>>):{steered:string}|Refused=>steered.state==='steered'?{steered:steered.steer}
+  :steered.state==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'steerNotRunning',status:409};
+ if(!files.length) return answered(await into(withCarried(steer.text,carries)));
+ // An image is on the session between its staging and its letting go, so no send of the Conversation goes meanwhile; and one
+ // asked again under its key is answered once the first was, with nothing staged a second time.
+ return oneSendAtATime(steer.conversation,async()=>{
+  if(steeredBefore(steer.conversation,steer.key)) return answered(await into(withCarried(steer.text,carries)));
+  const staging=referenceEngine(engine,steer.conversation);
+  const ready=await prepareAttachments(staging,{text:withCarried(steer.text,carries),files,links:[],refs:[],steer:true});
+  if(ready.state!=='ready') return ready.state==='refused'?{error:'attachFileNotTaken',status:422}:{error:'conversationHermesFailed',status:502};
+  const steered=await into(ready.text);
+  if(steered.state!=='steered') await letCopiesGo(staging.uncopy,ready.copies);
+  return answered(steered);
+ });
 }
 
 // `unknown`: the request was settled before this call and the holder no longer keeps with what; `choice` is then the Engine's
@@ -98,7 +126,7 @@ async function holdAgent(db:Database,steer:Steer):Promise<{until:string}|Refused
 // is the one the Conversation has open; a pick names a choice by its place among those the card draws, and a choice is
 // one the request offered and the person's Role may send (permission_choices: "Always allow" for an Administrator or a
 // Manager). The holder delivers one answer per request; a second tab's is refused as taken.
-type Given={pick:number}|{picks:number[]}|{text:string}|{skip:true};
+type Given={pick:number}|{picks:number[]}|{text:string}|{skip:true}|{box:true};
 async function ownTurn(db:Database,{company,conversation,run,person}:Steer):Promise<true|Refused> {
  const {data:writer}=await db.rpc('conversation_can_write',{c:company});
  if(!writer) return {error:'conversationNotAllowed',status:403};
@@ -108,7 +136,12 @@ async function ownTurn(db:Database,{company,conversation,run,person}:Steer):Prom
 }
 // An answer to the question the Turn waits on: for a question of one part, a pick, several picks or the person's words;
 // for one of several parts (`parts`), one of those or a skip for each part, in its order, at least one answered.
-export async function answerConversationTurn(db:Database,steer:Steer&{question:string,answer:Given|{parts:Given[]}}):Promise<{state:'answered',answer:string|string[]|(string|string[]|null)[]}|Refused> {
+// `box` (#5400): the message box's words with what was attached to them, the answer of each part given as `box`. The Engine takes an
+// answer in words alone, so its files are prepared as a steer's are and named in the words (prepareAttachments `steer`), its links and linked
+// Conversations head them as a message's do, and one with no words says that the answer is what is attached (`answerAlone`). Nothing
+// of an answer that was refused stays behind.
+type Box={text:string,files:{name:string,type:string,body:Uint8Array}[],links:string[],chats:string[],carry:readonly CarriedRef[]};
+export async function answerConversationTurn(db:Database,steer:Steer&{question:string,answer:Given|{parts:Given[]},box?:Box}):Promise<{state:'answered',answer:string|string[]|(string|string[]|null)[],with?:(AnswerWith|null)[]}|Refused> {
  const own=await ownTurn(db,steer);
  if(own!==true) return own.error==='conversationNotRunning'?{error:'questionClosed',status:409}:own;
  const asked=askedTurn({conversation:steer.conversation,turn:steer.run,request:steer.question});
@@ -118,14 +151,23 @@ export async function answerConversationTurn(db:Database,steer:Steer&{question:s
   const left=await leaveBox({conversation:steer.conversation,turn:steer.run,request:steer.question});
   return left==='answered'?{state:'answered',answer:[]}:left==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'questionClosed',status:409};
  }
+ // The same on the box for a sign-in or a one-time code (#5402), which an Outside assistant may pass over; what is typed in it goes to
+ // its own route alone (lib/sign-in-box.ts).
+ if(asked?.kind==='signIn') {
+  if('parts' in steer.answer?steer.answer.parts.length!==1||!('skip' in steer.answer.parts[0]):!('skip' in steer.answer)) return {error:'conversationFailed',status:400};
+  const left=await giveSignIn({conversation:steer.conversation,turn:steer.run,request:steer.question,value:''});
+  return left.state==='given'?{state:'answered',answer:[]}:left.state==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:left.state==='taken'?'questionTaken':'questionClosed',status:409};
+ }
  const card=asked?liveAskingOf(steer.run,asked,[]):null;
  if(!asked||asked.kind!=='question'||card?.kind!=='question') return {error:'questionClosed',status:409};
  const parts=card.parts??[{text:card.text,choices:card.choices,multiple:card.multiple}];
  const given='parts' in steer.answer?steer.answer.parts:[steer.answer];
- if(given.length!==parts.length) return {error:'conversationFailed',status:400};
+ const {box}=steer; const boxed=given.map(each=>'box' in each);
+ if(given.length!==parts.length||boxed.includes(true)!==!!box) return {error:'conversationFailed',status:400};
  const answers=given.map((each,at):string|string[]|null|undefined=>{
   const part=parts[at];
   if('skip' in each) return parts.length>1?null:undefined;
+  if('box' in each) return part.multiple?[box!.text]:box!.text;
   if('text' in each) return part.multiple?[each.text]:each.text;
   if('pick' in each) return part.choices[each.pick];
   if(!part.multiple||new Set(each.picks).size!==each.picks.length) return undefined;
@@ -133,16 +175,38 @@ export async function answerConversationTurn(db:Database,steer:Steer&{question:s
   return picked.some(pick=>pick===undefined)?undefined:picked as string[];
  });
  if(answers.some(answer=>answer===undefined)||answers.every(answer=>answer===null)) return {error:'conversationFailed',status:400};
+ const said=answers as (string|string[]|null)[];
+ const answered=(delivered:Awaited<ReturnType<typeof answerTurn>>,went?:(AnswerWith|null)[]):Awaited<ReturnType<typeof answerConversationTurn>>=>
+  delivered==='answered'?{state:'answered',answer:parts.length>1?said:said[0] as string|string[],...(went?{with:went}:{})}
+  :delivered==='taken'?{error:'questionTaken',status:409}:delivered==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'questionClosed',status:409};
+ const into={conversation:steer.conversation,turn:steer.run,request:steer.question};
  // The person's words answer inside the Turn: one an Administrator's message began on the main Agent keeps no right after them.
- if(turnsWriter(steer.conversation)!==steer.person) {
-  const {data:found}=await ownRow<{agent_id:string|null}>(db,{company:steer.company,conversation:steer.conversation,person:steer.person,columns:'agent_id'});
-  const target=found?.agent_id?await agentEngine(db,{company:steer.company,agent:found.agent_id}):null;
-  if(target?.state!=='found') return {error:'conversationEngineNotReached',status:502};
-  if(!await joinsWithoutRight(db,target.engine,steer)) return {error:'agentsOlder',status:409};
- }
- const delivered=await answerTurn({conversation:steer.conversation,turn:steer.run,request:steer.question,answers:answers as (string|string[]|null)[]});
- if(delivered==='answered') return {state:'answered',answer:parts.length>1?answers as (string|string[]|null)[]:answers[0] as string|string[]};
- return delivered==='taken'?{error:'questionTaken',status:409}:delivered==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'questionClosed',status:409};
+ const joins=turnsWriter(steer.conversation)!==steer.person;
+ if(!joins&&!box) return answered(await answerTurn({...into,answers:said}));
+ const {data:found}=await ownRow<{agent_id:string|null}>(db,{company:steer.company,conversation:steer.conversation,person:steer.person,columns:'agent_id'});
+ const target=found?.agent_id?await agentEngine(db,{company:steer.company,agent:found.agent_id}):null;
+ if(target?.state!=='found') return {error:'conversationEngineNotReached',status:502};
+ if(joins&&!await joinsWithoutRight(db,target.engine,steer)) return {error:'agentsOlder',status:409};
+ if(!box) return answered(await answerTurn({...into,answers:said}));
+ const person=steer.person; if(!person) return {error:'conversationFailed',status:400};
+ const [carried,linked]=await Promise.all([carriedFor(db,{company:steer.company,person,agent:found!.agent_id!,conversation:steer.conversation,refs:box.carry}),
+  linkedChatLines(db,{company:steer.company,person,conversation:steer.conversation,chats:box.chats})]);
+ if(carried.state!=='ok') return {error:carried.error,status:carried.status};
+ if(linked.state!=='ok') return {error:'conversationLinkRefused',status:403};
+ const {carries}=carried;
+ const names=[...box.files.map(file=>({name:file.name})),...box.chats.map(chat=>({name:'',linked:true as const,chat})),...box.links.map(link=>({name:link,link}))];
+ const went:AnswerWith={...(names.length?{files:names.map((file,id)=>({id,...file}))}:{}),...(carries.length?{carries}:{})};
+ // An image is on the session between its staging and its letting go, so no send of the Conversation goes meanwhile.
+ return oneSendAtATime(steer.conversation,async()=>{
+  const staging=referenceEngine(target.engine,steer.conversation);
+  const ready=await prepareAttachments(staging,{text:withCarried(box.text.trim()?box.text:answerAlone,carries),files:box.files,links:box.links,refs:linked.lines,steer:true});
+  if(ready.state!=='ready') return ready.state==='refused'?{error:'attachFileNotTaken',status:422}:{error:'conversationHermesFailed',status:502};
+  const withs=boxed.map(each=>each?went:null);
+  const delivered=await answerTurn({...into,answers:said.map((each,at)=>boxed[at]?Array.isArray(each)?[ready.text]:ready.text:each),shown:{answers:said,with:withs}});
+  // One whose delivery got no answer may have reached the Agent, which then opens its copies.
+  if(delivered==='gone'||delivered==='taken') await letCopiesGo(staging.uncopy,ready.copies);
+  return answered(delivered,withs);
+ });
 }
 
 // A choice on the Permission request the Turn waits on. "For the rest of this Conversation" is the Engine's own `session`
@@ -202,7 +266,13 @@ async function recordAllowedBy(db:Database,steer:Steer,entries:string[]) {
  const agent=await ownRow<{agent_id:string|null}>(db,{company:steer.company,conversation:steer.conversation,person:steer.person,columns:'agent_id'}).then(({data})=>data?.agent_id??null,()=>null);
  console.error(JSON.stringify({event:'permission_allowed_not_recorded',company:steer.company,agent,conversation:steer.conversation,entries,code}));
 }
-export async function permitConversationTurn(db:Database,steer:Steer&{permission:string,choice:PermissionChoice}):Promise<PermitOutcome|Refused> {
+// A build an Agent asked for (#5027, ADR 0089) is allowed once, by an Administrator by their Role now, and in gtmworks itself: an
+// Outside assistant (`assistant`) may only refuse it, its Administrator's included. Who pressed is kept in the Activity log.
+async function recordBuildPress(db:Database,steer:Steer&{choice:PermissionChoice},asked:{description:string,command:string}) {
+ const {data}=await ownRow<{agent_id:string|null,person_id:string}>(db,{company:steer.company,conversation:steer.conversation,person:steer.person,columns:'agent_id,person_id'});
+ if(data?.agent_id&&steer.person) await logBuildPress({company:steer.company,agent:data.agent_id,person:steer.person,allowed:steer.choice==='once',asked,teller:data.person_id});
+}
+export async function permitConversationTurn(db:Database,steer:Steer&{permission:string,choice:PermissionChoice,assistant?:true}):Promise<PermitOutcome|Refused> {
  const {data:may}=await db.rpc('permission_choices',{c:steer.company});
  if(!((may as PermissionChoice[]|null)??[]).includes(steer.choice)) return {error:'conversationNotAllowed',status:403};
  const own=await ownTurn(db,steer);
@@ -219,6 +289,11 @@ export async function permitConversationTurn(db:Database,steer:Steer&{permission
  const asked=askedTurn({conversation:steer.conversation,turn:steer.run,request:steer.permission});
  if(!asked) return lapsed();
  if(asked.kind!=='permission'||!asked.choices.includes(steer.choice)) return {error:'conversationFailed',status:400};
+ const build=isBuild(asked);
+ if(build&&steer.choice!=='deny') {
+  const {data:administrator}=steer.assistant?{data:false}:await db.rpc('is_company_owner',{c:steer.company});
+  if(!choicesFor(asked,[steer.choice],administrator===true).length) return {error:'buildNotAllowed',status:403};
+ }
  const held=steer.choice==='always'?await holdAgent(db,steer):null;
  if(held&&'error' in held) return held;
  const allows=asked.keys.filter(key=>!key.includes('\u0000')&&key.toWellFormed()===key);
@@ -228,6 +303,7 @@ export async function permitConversationTurn(db:Database,steer:Steer&{permission
   const delivered=await chooseTurn({conversation:steer.conversation,turn:steer.run,request:steer.permission,choice:steer.choice});
   if(delivered==='answered') {
    if(steer.choice==='always') await recordAllowed(allows);
+   if(build) await recordBuildPress(db,steer,asked);
    return {state:'decided',choice:steer.choice,at,first:true};
   }
   if(delivered==='taken') return {error:'permissionFailed',status:409};
@@ -247,6 +323,11 @@ export async function permitConversationTurn(db:Database,steer:Steer&{permission
      mayStillLand=false;
     }
    }
+  }
+  if(build) {
+   const settled=await settledWithin(steer.conversation,steer.permission,lateAllowWait);
+   if(settled?.kind==='permission'&&'choice' in settled&&settled.choice===steer.choice) await recordBuildPress(db,steer,asked);
+   else if(!settled) buildPressUnread({company:steer.company,agent:null,allowed:steer.choice==='once'});
   }
   return {error:'conversationEngineNotReached',status:502};
  } finally {

@@ -6,6 +6,8 @@ html, body { margin: 0; min-height: 100%; }
 body { background: var(--pb-pane); color: var(--pb-text-1); font: var(--pb-fw-regular) var(--pb-fs-msg)/1.5 system-ui, sans-serif; padding: var(--pb-space-lg); }
 h1 { font-size: var(--pb-fs-xl); font-weight: var(--pb-fw-semibold); margin: 0 0 var(--pb-space-sm); }
 h2 { font-size: var(--pb-fs-sm); font-weight: var(--pb-fw-semibold); margin: 0 0 var(--pb-space-sm); }
+/* Safari hands a list item's side, the left, to every text inside it, an Arabic one too (app/globals.css). */
+:where(li) { text-align: inherit; }
 a { color: inherit; }
 a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; }
 .note, .role, .empty, .hint, .back { color: var(--pb-text-2); }

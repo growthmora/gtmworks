@@ -36,11 +36,15 @@ export function rowCalls(ctx) {
   // A branch (section 11): the first `count` rows a person reads (a person's or an Agent's row with words) copied into a
   // new stored session of the same profile, each keeping its time, named by `name`, its row naming its parent; the same
   // `idempotency_key` asked again answers the same session (11.7), and a session with nothing to copy is refused (11.10).
-  [['session.branch'],({ws,params,ok,fail,chatOf})=>{
+  // `session.branch_whole` is the same with no `count`, which its contract refuses, answered without the messages, a branch
+  // `session.branch` made under the same key included (#5444, part 27 of the probe).
+  [['session.branch','session.branch_whole'],({ws,method,params,ok,fail,chatOf})=>{
+   const whole=method==='session.branch_whole';
+   if(whole&&'count' in params) return fail(4000,'invalid params for session.branch_whole: count: Extra inputs are not permitted'),true;
    const chat=chatOf(); if(!chat) return true;
    const key=typeof params.idempotency_key==='string'&&params.idempotency_key?params.idempotency_key:null;
    const answer=(child,count)=>ok({session_id:child.live,stored_session_id:child.stored,title:settings.sessionTitles.get(`${child.profile}:${child.stored}`)??'',
-    parent:chat.stored,message_count:count,info:infoOf(child),messages:history(child)});
+    parent:chat.stored,message_count:count,info:infoOf(child),...(whole?{messages_omitted:true}:{messages:history(child)})});
    const before=key?state.branches.get(key):undefined;
    if(before) return answer(before,history(before).length),true;
    const rows=(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&typeof message.content==='string'&&message.content.trim());

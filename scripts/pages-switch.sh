@@ -59,6 +59,13 @@ sw_remove() { ! sw_exists "$1" || { docker stop -t 30 "$1" > /dev/null 2>&1 || t
 
 # What a web process answers: its phase, or the outcome of a takeover.
 sw_ask() { docker exec "$1" node "$sw_helper" ask "$2" 2> /dev/null; }
+# The build a container says it is: one name in a build's own letters (lib/pages-route.mjs), or it is not known. The state
+# holds a value a line, and what is read from there is run, so nothing a container says is written down as it came.
+sw_build() {
+  sd_build=$(docker exec "$1" node "$sw_helper" build 2> /dev/null) || return 1
+  case "$sd_build" in ''|*[!A-Za-z0-9_-]*) return 1;; esac
+  printf '%s\n' "$sd_build"
+}
 sw_word() { sed -n "s/.*\"$1\":\"\([a-z]*\)\".*/\1/p" | head -n 1; }
 # <new holder> asks <the one that holds> for what it holds: took, holds (it had it already), busy, or what stopped it.
 sw_take() { sw_ask "$1" "{\"ask\":\"take\",\"from\":\"http://$2:3000\",\"me\":\"http://$1:3000\"}" | sw_word outcome; }
@@ -134,7 +141,7 @@ sw_begin() {
   case "$sb_web" in ''|*'
 '*) sw_say 'The running app could not be told: there is not one container of it.' >&2; return 1;; esac
   sw_keep_files || { sw_say 'The files of the version that runs could not be kept.' >&2; return 1; }
-  sb_build=$(docker exec "$sb_web" node "$sw_helper" build 2> /dev/null) || { sw_say 'The build that runs could not be read.' >&2; return 1; }
+  sb_build=$(sw_build "$sb_web") || { sw_say 'The build that runs could not be read.' >&2; return 1; }
   ( umask 077; printf '%s\n' "new_release=$1" "seen=$2" "began=$(date +%s)" "agents=$(sw_agents)" \
     "old_web=$sb_web" "old_build=$sb_build" 'phase=placed' > "$sw_state.next" ) && mv -f "$sw_state.next" "$sw_state"
 }
@@ -157,7 +164,8 @@ sw_healthy() {
 # The database's own hand, for the check's session alone: its row is Auth's, which no other role of ours writes.
 sw_sql() { compose exec -T db psql -X -q -U supabase_admin -d postgres -At -v ON_ERROR_STOP=1; }
 # The session the checks are signed in with: one Administrator of the install's, of a Company that has the Plan board on when
-# any has. It is made for the checks, ends after two minutes whatever happens, and is deleted as the switch ends.
+# any has. It is made for the checks, ends after two minutes whatever happens, and is deleted as the switch ends. $1 is the
+# release whose image signs its cookie when no switch is under way (scripts/get.sh warm_probed, #4544).
 sw_sign() {
   sp_session=$(cat /proc/sys/kernel/random/uuid) sp_at=$(date +%s)
   sp_who=$(sw_sql <<SQL
@@ -176,21 +184,26 @@ WHO
   # The board's own container is checked with its app where this install runs one.
   if [ "$sp_board" = true ] && [ -z "$(sw_containers plan-board running)" ]; then sw_say 'A Company has the Plan board on, and it does not run.' >&2; return 1; fi
   sp_cookie=
-  [ -z "$sp_person" ] || sp_cookie=$(docker run --rm --env-file .env.install --entrypoint node "$(sw_get new_release)" "$sw_helper" session "{\"session\":\"$sp_session\",\"person\":\"$sp_person\"}") || return 1
+  [ -z "$sp_person" ] || sp_cookie=$(docker run --rm --env-file .env.install --entrypoint node "${1:-$(sw_get new_release)}" "$sw_helper" session "{\"session\":\"$sp_session\",\"person\":\"$sp_person\"}") || return 1
 }
 sw_unsign() {
+  sp_signed=
   [ -n "${sp_session:-}" ] || return 0
   printf "delete from auth.sessions where id='%s';\n" "$sp_session" | sw_sql > /dev/null 2>&1 || true
   sp_session=
+}
+# A session to check with: the one there is while it is fresh, or a new one. $1 as sw_sign takes it.
+sw_signed() {
+  [ -z "${sp_signed:-}" ] || [ $(( $(date +%s) - sp_at )) -gt 60 ] || return 0
+  sw_unsign
+  sw_sign "${1:-}" || return 1
+  sp_signed=yes
 }
 # One address checked as a signed-in person finds it: their Company's page, drawn by the build named, and the Plan board
 # behind its gate (lib/pages-check.mjs), $3 times over. The session of the check before does while it is fresh: people are
 # already being let in at the second, and each thing started on this machine then is time they wait.
 sw_probe() {
-  if [ -z "${sp_session:-}" ] || [ $(( $(date +%s) - sp_at )) -gt 60 ]; then
-    sw_unsign
-    sw_sign || return 1
-  fi
+  sw_signed || return 1
   # Only the version that does not hold yet is asked how it takes a message.
   [ "${4:-}" = private ] && sp_ask=$sp_company || sp_ask=
   sp_tries=${GTMWORKS_SWITCH_PROBE_TRIES:-20} sp_passed=1
@@ -260,7 +273,7 @@ sw_beside() {
 holder=http://$so_web:3000
 ${sn_board:+plan-board=http://$sn_board:8080
 }" && docker start "$sn_web" > /dev/null && sw_healthy "$sn_web" 120 || return 1
-  sn_build=$(docker exec "$sn_web" node "$sw_helper" build) && [ -n "$sn_build" ] && [ "$sn_build" != "$(sw_get old_build)" ] || { sw_say 'The new build could not be told from the one that runs.' >&2; return 1; }
+  sn_build=$(sw_build "$sn_web") && [ "$sn_build" != "$(sw_get old_build)" ] || { sw_say 'The new build could not be told from the one that runs.' >&2; return 1; }
   sw_set new_build "$sn_build"
   sw_probe http://127.0.0.1:3000 "$sn_build" 8 private || return 1
   sw_say 'The new version answered its private checks.'

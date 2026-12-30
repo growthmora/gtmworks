@@ -72,6 +72,23 @@ test('Agents whose Skills could not be read are named, and with none read no gro
  expect(page.getByRole('heading').elements()).toEqual([]);
 });
 
+// #5018: the Skill the Engine loads into every reviewing Agent.
+test('the Skill reviews need has a switch only while it is off, and no Undo once it is on', async () => {
+ const posts = saves();
+ const review = (enabled: boolean) => ({ name: 'sdlc-review', title: 'Review the work', description: 'Reviews what was handed in', provenance: 'bundled', shared: false, enabled, learned: false, needed: true as const });
+ const both: AgentSkills[] = [{ ...agents[0], skills: [review(true)] }, { ...agents[1], skills: [review(false)] }];
+ await render(<div className="gw"><><ToastHost/><LooksProvider looks={{ agents: {}, removed: {} }} change={null}><SkillsList company="co-1" model={skillsModel(both)} manage words={listWords(en)}/></LooksProvider></></div>);
+ await chips().getByRole('button', { name: 'Lead' }).click();
+ await page.getByRole('button', { name: /^Built into gtmworks/ }).click();
+ await expect.element(page.getByText('Agents need it to review work, so it stays on.')).toBeVisible();
+ expect(page.getByRole('switch').elements()).toEqual([]);
+ await chips().getByRole('button', { name: 'Ads' }).click();
+ await page.getByRole('switch').click();
+ await expect.element(page.getByText('Agents need it to review work, so it stays on.')).toBeVisible();
+ expect(posts).toEqual([{ company: 'co-1', agent: 'a-ads', changes: { 'skill:sdlc-review': 'on' } }]);
+ expect(page.getByRole('button', { name: 'Undo' }).elements()).toEqual([]);
+});
+
 test('one Agent picked: its switch saves at once through the Engine, with Saved, a toast and Undo', async () => {
  const posts = saves();
  await render(<Shown/>);

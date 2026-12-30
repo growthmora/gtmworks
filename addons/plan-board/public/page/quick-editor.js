@@ -1,15 +1,16 @@
-import { canvas, el, notice, t } from './shared.js';
+import { addressInApp, canvas, copyLink, el, notice, t } from './shared.js';
 import { archiveCard, cardWindow, closeCard, drawCard, foundOf, openCard, openPopover, redrawFront, saveCard } from './card.js';
 import { drawPopover } from './card-popovers.js';
 import { keepFocusIn } from './card-keys.js';
 import { held } from './state.js';
 import { drawFront } from './lists.js';
 import { closeOpenMenu } from './list-menu.js';
+import { handCard, handsOver } from './hand-over.js';
 
 // The quick editor (#1378, spec #1365 story 34): opened from a card front's edit button, or E on the front with focus or
 // under the pointer, by a Member. It stands over the card's front, dimming the board as Trello does (#2352), with the
 // card's name to change, saved by Save or Enter, and the card's commonest acts beside it: open the card, its labels,
-// members, cover and dates, move, copy, copy its link, mirror and archive. Each act is the open card's own popover, drawn
+// members, cover and dates, move, copy, copy its link, mirror, hand to an Agent (#5150) and archive. Each act is the open card's own popover, drawn
 // in the editor (card-popovers.js), so a card changes the same way from either. It has no address of its own: Escape, a
 // press outside it or Save closes it, and leaves the board's address as it was.
 /** Whether the open card is shown as its quick editor, and the name typed in it, kept while the board is drawn again. */
@@ -55,9 +56,9 @@ export function drawQuick(card, list) {
     openCard(card.id);
     held.windowKept = kept;
   };
-  const copyLink = () => {
-    const link = new URL(`c/${card.id}`, document.baseURI).href;
-    navigator.clipboard?.writeText(link).then(() => notice(t('linkCopied')), () => notice(link));
+  const copy = () => {
+    const link = addressInApp(`c/${card.id}`);
+    copyLink(card.name, link).then(() => notice(t('linkCopied')), () => notice(link));
   };
   const archive = () => { archiveCard(card); closeCard(); };
   const actions = el('div', { class: 'quick-actions', role: 'group', 'aria-label': t('actions') },
@@ -68,15 +69,16 @@ export function drawQuick(card, list) {
     !mirror && act('dates', t('editDates')),
     act('move', t('moveAction')),
     !mirror && act('copy', t('copyAction')),
-    el('button', { type: 'button', 'data-focus': 'quick-link', text: t('copyLink'), onclick: copyLink }),
+    el('button', { type: 'button', 'data-focus': 'quick-link', text: t('copyLink'), onclick: copy }),
     !mirror && act('mirror', t('mirrorAction')),
+    handsOver && el('button', { type: 'button', 'data-focus': 'quick-hand-over', 'aria-haspopup': 'dialog', text: t('handOverCard'), onclick: () => handCard(card) }),
     el('button', { type: 'button', 'data-focus': 'quick-archive', text: t('archiveCard'), onclick: archive }));
   const box = el('section', { class: 'card-window quick-editor', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('quickEditor', card.name ?? ''), tabindex: '-1', 'data-open-card': card.id,
     onkeydown: event => quickKeys(event) },
   el('div', { class: 'quick-card' }, previewOf(card, name), !mirror && el('button', { type: 'button', class: 'primary', 'data-focus': 'quick-save', text: t('save'), onclick: save })),
   actions, held.popover && drawPopover(card, list));
   place(box, card.id);
-  if (held.popover) requestAnimationFrame(() => placePopover(box));
+  if (held.popover) requestAnimationFrame(placePopover);
   return box;
 }
 
@@ -111,14 +113,20 @@ function place(box, id) {
   box.style.setProperty('--quick-top', `${top}px`);
   box.style.insetInlineStart = `${Math.max(8, front.left)}px`;
   box.style.setProperty('--front-width', `${Math.max(front.width, 256)}px`);
-  requestAnimationFrame(() => fit(box));
+  requestAnimationFrame(fit);
 }
+/**
+ * The quick editor on the page, or none. A redraw that keeps a search box being typed in keeps the editor around it too
+ * (draw-in.js), so the one `drawQuick` built is not always the one a person sees (#5498).
+ */
+const shownEditor = () => cardWindow.querySelector('.quick-editor');
 /**
  * A side button's popover where Trello puts it (#2352): 304 px wide, its start edge on the button's and its top 8 px
  * below it, kept 4 px inside the window (either way round in Arabic).
  */
-function placePopover(box) {
-  if (matchMedia('(max-width: 749px)').matches) return;
+function placePopover() {
+  const box = shownEditor();
+  if (!box || matchMedia('(max-width: 749px)').matches) return;
   const shown = box.querySelector('.popover');
   const trigger = box.querySelector('.quick-actions [data-focus$="-action"][aria-expanded="true"]');
   if (!shown || !trigger) return;
@@ -141,8 +149,9 @@ const popoverRoom = 336;
  * them; its popovers beyond it where there is room for one, else on its near side, else over it (either way round in
  * Arabic).
  */
-function fit(box) {
-  if (!box.isConnected || matchMedia('(max-width: 640px)').matches) return;
+function fit() {
+  const box = shownEditor();
+  if (!box || matchMedia('(max-width: 640px)').matches) return;
   const edge = 8;
   const drawn = box.getBoundingClientRect();
   // Up from the window's foot when its acts run past it.

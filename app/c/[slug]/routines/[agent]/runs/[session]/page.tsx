@@ -47,7 +47,7 @@ export default async function RoutineRunPage({params,searchParams}:{params:Promi
     </div>
     <Link className="btn btn--secondary" href={back}>{t('routineRunBack')}</Link>
    </header>
-   <RoutineRun initial={run} earlier={earlier} now={new Date().toISOString()} company={reader.company.id} agent={agent} routine={run.routine} session={session}/>
+   <RoutineRun initial={run} earlier={earlier} now={new Date().toISOString()} company={reader.company.id} agent={agent} routine={run.routine} session={session} canWrite={reader.canWrite}/>
   </main>
  </Page>;
 }

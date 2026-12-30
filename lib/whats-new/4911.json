@@ -1,0 +1,8 @@
+{
+ "issue": 4911,
+ "date": "2026-12-24",
+ "en": {
+  "title": "A long label stays inside its Plan card",
+  "body": "With labels' names shown on a Plan board's cards, and on the board's own Table, a label with a long name stays on one line inside its colour and ends in … where there is no more room."
+ }
+}

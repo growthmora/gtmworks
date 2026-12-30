@@ -37,7 +37,7 @@ button.link:hover { background: none; color: var(--pb-text-1); }
 .toolbar .tool:hover { background: var(--pb-hover); color: var(--pb-text-1); }
 .comment-input { resize: vertical; min-height: 44px; }
 .comment-editor .row { margin: 0; }
-.mention-list { position: absolute; inset-block-start: 100%; inset-inline-start: 0; z-index: 3; list-style: none; margin: 0; padding: var(--pb-space-xs); width: min(280px, 100%); border-radius: var(--pb-radius-md); background: var(--pb-surface); box-shadow: var(--pb-shadow); }
+.mention-list { position: absolute; inset-block-start: 100%; inset-inline-start: 0; z-index: 3; list-style: none; margin: 0; padding: var(--pb-space-xs); width: min(280px, 100%); max-height: min(280px, 50dvh); overflow-y: auto; border-radius: var(--pb-radius-md); background: var(--pb-surface); box-shadow: var(--pb-shadow); }
 .mention-list[hidden] { display: none; }
 .mention-list li { display: flex; align-items: center; gap: var(--pb-space-sm); padding: 4px var(--pb-space-xs); border-radius: var(--pb-radius-sm); cursor: pointer; }
 .mention-list li[aria-selected="true"], .mention-list li:hover { background: var(--pb-hover); }

@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { appsWithin, dropEngine, engineCalled, forgetKept, keepRead, keptHeld, keptKey, keptOfSection, keptRead, measuredRead, partOf, profileRead } from '../lib/settings-part-kept.mjs';
+import { appsWithin, dropEngine, engineCalled, forgetKept, keepRead, keptHeld, keptKey, keptOfSection, keptRead, measuredRead, partOf, profileRead, keptTest, keptTestRead } from '../lib/settings-part-kept.mjs';
 import { settingsPartReadLine } from '../lib/diagnostics.mjs';
 
 // The web process's last good read of a Settings part (#2477, ADR 0030 point 4): kept per Company, reader and the Agents
@@ -102,7 +102,7 @@ test('a message, a Task, a file or a spoken reply drops nothing kept; a write of
   const keep = () => keepRead(keptKey(base), { data: { a: 1 }, readAt: Date.now() + 1000, engine, profiles: 1, good: true });
   const call = (method, path) => engineCalled({ address: engine }, { listener: 'management', method, path, status: 200 });
   const board = '/api/plugins/kanban', plugin = '/api/plugins/gtmworks';
-  for (const [method, path] of [['POST', `${plugin}/owner-sessions?profile=co-1`], ['DELETE', `${plugin}/owner-sessions?profile=co-1&session_id=s`], ['POST', `${plugin}/session-marks`], ['POST', `${plugin}/session-words`], ['POST', `${plugin}/turn-stops`],
+  for (const [method, path] of [['POST', `${plugin}/owner-sessions?profile=co-1`], ['DELETE', `${plugin}/owner-sessions?profile=co-1&session_id=s`], ['POST', `${plugin}/session-marks`], ['POST', `${plugin}/session-words`], ['POST', `${plugin}/session-search`], ['POST', `${plugin}/session-searches`], ['POST', `${plugin}/turn-stops`],
     ['POST', `${plugin}/plan-grants?profile=co-1`], ['POST', `${plugin}/card-edits?profile=default`], ['POST', `${plugin}/prompt-refreshes?profile=default`], ['POST', `${board}/tasks?board=x`], ['PATCH', `${board}/tasks/t_1`],
     ['POST', `${board}/links`], ['DELETE', `${board}/boards/x?delete=true`], ['POST', '/api/files/upload-stream'], ['DELETE', '/api/files'], ['POST', '/api/audio/speak?profile=co-1']]) {
     forgetKept(); keep(); call(method, path);
@@ -120,6 +120,12 @@ test('a Routine told what to look at, or to look no more, drops what is kept; re
     forgetKept(); keepRead(keptKey(base), { data: { a: 1 }, readAt: Date.now() + 1000, engine, profiles: 1, good: true });
     engineCalled({ address: engine }, { listener: 'api', method: 'POST', path: `/gtmworks/routine-looks/${act}`, status: 200 });
     assert.equal(keptRead(keptKey(base)) !== null, left, act);
+  }
+  // What a Routine starts after is on its row too (#5426).
+  for (const act of ['on', 'off']) {
+    forgetKept(); keepRead(keptKey(base), { data: { a: 1 }, readAt: Date.now() + 1000, engine, profiles: 1, good: true });
+    engineCalled({ address: engine }, { listener: 'api', method: 'POST', path: `/gtmworks/routine-after/${act}`, status: 200 });
+    assert.equal(keptRead(keptKey(base)), null, act);
   }
 });
 
@@ -199,4 +205,20 @@ test('every part the settings-parts route reads has its section in the one table
   assert.equal(sectionOfPart('keys'), 'models');
   assert.equal(sectionOfPart('constructor'), null);
   assert.equal(sectionOfPart(null), null);
+});
+
+test('a test that begins in the very millisecond a write ended is kept, and one a write overtook is not (#4455)', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  forgetKept(); dropEngine(engine);
+  assert.equal(await keptTest(engine, 'p|canva', async () => 'attention', { keep: () => true }), 'attention');
+  assert.equal(keptTestRead(engine, 'p|canva'), 'attention', 'it began after the write, by order and not by the clock');
+  /** @type {(answer: string) => void} */
+  let answer = () => {};
+  dropEngine(engine);
+  const overtaken = keptTest(engine, 'p|canva', () => new Promise(resolve => { answer = resolve; }), { keep: () => true });
+  dropEngine(engine);
+  t.mock.timers.setTime(2_000_000); answer('attention');
+  assert.equal(await overtaken, 'attention');
+  assert.equal(keptTestRead(engine, 'p|canva'), null);
+  forgetKept();
 });

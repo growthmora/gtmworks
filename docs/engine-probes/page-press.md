@@ -1,7 +1,7 @@
 # Does a press on an Agent's page carry an Administrator's right? (#4565, ADR 0086)
 
-**No, with Hermes's code unchanged.** Measured on 2026-12-24 on
-`nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`, the image
+**No, with Hermes's code unchanged.** Measured on 2026-12-25 on
+`nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e`, the image
 `scripts/engine-template.yml` pins, with gtmworks's plugin mounted as an install mounts it and the fake model of `engine-stack/`.
 
 Run it again with `sh docs/engine-probes/page-press/run.sh` (about a minute). An answer other than the recorded one exits non-zero.

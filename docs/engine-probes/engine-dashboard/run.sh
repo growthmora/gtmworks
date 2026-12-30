@@ -21,8 +21,7 @@ if [ -z "${ENGINE_CONTAINER:-}" ]; then
   SANDBOX_IMAGE=$(sed -n 's/^ *image: ${SANDBOX_IMAGE:-\(.*\)}$/\1/p' "$REPO/scripts/engine-template.yml" | head -1)
   docker image inspect "$SANDBOX_IMAGE" >/dev/null 2>&1 || bash "$REPO/scripts/docker-build.sh" -q -t "$SANDBOX_IMAGE" "$REPO/sandbox" >/dev/null
   export SANDBOX_IMAGE
-  export STACK_MOUNTS="$REPO/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro
-$REPO/scripts/engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro"
+  export STACK_MOUNTS="$REPO/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro"
   export STACK_ENV="S6_BEHAVIOUR_IF_STAGE2_FAILS=2"
   exec sh "$REPO/docs/engine-probes/engine-stack/stack.sh" run engine-dashboard sh "$HERE/run.sh"
 fi

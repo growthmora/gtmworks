@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, el, failedWith, locale, notice, showHere, t } from './shared.js';
 import { boardId } from './board.js';
 import { closeBoardMenu, closed, heads, morePanels } from './board-menu.js';
@@ -159,7 +160,8 @@ export function actionSaid(action) {
 }
 
 region('automation', () => document.getElementById('automation-panel'));
-let reads = 0, newest = Promise.resolve();
+const ruleReads = readOrder(), logReads = readOrder();
+let newest = Promise.resolve();
 /**
  * The board's rules and the Agents the person may mention, read again; the log with them. Of reads that overlap only the
  * last one asked is kept (an earlier one answered late would put back rules a save has since changed), and one that is
@@ -167,26 +169,24 @@ let reads = 0, newest = Promise.resolve();
  */
 export function readRules() {
   // The panel is busy while its rules are read (#2890); a read overtaken lets go as the last one holds it.
-  const mine = ++reads, done = hold('automation');
+  const mine = ruleReads.anew(), done = hold('automation');
   return newest = (async () => { try {
     try {
       const read = await api('GET', `boards/${boardId}/rules`);
-      if (mine !== reads) return newest;
+      if (!ruleReads.draw(mine)) return newest;
       held.rules = read.rules; held.ruleAgents = read.agents;
       const log = await readLog();
-      if (log && mine === reads) shownLog(log.page, log.more);
+      if (log && !ruleReads.older(mine)) shownLog(log.page, log.more);
       // The other boards a move or copy may name (those whose cards the person changes), and the lists of those named.
       const boards = (await api('GET', 'boards')).filter(board => board.id !== boardId && !board.closed);
-      if (mine === reads) held.ruleBoards = boards;
+      if (!ruleReads.older(mine)) held.ruleBoards = boards;
       for (const rule of held.rules) for (const action of rule.actions) if (action.board && action.board !== boardId) await boardLists(action.board);
-    } catch { if (mine !== reads) return newest; held.autoSaid = t('loadFailed'); }
-    if (mine !== reads) return newest;
+    } catch { if (ruleReads.older(mine)) return newest; held.autoSaid = t('loadFailed'); }
+    if (ruleReads.older(mine)) return newest;
     if (held.autoOpen) drawAutomation();
     refreshRuleLog();
   } finally { done(); } })();
 }
-/** Which filter of the log is asked for: a page read for an earlier one, answered late, is not shown. */
-let logFilter = 0;
 /**
  * Which first page the log shows (#2089): each first page read again replaces the rows a Load more's cursor came from, so
  * a later page asked of an older one is dropped, not appended after rows it does not follow.
@@ -202,10 +202,11 @@ let loadingFor = null;
  * whether more follow it; nothing when the filter changed while it was read.
  */
 async function readLog(before) {
-  const filter = logFilter;
+  // A page read for an earlier filter, answered late, is not shown (`logFiltered` fences it).
+  const mine = logReads.next();
   const asked = new URLSearchParams({ ...held.ruleLogOf ? { rule: held.ruleLogOf } : {}, ...held.ruleLogProblems ? { problems: 'true' } : {}, ...before ? { before: String(before) } : {} });
   const page = await api('GET', `boards/${boardId}/rules/log${asked.size ? `?${asked}` : ''}`);
-  if (filter !== logFilter) return null;
+  if (logReads.older(mine)) return null;
   return { page, more: page.length === logPage };
 }
 /** The log's first page shown, in place of what was: a new generation. `null` while a filter's first page is read. */
@@ -216,7 +217,7 @@ function shownLog(page, more = false) {
 }
 /** The log's filter changed: its rows and Load more go until the new filter's first page is read (#2089). */
 function logFiltered() {
-  logFilter++;
+  logReads.fence();
   shownLog(null);
   redraw();
 }
@@ -243,7 +244,7 @@ async function loadMore() {
 export async function boardLists(id) {
   if (!held.ruleBoardLists[id]) {
     // A board whose lists could not be read is asked again the next time it is picked.
-    try { held.ruleBoardLists[id] = (await api('GET', `boards/${id}`)).lists; } catch { return []; }
+    try { const taken = await readOrder().take(() => api('GET', `boards/${id}`)); held.ruleBoardLists[id] = taken?.answer.lists; } catch { return []; }
   }
   return held.ruleBoardLists[id];
 }

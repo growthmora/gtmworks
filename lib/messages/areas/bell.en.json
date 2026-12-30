@@ -47,5 +47,9 @@
   "bellMarkHandledOf": "Mark handled: {0}",
   "bellNoDevice": "None of your devices gets alerts while gtmworks is closed.",
   "bellNoDeviceOn": "Turn on notifications",
-  "bellAlertWaiting": "An alert for an Administrator is waiting in gtmworks"
+  "bellAlertWaiting": "An alert for an Administrator is waiting in gtmworks",
+  "bellTeamChatMention": "{0} mentioned you in {1}’s team chat",
+  "bellPermissionUsed": "{0} changed a whiteboard you let it use, in its Routine {1}",
+  "bellPermissionChanged": "{0} may not use your whiteboard now: its Routine {1} changed",
+  "bellPermissionChangedFix": "Look at the Routine, then allow it again or take the permission back."
 }

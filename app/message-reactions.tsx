@@ -12,23 +12,27 @@ import type { MessageReaction } from '@/lib/conversations';
 // is a chip with its small face that cannot be pressed. Hermes keeps each on the message's row (lib/conversation-react.ts);
 // the page shows the person's choice at once and the Engine's answer once it comes.
 type Text=(key:string,...values:unknown[])=>string;
-const icons:Record<Reaction,ShellIconName>={good:'good',notRight:'notRight',love:'love',done:'passed',looking:'eye',idea:'bulb'};
-const names:Record<Reaction,string>={good:'reactionGood',notRight:'reactionNotRight',love:'reactionLove',done:'reactionDone',looking:'reactionLooking',idea:'reactionIdea'};
+export const reactionIcons:Record<Reaction,ShellIconName>={good:'good',notRight:'notRight',love:'love',done:'passed',looking:'eye',idea:'bulb'};
+export const reactionNames:Record<Reaction,string>={good:'reactionGood',notRight:'reactionNotRight',love:'reactionLove',done:'reactionDone',looking:'reactionLooking',idea:'reactionIdea'};
 const phone='(max-width: 767px)';
 
+/** The Agent's own reaction, with its small face: it cannot be pressed. */
+export function AgentReactionChip({reaction,agent,face,c}:{reaction:Reaction,agent:string,face:string,c:Text}) {
+ return <span className="rx rx--agent" role="img" aria-label={c('reactionAgent',agent,c(reactionNames[reaction]))} data-reaction={reaction} data-agent>
+  <span aria-hidden="true"><AgentFace agent={face} name={agent} size={16}/></span><ShellIcon name={reactionIcons[reaction]} className="rx__ic"/><span aria-hidden="true">{c(reactionNames[reaction])}</span></span>;
+}
 /** The chips under a message: the person's own (pressed, it is taken off where they may change it) and the Agent's, with
  * its face. */
 export function ReactionRow({reaction,agent,face,c,remove}:{reaction:MessageReaction|undefined,agent:string,face:string,c:Text,remove?:()=>void}) {
  if(!reaction||!reaction.mine&&!reaction.agent) return null;
  return <div className="rx-row" data-reactions>
-  {reaction.mine&&remove&&<button type="button" className="rx is-mine" aria-label={c('reactionMine',c(names[reaction.mine]))} data-reaction={reaction.mine} data-mine onClick={remove}>
-   <ShellIcon name={icons[reaction.mine]} className="rx__ic"/><ShellIcon name="x" className="rx__x"/><span>{c(names[reaction.mine])}</span>
+  {reaction.mine&&remove&&<button type="button" className="rx is-mine" aria-label={c('reactionMine',c(reactionNames[reaction.mine]))} data-reaction={reaction.mine} data-mine onClick={remove}>
+   <ShellIcon name={reactionIcons[reaction.mine]} className="rx__ic"/><ShellIcon name="x" className="rx__x"/><span>{c(reactionNames[reaction.mine])}</span>
    <span className="rx__tip" aria-hidden="true">{c('reactionRemove')}</span></button>}
   {/* Where the person may not change it (they may not write in the Company), their own is drawn and not pressed. */}
-  {reaction.mine&&!remove&&<span className="rx is-mine" role="img" aria-label={c('reactionYours',c(names[reaction.mine]))} data-reaction={reaction.mine} data-yours>
-   <ShellIcon name={icons[reaction.mine]} className="rx__ic"/><span aria-hidden="true">{c(names[reaction.mine])}</span></span>}
-  {reaction.agent&&<span className="rx rx--agent" role="img" aria-label={c('reactionAgent',agent,c(names[reaction.agent]))} data-reaction={reaction.agent} data-agent>
-   <span aria-hidden="true"><AgentFace agent={face} name={agent} size={16}/></span><ShellIcon name={icons[reaction.agent]} className="rx__ic"/><span aria-hidden="true">{c(names[reaction.agent])}</span></span>}
+  {reaction.mine&&!remove&&<span className="rx is-mine" role="img" aria-label={c('reactionYours',c(reactionNames[reaction.mine]))} data-reaction={reaction.mine} data-yours>
+   <ShellIcon name={reactionIcons[reaction.mine]} className="rx__ic"/><span aria-hidden="true">{c(reactionNames[reaction.mine])}</span></span>}
+  {reaction.agent&&<AgentReactionChip reaction={reaction.agent} agent={agent} face={face} c={c}/>}
  </div>;
 }
 
@@ -65,7 +69,7 @@ export function ReactButton({mine,label,c,choose}:{mine:Reaction|null,label:stri
   items[event.key==='Home'?0:event.key==='End'?items.length-1:(at+step+items.length)%items.length].focus();
  };
  const options=()=>reactions.map(({id})=><button key={id} type="button" className="rx-opt" aria-pressed={mine===id} data-reaction={id} onClick={()=>pick(id)}>
-  <ShellIcon name={icons[id]}/><span>{c(names[id])}</span></button>);
+  <ShellIcon name={reactionIcons[id]}/><span>{c(reactionNames[id])}</span></button>);
  return <>
   <button ref={button} type="button" className="mact" aria-haspopup="true" aria-expanded={!!open} aria-label={c('messageReact')} title={c('messageReact')} data-react
    onClick={()=>open?close(false):setOpen(window.matchMedia(phone).matches?'sheet':'pop')}><ShellIcon name="react"/></button>
@@ -88,13 +92,26 @@ export function ReactButton({mine,label,c,choose}:{mine:Reaction|null,label:stri
 // A row's drawn reaction: the person's choice, held until a read agrees, or (`fallback`) what the Engine last answered
 // after a later choice failed, which the next read of the row takes over whatever it holds.
 type Drawn=MessageReaction&{fallback?:boolean};
-export function useReactions({company,conversation,failed}:{company:string,conversation:string,failed:(error:string)=>void}) {
+/** How a page keeps a choice: what is kept now, or why it was not. */
+export type KeepReaction=(row:number,mine:Reaction|null)=>Promise<{kept:Pick<MessageReaction,'mine'|'agent'>}|{failure:string}>;
+/** A private Conversation's, on the Engine's row of the message. */
+const keptInConversation=(company:string,conversation:string):KeepReaction=>async(row,reaction)=>{
+ const response=await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,conversation,intent:'react',row,reaction})});
+ const answer=await response.json().catch(()=>null) as {mine?:Reaction|null,agent?:Reaction|null,error?:string}|null;
+ return response.ok?{kept:{mine:answer?.mine??null,agent:answer?.agent??null}}:{failure:answer?.error||'conversationFailed'};
+};
+/** `keep`: a Team chat's own way (#5083), where the reader's choice alone is held here: the other Members' and the Agent's are always
+ * the latest read's. */
+export function useReactions({company,conversation,failed,keep}:{company:string,conversation:string,failed:(error:string)=>void,keep?:KeepReaction}) {
  const [chosen,setChosen]=useState<Map<number,Drawn>>(()=>new Map());
  // What the Engine last answered for a row this page reacted to: a later choice it refuses goes back to this, drawn
  // until the next read of the row, so an earlier choice it kept is not lost in between.
  const confirmed=useRef(new Map<number,MessageReaction>());
  const queue=useRef(new Map<number,Promise<unknown>>());
- const shown=(reaction:MessageReaction|undefined):MessageReaction|undefined=>reaction?.row!==undefined?chosen.get(reaction.row)??reaction:reaction;
+ const shown=(reaction:MessageReaction|undefined):MessageReaction|undefined=>{
+  const held=reaction?.row===undefined?undefined:chosen.get(reaction.row);
+  return held&&reaction?.others?{...reaction,mine:held.mine}:held??reaction;
+ };
  // A read that agrees with a choice ends it, and any read ends a fallback: the read is the Engine's own from then on,
  // and what the Engine answered before it is no longer what a refused choice goes back to.
  const settle=(read:readonly {reaction?:MessageReaction}[])=>setChosen(was=>{
@@ -103,7 +120,7 @@ export function useReactions({company,conversation,failed}:{company:string,conve
   for(const {reaction} of read) {
    const row=reaction?.row; const drawn=row!==undefined?next.get(row):undefined;
    if(row===undefined||!drawn) continue;
-   if(drawn.fallback||drawn.mine===reaction!.mine&&drawn.agent===reaction!.agent) { next.delete(row); confirmed.current.delete(row); }
+   if(drawn.fallback||drawn.mine===reaction!.mine&&(reaction!.others||drawn.agent===reaction!.agent)) { next.delete(row); confirmed.current.delete(row); }
   }
   return next.size===was.size?was:next;
  });
@@ -112,18 +129,13 @@ export function useReactions({company,conversation,failed}:{company:string,conve
   setChosen(was=>new Map(was).set(row,{...(was.get(row)??reaction),mine}));
   const before=queue.current.get(row)??Promise.resolve();
   const sent=before.then(async()=>{
-   let answer:{mine?:Reaction|null,agent?:Reaction|null,error?:string}|null=null; let failure:string|null=null;
-   try {
-    const response=await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,conversation,intent:'react',row,reaction:mine})});
-    answer=await response.json().catch(()=>null);
-    if(!response.ok) failure=answer?.error||'conversationFailed';
-   } catch { failure='conversationFailed'; }
+   const answer=await (keep??keptInConversation(company,conversation))(row,mine).catch(()=>({failure:keep?'teamChatReactFailed':'conversationFailed'}));
    // The last choice made for the row is the one drawn: an earlier one's answer does not move it.
    const last=queue.current.get(row)===sent;
-   if(!failure) confirmed.current.set(row,{row,mine:answer?.mine??null,agent:answer?.agent??null});
-   if(failure) {
+   if('kept' in answer) confirmed.current.set(row,{row,...answer.kept});
+   if('failure' in answer) {
     if(last) setChosen(was=>{ const next=new Map(was); const kept=confirmed.current.get(row); if(kept) next.set(row,{...kept,fallback:true}); else next.delete(row); return next; });
-    failed(failure);
+    failed(answer.failure);
    } else if(last) setChosen(was=>new Map(was).set(row,confirmed.current.get(row)!));
   });
   queue.current.set(row,sent);

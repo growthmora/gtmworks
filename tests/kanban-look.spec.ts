@@ -261,7 +261,9 @@ async function touchDrag(page:Page,from:{x:number,y:number},to:{x:number,y:numbe
 // the keys, then each write route asked directly. The number of attempts made.
 async function viewerWorks(page:Page,narrow:boolean) {
  let tried=0;
- const fresh=async(path=board)=>{ await page.goto(path); await expect(tile(page,cards.email)).toBeVisible(); };
+ // A board stays narrowed by what was typed in its search box for as long as its browser tab is open (#5420), so each fresh
+ // one starts as in a new tab.
+ const fresh=async(path=board)=>{ await page.evaluate(()=>sessionStorage.clear()); await page.goto(path); await expect(tile(page,cards.email)).toBeVisible(); };
  for(const [path,root] of [[board,'.frame-head'],[board,'.board-view:not(.board-view--head)'],[`${board}?card=${cards.asks}`,'.cw'],[`${board}?card=${cards.failed}`,'.cw'],[`${board}?card=${cards.parent}`,'.cw']] as const){
   await fresh(path);
   for(const control of await controlsIn(page,root)){
@@ -286,7 +288,7 @@ async function viewerWorks(page:Page,narrow:boolean) {
   await tile(page,id).locator('a').first().focus().catch(()=>{});
   for(const key of ['Shift+ArrowRight','Shift+ArrowLeft']) { await page.keyboard.press(key); tried++; }
  }
- const from=await tile(page,cards.email).boundingBox(); const to=await page.locator('#board-cols .col[data-column="done"]').boundingBox().catch(()=>null)??await page.locator('#board-cols .col').nth(1).boundingBox();
+ const from=await tile(page,cards.email).boundingBox(); const done=page.locator('#board-cols .col[data-column="done"]'), to=await (await done.count()?done:page.locator('#board-cols .col').nth(1)).boundingBox();
  if(from&&to) {
   if(narrow) await touchDrag(page,{x:from.x+from.width/2,y:from.y+from.height/2},{x:to.x+20,y:to.y+40});
   else { await page.mouse.move(from.x+from.width/2,from.y+from.height/2); await page.mouse.down(); await page.mouse.move(to.x+20,to.y+40,{steps:12}); await page.mouse.up(); }

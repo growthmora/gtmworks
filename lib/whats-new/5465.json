@@ -1,0 +1,8 @@
+{
+ "issue": 5465,
+ "date": "2026-12-28",
+ "en": {
+  "title": "Search answers sooner when you have many agents",
+  "body": "The search box (Ctrl K) now looks through what was said with all of your agents in one go, instead of asking them one after another, so \"In messages\" comes back sooner."
+ }
+}

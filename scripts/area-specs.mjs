@@ -15,7 +15,8 @@
 // a shared component maps to the screen area whose specs drive it, and a shared-shell file selects the cross-screen set
 // (`shell` in AREA_SPECS), from this map (#3941). The text contrast spec runs beside the specs of every area whose screen it
 // measures (`CONTRAST_SPEC`, #3958), and the layout walk beside those of every change that can alter what a screen draws
-// (`DRAWS`, #4272). A spec file named after a changed file runs too, whatever its area (`specsNamed`, #4182). Every tracked source file under app/, components/, addons/<name>/ and
+// (`DRAWS`, #4272). The first run and fresh install journeys run on a change to any file the app is made of, whatever its name
+// (`JOURNEY_SPECS`, #5096). A spec file named after a changed file runs too, whatever its area (`specsNamed`, #4182). Every tracked source file under app/, components/, addons/<name>/ and
 // lib/ maps to an area or is listed in NO_BROWSER_SPECS here, which tests/area-specs.test.mjs checks (#3941).
 //
 //   node scripts/area-specs.mjs plan [<repeated>]
@@ -29,6 +30,7 @@
 import { appendFileSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { browserSpecs, plannedSeconds, shardTimes } from './browser-shards.mjs';
+import { appSource } from './ci-areas.mjs';
 import { smokeSpecs } from './smoke.mjs';
 
 /** The browser specs tests/smoke.json names, read beside the map so the shared shell runs the smoke set too (#3941). */
@@ -44,6 +46,11 @@ const CONTRAST_SPEC = 'contrast.spec.ts';
  * words and `public/` files. */
 const WALK_SPEC = 'layout-walk.spec.ts';
 const DRAWS = /^(?:(?:app|components|lib)\/.*\.(?:tsx|css)|lib\/messages\/.*\.json|addons\/[^/]+\/(?:(?:public|messages)\/.*|(?:[\w-]+-)?pages\.mjs))$/;
+
+/** The first run and fresh install journeys (the `first-run` project of playwright.config.ts, which runs them after every
+ * other spec). They set up an install and walk the app, so a change to any file it is made of (`appSource`,
+ * scripts/ci-areas.mjs) runs them, on top of the budget: it never leaves them out, and they take no other spec's room (#5096). */
+export const JOURNEY_SPECS = ['first-run.spec.ts', 'first-owner.spec.ts', 'fresh-install-journey.spec.ts'];
 
 /** The specs that open every screen, chosen before any other when a change is past the budget (#4272). */
 const FIRST_SPECS = [WALK_SPEC, 'role-check.spec.ts'];
@@ -80,6 +87,8 @@ export const AREA_SPECS = {
   numbers: ['numbers*.spec.ts', CONTRAST_SPEC],
   board: ['board*.spec.ts', CONTRAST_SPEC],
   routines: ['routines*.spec.ts', CONTRAST_SPEC],
+  // The pages of Work with a folder of their own are the whiteboards' (#5050).
+  work: ['whiteboards*.spec.ts'],
 };
 
 /** Paths outside the app areas that browser spec files cover: shared components and the shared shell, each mapped to the
@@ -89,6 +98,9 @@ export const COMPONENT_AREAS = {
   'components/face-life.ts': 'agent-face',
   'components/face-moments.tsx': 'agent-face',
   'components/app-tile.tsx': 'apps',
+  // How the board carries a Task (#5415): the Kanban board's own, beside its components under paperclip/.
+  'components/board-carry.ts': 'kanban',
+  'components/board-carry-store.ts': 'kanban',
   'components/board-icon.tsx': 'board',
   'components/file-name.tsx': 'library',
   'components/logos.ts': 'company-sign-in',
@@ -99,7 +111,7 @@ export const COMPONENT_AREAS = {
 /** The shared shell's files (#3941): every screen draws them, so a change runs the cross-screen set. */
 const SHARED_SHELL = /^(?:app\/shell(?:\/.*|\.tsx|\.css|-[\w-]+\.tsx)|app\/(?:frame|layout|page-frame)\.tsx|app\/(?:tokens|globals)\.css|lib\/design-tokens\.mjs)$/;
 
-/** Tracked source files under app/, components/, addons/<name>/ and lib/ that no browser spec drives; a new source path must
+/** Tracked source files under app/, components/, addons/<name>/ and lib/ that no browser spec drives but the journeys; a new source path must
  * map to an area, share its first word with a spec file's name (specsNamed) or be listed here (tests/area-specs.test.mjs, #3941). */
 export const NO_BROWSER_SPECS = [
   'lib/addable-people.mjs',
@@ -140,22 +152,35 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/account_states.py',
   'lib/engine/gtmworks-plugin/acts.py',
   'lib/engine/gtmworks-plugin/ad_spend.py',
+  'lib/engine/gtmworks-plugin/after_choice.py',
+  'lib/engine/gtmworks-plugin/after_store.py',
+  'lib/engine/gtmworks-plugin/after_tool.py',
   'lib/engine/gtmworks-plugin/app_read.py',
+  'lib/engine/gtmworks-plugin/app_reach.py',
   'lib/engine/gtmworks-plugin/app_sign_ins.py',
   'lib/engine/gtmworks-plugin/app_box.py',
   'lib/engine/gtmworks-plugin/apps.py',
   'lib/engine/gtmworks-plugin/arabic_pdfs.py',
+  'lib/engine/gtmworks-plugin/asked_calls.py',
+  'lib/engine/gtmworks-plugin/askers.py',
   'lib/engine/gtmworks-plugin/auto_load.py',
   'lib/engine/gtmworks-plugin/board.py',
+  'lib/engine/gtmworks-plugin/builds.py',
+  'lib/engine/gtmworks-plugin/colleagues.py',
   'lib/engine/gtmworks-plugin/connections.py',
   'lib/engine/gtmworks-plugin/dashboard/plugin_api.py',
   'lib/engine/gtmworks-plugin/edits.py',
+  'lib/engine/gtmworks-plugin/file_versions.py',
   'lib/engine/gtmworks-plugin/generated.py',
+  'lib/engine/gtmworks-plugin/given_up.py',
   'lib/engine/gtmworks-plugin/handed.py',
   'lib/engine/gtmworks-plugin/hub.py',
   'lib/engine/gtmworks-plugin/image_fallback.py',
+  'lib/engine/gtmworks-plugin/kept_commands.py',
   'lib/engine/gtmworks-plugin/library.py',
   'lib/engine/gtmworks-plugin/lines.py',
+  'lib/engine/gtmworks-plugin/live_message.py',
+  'lib/engine/gtmworks-plugin/live_reply.py',
   'lib/engine/gtmworks-plugin/look_script.py',
   'lib/engine/gtmworks-plugin/look_store.py',
   'lib/engine/gtmworks-plugin/marks.py',
@@ -166,42 +191,62 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/presses.py',
   'lib/engine/gtmworks-plugin/profile_reads.py',
   'lib/engine/gtmworks-plugin/prompts.py',
+  'lib/engine/gtmworks-plugin/questions.py',
   'lib/engine/gtmworks-plugin/quick_commands.py',
   'lib/engine/gtmworks-plugin/reactions.py',
   'lib/engine/gtmworks-plugin/recall.py',
+  'lib/engine/gtmworks-plugin/recordings.py',
   'lib/engine/gtmworks-plugin/removals.py',
   'lib/engine/gtmworks-plugin/reserved.py',
   'lib/engine/gtmworks-plugin/reports.py',
+  'lib/engine/gtmworks-plugin/granted.py',
+  'lib/engine/gtmworks-plugin/made_routines.py',
   'lib/engine/gtmworks-plugin/results.py',
+  'lib/engine/gtmworks-plugin/routine_after.py',
+  'lib/engine/gtmworks-plugin/routine_gate.py',
   'lib/engine/gtmworks-plugin/routine_looks.py',
   'lib/engine/gtmworks-plugin/routine_history.py',
+  'lib/engine/gtmworks-plugin/routine_prints.py',
   'lib/engine/gtmworks-plugin/routine_week.py',
   'lib/engine/gtmworks-plugin/routines.py',
   'lib/engine/gtmworks-plugin/sales.py',
   'lib/engine/gtmworks-plugin/sandbox_away.py',
   'lib/engine/gtmworks-plugin/saves.py',
+  'lib/engine/gtmworks-plugin/screen_page.py',
   'lib/engine/gtmworks-plugin/screen_turns.py',
   'lib/engine/gtmworks-plugin/servers.py',
   'lib/engine/gtmworks-plugin/session_reads.py',
+  'lib/engine/gtmworks-plugin/session_store.py',
   'lib/engine/gtmworks-plugin/session_search.py',
   'lib/engine/gtmworks-plugin/settings_files.py',
   'lib/engine/gtmworks-plugin/told_files.py',
+  'lib/engine/gtmworks-plugin/vault.py',
   'lib/engine/gtmworks-plugin/warm.py',
   'lib/engine/gtmworks-plugin/skill_box.py',
   'lib/engine/gtmworks-plugin/agent_plugins.py',
   'lib/engine/gtmworks-plugin/plugin_box.py',
   'lib/engine/gtmworks-plugin/skill_locks.py',
   'lib/engine/gtmworks-plugin/stops.py',
+  'lib/engine/gtmworks-plugin/store.py',
   'lib/engine/gtmworks-plugin/subscription_accounts.py',
   'lib/engine/gtmworks-plugin/team_watch.py',
   'lib/engine/gtmworks-plugin/surface.py',
   'lib/engine/gtmworks-plugin/teamchat.py',
   'lib/engine/gtmworks-plugin/roster.py',
   'lib/engine/gtmworks-plugin/cards.py',
+  'lib/engine/gtmworks-plugin/secret_call.py',
   'lib/engine/gtmworks-plugin/usage_outcomes.py',
+  'lib/engine/gtmworks-plugin/vercel_env.py',
+  'lib/engine/gtmworks-plugin/visits.py',
   'lib/engine/gtmworks-plugin/voice_note.py',
+  'lib/engine/gtmworks-plugin/waiting.py',
+  'lib/engine/gtmworks-plugin/side_job_refusals.py',
+  'lib/engine/gtmworks-plugin/webhook_secrets.py',
+  'lib/engine/gtmworks-plugin/webhook_tool.py',
+  'lib/engine/gtmworks-plugin/webhook_turns.py',
   'lib/engine/gtmworks-plugin/webhooks.py',
   'lib/engine/gtmworks-plugin/work_faults.py',
+  'lib/engine/gtmworks-plugin/whiteboards.py',
   'lib/engine/gtmworks-plugin/writers.py',
   'lib/engine/gtmworks-plugin/zips.py',
   'lib/engine/roster.mjs',
@@ -216,7 +261,6 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/handle/task-window.mjs',
   'lib/engine/media-backends.mjs',
   'lib/engine/memory.mjs',
-  'lib/engine/model-failure.mjs',
   'lib/engine/models.mjs',
   'lib/engine/orchestration.mjs',
   'lib/engine/plugin-package-write.mjs',
@@ -236,29 +280,41 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/toolsets.mjs',
   'lib/engine/transport.mjs',
   'lib/engine/version.mjs',
+  'lib/engine/visits.mjs',
   'lib/engine/wake.mjs',
-  'lib/engine/webhooks.mjs',
   'lib/engine/wire.mjs',
   'lib/error-reporting.mjs',
   'lib/failure-notice.tsx',
   'lib/fetch-retry.mjs',
+  'lib/file-changes.mjs',
   'lib/file-preview.mjs',
+  'lib/fit-box.ts',
   'lib/foreign-log.mjs',
   'lib/former-members.ts',
+  'lib/model-failure.mjs',
+  'lib/new-task-key.ts',
+  'lib/queued-rows.mjs',
+  'lib/run-cause.mjs',
   'lib/same-name.mjs',
+  'lib/sent-ask.mjs',
   'lib/graceful-close.mjs',
   'lib/held-sockets.mjs',
   'lib/html-words.mjs',
+  'lib/held-focus.ts',
   'lib/hydrated.ts',
   'lib/i18n-client.tsx',
   'lib/i18n.mjs',
   'lib/invitee-name.mjs',
   'lib/joined-socket.mjs',
   'lib/last-chat.ts',
+  'lib/later.tsx',
   'lib/link.tsx',
+  'lib/read-ahead.mjs',
   'lib/look-sources.mjs',
   'lib/made-agents.mjs',
   'lib/media-tags.mjs',
+  'lib/menu-keys.ts',
+  'lib/save-key.ts',
   'lib/menu-place.mjs',
   'lib/model-causes.ts',
   'lib/motion.ts',
@@ -298,6 +354,8 @@ export const NO_BROWSER_SPECS = [
   'lib/shared-skills.mjs',
   'lib/side-job-names.mjs',
   'lib/side-jobs.mjs',
+  'lib/silent-reply.mjs',
+  'lib/silent-turn.ts',
   'lib/socket-person.mjs',
   'lib/step-detail.mjs',
   'lib/step-words.mjs',
@@ -309,6 +367,7 @@ export const NO_BROWSER_SPECS = [
   'lib/tar-gz.mjs',
   'lib/task-drafts-skill.mjs',
   'lib/task-id.mjs',
+  'lib/task-news.ts',
   'lib/test-hooks.mjs',
   'lib/thinking-fold.ts',
   'lib/thinking-label.mjs',
@@ -326,6 +385,7 @@ export const NO_BROWSER_SPECS = [
   'lib/wake-stream.mjs',
   'lib/whole-answer.mjs',
   'lib/wired.tsx',
+  'lib/within-limit.ts',
   'lib/zip-stored.mjs',
 ];
 
@@ -406,17 +466,36 @@ const SPEC_NAMES = {
   'lib/in-parts.mjs': 'kanban',
   // The browsers a person's notifications go to (#4439).
   'lib/push-devices.mjs': 'plan-board-notifications',
+  // That an Agent answered, told to the person who wrote (#5081).
+  'lib/agent-answer-push.mjs': 'agent-answers',
+  'lib/looking.mjs': 'agent-answers',
+  'lib/team-chat-told.mjs': 'agent-answers',
+  'app/chat-told.ts': 'agent-answers',
+  'lib/beacon.ts': 'agent-answers',
   'lib/lists-at-start.ts': 'sidebar',
   'lib/session-words.ts': 'sidebar',
   'lib/together.mjs': 'connected-tools',
   'lib/session-word-reads.ts': 'sidebar',
+  // The names of the boards open as tabs (#5171).
+  'lib/tab-boards.mjs': 'board-tabs',
+  'lib/side-frame.ts': 'beside',
   // A chat's Turns and sessions on the Engine, which only the chat's own specs drive.
   'lib/engine/turns': 'conversation',
   'lib/engine/sessions.mjs': 'conversation',
+  // The Company's saved sign-ins, driven by their Settings page's spec (#5403); a socket's one exchange carries them.
+  'lib/engine/saved-sign-ins.mjs': 'settings-sign-ins',
+  'lib/engine/socket-talk.mjs': 'settings-sign-ins',
+  'lib/saved-sign-ins.mjs': 'settings-sign-ins',
+  'app/api/saved-sign-ins/': 'settings-sign-ins',
+  'lib/sign-in-site.mjs': 'settings-sign-ins',
   // A sent image on the sender's screen and on another Member's (#4534).
   'lib/sent-images.ts': 'team-chat',
   // A compaction's summary folded into a message, drawn by a Team chat and a private Conversation (#4624).
   'lib/compaction-carrier.mjs': 'team-chat',
+  // A message's words as one plain line: an answered message's line and the Agent's previews (#5083).
+  'lib/plain-line.mjs': 'team-chat',
+  // The bell's lines for a person mentioned in a Team chat (#5084).
+  'app/shell-mentions.tsx': 'team-chat',
   // The door every send and live read passes (#4494); the takeover itself is measured alone (tests/takeover.spec.ts).
   'lib/holding': 'conversation',
   'lib/takeover.mjs': 'conversation',
@@ -458,11 +537,13 @@ export function specsOf(area, specs) {
 /**
  * The spec files a change runs, `{ run, left }`, both as `tests/<name>` in file order. `run` is every spec of the areas the
  * change touches (the app's folders and the ones its paths name, a deleted folder's included), every spec named after a file it
- * touches (specsNamed), and the layout walk when it can alter what a screen draws, but the `repeated` ones, which the `specs`
+ * touches (specsNamed), the layout walk when it can alter what a screen draws, and the journeys when it touches a file the app
+ * is made of (JOURNEY_SPECS), but the `repeated` ones, which the `specs`
  * stage runs ten times. When they plan past `budget` seconds on `lanes` lanes, `run` takes FIRST_SPECS, then the ones that share
  * two words or more with a changed file, then the areas' own, then the rest, in each the shortest first and each one that still
  * fits, so a long file never keeps the others out (#4272); `left` holds the ones that do not fit, which the full suite runs after the
- * merge. One spec always runs, however long. `runners` is how many runners share `run`, one for each RUNNER_SECONDS of it.
+ * merge. One spec always runs, however long, and the journeys always do, beside the
+ * budget; an empty list, a change nobody could read, runs the journeys. `runners` is how many runners share `run`, one for each RUNNER_SECONDS of it.
  */
 export function selectSpecs(paths, { repeated = [], areas = appAreas(), specs = browserSpecs(), times = shardTimes(), budget = BUDGET_SECONDS, lanes = LANES } = {}) {
   const skip = new Set(repeated);
@@ -477,7 +558,9 @@ export function selectSpecs(paths, { repeated = [], areas = appAreas(), specs = 
   }
   for (const path of paths) for (const [spec, shared] of specsNamed(path, specs)) add(spec, shared);
   if (paths.some(path => DRAWS.test(path)) && specs.includes(WALK_SPEC)) add(WALK_SPEC, 1.5);
-  const all = [...near.keys()].filter(spec => !skip.has(`tests/${spec}`)).sort();
+  const kept = spec => !skip.has(`tests/${spec}`);
+  const journeys = JOURNEY_SPECS.filter(spec => specs.includes(spec) && kept(spec) && (near.has(spec) || !paths.length || paths.some(appSource)));
+  const all = [...near.keys()].filter(spec => kept(spec) && !journeys.includes(spec)).sort();
   const planned = files => plannedSeconds(files, times, lanes);
   let run = all;
   if (planned(all) > budget) {
@@ -491,11 +574,11 @@ export function selectSpecs(paths, { repeated = [], areas = appAreas(), specs = 
       for (const spec of order) if (!run.includes(spec) && planned([...run, spec]) <= budget) run.push(spec);
     }
     if (!run.length) run = order.slice(0, 1);
-    run.sort();
   }
-  const kept = new Set(run);
-  const runners = Math.min(Math.ceil(planned(run) / RUNNER_SECONDS), run.length);
-  return { runners, run: run.map(spec => `tests/${spec}`), left: all.filter(spec => !kept.has(spec)).map(spec => `tests/${spec}`) };
+  const left = all.filter(spec => !run.includes(spec));
+  run = [...run, ...journeys].sort();
+  const runners = Math.min(Math.ceil(planned(run) / RUNNER_SECONDS), run.length, Math.ceil(budget / RUNNER_SECONDS));
+  return { runners, run: run.map(spec => `tests/${spec}`), left: left.map(spec => `tests/${spec}`) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

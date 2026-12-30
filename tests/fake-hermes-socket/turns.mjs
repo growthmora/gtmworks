@@ -1,12 +1,18 @@
 import { approvalDenied, approvalWithdrawn, approvalTimedOut, failedTurnText, rateLimited, hex, pythonJson, safeRoot } from './words.mjs';
 import { appsNamed, offerPlugin, offerSkill, openBox } from './cards.mjs';
-import { inlineDiff, previewOf, labelsOf, planOf } from './model.mjs';
+import { inlineDiff, labelsOf, planOf, unifiedDiff } from './model.mjs';
+import { callVault } from './vault.mjs';
 
 // How long until a usage limit resets, in seconds, as the Engine's words name it: "(in 120h 58m)", else "resets in ~121h".
 const resetIn=words=>{
  const exact=/\(in (?:(\d+)h )?(\d+)m\)/.exec(String(words)); const rough=/resets in ~(\d+)h/.exec(String(words));
  return exact?(Number(exact[1]??0)*60+Number(exact[2]))*60:rough?Number(rough[1])*3600:0;
 };
+
+// A message's stored words: the `@image:` lines the Engine adds for the images sent with it (18.18).
+const steerOpens='[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not tool output and not a new delivery when replayed from conversation history]';
+const steerCloses='[/OUT-OF-BAND USER MESSAGE]';
+const withImages=(words,images)=>images.length?`${words}\n${images.map(path=>`@image:${path}`).join('\n')}`:words;
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: a turn
 // as the pinned Engine plays one, and the methods that send, steer and stop it.
@@ -20,67 +26,24 @@ export function turnsOf(ctx) {
  // The fake Engine's reply to a message with no REPLY line: its Runs' own (`settings.reply`), else the fake model's.
  const replyTo=(/** @type {string} */ text)=>typeof settings.reply==='function'?settings.reply(text,[],[],[]):'fake reply';
 
- // delegate_task on the socket always runs in the background (line 16.1): it answers at once, its sub-agents' spawn and
- // start come while the Turn runs, and the rest of their events after it ended (16.2).
- function delegate(chat,args) {
-  // Each task's goal is the words the card shows; what the fake plays (CALL, DELAY, FAIL, REPLY lines) is its context,
-  // or its goal when it has none.
-  const tasks=Array.isArray(args?.tasks)?args.tasks:[args];
-  const goals=tasks.map(task=>String(task?.goal??''));
-  const delegation=`deleg_${hex(8)}`;
-  const subs=tasks.map((task,index)=>({id:`sa-${index}-${hex(8)}`,goal:goals[index],script:String(task?.context||task?.goal||''),index,
-   session:`${chat.stored.split('_').slice(0,2).join('_')}_${hex(6)}`}));
-  for(const sub of subs) {
-   // Each sub-agent writes a session of its own (#3400): source subagent, its parent the dispatching session, marked
-   // model_config._delegate_from as the probe read it right after (docs/engine-probes/conversation-socket.md section 8);
-   // `markless` drops the mark, as a live row was seen to lose it, so a read resolved forward lands in it.
-   settings.sessions.set(sub.session,{profile:chat.profile,messages:[],started_at:at(),source:'subagent',model:chat.model,parent_session_id:chat.stored,
-    ...(state.markless?{}:{delegate_from:chat.stored})});
-   state.made.add(sub.session);
-   state.subagents.set(sub.id,{goal:sub.goal,delegation,live:chat.live});
-   const base={goal:sub.goal,task_count:subs.length,task_index:sub.index,subagent_id:sub.id,depth:0,model:chat.model,text:sub.goal};
-   emit(chat,'subagent.spawn_requested',base);
-   emit(chat,'subagent.start',{...base,delegation_id:delegation});
-  }
-  chat.after.push(()=>children(chat,delegation,subs));
-  return {status:'dispatched',mode:'background',count:subs.length,delegation_id:delegation,goals,
-   note:'Subagent is running in the background; its full result re-enters the conversation as a new message when it finishes.',
-   subagent_ids:subs.map(sub=>sub.id),control_hint:'',live_transcripts:[],live_transcripts_hint:''};
- }
- // The sub-agents of one delegate_task, run: each sends its Steps (subagent.tool), its progress and its end on the
- // parent's session, then the result is stored as a row of its own (async_delegation_complete, 16.5) and the Engine
- // begins a Turn of its own that answers it (16.4).
- async function children(chat,delegation,subs) {
-  const started=Date.now(); let failed=0;
-  await Promise.all(subs.map(async sub=>{
-   const plan=planOf(sub.script);
-   const base={goal:sub.goal,task_count:subs.length,task_index:sub.index,subagent_id:sub.id,delegation_id:delegation,depth:0,model:chat.model};
-   emit(chat,'subagent.thinking',{...base,text:'reasoning...'});
-   // Its lines in order: each CALL its Step, and a DELAY holds it there until the test releases it.
-   for(const line of sub.script.split('\n')) {
-    if(line.startsWith('DELAY ')) await new Promise(resolve=>state.held.set(sub.id,resolve));
-    for(const call of planOf(line).calls) emit(chat,'subagent.tool',{...base,tool_name:call.name,tool_preview:previewOf(call.args),text:previewOf(call.args)});
-   }
-   if(plan.calls.length) emit(chat,'subagent.progress',{...base,text:`🔀 [set 1] ${plan.calls.map(call=>call.name).join(', ')}`});
-   // The sub-agent's own rows: its goal as its message, its reply as its answer.
-   for(const row of [{role:'user',content:sub.goal},{role:'assistant',content:plan.reply,finish_reason:'stop'}]) { const rowId=++state.rows; settings.sessions.get(sub.session)?.messages.push({...row,id:rowId,row_id:rowId,timestamp:at()}); }
-   const status=/^FAIL\b/m.test(sub.script)?'failed':'completed';
-   if(status==='failed') failed++;
-   emit(chat,'subagent.complete',{...base,status,summary:plan.reply,duration_seconds:(Date.now()-started)/1000,api_calls:plan.calls.length+1,
-    output_tail:plan.calls.map(call=>({tool:call.name,preview:'{"success": true}',is_error:false}))});
-  }));
-  const seconds=(Date.now()-started)/1000;
-  const summaries=subs.map(sub=>planOf(sub.script).reply);
-  const text=`[ASYNC DELEGATION BATCH COMPLETE — ${delegation}]\nA background fan-out unit you dispatched earlier — ${subs.length} subagent(s) — has finished; its consolidated results are below.\n${summaries.join('\n')}`;
-  const answer=`${summaries.join('; ')} (status=${failed?'failed':'completed'}) ---`;
-  const row={role:'user',content:text,display_kind:'async_delegation_complete',display_metadata:{completed_count:subs.length-failed,delegation_id:delegation,
-   display_text:`Subagent Task Completed: ${subs[0]?.goal.replace(/\s+/g,' ').slice(0,80)??''}`,duration_seconds:seconds,failed_count:failed,task_count:subs.length}};
-  if(chat.running) { chat.queue.push({row,answer}); return; }
-  push(chat,row);
-  return play(chat,text,answer);
- }
+ // delegate_task on a private session (./subagents.mjs): its result is stored as a row of its own
+ // (async_delegation_complete, 16.5) and the Engine begins a Turn of its own that answers it (16.4).
+ const delegate=(chat,args)=>ctx.subagents.delegate({stored:chat.stored,live:chat.live,profile:chat.profile,model:chat.model,after:chat.after,
+  emit:(/** @type {string} */ type,/** @type {any} */ payload)=>emit(chat,type,payload),
+  finished:(/** @type {string} */ delegation,/** @type {any[]} */ subs,/** @type {number} */ failed,/** @type {number} */ seconds)=>{
+   const summaries=subs.map(sub=>planOf(sub.script).reply);
+   const text=`[ASYNC DELEGATION BATCH COMPLETE — ${delegation}]\nA background fan-out unit you dispatched earlier — ${subs.length} subagent(s) — has finished; its consolidated results are below.\n${summaries.join('\n')}`;
+   const answer=`${summaries.join('; ')} (status=${failed?'failed':'completed'}) ---`;
+   const row={role:'user',content:text,display_kind:'async_delegation_complete',display_metadata:{completed_count:subs.length-failed,delegation_id:delegation,
+    display_text:`Subagent Task Completed: ${subs[0]?.goal.replace(/\s+/g,' ').slice(0,80)??''}`,duration_seconds:seconds,failed_count:failed,task_count:subs.length}};
+   if(chat.running) { chat.queue.push({row,answer}); return; }
+   push(chat,row);
+   return play(chat,text,answer);
+  }},args);
  // write_file, patch and edit_file write the work folder's file and answer as the Engine's do (16.6): the stored row keeps
- // the diff in display_metadata.tool_result_metadata (16.7) and the answer names the file it wrote (resolved_path).
+ // the diff in display_metadata.tool_result_metadata (16.7) and the answer names the file it wrote (resolved_path). The
+ // Engine makes write_file's diff only of a file on its own disk, as the probe's was (`filesOnDisk`): of one in the work
+ // sandbox, where every install's are, it keeps none (#5485).
  function fileTool(name,args) {
   const path=String(args?.path??'');
   if(!path.startsWith(`${safeRoot}/`)||path.includes('..')) return {answer:{success:false,error:`Refusing to write ${path}: outside HERMES_WRITE_SAFE_ROOT (${safeRoot})`}};
@@ -88,13 +51,13 @@ export function turnsOf(ctx) {
   if(name==='write_file') {
    const text=String(args?.content??'');
    engine.writeFile(path,text);
-   return {answer:{bytes_written:Buffer.byteLength(text),dirs_created:before===null,verified:true,lint:{status:'skipped'},files_modified:[path],resolved_path:path},diff:inlineDiff(path,before,text)};
+   return {answer:{bytes_written:Buffer.byteLength(text),dirs_created:before===null,verified:true,lint:{status:'skipped'},files_modified:[path],resolved_path:path},...(state.filesOnDisk?{diff:inlineDiff(path,before,text)}:{})};
   }
   const old=String(args?.old_string??''); const now=String(args?.new_string??'');
   if(before===null||!before.includes(old)) return {answer:{success:false,error:`Failed to read file: ${path}`}};
   const after=before.replace(old,()=>now);
   engine.writeFile(path,after);
-  return {answer:{success:true,diff:`--- a/${path}\n+++ b/${path}\n`,files_modified:[path],lint:{status:'skipped'},resolved_path:path},diff:inlineDiff(path,before,after)};
+  return {answer:{success:true,diff:unifiedDiff(path,before,after),files_modified:[path],lint:{status:'skipped'},resolved_path:path},diff:inlineDiff(path,before,after)};
  }
 
  // One tool call of a turn, with the approval its gate asks first. Answers {answer} or {stopped}.
@@ -143,6 +106,8 @@ export function turnsOf(ctx) {
    return {answer:{responses,outcome:got?.withdrawn?'undelivered':got?.outcome??'submitted'}};
   }
   const tool=state.tools.get(name);
+  // The Company's saved sign-ins and the box that asks for one (#5402, vault.mjs).
+  if(!tool&&name==='browser_vault') { const answer=await callVault({vault:state.vault,args,turn:chat,ask:(method,params,timeout)=>ask(chat,method,params,{timeout})}); return chat.interrupted?{stopped:true}:{answer}; }
   // gtmworks's plugin's own tools, gated by the Owner mark on the session's stored id as on a Run (#1485).
   // The box that connects an App (#4561), opened by the Engine's own connections tool unless a test plays the tool itself.
   // The one that offers a Skill of the hub (#4563), and the one that offers a plugin (#4564), are opened by gtmworks's plugin's own tools.
@@ -155,7 +120,7 @@ export function turnsOf(ctx) {
    const answer=await box.answer; state.cards.delete(box.op);
    return chat.interrupted?{stopped:true}:{answer};
   }
-  if(!tool) { const answer=engine.pluginTool?.(name,args,{profile:chat.profile,stored:chat.stored}); return {answer:answer??{success:true}}; }
+  if(!tool) { const answer=await engine.pluginTool?.(name,args,{profile:chat.profile,stored:chat.stored,asked:store(chat)?.messages.findLast((/** @type {any} */ row)=>row.role==='user')}); return {answer:answer??{success:true}}; }
   // A tool that opens a connection card, as `manage_connections` does on every socket session (#1511; the pinned
   // Engine's tui_gateway/agent_callbacks.py connection_callback, tools/connectors/run.py): the card is an event, not a
   // request, and the tool waits until the card's connection.respond settles it, or its deadline passes; its answer then
@@ -177,8 +142,11 @@ export function turnsOf(ctx) {
   // command_allowlist (tools/approval.py _persist_choice) and is asked in no session of that profile.
   const standing=()=>{ const list=settings.profiles.get(chat.profile)?.config?.command_allowlist; return Array.isArray(list)?list:[]; };
   if(gate&&!chat.allowed.has(gate.pattern_key)&&!standing().includes(gate.pattern_key)) {
-   const got=await ask(chat,'approval',{request_id:hex(16),command:gate.command,description:gate.description,pattern_key:gate.pattern_key,
-    pattern_keys:gate.pattern_keys??[gate.pattern_key],allow_session:true,allow_permanent:true,choices:['once','session','always','deny'],timeout_s:Math.round(state.approvalTimeout/1000)},{timeout:state.approvalTimeout});
+   // The whole call, as the plugin holds it while the request is open (#5144).
+   const request=hex(16); if(gate.call) settings.askedCalls.set(request,gate.call);
+   const got=await ask(chat,'approval',{request_id:request,command:gate.command,description:gate.description,pattern_key:gate.pattern_key,
+    pattern_keys:gate.pattern_keys??[gate.pattern_key],allow_session:true,allow_permanent:true,choices:['once','session','always','deny'],timeout_s:Math.round(state.approvalTimeout/1000),why:null,effect:null},{timeout:state.approvalTimeout});
+   settings.askedCalls.delete(request);
    if(chat.interrupted) return {stopped:true};
    if(got.withdrawn) return {answer:{error:approvalWithdrawn}};
    if(got.timedOut) return {answer:{error:approvalTimedOut}};
@@ -237,9 +205,23 @@ export function turnsOf(ctx) {
   return {success:true,mode:'read',session_id:id,link:`@session:${profile}/${id}`,message_count:messages.length,messages};
  }
 
+ // What waits in the session's queue begins as the turn before it ends: a sub-agent's result as its row and the Engine's
+ // answer to it, and a person's messages, every one waiting at once, as one turn (24.9). A message's row, written marked
+ // when it was taken, is written again at the end without the mark and with its images, and the marked one goes (24.8).
+ function nextWaiting(chat) {
+  const next=chat.queue.shift();
+  if(next===undefined) return undefined;
+  if(next.row) { push(chat,next.row); return play(chat,next.row.content,next.answer); }
+  const batch=[next]; while(chat.queue.length&&!chat.queue[0].row) batch.push(chat.queue.shift());
+  const words=batch.map(each=>each.words).join('\n\n'); const images=batch.flatMap(each=>each.images);
+  const kept=store(chat); if(kept) kept.messages=kept.messages.filter(row=>!batch.some(each=>each.at===row.row_id));
+  chat.userRow=push(chat,{role:'user',content:withImages(words,images)});
+  return play(chat,words,undefined,images);
+ }
+
  // `answer`: the Engine's own Turn (one answering a sub-agent's result), whose reply is that, with no Step.
  async function play(chat,text,answer,images=undefined) {
-  chat.running=true; chat.interrupted=false; chat.prompt=text;
+  chat.running=true; chat.interrupted=false; chat.prompt=text; chat.vaultClosed=false;
   // A model switch asked while a Turn ran waits for this one (#2103, _apply_pending_model_switch).
   if(chat.pendingModel) { chat.model=chat.pendingModel; chat.pendingModel=null; chat.served=null; const kept=store(chat); if(kept) kept.model=chat.model; }
   const prompt=answer!==undefined?text:expanded(text);
@@ -253,7 +235,7 @@ export function turnsOf(ctx) {
    const row=store(chat)?.messages.find(each=>each.role==='user'&&each.row_id===chat.userRow);
    if(row&&prompt!==text) row.content=taken.length?`${prompt}\n${taken.map(path=>`@image:${path}`).join('\n')}`:prompt;
   }
-  const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],kept:true}:linkedFirst(planOf(prompt,replyTo(prompt)),prompt);
+  const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],closing:[],kept:true}:linkedFirst(planOf(settings.plays?.(prompt)??prompt,replyTo(prompt)),prompt);
   emit(chat,'session.info',infoOf(chat));
   // The chosen model put back as the turn begins, then the fallback taken if the chosen one has run out.
   chat.served=state.fallbackFor?.(chat.profile)??null;
@@ -267,9 +249,11 @@ export function turnsOf(ctx) {
   thinks(plan.think[0]);
   // The Engine's explained provider waits (a `WAIT <line>` of the message), as its status line sends them before a held turn goes on.
   for(const line of plan.waits??[]) emit(chat,'thinking.delta',{text:line});
-  // The reasoning rides on the first assistant row the turn writes.
-  const said=plan.think.flat().join('').trimEnd();
-  let reasoning=plan.kept&&said?said:null;
+  // Each model call's reasoning rides on the assistant row it wrote: the first call's on the first row, one between two calls on the
+  // later call's (#5523).
+  let reasoning=null;
+  const keeps=lines=>{ const said=lines.join('').trimEnd(); if(plan.kept&&said) reasoning=said; };
+  keeps(plan.think.flat());
   const thought=row=>{ if(reasoning===null||row.role!=='assistant') return row; const kept={...row,reasoning}; reasoning=null; return kept; };
   if(plan.held) await new Promise(resolve=>{ state.held.set(chat.live,resolve); chat.unhold=resolve; });
   chat.unhold=null;
@@ -282,12 +266,14 @@ export function turnsOf(ctx) {
    if(walked) return failedTurn(chat,walked.surface,walked.end);
   }
   if(!chat.interrupted) thinks(plan.think[1]);
-  let reply=plan.reply; let stepped=0; const answers=[]; const callsBefore=chat.calls;
+  let reply=plan.reply; let closing=plan.closing; let stepped=0; const answers=[]; const callsBefore=chat.calls;
   if(!chat.interrupted) {
    // A `QUIET` message sends no spinner frame, so a wait before it is ended by the Turn's own progress alone.
    if(!plan.quiet) emit(chat,'thinking.delta',{text:'thinking…'});
-   for(const call of plan.calls) {
+   const calls=[...plan.calls];
+   for(const call of calls) {
     const id=`call_${hex(12)}`; const started=Date.now();
+    if(call.think) { thinks(call.think); keeps(call.think); }
     // The words written in the same message as the call are streamed before it starts, as the Engine writes them (#1637).
     if(call.said) for(const word of call.said.match(/\S+\s*/g)??[call.said]) emit(chat,'message.delta',{text:word});
     emit(chat,'tool.generating',{name:call.name});
@@ -297,25 +283,32 @@ export function turnsOf(ctx) {
     const ran=await runTool(chat,call.name,call.args);
     if(chat.gone) return;
     if(ran.stopped) break;
-    stepped++; chat.calls++; answers.push(ran.answer);
+    stepped++; chat.calls++; chat.measured=true; answers.push(ran.answer);
     push(chat,{role:'tool',tool_call_id:id,tool_name:call.name,content:pythonJson(ran.answer),...(ran.diff?{display_metadata:{tool_result_metadata:{inline_diff:ran.diff}}}:{})});
     emit(chat,'tool.complete',{tool_id:id,name:call.name,args:call.args,...(labels.length?{labels}:{}),duration_s:(Date.now()-started)/1000,result:ran.answer,...(ran.diff?{inline_diff:ran.diff}:{})});
     emit(chat,'session.usage',{usage:usageOf(chat)});
     const steer=chat.steers.shift();
-    if(steer!==undefined) { push(chat,{role:'user',content:steer,display_kind:'steer'}); reply=planOf(steer,replyTo(steer)).reply; break; }
+    // The words as the model reads them, between the Engine's own lines, and as a person reads them (24.3). The model does what
+    // the steer says next: the calls it names, in place of those left, and its reply.
+    if(steer!==undefined) { push(chat,{role:'user',content:`${steerOpens}\n${steer}\n${steerCloses}`,display_kind:'steer',display_content:steer}); const next=planOf(steer,replyTo(steer)); reply=next.reply; closing=next.closing; calls.splice(calls.indexOf(call)+1,calls.length,...next.calls); }
    }
+   if(!chat.interrupted) { thinks(closing); keeps(closing); }
   }
   if(plan.partial&&plan.holdAfter&&!chat.interrupted) for(const word of plan.partial.match(/\S+\s*/g)??[]) emit(chat,'message.delta',{text:word});
   if(plan.holdAfter&&!chat.interrupted) await new Promise(resolve=>{ state.held.set(chat.live,resolve); chat.unhold=resolve; });
   chat.unhold=null;
   state.held.delete(chat.live);
   if(state.replyFrom&&reply===plan.reply) reply=state.replyFrom(reply,answers);
+  const write=()=>{ for(const word of reply.match(/\S+\s*/g)??[reply]) emit(chat,'message.delta',{text:word}); };
+  const written=plan.holdWritten&&!chat.interrupted;
+  if(written) { write(); await new Promise(resolve=>{ state.held.set(chat.live,resolve); chat.unhold=resolve; }); chat.unhold=null; state.held.delete(chat.live); }
   if(chat.interrupted) {
-   const cut=plan.partial&&plan.holdAfter?plan.partial:'';
+   const cut=written?reply:plan.partial&&plan.holdAfter?plan.partial:'';
    push(chat,cut||stepped?{role:'assistant',content:cut||'Operation interrupted: waiting for model response (0.4s elapsed).',display_metadata:{interrupted:true}}:{role:'assistant',content:failedTurnText,display_kind:'failed_turn'});
    emit(chat,'message.complete',{text:'',usage:usageOf(chat),status:'interrupted'});
   } else {
-   for(const word of reply.match(/\S+\s*/g)??[reply]) emit(chat,'message.delta',{text:word});
+   if(!written) write();
+   chat.measured=true;
    push(chat,thought({role:'assistant',content:reply,finish_reason:'stop'}));
    emit(chat,'message.complete',{text:reply,usage:usageOf(chat),status:'complete'});
    if(!chat.titled) { chat.titled=true; emit(chat,'session.title',{session_id:chat.stored,title:reply.slice(0,40)}); }
@@ -330,11 +323,7 @@ export function turnsOf(ctx) {
   for(const job of chat.after.splice(0)) void job();
   const steer=chat.steers.shift();
   if(steer!==undefined) { chat.userRow=push(chat,{role:'user',content:steer}); return play(chat,steer,undefined,[]); }
-  const next=chat.queue.shift();
-  // A sub-agent's result that came while a Turn ran waits in the queue as its row and the Engine's answer to it; a
-  // person's message as its row's words and the words its Turn reads.
-  if(next?.row) { push(chat,next.row); return play(chat,next.row.content,next.answer); }
-  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next.text}); return play(chat,next.read,undefined,next.images); }
+  return nextWaiting(chat);
  }
 
  // A turn whose model calls the provider refused for its rate limit, every try (15.1–15.3): the Engine's waits and status
@@ -359,11 +348,7 @@ export function turnsOf(ctx) {
   emit(chat,'session.info',infoOf(chat));
   const steer=chat.steers.shift();
   if(steer!==undefined) { chat.userRow=push(chat,{role:'user',content:steer}); return play(chat,steer,undefined,[]); }
-  const next=chat.queue.shift();
-  // A sub-agent's result that came while a Turn ran waits in the queue as its row and the Engine's answer to it; a
-  // person's message as its row's words and the words its Turn reads.
-  if(next?.row) { push(chat,next.row); return play(chat,next.row.content,next.answer); }
-  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next.text}); return play(chat,next.read,undefined,next.images); }
+  return nextWaiting(chat);
  }
 
  // The credential pool walked for a person's Turn, as the Run fake walks it for a Run (tests/fake-hermes.mjs, #621, #622,
@@ -419,6 +404,17 @@ export function turnsOf(ctx) {
  */
 export function turnCalls(ctx) {
  const {state,store,push,play,forward,emit,infoOf}=ctx;
+ // A message taken while a turn runs is written at once, in front of that turn's later rows, marked and with its words
+ // alone (24.7); one of words after another of words goes in the same row (24.9).
+ const queued=(chat,words,images)=>{
+  const last=chat.queue.at(-1);
+  if(last&&!last.row&&!last.images.length&&!images.length) {
+   last.words=`${last.words}\n\n${words}`;
+   const row=store(chat)?.messages.find(each=>each.row_id===last.at); if(row) row.content=last.words;
+   return;
+  }
+  chat.queue.push({words,images,at:push(chat,{role:'user',content:words,display_metadata:{_queued_prompt:true,presentation:'user'}})});
+ };
  return [
   [['prompt.submit'],async({ws,params,ok,fail,chatOf})=>{
    const holding=state.beforeSubmit; state.beforeSubmit=null;
@@ -444,13 +440,13 @@ export function turnCalls(ctx) {
    // The images staged for the session go with this message, a queued one included (line 18.1): its row keeps them as
    // `@image:` lines after the words (18.18).
    const images=chat.images; chat.images=[];
-   const text=images.length?`${sent}\n${images.map(path=>`@image:${path}`).join('\n')}`:sent;
+   const text=withImages(sent,images);
    state.submitted.push({live:chat.live,text,params});
    // The turn reads each `@file:`, `@folder:` and `@url:` reference as it begins (expanded).
    const read=sent;
    // The gateway runs a Turn of its own in the session (a Kanban wake, owner.mjs): the message goes to its queue (#2882).
    if(!cut&&forward(chat,text,ok)) return true;
-   if(chat.running) { chat.queue.push({text,read,images}); return ok({status:'queued'}),true; }
+   if(chat.running) { queued(chat,sent,images); return ok({status:'queued'}),true; }
    let survivors=null;
    if(cut) {
     const rows=store(chat)?.messages??[];
@@ -493,6 +489,11 @@ export function turnCalls(ctx) {
    const text=typeof params.text==='string'?params.text.trim():'';
    if(!text) return fail(4002,'text is required'),true;
    const chat=chatOf(); if(!chat) return true;
+   state.steered.push({live:chat.live,text,params});
+   // Taken while the session is being compacted (`compact`): the same answer, the words kept as a message that waits.
+   if(chat.running&&chat.compacting) { queued(chat,text,[]); return ok({status:'queued',text}),true; }
+   // Files beside the words are the shared image cache's alone: one of a named profile's is refused (24.1, 24.2).
+   if(params.attachments!==undefined) return fail(4002,'invalid attachments'),true;
    // A test may hold the answer (#1837): it is decided once the test lets it go, as an Engine busy elsewhere answers late.
    const answer=()=>{ if(!chat.running) return ok({status:'rejected',text}); chat.steers.push(text); ok({status:'queued',text}); };
    if(state.steerLater) { const later=state.steerLater; state.steerLater=null; later(answer); return true; }
@@ -504,7 +505,8 @@ export function turnCalls(ctx) {
    const chat=chatOf(); if(!chat) return true;
    state.interrupts++;
    // The pinned Engine drops the messages queued behind the turn with it (`_interrupt_session_turn`,
-   // tui_gateway/session_lifecycle.py: queued_prompt and queued_prompts are cleared on every interrupt).
+   // tui_gateway/session_lifecycle.py: queued_prompt and queued_prompts are cleared on every interrupt). Their rows stay
+   // in the session, marked, for good (24.10).
    chat.queue=[];
    if(chat.starting) { chat.starting=null; chat.running=false; emit(chat,'error',{message:'Turn cancelled before the agent was ready'}); return ok({status:'interrupted'}),true; }
    if(chat.running) {

@@ -1,0 +1,5 @@
+{
+ "issue": 5068,
+ "date": "2026-12-25",
+ "en": { "title": "Commands and app boxes keep up in your conversations", "body": "A skill you just added appears in the “/” list while it is open, “/plan” and “/learn” read as you typed them after a reload, and an app's Connect button comes back by itself when the first check of who may press it gets no answer." }
+}

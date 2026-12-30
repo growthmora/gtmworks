@@ -18,7 +18,7 @@ const fn = name => {
 };
 const real = ['engine_project', 'engine_folder', 'sandbox_container', 'exit_container', 'screen_driver_container', 'engine_names', 'image_id_of', 'sandbox_reachable',
   'engine_line', 'engine_template_of', 'engine_template_before', 'template_name', 'agents_folder_of', 'engine_release_lines', 'set_engine_release', 'engine_files_revision', 'work_sandbox_ref',
-  'template_lines', 'engine_unchanged', 'agents_unchanged', 'agents_can_follow', 'plugin_revision_in', 'next_release_lines', 'board_staged', 'leaves_agents', 'agents_still_left'].map(fn).join('')
+  'template_lines', 'template_image', 'engine_unchanged', 'agents_unchanged', 'agents_can_follow', 'plugin_revision_in', 'next_release_lines', 'board_staged', 'leaves_agents', 'agents_still_left'].map(fn).join('')
   + ['agents_releases', 'engine_release_names'].map(name => `${new RegExp(`^${name}=.*$`, 'm').exec(install)[0]}\n`).join('');
 
 // What Compose would hash is a line per service; the Engine's follows the plugin revision in the file it is given and the
@@ -155,6 +155,13 @@ const later = at => {
 test('the pages can go first when only the Agents change and the release names the plugin each Engine loaded', t => {
   const run = ask(t, later, { ...follow, env: { PIN: 'sandbox-2' } });
   assert.deepEqual([run.status, run.said, run.stderr], [0, '', '']);
+});
+// #4544: an update that lasted longer than the time to the next main build skipped it, and its plugin with it.
+test('the pages can go first over a skipped build only when the release names the plugin of two builds ago', t => {
+  const skipped = named => at => { for (const company of ['first', 'second']) own(company, { revision: 'cccccccccccc' })(at); at.write('release/plugin.yaml', yaml(next)); at.write('release/plugin-revisions', named.map(one => `${one}\n`).join('')); };
+  const asked = named => { const run = ask(t, at => { later(at); skipped(named)(at); }, { ...follow, env: { PIN: 'sandbox-2' } }); return [run.status, run.said]; };
+  assert.deepEqual(asked([next, now, 'cccccccccccc']), [0, '']);
+  assert.deepEqual(asked([next, now]), [84, 'its pages are not proven with the version gtmworks-engine-first runs.']);
 });
 // A release built with no list (a plain build of the image) is still proven with the plugin it ships itself.
 test('the pages can go first when every Engine loaded the plugin the release ships, whatever the release names', t => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { apart, treeReads, unorderedReads, waiting } from '../scripts/ordered-reads.mjs';
+import { apart, pageFiles, savedBeside, treeReads, unorderedReads, waiting } from '../scripts/ordered-reads.mjs';
 
 // The source of the "several reads" flaky shape (#4455, spec #2749): a screen that asks for its state more than once and
 // draws each answer as it lands goes back in time when an older answer lands last. Every such read goes through one order
@@ -15,6 +15,12 @@ test('a read a component draws as it lands is named, and one asked through an or
   assert.deepEqual(reads(list(` useEffect(()=>{ let live=true; void fetch('/api/list',{cache:'no-store'}).then(rows=>{ if(live) setRows(rows); }); return ()=>{ live=false; }; },[]);`)), [`app/list.tsx:3 fetch('/api/list')`]);
   assert.deepEqual(reads(list(` useEffect(()=>reads.ask(signal=>fetch('/api/list',{signal}).then(r=>r.json()),setRows),[reads]);`)), []);
   assert.deepEqual(reads(list(` const load=async()=>{ const taken=await reads.take(()=>fetch('/api/list')); if(taken?.answer) setRows(taken.answer); };`)), []);
+});
+
+test('a component\'s own function that reads is no read outside an order while each call of it is inside one', () => {
+  const list = body => ({ 'app/list.tsx': `export function List() { const load=async signal=>{ const answer=await fetch('/api/list',{signal}); return answer.json(); }; ${body} }` });
+  assert.deepEqual(reads(list(`useEffect(()=>reads.ask(load,setRows)); const again=()=>reads.ask(signal=>load(signal),setRows);`)), []);
+  assert.deepEqual(reads(list(`useEffect(()=>reads.ask(load,setRows)); const again=async()=>setRows(await load());`)), [`app/list.tsx:1 fetch('/api/list')`]);
 });
 
 test('a write is no read, whatever its method is called', () => {
@@ -45,6 +51,8 @@ test('on the Plan board\'s page each read of its API is asked through an order',
   const page = text => reads({ 'addons/plan-board/public/page/rules.js': text }, { page: true });
   assert.deepEqual(page(`export async function load() { rules = await api('GET', 'rules'); draw(); }`), [`addons/plan-board/public/page/rules.js:1 api('GET', 'rules')`]);
   assert.deepEqual(page(`export const load = () => ruleReads.ask(() => api('GET', 'rules'), read => { rules = read; draw(); }); export const add = () => api('POST', 'rules', {});`), []);
+  // A read of gtmworks's own, and one a module makes as it loads, are reads of the page too.
+  assert.deepEqual(page(`const open = () => { fetch('/api/whats-new').then(show); }; if (list) api('GET', 'saved').then(draw);`), [`addons/plan-board/public/page/rules.js:1 fetch('/api/whats-new')`, `addons/plan-board/public/page/rules.js:1 api('GET', 'saved')`]);
 });
 
 test('no screen of the tree draws a read outside an order, but the ones still waiting to be moved, a list that only shrinks', () => {
@@ -53,6 +61,16 @@ test('no screen of the tree draws a read outside an order, but the ones still wa
     .map(({ file, line, reads }) => `${file}:${line}: ${reads.slice(0, 120)}: ask it through the screen's order (\`reads.ask\` of lib/read-order.ts, or \`useReads()\` of app/settled.tsx; page/read-order.js on the Plan board), so an older answer never replaces a newer one`);
   assert.deepEqual(more, []);
   assert.deepEqual(before.filter(file => !found.some(one => one.file === file)), [], 'every read of these is asked through an order: take them out of scripts/ordered-reads-waiting.json');
+});
+
+test('a change of the board the Plan board\'s page holds is saved by the board\'s own write, so no read on its way takes it back', () => {
+  const page = text => savedBeside(new Map([['page/star.js', text]])).map(({ file, line, reads }) => `${file}:${line} ${reads}`);
+  // #4455: the star was drawn on the board and saved beside its writes, and a read asked before the press drew it back.
+  assert.deepEqual(page("export function star() {\n held.board.you.starred = true;\n api('PUT', `boards/${id}/star`, {});\n}"), ['page/star.js:3 api(\'PUT\', `boards/${id}/star`)']);
+  assert.deepEqual(page("export function star() { held.board.you.starred = true; write('PUT', `boards/${id}/star`, {}); }"), []);
+  // A save that changes no part of the board held is nobody's to order.
+  assert.deepEqual(page("export function view() { held.view = 'table'; api('PUT', `boards/${id}/view`, {}); }"), []);
+  assert.deepEqual(savedBeside(pageFiles()).map(({ file, line, reads }) => `${file}:${line}: ${reads}: save it with \`write\` of page/board.js, which a read of the board on its way asks about`), []);
 });
 
 test('each read kept apart from the orders is still there, with its reason', () => {

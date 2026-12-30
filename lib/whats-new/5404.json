@@ -1,0 +1,8 @@
+{
+ "issue": 5404,
+ "date": "2026-12-27",
+ "en": {
+  "title": "Give an agent a sign-in and it may use it",
+  "body": "When you give an agent a name and a password in the chat and ask it to sign in, it is now told to type both on its Screen itself and carry on, only on the site you gave them for."
+ }
+}

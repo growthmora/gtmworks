@@ -1,5 +1,6 @@
 import { boardSettings, uuid } from '../contract.mjs';
 import { foldedSql, likes } from '../public/folded.mjs';
+import { askedAs } from '../public/meant.mjs';
 import { Refused } from '../refused.mjs';
 import { boardFor, boardOf, mayMakeBoards, notFound, readBoard, roleOn, settingColumns, visibilities } from './access.mjs';
 import { recordActivity, mirrorsOfBoard } from './activity.mjs';
@@ -221,7 +222,8 @@ export const boardMenuStore=({inCompany})=>({
    */
   archived:(by,boardId,{q='',after}={})=>inCompany(by,async db=>{
    const access=await readBoard(db,by,boardId);
-   const said=likes(q);
+   return askedAs(q,async words=>{
+   const said=likes(words);
    // A mirror (#1379) has no name of its own: it comes with the card it shows, as the person may see it.
    const rows=await db.query(`select to_char(c.archived_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "cursorAt",c.id,c.name,c.mirror_of as "mirrorOf",c.list_id as list,l.name as "listName",c.archived_at as "archivedAt",l.archived_at is not null as "listArchived"
     from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.board_id=$1 and c.archived_at is not null and ${foldedSql('c.name')} like all($2::text[])
@@ -233,6 +235,7 @@ export const boardMenuStore=({inCompany})=>({
    const lists=await db.query(`select l.id,l.name,l.archived_at as "archivedAt",(select count(*)::int from plan_board.cards c where c.list_id=l.id and c.archived_at is null) as cards
     from plan_board.lists l where l.board_id=$1 and l.archived_at is not null and ${foldedSql('l.name')} like all($2::text[]) order by l.archived_at desc,l.id limit 1000`,[access.id,said]);
    return {cards,lists,...next};
+   },found=>!found.cards.length&&!found.lists.length);
   },{snapshot:true}),
   /**
    * One act on items of a board's archive (#1381), by its Members and Admins: archived lists restored, archived Plan

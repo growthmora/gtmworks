@@ -1,0 +1,6 @@
+/* The link to where a cause is put right, after the words that say it (app/run-cause.tsx, #5382). */
+.gw .cause-fix { font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); text-decoration: underline; text-underline-offset: 2px; border-radius: var(--gw-r-xs); }
+@media (max-width: 767px) {
+  .gw .cause-fix { position: relative; }
+  .gw .cause-fix::before { content: ""; position: absolute; inset: -11px 0; }
+}

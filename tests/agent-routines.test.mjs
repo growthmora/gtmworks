@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withNoEngine, engineServing } from './engine-records.mjs';
-import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, readRoutineRun, readRoutineRuns, readRoutineWeek, readRunningRoutines, editRoutine } from '../lib/engine/routines.mjs';
+import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, readRoutineReplies, readRoutineRun, readRoutineRuns, readRoutineWeek, readRunningRoutines, editRoutine } from '../lib/engine/routines.mjs';
 import { startRun } from '../lib/engine/runs.mjs';
 import { readToolsets } from '../lib/engine/agents.mjs';
 import { readCompanyRoutines, readCompanyRoutineWeek, readAgentRoutines, changeAgentRoutine, readRoutineLastResult, readRoutineRuns as readAgentRuns, readRoutineRun as readAgentRun, readRoutineRunFile, readRoutineChoices } from '../lib/agent-routines.mjs';
 import { readConfig } from '../lib/engine/config.mjs';
 import { cronOf, formOf, scheduleLabel, whenOf } from '../lib/routine-schedule.mjs';
-import { profileConfig, noAgentGets, fixedToolsets, managedToolsets } from '../lib/agent-toolsets.mjs';
+import { disabledToolsets, profileConfig, noAgentGets, fixedToolsets, managedToolsets } from '../lib/agent-toolsets.mjs';
 import { i18n } from '../lib/i18n.mjs';
 
 // An Agent's Routines (#31) are the cron jobs of its own Engine profile (ADR 0016, decision of 2026-11-16): the contract
@@ -27,6 +27,17 @@ async function twoAgents() {
 }
 const cronCalls=fake=>fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/cron/'));
 const profileOfCall=request=>new URL(request.path,'http://m').searchParams.get('profile');
+
+// #5330: a Routine made for a webhook is dated a hundred years on, and only its webhook's events start it.
+test('a webhook\'s own Routine says that an event starts it, and names no next run', async () => {
+ const fake=await twoAgents();
+ try {
+  assert.equal((await createRoutine(at(fake,adsProfile),{name:'payments',prompt:'Record it',schedule:'2126-01-01T00:00:00Z'})).state,'done');
+  const [read]=(await readRoutines(at(fake,adsProfile))).routines;
+  assert.deepEqual([read.schedule.kind,read.nextRunAt,read.on],['event',null,true]);
+  assert.equal(scheduleLabel(i18n().t,read.schedule),'When its webhook gets an event');
+ } finally { await fake.close(); }
+});
 
 test('each Agent\'s Routines are made and listed in its own profile, every request names it, and one list never holds the other\'s', async () => {
  const fake=await twoAgents();
@@ -287,7 +298,7 @@ test('a profile\'s own tool lists never win over the managed configuration, and 
   assert.equal(read.state,'found');
   const [listed,disabled]=[read.config.platform_toolsets.api_server,read.config.agent.disabled_toolsets];
   assert.deepEqual(listed,[...managedToolsets],'the config read holds the managed list');
-  assert.deepEqual(disabled,[...noAgentGets],'the config read holds the managed disabled list');
+  assert.deepEqual(disabled,[...disabledToolsets],'the config read holds the managed disabled list');
   const answer=await (await fetch(`${fake.address}/p/${adsProfile}/v1/toolsets`,{headers:{Authorization:'Bearer test-only-key'}})).json();
   for(const toolset of answer.data.filter(each=>listed.includes(each.name)||disabled.includes(each.name)))
    assert.equal(toolset.enabled,listed.includes(toolset.name)&&!disabled.includes(toolset.name),`${toolset.name} agrees with the config read`);
@@ -444,6 +455,22 @@ test('the team chat switch writes the job\'s own delivery setting and reads it b
   // One Agent's job is never switched through another's profile.
   assert.equal((await deliverRoutine(at(fake,seoProfile),{id:routine.id,toTeamChat:true})).state,'missing');
   assert.equal(job().deliver,'telegram,bot-chat:other');
+ } finally { await fake.close(); }
+});
+
+test('a Routine whose Agent asked a sub-agent for help shows what the Agent answered, not what the sub-agent did', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Ads summary',prompt:'Send me a summary',schedule:'0 9 * * *'});
+  fake.settings.cronReply='The whole report.';
+  await triggerRoutine(at(fake,adsProfile),{id:routine.id});
+  const {session}=(await readLastResult(at(fake,adsProfile),{id:routine.id})).result;
+  // The Engine keeps the sub-agent's session as a child of the run's, with no mark of what it is but its source, and its own
+  // read of the run goes on into it (gtmworks-plugin/session_reads.py).
+  fake.settings.sessions.set('help',{profile:adsProfile,parent_session_id:session,source:'subagent',started_at:Date.now()/1000,messages:[{role:'user',content:'Read the leads'},{role:'assistant',content:'Only the leads.'}]});
+  assert.equal((await readLastResult(at(fake,adsProfile),{id:routine.id})).result.text,'The whole report.');
+  assert.equal((await readRoutineRuns(at(fake,adsProfile),{id:routine.id})).runs[0].result,'The whole report.');
+  assert.equal((await readRoutineReplies(at(fake,adsProfile),{id:routine.id})).runs[0].reply,'The whole report.');
  } finally { await fake.close(); }
 });
 

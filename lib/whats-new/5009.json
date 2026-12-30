@@ -1,0 +1,5 @@
+{
+ "issue": 5009,
+ "date": "2026-12-25",
+ "en": { "title": "A notification opens its card every time you press it", "body": "On the Plan board, a notification or a search result pressed again after you closed its card opens the card again, and pressing a comment’s time keeps the board’s filter on." }
+}

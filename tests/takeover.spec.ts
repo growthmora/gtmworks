@@ -133,7 +133,7 @@ test('the Screen, the board and the Team chat go on in their open pages, and con
  await details.locator('section.dp-sec').filter({has:page.getByRole('heading',{name:/^Agent’s screen/})}).getByRole('button',{name:'Watch',exact:true}).click();
  const view=page.getByRole('dialog',{name:'Ads’s screen'}); const picture=view.locator('.scr__live:not(.is-waiting) canvas');
  await expect(picture).toBeVisible();
- await view.getByRole('button',{name:'Take control'}).click(); await view.getByRole('button',{name:'Allow for this session'}).click();
+ await view.getByRole('button',{name:'Take control'}).click();
  await expect(view.locator('.vw-mode b')).toHaveText('You have control');
 
  const card=fake.settings.kanban.task({title:'Moved across the takeover',status:'ready',assignee:profile});

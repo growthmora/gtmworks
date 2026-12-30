@@ -1,4 +1,5 @@
 import { hex } from './words.mjs';
+import { vaultBox } from './vault.mjs';
 import { offerPlugin, offerSkill, openBox } from './cards.mjs';
 import { labelsOf } from './model.mjs';
 
@@ -31,7 +32,7 @@ import { labelsOf } from './model.mjs';
  * @param {any} ctx the fake chat socket's parts, which tests/fake-hermes-socket.mjs puts together
  */
 export function watchOf(ctx) {
- const {settings}=ctx;
+ const {settings,state:shared}=ctx;
  /** @type {Map<string,any>} */
  const chats=new Map();
  const isBotChat=(/** @type {unknown} */ id)=>typeof id==='string'&&[...settings.botChats.values()].some(chat=>chat.id===id);
@@ -40,8 +41,9 @@ export function watchOf(ctx) {
   return chats.get(id);
  };
  const send=(/** @type {any} */ ws,/** @type {any} */ event)=>{ if(ws.readyState===ws.OPEN) ws.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:event})); };
- const publish=(/** @type {any} */ chat,/** @type {string} */ type,/** @type {any} */ payload={})=>{
-  const event={type,session_id:chat.id,payload,seq:++chat.seq,execution_generation:chat.generation,admission_id:chat.admission};
+ // `outOfTurn`: a frame published once its turn ended names no turn, as a background sub-agent's does (26.4).
+ const publish=(/** @type {any} */ chat,/** @type {string} */ type,/** @type {any} */ payload={},outOfTurn=false)=>{
+  const event={type,session_id:chat.id,payload,seq:++chat.seq,...(outOfTurn?{}:{execution_generation:chat.generation,admission_id:chat.admission})};
   chat.ring.push(event);
   for(const ws of chat.watchers) send(ws,event);
  };
@@ -51,16 +53,34 @@ export function watchOf(ctx) {
   :{kind,prompt_id:asking.request_id,execution_generation:chat.generation,command:asking.command,description:asking.description,choices:asking.choices,timeout_s:300};
  const openPrompts=(/** @type {any} */ chat)=>!chat.run?[]:[
   ...chat.run.asked.filter((/** @type {any} */ asked)=>asked.live&&!asked.settled).map((/** @type {any} */ asked)=>promptOf(chat,'clarify',asked)),
-  ...chat.run.approvals.filter((/** @type {any} */ asking)=>asking.live&&!asking.settled).map((/** @type {any} */ asking)=>promptOf(chat,'approval',asking))];
+  ...chat.run.approvals.filter((/** @type {any} */ asking)=>asking.live&&!asking.settled).map((/** @type {any} */ asking)=>promptOf(chat,'approval',asking)),
+  ...(chat.signIn?[chat.signIn.prompt]:[])];
  const usage={model:'fake-model',input:0,output:0,total:0,calls:1};
+ // delegate_task on a Bot Chat (./subagents.mjs). The Engine's own Turn that answers the result is not played here: the
+ // probe recorded none for a Bot Chat.
+ const delegate=(/** @type {string} */ id,/** @type {any} */ args)=>{
+  const chat=chatFor(id); const profile=[...settings.botChats].find(([,bot])=>bot.id===id)?.[0]??'default';
+  const port={stored:id,live:id,profile,model:'fake-model',after:(chat.after??=[]),finished:()=>{},
+   emit:(/** @type {string} */ type,/** @type {any} */ payload)=>publish(chat,type,payload,!chat.running)};
+  const answer=ctx.subagents.delegate(port,args);
+  // With no turn running, they go on at once.
+  if(!chat.running) for(const job of chat.after.splice(0)) void job();
+  return answer;
+ };
+ // What runs once a turn of the chat ended.
+ const afterTurn=(/** @type {any} */ chat)=>{ for(const job of (chat.after??[]).splice(0)) void job(); };
 
  return {
+  publish:(/** @type {string} */ id,/** @type {string} */ type,/** @type {any} */ payload)=>publish(chatFor(id),type,payload),
+  delegate,
   // Who is attached to a Bot Chat now, and the numbered frames of its latest turn: a test reads what a viewer was sent.
   state:{
    watchers:(/** @type {string} */ id)=>chatFor(id).watchers.size,
    frames:(/** @type {string} */ id)=>chatFor(id).ring.map((/** @type {any} */ event)=>structuredClone(event)),
    // A test says the stream no longer holds the turn's earlier frames.
    trim:(/** @type {string} */ id,on=true)=>{ chatFor(id).trimmed=on; },
+   // What a viewer of the plugin's route gives for the box that waits (#5402), by the request's id: one that no longer waits is dropped.
+   signIn:(/** @type {string} */ id,/** @type {string} */ request,/** @type {string} */ value)=>{ const one=chatFor(id).signIn; if(one?.prompt.prompt_id===request) one.answer(value); },
   keep:(/** @type {string} */ id,on=true)=>{ chatFor(id).keep=on; },
    trimmed:(/** @type {string} */ id)=>chatFor(id).trimmed===true,
    // A test says the Engine's Turn moved on to another generation, so a Stop that names the old one is stale (#2082).
@@ -73,6 +93,7 @@ export function watchOf(ctx) {
    chat.generation+=1; chat.admission=hex(16); chat.running=true; chat.run=run;
    // The Engine numbers a session's stream on across its turns; the fake starts each turn's afresh unless asked (`keep`).
    if(!chat.keep) { chat.ring=[]; chat.seq=0; }
+   chat.vaultClosed=false;
    let tools=0;
    publish(chat,'session.info',{running:true});
    publish(chat,'message.start',{});
@@ -85,10 +106,14 @@ export function watchOf(ctx) {
     // stream (./cards.mjs).
     box:(/** @type {string[]} */ asked)=>{
      const given={settings,profile:run.profile,timeout:settings.chat.cardTimeout,publish:(/** @type {string} */ type,/** @type {any} */ payload)=>publish(chat,type,payload)};
+     // The box for a sign-in or a code (#5402), as `vault:save_login` or `vault:enter_code`.
+     if(asked[0].startsWith('vault:')) return vaultBox({vault:settings.chat.vault,action:asked[0].slice(6),turn:chat,publish:given.publish});
      const box=asked[0].startsWith('plugin:')?offerPlugin({...given,name:asked[0].slice(7),chat:chat.id}):asked[0].includes('/')?offerSkill({...given,id:asked[0],chat:chat.id}):openBox({...given,apps:asked});
      settings.chat.cards.set(box.op,{chat:{live:chat.id},settle:(/** @type {any} */ answer)=>box.settle(answer.settled_by??'continue')});
      return box;
     },
+    // The model's reasoning before a call or its reply (#5523), as the socket's turns stream it.
+    thinking:(/** @type {string} */ text)=>publish(chat,'reasoning.delta',{text}),
     step:(/** @type {{tool:string,said?:string,args?:object}} */ step,/** @type {string} */ call)=>{
      tools++;
      publish(chat,'tool.generating',{name:step.tool});
@@ -96,13 +121,14 @@ export function watchOf(ctx) {
      // Hermes's own label of a call to a connected app (#1329), sent beside the call as the session stream's `tool.start` does.
      const labels=labelsOf(new Map(),step.tool,step.args??{});
      publish(chat,'tool.start',{name:step.tool,tool_call_id:call,args:step.args??{},...(labels.length?{labels}:{})});
+     if(step.tool==='delegate_task') delegate(chat.id,step.args??{});
     },
     stepDone:(/** @type {{tool:string,failed?:boolean,result?:string}} */ step,/** @type {string} */ call)=>
      publish(chat,'tool.complete',{name:step.tool,tool_call_id:call,result:step.result??'{"success": true}',is_error:step.failed===true}),
     // The model has its tools' answers and writes the reply.
     writing:()=>{ if(tools) { publish(chat,'agent.step',{step:2}); publish(chat,'session.usage',{...usage}); } },
     delta:(/** @type {string} */ text)=>publish(chat,'message.delta',{text}),
-    done:(/** @type {string} */ text)=>{ publish(chat,'session.info',{running:false}); publish(chat,'message.complete',{text,outcome:'completed'}); chat.running=false; chat.run=null; },
+    done:(/** @type {string} */ text)=>{ publish(chat,'session.info',{running:false}); publish(chat,'message.complete',{text,outcome:'completed'}); chat.running=false; chat.run=null; afterTurn(chat); },
     // The turn's model call failed: its end names no reply.
     // `more` is what a test says the end carries besides (the stream's `error_surface`, the turn's `persisted_turn`).
     failed:(/** @type {any} */ more)=>{ publish(chat,'session.info',{running:false}); publish(chat,'message.complete',{text:'',outcome:'failed',...(more??{})}); chat.running=false; chat.run=null; },
@@ -145,6 +171,7 @@ export function watchOf(ctx) {
     if(!chat.running||params.execution_generation!==chat.generation) return fail(4009,'stale_generation'),true;
     const run=chat.run;
     run.interrupted=true; run.stopped=true;
+    if(typeof params.hold_queue==='boolean') ctx.teamShelf.interrupted(params.session_id);
     // The turn is waiting on a hold, a prompt or a word: each ends.
     run.release?.(); run.resumeWriting?.();
     return ok({execution_state:'running'}),true;
@@ -160,6 +187,17 @@ export function watchOf(ctx) {
     asked.settled='answered'; asked.answer=String(params.answer??'');
     return ok({status:'resolved',prompt_id:asked.prompt_id}),true;
    }],
+   // The sub-agents working on the chat, and one stopped (section 26b).
+   [['subagent.list'],({params,ok,fail})=>(shared.refuseSubagentList?fail(5000,'the list is not read'):ok(ctx.subagents.list(params.session_id)),true)],
+   [['subagent.interrupt'],({params,ok})=>(ok(ctx.subagents.interrupt(params.session_id,params.subagent_id)),true)],
+   [['session.control.read'],({params,ok})=>(ok({control:ctx.teamShelf.control(params.session_id)}),true)],
+   [['session.control'],({params,ok})=>{
+    const [kind,verb]=String(params.action).split('.');
+    ctx.teamShelf.act(params.session_id,kind,verb);
+    return ok({control:ctx.teamShelf.control(params.session_id)}),true;
+   }],
+   // A command or a Skill on a Bot Chat (#4476), as the plugin's route runs one (./commands.mjs).
+   [['command.dispatch'],call=>ctx.botChatCommand(call,chatFor(call.params.session_id).running)],
    // The box closed by a viewer (tui_gateway/methods_connectors.py connection.respond): by the card's own id, for the session
    // that opened it.
    [['connection.respond'],({params,ok,fail})=>{

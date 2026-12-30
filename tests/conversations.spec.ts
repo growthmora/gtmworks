@@ -405,7 +405,7 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
   await expect(face).toHaveAttribute('data-state','thinking');
   await expect(page.locator('#details .fw--lg > .dot')).toHaveClass(/\bdot--thinking\b/);
   expect(await face.locator('.f-swirl').evaluate(element=>{ const style=getComputedStyle(element); return [style.animationName,style.animationDuration,style.animationIterationCount].join(' '); })).toBe('gw-face-swirl 3.4s infinite');
-  expect(await page.locator('#details .dp-id__state').textContent()).toBeTruthy();
+  await expect.poll(()=>page.locator('#details .dp-id__state').textContent()).toBeTruthy();
   // The Turn ends: the face is done for 1600ms, its eyes smiling and a hop. The page writes both down as they happen, as the
   // hop is over in 620ms and a busy machine asks later than that. That it is never longer is held on a clock of its own
   // (tests/components/agent-face.test.tsx, "done lasts its 1600ms from the frame that shows it"): here a late frame is the

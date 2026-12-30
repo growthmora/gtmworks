@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inEdgeBand, scrollAxes, chatPlace, placeOrder, placeChanges, canMove, canDrop, columnOfCard, columnText, cardSymbol, moveTarget, refusalKey, waitsOn, waitsOnReader, undoTarget } from '../lib/board-columns.mjs';
+import { inEdgeBand, scrollAxes, chatPlace, placeOrder, placeChanges, canMove, canDrop, columnOfCard, columnText, cardSymbol, moveTarget, refusalKey, handMoves, waitsOn, waitsOnReader, undoTarget } from '../lib/board-columns.mjs';
 
 // The Engine's own workflow (#2154): its eight columns in its order, each with its label, and its manual move allow-list
 // (hermes_cli/kanban_workflow.py DEFAULT_WORKFLOW, as GET /workflow answers it). No test here writes a second copy of it.
@@ -205,4 +205,20 @@ test('Undo of a window act asks for the column the Task left, or Ready for Runni
  assert.equal(undoTarget(workflow, 'done', 'blocked'), null);
  assert.equal(undoTarget(workflow, 'ready', 'ready'), null);
  assert.equal(undoTarget(null, 'ready', 'blocked'), null);
+});
+
+// #4908: the right-click menu and the selection bar offer every move the Engine takes by hand, and no other.
+test('the moves offered by hand are the Engine\'s own for the Tasks chosen, in its column order, each by the name a person knows it by (#4908)', () => {
+ const offered = (...columns) => handMoves(workflow, columns).map(({ to, act }) => `${act} ${to}`);
+ assert.deepEqual(offered('ready'), ['move triage', 'move todo', 'move scheduled', 'block blocked', 'move review', 'complete done']);
+ assert.deepEqual(offered('todo'), ['move triage', 'move scheduled', 'move ready']);
+ // Taking a blocked Task to Ready is Unblock, as the Task window names it.
+ assert.deepEqual(offered('blocked'), ['move triage', 'move todo', 'move scheduled', 'unblock ready', 'complete done']);
+ // Several Tasks: each move that at least one of them may make; Ready is Unblock only while no other Task could go there.
+ assert.deepEqual(offered('ready', 'todo', 'ready'), ['move triage', 'move todo', 'move scheduled', 'move ready', 'block blocked', 'move review', 'complete done']);
+ assert.deepEqual(offered('ready', 'blocked').filter(move => move.endsWith('ready')), ['unblock ready']);
+ assert.deepEqual(offered('todo', 'blocked').filter(move => move.endsWith('ready')), ['move ready']);
+ // A column the workflow lists no move from, and a board whose workflow is not read, offer none.
+ assert.deepEqual(offered('a column of tomorrow'), []);
+ assert.deepEqual(handMoves(null, ['ready']), []);
 });

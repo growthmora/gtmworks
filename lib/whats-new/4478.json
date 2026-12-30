@@ -1,0 +1,5 @@
+{
+ "issue": 4478,
+ "date": "2026-12-25",
+ "en": { "title": "Old private Conversations' Activity log rows are closed too", "body": "A row the old board wrote about a private Conversation is now read only by that Conversation's person and the Administrators." }
+}

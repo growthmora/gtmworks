@@ -35,6 +35,44 @@ test('a send forwarded behind the gateway\'s own Turn is queued, and the live re
  assert.equal(lines.at(-1).run,sent.turn);
 });
 
+// #5557: a page may open its live read (the sidebar's poll names the Turn) while the submit is still on its way, before the
+// Engine said whether it runs the message or forwards it. Read as running, the page took "waits its turn" off for good.
+const readWhileSubmitting=async(/** @type {string} */ conversation,/** @type {string} */ text)=>{
+ let answer=()=>{}; fake.settings.chat.beforeSubmit=new Promise(resolve=>{ answer=()=>resolve(undefined); });
+ const sending=sendTurn({conversation,text});
+ await until(()=>openTurn(conversation),'the send to be named');
+ /** @type {any[]} */ const lines=[]; const stop=new AbortController();
+ const reading=(async()=>{ for await(const line of turnLines(conversation,stop.signal,[],{sends:true})) { lines.push(line); if('end' in line) break; } })();
+ await new Promise(resolve=>setTimeout(resolve,50));
+ return {lines,reading,stop,views:()=>lines.filter(line=>'run' in line&&!('end' in line)),answered:()=>{ answer(); return sending; }};
+};
+test('a live read opened before the Engine answered a send draws no Turn until the answer, and none for one it forwarded (#5557)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.wake(session,kanbanWake({id:'t_3',title:'Plan the May ads',assignee:'ads'},'crashed'));
+ const read=await readWhileSubmitting(conversation,'Is the file updated yet?');
+ try {
+  assert.deepEqual(read.lines,[],'nothing says the Turn runs while the Engine has not answered');
+  const sent=await read.answered();
+  await until(()=>read.lines.some(line=>'sent' in line),'the message to be told');
+  assert.deepEqual(read.views(),[],'forwarded, it waits');
+  fake.settings.chat.wakeEnd(session,'The task is being tried again.');
+  await read.reading;
+  assert.ok(read.views().length>0&&read.views().every(line=>line.run===sent.turn&&typeof line.began==='number'),JSON.stringify(read.lines));
+ } finally { read.stop.abort(); }
+});
+test('a live read opened before the Engine answered a send draws its Turn once it is taken (#5557)',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const read=await readWhileSubmitting(conversation,'DELAY 30\nREPLY Yes.');
+ try {
+  assert.deepEqual(read.lines,[]);
+  const sent=await read.answered();
+  await until(()=>read.views().length,'the Turn to be drawn');
+  assert.equal(read.views()[0].run,sent.turn);
+ } finally { read.stop.abort(); }
+});
+
 // CodeRabbit on #3034: a dev server's reload keeps the Conversations the holder held (lib/open-turns.mjs), made before
 // `forwarded` was part of one; such a Conversation's forwarded send still begins and ends its Turn.
 test('a Conversation held from before forwarded sends were marked still takes one, and its Turn begins and ends',async()=>{

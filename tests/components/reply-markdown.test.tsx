@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { ConversationTurns } from '@/app/conversation-thread';
 import type { ConversationRecord } from '@/lib/conversation-frame';
+import '@/app/artifact-pane';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
@@ -380,4 +381,80 @@ test('an Arabic quote is drawn with its line on the right, a checklist with boxe
   expect(bubble.textContent).not.toMatch(/[>~[\]]/);
   document.body.replaceChildren();
  }
+});
+
+// #5479: a link in a reply is told from the words around it with no hover, as a phone has none.
+const linksReply = (address: string) => [
+ `## Read [the heading](${address})`, `The ticket is [this one](${address}) and **the [bold one](${address})**.`, `- See [the item](${address})`,
+ `> Quoted from [the source](${address})`, `| Page | State |\n|---|---|\n| [the page](${address}) | open |`,
+ `## اقرا [العنوان](${address})`, `التذكرة هي [دي](${address}) و**كمان [التانية](${address})** هنا.`, `- شوف [البند](${address}) ده`,
+ `> منقول من [المصدر](${address}) الأصلي`, `| الصفحة | الحالة |\n|---|---|\n| [الصفحة دي](${address}) | مفتوحة |`,
+].join('\n\n');
+const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+// The luminance of these colours laid one over the other, the first at the bottom.
+const luminance = (layers: string[]) => {
+ paint.clearRect(0, 0, 1, 1);
+ for (const layer of layers) { paint.fillStyle = layer; paint.fillRect(0, 0, 1, 1); }
+ const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3).map(value => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+ return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const lineContrast = (link: HTMLElement) => {
+ const behind: string[] = [];
+ for (let one: HTMLElement | null = link; one; one = one.parentElement) behind.unshift(getComputedStyle(one).backgroundColor);
+ const [low, high] = [luminance(['#121212', ...behind]), luminance(['#121212', ...behind, getComputedStyle(link).textDecorationColor])].sort((a, b) => a - b);
+ return (high + 0.05) / (low + 0.05);
+};
+const expectSeen = (links: HTMLElement[], where: string) => {
+ for (const link of links) {
+  expect(getComputedStyle(link).textDecorationLine, `${link.textContent} ${where}`).toBe('underline');
+  expect(lineContrast(link), `${link.textContent} ${where}`).toBeGreaterThanOrEqual(3);
+ }
+};
+
+test('a web link in a reply is underlined with no hover, wherever it stands in the reply, in Arabic and in English, on a phone and a computer', async () => {
+ const body = linksReply('https://example.com/issues/5479');
+ for (const width of [390, 1440]) {
+  await page.viewport(width, 900);
+  for (const [where, node] of [
+   ['in a Conversation', transcript(talk([sent, reply(body)]))],
+   ['in a Team chat', transcript(talk([sent, reply(body)]), { team: true })],
+   ['while it is written', transcript(talk([sent], { pending: true }), { live: { view: null, reply: body, working: true } })],
+  ] as const) {
+   const screen = await render(node);
+   await expect.poll(() => screen.container.querySelectorAll('.bubble--agent a.link').length).toBe(12);
+   const links = [...screen.container.querySelectorAll<HTMLElement>('.bubble--agent a.link')];
+   for (const place of ['h2', 'p', 'li', 'blockquote', 'td', 'strong']) for (const dir of ['ltr', 'rtl']) {
+    expect(links.some(link => link.closest(place) && getComputedStyle(link.closest(place)!).direction === dir), `${place} ${dir}`).toBe(true);
+   }
+   expectSeen(links, `${where} at ${width}`);
+   document.body.replaceChildren();
+  }
+ }
+});
+
+test('a long address wraps inside its bubble, a file link keeps its look, and a link outside a reply is not underlined at rest', async () => {
+ await page.viewport(390, 844);
+ const address = `https://example.com/${'a-long-address-'.repeat(20)}`;
+ const screen = await render(<>{transcript(talk([sent, reply(`It is at ${address} for now.\n\nThe report is in [report.pdf](report.pdf).`, { files: [{ id: 0, key: 'f1', name: 'report.pdf' }] })]))}<a className="link" href="/sign-in">Back</a></>);
+ const bubble = screen.container.querySelector<HTMLElement>('.bubble--agent')!;
+ const link = bubble.querySelector<HTMLElement>('a.link')!;
+ expect(link.getClientRects().length).toBeGreaterThan(1);
+ expect(bubble.scrollWidth).toBeLessThanOrEqual(bubble.clientWidth);
+ expect(link.getBoundingClientRect().right).toBeLessThanOrEqual(bubble.getBoundingClientRect().right);
+ const file = getComputedStyle(bubble.querySelector('.flink')!);
+ expect([file.textDecorationLine, file.display, file.fontWeight]).toEqual(['underline', 'inline-flex', '600']);
+ expect(getComputedStyle(screen.getByRole('link', { name: 'Back' }).element()).textDecorationLine).toBe('none');
+});
+
+test('a web link in a Markdown file is underlined in its preview under the reply and in the pane beside the chat', async () => {
+ const real = window.fetch;
+ vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => String(input).endsWith('/files/conversation/cv-2/f-md') ? Promise.resolve(new Response('# Report\n\nRead [the source](https://example.com/source).')) : real(input, init));
+ const screen = await render(transcript(talk([sent, reply('The numbers are in [report.md](report.md).', { files: [{ id: 0, key: 'f-md', name: 'report.md' }] })])));
+ await screen.getByRole('button', { name: 'report.md' }).click();
+ const preview = screen.getByRole('region', { name: 'Preview of report.md' });
+ await expect.element(preview.getByRole('link', { name: 'the source' })).toBeVisible();
+ expectSeen([preview.getByRole('link', { name: 'the source' }).element() as HTMLElement], 'in the preview');
+ await preview.getByRole('button', { name: 'Open', exact: true }).click();
+ await expect.poll(() => document.querySelector('.made__doc a.link')).not.toBeNull();
+ expectSeen([document.querySelector<HTMLElement>('.made__doc a.link')!], 'in the pane');
 });

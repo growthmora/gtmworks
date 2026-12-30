@@ -1,0 +1,8 @@
+{
+ "issue": 5256,
+ "date": "2026-12-26",
+ "en": {
+  "title": "The update notice stays closed while you write",
+  "body": "Once you close the notice that gtmworks was updated, starting a new line with Shift+Enter no longer brings it back."
+ }
+}

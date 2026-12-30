@@ -8,6 +8,7 @@ export function bothListeners(connection:ListenerConnection):boolean;
 export function managementAddress(connection:ListenerConnection,port?:number):string;
 export function onProfile(profile:string,path:string):string;
 export type FailureCause='timedOut'|'refused'|'nameNotFound'|'noNetwork'|'failed';
+export const nothingConnected:ReadonlySet<string>;
 export function failureCause(error:unknown):FailureCause;
 export class EngineFailure extends Error {
  constructor(cause:FailureCause|'notAllowed',sent:boolean,error?:unknown);

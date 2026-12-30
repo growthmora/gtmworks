@@ -338,7 +338,7 @@ test('the Projects section folded while it is read again holds only its head',as
   await expect.poll(async()=>(await sidebar(page).boundingBox())!.height,'the folded section holds only its head').toBeLessThan(head*2);
  } finally {
   release();
-  if(await fold().getAttribute('aria-expanded').catch(()=>null)==='false') await fold().click();
+  if(await fold().and(page.locator('[aria-expanded="false"]')).count()) await fold().click();
   await expect(fold()).toHaveAttribute('aria-expanded','true');
  }
 });

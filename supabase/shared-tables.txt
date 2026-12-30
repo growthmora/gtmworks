@@ -14,5 +14,8 @@ outside_assistant_uses
 addon_person_erasures
 # Screen note pictures waiting for the worker to remove them, by path alone; not a Company's own table (#4104).
 screen_note_picture_drops
+# Whiteboards deleted for good, waiting for the worker to empty each one's folder of images, by the board's id alone; not a
+# Company's own table (#5052).
+whiteboard_image_drops
 # The one key /mcp shows the database's API with an Outside assistant's token (#2134); the install's, no Company's.
 outside_assistant_door

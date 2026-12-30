@@ -206,6 +206,8 @@ test('Copy takes the reply as written, and "Copy full response" every part of it
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await open(page,conversation);
  const clipboard=()=>page.evaluate(()=>navigator.clipboard.readText());
+ // What a document takes of it (#5307).
+ const html=()=>page.evaluate(async()=>(await (await navigator.clipboard.read())[0].getType('text/html')).text());
  const replies=page.locator('.msg[data-author=agent]');
  await expect(replies).toHaveCount(3);
  const first=replies.first().getByRole('toolbar');
@@ -215,6 +217,13 @@ test('Copy takes the reply as written, and "Copy full response" every part of it
  await first.getByRole('button',{name:'Copy the last part'}).click();
  await expect(first.getByRole('button',{name:'Copied'})).toBeVisible();
  await expect.poll(clipboard).toBe(plan);
+ const drawn=/<h2[^>]*>The plan<\/h2>.*<li[^>]*><strong[^>]*>Monday:<\/strong> the teaser<\/li>.*<a href="https:\/\/example\.com\/post">The post<\/a>/;
+ expect(await html()).toMatch(drawn);
+ // Selected and copied by hand, the same words go out the same, with nothing of the page's look.
+ await replies.first().getByRole('heading',{name:'The plan'}).evaluate(heading=>getSelection()!.selectAllChildren(heading.closest('.bubble')!));
+ await page.keyboard.press('ControlOrMeta+c');
+ await expect.poll(clipboard).toMatch(/^The plan\s+Monday: the teaser\s+The post$/);
+ expect(await html()).toMatch(drawn); expect(await html()).not.toMatch(/style=|class=/);
  await expect(replies.nth(1).getByRole('button',{name:'Copy full response'})).toHaveCount(0);
  await replies.nth(1).getByRole('button',{name:'Copy'}).click();
  await expect.poll(clipboard).toBe('15,000 a month.');
@@ -256,6 +265,32 @@ test('a Card step of an Agent hidden from the reader names no Card',async({page}
  await expect(toggle).toHaveText(/Used 1 tool/);
  await toggle.click();
  await expect(page.locator('.steps__list .step')).toContainText('kanban_create');
+});
+
+test('a long Conversation left partway up opens there again by its tab, by its row and by Back, and at its end once answered since',async({page})=>{
+ test.setTimeout(180000);
+ const messages:Record<string,unknown>[]=[];
+ for(let n=1;n<=60;n++) messages.push(user(n*2,`Message ${n}`),replied(n*2+1,`Reply ${n}\n\nWith a second paragraph.`));
+ const {conversation}=await talk(messages); const {conversation:other}=await talk([user(1,'Only this'),replied(2,'And its answer')]);
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await open(page,other); await expect(page.locator('.chat-tab')).toHaveCount(1,{timeout:20000}); await open(page,conversation);
+ const view=page.locator('.transcript:not(.sk-hold):not(.transcript--first)'); const settled=()=>expect(view).toHaveAttribute('aria-busy','false',{timeout:20000});
+ const fromEnd=()=>view.evaluate(box=>Math.round(box.scrollHeight-box.scrollTop-box.clientHeight));
+ // The message at the top of the view, and how far its top is from the view's.
+ const at=()=>view.evaluate(box=>{ const top=box.getBoundingClientRect().top; const turn=[...box.querySelectorAll('.turns > li')].find(each=>each.getBoundingClientRect().bottom>top)!; return [turn.getAttribute('data-prompt')??turn.getAttribute('data-reply'),Math.round(turn.getBoundingClientRect().top-top)]; });
+ const tab=(chat:string)=>page.locator(`.chat-tab a[href$="${chat}"]`);
+ const away=async()=>{ await tab(other).click(); await expect(view.getByText('And its answer')).toBeVisible(); await settled(); };
+ const came=async()=>{ await expect(view.getByText('Reply 60')).toBeAttached(); await settled(); };
+ await settled(); await expect.poll(fromEnd).toBeLessThan(2);
+ // Past the 50 messages it opens with: the page before them is read on the way back too.
+ await view.evaluate(box=>{ box.scrollTop=0; }); await expect.poll(()=>view.locator('.msg').count()).toBeGreaterThan(50); await settled();
+ await view.evaluate(box=>{ box.scrollTop-=300; }); await expect(page.getByRole('button',{name:'Scroll to bottom'})).toBeVisible(); const left=await at(); expect(await fromEnd()).toBeGreaterThan(2000);
+ const ways:[string,()=>Promise<unknown>][]=[['its tab',()=>tab(conversation).click()],
+  ['its row',()=>page.locator(`.sidebar a[href$="${conversation}"]`).first().click()],['Back',()=>page.goBack()]];
+ for(const [way,back] of ways) { await away(); await back(); await came(); await expect.poll(at,`by ${way}`).toEqual(left); }
+ // Answered while they were away: it opens at its end, whether or not its tab has heard of it yet (the list is read again every 15 seconds).
+ await away(); const now=Date.now()/1000+60; messages.push(user(now,'One more'),replied(now+1,'Said while they were away'));
+ await tab(conversation).click(); await expect(view.getByText('Said while they were away')).toBeVisible({timeout:20000}); await expect.poll(fromEnd).toBeLessThan(2);
 });
 
 test('a tab that comes back keeps the pages the person scrolled back through',async({page})=>{
@@ -419,6 +454,24 @@ test('with the profile list held, two overlapping reads draw the newest messages
   await page.unrouteAll({behavior:'ignoreErrors'});
   fake.settings.messagesFail=()=>false; profileList.release();
  }
+});
+
+// #5419: on paper a chat is all of its drawn messages, without the app round it.
+test('a Conversation printed holds every message drawn, running on past the screen, and none of the app round it',async({page})=>{
+ const messages:Record<string,unknown>[]=[];
+ for(let n=0;n<20;n++) messages.push(user(n*2+1,`Message ${n+1}`),replied(n*2+2,`Reply ${n+1}`));
+ const {conversation}=await talk(messages);
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await open(page,conversation);
+ await expect(page.locator('.msg')).toHaveCount(40,{timeout:20000});
+ const transcript=page.locator('.transcript:not(.sk-hold):not(.transcript--first)');
+ await expect(transcript).toHaveAttribute('aria-busy','false',{timeout:20000});
+ const hidden=()=>transcript.evaluate(element=>element.scrollHeight-element.clientHeight);
+ expect(await hidden(),'on screen the messages scroll inside the chat').toBeGreaterThan(100);
+ await page.emulateMedia({media:'print'});
+ await expect.poll(hidden).toBeLessThanOrEqual(1);
+ for(const words of ['Message 1','Reply 20']) await expect(page.getByRole('list',{name:'Messages'}).getByText(words,{exact:true})).toBeVisible();
+ for(const round of ['.shell-rail','.sidebar','.composer-area']) await expect(page.locator(round).first(),round).toBeHidden();
 });
 
 test('with the Engine stopped after one good read, the Conversation keeps what it last read and says it could not refresh',async({page})=>{

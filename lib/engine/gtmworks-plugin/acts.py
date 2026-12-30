@@ -15,14 +15,13 @@ from __future__ import annotations
 import time
 import uuid
 
-NAME = "gtmworks"
 KEEP = 1000
 NEWEST = 200
 
 
 def _db():
-    from plugins.plugin_storage import plugin_db
-    db = plugin_db(NAME)
+    from . import store
+    db = store.opened()
     db.execute("CREATE TABLE IF NOT EXISTS agent_acts (id TEXT PRIMARY KEY, tool TEXT NOT NULL, session_id TEXT NOT NULL, "
                "person TEXT NOT NULL, agent_profile TEXT NOT NULL, agent_name TEXT NOT NULL, setting TEXT NOT NULL, "
                "old_value TEXT, new_value TEXT, old_chars INTEGER, new_chars INTEGER, at REAL NOT NULL)")

@@ -1,4 +1,4 @@
-import { canChange, canvas } from './shared.js';
+import { canChange, canvas, within } from './shared.js';
 import { held } from './state.js';
 import { draw } from './lists.js';
 import { openQuick } from './quick-editor.js';
@@ -16,16 +16,15 @@ let lastPointer = 'mouse';
 /** Whether a selection covered where the pointer last went down: read then, before a press can collapse it. */
 let selectedAtDown = false;
 /** Whether the page's selection covers `node`; a card's text is `user-select: none`, so its text can read empty. */
-const covers = node => { const picked = getSelection(); return Boolean(picked && !picked.isCollapsed && node instanceof Node && picked.containsNode(node, true)); };
+const covers = node => { const picked = getSelection(); return Boolean(picked && !picked.isCollapsed && node?.nodeType && picked.containsNode(node, true)); };
 /** Where the pointer last opened a list's actions, for list-menu.js placeMenu; cleared when the menu opens from its ⋯. */
 Object.assign(held, { menuAt: null });
 
 /** Whether the browser's own menu belongs where the right-click landed. */
 function browsers(event) {
   if (event.shiftKey || lastPointer === 'touch' || held.dragging) return true;
-  const target = event.target;
-  if (!(target instanceof Element) || target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return true;
-  return selectedAtDown || covers(target);
+  if (within(event.target, 'input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return true;
+  return selectedAtDown || covers(event.target);
 }
 
 /** What a right-click at `event` opens, or nothing when the browser's menu stays. */

@@ -133,6 +133,7 @@
   "newChatBack": "Back to Chats",
   "chatContextGauge": "Context used in this chat",
   "chatContextUsed": "{1} of {2} tokens · {0}%",
+  "chatContextEstimated": "~{1} of {2} tokens · {0}%",
   "chatContextNearlyFull": "Nearly full: it compresses itself soon",
   "chatOptions": "This chat’s options",
   "chatOptionModel": "Model for this chat",

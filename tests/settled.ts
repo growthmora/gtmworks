@@ -66,7 +66,9 @@ export async function settled(region: Region, name: string, { timeout = 15000, a
       if (held.value === 'false' && realNow() <= until) return;
       if (held.value === 'false') throw fail(last);
       last = held.value;
-      if (!held.gone || realNow() >= until) throw fail(held.value);
+      // The limit here ends before the page's own, which began later: the failure asks the page what the region says now, so
+      // one that read all along is never called one that never says it reads.
+      if (!held.gone || realNow() >= until) throw fail(held.value ?? await region.evaluate(element => element.getAttribute('aria-busy'), undefined, { timeout: 1000 }).catch(() => last));
     }
   }
   const element = 'element' in region ? region.element() : region;

@@ -144,7 +144,8 @@ test('the board\'s page areas start in the order its parts need (#1829)',()=>{
  // Templates, collections, the calendar link and Email-to-board (#1396) add theirs while they are read, in that order;
  // page/areas.js reads every area before page/start.js starts any.
  const panelsWhileRead=order.filter(name=>/^morePanels\.push\(/m.test(source(name)));
- assert.deepEqual(panelsWhileRead,['templates','collections','calendar','board-email']);
+ // The content reviewer's panel (#5555) comes after them.
+ assert.deepEqual(panelsWhileRead,['templates','collections','calendar','board-email','content']);
  // (Static imports, so the page's later script, app.js, still runs after every area has started.)
  assert.doesNotMatch(source('start'),/\bawait\b|import\(/,'page/start.js reads its areas by static imports alone');
  // Under the board's head: the templates' banner, then the filter's, then the closed board's, each put right after the
@@ -188,4 +189,12 @@ test('a visitor is passed the page\'s own files by the rule they are served by, 
  for(const path of ['/../app.css','/page/../app.mjs','/a/b.css','/page/a/b.js','/styles/a/b.css','/routes/boards.mjs','/store/frame.mjs','/migrations/0001.sql','/messages/board.en.json',
   '/.css','/a.b.css','/app.css/x','/app.json','/page/start.mjs','/stickers/a/b.svg',`/api/boards/${sample}/members`,`/api/boards/${sample}/export.csv`,'/api/me','/api/photos'])
   assert.ok(!visitorPath.test(path),path);
+});
+
+test('no script of the page asks which window made an element: one the page around the frame was handed first is no Element of the frame\'s (#5266)',()=>{
+ const folder=join(root,'public');
+ const scripts=readdirSync(folder,{recursive:true}).map(String).filter(file=>/\.m?js$/.test(file));
+ assert.ok(scripts.length>20,`${scripts.length} scripts`);
+ const asking=scripts.filter(file=>/\binstanceof\s+(?:\w+\.)*(?:(?:HTML|SVG)\w*|Element|Node|Text|Document|DocumentFragment|ShadowRoot|EventTarget)\b/.test(readFileSync(join(folder,file),'utf8')));
+ assert.deepEqual(asking,[],'ask the element itself: within(target, selector) of page/shared.js');
 });

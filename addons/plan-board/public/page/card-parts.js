@@ -9,6 +9,28 @@ import { cardWindow, openPopover, redrawFront, reminderWords, repeatWords, saveC
 // The open card's smaller parts (#2355): the title, the dates, the complete circle, the compact band and the person's
 // colour-blind switch. Kept beside the dialog (card.js) so the dialog's file stays one area of the board (#1701).
 
+/** As much of the comments, in px, as says they are in sight: their head and the box a comment is written in. */
+const inSight = 120;
+/**
+ * The open card's comments brought into sight when they are out of it, as they can be under the card's text beside the
+ * board (#5456); answers whether they had to be. Open full's column is never out of it. The layout is read when Comments
+ * is pressed, not as the card is drawn.
+ */
+export function seeComments(box) {
+  const side = box.querySelector('.card-side');
+  if (!side) return false;
+  // What scrolls them with the card: the card's body beside the board, the whole card on a phone.
+  const scroller = [side.parentElement, side.closest('.card-window')].find(one => /auto|scroll/.test(getComputedStyle(one).overflowY));
+  if (!scroller) return false;
+  const view = scroller.getBoundingClientRect(), at = side.getBoundingClientRect();
+  // A phone's bar lies over the card's foot.
+  const foot = Math.min(view.bottom, box.querySelector('.card-nav').getBoundingClientRect().top);
+  if (Math.min(at.bottom, foot) - Math.max(at.top, view.top) >= Math.min(at.height, inSight)) return false;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.reduceMotion === 'on';
+  scroller.scrollBy({ top: at.top - view.top, behavior: still ? 'auto' : 'smooth' });
+  return true;
+}
+
 /** The compact band is shown once the title has scrolled out of the main column (#2355), and its controls with it. */
 export function watchSticky(box) {
   const main = box.querySelector('.card-main'), header = box.querySelector('.card-header'), sticky = box.querySelector('.card-sticky');
@@ -98,7 +120,9 @@ export function drawTitle(card) {
 
 /** A card's dates (#2355): its due date in its state, a tick for done, and the button that opens the Dates form. */
 export function drawDates(card, editable) {
-  if (!card.start && !card.due) return el('p', { class: 'empty card-dates-empty', text: t('noDates') });
+  // What stands where the date goes opens the Dates form, with no date yet too (#5153).
+  const opens = { type: 'button', 'data-focus': 'dates', 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === 'dates'), onclick: () => openPopover('dates') };
+  if (!card.start && !card.due) return el(editable ? 'button' : 'p', { class: 'empty card-dates-empty', ...editable && opens, text: t('noDates') });
   const at = card.due ? new Date(card.due) : null;
   const state = !at ? null : card.complete ? 'done' : at < new Date() ? 'over' : at.getTime() - Date.now() < 86400000 ? 'soon' : 'due';
   const lozenge = { soon: ['card-lozenge soon', t('dueSoonLoz')], over: ['card-lozenge over', t('overdue')], done: ['card-lozenge done', t('complete')] }[state];
@@ -110,8 +134,8 @@ export function drawDates(card, editable) {
       onchange: event => { const now = current(card); now.complete = event.target.checked; saveCard(now, '', 'PATCH', { complete: now.complete, due: shownDue }); } }))
     : null;
   const shown = [el('span', { class: 'card-due-text', dir: 'auto', text }), lozenge && el('span', { class: lozenge[0], text: lozenge[1] })];
-  const shownButton = editable && card.due
-    ? el('button', { type: 'button', class: 'card-due-button', 'data-focus': 'dates', 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === 'dates'), onclick: () => openPopover('dates') }, ...shown, icon('chevDown', 12))
+  const shownButton = editable
+    ? el('button', { class: 'card-due-button', ...opens }, ...shown, icon('chevDown', 12))
     : el('span', { class: 'card-due-button' }, ...shown);
   // The repeat and reminder are read under the date, as the card always read them; Trello keeps them in its Dates form.
   const extra = [];

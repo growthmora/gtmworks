@@ -4,7 +4,8 @@ The Engine tells every session what its reader's screen can show, by the session
 ``PLATFORM_HINTS``). gtmworks's sessions take platforms made for other screens: a private Conversation is ``tui`` and a
 Team chat ``cli``, whose hints say that Markdown does not render, that there is no attachment channel, and that a file is
 delivered by stating its path. None of it is true in gtmworks, and an Agent that believed it sent people paths they cannot
-open. So the managed configuration replaces those hints with ``HINT`` (scripts/engine-managed.yml, ``platform_hints``),
+open. Since Hermes v1.0 a Team chat it makes is ``desktop``, whose hint describes Hermes's own app, and one made before keeps
+``cli``: ``chat_of`` reads both as the one chat they are. So the managed configuration replaces those hints with ``HINT`` (scripts/engine-managed.yml, ``platform_hints``),
 and this section says what is true, for each kind of session:
 
 - a chat, private or an Agent's Team chat: ``tui`` or ``cli``;
@@ -34,36 +35,50 @@ HINT = ("You are in gtmworks, not in a terminal. The section \"Where you are\" s
 
 HEAD = "## Where you are\n"
 # How a file is handed over, the same words wherever one is read.
-FILES = ("write MEDIA: and its full path alone on a line, one line for each file, as in MEDIA:/work/{profile}/report.pdf. "
-         "It must lie in your own folder, /work/{profile}/, or in the company's shared folder in /work, and be 25 MB at "
-         "most; copy it there first if it lies elsewhere, or in your attachments folder, which holds what people sent you.")
-CHAT = (HEAD + "You are in a chat in gtmworks, read in a web browser on a computer or a phone. Nobody here can open a "
+FILES = ("write MEDIA: and its full path alone on a line, one line for each, as in MEDIA:/work/{profile}/report.pdf. "
+         "It must lie in your own folder or the company's shared folder in /work, and be 25 MB at most; copy it there "
+         "first from anywhere else, your attachments folder (what people sent you) included.")
+# What a person gives an Agent under Files on its page is put in the Agent's own folder of the work folder
+# (lib/agent-files.mjs, library.py), and nothing else said it was there (#5473).
+KEPT = ("Files people gave you to keep are in your own folder, /work/{profile}/: look there before saying you do not have "
+        "or know something.")
+CHAT = (HEAD + "You are in a gtmworks chat, read in a web browser on a computer or phone. Nobody here can open a "
         "path, so a path is never an answer.\n"
-        "- Markdown is drawn: headings, lists, tables, code and links. A formula or an image linked from the web is not.\n"
-        "- To hand over a file, an image, a video or a sound, " + FILES + " It arrives as an attachment, and an image, a "
-        "video or a sound shows in the chat. Never upload it to another service to share it.\n"
-        "- A fenced code block marked html, svg or mermaid opens as a page, a drawing or a diagram: use one for a chart, "
-        "a report or a prototype. It loads nothing from the internet, so write everything inside it. Name it after the "
+        "- Markdown is drawn, tables and code too. A formula or an image linked from the web is not.\n"
+        "- Whenever you name an issue, pull request, document, site or other page, make it a Markdown link, never a bare number. Look "
+        "up an address you do not know with your tools, or say what it is in words: never guess one.\n"
+        "- To hand over a file, image, video or sound, " + FILES + " It arrives as an attachment; images, videos "
+        "and sounds show in the chat. Never upload it elsewhere to share it.\n"
+        "- " + KEPT + "\n"
+        "- A fenced code block marked html, svg or mermaid opens as a page, drawing or diagram: use one for a chart, report "
+        "or prototype. It loads nothing from the internet: write everything inside it. Name it after the "
         "mark, as in html title=\"report.html\", and keep the name when you change it.\n"
-        "- An html page is drawn in your reply at its own height, on the chat's dark background: color it with "
+        "- An html page is drawn in your reply at its own height, on a dark background: color it with "
         "var(--foreground), var(--muted-foreground), var(--accent), var(--border) and var(--card). <button data-hermes-send="
-        "\"words\"> on it sends you those words, 500 characters at most, when a person presses it, as [pressed on ...].\n"
-        "- To let the person choose, ask with the clarify tool: they get buttons.\n"
-        "- Asked for a voice note, send it with gtmworks_voice_note; react to a person's message with gtmworks_react.\n"
-        "- When a person says gtmworks itself is broken, or asks you to report it, report it yourself: an issue in "
-        "{repository} with your github App (open its box if you do not have it), then one line with its link. If an open "
-        "issue is about the same fault, comment there instead. A fault you meet yourself, say so and offer to report it. "
+        "\"words\"> on it sends you those words, 500 characters at most, when pressed, as [pressed on ...].\n"
+        "- To let the person choose, use the clarify tool: they get buttons.\n"
+        "- For a voice note, use gtmworks_voice_note; to react to a message, gtmworks_react.\n"
+        "- When a person says gtmworks itself is broken, or asks you to report it, do it yourself: an issue in "
+        "{repository} with your github App (open its box if you lack it), then give its link. If an open "
+        "issue has the same fault, comment there instead. A fault you meet yourself, say so and offer to report it. "
         "If GitHub refuses, give the person https://github.com/{repository}/issues/new?title=…&body=… filled in and "
         "encoded. The page is public.")
 # A Card's file is its own Agent's, never the shared folder's (lib/company-card.mjs agentFileAt), or one it hands in.
 CARD_RUN = (HEAD + "You are working a Card of the board in gtmworks. People read your summary and comments in its window, in "
             "a web browser, and cannot open a path. To hand over files, list their full paths in the artifacts of "
             "kanban_complete, or save each in your own folder, /work/{profile}/, and write MEDIA: and its full path alone on "
-            "a line of the summary, one line for each. 25 MB at most each.")
+            "a line of the summary, one line for each. 25 MB at most each. " + KEPT)
 ROUTINE = (HEAD + "People read this run's result in gtmworks, in a web browser, and nobody there can open a path. To "
-           "hand over a file, " + FILES)
+           "hand over a file, " + FILES + " " + KEPT)
 COMMENT = (HEAD + "People read your answer in gtmworks, in a web browser, as plain words: Markdown is not drawn, nobody can "
-           "open a path and no file is attached.")
+           "open a path and no file is attached. " + KEPT)
+
+
+def chat_of(platform) -> str:
+    """The Engine's platform of a session by the one name this plugin knows each of gtmworks's places by: a Team chat is
+    ``cli``, and ``desktop`` when Hermes v1 made it (gateway/session_bot.py ``_create_bot_chat``)."""
+    platform = str(platform or "")
+    return "cli" if platform == "desktop" else platform
 
 
 PLACES = {"tui": CHAT, "cli": CHAT, "kanban": CARD_RUN, "cron": ROUTINE, "api_server": COMMENT}
@@ -71,7 +86,7 @@ PLACES = {"tui": CHAT, "cli": CHAT, "kanban": CARD_RUN, "cron": ROUTINE, "api_se
 
 def text(platform: str, profile: str) -> str:
     """What a session on this platform is told, or nothing for one no person reads."""
-    return PLACES.get(platform, "").replace("{profile}", profile).replace("{repository}", REPOSITORY)
+    return PLACES.get(chat_of(platform), "").replace("{profile}", profile).replace("{repository}", REPOSITORY)
 
 
 # Where each turn now running is read, for a tool whose answer depends on it: its session's platform, told by the turn's
@@ -81,7 +96,7 @@ _here: dict[str, str] = {}
 
 def began(session_id: str, platform: str) -> None:
     if session_id:
-        _here[session_id] = platform
+        _here[session_id] = chat_of(platform)
 
 
 def ended(session_id: str) -> None:
@@ -112,6 +127,16 @@ def nobody(args) -> str | None:
         if name in ENGINE:
             return NOBODY.format(name=name)
     return None
+
+
+def new_exchange(session_id: str) -> None:
+    """A person wrote in this Team chat: the count of messages Agents sent each other on the last one starts again. Hermes
+    allows an exchange four (agent/bot_chain.py, since v1.1.0) and says a person's message ends it, but takes gtmworks's own,
+    which comes through its Run API, for the gateway's: an Agent then asked nobody anything until its chat had been still for
+    ten minutes."""
+    from agent import bot_chain
+    with bot_chain._LOCK:
+        bot_chain._CHAINS.pop(session_id, None)
 
 
 # The Engine reads an ``@file:``, ``@folder:``, ``@git:``, ``@diff`` or ``@staged`` of a message from its own disk by itself

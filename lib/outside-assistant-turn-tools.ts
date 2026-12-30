@@ -5,11 +5,14 @@ import { z } from 'zod';
 import { agentEngine, askedTurn, followTurns, openTurn, turnEvents } from './engine/handle.mjs';
 import { appByKey } from './app-catalogue.mjs';
 import { onlyWaits } from './holding-wait.mjs';
+import { buildLink, isBuild } from './asked-build.mjs';
+import { viewFolder } from './live-steps.mjs';
 import { turnLines, type LiveAsking } from './conversation-live.mjs';
 import { conversationMessagesPage, readConversationFile } from './conversation-messages';
 import { answerConversationTurn, permitConversationTurn, steerConversationTurn, stopConversationTurn } from './conversation-steer';
 import { replyOfTurn } from './outside-assistant-reply.mjs';
 import { imageMarkerWords } from './attachments.mjs';
+import { readableCites } from './cites.mjs';
 import { messageTooLong } from './message-length.mjs';
 import { assistantMarkName, assistantMarkWords, outsideAssistantName } from './outside-assistant.mjs';
 import { agentNotPicked, assistantUnread, conversationNotFound, engineNotReached, failure, mayWrite, ownConversation, pickedAgent, text, tooLong, viewerReason, type Owned, type PersonDb } from './outside-assistant-gate';
@@ -41,6 +44,8 @@ const fileUri=(conversation:string,key:string)=>`gtmworks://conversation/${conve
 const filesOf=(conversation:string,files:MessageFile[]|undefined)=>(files??[]).flatMap(file=>file.key?[{key:file.key,name:file.name,...(file.image?{image:true}:{}),...(file.state?{state:file.state}:{}),uri:fileUri(conversation,file.key)}]:[]);
 /** A page's messages with the address of each file the Agent handed over, for `read_messages`. */
 export const withFileAddresses=(conversation:string)=>(message:ConversationMessage)=>message.files?{...message,files:message.files.map(file=>file.key?{...file,uri:fileUri(conversation,file.key)}:file)}:message;
+/** A message as an Outside assistant reads it: a person's cites (#5034) as quotes over their words, never the form they travel in. */
+export const asRead=<Message extends Pick<ConversationMessage,'author'|'body'>>(message:Message):Message=>message.author==='person'?{...message,body:readableCites(message.body)}:message;
 
 /** The Turn the Conversation has open on this process's socket holder, resumed first when the process did not see it begin
  * (#1486), as the browser's live read does. */
@@ -56,19 +61,22 @@ async function openRun(db:PersonDb,found:Owned):Promise<string|undefined> {
  * as the browser's page reads them. With `of` (the Turn that ended: its Run and the row of the message it took), the reply of
  * that Turn alone, found by the person's message it answered; `unbound` when that message is not in the page, so no reply can
  * be told to be that Turn's. Without it, the newest reply. Null when the Conversation cannot be read now. */
-async function latestReply(db:PersonDb,found:Owned,of?:{run:string,row?:number,uid?:string}):Promise<{reply:{body:string,files:ReturnType<typeof filesOf>}|null,stopped:boolean,cut:boolean,unbound?:true,awaiting?:true}|null> {
+async function latestReply(db:PersonDb,found:Owned,of?:{run:string,row?:number,uid?:string}):Promise<{reply:{body:string,files:ReturnType<typeof filesOf>}|null,stopped:boolean,cut:boolean,unbound?:true,awaiting?:true,silent?:true}|null> {
  const read=await conversationMessagesPage(db,found.company_id,found,{offset:0,limit:20}).catch(()=>null);
  if(!read) return null;
  const none={reply:null,stopped:false,cut:false};
  if(read.state==='none') return none;
  if(read.state!=='found') return null;
- const {turn,stopped,cut,unbound,awaiting}=replyOfTurn(read.messages,of);
+ const {turn,stopped,cut,unbound,awaiting,silent}=replyOfTurn(read.messages,of);
  if(unbound) return {...none,unbound:true};
- if(!turn.length) return none;
+ if(!turn.length) return {...none,...(silent?{silent}:{})};
  const body=[...turn].reverse().find(message=>message.body.trim())?.body??'';
  const files=turn.flatMap(message=>filesOf(found.id,message.files));
  return {reply:{body,files},stopped,cut,...(awaiting?{awaiting}:{})};
 }
+
+// What the Agent's sign that it had nothing to say means to the assistant (#4679).
+const silentNote='The Agent finished with nothing to add in words; it may have reacted to the message instead.';
 
 // The request a Turn waits on its person for, as the assistant answers it: a question's parts with their choices in the
 // order a pick names them, or a Permission request's command and the choices this person's Role may send.
@@ -85,8 +93,15 @@ function pendingOf(asking:LiveAsking) {
   return {state:'question' as const,run:asking.run,question:{id:asking.id,parts:[{text,choices:[],multiple:false}]},
    next:'Ask the person to press the box in this Conversation in gtmworks, where an Administrator approves it. To go on without it, call answer_question with this question id and one part: skip.'};
  }
+ // A sign-in or a one-time code (#5402) is typed by a person in gtmworks, never given by an assistant, which may only go on without it.
+ if(asking.kind==='signIn') return {state:'question' as const,run:asking.run,question:{id:asking.id,parts:[{text:`${asking.want==='code'?'Give the one-time code':'Give the sign-in'} for ${asking.site}?`,choices:[],multiple:false}]},
+  next:`Ask the person to type it in the box in this Conversation in gtmworks${asking.want==='code'?'':', where an Administrator can save it'}. Never ask them for a password or a code yourself. To go on without it, call answer_question with this question id and one part: skip.`};
+ // A build an Agent asks for (#5027) is allowed by an Administrator in gtmworks alone: the assistant is told of it, and may only refuse it.
+ if(isBuild(asking)) return {state:'permission' as const,run:asking.run,
+  permission:{id:asking.id,...(asking.build?{description:`The Agent asks to start or change the build of ${asking.build.repository}#${asking.build.number}.`,issue:{title:asking.build.title,link:buildLink(asking.build)}}:{description:'The Agent asks to start or change a build.'}),choices:asking.choices},
+  next:'Ask the person to open this Conversation in gtmworks, where an Administrator presses "Allow once" on it. It cannot be allowed from here. To refuse it, call answer_permission with this permission id and deny.'};
  return {state:'permission' as const,run:asking.run,permission:{id:asking.id,description:asking.description,command:asking.command,choices:asking.choices},
-  next:'Call answer_permission with this permission id and one of its choices: once, session (for the rest of this Conversation), always, or deny.'};
+  next:`${asking.cut?'Part of this call is not shown in the command: tell the person so before they choose. ':''}Call answer_permission with this permission id and one of its choices: once, session (for the rest of this Conversation), always, or deny.`};
 }
 
 /** Wait for the Turn the Conversation has open, as the browser's live read follows it, until it answers one of: the reply,
@@ -131,7 +146,9 @@ async function wait(caller:Caller,conversation:string,seconds:number) {
   for(;;) {
    let next:number|null=null;
    // The Turn named is the one followed: another Turn queued behind it (a steer carried on, then refused) is not its reply.
-   for await(const line of turnLines(found.id,stop.signal,may??[],{mine:run??null})) {
+   const fold=viewFolder();
+   for await(const rawLine of turnLines(found.id,stop.signal,may??[],{mine:run??null})) {
+    const line=fold(rawLine); if(!line) continue;
     if('asking' in line) {
      // Replayed from the Turn's start: one the Engine no longer waits on is told as settled next, so only an open one answers.
      if(askedTurn({conversation:found.id,turn:line.asking.run,request:line.asking.id})) return pendingOf(line.asking);
@@ -160,10 +177,11 @@ async function wait(caller:Caller,conversation:string,seconds:number) {
       const own=outcome==='done'||read.stopped||read.cut;
       const retry='retry' in line&&line.retry?line.retry:null;
       // The run and the outcome tell one Turn: the awaited one when its answer came, the Engine's own Turn when that did not finish.
-      return {state:'ended' as const,run:outcome==='done'?awaited?.run??line.run:line.run,outcome,...(read.reply&&own?{reply:read.reply}:{}),...(read.unbound?{note:'The reply could not be matched to this Turn: call read_messages for it.'}:{}),
+      return {state:'ended' as const,run:outcome==='done'?awaited?.run??line.run:line.run,outcome,...(read.reply&&own?{reply:read.reply}:{}),...(read.unbound?{note:'The reply could not be matched to this Turn: call read_messages for it.'}:read.silent?{note:silentNote}:{}),
        ...('cause' in line&&line.cause?{cause:line.cause}:{}),...(retry?{retry}:{}),
        ...(retry?{next:'The Agent has its own retry scheduled: call wait_for_reply to follow it. Do not send the message again.'}:outcome==='done'?{}:{next:'The Turn did not finish. Call send_message to ask again.'})};
      }
+     if(read.silent) return {state:'ended' as const,outcome:'done' as const,note:silentNote};
      return read.reply?{state:'ended' as const,outcome:read.stopped?'stopped':read.cut?'interrupted':'done',reply:read.reply}:{state:'idle' as const,next:'No Turn is running and the Agent has not answered. Call send_message to give it work.'};
     }
     // The Engine could not be followed: told, not waited on. A stream closed with no end is held to the limit, so a client told to
@@ -211,6 +229,7 @@ async function turnAfter(conversation:string,since:number,signal:AbortSignal):Pr
 function steerRefusal(done:Refused,context:'steer'|'stop'|'answer'|'permission') {
  switch(done.error) {
   case 'conversationNotAllowed': return failure(context==='permission'?'This person\'s Role may not choose that. Choose once, session or deny.':viewerReason);
+  case 'buildNotAllowed': return failure('A build is allowed only by an Administrator, in this Conversation in gtmworks, once. Ask the person to open it there; from here it can only be refused, with deny.');
   case 'conversationNotFound': return failure(conversationNotFound);
   case 'conversationEngineNotReached': return failure(engineNotReached);
   case 'steerNotRunning': return failure('The Agent is not running a Turn now: it may have just finished. Call wait_for_reply to read its reply.');
@@ -344,7 +363,7 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   return text({answered:true,...logged,next:'Call wait_for_reply to follow the Turn.'});
  });
  server.registerTool('answer_permission',{
-  description:'Answer a Permission request the Agent waits on this person for (state "permission" in wait_for_reply): once, session (for the rest of this Conversation), always, or deny. Only the choices the request offered and this person\'s Role may send are taken; always needs an Administrator or a Manager. The Agent\'s Turn goes on with the choice.',
+  description:'Answer a Permission request the Agent waits on this person for (state "permission" in wait_for_reply): once, session (for the rest of this Conversation), always, or deny. Only the choices the request offered and this person\'s Role may send are taken; always needs an Administrator or a Manager. A request to start a build is allowed only in gtmworks, by an Administrator: from here it takes deny alone. The Agent\'s Turn goes on with the choice.',
   inputSchema:{
    conversation:z.string().min(1).describe('The Conversation id start_conversation or list_conversations answered.'),
    permission:z.string().min(1).describe('The permission id wait_for_reply answered.'),
@@ -355,7 +374,7 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   if('refusal' in own) return own.refusal;
   const open=await openRun(db,own.found);
   if(!open) return failure('That request is no longer waiting: the Turn moved on or ended. Call wait_for_reply to see where it is.');
-  const done=await permitConversationTurn(db,{company:own.found.company_id,conversation,run:open,permission,choice,person});
+  const done=await permitConversationTurn(db,{company:own.found.company_id,conversation,run:open,permission,choice,person,assistant:true});
   if('error' in done) return steerRefusal(done,'permission');
   if(done.state==='closed') return text({decided:null,note:'The request was closed with the Turn: nothing was allowed.'});
   // Settled before this call with what the holder no longer keeps: not told as a denial, which it may not have been.

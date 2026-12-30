@@ -6,20 +6,20 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 109 |
+| Tables | 121 |
 |---|---|
-| people | 46 |
+| people | 58 |
 | install | 9 |
 | exception | 9 |
 | off | 45 |
 | Switched-off columns | 30 |
 
-| Loops | 14 |
+| Loops | 15 |
 |---|---|
 | pushes to the Engine | 2 |
-| checks and corrects | 6 |
+| checks and corrects | 8 |
 | serves the Activity log | 1 |
-| drives Runs | 3 |
+| drives Runs | 2 |
 | copies from the Engine | 2 |
 
 ## Removing an Agent reaches switched-off tables only through foreign keys (13)
@@ -42,7 +42,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (46)
+## Tables: people (58)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
@@ -80,16 +80,28 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `numbers_layouts` | How a Company lays out its Numbers page (#4202): its tiles in their order and those taken off it, the same for every Administrator and Manager. |  |
 | `sidebar_views` | Each person's own view of the sidebar in a Company (#3426): how their Conversations and projects are sorted, grouped and filtered, and which sections show, in which order, folded or not, so every device shows the same. |  |
 | `team_chat_answers` | Who answered an Agent's question or Permission request in its team chat (#2083): the Member, the Engine's id of the prompt and of the Bot Chat session it was answered in (#3122), and no text of the chat, the question or the answer. |  |
+| `team_chat_awaited` | Who is still to be told of which message of an Agent's team chat (#5132): its writer, the Members it mentions, the Engine's ids of its Run, its send and the requests told already, and since when; no text of the chat, and the row goes once everyone is told. |  |
+| `team_chat_mentions` | Who mentioned whom in an Agent's team chat, and whether they saw it (#5084): the two people, the number the page draws the message by, which of the message's mentions it is and when the message was written; no text of the chat. |  |
 | `team_chat_opens` | When each Member last opened each Agent's team chat (#1028), so the sidebar marks a chat with a newer message: no message, text or session of the chat. |  |
+| `team_chat_reactions` | Who reacted to which message of an Agent's team chat, and with which of the six (#5083): the Member, the number the page draws the message by, whether the Agent wrote it, and the send key of the message it was told with; no text of the chat. |  |
 | `team_chat_stops` | Who stopped a Turn of an Agent's team chat (#2082): the Member, the Turn's execution generation and the Engine's id of the Bot Chat session it was stopped in (#3122), and no text of the chat. |  |
 | `team_chat_writers` | Who wrote each message a person sends in an Agent's team chat (#1027): the Engine's delivery id and the Member, and no text of any message. |  |
 | `waiting_items` | "Waiting on you": what is addressed to one Member, by kind, until they act where it came from. |  |
-| `company_alerts` | That a Company's Administrators were told of a fault that stopped its Agents: which fault, in which words, when, and when it was over, one open row per fault (#4438), and who marked a failed request from outside handled (#4440). Whether an account works, and what an App, a Routine or a request did, is read from the Engine each time and is not here. |  |
-| `push_subscriptions` | The browsers a person allowed to show their notifications on their computer or phone, by the browser's own push: the Plan board's, and an Administrator's alerts with the Plan board on or off (#4439). They were the Plan board Add-on's own rows before. |  |
+| `company_alerts` | That a Company's Administrators were told of a fault that stopped its Agents: which fault, in which words, when, and when it was over, one open row per fault (#4438), who marked a failed request from outside handled (#4440), and that one Administrator was told that a Routine used the whiteboard they let it use, or changed since (#5427). Whether an account works, and what an App, a Routine or a request did, is read from the Engine each time and is not here. |  |
+| `push_subscriptions` | The browsers a person allowed to show their notifications on their computer or phone, by the browser's own push: the Plan board's, and, with the Plan board on or off, an Administrator's alerts (#4439) and that an Agent answered (#5081). They were the Plan board Add-on's own rows before. |  |
 | `company_alert_reads` | Which Administrator read which alert; reading one never ends it (#4438). |  |
 | `conversations` | Each Conversation, which is about people: whose it is, with which Agent, and the Engine session it is; its archived mark is that session's own, and who archived or restored it is conversation_archives's (#1098). last_message_at lets the unread mark be drawn without waiting on the Engine (ADR 0030); its Turn is held by gtmworks's server, never on the row (#1511); agent_name and kept_agent_id are how history shows a Conversation's Agent. pinned_at and read_at are its person's own pin and the last time they read it (#1479): unread is the session's last activity newer than read_at. snoozed_until and snoozed_at are its person's own snooze of it (#3909): hidden until snoozed_until, or back early when the session's last activity is newer than snoozed_at, read when the list is drawn. | `good_morning`, `good_morning_day`, `model`, `model_before`, `archived_at`, `archived_by`, `session_archived`, `session_mark_after`, `session_missing_since` |
 | `conversation_writers` | Who wrote each person's message in a Conversation (#3903), joined to the Engine's message by the send key (#2755), its own uid (#4482) or its row number; the message's words are never kept. |  |
 | `hermes_agents` | Each Agent of a Company, which is about people: its name as people see it, who may talk to it, who asked for it and when, the mark of the main Agent, and the name of its profile, named nowhere else (#1097). Its About is the Engine profile's description, kept in the Engine only (#2104, #2317). Its instructions, apps and template are read by no product code. | `instructions`, `apps`, `template` |
+| `whiteboards` | The whiteboards people build in Work: who made each, whether it is shared with the Company, which way its map grows, its newest change and when it was last opened; nothing on one is Engine data (#5050, ADR 0091). |  |
+| `whiteboard_items` | Each thing on a whiteboard by its kind: where it hangs, its place when a person put it there by hand, its words, note, link and colour, and the change that wrote it last (#5050, ADR 0091). |  |
+| `whiteboard_agent_changes` | The changes Agents made to people's whiteboards: the key that makes each happen once and its turn, and for a board's last turn alone what each thing was before it, so a person takes the turn back in one press (#5051, ADR 0092). The Engine knows the tool call, never what was on the board. |  |
+| `whiteboard_marks` | Each time a person agreed to, kept or stopped a Goal, a Strategy or a Decision on a whiteboard: who, when, to which words, why it was stopped, who owns it and the day it is looked at again (#5241, ADR 0095). The Engine knows none of it. |  |
+| `standing_permissions` | What an Administrator allowed an Agent in the Routines they picked: one whiteboard, to read or to change, their own words on when to act, who gave it and when it was last used (#5427, ADR 0100). Not what a Routine may do in general: the Engine keeps its Routines and its own approvals. |  |
+| `standing_permission_routines` | The Routines an Administrator picked for a standing permission, each by its id with a print of what it ran when they allowed it, never what it says (#5427, ADR 0100). |  |
+| `standing_permission_runs` | What each Run did on a whiteboard under a standing permission, by the nodes' ids, until its one line is in the Activity log; gone two days after (#5427, ADR 0100). |  |
+| `agent_questions` | What an Agent asked one person and left in their Inbox: its words as the Agent gave them to its tool, who it is for, the chat it came from, the day it closes with nothing done, and how it ended (#5559, ADR 0103). No message of the Engine's is copied; the Engine's own question ends with its Turn and is not kept here. |  |
+| `whiteboard_image_drops` | Whiteboards deleted for good whose images the worker still has to take out of the install's storage (#5052, ADR 0092). |  |
 | `screen_notes` | Screen notes a Member left about gtmworks itself: the words, what they pointed at, page, viewport, version, errors, picture, who said it, who approved it, what became of it and when (#4104, ADR 0077). |  |
 | `screen_note_picture_drops` | Screen note pictures a deleted, erased or expired note let go of, waiting for the worker to remove them from the private bucket (#4104). |  |
 
@@ -175,11 +187,10 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 
 An Add-on's tables are made by its own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`, and are not listed here: each one's reason is its comment, `comment on table`, in the Add-on's migrations (`addons/<add-on>/migrations/`, #1821), so a feature that makes a table edits no shared list. `tests/register.test.mjs` fails a table an Add-on's migrations make with no reason. In the database, `\dt+ <schema>.*` shows them with their reasons.
 
-## Worker loops (14)
+## Worker loops (15)
 
 | Loop | Kind | What it does | Why it copies |
 |---|---|---|---|
-| Agent replies | drives Runs | Starts one Run in an Agent's team chat when another profile's reply to its message is the chat's newest message, keyed by that reply, so the Agent carries on by itself (#1031). | A written exception of ADR 0036 item 3: the pinned Engine wakes no Run API sender when the reply lands, and gives gtmworks's plugin no hook at that moment; it goes when the Engine wakes the Agent by itself, which the Bot Mode probe's 6-woken check shows at a bump of the pin. |
 | Hermes | pushes to the Engine | Makes each new Company's shared space, with its Company knowledge empty and locked, and its first profile, with the Run key, the start folder, the shared Skills line and its lock, once the Company's Engine answers; and attaches a Company with no Agent to it (#1057). It then gives that profile the time zone of the browser that made the Company, held on the Company's row until then (#4341). Nothing else: it writes no tools and confirms nothing, and a profile the Engine lost is not made again (#1058). |  |
 | Card rows | checks and corrects | Forgets the row kept beside a Card whose task is gone from its Company's Engine (#836). |  |
 | Conversation rows | checks and corrects | Forgets a Conversation's row whose session is gone from its Engine (#881). |  |
@@ -192,6 +203,8 @@ An Add-on's tables are made by its own migrations in its own schema when its con
 | Plan board mentions | drives Runs | Starts the Run of each Agent a Member mentioned in a Plan card's comment, through the one way to the Engine, with a grant its three tools carry for that board and that card, and closes it once the Engine says the Run ended, taking the grant back (#1384). |  |
 | Plan board acts | drives Runs | Starts the main Agent's Run for each AI act a Member asked on a Plan card, through the one way to the Engine, with a grant its tools carry for that board and that card or list, and closes it once the Engine says the Run ended, taking the grant back (#1385). |  |
 | Agent key waits | pushes to the Engine | Starts an Agent waiting for its Company's Provider keys once its profile has them (#660), the exception for Provider keys. It moves no Agent between profiles (#1058) and makes no profile: the make-Agent tool writes an Agent's own settings once, as it makes the profile (#1057). |  |
+| Whiteboard images | checks and corrects | Empties the private bucket's folder of each whiteboard deleted for good (#5052). |  |
+| Standing permission lines | checks and corrects | Writes the Activity log's line of a Routine's Run that used a standing permission and whose end the Engine never told, a day after its last call (#5427). |  |
 | Screen note pictures | checks and corrects | Drops each Screen note picture thirty days after its note went live or closed, its words kept, and removes from the private bucket the pictures a deleted note, account or Company let go of (#4104). |  |
 
 ## Worker loops gone (2)

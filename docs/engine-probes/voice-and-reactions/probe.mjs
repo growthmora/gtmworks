@@ -40,8 +40,11 @@ await main(async()=>{
 
  console.log('--- 1. a voice note in a private Conversation');
  const own=await session();
- const none=answerOf(await turn(own,'by voice',note({text:'Hello'}),'REPLY in writing'),'gtmworks_voice_note');
- answer('1.1','with no voice the Engine can use, "Read aloud" is refused and the tool says',`${(await speak('Hello')).status}, ${none.error.split('.')[0]}`,'400, No voice is set up for you, so the voice note was not recorded');
+ // The image carries the Engine's free Microsoft speech since v1.1.0, which this stack has no route to: it fails, it is not missing.
+ const words=async()=>{ const said=answerOf(await turn(own,'by voice',note({text:'Hello'}),'REPLY in writing'),'gtmworks_voice_note'); return `${(await speak('Hello')).status}, ${said.error.split('.')[0]}`; };
+ answer('1.0','with no voice saved and no route to the Engine\'s own default, "Read aloud" is refused and the tool says',await words(),'400, The voice did not answer, so the voice note was not recorded');
+ await must('choose a voice with no key',manage(`/api/config?profile=${P}`,{method:'PUT',body:{config:{tts:{provider:'elevenlabs'}}}}));
+ answer('1.1','with no voice the Engine can use, "Read aloud" is refused and the tool says',await words(),'400, No voice is set up for you, so the voice note was not recorded');
  const command=`printf '%s|%s|' {voice} {speed} >> /tmp/said; cat {input_path} >> /tmp/said; echo >> /tmp/said; ffmpeg -loglevel error -y -f lavfi -i sine=frequency=440:duration=3 {output_path}`;
  await must('save a voice',manage(`/api/config?profile=${P}`,{method:'PUT',body:{config:{tts:{provider:'probe',speed:1.25,providers:{probe:{type:'command',voice:'saved-voice',command}}}}}}));
  inside('sh','-c','rm -f /tmp/said');
@@ -55,7 +58,7 @@ await main(async()=>{
  answer('1.4','the profile\'s cache/audio holds the two notes and nothing of "Read aloud"',String(JSON.stringify(kept())===JSON.stringify([first.voice_note[0],arabic.voice_note[0]].sort())),'true');
  const file=await fetch(`${engine.manage}/api/files/download?path=${encodeURIComponent(`${home}/cache/audio/${first.voice_note[0]}`)}`,{headers:{Authorization:`Bearer ${engine.key}`,'X-Hermes-Session-Token':engine.key}});
  answer('1.5','the Library\'s managed read serves it',`${file.status}, ${(await file.arrayBuffer()).byteLength>10000}`,'200, true');
- const rows=await rowsOf(own.stored_session_id); const row=toolRows(rows,'gtmworks_voice_note')[1];
+ const rows=await rowsOf(own.stored_session_id); const row=toolRows(rows,'gtmworks_voice_note')[2];
  answer('1.6','the session\'s row of the answer carries the tool\'s own name, and the call beside it the words',`${row.tool_name}, ${JSON.stringify(rows.flatMap(each=>each.tool_calls??[]).find(each=>each.id===row.tool_call_id)?.function.arguments).includes('Good morning')}`,'gtmworks_voice_note, true');
 
  console.log('--- 2. a path from the Agent');

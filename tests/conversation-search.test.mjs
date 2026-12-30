@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
 import { searchSessions } from '../lib/engine/sessions.mjs';
-import { ownMessageHits } from '../lib/conversation-search.mjs';
+import { ownMessageHits, withArchivedHits } from '../lib/conversation-search.mjs';
 
 // #1551: the one search box's "In messages" is the Engine's own full-text search over a profile's sessions, cut to the
 // person's own Conversations. The fake Hermes serves the pinned release's route (tests/fake-hermes.mjs); gtmworks keeps
@@ -80,16 +80,29 @@ test('on an Agent many people talk to, a person\'s own Conversation is found pas
  } finally { await fake.close(); }
 });
 
-test('one hit for each Conversation, an archived one left out, and each lineage root naming the Conversation it belongs to (#1551)', () => {
+test('one hit for each Conversation, and each lineage root naming the Conversation it belongs to (#1551)', () => {
  const kept = ownMessageHits(
   [{ state: 'found', hits: [
    { session: 'session-a', root: 'session-a', snippet: 'the first Reels hit' },
    { session: 'session-a-tip', root: 'session-a', snippet: 'the same Conversation compressed' },
-   { session: 'session-b', root: 'session-b', snippet: 'an archived Conversation' },
    { session: 'session-c', root: 'session-c', snippet: 'a Conversation with no row of the person\'s' },
   ] }],
-  [{ id: 'a', session: 'session-a', archived: false }, { id: 'b', session: 'session-b', archived: true }]);
+  [{ id: 'a', session: 'session-a', archived: false }]);
  assert.deepEqual(kept, { items: [{ id: 'a', snippet: 'the first Reels hit' }], failed: false });
+});
+
+// #5304: a chat marked Done, or archived by itself after a day, is looked for by its words as much as one still listed.
+test('the hits in archived Conversations come after the others, and the Engine is asked for them only when the box has room', async () => {
+ const hit = n => ({ id: `c${n}`, snippet: `hit ${n}` }), put = [{ id: 'old', session: 's-old', profile }], asked = [];
+ const read = async archived => { asked.push(archived.map(chat => chat.id)); return [{ state: 'found', hits: [{ session: 's-old', root: 's-old', snippet: 'said last week', message: { id: 7 } }] }]; };
+ const few = { items: [1, 2, 3].map(hit), failed: false }, enough = { items: [1, 2, 3, 4].map(hit), failed: false };
+ assert.deepEqual(await withArchivedHits(few, put, read, message => message.id), { items: [...few.items, { id: 'old', snippet: 'said last week', message: 7 }], failed: false });
+ assert.deepEqual(asked, [['old']]);
+ assert.equal(await withArchivedHits(enough, put, read), enough);
+ assert.equal(await withArchivedHits(few, [], read), few);
+ assert.deepEqual(asked, [['old']], 'neither asks the Engine for more');
+ // An Engine that does not answer for them is said, and what was found stays.
+ assert.deepEqual(await withArchivedHits(few, put, async () => [{ state: 'unreachable', hits: null }]), { items: few.items, failed: true });
 });
 
 test('two groups\' worth at most, and every profile that did not answer is said, before or after the answer is full (#1551)', () => {

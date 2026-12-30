@@ -8,6 +8,7 @@ import { focusNext, viewBar, viewClose, viewIcon, viewSelect, viewStep } from '.
 import { held } from './state.js';
 import { filteredBoard } from './filter.js';
 import { dayOf, groupings, groupsOf, movedDates, scales, stepped, windowOf } from '../timeline.mjs';
+import { asksNewTab } from './card-tab.js';
 
 // The Timeline view (#1388, spec #1365 story 71; Trello's look from spec #2350): the board's Plan cards as bars from their
 // start to their due date, on a scale of days, weeks, months, quarters or years, grouped by list, member or label or not at
@@ -68,7 +69,7 @@ export function drawTimeline() {
           text: t('timelineNotScheduled', String(group.unscheduled.length)), onclick: () => { if (open) state.open.delete(key); else state.open.add(key); draw(); } }),
         el('button', { type: 'button', class: 'view-button-ob sq add', 'aria-label': t('timelineAddCard'), title: t('timelineAddCard'), onclick: () => openAdding(group.list ?? held.board.lists[0]?.id) }, viewIcon('plus'))) : null,
       open ? el('ul', { class: 'timeline-unscheduled-cards', 'aria-label': t('timelineNotScheduledIn', name) },
-        group.unscheduled.map(card => el('li', {}, el('button', { type: 'button', dir: 'auto', text: card.name, onclick: () => openCard(card.id) })))) : null);
+        group.unscheduled.map(card => el('li', { 'data-card-id': card.id }, el('button', { type: 'button', dir: 'auto', text: card.name, onclick: () => openCard(card.id) })))) : null);
     // Each lane's bars are one list of elements: `el` flattens its own children one level.
     const lanes = group.lanes.flatMap((lane, laneAt) => lane.map(bar => drawBar(bar, window, width, 8 + laneAt * 40)));
     const laneHeight = Math.max(57, 16 + group.lanes.length * 40);
@@ -179,6 +180,8 @@ function dragBar(event, look, card, width) {
     // Others' changes that came during the drag go on the board now.
     queueMicrotask(idle);
     if (!released) { draw(); return; }
+    // A press asking for a new tab opens it there (card-tab.js), by the click that follows: the bar stays drawn for it.
+    if (!dragged && asksNewTab(released)) return;
     if (!dragged) { if (onName) openCard(card.id); else draw(); return; }
     const dates = movedDates(seen, part, days);
     if (dates.start === seen.start && dates.due === seen.due) { draw(); return; }

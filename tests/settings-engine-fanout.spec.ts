@@ -211,7 +211,7 @@ test('Providers shows its real controls within a second of drawing on a cold vis
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
  const checking=page.locator('#md-status [data-state="reading"]');
  const shown=async()=>(await reading.count())===0&&(await checking.count())===0&&await page.locator('#md-providers').isVisible()&&await page.locator('#md-voice-head').isVisible()
-  &&!!(await page.locator('#md-default-value').textContent().catch(()=>''))?.trim();
+  &&!!(await page.locator('#md-default-value').allTextContents()).join('').trim();
  const parts=['signIns','keys','providers','models','speech','images'];
  // Each part's fresh read of this document: when it was asked and answered after the page drew, and what the server says it
  // spent (Server-Timing: waiting on the Engine's answers and its own work).

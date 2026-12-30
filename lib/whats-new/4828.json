@@ -1,0 +1,5 @@
+{
+ "issue": 4828,
+ "date": "2026-12-25",
+ "en": { "title": "Type / in a new chat to use an agent's Skills and commands", "body": "A new chat with an agent now lists its Skills and the commands you may run as soon as you type /, and your first message can be one of them, so Repeat a prompt on its Routines tab works from there too." }
+}

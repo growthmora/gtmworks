@@ -7,6 +7,11 @@
 .gw { --gw-row-now: var(--gw-row); --gw-fs-row-now: var(--gw-fs-sm); }
 html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-row-now: var(--gw-fs-base); }
 @media (max-width: 767px) { .gw, html[data-density] .gw { --gw-row-now: var(--gw-row-touch); --gw-fs-row-now: var(--gw-fs-base); } }
+/* A name cut short with "…" is cut at its side alone. Hidden from top to bottom too, a line as tall as Latin letters need took
+   the dots from under ي and ب: علي read على. Held for every stylesheet by tests/cut-names.test.mjs; this is the utility's. */
+.gw .truncate { overflow: clip visible; }
+/* The page has the keyboard (app/page-keys.tsx): it is no control, so nothing is drawn around it. */
+.gw [data-has-keys] { outline: none; }
 
 /* ---------- the frame: the rail down the start edge, the top bar across, the panel, the page and the dock ---------- */
 .gw.app-layout.has-rail {
@@ -21,11 +26,20 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
    panel takes, the Agent's details give, down to 264px, so the chat keeps its column and its gutters. */
 @media (min-width: 768px) { .gw.app-layout.has-rail { --gw-panel-now: clamp(var(--gw-panel-w), var(--gw-panel-kept, var(--gw-panel-w)), max(var(--gw-panel-w), 100vw - var(--gw-rail-w) - var(--gw-strip-w) - 320px)); } }
 @media (min-width: 1024px) { .gw.app-layout.has-rail { --gw-panel-now: clamp(var(--gw-panel-w), var(--gw-panel-kept, var(--gw-panel-w)), max(var(--gw-panel-w), 100vw - var(--gw-rail-w) - var(--gw-strip-w) - var(--gw-details-w) - 320px)); } }
+/* The Agent's details (#5146): their own width, or the one the person dragged them to (`--gw-details-kept`), which gives way on a
+   narrower window so the chat keeps 320px, down to 264px. A folded side panel leaves its room to both. */
+.gw.app-layout.has-rail { --gw-details-own: var(--gw-details-w); --gw-panel-beside: var(--gw-panel-now); }
+.gw.app-layout.has-rail[data-panel="0"] { --gw-panel-beside: 0px; }
+.gw.app-layout.has-rail { --gw-details-now: clamp(var(--gw-details-least-w), var(--gw-details-kept, var(--gw-details-own)), max(var(--gw-details-least-w), 100vw - var(--gw-rail-w) - var(--gw-panel-beside) - var(--gw-strip-w) - 320px)); }
 @media (min-width: 1280px) {
   .gw.app-layout.has-rail { --gw-panel-now: clamp(var(--gw-panel-w), var(--gw-panel-kept, var(--gw-panel-wide-w)), var(--gw-panel-most-w)); }
-  .gw.app-layout.has-rail[data-panel="1"] { --gw-details-now: clamp(var(--gw-details-least-w), 100vw - var(--gw-rail-w) - var(--gw-panel-now) - var(--gw-strip-w) - var(--gw-chat-col) - 32px, var(--gw-details-w)); }
+  .gw.app-layout.has-rail[data-panel="1"] { --gw-details-own: clamp(var(--gw-details-least-w), 100vw - var(--gw-rail-w) - var(--gw-panel-now) - var(--gw-strip-w) - var(--gw-chat-col) - 32px, var(--gw-details-w)); }
 }
 .gw .panel-edge { position: absolute; z-index: 20; inset-block: 0; inset-inline-end: -6px; width: 8px; cursor: col-resize; touch-action: none; user-select: none; outline: none; }
+/* At the start of a panel that stands at the page's end (#5146). It lies in the panel, off the chat's own scroll bar. */
+.gw .panel-edge--start { inset-inline: -2px auto; }
+/* The page in a frame under the pointer (a chat, a board, a made page) is not told of it, so it cannot take it. */
+.gw.app-layout[data-resizing] iframe { pointer-events: none; }
 .gw .panel-edge::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 1px; width: 2px; transition: background-color var(--gw-dur-fast) var(--gw-ease-out); }
 @media (hover: hover) { .gw .panel-edge:hover::after { background: var(--gw-border-1); } }
 .gw .panel-edge.is-dragging::after { background: var(--gw-text-3); }
@@ -145,6 +159,8 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   position: absolute; top: -4px; inset-inline-end: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--gw-r-full);
   background: var(--gw-wait); color: var(--gw-on-wait); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold); line-height: 16px; text-align: center;
 }
+/* The Tasks going on now and next, on Work (#4908): nothing waits on anyone, so it takes no orange. */
+.gw .rail-badge--quiet { background: var(--gw-bg-raise); color: var(--gw-text-1); outline: 1px solid var(--gw-line-2); }
 .gw .rail-badge[hidden] { display: none; }
 /* It pops as the sidebar's count did when more waits on the reader than before (#131; app/shell/sidebar.css gw-count-pop). */
 .gw .rail-badge.is-pop { animation: gw-count-pop 360ms var(--gw-ease-spring); }
@@ -152,6 +168,9 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw .rail-pop { position: fixed; inset-inline-start: calc(var(--gw-rail-w) + 4px); min-width: 220px; z-index: 60; }
 .gw .rail-nav .rail-pop { top: 96px; }
 .gw .rail-foot .rail-pop { bottom: 12px; top: auto; }
+/* Work's list (#5147): one width, so the boards that arrive move nothing; its place down the window is app/work-list.tsx's. */
+.gw .work-list { width: 260px; }
+.gw .work-list__n { white-space: nowrap; overflow: clip visible; text-overflow: ellipsis; }
 
 /* ---------- the top bar ---------- */
 .gw .shell-top {
@@ -170,12 +189,14 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 /* Lit and unlit stay apart under the pointer, which rests on the button after the press that turned it (#4548). */
 @media (hover: hover) { .gw .top-btn[aria-pressed="true"]:hover { background: var(--gw-bg-selected); } }
 /* The button that shows and hides the Agent's details (#4548), at the bar's end, its icon mirrored to the panel's side. The
-   server draws the bar before it knows the page under it, so these two rules keep the first paint right until the page's code
-   runs: it shows with a chat's head that has details, and is lit where the panel covers the chat only while it does. */
+   server draws the bar before it knows the page under it, so the button says what it knows from the address and these two
+   rules keep the first paint right: it shows with a chat's head that has details (the head says so once it runs, `data-head-toggle`
+   on the frame), and is lit where the panel covers the chat only while it does. */
 .gw .top-details .gw-icon { transform: scaleX(-1); }
-.gw:not(:has(.dp-toggle)) .top-details { display: none; }
-@media (max-width: 1023px) { .gw:not(:has(.details.is-open)) .top-details[aria-pressed="true"]:not(:hover) { background: none; color: var(--gw-text-2); } }
-.gw .top-mid { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; padding: 0 12px; }
+.gw:not([data-head-toggle]) .top-details[data-no-details] { display: none; }
+@media (max-width: 1023px) { .gw .top-details[aria-pressed="true"]:not([data-covering]):not(:hover) { background: none; color: var(--gw-text-2); } }
+/* The search box is never narrower than its words and key: a long Agent name beside it is cut instead (#5111). */
+.gw .top-mid { flex: 1 1 0; min-width: max-content; display: flex; justify-content: center; padding: 0 12px; }
 .gw .top-search {
   display: flex; align-items: center; gap: 8px; width: 100%; max-width: 440px; height: 28px; min-height: 0; padding: 0 4px 0 8px;
   border: 1px solid var(--gw-line-1); border-radius: var(--gw-r-xs); background: var(--gw-bg-soft); color: var(--gw-text-muted); font-weight: var(--gw-fw-regular);
@@ -190,12 +211,15 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 }
 /* Keep search and Ask Lead in place while the first notification count loads. */
 .gw .top-bell { width: 28px; }
-.gw .top-end { display: flex; align-items: center; gap: 4px; }
+.gw .top-end { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.gw .top-end > :not(.top-lead) { flex: none; }
 .gw .top-lead {
-  display: inline-flex; align-items: center; gap: 6px; height: 28px; min-height: 0; padding: 0 4px 0 6px; border: 0; border-radius: var(--gw-r-xs);
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 28px; min-height: 0; padding: 0 4px 0 6px; border: 0; border-radius: var(--gw-r-xs);
   background: none; color: var(--gw-text-control); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); cursor: pointer; white-space: nowrap;
   transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
 }
+.gw .top-lead > * { flex: none; }
+.gw .top-lead > .top-lead__t { flex: 0 1 auto; min-width: 0; overflow: clip visible; text-overflow: ellipsis; }
 .gw .top-lead[aria-pressed="true"] { background: var(--gw-bg-selected); color: var(--gw-text-1); }
 @media (hover: hover) { .gw .top-lead:not([aria-pressed="true"]):hover { background: var(--gw-bg-hover); } }
 
@@ -224,14 +248,14 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   flex: none; align-items: center; gap: 4px; height: 52px; min-width: 0; padding: 0 8px;
   background: var(--gw-bg-chrome); border-bottom: 1px solid var(--gw-line-1); color: var(--gw-text-1); font-family: var(--gw-font);
 }
-.gw .m-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); }
+.gw .m-title { flex: 1 1 0; min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); }
 .gw .m-top .mobile-menu { width: 44px; height: 44px; background: none; box-shadow: none; }
 .gw.app-layout:not(.has-rail) .m-top { display: flex; }
 .gw.app-layout:not(.has-rail) .frame-head--plain { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* ---------- every page's head: one row, one height ---------- */
 .gw .frame-head { height: var(--gw-head-h); min-height: var(--gw-head-h); padding: 0 12px; background: transparent; border-bottom: 1px solid var(--gw-line-1); }
-.gw .frame-head .page-title { margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); text-transform: none; letter-spacing: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gw .frame-head .page-title { margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); text-transform: none; letter-spacing: normal; white-space: nowrap; overflow: clip visible; min-width: 0; text-overflow: ellipsis; }
 /* A page's icon before its title (Settings' gear; design-reference-layout: app/r5-pages.js S.settings.head) */
 .gw .frame-head > .contents > .gw-icon { width: 16px; height: 16px; flex: none; margin-inline-end: -4px; }
 /* A phone's head row Back (Settings, #3950; design-reference-layout: app/r5-pages.js S.settings.head): hidden on a
@@ -248,14 +272,17 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw .work-tab[aria-current="page"] { color: var(--gw-text-1); }
 .gw .work-tab[aria-current="page"]::after { content: ""; position: absolute; inset-inline: 8px; bottom: -1px; height: 2px; background: var(--gw-text-1); }
 @media (hover: hover) { .gw .work-tab:hover { color: var(--gw-text-1); } }
-/* A page of the Plan board draws the Work page's head itself, its tabs first, in the page inside (#3702, #3704): gtmworks's
-   own head row is not drawn above it. On a phone the top bar over it keeps the menu, the place, search and Lead. */
-.gw .frame-head:has(+ .app-content .plan-board-frame[data-on="board"]) { display: none; }
+/* A page of the Plan board draws the Work page's head itself, its tabs first, in the page inside (#3702, #3704), and a
+   Team chat has its own heading: gtmworks's own head row is not drawn above either (app/frame.tsx `PageHolds`). On a phone
+   the top bar over it keeps the menu, the place, search and Lead. */
+.gw .frame-head[data-gone] { display: none; }
 @media (max-width: 767px) { .gw .work-tab { min-width: 44px; min-height: 44px; justify-content: center; } .gw .work-tabs { height: auto; } }
 
 /* ---------- Lead's dock ---------- */
+/* 360px, or as wide as the person dragged it (#5146), and never past the page's own start. */
+.gw.has-rail > .lead-dock { --gw-dock-now: clamp(var(--gw-dock-least-w), var(--gw-dock-kept, var(--gw-dock-w)), max(var(--gw-dock-w), 100%)); position: relative; }
 .gw .lead-dock {
-  display: flex; flex-direction: column; width: var(--gw-dock-w); min-height: 0; background: var(--gw-bg-raise); border-inline-start: 1px solid var(--gw-line-2);
+  display: flex; flex-direction: column; width: var(--gw-dock-now, var(--gw-dock-w)); min-height: 0; background: var(--gw-bg-raise); border-inline-start: 1px solid var(--gw-line-2);
   animation: gw-dock-in var(--gw-dur-slow) var(--gw-ease-out); outline: none;
 }
 @keyframes gw-dock-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }

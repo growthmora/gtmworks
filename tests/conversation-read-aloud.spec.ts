@@ -148,6 +148,14 @@ test('with Read replies aloud on, the next reply is spoken when it ends, and non
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Add the two new shops/,{timeout:30000});
  await expect.poll(()=>speaks().slice(asked).map(request=>request.body.text)).toEqual(['Reply to: Add the two new shops']);
  await expect.poll(async()=>(await sounds(page)).filter(sound=>sound.state==='playing')).toHaveLength(1);
+ // A Turn that ends with nothing to say (#4679) says nothing: neither the Engine's marker nor the reply before it again.
+ await endSound(page);
+ const spoken=speaks().length;
+ await box.fill('Thanks\nREPLY NO_REPLY'); await box.press('Enter');
+ await expect(page.locator('.msg[data-author=person]').last()).toContainText('Thanks');
+ await expect(page.locator('li[data-live]')).toHaveCount(0,{timeout:20000});
+ await box.fill('And the map'); await box.press('Enter');
+ await expect.poll(()=>speaks().slice(spoken).map(request=>request.body.text),{timeout:30000}).toEqual(['Reply to: And the map']);
  // The switch is kept for Omar after a reload.
  await page.reload();
  await expect(page.getByText('Replies are read aloud as they land',{exact:true})).toBeVisible({timeout:20000});

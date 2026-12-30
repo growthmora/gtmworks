@@ -10,7 +10,7 @@ lanes=${GTMWORKS_TEST_LANES:-1}
 # releases (#3710).
 install_usage='install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | company-agents | measure | pages-switch | pair-handoff]'
 usage() {
-  echo "usage: ./ci.sh check | tree | fast | static | components | node | again <base> | database | images | integration | smoke | boot | plugin-before [base] | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | $install_usage" >&2
+  echo "usage: ./ci.sh check | tree | fast | static | components | node | again <base> | database | images | integration | smoke | boot | plugin-before [base] | plugin-store | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | $install_usage" >&2
 }
 install_chromium() {
   # The navigation budgets' browser and its system packages, as they have always installed them (#224); the browser
@@ -336,9 +336,10 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   ;;
  flaky-repeat)
   # The tests of every `flaky` issue a pull request closes, each run 50 times with no retry (#2545, docs/testing.md). The
-  # workflow's `changes` job reads the closed issues and writes the tests as a JSON file (scripts/flaky-repeat.mjs plan);
-  # each is Playwright's file filter and an exact-title --grep. The script says how many repeats ran and how many failed,
-  # and exits 1 on one.
+  # workflow's `changes` job reads the closed issues and shares the repeats between runners (scripts/flaky-repeat.mjs plan);
+  # the file holds one runner's tests, each with its share of the 50 (`each`; all 50 when it names none). Each is
+  # Playwright's file filter and an exact-title --grep. The script says how many repeats ran and how many failed, and
+  # exits 1 on one.
   shift
   tests=${1:-}
   [[ -n $tests && -s $tests ]] || { echo 'the flaky-repeat stage takes the file of tests to repeat' >&2; exit 2; }
@@ -351,12 +352,13 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   ;;
  disorder)
   # The disorderly fake Engine (#2756, tests/fake-hermes-disorder.mjs) and Plan board (#3082, addons/plan-board/disorder.mjs):
-  # the Conversation, Settings › Apps and Plan board specs (scripts/disorder.mjs files) under one seed, with no retry, so a race in the page fails with the seed that replays it.
+  # the Conversation, Settings › Apps and Plan board specs, and the seed's share of the rest (scripts/disorder.mjs files) under one seed, with no retry, so a race in the page fails with the seed that replays it.
   # Its Playwright report is playwright-report/disorder-<seed>/report.json, which the nightly workflow turns into issues.
   shift
   seed=${1:-}
   [[ $seed =~ ^[A-Za-z0-9-]+$ ]] || { echo 'the disorder stage takes a seed: letters, digits and dashes' >&2; exit 2; }
-  mapfile -t files < <(node scripts/disorder.mjs files)
+  mapfile -t files < <(node scripts/disorder.mjs files "$seed")
+  left_out=$(node scripts/disorder.mjs left-out); [[ -n $left_out ]] || { echo 'scripts/disorder.mjs names no test to leave out' >&2; exit 1; }
   ((${#files[@]})) || { echo 'scripts/disorder.mjs names no spec file' >&2; exit 1; }
   load_images
   images_loaded
@@ -364,7 +366,7 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   wait_lanes
   LANE=0 bash scripts/web.sh build
   mkdir -p "playwright-report/disorder-$seed"
-  FAKE_ENGINE_DISORDER=$seed PLAN_BOARD_DISORDER=$seed PLAYWRIGHT_JSON_OUTPUT_FILE="playwright-report/disorder-$seed/report.json" GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${files[@]}" --retries=0
+  FAKE_ENGINE_DISORDER=$seed PLAN_BOARD_DISORDER=$seed PLAYWRIGHT_JSON_OUTPUT_FILE="playwright-report/disorder-$seed/report.json" GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes npx playwright test "${files[@]}" --grep-invert "$left_out" --retries=0
   ;;
  smoke)
   # The fast gate's browser smoke set (#2800, decision 0175): the spec files tests/smoke.json names
@@ -396,6 +398,11 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   node_image=$(git show "$base:docs/engine-probes/engine-stack/stack.sh" | sed -n 's/^NODE=//p' | head -1)
   bash scripts/ci-install-machine.sh pull "$engine_image" "$node_image"
   node scripts/plugin-before.mjs prove "$base"
+  ;;
+ plugin-store)
+  # The plugin's first openings of a new store at once, in the pinned Engine (#4962), about 15 seconds once its image is here.
+  bash scripts/ci-install-machine.sh pull "$(sed -n 's/^ *image: \(nousresearch\/hermes-agent:[^ ]*\)$/\1/p' scripts/engine-template.yml | head -1)"
+  sh docs/engine-probes/plugin-store/run.sh
   ;;
  boot)
   # The fast gate's boot proof (#2800): the app image runs on a fresh stack, answers its health check with the database
@@ -579,6 +586,8 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   if [[ ${1:-} == pages-switch ]]; then
     bash scripts/pair-handoff-candidate.sh "$work/src" gtmworks-pair-candidate:b "$work"
     images="$images gtmworks-pair-candidate:b"
+    # Its evidence file outlives the work folder and names the commit it ran, as the pair proof's below (#5322).
+    export SWITCH_EVIDENCE_OUT=$here SWITCH_REVISION=$(git -C "$work/src" rev-parse HEAD)
   fi
   if [[ ${1:-} == pair-handoff ]]; then
     bash scripts/pair-handoff-candidate.sh "$work/src" gtmworks-pair-candidate:b "$work"

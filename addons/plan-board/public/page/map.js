@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { current } from './board.js';
 import { api, el, failedWith, say, t } from './shared.js';
 import { cardOf, cardWindow, drawCard, saveCard } from './card.js';
@@ -34,12 +35,14 @@ function placeCard(given, location) {
   cardWindow.querySelector('[data-focus="location-action"]')?.focus();
 }
 
+/** Only the latest search's answer is shown, and only in its own popover. */
+const placeReads = readOrder();
 /** Each press of the popover's map, a place chosen or removed, and the popover opened or closed, so a press whose place search answers late is let go. */
 let picking = 0;
 /** A place chosen or removed, or the popover opened or closed by its buttons: a press or search from before is let go, and the popover starts empty. */
 function newTurn() {
   picking++;
-  asked++;
+  placeReads.fence();
   held.places = { q: '', found: null, asking: false, said: '' };
 }
 /** The Location popover opened afresh, or closed. */
@@ -72,12 +75,12 @@ export const locationAction = () => el('button', { type: 'button', 'data-focus':
 
 /** Places asked of the install's place search through the gate: by words, or the place at a point. */
 async function ask(query) {
-  const mine = ++asked;
+  const mine = placeReads.anew();
   held.places = { ...held.places, asking: true, said: t('locationSearching') };
   drawCard();
   // A search asked again meanwhile is the one shown, and a popover closed meanwhile (by Escape, its close button or
   // another popover) shows none: this answer is let go, and says nothing.
-  const late = () => mine !== asked || held.popover !== 'location';
+  const late = () => placeReads.older(mine) || held.popover !== 'location';
   try {
     const { places } = await api('GET', `places?${new URLSearchParams(query)}`);
     if (late()) return places;
@@ -89,8 +92,6 @@ async function ask(query) {
     return null;
   } finally { if (!late()) { drawCard(); say(held.places.said); } }
 }
-/** How many searches were asked, and turns of the popover, so only the latest search's answer is shown, and only in its own popover. */
-let asked = 0;
 /** A point pressed on the popover's map: named by the place search when it can be, by its point when not. */
 async function pressed(card, point) {
   const lat = Math.round(point.lat * 1e6) / 1e6, lng = Math.round(point.lng * 1e6) / 1e6;

@@ -1,0 +1,5 @@
+{
+ "issue": 5455,
+ "date": "2026-12-28",
+ "en": { "title": "The Plan board's shortcut keys no longer go quiet", "body": "After you send a comment or close Members, Labels, Dates or the new card box, J, K and the other keys work at once, with no press in between. A sent comment now closes its box, and on a computer Members, Labels and Dates open ready for typing. With a chat beside the board, press the board's background and then Ctrl+C copies the card under your pointer." }
+}

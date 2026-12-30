@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { argumentsFor, commandRoles, commandsFor, typedCommand, writesMessage } from '../lib/engine-commands.mjs';
+import { argumentsFor, commandRoles, commandsFor, mayRun, typedCommand } from '../lib/engine-commands.mjs';
+import { writesMessage } from '../lib/skill-invocation.mjs';
 
 // The commands gate of ADR 0046 item 5 (#1490), held to the pinned Engine's own catalogue as the probe recorded it
 // (docs/engine-probes/conversation-socket/commands.json, written by docs/engine-probes/conversation-socket/run.sh): run
@@ -24,12 +25,19 @@ test('every command of the pinned Engine\'s catalogue has a written Role', () =>
  assert.ok(template.includes(`image: ${pinned.engine}`),'the commands snapshot is of the pinned Engine image; run the probe again');
 });
 
+// A lock's group is its reason: `gateway` says the socket never offers the command, so the pinned catalogue proves it wrong
+// when an Engine brings one there (#5549, /pause since v1.1.0).
+test('no command locked as the messaging gateway\'s is on the pinned Engine\'s socket', () => {
+ const offered=pinned.commands.map(command=>command.name.toLowerCase()).filter(name=>commandRoles[name]?.group==='gateway');
+ assert.deepEqual(offered,[],`locked as the gateway's in lib/engine-commands.mjs, and the socket lists them: ${offered.join(', ')}`);
+});
+
 test('the ticket\'s named Roles are written as #1490 names them', () => {
  for(const name of ['/update','/restart','/import','/export','/snapshot','/debug','/topup','/subscription','/login','/quit']) assert.equal(commandRoles[name].role,'nobody',name);
  for(const name of ['/yolo','/approvals','/model','/reasoning','/fast','/tools','/plugins','/reload-mcp']) assert.equal(commandRoles[name].role,'locked',name);
  assert.equal(commandRoles['/cron'].role,'manager');
- // /pause is the messaging gateway's: the pinned Engine runs it on no socket (conversation-socket.md 17.22 to 17.24),
- // so it is hidden and written on #1460 (#1502).
+ // /pause runs on the socket at the pinned Engine (conversation-socket.md 17.22 to 17.24), and stays hidden until the
+ // design of a stop is decided (#5535).
  assert.equal(commandRoles['/pause'].role,'locked');
  for(const sub of ['pending','approve','reject','diff']) assert.equal(commandRoles['/skills'].sub?.[sub]?.role,'manager',`/skills ${sub}`);
  assert.equal(commandRoles['/memory'].role,'manager');
@@ -85,19 +93,19 @@ test('a refused-for-everyone command is refused for an Administrator too, and a 
 });
 
 test('an alias is checked as its command, and a command the file has no Role for is neither listed nor run', () => {
- assert.deepEqual(typedCommand('owner','/snap create',catalogue),{kind:'refused',name:'/snapshot',who:'nobody'});
+ assert.deepEqual(typedCommand('owner','/reset now',catalogue),{kind:'refused',name:'/new',who:'nobody'});
  assert.deepEqual(typedCommand('contributor','/S go left',catalogue),{kind:'command',name:'/steer',arg:'go left'});
  const later={...catalogue,commands:[...catalogue.commands,{name:'/newthing',category:'Session',description:'A later Engine\'s command'}]};
  assert.ok(!names(commandsFor('owner',later).commands).includes('/newthing'));
  assert.deepEqual(typedCommand('owner','/newthing',later),{kind:'refused',name:'/newthing',who:'hidden'});
- // A Role the file names for a command the socket does not offer (the gateway's /pause) is not run either.
+ // Nor is one whose own group is still locked (/pause, which v1.1.0 offers on the socket too).
  assert.deepEqual(typedCommand('owner','/pause',catalogue),{kind:'refused',name:'/pause',who:'hidden'});
  // One refused for everyone that the socket does not offer (the gateway's /restart) still says nobody runs it here.
  assert.deepEqual(typedCommand('owner','/restart',catalogue),{kind:'refused',name:'/restart',who:'nobody'});
 });
 
 test('a Skill or a plugin named like a command the file names, or like an alias, is not listed: typed, it is that command', () => {
- const named={...catalogue,skills:[...catalogue.skills,{name:'/restart',description:'',usage:0},{name:'/snap',description:'',usage:0}],plugins:[...catalogue.plugins,{name:'/pause',description:''},{name:'/snap',description:''}]};
+ const named={...catalogue,skills:[...catalogue.skills,{name:'/restart',description:'',usage:0},{name:'/reset',description:'',usage:0}],plugins:[...catalogue.plugins,{name:'/pause',description:''},{name:'/reset',description:''}]};
  for(const role of ['contributor','owner']) {
   const listed=commandsFor(role,named);
   assert.deepEqual(names(listed.skills),['/launch-report','/brand-voice-check']);
@@ -127,7 +135,7 @@ test('a name the profile\'s own quick command holds is neither listed nor run, w
 // #1501: the built-ins whose answer is a message sent as the next Turn (the probe's section 5) have what their words
 // reference with "@" staged first, as a Skill's are; one that answers with its own words stages nothing.
 test('the built-ins that write a message are the ones the pinned Engine answers with one',()=>{
- for(const name of ['/plan','/queue','/learn','/init']) {
+ for(const name of ['/plan','/queue','/learn','/init','/moa']) {
   assert.ok(pinned.commands.some(command=>command.name===name),name);
   assert.equal(writesMessage(name),true,name);
  }
@@ -138,14 +146,20 @@ test('the built-ins that write a message are the ones the pinned Engine answers 
 // hermes_cli/commands.py; Desktop's floating pet draws `pet.info`'s sprite itself), hatches one with image calls, and
 // reads the battery of the Engine's own machine (agent/battery.py), which a browser cannot give: each is hidden for
 // everyone with its reason, an alias too.
-test('/pet, /hatch and /battery are hidden for everyone, each with its reason', () => {
- const why={'/pet':'terminal','/hatch':'money','/battery':'engine'};
- for(const name of ['/pet','/hatch','/battery']) {
+// Hermes v1 put /hatch under /pet and /battery under /statusbar, and runs nothing for a name it retired; one name for the
+// backup, the billing and the servers took the place of several (#4864). Each new one is hidden until it is decided.
+test('what makes pictures, reads the machine, spends or takes an Agent out is hidden for everyone, under its new name too', () => {
+ const why={'/pet':'terminal','/statusbar':'terminal','/backup':'outside','/billing':'money','/discard':'session'};
+ for(const name of Object.keys(why)) {
   assert.deepEqual(commandRoles[name],{role:'nobody',why:why[name]},name);
   for(const role of roles) assert.ok(!names(commandsFor(role,catalogue).commands).includes(name),`${role} lists ${name}`);
   assert.deepEqual(typedCommand('owner',`${name} on`,catalogue),{kind:'refused',name,who:'nobody'},name);
  }
- assert.deepEqual(typedCommand('owner','/generate-pet a cat',catalogue),{kind:'refused',name:'/hatch',who:'nobody'});
+ for(const role of roles) assert.ok(!names(commandsFor(role,catalogue).commands).some(name=>['/mcp','/pause'].includes(name)),role);
+ // /reload took in /reload-mcp and /reload-skills, each with the Role its own name had.
+ assert.deepEqual(typedCommand('contributor','/reload skills',catalogue),{kind:'command',name:'/reload',arg:'skills'});
+ assert.deepEqual(typedCommand('owner','/reload mcp',catalogue),{kind:'refused',name:'/reload',who:'hidden'});
+ assert.equal(typedCommand('contributor','/reload',catalogue).kind,'refused');
 });
 
 // #1509 (A38): arguments after a command, as the Engine completes them, only for a command the Role runs, and only each
@@ -173,4 +187,194 @@ test('arguments are offered only after the command at the start, from where its 
  assert.deepEqual(argumentsFor('owner','/skills',catalogue,completed['/skills ']),[]);
  assert.deepEqual(argumentsFor('owner','/skills ',catalogue,{...completed['/skills '],from:3}),[]);
  assert.deepEqual(argumentsFor('owner','/skills ap',catalogue,{items:[{text:'approve',description:''},{text:'approve',description:''},{text:'two words',description:''}],from:8}).map(item=>item.text),['approve']);
+});
+
+// #4828: a chat with no message sent yet has nothing for these to act on, so "/" leaves them out there, and one typed by
+// hand says so; the Role still answers first, and everything else is offered as in any Conversation.
+const needMessages=['/undo','/retry','/steer','/queue','/title','/history','/refine'];
+test('a new chat lists and runs what its Role allows but the commands with nothing to act on there', () => {
+ const fresh={fresh:true};
+ for(const role of roles) {
+  const everywhere=commandsFor(role,catalogue); const there=commandsFor(role,catalogue,fresh);
+  assert.deepEqual(there.commands.map(each=>each.name),everywhere.commands.map(each=>each.name).filter(name=>!needMessages.includes(name)),role);
+  assert.deepEqual([there.skills,there.plugins],[everywhere.skills,everywhere.plugins]);
+ }
+ for(const name of needMessages) {
+  assert.deepEqual(typedCommand('contributor',`${name} words`,catalogue,fresh),{kind:'refused',name,who:'fresh'});
+  assert.deepEqual(typedCommand('viewer',name,catalogue,fresh),{kind:'refused',name,who:'writer'});
+  assert.equal(typedCommand('contributor',`${name} words`,catalogue).kind,'command',`${name} in a Conversation`);
+ }
+ // An alias is the command it names, a quick command's alias included.
+ assert.equal(typedCommand('contributor','/q later',catalogue,fresh).who,'fresh');
+ const quick={...catalogue,quick:['/again'],quickAliases:{'/again':'/retry'}};
+ assert.deepEqual(typedCommand('contributor','/again',quick,fresh),{kind:'refused',name:'/retry',who:'fresh'});
+ assert.ok(!commandsFor('contributor',quick,fresh).commands.some(each=>each.name==='/again'));
+ for(const typed of ['/plan a launch','/goal ship it','/btw a question','/bundles','/learn this']) assert.equal(typedCommand('contributor',typed,catalogue,fresh).kind,'command',typed);
+ assert.deepEqual(argumentsFor('contributor','/title ',catalogue,{items:[{text:'name',description:''}],from:7},fresh),[]);
+});
+
+// #4476 (ADR 0090): "/" in a Team chat, which the whole team reads, is the same gate by Role, less what does not fit a chat
+// several people share, each with its reason beside its Role.
+const inTeam={team:true};
+const open=Object.entries(commandRoles).filter(([,entry])=>!['nobody','locked'].includes(entry.role)).map(([name])=>name);
+
+test('every command open to a Role says whether it fits a Team chat, and one nobody classified is not listed there', () => {
+ const missing=open.filter(name=>commandRoles[name].team===undefined);
+ assert.deepEqual(missing,[],`say in lib/engine-commands.mjs whether each fits a Team chat: ${missing.join(', ')}`);
+ for(const name of open) assert.ok(['fits','shared','running','run','refused','empty'].includes(commandRoles[name].team),`${name}: ${commandRoles[name].team}`);
+ // One a later release opens to a Role with nothing said of a Team chat: a private Conversation has it, a Team chat does not.
+ const later={...catalogue,commands:[...catalogue.commands,{name:'/newthing',category:'Session',description:''}]};
+ assert.ok(!names(commandsFor('owner',later,inTeam).commands).includes('/newthing'));
+});
+
+test('what rewrites the shared chat, steers or queues is neither listed nor run in a Team chat, whoever asks', () => {
+ for(const role of ['contributor','manager','owner']) {
+  const listed=names(commandsFor(role,catalogue,inTeam).commands);
+  for(const name of ['/undo','/retry','/title','/steer','/queue','/moa','/bg','/btw','/stop']) {
+   assert.ok(!listed.includes(name),`${role} lists ${name}`);
+   const typed=typedCommand(role,`${name} x`,catalogue,inTeam);
+   assert.equal(typed.kind,'refused',`${role} ${name}`);
+  }
+  assert.deepEqual(typedCommand(role,'/undo 2',catalogue,inTeam),{kind:'refused',name:'/undo',who:'team'});
+  // An alias is refused as its command.
+  assert.deepEqual(typedCommand(role,'/s go left',catalogue,inTeam),{kind:'refused',name:'/steer',who:'team'});
+ }
+});
+
+test('a Team chat lists each Role what a private Conversation does, less what does not fit, with the same Skills and plugins', () => {
+ for(const role of roles) {
+  const mine=commandsFor(role,catalogue); const team=commandsFor(role,catalogue,inTeam);
+  assert.deepEqual(names(team.commands),names(mine.commands).filter(name=>commandRoles[name].team==='fits'),role);
+  assert.deepEqual(names(team.skills),names(mine.skills)); assert.deepEqual(names(team.plugins),names(mine.plugins));
+ }
+ const list=role=>names(commandsFor(role,catalogue,inTeam).commands);
+ assert.deepEqual(list('viewer'),[]);
+ for(const name of ['/plan','/learn','/help','/whoami','/refine']) assert.ok(list('contributor').includes(name),name);
+ assert.ok(!list('contributor').includes('/cron')); assert.ok(list('manager').includes('/cron'));
+ assert.ok(!list('manager').includes('/version')); assert.ok(list('owner').includes('/version'));
+});
+
+// #5069 (ADR 0097): the shelf above the box shows a goal and a loop to every Member and ends them, so both fit, each for the Role
+// it has in a private Conversation. The pinned Engine lists /goal and /loop; /subgoal and /heartbeat are older names of theirs there
+// (`/goal add`, `/loop`), held to their Roles on an Engine that lists them.
+test('a goal, a subgoal and a loop are listed and run in a Team chat for exactly the Roles they have', () => {
+ const both={...catalogue,commands:[...catalogue.commands,...['/subgoal','/heartbeat'].map(name=>({name,category:'Session',description:''}))]};
+ const four=['/goal','/subgoal','/loop','/heartbeat']; const list=(role,place=inTeam)=>names(commandsFor(role,both,place).commands).filter(name=>four.includes(name));
+ assert.deepEqual(names(commandsFor('owner',catalogue,inTeam).commands).filter(name=>four.includes(name)),['/goal','/loop']);
+ for(const role of roles) {
+  assert.deepEqual(list(role),list(role,{}),role);
+  for(const name of ['/goal','/subgoal','/loop']) assert.equal(mayRun(role,name),list(role).includes(name),`${role} ${name}`);
+ }
+ assert.deepEqual(['/goal','/subgoal','/loop'].map(name=>roles.filter(role=>list(role).includes(name))[0]),['contributor','contributor','manager']);
+ assert.deepEqual(typedCommand('contributor','/goal ship it',catalogue,inTeam),{kind:'command',name:'/goal',arg:'ship it'});
+ assert.deepEqual(typedCommand('manager','/loop 10m hi',catalogue,inTeam),{kind:'command',name:'/loop',arg:'10m hi'});
+ assert.equal(typedCommand('viewer','/goal ship it',catalogue,inTeam).kind,'refused');
+ assert.deepEqual(typedCommand('contributor','/subgoal and a title',both,inTeam),{kind:'command',name:'/subgoal',arg:'and a title'});
+ assert.deepEqual(typedCommand('contributor','/heartbeat 10m hi',both,inTeam),{kind:'refused',name:'/heartbeat',who:'manager'});
+ assert.equal(mayRun('owner','/no-such'),false);
+});
+
+test('a Role is read before the fit, so a command above the person says who can run it, and a Skill runs for whoever writes', () => {
+ const typed=(role,text)=>typedCommand(role,text,catalogue,inTeam);
+ assert.deepEqual(typed('contributor','/cron list'),{kind:'refused',name:'/cron',who:'manager'});
+ assert.deepEqual(typed('contributor','/loop 10m hi'),{kind:'refused',name:'/loop',who:'manager'});
+ assert.deepEqual(typed('manager','/cron list'),{kind:'command',name:'/cron',arg:'list'});
+ assert.deepEqual(typed('owner','/model'),{kind:'refused',name:'/model',who:'hidden'});
+ assert.deepEqual(typed('contributor','/launch-report for week 2'),{kind:'skill',name:'/launch-report',arg:'for week 2'});
+ assert.deepEqual(typed('viewer','/launch-report'),{kind:'refused',name:'/launch-report',who:'writer'});
+ assert.deepEqual(typed('contributor','/brunch on friday'),{kind:'none'});
+});
+
+test('a quick command that names one is held to the same fit, and arguments follow only a command the Team chat runs', () => {
+ const quick={...catalogue,quick:['/again','/nightly'],quickAliases:{'/again':'/undo 1','/nightly':'/cron list'}};
+ assert.ok(names(commandsFor('manager',quick).commands).includes('/again'));
+ assert.deepEqual(names(commandsFor('manager',quick,inTeam).commands).filter(name=>['/again','/nightly'].includes(name)),['/nightly']);
+ assert.deepEqual(typedCommand('manager','/again',quick,inTeam),{kind:'refused',name:'/undo',who:'team'});
+ assert.deepEqual(argumentsFor('manager','/cron ',catalogue,completed['/cron '],inTeam).map(item=>item.text),['list','add']);
+ assert.deepEqual(argumentsFor('manager','/skills ',catalogue,completed['/skills '],inTeam),[]);
+ // What the Engine refuses after a command that fits is not offered either.
+ const platforms={items:['list','pause','resume'].map(text=>({text,description:''})),from:11};
+ assert.deepEqual(argumentsFor('owner','/platforms ',catalogue,platforms,inTeam).map(item=>item.text),['list']);
+ assert.deepEqual(argumentsFor('owner','/platforms ',catalogue,platforms).map(item=>item.text),['list','pause','resume']);
+ assert.deepEqual(typedCommand('owner','/platforms pause telegram',catalogue,inTeam),{kind:'refused',name:'/platforms',who:'team'});
+});
+
+// #5553: a subcommand's own Role holds however it is written: the first word is read as the Engine reads it (Python's
+// `split`, read in the pinned image), and what goes on to the Engine is what was read.
+const chars=codes=>codes.map(code=>String.fromCodePoint(code));
+const spaces=chars([...Array.from({length:32},(_,code)=>code),0x20,...Array.from({length:33},(_,code)=>0x7f+code),0x1680,...Array.from({length:11},(_,at)=>0x2000+at),0x2028,0x2029,0x202f,0x205f,0x3000,0xfeff]);
+const point=char=>`U+${char.codePointAt(0).toString(16).padStart(4,'0')}`;
+const older={...catalogue,commands:[...catalogue.commands,{name:'/heartbeat',category:'Session',description:''}]};
+
+test('nobody adds or changes a goal\'s gate, in either chat, in any letter case or through a quick alias; every other form of /goal runs',()=>{
+ const quick={...catalogue,quick:['/checked','/aim'],quickAliases:{'/checked':'/goal gate add npm test','/aim':'/goal'}};
+ for(const role of ['contributor','manager','owner']) for(const place of [{},inTeam,{fresh:true}]) {
+  for(const text of ['/goal gate','/goal gate add npm test','/goal GATE add x','/GOAL Gate clear','/goal  gate\nadd x','/checked','/checked more','/aim gate add x','/Aim GATE list'])
+   assert.deepEqual(typedCommand(role,text,quick,place),{kind:'refused',name:'/goal',who:'nobody'},`${role} ${JSON.stringify(text)}`);
+  for(const arg of ['ship it','pause','resume','clear','add no prices','gates open at nine','-- gate the release','draft gate the release','Write three posts\nverify: three posts saved'])
+   assert.deepEqual(typedCommand(role,`/goal ${arg}`,quick,place),{kind:'command',name:'/goal',arg},`${role} ${arg}`);
+ }
+ assert.deepEqual(argumentsFor('owner','/goal ',catalogue,{items:['gate','pause'].map(text=>({text,description:''})),from:6}).map(item=>item.text),['pause']);
+});
+
+test('every subcommand with a Role of its own gives the same answer whichever control character or Unicode space stands round it',()=>{
+ const withSub=Object.entries(commandRoles).filter(([,entry])=>entry.sub);
+ assert.ok(withSub.length>=6);
+ for(const [name,entry] of withSub) for(const sub of Object.keys(entry.sub)) for(const role of roles) for(const place of [{},inTeam]) {
+  const plain=typedCommand(role,`${name} ${sub} x`,catalogue,place);
+  for(const space of spaces) for(const text of [`${space}${name} ${sub} x`,`${name}${space}${sub} x`,`${name} ${space}${sub} x`,`${name} ${sub}${space}x`,`${name}${space}${space}${sub}${space}x${space}`]) {
+   const typed=typedCommand(role,text,catalogue,place);
+   // The words handed on hold no separator the Engine would read otherwise.
+   assert.deepEqual(typed.kind==='command'?{...typed,arg:typed.arg.split(/[ \n\t]+/).join(' ')}:typed,plain,`${role} ${name} ${sub} ${point(space)}`);
+  }
+ }
+});
+
+test('the words handed on are the ones checked, and a text\'s own line breaks and tabs are kept',()=>{
+ assert.deepEqual(typedCommand('contributor','/goal\u001cship\u0085it\r\nverify: done\n\n\tby noon',catalogue),{kind:'command',name:'/goal',arg:'ship it\nverify: done\n\n\tby noon'});
+ // Joiners inside a word (Persian, emoji) are no spaces.
+ assert.equal(typedCommand('contributor','/goal می\u200cخواهم 👩\u200d💻',catalogue).arg,'می\u200cخواهم 👩\u200d💻');
+});
+
+test('/skills: what changes the Agent for everyone is a Manager\'s, publishing is nobody\'s, and reading stays open',()=>{
+ const typed=(role,sub)=>typedCommand(role,`/skills ${sub} x`,catalogue);
+ // `apply`, `deny` and `drop` are the Engine's other names for approve and reject, and `mode` for approval.
+ for(const sub of ['install','uninstall','update','reset','tap','snapshot','approve','apply','reject','deny','drop']) {
+  assert.deepEqual(typed('contributor',sub),{kind:'refused',name:'/skills',who:'manager'},sub);
+  for(const role of ['manager','owner']) assert.equal(typed(role,sub).kind,'command',`${role} ${sub}`);
+ }
+ for(const role of ['contributor','manager','owner']) {
+  assert.deepEqual(typed(role,'publish'),{kind:'refused',name:'/skills',who:'nobody'},role);
+  for(const sub of ['browse','search','inspect','list','check','audit','list-modified','modified']) assert.equal(typed(role,sub).kind,'command',`${role} ${sub}`);
+ }
+ for(const name of ['/skills','/memory']) assert.deepEqual(typedCommand('owner',`${name} mode off`,catalogue),{kind:'refused',name,who:'hidden'});
+});
+
+test('/journey, whose words the Engine reads as a shell does, keeps its subcommands\' Role behind quotes and options',()=>{
+ for(const arg of ['delete x','"delete" x -y',"d'ele'te x",'\\delete x','--width 80 delete x','--no-color "edit" x']) {
+  assert.deepEqual(typedCommand('contributor',`/journey ${arg}`,catalogue),{kind:'refused',name:'/journey',who:'manager'},arg);
+  assert.equal(typedCommand('manager',`/journey ${arg}`,catalogue).kind,'command',arg);
+ }
+ for(const arg of ['','list','--width 80']) assert.equal(typedCommand('contributor',`/journey ${arg}`,catalogue).kind,'command',arg);
+});
+
+test('a command given to /loop or /heartbeat to repeat has the Role it has when typed, whatever interval and options stand round it',()=>{
+ const ways=['X','10m X','1h30m X','1.5h X','every 5m X','every X','--forever X','--later 10m X','10m --forever --later X','10m --times 3 X','X --times 3','10m X --until the page is up','10m\u001cX','10m\nX','٥m X','５m X','every ١٠ minutes X','5 minuteſ X','5mİnutes X','5 mıns X'];
+ const quick={...older,quick:['/again','/shell'],quickAliases:{'/again':'/loop 5m /again'}};
+ for(const loop of ['/loop','/heartbeat']) for(const way of ways) {
+  const typed=(role,inner,place={})=>typedCommand(role,`${loop} ${way.replace('X',inner)}`,quick,place);
+  for(const place of [{},inTeam]) for(const role of ['manager','owner'])
+   for(const inner of ['/goal gate add x','//goal gate add x','/ goal gate add x','/goal\u001cgate add x','/loop 5m /goal gate add x'])
+    assert.deepEqual(typed(role,inner,place),{kind:'refused',name:'/goal',who:'nobody'},`${role} ${loop} ${way} ${inner}`);
+  assert.deepEqual(typed('manager','/config'),{kind:'refused',name:'/config',who:'administrator'},way);
+  assert.deepEqual(typed('owner','/model x'),{kind:'refused',name:'/model',who:'hidden'},way);
+  assert.deepEqual(typed('owner','/shell'),{kind:'refused',name:'/shell',who:'hidden'},way);
+  assert.deepEqual(typed('manager','/undo',inTeam),{kind:'refused',name:'/undo',who:'team'},way);
+  assert.equal(typed('owner','/config').kind,'command',way);
+  for(const inner of ['/plan the week','/skills install x','/launch-report','/brunch on friday','check /goal gate','count the visitors']) assert.deepEqual([typed('manager',inner).kind,typed('manager',inner).name],['command',loop],`${way} ${inner}`);
+  assert.deepEqual(typed('contributor','/plan x'),{kind:'refused',name:loop,who:'manager'});
+ }
+ for(const control of ['pause','resume','stop','status','']) assert.equal(typedCommand('manager',`/loop ${control}`,catalogue).kind,'command',control);
+ // A quick alias that repeats itself is followed once.
+ assert.equal(typedCommand('manager','/again',quick).kind,'refused');
 });

@@ -14,7 +14,6 @@ grep -q '^  backend: local$' "$MANAGED" || { echo "scripts/engine-managed.yml ch
 chmod 644 "$MANAGED"
 export STACK_MOUNTS="$MANAGED:/etc/hermes/config.yaml:ro
 $REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
-$REPO/scripts/engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro
 $REPO/scripts/engine-listener-address.py:/etc/hermes/listener-address.py:ro
 $REPO/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro"
 # The Engine finds its own address by its default route, as an install's does.

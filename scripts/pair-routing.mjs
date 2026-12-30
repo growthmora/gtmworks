@@ -2,6 +2,7 @@
 // nginx file each switch, failure case and broken fixture writes into the install's gateway, made from the served one
 // (scripts/install-nginx.conf). Kept apart from the proof so tests/pair-gateway.test.mjs drives the gateway's own image
 // with the very file a run writes (#3651).
+import { pageSocketMap } from '../lib/pages-route.mjs';
 
 // Every routing of the run, the served one included while the run lasts, writes the gateway's own log of each request:
 // when, from which address, the method and path (never the query but the run's own `pair` marker and a build's
@@ -59,9 +60,12 @@ export async function readGatewayLog(exec,{match=[],names,file}={}) {
 // location for the run (slowServed).
 const slowReplies='map $arg_pair $pair_rate { ~^slow-(?<pair_slow>[0-9]+)- $pair_slow; default 0; }\n';
 export const logged=(/** @type {string} */ conf)=>`${logFormat}${slowReplies}${conf.replace('    listen 8080;\n',`    listen 8080;\n    access_log ${pairLogFile} pair_proof;\n    limit_rate $pair_rate;\n    add_header X-Pair-Request $request_id always;\n    proxy_set_header X-Pair-Request $request_id;\n`)}`;
+// The location that takes an open page's own socket among the others, up to where it names the owner.
+const socketLocation=/(location ~ [^\n]*\bpage-open\)\$ \{\n\s*)set \$web web:3000;/;
 /** The gateway's file for a pair (#3523, #3525). The owner, A's web container, keeps every API route, stream and socket
  * (`/api/`, `/mcp`, the Screen's and boards' sockets, the Conversation's live read, the Hermes dashboard and the Plan
- * board Add-on's gate): a page process takes none. A page part (a document, its RSC reads and Server Actions, its files)
+ * board Add-on's gate): a page process takes none, but an open page's own socket (lib/page-open.mjs), which goes to the build
+ * it names by the install's own rule (`pageSocketMap`, #5321). A page part (a document, its RSC reads and Server Actions, its files)
  * goes to the build its document names (`x-deployment-id`, or `?dpl=` on a file), a request naming none to `page`, and
  * one naming a build no generation serves is refused, 421, never answered by another build.
  * A candidate that fails never leaves a page part unanswered (#3526): whenever page parts go to a candidate, they go to
@@ -77,19 +81,23 @@ export const logged=(/** @type {string} */ conf)=>`${logFormat}${slowReplies}${c
  * Options for the adverse cases and broken fixtures: `failover` false (no backup: a dead candidate's pages go
  * unanswered), `resend` (a write sent to the candidate sent again to A: a blind resend), `byIdentity` false (every page
  * part to `page`, whatever build drew it), `failClosed` false (an unknown identity to `page`), `apiTo` (the API to
- * another container), `staticTo` (every file to one container: a mixed pair) and `deadAddon` (the Add-on's gate routed
+ * another container), `socketByBuild` false (an open page's own socket left on the owner), `staticTo` (every file to one container: a mixed pair) and `deadAddon` (the Add-on's gate routed
  * nowhere).
  * @param {string} servedConf the served routing, scripts/install-nginx.conf
- * @param {{page:string,builds?:Record<string,string>,failover?:boolean,resend?:boolean,byIdentity?:boolean,failClosed?:boolean,apiTo?:string|null,staticTo?:string|null,deadAddon?:boolean}} routing */
-export function routedConf(/** @type {string} */ servedConf,{page,builds={},failover=page!=='web',resend=false,byIdentity=true,failClosed=true,apiTo=null,staticTo=null,deadAddon=false}) {
+ * @param {{page:string,builds?:Record<string,string>,failover?:boolean,resend?:boolean,byIdentity?:boolean,failClosed?:boolean,apiTo?:string|null,staticTo?:string|null,deadAddon?:boolean,socketByBuild?:boolean}} routing */
+export function routedConf(/** @type {string} */ servedConf,{page,builds={},failover=page!=='web',resend=false,byIdentity=true,failClosed=true,apiTo=null,staticTo=null,deadAddon=false,socketByBuild=true}) {
  const current=failover?'pair_page':`${page}:3000`;
- const known=byIdentity?Object.entries(builds).filter(([id])=>id).map(([id,host])=>`    "${id}" ${host}:3000;\n`).join(''):'';
+ const named=Object.entries(builds).filter(([id])=>id);
+ const known=byIdentity?named.map(([id,host])=>`    "${id}" ${host}:3000;\n`).join(''):'';
  const maps=`map $http_x_deployment_id $pair_identity { "" $arg_dpl; default $http_x_deployment_id; }\n`
-  +`map $pair_identity $pair_page {\n    "" ${current};\n${known}    default ${byIdentity&&failClosed?'refused':current};\n}\n`;
+  +`map $pair_identity $pair_page {\n    "" ${current};\n${known}    default ${byIdentity&&failClosed?'refused':current};\n}\n`
+  +pageSocketMap('$pair_socket','web:3000',socketByBuild?named.map(([id,host])=>[id,`${host}:3000`]):[]);
  let conf=`${failover?`upstream pair_page { server ${page}:3000 max_fails=1 fail_timeout=10s; server web:3000 backup; }\n`:''}${maps}${servedConf}`;
  const pageParts=`proxy_connect_timeout 100ms; proxy_http_version 1.1; proxy_next_upstream error timeout http_502 http_503 http_504${resend?' non_idempotent':''};`;
  conf=conf.replace('location / { set $web web:3000; proxy_pass http://$web; }',
   `location /api/ { set $web ${apiTo??'web'}:3000; proxy_pass http://$web; }\n    location /mcp { set $web web:3000; proxy_pass http://$web; }\n    location ^~ /pair-slow/ { internal; ${pageParts} rewrite ^/pair-slow(.*)$ $1 break; proxy_ignore_headers X-Accel-Buffering; proxy_pass http://$pair_page; }\n    location ^~ /pair-stream/ { internal; ${pageParts} proxy_request_buffering off; rewrite ^/pair-stream(.*)$ $1 break; proxy_pass http://$pair_page; }\n    location / { ${pageParts} if ($pair_page = refused) { return 421; } if ($arg_pair ~ ^slow-) { rewrite ^(.*)$ /pair-slow$1 last; } if ($arg_pair ~ ^stream-) { rewrite ^(.*)$ /pair-stream$1 last; } proxy_pass http://$pair_page; }`);
+ if(!socketLocation.test(conf)) throw new Error('the gateway\'s file does not have the location of an open page\'s socket');
+ conf=conf.replace(socketLocation,'$1set $$web $$pair_socket;');
  if(deadAddon) conf=conf.replace(/location ~ \^\/c\/\[a-z0-9-\]\+\/\(hermes\|plan\/addon\)\(\/\|\$\) \{\n        set \$web web:3000;/,
   'location ~ ^/c/[a-z0-9-]+/(hermes|plan/addon)(/|$) {\n        set $web 127.0.0.1:9;');
  if(staticTo) conf=conf.replace('    location / {',`    location /_next/static/ { set $web ${staticTo}:3000; proxy_pass http://$web; }\n    location / {`);

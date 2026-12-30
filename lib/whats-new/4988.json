@@ -1,0 +1,5 @@
+{
+ "issue": 4988,
+ "date": "2026-12-25",
+ "en": { "title": "A provider you switch off is not used by a message waiting on a limit", "body": "When a message waits to be sent again as a usage limit resets and you switch its provider off meanwhile, it now goes on the Agent’s current model. If the Agent is still on that provider, the chat says its model is not available and nothing is sent, and if gtmworks cannot tell, the message waits for you to press Try again." }
+}

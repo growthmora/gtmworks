@@ -3,7 +3,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import type { ComponentProps } from 'react';
 import { AgentAbout, AgentSaveBar, AgentSkills, type AgentSkillRow } from '@/app/settings-agent-form';
-import { seedDraft, useDraftValue, changedValues } from '@/app/settings-draft';
+import { seedDraft, setDraftValue, useDraftValue, changedValues } from '@/app/settings-draft';
 import { AgentPageTabs } from '@/app/agents-place-tabs';
 import { AgentDraftGuard } from '@/app/agent-draft-guard';
 import { ToastHost } from '@/app/toast';
@@ -138,6 +138,23 @@ test('a Save that answers after another Agent is opened changes nothing on that 
 function DraftProbe({ agent }: { agent: string }) {
  return <p>{useDraftValue(agent, 'about', '')}</p>;
 }
+
+// #4455: the voice's speed is drawn while its read is on its way (#1599). The read, landing between Save and its answer, moved the
+// draft on, so the answer was dropped without a word: the Engine held the speed and the bar said "unsaved" for good.
+test('a read that lands while Save is on its way does not drop its answer, and the bar goes (#4455)', async () => {
+ let respond!: (response: Response) => void;
+ const fetchSpy = vi.spyOn(window, 'fetch').mockImplementation(() => new Promise<Response>(resolve => { respond = resolve; }));
+ const screen = await agentPage();
+ const agent = `ag-${count}`;
+ setDraftValue(agent, 'voice.speed', '0.85');
+ await screen.getByRole('button', { name: 'Save', exact: true }).click();
+ await expect.poll(() => fetchSpy.mock.calls.length).toBe(1);
+ seedDraft(agent, { 'voice.speed': '1' });
+ respond(Response.json({ saved: { voice: { speed: 0.85, voice: null } } }));
+ await expect.poll(() => bar().hidden).toBe(true);
+ await expect.poll(() => document.querySelector('.toast')?.textContent).toContain('Saved.');
+ expect(changedValues(agent)).toEqual({});
+});
 
 test('an edit made while Save waits survives the read-back and keeps the bar', async () => {
  let respond!: (response: Response) => void;

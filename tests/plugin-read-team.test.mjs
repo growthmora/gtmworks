@@ -127,6 +127,8 @@ def snapshot():
     return {str(path.relative_to(base)): path.read_bytes() for path in sorted(base.rglob('*')) if path.is_file()}
 
 out = {}
+# Each call is in a Turn a person's own message started (ADR 0085, tests/plugin-own-turn.test.mjs).
+module.presses.started = lambda session: module.presses.PERSON
 module.marks.read = lambda session: None
 before = snapshot()
 out['unmarked'] = json.loads(module.read_team({}, session_id='s'))

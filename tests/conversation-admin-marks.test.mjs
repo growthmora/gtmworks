@@ -274,13 +274,13 @@ test('an answer in the main Agent\'s Team chat brings no right with it, and is n
   await engine.plugin.markOwner({session:own,person:owner,tools:['make']});
   const marked=()=>[...fake.settings.ownerSessions.get(main)?.keys()??[]];
   assert.deepEqual(marked(),[`team-chat:${key}`,own]);
-  assert.equal(await teamChatWordsJoin(reader(fake,'',true),{engine,company}),true);
+  assert.equal(await teamChatWordsJoin(reader(fake,'',true),{engine,company,person:owner}),true);
   assert.equal(marked().length,2,'an Administrator\'s answer leaves the right where it is');
-  assert.equal(await teamChatWordsJoin(reader(fake,'',false),{engine,company}),true);
+  assert.equal(await teamChatWordsJoin(reader(fake,'',false),{engine,company,person:contributor}),true);
   assert.deepEqual(marked(),[own],'another person\'s takes it off the Team chat, and off no private Conversation');
-  assert.equal(await teamChatWordsJoin(reader(fake,'',false),{engine:/** @type {any} */({profile:main,plugin:{ownerSessions:async()=>({state:'unreachable'})}}),company}),false);
-  assert.equal(await teamChatWordsJoin(reader(fake,'',false),{engine:/** @type {any} */({profile:main,plugin:{ownerSessions:async()=>({state:'found',sessions:[{session:`team-chat:${key}`,person:owner,until:1}]}),forgetOwnerSession:async()=>({state:'failed'})}}),company}),false);
-  assert.equal(await teamChatWordsJoin(reader(fake,'',false),{engine:/** @type {any} */({profile:`ag-${'a'.repeat(32)}`}),company}),true,'another Agent has no team tools');
+  assert.equal(await teamChatWordsJoin(reader(fake,'',false),{engine:/** @type {any} */({profile:main,plugin:{ownerSessions:async()=>({state:'unreachable'})}}),company,person:contributor}),false);
+  assert.equal(await teamChatWordsJoin(reader(fake,'',false),{engine:/** @type {any} */({profile:main,plugin:{ownerSessions:async()=>({state:'found',sessions:[{session:`team-chat:${key}`,person:owner,until:1}]}),forgetOwnerSession:async()=>({state:'failed'})}}),company,person:contributor}),false);
+  assert.equal(await teamChatWordsJoin(reader(fake,'',false),{engine:/** @type {any} */({profile:`ag-${'a'.repeat(32)}`}),company,person:contributor}),true,'another Agent has no team tools');
  } finally { await fake.close(); }
 });
 

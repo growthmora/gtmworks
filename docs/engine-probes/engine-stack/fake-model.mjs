@@ -4,15 +4,22 @@
 //
 //   DELAY <seconds>                 wait that long before answering (a slow model, to hold a Run open)
 //   CALL <tool> <json arguments>    call that tool first; several CALL lines are called in order, one per turn
+//                                   $BESIDE in them is the id of the board the message says is open beside its chat (#5173),
+//                                   read from its own lines as a model reads it, and $PUT that of the first thing put into it
 //   TOGETHER                        send every CALL line in one message instead, as a model that calls tools side by side
 //   REPLY <text>                    answer with this text once every CALL is done (default: "fake reply")
+//   LATER <line>                    follow that line (a CALL or a REPLY) when a later message holds no line of these, as in a
+//                                   turn the Engine starts by itself
 //   LIMIT <seconds>                 refuse every call 429, a provider's rate limit, until that many seconds after the
 //                                   first call of this message, with the reset in the body as OpenAI-style providers name
 //                                   it (`error.resets_at`, epoch seconds); then answer as usual (#1493)
 //   REFUSE <model>                  answer a request for that model 429 insufficient_quota, as a provider whose account
 //                                   ran out (the Engine's fallback chain then moves the turn, #1485)
+//   ANSWER <status> <json>          answer every call with that HTTP status and that body, as a provider that refuses a
+//                                   key, an account or a model does (stopped-work/probe.mjs)
 //
-// A request that offers no tools (the Engine's title or compaction call) gets a one-line summary.
+// A request that offers no tools (the Engine's title or compaction call) gets a one-line summary, and a goal's judge (#5069)
+// that there is more to do, so a goal goes on until it is paused, cleared or out of Turns.
 //
 // Every request is kept, and GET /requests on port 8080 gives the newest 50 (the model asked for, tool names offered, last message, every
 // user message's text, and the system prompt's `## ` headings and its Bot Mode roster lines), so a probe can show which
@@ -31,17 +38,33 @@ const limits=new Map();
 // A probe that needs to see a tool's own cache file before the tool deletes it makes the no-tools side call (the aux
 // model of vision and video) wait this long, in milliseconds; 0 is the default and every other probe is unaffected.
 const auxDelay=(Number(process.env.AUX_DELAY_MS)||0)/1000;
+// SUMMARY_PACE, in tokens a second, makes a compaction's summary one a real model wrote on a live Agent (#5310): it keeps the
+// whole summary before it, adds as much again as that Agent's did, and is streamed at that pace. Unset, the short text above.
+const summaryPace=Number(process.env.SUMMARY_PACE)||0;
+const CHARS_A_TOKEN=3.73, FIRST_SUMMARY=64000, ADDED=36000;
+let summaries=0;
+const longSummary=messages=>{
+ const asked=text(messages.at(-1)?.content);
+ const before=/^PREVIOUS SUMMARY:\n([\s\S]*?)\n\nNEW TURNS TO INCORPORATE:/.exec(asked)?.[1];
+ if(before===undefined&&!asked.startsWith('TURNS TO SUMMARIZE:')) return null;
+ const line=`Part ${++summaries} of the work, with what was done and found. `, added=before?ADDED:FIRST_SUMMARY;
+ return `${before?`${before}\n\n`:'## Goal\nThe work.\n\n'}${line.repeat(Math.ceil(added/line.length))}`;
+};
 const text=content=>typeof content==='string'?content:Array.isArray(content)?content.map(part=>part?.text||'').join('\n'):'';
 const plan=(messages,tools)=>{
  // A request that offers no tools is the Engine's own side call (a title, a compaction summary): it gets a short text and
  // never a tool call, even when the transcript it summarises holds CALL lines.
+ if(!tools?.length&&text(messages.find(message=>message.role==='system')?.content).startsWith('You are a strict judge evaluating ')) return {delay:0,call:null,reply:'{"verdict":"continue","reason":"There is more to do."}'};
  if(!tools?.length) return {delay:auxDelay,call:null,reply:'Earlier turns, summarised.'};
  const at=messages.findLastIndex(message=>message.role==='user');
- const lines=text(messages[at]?.content).split('\n').map(line=>line.trim());
+ const said=text(messages[at]?.content).split('\n').map(line=>line.trim());
+ const later=messages.slice(0,at).filter(message=>message.role==='user').flatMap(message=>text(message.content).split('\n')).filter(line=>line.startsWith('LATER ')).map(line=>line.slice(6));
+ const lines=said.some(line=>/^(CALL|REPLY|DELAY|LIMIT) /.test(line))?said:[...said,...later];
  const delay=Number(lines.find(line=>line.startsWith('DELAY '))?.slice(6))||0;
  const calls=lines.filter(line=>line.startsWith('CALL ')).map(line=>{
   const [, name, ...rest]=line.split(' ');
-  return {name,arguments:rest.join(' ')||'{}'};
+  const given=text(messages[at]?.content), id=(/** @type {RegExp} */ of)=>of.exec(given)?.[1]??'not named';
+  return {name,arguments:(rest.join(' ')||'{}').replaceAll('$BESIDE',()=>id(/^\[\d+\] Open beside this chat: (?:whiteboard|Kanban board|Plan board) (\S+)/m)).replaceAll('$PUT',()=>id(/^\[\d+\] Put into this message: (?:Task|node) (\S+)/m))};
  });
  const reply=lines.find(line=>line.startsWith('REPLY '))?.slice(6)||'fake reply';
  const limit=Number(lines.find(line=>line.startsWith('LIMIT '))?.slice(6))||0;
@@ -88,6 +111,23 @@ const videoRoutes=(request,response,url)=>{
  return false;
 };
 
+// The summary in small parts over the time it takes at the pace, as a model streams it; it stops when the Engine hangs up.
+const writeSlowly=async(response,body,written)=>{
+ const takes=written.length/CHARS_A_TOKEN/summaryPace*1000, parts=Math.ceil(takes/25), size=Math.ceil(written.length/parts), began=Date.now();
+ const usage={prompt_tokens:1000,completion_tokens:Math.ceil(written.length/CHARS_A_TOKEN),total_tokens:1000+Math.ceil(written.length/CHARS_A_TOKEN)};
+ if(body.stream) response.writeHead(200,{'Content-Type':'text/event-stream'});
+ const chunk=(choices,extra={})=>response.write(`data: ${JSON.stringify({id:'fake',object:'chat.completion.chunk',created:0,model:body.model,choices,...extra})}\n\n`);
+ for(let part=0;part<parts;part++) {
+  await new Promise(resolve=>setTimeout(resolve,Math.max(0,began+takes*(part+1)/parts-Date.now())));
+  if(response.destroyed) return;
+  if(body.stream) chunk([{index:0,delta:{role:'assistant',content:written.slice(part*size,(part+1)*size)},finish_reason:null}]);
+ }
+ if(!body.stream) { response.writeHead(200,{'Content-Type':'application/json'}); response.end(JSON.stringify({id:'fake',object:'chat.completion',created:0,model:body.model,choices:[{index:0,message:{role:'assistant',content:written},finish_reason:'stop'}],usage})); return; }
+ chunk([{index:0,delta:{},finish_reason:'stop'}]);
+ chunk([],{usage});
+ response.end('data: [DONE]\n\n');
+};
+
 const server=createServer((request,response)=>{
  const url=request.url.split('?')[0];
  if(videoRoutes(request,response,url)) return;
@@ -112,6 +152,8 @@ const server=createServer((request,response)=>{
    response.writeHead(429,{'Content-Type':'application/json'});
    return response.end(JSON.stringify({error:{message:'You exceeded your current quota.',type:'insufficient_quota',code:'insufficient_quota'}}));
   }
+  const refused=/^ANSWER (\d{3}) (\{.*\})$/.exec((body.messages||[]).flatMap(message=>text(message.content).split('\n')).map(line=>line.trim()).findLast(line=>line.startsWith('ANSWER '))??'');
+  if(refused) { response.writeHead(Number(refused[1]),{'Content-Type':'application/json'}); return response.end(refused[2]); }
   const {delay,call,reply,resetsAt}=plan(body.messages||[],body.tools);
   const timing={newest:newest.join('\n'),at:Date.now(),done:null,tools:(body.tools||[]).length};
   timings.push(timing); if(timings.length>500) timings.splice(0,timings.length-500);
@@ -127,6 +169,8 @@ const server=createServer((request,response)=>{
    response.writeHead(429,{'Content-Type':'application/json'});
    return response.end(JSON.stringify({error:{message:'Rate limit reached for requests',type:'requests',code:'rate_limit_exceeded',resets_at:resetsAt}}));
   }
+  const written=summaryPace&&!body.tools?.length?longSummary(body.messages||[]):null;
+  if(written) return writeSlowly(response,body,written);
   if(delay) await new Promise(resolve=>setTimeout(resolve,delay*1000));
   const finish=call?'tool_calls':'stop';
   // Usage near what a real provider counts (about four characters a token), so the Engine's context accounting and its

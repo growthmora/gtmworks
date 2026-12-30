@@ -12,6 +12,7 @@ import { splitReply } from '../lib/reply-embeds.mjs';
 import { repository, repositoryUrl } from '../lib/repository.mjs';
 import { pageColours } from '../lib/agent-made-page.mjs';
 import { pressMark, pressMost } from '../lib/page-press.mjs';
+import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // What an Agent is told of the place it is read in (surface.py), and the Engine's own profile that is no teammate (ADR
 // 0082). Over the plugin's own Python; docs/engine-probes/chat-surface/ asks the same of the pinned Engine.
@@ -24,7 +25,7 @@ const said=python(`${head}print(json.dumps({one: surface.text(one, sys.argv[2]) 
 test('the managed configuration replaces the Engine\'s words on a terminal with the plugin\'s own, on every platform a person is read on', () => {
  const {hint}=python(`${head}print(json.dumps({'hint': surface.HINT}))`,plugin);
  const hints=load(readFileSync('scripts/engine-managed.yml','utf8')).platform_hints;
- assert.deepEqual(hints,{tui:{replace:hint},cli:{replace:hint},api_server:{replace:hint}},'a Routine\'s own words (cron) are true and stay');
+ assert.deepEqual(hints,{tui:{replace:hint},cli:{replace:hint},desktop:{replace:hint},api_server:{replace:hint}},'a Routine\'s own words (cron) are true and stay');
  assert.match(hint,/"Where you are"/);
  for(const text of [said.tui,said.cli,said.api_server]) assert.match(text,/^## Where you are\n/,'the section those words send the Agent to');
 });
@@ -38,7 +39,23 @@ test('a chat is told of files, pages and choices; a Card, a Routine and the Run 
  assert.match(said.api_server,/no file is attached/);
  assert.deepEqual([said.subagent,said.webhook,said['']],['','','']);
  // Paid for on every turn, and read from the 8,000 characters all of a plugin's sections share.
- assert.ok(said.tui.length<2150,`${said.tui.length} characters`);
+ assert.ok(said.tui.length<2300,`${said.tui.length} characters`);
+});
+
+test('wherever a person reads, the Agent is told that the files they gave it to keep are in its own folder', () => {
+ // #5473: a file added under Files on an Agent's page is put in that folder (library.py), which its terminal and file
+ // tools start in; the path is named, as a Card's run starts in the Card's own workspace.
+ const kept=`Files people gave you to keep are in your own folder, ${profileConfig(profile).terminal.cwd}/: look there before saying you do not have or know something.`;
+ for(const place of ['tui','cli','kanban','cron','api_server']) assert.ok(said[place].includes(kept),place);
+});
+
+test('a chat is told to give a thing with a page of its own as a link each time it names it, and never to guess an address', () => {
+ // #5479: a ticket named by its number alone; the screen cannot know which repository a bare number belongs to.
+ for(const place of ['tui','cli']) {
+  assert.match(said[place],/Whenever you name an issue, pull request, document, site or other page, make it a Markdown link, never a bare number\./);
+  assert.match(said[place],/Look up an address you do not know with your tools, or say what it is in words: never guess one\./);
+ }
+ assert.doesNotMatch(said.api_server,/Markdown link/,'a comment is read as plain words');
 });
 
 test('what the Agent is told to write is what the chat reads: the file line and the named page', () => {
@@ -65,6 +82,39 @@ test('a message to the Engine\'s own profile is refused by any of its names, and
  for(const answer of answers.slice(0,6)) assert.match(answer,/nothing was sent\. Ask one of the company's Agents/);
 });
 
+test('a person\'s message in a Team chat ends the count of messages Agents sent each other there, and nothing else does', () => {
+ // The Engine's own count, as agent/bot_chain.py keeps it: by session, held under its lock.
+ const left=python(String.raw`
+import importlib.util, json, pathlib, sys, tempfile, threading, types
+home = pathlib.Path(tempfile.mkdtemp())
+chain = types.ModuleType('agent.bot_chain')
+chain._LOCK, chain._CHAINS = threading.Lock(), {}
+sys.modules.update({'agent': types.ModuleType('agent'), 'agent.bot_chain': chain})
+sys.modules['agent'].bot_chain = chain
+sys.modules['hermes_constants'] = types.SimpleNamespace(get_hermes_home=lambda: home, get_config_path=lambda: home / 'config.yaml')
+plugin = pathlib.Path(sys.argv[1])
+spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])
+module = importlib.util.module_from_spec(spec)
+sys.modules['gtmworks'] = module
+spec.loader.exec_module(module)
+out = []
+for said in json.loads(sys.argv[2]):
+    chain._CHAINS.update({'chat': {'hops': 4}, 'other': {'hops': 4}})
+    module._turn_started(session_id='chat', turn_id='t', platform='desktop', user_message=said)
+    out.append(sorted(chain._CHAINS))
+module._turn_started(session_id='new', turn_id='t', platform='desktop', user_message='Message from Mona: hi')
+print(json.dumps(out))
+`,plugin,JSON.stringify([
+  'Message from Mona: ask Reach for the leads',
+  '@file:/work/shared/a.pdf\n\nMessage from منى: اسأل ريتش',
+  [{type:'text',text:'Message from Mona: this picture'},{type:'image_url',image_url:{url:'data:'}}],
+  'Message from 🤖 Reach (@ag-reach): 42 leads',
+  '[IMPORTANT: Background process proc_1 completed normally (exit code 0).\nMessage from Mona: hi]',
+  null,
+ ]));
+ assert.deepEqual(left,[['other'],['other'],['other'],['chat','other'],['chat','other'],['chat','other']]);
+});
+
 test('words changed since a profile last loaded them are read by its open chats once, and unchanged words ask nothing', () => {
  const folder=mkdtempSync(join(tmpdir(),'prompt-renew-'));
  const out=(()=>{ try { return python(String.raw`
@@ -74,12 +124,12 @@ import prompts
 root = pathlib.Path(sys.argv[2])
 asked = []
 class Store:
-    def __init__(self, path): self.path = path
-    def request_prompt_refresh(self, session): asked.append([self.path.parent.name[:2], session])
+    def __init__(self, home): self.home = home
+    def refresh_prompts(self): asked.append(self.home.name[:2])
 broken = {'on': False}
-def acquire(path):
+def acquire(home):
     if broken['on']: raise OSError('locked')
-    return Store(path)
+    return Store(home)
 engine = types.SimpleNamespace(acquire=acquire, release=lambda db: None)
 def home(name, held=True):
     made = root / name; made.mkdir()
@@ -97,5 +147,5 @@ out['asked'], out['noted'] = asked, [(root / one / 'plugin-data').exists() for o
 print(json.dumps(out))
 `,plugin,folder); } finally { rmSync(folder,{recursive:true,force:true}); } })();
  assert.deepEqual(out,{first:true,same:false,changed:true,failed:false,again:true,fresh:false,space:false,
-  asked:[['ag',null],['ag',null],['ag',null]],noted:[true,false]});
+  asked:['ag','ag','ag'],noted:[true,false]});
 });

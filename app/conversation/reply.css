@@ -19,9 +19,12 @@
 .gw .md :is(ul:dir(rtl) > li.is-task:dir(ltr), ul:dir(ltr) > li.is-task:dir(rtl)) > .md-box { margin-inline-start: 0; }
 .gw .md-box.is-done { border-color: transparent; background: var(--gw-primary); }
 .gw .md-box > .gw-icon { width: 12px; height: 12px; }
-.gw .md blockquote { display: grid; gap: 8px; min-width: 0; margin: 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--gw-border-1); color: var(--gw-text-2); } /* as a Card's editor draws one (card-window.css) */
+.gw .md blockquote { display: grid; gap: 8px; min-width: 0; margin: 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--gw-border-1); color: var(--gw-text-2); } /* as a Card's editor draws one (card-description.css) */
 .gw .md strong { font-weight: var(--gw-fw-semibold); }
 .gw .md :not(pre) > code { padding: 1px 6px; border-radius: var(--gw-r-xs); background: var(--gw-bg-tertiary); font-family: var(--gw-font-mono); font-size: var(--gw-fs-sm); overflow-wrap: anywhere; }
+/* A web link in a reply, told from the words around it with no hover (#5479): a phone has none. Its line is gw-text-3 (over 3:1 on a bubble), as gw-border-1 fades into it. */
+.gw .md .link { color: var(--gw-text-1); text-decoration: underline; text-decoration-color: var(--gw-text-3); text-decoration-thickness: 1px; text-underline-offset: 3px; transition: text-decoration-color var(--gw-dur-fast) var(--gw-ease-out); }
+@media (hover: hover) { .gw .md .link:hover { text-decoration-color: var(--gw-text-1); } }
 .gw .flink {
   display: inline-flex; align-items: center; gap: 4px; padding: 0 2px; border-radius: var(--gw-r-xs); vertical-align: baseline;
   color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); text-decoration: underline; text-decoration-color: var(--gw-border-1); text-underline-offset: 3px;
@@ -29,7 +32,9 @@
 .gw .flink > .gw-icon { width: 14px; height: 14px; color: var(--gw-text-2); }
 @media (hover: hover) { .gw .flink:hover { background: var(--gw-bg-hover); } }
 .gw .mdblock { display: grid; min-width: 0; border-radius: var(--gw-r-md); background: var(--gw-bg-sidebar); box-shadow: var(--gw-block-ring); overflow: clip; }
-.gw .mdblock__h { display: flex; align-items: center; gap: 8px; min-height: 32px; padding-block: 2px; padding-inline: 12px 4px; border-bottom: 0.5px solid var(--gw-border-3); }
+.gw .mdblock__h { display: flex; align-items: center; gap: 8px; min-height: 32px; padding-block: 2px; padding-inline: 12px 4px; border-bottom: 0.5px solid var(--gw-border-3);
+  /* The page's own, not the reply's words: a selection passes over it, copied (addons/plan-board/public/copied-words.mjs) or cited (./cite-words.ts). */
+  -webkit-user-select: none; user-select: none; }
 .gw .mdblock__n { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw .mdblock__n > .gw-icon { width: 14px; height: 14px; }
 .gw .table-wrap { overflow-x: auto; overflow-y: hidden; }

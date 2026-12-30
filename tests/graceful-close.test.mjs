@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
 import { drainOnClose } from '../lib/graceful-close.mjs';
+import { until } from './until.mjs';
 
 // #3651: a web server told to stop finishes the requests it began, takes no new connection, and ends what is left only
 // at its bound. Its old stop ended every connection at once: a page a stopping candidate was rendering was cut, and the
@@ -25,8 +26,7 @@ const sleep=(/** @type {number} */ ms)=>new Promise(resolve=>setTimeout(resolve,
 test('told to stop, the server finishes the request it was answering and refuses a new connection', async () => {
  const {stopping,port}=await serving(5000);
  const rendering=ask(port,'/wait?ms=400');
- await sleep(100);
- assert.equal(stopping.inFlight(),1);
+ await until(()=>stopping.inFlight()===1,'the request to be answered');
  const closed=stopping.close();
  await sleep(20);
  assert.deepEqual(await ask(port,'/wait?ms=0'),{error:'ECONNREFUSED'},'no new connection once it stops');
@@ -37,7 +37,7 @@ test('told to stop, the server finishes the request it was answering and refuses
 test('a request still open at the bound is ended then, and a second stop waits for the same drain', async () => {
  const {stopping,port}=await serving(200);
  const stream=ask(port,'/wait?ms=1500');
- await sleep(50);
+ await until(()=>stopping.inFlight()===1,'the request to be answered');
  const started=Date.now();
  const first=stopping.close(), second=stopping.close();
  assert.equal(first,second);

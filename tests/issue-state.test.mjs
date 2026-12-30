@@ -61,6 +61,21 @@ test('an issue opened with a state, or with flaky, is read and left as it is', t
   }
 });
 
+// #5543: a wayfinder map and its tickets are decisions, not build work, and carry their `wayfinder:` label alone.
+test('a wayfinder map or ticket opened with no state is left stateless, and the log says why', t => {
+  const log = quiet(t);
+  for (const label of ['wayfinder:map', 'wayfinder:grilling']) {
+    assert.equal(needsState([label]), false, label);
+    const { gh, calls } = fakeGh([label]);
+    assert.equal(run({ issue: 27, repository: 'o/r', gh }), 'left', label);
+    assert.equal(calls.length, 1, 'one read, no write');
+    assert.match(log.mock.calls.at(-1).arguments[0], /^#27 is a wayfinder map or ticket \(wayfinder:/);
+  }
+  // Only the `wayfinder:` prefix counts: any other label still gets the issue its state.
+  const { gh } = fakeGh(['wayfinder', 'area:ci']);
+  assert.equal(run({ issue: 27, repository: 'o/r', gh }), 'labelled');
+});
+
 // #3170: a findings ticket is opened with no state and made ready by its filer once its brief is posted (#3136).
 test('a findings ticket opened with no state is left to its filer, never labelled needs-triage', t => {
   quiet(t);

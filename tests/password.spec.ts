@@ -29,7 +29,7 @@ test('the right email and password reach the Company home; a wrong password and 
  await page.goto('/sign-in');
  const unknown=await attempt(page,'nobody-here@example.com','not-the-password');
  await expect(alertWith(page,'Wrong email or password.')).toBeVisible();
- expect(await alertWith(page,'Wrong email or password.').textContent()).toBe(wrongText);
+ await expect.poll(()=>alertWith(page,'Wrong email or password.').textContent()).toBe(wrongText);
  expect(unknown.status()).toBe(wrong.status());
  expect(await sessionCookies(context)).toEqual([]);
  await expect(page).toHaveURL(/\/sign-in/);

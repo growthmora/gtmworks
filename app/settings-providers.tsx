@@ -20,6 +20,7 @@ import { ReaderLine, useZone } from './agent-made';
 import { AgentsOlder } from './agents-older';
 import { useVisitState } from './visit-state';
 import { RowChevron } from './row-opener';
+import { named } from '@/addons/plan-board/public/meant.mjs';
 
 export type Named={agent:string|null,name:string|null};
 export type ProviderKeysData={keys:KeyRow[]|null,waiting:Named[]|null,leftover:(Named&{providers:string[]})[]|null,unknown:Named[]|null};
@@ -259,7 +260,7 @@ function AddAccount({company,companyName,subs,keys,chosen,choose,close}:{company
  const tiles=[...(subs.available&&subs.signIns?subscriptions.map(provider=>({provider,kind:'subscription' as const,name:t(subscriptionById[provider].message)})):[]),
   ...unkeyed.map(row=>({provider:row.provider,kind:'key' as const,name:row.label}))];
  const wanted=query.trim().toLocaleLowerCase();
- const shown=wanted?tiles.filter(tile=>tile.name.toLocaleLowerCase().includes(wanted)):tiles;
+ const shown=wanted?named(tiles,wanted,(tile,words)=>tile.name.toLocaleLowerCase().includes(words)):tiles;
  // A tile is named by its kind and provider, since Anthropic is both a subscription (Claude) and a key: `key:<provider>`
  // for a key, the provider alone for a subscription; a provider alone that has no subscription tile is its key's.
  const tileKey=(tile:{provider:string,kind:'subscription'|'key'})=>tile.kind==='key'?`key:${tile.provider}`:tile.provider;

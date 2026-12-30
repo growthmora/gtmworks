@@ -122,7 +122,11 @@ test('an earlier message edited runs the Conversation again from its new words: 
  await expect(editor).toHaveCount(0);
  await expect(second.getByRole('button',{name:'Edit',exact:true})).toBeFocused();
  await second.getByRole('button',{name:'Edit',exact:true}).click();
- await page.getByRole('textbox',{name:/^Edit your .+ message$/}).fill('REPLY Edited answer.');
+ // Words copied in a document bring their addresses (#5311).
+ await editor.fill('');
+ await editor.evaluate(field=>{ const data=new DataTransfer(); data.setData('text/html','<a href="https://example.com/brief">The brief</a>'); data.setData('text/plain','The brief'); field.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true})); });
+ await expect(editor).toHaveValue('The brief (https://example.com/brief)');
+ await editor.fill('REPLY Edited answer.');
  await page.getByRole('button',{name:'Rerun from this prompt'}).click();
  await expect(replies(page)).toHaveCount(2,{timeout:20000});
  await expect(replies(page).nth(1)).toContainText('Edited answer.',{timeout:20000});
@@ -368,6 +372,8 @@ test('after Regenerate whose read failed, a reload draws none of the rows it cut
  await expect.poll(async()=>(await sessionUser(conversation)).at(-1)?.row_id,{timeout:20000}).not.toBe(before);
  // The cut's own read failed before the reload: the cut was asked, and its page was forgotten.
  await expect(page.locator('[data-outcome=refresh]')).toBeVisible({timeout:20000});
+ // The Turn the Regenerate started is over: a reload while it is open draws the message it answers, which is no row the cut took.
+ await expect(page.locator('.activity[data-live]')).toHaveCount(0,{timeout:20000});
  // The reload's own reads fail too, the server's read of the session as it draws the page included (#3028).
  fake.settings.messagesFail=()=>true;
  await page.reload();

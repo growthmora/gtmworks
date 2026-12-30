@@ -147,9 +147,21 @@
    "group": "people",
    "why": "Who answered an Agent's question or Permission request in its team chat (#2083): the Member, the Engine's id of the prompt and of the Bot Chat session it was answered in (#3122), and no text of the chat, the question or the answer."
   },
+  "team_chat_awaited": {
+   "group": "people",
+   "why": "Who is still to be told of which message of an Agent's team chat (#5132): its writer, the Members it mentions, the Engine's ids of its Run, its send and the requests told already, and since when; no text of the chat, and the row goes once everyone is told."
+  },
+  "team_chat_mentions": {
+   "group": "people",
+   "why": "Who mentioned whom in an Agent's team chat, and whether they saw it (#5084): the two people, the number the page draws the message by, which of the message's mentions it is and when the message was written; no text of the chat."
+  },
   "team_chat_opens": {
    "group": "people",
    "why": "When each Member last opened each Agent's team chat (#1028), so the sidebar marks a chat with a newer message: no message, text or session of the chat."
+  },
+  "team_chat_reactions": {
+   "group": "people",
+   "why": "Who reacted to which message of an Agent's team chat, and with which of the six (#5083): the Member, the number the page draws the message by, whether the Agent wrote it, and the send key of the message it was told with; no text of the chat."
   },
   "team_chat_stops": {
    "group": "people",
@@ -232,11 +244,11 @@
   },
   "company_alerts": {
    "group": "people",
-   "why": "That a Company's Administrators were told of a fault that stopped its Agents: which fault, in which words, when, and when it was over, one open row per fault (#4438), and who marked a failed request from outside handled (#4440). Whether an account works, and what an App, a Routine or a request did, is read from the Engine each time and is not here."
+   "why": "That a Company's Administrators were told of a fault that stopped its Agents: which fault, in which words, when, and when it was over, one open row per fault (#4438), who marked a failed request from outside handled (#4440), and that one Administrator was told that a Routine used the whiteboard they let it use, or changed since (#5427). Whether an account works, and what an App, a Routine or a request did, is read from the Engine each time and is not here."
   },
   "push_subscriptions": {
    "group": "people",
-   "why": "The browsers a person allowed to show their notifications on their computer or phone, by the browser's own push: the Plan board's, and an Administrator's alerts with the Plan board on or off (#4439). They were the Plan board Add-on's own rows before."
+   "why": "The browsers a person allowed to show their notifications on their computer or phone, by the browser's own push: the Plan board's, and, with the Plan board on or off, an Administrator's alerts (#4439) and that an Agent answered (#5081). They were the Plan board Add-on's own rows before."
   },
   "company_alert_reads": {
    "group": "people",
@@ -562,6 +574,42 @@
    "why": "The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps.",
    "check": "tests/removed-off.test.mjs"
   },
+  "whiteboards": {
+   "group": "people",
+   "why": "The whiteboards people build in Work: who made each, whether it is shared with the Company, which way its map grows, its newest change and when it was last opened; nothing on one is Engine data (#5050, ADR 0091)."
+  },
+  "whiteboard_items": {
+   "group": "people",
+   "why": "Each thing on a whiteboard by its kind: where it hangs, its place when a person put it there by hand, its words, note, link and colour, and the change that wrote it last (#5050, ADR 0091)."
+  },
+  "whiteboard_agent_changes": {
+   "group": "people",
+   "why": "The changes Agents made to people's whiteboards: the key that makes each happen once and its turn, and for a board's last turn alone what each thing was before it, so a person takes the turn back in one press (#5051, ADR 0092). The Engine knows the tool call, never what was on the board."
+  },
+  "whiteboard_marks": {
+   "group": "people",
+   "why": "Each time a person agreed to, kept or stopped a Goal, a Strategy or a Decision on a whiteboard: who, when, to which words, why it was stopped, who owns it and the day it is looked at again (#5241, ADR 0095). The Engine knows none of it."
+  },
+  "standing_permissions": {
+   "group": "people",
+   "why": "What an Administrator allowed an Agent in the Routines they picked: one whiteboard, to read or to change, their own words on when to act, who gave it and when it was last used (#5427, ADR 0100). Not what a Routine may do in general: the Engine keeps its Routines and its own approvals."
+  },
+  "standing_permission_routines": {
+   "group": "people",
+   "why": "The Routines an Administrator picked for a standing permission, each by its id with a print of what it ran when they allowed it, never what it says (#5427, ADR 0100)."
+  },
+  "standing_permission_runs": {
+   "group": "people",
+   "why": "What each Run did on a whiteboard under a standing permission, by the nodes' ids, until its one line is in the Activity log; gone two days after (#5427, ADR 0100)."
+  },
+  "agent_questions": {
+   "group": "people",
+   "why": "What an Agent asked one person and left in their Inbox: its words as the Agent gave them to its tool, who it is for, the chat it came from, the day it closes with nothing done, and how it ended (#5559, ADR 0103). No message of the Engine's is copied; the Engine's own question ends with its Turn and is not kept here."
+  },
+  "whiteboard_image_drops": {
+   "group": "people",
+   "why": "Whiteboards deleted for good whose images the worker still has to take out of the install's storage (#5052, ADR 0092)."
+  },
   "screen_notes": {
    "group": "people",
    "why": "Screen notes a Member left about gtmworks itself: the words, what they pointed at, page, viewport, version, errors, picture, who said it, who approved it, what became of it and when (#4104, ADR 0077)."
@@ -572,11 +620,6 @@
   }
  },
  "loops": {
-  "Agent replies": {
-   "kind": "drives Runs",
-   "does": "Starts one Run in an Agent's team chat when another profile's reply to its message is the chat's newest message, keyed by that reply, so the Agent carries on by itself (#1031).",
-   "why": "A written exception of ADR 0036 item 3: the pinned Engine wakes no Run API sender when the reply lands, and gives gtmworks's plugin no hook at that moment; it goes when the Engine wakes the Agent by itself, which the Bot Mode probe's 6-woken check shows at a bump of the pin."
-  },
   "Hermes": {
    "kind": "pushes to the Engine",
    "does": "Makes each new Company's shared space, with its Company knowledge empty and locked, and its first profile, with the Run key, the start folder, the shared Skills line and its lock, once the Company's Engine answers; and attaches a Company with no Agent to it (#1057). It then gives that profile the time zone of the browser that made the Company, held on the Company's row until then (#4341). Nothing else: it writes no tools and confirms nothing, and a profile the Engine lost is not made again (#1058)."
@@ -627,6 +670,14 @@
   "Agent key waits": {
    "kind": "pushes to the Engine",
    "does": "Starts an Agent waiting for its Company's Provider keys once its profile has them (#660), the exception for Provider keys. It moves no Agent between profiles (#1058) and makes no profile: the make-Agent tool writes an Agent's own settings once, as it makes the profile (#1057)."
+  },
+  "Whiteboard images": {
+   "kind": "checks and corrects",
+   "does": "Empties the private bucket's folder of each whiteboard deleted for good (#5052)."
+  },
+  "Standing permission lines": {
+   "kind": "checks and corrects",
+   "does": "Writes the Activity log's line of a Routine's Run that used a standing permission and whose end the Engine never told, a day after its last call (#5427)."
   },
   "Screen note pictures": {
    "kind": "checks and corrects",

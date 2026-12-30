@@ -1,12 +1,12 @@
 'use client';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useHydrated } from '@/lib/hydrated';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { counted, locale } from '@/lib/i18n.mjs';
 import { recentDay } from '@/lib/sidebar.mjs';
-import { opensHere } from '@/lib/opens-here';
+import { newId } from '@/lib/new-id';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { PersonFace, type PersonPhoto } from '@/app/person-face';
@@ -15,6 +15,7 @@ import { useConversationArchive, type ArchivedChat } from '@/app/conversation-ar
 import { useConversationDelete } from '@/app/conversation-delete';
 import { MoreMenu, type MoreMenuItem } from '@/app/more-menu';
 import { useConversationAddress } from '@/app/conversation-address';
+import { keepPageNarrowed, pageNarrowed } from '@/app/narrowed';
 import { FilterChips, FilterEmpty, ListFilter, ListSort, filtersOn, noFilters, statusWords, useNumber, type ListFilters } from '@/app/conversation-list-tools';
 import { conversationSorts, type ConversationSort } from '@/lib/conversation-filter.mjs';
 import type { ConversationAsked, ConversationCursor, ConversationPage, ConversationTab, ListedChat } from '@/lib/all-conversations';
@@ -67,13 +68,32 @@ async function readThrough(read:ListPageReader,company:string,asking:Asked,reach
  }
  return joined;
 }
-// The list as it was when a Conversation was opened from it: what was asked, the rows and how far down they were. Back puts it
-// there again; the list opened any other way begins at its start. Its id is on the history entry left (Next.js keeps its own
-// state there, the mark is added beside it), and the rest in this tab's memory only.
-const mark='gwConversationList';
+// The list as it was left, by a row, a tab, the side panel or a key: what was asked, the rows and how far down they were. Back
+// puts it there again; the list opened any other way begins at its start. Its id is on the list's history entry (Next.js keeps
+// its own state there, the mark is added beside it), and the rest in this tab's memory only, of the last lists seen.
+const mark='gwConversationList', listsKept=10;
 type LeftAt={id:string,person:string,company:string,asked:Asked,page:ShownPage,top:number};
-let leftAt:LeftAt|null=null;
-const cameBackTo=(person:string,company:string)=>typeof window!=='undefined'&&leftAt?.person===person&&leftAt.company===company&&(window.history.state as Record<string,unknown>|null)?.[mark]===leftAt.id?leftAt:null;
+const listsSeen=new Map<string,LeftAt>();
+const markHere=()=>(window.history.state as Record<string,unknown>|null)?.[mark];
+// Only the list its address names: one list drawn on may have more than one entry.
+const cameBackTo=(person:string,company:string)=>{
+ const at=typeof window==='undefined'?undefined:listsSeen.get(String(markHere())); if(at?.person!==person||at.company!==company) return null;
+ return at.asked.show===(new URLSearchParams(window.location.search).get('tab')??'current')?at:null;
+};
+function keep(at:Omit<LeftAt,'top'>) {
+ const top=listsSeen.get(at.id)?.top??0; listsSeen.delete(at.id); listsSeen.set(at.id,{...at,top}); if(listsSeen.size>listsKept) listsSeen.delete(listsSeen.keys().next().value!);
+ if(markHere()!==at.id) window.history.replaceState({...(window.history.state as object|null),[mark]:at.id},'');
+}
+// How far down a list is, as it is scrolled; one out of sight, under the frame of the page on its way, has no height to read.
+function noteTop(id:string|undefined,box:HTMLElement|null) { const list=id&&listsSeen.get(id); if(list&&box?.clientHeight) list.top=box.scrollTop; }
+// Its search and filters outlive that memory (#5420, app/narrowed.ts): a reload reads the list again as it was narrowed.
+type Narrowed=Pick<Asked,'filters'|'q'>;
+const strings=(value:unknown)=>Array.isArray(value)?value.filter((one):one is string=>typeof one==='string'):[];
+const narrowedHere=():Narrowed|null=>{
+ const kept=pageNarrowed('conversations') as {q?:unknown,filters?:Partial<Record<keyof ListFilters,unknown>>}|null; if(!kept) return null;
+ const {statuses,agents,owners,everyone}=kept.filters??{};
+ return {q:typeof kept.q==='string'?kept.q:'',filters:{statuses:strings(statuses).filter((one):one is ListFilters['statuses'][number]=>one in statusWords),agents:strings(agents),owners:strings(owners),everyone:everyone===true}};
+};
 const sameList=(a:Asked,b:Asked)=>a.show===b.show&&JSON.stringify(choicesOf(a))===JSON.stringify(choicesOf(b));
 export default function AllConversations({slug,company,person,tab,first,people,conversationListPage}:{slug:string,company:string,person:string,tab:ConversationTab,first:ConversationPage|null,people?:People,conversationListPage:ListPageReader}) {
  const {t}=useI18n();
@@ -120,11 +140,12 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  const order=(sort:ConversationSort)=>{ keepSort(person,sort); load({...asked,sort}); };
  // The list the page opened on.
  const [opened]=useState(tab);
- // The order this person chose before, in this browser, once the page is in it: drawn with its first page, unless the
- // person asked for something else meanwhile.
+ // The order this person chose before, in this browser, and what this list was narrowed by before a reload, once the page is
+ // in it: drawn with its first page, unless the person asked for something else meanwhile.
  useEffect(()=>{
-  const kept=storedSort(person); if(back||!kept||kept==='updated') return;
-  const mine=++ask.current; const next:Asked={show:opened,filters:noFilters,sort:kept,q:''};
+  if(back) return;
+  const kept=storedSort(person)??'updated', narrowed=narrowedHere(); if(kept==='updated'&&!narrowed) return;
+  const mine=++ask.current; const next:Asked={show:opened,filters:noFilters,q:'',...narrowed,sort:kept};
   // A read that failed leaves the server's page as it is, in Updated.
   void conversationListPage(company,next.show,choicesOf(next),null).catch(()=>null).then(found=>{ if(found&&mine===ask.current) { setAsked(next); setPage(found); setShownFor(next); } });
  },[person,company,opened,back,conversationListPage]);
@@ -154,12 +175,11 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  const box=useRef<HTMLDivElement>(null);
  useLayoutEffect(()=>{ if(back&&box.current) box.current.scrollTop=back.top; },[back]);
  useEffect(()=>{ if(back) drawn.current.again(); },[back]);
- const leaving=(event:MouseEvent<HTMLDivElement>)=>{
-  const row=(event.target as Element).closest<HTMLAnchorElement>('a.cv-open');
-  if(!row||!page||!opensHere(event,row)||shownFor!==asked) return;
-  leftAt={id:crypto.randomUUID(),person,company,asked,page,top:box.current?.scrollTop??0};
-  window.history.replaceState({...(window.history.state as object|null),[mark]:leftAt.id},'');
- };
+ // Kept as it changes, once its rows answer what is asked.
+ const id=useRef(back?.id);
+ useEffect(()=>{ if(!page||shownFor!==asked) return; id.current??=newId();
+  keep({id:id.current,person,company,asked,page}); noteTop(id.current,box.current);
+  keepPageNarrowed('conversations',asked.q.trim()||filtersOn(asked.filters)?{q:asked.q,filters:asked.filters}:null); },[page,asked,shownFor,person,company]);
  // Back on its network, the browser reads what it could not.
  useEffect(()=>{ if(!failed) return; const back=()=>drawn.current.again(); window.addEventListener('online',back); return ()=>window.removeEventListener('online',back); },[failed]);
  // A page drawn while a Run it holds was not read yet is read again a moment later with the same choices, so "Waiting
@@ -263,7 +283,7 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  const lists=t(archived?'allConversationsArchived':'allConversationsCurrent');
  // Both shows the archived ones as a part of their own at the end (the server orders them last), under "Archived".
  const current=both?items.filter(chat=>!chat.archived):items, shelved=both?items.filter(chat=>chat.archived):[];
- return <div className="cvp" ref={box} onClickCapture={leaving}>
+ return <div className="cvp" ref={box} onScroll={()=>noteTop(id.current,box.current)}>
   <div className="board-tools bt2 cv-tools">
    <div className="segmented cv-seg" role="group" aria-label={t('allConversationsLists')}>{segment('current',t('allConversationsCurrent'),counts?.current??null)}{segment('archived',t('allConversationsArchived'),counts?.archived??null)}{segment('both',t('allConversationsBoth'),counts?counts.current+counts.archived:null)}</div>
    {/* The search is a field of the bar, always open (#3706; design-reference-layout #/conversations). */}

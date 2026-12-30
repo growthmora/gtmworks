@@ -52,12 +52,15 @@ function carry(event, source, kind, touch) {
     ghost.style.transform = `translate(${moved.clientX - offsetX}px, ${moved.clientY - offsetY}px) rotate(2deg)`;
     if (kind === 'card') placeCard(moved.clientX, moved.clientY); else placeList(moved.clientX);
   };
+  // Put before `next` in `parent`, and left alone where it already stands: putting it there again at each step of the
+  // pointer made the browser lay the whole board out again (#5319).
+  const stand = (parent, next) => { if (source.parentElement !== parent || source.nextElementSibling !== next) parent.insertBefore(source, next); };
   const placeCard = (x, y) => {
     const target = [...canvas.querySelectorAll('.list')].find(list => { const box = list.getBoundingClientRect(); return x >= box.left && x <= box.right; });
     const cards = target?.querySelector('[data-cards]');
     if (!cards) return;
     const next = [...cards.querySelectorAll('.card')].find(card => card !== source && card.getBoundingClientRect().top + card.offsetHeight / 2 > y);
-    if (next) cards.insertBefore(source, next); else cards.append(source);
+    stand(cards, next ?? null);
   };
   // A list is dragged among the lists of its own group: the pinned ones, or the others after them.
   const placeList = x => {
@@ -70,7 +73,7 @@ function carry(event, source, kind, touch) {
       return x < middle;
     });
     const end = pinned ? lists.querySelector(':scope > .list:not(.pinned), :scope > .add-list') : lists.querySelector(':scope > .add-list');
-    lists.insertBefore(source, next ?? end);
+    stand(lists, next ?? end);
   };
   // Let go, the list or the card is saved where it was dropped; a drag the browser cancels saves nothing and puts it back.
   const stopFollowing = () => {
@@ -177,6 +180,9 @@ export function start() {
     if (event.button !== 0 || event.pointerType === 'touch') return;
     if (event.target !== canvas && !event.target.matches('.lists')) return;
     event.preventDefault();
+    // Held back, the press moves no focus: with a chat beside the board the keyboard would stay in the chat, so the board
+    // takes it, out of whatever field had it here before (#5455).
+    if (!document.hasFocus()) { window.focus(); document.activeElement?.blur(); }
     const startX = event.clientX, startLeft = canvas.scrollLeft;
     canvas.classList.add('panning');
     const move = moved => { canvas.scrollLeft = startLeft - (moved.clientX - startX); };

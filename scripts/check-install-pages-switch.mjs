@@ -2,19 +2,25 @@
 // everything here goes through the install's own gateway, as a person's browser does, while the area runs the updater beside
 // it (scripts/ci-install-check.sh pages_switch). One run of it lives through a whole switch and is asked over a loopback
 // port what it saw. It prints ids of synthetic fixtures, counts and times; never a key or a cookie.
+// Every request, phase and closed socket is kept in an evidence file (#5322) from the first one on, so a run that fails
+// leaves it too; what is printed of the journeys is read back from it (scripts/pages-switch-evidence.mjs). The file holds
+// times, statuses, phases, build names and the names of the faults, never what an error said, a message or an address.
 //
 //   model                 the fake model, in a container on the Engine's network: it writes a reply a word at a time
 //   people                the people, their open tabs and their work, until it is asked for its `report`
 //     GET /state                the phases of the switch it saw, and what it has begun
+//     GET /begin                answers once the same work has run long enough with no switch (the control)
 //     GET /check?build=<id>     after a switch: every journey judged; `build` the one new visits must get
 //     GET /remove               the Member is taken off the board and the Company; what their open tab may still do
 //     GET /close                every tab opened before the switch is closed
 //     GET /write?text=<text>    one more comment, through the gateway; GET /has?text=<text> whether it is there
-//   APP_ORIGIN, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, SWITCH_STATE (the state file), SWITCH_MODEL (its address)
+//   APP_ORIGIN, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, SWITCH_STATE (the state file), SWITCH_MODEL (its address),
+//   SWITCH_EVIDENCE (the evidence file), SWITCH_REVISION (the commit under proof), SWITCH_BUILD (the build it moves to)
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { rename, writeFile } from 'node:fs/promises';
 
 const [mode]=process.argv.slice(2);
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -48,6 +54,7 @@ if(mode==='model') {
  }).listen(8080,'0.0.0.0');
 } else {
  const { chromium }=await import('playwright');
+ const { controlMs, totals }=await import('./pages-switch-evidence.mjs');
  const origin=process.env.APP_ORIGIN, anon=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, service=process.env.SUPABASE_SERVICE_ROLE_KEY;
  const asService={apikey:service,authorization:`Bearer ${service}`,'content-type':'application/json'};
  const call=async(method,path,{cookie='',body,headers={},timeout=20000}={})=>{
@@ -83,18 +90,27 @@ if(mode==='model') {
 
  // ---- What is under way: a reply being written, a request that waits, a queued job, open tabs, reminders ---------------
  const tag=randomBytes(3).toString('hex');
- /** @type {{name:string,at:number}[]} */
- const phases=[]; const moments={};
+ const now=()=>Math.round(performance.now()*10)/10;
+ /** @type {import('./pages-switch-evidence.mjs').Evidence} */
+ const evidence={revision:process.env.SWITCH_REVISION||null,builds:{before:null,after:process.env.SWITCH_BUILD||null},to:0,judged:false,phases:[],journeys:{},sockets:[],faults:[]};
+ const phases=evidence.phases, phaseNow=()=>phases.at(-1)?.name??'setup'; const moments={};
+ // Written whole beside the file, then put in its place: a run stopped at any moment leaves a file that can be read.
+ let recording=true, keeping=Promise.resolve();
+ const keep=()=>{ if(recording) evidence.to=now(); const text=`${JSON.stringify(evidence)}\n`, path=process.env.SWITCH_EVIDENCE;
+  return keeping=keeping.catch(()=>{}).then(async()=>{ await writeFile(`${path}.next`,text); await rename(`${path}.next`,path); }); };
+ // The open sockets of the tabs: one that closes while its tab stays where it is was closed on it.
+ const moved=new Set();
+ const socketsOf=(tab,page)=>page.on('websocket',socket=>{ if(moved.has(tab)) return; const one={tab,opened:now(),closed:null,phase:null}; evidence.sockets.push(one); socket.on('close',()=>{ if(!moved.has(tab)) Object.assign(one,{closed:now(),phase:phaseNow()}); }); });
  const browser=await chromium.launch({args:['--no-sandbox']});
  const contextOf=async who=>{ const context=await browser.newContext({baseURL:origin}); await context.addCookies([{name:cookieName,value:who.cookie.slice(cookieName.length+1),url:origin}]); return context; };
  const context=await contextOf(admin);
  // The build a page's own files are of (`?dpl=`), as Next takes its attribute off the document.
  const buildOf=page=>page.evaluate(()=>{ const own=document.querySelector('script[src*="dpl="]'); return own?new URL(own.src).searchParams.get('dpl'):null; });
  /** A Conversation of the Administrator's, opened in a tab of its own once its first message is sent. */
- const conversation=async message=>{
+ const conversation=async (tab,message)=>{
   const id=randomUUID();
   await until('the Agent takes a message',180,async()=>{ const sent=await call('POST','/api/conversations',{cookie:admin.cookie,body:{company,conversation:id,sendKey:randomUUID(),message,agent:agent.id},timeout:60000}); return sent.status<300; });
-  const page=await context.newPage(); let loads=0; page.on('load',()=>{ loads++; });
+  const page=await context.newPage(); let loads=0; page.on('load',()=>{ loads++; }); socketsOf(tab,page);
   page.on('pageerror',error=>console.log(`a page's error: ${String(error.stack??error).slice(0,600)}`));
   await page.goto(`/c/${slug}/conversations/${id}`);
   await page.getByLabel('Message',{exact:true}).waitFor({timeout:30000});
@@ -103,17 +119,17 @@ if(mode==='model') {
   await page.evaluate(()=>{ window.sameDocument=true; });
   return {id,page,loads:()=>loads,build:await buildOf(page),text:async()=>(await page.locator('.transcript').allInnerTexts()).join('\n')};
  };
- // The reply is longer than a switch: the check waits for its last word.
- const count=Number(process.env.SWITCH_WORDS||600);
- const writing=await conversation(`WORDS ${count} 250 w${tag}`);
+ // The reply is longer than the control and a switch: the check waits for its last word.
+ const count=Number(process.env.SWITCH_WORDS||720);
+ const writing=await conversation('the reply',`WORDS ${count} 250 w${tag}`);
  await until('the first words',60,async()=>(await writing.text()).includes(`w${tag}-3 `));
- const asking=await conversation(`RUN mkdir -p a-${tag} && rm -r a-${tag} && printf 'ran-${tag}\\n'\nREPLY approved-${tag}`);
+ const asking=await conversation('the request',`RUN mkdir -p a-${tag} && rm -r a-${tag} && printf 'ran-${tag}\\n'\nREPLY approved-${tag}`);
  const allow=asking.page.getByRole('button',{name:'Allow once'}); await allow.waitFor({timeout:120000});
  // What the person is typing beside it.
  const draft=asking.page.getByLabel('Message',{exact:true}), typed=`half a thought ${tag}`;
  await draft.fill(typed); await sleep(1000); assert.equal(await draft.inputValue(),typed,'the draft is in its box before the switch');
  // The Member's tab on the board, whose live changes come on its socket.
- const watching=await (await contextOf(member)).newPage(); let boardLoads=0; watching.on('load',()=>{ boardLoads++; });
+ const watching=await (await contextOf(member)).newPage(); let boardLoads=0; watching.on('load',()=>{ boardLoads++; }); socketsOf('the board',watching);
  await watching.goto(`/c/${slug}/plan/b/${board}`);
  const frame=watching.frameLocator('iframe').first(); await frame.getByText('Moved in the switch').first().waitFor({timeout:60000});
  await watching.evaluate(()=>{ window.sameDocument=true; });
@@ -121,16 +137,19 @@ if(mode==='model') {
  const reminders=[]; let numbered=0;
  const remind=async seconds=>{ const id=await cardNamed(`Due ${numbered++} ${tag}`); await made('the Member on the card',call('POST',`${plan}/cards/${id}/members`,{cookie:admin.cookie,body:{person:member.person}}));
   await made('its due date',call('PATCH',`${plan}/cards/${id}`,{cookie:admin.cookie,body:{dates:{start:null,due:new Date(Date.now()+seconds*1000).toISOString(),repeat:null,reminder:0},due:null}})); reminders.push(id); };
- for(let at=1;at<=Number(process.env.SWITCH_REMINDERS||12);at++) await remind(at*10);
+ for(let at=1;at<=Number(process.env.SWITCH_REMINDERS||15);at++) await remind(at*10);
 
  // ---- Asked all the time: what a visit, a read and a write wait for ------------------------------------------------------
- /** @type {Record<string,{asked:number,failed:string[],longest:number,gap:number,last:number}>} */
- const journeys={}; let going=true;
- const journey=(name,every,ask)=>{ const kept=journeys[name]={asked:0,failed:[],longest:0,gap:0,last:performance.now()};
-  void (async()=>{ while(going) { const began=performance.now(); kept.asked++;
-   void ask(kept.asked).then(status=>{ const now=performance.now(); if(!(status>=200&&status<300)) kept.failed.push(`${status} in ${phases.at(-1)?.name??'before'}`); else { kept.longest=Math.max(kept.longest,now-began); kept.gap=Math.max(kept.gap,now-kept.last); kept.last=now; } },
-    error=>kept.failed.push(`${String(error.cause?.code??error.message).slice(0,60)} in ${phases.at(-1)?.name??'before'}`));
-   await sleep(every); } })(); };
+ // Every request of a journey, by the phase it began in. One that never got an answer keeps the code of what went wrong,
+ // never the error's words, which may name an address.
+ let going=true;
+ const record=async(name,ask)=>{ const sample={at:now(),end:null,status:null,phase:phaseNow()}; if(recording) evidence.journeys[name].samples.push(sample);
+  let status; try { status=await ask(); } catch(error) { status=String(error.cause?.code??error.name); }
+  Object.assign(sample,{end:now(),status}); return {status,ms:sample.end-sample.at}; };
+ const journey=(name,every,ask)=>{ evidence.journeys[name]={every,samples:[]}; let asked=0; void (async()=>{ while(going) { const n=++asked; void record(name,()=>ask(n)); await sleep(every); } })(); };
+ evidence.builds.before=writing.build;
+ // From here to /begin the same people, tabs and Agents are at work with no switch: the control.
+ phases.push({name:'control',at:now()});
  const comments=[];
  journey('opening a page',300,async()=>(await call('GET','/sign-in')).status);
  journey('opening the Company',500,async()=>(await call('GET',`/c/${slug}/home`,{cookie:member.cookie})).status);
@@ -141,28 +160,39 @@ if(mode==='model') {
  journey('a link in an old tab',700,async()=>(await call('GET',partsOf,{cookie:admin.cookie,headers:{rsc:'1','x-deployment-id':writing.build}})).status);
 
  // ---- Done at the very moment something moves -----------------------------------------------------------------------------
+ for(const name of ['sending a message','moving a card']) evidence.journeys[name]={every:null,samples:[]};
  const sends=[];
- const send=async name=>{ const message=`sent-${tag}-${name}\nREPLY fine`, sendKey=randomUUID(), id=randomUUID(); const began=performance.now();
-  const answer=await call('POST','/api/conversations',{cookie:admin.cookie,body:{company,conversation:id,sendKey,message,agent:agent.id},timeout:60000}); sends.push({name,id,sendKey,message,status:answer.status,ms:performance.now()-began}); };
+ const send=async name=>{ const message=`sent-${tag}-${name}\nREPLY fine`, sendKey=randomUUID(), id=randomUUID();
+  sends.push({name,id,sendKey,message,...await record('sending a message',async()=>(await call('POST','/api/conversations',{cookie:admin.cookie,body:{company,conversation:id,sendKey,message,agent:agent.id},timeout:60000})).status)}); };
  const moves=[];
- const move=async to=>{ const began=performance.now(); const answer=await call('PATCH',`${plan}/cards/${card}`,{cookie:admin.cookie,body:{list:lists[to],position:1000+moves.length}}); moves.push({to,status:answer.status,ms:performance.now()-began}); };
+ const move=async to=>{ moves.push({to,...await record('moving a card',async()=>(await call('PATCH',`${plan}/cards/${card}`,{cookie:admin.cookie,body:{list:lists[to],position:1000+moves.length}})).status)}); };
  const mention=async name=>{ const answer=await call('POST',`${plan}/cards/${card}/comments`,{cookie:admin.cookie,body:{body:`mention-${tag}-${name} [@${agent.name}](agent:${agent.id})`}}); moments[`mention ${name}`]=answer.status; };
  const acts={taking:()=>Promise.all([send('taking'),move(1)]),routing:()=>Promise.all([send('routing'),move(0)]),worker:()=>Promise.all([mention('worker'),send('worker'),remind(1)]),timers:()=>Promise.all([remind(1),remind(3),move(1)])};
- const doing=[];
+ // Each once in the control as well, the card back in its list at its end.
+ const doing=[Promise.all([send('control'),move(1).then(()=>move(0))])];
  void (async()=>{ while(going) {
   let name=null; try { name=/^phase=(.*)$/m.exec(readFileSync(process.env.SWITCH_STATE,'utf8'))?.[1]??null; } catch { /* no switch now */ }
-  if(name&&phases.at(-1)?.name!==name) { phases.push({name,at:Date.now()}); if(acts[name]) { doing.push(acts[name]().catch(error=>{ moments[`${name} failed`]=error.message; })); delete acts[name]; } }
+  if(name&&phases.at(-1)?.name!==name) { phases.push({name,at:now()}); if(acts[name]) { doing.push(acts[name]().catch(error=>{ moments[`${name} failed`]=error.message; })); delete acts[name]; } }
   await sleep(15);
  } })();
+ const writes=setInterval(()=>keep().catch(error=>console.log(`the evidence was not written: ${error.code??error.name}`)),5000);
+ /** The control is over: what the updater does from now on is the switch's, also before its first phase. */
+ async function begin() {
+  const {at}=phases[0]; await Promise.all(doing);
+  // A timer may end a moment early by this clock, and the control is never short.
+  while(now()-at<controlMs) await sleep(Math.max(1,at+controlMs-now()));
+  phases.push({name:'updater',at:now()}); await keep();
+  return {controlMs:Math.round(phases[1].at-at)};
+ }
 
  // ---- Judged ----------------------------------------------------------------------------------------------------------------
  const counted=(all,text)=>all.filter(one=>one.said.includes(text)&&!one.done).length;
  /** Each thing judged by itself, so one look names every fault there is. */
  async function check(build) {
   await Promise.all(doing);
-  const found={phases:phases.map(({name,at},index)=>`${name} ${index?`+${at-phases[index-1].at} ms`:''}`.trim())}, faults=[];
-  const judge=async(what,test)=>{ try { await test(); } catch(error) { faults.push(`${what}: ${String(error.message).slice(0,600)}`); } };
-  await judge('the switch was seen',()=>{ assert.ok(phases.length); assert.equal(writing.build!==build&&asking.build!==build,true,'the tabs are of the version before'); });
+  const found={phases:phases.map(({name,at},index)=>`${name} ${index?`+${Math.round(at-phases[index-1].at)} ms`:''}`.trim())}, faults=[];
+  const judge=async(what,test)=>{ try { await test(); } catch(error) { evidence.faults.push(what); faults.push(`${what}: ${String(error.message).slice(0,600)}`); } };
+  await judge('the switch was seen',()=>{ assert.ok(phases.some(({name})=>name==='switched'),'its phases'); assert.equal(writing.build!==build&&asking.build!==build,true,'the tabs are of the version before'); });
   // The reply is whole, once and in order, on a page that never loaded again.
   await judge('the reply being written',async()=>{
    await until('the reply\'s last word',count*0.25+60,async()=>new RegExp(`w${tag}-${count}(\\D|$)`).test(await writing.text()));
@@ -181,7 +211,7 @@ if(mode==='model') {
    assert.deepEqual([0,1].map(done=>model.filter(one=>one.said.startsWith('RUN')&&one.said.includes(tag)&&one.done===done).length),[1,1],'the command was asked for once and ran once');
   });
   // Sent while things moved: one Turn each, and none more when the page asks again after a lost answer.
-  await judge('every moment had its message',()=>assert.deepEqual(sends.map(sent=>sent.name).sort(),['routing','taking','worker']));
+  await judge('every moment had its message',()=>assert.deepEqual(sends.map(sent=>sent.name).sort(),['control','routing','taking','worker']));
   for(const sent of sends) await judge(`the message sent while ${sent.name}`,async()=>{
    assert.ok(sent.status<300,`HTTP ${sent.status}`);
    assert.ok((await call('POST','/api/conversations',{cookie:admin.cookie,body:{company,conversation:sent.id,sendKey:sent.sendKey,message:sent.message,agent:agent.id},timeout:60000})).status<300,'asked again');
@@ -191,7 +221,7 @@ if(mode==='model') {
   await judge('the job that waited runs',()=>until('its Turn',180,async()=>(await call('GET','/rest/v1/plan_board_mentions?select=run&run=not.is.null&limit=1',{headers:asService})).body?.length));
   await sleep(8000);
   const after=await asked(); for(const sent of sends) await judge(`the message sent while ${sent.name} was one Turn`,()=>assert.equal(counted(after,`sent-${tag}-${sent.name}`),1));
-  await judge('the moves of the card',()=>{ assert.ok(moves.length>=3&&moves.every(one=>one.status===200&&one.ms<2000),JSON.stringify(moves)); });
+  await judge('the moves of the card',()=>{ assert.ok(moves.length>=5,JSON.stringify(moves)); });
   found.moves=moves.length; found.moveMs=moves.map(one=>Math.round(one.ms));
   await judge('the Member\'s open board shows the card',()=>until('the card',10,async()=>frame.locator('body').innerText().then(text=>text.includes('Moved in the switch'))));
   // No page loaded again; a page of the version before still finds its own files, and moves within itself.
@@ -203,16 +233,23 @@ if(mode==='model') {
    const files=await writing.page.evaluate(async()=>{ const own=[...document.querySelectorAll('script[src*="/_next/static/"]')].map(script=>script.src).slice(0,8); return Promise.all(own.map(async src=>(await fetch(src,{cache:'no-store'})).status)); });
    assert.ok(files.length&&files.every(status=>status===200),`${files}`);
   });
+  // The tab leaves its page here: a socket that closes from now on is the tab's own doing.
+  moved.add('the reply');
   await judge('an old tab moves to another page by itself',async()=>{
    await writing.page.locator(`a[href="/c/${slug}/numbers"]`).first().click({timeout:5000});
    await until('its address',20,async()=>new URL(writing.page.url()).pathname.endsWith('/numbers'));
    assert.deepEqual([await writing.page.evaluate(()=>window.sameDocument),await buildOf(writing.page)],[true,writing.build],'with no load');
   });
   await judge('a new tab is of the new version',async()=>{ const visit=await context.newPage(); await visit.goto(`/c/${slug}/home`); assert.equal(await buildOf(visit),build); await visit.close(); });
-  for(const [name,one] of Object.entries(journeys)) {
-   found[name]={asked:one.asked,failed:one.failed.length,longestMs:Math.round(one.longest),longestBetweenAnswersMs:Math.round(one.gap)};
-   await judge(name,()=>{ assert.equal(one.failed.join(', '),'','no failure'); assert.ok(one.longest<2000,`waited ${Math.round(one.longest)} ms`); });
-  }
+  // Nothing more is recorded: what is still being asked is answered, and the file is judged as it stays.
+  recording=false; clearInterval(writes); evidence.to=now();
+  await judge('every request came to an end',()=>until('the last ones',25,async()=>Object.values(evidence.journeys).every(one=>one.samples.every(sample=>sample.end!==null))));
+  evidence.judged=true;
+  const read=totals(evidence), told=read.faults.filter(what=>!evidence.faults.includes(what));
+  evidence.faults.push(...told);
+  faults.push(...told,...read.missing.map(what=>`the evidence proves nothing: ${what}`));
+  await judge('the evidence is kept',keep);
+  Object.assign(found,{control:`${read.phases.control} ms`,journeys:read.journeys,closures:read.closures});
   return {...found,moments,faults};
  }
  /** What a person taken off the board and the Company may still do with the tab and the sign-in they had. */
@@ -227,6 +264,7 @@ if(mode==='model') {
  }
  const answers={
   '/state':async()=>({phases,comments:comments.length,sends:sends.length,moments,ids:{board,card,member:member.person,reminders,tag,build:writing.build}}),
+  '/begin':begin,
   '/check':async query=>check(query.get('build')),
   '/remove':remove,
   '/close':async()=>{ going=false; await browser.close(); return {written:comments}; },

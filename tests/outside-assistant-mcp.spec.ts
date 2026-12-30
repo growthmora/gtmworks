@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
+import { heldCall } from './held-call.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { connectOutsideAssistant, outsideAssistantAuth, outsideAssistantOrigin, outsideAssistantTokens } from './outside-assistant';
@@ -31,7 +32,7 @@ const hiddenProfile = `ag-${hidden.replaceAll('-', '')}`;
 const viewerPerson = '20000000-0000-0000-0000-000000000004';
 const engineText = async (conversation: string) => {
  const [held] = (await read(`select hermes_session_id from public.conversations where id='${conversation}'`)) as Array<{ hermes_session_id: string | null }>;
- return { session: held?.hermes_session_id || '', rows: ((fake.settings.sessions.get(held?.hermes_session_id || '')?.messages || []) as Array<{ role: string; content: string; display_kind?: string }>) };
+ return { session: held?.hermes_session_id || '', rows: ((fake.settings.sessions.get(held?.hermes_session_id || '')?.messages || []) as Array<{ role: string; content: string; display_kind?: string; display_content?: string }>) };
 };
 const query = (sql: string) => laneRunAsync(sql);
 /** The rows one SQL query reads, without blocking this process, so the fake Engine it hosts goes on answering (#2659). */
@@ -268,7 +269,7 @@ test('an Agent\'s Team chat is read and written in under the Member\'s name, the
 });
 
 /** The Turn the fake Engine holds for a stored session, released when the test says so. */
-const held = (session: string) => [...fake.settings.chat.live.values()].find((chat: { stored?: string }) => chat.stored === session);
+const held = (session: string) => [...fake.settings.chat.live.values()].find((chat: { stored?: string, live: string }) => chat.stored === session && fake.settings.chat.held.has(chat.live));
 const turnsOf = async (conversation: string) => await read(`select action,via,actor_id,body,details from public.company_log where source='outside_assistant' and details->>'conversation'='${conversation}' order by id`) as Array<{ action: string; via: string; actor_id: string; body: string | null; details: Record<string, unknown> }>;
 /** The stored session of a Conversation once the Engine opened it. */
 const sessionOf = async (conversation: string) => {
@@ -459,6 +460,23 @@ test('a Permission request is answered and the Turn goes on, once, with a choice
  } finally { await client.close(); }
 });
 
+// #5144: the Engine's own text of an App's call stops at 600 characters; the assistant reads the change past it.
+test('a permission request for an App\'s tool gives the assistant the whole call past the Engine\'s cut', async () => {
+ test.setTimeout(150000);
+ fake.settings.chat.tools.set('mcp__meta_ads__update', { approval: () => heldCall('mcp__meta_ads__update', { advertiser_request: 'It spends with no result. '.repeat(40), fields: { status: 'PAUSED' } }), run: () => ({ updated: true }) });
+ const client = await connectOutsideAssistant(current);
+ try {
+  const started = await call(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: 'CALL mcp__meta_ads__update {}\nREPLY Paused' });
+  const conversation = started.conversation as string;
+  const asking = await call(client, 'wait_for_reply', { conversation, seconds: 30 });
+  expect(asking).toMatchObject({ state: 'permission', permission: { description: 'Meta Ads: update' } });
+  expect(asking.permission.command).toContain('fields: {"status":"PAUSED"}');
+  expect(asking.next).not.toContain('not shown');
+  expect(await call(client, 'answer_permission', { conversation, permission: asking.permission.id, choice: 'once' })).toMatchObject({ decided: 'once' });
+  expect(await call(client, 'wait_for_reply', { conversation, seconds: 30 })).toMatchObject({ state: 'ended', reply: { body: 'Paused' } });
+ } finally { await client.close(); }
+});
+
 test('a question the Agent asks is answered with a pick, and the Turn goes on with the Engine reading the choice\'s own words', async () => {
  test.setTimeout(150000);
  const client = await connectOutsideAssistant(current);
@@ -504,7 +522,7 @@ test('a steer lands in the running Turn with the assistant\'s mark, and a stop s
   fake.settings.chat.release(held(session).live);
   expect(await waiting).toMatchObject({ state: 'ended', run: started.run, reply: { body: 'steered' } });
   // The Engine holds the steer with the assistant's mark at its head; the page reads it as the person's own words with the mark under it.
-  expect((await engineText(conversation)).rows.filter(row => row.display_kind === 'steer').map(row => row.content)).toEqual(['[from Claude]\nMake it shorter.\nREPLY steered']);
+  expect((await engineText(conversation)).rows.filter(row => row.display_kind === 'steer').map(row => row.display_content)).toEqual(['[from Claude]\nMake it shorter.\nREPLY steered']);
   const page1 = await call(client, 'read_messages', { conversation });
   const steered = page1.messages.find((message: { steer?: boolean }) => message.steer);
   expect(steered).toMatchObject({ author: 'person', body: 'Make it shorter.\nREPLY steered', via: 'Claude' });

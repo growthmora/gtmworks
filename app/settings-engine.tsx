@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useState } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -32,21 +33,19 @@ export default function EngineLogs({slug,company}:{slug:string;company:string}) 
  const [logs,setLogs]=useState<{state:'reading'|'found'|'failed';entries:LogEntry[]}>({state:'reading',entries:[]});
  const [system,setSystem]=useState<{state:'reading'|'found'|'failed';value:System|null}>({state:'reading',value:null});
  const [hooks,setHooks]=useState<{state:'reading'|'found'|'failed';value:Hook[]}>({state:'reading',value:[]});
+ const [logReads]=useState(readOrder); const [systemReads]=useState(readOrder); const [hookReads]=useState(readOrder);
  const [out,setOut]=useState<{key:string;state:'running'|'done'|'failed';lines:string[];error?:string}|null>(null);
- useEffect(()=>{ let live=true;
-  void (async()=>{
-   await Promise.resolve(); if(live) setLogs({state:'reading',entries:[]});
-   const answer=await getOps(company,'logs',{file,level});
-   if(!live) return;
-   setLogs(answer.ok&&Array.isArray(answer.body.entries)?{state:'found',entries:answer.body.entries}:{state:'failed',entries:[]});
-  })();
-  return ()=>{ live=false; };
- },[company,file,level]);
- useEffect(()=>{ let live=true;
-  void getOps(company,'system').then(answer=>{ if(live) setSystem(answer.ok&&answer.body.system?{state:'found',value:answer.body.system}:{state:'failed',value:null}); });
-  void getOps(company,'hooks').then(answer=>{ if(live) setHooks(answer.ok&&Array.isArray(answer.body.hooks)?{state:'found',value:answer.body.hooks}:{state:'failed',value:[]}); });
-  return ()=>{ live=false; };
- },[company]);
+ useEffect(()=>{
+  // Another file or level is a new question: what was asked for the one before is not drawn under it.
+  const leave=logReads.ask(()=>getOps(company,'logs',{file,level}).then(answer=>answer.ok&&Array.isArray(answer.body.entries)?answer.body.entries:null),
+   entries=>setLogs({state:'found',entries}),{failed:()=>setLogs({state:'failed',entries:[]})});
+  let left=false; queueMicrotask(()=>{ if(!left) setLogs({state:'reading',entries:[]}); });
+  return ()=>{ left=true; leave(); };
+ },[company,file,level,logReads]);
+ useEffect(()=>systemReads.ask(()=>getOps(company,'system').then(answer=>answer.ok&&answer.body.system?answer.body.system:null),
+  value=>setSystem({state:'found',value}),{failed:()=>setSystem({state:'failed',value:null})}),[company,systemReads]);
+ useEffect(()=>hookReads.ask(()=>getOps(company,'hooks').then(answer=>answer.ok&&Array.isArray(answer.body.hooks)?answer.body.hooks:null),
+  value=>setHooks({state:'found',value}),{failed:()=>setHooks({state:'failed',value:[]})}),[company,hookReads]);
  const run=async(action:'doctor'|'audit'|'prompt',key:string)=>{
   setOut({key,state:'running',lines:[]});
   try {

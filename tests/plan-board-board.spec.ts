@@ -1,5 +1,5 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
-import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
+import type { APIRequestContext, Browser, FrameLocator, Locator, Page } from '@playwright/test';
 import { signIn } from './sign-in';
 import { motionEnded } from './settled';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
@@ -10,7 +10,7 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // the board's activity. First at the Add-on's own HTTP interface, reached through gtmworks's gate as a signed-in person
 // (every write, as a Member who may make it, a Viewer who may not and a Member of another Company), then as a person
 // sees it in the browser, in English.
-const reviewer='20000000-0000-0000-0000-000000000003';
+const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
@@ -182,6 +182,24 @@ test('the open card is the layout\'s side peek, 600 wide at the window\'s end un
   // One column: the comments under the card.
   expect(side.y).toBeGreaterThan(main.y);
   expect(Math.abs(side.x-main.x)).toBeLessThanOrEqual(2);
+  // #5456: the comments are on, under the card's text and out of sight: the first press on Comments brings them into
+  // sight and leaves them on, a press while they are in sight puts them away, and one more has them back in sight.
+  const comments=page.locator('[data-focus="nav-comments"]'), heading=page.locator('#card-activity');
+  await expect(heading).not.toBeInViewport();
+  await comments.click();
+  await expect(heading).toBeInViewport();
+  await expect(page.getByRole('button',{name:en.writeComment})).toBeInViewport();
+  await expect(comments).toHaveAttribute('aria-pressed','true');
+  await expect(comments).toBeFocused();
+  // Once the scroll has come to rest, the comments of a card with none yet are all in sight.
+  await expect.poll(async()=>{ const comments=await box('.card-side'), body=await box('.card-body'); return comments.y+comments.height-(body.y+body.height); }).toBeLessThanOrEqual(2);
+  await comments.click();
+  await expect(page.locator('.card-side')).toHaveCount(0);
+  await expect(comments).toHaveAttribute('aria-pressed','false');
+  await page.locator('.card-body').evaluate(body => { body.scrollTop = 0; });
+  await comments.click();
+  await expect(comments).toHaveAttribute('aria-pressed','true');
+  await expect(heading).toBeInViewport();
   // The compact band follows the title once the card scrolls past it (#2355).
   await page.locator('.card-body').evaluate(body => { body.scrollTop = 520; });
   await expect(page.locator('.card-sticky')).toHaveClass(/is-on/);
@@ -208,6 +226,13 @@ test('the open card is the layout\'s side peek, 600 wide at the window\'s end un
   const narrower=(await open.boundingBox())!;
   expect(Math.abs(narrower.width-600)).toBeLessThanOrEqual(2);
   expect(Math.abs(narrower.x+narrower.width-800)).toBeLessThanOrEqual(2);
+  // On a phone the card scrolls whole, and Comments brings its comments into sight the same way (#5456).
+  await page.setViewportSize({ width: 390, height: 741 });
+  await page.locator('.card-window').evaluate(window => { window.scrollTop = 0; });
+  await expect(heading).not.toBeInViewport();
+  await comments.click();
+  await expect(heading).toBeInViewport();
+  await expect(comments).toHaveAttribute('aria-pressed','true');
  } finally {
   await context.close();
  }
@@ -1477,8 +1502,13 @@ test(`a Member opens a Plan card at its own address and sets its title, list, me
   await expect(page).toHaveURL(`${frame}/b/${board}`);
   await page.goForward();
   await expect(open).toBeVisible();
-  // While it is open the board behind is inert, and Tab and Shift+Tab go round the card's own controls.
+  // Open full puts the board behind it out of reach, the side peek leaves it in use (#5170), and Tab and Shift+Tab go
+  // round the card's own controls.
+  await open.getByRole('button',{name:en.openFull}).click();
   await expect(inner.locator('#canvas')).toHaveJSProperty('inert',true);
+  await open.getByRole('button',{name:en.sidePeek}).click();
+  await expect(inner.locator('#canvas')).toHaveJSProperty('inert',false);
+  await open.focus();
   await page.keyboard.press('Shift+Tab');
   await expect(open.locator(':focus')).toHaveCount(1);
   await page.keyboard.press('Tab');
@@ -1509,7 +1539,9 @@ test(`a Member opens a Plan card at its own address and sets its title, list, me
   await labels.getByRole('searchbox',{name:en.searchLabels}).fill('vid');
   await expect(labels.locator('.picks').getByRole('checkbox')).toHaveCount(1);
   await labels.getByRole('button',{name:fill(en.editLabel,'Video')}).click();
-  await open.getByRole('textbox',{name:en.labelTitle,exact:true}).fill('Videos');
+  // Its name is chosen whole, so the new one is typed over it (#5218).
+  await expect(open.getByRole('textbox',{name:en.labelTitle,exact:true})).toBeFocused();
+  await open.getByRole('textbox',{name:en.labelTitle,exact:true}).pressSequentially('Videos');
   await open.getByRole('radio',{name:fill(en.shadeSubtle,en.huePink)}).click();
   await open.getByRole('button',{name:en.save}).click();
   await expect(labels.getByRole('checkbox',{name:'Videos'})).toBeChecked();
@@ -1519,7 +1551,8 @@ test(`a Member opens a Plan card at its own address and sets its title, list, me
   await labels.getByRole('button',{name:en.close}).click();
   const chips=open.locator('.chip.label');
   await expect(chips).toHaveCount(2);
-  expect(await chips.first().evaluate(chip=>getComputedStyle(chip).backgroundImage)).toMatch(/gradient/);
+  // The change of mode may have the card drawn again: the chip that stands now is read, never one just replaced (#5395).
+  await expect(chips.first()).toHaveCSS('background-image',/gradient/);
   // Dates: a start, a due date and time, a weekly repeat and a reminder a day before.
   await open.getByRole('button',{name:en.cardAdd,exact:true}).click();
   await open.getByRole('button',{name:en.dates,exact:true}).click();
@@ -1586,6 +1619,200 @@ test(`a Member opens a Plan card at its own address and sets its title, list, me
   await query(`delete from plan_board.person_settings where person_id='${reviewer}'`);
   await context.close();
  }
+});
+
+test('a new Plan card is made with the people and labels its title names, in one request, and its date and its steps need no trip each (#5153)',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:1280,height:900},timezoneId:'Africa/Cairo'});
+ const page=await context.newPage();
+ await signIn(page,'reviewer@example.com',frame);
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Planned at once'})).body.id;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  const social=(await call(request,'POST',`boards/${board}/labels`,{name:'Social media',colour:'orange'})).body.id;
+  const read=async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards as {id:string,name:string,members:string[],labels:string[],due:string|null,checklists:{items:{name:string}[]}[]}[];
+  // Through the gate: made with them, an activity entry each, and one the board does not have leaves no card behind.
+  expect((await call(request,'POST',`lists/${ideas}/cards`,{name:'Refused',members:[manager],labels:[ideas]})).status).toBe(400);
+  expect((await call(request,'POST',`lists/${ideas}/cards`,{name:'Refused',members:manager})).status).toBe(400);
+  expect(await read()).toEqual([]);
+  expect((await call(request,'POST',`lists/${ideas}/cards`,{name:'By hand',members:[manager,manager],labels:[social]})).body).toMatchObject({name:'By hand',members:[manager],labels:[social],entries:3});
+  expect((await activity(request,board)).map(entry=>entry.kind).slice(0,3)).toEqual(['card.label_added','card.member_added','card.created']);
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  await inner.getByRole('button',{name:en.addCard}).click();
+  const title=inner.locator('.composer textarea'), offered=inner.locator('.composer').getByRole('listbox');
+  // A mark alone offers all and chooses none, so Enter adds the card as typed; so does a word that names nobody.
+  await title.pressSequentially('Call back #');
+  await expect(offered.getByRole('option').first()).toBeVisible();
+  await expect(offered.locator('[aria-selected="true"]')).toHaveCount(0);
+  await title.press('Enter');
+  await expect(title).toHaveValue('');
+  await title.pressSequentially('Ask @nobody');
+  await expect(offered).toBeHidden();
+  await title.press('Enter');
+  await expect.poll(async()=>(await read()).map(card=>card.name)).toEqual(['By hand','Call back #','Ask @nobody']);
+  // The Add button takes a press while the list stands between it and the title, and a press on a name writes it.
+  await title.pressSequentially('Poster #so');
+  await offered.getByRole('option').click();
+  await expect(title).toHaveValue('Poster #Social_media ');
+  await title.pressSequentially('#');
+  await expect(offered).toBeVisible();
+  await inner.locator('.composer').getByRole('button',{name:en.addCardButton}).click();
+  await expect.poll(async()=>(await read()).at(-1)).toMatchObject({name:'Poster #',labels:[social]});
+  // Escape closes the list and keeps the composer; Enter on the one offered writes it, and Shift+Enter adds the card and opens it.
+  await title.pressSequentially('Reel @مد');
+  await expect(offered.getByRole('option')).toHaveText([/مدير/]);
+  await title.press('Escape');
+  await expect(offered).toBeHidden();
+  await expect(title).toHaveValue('Reel @مد');
+  await title.pressSequentially('ي');
+  await title.press('Enter');
+  await title.pressSequentially('#soc');
+  await title.press('Enter');
+  await expect(title).toHaveValue(/^Reel @\S+ #Social_media $/);
+  const added=page.waitForRequest(sent=>sent.method()==='POST'&&/\/lists\/[^/]+\/cards$/.test(sent.url()));
+  await title.press('Shift+Enter');
+  expect((await added).postDataJSON()).toMatchObject({name:'Reel',members:[manager],labels:[social]});
+  const open=inner.getByRole('dialog',{name:'Reel',exact:true});
+  await expect(open).toBeVisible();
+  await expect.poll(async()=>(await read()).at(-1)).toMatchObject({name:'Reel',members:[manager],labels:[social]});
+  await expect(inner.locator('#canvas .card',{hasText:'Reel'}).getByLabel('Social media')).toBeVisible();
+  // Its date opens from where it is said, Enter in its box saves it, and the focus stays on the card's date.
+  await open.getByRole('button',{name:en.noDates}).click();
+  const dates=open.getByRole('dialog',{name:en.dates});
+  await dates.getByRole('checkbox',{name:en.dueDate,exact:true}).check();
+  await dates.getByLabel(en.dueDateDay).fill('2027-01-14');
+  await dates.getByLabel(en.dueDateDay).press('Enter');
+  await expect(dates).toBeHidden();
+  await expect(open.locator('.card-due-button')).toBeFocused();
+  await expect.poll(async()=>(await read()).at(-1)?.due).toContain('2027-01-14');
+  // A list written elsewhere is a list here: an item of each line, in order, without its marks.
+  await open.getByRole('button',{name:en.checklist,exact:true}).click();
+  await open.getByRole('dialog',{name:en.addChecklist}).getByRole('button',{name:en.addChecklistButton}).click();
+  const item=open.getByRole('textbox',{name:en.addItemPlaceholder});
+  await item.fill('- Script\n- Shoot\n\n2. Cut - short');
+  await item.press('Enter');
+  await expect(item).toHaveValue('');
+  await expect(open.locator('.item .item-name')).toHaveText(['Script','Shoot','Cut - short']);
+  await expect.poll(async()=>(await read()).at(-1)?.checklists[0].items.map(one=>one.name)).toEqual(['Script','Shoot','Cut - short']);
+ } finally { await context.close(); }
+});
+
+test('a table in a Plan card\'s description, in a comment and in the card\'s embed is drawn as a table, and a wide one scrolls in its own box (#5314)',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:1280,height:900}});
+ const page=await context.newPage();
+ await signIn(page,'reviewer@example.com',frame);
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Tables'})).body.id;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Prices'})).body.id;
+  const wide=Array.from({length:14},(_,n)=>`Week ${n+1}`);
+  const description=`The offer\n| Item | Price |\n| --- | --- |\n| **Cup** | 45 \\| 50 |\n\n| ${wide.join(' | ')} |\n|${' --- |'.repeat(wide.length)}`;
+  expect((await call(request,'PATCH',`cards/${card}`,{description})).status).toBe(200);
+  expect((await call(request,'POST',`cards/${card}/comments`,{body:'| البند | السعر |\n| --- | --- |\n| كوب | 45 |'})).status).toBeLessThan(300);
+  await page.goto(`${frame}/c/${card}`);
+  const open=inside(page).getByRole('dialog',{name:'Prices'});
+  const [offer,weeks]=[open.locator('.card-description table').first(),open.locator('.card-description table').nth(1)];
+  await expect(offer.getByRole('columnheader')).toHaveText(['Item','Price']);
+  await expect(offer.getByRole('cell')).toHaveText(['Cup','45 | 50']);
+  await expect(offer.locator('strong')).toHaveText('Cup');
+  await expect(open.locator('.card-description .markdown')).not.toContainText('---');
+  await expect(weeks.getByRole('columnheader')).toHaveText(wide);
+  const wider=(of:Locator)=>of.evaluate(node=>node.scrollWidth-node.clientWidth);
+  expect(await wider(open.locator('.card-description .table-box').nth(1))).toBeGreaterThan(0);
+  expect(await wider(open.locator('.card-description .markdown'))).toBe(0);
+  const said=open.locator('.comment-text');
+  await expect(said.getByRole('columnheader')).toHaveText(['البند','السعر']);
+  await expect(said.getByRole('cell')).toHaveText(['كوب','45']);
+  await expect(said.locator('.table-box')).toHaveAttribute('dir','rtl');
+  // The card's embed is drawn on the server, by a hand of its own.
+  await page.goto(`${frame}/addon/c/${card}?embed`);
+  await expect(page.getByRole('table').first().getByRole('cell')).toHaveText(['Cup','45 | 50']);
+ } finally { await context.close(); }
+});
+
+test('an answer pasted in a new Plan card, or on a list, is one card: its first line the title and the rest its description (#5164)',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:1280,height:900},permissions:['clipboard-read','clipboard-write']});
+ const page=await context.newPage();
+ await signIn(page,'reviewer@example.com',frame);
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'From a chat'})).body.id;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  const social=(await call(request,'POST',`boards/${board}/labels`,{name:'social',colour:'orange'})).body.id;
+  const read=async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards as {name:string,description:string,labels:string[]}[];
+  // Through the gate: made whole, an activity entry each, and one whose description is refused leaves no card behind.
+  expect((await call(request,'POST',`lists/${ideas}/cards`,{name:'Refused',description:'x'.repeat(16385)})).status).toBe(400);
+  expect(await read()).toEqual([]);
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  const copy=(words:string)=>inner.locator('body').evaluate((_,words)=>navigator.clipboard.writeText(words),words);
+  const rest='One **idea** each. Ask @nobody #social\n\n1. A slower cup\n2. فنجان الخريف الأول';
+  await copy(`## Three captions #social\n\n${rest}\n`);
+  await inner.getByRole('button',{name:en.addCard}).click();
+  const title=inner.locator('.composer textarea');
+  await title.press('Control+v');
+  const added=page.waitForRequest(sent=>sent.method()==='POST'&&/\/lists\/[^/]+\/cards$/.test(sent.url()));
+  await title.press('Enter');
+  expect((await added).postDataJSON()).toEqual({name:'Three captions',labels:[social],description:rest,at:'end'});
+  await expect.poll(read).toMatchObject([{name:'Three captions',labels:[social],description:rest}]);
+  // `@` and `#` are offered in the title alone, not in the lines under it.
+  await copy('Reel\nfor #so');
+  await title.press('Control+v');
+  await expect(title).toHaveValue('Reel\nfor #so');
+  await expect(inner.locator('.composer').getByRole('listbox')).toBeHidden();
+  await title.press('Escape');
+  await inner.locator('[data-card]').filter({hasText:'Three captions'}).click();
+  const opened=inner.locator('.card-window');
+  await expect(opened.getByRole('textbox',{name:en.cardTitle})).toHaveValue('Three captions');
+  await expect(opened.getByRole('listitem').filter({hasText:'فنجان الخريف الأول'})).toBeVisible();
+  await expect(opened.locator('strong').filter({hasText:'idea'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(opened).toBeHidden();
+  // On the list itself, with no box open; a list keeps every item under the card its first names.
+  await copy('- Script\n- Shoot\n- Cut');
+  await inner.locator('body').evaluate(()=>(document.activeElement as HTMLElement|null)?.blur());
+  await inner.locator(`[data-list="${ideas}"] .list-head`).hover();
+  await page.keyboard.press('Control+v');
+  await expect.poll(async()=>(await read()).at(-1)).toMatchObject({name:'Script',description:'- Script\n- Shoot\n- Cut'});
+  expect(await read()).toHaveLength(2);
+  // A paragraph is titled by its first sentence (#5197), pasted on the list or in the box; changed by hand there, it is the person's own title.
+  const lead='Pause the weaker carousel and move EGP 1,500 a day into the brew-guide video, which still leads', advice=`${lead}. Then wait five days before changing the budget again.`;
+  await copy(advice);
+  await page.keyboard.press('Control+v');
+  await expect.poll(async()=>(await read()).at(-1)).toMatchObject({name:lead,description:advice});
+  await inner.getByRole('button',{name:en.addCard}).click();
+  for(const [more,made] of [['',{name:lead,description:advice}],[' Agreed.',{name:`${advice} Agreed.`,description:''}]] as const) {
+   const before=(await read()).length;
+   await title.press('Control+v');
+   if(more) await title.pressSequentially(more);
+   await title.press('Enter');
+   await expect.poll(async()=>(await read()).length).toBe(before+1);
+   expect((await read()).at(-1)).toMatchObject(made);
+  }
+  // A brief copied in a document keeps its headings, lists and links (#5311), in the box and in the card's description.
+  const brief='<h1>The <b>brief</b></h1><p>See <a href="https://example.com/notes">the notes</a></p><ul><li>One<ul><li>Two</li></ul></li></ul>', whole='See [the notes](https://example.com/notes)\n\n- One\n  - Two';
+  await inner.locator('body').evaluate((_,html)=>navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob(['The brief\nSee the notes\nOne\nTwo'],{type:'text/plain'})})]),brief);
+  await title.press('Control+v');
+  await expect(title).toHaveValue(`# The brief\n\n${whole}`);
+  await title.press('Enter');
+  await expect.poll(async()=>(await read()).at(-1)).toMatchObject({name:'The brief',description:whole});
+  await title.press('Escape');
+  await inner.locator('[data-card]').filter({hasText:'The brief'}).click();
+  await opened.getByRole('button',{name:en.edit,exact:true}).first().click();
+  const area=opened.getByRole('textbox',{name:en.description,exact:true});
+  await area.fill('');
+  await area.press('Control+v');
+  await expect(area).toHaveValue(`# The brief\n\n${whole}`);
+  // Cells that bring a picture of themselves are words, and Ctrl+B is bold on an Arabic keyboard too.
+  await area.evaluate(field=>{ (field as HTMLTextAreaElement).select(); const data=new DataTransfer(); data.setData('text/html','<table><tr><td>Post</td><td>Day</td></tr></table>'); data.setData('text/plain','Post\tDay'); data.items.add(new File(['x'],'image.png',{type:'image/png'}));
+   field.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true})); });
+  await expect(area).toHaveValue('| Post | Day |\n| --- | --- |');
+  await area.fill('Now');
+  await area.evaluate(field=>{ (field as HTMLTextAreaElement).select(); field.dispatchEvent(new KeyboardEvent('keydown',{key:'لا',code:'KeyB',ctrlKey:true,bubbles:true,cancelable:true})); });
+  await expect(area).toHaveValue('**Now**');
+ } finally { await context.close(); }
 });
 
 test(`a Member writes a Plan card's description with slash commands, a mention, an emoji and images, kept as Markdown (#1373)`,async({browser})=>{
@@ -1743,7 +1970,8 @@ test('an image still on its way when a Plan card closes lands in the description
   await inner.locator(`#canvas [data-card="${card}"]`).click();
   await expect(text).toHaveValue(/\n!\[back\.png\]\(files\/[0-9a-f-]{36}\)$/);
   await expect(open.getByRole('button',{name:en.save})).toBeEnabled();
-  await page.keyboard.press('Escape');
+  // Left on purpose: a draft only closed with its card would be back after the page is opened again (plan-board-kept-words.spec.ts).
+  await open.locator('.card-description').getByRole('button',{name:en.cancel,exact:true}).click();
   // A mention is one of the board's people; one who is not reads as what was written.
   const ghost='20000000-0000-0000-0000-0000000000ff';
   expect((await call(request,'PATCH',`cards/${card}`,{description:`Ask [@Ghost](mention:${ghost})`})).status).toBe(200);
@@ -2228,11 +2456,8 @@ test('the board menu takes every press inside its own edge, opening under the bo
   await call(page.request,'PATCH',`cards/${card}`,{archived:true});
   await page.goto(`${frame}/b/${made}`);
   await expect(board.locator('#visibility-button')).toBeVisible();
-  // A press the page took before its scripts were all there opens nothing: the menu is pressed again until Archived items is in it.
-  await expect(async()=>{
-   if(!await board.locator('#board-menu').isVisible()) await board.getByRole('button',{name:en.boardMenu,exact:true}).click({timeout:3000});
-   await board.getByRole('button',{name:en.archivedItems,exact:true}).click({timeout:3000});
-  }).toPass({timeout:20000});
+  await board.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await board.getByRole('button',{name:en.archivedItems,exact:true}).click();
   await expect(board.getByRole('tab',{name:en.archivedCards})).toBeVisible();
   // Inside the Work page the board's head is the page's one row (#3702): the drawer opens under it, so none of the head's
   // controls lies under it, and a press just inside its edge, level with its top, is the drawer's.

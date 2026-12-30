@@ -8,6 +8,7 @@ import { assetsPath, pageScript, sheetsOf } from './assets.mjs';
 import { cataloguesOf } from './messages.mjs';
 import { ownStickers } from './stickers.mjs';
 import { shortcuts as shortcutRows } from './shortcuts.mjs';
+import { initials } from './public/initials.mjs';
 import { createBoardForm, visibilityChoiceOf } from './create-board.mjs';
 import { createWorkspace, popularTemplates, upNextSection, templatesGallery, workspaceExport } from './workspace-pages.mjs';
 
@@ -108,7 +109,7 @@ export const accountIcons={
  * A page of the Add-on, English, left to right and dark (ADR 0070). Its script is native ES modules
  * (#1701): app.js on every page, and before it the page's own (`script`), bundled as one script with their chunks (#3452).
  * @param {import('./contract.mjs').GateAt} at @param {string} title @param {string} body
- * @param {boolean} [canChange] @param {''|'start'|'home'|'me'|'board-import'|'company-views'} [script] the page's own module under page/, a board's (`start`),
+ * @param {boolean} [canChange] @param {''|'start'|'home'|'me'|'board-import'|'company-views'|'content-feed'} [script] the page's own module under page/, a board's (`start`),
  * a person's own pages' (`me`, #1395) or the import's (#1398)
  * @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841), read by the shortcuts list and the board
  * @param {string} [heading] the page's name in its head row inside gtmworks's Work page (#3704), its title unless said
@@ -315,6 +316,12 @@ export function companyViewsPage(at,settings) {
  // page/company-views.js from the API (store/company-views.mjs).
  return page(at,t('companyViews'),`<main class="wv company-views${settings.colourBlind?' colour-blind':''}" id="company-views"><div id="company-views-body" aria-busy="true"><p class="empty">…</p></div></main>`,writes(at.role),'company-views',settings.shortcuts);
 }
+/**
+ * The reviewer's feed of a board's content (#5555), at an address of its own: page/content-feed.js reads the pieces that
+ * wait for them and draws one at a time. Whoever is not the reviewer is told so there, by the API.
+ * @param {import('./contract.mjs').GateAt} at @param {{id:string,name:string}} board @param {boolean} shortcuts
+ */
+export const contentPage=(at,board,shortcuts)=>page(at,wordsOf()('contentReview'),`<main class="content-feed" id="content-feed" data-board="${escape(board.id)}" data-name="${escape(board.name)}" aria-busy="true"><p class="empty">…</p></main>`,writes(at.role),'content-feed',shortcuts);
 export const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:'visibilityCompany',public:'visibilityPublic'});
 /**
  * One board: its name, the person's role on it, its visibility and its people (public/app.js draws the Share dialog),
@@ -325,13 +332,14 @@ export const visibilityWords=/** @type {const} */({private:'visibilityPrivate',c
 /** The address of the Plan board in gtmworks's frame, the gate's prefix without its `/addon`. @param {import('./contract.mjs').GateAt} at */
 const frameOf=at=>at.prefix.replace(/\/addon$/,'');
 /**
- * The Work page's two tabs (#3702, design-reference-layout: Work › Plan), which start the page's one head row inside
+ * The Work page's tabs (#3702, #5050, design-reference-layout: Work › Plan), which start the page's one head row inside
  * gtmworks's Work page: a board's, and every other page's of a person's (#3704). Plan opens the board the person viewed last,
  * as gtmworks's Work does (#4547: /work sends it on). @param {(name:string,...values:string[])=>string} t
  * @param {import('./contract.mjs').GateAt} at
  */
 const workTabsOf=(t,at)=>`<nav class="work-tabs" id="work-tabs" aria-label="${escape(t('workTabsName'))}"><a class="work-tab" href="${escape(frameOf(at).replace(/\/plan$/,'/work'))}" target="_top" aria-current="page">${escape(t('workTabPlan'))}</a>`
- +`<a class="work-tab" href="${escape(frameOf(at).replace(/\/plan$/,'/work/kanban'))}" target="_top">${escape(t('workTabKanban'))}</a></nav>`;
+ +`<a class="work-tab" href="${escape(frameOf(at).replace(/\/plan$/,'/work/kanban'))}" target="_top">${escape(t('workTabKanban'))}</a>`
+ +`<a class="work-tab" href="${escape(frameOf(at).replace(/\/plan$/,'/work/whiteboards'))}" target="_top">${escape(t('workTabWhiteboards'))}</a></nav>`;
 export function boardPage(at,board,card,settings) {
  const t=wordsOf();
  const name=board.name;
@@ -347,7 +355,7 @@ export function boardPage(at,board,card,settings) {
 }
 /** The Markdown of a description drawn as elements, as page/description.js draws it, for a page with no scripts. @param {string} markdown */
 function markdownOf(markdown) {
- const read=/** @type {(text:string)=>any[]} */(/** @type {any} */(globalThis).planBoardMarkdown.read);
+ const {read,direction}=/** @type {{read:(text:string)=>any[],direction:(part:any)=>string}} */(/** @type {any} */(globalThis).planBoardMarkdown);
  const inline=(/** @type {any[]} */ pieces)=>pieces.map(piece=>{
   switch(piece.kind) {
    case 'text': return escape(piece.text);
@@ -366,10 +374,14 @@ function markdownOf(markdown) {
   switch(part.kind) {
    case 'heading': return `<p class="heading h${part.level}" role="heading" aria-level="${3+part.level}" dir="auto">${inline(part.inline)}</p>`;
    case 'paragraph': return `<p dir="auto">${inline(part.inline)}</p>`;
-   case 'list': return `<${part.ordered?'ol':'ul'} dir="auto"${part.ordered&&part.start!==1?` start="${part.start}"`:''}>${part.items.map((item)=>(`<li>${item.map(block).join('')}</li>`)).join('')}</${part.ordered?'ol':'ul'}>`;
-   case 'quote': return `<blockquote>${part.blocks.map(block).join('')}</blockquote>`;
+   case 'list': return `<${part.ordered?'ol':'ul'} dir="${direction(part)}"${part.ordered&&part.start!==1?` start="${part.start}"`:''}>${part.items.map((item)=>(`<li>${item.map(block).join('')}</li>`)).join('')}</${part.ordered?'ol':'ul'}>`;
+   case 'quote': return `<blockquote dir="${direction(part)}">${part.blocks.map(block).join('')}</blockquote>`;
    case 'code': return `<pre dir="ltr"><code>${escape(part.text)}</code></pre>`;
    case 'rule': return '<hr>';
+   case 'table': {
+    const tableRow=(/** @type {any[][]} */ cells,/** @type {'th'|'td'} */ tag)=>`<tr>${cells.map(cell=>`<${tag} dir="auto">${inline(cell)}</${tag}>`).join('')}</tr>`;
+    return `<div class="table-box" dir="${direction(part)}"><table><thead>${tableRow(part.head,'th')}</thead><tbody>${part.rows.map((/** @type {any[][]} */ cells)=>tableRow(cells,'td')).join('')}</tbody></table></div>`;
+   }
    default: return '';
   }
  };
@@ -407,7 +419,6 @@ export function cardEmbedPage(at,card) {
   const said=/** @type {Record<string,string>} */({start:text,done:t('dueDone',text),overdue:t('dueOverdue',text),soon:t('dueSoon',text),due:t('dueOn',text)})[state];
   return `<span class="badge dates-badge ${state}" data-state="${state}" role="img" aria-label="${escape(said)}" title="${escape(said)}"><span class="clock" aria-hidden="true"></span><span aria-hidden="true">${escape(text)}</span></span>`;
  };
- const initials=(/** @type {string} */ person)=>[...person.trim().split(/\s+/).slice(0,2).map(word=>[...word][0]??'')].join('').toUpperCase()||'?';
  const labelsAt=labels.length?`<ul class="front-labels named" aria-label="${escape(t('labels'))}">${labels.map(label=>{
   const colour=colours.find(one=>one.name===label.colour)??colours[0];
   return `<li><span class="chip label pattern-${escape(colour.hue)}" style="--label: ${escape(colour.value)}; --ink: ${escape(colour.ink)}">${label.name?`<bdi dir="auto">${escape(label.name)}</bdi>`:''}</span></li>`;

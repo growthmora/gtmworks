@@ -14,6 +14,8 @@ A team tool acts only when three things agree at the moment it is called:
 
 A turn a press on an Agent's page started has none, whoever pressed (presses.py, ADR 0086): its words are an Agent's.
 
+A private Conversation's mark is its session's, and marks.read gives it only to a Turn a person's own message started.
+
 Anything missing is a refusal. The words "Message from ..." in the text are never read.
 """
 from __future__ import annotations
@@ -38,6 +40,12 @@ def now() -> str:
     return found if AUTHOR.match(found) else ""
 
 
+def named() -> bool:
+    """Whether the work running now has an author at all: a person's, another Agent's, or anybody's."""
+    from gateway.session_ingress import admission_author
+    return isinstance(admission_author.get(), dict)
+
+
 def key(message: str) -> str:
     """The name a message's mark is kept under, which no session of the Engine's has."""
     return f"team-chat:{message}"
@@ -50,13 +58,13 @@ def mark(session_id: str) -> dict | None:
     if own:
         return own
     try:
-        if presses.now(session_id):
+        if presses.started(session_id) == presses.PRESS:
             return None
         writer = (removals.turn(session_id) or {}).get("writer") or ""
         if not writer or writer != now():
             return None
         person, message = AUTHOR.match(writer).groups()
-        found = marks.read(key(message))
+        found = marks.held(key(message))
         return found if found and found["person"] == person else None
     except Exception:  # noqa: BLE001 - what cannot be proved gives no right
         return None

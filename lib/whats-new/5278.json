@@ -1,0 +1,8 @@
+{
+ "issue": 5278,
+ "date": "2026-12-26",
+ "en": {
+  "title": "Go straight from one Task to the next",
+  "body": "On the Kanban board and in Inbox, close a Task and press another at once: it opens. Before, a press made while the first was still sliding away was lost."
+ }
+}

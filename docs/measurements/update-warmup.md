@@ -31,8 +31,10 @@ are the recorded #3502 GO run named in the evidence and in [`pair-handoff-go-rer
 - **Bounded private warm-up.** Under the update lock, `update_to` keeps the normal backup and revalidation, then
   `warm_switch_to` rechecks headroom (memory, disk, no existing candidate, max two app versions), starts one exact
   target image as `GTMWORKS_WEB_ROLE=page` on the install network with the owner's environment and no published port,
-  checks owner fingerprints (worker, gateway, Add-on unchanged), probes it as a disposable Member through Auth, REST,
-  the Company page and the Plan board Add-on's gate (`lib/update-warmup-probe.mjs`), and removes its fixture rows.
+  checks owner fingerprints (worker, gateway, Add-on unchanged), probes the Company page and the Plan board Add-on's
+  gate (`lib/update-warmup-probe.mjs`) with a two-minute session of an Administrator who is there already, which the
+  host opens and deletes as the pages' switch does (`scripts/pages-switch.sh` `sw_sign`). It makes no person or Member:
+  the database lets nobody delete one (#4544).
 - **Validated paired routing.** `pairRouting`/`validateRouting` (`lib/update-warmup.mjs`, CLI
   `scripts/update-warmup.mjs`) produce the coherent pair from the last-good gateway file: named owner and candidate
   builds map to their own processes, unknown builds are refused 421, page parts fail over per request to the owner
@@ -59,10 +61,12 @@ are the recorded #3502 GO run named in the evidence and in [`pair-handoff-go-rer
 | Crash recovery and rollback | uncommitted switch restores last-good; matching active stays | crash before/during/after commit, active mismatch, dead candidate, unreadable phase, backup rewind or drain |
 | Retained clients and retirement | zero clients and no Engine work allow progress | retained client with age, owner connection, Engine busy, unknown connections |
 | Under-lock decision recheck | activation, eligible proof, live generation, artifacts and headroom match | held activation, ineligible/superseded proof, stale attempt/generation, pin mismatch, changed artifacts, low headroom, active pair, unfinished recovery, retained clients |
-| Authenticated app and board probes | real local HTTP auth, Company page and Add-on-gate reads, cleanup | unhealthy app, wrong build, gate failure (delayed Add-on), malformed board read, no Company, wrong page role, failed cleanup |
+| Authenticated app and board probes | real local HTTP Company page and Add-on-gate reads with a session it is given, nothing written | unhealthy app, wrong build, gate failure (delayed Add-on), malformed board read, no Company, no session, refused session, wrong page role |
 | Shell warm-up, failures and recovery | private candidate, validated route, verified pair, held third version, restored last-good | failed probe, public port, owner fingerprint change, route validation/gateway/reload failure, retained clients, crash around commit, post-reload verification failure |
 
 ## Observations recorded
+
+These are of the first run (#3504), when the probe still made a Member of its own; #4544 replaced that with a session.
 
 - 16/16 bounded journeys passed from fixed seed 3504; exact revision, file digests, monotonic start/end/elapsed per
   journey, probe cadence, longest blind interval, connection closures, errors and request/cleanup counts are in the

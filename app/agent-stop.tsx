@@ -29,6 +29,6 @@ export function AgentStop({company,agent,name,state}:{company:string,agent:strin
   finally { setBusy(false); refresh?.(); }
  };
  return <button type="button" className="ag-head-btn" id="ag-stop" title={t('agentsPlaceStopHint')} disabled={busy} onClick={()=>void stop()}>
-  <ShellIcon name="stop"/><span>{t('agentsPlaceStop')}</span>
+  <ShellIcon name="stop"/><span className="ag-head-btn__t">{t('agentsPlaceStop')}</span>
  </button>;
 }

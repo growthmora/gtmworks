@@ -23,7 +23,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
  'pause '*) printf '%s\\n' "\${*#pause }" >> "$COMMANDS.paused";;
  'unpause '*) grep -vx "\${*#unpause }" "$COMMANDS.paused" > "$COMMANDS.left"; mv "$COMMANDS.left" "$COMMANDS.paused";;
  *'{{.State.Running}} {{.State.Paused}}'*) echo 'true false healthy';;
@@ -64,7 +64,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
  'pause '*) printf '%s\\n' "\${*#pause }" >> "$COMMANDS.paused";;
  'unpause '*) grep -vx "\${*#unpause }" "$COMMANDS.paused" > "$COMMANDS.left"; mv "$COMMANDS.left" "$COMMANDS.paused";;
  *'{{.State.Paused}}'*) grep -qx "\${*##* }" "$COMMANDS.paused" 2> /dev/null && echo true || echo false;;
@@ -177,7 +177,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
  *'{{.State.Paused}}'*'unknown-id') [ -f "$COMMANDS.answers" ] || exit 1; echo true;;
  *'{{.State.Paused}}'*) exit 1;;
  *'ps -aq --filter id=gone-id') ;;
@@ -214,7 +214,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
 ${fake}
  'pause '*) printf '%s\\n' "\${*#pause }" >> "$COMMANDS.paused";;
  'unpause '*) grep -vx "\${*#unpause }" "$COMMANDS.paused" > "$COMMANDS.left"; mv "$COMMANDS.left" "$COMMANDS.paused";;
@@ -318,7 +318,7 @@ printf '%s\\n' "$*" | head -n 1 >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
 ${archiveReadArm({entries:`printf '%s\\n' "$ARCHIVE_ENTRIES"`,listing:`if [ -n "$ARCHIVE_LISTING" ]; then printf '%s\\n' "$ARCHIVE_LISTING"; else sed 's/^/-rw-r--r-- root\\/root 0 2026-12-12 00:00:00 /' .install-lock/checked/entries; fi`,
@@ -423,7 +423,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
 ${archiveReadArm({entries:"printf '%s\\n' var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install"})}
@@ -464,7 +464,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'label=com.docker.compose.service=hermes'*) echo hermes-container;;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
@@ -504,7 +504,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
  *'exec -T db psql'*) echo t;;
@@ -540,7 +540,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  # Docker cannot pause here (#3079): the backup stops what it would hold instead.
@@ -616,7 +616,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\\n';;
 ${archiveReadArm({entries:"printf '%s\\n' var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install .engines/first/.env",
@@ -686,7 +686,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
 ${archiveReadArm({entries:`[ -z "\${LIST_FAIL:-}" ] || exit 7; printf '%s\\n' "$ARCHIVE_ENTRIES"`})}
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
@@ -733,7 +733,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'from public.company_engines'*) echo 'ERROR: relation "public.company_engines" does not exist' >&2; exit 3;;
 esac
 `,{mode:0o755});
@@ -793,7 +793,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
 ${archiveReadArm({entries:"printf '%s\\n' var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install engines/first/ engines/first/data .engines/first/.env engines.list",
  env:`printf '%s\\n' "$ARCHIVE_ENV"`,manifest:'echo first',engine:`echo ENGINE_KEY=${'a1'.repeat(32)}`})}
  *'select e.address from public.company_engines'*) printf '%s\\n' \${RESTORED_ENGINES:-http://gtmworks-engine-first:8642};;
@@ -861,7 +861,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *BACKUP_PASS=live*) ;;
   *BACKUP_PASS=held*) echo 'The held copy copied 0 of 12 entries again.';;
   *'{{.State.Running}} {{.State.Paused}}'*) echo 'true false healthy';;

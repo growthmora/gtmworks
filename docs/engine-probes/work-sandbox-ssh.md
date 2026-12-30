@@ -255,14 +255,13 @@ output is `work-sandbox-ssh/file-sync-output.txt`:
   (`/opt/data`), so an Agent's edit to a Skill copy became an edit of the Engine's own `/opt/data/skills`, and a planted
   file landed beside it. The probe found `terminal.sync_back_max_bytes: 0` makes the extraction skip; that is a **size cap
   on the tar, not an off switch** — the upload still ran and the tar was still downloaded and thrown away.
-- **The switch.** `SSHEnvironment(sync_files=False)` removes the `FileSyncManager` itself: nothing is copied in and
-  nothing back. The pinned release never passes it (`tools/terminal_tool_backends.py`, `_build_ssh_env`), so gtmworks adds
-  the upstream `terminal.ssh_sync_files` key at the Engine's start with a cont-init hook,
-  `scripts/engine-ssh-sync-files.sh`, and sets it false in the managed configuration (`scripts/engine-managed.yml`). The
-  hook fails the start if the pinned text moved (`S6_BEHAVIOUR_IF_STAGE2_FAILS: 2`: s6-overlay's default would start
-  the Engine anyway, unpatched), so a pin bump cannot silently drop it; a restarted Engine keeps its patched copy, and
-  the image stays the pinned official one. With it off an Agent sees only the Company's work folder, and a Run still works (the install job proves
-  both, and that no credential file of the Engine's profiles is in the sandbox).
+- **The switch.** `terminal.ssh_sync_files: false` in the managed configuration (`scripts/engine-managed.yml`), Hermes's own
+  setting since v1 (`terminal_backends/backends.py`; before it, a start hook of gtmworks added the key). It removes the
+  `FileSyncManager` itself. On v1.1.0 (2026-12-24) the probe's first variant, the install's configuration, found no
+  `~/.hermes` in the sandbox at all, and every file of the Engine as it was after the Agent's edits and the teardown. The
+  switch holds in the other variants too, so they no longer show what a sync would do: the output above is the older
+  release's. With it off an Agent sees only the Company's work folder, and a Run still works (the install job proves both, and
+  that no credential file of the Engine's profiles is in the sandbox).
 
 # 10. Tools that fail the proof with no safe setting
 

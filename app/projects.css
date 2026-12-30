@@ -37,7 +37,7 @@
 .gw .prj { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .gw .prj-row > .prj-item { flex: 1 1 0; min-width: 0; }
 .gw .prj-item { gap: 10px; }
-.gw .prj-item__n { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw .prj-item__n { flex: 1 1 0; min-width: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; }
 .gw .prj-item.is-active { font-weight: var(--gw-fw-semibold); }
 .gw .prj-item.is-hidden { color: var(--gw-text-2); }
 .gw .prj-n { flex: none; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
@@ -79,14 +79,14 @@
 
 /* ---------- the head: the project before the title, the folder's path at the end ---------- */
 .gw .head-pill__prj { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; color: var(--gw-text-2); white-space: nowrap; }
-.gw .head-pill__prj bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gw .head-pill__prj bdi { min-width: 0; overflow: clip visible; text-overflow: ellipsis; }
 .gw .head-pill__sep { flex: none; color: var(--gw-text-4); }
 .gw .prj-path {
   display: inline-flex; align-items: center; gap: 6px; height: 32px; max-width: 280px; padding-inline: 10px 12px; border-radius: var(--gw-r-full);
   background: var(--gw-bg-pane); box-shadow: var(--gw-block-ring), var(--gw-shadow-pill); font-size: var(--gw-fs-xs); line-height: 1; color: var(--gw-text-2); white-space: nowrap;
 }
 .gw .prj-path > .gw-icon { flex: none; color: var(--gw-text-3); }
-.gw .prj-path__t { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--gw-font-mono); }
+.gw .prj-path__t { min-width: 0; overflow: clip visible; text-overflow: ellipsis; font-family: var(--gw-font-mono); }
 .gw .prj-path > .gw-icon { flex: none; width: 14px; height: 14px; color: var(--gw-text-3); }
 .gw .prj-end { display: flex; align-items: center; gap: 8px; }
 
@@ -112,7 +112,7 @@
 .gw .pk-row[aria-disabled="true"] { color: var(--gw-text-3); }
 .gw .pk-row[aria-disabled="true"] > .gw-icon:first-child { color: var(--gw-text-4); }
 .gw .pk-row__txt { flex: 1 1 0; min-width: 0; display: grid; }
-.gw .pk-row__n { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-sm); line-height: 1.5; }
+.gw .pk-row__n { overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-sm); line-height: 1.5; }
 .gw .pk-row__m { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw .pk-row__sel { flex: none; color: var(--gw-text-1); }
 .gw .pk-note { margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }

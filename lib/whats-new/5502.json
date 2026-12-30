@@ -1,0 +1,5 @@
+{
+ "issue": 5502,
+ "date": "2026-12-29",
+ "en": { "title": "A new chat keeps its title and options beside it on a slow network", "body": "A chat you had just started is now listed in its agent's Conversations with its first words and its options, where on a slow network it could show neither until you reloaded the page." }
+}

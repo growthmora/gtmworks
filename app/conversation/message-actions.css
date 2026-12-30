@@ -95,6 +95,26 @@
   .gw .mact { min-width: 36px; height: 36px; }
   .gw .mact::before { content: ""; position: absolute; inset: -4px; }
 }
+/* #5083: a Team chat's reactions, one chip for each of the six with how many Members put it, the reader's own with the stronger ring;
+   who they are is a line over the row, as wide as the message at most. */
+.gw .rx-row.rx-row--team { position: relative; align-self: stretch; justify-content: flex-start; }
+.gw .rx--team.has-own { box-shadow: var(--gw-ring-strong); }
+.gw .rx__n { color: var(--gw-text-2); font-variant-numeric: tabular-nums; }
+.gw .rx--team:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 1px; }
+@media (hover: hover) { .gw .rx--team:hover { background: var(--gw-bg-active); } }
+.gw .rx-who {
+  position: absolute; z-index: 30; bottom: calc(100% + 6px); inset-inline-start: 0; display: flex; flex-wrap: wrap; gap: 0 12px; max-width: min(100%, 360px); margin: 0; padding: 6px 10px;
+  border-radius: var(--gw-r-sm); background: var(--gw-bg-pane); box-shadow: var(--gw-block-ring), var(--gw-shadow-popover); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-1);
+  pointer-events: none; animation: gw-fade-in var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .rx-who.is-under { top: calc(100% + 6px); bottom: auto; }
+.gw .rx-who > bdi { min-width: 0; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .gw .rx-who { animation: none; } }
+@media (max-width: 767px), (pointer: coarse) {
+  .gw .rx-row--team { gap: 12px 8px; margin-block: 6px; }
+  .gw .rx--team { height: 32px; }
+  .gw .rx--team::before { content: ""; position: absolute; inset: -6px 0; }
+}
 /* #1504: editing a sent message in its place (design-reference-conversation/6-acting-on-a-message.html, .editbox): the
    bubble becomes a pane box at the bubble's width, the words, one line on what follows, then Cancel and "Rerun from this
    prompt", off until the words change. */

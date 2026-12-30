@@ -29,6 +29,8 @@ spec.loader.exec_module(module)
 marks, out = module.marks, {}
 offered = [{'provider': 'anthropic', 'models': ['one']}]
 person = '20000000-0000-0000-0000-000000000001'
+# Each call is in a Turn a person's own message started (ADR 0085, tests/plugin-own-turn.test.mjs).
+module.presses.started = lambda session: module.presses.PERSON
 def ask(session, value='openai/other'):
     return json.loads(module.change_agent_setting({'agent': 'Writer', 'setting': 'model', 'value': value}, session_id=session)).get('error')
 

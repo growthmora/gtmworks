@@ -15,8 +15,9 @@ import { readAgentAbouts } from '@/lib/agent-about.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
 import { referenceRefusals } from '@/lib/conversation-references.mjs';
 import { i18n } from '@/lib/i18n.mjs';
+import { compareNames } from '@/lib/arabic-search.mjs';
 import { agentNotPicked, assistantPerson, assistantUnread, companyNotFound, companyOf, conversationNotFound, failure, mayWrite, memberOf, ownConversation, pickedAgent, service, text, tooLong, viewerReason } from '@/lib/outside-assistant-gate';
-import { registerTurnTools, withFileAddresses } from '@/lib/outside-assistant-turn-tools';
+import { asRead, registerTurnTools, withFileAddresses } from '@/lib/outside-assistant-turn-tools';
 import { registerCardTools } from '@/lib/outside-assistant-cards';
 import { registerNoteTools } from '@/lib/outside-assistant-notes';
 import { parseBefore, parseWho } from '@/lib/activity-log.mjs';
@@ -66,7 +67,7 @@ async function handle(request: NextRequest) {
  }, async () => {
   const { data, error } = await signer.db.from('companies').select('slug,name').order('name');
   if (error) return failure('The Companies could not be read. Try again.');
-  return text({ companies: data || [] });
+  return text({ companies: (data || []).sort((one, other) => compareNames(one.name, other.name)) });
  });
  server.registerTool('list_agents', {
   description: 'List the Agents this person can see in one Company, each with its id, name and About (the description of its Engine profile, empty when the Engine cannot be read). The id names it in start_conversation and list_conversations.',
@@ -79,7 +80,7 @@ async function handle(request: NextRequest) {
   if (error) return failure('The Agents could not be read. Try again.');
   // The About is the Engine's own description of each profile (#2104), read in one call; gtmworks keeps no copy of it.
   const { abouts } = await readAgentAbouts(signer.db, { company: place.id });
-  return text({ agents: (data || []).map(agent => ({ ...agent, about: abouts[agent.id] ?? '' })) });
+  return text({ agents: (data || []).sort((one, other) => compareNames(one.name, other.name)).map(agent => ({ ...agent, about: abouts[agent.id] ?? '' })) });
  });
  server.registerTool('start_conversation', {
   description: 'Start a private Conversation with one Agent picked for this person, with its first message. Answers the Conversation id that send_message and read_messages name.',
@@ -155,14 +156,14 @@ async function handle(request: NextRequest) {
   if (!found) return failure(conversationNotFound);
   const read = await conversationMessagesPage(signer.db, found.company_id, found, { offset: offset ?? 0, limit: limit ?? 50 }).catch(() => null);
   if (!read) return failure('The Conversation could not be read. Try again.');
-  if (read.state === 'found') return text({ messages: read.messages.map(withFileAddresses(conversation)), nextOffset: read.nextOffset, hasMore: read.hasMore });
+  if (read.state === 'found') return text({ messages: read.messages.map(withFileAddresses(conversation)).map(asRead), nextOffset: read.nextOffset, hasMore: read.hasMore });
   if (read.state === 'none') return text({ messages: [], nextOffset: 0, hasMore: false });
   if (read.state === 'notSeen' || read.state === 'missing') return failure(conversationNotFound);
   if (read.state === 'agentMissing') return failure('That Agent is missing on the agent engine.');
   return failure('The agent engine could not be read. Try again.');
  });
  server.registerTool('read_team_chat', {
-  description: 'Read one page of an Agent\'s Team chat, the chat every Member who may see that Agent reads: newest page first, the last 50 messages when it opens, then the 50 before each offset. A message a Member wrote through an Outside assistant carries `via`, its name. An Agent\'s message names the files it handed over in `files`, which open on the Team chat\'s page in gtmworks, and in `missed` those it could not attach. `writing` is true while the Agent is still writing a reply.',
+  description: 'Read one page of an Agent\'s Team chat, the chat every Member who may see that Agent reads: newest page first, the last 50 messages when it opens, then 50 or more before each offset. A message a Member wrote through an Outside assistant carries `via`, its name. An Agent\'s message names the files it handed over in `files`, which open on the Team chat\'s page in gtmworks, and in `missed` those it could not attach. `writing` is true while the Agent is still writing a reply.',
   inputSchema: {
    company: z.string().min(1).describe('The Company slug from list_companies.'),
    agent: z.string().min(1).describe('The Agent id from list_agents.'),
@@ -177,7 +178,7 @@ async function handle(request: NextRequest) {
   if (!page || page.state === 'failed' || page.state === 'unread') return failure('The Team chat could not be read. The agent engine may be unreachable; try again.');
   if (page.state === 'missing') return failure(agentNotPicked);
   // The Steps above a reply are the screen's (#4530): the assistant is told what was written.
-  const messages = page.record.messages.map(({ steps: _steps, ...message }) => message);
+  const messages = page.record.messages.map(({ steps: _steps, ...message }) => asRead(message));
   return text({ agent: page.agent, messages, writing: page.writing, more: page.more, nextOffset: page.nextOffset });
  });
  server.registerTool('send_team_chat', {

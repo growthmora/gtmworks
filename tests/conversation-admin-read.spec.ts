@@ -31,10 +31,9 @@ test('an Administrator finds a Member\'s Conversation, writes in it and stops th
   await laneRunAsync(`update public.people set name='Mona', photo=null where id='${member}'; update public.people set name='Omar', photo='${owner}/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png' where id='${owner}';`);
   memberContext=await browser.newContext(); const writer=await memberContext.newPage();
   // The Member's own page marks its chat read as it opens and again as the reply lands, and the server still stores a
-  // mark whose page has closed (#4625): each act the page sends is kept, and none leaves it once it is `leaving`.
+  // mark whose page has closed (#4625): each mark the page sends is kept, and none leaves it once it is `leaving`.
   const acts:Request[]=[]; let leaving=false;
-  await writer.route('**/c/rs-learning/**',async route=>{
-   if(!route.request().headers()['next-action']) return route.fallback();
+  await writer.route('**/api/conversation-read',async route=>{
    if(leaving) return;
    acts.push(route.request()); await route.fallback();
   });

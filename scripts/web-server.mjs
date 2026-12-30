@@ -44,6 +44,7 @@ const { default: next } = await import('next');
 const { screenStreams, screenStreamPath } = await import('../lib/screen-stream.mjs');
 const { boardStreams, boardStreamPath } = await import('../lib/board-stream.mjs');
 const { wakeStreams, wakeStreamPath } = await import('../lib/wake-stream.mjs');
+const { whiteboardStreams, whiteboardStreamPath } = await import('../lib/whiteboards/stream.mjs');
 const { webUpgrades } = await import('../lib/web-upgrades.mjs');
 const { dashboardSockets } = await import('../lib/engine-dashboard.mjs');
 const { planBoardSockets } = await import('../lib/plan-board-gate.mjs');
@@ -91,12 +92,12 @@ const handle = holdingDoor(webRequests({ openTurnsPath, openTurns: handleOpenTur
 const page = () => !follows();
 const server = createServer((request, response) => { if (clock?.(requestUrl(request.url)?.pathname, request, response)) return; if (page() && !passesOn(request)) holdWhole(response); markPeer(request); refuseForeignFrames(response, request.url); keepRenderedSearch(response); void handle(request, response); });
 // A page process (#3523) takes no WebSocket: every upgrade is refused (lib/web-upgrades.mjs).
-const upgrade = webUpgrades({ dev, page, streams: { [screenStreamPath]: screenStreams(), [boardStreamPath]: boardStreams(), [wakeStreamPath]: wakeStreams() }, dashboard: dashboardSockets(), planBoard: planBoardSockets() });
+const upgrade = webUpgrades({ dev, page, streams: { [screenStreamPath]: screenStreams(), [boardStreamPath]: boardStreams(), [wakeStreamPath]: wakeStreams(), [whiteboardStreamPath]: whiteboardStreams() }, dashboard: dashboardSockets(), planBoard: planBoardSockets() });
 // An upgrade this server takes is never seen by Next's own handler, which it attaches to this server on the first
 // request and which ends any upgrade on a path an app route matches (a Company's Hermes dashboard, #869).
 const pageOpen = pagesOpen();
 const held = holdingUpgrades((url, request, socket, head) => {
- if ([screenStreamPath, boardStreamPath, wakeStreamPath].includes(url.pathname)) return upgrade(url, request, socket, head);
+ if ([screenStreamPath, boardStreamPath, wakeStreamPath, whiteboardStreamPath].includes(url.pathname)) return upgrade(url, request, socket, head);
  // A page's socket that no stream of gtmworks's closes itself (a Hermes dashboard's, the Plan board's) ends soon after
  // another process took over, and its page opens it there.
  const moved = movedAway();

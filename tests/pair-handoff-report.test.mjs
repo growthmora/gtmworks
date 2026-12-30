@@ -225,3 +225,25 @@ test('where the time goes (#3755): beside each failing window, the busiest CPUs 
   assert.doesNotMatch(reportTables(evidence), /Where the time goes/);
   assert.match(reportTables({ ...evidence, placement: { where: 'same host' } }), /## Where the browser and probes ran \(#3755\)[\s\S]*\*\*Placement:\*\* same host/);
 });
+
+test('each slow request of a failed window is printed with the time at the gateway, each upstream and its owner read; one of a passing window or journey is not (#5355)', () => {
+  const slow = samples.map(sample => sample.at >= 3600 && sample.at < 3700 ? { ...sample, end: sample.at + 2500 } : sample);
+  const limits = { cadence: 100, blindLimit: 2000 };
+  const upstreams = [{ to: 'candidate', connect: null, head: null, answered: 1100 }, { to: 'web', connect: 1, head: 1290, answered: 1300 }];
+  const kept = { journey: 'member page', at: 3610, waited: 2500, status: 200, build: 'A', took: 2450, gateway: 50, upstreams, ownerReads: [{ after: 1160, status: 200, took: 900, gateway: 5, upstreams: [{ to: 'web', connect: 0, head: 890, answered: 895 }] }] };
+  const failed = { ...evidence, journeys: { 'member page': slow, health: samples },
+    observations: {
+      'continuity: member page, slow candidate, after an acknowledged write': { check: 'continuity', args: [slow, { from: 3500, to: 6500 }, limits] },
+      'continuity: member page, warm-up to recovery': { check: 'continuity', args: [slow, { from: 100, to: 3000 }, limits] },
+    },
+    slowRequests: [{ ...kept, at: 1000, waited: 1111 }, kept, { journey: 'member page', at: 3700, waited: 1200, status: null, build: null, missing: 'no answer named its request', ownerReads: [] }, { ...kept, journey: 'health', waited: 1333 }] };
+  const verdicts = judgeAgain(failed);
+  assert.equal(verdicts['continuity: member page, warm-up to recovery'].verdict, 'pass');
+  const report = reportTables(failed);
+  assert.ok(report.includes('| slow candidate, after an acknowledged write | member page | 3610 | 2500 | 200 | A | 50 | 50 | candidate – / – / 1100 → web 1 / 1290 / 1300 | +1160: 200, 900 (gateway itself 5; web 0 / 890 / 895) |'), report);
+  assert.ok(report.includes('| slow candidate, after an acknowledged write | member page | 3700 | 1200 |  |  |  |  | missing: no answer named its request | none |'));
+  assert.doesNotMatch(report, /\| 1111 \||\| 1333 \|/);
+  // The lines kept beside the evidence change no verdict, and evidence without them has no section.
+  assert.deepEqual(judgeAgain({ ...failed, slowRequests: undefined }), verdicts);
+  assert.doesNotMatch(reportTables({ ...failed, slowRequests: undefined }), /slow request/);
+});

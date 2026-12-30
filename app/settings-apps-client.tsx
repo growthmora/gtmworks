@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useTransition, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -239,15 +240,9 @@ type AppEvent={by:string|null,at:string,given?:{agent:string|null}};
 type AppHistory={added:AppEvent|null,connected:AppEvent|null};
 function useAppHistory(company:string,app:string,changed:string) {
  const of=`${company}/${app}`;
- const [read,setRead]=useState<{of:string,history:AppHistory|null}|null>(null);
- useEffect(()=>{
-  let stopped=false;
-  void fetch(`/api/company-apps?${new URLSearchParams({company,history:app})}`,{cache:'no-store'}).then(async answer=>{
-   const body=answer.ok?await answer.json() as {history?:AppHistory}:null;
-   if(!stopped) setRead({of,history:body?.history??null});
-  }).catch(()=>{ if(!stopped) setRead({of,history:null}); });
-  return ()=>{ stopped=true; };
- },[company,app,changed,of]);
+ const [read,setRead]=useState<{of:string,history:AppHistory|null}|null>(null); const [reads]=useState(readOrder);
+ useEffect(()=>reads.ask(signal=>fetch(`/api/company-apps?${new URLSearchParams({company,history:app})}`,{cache:'no-store',signal})
+  .then(async answer=>answer.ok?await answer.json() as {history?:AppHistory}:null),body=>setRead({of,history:body.history??null}),{failed:()=>setRead({of,history:null})}),[company,app,changed,of,reads]);
  return read?.of===of?read.history:null;
 }
 // What a change of the App for its Agents reads as, so the history is read again after a sign-in or a turn-off; a test
@@ -266,6 +261,8 @@ function HistoryLine({event,say,id,none}:{event:AppEvent|null,say:Say,id:string,
 // (`finished`, #3111), or that it was not, the log holding a newer line for it (`present`).
 type Outcome={agent:string,state:string,reason:string,log?:'missing'|'written'|'finished'|'present'};
 type AddResults={of:string,list:Outcome[],added:string};
+// Which Agent's Test the pane shows: a connected one, then one that listed its tools and could not reach its service (#5145).
+const telling=(body:Record<string,unknown>)=>body.state==='connected'?2:Array.isArray(body.tools)&&body.tools.length?1:0;
 const resultWord=(one:Outcome)=>one.state==='connected'?'ownResultConnected':one.state==='waiting'?'ownResultWaiting':one.state==='attention'?'ownResultAttention'
  :one.state==='had'?one.log==='written'?'ownResultLogWritten':'ownResultHad':one.state==='failed'?'ownResultFailed':'ownResultUnchecked';
 // The outcomes, each Agent's line and the Engine's reason under it. An Agent whose Activity line is missing gets a button
@@ -647,9 +644,10 @@ function Guide({href,children}:{href:string,children:ReactNode}) {
 // The Owner's own server (#458): a name, an address, the sign-in kind and, for a token, the token itself; or, as its own
 // kind (#459), a command and its arguments, one per line, which run in the Company's work sandbox. Test adds it to the
 // chosen Agent's profile and reads back the tools the server lists (names only); Add turns it on, and an OAuth server
-// then opens the vendor's window as every app does. The token is kept in this form until the answer and cleared at once;
-// gtmworks never stores or returns it. A preset (Open Design, decision 0079) opens the same form in the command kind with
-// its name, command and arguments filled in, every one editable, and links the guide that says how to run it.
+// then opens the vendor's window as every app does. The token stays in this form's own state, so a Test and a refused Add
+// keep it for the next press (#5472), until the tool is added or the form is left; gtmworks never stores or returns it.
+// A preset (Open Design, decision 0079) opens the same form in the command kind with its name, command and arguments
+// filled in, every one editable, and links the guide that says how to run it.
 function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResults}:{place:AppsPlace,company:string,owner:boolean,item:AppItem,text:Text,agent?:string,results:AddResults|null,setResults:Dispatch<SetStateAction<AddResults|null>>}) {
  const say=sayer(text); const redraw=useSettingsRedraw(); const reader=useAppsReader(company);
  const own=item.agents.filter(agent=>agent.own);
@@ -744,7 +742,7 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
      const answer=await askServer({company,agent,action,name,...serverOf()});
      if(!answer.ok) { setBusy(false); if(answer.body.error==='appsNameTaken'&&typeof answer.body.key==='string') setTaken(answer.body.key); refuse(`error.${String(answer.body.error||'appsFailed')}`); return; }
      if(answer.body.state!=='connected') unanswered.push({agent,reason:reasonIn(answer.body)});
-     if(!shown||(shown.state!=='connected'&&answer.body.state==='connected')) shown=answer.body;
+     if(!shown||telling(answer.body)>telling(shown)) shown=answer.body;
     }
     setTools(Array.isArray(shown?.tools)?shown.tools as string[]:[]);
     // A connected Agent's tools stand beside the Agents that did not answer, one line and its reason each; with none
@@ -754,7 +752,7 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
     // The server answers, but its name is another App's (#2607): Add will be refused, and that App's page is offered.
     if(shown?.taken===true&&typeof shown.key==='string') { setTaken(shown.key); setError('error.appsNameTaken'); }
     show('own-tools-sec');
-    setToken(''); setBusy(false); return;
+    setBusy(false); return;
    }
    if(kind==='oauth') {
     const agent=picks[0]!;
@@ -775,7 +773,7 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
     if(!answer.ok) {
      const code=String(answer.body.error||'appsFailed');
      if(!outcomes.length&&code!=='appsFailed'&&code!=='appsAgentNotOwn') {
-      setBusy(false); setToken(''); if(code==='appsNameTaken'&&typeof answer.body.key==='string') setTaken(answer.body.key); refuse(`error.${code}`); return;
+      setBusy(false); if(code==='appsNameTaken'&&typeof answer.body.key==='string') setTaken(answer.body.key); refuse(`error.${code}`); return;
      }
      outcomes.push({agent,state:'failed',reason:''}); continue;
     }
@@ -784,7 +782,9 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
     const log=answer.body.log==='missing'||answer.body.log==='written'?answer.body.log:undefined;
     outcomes.push({agent,state:String(answer.body.state||''),reason:reasonIn(answer.body),...(log?{log}:{})});
    }
-   setToken(''); setBusy(false);
+   // With every Agent's line "not added", the tool was added to none: the token stays for the next press (#5472).
+   if(outcomes.some(one=>one.state!=='failed')) setToken('');
+   setBusy(false);
    // The Apps are read again whenever an Agent's server was turned on, its line written or not (#3042).
    const changed=outcomes.some(one=>one.state!=='failed'&&one.state!=='had');
    // Every picked Agent has it, it answered and its line is written: the new App's own page opens, with the toast (#2696).
@@ -843,6 +843,8 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
    {tools&&<section className="apps-sec" id="own-tools-sec" tabIndex={-1} aria-labelledby="own-tools-h"><h4 className="apps-sec__h" id="own-tools-h">{say('toolsListed')} <span className="num muted">{tools.length}</span></h4>
     <div className="panel-card">{tools.length?<ul className="own-tools">{tools.map(tool=><li key={tool}><code>{tool}</code></li>)}</ul>
      :<p className="panel-empty">{tested?.state==='connected'?say('toolsNone'):say('toolsFailed')}<Why said={tested?.reason??''}/></p>}
+     {/* A server that runs and cannot reach the service it is for lists its tools all the same (#5145). */}
+     {tools.length>0&&tested?.state!=='connected'&&<p className="set-err" id="own-test-unreached">{say('toolsUnreached')}<Why said={tested?.reason??''}/></p>}
      {/* Agents it did not answer for the same reason share one line (#4458). */}
      {[...new Set(failed.map(failure=>failure.reason))].map(reason=>{ const alike=failed.filter(failure=>failure.reason===reason);
       return <p key={reason} className="set-err" id={`own-test-fail-${alike[0].agent}`}>{named(say('testFailedFor'),alike.map(failure=>nameOf(failure.agent)).join(say('namesSep')))}<Why said={reason}/></p>; })}</div></section>}

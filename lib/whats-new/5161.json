@@ -1,0 +1,5 @@
+{
+ "issue": 5161,
+ "date": "2026-12-25",
+ "en": { "title": "A team chat stays whole after a long piece of work", "body": "When an agent's reply comes after many steps, it lands under the messages you were reading, which no longer disappear and load again." }
+}

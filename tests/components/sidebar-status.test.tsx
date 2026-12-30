@@ -48,3 +48,19 @@ test('Group by status orders the panel by what needs the person, and Done archiv
  await userEvent.click(item);
  expect(archive).toHaveBeenCalledTimes(2);
 });
+
+// #5385: nothing goes on in a chat whose answer never came until its person sends again.
+test('a chat whose answer never came stands under Waiting on you and says No reply on its row, in the waiting colour', async () => {
+ await page.viewport(1440, 900);
+ const now = new Date().toISOString();
+ const chats = [{ id: 'wait', title: 'Wait plan', at: now, asks: true }, { id: 'failed', title: 'Failed plan', at: now, unread: true, unanswered: true }, { id: 'unread', title: 'Unread plan', at: now, unread: true }];
+ const screen = await render(<div className="gw"><SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: { conversations: { group: 'status' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
+  <RecentChats person="p-1" slug="rs" company="co-1" chats={chats}/>
+ </SidebarViewProvider></div>);
+ expect([...screen.container.querySelectorAll('.thread-head')].map(head => head.textContent)).toEqual(['Waiting on you 2', 'Finished 1']);
+ const end = (id: string) => screen.container.querySelector<HTMLElement>(`.thread-row:has(a[href$="/conversations/${id}"]) .thread-end`)!;
+ expect(end('failed').textContent).toBe('No reply');
+ expect(end('failed').querySelector('[data-icon="alert"]')).not.toBeNull();
+ expect(getComputedStyle(end('failed')).color).toBe(getComputedStyle(end('wait')).color);
+ await expect.element(screen.getByRole('link', { name: /^Failed plan[ ,]+No reply$/ })).toBeVisible();
+});

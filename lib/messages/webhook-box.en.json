@@ -1,0 +1,14 @@
+{
+  "use": "A new webhook of {0}. The sender signs each event with its secret.",
+  "facts": "The secret is kept in the engine and is never written in the chat. It can be copied from here once, within an hour of the webhook being made.",
+  "copy": "Copy the secret",
+  "copyLabel": "Copy the secret of {0}",
+  "copying": "Copying…",
+  "copied": "Secret copied",
+  "who": "{0} can copy it.",
+  "gone": "The secret can no longer be copied from here: it was copied already, or its hour is over. If nobody has it, ask for this webhook to be deleted and made again.",
+  "byHand": "The browser did not copy it. Copy it from here now: it is not shown again.",
+  "secret": "Secret",
+  "notAllowed": "Only an Administrator can copy it.",
+  "failed": "The engine did not answer. If you try again and it can’t be copied, ask for the webhook to be deleted and made again."
+}

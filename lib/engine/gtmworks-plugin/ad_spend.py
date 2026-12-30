@@ -7,7 +7,8 @@ app_read.py:
 - ``POST /gtmworks/ad-spend`` ``{company, profiles, days, fresh}``: what they spent in the last `days` whole days and in
   as many days before those;
 - ``POST /gtmworks/ad-spend/charts`` ``{company, profiles, days}``: the same period's spend by day and by channel (#4201);
-- ``POST /gtmworks/ad-campaigns`` ``{company, profiles, days}``: what each campaign spent in the last `days` (#4200);
+- ``POST /gtmworks/ad-campaigns`` ``{company, profiles, days}``: what each campaign spent in the last `days` (#4200), with
+  the app's ids of the campaigns of its name, which its visits are joined by (#5160);
 - ``POST /gtmworks/ad-campaigns/ads`` ``{company, profiles, days, campaign}``: what each ad of the campaigns of that name did.
 
 The app's sign-in is one profile's own (ADR 0016), and two Agents may hold two sign-ins that see different accounts, so the
@@ -27,12 +28,11 @@ import logging
 import re
 import secrets
 import string
-from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from . import app_read
-from .app_read import CURRENCY, Unread, by_channel, by_day, days_in, days_of, named, pages, periods
+from .app_read import CURRENCY, Unread, by_channel, by_day, days_of, named, other_days, pages, periods
 
 APP = "meta-ads"
 ACCOUNTS_TOOL, ENTITIES_TOOL = app_read.READS[APP]
@@ -231,14 +231,6 @@ def account_zone(call, account: dict, span: dict, conversation: str) -> str:
     return name
 
 
-def other_days(name: str | None, here, span: dict) -> bool:
-    """Whether days cut in the time zone called `name` are not the days cut in `here`."""
-    def cut(zone) -> list[float]:
-        days = [date.fromisoformat(day) for day in days_in(span)]
-        return [datetime.combine(day, time(), zone).timestamp() for day in [*days, days[-1] + timedelta(days=1)]]
-    return name is None or cut(ZoneInfo(name)) != cut(here)
-
-
 def total(readings: list[dict]) -> list[dict]:
     """What the accounts spent together, one amount a currency."""
     sums: dict[str, Decimal] = {}
@@ -372,21 +364,7 @@ class Company(app_read.Company):
     def _account(self, account: dict, span: dict, asked: float, fresh: bool, conversation: str) -> dict:
         key = _key(account, span)
         return self._kept_own(key, asked, fresh) or self._keep(
-            key, self._through_any(account, lambda call, _: account_spend(call, account, span, conversation)))
-
-    def _kept_own(self, key: str, asked: float, fresh: bool = False) -> dict | None:
-        """A reading is the sign-in's that made it: with the App off for that Agent since, it is not given again."""
-        kept = self._kept(key, asked, fresh)
-        return kept if kept and kept.get("profile") in self.holders else None
-
-    def _through_any(self, account: dict, read) -> dict:
-        """`read(call, profile)` through the sign-in that listed the account, then through the others, with whose it was."""
-        for profile in sorted(self.holders, key=lambda name: name != account["profile"]):
-            try:
-                return {**self._through(profile, lambda call: read(call, profile)), "profile": profile}  # noqa: B023
-            except Unread as unread:
-                logger.info("gtmworks: an ad account could not be read through %s: %s", profile, unread)
-        raise Unread("app")
+            key, self._through_any(account["profile"], lambda call, _: account_spend(call, account, span, conversation)))
 
     def _on_from(self, key: str, profile: str, read) -> dict:
         """`read(far, conversation)`'s rows, going on from where an earlier read of `key` through the same sign-in ran out of
@@ -466,7 +444,7 @@ class Company(app_read.Company):
         whole, kept = self._account(account, span, asked, False, conversation), self._kept_own(key, asked)
         if kept and kept["at"] >= whole["at"] and not again:
             return kept
-        made = self._through_any(account, lambda call, profile: self._on_from(
+        made = self._through_any(account["profile"], lambda call, profile: self._on_from(
             key, profile, lambda far, own: parts_spend(call, account, "campaign", span, own, far=far)))
         if beyond([whole], made["rows"]):
             whole = self._account(account, span, self.clock(), True, conversation)
@@ -474,14 +452,14 @@ class Company(app_read.Company):
         return self._keep(key, {**made, "other": _others(beyond([whole], made["rows"]))})
 
     def campaigns(self, days: int) -> dict:
-        """What each campaign spent, those of one name together."""
+        """What each campaign spent, those of one name together with their ids."""
         def read(accounts, span, asked):
             conversation = _conversation()
             readings = [self._account_campaigns(one, span, asked, conversation) for one in accounts]
             by_name: dict[str, list[dict]] = {}
             for row in (row for one in readings for row in one["rows"]):
                 by_name.setdefault(row["name"], []).append(row)
-            return {"at": min(one["at"] for one in readings), "rows": [{"campaign": name, "spend": total(rows)} for name, rows in by_name.items()],
+            return {"at": min(one["at"] for one in readings), "rows": [{"campaign": name, "ids": [row["id"] for row in rows], "spend": total(rows)} for name, rows in by_name.items()],
                     "other": total([row for one in readings for row in one["other"]])}
         return self._over_picked(days, read, " campaigns")
 
@@ -499,7 +477,7 @@ class Company(app_read.Company):
                 key = "|".join(["ads", _key(account, span), hashlib.sha256(json.dumps(ids).encode()).hexdigest()])
                 kept = self._kept_own(key, asked)
                 if not kept or kept["at"] < within["at"]:
-                    made = self._through_any(account, lambda call, _: {"rows": parts_spend(
+                    made = self._through_any(account["profile"], lambda call, _: {"rows": parts_spend(
                         call, account, "ad", span, conversation, ({"field": "campaign.id", "operator": "IN", "value": ids},))})
                     if any(Decimal(one["value"]) < 0 for one in beyond(own, made["rows"])):
                         # The campaigns were read a while ago; the app may have counted more for them since.

@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { CompanyProviders, accountState } from './settings-providers';
@@ -15,6 +16,7 @@ import type { ProviderKeysData, ProviderModelsData } from './settings-providers'
 import { answeringAccounts, entriesOf, knownProviders, providerName, textOf, usageOf, type KeysOut, type ProvidersUsage } from './settings-accounts';
 import { partUrl, useSettingsPart, type PartRead } from './settings-part-read';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
+import { withinLimit } from '@/lib/within-limit';
 import { useSavedEach } from './settings-saved';
 import { useVisitState } from './visit-state';
 import { useSettingsRedraw } from './settings-redraw';
@@ -32,6 +34,16 @@ const waiting=<P extends Part>(part:P)=>(data:Parts[P])=>waitingInShape(part,dat
 // One part, read by the browser after the section is drawn (app/settings-part-read.ts). `asked` is when the Settings page was
 // last drawn on the server: a save that draws it again (router.refresh) reads every part again.
 const usePart=<P extends Part>(company:string,part:P,asked:number):Read<Parts[P]>=>useSettingsPart(partUrl(company,part),asked,good(part),waiting(part));
+
+/** The Providers' usage as the Engine answers it now, or null when it gave none; it throws when it is let go or past its
+ * limit, which is counted from its turn in the queue. `take` counts both as no answer. */
+const readUsage=(company:string,asked:AbortSignal)=>settingsReads(()=>withinLimit(asked,async signal=>{
+ const response=await fetch(partUrl(company,'models'),{cache:'no-store',signal});
+ if(!response.ok) return null;
+ const body=await response.json() as {data?:unknown,readAt?:number,partial?:boolean}|null;
+ if(!body||typeof body.readAt!=='number'||body.partial===true||!goodInShape('models',body.data)) return null;
+ return {company,usage:(body.data as {models:ModelsData}).models.usage??null,readAt:body.readAt};
+}),asked);
 
 const Line=({children}:{children:ReactNode})=><div className="panel-card"><p className="panel-empty">{children}</p></div>;
 
@@ -51,31 +63,22 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
  // Usage can be asked again on its own (#4159): the Engine answers its model list from its cache while it starts a refresh
  // behind it, so a press reads now and once more a few seconds later to pick up what the first read started. It only reads.
  const [usageRead,setUsageRead]=useState<{company:string,usage:ProvidersUsage|null,readAt:number}|null>(null);
- const [refreshingUsage,setRefreshingUsage]=useState(false);
- const alive=useRef(true);
- const retry=useRef<{id:ReturnType<typeof setTimeout>,done:()=>void}|null>(null);
- useEffect(()=>{ alive.current=true; return ()=>{ alive.current=false; if(retry.current) { clearTimeout(retry.current.id); retry.current.done(); retry.current=null; } }; },[]);
+ const [refreshingUsage,setRefreshingUsage]=useState(false); const [usageReads]=useState(readOrder);
+ // The page's visit: leaving it ends the read a refresh has out, and its wait between the two (#5041).
+ const visit=useRef<AbortController|null>(null);
+ useEffect(()=>{ const here=visit.current=new AbortController(); return ()=>here.abort(); },[]);
  const refreshUsage=async()=>{
-  if(refreshingUsage) return;
+  const left=visit.current?.signal;
+  if(refreshingUsage||!left) return;
   setRefreshingUsage(true);
-  const read=async()=>{
-   try {
-    const response=await settingsReads(()=>fetch(partUrl(company,'models'),{cache:'no-store'}));
-    if(!response.ok) return null;
-    const body=await response.json().catch(()=>null) as {data?:unknown,readAt?:number,partial?:boolean}|null;
-    if(!body||typeof body.readAt!=='number'||body.partial===true||!goodInShape('models',body.data)) return null;
-    return {company,usage:(body.data as {models:ModelsData}).models.usage??null,readAt:body.readAt};
-   } catch { return null; }
-  };
-  const first=await read();
-  if(!alive.current) return;
-  if(first) setUsageRead(first);
-  await new Promise<void>(resolve=>{ const id=setTimeout(resolve,4000); retry.current={id,done:resolve}; });
-  retry.current=null;
-  if(!alive.current) return;
-  const second=await read();
-  if(!alive.current) return;
-  if(second) setUsageRead(second);
+  const first=await usageReads.take(signal=>readUsage(company,signal),left);
+  if(left.aborted) return;
+  if(first?.answer) setUsageRead(first.answer);
+  await new Promise<void>(resolve=>{ const id=setTimeout(resolve,4000); left.addEventListener('abort',()=>{ clearTimeout(id); resolve(); },{once:true}); });
+  if(left.aborted) return;
+  const second=await usageReads.take(signal=>readUsage(company,signal),left);
+  if(left.aborted) return;
+  if(second?.answer) setUsageRead(second.answer);
   setRefreshingUsage(false);
  };
  const speech=usePart(company,'speech',asked);

@@ -121,6 +121,10 @@ test('every page draws its pictures, fonts and stylesheets from gtmworks alone, 
  assert.ok(pages.length>5&&pages.includes('/c/a-1')&&pages.includes('/sign-in'),pages.join(' '));
  for(const page of [...pages,'/c/a-1/chat/b','/c/a-1/plan/b/c','/c/hermes/chat']) assert.deepEqual(policyOf(page),[drawnFromHere],page);
  for(const program of ['/c/a-1/hermes','/c/a-1/hermes/assets/x.js','/c/a-1/plan/addon','/c/a-1/plan/addon/b/1','/api/agent-files','/_next/static/x.js']) assert.deepEqual(policyOf(program),[],program);
+ // A route of a Company answers a file or a program, not a page, and says its own policy: Next would put the page's in its place.
+ const answers=globSync('app/c/**/route.ts').map(file=>`/${file.split('/').slice(1,-1).flatMap(part=>part.startsWith('[[')?[]:part.startsWith('[')?['a-1']:[part]).join('/')}`);
+ assert.ok(answers.includes('/c/a-1/files/board/a-1/a-1')&&answers.includes('/c/a-1/agent-files/a-1'),answers.join(' '));
+ for(const answer of answers) assert.deepEqual(policyOf(answer),[],answer);
  const said=Object.fromEntries(drawnFromHere.split('; ').map(rule=>[rule.split(' ')[0],rule.split(' ').slice(1).join(' ')]));
  assert.deepEqual(said,{'img-src':"'self' data: blob:",'font-src':"'self' data:",'style-src':"'self' 'unsafe-inline'"});
 });

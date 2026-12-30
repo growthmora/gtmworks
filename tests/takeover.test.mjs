@@ -6,9 +6,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
-import { engineServing, rpcsAsked } from './engine-records.mjs';
+import { agentProfiles, awaited, engineServing, modelAccess, rpcsAsked } from './engine-records.mjs';
 import { ownerKey, ownerKeyHeader, privateHeader } from '../lib/open-turns-read.mjs';
-import { carried, notCarried, packRecord, unpackRecord } from '../lib/engine/turns/handover.mjs';
+import { carried, later, notCarried, packRecord, underWay, unpackRecord } from '../lib/engine/turns/handover.mjs';
 import { newChat } from '../lib/engine/turns/chats.mjs';
 
 // A running reply passes from one web process to another (#4494, ADR 0081). Two processes of the machine
@@ -115,11 +115,18 @@ function oneActor(session,moves) {
  assert.ok(hands.length-1<=moves,`the Turn changed hands ${hands.length-1} times, not ${moves}: sockets ${hands.join(', ')}`);
 }
 
-test('every field of a Conversation is on one side: carried to the process that takes over, or that process\'s own',()=>{
+test('every field of a Conversation is on one side: carried to the process that takes over, or that process\'s own',async()=>{
  const made=Object.keys(newChat('c',{},'p')).sort();
  assert.deepEqual([...carried,...notCarried].sort(),made);
  const kept={a:new Map([['x',{b:new Set([1,'two'])}]]),c:null};
  assert.deepEqual(unpackRecord(packRecord(kept)),kept);
+ // What a send and a rerun add to it is on a side too (#4494).
+ const a=await web('owner'); const on=await sends(a,'REPLY once');
+ await until(async()=>(await seen(a,on.conversation)).turn===null,'the Turn to end');
+ const row=fake.settings.sessions.get(on.session).messages.find((/** @type {any} */ message)=>message.role==='user').id;
+ assert.equal((await act(a,'rerun',{conversation:on.conversation,row,text:'REPLY again'})).state,'started');
+ const {fields}=await seen(a,on.conversation); assert.ok(fields.length>made.length,'a Turn adds some');
+ assert.deepEqual(fields.filter((/** @type {string} */ field)=>![...carried,...notCarried,...later,...underWay].includes(field)),[]);
 });
 
 test('a reply being written goes on in the new process: whole, once and in order, past what the Engine still keeps, on a page that never reloads',async t=>{
@@ -135,7 +142,8 @@ test('a reply being written goes on in the new process: whole, once and in order
  front=b.at;
  assert.deepEqual([(await seen(a)).phase,(await seen(b)).phase],['follower','holder']);
  await until(()=>reading.drawn.moves===1&&late.drawn.moves===1,'both pages to be told');
- await until(()=>[reading,late].every((each,of)=>each.drawn.lines.slice(at[of]).some(line=>line.delta==='is ')),'both pages to have it again');
+ // Its words so far are told together to a page that comes back (#5220).
+ await until(()=>[reading,late].every((each,of)=>each.drawn.lines.slice(at[of]).some(line=>line.delta?.endsWith('is '))),'both pages to have it again');
  await release(on.session);
  for(const each of [reading,late]) {
   await until(()=>each.drawn.ends.length,'the end');
@@ -259,6 +267,27 @@ test('a retry scheduled for a rate limit is sent once, by the process that holds
  assert.equal(cuts.length,1); oneActor(on.session,1);
 });
 
+// #4494, #4988: the process that takes over asks the database itself which providers are switched on. When it does not answer,
+// the Engine's own list does not do: it names a provider switched off there too.
+test('a retry the new process holds is not sent on a model it cannot tell is still switched on: the limit keeps Try again',async()=>{
+ const agents=fake.settings.profiles.get(profile), kept={...agents}, signedIn={...fake.settings.defaultCredentials}, models=fake.settings.subscriptionModels['openai-codex'];
+ const a=await web('owner'), b=await web('page');
+ try {
+  const on=await sends(a,'LIMIT 2\nREPLY on a provider switched off');
+  await until(async()=>(await seen(a,on.conversation)).memory?.includes('end'),'the limit to end the Turn');
+  // The Administrator moves the Agent to another provider's model, and the database does not answer which are switched on.
+  modelAccess.set(company,null);
+  Object.assign(agents,{provider:'openai-codex',model:'fake-model-b'}); fake.settings.defaultCredentials['openai-codex']='test-only-codex-token'; fake.settings.subscriptionModels['openai-codex']=['fake-model','fake-model-b'];
+  assert.equal(await takeOver(b,a),'took');
+  await until(async()=>(await seen(b,on.conversation)).ends.length>1,'the retry to end');
+  const {ends}=await seen(b,on.conversation), [limited,retried]=ends;
+  assert.deepEqual([retried.turn,retried.outcome,retried.cause,retried.row],[limited.retry.turn,'failed','rateLimit',limited.row]);
+  assert.equal(promptsOf(on.session).length,1);
+  assert.equal(fake.settings.chat.heard.filter(({method,params})=>method==='prompt.submit'&&params.session_id===chatOf(on.session).live).length,1,'nothing is sent again');
+  assert.equal((await seen(b,on.conversation)).turn,null);
+ } finally { Object.assign(agents,kept); fake.settings.defaultCredentials=signedIn; fake.settings.subscriptionModels['openai-codex']=models; modelAccess.delete(company); }
+});
+
 // #4482: who wrote a message sent again goes with it, also when the process changes before the message's uid is known.
 test('a message sent again at a limit\'s reset just before the takeover has its writer moved by the process that holds then',async()=>{
  const a=await web('owner'), b=await web('page');
@@ -277,6 +306,54 @@ test('a message sent again at a limit\'s reset just before the takeover has its 
  assert.deepEqual([last.from_row,last.to_row,last.to_uid],[first.from_row,row.id,row.message_uid]);
  assert.notEqual(last.from_row,last.to_row);
  await release(on.session);
+});
+
+/** What was told by these processes, whichever told it (#5081). @param {Web[]} webs @returns {any[]} */
+const toldBy=(...webs)=>webs.flatMap(({said})=>[...said.join('').matchAll(/^told (.*)$/gm)].map(([,what])=>JSON.parse(what)));
+test('a Turn that changes hands is told once to the person whose message it answers, in a private Conversation and in a Team chat (#5081)',async()=>{
+ const a=await web('owner'), b=await web('page'); const person=randomUUID(), other=randomUUID();
+ const {approvals}=fake.settings; fake.settings.approvals=(/** @type {string} */ text)=>text.includes('asks first')?[{command:'publish',description:'Publish'}]:[];
+ try {
+  const on=await sends(a,'DELAY 1\nREPLY over there',{person}), seenThere=await sends(a,'DELAY 1\nREPLY read as it came',{person});
+  // The chat a page shows as the Turn changes hands is still shown: its next word comes only later.
+  await act(a,'looking',{person,chat:seenThere.conversation,tab:'t',at:1,looking:true});
+  // On a profile of its own, so no other test's Bot Chat is here before it.
+  const theirs=`ag-${randomUUID().replaceAll('-','')}`; fake.settings.profiles.set(theirs,{...fake.settings.profiles.get(profile)}); agentProfiles.set(agent,theirs);
+  const team=await act(a,'team',{company,agent,profile:theirs,person:other,text:'asks first',key:randomUUID()});
+  await until(()=>toldBy(a).length===1,'the Team chat to be told that it waits');
+  assert.equal(await takeOver(b,a),'took');
+  await release(on.session); await release(seenThere.session);
+  Object.assign(fake.settings.runs.find((/** @type {any} */ run)=>run.id===team.run).approvals[0],{settled:'answered',choice:'once'});
+  await until(()=>toldBy(b).length===2,'both to be told');
+  // One Turn begun and ended under the new process, and one given back to the first.
+  const back=await sends(b,'DELAY 1\nREPLY back again',{person});
+  const gone=b.stop(); await gone;
+  assert.equal((await seen(a)).phase,'holder');
+  await release(back.session);
+  await until(()=>toldBy(a).length===2,'the Turn given back to be told');
+  await new Promise(resolve=>setTimeout(resolve,400));
+  assert.deepEqual(toldBy(a),[{company,agent,person:other,what:'waits'},{company,agent,person,conversation:back.conversation,what:'answered'}]);
+  const there=toldBy(b); assert.equal(there.length,2);
+  assert.deepEqual(there.find(one=>one.conversation),{company,agent,person,conversation:on.conversation,what:'answered'});
+  assert.deepEqual(there.find(one=>!one.conversation),{company,agent,person:other,what:'answered'});
+ } finally { fake.settings.approvals=approvals; }
+});
+
+test('a Team chat\'s message on its way as the process that took over dies is told once, by the one that holds again (#5132)',async()=>{
+ const a=await web('owner'), b=await web('page'); const person=randomUUID();
+ const {approvals}=fake.settings; fake.settings.approvals=(/** @type {string} */ text)=>text.includes('asks first')?[{command:'publish',description:'Publish'}]:[];
+ try {
+  const theirs=`ag-${randomUUID().replaceAll('-','')}`; fake.settings.profiles.set(theirs,{...fake.settings.profiles.get(profile)}); agentProfiles.set(agent,theirs);
+  assert.equal(await takeOver(b,a),'took');
+  const team=await act(b,'team',{company,agent,profile:theirs,person,text:'asks first',key:randomUUID()});
+  await until(()=>toldBy(b).length===1,'the person to be told that it waits');
+  await fetch(`${b.at}/kill`).catch(()=>{});
+  await until(async()=>(await seen(a)).phase==='holder','the first process to hold again');
+  Object.assign(fake.settings.runs.find((/** @type {any} */ run)=>run.id===team.run).approvals[0],{settled:'answered',choice:'once'});
+  await until(()=>toldBy(a).length,'the answer to be told');
+  await until(()=>!awaited.rows.length,'nobody left to tell');
+  assert.deepEqual([...toldBy(b),...toldBy(a)],['waits','answered'].map(what=>({company,agent,person,what})));
+ } finally { fake.settings.approvals=approvals; }
 });
 
 test('a new process that dies before it said it has the record changes nothing: the old one holds again, and what waited is done there',async()=>{

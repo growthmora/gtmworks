@@ -159,12 +159,24 @@ test('answering, finishing and passing take the row away for everyone it was sho
  try {
   for(const [page,who] of [[owner,'omar'],[lead,'manager'],[mona,'reviewer']] as const) await holds(page,waitsOn[who]);
   const counts=await Promise.all([owner,lead,mona].map(bellCount));
-  // Omar answers the Agent's question in the Task's window, opened from his list.
+  // Omar answers the Agent's question in the Task's window, opened from his list: over the same page, not a new load (#5214).
+  await owner.evaluate(()=>{ document.documentElement.dataset.same='yes'; });
+  const order=await listed(owner).evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-card')));
   await owner.locator(`.waiting-list .kcard[data-card="${cards.agentAsks}"] a`).click();
   const callout=owner.getByRole('dialog').getByRole('region',{name:'Has a question'});
   await callout.getByRole('textbox',{name:'Your answer'}).fill('October, the whole month.');
   await callout.getByRole('button',{name:'Send answer'}).click();
   await expect(owner.getByRole('dialog').locator('.cw-status')).toContainText('Running');
+  // The answer's box left with the keyboard in it: it is on the window's title, so Escape closes the window, and then on the row that took the
+  // place of the one answered (the last, when it was the last).
+  await expect(owner.locator('#cw-title')).toBeFocused();
+  await expect(owner.locator(`.waiting-list .kcard[data-card="${cards.agentAsks}"]`)).toHaveCount(0);
+  await owner.keyboard.press('Escape');
+  await expect(owner.getByRole('dialog')).toHaveCount(0);
+  await expect(owner).toHaveURL(/\/approvals$/);
+  const at=order.indexOf(cards.agentAsks), next=order[at+1]??order[at-1];
+  await expect(owner.locator(`.waiting-list .kcard[data-card="${next}"] a`)).toBeFocused();
+  expect(await owner.evaluate(()=>document.documentElement.dataset.same)).toBe('yes');
   // The Manager and the Contributor, who were shown it too, lose the row and one from the bell, with no reload.
   for(const [page,was] of [[lead,counts[1]],[mona,counts[2]]] as const) {
    await expect(page.locator(`.waiting-list .kcard[data-card="${cards.agentAsks}"]`)).toHaveCount(0);

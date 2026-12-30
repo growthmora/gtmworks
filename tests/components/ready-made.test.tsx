@@ -24,7 +24,7 @@ const sent = vi.fn<(body: { conversation: string, role?: string, message?: strin
 afterEach(() => { vi.useRealTimers(); replace.mockReset(); push.mockReset(); toast.mockReset(); sent.mockReset(); vi.unstubAllGlobals(); localStorage.clear(); });
 // The Company's apps as Connect apps reads them (GET /api/company-apps, app/company-apps-read.ts): none can be read unless
 // a test gives them. The read is kept per Company, so a test that gives apps names a Company of its own.
-const gallery = async ({ person = 'p-1', company = 'c-1', apps, marks, back = false, providerLimit = null }: { person?: string, company?: string, apps?: { key: string, state: string }[], marks?: RoleMarks, back?: boolean, providerLimit?: ProviderLimits|null } = {}) => {
+const gallery = async ({ person = 'p-1', company = 'c-1', apps, marks, back = false, providerLimit = null }: { person?: string, company?: string, apps?: { key: string, state: string }[], marks?: RoleMarks | Promise<RoleMarks>, back?: boolean, providerLimit?: ProviderLimits|null } = {}) => {
  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
   if (String(url).startsWith('/api/company-apps')) return Promise.resolve(apps && !String(url).includes('kept=1') ? Response.json({ apps: apps.map(app => ({ ...app, name: app.key, agents: [] })) }) : new Response('', { status: 404 }));
   sent(JSON.parse(String(init.body))); return new Promise<Response>((resolve, reject) => { answer = resolve; lose = () => reject(new TypeError('Failed to fetch')); });
@@ -577,6 +577,25 @@ test('the gallery says the provider limit before a press, and only the reset the
  const past = await gallery({ company: 'c-past-limit', providerLimit: { 'openai-codex': new Date(Date.now() - 60_000).toISOString() } });
  await expect.poll(() => document.querySelector('[data-provider-limit]')).toBeNull();
  await past.unmount();
+});
+
+// #4909: the gallery opens before the Engine says which roles were asked for; it adds none until then, so a role already
+// asked for is never asked twice, and marks that could not be read hold nothing back.
+test('the gallery opens while its marks are on their way, and adds a role only once they are read', async () => {
+ // As React hands a server page's promise over: `then` alone, which returns nothing to chain on.
+ const handed = (read: Promise<RoleMarks>) => ({ then: (...then: Parameters<typeof read.then>) => { void read.then(...then); } }) as unknown as Promise<RoleMarks>;
+ let land: (marks: RoleMarks) => void = () => {};
+ const screen = await gallery({ company: 'c-marks-late', marks: handed(new Promise<RoleMarks>(resolve => { land = resolve; })) });
+ const add = screen.getByRole('button', { name: 'Add SEO content writer' });
+ await expect.element(add).toBeDisabled();
+ await screen.getByRole('searchbox').fill('SEO');
+ land({ writer: { state: 'asked', conversation: 'conv-1' } });
+ await expect.element(screen.getByText('Asked')).toBeVisible();
+ await expect.element(add).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('searchbox')).toHaveFocus();
+ await screen.unmount();
+ const unread = await gallery({ company: 'c-marks-unread', marks: handed(Promise.reject(new Error('the Engine did not answer'))) });
+ await expect.element(unread.getByRole('button', { name: 'Add SEO content writer' })).toBeEnabled();
 });
 
 // #3997: an App opened from a card returns to the gallery as it was left, at its search and category.

@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useRef } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { useSettingsRedraw } from './settings-redraw';
@@ -20,11 +21,11 @@ export function useMembersLive({company,members,links,joined}:{company:string,me
  const known=useRef({members:members?membersKey(members):undefined,links:linksKey(links)});
  useEffect(()=>{ known.current={members:members?membersKey(members):undefined,links:linksKey(links)}; },[members,links]);
  useEffect(()=>{
-  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
+  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined; const reads=readOrder();
   const poll=async()=>{
    if(document.visibilityState==='visible') {
-    const answer=await fetch(`/api/members-live?company=${company}`,{cache:'no-store'}).then(response=>response.ok?response.json() as Promise<MembersLive>:null).catch(()=>null);
-    if(answer&&!stopped) {
+    const answer=(await reads.take(signal=>fetch(`/api/members-live?company=${company}`,{cache:'no-store',signal}).then(response=>response.ok?response.json() as Promise<MembersLive>:null)))?.answer;
+    if(answer) {
      const nextMembers=members!==undefined&&answer.members?membersKey(answer.members):known.current.members;
      const nextLinks=answer.links?linksKey(answer.links):known.current.links;
      let changed=(members!==undefined&&nextMembers!==known.current.members)||nextLinks!==known.current.links;
@@ -40,6 +41,6 @@ export function useMembersLive({company,members,links,joined}:{company:string,me
    if(!stopped) timer=setTimeout(poll,pollEvery);
   };
   timer=setTimeout(poll,pollEvery);
-  return ()=>{ stopped=true; clearTimeout(timer); };
+  return ()=>{ stopped=true; reads.fence(); clearTimeout(timer); };
  },[company,members,links,redraw,t]);
 }

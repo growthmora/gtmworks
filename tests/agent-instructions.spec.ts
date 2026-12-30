@@ -46,7 +46,7 @@ test('the Owner edits the standing instructions, saves them, and each save is on
  // No placeholder: the reference's examples name demo Agents (#176).
  await expect(field).not.toHaveAttribute('placeholder');
  // A click or a fill that lands before the page's code arrives is repeated until the field answers (the bar appears).
- await expect(async()=>{ await field.fill(saved); await expect(bar).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ await field.fill(saved); await expect(bar).toBeVisible();
  // The counter counts the whole file as it is typed.
  await expect(count).toHaveText(`${new Intl.NumberFormat('en-US').format(saved.length)} / 20,000`);
  await overlay.getByRole('button',{name:'Save',exact:true}).click();
@@ -82,7 +82,7 @@ test('instructions someone else saved meanwhile are shown under the person\'s ow
  await agentPage('omar@example.com',page);
  const field=page.locator('#set-instr'), bar=page.locator('#dp-savebar'), save=page.getByRole('button',{name:'Save',exact:true});
  await expect(field).toHaveValue('You are Lead.');
- await expect(async()=>{ await field.fill('You are Lead. Mine.'); await expect(bar).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ await field.fill('You are Lead. Mine.'); await expect(bar).toBeVisible();
  fake.settings.profiles.get(profile)!.soul='You are Lead. Theirs.\n';
  await save.click();
  await expect(page.locator('#set-instr-now')).toContainText('You are Lead. Theirs.');
@@ -100,7 +100,7 @@ test('a reload over unsaved instructions is asked about first, and staying keeps
  await agentPage('omar@example.com',page);
  const field=page.locator('#set-instr'), bar=page.locator('#dp-savebar');
  await expect(field).toHaveValue('You are Lead.');
- await expect(async()=>{ await field.fill('You are Lead. A long new text.'); await expect(bar).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ await field.fill('You are Lead. A long new text.'); await expect(bar).toBeVisible();
  const asked=page.waitForEvent('dialog'); page.once('dialog',dialog=>void dialog.dismiss());
  await page.evaluate(()=>{ setTimeout(()=>location.reload()); });
  expect((await asked).type()).toBe('beforeunload');

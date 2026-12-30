@@ -1,0 +1,5 @@
+{
+ "issue": 5521,
+ "date": "2026-12-30",
+ "en": { "title": "An agent's Conversations show how full each chat is", "body": "Every chat you have talked in shows its context count and bar, also when it has not run for a while (a count with ~ is an estimate), and its options stand on the line of its title." }
+}

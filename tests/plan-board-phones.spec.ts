@@ -1,4 +1,5 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
+import { midway } from './at-rest';
 import { devices, type APIRequestContext, type BrowserContext, type CDPSession, type FrameLocator, type Locator, type Page } from '@playwright/test';
 import { signIn } from './sign-in';
 import { settled } from './settled';
@@ -22,11 +23,6 @@ async function showView(inner:FrameLocator,t:Record<string,string>,view:string) 
 const people={ owner:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002' };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const zone='Africa/Cairo';
-/** A day in Cairo, as YYYY-MM-DD, `days` calendar days from today there. */
-const dayIn=(days:number)=>{
- const [year,month,date]=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).split('-').map(Number);
- return new Date(Date.UTC(year,month-1,date+days)).toISOString().slice(0,10);
-};
 
 test.describe.configure({mode:'serial'});
 // The phone's notifications are the browser's own: the suite's headless shell refuses every site notifications, so this
@@ -72,7 +68,9 @@ function finger(page:Page,cdp:CDPSession,inner:FrameLocator) {
    * nothing (its place is off the screen), the finger waits at the screen's edge toward `side`, so the page scrolls to it,
    * and comes back from the other side if the page scrolled past it.
    */
-  async carry(what:Locator,where:()=>Promise<{x:number,y:number}|null>,side?:'left'|'right'|'down') {
+  async carry(what:Locator,place:()=>Promise<{x:number,y:number}|null>,side?:'left'|'right'|'down') {
+   // The finger follows the place while the board scrolls under it, so it is read as it moves.
+   const where=()=>midway(place);
    // Measured where it is drawn now: the answer to the page's last save can draw the open card anew just as it is
    // measured, and a box read off the node it replaced is null (#3301). Once the finger is down the page draws nothing
    // anew until it is lifted (card.js, `fingerHeld`).
@@ -141,7 +139,7 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   await context.grantPermissions(['notifications'],{origin:new URL(page.url()).origin});
   await context.addInitScript(pushService);
   const request=page.request;
-  // A board with three lists, each wider than half the phone, and a card due today.
+  // A board with three lists, each wider than half the phone and a card with a due date.
   const name=`Phone en`;
   const board=(await call(request,'POST','boards',{name})).body.id as string;
   const listIds:string[]=[];
@@ -151,8 +149,10 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   const one=await card(ideas,'One');
   await card(ideas,'Two');
   await card(doing,'Three');
-  const today=dayIn(0);
-  const reel=await card(doing,'Reel',{due:`${today}T10:00:00.000Z`});
+  // The first, not today: in a month's last week the last day drawn is already on the screen, and nothing scrolls (#5348).
+  // The month is the browser's own, which the Calendar draws.
+  const firstDay=await page.evaluate(()=>{ const now=new Date(); return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-01`; });
+  const reel=await card(doing,'Reel',{due:`${firstDay}T10:00:00.000Z`});
   const steps=(await call(request,'POST',`cards/${one}/checklists`,{name:'Steps'})).body.made.id as string;
   for(const item of ['Draft','Edit','Post']) expect((await call(request,'POST',`checklists/${steps}/items`,{name:item})).status).toBe(201);
   const spare=(await call(request,'POST',`cards/${one}/checklists`,{name:'Later'})).body.made.id as string;
@@ -168,7 +168,7 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   expect(manifest).toMatchObject({name:gtmworks.planBoard,short_name:gtmworks.planBoard,description:gtmworks.planBoardInstalled,lang:'en',dir:'ltr',
    start_url:frame,scope:frame,display:'standalone'});
   expect(manifest.icons.map((icon:{sizes:string,purpose?:string})=>`${icon.sizes}${icon.purpose?` ${icon.purpose}`:''}`)).toEqual(['192x192','512x512','512x512 maskable']);
-  expect(await page.locator('meta[name="mobile-web-app-capable"], meta[name="apple-mobile-web-app-capable"]').count()).toBeGreaterThan(0);
+  await expect(page.locator('meta[name="mobile-web-app-capable"], meta[name="apple-mobile-web-app-capable"]')).not.toHaveCount(0);
   await page.goto(manifest.start_url);
   const inner=page.frameLocator('iframe');
   await expect(inner.locator('html')).toHaveAttribute('lang','en');
@@ -180,11 +180,8 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   await expect(inner.locator('#shortcuts-hint')).toBeHidden();
 
   // The board, opened with a tap.
-  // A tap the page took before its scripts were all there opens nothing: it is tapped again until the board opens.
-  await expect(async()=>{
-   if(!page.url().endsWith(`/b/${board}`)) await tile.tap({timeout:2000});
-   await expect(page).toHaveURL(new RegExp(`${frame}/b/${board}$`),{timeout:3000});
-  }).toPass({timeout:20000});
+  await tile.tap();
+  await expect(page).toHaveURL(new RegExp(`${frame}/b/${board}$`));
   const lists=inner.locator('.list');
   await expect(lists).toHaveCount(3);
   await fitsThePhone(inner);
@@ -202,6 +199,18 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   await expect.poll(scrolled).toBeGreaterThan(60);
   expect(await order()).toEqual(before);
   await toStart();
+
+  // A list's menu gives a finger 44 px at every act, and in the panel an act opens.
+  const small=()=>inner.locator('.list-menu').evaluate(menu=>[...menu.querySelectorAll('button,input,select')].map(one=>({says:one.textContent||one.getAttribute('aria-label'),height:Math.round(one.getBoundingClientRect().height)})).filter(one=>one.height>0&&one.height<44));
+  await lists.nth(0).locator('.list-menu-button').tap();
+  await expect(inner.locator('.list-menu')).toBeVisible();
+  expect(await small()).toEqual([]);
+  await fitsThePhone(inner);
+  await inner.getByRole('menuitem',{name:t.sortBy}).tap();
+  await expect(inner.locator('.list-menu.panel')).toBeVisible();
+  expect(await small()).toEqual([]);
+  await inner.locator('.list-menu .close').tap();
+  await expect(inner.locator('.list-menu')).toHaveCount(0);
 
   // A card held still is picked up and carried to Doing, off the screen: the board scrolls to it at its side.
   const endSide='right';
@@ -299,18 +308,17 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   // The Calendar: Reel, held still, is carried to another day, and is due that day.
   await showView(inner,t,'calendar');
   const calendar=inner.locator('.calendar-view');
-  await expect(calendar.locator(`[data-day="${today}"] .cal-card`)).toHaveText(['Reel']);
+  await expect(calendar.locator(`[data-day="${firstDay}"] .cal-card`)).toHaveText(['Reel']);
   await fitsThePhone(inner);
-  // The month's last day is below the phone's screen: carried down to it, the view scrolls until it is under the finger.
-  const days=calendar.locator('[data-day]'), count=await days.count();
-  const last=days.nth((await days.nth(count-1).getAttribute('data-day'))===today?count-2:count-1);
+  // The last day drawn is below the phone's screen: carried down to it, the view scrolls until it is under the finger.
+  const last=calendar.locator('[data-day]').last();
   const lastDay=(await last.getAttribute('data-day'))!;
-  await inner.locator('#canvas').evaluate(element=>{ element.scrollTop=0; });
-  await calendar.locator(`[data-day="${today}"] .cal-card`).scrollIntoViewIfNeeded();
+  // From the month's top, where the Calendar does not always open (#5200).
+  for(const box of [inner.locator('#canvas'),calendar.locator('.calendar-scroll')]) await box.evaluate(element=>{ element.scrollTop=0; });
   const height=page.viewportSize()!.height;
   const below=async()=>{ const box=await last.boundingBox(); return box&&box.y>=edgeClear&&box.y+box.height<=height-edgeClear?{x:box.x+box.width/2,y:box.y+box.height/2}:null; };
   expect(await below()).toBeNull();
-  await hand.carry(calendar.locator(`[data-day="${today}"] .cal-card .cal-open`),below,'down');
+  await hand.carry(calendar.locator(`[data-day="${firstDay}"] .cal-card .cal-open`),below,'down');
   await expect(calendar.locator(`[data-day="${lastDay}"] .cal-card`)).toHaveText(['Reel']);
   await expect.poll(async ()=>(await query(`select to_char(due_at at time zone '${zone}','YYYY-MM-DD') from plan_board.cards where id='${reel}'`))).toBe(lastDay);
   await page.screenshot({path:test.info().outputPath(`calendar-en.png`)});
@@ -373,6 +381,37 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
  } finally {
   await context.close();
  }
+});
+
+test('on a phone every act of a menu or a window opened over a page is a finger\'s height',async({browser})=>{
+ const context=await browser.newContext(phone); const page=await context.newPage();
+ const home=page.frameLocator('iframe').first();
+ // An act's height is what a finger can press: its own box, its label's, or the space drawn around it.
+ const small=(window:Locator)=>window.evaluate(root=>[...root.querySelectorAll<HTMLElement>('button,select,summary,a.btn,a.menu-item,input:not([type="hidden"],[type="file"])')].map(act=>{
+  const pressed=act.matches('input')?act.closest('label')??act:act, around=getComputedStyle(pressed,'::before');
+  const drawn=pressed.getBoundingClientRect().height;
+  return {says:(act.getAttribute('aria-label')||act.textContent||act.getAttribute('type')||'').trim(),height:Math.round(around.content!=='none'&&around.position==='absolute'?Math.max(drawn,parseFloat(around.height)||0):drawn)};
+ }).filter(act=>act.height>0&&act.height<44));
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+  await page.getByRole('button',{name:/^Notifications/}).tap();
+  const bell=page.locator('.bell-pop'); await expect(bell.locator('.bell-kind').first()).toBeVisible();
+  expect(await small(bell),'the notifications').toEqual([]);
+  await bell.getByRole('button',{name:'Close',exact:true}).tap();
+  await page.getByRole('button',{name:'New task',exact:true}).tap();
+  const task=page.locator('dialog.nc-dlg[open]'); await expect(task).toBeVisible();
+  expect(await small(task),'a new Task').toEqual([]);
+  await page.goto('/c/rs-learning/numbers');
+  await page.getByRole('button',{name:'Edit tiles'}).tap();
+  const tiles=page.locator('dialog.tiles-dlg[open]'); await expect(tiles).toBeVisible();
+  expect(await small(tiles),'the tiles of Numbers').toEqual([]);
+  for(const [opens,window] of [[t.createNewBoard,'.create-pop'],[t.infoMenu,'.menu-pop'],[t.createBoardAI,'.menu-pop']]) {
+   await page.goto(frame);
+   await home.getByRole('button',{name:opens,exact:true}).first().tap();
+   await expect(home.locator(`${window}:visible`)).toBeVisible();
+   expect(await small(home.locator(`${window}:visible`)),opens).toEqual([]);
+  }
+ } finally { await context.close(); }
 });
 
 test(`on a phone the Owner's guests and import pages fit the screen`,async({browser})=>{

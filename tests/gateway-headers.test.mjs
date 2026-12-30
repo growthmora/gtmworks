@@ -27,7 +27,7 @@ import { createServer } from 'node:http';
 const link=Array.from({length:40},(_,n)=>'</_next/static/media/font-'+n+'-'+'a'.repeat(40)+'.woff2>; rel=preload; as="font"; crossorigin=""; type="font/woff2"').join(', ');
 const cookies=Array.from({length:4},(_,n)=>'sb-gtmworks-auth-token.'+n+'=base64-'+'b'.repeat(1800)+'; Path=/; SameSite=Lax');
 for(const port of process.env.PORTS.split(',')) createServer((asked,answer)=>{ asked.resume(); asked.on('end',()=>{
- answer.writeHead(200,[['content-type','text/html'],['link',link],...cookies.map(cookie=>['set-cookie',cookie])]);
+ answer.writeHead(200,[['content-type','text/html'],['x-asked',asked.httpVersion+' '+asked.headers.connection],['link',link],...cookies.map(cookie=>['set-cookie',cookie])]);
  answer.end('<!doctype html><p>whole</p>');
 }); }).listen(Number(port));
 `;
@@ -93,6 +93,13 @@ test('an answer the gateway passes on from another service than the web server i
   assert.ok(policies.includes("sandbox; default-src 'none'"),`${path}: ${policies.join(' | ')}`);
   assert.ok(policies.includes("frame-ancestors 'self'"),`${path}: ${policies.join(' | ')}`);
   assert.equal(answer.headers.get('x-content-type-options'),'nosniff',path);
+ }
+});
+
+test('a request goes to the service behind on a connection of its own, closed after its answer, whatever the pinned nginx does by itself (#3651)', { skip }, async () => {
+ for(const [path,asked] of [['/c/acme-1/team/agent-1','1.0 undefined'],['/auth/v1/user','1.0 undefined'],['/rest/v1/companies','1.0 undefined'],['/storage/v1/object/x','1.0 undefined'],['/api/conversation-live','1.1 close']]) {
+  const answer=await fetch(`http://127.0.0.1:${port}${path}`,{signal:AbortSignal.timeout(20000)}); await answer.body?.cancel();
+  assert.equal(answer.headers.get('x-asked'),asked,path);
  }
 });
 

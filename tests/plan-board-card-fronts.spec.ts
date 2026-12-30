@@ -297,7 +297,7 @@ test(`a Member reads a card's front, marks it complete, edits it in the quick ed
   await page.keyboard.press('e');
   let quick=inner.getByRole('dialog',{name:fill(en.quickEditor,'Spare')});
   await expect(quick).toBeVisible();
-  await expect(quick.getByRole('group',{name:en.actions}).getByRole('button')).toHaveText([en.openCardAction,en.editLabels,en.changeMembers,en.changeCover,en.editDates,en.moveAction,en.copyAction,en.copyLink,en.mirrorAction,en.archiveCard]);
+  await expect(quick.getByRole('group',{name:en.actions}).getByRole('button')).toHaveText([en.openCardAction,en.editLabels,en.changeMembers,en.changeCover,en.editDates,en.moveAction,en.copyAction,en.copyLink,en.mirrorAction,en.handOverCard,en.archiveCard]);
   await page.screenshot({path:test.info().outputPath(`plan-board-quick-editor-en.png`)});
   await quick.getByRole('textbox',{name:en.cardTitle}).fill('Spare part');
   await quick.getByRole('textbox',{name:en.cardTitle}).press('Enter');
@@ -335,10 +335,13 @@ test(`a Member reads a card's front, marks it complete, edits it in the quick ed
   await quick.getByRole('button',{name:en.editDates}).click();
   await expect(quick.getByRole('dialog',{name:en.dates})).toBeVisible();
   await page.keyboard.press('Escape');
-  // Copy link: the card's own address.
+  // Copy link: the card's address in gtmworks, not the Add-on's page alone (#5446).
   await quick.getByRole('button',{name:en.copyLink}).click();
   await expect(inner.locator('#status')).toHaveText(en.linkCopied);
-  expect(await page.evaluate(()=>navigator.clipboard.readText())).toMatch(new RegExp(`/c/${cards.Spare}$`));
+  const address=new URL(`${frame}/c/${cards.Spare}`,page.url()).href;
+  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(address);
+  // Under its name, for a place that takes a link with its words (#5454).
+  expect(await page.evaluate(async()=>(await (await navigator.clipboard.read())[0].getType('text/html')).text())).toContain(`<a href="${address}">Spare part</a>`);
   // Copied to Doing, moved to Doing, mirrored on the other board, then archived.
   await quick.getByRole('button',{name:en.copyAction,exact:true}).click();
   const copying=quick.getByRole('dialog',{name:en.copyCard});
@@ -500,6 +503,72 @@ test('a link on a front is selected with Shift and keeps the focus, a bulk act g
   await expect(whole).toBeVisible();
   await whole.getByRole('button',{name:en.writeComment}).click();
   await expect(whole.getByRole('textbox',{name:en.writeComment})).toBeVisible();
+ } finally { await context.close(); }
+});
+
+test("the quick editor's Labels popover keeps its place under its button when another person's change draws the board again (#5498)",async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Labels stay'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Autumn pictures'})).body.id as string;
+  expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  await frontOf(inner,card).focus();
+  await page.keyboard.press('e');
+  const quick=inner.getByRole('dialog',{name:fill(en.quickEditor,'Autumn pictures')});
+  const button=quick.getByRole('button',{name:en.editLabels});
+  await button.click();
+  const labels=quick.getByRole('dialog',{name:en.labels});
+  await expect(labels).toHaveAttribute('data-placed','true');
+  await expect(labels.getByRole('searchbox')).toBeFocused();
+  /** Where the popover stands from its button's start edge and foot, and its width. */
+  const stands=async()=>{ const [shown,from]=await Promise.all([labels.boundingBox(),button.boundingBox()]); return shown&&from&&{x:Math.round(shown.x-from.x),y:Math.round(shown.y-from.y-from.height),width:Math.round(shown.width)}; };
+  expect(await stands()).toEqual({x:0,y:8,width:304});
+
+  // The other person's new label shows in the popover, so the editor was drawn again under it.
+  expect((await call(other.page.request,'POST',`boards/${board}/labels`,{name:'Photography',colour:'green'})).status).toBeLessThan(300);
+  await expect(labels.getByRole('checkbox',{name:'Photography'})).toBeVisible();
+  await expect(labels.getByRole('searchbox')).toBeFocused();
+  await expect(labels).toHaveAttribute('data-placed','true');
+  expect(await stands()).toEqual({x:0,y:8,width:304});
+ } finally { await Promise.all([context.close(),other.context.close()]); }
+});
+
+test("a label's long name shown on a card's front stays on one line inside its card, cut with an ellipsis, at 1400 and 390 px (#4911)",async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Long labels'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Autumn pictures'})).body.id as string;
+  for(const [name,colour] of [['Photography and retouching of every picture in the autumn campaign','green'],['Video','sky_bold']]) {
+   const label=(await call(request,'POST',`boards/${board}/labels`,{name,colour})).body.id as string;
+   expect((await call(request,'POST',`cards/${card}/labels`,{label})).status).toBeLessThan(300);
+  }
+  await page.goto(`${frame}/b/${board}`);
+  const front=frontOf(inside(page),card);
+  await front.focus();
+  await page.keyboard.press(';');
+  for(const width of [1400,390]) {
+   await page.setViewportSize({width,height:900});
+   await expect(front.locator('.front-labels.named .chip')).toHaveCount(2);
+   // An ellipsis is drawn only by a block that clips its own words, never by a flex box. The card front's label is 16 px high.
+   // On a phone the pencil always shows, so it has its own place beside the names.
+   await expect.poll(()=>front.evaluate((element,narrow)=>{
+    const whole=element.getBoundingClientRect(), pencil=element.querySelector('.front-edit')!.getBoundingClientRect();
+    return [...element.querySelectorAll('.front-labels.named .chip')].map(chip=>{
+     const box=chip.getBoundingClientRect(), style=getComputedStyle(chip), words=document.createRange();
+     words.selectNodeContents(chip);
+     return {inCard:box.left>=whole.left&&box.right<=whole.right&&box.top>=whole.top&&box.bottom<=whole.bottom,clear:narrow?box.right<=pencil.left||box.top>=pencil.bottom:true,height:box.height,
+      lines:new Set([...words.getClientRects()].map(line=>Math.round(line.top))).size,ellipsis:style.display==='block'&&style.textOverflow==='ellipsis',cut:chip.scrollWidth>chip.clientWidth};
+    });
+   },width===390),{message:`${width} px`}).toEqual([true,false].map(cut=>({inCard:true,clear:true,height:16,lines:1,ellipsis:true,cut})));
+   await page.screenshot({path:test.info().outputPath(`long-labels-${width}.png`)});
+  }
  } finally { await context.close(); }
 });
 

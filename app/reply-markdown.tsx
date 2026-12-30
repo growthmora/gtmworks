@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { writeClipboard } from '@/lib/clipboard';
-import { plainOf, type Block, type Inline } from '@/lib/reply-markdown.mjs';
+import { blockWords, inlineWords, plainOf, type Block, type Inline } from '@/lib/reply-markdown.mjs';
+import { blocksHtml } from '@/lib/reply-html.mjs';
 import { lineDirection } from '@/lib/card-description.mjs';
 import { isolate, isolatedRuns, ownDirection, partPiece, textPieces, type Piece } from '@/lib/bidi';
 import type { MessageFile } from '@/lib/conversations';
@@ -10,7 +11,7 @@ import type { MessageFile } from '@/lib/conversations';
 // A reply drawn as Markdown (#1474, spec #1460 B16; design-reference-conversation/5-reading-a-reply.html, "Markdown").
 // Its "The fold" was dropped by #4169: a message is drawn whole. One drawing for the private Conversation and the Team
 // chat: both draw their messages with ConversationTurns (app/conversation-thread.tsx), and the live reply is drawn by
-// LiveTurn (app/run-activity.tsx) with the same parts.
+// liveReply (app/run-activity.tsx) with the same parts.
 // lib/reply-markdown.mjs reads the words into parts; this file draws each part as React elements, never as HTML, so
 // nothing in a reply runs as script or loads from outside the install.
 
@@ -34,17 +35,18 @@ const copyLook:Record<CopyState,{icon:ShellIconName,className:string,label:strin
 
 // Copy, then "Copied" with a tick for two seconds, or "Not copied" in red when the browser refuses (NOTES: Steps,
 // Copy; PROPOSALS 4 and 20). Its name says what it copies.
-function CopyButton({text,what,c}:{text:string,what:BlockKind,c:Text}) {
+function CopyButton({text,html,what,c}:{text:string,html?:()=>string,what:BlockKind,c:Text}) {
  const names=blockKinds[what].copy;
- return <CopyPill text={text} names={{idle:c(names.idle),done:c(names.done),fail:c(names.fail)}} c={c}/>;
+ return <CopyPill text={text} html={html} names={{idle:c(names.idle),done:c(names.done),fail:c(names.fail)}} c={c}/>;
 }
-// The same Copy for any part (an opened Step's fields too, #1475): `names` is what it says it copies, in each state.
-export function CopyPill({text,names,c}:{text:string,names:Record<CopyState,string>,c:Text}) {
+// The same Copy for any part (an opened Step's fields too, #1475): `names` is what it says it copies, in each state. `html`: a table's own, beside
+// its text (lib/reply-html), so a document takes a table (#5307).
+export function CopyPill({text,html,names,c}:{text:string,html?:()=>string,names:Record<CopyState,string>,c:Text}) {
  const [state,setState]=useState<CopyState>('idle');
  const timer=useRef<ReturnType<typeof setTimeout>>(undefined);
  useEffect(()=>()=>clearTimeout(timer.current),[]);
  const copy=async()=>{
-  setState(await writeClipboard(text)?'done':'fail');
+  setState(await writeClipboard(text,html?.())?'done':'fail');
   clearTimeout(timer.current); timer.current=setTimeout(()=>setState('idle'),2000);
  };
  const look=copyLook[state];
@@ -53,9 +55,9 @@ export function CopyPill({text,names,c}:{text:string,names:Record<CopyState,stri
 }
 
 // Tables, code and terminal output sit in a quiet frame with a small name and Copy.
-export function MdBlock({what,copy,c,children}:{what:BlockKind,copy:string,c:Text,children:ReactNode}) {
+export function MdBlock({what,copy,html,c,children}:{what:BlockKind,copy:string,html?:()=>string,c:Text,children:ReactNode}) {
  const {name,icon}=blockKinds[what];
- return <div className="mdblock"><div className="mdblock__h"><span className="mdblock__n"><ShellIcon name={icon}/>{c(name)}</span><CopyButton text={copy} what={what} c={c}/></div>{children}</div>;
+ return <div className="mdblock"><div className="mdblock__h"><span className="mdblock__n"><ShellIcon name={icon}/>{c(name)}</span><CopyButton text={copy} html={html} what={what} c={c}/></div>{children}</div>;
 }
 
 // A link's path names a file the reply handed over when its last part is that file's name: it opens the file's own
@@ -69,16 +71,6 @@ const fileNamed=(path:string,files:MessageFile[])=>{
 // A reply's words in their main language, by the same rule as a Card's own words (#1042, #4165): lineDirection counts
 // the words, and the other script's runs and inline code are isolated so names, quotes, brackets and full stops stay in
 // place. A run crosses bold, italic and links, as a Card's does, and code stays left to right.
-const inlineWords=(parts:Inline[]):string=>parts.map(part=>part.kind==='text'?part.text:part.kind==='code'?`\`${part.text}\``:part.kind==='break'?'\n':inlineWords(part.children)).join('');
-const blockWords=(block:Block):string=>{
- switch(block.kind) {
-  case 'heading': case 'paragraph': return inlineWords(block.inline);
-  case 'list': return block.items.map(item=>[inlineWords(item.inline),...item.blocks.map(blockWords)].filter(Boolean).join('\n')).join('\n');
-  case 'table': return [...block.head,...block.rows.flat()].map(inlineWords).join(' ');
-  case 'quote': return blocksWords(block.blocks);
-  case 'code': return '';
- }
-};
 const blocksWords=(blocks:Block[]):string=>blocks.map(blockWords).filter(Boolean).join('\n');
 // A reply's own direction: the main language of all its prose words, never code, headings or cells alone.
 export const replyDirection=(blocks:Block[]):'rtl'|'ltr'|'auto'=>ownDirection(blocksWords(blocks));
@@ -143,7 +135,7 @@ function blockParts(blocks:Block[],c:Text,files:MessageFile[],bubbleDir:'rtl'|'l
      const cellDir=ownDir(inlineWords(part));
      return <Tag key={key} dir={cellDir} className={end(key)} {...more}>{words(part,cellDir)}</Tag>;
     };
-    return <MdBlock key={index} what="table" copy={block.copy} c={c}><div className="table-wrap"><table dir={dir}>
+    return <MdBlock key={index} what="table" copy={block.copy} html={()=>blocksHtml([block])} c={c}><div className="table-wrap"><table dir={dir}>
      <thead><tr>{block.head.map((part,at)=>cell(part,at,'th',{scope:'col'}))}</tr></thead>
      <tbody>{block.rows.map((row,line)=><tr key={line}>{row.map((part,at)=>cell(part,at,'td'))}</tr>)}</tbody>
     </table></div></MdBlock>;

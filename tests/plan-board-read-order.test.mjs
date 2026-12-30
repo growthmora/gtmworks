@@ -55,3 +55,25 @@ test('a write\'s answer can tell a read was asked while it was out (#3082, CodeR
   assert.equal(reads.asked() > plan, true, 'a read was asked while the write was out');
   assert.equal(reads.asked(), refresh);
 });
+
+test('a read taken through the order gives its answer only while it may be drawn, and its error only while no newer one is (#4455)', async () => {
+  const order = readOrder(), held = [];
+  const read = () => new Promise((answer, fail) => held.push({ answer, fail }));
+  const first = order.take(read), second = order.take(read);
+  held[1].answer('newer');
+  assert.deepEqual(await second, { answer: 'newer' });
+  held[0].answer('older');
+  assert.equal(await first, null, 'the older answer, landing last, is nobody\'s');
+  const third = order.take(read), fourth = order.take(read);
+  held[3].answer('newest');
+  await fourth;
+  held[2].fail(new Error('lost'));
+  assert.equal(await third, null, 'an older read that failed says nothing of what is drawn');
+  const fifth = order.take(read);
+  held[4].fail(new Error('refused'));
+  await assert.rejects(fifth, /refused/);
+  const before = order.take(read);
+  order.fence();
+  held[5].answer('from before the change');
+  assert.equal(await before, null, 'a read asked before a change is dropped');
+});

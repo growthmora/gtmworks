@@ -21,8 +21,10 @@ export const turnSettled=async()=>null;
 export const openTurn=(c)=>globalThis.__act.openTurns.get(c)??null;
 export const stoppableTurn=(c)=>globalThis.__act.openTurns.get(c)??null;
 export const heldSession=()=>null;
+export const standingWork=async()=>false;
 export const turnsWriter=()=>undefined; export const claimTurns=()=>()=>{};
 export const leaveBox=async()=>'answered';
+export const giveSignIn=async()=>({state:'given'});
 export const armRetry=()=>({turn:'run-retry',at:Date.now()+1000});
 export const askedTurn=({conversation,turn,request})=>globalThis.__act.askedTurn?.({conversation,turn,request})??null;
 export const cancelScheduledRetry=()=>{};
@@ -47,8 +49,11 @@ const stubs=new Map(Object.entries({
   export const routePermission=async(_db,file,method,company,person)=>(await globalThis.__act.routeAllowed(file,method,company,person))?'allowed':'denied';
   export const actionAllowed=async()=>globalThis.__act.actionAllowed?.()??true;`,
  'lib/app-origin.mjs':`export const crossSiteWrite=()=>false;`,
+ 'lib/agent-events.mjs':`export const eventAddress=(agent,name)=>'https://app.example.test/api/agent-events/'+agent+'/'+name;`,
  'lib/diagnostics.mjs':`export const withActionLog=(_name,fn)=>fn; export const logActionFailure=()=>{}; export const messageSentLine=()=>'';`,
  'lib/provider-models.mjs':`
+  export const serverAccessReader=async()=>null;
+  export const providerSwitchOff=async()=>false;
   export const modelOffered=()=>false;
   export const readModelAccess=async()=>({entries:[]});
   export const offeredModels=()=>[];`,
@@ -80,6 +85,7 @@ const stubs=new Map(Object.entries({
   export const reactions=[]; export const isReaction=(v)=>['good','notRight','love','done','looking','idea'].includes(v);
   export const emojiOf=(r)=>({good:'👍',notRight:'👎',love:'❤️',done:'✅',looking:'👀',idea:'💡'})[r]??'';
   export const rowReactions=()=>null;`,
+ 'lib/carried-check.mjs':`export const carriedJsonChars=0; export const carriedAsked=()=>[]; export const carriedFor=async()=>({state:'ok',carries:[]});`,
  'lib/outside-assistant.mjs':`export const assistantMarkRefusal='conversationAssistantMarkRefused'; export const assistantMarkWords=()=>false;`,
 }));
 const nextServer=createRequire(import.meta.url).resolve('next/server');

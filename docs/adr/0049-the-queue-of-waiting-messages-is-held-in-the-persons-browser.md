@@ -23,6 +23,13 @@ Read in the pinned Engine (Hermes v0.23.0, `nousresearch/hermes-agent:v0.23.0`) 
 - Hermes Desktop, on the same socket, keeps its queue in its own renderer (`apps/desktop/src/store/composer-queue.ts`,
   `localStorage`) and hands each message on once the session is idle.
 
+Measured again on Hermes v1.1.0 on 2026-12-24 (#5168, `docs/engine-probes/conversation-socket.md` section 24):
+
+- The Engine writes a message it queues in the session at once, as a row marked `_queued_prompt` that stands before the
+  running Turn's later rows and holds the words alone. When its Turn begins, an unmarked row at the end takes its place.
+- Text messages that wait together are one row and one Turn, as read in the code above.
+- Stop empties the queue and leaves the marked row in the session, marked for good.
+
 The spec (#1460 A98–A107) asks for messages shown as "N queued" in the order sent, each run as its own Turn in that
 order, edited, removed, sent next, and paused by Stop until Resume.
 
@@ -47,8 +54,11 @@ order, edited, removed, sent next, and paused by Stop until Resume.
    dropped: it stays in the queue marked "Maybe sent", under a new send key, for its person to send again or delete,
    and the messages after it go on.
 3. **A message with files or links, and a command, still go to the Engine at once**, which queues a message behind a
-   running Turn itself. Those are drawn "It'll read this after the current reply", also after a reload, until their Turn
-   runs or a Stop lets them go.
+   running Turn itself. Those are drawn "It'll read this after the current reply", also after a reload and on every other
+   page of the Conversation, until their Turn runs or a Stop lets them go. They are read from the Engine's own marked row
+   (below), so gtmworks keeps nothing of them.
+4. **Images and files can go into the running Turn with Steer** (#5168), so a correction with a picture does not have to
+   wait as the messages of item 3 do. A link, a reference or a linked Conversation still goes as a message.
 
 ## Considered options
 

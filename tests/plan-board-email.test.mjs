@@ -7,7 +7,8 @@ import { largestMessage } from '../addons/plan-board/contract.mjs';
 import { mailOut, notesMail } from '../addons/plan-board/mail-out.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
 import { composeMail, emailAddress, mailSettings, sendMail } from '../addons/plan-board/smtp.mjs';
-import { addressesOf, filesOf, headerWords, mostFiles, ownText, readMessage, subjectWords } from '../addons/plan-board/mail-in.mjs';
+import { addressesOf, filesOf, headerWords, mostFiles, ownText, readMessage } from '../addons/plan-board/mail-in.mjs';
+import { cardWords } from '../addons/plan-board/public/card-words.mjs';
 import { planBoardEmailIn } from '../lib/plan-board-email.mjs';
 import { smtpCatcher } from './smtp-catcher.mjs';
 
@@ -173,15 +174,32 @@ test('an emailed subject\'s @ names one person of the board and # its labels, ta
   people:[{id:sara,email:'Sara@example.com',name:'Sara Ali'},{id:omar,email:'omar@example.com',name:'Omar'},{id:sam,email:'sam@other.example.com',name:'Omar'}],
   labels:[{id:'l1',name:'Urgent',colour:'red'},{id:'l2',name:'Needs review',colour:'blue'},{id:'l3',name:'',colour:'green_subtle'}],
  };
- assert.deepEqual(subjectWords('Launch plan @sara #urgent',board),{name:'Launch plan',people:[sara],labels:['l1']});
- assert.deepEqual(subjectWords('Launch plan @nobody #nothing',board),{name:'Launch plan @nobody #nothing',people:[],labels:[]});
+ assert.deepEqual(cardWords('Launch plan @sara #urgent',board),{name:'Launch plan',people:[sara],labels:['l1']});
+ assert.deepEqual(cardWords('Launch plan @nobody #nothing',board),{name:'Launch plan @nobody #nothing',people:[],labels:[]});
  // By a name with its spaces out, a label's name with `_` for its spaces, an unnamed label's colour; any case.
- assert.deepEqual(subjectWords('@SARAALI Brief #needs_review #Green_Subtle',board),{name:'Brief',people:[sara],labels:['l2','l3']});
+ assert.deepEqual(cardWords('@SARAALI Brief #needs_review #Green_Subtle',board),{name:'Brief',people:[sara],labels:['l2','l3']});
  // `@omar` is one person's address and another's name: more than one, so it stays. A bare `@` or `#` stays too, and an
  // address in the subject is no `@` word.
- assert.deepEqual(subjectWords('Ask @omar about # and sara@example.com',board),{name:'Ask @omar about # and sara@example.com',people:[],labels:[]});
+ assert.deepEqual(cardWords('Ask @omar about # and sara@example.com',board),{name:'Ask @omar about # and sara@example.com',people:[],labels:[]});
  // A subject of words alone leaves an empty name, which the text's first line takes (store/email.mjs).
- assert.deepEqual(subjectWords('@sara #urgent',board),{name:'',people:[sara],labels:['l1']});
+ assert.deepEqual(cardWords('@sara #urgent',board),{name:'',people:[sara],labels:['l1']});
+});
+
+test('a first name that is one person\'s of the board names them, only when no address and no whole name does (#5456)',()=>{
+ const jonah='20000000-0000-4000-8000-000000000011', other='20000000-0000-4000-8000-000000000012', mona='20000000-0000-4000-8000-000000000013';
+ const people=[{id:jonah,email:'jr@example.com',name:' Jonah Reed'},{id:mona,email:'mona@example.com',name:'Mona Said'}];
+ assert.deepEqual(cardWords('@JONAH Brief the printer',{people,labels:[]}),{name:'Brief the printer',people:[jonah],labels:[]});
+ // Two of that first name: it stays as written, and the whole name or the address still names one.
+ const two={people:[...people,{id:other,email:'jk@example.com',name:'Jonah Kale'}],labels:[]};
+ assert.deepEqual(cardWords('@jonah Brief',two),{name:'@jonah Brief',people:[],labels:[]});
+ assert.deepEqual(cardWords('@jonahkale @jr Brief',two),{name:'Brief',people:[other,jonah],labels:[]});
+ // A word that is one person's address is theirs, not the one whose first name it is.
+ assert.deepEqual(cardWords('@mona Brief',{people:[...people,{id:other,email:'mona.k@example.com',name:'Kale'},{id:jonah,email:'kale@example.com',name:'Jonah'}],labels:[]}).people,[mona]);
+ assert.deepEqual(cardWords('@jonah Brief',{people:[{id:jonah,email:'x@example.com',name:'Jonah Reed'},{id:other,email:'jonah@example.com',name:'Sam Poe'}],labels:[]}).people,[other]);
+ // One that is several people's addresses stays, though one of them alone has it as a first name.
+ assert.deepEqual(cardWords('@sam Brief',{people:[{id:jonah,email:'sam@one.example.com',name:'Sam Reed'},{id:other,email:'sam@two.example.com',name:'Poe'}],labels:[]}),{name:'@sam Brief',people:[],labels:[]});
+ // A person with no name is named by their address alone.
+ assert.deepEqual(cardWords('@nobody Brief',{people:[{id:jonah,email:'x@example.com',name:null}],labels:[]}).people,[]);
 });
 
 test('a message of 1 MiB written to be slow to read is read in well under a second (#1836)',()=>{
@@ -397,4 +415,21 @@ test('each person\'s due notifications are one email in English, grouped by boar
   assert.equal(await mailOut({store:{...store,mailDue:async()=>[due[0]]},settings:signedIn,origin:'',period:3600000}),0);
   assert.deepEqual(mailed,[]);
  } finally { await catcher.close(); }
+});
+
+test('a long Arabic subject is written in words a mail server and a mail app take, and reads back whole',()=>{
+ const subject='إسراء الشاذلي moved تصميم بوست خصم رمضان لمنتج Cold Brew 🚀 '.repeat(5).trim();
+ const message=composeMail({from:{address:'plan@example.com',name:''},to:'delivered@resend.dev',subject,text:'x'});
+ const lines=message.split('\r\n'), at=lines.findIndex(line=>line.startsWith('Subject: '));
+ const words=[lines[at].slice('Subject: '.length)]; for(let next=at+1;lines[next].startsWith(' ');next++) words.push(lines[next].trim());
+ for(const word of words) assert.ok(/^=\?UTF-8\?B\?[A-Za-z0-9+/=]+\?=$/.test(word)&&word.length<=75,word);
+ // Each word holds whole letters: none is cut between two of its bytes.
+ assert.equal(words.map(word=>Buffer.from(word.slice(10,-2),'base64').toString('utf8')).join(''),[...subject].slice(0,250).join(''));
+});
+
+test('a sentence that starts with an Arabic name is laid out as English in the subject and the HTML, and a quoted comment as it is written',()=>{
+ const said='\u2068منى\u2069 moved \u2068تقرير\u2069 to \u2068جاهز\u2069';
+ const message=composeMail({from:{address:'plan@example.com',name:''},to:'delivered@resend.dev',subject:said,text:`- ${said}\n  > تمام يا منى، راجعي Q3\nراجعي Q3`});
+ const html=Buffer.from(message.split('Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1].split('\r\n--')[0].replace(/\r\n/g,''),'base64').toString('utf8');
+ assert.deepEqual([...html.matchAll(/<p dir="(\w+)"/g)].map(([,dir])=>dir),['ltr','auto','auto']);
 });

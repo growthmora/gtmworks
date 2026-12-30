@@ -148,7 +148,7 @@ test('an App this install is not set up for says so, and an Administrator can go
 test('a box pressed after the reply went on without it tells the Agent once, in the person\'s own chat',async({page})=>{
  test.setTimeout(120000);
  const acting=new Set<Request>(); let lastActed=0;
- page.on('request',one=>{ if(one.headers()['next-action']) { acting.add(one); lastActed=Date.now(); } });
+ page.on('request',one=>{ if(one.headers()['next-action']||one.url().endsWith('/api/conversation-read')) { acting.add(one); lastActed=Date.now(); } });
  const over=(one:Request)=>{ if(acting.delete(one)) lastActed=Date.now(); }; page.on('requestfinished',over); page.on('requestfailed',over);
  await approving(page);
  await signIn(page,'omar@example.com',chats.private);

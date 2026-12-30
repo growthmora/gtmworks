@@ -27,7 +27,7 @@ for attempt in $(seq 1 30); do
   fi
   sleep 1
 done
-# The worker proves a finished poll by the line it logs after the Agent replies loop's first error-free pass (#2807), never
+# The worker proves a finished poll by the line it logs after the Plan board mentions loop's first error-free pass (#2807), never
 # by a fixed wait: /api/health reads the database with the anon key, so it can answer while the worker still retries
 # `setup_is_open` for up to a minute before any loop starts, and another loop's first pass says nothing of that loop's
 # outcome. The deadline covers that minute and a pass; the proof fails without the line, at once on the loop's error, and
@@ -37,12 +37,12 @@ worker_deadline=$((SECONDS + worker_seconds))
 polled=false
 while [[ "$healthy" == true ]] && (( SECONDS < worker_deadline )); do
   worker_log=$(docker logs gtmworks-worker-ci 2>&1)
-  if grep -q '^worker: first pass finished (Agent replies)$' <<<"$worker_log"; then polled=true; break; fi
-  grep -q 'Agent replies worker:' <<<"$worker_log" && break
+  if grep -q '^worker: first pass finished (Plan board mentions)$' <<<"$worker_log"; then polled=true; break; fi
+  grep -q 'Plan board mentions worker:' <<<"$worker_log" && break
   [[ $(docker inspect -f '{{.State.Running}}' gtmworks-worker-ci) == true ]] || break
   sleep 1
 done
-if [[ "$healthy" != true ]] || [[ "$polled" != true ]] || [[ $(docker inspect -f '{{.State.Running}}' gtmworks-worker-ci) != true ]] || docker logs gtmworks-worker-ci 2>&1 | grep -q 'Agent replies worker:'; then
+if [[ "$healthy" != true ]] || [[ "$polled" != true ]] || [[ $(docker inspect -f '{{.State.Running}}' gtmworks-worker-ci) != true ]] || docker logs gtmworks-worker-ci 2>&1 | grep -q 'Plan board mentions worker:'; then
   [[ "$healthy" == true ]] || echo "the image boot proof failed: the app did not answer its health check" >&2
   [[ "$healthy" != true || "$polled" == true ]] || echo "the image boot proof failed: the worker finished no poll within ${worker_seconds} s" >&2
   docker logs gtmworks-ci

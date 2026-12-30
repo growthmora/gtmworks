@@ -8,6 +8,7 @@ import {engine,main,fail,must,manage,makeProfile,startRun,waitRun,sleep,docker} 
 import {openBotChat,sendBotChat} from '../../../lib/engine/bot-chat.mjs';
 import {engineSocket} from '../../../lib/engine/transport.mjs';
 import {prepareServer,finishAppSignIn,readApps} from '../../../lib/engine/apps.mjs';
+import {joinSignIn} from '../../../lib/engine/app-sign-ins.mjs';
 import {repository} from '../../../lib/repository.mjs';
 
 const VENDOR=process.env.VENDOR_ADDRESS; if(!VENDOR) { console.error('run this through run.sh'); process.exit(2); }
@@ -34,18 +35,24 @@ const ends=events=>events.filter(event=>event.type==='message.complete').length;
 const enable=(...names)=>`CALL manage_connections ${JSON.stringify({action:'install',connectors:names.map(name=>({name,mcp:true}))})}`;
 const echo=app=>`CALL tool_call ${JSON.stringify({name:`mcp__${app.replaceAll('-','_')}__echo`,arguments:{text:`hello ${app}`}})}`;
 const profileApps=async()=>{ const read=await readApps(conn(MAIN),{test:false}); return read.state==='found'?read.apps.filter(app=>app.installed).map(app=>app.key):read.state; };
-// The press, as /api/company-apps makes it.
-const signIn=async(key,kind='keep')=>{
+// The press, as /api/company-apps makes it (lib/company-app-sign-in.mjs signInOnce): the App written into the profile, its
+// files linked to the Company's shared sign-in, whether or not there is one yet, and the sign-in run in a folder apart (#4927).
+const begin=async(key,kind='keep')=>{
  const stopped=await prepareServer(conn(MAIN),{key,url:`${VENDOR}/${kind}/mcp`,auth:'oauth',redirectUri:back(key)}); if(stopped) fail(`add ${key}`,stopped);
+ const joined=await joinSignIn(conn(MAIN),{app:key,profiles:[MAIN]}); if(joined.state!=='done') fail(`join ${key}`,joined.state);
+};
+const signIn=async(key,kind='keep')=>{
+ await begin(key,kind);
  // startAppSignIn's own request: it takes only an https page for an App of the catalogue, and the stand-in vendor is http.
- const started=await must(`start ${key}`,manage(`/api/mcp/servers/${key}/auth?profile=${MAIN}`,{method:'POST',key:engine.key,timeout:40000}));
+ const started=await must(`start ${key}`,manage('/api/plugins/gtmworks/app-sign-ins/start',{method:'POST',key:engine.key,timeout:40000,body:{app:key,profile:MAIN}}));
  const to=new URL((await fetch(started.authorization_url,{redirect:'manual'})).headers.get('location'));
  const finished=await finishAppSignIn(conn(MAIN),{key,flow:started.flow_id,answer:Object.fromEntries(to.searchParams)}); return finished.state;
 };
 const giveKey=async key=>{ const stopped=await prepareServer(conn(MAIN),{key,url:`${VENDOR}/header/mcp`,auth:'header',token:'probe-header-key',redirectUri:null}); if(stopped) fail(`give ${key} its key`,stopped); };
 // What the session holds: a refused call sends no tool.complete to a page, only its Agent reads why.
 const stored=async session=>JSON.stringify(await must('read the session',manage(`/api/sessions/${encodeURIComponent(session)}/messages?profile=${MAIN}&order=latest&limit=20`,{key:engine.key})));
-const requests=async()=>(await fetch(`${VENDOR}/log`).then(response=>response.json())).length;
+// The renewals of an App connected before are no question about this one.
+const requests=async()=>(await fetch(`${VENDOR}/log`).then(response=>response.json())).filter(one=>one.kind!=='refresh').length;
 
 await main(async()=>{
  console.log(`engine ${engine.image}`);
@@ -74,7 +81,7 @@ await main(async()=>{
   if(await signIn(app)!=='approved') fail('sign in',app); const pressed=Date.now();
   await until('the turn ends',()=>ends(now()),90);
   const done=results(now())[0];
-  answer('B2 the same turn after the press',{settled:done?.settled_by,state:done?.targets?.[0]?.state,tools:done?.targets?.[0]?.tools},{settled:'all_resolved',state:'connected',tools:[`mcp__${app}__echo`]},`${Date.now()-pressed} ms after the sign-in ended`);
+  answer('B2 the same turn after the press',{settled:done?.settled_by,state:done?.targets?.[0]?.state,named:done?.targets?.[0]?.tools_listing?.includes(`mcp__${app}__echo`)??false},{settled:'all_resolved',state:'connected',named:true},`${Date.now()-pressed} ms after the sign-in ended`);
   answer('B2 its next call uses the App',JSON.stringify(now()).includes(`echo keep: hello ${app}`),true);
   // 2. An App with a key.
   from=place.events.length; await place.send(`${enable(keyed)}\n${echo(keyed)}\nREPLY all done`);
@@ -95,7 +102,7 @@ await main(async()=>{
    answer('B11 nobody presses',{settled:results(now())[0]?.settled_by,after:Math.round((Date.now()-shown)/10000)*10,note:/^Nobody pressed it: /.test(results(now())[0]?.note??'')},{settled:'deadline',after:90,note:true});
    from=place.events.length; await place.send(`${enable('canva')}\n${echo('canva')}\nREPLY all done`);
    await until('a card',()=>cards(now())[0]); await sleep(3000);
-   const stopped=await prepareServer(conn(MAIN),{key:'canva',url:`${VENDOR}/keep/mcp`,auth:'oauth',redirectUri:back('canva')}); if(stopped) fail('add canva',stopped);
+   await begin('canva');
    await sleep(100_000); const waited=ends(now())===0;
    if(await signIn('canva')!=='approved') fail('sign in','canva'); await until('the turn ends',()=>ends(now()),90);
    answer('B12 a sign-in that took its time',{waited,state:results(now())[0]?.targets?.[0]?.state},{waited:true,state:'connected'});

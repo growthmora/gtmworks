@@ -2,6 +2,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
+import { named } from '@/lib/bidi';
+import { useCompanyHere } from './company-here';
 import Link from '@/lib/link';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
@@ -22,7 +24,7 @@ export function ExportAgent({company,agent}:{company:string,agent:{id:string,nam
  const {t}=useI18n(); const [open,setOpen]=useState(false);
  return <>
   <button type="button" className="ag-head-btn agent-copy-open" aria-label={t('agentExportAsk',agent.name)} onClick={()=>setOpen(true)}>
-   <ShellIcon name="download"/><span>{t('agentExportOpen')}</span>
+   <ShellIcon name="download"/><span className="ag-head-btn__t">{t('agentExportOpen')}</span>
   </button>
   {open&&<ExportDialog company={company} agent={agent} done={()=>setOpen(false)}/>}
  </>;
@@ -78,7 +80,7 @@ export function ImportAgent({slug,company}:{slug:string,company:string}) {
  const {t}=useI18n(); const [open,setOpen]=useState(false);
  return <>
   <button type="button" className="ag-head-btn agent-copy-open" aria-label={t('agentImportOpen')} onClick={()=>setOpen(true)}>
-   <ShellIcon name="copy"/><span>{t('agentImportOpen')}</span>
+   <ShellIcon name="copy"/><span className="ag-head-btn__t">{t('agentImportOpen')}</span>
   </button>
   {open&&<ImportDialog slug={slug} company={company} done={()=>setOpen(false)}/>}
  </>;
@@ -86,6 +88,8 @@ export function ImportAgent({slug,company}:{slug:string,company:string}) {
 
 function ImportDialog({slug,company,done}:{slug:string,company:string,done:()=>void}) {
  const {t}=useI18n(); const router=useRouter();
+ // Which Company the Agent goes to, for a person in more than one (#5463).
+ const into=useCompanyHere();
  const box=useRef<HTMLDialogElement>(null); const pressed=useRef(false);
  const [file,setFile]=useState<File|null>(null); const [problem,setProblem]=useState(''); const [busy,setBusy]=useState(false);
  const [made,setMade]=useState<{id:string,name:string}|null>(null);
@@ -109,7 +113,7 @@ function ImportDialog({slug,company,done}:{slug:string,company:string,done:()=>v
   onMouseUp={event=>{ const onSurface=pressed.current&&event.target===event.currentTarget; pressed.current=false; if(onSurface&&!busy) box.current?.close(); }}
   onCancel={event=>{ if(busy) event.preventDefault(); }} onClose={done}>
   <form className="modal__inner" onSubmit={event=>{ event.preventDefault(); void submit(); }}>
-   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="im-title">{t('agentImportTitle')}</h2></div></header>
+   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="im-title">{into?named(t,'agentImportTitleInto',into):t('agentImportTitle')}</h2></div></header>
    {made?<div className="modal__body agent-copy-done" role="status">
      <p className="import-dlg__lead">{t('agentImportDone',made.name)}</p>
      <p className="agent-copy-note" id="im-connect">{t('agentImportDoneConnect',made.name)}</p>

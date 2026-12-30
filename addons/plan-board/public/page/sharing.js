@@ -1,8 +1,9 @@
-import { api, boardPage, cutShort, el, notice, t } from './shared.js';
+import { readOrder } from './read-order.js';
+import { addressInApp, api, boardPage, cutShort, el, notice, t } from './shared.js';
 import { afterBoardRead, boardId, refresh } from './board.js';
 import { agentFace, calledApart, initials, withPhoto } from './faces.js';
 import { isAdmin, me, visiting } from './who.js';
-import { drawBoardMenu } from './board-menu.js';
+import { drawBoardMenu, drawNextStep } from './board-menu.js';
 import { held } from './state.js';
 import { roleWord, visibilityWord } from './activity-words.js';
 
@@ -32,7 +33,6 @@ const linkIcon = () => {
   drawn.innerHTML = '<svg viewBox="0 0 20 20" width="16" height="16" focusable="false"><path d="M8.2 11.8a3.5 3.5 0 0 0 5 0l2-2a3.5 3.5 0 1 0-5-5l-1 1M11.8 8.2a3.5 3.5 0 0 0-5 0l-2 2a3.5 3.5 0 1 0 5 5l1-1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
   return drawn;
 };
-let asking = 0;
 
 const visibilityButton = el('button', { type: 'button', class: 'visibility-button', id: 'visibility-button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': 'visibility-menu',
   onclick: () => { visibilityOpen = !visibilityOpen; drawVisibility(); if (visibilityOpen) document.querySelector('#visibility-menu button')?.focus(); } });
@@ -71,18 +71,23 @@ const blanket = el('div', { class: 'share-blanket', hidden: true }, share);
 const head = boardPage.querySelector('.board-head');
 export const askButton = el('button', { type: 'button', class: 'ask-button', id: 'ask-button', text: t('askToJoin'), onclick: () => askToJoin() });
 
-export const readPeople = (turn = held.visibilityTurn) => api('GET', `boards/${boardId}/members`).then(read => { people = read; if (!held.savingVisibility && turn === held.visibilityTurn) held.visibility = read.visibility; drawVisibility(); drawShare(); drawAsk(); if (held.menuPanel === 'about') drawBoardMenu(); }, () => notice(t('loadFailed')));
+/** The people, read after each change of them, for each redraw that shows them, and as the socket says: the newest read asked stands. */
+const peopleReads = readOrder(), foundReads = readOrder();
+export const readPeople = (turn = held.visibilityTurn) => peopleReads.take(() => api('GET', `boards/${boardId}/members`)).then(taken => { if (!taken) return; const read = people = taken.answer; if (!held.savingVisibility && turn === held.visibilityTurn) held.visibility = read.visibility; drawVisibility(); drawShare(); drawAsk(); if (held.menuPanel === 'about') drawBoardMenu(); }, () => notice(t('loadFailed')));
 function drawAsk() {
   if (me.member || !people) return;
   askButton.disabled = people.you.asked;
   askButton.textContent = t(people.you.asked ? 'askedToJoin' : 'askToJoin');
+  drawNextStep();
 }
 async function askToJoin() {
   askButton.disabled = true;
-  try { await api('POST', `boards/${boardId}/requests`); if (people) people.you.asked = true; askButton.textContent = t('askedToJoin'); }
+  try { await api('POST', `boards/${boardId}/requests`); askButton.textContent = t('askedToJoin'); if (people) { people.you.asked = true; drawAsk(); } }
   catch (error) { askButton.disabled = false; notice(refusal(error)); }
 }
-function openShare() {
+/** Share, at the name to invite; or, with `requests`, at the requests to join (#5189). */
+function openShare(requests = false) {
+  if (requests) tab = 'requests';
   shareOpen = true;
   head.classList.add('share-open');
   shareButton.setAttribute('aria-expanded', 'true');
@@ -91,7 +96,7 @@ function openShare() {
   drawShare();
   // The dialog has the focus from the moment it is drawn, before the members are read (#2460).
   share.querySelector('#share-title')?.focus();
-  readPeople().then(() => share.querySelector('#invite-who')?.focus());
+  readPeople().then(() => share.querySelector(requests ? '#tab-requests' : '#invite-who')?.focus());
 }
 // Where the focus goes back to when Share closes, if not its button: the open card's comment it was opened from (#2940).
 let returnTo = null;
@@ -150,10 +155,10 @@ function drawShare() {
       // A person picked from the list is no longer the one meant once the text changes.
       if (chosen) { chosen = null; found = []; drawFound(); }
       if (byEmail) return;
-      const mine = ++asking, said = typed;
-      const read = said.trim() ? await api('GET', `boards/${boardId}/people?q=${encodeURIComponent(said)}`).catch(() => []) : [];
-      if (mine !== asking) return;
-      found = read;
+      const said = typed;
+      const taken = await foundReads.take(async () => said.trim() ? await api('GET', `boards/${boardId}/people?q=${encodeURIComponent(said)}`).catch(() => []) : [], { anew: true });
+      if (!taken) return;
+      found = taken.answer;
       foundFor = said;
       drawFound();
     });
@@ -223,7 +228,7 @@ function drawShare() {
     const link = people?.link;
     const linkRole = rolePicker({ id: 'link-role', 'aria-label': t('inviteLinkSaid') }, link?.role ?? 'member', undefined, ['member', 'observer']);
     linkRole.addEventListener('change', () => { if (link) shareWrite('PUT', `boards/${boardId}/link`, { role: linkRole.value }); });
-    const address = link ? new URL(`${location.pathname.replace(/\/b\/[^/]+$/, '')}/join/${link.token}`, location.origin).href.replace('/plan/addon/', '/plan/') : '';
+    const address = link ? addressInApp(`join/${link.token}`) : '';
     parts.push(el('section', { class: 'link', 'aria-labelledby': 'link-title' }, linkIcon(),
       el('div', { class: 'link-body' }, el('h3', { id: 'link-title', text: t('inviteLink') }),
         el('div', { class: 'row' }, el('label', { for: 'link-role', text: t('inviteLinkSaid') }), linkRole),
@@ -317,4 +322,12 @@ export function start() {
   // Whether a person not on the board asked to join it already is read once the board is (#3492): the Ask to join
   // button is drawn as it is until then, and the board's first Plan card waits for none of it.
   if (!visiting && !me.member) afterBoardRead(() => readPeople());
+  // The notification of a request to join opens `b/<board>?requests` (note-path.js, #5189): Share, at the requests, for the
+  // board's Admin. It leaves the address at once, so a reload does not open it again.
+  const query = new URLSearchParams(location.search);
+  if (query.has('requests')) {
+    query.delete('requests');
+    history.replaceState(history.state, '', `${location.pathname}${query.size ? `?${query}` : ''}${location.hash}`);
+    if (isAdmin) afterBoardRead(() => { if (!shareOpen) openShare(true); });
+  }
 }

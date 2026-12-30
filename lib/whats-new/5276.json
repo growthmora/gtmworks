@@ -1,0 +1,8 @@
+{
+ "issue": 5276,
+ "date": "2026-12-26",
+ "en": {
+  "title": "Find a Task after it was archived",
+  "body": "The search box (Ctrl K) now finds archived Tasks by their title too, on every board. The row says that the Task is archived and which board it was on."
+ }
+}

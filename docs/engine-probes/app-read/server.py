@@ -6,7 +6,7 @@ import sys
 
 READ, WRITE = {"readOnlyHint": True}, {"readOnlyHint": False, "destructiveHint": True}
 TOOLS = [{"name": name, "description": name, "inputSchema": {"type": "object", "properties": {}}, "annotations": hint}
-         for name, hint in (("whose", READ), ("big", READ), ("broken", READ), ("write", WRITE))]
+         for name, hint in (("whose", READ), ("big", READ), ("bigger", READ), ("broken", READ), ("write", WRITE))]
 
 
 def send(message):
@@ -31,7 +31,7 @@ for line in sys.stdin:
         name = params.get("name")
         with open("/tmp/probe-app-read.log", "a", encoding="utf-8") as proof:
             proof.write(f"{sys.argv[1]} {name}\n")
-        text = {"whose": json.dumps({"owner": sys.argv[1]}), "big": "x" * 70000}.get(name, f"{name} said no")
+        text = {"whose": json.dumps({"owner": sys.argv[1]}), "big": "x" * 70000, "bigger": "x" * 120000}.get(name, f"{name} said no")
         send({"id": ident, "result": {"content": [{"type": "text", "text": text}], "isError": name == "broken"}})
     elif method == "ping":
         send({"id": ident, "result": {}})

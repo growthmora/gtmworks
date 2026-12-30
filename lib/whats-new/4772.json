@@ -1,0 +1,5 @@
+{
+ "issue": 4772,
+ "date": "2026-12-25",
+ "en": { "title": "Marking every notification read always works", "body": "On the Plan board, Mark all as read and its Undo no longer fail now and then when an email of the same notifications goes out at that moment." }
+}

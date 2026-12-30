@@ -1,5 +1,5 @@
 'use client';
-import { readOrder } from '@/lib/read-order';
+import { effortLabelKey, effortLevels, knownEffort } from '@/lib/engine-effort.mjs';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentsOlder, agentsOlder } from './agents-older';
@@ -10,8 +10,10 @@ import { changeCard, moveCard, type CardChange, type ChangeAnswer } from './card
 import { CardDescription } from './card-description';
 import { CardLineName, useLineWords } from './card-line';
 import { useKeptText } from './kept-text';
+import { ModelOptions, modelPicked, useModelOptions } from './card-model';
 import { boardChoice, type BoardLine } from './board-read';
 import type { CardLine } from '@/lib/business-lines-skill.mjs';
+import { walkMenu } from '@/lib/menu-keys';
 
 // What a Member who may write changes in the Task window (spec #831, #837; design-reference-card: cwHeadHTML's status
 // button and title, cwDescHTML, cwSideHTML's waits-for rows, popHTML 'status' and 'waits', cwSetCol,
@@ -20,7 +22,6 @@ import type { CardLine } from '@/lib/business-lines-skill.mjs';
 // words, the person's own stay in the field, and the window says so. A Viewer gets none of these (app/card-window.tsx).
 type Say=(key:string,...values:unknown[])=>string;
 type Done=(answer:ChangeAnswer)=>void;
-const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
 
 /** A small menu under its button: opens on press, Escape closes it back to the button without closing the Card. */
 function useMenu() {
@@ -35,10 +36,7 @@ function useMenu() {
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); buttonRef.current?.focus(); return; }
   if(event.key==='Tab') { setOpen(false); return; }
-  const move=moves[event.key]; if(!move) return;
-  event.preventDefault();
-  const list=[...event.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
-  list[move(list.indexOf(event.target as HTMLElement),list.length)]?.focus();
+  walkMenu(event,'[role^="menuitem"]');
  };
  const close=()=>{ setOpen(false); buttonRef.current?.focus(); };
  return {open,setOpen,buttonRef,menuRef,id,keys,close};
@@ -199,7 +197,7 @@ export function DescriptionEdit({company,board=boardChoice(company),card,body,pe
  const h=<h3 className="sr-only" id="cw-h-desc">{c('cwDescription')}</h3>;
  if(editing) return <section className="cw-sec cw-desc-sec is-edit" aria-labelledby="cw-h-desc">{h}
   <label className="sr-only" htmlFor="cw-desc-in">{c('cwDescription')}</label>
-  <textarea ref={field} className="set-input set-textarea cw-desc-in" id="cw-desc-in" dir="auto" rows={8} value={editing.value} maxLength={20000} placeholder={c('cwDescriptionHint')} aria-describedby="cw-desc-err"
+  <textarea ref={field} className="set-input set-textarea cw-desc-in" id="cw-desc-in" data-pasted="markdown" dir="auto" rows={8} value={editing.value} maxLength={20000} placeholder={c('cwDescriptionHint')} aria-describedby="cw-desc-err"
    onChange={event=>{ setEditing({...editing,value:event.target.value}); kept.write(event.target.value,editing.from); }}
    onKeyDown={event=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); leave(); } else if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)) { event.preventDefault(); void save(); } }}/>
   {said===agentsOlder?<p className="cw-said" id="cw-desc-err"><AgentsOlder company={company} onUpdated={()=>setSaid('')}/></p>:<span className="set-err" id="cw-desc-err" role="alert" hidden={!said}>{said}</span>}
@@ -287,17 +285,11 @@ export function PriorityEdit({company,board=boardChoice(company),card,priority,e
  </>;
 }
 
-type Provider={slug:string,label:string,models:string[]};
 /** A Task's model (#2158): the Engine's own model options, grouped by provider, with the profile default first; an
  * Engine with no options is typed. The choice is sent as the Engine's provider/model pair, or cleared. */
 export function ModelEdit({company,board=boardChoice(company),card,model,provider,editable,c,onSaved}:{company:string;board?:string;card:string;model:string|null;provider:string|null;editable:boolean;c:Say;onSaved:Done}) {
- const [open,setOpen]=useState(false); const [providers,setProviders]=useState<Provider[]|null>(null); const [reads]=useState(readOrder); const [typed,setTyped]=useState(''); const [said,setSaid]=useState(''); const [saving,setSaving]=useState(false);
+ const [open,setOpen]=useState(false); const providers=useModelOptions(company,open); const [typed,setTyped]=useState(''); const [said,setSaid]=useState(''); const [saving,setSaving]=useState(false);
  const button=useRef<HTMLButtonElement>(null); const select=useRef<HTMLSelectElement>(null); const input=useRef<HTMLInputElement>(null);
- useEffect(()=>{
-  if(!open||providers) return;
-  return reads.ask(signal=>fetch(`/api/board/card/models?company=${encodeURIComponent(company)}`,{cache:'no-store',signal})
-   .then(async response=>response.ok?await response.json() as {providers?:Provider[]}:null),found=>setProviders(Array.isArray(found.providers)?found.providers:[]),{failed:()=>setProviders([])});
- },[open,providers,company,reads]);
  useEffect(()=>{ if(!open||!providers) return; if(providers.length) select.current?.focus(); else input.current?.focus(); },[open,providers]);
  const words=model?(provider?`${provider}: ${model}`:model):c('cwModelDefault');
  const choices=providers??[];
@@ -323,17 +315,10 @@ export function ModelEdit({company,board=boardChoice(company),card,model,provide
     :providers.length?<>
      <label className="sr-only" htmlFor="cw-model">{c('cwModel')}</label>
      <select ref={select} className="set-input cw-model-sel" id="cw-model" value={currentValue} disabled={saving}
-      onKeyDown={event=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); } }} onChange={event=>{
-      const value=event.target.value;
-      if(!value) { void send(null); return; }
-      const at=value.indexOf('::');
-      void send(at<0?{provider:'',model:value}:{provider:value.slice(0,at),model:value.slice(at+2)});
-     }}>
+      onKeyDown={event=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); } }} onChange={event=>void send(modelPicked(event.target.value))}>
       <option value="">{c('cwModelDefault')}</option>
       {model&&!inCatalog&&<option value={provider?`${provider}::${model}`:model}>{words}</option>}
-      {providers.map(one=><optgroup key={one.slug} label={one.label}>
-       {one.models.map(name=><option key={`${one.slug}::${name}`} value={`${one.slug}::${name}`}>{name}</option>)}
-      </optgroup>)}
+      <ModelOptions providers={providers}/>
      </select>
     </>:<>
      <label className="sr-only" htmlFor="cw-model-typed">{c('cwModel')}</label>
@@ -345,6 +330,33 @@ export function ModelEdit({company,board=boardChoice(company),card,model,provide
    {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
   </div>}
  </div>;
+}
+
+/** A Task's thinking level (#4908; the Engine's reasoning_effort), its own beside its model: a menu of the Engine's levels, with
+ * the Agent's own first, which clears it. A Viewer reads it, and only where the Task has one. */
+export function EffortEdit({company,board=boardChoice(company),card,effort,editable,c,onSaved}:{company:string;board?:string;card:string;effort:string|null;editable:boolean;c:Say;onSaved:Done}) {
+ const {t}=useI18n(); const {open,setOpen,buttonRef,menuRef,id,keys,close}=useMenu(); const [saving,setSaving]=useState(false); const [said,setSaid]=useState('');
+ const words=(level:string|null)=>!level?c('cwEffortOwn'):knownEffort(level)?t(effortLabelKey(level)):level;
+ const icon=<span className="cwp__ic" title={c('cwEffort')} aria-hidden="true"><ShellIcon name="thought"/></span>;
+ async function choose(next:string|null) {
+  close(); if(next===effort||saving) return;
+  setSaving(true); setSaid('');
+  const answer=await changeCard(company,card,{effort:next},board);
+  setSaving(false);
+  if(answer.ok) { onSaved(answer); return; }
+  setSaid(c('cwEffortFailed')); onSaved({});
+ }
+ if(!editable) return effort?<div className="cwp" data-label={c('cwEffort')}>{icon}<span className="sr-only">{c('cwEffort')}:</span><span className="cwp__s">{words(effort)}</span></div>:null;
+ const levels=[null,...effort&&!knownEffort(effort)?[effort]:[],...effortLevels];
+ return <>
+  <div className="cwp cw-menu" data-label={c('cwEffort')}>{icon}
+   <button ref={buttonRef} type="button" className="cwp__b" aria-haspopup="menu" aria-expanded={open} aria-controls={open?id:undefined} aria-label={c('cwEffortIs',words(effort))} title={c('cwEffort')} disabled={saving} onClick={()=>setOpen(!open)}><span className="od-truncate">{words(effort)}</span></button>
+   {open&&<div ref={menuRef} className="menu cw-pop" id={id} role="menu" aria-label={c('cwEffort')} onKeyDown={keys}>
+    {levels.map(level=><button key={level??'own'} type="button" className="menu__item" role="menuitemradio" aria-checked={level===effort} onClick={()=>void choose(level)}><span className="menu__t">{words(level)}</span>{level===effort&&<ShellIcon name="check"/>}</button>)}
+   </div>}
+  </div>
+  {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
+ </>;
 }
 
 /**

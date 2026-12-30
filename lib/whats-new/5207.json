@@ -1,0 +1,5 @@
+{
+ "issue": 5207,
+ "date": "2026-12-25",
+ "en": { "title": "A whiteboard's node opens beside the map with its details", "body": "Open a node from its mark, its bar, the right-click menu or Shift with Enter, and write why and how in it with headings, lists, tables and to-dos you tick in place, so a plan needs fewer nodes; Agents now keep the details there too." }
+}

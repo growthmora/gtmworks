@@ -1,0 +1,8 @@
+{
+ "issue": 5454,
+ "date": "2026-12-28",
+ "en": {
+  "title": "A copied Plan card brings its name along",
+  "body": "Copy a card with Ctrl+C or Copy link and paste it in a chat, a comment or an email: it arrives as the card's name with its link. Before, it was a bare address and you typed the name yourself."
+ }
+}

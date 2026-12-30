@@ -9,7 +9,8 @@ import { AgentFace } from '@/components/agent-face';
 import { agentFaceStates, faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
 import { renderOf } from '@/lib/open-turns-read.mjs';
 import { headers } from 'next/headers';
-import { pickSection, refusedSection, pageReadAt, agentsMainFirst, type SettingsSection } from '@/lib/settings-sections.mjs';
+import { pickSection, refusedSection, pageReadAt, settingsSections, type SettingsSection } from '@/lib/settings-sections.mjs';
+import { orderAgents } from '@/lib/sidebar.mjs';
 import { agentPageHref } from '@/lib/agent-page.mjs';
 import { SettingsChrome } from './settings-page-chrome';
 import Page from './page-frame';
@@ -32,7 +33,7 @@ import { SettingsIcon } from './settings-icons';
 import PasswordSettings from './password-settings';
 import { readProviderNames } from '@/lib/provider-names.mjs';
 import { readProviderOrder } from '@/lib/provider-order.mjs';
-import { MemberNote, VoiceSettings, ToolKeys, ModelsParts, EngineCapabilities, EngineOps } from './settings-lazy';
+import { MemberNote, VoiceSettings, SavedSignIns, ToolKeys, ModelsParts, EngineCapabilities, EngineOps } from './settings-lazy';
 import { SandboxNote, UsagePart, LearningPart, SkillPagePart, RoutinesPart } from './settings-section-parts';
 import { AgentMissingMeta } from './agent-missing';
 import { DrawnParts, PartsReader } from './settings-part-read';
@@ -166,14 +167,14 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   }):null,
   // The Company's short name, website, description, logo and AI switch (#3704); a read that fails draws the part as unread.
   section==='company'?db.from('companies').select('short_name,website,description,logo,ai_enabled').eq('id',company.id).maybeSingle().then(({data,error})=>error||!data?null:{shortName:(data.short_name as string|null)??'',website:(data.website as string|null)??'',description:(data.description as string|null)??'',logo:companyLogoHref(company.id,data.logo as string|null),ai:data.ai_enabled!==false}):null,
-  // The person's own Reduce motion and Show suggested actions (#3704); a read that fails draws the part as unread.
-  section==='account'?db.from('people').select('reduce_motion,show_suggestions').eq('id',userId).maybeSingle().then(({data,error})=>error||!data?null:{reduceMotion:data.reduce_motion===true,showSuggestions:data.show_suggestions!==false}):null,
+  // The person's own Reduce motion, Show suggested actions (#3704) and When an Agent answers (#5081); a read that fails draws the part as unread.
+  section==='account'?db.from('people').select('reduce_motion,show_suggestions,answers_told').eq('id',userId).maybeSingle().then(({data,error})=>error||!data?null:{reduceMotion:data.reduce_motion===true,showSuggestions:data.show_suggestions!==false,answersTold:data.answers_told!==false}):null,
   // The Company's default thinking level for a new Agent (#3986), kept on its own row; a read that fails still shows the reference's Medium.
   section==='models'?readCompanyEffort(db,company.id).then(level=>level??effortDefault):effortDefault,
   // The Engine's API address for Settings › Apps' Editors and the API, read only for that section (#3707).
   section==='apps'?engineOf(company.id).catch(()=>null):null,
  ]);
- const agents:Agent[]=agentsMainFirst(agentRows);
+ const agents:Agent[]=orderAgents(agentRows);
  const members:Member[]=orderMembers(memberRows as unknown as Member[]).map(member=>({...member,last_active_at:lastActive.get(member.person_id)??null,boards:boardCounts?boardCounts.get(member.person_id)??0:null}));
  const allowed=new Set(accessRows.map(row=>`${row.person_id}:${row.agent_id}`));
  if(auditRead?.error) console.error('Settings: the Members\' change log not read:',company.id,auditRead.error.message||'unknown error');
@@ -196,7 +197,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  const refusedNote=refused&&<p className="ro-note" role="status" id="sov-refused"><SettingsIcon name="shield"/><span>{t('settingsSectionNotYours',t(refused))}</span></p>;
  // A learned Skill's page (#181) at ?agent=…&skill=…; one this person has no page for opens Learning once read.
  const skillAsked=!!(query.agent&&query.skill);
- const page=section==='company'?<CompanySection t={t} company={company} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt} details={companyDetails}/>
+ const page=section==='company'?<CompanySection t={t} company={company} person={userId} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt} details={companyDetails}/>
   :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} joined={joinedLinks} agents={agents} allowed={allowed} candidates={candidates} audit={audit} auditCount={auditCount} slug={slug} userId={userId} owner={owner} canManage={canManage} canWrite={canWrite} ro={ro} assistants={companyAssistants as CompanyAssistant[]|null}/>
   :section==='agents'?<AgentsSection t={t} slug={slug} company={company.id} agents={agents} stateOf={agent=>stateOf(agent).state} readAt={readAt} canManage={canManage} owner={owner}/>
   :section==='apps'?<AppsSection slug={slug} company={company.id} owner={owner} app={query.app} failed={query.signin==='failed'} engineApi={engineRead?`${engineRead.address.replace(/\/$/,'')}/p/${companyProfile(company.id)}/v1`:null}/>
@@ -209,11 +210,13 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   :section==='profile'?<><Head title={t('settingsProfile')} info={t('settingsProfileSub')}/>{ownProfile?<YourProfile profile={ownProfile}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('profileUnread')}</p></div>}</>
   :section==='account'?<AccountSection t={t} slug={slug} userId={userId} choices={ownChoices} planBoard={planBoardOn} personName={personName} role={role} roleName={roleNames[role]||''} companyName={company.name} company={company.id} memberNote={memberNote} assistants={assistants} assistantsUsesUnread={assistantsUsesUnread} canWrite={canWrite}/>
   :section==='your-voice'&&canWrite?<><Head title={t('settingsYourVoice')} info={t('settingsYourVoiceSub')}/>{ownVoice?<OwnVoice preferences={ownVoice} asked={readAt}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('yourVoiceUnread')}</p></div>}</>
-  :section==='routines'?<>{ro}<RoutinesPart company={company.id} canManage={canManage} asked={readAt} agent={query.agent} routine={query.routine}/></>
+  :section==='routines'?<>{ro}<RoutinesPart company={company.id} person={userId} canManage={canManage} canWrite={canWrite} asked={readAt} agent={query.agent} routine={query.routine}/></>
   :section==='knowledge'?<><Head title={t('settingsKnowledge')} info={t('settingsKnowledgeSub')}/>{ro}<CompanyKnowledge slug={slug} company={company.id} canManage={canManage} person={userId} stored={knowledge!} asked={readAt}/></>
   // The Business lines (#1157) are every Role's to read and an Administrator's alone to add; the lines are the Engine's,
   // read by the browser after the page is drawn (ADR 0030).
   :section==='lines'?<><Head title={t('settingsLines')} info={t('settingsLinesSub')}/><BusinessLines company={company.id} owner={owner} asked={readAt}/></>
+  // The saved sign-ins are an Administrator's alone (#5403): pickSection opens them for no other Role.
+  :section==='sign-ins'&&owner?<><Head title={t('settingsSignIns')} info={t('settingsSignInsSub')}/><SavedSignIns company={company.id} asked={readAt}/></>
   // The tools' keys are an Administrator's alone (#1132): pickSection opens them for no other Role.
   :section==='tools'&&owner?<><Head title={t('settingsToolKeys')} info={t('settingsToolKeysSub')}/><ToolKeys company={company.id} asked={readAt}/></>
   // Backup is the install owner's alone (#33, #917): pickSection never opens it for anyone else, and the server renders it
@@ -230,10 +233,12 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  // address is the list of sections, and any section or Agent has its own address (#3950).
  const list=!query.section&&!query.agent;
  const readOnly=!canManage?<span className="badge sov-ro"><SettingsIcon name="eye"/>{t('settingsReadOnly')}</span>:undefined;
- return <Page title={t('settings')} heading={<><ShellIcon name="gear"/><div className="heading m-0 min-w-0"><h1 className="page-title">{t('settings')}</h1></div></>} actions={readOnly} back={<SettingsBack slug={slug} section={section} list={list}/>}><SettingsChrome t={t} slug={slug} role={role} installOwner={installOwner} section={section} list={list} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{refusedNote}{page}</DrawnParts></SettingsChrome></Page>;
+ // The browser tab names the section on screen (#5418); the phone's list of them is Settings.
+ const named=list?undefined:settingsSections.find(([key])=>key===section)?.[1];
+ return <Page title={t('settings')} tabName={named&&t(named)} heading={<><ShellIcon name="gear"/><div className="heading m-0 min-w-0"><h1 className="page-title">{t('settings')}</h1></div></>} actions={readOnly} back={<SettingsBack slug={slug} section={section} list={list}/>}><SettingsChrome t={t} slug={slug} role={role} installOwner={installOwner} section={section} list={list} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{refusedNote}{page}</DrawnParts></SettingsChrome></Page>;
 }
 
-function CompanySection({t,company,solo,count,owner,ro,readAt,details}:{t:T,company:{id:string,name:string},solo:boolean,count:number,owner:boolean,ro:ReactNode,readAt:number,details:CompanyDetails|null}) {
+function CompanySection({t,company,person,solo,count,owner,ro,readAt,details}:{t:T,company:{id:string,name:string},person:string,solo:boolean,count:number,owner:boolean,ro:ReactNode,readAt:number,details:CompanyDetails|null}) {
  const name=<section className="dp-sec" aria-labelledby="co-h-name"><Label id="co-h-name">{t('settingsCompanyName')}</Label>
   <div className="panel-card set-card">{owner?<div className="set-field"><label className="sr-only" htmlFor="co-name">{t('settingsCompanyName')}</label>
    {/* Only the Owner renames the Company (#26); the server checks it again. Other Roles read the name. */}
@@ -250,7 +255,7 @@ function CompanySection({t,company,solo,count,owner,ro,readAt,details}:{t:T,comp
   <SandboxNote company={company.id} asked={readAt}/>
  </section>;
  // The Company's details and its AI switch (#3704): every Member reads them, only the Administrator changes them.
- const detailed=details?<CompanyProfile key={company.id} company={company.id} companyName={company.name} details={details} owner={owner}/>:<section className="dp-sec" aria-labelledby="co-h-details"><Label id="co-h-details">{t('companyDetails')}</Label><div className="panel-card"><p className="panel-empty" role="alert">{t('companyDetailsUnread')} <SettingsReadAgain/></p></div></section>;
+ const detailed=details?<CompanyProfile key={company.id} company={company.id} person={person} companyName={company.name} details={details} owner={owner}/>:<section className="dp-sec" aria-labelledby="co-h-details"><Label id="co-h-details">{t('companyDetails')}</Label><div className="panel-card"><p className="panel-empty" role="alert">{t('companyDetailsUnread')} <SettingsReadAgain/></p></div></section>;
  return <><Head title={t('settingsCompany')} info={t('settingsCompanySub')}/>{ro}{name}{detailed}<CompanyArchive company={company.id} owner={owner} asked={readAt}/>{mode}{tools}</>;
 }
 
@@ -307,11 +312,11 @@ function AccountSection({t,slug,userId,choices,planBoard,personName,role,roleNam
    :<AssistantsWithAccess assistants={assistants} usesUnread={assistantsUsesUnread} canSetUp={canWrite}/>}
   <DensityChoice/>
   <BehaviourChoices person={userId} initial={choices}/>
-  {/* This browser's notifications (#4439): the Plan board's, and an Administrator's alerts with it off too. */}
-  {(planBoard||administrator&&pushInstall()!==null)&&<DeviceNotifications slug={slug} alerts={administrator}/>}
+  {/* This browser's notifications (#4439): the Plan board's, an Administrator's alerts, and an Agent's answers (#5081) to anyone. */}
+  {(planBoard||pushInstall()!==null)&&<DeviceNotifications slug={slug} alerts={administrator} person={userId} answers={pushInstall()===null?undefined:choices?.answersTold??null}/>}
   {/* The person's own Plan board choices (#3418), where this Company has the Plan board on. */}
   {planBoard&&<PlanBoardChoices slug={slug} person={userId}/>}
-  <MemberNote company={company} note={memberNote}/>
+  <MemberNote company={company} person={userId} note={memberNote}/>
   <PasswordSettings variant="page"/>
   <LeaveAccount/></>;
 }

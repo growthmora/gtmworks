@@ -1,4 +1,4 @@
-import { el, notice, say, t } from './shared.js';
+import { el, notice, onLeaving, say, showOptions, t } from './shared.js';
 import { icon } from '../card-icons.js';
 import { write } from './board.js';
 import { draw } from './lists.js';
@@ -7,11 +7,15 @@ import { held, personNamed } from './state.js';
 import { finishDictation, micFor, recordingIn, stopDictation, writingIn } from './dictation.js';
 import { linkMention, linkOption, linksFound } from './mention-links.js';
 import { holds } from '../folded.mjs';
+import { begunFirst, named } from '../meant.mjs';
+import { keyOf } from '../key-of.mjs';
+import { pictureOfWords } from '../pasted-words.mjs';
 import { calledApart } from './faces.js';
+import { keepWords, keptWords } from './kept-words.js';
 
 // A Plan card's description (#1373, #1701): its Markdown drawn as elements, and its editor, with the list `/`, `@` and
 // `:` open, and images pasted, dropped or chosen.
-const { read: readMarkdown, emoji } = globalThis.planBoardMarkdown;
+const { read: readMarkdown, direction, emoji } = globalThis.planBoardMarkdown;
 /** What is being written in each card's description, by the card's id. */
 const drafts = new Map();
 // The images on their way to each card, so a card closed and opened again still waits for them before it saves.
@@ -35,6 +39,27 @@ const newerShown = new Map();
  */
 const lostSaves = new Map();
 const savedBase = (id, text) => { const lost = lostSaves.get(id); return lost && lost.text === text ? lost.over : text; };
+/** What is being written, held for this page and kept in the browser past it (kept-words.js). */
+function drafted(id, text) {
+  drafts.set(id, text);
+  keepWords(`description:${id}`, { text, from: openedOn.get(id) ?? '', board: startedOn.get(id) ?? null });
+}
+const kept = new Set();
+/**
+ * A card's description half written when the page went, brought back the first time this page draws the card. An image
+ * that was on its way then never came, so the line that held its place goes; words already saved are let go.
+ */
+function broughtBack(card) {
+  if (kept.has(card.id)) return;
+  kept.add(card.id);
+  const words = keptWords(`description:${card.id}`);
+  if (!words) return;
+  const text = words.text.replace(/!\[[^\]\n]*\]\(uploading-\d+\)/g, '');
+  if (text.trim() === (card.description ?? '').trim()) { keepWords(`description:${card.id}`, null); return; }
+  // Changed since by somebody else: the newer text is shown above the person's own, as after a save refused for it.
+  if (typeof words.from === 'string' && words.from !== card.description) newerShown.set(card.id, card.description);
+  drafts.set(card.id, text); startedOn.set(card.id, words.board ?? null); openedOn.set(card.id, card.description);
+}
 let uploaded = 0;
 /** The open card's description editor while it is open: kept whole across the card being drawn again. */
 Object.assign(held, { describing: null });
@@ -76,10 +101,13 @@ export function drawMarkdown(markdown, known = [], agents = []) {
       case 'heading': return el('p', { class: `heading h${part.level}`, role: 'heading', 'aria-level': String(3 + part.level), dir: 'auto' }, inline(part.inline));
       case 'paragraph': return el('p', { dir: 'auto' }, inline(part.inline));
       // A list reads in the direction of its own words, its marks on the side it starts from.
-      case 'list': return el(part.ordered ? 'ol' : 'ul', { dir: 'auto', start: part.ordered && part.start !== 1 ? String(part.start) : undefined }, part.items.map(item => el('li', {}, item.map(block))));
-      case 'quote': return el('blockquote', {}, part.blocks.map(block));
+      case 'list': return el(part.ordered ? 'ol' : 'ul', { dir: direction(part), start: part.ordered && part.start !== 1 ? String(part.start) : undefined }, part.items.map(item => el('li', {}, item.map(block))));
+      case 'quote': return el('blockquote', { dir: direction(part) }, part.blocks.map(block));
       case 'code': return el('pre', { dir: 'ltr' }, el('code', { text: part.text }));
       case 'rule': return el('hr');
+      // A table reads from the side of its own words, in a box that scrolls sideways when it is wider than the card.
+      case 'table': { const tableRow = (cells, tag) => el('tr', {}, cells.map(cell => el(tag, { dir: 'auto' }, inline(cell))));
+        return el('div', { class: 'table-box', dir: direction(part) }, el('table', {}, el('thead', {}, tableRow(part.head, 'th')), el('tbody', {}, part.rows.map(cells => tableRow(cells, 'td'))))); }
       default: return null;
     }
   };
@@ -96,6 +124,7 @@ export function drawDescription(card, editable) {
   const section = el('section', { class: 'card-description card-section', 'aria-labelledby': 'card-description' });
   const head = el('div', { class: 'description-head card-section-head' }, icon('desc', 20), el('h3', { id: 'card-description', text: t('description') }));
   section.append(head);
+  if (editable && !drafts.has(card.id)) broughtBack(card);
   if (editable && drafts.has(card.id)) { section.append(editorFor(card).root); return section; }
   if (card.description) {
     if (editable) head.append(el('button', { type: 'button', class: 'edit-description', 'data-focus': 'description-edit', text: t('edit'), onclick: () => startDescribing(card) }));
@@ -153,7 +182,8 @@ function stopDescribing(save) {
   const found = cardOf(id);
   const description = area.value.trim() ? area.value.replace(/\r\n?/g, '\n') : '';
   // Left without saving, or with nothing to save: the images it put on the card and its description does not name go.
-  if (!save || found?.card.description === description) discardImages(id);
+  // Its words stay in the browser until the Add-on has them.
+  if (!save || found?.card.description === description) { keepWords(`description:${id}`, null); discardImages(id); }
   if (save && found) {
     const before = found.card.description;
     if (description !== before) {
@@ -175,7 +205,7 @@ function stopDescribing(save) {
       };
       saveCard(found.card, '', 'PATCH', { description, opened: savedBase(id, opened ?? before), ...onBoard ? { onBoard } : {} }, { draw: false, answered }).then(made => {
         // Saved: an image put on the card and taken out of the text before the save goes too.
-        if (made) { lostSaves.delete(id); discardImages(id); return; }
+        if (made) { if (!drafts.has(id)) keepWords(`description:${id}`, null); lostSaves.delete(id); discardImages(id); return; }
         // Not saved: the text it was written over is still the Add-on's, for a later draft opened on this one's.
         const over = savedBase(id, opened ?? before);
         if (newer === null) lostSaves.set(id, { text: description, over });
@@ -184,9 +214,9 @@ function stopDescribing(save) {
         if (newer !== null) {
           const now = cardOf(id)?.card;
           if (now) now.description = newer;
-          drafts.set(id, area.value);
           startedOn.set(id, onBoard ?? null);
           openedOn.set(id, newer);
+          drafted(id, area.value);
           newerShown.set(id, newer);
           draw();
           if (held.opened === id) drawCard();
@@ -195,10 +225,10 @@ function stopDescribing(save) {
         // The card as the board holds it now (#3082): a read since the save was sent may hold a new one.
         const now = cardOf(id)?.card;
         if (now?.description === description) now.description = before;
-        drafts.set(id, area.value);
         startedOn.set(id, onBoard ?? null);
         // Still the text it was opened on: a read since does not make the draft newer than what it was written over.
         openedOn.set(id, over);
+        drafted(id, area.value);
         draw();
         if (held.opened === id) drawCard();
       });
@@ -241,7 +271,7 @@ function editorFor(card) {
   if (held.describing?.card === card.id) return held.describing;
   const id = card.id;
   const restored = drafts.get(id) !== card.description;
-  const area = el('textarea', { class: 'description-input', dir: 'auto', rows: '8', maxlength: '16384', 'data-focus': 'description', 'aria-label': t('description'),
+  const area = el('textarea', { class: 'description-input', 'data-pasted': 'markdown', dir: 'auto', rows: '8', maxlength: '16384', 'data-focus': 'description', 'aria-label': t('description'),
     placeholder: t('descriptionPlaceholder'), 'aria-autocomplete': 'list', 'aria-controls': 'description-suggestions' });
   area.value = drafts.get(id) ?? '';
   const suggestions = el('ul', { id: 'description-suggestions', class: 'suggestions', role: 'listbox', hidden: true });
@@ -285,7 +315,7 @@ function editorFor(card) {
   held.describing = editor;
 
   /** What is typed is kept, and what is typed before the caret may open a list of suggestions. */
-  const changed = () => { drafts.set(id, area.value); lookup(); };
+  const changed = () => { drafted(id, area.value); lookup(); };
   /** The text from `from` to `to` replaced, as typing it would (so Undo takes it back), and what to select after. */
   const put = (from, to, text, selectFrom = from + text.length, selectTo = selectFrom) => {
     area.focus();
@@ -353,12 +383,12 @@ function editorFor(card) {
     if (caret !== area.selectionEnd) editor.suggest = null;
     else if ((found = /(?:^|\s)\/([\p{L}\p{N}]{0,20})$/u.exec(before))) {
       const query = found[1].toLocaleLowerCase();
-      editor.suggest = { kind: 'command', from: caret - found[1].length - 1, items: commands.filter(one => one.word.toLocaleLowerCase().includes(query) || one.name.startsWith(query)) };
+      editor.suggest = { kind: 'command', from: caret - found[1].length - 1, items: named(commands, query, (one, words) => one.word.toLocaleLowerCase().includes(words) || one.name.startsWith(words)) };
     } else if ((found = /(?:^|\s)@([^\n@[\]()]{0,40})$/u.exec(before))) {
       // A card's or a board's name has spaces, so the @ reads on past them, as the comment box's does (#2455).
       const query = found[1];
       const from = caret - found[1].length - 1;
-      editor.suggest = { kind: 'mention', from, items: held.board.people.filter(one => holds(one.name, query)).slice(0, 8) };
+      editor.suggest = { kind: 'mention', from, items: begunFirst(named(held.board.people, query, (one, words) => holds(one.name, words)), query, one => one.name ?? '').slice(0, 8) };
       // The cards and boards whose names hold it (#2455) come after the people, once the search has answered.
       linksFound(found[1]).then(links => {
         if (!links?.length || editor.suggest?.kind !== 'mention' || editor.suggest.from !== from || area.selectionStart !== caret) return;
@@ -385,6 +415,7 @@ function editorFor(card) {
       : kind === 'mention' ? [el('span', { class: 'face', 'aria-hidden': 'true' }, initials(item.name)), el('bdi', { text: calledApart(item) })]
         : [el('span', { class: 'emoji', 'aria-hidden': 'true', text: item.character }), el('span', { dir: 'ltr', text: `:${item.name}:` })])));
     area.setAttribute('aria-activedescendant', `suggestion-${index}`);
+    showOptions(suggestions, index);
   }
   function pick() {
     const { kind, from, items, index } = editor.suggest;
@@ -407,7 +438,7 @@ function editorFor(card) {
     const at = area.value.indexOf(waiting);
     if (at === -1) return;
     // Written where the person is not, it takes nothing of theirs: not the focus, nor what they are typing elsewhere.
-    if (document.activeElement !== area) { area.setRangeText(now, at, at + waiting.length, 'preserve'); drafts.set(id, area.value); return; }
+    if (document.activeElement !== area) { area.setRangeText(now, at, at + waiting.length, 'preserve'); drafted(id, area.value); return; }
     const caret = [area.selectionStart, area.selectionEnd];
     put(at, at + waiting.length, now);
     const moved = position => position >= at + waiting.length ? position - waiting.length + now.length : position;
@@ -438,13 +469,13 @@ function editorFor(card) {
         // In the card's editor if it is open, else in the draft kept while the card was closed; text that was
         // saved or let go meanwhile is left as it is.
         if (held.describing?.card === id) held.describing.settle(waiting, now);
-        else if (drafts.has(id)) drafts.set(id, drafts.get(id).replace(waiting, () => now));
+        else if (drafts.has(id)) drafted(id, drafts.get(id).replace(waiting, () => now));
       });
     }
   }
   area.addEventListener('paste', event => {
     const files = [...(event.clipboardData?.files ?? [])].filter(file => file.type.startsWith('image/'));
-    if (!files.length) return;
+    if (!files.length || pictureOfWords(event.clipboardData)) return;
     event.preventDefault();
     upload(files);
   });
@@ -459,7 +490,7 @@ function editorFor(card) {
   area.addEventListener('input', changed);
   area.addEventListener('click', lookup);
   area.addEventListener('keyup', event => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) lookup(); });
-  area.addEventListener('blur', () => { editor.suggest = null; showSuggestions(); });
+  onLeaving(area, suggestions, () => { editor.suggest = null; showSuggestions(); });
   area.addEventListener('keydown', event => {
     if (event.isComposing) return;
     const mod = event.ctrlKey || event.metaKey;
@@ -477,7 +508,7 @@ function editorFor(card) {
     // Escape leaves the description as it was, and the card stays open.
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); stopDescribing(false); return; }
     if (mod && event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); stopDescribing(true); return; }
-    if (mod && !event.shiftKey && !event.altKey && (event.key === 'b' || event.key === 'i')) { event.preventDefault(); if (event.key === 'b') wrap('**', t('boldText')); else wrap('_', t('italicText')); }
+    if (mod && !event.shiftKey && !event.altKey && 'bi'.includes(keyOf(event))) { event.preventDefault(); if (keyOf(event) === 'b') wrap('**', t('boldText')); else wrap('_', t('italicText')); }
   });
   return editor;
 }

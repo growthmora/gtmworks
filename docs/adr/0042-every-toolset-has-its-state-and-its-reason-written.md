@@ -12,10 +12,13 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
 
 ## Context
 
-- The pinned Engine is Hermes v0.23.0 (`scripts/engine-template.yml`): `toolsets.py` names 59 static toolsets. The
+- The pinned Engine was Hermes v0.23.0 (`scripts/engine-template.yml`): `toolsets.py` named 59 static toolsets. The
   `hermes-*` entries are whole Hermes surfaces — its CLI, its API server, one messaging bot per platform — and not a
-  toolset of a session; the 36 that remain are the toolsets this record decides. Nineteen are on for every Agent, six
-  are kept off, and eleven are not offered.
+  toolset of a session; the 36 that remained are the toolsets this record decided. Nineteen are on for every Agent, six
+  are kept off, and eleven were not offered.
+- Hermes v1.1.0 (#4864, `tools/toolsets.py`) took Yuanbao and Feishu out of its core, into plugins of its catalogue:
+  `yuanbao`, `feishu_doc` and `feishu_drive` are no toolsets any more, and their rows went. It adds none, so 33 remain,
+  eight of them not offered.
 - Two of the nine kept off were the video tools, `video` (analysing a video) and `video_gen` (making one), with no
   reason written anywhere, and one of the twelve not offered was `x_search` (spec #1120). A toolset could stay off only
   because nobody had read its tools.
@@ -48,12 +51,13 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
      still lack its key.
    None of them runs code an Agent supplies in the Engine's container, so none is withheld.
 2. **The six that stay off stay off for the reason in the table**, and the list `agent.disabled_toolsets` keeps them
-   off even if a later edit of a platform list names one. `browser` and `tts` are the two that could act on or write to
+   off even if a later edit of a platform list names one. Since #5402 `browser` is not in that list, which would take the
+   plugin's `browser_vault` away with it: `approvals.tools` refuses each of its other tools by name instead (ADR 0098). `browser` and `tts` are the two that could act on or write to
    the Engine's own disk; the Desktop program's `project`, `desktop_ui`, `catalog` and `onboarding` are not a gtmworks
    surface.
 3. **A toolset that is not offered stays not offered for the reason in the table**: a subset or composite of tools
    already named (`search`, `debugging`, `safe`, `coding`), a surface gtmworks does not have (`context_engine`,
-   `bot_room`), and Hermes's messaging platforms (`discord`, `discord_admin`, `yuanbao`, `feishu_doc`, `feishu_drive`).
+   `bot_room`), and Hermes's messaging platforms (`discord`, `discord_admin`).
    The messaging platforms and the Desktop program's toolsets are not withheld for no reason: gtmworks answers people
    in its own interface and uses the Engine's Bot Chat for a team chat (#37), and it has no Desktop session.
 4. **This table is the record, and a check holds it in place.** `tests/agent-toolsets.test.mjs` reads these rows and
@@ -79,6 +83,9 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
    Turning `tts` on and refusing the path in a `pre_tool_call` hook was rejected: the tool would still ask the Agent for a
    path, a speed and a voice, a profile whose provider has no key would lose the tool with no word to the person, and a
    plugin that did not load would leave the path open.
+   An Agent hears the same way (#4782): Hermes has no tool that does, so `gtmworks_listen` gives its own
+   `transcribe_recording` a file a person attached in the chat, and never one the Agent chooses
+   (`docs/engine-probes/listen.md`).
 
 ## The 36 toolsets of the pinned Engine
 
@@ -103,7 +110,7 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
 | `kanban` | on | — | — |
 | `delegation` | on | — | — |
 | `connections` | on | Since #4561 it puts a box in the chat that an Administrator presses (ADR 0083). Before: starts an App's sign-in, which only an Administrator's Conversation may ask for; the link comes back to gtmworks and the person finishes it there, and Hermes writes only the App's entry and its sign-in in that profile (probe #1129, C11). Its own callback answers `expired` for such a flow, so gtmworks's plugin hands the answer to the flow waiting in the gateway (C6, C7). | — |
-| `browser` | off | `browser_exec` runs Python an Agent supplies inside the Engine's own container; an Agent's browser is the one on its Screen. | A browser that drives the Screen's own browser inside the work sandbox and runs none of the Agent's code in the Engine. |
+| `browser` | off | `browser_exec` runs Python an Agent supplies inside the Engine's own container; an Agent's browser is the one on its Screen. `browser_vault` alone is on (#5402, [ADR 0098](0098-a-company-has-one-vault-of-saved-sign-ins-and-a-box-in-the-chat-asks-for-one.md)): it runs none of the Agent's code, and fills a sign-in the Company saved with no password in its answer. gtmworks's plugin registers it in its own toolset, on the page of the Agent's Screen; the toolset stays in no list and its other tools are refused by name (`approvals.tools`). | A browser that drives the Screen's own browser inside the work sandbox and runs none of the Agent's code in the Engine. |
 | `tts` | off | An Agent speaks with gtmworks's `gtmworks_voice_note` (#4567): `text_to_speech` writes an audio file at the path an Agent names, on the Engine's disk, and takes a speed and a voice from the Agent. The plugin's tool calls the same Hermes function with the words alone, so the sound lands in the profile's own audio folder, in the saved voice (item 7). | Hermes's tool offered with no path to name. |
 | `project` | off | Hermes's Desktop program's named workspaces, which make folders on the Engine's disk; gtmworks has no Desktop session. | Hermes's Desktop program as a surface, or projects kept in the work sandbox. |
 | `desktop_ui` | off | An Agent reacts with gtmworks's `gtmworks_react` (#4567): the Desktop program's panes, reactions and appearance; gtmworks has no Desktop session. The plugin's tool calls Hermes's own `react_to_message` function for a person's message of the chat it is in (item 7). A page's buttons and a spot marked on it need no tool: gtmworks draws them itself (ADR 0086). | The same affordances for the Agent's Screen, inside the sandbox. |
@@ -117,9 +124,6 @@ the lists themselves are `lib/agent-toolsets.mjs`, and the Engine's managed conf
 | `coding` | not offered | A posture the Engine selects in a code workspace; its non-core delta is empty, so naming it changes nothing. | A code-workspace surface in gtmworks. |
 | `discord` | not offered | A messaging platform's read and participate tools; gtmworks answers people in its own interface, not a Discord bot. | A ticket that runs the Company on Discord, with its account and approval. |
 | `discord_admin` | not offered | Discord server management; the same reason. | The same Discord ticket. |
-| `yuanbao` | not offered | Yuanbao's group, member, DM and sticker tools, a messaging platform. | A ticket that runs the Company on Yuanbao, with its account and approval. |
-| `feishu_doc` | not offered | Reads Feishu/Lark documents with the Operator's account; no Company works in Feishu. | A ticket that connects Feishu, with its account and approval. |
-| `feishu_drive` | not offered | Feishu/Lark document comments; the same reason. | The same Feishu ticket. |
 
 ## Considered options
 

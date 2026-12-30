@@ -1,0 +1,5 @@
+{
+ "issue": 5081,
+ "date": "2026-12-25",
+ "en": { "title": "Your phone or computer tells you when an Agent has answered", "body": "Turn on notifications in Settings › Your account, and close gtmworks: when an Agent answers you, waits for your answer or could not finish, each browser you turned on tells you, and pressing it opens that chat. Nothing comes while the chat is on your screen, and “When an Agent answers” turns these off alone." }
+}

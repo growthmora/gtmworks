@@ -102,6 +102,7 @@
   "alsoCalled": "Also called {0}",
   "off": "Off",
   "whyShared": "Shared by every agent, so there’s no switch.",
+  "whyNeeded": "Agents need it to review work, so it stays on.",
   "whyNotOwn": "Shares a profile, so its skills can’t be switched here.",
   "saved": "Saved",
   "turnedOff": "{0} turned off for {1}",

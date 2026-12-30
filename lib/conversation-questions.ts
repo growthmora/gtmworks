@@ -13,8 +13,10 @@
 import { askedChoices, askedText } from './engine/handle.mjs';
 import { askedOutcome } from './approval-asked.mjs';
 import { engineNote } from './engine-notes.mjs';
+import { queuedRow } from './queued-rows.mjs';
+import { questionTool } from './step-words.mjs';
 
-export const questionTool='clarify';
+export { questionTool };
 type SessionMessage={role?:unknown,content?:unknown,tool_calls?:unknown,tool_call_id?:unknown};
 export type AskedQuestion={key:string,question:string,choices:string[],multiple:boolean}&({state:'open'|'closed'|'skipped'}|{state:'answered',answer:string|string[]});
 
@@ -44,15 +46,20 @@ function answersOf(content:unknown) {
  });
 }
 
+/** Each answer a question tool's result holds, by question: the words, the picks, or null for none. */
+export const answersGiven=(content:unknown)=>answersOf(content).map(({answer})=>answer);
+/** The texts of one answer: its picks reach the Engine as one JSON list (lib/engine/turns/requests.mjs answerTurn). */
+export const answerTexts=(answer:string|string[]|null):string[]=>answer===null?[]:Array.isArray(answer)?answer:answer.trim().startsWith('[')?strings(parsed(answer))??[answer]:[answer];
+
 // The questions the session message at `index` of `all` asked, in order. `newest`: no message is newer than `all`.
 export function questionsAt(all:readonly SessionMessage[],index:number,newest:boolean):AskedQuestion[] {
  const message=all[index];
  if(message?.role!=='assistant') return [];
  const calls=parsed(message.tool_calls);
  if(!Array.isArray(calls)) return [];
- // The session went on past this message: a person wrote again or the Agent said more. The Engine's own note is neither (#4477).
+ // The session went on past this message: a person wrote again or the Agent said more. The Engine's own note is neither (#4477), nor is a message that waits in its queue (#5168).
  const after=all.slice(index+1);
- const movedOn=!newest||after.some(each=>each?.role==='user'&&!engineNote(each)||each?.role==='assistant');
+ const movedOn=!newest||after.some(each=>each?.role==='user'&&!engineNote(each)&&!queuedRow(each)||each?.role==='assistant');
  return calls.flatMap(each=>{
   const call=record(each); const fn=record(call?.function);
   if(fn?.name!==questionTool||typeof call?.id!=='string') return [];

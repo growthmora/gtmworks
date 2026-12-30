@@ -9,8 +9,9 @@ body:has(#board) { padding: 0; min-height: 100dvh; color: var(--pb-list-fg); }
 body:has(#board) > main#board { height: calc(100dvh - var(--pb-topbar-h)); }
 /* A visitor has no top bar: the board is the page. */
 body:has(#board):not(:has(> .top-bar)) > main#board { height: 100dvh; }
-/* The status line and the shortcut hint keep their words for the page and a screen reader, but take no room of the board. */
-body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The status line and the shortcut hint keep their words for the page and a screen reader, but take no room of the board:
+   at the page's top, since below the board they made the page taller than its window (#5200). */
+body:has(#board) > .status, body:has(#board) > .hint { position: absolute; inset-block-start: 0; margin: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ───────── the top bar: 48 px, padding 8, gap 8 ───────── */
 .top-bar { height: var(--pb-topbar-h); padding: 8px; margin: 0; display: flex; align-items: center; gap: 8px; flex: none;
@@ -50,11 +51,11 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
   background: var(--pb-boardbar-bg); color: var(--pb-boardbar-fg); min-width: 0; }
 .board-head #board-name { min-width: 0; max-width: 40vw; margin: 0; display: flex; font-size: var(--pb-fs-16); line-height: var(--pb-lh-32); font-weight: var(--pb-fw-653); }
 .board-name-button { min-width: 0; height: 32px; padding: 0 12px; border: 0; border-radius: var(--pb-r-4); background: none; color: inherit; font: inherit;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: start; cursor: pointer; }
+  white-space: nowrap; overflow: clip visible; text-overflow: ellipsis; text-align: start; cursor: pointer; }
 .board-name-button:hover { background: var(--pb-boardbar-hover); }
 .board-name-input { height: 32px; width: min(260px, 40vw); padding: 0 12px; border: 0; border-radius: var(--pb-r-4); background: var(--pb-input-bg); color: var(--pb-list-fg);
   font: var(--pb-fw-653) var(--pb-fs-16)/var(--pb-lh-32) var(--pb-font); box-shadow: inset 0 0 0 2px var(--pb-focus); }
-.board-head .role { margin: 0; max-width: 32ch; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: inherit; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board-head .role { margin: 0; max-width: 32ch; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: inherit; opacity: .85; white-space: nowrap; overflow: clip visible; min-width: 0; text-overflow: ellipsis; }
 .board-head .live { margin: 0; padding: 2px 8px; border: 1px solid var(--pb-divider); border-radius: var(--pb-r-full); font-size: var(--pb-fs-12); color: inherit; }
 #star-button { width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--pb-r-6); background: none; color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
 #star-button:hover { background: var(--pb-boardbar-hover); }
@@ -73,7 +74,7 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .facepile .face { width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--pb-r-full); display: inline-grid; place-items: center;
   background: var(--pb-agent-slate); color: var(--pb-on-primary); font-size: var(--pb-fs-12); font-weight: 600; box-shadow: 0 0 0 1px var(--pb-boardbar-bg); }
 .facepile .face:hover { filter: brightness(1.08); }
-.facepile > * + * { margin-inline-start: -2px; }
+.facepile > :where(:not(:first-child)) { margin-inline-start: -2px; }
 .face-more { height: 32px; min-width: 30px; padding: 6px 4px; border: 0; border-radius: var(--pb-r-full); background: none; color: inherit; font-size: var(--pb-fs-12); font-weight: 500; }
 .face-more:hover { background: var(--pb-boardbar-hover); }
 .facepile[hidden] { display: none; }
@@ -135,8 +136,8 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .board .card.complete .card-title-text { color: var(--pb-text-2); }
 .board .card .front-labels { margin: 0 0 4px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; list-style: none; }
 .board .card .label-bar { display: block; width: 40px; min-width: 40px; max-width: 100%; height: 8px; padding: 0; border-radius: var(--pb-r-4); background-color: var(--label); }
-.board .card .front-labels.named .chip { min-width: 56px; min-height: 0; height: 16px; max-width: 100%; padding: 0 8px; border-radius: var(--pb-r-4);
-  background-color: var(--label); color: var(--ink); font: 500 var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.board .card .front-labels.named .chip { min-width: 56px; min-height: 0; height: 16px; padding: 0 8px; border-radius: var(--pb-r-4);
+  background-color: var(--label); color: var(--ink); font: 500 var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); }
 .board .card .badges { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 4px; margin: 0; }
 .board .card .badges .badge, .board .card .badge { height: 24px; padding: 2px; margin: 0 0 4px; border-radius: var(--pb-r-4); display: inline-flex; align-items: center; gap: 4px;
   background: transparent; color: var(--pb-list-fg-subtle); font: 400 var(--pb-fs-12)/var(--pb-lh-20) var(--pb-font); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -172,7 +173,7 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
   border-radius: var(--pb-r-8); background: var(--pb-card-bg); color: var(--pb-card-fg); box-shadow: var(--pb-shadow-overlay); overflow: hidden; }
 .board .list-menu .pop-head { height: 48px; padding: 8px; display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; flex: none; }
 .board .list-menu .pop-head h2 { grid-column: 2; margin: 0; text-align: center; font: 600 var(--pb-fs-14)/var(--pb-lh-16) var(--pb-font); color: var(--pb-list-fg-subtle);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .board .list-menu .pop-body { flex: 1 1 auto; min-height: 0; padding: 0 0 8px; overflow-y: auto; overflow-x: hidden; display: block; }
 .board .list-menu .back, .board .list-menu .close { grid-column: 1; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--pb-r-6); display: grid; place-items: center;
   background: none; color: var(--pb-list-fg-subtle); font-size: 20px; line-height: 1; }

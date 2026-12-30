@@ -1,4 +1,5 @@
-import { api, boardPage, el, moveOf, notice, putBack, qrCode, say, t } from './shared.js';
+import { readOrder } from './read-order.js';
+import { api, boardPage, copyLink, el, moveOf, notice, putBack, qrCode, say, t, writeIn } from './shared.js';
 import { drawLocationPopover } from './map.js';
 import { current, currentList, listOf, write } from './board.js';
 import { draw } from './lists.js';
@@ -13,6 +14,7 @@ import { drawRowListPopover } from './table-cells.js';
 import { fieldsShown } from './custom-fields.js';
 import { held } from './state.js';
 import { holds } from '../folded.mjs';
+import { named } from '../meant.mjs';
 import { popoverHead } from './popover-parts.js';
 import { fromMenu, menuPanels } from './popover-place.js';
 import { icon } from '../card-icons.js';
@@ -47,7 +49,7 @@ export function drawPopover(card, list) {
     input.addEventListener('input', () => { held.search = input.value; drawCard(); });
     return input;
   };
-  const matches = text => holds(text, held.search);
+  const finds = (list, nameOf) => named(list, held.search, (one, words) => holds(nameOf(one), words));
   // A card's location (#1389), in its own area.
   if (held.popover === 'location') return drawLocationPopover(card, shell);
   // The floating bar's Power-Ups and Automation (#2551), in their own area.
@@ -56,7 +58,7 @@ export function drawPopover(card, list) {
 
   if (held.popover === 'members') {
     // Someone on the card whom a Guest may not choose (#4452) is listed too, to be taken off it.
-    const people = [...held.board.people, ...(held.board.named ?? []).filter(person => card.members.includes(person.id))].filter(person => matches(calledApart(person)));
+    const people = finds([...held.board.people, ...(held.board.named ?? []).filter(person => card.members.includes(person.id))], calledApart);
     return shell(t('members'), searchBox(t('searchMembers')),
       el('h4', { text: t('boardMembers') }),
       people.length ? el('ul', { class: 'picks' }, people.map(person => el('li', {}, el('button', { type: 'button', 'data-focus': `person-${person.id}`, 'aria-pressed': String(card.members.includes(person.id)),
@@ -64,13 +66,13 @@ export function drawPopover(card, list) {
         card.members.includes(person.id) ? el('span', { class: 'tick', 'aria-hidden': 'true', text: '✓' }) : null)))) : el('p', { class: 'empty', text: t('noMatches') }));
   }
   if (held.popover === 'labels' && !held.editing) {
-    const shown = held.board.labels.filter(label => matches(labelText(label)));
+    const shown = finds(held.board.labels, labelText);
     return shell(t('labels'), searchBox(t('searchLabels')),
       shown.length ? el('ul', { class: 'picks labels' }, shown.map(label => el('li', {},
         el('label', {}, el('input', { type: 'checkbox', 'data-focus': `label-${label.id}`, checked: card.labels.includes(label.id), onchange: () => toggleLabel(card, label) }), chip(label, { 'aria-hidden': 'true' }),
           el('span', { class: 'visually-hidden', text: labelText(label) })),
-        label.id.startsWith('pending-') ? null : el('button', { type: 'button', class: 'edit', 'aria-label': t('editLabel', labelText(label)), onclick: () => { held.editing = { id: label.id, name: label.name, colour: label.colour }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } }, icon('pencil'))))) : el('p', { class: 'empty', text: t('noMatches') }),
-      el('button', { type: 'button', class: 'wide', text: t('createLabel'), onclick: () => { held.editing = { id: null, name: held.search.trim(), colour: 'green' }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } }),
+        label.id.startsWith('pending-') ? null : el('button', { type: 'button', class: 'edit', 'aria-label': t('editLabel', labelText(label)), onclick: () => { held.editing = { id: label.id, name: label.name, colour: label.colour }; drawCard(); writeIn(cardWindow.querySelector('.popover input')); } }, icon('pencil'))))) : el('p', { class: 'empty', text: t('noMatches') }),
+      el('button', { type: 'button', class: 'wide', text: t('createLabel'), onclick: () => { held.editing = { id: null, name: held.search.trim(), colour: 'green' }; drawCard(); writeIn(cardWindow.querySelector('.popover input')); } }),
       colourBlindSwitch());
   }
   if (held.popover === 'labels' && held.editing) {
@@ -86,7 +88,7 @@ export function drawPopover(card, list) {
   if (held.popover === 'rowList') return drawRowListPopover(card, list, shell);
   // Custom Fields (#2356): the board's fields, each taking the person to its place on the card.
   if (held.popover === 'fields') {
-    const fields = fieldsShown().filter(field => matches(field.name));
+    const fields = finds(fieldsShown(), field => field.name);
     return shell(t('customFields'),
       fields.length ? el('ul', { class: 'picks' }, fields.map(field => el('li', {}, el('button', { type: 'button', 'data-focus': `field-${field.id}`,
         onclick: () => { held.popover = null; drawCard(); const control = cardWindow.querySelector(`#card-field-${field.id}`); control?.scrollIntoView({ block: 'center' }); control?.focus(); } },
@@ -96,7 +98,7 @@ export function drawPopover(card, list) {
   if (held.popover === 'cover') return drawCoverPopover(card, shell);
   if (held.popover === 'stickers') return drawStickersPopover(card, shell);
   if (held.popover === 'attachment' && held.editing) return drawAttachmentPopover(card, shell, close);
-  const checklistPopover = drawChecklistPopover(card, list, shell, close, searchBox, matches);
+  const checklistPopover = drawChecklistPopover(card, list, shell, close, searchBox, finds);
   if (checklistPopover) return checklistPopover;
   if (held.popover === 'move') {
     // This board's lists, or another board's the person may change (#1379); the form is kept as it was chosen when a
@@ -211,8 +213,8 @@ export function drawPopover(card, list) {
   if (held.popover === 'merge') {
     // Another card of this board, found by its name or number, merged into this one.
     const typed = held.search.trim().replace(/^#/, '');
-    const candidates = held.board.lists.flatMap(one => one.cards).filter(one => one.id !== card.id && !one.mirrorOf && !one.id.startsWith('pending-')
-      && (matches(one.name) || (typed && String(one.number) === typed)));
+    const candidates = named(held.board.lists.flatMap(one => one.cards).filter(one => one.id !== card.id && !one.mirrorOf && !one.id.startsWith('pending-')), held.search,
+      (one, words) => holds(one.name, words) || (typed && String(one.number) === typed));
     return shell(t('mergeCards'), el('p', { class: 'hint', text: t('mergeSaid') }), searchBox(t('searchCards')),
       candidates.length ? el('ul', { class: 'picks' }, candidates.map(one => el('li', {}, el('button', { type: 'button', 'data-focus': `merge-${one.id}`,
         onclick: () => merge(card, one) }, one.number != null && el('span', { class: 'muted', text: `#${one.number}` }), el('bdi', { text: one.name })))))
@@ -254,15 +256,16 @@ function deleteCard(card) {
 // What Share shows (#1379): the card's number, when it was added (#2940) and, once the install receives email, its own
 // address, read from its export when Share opens; its link, and a QR code of it drawn by the Add-on (qr.mjs).
 let shared = null;
+const shareReads = readOrder();
 const frameAt = boardPage.dataset.frame;
 function drawCardShare(card, shell) {
   const link = new URL(`${frameAt}/c/${card.id}`, location.origin).href;
   if (shared?.id !== card.id) {
     shared = { id: card.id, read: null, qr: false };
-    api('GET', `cards/${card.id}`).then(read => { if (shared?.id === card.id) { shared.read = read; if (held.popover === 'share' && held.opened === card.id) drawCard(); } }, () => {});
+    shareReads.ask(() => api('GET', `cards/${card.id}`), read => { if (shared?.id === card.id) { shared.read = read; if (held.popover === 'share' && held.opened === card.id) drawCard(); } }, undefined, { anew: true });
   }
   const number = card.number ?? shared.read?.number;
-  const copy = (value, done) => navigator.clipboard?.writeText(value).then(() => say(t(done)), () => {});
+  const copy = done => (done.link ? copyLink(card.name, link) : navigator.clipboard?.writeText(done.value))?.then(() => say(t(done.said)), () => {});
   const linkInput = el('input', { type: 'text', readonly: true, value: link, dir: 'ltr', 'aria-label': t('cardLink'), 'data-focus': 'share-link', onfocus: event => event.target.select() });
   // The card's embed (#1789): a frame of its read-only view, a page of the Add-on served through the gate like every
   // other, at a fixed size, which a person pastes into another page.
@@ -271,7 +274,7 @@ function drawCardShare(card, shell) {
   const embedBox = el('input', { type: 'text', readonly: true, dir: 'ltr', 'aria-label': t('embedCode'), 'data-focus': 'share-embed', onfocus: event => event.target.select() });
   embedBox.value = embedCode;
   const copyField = (input, label, text, done) => el('div', { class: 'copy-field' }, input,
-    el('button', { type: 'button', class: 'copy-icon', 'aria-label': label, 'data-focus': text, onclick: () => copy(done.value, done.said) }, icon('copy', 14)));
+    el('button', { type: 'button', class: 'copy-icon', 'aria-label': label, 'data-focus': text, onclick: () => copy(done) }, icon('copy', 14)));
   const email = shared.read?.email;
   // Trello's Share and more…: Print and Export JSON as rows, the link with Show QR Code, the embed and the card's email, and
   // the card's number at its foot (#2357).
@@ -279,7 +282,7 @@ function drawCardShare(card, shell) {
     el('button', { type: 'button', class: 'card-share-row', 'data-focus': 'print', text: t('printCard'), onclick: () => { held.popover = null; drawCard(); document.body.classList.remove('printing-board'); window.print(); } }),
     el('a', { class: 'card-share-row', href: `api/cards/${card.id}`, download: `card-${number ?? card.id}.json`, 'data-focus': 'export', text: t('exportJson') }),
     el('hr', { class: 'pop-sep' }),
-    el('div', { class: 'field' }, el('span', { class: 'field-name', text: t('cardLink') }), copyField(linkInput, t('copyLink'), 'copy-link', { value: link, said: 'linkCopied' })),
+    el('div', { class: 'field' }, el('span', { class: 'field-name', text: t('cardLink') }), copyField(linkInput, t('copyLink'), 'copy-link', { link: true, said: 'linkCopied' })),
     el('button', { type: 'button', class: 'link-button', 'data-focus': 'qr-toggle', 'aria-expanded': String(Boolean(shared.qr)), text: t(shared.qr ? 'hideQr' : 'showQr'),
       onclick: () => { shared.qr = !shared.qr; drawCard(); cardWindow.querySelector('[data-focus="qr-toggle"]')?.focus(); } }),
     shared.qr && qrCode(link),

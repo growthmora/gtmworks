@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { laneRowsAsync, laneRunAsync } from '../fresh-seed';
 import { signIn } from '../sign-in';
 import { settled } from '../settled';
 import { webPortOf } from '../lane.mjs';
@@ -43,7 +44,6 @@ export const writers:Member[]=[
  {email:'multi@example.com',id:'20000000-0000-0000-0000-000000000005',name:'Multi'},
  ...[1,2,3,4,5].map(n=>({email:`agent${n}@example.com`,id:`30000000-0000-0000-0000-00000000000${n}`,name:`Contributor ${n}`})),
 ];
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const openLimit=15000; const turnLimit=60000;
 // The earlier messages each Conversation holds before any is measured: its Engine session is a populated one.
 const earlier=3;
@@ -79,10 +79,10 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
   const agents:Agent[]=[{id:randomUUID(),name:'Lead',main:true},{id:randomUUID(),name:'Mona',main:false}];
   await engine.profiles(agents);
   const record=engine.record();
-  if(record) query(record);
+  if(record) await laneRunAsync(record);
   const members=writers.slice(0,Math.max(...options.levels));
-  query(`update public.people set language='en' where id in (${members.map(member=>`'${member.id}'`).join(',')})`);
-  query(`do $$ begin
+  await laneRunAsync(`update public.people set language='en' where id in (${members.map(member=>`'${member.id}'`).join(',')})`);
+  await laneRunAsync(`do $$ begin
    update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${profileOf(company,'',true)}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -90,7 +90,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    -- Every Member of the run may talk to the second Agent, as an Owner shares one (agent_visible_to).
    insert into public.member_agent_access(company_id,person_id,agent_id) select '${company}',person,'${agents[1].id}'::uuid from unnest(array[${members.map(member=>`'${member.id}'::uuid`).join(',')}]) person;
   end $$;`);
-  const administrators=new Set((JSON.parse(query(`select person_id from public.members where company_id='${company}' and role='owner'`)) as {person_id:string}[]).map(row=>row.person_id));
+  const administrators=new Set((await laneRowsAsync<{person_id:string}>(`select person_id from public.members where company_id='${company}' and role='owner'`)).map(row=>row.person_id));
   const fault=options.fault;
   // Each Member in a browser of their own, signed in once; their private Conversation made the product's way, from the
   // Agent's empty chat, and filled with earlier messages before anything is measured.
@@ -119,7 +119,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     throw error;
    }
    const conversation=/\/conversations\/([0-9a-f-]{36})$/.exec(page.url())![1];
-   const [row]=JSON.parse(query(`select hermes_session_id from public.conversations where id='${conversation}'`)) as {hermes_session_id:string}[]|[];
+   const [row]=await laneRowsAsync<{hermes_session_id:string}>(`select hermes_session_id from public.conversations where id='${conversation}'`);
    return {...member,context,page,agent,conversation,session:row?.hermes_session_id??'',administrator:administrators.has(member.id)};
   }));
   progress('Team chat being filled, then kept busy');

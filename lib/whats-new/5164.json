@@ -1,0 +1,8 @@
+{
+ "issue": 5164,
+ "date": "2026-12-25",
+ "en": {
+  "title": "Paste an answer, get a whole card",
+  "body": "An answer pasted in a new task's title or a new plan card is a title and a description at once: its first line names it and the rest goes under it."
+ }
+}

@@ -1,0 +1,8 @@
+{
+ "issue": 5418,
+ "date": "2026-12-28",
+ "en": {
+  "title": "Each browser tab names its page, and a Plan card opens in a new tab",
+  "body": "A browser tab now says what is on it, such as a chat's title, a board or an open card, with your unread count in front. On the Plan board, hold Ctrl or Cmd and press a card, or press it with the mouse wheel, to open it in a new tab while the board stays as it is."
+ }
+}

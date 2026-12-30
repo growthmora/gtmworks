@@ -135,7 +135,7 @@ test('a modified press on a Card\'s link leaves it to the browser and opens no C
   expect(document.querySelector('.cw'), 'no Card window over the board').toBeNull();
   // The same link with no modifier is the board's to open.
   link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
-  expect(push).toHaveBeenCalledWith(null, '', '/c/rs-learning/work/kanban?card=t_copy');
+  expect(push).toHaveBeenCalledWith(null, '', '/c/rs-learning/work/kanban?card=t_copy&board=default');
  } finally {
   window.removeEventListener('click', stay);
   push.mockRestore();

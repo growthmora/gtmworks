@@ -1,5 +1,5 @@
 'use client';
-import { type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { AgentAbout as AboutRead } from '@/lib/agent-about.mjs';
 import type { AgentVoice as VoiceRead } from '@/lib/agent-voice.mjs';
@@ -7,7 +7,8 @@ import type { AgentArchive as ArchiveRead } from '@/lib/agent-archive.mjs';
 import type { StandingPermission } from '@/lib/standing-permissions.mjs';
 import type { AgentSkillRow } from './settings-agent-form';
 import { StandingPermissions } from './standing-permissions';
-import { AgentName, AgentAbout, AgentInstructions, AgentInstructionsReadOnly, AgentSkills, AgentVoice, AgentEffort, AgentVoiceSpeed, AgentModel, AgentFallbackModel, AgentArchive } from './settings-lazy';
+import { useBoardPermissions } from './whiteboard-permissions';
+import { AgentName, AgentAbout, AgentInstructions, AgentInstructionsReadOnly, AgentSkills, AgentVoice, AgentEffort, AgentVoiceSpeed, AgentModel, AgentFallbackModel, AgentArchive, bringAgentCode } from './settings-lazy';
 import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
 import { partUrl, useSettingsPart, foundRead as found, firstReading as reading, PartReading, type PartRead } from './settings-part-read';
 
@@ -20,7 +21,10 @@ type How={state:string,own:boolean,instructions:string,sectionChars:number,limit
 type Skills={state:string,own:boolean,skills:AgentSkillRow[]|null}|null;
 type Permissions={state:string,permissions:StandingPermission[]|null};
 export type AgentModelRead={models:{agents:{model:string|null,own:boolean,choosable:boolean,effort:string|null,fallback?:{model:string|null}|null,options:{provider:string,providerName:string,model:string}[]|null}[]}|null};
-const useAgentPart=<T,>(company:string,agent:string,part:string,asked:number,good:(data:T)=>boolean=found as (data:T)=>boolean,waiting?:(data:T)=>boolean):PartRead<T>=>useSettingsPart<T>(partUrl(company,part,{agent}),asked,good,waiting);
+const useAgentPart=<T,>(company:string,agent:string,part:string,asked:number,good:(data:T)=>boolean=found as (data:T)=>boolean,waiting?:(data:T)=>boolean):PartRead<T>=>{
+ useEffect(()=>{ bringAgentCode(part); },[part]);
+ return useSettingsPart<T>(partUrl(company,part,{agent}),asked,good,waiting);
+};
 // One empty list for every draw: StandingPermissions treats a new list as the server's list drawn again.
 const none:StandingPermission[]=[];
 
@@ -105,11 +109,12 @@ export function ArchivePart({company,agent,asked}:{company:string,agent:string,a
 }
 
 // What the Agent may do without asking again (#166): «Reading…» while its first read is on its way; an Engine that cannot
-// be read draws no section, as an empty list does.
-export function PermissionsPart({company,agent,canRevoke,asked}:{company:string,agent:string,canRevoke:boolean,asked:number}) {
+// be read draws no section, as an empty list does. The whiteboards its Routines may use (#5427) are given here, whatever the first read says.
+export function PermissionsPart({company,slug,agent,name,owner,canRevoke,asked}:{company:string,slug:string,agent:string,name:string,owner:boolean,canRevoke:boolean,asked:number}) {
  const read=useAgentPart<Permissions>(company,agent,'permissions',asked);
+ const boards=useBoardPermissions({company,slug,agent,name,owner,adds:true});
  if(reading(read)) return <PartReading/>;
- return <StandingPermissions key={agent} company={company} agent={agent} permissions={read.data?.permissions??none} canRevoke={canRevoke} heading="h5"/>;
+ return <StandingPermissions key={agent} company={company} agent={agent} permissions={read.data?.permissions??none} canRevoke={canRevoke} boards={boards} heading="h5"/>;
 }
 
 // The Agent's own Skills and their switches (#180), switchable by the Owner and Managers on its own profile once listed.

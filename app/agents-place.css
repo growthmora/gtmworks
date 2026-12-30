@@ -45,13 +45,14 @@
 
 @media (max-width: 720px) {
   .gw .ag-page > .ag-in { padding: 12px 12px 32px; }
+  .gw .ag-tabs { max-width: none; margin-inline: -12px; padding-inline: 12px; }
   .gw .ag-page .sl-find { flex-basis: 100%; max-width: none; }
   .gw .ag-page .sl-bar :is(.sl-find input, .sl-btn) { height: 44px; }
   /* With the title for the reader only, the head is its two controls in one row, by name: the list under it says how many
      Agents there are. */
   .gw .ag-head__count { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   /* The top bar already says Agents, so the list's head keeps its title for the reader only (design-reference-layout round-5.css). */
-  .gw .frame-head:has(+ .app-content > .ag-page) > .contents > .heading > .page-title { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .gw .frame-head[data-agents] > .contents > .heading > .page-title { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .gw .ag-hero { gap: 12px; }
   .gw .ag-hero__about { min-height: 2lh; }
   .gw .ag-tile__about { min-height: 2lh; }
@@ -77,7 +78,7 @@
 @media (max-width: 720px) {
   .gw .ag-head-btn { min-height: 44px; min-width: 44px; justify-content: center; }
   /* A phone's head shows the control's icon; its words stay its name (design-reference-layout: .ph-label). */
-  .gw .frame-head:not(:has(.ag-head__count)) .ag-head-btn > span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .gw .frame-head[data-agents="one"] .ag-head-btn__t { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 /* The Agent's screen keeps the design's frame height on a wide page: a picture, not a wall. */
 .gw .ag-panel .scr-card { max-width: 720px; }

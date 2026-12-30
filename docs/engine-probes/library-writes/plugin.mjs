@@ -73,7 +73,9 @@ await main(async()=>{
   ['`..` as the name',{name:'..'}],['a name with a slash',{name:'brief/notes.txt'}],['an absolute folder',{folder:'/etc',name:'hostname'}],['a hidden name',{name:'.ssh'}],['a colon',{name:'a:b'}]]) {
   expect(`upload, ${label}`,await upload(query,new Uint8Array([1])),422,'"code":"invalid"');
   expect(`new folder, ${label}`,await folder(query),422,'"code":"invalid"');
-  expect(`delete, ${label}`,await remove(query),422,'"code":"invalid"');
+  // A name with a colon that an Agent gave is deleted (#4615), so one is looked for; this folder has none of it.
+  if(label==='a colon') expect(`delete, ${label}`,await remove(query),404,'"code":"missing"');
+  else expect(`delete, ${label}`,await remove(query),422,'"code":"invalid"');
  }
  expect('a target that is not a profile',await remove({target:'../ag',name:'x'}),422,'"code":"invalid"');
  // Links an Agent could plant in its own folder: one to another Agent's folder, one to a file of it, one out of /work.

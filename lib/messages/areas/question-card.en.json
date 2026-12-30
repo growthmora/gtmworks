@@ -11,5 +11,6 @@
   "questionSkipped": "Skipped",
   "questionUnskip": "Answer it",
   "questionConfirm": "Confirm and continue",
-  "questionPartAnswer": "Your answer to: {0}"
+  "questionPartAnswer": "Your answer to: {0}",
+  "questionConfirmFirst": "Every part of the question has an answer. Press “Confirm and continue” on its card, then send this."
 }

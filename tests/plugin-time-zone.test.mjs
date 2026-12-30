@@ -41,6 +41,9 @@ def entry():
         cache[key] = next((line.split(':', 1)[1].strip() for line in text.splitlines() if line.startswith('timezone:')), '')
     return cache[key]
 clock = stub('hermes_time', get_timezone_name=entry, reset_cache=cache.clear)
+# Where a turn's start is kept (askers.py): the plugin's own store.
+import sqlite3
+stub('plugins'); stub('plugins.plugin_storage', plugin_db=lambda name: sqlite3.connect(home / 'store.db'))
 
 spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])
 module = importlib.util.module_from_spec(spec)

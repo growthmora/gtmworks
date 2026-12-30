@@ -32,7 +32,7 @@ export async function POST(request:NextRequest) {
   if(chosen.size>boardArchiveLimit) return reply({error:'boardFileTooLarge'},413);
   const slug=form.get('slug');
   const imported=await importCompanyBoard(db,{company,file:{body:new Uint8Array(await chosen.arrayBuffer()),slug:typeof slug==='string'?slug:null}});
-  if(imported.state==='imported') return reply({board:imported.board});
+  if(imported.state==='imported') return reply({board:imported.board,renamed:imported.renamed,warnings:imported.warnings});
   const [error,status]=failures[imported.state]??failures.failed; return reply({error},status);
  } catch { return reply({error:'boardFailed'},500); }
 }

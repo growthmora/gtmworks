@@ -1,0 +1,8 @@
+{
+ "issue": 5473,
+ "date": "2026-12-28",
+ "en": {
+  "title": "Agents look at what you gave them",
+  "body": "Your agents are now told to follow a business line’s own rules for any work on that line, in a chat too, and to look in the files you gave them before saying they don’t know something."
+ }
+}

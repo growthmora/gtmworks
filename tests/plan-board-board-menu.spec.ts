@@ -301,7 +301,10 @@ test('while a board is being copied the panel says so, and a second press makes 
   let asked=0; let answer=()=>{}; const held=new Promise<void>(resolve=>{ answer=resolve; });
   await admin.page.route(`**/plan/addon/api/boards/${board}/copy`,async route=>{ asked++; await held; await route.continue(); });
   await openPanel(inner,en,'copy');
-  await inner.locator('#copy-board-name').fill('Next year');
+  // The old name is chosen whole, so the new one is typed over it (#5218).
+  await expect(inner.locator('#copy-board-name')).toHaveValue('A year of posts');
+  await expect(inner.locator('#copy-board-name')).toBeFocused();
+  await inner.locator('#copy-board-name').pressSequentially('Next year');
   await inner.locator('#copy-board-button').click();
   await expect(inner.getByText(en.copyBoardWorking)).toBeVisible();
   await expect(inner.locator('#copy-board-button')).toBeDisabled();

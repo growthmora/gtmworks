@@ -1,0 +1,5 @@
+{
+ "issue": 5290,
+ "date": "2026-12-26",
+ "en": { "title": "Settings › Providers says again when the agent engine is stopped", "body": "When your company's agent engine is stopped, Providers says it isn't running and that the install owner can start it from the server, instead of saying it is being read again." }
+}

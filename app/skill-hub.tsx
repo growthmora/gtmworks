@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useCallback, useEffect, useState } from 'react';
 import { send } from './settings-saved';
 import { toast } from './toast';
@@ -34,6 +35,7 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
  const [open,setOpen]=useState<HubSkill|null>(null); const [opening,setOpening]=useState(''); const [openFailed,setOpenFailed]=useState(false);
  const [place,setPlace]=useState('company'); const [busy,setBusy]=useState(''); const [error,setError]=useState('');
  const [places,setPlaces]=useState<Place[]|null>(null); const [placesFailed,setPlacesFailed]=useState(false); const [again,setAgain]=useState(0);
+ const [placeReads]=useState(readOrder); const [searches]=useState(readOrder); const [opens]=useState(readOrder);
  const base=`/api/skill-hub?${new URLSearchParams({company})}`;
  // The places a Skill may go, as the read of what is installed names them: every Agent, and each Agent whose profile is its own.
  const placeName=(id:string)=>id==='company'?s('hubForCompany'):places?.find(one=>one.id===id)?.name??'';
@@ -44,34 +46,38 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
  const uncheckable=installed.length>1&&installed.every(held=>!held.update&&held.status!=='unchecked'&&held.status!=='up_to_date');
 
  useEffect(()=>{
-  let live=true;
+  const left=new AbortController();
   // Each place's own record first, drawn at once; then the hub's sources are asked which Skill has an update.
   // One after the other, so the quick read can never land over the checked one.
   (async()=>{
-   const quick=await read<{places:Place[]}>(`${base}&check=false`);
-   if(!live) return;
+   const quick=(await placeReads.take(()=>read<{places:Place[]}>(`${base}&check=false`),left.signal))?.answer;
+   if(!quick) return;
    if(quick.ok) setPlaces(quick.data?.places??null);
-   const checked=await read<{places:Place[]}>(base);
-   if(!live) return;
+   const checked=(await placeReads.take(()=>read<{places:Place[]}>(base),left.signal))?.answer;
+   if(!checked) return;
    // A place whose check could not be read keeps what its own record said, each Skill's update unknown.
    const known=new Map((quick.data?.places??[]).map(place=>[place.id,place.skills]));
    if(checked.ok) setPlaces((checked.data?.places??[]).map(place=>place.skills!==null?place
     :{...place,skills:known.get(place.id)?.map(held=>({...held,update:false,status:'unavailable'}))??null}));
    setPlacesFailed(!checked.ok&&!quick.ok);
   })();
-  return ()=>{ live=false; };
- },[base,again]);
+  return ()=>left.abort();
+ },[base,again,placeReads]);
 
  const search=async(event:React.FormEvent)=>{
   event.preventDefault();
   const words=query.trim(); if(!words||searching) return;
+  // A Skill still being opened from the list before is not opened over the new one.
+  opens.fence(); setOpening('');
   setSearching(true); setSearchFailed(false); setOpen(null);
-  const answer=await read<{skills:Listing[],more?:boolean}>(`${base}&${new URLSearchParams({search:words})}`);
+  const answer=(await searches.take(()=>read<{skills:Listing[],more?:boolean}>(`${base}&${new URLSearchParams({search:words})}`)))?.answer;
+  if(!answer) return;
   setSearching(false); setResults(answer.data?.skills??null); setMore(answer.data?.more===true); setSearchFailed(!answer.ok);
  };
  const show=async(identifier:string)=>{
   setOpening(identifier); setOpenFailed(false); setError('');
-  const answer=await read<{skill:HubSkill}>(`${base}&${new URLSearchParams({skill:identifier})}`);
+  const answer=(await opens.take(()=>read<{skill:HubSkill}>(`${base}&${new URLSearchParams({skill:identifier})}`)))?.answer;
+  if(!answer) return;
   setOpening(''); setOpen(answer.data?.skill??null); setOpenFailed(!answer.ok);
  };
  // One change through the route; the installed lists are read again whatever the answer, so they show what the engine holds.

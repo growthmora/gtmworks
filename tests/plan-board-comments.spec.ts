@@ -4,8 +4,7 @@ import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
-// The fixed number of comments a card's history gives at once (#1718). Not imported from the Add-on: a spec that reads
-// its server modules would put them in Playwright's transform cache for the specs that import them themselves.
+// The fixed number of comments a card's history gives at once (#1718), written here so a change of it fails this spec.
 const commentsPage=50;
 
 // #1376 (spec #1365 stories 50 to 52): a Plan card's comments, its history and watching. A Member comments on a card in
@@ -258,6 +257,7 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   expect((await call(author.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
   const ideas=(await call(author.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
   const card=(await call(author.request,'POST',`lists/${ideas}/cards`,{name:'Launch post'})).body.id as string;
+  await call(author.request,'POST',`lists/${ideas}/cards`,{name:'Next up'});
   await call(author.request,'POST',`cards/${card}/members`,{person:people.reviewer});
 
   // Both open the card at its address.
@@ -283,7 +283,20 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   await expect(box).toHaveValue('**Draft** is ready @مدير ');
   await author.page.keyboard.type('please look');
   await box.press('Control+Enter');
+  // Sent, its box closes to the button and the card has the keyboard, so J and K go through the list at once (#5455).
+  await expect(box).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await author.page.keyboard.press('j');
+  await expect(mine.getByRole('dialog',{name:'Next up'})).toBeVisible();
+  await author.page.keyboard.press('k');
+  await expect(open).toBeVisible();
+  // The next comment is one press away, in an empty box; Escape from it gives the card the keyboard again.
+  await open.getByRole('button',{name:t.writeComment}).click();
+  await expect(box).toBeFocused();
   await expect(box).toHaveValue('');
+  await author.page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(open).toBeFocused();
   const comment=open.locator('.history-item.comment').first();
   await expect(comment.locator('strong')).toHaveText('Draft');
   await expect(comment.locator('.mention')).toHaveText('@مدير');
@@ -307,6 +320,9 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   await expect(theirBox).toHaveValue('@مراجع ');
   await reader.page.keyboard.type('on it');
   await seen.getByRole('button',{name:t.postComment,exact:true}).click();
+  // Sent by a press of Comment, which is disabled while it sends, the card has the keyboard too.
+  await expect(theirBox).toHaveCount(0);
+  await expect(seen).toBeFocused();
   await expect(open.locator('.history-item.comment').first().locator('.mention')).toHaveText('@مراجع');
   expect((await laneRowsAsync(`select body from plan_board.comments where card_id='${card}' and person_id='${people.manager}'`))).toEqual([{body:`[@مراجع](mention:${people.reviewer}) on it`}]);
   // Another's comment offers neither Edit nor Delete.
@@ -340,7 +356,7 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   // A link to the comment: copied as gtmworks's own address, and opened, the card opens at that comment.
   await ownComment.getByRole('button',{name:t.copyCommentLink}).click();
   const clipboard=()=>author.page.evaluate(()=>navigator.clipboard.readText());
-  await expect.poll(clipboard).toBe(`${new URL(author.page.url()).origin}${frame}/c/${card}#comment-${id}`);
+  await expect.poll(clipboard).toBe(`${new URL(author.page.url()).origin}${frame}/c/${card}?comment=${id}`);
   const link=await clipboard();
   const visitor=await reader.context.newPage();
   await visitor.goto(link);
@@ -348,6 +364,17 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   await expect(linked).toHaveClass(/linked/);
   await expect(linked).toBeInViewport();
   await expect(visitor).toHaveURL(link);
+  // On a card opened from a filtered board, the comment's time is a place on the page as it is: the filter stays, and the
+  // page inside is the same document (#5009).
+  await visitor.goto(`${frame}/c/${card}?filter=keyword:launch`);
+  const time=linked.locator('a.time');
+  await expect(time).toBeVisible();
+  await expect(visitor).toHaveURL(url=>url.searchParams.get('filter')==='keyword:launch');
+  await inside(visitor).locator('html').evaluate(page=>page.setAttribute('data-kept','yes'));
+  await time.click();
+  await expect(linked).toHaveClass(/linked/);
+  await expect(visitor).toHaveURL(url=>url.searchParams.get('comment')===id&&url.searchParams.get('filter')==='keyword:launch');
+  await expect(inside(visitor).locator('html')).toHaveAttribute('data-kept','yes');
   await visitor.close();
 
   // The author deletes their own, once they confirm; it goes for both.
@@ -398,13 +425,91 @@ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to 
   // A link to a comment older than the first page opens the card at it too, reading the pages until it is in.
   const oldest=(await laneRowsAsync(`select id from plan_board.comments where card_id='${card}' order by made_at limit 1`))[0].id;
   const deepLink=await author.context.newPage();
-  await deepLink.goto(`${new URL(author.page.url()).origin}${frame}/c/${card}#comment-${oldest}`);
+  // As a comment was linked to before #5006, in emails already sent.
+  await deepLink.goto(`${frame}/c/${card}#comment-${oldest}`);
   const atComment=inside(deepLink).locator(`[data-comment="${oldest}"]`);
   await expect(atComment).toHaveClass(/linked/);
   await expect(atComment).toBeInViewport();
+  await expect(deepLink).toHaveURL(`${frame}/c/${card}?comment=${oldest}`);
   await deepLink.close();
+  // Its link as the board copies it, opened signed out (from an email, on a phone whose session ended), is at the comment
+  // once signed in, and so is a reload (#5006).
+  await many.locator(`[data-comment="${oldest}"]`).getByRole('button',{name:t.copyCommentLink}).click();
+  await expect.poll(clipboard).toContain(oldest);
+  const {pathname,search,hash}=new URL(await clipboard());
+  const signedOut=await signedIn(browser,'manager@example.com',`${pathname}${search}${hash}`);
+  try {
+   const reached=inside(signedOut.page).locator(`[data-comment="${oldest}"]`);
+   await expect(reached).toHaveClass(/linked/);
+   await expect(reached).toBeInViewport();
+   await signedOut.page.reload();
+   await expect(reached).toBeInViewport();
+  } finally { await signedOut.context.close(); }
   await author.page.screenshot({path:test.info().outputPath(`plan-board-comments-en.png`)});
  } finally { await author.context.close(); await reader.context.close(); }
+});
+
+test('the @ list open in a comment or a description stays open, on the line chosen, as the card is drawn again under it, and closes when the person leaves the box (#5482)',async({browser})=>{
+ const member=await signedIn(browser,'manager@example.com');
+ try {
+  const board=(await call(member.request,'POST','boards',{name:'Open lists'})).body.id as string;
+  const list=(await call(member.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(member.request,'POST',`lists/${list}/cards`,{name:'Launch post'})).body.id as string;
+  expect((await call(member.request,'POST',`cards/${card}/comments`,{body:'First thought'})).status).toBe(201);
+  // The card's history is answered once an @ is typed, as on a slow network.
+  let release=()=>{};
+  const typed=new Promise<void>(go=>{ release=go; });
+  await member.page.route(`**/api/cards/${card}/history`,async route=>{ await typed; await route.continue(); });
+  await member.page.goto(`${frame}/c/${card}`);
+  const open=inside(member.page).getByRole('dialog',{name:'Launch post'});
+  await open.getByRole('button',{name:en.writeComment}).click();
+  const box=open.locator('.comment-input'), options=open.getByRole('listbox',{name:en.mentionSomeone}).getByRole('option');
+  await box.pressSequentially('@');
+  await expect(options.last()).toHaveText(en.mentionNotOnBoard);
+  await box.press('ArrowUp');
+  await expect(options.last()).toHaveAttribute('aria-selected','true');
+  release();
+  await expect(open.locator('.comment-text')).toHaveText('First thought');
+  await expect(box).toBeFocused();
+  await expect(options.last()).toHaveAttribute('aria-selected','true');
+  // The whole card drawn again, by a change made elsewhere that puts more above the box: the box stands where it stood.
+  await member.page.setViewportSize({width:1280,height:700});
+  await options.last().scrollIntoViewIfNeeded();
+  await expect(options.last()).toBeInViewport({ratio:1});
+  const stood=(await box.boundingBox())!.y;
+  expect((await call(member.request,'POST',`cards/${card}/checklists`,{name:'Before launch'})).status).toBe(201);
+  await expect(open.getByText('Before launch')).toBeAttached();
+  await expect(options.last()).toBeInViewport({ratio:1});
+  expect(Math.abs((await box.boundingBox())!.y-stood)).toBeLessThanOrEqual(1);
+  await expect(box).toBeFocused();
+  await expect(options.last()).toHaveAttribute('aria-selected','true');
+  // Left for another control, the list closes.
+  await open.getByRole('button',{name:en.showDetails}).focus();
+  await expect(options).toHaveCount(0);
+
+  await open.getByRole('button',{name:en.addDescription}).click();
+  const description=open.locator('.description-input'), named=open.getByRole('listbox',{name:en.boardMembers}).getByRole('option');
+  await description.pressSequentially('@');
+  await expect(named.first()).toHaveAttribute('aria-selected','true');
+  await description.press('ArrowDown');
+  await expect(named.nth(1)).toHaveAttribute('aria-selected','true');
+  // Scrolled away from the list, the card stays where the person put it.
+  await member.page.setViewportSize({width:1280,height:420});
+  const scrolled=()=>open.evaluate(card=>[card,...card.querySelectorAll('.card-body,.card-main')].map(one=>Math.round(one.scrollTop)));
+  await open.evaluate(card=>{ for(const one of [card,...card.querySelectorAll('.card-body,.card-main')]) one.scrollTop=one.scrollHeight; });
+  const away=await scrolled();
+  expect(Math.max(...away)).toBeGreaterThan(0);
+  await expect(named.nth(1)).not.toBeInViewport();
+  expect((await call(member.request,'PATCH',`cards/${card}`,{complete:true})).status).toBe(200);
+  await expect(open.locator('[data-focus="done"]')).toHaveAttribute('aria-checked','true');
+  expect(await scrolled()).toEqual(away);
+  await expect(description).toBeFocused();
+  await expect(named.nth(1)).toHaveAttribute('aria-selected','true');
+  await description.press('ArrowUp');
+  const chosen=await named.first().locator('bdi').innerText();
+  await description.press('Enter');
+  await expect(description).toHaveValue(new RegExp(`^\\[@${chosen}\\]\\(mention:[0-9a-f-]+\\) $`));
+ } finally { await member.context.close(); }
 });
 
 test('an Observer reads a card\'s comments and watches it, and is offered no box to comment in',async({browser})=>{
@@ -510,7 +615,7 @@ test(`a Member mentions a card and a board in a comment and in a description, ea
   await author.page.keyboard.type('and @Zebra se');
   await offered.locator(`[data-board="${secret}"]`).click();
   await box.press('Control+Enter');
-  await expect(box).toHaveValue('');
+  await expect(box).toHaveCount(0);
   const comment=open.locator('.history-item.comment').first();
   await expect(comment.locator(`[data-mention-card="${target}"] a`)).toHaveText(`@Zebra launch en`);
   await expect(comment.locator(`[data-mention-board="${secret}"] a`)).toHaveText(`@Zebra secrets en`);

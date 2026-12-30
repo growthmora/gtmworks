@@ -5,6 +5,7 @@ import { mergedState, type AppState } from '@/lib/app-catalogue.mjs';
 import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
 import { forgetBoardReads } from '@/app/board-read';
 import { readOrder, type ReadOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 
 // The Company's apps as the browser last read them from /api/company-apps (#201), so no page waits on the Engine. Kept
 // per signed-in person and Company, outside any page, because a refresh draws the Shell again. A
@@ -89,6 +90,10 @@ const withAgentStates=(item:AppItem,states:AgentStates):AppItem=>{
  const agents=item.agents.map(agent=>{ const given=states.get(agent.id); return given?{...agent,state:given.state as typeof agent.state,reason:given.reason}:agent; });
  return {...item,agents,state:mergedState(agents)};
 };
+// An App waits for its test while one of its Agents reads `checking`, whatever the App's own state (#4455): the server keeps
+// each Agent's verdict as its test ends (#2612), so a list read halfway names some Agents connected, and the App with them,
+// while the rest are still checking.
+const awaited=(item:AppItem)=>item.state==='checking'||item.agents.some(agent=>agent.state==='checking');
 // A plain read again (a page drawn after the last read went stale, the sheet opening) keeps what the last tests said
 // (#1948): each Agent the new list reads `checking` keeps the state its app's last test gave it, and the app the state
 // those make, until its new test answers, so a connected app is never shown as checking again nor dropped from the count
@@ -99,8 +104,9 @@ const keepTestedStates=(last:Held|undefined,apps:AppItem[]|null)=>{
  if(!apps||!last?.apps||last.changed) return apps;
  const before=new Map(last.apps.map(item=>[item.key,item]));
  return apps.map(item=>{
-  const old=item.state==='checking'?before.get(item.key):undefined;
-  return old?withAgentStates(item,new Map(old.agents.filter(agent=>agent.state!=='checking').map(agent=>[agent.id,agent]))):item;
+  const old=awaited(item)?before.get(item.key):undefined;
+  const checking=new Set(item.agents.filter(agent=>agent.state==='checking').map(agent=>agent.id));
+  return old?withAgentStates(item,new Map(old.agents.filter(agent=>agent.state!=='checking'&&checking.has(agent.id)).map(agent=>[agent.id,agent]))):item;
  });
 };
 // The list the web process last read for this reader (#2498), which answers with no call to the Engine: null when it kept
@@ -125,6 +131,21 @@ export function readApps(reader:Reader,{now:wanted=false,tests=true}:{now?:boole
  read.run=run; going.set(key,read); listeners.forEach(listener=>listener());
  return run;
 }
+// What one read of the list says: its apps, null when it failed, and whether the server refused this reader.
+// A refusal names whom it refused (#3262): a 403 for another person (another tab signed in as someone without access) is an
+// answer for someone else, as a list read for them is; a 401, or a 403 for this person, is the refusal of this reader.
+// An answer for another person says nothing of this one's apps: it is taken as a read that failed (#3261), so a list this tab
+// read stays, one only the web process kept is tested, and with nothing held the list reads as unreadable rather than being
+// read with nothing on its way. The Shell's next draw names the new person.
+type ListAnswer={apps:AppItem[]|null,refused:boolean};
+async function fetchList(reader:Reader,signal:AbortSignal):Promise<ListAnswer> {
+ const response=await fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}`,{cache:'no-store',signal});
+ const body:unknown=response.ok||response.status===403?await response.json().catch(()=>null):null;
+ const named=typeof body==='object'&&body!==null&&typeof Reflect.get(body,'person')==='string';
+ const foreign=body!==null&&!readFor(reader,body)&&(response.ok||named);
+ const apps=response.ok&&!foreign&&typeof body==='object'&&body!==null?Reflect.get(body,'apps'):undefined;
+ return {apps:Array.isArray(apps)?apps as AppItem[]:null,refused:!foreign&&(response.status===401||response.status===403)};
+}
 async function readList(reader:Reader,now:boolean,control:Going) {
  const asked=signIns;
  const key=keyOf(reader);
@@ -148,11 +169,13 @@ async function readList(reader:Reader,now:boolean,control:Going) {
  // to show, behind Settings' reads, unless a part that shows the list asks for it meanwhile (#3228).
  // A retired read draws nothing (#3236): one still waiting is skipped and never goes, and the answer of one already sent is
  // dropped, since the read that retired it (a change's, or the next person's) is the one that answers.
- let refused=false; let retired=false;
+ let retired=false;
  control.retire=()=>{ retired=true; control.send(); };
- let asking:Promise<Response>|undefined;
- const ask=()=>asking??=(retired?Promise.reject(new Error('retired')):fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}`,{cache:'no-store'}));
- let sent:Promise<Response>;
+ // One never answered is over at its limit, counted from when it is sent (lib/within-limit.ts, #5042): it is a read that failed,
+ // and `going` lets the next one go.
+ let asking:Promise<ListAnswer>|undefined;
+ const ask=()=>asking??=(retired?Promise.reject(new Error('retired')):withinLimit(new AbortController().signal,signal=>fetchList(reader,signal)));
+ let sent:Promise<ListAnswer>;
  if(now) sent=ask();
  else {
   const skip=new AbortController();
@@ -162,19 +185,7 @@ async function readList(reader:Reader,now:boolean,control:Going) {
   const waited=shown.then(has=>has?behindReads(ask,skip.signal).catch(error=>skip.signal.aborted?ask():Promise.reject(error)):ask());
   sent=Promise.race([waited,wanted.then(ask)]);
  }
- // A refusal names whom it refused (#3262): a 403 for another person (another tab signed in as someone without access) is an
- // answer for someone else, as a list read for them is; a 401, or a 403 for this person, is the refusal of this reader.
- // An answer for another person says nothing of this one's apps: it is taken as a read that failed (#3261), so a list this tab
- // read stays, one only the web process kept is tested, and with nothing held the list reads as unreadable rather than being
- // read with nothing on its way. The Shell's next draw names the new person.
- const read=await sent.then(async response=>{
-  const body:unknown=response.ok||response.status===403?await response.json().catch(()=>null):null;
-  const named=typeof body==='object'&&body!==null&&typeof Reflect.get(body,'person')==='string';
-  const foreign=body!==null&&!readFor(reader,body)&&(response.ok||named);
-  refused=!foreign&&(response.status===401||response.status===403);
-  const apps=response.ok&&!foreign&&typeof body==='object'&&body!==null?Reflect.get(body,'apps'):undefined;
-  return Array.isArray(apps)?apps as AppItem[]:null;
- }).catch(()=>null);
+ const {apps:read,refused}=await sent.catch(():ListAnswer=>({apps:null,refused:false}));
  const ours=stillFor(reader,asked);
  if(refused&&ours) refuse(reader);
  // A retired read still says when the person was refused: a list this tab did not read itself is no longer theirs to see,
@@ -198,11 +209,11 @@ async function readList(reader:Reader,now:boolean,control:Going) {
  const apps=read??last?.apps??null;
  const list=++lists;
  const wantsTests=control.tests;
- const checking=(apps??[]).filter(app=>app.state==='checking').map(app=>[app.key,app] as const);
+ const checking=(apps??[]).filter(awaited).map(app=>[app.key,app] as const);
  const testing=wantsTests?new Map(checking):new Map<string,AppItem>();
  held.set(key,{apps:keepTestedStates(last,apps),at:read?Date.now():0,list,testing,fresh:!!read,tested:wantsTests||(!read&&!!last?.tested)});
  listeners.forEach(listener=>listener());
- // Each app that is on reads `checking` until its own test answers (#898, ADR 0030): the list is drawn at once, each
+ // Each app that is on reads `checking`, on one Agent or on all, until its own test answers (#898, ADR 0030): the list is drawn at once, each
  // test is its own request, in Settings' queue of four, and no row waits for another to be drawn; the Engine still
  // answers one Company's tests one after another (#1363). A list a part saw without asking for tests asks none (#3892).
  if(wantsTests) for(const app of testing.keys()) void testApp(reader,key,app,asked,list);
@@ -219,7 +230,10 @@ function refuse(reader:Reader) {
 type TestedAgent={id:string,state:AppState|null,reason?:string};
 type Tested={state:AppState,agents:TestedAgent[]};
 // A test that fails is asked again after a pause, longer each time, a few times, while its list still waits for it. One
-// that never answers leaves the app as its list read it, checking, not a kept state no test confirmed.
+// never answered is over at its limit (lib/within-limit.ts, #5042), counted from when Settings' queue sends it, so it fails as
+// any other does and its place in the queue is free. An app no test answered is given up on as `unchecked`
+// ("Couldn’t check", which offers another try), each Agent its list read `checking` with it: never checking for good, nor a kept
+// state no test confirmed.
 const testAgain=[3000,10000,30000];
 // A test is sent only while it still speaks for its reader and its list still waits for the app (#3272): a retry whose list was
 // read again, or whose person signed out, sends nothing, takes no place in Settings' queue's calls to the Engine, and never takes
@@ -231,12 +245,12 @@ async function testApp(reader:Reader,key:string,app:string,asked:number,list:num
  let dropped=false;
  const read=await settingsReads(()=>{
   if(!stillAwaited(reader,key,app,asked,list)) { dropped=true; return Promise.resolve(null); }
-  return fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}&test=${encodeURIComponent(app)}`,{cache:'no-store'})
-   .then(response=>response.ok?response.json() as Promise<Tested>:null);
+  return withinLimit(new AbortController().signal,signal=>fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}&test=${encodeURIComponent(app)}`,{cache:'no-store',signal})
+   .then(response=>response.ok?response.json() as Promise<Tested>:null));
  }).catch(()=>null);
  if(dropped||!stillFor(reader,asked)) return;
  // A test answered for another person says nothing of this one's app: it is a test that failed (#3261), asked again a few times,
- // then the app is left as its list read it and no longer awaited.
+ // then the app is left unchecked and no longer awaited.
  const answer=read!==null&&readFor(reader,read)?read:null;
  const entry=held.get(key);
  // A newer read listed the apps again: its own tests answer it, and this one's answer is dropped.
@@ -249,9 +263,11 @@ async function testApp(reader:Reader,key:string,app:string,asked:number,list:num
  const listed=entry.testing.get(app);
  if(!tested&&!listed) return;
  // An older test's answer shows its state, and the app stays awaited (in `testing`) for the newer test still on its way.
- const testing=new Map(entry.testing); if(latestTests.get(id)===mine) testing.delete(app);
+ const testing=new Map(entry.testing); const last=latestTests.get(id)===mine; if(last) testing.delete(app);
+ // Given up on, the app is unchecked; one a newer test still waits for stays as it was listed, checking.
+ const unanswered=(item:AppItem)=>last?withAgentStates(item,new Map(item.agents.filter(agent=>agent.state==='checking').map(agent=>[agent.id,{state:'unchecked'}]))):item;
  // The Engine's own short reason goes with the Agent it refused, and is dropped when that Agent no longer has one (#947, #1025).
- const answered=(item:AppItem)=>tested?{...withAgentStates(item,new Map(tested.agents.map(agent=>[agent.id,agent]))),state:tested.state}:listed!;
+ const answered=(item:AppItem)=>tested?{...withAgentStates(item,new Map(tested.agents.map(agent=>[agent.id,agent]))),state:tested.state}:unanswered(listed!);
  held.set(key,{...entry,testing,apps:entry.apps.map(item=>item.key!==app?item:answered(item))});
  listeners.forEach(listener=>listener());
 }

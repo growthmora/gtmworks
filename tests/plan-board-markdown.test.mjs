@@ -73,3 +73,41 @@ test('a mention of a Plan card or a board reads as its id, is kept with no title
  assert.equal(picked.handle({kind:'card',id:card,name:'Launch'}),'Launch');
  assert.equal(picked.kept('@Launch now'),`[@Launch](card:${card}) now`);
 });
+
+test('a line between bars with a row of dashes under it reads as a table, its cells as inline Markdown (#5314)',async()=>{
+ const table=(head,...rows)=>({kind:'table',head,rows});
+ assert.deepEqual(read('Prices\n| Item | Price |\n| --- | :---: |\n| **Cup** | 45 |\n| Bag | |\nafter'),[paragraph(text('Prices')),
+  table([[text('Item')],[text('Price')]],[[{kind:'strong',inline:[text('Cup')]}],[text('45')]],[[text('Bag')],[]]),paragraph(text('after'))]);
+ // A bar kept in a cell, in its words or its code.
+ assert.deepEqual(read('| a \\| b | `c\\|d` |\n|---|---|'),[table([[text('a | b')],[{kind:'code',text:'c|d'}]])]);
+ // A row longer than the head keeps its words, and a table stands in a quote and a list's item too.
+ assert.deepEqual(read('| a |\n| -- |\n| b | c |'),[table([[text('a')]],[[text('b')],[text('c')]])]);
+ assert.deepEqual(read('> | a |\n> | -- |'),[{kind:'quote',blocks:[table([[text('a')]])]}]);
+ assert.deepEqual(read('- one\n  | a |\n  | -- |'),[{kind:'list',ordered:false,start:1,items:[[paragraph(text('one')),table([[text('a')]])]]}]);
+ // One dash is no row of dashes, as on a Task.
+ assert.deepEqual(read('| a |\n| - |')[0].kind,'paragraph');
+ // A wide head over thousands of short rows is only the cells written.
+ const [big]=read(`${'|'.repeat(8000)}\n|--|\n${'||\n'.repeat(2700)}`);
+ assert.equal(big.rows.flat().length,2700);
+ // Bars with no dashes under them are words, and so is a line of bars over a divider.
+ assert.deepEqual(read('| a | b |\n| c | d |'),[paragraph(text('| a | b |'),{kind:'break'},text('| c | d |'))]);
+ assert.deepEqual(read('| a |\n---'),[paragraph(text('| a |')),{kind:'rule'}]);
+ const { linksIn, agentMentionsIn } = await import('../addons/plan-board/comments.mjs');
+ const card='72000000-0000-4000-8000-000000000001', agent='73000000-0000-4000-8000-000000000001';
+ const mentioning=`| Who | Card |\n| --- | --- |\n| [@Rami](agent:${agent}) | [@card](card:${card}) |`;
+ assert.deepEqual([agentMentionsIn(mentioning),linksIn(mentioning).cards],[[agent],[card]]);
+ const { direction }=globalThis.planBoardMarkdown;
+ assert.deepEqual(['| البند |\n| -- |\n| Cup |','| 1 |\n| -- |\n| كوب |','| Item |\n| -- |\n| كوب |'].map(one=>direction(read(one)[0])),['rtl','rtl','ltr']);
+});
+
+test('a list and a quote stand on the side of their own first letter, so an Arabic one has its marks beside its words',()=>{
+ const { direction }=globalThis.planBoardMarkdown;
+ const side=markdown=>direction(read(markdown)[0]);
+ assert.equal(side('- كابشن قصير\n- صورة 1080x1350'),'rtl');
+ assert.equal(side('1. 5:30 **مساءً**'),'rtl');
+ assert.equal(side('- 1\n\n  - نقطة جوه نقطة'),'rtl');
+ assert.equal(side('> ملاحظة: السعر 450 EGP'),'rtl');
+ assert.equal(side('- Reel بالعامية\n- صورة'),'ltr');
+ assert.equal(side('- 1080x1350'),'ltr');
+ assert.equal(side('- 🎉'),'ltr');
+});

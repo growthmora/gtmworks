@@ -403,6 +403,13 @@ test(`a Member uses every keyboard shortcut of a board, undoes, makes again and 
   await expect(status).toHaveText(en.redone);
   await expect.poll(async()=>(await card('One'))?.labels).toEqual([yellow.id]);
   await expect(one.locator('.label-bar')).toHaveCount(1);
+  // With Ctrl as in any other program (#5296): Ctrl+Z undoes, Ctrl+Shift+Z makes it again.
+  await page.keyboard.press('Control+z');
+  await expect(status).toHaveText(en.undone);
+  await expect.poll(async()=>(await card('One'))?.labels).toEqual([green.id,yellow.id]);
+  await page.keyboard.press('Control+Shift+Z');
+  await expect(status).toHaveText(en.redone);
+  await expect.poll(async()=>(await card('One'))?.labels).toEqual([yellow.id]);
   // R does the last change again on another card: the second label taken off One and put back, then R on Two puts it
   // there too; pressed again, Two has it already and there is nothing to repeat.
   await one.focus();
@@ -497,8 +504,39 @@ test(`a Member uses every keyboard shortcut of a board, undoes, makes again and 
   // On AZERTY, M is where `;` is on others and `-` where 6 is: each is the key it writes.
   await opened.focus();
   await azerty('m','Semicolon');
-  await expect(opened.getByRole('dialog',{name:en.members})).toBeVisible();
+  const members=opened.getByRole('dialog',{name:en.members}), findMember=members.getByRole('searchbox',{name:en.searchMembers});
+  await expect(members).toBeVisible();
+  // A box opens on its first field, where a letter is a letter, as it is on a button of the box (#5455).
+  await expect(findMember).toBeFocused();
+  await page.keyboard.type('j');
+  await expect(findMember).toHaveValue('j');
+  await members.getByRole('button',{name:en.close}).focus();
+  await page.keyboard.press('j');
+  await expect(members).toBeVisible();
+  await expect(opened.getByRole('textbox',{name:en.cardTitle})).toHaveValue('After One');
+  // Closed, the keyboard is on the button that opens it, and the card's letters work from there with no press between.
+  // Space and Enter still press the button, and join nothing.
   await page.keyboard.press('Escape');
+  await expect(members).toHaveCount(0);
+  for(const press of [' ','Enter']) {
+   await page.keyboard.press(press);
+   await expect(findMember).toBeFocused();
+   await page.keyboard.press('Escape');
+   await expect(members).toHaveCount(0);
+  }
+  expect((await read()).lists[0].cards.find(one=>one.name==='After One')?.members).toEqual([]);
+  await page.keyboard.press('d');
+  const dates=opened.getByRole('dialog',{name:en.dates});
+  await expect(dates.getByRole('checkbox',{name:en.dueDate,exact:true})).toBeFocused();
+  await dates.getByRole('button',{name:en.close}).click();
+  await page.keyboard.press('l');
+  const labels=opened.getByRole('dialog',{name:en.labels});
+  await expect(labels.getByRole('searchbox',{name:en.searchLabels})).toBeFocused();
+  await labels.getByRole('button',{name:en.close}).click();
+  await page.keyboard.press('k');
+  await expect(opened.getByRole('textbox',{name:en.cardTitle})).toHaveValue('One');
+  await page.keyboard.press('j');
+  await expect(opened.getByRole('textbox',{name:en.cardTitle})).toHaveValue('After One');
   await opened.focus();
   await azerty('-','Digit6');
   await expect(opened.getByRole('dialog',{name:en.addChecklist})).toBeVisible();
@@ -540,6 +578,27 @@ test(`a Member uses every keyboard shortcut of a board, undoes, makes again and 
   await menu.getByRole('button').first().focus();
   await page.keyboard.press(']');
   await expect(menu).toBeHidden();
+  // Once the new-card box closes, the keyboard is on "Add a card": the board's letters work from there (#5455).
+  const adds=inner.locator(`[data-list="${ideas}"] .add-card`);
+  await adds.click();
+  await expect(composer).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(adds).toBeFocused();
+  await page.keyboard.press('j');
+  await expect(inner.locator('#canvas [data-card]').first()).toBeFocused();
+  // Space on a button presses it, and joins no card under the pointer.
+  await adds.focus();
+  await one.hover();
+  await page.keyboard.press(' ');
+  await expect(composer).toBeFocused();
+  await page.keyboard.press('Escape');
+  // A list's menu keeps its keys.
+  await inner.locator(`[data-list="${ideas}"] .list-menu-button`).click();
+  const item=inner.getByRole('menuitem').first();
+  await item.focus();
+  await page.keyboard.press('j');
+  await expect(item).toBeFocused();
+  await page.keyboard.press('Escape');
   // Everyone on the board sees the shortcuts' changes: they are in its activity, the undo and redo marked so.
   const entries=await activity(request,board);
   expect(entries.filter(entry=>entry.undo==='undo').length).toBeGreaterThanOrEqual(3);
@@ -551,6 +610,8 @@ test(`a Member uses every keyboard shortcut of a board, undoes, makes again and 
   await two.hover();
   await page.keyboard.press('Control+c');
   await expect(status).toHaveText(en.cardCopied);
+  // The link pasted elsewhere opens the card in gtmworks, not the Add-on's page alone (#5446).
+  expect(new URL(await inner.locator('body').evaluate(()=>navigator.clipboard.readText())).pathname).toMatch(/^\/c\/[^/]+\/plan\/c\/[0-9a-f-]{36}$/);
   await doingList.hover();
   await page.keyboard.press('Control+v');
   await expect(status).toHaveText(en.cardPasted);
@@ -769,6 +830,11 @@ test(`a Member turns the board's keyboard shortcuts off and on from the shortcut
   expect(taken).toBe(false);
   expect((await contents(request,board)).lastChange).toBe(before);
   expect(cardIn(await contents(request,board),one)?.name).toBe('One renamed');
+  // Ctrl+Z is no single key: it undoes with the shortcuts off too, and Ctrl+Y makes it again (#5296).
+  await page.keyboard.press('Control+z');
+  await expect.poll(async()=>cardIn(await contents(request,board),one)?.name).toBe('One');
+  await page.keyboard.press('Control+y');
+  await expect.poll(async()=>cardIn(await contents(request,board),one)?.name).toBe('One renamed');
   // The shortcuts list shows the same setting, off, and turning it on there brings the keys back.
   await page.keyboard.press('?');
   const list=inner.getByRole('dialog',{name:en.shortcutsTitle});
@@ -859,5 +925,73 @@ test('a card moved by `.` beside a card whose add is then refused is saved among
   await expect.poll(async()=>(await contents(request,board)).lists.map(list=>[list.name,list.cards.map(card=>card.name)]),{timeout:15000})
    .toEqual([['Ideas',[]],['Doing',['A','C']]]);
   await expect.poll(()=>doingList.locator('.card-title-text').allTextContents()).toEqual(['A','C']);
+ } finally { await context.close(); }
+});
+
+// An element that an observer of the page around the frame is handed before any script of the frame's has touched it is an
+// element of that page's window, not of the frame's: `instanceof` in the frame says it is none (#5261, #5266).
+test('? typed in a field the page around the frame reached first is written there, and opens no list of shortcuts (#5266)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ try {
+  // The boards' search field is drawn from two boards up.
+  for(const name of ['Reached first','Reached second']) expect((await call(page.request,'POST','boards',{name})).status).toBe(201);
+  // The Add-on's scripts are held until the outer page has been handed the field.
+  let release=()=>{};
+  const held=new Promise<void>(done=>{ release=done; });
+  await page.route(/\/plan\/addon\/assets\/.*\.js(\?|$)/,async route=>{ await held; await route.continue(); });
+  await page.goto(frame,{waitUntil:'commit'});
+  await page.waitForFunction(()=>{
+   const at=document.querySelector<HTMLIFrameElement>('iframe[name="gw-plan"]')?.contentDocument;
+   return Boolean(at?.querySelector('#board-search')&&at.querySelector('#shortcuts'));
+  });
+  // The field's bar is drawn anew from its own markup, so its elements are new ones that only the observer is handed.
+  await page.evaluate(()=>new Promise<void>(done=>{
+   const bar=document.querySelector<HTMLIFrameElement>('iframe[name="gw-plan"]')!.contentDocument!.querySelector('.hm-bar')!;
+   new MutationObserver(records=>{
+    // Kept, so the browser does not make them again for the frame's scripts.
+    Object.assign(window,{reached:records.flatMap(record=>[...record.addedNodes])});
+    done();
+   }).observe(bar,{childList:true});
+   bar.innerHTML=String(bar.innerHTML);
+  }));
+  release();
+  const inner=inside(page);
+  const field=inner.locator('#board-search'), list=inner.getByRole('dialog',{name:en.shortcutsTitle});
+  await expect(inner.locator('html')).toHaveAttribute('data-wired','true');
+  // The Add-on's keys are heard: ? outside a field opens the list, and Escape closes it.
+  await inner.locator('body').press('?');
+  await expect(list).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+  expect(await field.evaluate(node=>node instanceof HTMLElement),'the outer page reached the field first').toBe(false);
+  await field.focus();
+  await page.keyboard.type('?');
+  await expect(field).toHaveValue('?');
+  await expect(list).toBeHidden();
+ } finally { await context.close(); }
+});
+
+test('a right-click on a card\'s name the page around the frame reached first opens the card\'s quick editor (#5266)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Reached by the pointer'})).body.id as string;
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'One'})).body.id as string;
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page), name=inner.locator(`[data-card="${card}"] .card-title-text`);
+  await expect(inner.locator('html')).toHaveAttribute('data-wired','true');
+  await expect(name).toHaveText('One');
+  // The name is drawn anew from its own markup, so it is a new element that only the outer page's observer is handed.
+  await page.evaluate(id=>new Promise<void>(done=>{
+   const old=document.querySelector<HTMLIFrameElement>('iframe[name="gw-plan"]')!.contentDocument!.querySelector(`[data-card="${id}"] .card-title-text`)!;
+   new MutationObserver(records=>{
+    Object.assign(window,{reached:records.flatMap(record=>[...record.addedNodes])});
+    done();
+   }).observe(old.parentElement!,{childList:true});
+   old.outerHTML=String(old.outerHTML);
+  }),card);
+  expect(await name.evaluate(node=>node instanceof Element),'the outer page reached the name first').toBe(false);
+  await name.click({button:'right'});
+  await expect(inner.locator('textarea.quick-name')).toHaveValue('One');
  } finally { await context.close(); }
 });

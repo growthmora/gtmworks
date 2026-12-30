@@ -22,7 +22,7 @@ let made = 0;
 const cardOf = (id: string, change: Partial<CompanyCard> = {}): CompanyCard => ({
  id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, question: null, limit: null, line: null, madeBy: null,
  createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true, priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null,
- modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments: [], review: null, activity: [], runs: [], files: [], ...change,
+ modelOverride: null, providerOverride: null, effort: null, blocks: 0, failures: 0, cause: null, latest: null, steps: [], waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments: [], review: null, activity: [], runs: [], files: [], ...change,
 });
 // The browser's kept drafts, as lib/unsent-draft writes them.
 const kept = () => JSON.parse(localStorage.getItem('gtmworks:unsent') ?? 'null') as { person: string, drafts: Record<string, { text: string, from?: string }> } | null;
@@ -119,6 +119,26 @@ test('a description typed and left comes back with its field open, and a cancel 
  await expect.element(again.getByRole('textbox', { name: 'Description' })).toHaveValue('Tell the old students.\n\nOnly the 2025 group.');
  await again.getByRole('button', { name: 'Cancel' }).click();
  expect(draftOf(`card:${card.id}:description`)).toBeUndefined();
+});
+
+// #5209: typed back to what it said, a field is nothing to keep. It was kept as an emptied one, and came back empty.
+for (const { what, opener, field, said } of [
+ { what: 'title', opener: 'Launch email', field: 'Task title', said: 'Launch email' },
+ { what: 'description', opener: 'Edit the description', field: 'Description', said: 'Tell the old students.' },
+]) test(`a ${what} typed in and typed back to what it said keeps nothing, and its field stays closed after a reload`, async () => {
+ const card = cardOf(`t_${++made}`, { title: 'Launch email', description: 'Tell the old students.' });
+ const screen = await open(card);
+ await screen.getByRole('button', { name: opener }).click();
+ const box = screen.getByRole('textbox', { name: field });
+ await box.fill('Something else');
+ expect(draftOf(`card:${card.id}:${what}`)).toMatchObject({ text: 'Something else', from: said });
+ await box.fill(said);
+ await expect.element(box).toHaveValue(said);
+ expect(draftOf(`card:${card.id}:${what}`)).toBeUndefined();
+ await screen.unmount();
+ const again = await open(card);
+ await expect.element(again.getByRole('button', { name: opener })).toBeVisible();
+ await expect.element(again.getByRole('textbox', { name: field })).not.toBeInTheDocument();
 });
 
 test('drafts are per person and per Card: another Card and another person on the same browser show nothing', async () => {

@@ -67,9 +67,7 @@ async function talks(list:Talk[]) {
 }
 const talk=async(one:Talk)=>(await talks([one]))[0];
 const sidebar=(page:Page)=>page.locator('#sb-recent .thread-row .thread-item');
-// The lists' own reads of an Agent's sessions: its 100 newest (lib/conversation-list.ts). The worker's check for an Agent's
-// reply reads each Agent's newest 20 every 5 seconds whatever any page does (lib/agent-replies.mjs, #1031), so those are
-// not counted (#1244). The worker's slow drift check asks for its rows' own sessions by their ids, once every five
+// The lists' own reads of an Agent's sessions: its 100 newest (lib/conversation-list.ts). The worker's slow drift check asks for its rows' own sessions by their ids, once every five
 // minutes (lib/conversation-drift.mjs), and is not counted.
 const listReads=()=>fake.settings.managementRequests.filter(request=>/^\/api\/plugins\/gtmworks\/session-list\?(?=.*[?&]limit=100(&|$))/.test(String(request.path))).length;
 
@@ -126,7 +124,9 @@ test('renaming writes the title on the Engine, and the list and the chat head sh
  await page.getByRole('menuitem',{name:'Rename'}).click();
  const field=page.getByRole('dialog',{name:'Rename the conversation'}).getByLabel('Name');
  await expect(field).toHaveValue('Draft the webinar invite');
- await field.fill('Webinar invite');
+ // The old title is chosen whole, so the new one is typed over it (#5218).
+ await expect(field).toBeFocused();
+ await field.pressSequentially('Webinar invite');
  await field.press('Enter');
  await expect(page.getByText('Renamed')).toBeVisible();
  expect(fake.settings.sessionTitles.get(`${profile}:${session}`)).toBe('Webinar invite');
@@ -185,7 +185,7 @@ test('All conversations pages by 50 and searches titles and previews',async({pag
  await expect(page.locator('.cv-list .cv-row:has(.cv-face)').filter({hasText:/Batch words \d+/}).first()).toContainText('Batch words 51');
  await page.locator('.app-content').getByRole('button',{name:'Show more'}).click();
  await expect(rows.nth(50)).toBeVisible();
- expect(await rows.count()).toBeGreaterThan(52);
+ await expect.poll(()=>rows.count()).toBeGreaterThan(52);
  await page.getByRole('searchbox').fill('odd title');
  await expect(rows).toHaveCount(1,{timeout:20000});
  await expect(rows.first()).toContainText('The odd title');
@@ -202,10 +202,14 @@ test('after an Agent is deleted on the Engine, its Conversations leave every lis
  await expect(page.locator('#sb-recent')).toContainText('Faye idea',{timeout:20000});
  const removed=await fetch(`${fake.managementAddress}/api/profiles/${fayeProfile}`,{method:'DELETE',headers:{authorization:`Bearer ${fake.settings.key}`}});
  expect(removed.status).toBe(200);
- // Once its last read is no longer fresh the list is read again: the profile is gone, and so are its Conversations.
- await expect.poll(async()=>{ await page.goto('/c/rs-learning/conversations'); await page.locator('.cv-list').waitFor(); return await page.locator('.cv-list').textContent(); },{timeout:90000,intervals:[5000]}).not.toContain('Faye idea');
- await expect(page.locator('#sb-recent')).not.toContainText('Faye idea');
- await expect(page.locator('#sb-recent')).not.toContainText('Audiences');
+ // Past its freshness on the server's clock the list is read again: the profile is gone, and so are its Conversations. Both of
+ // them are looked for in both lists each time: one of an hour old or more can leave on its own, by the worker's drift check.
+ await moveServerClockOn(16000);
+ await expect.poll(async()=>{
+  await page.goto('/c/rs-learning/conversations'); await page.locator('.cv-list').waitFor(); await expect(page.locator('#sb-recent')).toContainText('Fresh one');
+  const drawn=`${await page.locator('.cv-list').textContent()} ${await page.locator('#sb-recent').textContent()}`;
+  return ['Faye idea','Audiences'].filter(title=>drawn.includes(title));
+ },{timeout:90000,intervals:[5000]}).toEqual([]);
 });
 
 test('with the Engine stopped, the sidebar keeps its last list',async({page})=>{

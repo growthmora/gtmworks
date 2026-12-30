@@ -194,7 +194,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  # A fresh machine holds no image, so the installer pulls each it is pinned to (#3195).

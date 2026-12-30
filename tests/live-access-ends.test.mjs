@@ -8,6 +8,7 @@ import { sessionEnded } from '../lib/cookie-session.mjs';
 import { signedInPeople as screenPeople } from '../lib/screen-stream.mjs';
 import { signedInPeople as boardPeople } from '../lib/board-stream.mjs';
 import { signedInPeople as wakePeople } from '../lib/wake-stream.mjs';
+import { signedInPeople as whiteboardPeople } from '../lib/whiteboards/stream.mjs';
 import { whileAllowed } from '../lib/team-chat-live.mjs';
 import { untilMoved } from '../lib/holding.mjs';
 
@@ -25,7 +26,7 @@ function liveRead(now) {
  const forever=async function* (signal) { try { while(!signal.aborted) { await new Promise(resolve=>setImmediate(resolve)); yield {steps:[]}; } } finally { now.letGo=signal.aborted; } };
  const imports={
   'next/server':server,'@/lib/supabase':{supabase:async()=>db},'@/lib/supabase-config':{supabaseConfig:{url:'http://db.test',anonKey:'anon'}},
-  '@/lib/route-permissions.mjs':{routePermission:async()=>now.permission},'@/lib/uuid.mjs':require('../lib/uuid.mjs'),
+  '@/lib/route-permissions.mjs':{routePermission:async()=>now.permission},'@/lib/uuid.mjs':require('../lib/uuid.mjs'),'@/lib/live-steps.mjs':require('../lib/live-steps.mjs'),
   '@/lib/conversation-access':{readableConversation:async()=>now.chat==='found'?{state:'found',row:{id:conversation,agent_id:agent,hermes_session_id:null,person_id:reader}}:{state:now.chat}},
   '@/lib/engine/handle.mjs':{agentEngine:async()=>now.agent==='found'?{state:'found',agent:{main:false,profile:'ag-1'},engine:{turns:{}}}:{state:now.agent},turnRows:()=>[],turnEnded:()=>false,withShelf:lines=>lines,followSubagents:(_conversation,signal)=>forever(signal)},
   '@/lib/conversation-live.mjs':{turnLines:(_conversation,signal)=>forever(signal)},'@/lib/live-beat.mjs':{withBeat:lines=>lines},
@@ -86,4 +87,13 @@ test('an open wake word asks whether the session has ended and whether the Conve
  assert.equal(await wakePeople.access(at({role:{data:{role:'viewer'},error:null}})),'none');
  assert.equal(await wakePeople.access(at({role:unread})),null);
  assert.equal(await wakePeople.access(at({row:unread})),null);
+});
+
+test('an open whiteboard asks whether the session has ended, and a read that fails ends nothing',async()=>{
+ const at=(session,expiresAt=Date.now()+60_000)=>({person:reader,expiresAt,db:{rpc:async()=>session}});
+ const still={data:{id:reader},error:null};
+ assert.equal(await whiteboardPeople.ended(at({data:null,error:null})),true);
+ assert.equal(await whiteboardPeople.ended(at(still,Date.now()-1)),true);
+ assert.equal(await whiteboardPeople.ended(at(still)),false);
+ assert.equal(await whiteboardPeople.ended(at({data:null,error:{message:'timeout'}})),false);
 });

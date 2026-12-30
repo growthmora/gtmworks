@@ -1,0 +1,259 @@
+import { agentRole, guest, uuid } from '../contract.mjs';
+import { imageTypes } from '../files.mjs';
+import { Refused } from '../refused.mjs';
+import { accessOf, boardFor, idOf, lockedCard, notFound, readBoard, readCardFile } from './access.mjs';
+import { recordActivity } from './activity.mjs';
+import { aboutCard, iso } from './rows.mjs';
+
+// A Plan card's finished content, answered by its board's reviewer one piece at a time (#5555). A board's Admin names one
+// of its members the reviewer. The team, a person or a member Agent, submits a card: for each channel its name, the exact
+// text and the card's pictures and videos in their order, and who checked it. The submission keeps them as submitted, and
+// the reviewer gives it one answer: accepted, changes asked for, or the idea rejected. The answer is about the content
+// alone: nothing here moves a card, sets a date or sends anything. A submission is changed content once the card's
+// description or one of its attachments changes, which the database marks (migrations/0046_content.sql).
+/** @typedef {import('./frame.mjs').Asker} Asker */
+/** @typedef {import('./frame.mjs').Connection} Connection */
+/** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
+/** @typedef {{name:string,text:string,attachments:string[]}} Channel */
+
+const answers=Object.freeze(['accepted','changes','rejected']);
+/** The ready-made reasons, in the order the page offers them; its words are messages/content.en.json's `contentReason_…`. */
+const reasons=Object.freeze(['wording','tone','facts','length','picture','video','brand']);
+const videoType='video/mp4';
+/** The most a submission holds: its channels, each one's attachments, and the characters of a name, a text and a note. */
+const most=Object.freeze({channels:10,attachments:20,name:60,text:16384,checkedBy:200,note:4000,versions:20});
+
+/** Words of a body, trimmed and on one line, 1 to `longest` characters, or refused as `reason`. @param {unknown} value @param {number} longest @param {string} reason */
+function lineOf(value,longest,reason) {
+ const said=typeof value==='string'?value.replace(/\s+/g,' ').trim():'';
+ if(!said||[...said].length>longest||said.includes('\0')) throw new Refused(400,reason);
+ return said;
+}
+/** The channels a submission names, as its body says them; what each may not be is refused with the channel. @param {unknown} said @returns {Channel[]} */
+function channelsOf(said) {
+ if(!Array.isArray(said)||!said.length) throw new Refused(400,'contentNoChannels');
+ if(said.length>most.channels) throw new Refused(400,'contentTooManyChannels');
+ const channels=said.map(one=>{
+  const name=lineOf(one?.name,most.name,'contentChannelName'), text=one.text;
+  if(typeof text!=='string'||!text.trim()) throw new Refused(400,'contentNoText',{channel:name});
+  if([...text].length>most.text||text.includes('\0')) throw new Refused(400,'contentTextTooLong',{channel:name});
+  const attachments=one.attachments??[];
+  if(!Array.isArray(attachments)||attachments.length>most.attachments) throw new Refused(400,'contentTooManyAttachments',{channel:name});
+  const ids=attachments.map(id=>{ if(typeof id!=='string'||!uuid.test(id)) throw new Refused(400,'contentAttachmentMissing',{channel:name,attachment:String(id).slice(0,64)}); return id.toLowerCase(); });
+  if(new Set(ids).size!==ids.length) throw new Refused(400,'contentAttachmentTwice',{channel:name});
+  return {name,text,attachments:ids};
+ });
+ if(new Set(channels.map(one=>one.name.toLowerCase())).size!==channels.length) throw new Refused(400,'contentChannelTwice');
+ return channels;
+}
+/** Refuses a channel that names what is no picture and no MP4 video of the card. @param {Connection} db @param {string} card @param {Channel[]} channels */
+async function checkAttachments(db,card,channels) {
+ const held=new Map((await db.query('select id,name,type,url from plan_board.attachments where card_id=$1',[card])).map(row=>[row.id,row]));
+ for(const channel of channels) for(const id of channel.attachments) {
+  const attachment=held.get(id), about={channel:channel.name,attachment:attachment?.name??id};
+  if(!attachment) throw new Refused(400,'contentAttachmentMissing',about);
+  if(attachment.url) throw new Refused(400,'contentAttachmentLink',about);
+  if(!imageTypes.includes(attachment.type)&&attachment.type!==videoType) throw new Refused(400,'contentAttachmentKind',about);
+ }
+}
+
+/**
+ * Whether the row `r` of plan_board.content_reviewers still answers, `m` its member row and `p` its person, in SQL: on the
+ * board as a Member or an Admin, and in the Company as neither a Guest nor a Viewer, who change nothing of its work.
+ */
+const reviews=`(p.role='owner' or (m.role<>'observer' and p.role not in ('${guest}','viewer')))`;
+const reviewerFrom=`plan_board.content_reviewers r join plan_board.members m on m.board_id=r.board_id and m.person_id=r.person_id
+ join plan_board.people p on p.company_id=r.company_id and p.person_id=r.person_id and ${reviews}`;
+/** A board's reviewer now, or null. @param {Connection} db @param {string} board @returns {Promise<{id:string,name:string}|null>} */
+const reviewerOf=async(db,board)=>(await db.query(`select p.person_id as id,p.name from ${reviewerFrom} where r.board_id=$1`,[board]))[0]??null;
+/** Refuses anyone but the board's reviewer in their own session: no Agent, and no rule of theirs. @param {Connection} db @param {Asker} by @param {string} board */
+async function reviewerAlone(db,by,board) {
+ if(!by.person||by.agent||by.rule||by.role===agentRole||(await reviewerOf(db,board))?.id!==by.person) throw new Refused(403,'contentReviewerOnly');
+}
+
+/** Whether the submission `s` of the card `c`, in the list `l` of the board `b`, waits for an answer, in SQL. */
+const waits=`(s.answer is null and s.withdrawn_at is null and s.changed_at is null and c.archived_at is null and l.archived_at is null and b.closed_at is null
+ and not exists(select 1 from plan_board.content_submissions newer where newer.card_id=s.card_id and newer.version>s.version))`;
+const submissionFrom=`plan_board.content_submissions s join plan_board.cards c on c.id=s.card_id join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id`;
+/** The name of a person or an Agent the column `who` holds, in SQL. @param {string} who */
+const nameOf=who=>`coalesce((select n.name from plan_board.people n where n.company_id=s.company_id and n.person_id=${who}),(select g.name from plan_board.agents g where g.company_id=s.company_id and g.agent_id=${who}))`;
+
+/**
+ * The submissions that wait for the person asking, on every board they review or on `board` alone, the oldest first, each
+ * as its audience will see it: what every page that shows or counts them reads. An Agent has none.
+ * @param {Connection} db @param {Asker} by @param {{board?:string}} [asked]
+ */
+export async function waitingContent(db,by,{board}={}) {
+ if(!by.person||by.agent) return [];
+ // ponytail: whole pieces even where only their number is shown; count in SQL once a reviewer holds hundreds.
+ const rows=await db.query(`select s.id,s.version,s.channels,s.checked_by as "checkedBy",s.submitted_at as at,${nameOf('s.submitted_by')} as by,c.id as card,json_build_object('id',b.id,'name',b.name) as board,
+   (select coalesce(json_agg(json_build_object('id',a.id,'name',a.name,'type',a.type,'file',a.file)),'[]') from plan_board.attachments a where a.id=any(s.attachments)) as files
+  from ${submissionFrom} join (select r.board_id from ${reviewerFrom} where r.company_id=$1 and r.person_id=$2) mine on mine.board_id=b.id
+  where s.company_id=$1 and ($3::uuid is null or b.id=$3) and ${waits} order by s.submitted_at,s.id`,[by.company,by.person,board??null]);
+ return rows.map(({files,channels,at,...row})=>{
+  const held=new Map(files.map((/** @type {{id:string}} */ file)=>[file.id,file]));
+  return {...row,at:iso(at),channels:channels.map((/** @type {Channel} */ channel)=>({...channel,attachments:channel.attachments.map(id=>held.get(id))}))};
+ });
+}
+
+/** What a board's page says of its content: its reviewer, how many pieces wait for the person asking, and whether any was ever submitted on it. @param {Connection} db @param {Asker} by @param {string} board */
+export async function contentOnBoard(db,by,board) {
+ const reviewer=by.role==='visitor'?null:await reviewerOf(db,board);
+ const [{submitted}]=await db.query('select exists(select 1 from plan_board.content_submissions s join plan_board.cards c on c.id=s.card_id where c.board_id=$1) as submitted',[board]);
+ return {reviewer,submitted:Boolean(submitted),waiting:reviewer&&reviewer.id===by.person?(await waitingContent(db,by,{board})).length:0};
+}
+
+/** A submission's answer as it is read, or null. @param {any} row */
+const answerOf=row=>row.answer?{answer:row.answer,reasons:row.reasons,note:row.note,by:{id:row.answered_by,name:row.answeredName},at:iso(row.answered_at)}:null;
+/**
+ * A card's submissions, the newest first, each with its version, what was submitted, and its answer or why it waits no
+ * longer (`state`); `changed` says the card's content is not what that version holds any more.
+ * @param {Connection} db @param {string} card @param {number} [limit]
+ */
+export async function submissionsOf(db,card,limit=most.versions) {
+ const rows=await db.query(`select s.*,${nameOf('s.submitted_by')} as "submittedName",${nameOf('s.answered_by')} as "answeredName",${waits} as waiting
+  from ${submissionFrom} where s.card_id=$1 order by s.version desc limit $2`,[card,limit]);
+ return rows.map((row,index)=>({id:row.id,version:row.version,channels:row.channels,checkedBy:row.checked_by,by:{id:row.submitted_by,name:row.submittedName},at:iso(row.submitted_at),
+  state:row.answer??(row.withdrawn_at?'withdrawn':index?'replaced':row.changed_at?'changed':row.waiting?'waiting':'held'),changed:row.changed_at!==null,allowed:row.allowed_at!==null,answer:answerOf(row)}));
+}
+/** What a card's page and an answer to its writes read: its submissions, and what the person asking may do with them now. @param {Connection} db @param {Asker} by @param {any} card its id, board and whether it is a mirror */
+async function cardRead(db,by,card) {
+ const access=await accessOf(db,by,card.board), reviewer=await reviewerOf(db,card.board), submissions=await submissionsOf(db,card.id), [newest]=submissions;
+ const team=!access.closed&&!card.archived_at&&!card.mirror_of&&(access.role==='admin'||access.role==='member');
+ const rejected=newest?.state==='rejected'&&!newest.allowed;
+ return {reviewer,submissions,may:{submit:team&&Boolean(reviewer)&&!rejected,takeBack:team&&newest?.state==='waiting',
+  allow:rejected&&!access.closed&&!card.archived_at&&reviewer?.id===by.person&&!by.agent}};
+}
+
+/** An answer as an Agent's tool says it: one that asks for changes or rejects with neither a reason nor a note says so in words, so an Agent never takes it for a read that lost them. @param {any} one */
+const saidToAgent=one=>one.answer&&one.answer.answer!=='accepted'&&!one.answer.note&&!one.answer.reasons.length?{...one,answer:{...one.answer,said:'The reviewer gave no reason.'}}:one;
+/**
+ * A card's content as an Agent's tool reads it: the board's reviewer, and the card's submissions with their answers, the
+ * newest whole and the ones before it without their texts. Null on a card never submitted, on a board with no reviewer.
+ * @param {Connection} db @param {string} board @param {string} card
+ */
+export async function contentForAgent(db,board,card) {
+ const reviewer=await reviewerOf(db,board), submissions=await submissionsOf(db,card);
+ return reviewer||submissions.length?{reviewer,submissions:submissions.map(saidToAgent).map(({channels,...one},index)=>index?one:{...one,channels})}:null;
+}
+
+/** @param {StoreFrame} frame */
+export const contentStore=({inCompany})=>({
+
+  /**
+   * The board's reviewer named, or none (`person` null), by its Admin: one of its members who is a person and works on it,
+   * so no Agent, Observer, Guest or Company Viewer. @param {Asker} by @param {string} boardId @param {{person?:unknown}} body
+   */
+  setContentReviewer:(by,boardId,body)=>inCompany(by,async db=>{
+   const board=await boardFor(db,by,boardId,'admin');
+   const [had]=await db.query('select person_id as person from plan_board.content_reviewers where board_id=$1',[board.id]);
+   const person=body.person===null?null:typeof body.person==='string'&&uuid.test(body.person)?body.person.toLowerCase():undefined;
+   if(person===undefined) throw new Refused(400,'contentReviewerInvalid');
+   const changes=(had?.person??null)!==person;
+   if(changes) {
+    if(person===null) await db.query('delete from plan_board.content_reviewers where board_id=$1',[board.id]);
+    else {
+     const [may]=await db.query(`select 1 from plan_board.members m join plan_board.people p on p.person_id=m.person_id and p.company_id=$3 where m.board_id=$1 and m.person_id=$2 and ${reviews}`,[board.id,person,by.company]);
+     if(!may) throw new Refused(400,'contentReviewerInvalid');
+     await db.query(`insert into plan_board.content_reviewers(board_id,company_id,person_id,named_by) values ($1,$2,$3,$4)
+      on conflict (board_id) do update set person_id=excluded.person_id,named_by=excluded.named_by,named_at=now()`,[board.id,by.company,person,by.person]);
+    }
+    await recordActivity(db,by,{board:board.id,kind:'board.content_reviewer',before:{person:had?.person??null},after:{person}});
+   }
+   // How many changes of the board it made, which the page that asked waits for on its socket (page/board.js write).
+   return {...await contentOnBoard(db,by,board.id),entries:changes?1:0};
+  }),
+
+  /** The pieces of a board that wait for the person asking, its reviewer alone. @param {Asker} by @param {string} boardId */
+  contentToAnswer:(by,boardId)=>inCompany(by,async db=>{
+   const board=await readBoard(db,by,boardId);
+   await reviewerAlone(db,by,board.id);
+   return {waiting:await waitingContent(db,by,{board:board.id})};
+  },{snapshot:true}),
+
+  /** A card's submissions and their answers, for whoever signed in reads the card. @param {Asker} by @param {string} cardId */
+  cardContent:(by,cardId)=>inCompany(by,async db=>{
+   const [card]=await db.query('select id,board_id as board,mirror_of,archived_at from plan_board.cards where id=$1 and company_id=$2',[idOf(cardId),by.company]);
+   if(!card) throw notFound();
+   await readCardFile(db,by,card.id);
+   return cardRead(db,by,card);
+  },{snapshot:true}),
+
+  /**
+   * A card's content submitted to its board's reviewer, by a Member or a member Agent: `channels`, each with its name, its
+   * exact text and the ids of the card's pictures and MP4 videos in their order, and `checkedBy`, who checked the piece.
+   * It takes the place of one that waits; the same content sent again while it waits is the one already there.
+   * @param {Asker} by @param {string} cardId @param {{channels?:unknown,checkedBy?:unknown}} body
+   */
+  submitContent:(by,cardId,body)=>inCompany(by,async db=>{
+   const card=await lockedCard(db,by,cardId);
+   if(card.mirror_of) throw new Refused(400,'contentMirror');
+   if(!await reviewerOf(db,card.board)) throw new Refused(409,'contentNoReviewer');
+   const [newest]=await submissionsOf(db,card.id,1);
+   if(newest?.state==='rejected'&&!newest.allowed) throw new Refused(409,'contentRejected');
+   const channels=channelsOf(body.channels), checkedBy=lineOf(body.checkedBy,most.checkedBy,'contentNotChecked');
+   await checkAttachments(db,card.id,channels);
+   const same=(/** @type {Channel[]} */ list)=>JSON.stringify(list.map(one=>[one.name,one.text,one.attachments]));
+   const repeated=newest?.state==='waiting'&&newest.checkedBy===checkedBy&&same(newest.channels)===same(channels);
+   if(!repeated) {
+    const [made]=await db.query(`insert into plan_board.content_submissions(company_id,card_id,version,channels,attachments,checked_by,submitted_by) values ($1,$2,$3,$4::jsonb,$5,$6,$7) returning id,version`,
+     [by.company,card.id,(newest?.version??0)+1,JSON.stringify(channels),[...new Set(channels.flatMap(one=>one.attachments))],checkedBy,by.person]);
+    await recordActivity(db,by,{...aboutCard(card),kind:'card.content_submitted',after:{submission:made.id,version:made.version}});
+   }
+   return {...await cardRead(db,by,card),repeated};
+  }),
+
+  /** The submission of a card that waits, taken back by the team. @param {Asker} by @param {string} cardId */
+  takeBackContent:(by,cardId)=>inCompany(by,async db=>{
+   const card=await lockedCard(db,by,cardId);
+   const [newest]=await submissionsOf(db,card.id,1);
+   if(newest?.state!=='waiting') throw new Refused(409,'contentNotWaiting');
+   await db.query('update plan_board.content_submissions set withdrawn_by=$2,withdrawn_at=now() where id=$1',[newest.id,by.person]);
+   await recordActivity(db,by,{...aboutCard(card),kind:'card.content_withdrawn',after:{submission:newest.id,version:newest.version}});
+   return cardRead(db,by,card);
+  }),
+
+  /** A rejected card allowed to be submitted again, by the board's reviewer. @param {Asker} by @param {string} cardId */
+  allowContent:(by,cardId)=>inCompany(by,async db=>{
+   const card=await lockedCard(db,by,cardId,{may:'read'});
+   await reviewerAlone(db,by,card.board);
+   if((await accessOf(db,by,card.board)).closed) throw new Refused(409,'boardClosed');
+   const [newest]=await submissionsOf(db,card.id,1);
+   if(newest?.state!=='rejected') throw new Refused(409,'contentNotRejected');
+   if(!newest.allowed) {
+    await db.query('update plan_board.content_submissions set allowed_by=$2,allowed_at=now() where id=$1',[newest.id,by.person]);
+    await recordActivity(db,by,{...aboutCard(card),kind:'card.content_allowed',after:{submission:newest.id,version:newest.version}});
+   }
+   return cardRead(db,by,card);
+  }),
+
+  /**
+   * The reviewer's answer to one submission, by its own id: `accepted`, `changes` or `rejected`, the last two with
+   * ready-made reasons, a note, both or neither.
+   * Who answers and whether it still waits are read once its board is locked, as every change of the card is, so an
+   * answer is never given to content that changed meanwhile and two windows keep one. The same answer sent again is the
+   * one kept. It answers what waits next. @param {Asker} by @param {string} submissionId @param {{answer?:unknown,reasons?:unknown,note?:unknown}} body
+   */
+  answerContent:(by,submissionId,body)=>inCompany(by,async db=>{
+   const read=async()=>(await db.query(`select s.id,s.version,s.answer,s.reasons,s.note,s.answered_by,c.board_id as board,c.list_id as list,c.name,c.id as card,${waits} as waiting from ${submissionFrom} where s.id=$1 and s.company_id=$2`,[idOf(submissionId),by.company]))[0];
+   const found=await read();
+   if(!found) throw notFound();
+   const access=await accessOf(db,by,found.board,{lock:true});
+   if(!access.reads) throw notFound();
+   await reviewerAlone(db,by,access.id);
+   const answer=body.answer, note=typeof body.note==='string'&&body.note.trim()?body.note:null, given=body.reasons??[];
+   if(typeof answer!=='string'||!answers.includes(answer)||(body.note!==undefined&&body.note!==null&&typeof body.note!=='string')) throw new Refused(400,'contentAnswerInvalid');
+   if(!Array.isArray(given)||given.some(one=>!reasons.includes(one))||(answer==='accepted'&&given.length)) throw new Refused(400,'contentAnswerInvalid');
+   if(note&&([...note].length>most.note||note.includes('\0'))) throw new Refused(400,'contentNoteTooLong');
+   const chosen=reasons.filter(one=>given.includes(one));
+   const now=await read();
+   if(!now||now.board!==access.id) throw new Refused(409,'contentChanged');
+   const again=now.answer===answer&&now.answered_by===by.person&&now.note===note&&JSON.stringify(now.reasons)===JSON.stringify(chosen);
+   if(!again) {
+    if(!now.waiting) throw new Refused(409,'contentChanged');
+    await db.query('update plan_board.content_submissions set answer=$2,reasons=$3,note=$4,answered_by=$5,answered_at=now() where id=$1',[now.id,answer,chosen,note,by.person]);
+    await recordActivity(db,by,{board:now.board,list:now.list,card:now.card,kind:'card.content_answered',after:{submission:now.id,version:now.version,answer}});
+   }
+   return {submission:now.id,version:now.version,answer,repeated:again,waiting:await waitingContent(db,by,{board:access.id})};
+  }),
+});

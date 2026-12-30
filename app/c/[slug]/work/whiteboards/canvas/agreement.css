@@ -1,0 +1,27 @@
+/* Whether a node is agreed to (#5241): its state in words on the map's cards and in the panel, never by its colour alone. */
+.gw .wb-node[data-state] { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; }
+.gw .wb-node[data-state] > .wb-node__state.wb-node__state { grid-area: 1 / 2; justify-self: start; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); line-height: 16px; white-space: nowrap; }
+.gw .wb-node[data-state] > .wb-node__marks.wb-node__marks { grid-area: 1 / 3; }
+.gw .wb-node[data-state="agreed"] > .wb-node__state { font-weight: var(--gw-fw-semibold); }
+.gw .wb-node[data-state="look"] > .wb-node__state { margin: -1px 0; padding: 0 6px; border: 1px solid currentColor; border-radius: var(--gw-r-full); font-weight: var(--gw-fw-semibold); }
+/* Stopped, it stays where it is and is drawn quietly: no ground of its own, a broken line round it, and quieter words that can still be read. */
+.gw .wb-node.wb-node[data-state="stopped"] { border: 1px dashed var(--gw-text-3); background: var(--gw-bg-pane); color: var(--gw-text-2); }
+.gw .wb-node[data-state="stopped"] :is(.wb-node__title, .wb-node__state) { font-weight: var(--gw-fw-regular); }
+
+/* The number alone where the bar has no room for the words. */
+.gw .wb-btn__n { display: none; font-variant-numeric: tabular-nums; }
+@container wb (max-width: 940px) { .gw .wb-btn__n { display: inline; } }
+
+.gw .wb-side section.wb-agree > :is(.wb-agree__now, .wb-agree__owned, .wb-agree__all, .wb-agree__words) { justify-self: stretch; min-width: 0; }
+.gw .wb-agree__now { display: grid; gap: 2px; overflow-wrap: anywhere; outline: none; } .gw .wb-agree__now span { color: var(--gw-text-2); }
+.gw .wb-agree__now[data-state="look"] b { color: var(--gw-wait-text); }
+.gw .wb-agree :is(p, dl, dd) { margin: 0; } .gw .wb-agree__work { color: var(--gw-text-2); }
+.gw .wb-agree__acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.gw .wb-agree__owned { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px; }
+.gw .wb-agree__owned dl { display: flex; flex-wrap: wrap; gap: 8px 24px; min-width: 0; } .gw .wb-agree__owned dl > div { min-width: 0; } .gw .wb-agree :is(dt, label) { color: var(--gw-text-3); font-size: var(--gw-fs-xs); } .gw .wb-agree dd { overflow-wrap: anywhere; }
+.gw .wb-side__write select { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 0; border-radius: var(--gw-r-md); background: var(--gw-bg-input); box-shadow: var(--gw-ring-control); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-base); }
+.gw .wb-side__write input[type="date"] { color-scheme: dark; }
+.gw .wb-side .wb-agree__all { display: grid; gap: 16px; } .gw .wb-agree__all li { display: grid; gap: 6px; min-width: 0; }
+.gw .wb-agree__words p span { color: var(--gw-text-3); font-size: var(--gw-fs-xs); }
+.gw .wb-side .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
+@media (max-width: 767px) { .gw .wb-side__write select { min-height: 44px; } }

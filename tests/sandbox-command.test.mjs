@@ -5,6 +5,7 @@ import { sandboxServer, sandboxCommandOf, sandboxCommandOk, sandboxKeyRowsOk, sa
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { until } from './until.mjs';
 
 // A command MCP server (#459, ADR 0024) is handed to the Engine as ssh into the Company's work sandbox, never as the
 // Owner's own command: the prefix is gtmworks's, the Owner's words are quoted after the host, and they read back exactly.
@@ -201,12 +202,7 @@ test('a server with a file key keeps its stdio and exit status, and a stop signa
  try {
   // writeFileSync creates its file before it writes it, so wait for the path it holds, not for an empty file (#2313).
   const keyPath=/^\/dev\/shm\/gtmw-key-[^/]+\/GOOGLE_APPLICATION_CREDENTIALS$/;
-  let path='';
-  for(let waited=0;waited<100&&!keyPath.test(path);waited++){
-   try { path=readFileSync(at,'utf8'); } catch {}
-   if(!keyPath.test(path)) await new Promise(done=>setTimeout(done,50));
-  }
-  assert.match(path,keyPath,'the server wrote the path of its file key');
+  const path=await until(()=>{ try { return keyPath.exec(readFileSync(at,'utf8'))?.[0]; } catch { return undefined; } },'the server to write the path of its file key');
   assert.equal(readFileSync(path,'utf8'),'v');
   child.kill('SIGTERM');
   assert.deepEqual(await within(ended,10000),{code:0,signal:null},'the server got the signal and ended on its own');

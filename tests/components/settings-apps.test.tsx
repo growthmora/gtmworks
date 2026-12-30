@@ -938,10 +938,10 @@ test('Odoo, Google Analytics and Meta Page open the command card filled in, and 
   const cases = [
     { key: 'odoo', name: 'Odoo', guide: `https://github.com/${repository}/blob/main/docs/odoo.md`,
       command: 'env',
-      args: ['ODOO_URL=https://your-company.odoo.com', 'ODOO_YOLO=read', 'ODOO_RPC_TRANSPORT=json2', '/usr/local/bin/uvx', 'mcp-server-odoo==0.9.0'],
+      args: ['ODOO_URL=https://your-company.odoo.com', 'ODOO_YOLO=read', 'ODOO_RPC_TRANSPORT=json2', 'UV_PYTHON_PREFERENCE=only-system', '/usr/local/bin/uvx', 'mcp-server-odoo==0.9.0'],
       keys: [{ name: 'ODOO_API_KEY', file: false }], values: ['odoo-api-key'] },
     { key: 'google-analytics', name: 'Google Analytics', guide: `https://github.com/${repository}/blob/main/docs/google-analytics.md`,
-      command: '/usr/local/bin/uvx', args: ['analytics-mcp==1.1.0'],
+      command: 'env', args: ['UV_PYTHON_PREFERENCE=only-system', '/usr/local/bin/uvx', 'analytics-mcp==1.1.0'],
       keys: [{ name: 'GOOGLE_APPLICATION_CREDENTIALS', file: true }], values: ['{"type":"service_account"}'] },
     { key: 'meta-page', name: 'Meta Page', guide: `https://github.com/${repository}/blob/main/docs/meta-page.md`,
       command: 'env',
@@ -1017,6 +1017,37 @@ test('the own-tool card shows the Engine’s own reason under the line when the 
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => document.getElementById(`own-result-${lead}`)?.querySelector('[dir="auto"]')?.textContent).toBe(reason);
   expect(document.getElementById(`own-result-${lead}`)?.textContent).toContain('Lead: added, but it didn’t answer the engine');
+});
+
+// #5145: a server with no way to its own service lists its tools all the same, and the Test does not pass for that.
+test('a Test of a server that cannot reach its service shows its tools, and says that it could not read', async () => {
+  const reason = 'Cannot connect to Odoo: the host name does not resolve';
+  answers([200, { key: 'my-crm', state: 'attention', tools: ['search_records'], reason }]);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
+  await screen.getByRole('button', { name: 'Test' }).click();
+  await expect.element(screen.getByText('search_records')).toBeVisible();
+  await expect.poll(() => document.getElementById('own-test-unreached')?.textContent).toBe(`${text.toolsUnreached}${reason}`);
+  expect(document.body.textContent).not.toContain(text.toolsFailed);
+});
+
+// #5145: with no Agent connected, the one whose server listed its tools says the most, wherever it is among the picked.
+test('a Test over several Agents shows the one that listed its tools and could not reach its service', async () => {
+  const reason = 'Cannot connect to Odoo: the host name does not resolve';
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    const body = url === '/api/company-servers' ? JSON.parse(String(init?.body)) : null;
+    return Promise.resolve(new Response(JSON.stringify(!body ? { apps: items } : body.agent === writer ? { key: 'my-crm', state: 'attention', tools: ['search_records'], reason } : { key: 'my-crm', state: 'attention', tools: [] }), { status: 200 }));
+  });
+  const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'none');
+  await screen.getByRole('checkbox', { name: 'Writer' }).click();
+  await screen.getByRole('button', { name: 'Test' }).click();
+  await expect.element(screen.getByText('search_records')).toBeVisible();
+  await expect.poll(() => document.getElementById('own-test-unreached')?.textContent).toBe(`${text.toolsUnreached}${reason}`);
 });
 
 // #947: a Test over several Agents keeps the tools a connected one listed, and shows each one that did not answer with
@@ -1579,4 +1610,66 @@ test('an app pressed far down the list opens at its top (#4138)', async () => {
   await view.rerender(page(<AppDetail place={settings} company={company} owner item={item('notion')} text={text} failed={false}/>));
   // Its first screenful: the page is no longer where the list was left.
   await expect.poll(() => scroller.scrollTop).toBeLessThan(scroller.clientHeight);
+});
+
+// #5472: the token typed for the Owner's own server stays in its box, so the press after a Test or after a refusal sends it
+// with nothing typed again; it goes from the page once the tool is added, or with the form.
+const ownServer = (...replies: [number, object][]) => {
+  const sent: Record<string, unknown>[] = [];
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url !== '/api/company-servers') return Promise.resolve(new Response(JSON.stringify({ apps: items }), { status: 200 }));
+    sent.push(JSON.parse(String(init?.body))); const [status, body] = replies.shift()!;
+    return Promise.resolve(new Response(JSON.stringify(body), { status }));
+  });
+  return sent;
+};
+const tokenBox = () => document.querySelector<HTMLInputElement>('#own-token')!.value;
+const ownForm = <AppDetail place={settings} company="c-1" owner item={item('own')} text={text} failed={false}/>;
+async function withToken(token: string) {
+  const screen = await render(ownForm);
+  await screen.getByRole('textbox', { name: /Name/ }).fill('My CRM');
+  await screen.getByRole('textbox', { name: /Address/ }).fill('https://crm.example/mcp');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'header');
+  await userEvent.fill(document.querySelector<HTMLInputElement>('#own-token')!, token);
+  return screen;
+}
+const kept = () => [...Object.values(localStorage), ...Object.values(sessionStorage), location.href].join(' ');
+
+test('after a Test the token is still in its box and Add sends it; it goes once the tool is added, and with the form (#5472)', async () => {
+  const sent = ownServer([200, { key: 'my-crm', state: 'connected', tools: ['a'] }], [200, { key: 'my-crm', state: 'connected' }]);
+  const screen = await withToken('secret-mon');
+  await screen.getByRole('button', { name: 'Test' }).click();
+  await expect.element(screen.getByRole('button', { name: 'Test' })).not.toHaveAttribute('aria-disabled');
+  await expect.element(screen.getByRole('region', { name: /^Tools it lists/ })).toBeVisible();
+  expect(tokenBox()).toBe('secret-mon');
+  await screen.getByRole('button', { name: 'Add' }).click();
+  await expect.poll(() => toast.mock.calls).toEqual([['My CRM added']]);
+  expect(sent.map(body => [body.action, body.token])).toEqual([['test', 'secret-mon'], ['add', 'secret-mon']]);
+  expect(tokenBox()).toBe('');
+  // A token typed and left: the form opened again has none, and the browser was given none to keep.
+  await userEvent.fill(document.querySelector<HTMLInputElement>('#own-token')!, 'secret-left');
+  expect(kept()).not.toMatch(/secret-/);
+  await screen.rerender(<AppsList place={settings} company={company} owner items={items} text={text}/>);
+  expect(document.querySelector('#own-token')).toBeNull();
+  await screen.rerender(ownForm);
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How it connects' }).element() as HTMLSelectElement, 'header');
+  expect(tokenBox()).toBe('');
+});
+
+test('a refused Add keeps the token, and so does one that reached no Agent; one that reached an Agent does not (#5472)', async () => {
+  const sent = ownServer([409, { error: 'appsNameTaken', key: 'client-docs' }], [503, { error: 'appsFailed' }],
+    [503, { error: 'appsFailed' }], [200, { key: 'my-crm', state: 'unchecked' }]);
+  const screen = await withToken('secret-tue');
+  const add = screen.getByRole('button', { name: 'Add' });
+  await add.click();
+  await expect.element(screen.getByRole('button', { name: 'Open client-docs' })).toBeVisible();
+  expect(tokenBox()).toBe('secret-tue');
+  await add.click();
+  await expect.element(screen.getByText('Lead: not added')).toBeVisible();
+  expect(tokenBox()).toBe('secret-tue');
+  await screen.getByRole('checkbox', { name: 'Writer' }).click();
+  await add.click();
+  await expect.element(screen.getByText('Writer: added; the engine hasn’t tested it yet')).toBeVisible();
+  expect(sent.map(body => body.token)).toEqual(['secret-tue', 'secret-tue', 'secret-tue', 'secret-tue']);
+  expect(tokenBox()).toBe('');
 });

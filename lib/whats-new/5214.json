@@ -1,0 +1,8 @@
+{
+ "issue": 5214,
+ "date": "2026-12-25",
+ "en": {
+  "title": "Go through your Inbox without the mouse",
+  "body": "A task waiting on you now opens at once, over the same page. After you answer or pass it, Escape closes it and the next one is ready: press Enter to open it."
+ }
+}

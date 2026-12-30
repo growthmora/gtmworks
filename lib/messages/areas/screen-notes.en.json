@@ -7,6 +7,7 @@
   "screenNotesWholePage": "Whole page",
   "screenNotesNotes": "Notes",
   "screenNotesSend": "Send {0}",
+  "screenNotesSendHeld": "Save or undo this edit to send.",
   "screenNotesClose": "Close",
   "screenNotesPutAway": "Your notes are kept, and sent by themselves in ten minutes.",
   "screenNotesListTitle": "Notes",

@@ -76,6 +76,23 @@ test('a session whose first row is the Engine\'s own note is previewed by nothin
  } finally { await fake.close(); }
 });
 
+// #5068: the Engine stores the whole prompt a command or a Skill writes, and previews its opening words.
+test('a session that opened with a command is previewed by the command, never by the prompt it wrote',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  const opened=['[/plan — plan mode]\nFor this turn, you are in PLAN MODE — planning only.\n\nTask to plan:\nthe launch week',
+   '[/learn] The user wants you to learn a reusable skill from the request below.\n\nTHE REQUEST:\nour launch checklist',
+   '[IMPORTANT: The user has invoked the "launch-report" skill, indicating they want you to follow its instructions.]',
+   '[IMPORTANT: The user has invoked the "a-skill-with-a-very-long-name-indeed" skill, indicating they want you to follow it.]',
+   '[/plan b] is what I would call it'];
+  opened.forEach((words,i)=>fake.settings.sessions.set(`s${i}`,{profile,messages:[user(5000-i,words)]}));
+  const read=await readSessionList(connection(fake)); const previews=read.state==='found'?read.sessions.map(session=>session.preview):[];
+  assert.deepEqual([previews[0],previews[1],previews[2],previews[4]],['/plan','/learn','/launch-report','[/plan b] is what I would call it']);
+  assert.match(previews[3]??'',/^\/a-skill-with[\w-]*\.\.\.$/);
+ } finally { await fake.close(); }
+});
+
 test('a deleted profile lists missing, and a busy or stopped Engine unreachable',async()=>{
  const fake=await fakeHermes();
  try {

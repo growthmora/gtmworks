@@ -48,6 +48,9 @@ async function openScreen(page:Page,email:string,{id=ads,name='Ads'}={}) {
  const card=details.locator('section.dp-sec').filter({has:page.getByRole('heading',{name:/^Agent’s screen/})});
  return {details,card};
 }
+// What the foot says beside the picture to a Member who may take control, and to the one who has it.
+const watchingOnly='Watching onlyTake control and Ads holds still while you use its mouse and keyboard. Closing the screen gives control back.';
+const inControl='You have controlAds holds still until you’re done. What you do is done in your name. Paste works here. What you copy on the screen can’t be pasted on your computer: the screen never sends it out. F8 moves the keyboard to Done.';
 // The picture the view draws: its address, and the grab it is (each grab names itself in its JPEG comment).
 const shown=(page:Page,where:string)=>page.locator(`${where} img.scr__shot`).evaluate(async(image:HTMLImageElement)=>{
  const bytes=new Uint8Array(await (await fetch(image.src)).arrayBuffer());
@@ -89,7 +92,7 @@ test('the Owner wakes an Agent\'s Screen from its card, watches it refresh in th
  const view=page.getByRole('dialog',{name:'Ads’s screen'});
  await expect(view).toBeVisible();
  await expect(view.getByRole('button',{name:'Take control'})).toBeFocused();
- await expect(view.locator('.vw-mode')).toHaveText('Watching only');
+ await expect(view.locator('.vw-mode')).toHaveText(watchingOnly);
  await expect(view.locator('.scr__live:not(.is-waiting) canvas')).toBeVisible();
  await expect(view.locator('img.scr__shot')).toHaveCount(0);
 
@@ -213,10 +216,22 @@ async function stream(page:Page,{agent=ads,origin}:{agent?:string,origin?:string
  socket.on('error',()=>{});
  return {socket,said,closed,refused,heard:(match:Record<string,unknown>)=>expect.poll(()=>said.some(message=>Object.entries(match).every(([key,value])=>message[key]===value)),{timeout:10000}).toBe(true)};
 }
+// The person's own clipboard and paste keys, as the browser gives them to the page.
+async function paste(page:Page,words:string) {
+ await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+ await page.evaluate(text=>navigator.clipboard.writeText(text),words);
+ await page.keyboard.press('Control+v');
+}
 // The fake Engine's open sockets: each viewer of a Screen holds one, closed when gtmworks is done with that viewer.
 const engineSockets=()=>fake.settings.chat.sockets.size;
 const released=()=>fake.settings.screenCalls.filter(call=>call.method==='display.lease.release'&&call.params.profile===adsProfile).length;
 const controlRows=async(action:string)=>(await laneRowsAsync(`select actor_id from public.company_log where agent_id='${ads}' and action='${action}' order by created_at,source_id`)).map(row=>row.actor_id);
+// The server writes the row that control went back after the Engine took it, on its own time: a test that ends in control
+// leaves its row to land while the next one runs. A test that counts rows from where it began waits until each time control was
+// taken has its row that it went back (#4772).
+const settledControl=async()=>{ let taken=0,given=0;
+ await expect.poll(async()=>{ given=(await controlRows('agent_screen_given_back')).length; taken=(await controlRows('agent_screen_taken')).length; return taken-given; },{message:'control taken before this test went back'}).toBe(0);
+ return {taken,given}; };
 const owner='20000000-0000-0000-0000-000000000001';
 
 test('a Member takes control of the Screen for this session, works it with their own mouse and keyboard, and every way out gives it back',async({page})=>{
@@ -228,27 +243,24 @@ test('a Member takes control of the Screen for this session, works it with their
  const take=view.getByRole('button',{name:'Take control'});
  await expect(take).toBeFocused();
 
- // Take control asks first, with the keyboard on "Allow for this session"; Cancel goes back to watching.
- await take.click();
- await expect(view.locator('.vw-mode')).toHaveText('Take control from Ads?It holds still while you use its mouse and keyboard. Closing the screen gives control back, and next time you’re asked again.');
- const allow=view.getByRole('button',{name:'Allow for this session'});
- await expect(allow).toBeFocused();
- await view.getByRole('button',{name:'Cancel'}).click();
- await expect(view.locator('.vw-mode')).toHaveText('Watching only');
- await expect(take).toBeFocused();
- expect(fake.settings.screenCalls.filter(call=>call.method==='display.lease.acquire')).toEqual([]);
  // Nothing typed while watching reaches the Screen.
  await view.locator('.scr__live canvas').click({position:{x:20,y:20}});
  await page.keyboard.press('a');
+ // Nor is anything pasted while watching (#5401).
+ await paste(page,'only watching');
  expect(fake.settings.screenInputs).toEqual([]);
 
+ // One press takes control (#5401), and the Screen has the keyboard at once: what is typed next reaches it with no click.
  await take.click();
- await allow.click();
- await expect(view.locator('.vw-mode')).toHaveText('You have controlAds holds still until you’re done. What you do is done in your name.');
+ await expect(view.locator('.vw-mode')).toHaveText(inControl);
  await expect(page.locator('.toast')).toContainText('You have control for this session only');
  await expect(view.locator('.scr.is-control')).toBeVisible();
  const done=view.getByRole('button',{name:'Done',exact:true});
- await expect(done).toBeFocused();
+ await expect(view.locator('.scr__live canvas')).toBeFocused();
+ const typed=()=>fake.settings.screenInputs.filter(input=>input.kind==='key'&&input.down).map(input=>input.key);
+ await page.keyboard.type('hi'); await page.keyboard.press('Enter'); await page.keyboard.press('Space');
+ await expect.poll(typed).toEqual([0x68,0x69,0xff0d,0x20]);
+ await expect(done).toBeVisible();
  await expect(card.locator('.scr-ov__line')).toHaveText('You have control');
  expect(fake.settings.screens.get(adsProfile)?.holder).toBe('human');
  // The person's own mouse and keyboard reach the Screen.
@@ -261,14 +273,14 @@ test('a Member takes control of the Screen for this session, works it with their
  // Done gives it back: Watching only, the reference's toast, and the Engine's lease back with the Agent.
  await done.click();
  await expect(page.locator('.toast')).toContainText('Gave control back to Ads');
- await expect(view.locator('.vw-mode')).toHaveText('Watching only');
+ await expect(view.locator('.vw-mode')).toHaveText(watchingOnly);
  await expect(take).toBeFocused();
  expect(fake.settings.screens.get(adsProfile)?.holder).toBe('agent');
  expect(released()).toBe(1);
  expect(await controlRows('agent_screen_given_back')).toEqual([owner]);
 
  // Closing the view in control gives it back, with the reference's toast.
- await take.click(); await allow.click();
+ await take.click();
  await expect(done).toBeVisible();
  await view.getByRole('button',{name:'Close the screen'}).click();
  await expect(view).toBeHidden();
@@ -278,7 +290,7 @@ test('a Member takes control of the Screen for this session, works it with their
 
  // Leaving the page in control gives it back.
  await card.getByRole('button',{name:'Watch',exact:true}).click();
- await view.getByRole('button',{name:'Take control'}).click(); await allow.click();
+ await view.getByRole('button',{name:'Take control'}).click();
  await expect(done).toBeVisible();
  await page.goto('/c/rs-learning/home');
  await expect.poll(()=>fake.settings.screens.get(adsProfile)?.holder).toBe('agent');
@@ -299,6 +311,84 @@ test('a Member takes control of the Screen for this session, works it with their
  await expect.poll(()=>fake.settings.screenStreams).toBe(0);
 });
 
+// #5401: what a person in control does with their own keyboard, clipboard and mouse goes to the Screen or nowhere.
+test('a person in control pastes from their computer onto the Screen, and Escape or a press outside the view leaves them in control',async({page})=>{
+ fake.settings.screens.set(adsProfile,{running:true}); fake.settings.screens.set(seoProfile,{});
+ const {card}=await openScreen(page,'omar@example.com');
+ await card.getByRole('button',{name:'Watch',exact:true}).click();
+ const view=page.getByRole('dialog',{name:'Ads’s screen'}); const canvas=view.locator('.scr__live:not(.is-waiting) canvas');
+ await expect(canvas).toBeVisible();
+ await view.getByRole('button',{name:'Take control'}).click();
+ await expect(canvas).toBeFocused();
+ const from=fake.settings.screenInputs.length;
+ const arrived=()=>fake.settings.screenInputs.slice(from).filter(input=>input.kind!=='pointer').map(input=>input.kind==='clipboard'?input.text:`${input.down?'+':'-'}${input.key?.toString(16)}`);
+
+ // The person's own words, Arabic included, as the Screen's clipboard, and then its paste keys.
+ const words='كلمة السر: Pa$$ 1\nsecond line';
+ await paste(page,words);
+ await expect.poll(arrived).toEqual(expect.arrayContaining(['-ffe3']));
+ await expect.poll(()=>arrived()[arrived().findIndex(each=>each===words)]).toBe(words);
+ expect(arrived().filter(each=>each!=='+ffe3')).toEqual([words,'+76','-76','-ffe3']);
+ expect(arrived().indexOf('+ffe3')).toBeLessThan(arrived().indexOf('+76'));
+ // From the browser's own menu there is no key: the Screen still gets both.
+ const menu=arrived().length;
+ await canvas.evaluate(element=>{ const clipboardData=new DataTransfer(); clipboardData.setData('text/plain','from the menu'); element.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true})); });
+ await expect.poll(()=>arrived().slice(menu)).toEqual(['from the menu','+ffe3','+76','-76','-ffe3']);
+ // What cannot go says so and sends nothing.
+ const refused=arrived().length;
+ await canvas.evaluate(element=>{ const clipboardData=new DataTransfer(); clipboardData.setData('text/plain','م'.repeat(130_000)); element.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true})); });
+ await expect(page.locator('.toast')).toContainText('That’s too long to paste on the screen at once.');
+ await canvas.evaluate(element=>element.dispatchEvent(new ClipboardEvent('paste',{clipboardData:new DataTransfer(),bubbles:true,cancelable:true})));
+ await expect(page.locator('.toast').filter({hasText:'Only words can be pasted on the screen.'})).toBeVisible();
+ expect(arrived().length).toBe(refused);
+
+ // Escape is the Screen's, also from Done, which F8 reaches; a press outside the view does nothing.
+ const done=view.getByRole('button',{name:'Done',exact:true});
+ const escapes=()=>arrived().filter(each=>each==='+ff1b').length;
+ await page.keyboard.press('Escape'); await expect.poll(escapes).toBe(1);
+ await page.keyboard.press('F8'); await expect(done).toBeFocused();
+ await page.keyboard.press('Escape'); await expect.poll(escapes).toBe(2);
+ await expect(canvas).toBeFocused();
+ await page.keyboard.press('F8'); await page.keyboard.press('F8'); await expect(canvas).toBeFocused();
+ expect(arrived()).not.toContain('+ffc5');
+ await page.mouse.click(4,4);
+ await view.locator('.vw-mode').click();
+ await expect(view).toBeVisible(); await expect(canvas).toBeFocused();
+ expect(fake.settings.screens.get(adsProfile)?.holder).toBe('human');
+
+ await done.click();
+ await expect(view.locator('.vw-mode')).toHaveText(watchingOnly);
+ // Nothing pasted is kept by gtmworks: not in the log of the Company, nor anywhere in its database's log rows.
+ expect((await laneRowsAsync(`select count(*)::int as n from public.company_log where details::text like '%Pa$$%'`))[0].n).toBe(0);
+ // Watching again, a press outside closes the view as before.
+ await page.mouse.click(4,4);
+ await expect(view).toBeHidden();
+});
+
+// #5401: the Screen takes the room between the view's head and foot, with no drawn browser bar over the real desktop.
+test('the view fills the window: the Screen is at least 1300 wide at 1920 by 1006, and whole at 1280 by 720 and on a phone',async({page})=>{
+ fake.settings.screens.set(adsProfile,{running:true}); fake.settings.screens.set(seoProfile,{});
+ const {card}=await openScreen(page,'omar@example.com');
+ await expect(card.locator('.scr__bar')).toBeVisible();
+ await card.getByRole('button',{name:'Watch',exact:true}).click();
+ const view=page.getByRole('dialog',{name:'Ads’s screen'}); const drawn=view.locator('.scr--lg');
+ await expect(view.locator('.scr__live:not(.is-waiting) canvas')).toBeVisible();
+ await expect(view.locator('.scr__bar')).toHaveCount(0);
+ for(const control of [false,true]) {
+  if(control) { await view.getByRole('button',{name:'Take control'}).click(); await expect(view.locator('.vw-mode b')).toHaveText('You have control'); }
+  for(const [width,height,least] of [[1920,1006,1300],[1280,720,700],[390,844,340]] as const) {
+   await page.setViewportSize({width,height});
+   await expect.poll(async()=>(await drawn.boundingBox())?.width??0).toBeGreaterThanOrEqual(least);
+   const at=(await drawn.boundingBox())!, stage=(await view.locator('.vw__stage').boundingBox())!;
+   expect(at.width/at.height).toBeCloseTo(1.6,1);
+   expect(at.y).toBeGreaterThanOrEqual(stage.y); expect(at.y+at.height).toBeLessThanOrEqual(stage.y+stage.height); expect(at.x).toBeGreaterThanOrEqual(0); expect(at.x+at.width).toBeLessThanOrEqual(width);
+   const button=(await view.getByRole('button',{name:control?'Done':'Take control',exact:true}).boundingBox())!;
+   expect(button.y+button.height).toBeLessThanOrEqual(height); expect(button.x+button.width).toBeLessThanOrEqual(width);
+   await page.screenshot({path:`test-results/screenshots/agent-screen-view-${width}${control?'-control':''}.png`});
+  }
+ }
+});
+
 // #4709: a phone opens its keyboard only for a text field, and the Screen is drawn on none.
 test.describe('on a phone',()=>{
  test.use({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
@@ -312,7 +402,6 @@ test.describe('on a phone',()=>{
   const keyboard=view.getByRole('button',{name:'Keyboard'});
   await expect(keyboard).toHaveCount(0);
   await view.getByRole('button',{name:'Take control'}).tap();
-  await view.getByRole('button',{name:'Allow for this session'}).tap();
   await keyboard.tap();
   const field=view.getByRole('textbox',{name:'Type on the screen'});
   await expect(field).toBeFocused();
@@ -328,6 +417,11 @@ test.describe('on a phone',()=>{
   await expect(field).toHaveAttribute('data-focused','again');
   await page.keyboard.type('n1'); await page.keyboard.press('Enter');
   await expect.poll(typed).toEqual([0x50,0x61,0x73,0xff08,0x6e,0x31,0xff0d]);
+  // What the phone pastes into the field is pasted on the Screen (#5401).
+  await field.evaluate(element=>{ const clipboardData=new DataTransfer(); clipboardData.setData('text/plain','رمز 42'); element.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true})); });
+  await expect.poll(()=>fake.settings.screenInputs.slice(from).find(input=>input.kind==='clipboard')?.text).toBe('رمز 42');
+  await expect.poll(()=>typed().slice(-2)).toEqual([0xffe3,0x76]);
+  await expect(field).toBeFocused();
   await expect(field).toHaveValue('');
   await page.screenshot({path:'test-results/screenshots/agent-screen-phone-typing.png'});
   // The phone's keyboard takes the lower part of the page: the Screen and Done stay in sight above it.
@@ -361,12 +455,11 @@ test('a page that loses its connection while in control has it again on reconnec
   socket.onClose(()=>{}); server.onClose(()=>{});
   sockets.push({page:socket,server,heard});
  });
- const taken=(await controlRows('agent_screen_taken')).length, given=(await controlRows('agent_screen_given_back')).length;
+ const {taken,given}=await settledControl();
  const {card}=await openScreen(page,'omar@example.com');
  await card.getByRole('button',{name:'Watch',exact:true}).click();
  const view=page.getByRole('dialog',{name:'Ads’s screen'});
  await view.getByRole('button',{name:'Take control'}).click();
- await view.getByRole('button',{name:'Allow for this session'}).click();
  const done=view.getByRole('button',{name:'Done',exact:true});
  await expect(done).toBeVisible();
  await expect.poll(()=>fake.settings.screens.get(adsProfile)?.holder).toBe('human');
@@ -380,7 +473,7 @@ test('a page that loses its connection while in control has it again on reconnec
  await expect(done).toBeVisible();
  reach();
  await expect.poll(()=>sockets.length).toBe(count+1);
- await expect(view.locator('.vw-mode')).toHaveText('You have controlAds holds still until you’re done. What you do is done in your name.');
+ await expect(view.locator('.vw-mode')).toHaveText(inControl);
  // The view reads as theirs throughout, and the stream comes back on the new socket.
  await expect(done).toBeVisible();
  await expect(view.locator('.scr__live:not(.is-waiting) canvas')).toBeVisible();
@@ -428,7 +521,6 @@ test(`a view torn down while its page is regaining control says control went bac
  await card.getByRole('button',{name:'Watch',exact:true}).click();
  const view=page.getByRole('dialog',{name:'Ads’s screen'});
  await view.getByRole('button',{name:'Take control'}).click();
- await view.getByRole('button',{name:'Allow for this session'}).click();
  const done=view.getByRole('button',{name:'Done',exact:true});
  await expect(done).toBeVisible();
  await expect.poll(()=>fake.settings.screens.get(adsProfile)?.holder).toBe('human');
@@ -465,12 +557,11 @@ test(`a view torn down while its page is regaining control says control went bac
 // control in it stay, so a page that then loses its connection still says control went back.
 test('a state read that fails while the view is open keeps the view and the control in it',async({page})=>{
  fake.settings.screens.set(adsProfile,{running:true}); fake.settings.screens.set(seoProfile,{});
- const taken=(await controlRows('agent_screen_taken')).length, given=(await controlRows('agent_screen_given_back')).length;
+ const {taken,given}=await settledControl();
  const {card}=await openScreen(page,'omar@example.com');
  await card.getByRole('button',{name:'Watch',exact:true}).click();
  const view=page.getByRole('dialog',{name:'Ads’s screen'});
  await view.getByRole('button',{name:'Take control'}).click();
- await view.getByRole('button',{name:'Allow for this session'}).click();
  const done=view.getByRole('button',{name:'Done',exact:true});
  await expect(done).toBeVisible();
  await expect.poll(()=>fake.settings.screens.get(adsProfile)?.holder).toBe('human');
@@ -499,7 +590,6 @@ test('while one person holds the Screen, another sees Watching only with who has
  await card.getByRole('button',{name:'Watch',exact:true}).click();
  const view=page.getByRole('dialog',{name:'Ads’s screen'});
  await view.getByRole('button',{name:'Take control'}).click();
- await view.getByRole('button',{name:'Allow for this session'}).click();
  await expect(view.getByRole('button',{name:'Done',exact:true})).toBeVisible();
 
  const second=await browser.newContext({baseURL:new URL(page.url()).origin});
@@ -527,7 +617,7 @@ test('while one person holds the Screen, another sees Watching only with who has
 
   // Once it is given back the second person watches it live again, and may take it.
   await view.getByRole('button',{name:'Done',exact:true}).click();
-  await expect(otherView.locator('.vw-mode')).toHaveText('Watching only');
+  await expect(otherView.locator('.vw-mode')).toHaveText(watchingOnly);
   await expect(otherView.locator('.scr__live:not(.is-waiting) canvas')).toBeVisible();
   await expect(otherView.getByRole('button',{name:'Take control'})).toBeVisible();
   expect((await controlRows('agent_screen_taken')).at(-1)).toBe(owner);

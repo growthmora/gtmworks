@@ -23,19 +23,18 @@ test('the Activity log filters by who, and a filter no row matches offers everyt
  await page.keyboard.press('Escape');
  const rows=page.locator('.lgp-body .lg-row');
  await expect(rows.first()).toBeVisible();
+ await expect.poll(()=>rows.count()).toBeGreaterThan(5);
  const everyone=await rows.count();
- expect(everyone).toBeGreaterThan(5);
  await expect(page.locator('.lg-forever')).toHaveText(t('logForever'));
 
  // One person: only their own rows remain, and the address carries the filter.
  await page.locator('#lg-who').selectOption(`p:${writer}`);
  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/log\\?who=p%3A${writer}$`));
- await expect(rows.first()).toBeVisible();
- const names=await page.locator('.lgp-body .lg-row .lg-name').allInnerTexts();
- expect(names.length).toBeGreaterThan(0);
- expect(names.length).toBeLessThan(everyone);
- expect(new Set(names).size).toBe(1);
- await expect(page.locator('.lgp-count')).toHaveText(t(...counted('logEntries',names.length)));
+ // The address turns before the rows do: the log still shows everyone's until the filtered page is drawn.
+ const names=page.locator('.lgp-body .lg-row .lg-name');
+ await expect.poll(async()=>new Set(await names.allInnerTexts()).size).toBe(1);
+ await expect.poll(()=>names.count()).toBeLessThan(everyone);
+ await expect(page.locator('.lgp-count')).toHaveText(t(...counted('logEntries',await names.count())));
 
  // A filter no row matches, on a log that has rows: the page reads the Company's whole log, so it says nothing
  // matches and its own link offers everything back (review of #279: the page, not the component, picks the note).
@@ -272,6 +271,44 @@ test('an Activity log line opens the App, Routine, Agent setting and Member it i
  }
 });
 
+
+// #5283: a line about a Kanban Task opens it on its own board, an archived one too. One whose Task is gone from the Engine,
+// and one from before the log kept the board, keep their words and open nothing.
+test('an Activity log line about a Task opens it on its board',async({page})=>{
+ const owner='20000000-0000-0000-0000-000000000001', source=337000002000, stamp=Date.now(), slug=`log-tasks-${stamp}`, board=`log-${stamp}`;
+ const company=await laneRunAsync(`with engine as (insert into public.company_engines(address,key_encrypted) select address,key_encrypted from public.company_engines
+   where id=(select engine_id from public.companies where slug='rs-learning') returning id)
+  insert into public.companies(id,slug,name,engine_id) select gen_random_uuid(),'${slug}','Log ${stamp}',id from engine returning id`);
+ const fake=await laneHermes(); const {kanban}=fake.settings;
+ kanban.makeBoard({slug:board,name:'Launch'});
+ const launch=kanban.on(board)!;
+ const live=launch.task({title:'Launch post',status:'todo'}).id, archived=launch.task({title:'Set budgets for Q4 social ads',status:'archived'}).id;
+ const row=(n:number,action:string,details:Record<string,string>)=>`('${company}','${owner}','person','عمر','company','${action}','${JSON.stringify(details)}','work_activity',${source+n},now()-interval '${n} minutes')`;
+ await asAdmin(`insert into public.members(company_id,person_id,role) values ('${company}','${owner}','owner');
+  insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true) on conflict (company_id) do nothing;
+  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at) values
+   ${[row(1,'task_archived',{task:archived,board,title:'Set budgets for Q4 social ads'}),row(2,'kanban_card_made',{task_id:live,board,title:'Launch post',column:'todo'}),
+    row(3,'task_restored',{task:'t_gone5283',board,title:'Gone since'}),row(4,'task_archived',{task:live,title:'Before the board was kept'})].join(',\n   ')};`);
+ try {
+  const log=`/c/${slug}/log?who=p:${owner}`, rows=page.locator('.lgp-body');
+  await signIn(page,'omar@example.com',log);
+  for(const [title,id] of [['Launch post',live],['Set budgets for Q4 social ads',archived]]) {
+   await page.goto(log);
+   await rows.getByRole('link',{name:title}).click();
+   await expect(page).toHaveURL(new RegExp(`/c/${slug}/work/kanban\\?card=${id}&board=${board}$`));
+   await expect(page.getByRole('dialog').getByRole('heading',{name:title})).toBeVisible();
+  }
+  await page.goto(log);
+  for(const title of ['Gone since','Before the board was kept']) {
+   await expect(rows.getByText(title)).toBeVisible();
+   await expect(rows.getByRole('link',{name:title})).toHaveCount(0);
+  }
+ } finally {
+  await fake.close();
+  await asAdmin(`delete from public.company_log where company_id='${company}';
+   update public.members set removed_at=now() where company_id='${company}' and person_id='${owner}';`);
+ }
+});
 
 // #3996: the Activity log's page and head are drawn first, and its filters and rows follow with their loading frame in
 // their place while the log is read.

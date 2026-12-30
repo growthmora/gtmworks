@@ -17,5 +17,6 @@
   "quickCommandsMissing": "That quick command is no longer set.",
   "quickCommandsNotAllowed": "Only an Administrator changes quick commands.",
   "quickCommandsNoEngine": "This Agent’s Engine profile is not ready.",
-  "quickCommandsFailed": "The Engine did not answer. Try again."
+  "quickCommandsFailed": "The Engine did not answer. Try again.",
+  "quickCommandsLost": "No answer came, so this may be done: check the list."
 }

@@ -70,6 +70,15 @@ start_wait=${GTMWORKS_START_WAIT_SECONDS:-10}
 plan_board_host=${plan_board_url%:*}
 plan_board_port=${plan_board_url##*:}
 answers() { (exec 3<>"/dev/tcp/$1/$2") 2>/dev/null; }
+# Whether what answers there is this Add-on: it tells its contract to the gate's key alone, as the app's gate asks it
+# (lib/plan-board-contract.mjs). Another program can take the port while the Add-on is still starting, and its answer
+# started the app without its Add-on (#5577).
+plan_board_answers() {
+ answers "$plan_board_host" "$plan_board_port" && node --input-type=module -e '
+  import { sameContract } from "./lib/plan-board-contract.mjs";
+  const fetching = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(1000) });
+  process.exit(await sameContract({ origin: process.env.PLAN_BOARD_ADDRESS, key: process.env.PLAN_BOARD_KEY }, { fetching }) ? 0 : 1);'
+}
 # The PID that listens on the Add-on's address, as ` (held by PID n)`, when `ss` or `lsof` can name it: the lanes' Add-ons
 # share a port on addresses of their own, so only a listener bound to this address or to every address counts (a PID of
 # another lane's is never named, #2555).
@@ -88,14 +97,15 @@ GTMWORKS_SELF_HOSTED=${WORKER_SELF_HOSTED:-} node worker/index.mjs &
 worker_pid=$!
 trap 'kill "$worker_pid" "$plan_board_pid" 2>/dev/null || true' EXIT INT TERM
 # The Add-on answers on its address while its own process lives (a dead one has left the port to whoever else holds it),
-# and the worker's process is still alive, before the web server starts.
-for ((waited = 0; waited < start_wait * 10; waited++)); do
+# and the worker's process is still alive, before the web server starts. SECONDS bounds the wait,
+# as one ask can take a second; it counts whole seconds of the clock, so `<=` never waits less than the bound.
+SECONDS=0
+until plan_board_answers; do
  kill -0 "$worker_pid" 2>/dev/null || worker_failed
- kill -0 "$plan_board_pid" 2>/dev/null || plan_board_failed
- if answers "$plan_board_host" "$plan_board_port"; then break; fi
+ kill -0 "$plan_board_pid" 2>/dev/null && ((SECONDS <= start_wait)) || plan_board_failed
  sleep 0.1
 done
-kill -0 "$plan_board_pid" 2>/dev/null && answers "$plan_board_host" "$plan_board_port" || plan_board_failed
+kill -0 "$plan_board_pid" 2>/dev/null || plan_board_failed
 kill -0 "$worker_pid" 2>/dev/null || worker_failed
 if [[ "${1:-dev}" == "production" ]]; then
  # The build fetches the Google fonts (app/layout.tsx), so a browser test run builds without its offline guard, which

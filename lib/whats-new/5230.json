@@ -1,0 +1,8 @@
+{
+ "issue": 5230,
+ "date": "2026-12-26",
+ "en": {
+  "title": "Agent settings and Numbers open sooner",
+  "body": "An Agent's settings come about a third of a second sooner the first time you open them, and Numbers about a quarter."
+ }
+}

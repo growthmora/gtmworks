@@ -6,36 +6,59 @@
 // `node scripts/latest-release.mjs <dir> <vX.Y.Z>` writes that one published release's files instead: the area also
 // updates from v0.3.0, the last release before the old board's tables were dropped, whatever the latest is (#1296).
 // GH_TOKEN, when set (CI), only reaches the GitHub API, so a shared runner is not held to the anonymous rate limit.
+// A request GitHub fails for a moment is asked again (#5508); scripts/get.sh has `curl --retry` for the same files.
 // It exits non-zero when no stable release is published, the named one is not, or its files cannot be read.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { latestStableRelease, updateSource } from '../lib/updates.mjs';
 
 const files = ['docker-compose.install.yml', 'install.sh'];
 
+// The answers curl's --retry counts as transient; any other (a 404, a 403) is GitHub's answer.
+const transient = new Set([408, 429, 500, 502, 503, 504]);
+
+// `fetch`, asked again after each of `waits` (milliseconds) when the answer is transient, the connection fails or the body is
+// cut. An attempt that stalls fails within its own minute, not at the end of the install job.
+const retrying = (fetch, waits) => async (url, init) => {
+ for (let attempt = 0; ; attempt++) {
+  const last = attempt === waits.length;
+  let problem;
+  try {
+   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(60000) });
+   if (last || !transient.has(response.status)) return response.ok ? new Response(await response.text(), { status: response.status }) : response;
+   problem = `answered ${response.status}`;
+  } catch (error) {
+   if (last) throw error;
+   problem = `failed (${error.message})`;
+  }
+  console.error(`the latest release: ${url} ${problem}; asking again in ${waits[attempt] / 1000} s`);
+  await pause(waits[attempt]);
+ }
+};
+
 // The one published release a tag names, as GitHub lists it; never a draft or a prerelease.
-async function namedRelease(tag, { source = updateSource(), fetch, headers, signal }) {
+async function namedRelease(tag, { source = updateSource(), fetch, headers }) {
  if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw new Error(`${tag} is not a release tag (vX.Y.Z)`);
  const url = `${source.api}/releases/tags/${tag}`;
- const response = await fetch(url, { headers: { accept: 'application/json', ...headers }, signal });
+ const response = await fetch(url, { headers: { accept: 'application/json', ...headers } });
  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
  const release = await response.json();
  if (release?.tag_name !== tag || release.draft || release.prerelease) throw new Error(`${tag} is not a published stable release`);
  return release;
 }
 
-export async function downloadLatestRelease(dir, { fetch = globalThis.fetch, token = process.env.GH_TOKEN, source, tag } = {}) {
+export async function downloadLatestRelease(dir, { fetch: ask = globalThis.fetch, token = process.env.GH_TOKEN, source, tag, waits = [5000, 15000, 30000] } = {}) {
+ const fetch = retrying(ask, waits);
  const headers = token ? { authorization: `Bearer ${token}` } : {};
- // A list or a download that stalls fails within its minute, not at the end of the install job.
- const signal = () => AbortSignal.timeout(60000);
- const release = tag ? await namedRelease(tag, { source, fetch, headers, signal: signal() }) : await latestStableRelease({ source, fetch, headers, signal: signal() });
+ const release = tag ? await namedRelease(tag, { source, fetch, headers }) : await latestStableRelease({ source, fetch, headers });
  if (!release) throw new Error('no stable gtmworks release is published yet');
  const text = {};
  for (const name of files) {
   const url = release.assets?.find(asset => asset?.name === name)?.browser_download_url;
   if (typeof url !== 'string' || !url.startsWith('https://')) throw new Error(`${release.tag_name} publishes no ${name}`);
-  const response = await fetch(url, { signal: signal() });
+  const response = await fetch(url);
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
   text[name] = await response.text();
  }

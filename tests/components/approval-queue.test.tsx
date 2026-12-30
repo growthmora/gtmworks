@@ -72,11 +72,13 @@ test('Done reads the person\'s resolved waiting items, leaving out removed kinds
  const read:string[]=[];
  const query:Record<string,unknown>={then:(resolve:(value:unknown)=>unknown)=>resolve({data:rows,error:null})};
  for(const method of ['select','eq','not','order']) query[method]=()=>query;
- const db={from:(name:string)=>{ read.push(name); return query; }} as unknown as Parameters<typeof doneQueue>[0];
+ // #5559: the questions Agents left that ended are among them, by when each did.
+ const ended=[{id:11,question:'Pause the ads?',agent:{id:'a',name:'Ads'},asked_at:'2026-05-30T00:00:00Z',ended_at:'2026-06-07T00:00:00Z',state:'withdrawn',why:'Not needed.'},{id:12,question:'Print the menus?',agent:{id:'a',name:'Ads'},asked_at:'2026-05-30T00:00:00Z',ended_at:'2026-06-01T00:00:00Z',state:'closed'}];
+ const db={from:(name:string)=>{ read.push(name); return query; },rpc:async(name:string)=>{ read.push(name); return {data:ended,error:null}; }} as unknown as Parameters<typeof doneQueue>[0];
  const {items,available}=await doneQueue(db,'company','person');
- expect(read).toEqual(['waiting_items']);
+ expect(read.sort()).toEqual(['agent_questions_done','waiting_items']);
  expect(available).toBe(true);
- expect(items.map(item=>item.id)).toEqual([2]);
+ expect(items.map(item=>item.id)).toEqual([11,2,12]); expect(items[0].question?.why).toBe('Not needed.');
 });
 
 // #929 (spec #926): the approval of a lesson is gone, and a learning suggestion left from before is no row of the list

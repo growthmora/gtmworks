@@ -1,0 +1,8 @@
+{
+ "issue": 5299,
+ "date": "2026-12-26",
+ "en": {
+  "title": "A search result opens a chat at the words",
+  "body": "When the search box (Ctrl K) finds words you or an agent said in one of your chats, the chat now opens at that message with the words lit, however long ago it was. “Go to the conversation” in the Library goes to the message that made the file."
+ }
+}

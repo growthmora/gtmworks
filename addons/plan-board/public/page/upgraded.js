@@ -5,6 +5,8 @@
 // rollback does, withdraws the choice. Nothing modal, no layout shift: the offer is a fixed line at the bottom of the
 // page, and the person chooses whether to reload.
 
+import { within } from './shared.js';
+
 // The version that drew the page: its own, read when the module loads.
 const drawing = document.body.dataset.planBoardVersion ?? '';
 const offer = () => document.getElementById('refresh-offer');
@@ -37,6 +39,5 @@ export function heardVersion(version) {
 // Choosing Refresh reloads into the Add-on serving now. It is a choice, never forced. Read on the document so it works
 // on every page of a person's, whether or not the module was loaded before the body was parsed.
 document.addEventListener('click', event => {
-  const target = event.target instanceof Element ? event.target.closest('#refresh-offer-go') : null;
-  if (target) location.reload();
+  if (within(event.target, '#refresh-offer-go')) location.reload();
 });

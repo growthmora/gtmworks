@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, cutShort, el, notice, say, t } from './shared.js';
 import { mostSavedSearches, savedSearchOf } from '../saved-searches.mjs';
 
@@ -14,6 +15,7 @@ const current = savedSearchOf(new URLSearchParams(location.search));
 /** The person's saved searches, as last read, and whether the first read has answered: until then nothing is saved, so
  * the first read's answer can never take back a save it did not see. */
 let saved = [], read = false;
+const savedReads = readOrder();
 
 /**
  * The button, or "This is a saved search" when the search the page is on is saved; neither while the box is empty or
@@ -36,6 +38,7 @@ function drawList() {
 async function remove(one) {
   try { await api('DELETE', `saved-searches/${one.id}`); }
   catch { notice(t('savedSearchDeleteFailed')); return; }
+  savedReads.fence();
   saved = saved.filter(other => other.id !== one.id);
   drawList();
   // The focus, which was on the button now gone, goes back to the box.
@@ -50,7 +53,9 @@ if (save && section) {
     catch (error) { notice(t(error?.reason === 'tooManySavedSearches' ? 'savedSearchTooMany' : 'savedSearchSaveFailed', String(mostSavedSearches))); return; }
     // Saved with its answer cut (#3618): the person's saved searches are read back, this one among them.
     if (cutShort(answer)) {
-      try { saved = await api('GET', 'saved-searches'); } catch { notice(t('changeCutShort')); return; }
+      let taken;
+      try { taken = await savedReads.take(() => api('GET', 'saved-searches')); } catch { notice(t('changeCutShort')); return; }
+      if (taken) saved = taken.answer;
       drawList(); say(t('savedSearchSaved')); isSaved.focus(); return;
     }
     const { already, ...one } = answer;
@@ -60,5 +65,5 @@ if (save && section) {
     // The button is gone: the focus goes to what took its place.
     isSaved.focus();
   });
-  api('GET', 'saved-searches').then(got => { saved = got; read = true; drawList(); }, () => { read = true; drawSave(); });
+  savedReads.ask(() => api('GET', 'saved-searches'), got => { saved = got; read = true; drawList(); }, () => { read = true; drawSave(); });
 }

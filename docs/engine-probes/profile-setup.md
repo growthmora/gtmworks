@@ -48,6 +48,18 @@ which is not what this probe measures (`docs/engine-probes/plugin-tool.md` does)
 its `marks.py` data, served from a read-only bundled folder rather than a profile's `plugins/`, are what the
 plugin-tool probe measured again after #1056 (`docs/engine-probes/plugin-tool.md`, section 9).
 
+**Run again on 2026-12-24 on `v1.1.0` (#4864).** The answers of the table above hold, and five things around them changed.
+Sections 1 to 4 below are the record of `v0.23.0`, with that release's files and lines.
+
+- A Run of the Run API can be answered, so Hermes no longer takes `approvals.unattended_mode` for its scripts: another model
+  judges each `execute_code`, and the Run waits for a person when it is not sure. Our plugin gives the session that key
+  (`gtmworks-plugin/granted.py`), as this probe's plugin does. `unattended_mode` still answers where nobody can.
+- A Bot Chat's turn is on the platform `desktop`, not `cli`, so the rule's hint needs a key for it (`platform_hints.desktop`).
+- `tool_search` also finds `cronjob_manage` and `process_manage`, which Hermes now holds back until they are asked for.
+- The managed file names a list for `cron` since #4561, so the probe's additions name one too.
+- `/opt/data/profiles` is in the sandbox as a link of our own to its home (`sandbox/Dockerfile`), with no file of the
+  Engine's behind it; the probe asks for `/opt/data/config.yaml` instead, which is not there.
+
 # 1. What the Engine answered
 
 Profiles: `co-1…` is the main Agent's, `ag-a…`, `ag-0…` and `ag-b…` are made as `lib/engine/agents.mjs` makes one (the

@@ -48,14 +48,14 @@ new area named by the rule adds no row.
 | Area | The store (`store/`) | The API (`routes/`) | The page (`public/page/`) |
 | --- | --- | --- | --- |
 | The Company's boards, opening and making one, a person's own settings | `boards.mjs` | `boards.mjs` | `board.js` (the board read and written) |
-| A board drawn: its lists, their heads and each Plan card's front (its labels, complete box, badges and faces) | | | `lists.js`, `../fronts.css` |
+| A board drawn: its lists, their heads and each Plan card's front (its labels, complete box, badges and faces); it opens again where it was left (`../board-place.mjs`, which gtmworks's Kanban board asks too) | | | `lists.js`, `../fronts.css` |
 | Separator and link cards, by their name | `rows.mjs` (`linked`, a linked board's name) | | `../card-role.mjs` (read by the store too), `lists.js` |
 | The quick editor over a card's front | | | `quick-editor.js` |
 | Plan cards selected and changed together | `bulk.mjs` | `bulk.mjs` | `bulk.js` |
-| The board's filter: which cards a board shows, kept in its address (`../card-filter.mjs`, text folded by `../folded.mjs`) | | | `filter.js` (its look `../filter.css`); `lists.js`, `card-keys.js` and `drag.js` ask `shown` |
+| The board's filter: which cards a board shows, kept in its address and, for the board opened again in the same browser tab, in the tab's own storage (`../board-place.mjs`, #5420) (`../card-filter.mjs`, text folded by `../folded.mjs`, and read on the other keyboard, Arabic or Latin, where it finds nothing by `../meant.mjs`) | | | `filter.js` (its look `../filter.css`); `lists.js`, `card-keys.js` and `drag.js` ask `shown` |
 | Everyone's changes, as they happen | `frame.mjs` (sent once committed), `boards.mjs` (`watch`) | `../live.mjs` (the socket) | `changes.js`, `live.js`; `upgraded.js` (a page drawn by another Add-on than its hello names offers a non-blocking Refresh choice while later and withdraws it on rollback, #3074, #3505) |
-| A board's lists and their menu | `lists.mjs` | `lists.mjs` | `list-menu.js` |
-| A Plan card: adding and changing it, its members | `cards.mjs` | `cards.mjs` | `card.js`, `card-keys.js`; `card-size.js` (the side peek or open full, kept per browser) and `card-drop.js` (files dropped or pasted on it); its new look `../work-card.css` |
+| A board's lists and their menu, and the composer that adds a card (the people and labels its title names: `card-words.js`, by the rule an emailed card's subject is read by, `../card-words.mjs`; an answer pasted as a title and a description, `../titled.mjs`) | `lists.mjs` | `lists.mjs` | `list-menu.js`, `card-words.js` |
+| A Plan card: adding and changing it, its members | `cards.mjs` | `cards.mjs` | `card.js`, `card-keys.js`; `card-size.js` (the side peek or open full, kept per browser), `card-beside.js` (what of the board stays in use beside the open card) and `card-drop.js` (files dropped or pasted on it); its new look `../work-card.css` |
 | The open card's actions: copy, mirror, merge, votes, delete, export, share | `card-actions.mjs` | `card-actions.mjs` | `card-popovers.js` |
 | Labels | `labels.mjs` | `labels.mjs` | `labels.js` |
 | A card's description and its images | `description-files.mjs` | `description-files.mjs` | `description.js` |
@@ -72,6 +72,7 @@ new area named by the rule adds no row.
 | The board menu: name, description, visibility, settings, star, watch, copy, close, delete, archived items | `board-menu.mjs` | `board-menu.mjs` | `board-menu.js`; the name at the board's head, which opens the switcher, and its edit in place are `board-name.js`; the star and the Switch boards popover are `board-switcher.js` |
 | Making a board: the one Create board form, on Home and over a board | `boards.mjs` | (`../app.mjs`, `POST /api/boards`) | `create-board.js`; the form is `../../create-board.mjs`, asked for at `/create-board` |
 | The board Work opens: the one a person viewed last | `home.mjs` (`lastBoard`) | `home.mjs` (`/api/me/last-board`) | (the gate's `lib/plan-board-gate.mjs` `planBoardLast`) |
+| The names of the boards a person has open as tabs in gtmworks | `home.mjs` (`boardNames`) | `home.mjs` (`/api/me/board-names`) | (`lib/tab-boards.mjs`, for the side panel's poll) |
 | A board's activity | `activity.mjs` | `activity.mjs` | `activity.js` |
 | The board's keyboard shortcuts, and undo, redo and repeat read from the activity | `undo.mjs` | `undo.mjs` | `shortcuts.js` (the keys of a card and of the board; `card-keys.js` keeps the arrows, Space, E and `;`) |
 | A board's background, and its photo library (the gate's `lib/plan-board-photos.mjs`), shared with a card's cover | `backgrounds.mjs` | `backgrounds.mjs` | `board-background.js`, `photo-library.js` |

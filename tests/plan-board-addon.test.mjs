@@ -21,6 +21,7 @@ import { mirrorsOfBoard } from '../addons/plan-board/store/activity.mjs';
 import { cardRead, mirrored } from '../addons/plan-board/store/rows.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { contractHash } from '../addons/plan-board/contract-hash.mjs';
+import { until } from './until.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
@@ -308,11 +309,9 @@ test('a board\'s socket watches before it reads the board: a demotion committed 
   const asked=request({host:'127.0.0.1',port,path:`/live?board=${plan.id}`,headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64'),...gate()}});
   asked.on('error',()=>{});
   asked.end();
-  for(let wait=0;!watching.has(plan.id)&&wait<50;wait++) await new Promise(resolve=>setTimeout(resolve,20));
-  assert.ok(watching.has(plan.id),'watched while it is read');
+  await until(()=>watching.has(plan.id),'the board to be watched while it is read');
   asked.destroy();
-  for(let wait=0;watching.has(plan.id)&&wait<50;wait++) await new Promise(resolve=>setTimeout(resolve,20));
-  assert.equal(watching.size,0,'unwatched once the page went, its read still waiting');
+  await until(()=>watching.size===0,'the board to be unwatched once the page went, its read still waiting');
  } finally { answer(); store.board=read; }
 });
 

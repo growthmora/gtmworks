@@ -1,0 +1,8 @@
+{
+ "issue": 5356,
+ "date": "2026-12-27",
+ "en": {
+  "title": "An Agent’s page recovers by itself after its Engine restarts",
+  "body": "When an Agent’s Engine did not answer, its settings, safety, memory and learning now keep trying until it does, with Try again to ask at once, so you no longer need to reload the page."
+ }
+}

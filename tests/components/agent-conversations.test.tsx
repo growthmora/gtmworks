@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { AgentConversations } from '@/app/agent-conversations';
 import { ChatView } from '@/app/conversation/chat-view';
@@ -130,4 +131,70 @@ test('a first chat not listed yet is loading in the Agent Activity Conversations
 test('a first chat whose next read fails says the Conversations could not be read, not loading for ever', async () => {
  const container = await besideNewChat('ag-3', () => new Response('{}', { status: 502 }));
  await expect.poll(() => container.querySelector('.panel-empty')?.textContent, { timeout: 8000 }).toBe('The Agent’s conversations can’t be read right now.');
+});
+
+// #5502: on the Agent's own page no chat is open beside the list, so the list itself says one is still being started.
+test('a chat being started elsewhere joins the Agent Activity Conversations once it has started, and nothing is read after', async () => {
+ let reads = 0;
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  const address = String(url);
+  if (!address.includes('part=agentConversations')) return new Response('{}', { status: 404 });
+  if (address.includes('kept=1')) return Response.json({ kept: false });
+  const started = ++reads > 1;
+  return Response.json({ data: { state: 'found', conversations: started ? [{ id: 'cv-new', title: 'First words' }] : [], ...(started ? {} : { starting: true }) }, readAt: reads });
+ }));
+ const { container } = await render(<div className="gw"><div className="ag-panel"><AgentConversations company="co-1" agent="ag-starting" agentName="Lead" slug="rs-learning" writer asked={1}/></div></div>);
+ await expect.poll(() => reads).toBe(1);
+ await expect.poll(() => container.querySelector('.agent-convos .sk') !== null).toBe(true);
+ expect(container.textContent).not.toContain('Lead has no conversation yet.');
+ await expect.poll(() => container.querySelector('[data-conversation="cv-new"]')?.textContent, { timeout: 8000 }).toContain('First words');
+ await new Promise(resolve => setTimeout(resolve, 3500));
+ expect(reads).toBe(2);
+});
+
+// #5521: the gear is on its chat's title line, in a place kept for it before the row is read, so its arrival moves nothing.
+test.for([['ltr', 1280], ['rtl', 1280], ['ltr', 390], ['rtl', 390]] as const)('the gear stands on the title\'s first line and its arrival moves nothing (%s, %i px)', async ([dir, width]) => {
+ await page.viewport(width, 800);
+ const usage: Record<string, object> = { gauge: { context: { used: 114000, max: 1000000, percent: 11 } }, estimate: { context: { used: 36000, max: 272000, percent: 13, estimated: true } }, bare: {}, long: {} };
+ const long = 'A title long enough to wrap to a second line in a panel this narrow, whatever the font';
+ let land!: () => void; const landed = new Promise<void>(resolve => { land = resolve; });
+ vi.stubGlobal('fetch', readsApart(vi.fn(async (url: string) => {
+  const address = String(url);
+  if (address.includes('kept=1')) return Response.json({ kept: false });
+  if (address.includes('part=agentConversations')) return Response.json({ data: { state: 'found', conversations: Object.keys(usage).map(kind => ({ id: `${kind}-${dir}-${width}`, title: kind === 'long' ? long : 'Plan' })) }, readAt: 1 });
+  if (!address.startsWith('/api/conversation-options?')) return new Response('{}', { status: 404 });
+  await landed;
+  const kind = Object.keys(usage).find(one => address.includes(`conversation=${one}-`))!;
+  return Response.json({ state: 'found', options: { model: 'gpt-5.5', provider: 'openai-codex', fast: false, showReasoning: false }, usage: usage[kind], models: [] });
+ })));
+ const screen = await render(<div className="gw" dir={dir}><div className="ag-panel" style={{ inlineSize: 300 }}><AgentConversations company="co-1" agent={`ag-${dir}-${width}`} agentName="Lead" slug="rs-learning" writer asked={1}/></div></div>);
+ const row = (kind: string) => screen.container.querySelector<HTMLElement>(`[data-conversation="${kind}-${dir}-${width}"]`)!;
+ await expect.poll(() => row('long')).not.toBeNull();
+ const title = (kind: string) => row(kind).querySelector('.agent-convo__t')!.getBoundingClientRect();
+ // Where the title is in its row, and the row's height.
+ const place = (kind: string) => { const box = row(kind).getBoundingClientRect(), at = title(kind); return [at.left - box.left, at.top - box.top, at.width, at.height].map(Math.round); };
+ const before = Object.keys(usage).map(place); const heights = ['bare', 'long'].map(kind => row(kind).getBoundingClientRect().height);
+ expect(screen.container.querySelector('[data-conversation] button')).toBeNull();
+ land();
+ await expect.poll(() => screen.container.querySelectorAll('[data-conversation] button').length).toBe(4);
+ expect(Object.keys(usage).map(place)).toEqual(before);
+ expect(['bare', 'long'].map(kind => row(kind).getBoundingClientRect().height)).toEqual(heights);
+ const line = title('bare').height;
+ expect(title('long').height).toBeGreaterThan(line * 1.5);
+ const gears = Object.keys(usage).map(kind => row(kind).querySelector('button')!.getBoundingClientRect());
+ Object.keys(usage).forEach((kind, at) => {
+  const gear = gears[at], text = title(kind), box = row(kind).getBoundingClientRect();
+  expect(Math.abs(gear.top + gear.height / 2 - (text.top + line / 2)), `${kind}: level with the first line`).toBeLessThanOrEqual(1);
+  expect(dir === 'ltr' ? gear.left >= text.right : gear.right <= text.left, `${kind}: after the title`).toBe(true);
+  expect(gear.left >= box.left && gear.right <= box.right, `${kind}: inside its row`).toBe(true);
+  expect(gear.width).toBe(width < 768 ? 44 : 28); expect(gear.height).toBe(gear.width);
+  if (at) expect(gear.top, `${kind}: clear of the gear above`).toBeGreaterThanOrEqual(gears[at - 1].bottom);
+ });
+ for (const kind of ['bare', 'long']) expect(row(kind).querySelector('.chat-gauge'), kind).toBeNull();
+ expect(row('gauge').querySelector('.chat-gauge__t')!.textContent).toBe('114k of 1M tokens · 11%');
+ expect(row('estimate').querySelector('.chat-gauge__t')!.textContent).toBe('~36k of 272k tokens · 13%');
+ // The gauge has the row's whole width, under the title and the gear.
+ const bar = row('gauge').querySelector('.chat-gauge__bar')!.getBoundingClientRect(), whole = row('gauge').querySelector('.chat-options')!.getBoundingClientRect();
+ expect(bar.width).toBe(whole.width); expect(bar.top).toBeGreaterThan(title('gauge').bottom);
+ await page.viewport(1280, 800);
 });

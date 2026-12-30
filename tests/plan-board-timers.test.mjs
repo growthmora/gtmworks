@@ -33,16 +33,19 @@ function boards(t) {
  return {db,did,most:()=>most,slowPass:(/** @type {number} */ ms)=>{ slow=ms; },
   place:(/** @type {string} */ name,/** @type {string} */ word)=>writeFileSync(join(folder,name),`timers=${word}\n`),
   now:(/** @type {string} */ name)=>readFileSync(join(folder,`${name}.now`),'utf8').trim(),
+  /** The same, of one that may not have said it yet. */
+  says:(/** @type {string} */ name)=>{ try { return readFileSync(join(folder,`${name}.now`),'utf8').trim(); } catch { return null; } },
   start:(/** @type {string} */ name,{client=db.client}={})=>{ const one=timersOwner({url:'',client,place:join(folder,name),askEvery:5,timers:[{every:3,failed:'A pass failed',run:async()=>{
    running++; most=Math.max(most,running); await sleep(slow); did.push(name); running--; }}]}); open.push(one); return one; }};
 }
 
 test('one container alone owns its timers; a second that stands by does nothing, whatever the first does',async t=>{
- const {did,place,now,start}=boards(t);
+ const {did,place,now,says,start}=boards(t);
  const first=start('old');
  await until(()=>did.length>2,'the first passes');
  place('new','standby');
  const second=start('new');
+ await until(()=>says('new')==='standby','the second to stand by');
  await sleep(60);
  assert.deepEqual([now('old'),now('new'),first.holds(),second.holds()],['held','standby',true,false]);
  assert.deepEqual(new Set(did),new Set(['old']));
@@ -70,10 +73,10 @@ test('the timers pass to the new version once the pass under way has ended, and 
 });
 
 test('two that both ask have one owner; the other takes over by itself when it is gone, or when its connection breaks',async t=>{
- const {db,did,now,start,most,slowPass}=boards(t);
+ const {db,did,now,says,start,most,slowPass}=boards(t);
  slowPass(1);
  const old=start('old'); await until(()=>old.holds(),'the owner');
- const next=start('new'); await sleep(40);
+ const next=start('new'); await until(()=>says('new')==='waiting','the other to wait');
  assert.deepEqual([now('old'),now('new')],['held','waiting']);
  old.stop();
  await until(()=>next.holds(),'the other after a stop');
@@ -81,7 +84,7 @@ test('two that both ask have one owner; the other takes over by itself when it i
  assert.equal(next.holds(),false,'it stops as its connection breaks');
  const cut=did.length; await sleep(40); assert.ok(did.length<=cut+1,'at most the pass that was under way');
  db.lock.down=false;
- await until(()=>next.holds(),'the database back');
+ await until(()=>next.holds()&&did.length>cut+1,'the database back, and its passes with it');
  assert.equal(most(),1);
  // What the check is worth: two that each believe they own the timers are seen.
  const other=database(); start('beside',{client:other.client});

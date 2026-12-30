@@ -1,5 +1,5 @@
 {
- "engine": "nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002",
+ "engine": "nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e",
  "commands": [
   {
    "name": "/new",
@@ -64,7 +64,7 @@
   {
    "name": "/worktree",
    "category": "Session",
-   "description": "Show, list, create, or prune isolated git worktrees (usage: /worktree [new [name]|list|prune [--dry-run]])"
+   "description": "Show, list, create, or prune isolated git worktrees (usage: /worktree [new [--anyway] [name]|list|prune [--dry-run]])"
   },
   {
    "name": "/compress",
@@ -77,14 +77,24 @@
    "description": "List or restore filesystem checkpoints (restores keep your hand-edits; --all overrides) (usage: /rollback [number] [--all])"
   },
   {
-   "name": "/snapshot",
+   "name": "/backup",
    "category": "Session",
-   "description": "Create or restore state snapshots of Hermes config/state (usage: /snapshot [create|restore <id>|prune])"
+   "description": "State snapshots and shareable profile archives (snapshot, export, import) (usage: /backup [snapshot [list|create [label]|restore <id>|prune [N]] | export [profile] [-o out.tar.gz] | import <archive.tar.gz> [--name <name>]])"
   },
   {
    "name": "/stop",
    "category": "Session",
-   "description": "Kill all running background processes"
+   "description": "Interrupt the running turn and stop this session's background subagents and processes"
+  },
+  {
+   "name": "/discard",
+   "category": "Session",
+   "description": "Drop a turn lost when Hermes restarted so this chat's queue runs again"
+  },
+  {
+   "name": "/pause",
+   "category": "Session",
+   "description": "Pause new work globally (emergency stop); '/pause off' resumes (usage: /pause [reason | off])"
   },
   {
    "name": "/bg",
@@ -119,12 +129,7 @@
   {
    "name": "/goal",
    "category": "Session",
-   "description": "Set a standing goal Hermes works on across turns until achieved (usage: /goal [text | -- <text> | draft <text> | show | gate add <cmd> | pause | resume | clear | status | wait <pid> | unwait])"
-  },
-  {
-   "name": "/heartbeat",
-   "category": "Session",
-   "description": "Set a recurring prompt that re-enters this session when idle (usage: /heartbeat [every <interval> <prompt> | status | pause | resume | clear])"
+   "description": "Set a standing goal Hermes works on across turns until achieved (usage: /goal [text | -- <text> | draft <text> | show | add <criterion> | remove <N|all> | subgoals | gate add <cmd> | pause | resume [N] | continue [N] | clear | status | wait <pid> | unwait])"
   },
   {
    "name": "/refine",
@@ -139,7 +144,7 @@
   {
    "name": "/loop",
    "category": "Session",
-   "description": "Re-run a prompt on a recurring interval in this session (usage: /loop [interval] <prompt> [--times N] [--until <condition>] | status | pause | resume | stop)"
+   "description": "Re-run a prompt on a recurring interval in this session (usage: /loop [interval] <prompt> [--times N] [--forever] [--later] [--until <condition>] | status | pause | resume | stop)"
   },
   {
    "name": "/plan",
@@ -152,19 +157,9 @@
    "description": "Run one prompt through the default Mixture of Agents preset, then restore your model (usage: /moa <prompt>)"
   },
   {
-   "name": "/subgoal",
-   "category": "Session",
-   "description": "Add or manage extra criteria on the active goal (usage: /subgoal [text | remove N | clear])"
-  },
-  {
    "name": "/status",
    "category": "Session",
    "description": "Show session, model, token, and context info"
-  },
-  {
-   "name": "/egress",
-   "category": "Session",
-   "description": "Show Docker egress proxy status (usage: /egress [status])"
   },
   {
    "name": "/context",
@@ -174,122 +169,7 @@
   {
    "name": "/resume",
    "category": "Session",
-   "description": "Resume a previously-named session (usage: /resume [name])"
-  },
-  {
-   "name": "/sessions",
-   "category": "Session",
-   "description": "Browse and resume previous sessions"
-  },
-  {
-   "name": "/export",
-   "category": "Configuration",
-   "description": "Export a profile (config, skills, theme) to a shareable archive (usage: /export [profile] [-o output.tar.gz])"
-  },
-  {
-   "name": "/import",
-   "category": "Configuration",
-   "description": "Import a shared profile archive as a new profile (usage: /import <archive.tar.gz> [--name <name>])"
-  },
-  {
-   "name": "/config",
-   "category": "Configuration",
-   "description": "Show current configuration"
-  },
-  {
-   "name": "/model",
-   "category": "Configuration",
-   "description": "Switch model (session-scoped; --global to persist) (usage: /model [model|reset] [--provider name] [--reasoning level] [--global|--session] [--refresh])"
-  },
-  {
-   "name": "/codex-runtime",
-   "category": "Configuration",
-   "description": "Toggle codex app-server runtime for OpenAI/Codex models (usage: /codex-runtime [auto|codex_app_server])"
-  },
-  {
-   "name": "/personality",
-   "category": "Configuration",
-   "description": "Set a predefined personality (usage: /personality [name])"
-  },
-  {
-   "name": "/statusbar",
-   "category": "Configuration",
-   "description": "Toggle the context/model status bar"
-  },
-  {
-   "name": "/battery",
-   "category": "Configuration",
-   "description": "Toggle a color-coded battery indicator in the status bar (usage: /battery [on|off|status])"
-  },
-  {
-   "name": "/timestamps",
-   "category": "Configuration",
-   "description": "Toggle [HH:MM] timestamps on messages and /history (usage: /timestamps [on|off|status])"
-  },
-  {
-   "name": "/verbose",
-   "category": "Configuration",
-   "description": "Cycle tool progress display: off -> new -> all -> verbose"
-  },
-  {
-   "name": "/focus",
-   "category": "Configuration",
-   "description": "Toggle focus view — show only your prompt and the final response (usage: /focus [on|off|status])"
-  },
-  {
-   "name": "/footer",
-   "category": "Configuration",
-   "description": "Toggle gateway runtime-metadata footer on final replies (usage: /footer [on|off|status])"
-  },
-  {
-   "name": "/yolo",
-   "category": "Configuration",
-   "description": "Toggle YOLO mode (skip all dangerous command approvals)"
-  },
-  {
-   "name": "/approvals",
-   "category": "Configuration",
-   "description": "Show or set the persistent dangerous-command approval mode (usage: /approvals [manual|smart|off])"
-  },
-  {
-   "name": "/reasoning",
-   "category": "Configuration",
-   "description": "Manage reasoning effort and display (usage: /reasoning [level|show|hide|full|clamp] [--global])"
-  },
-  {
-   "name": "/fast",
-   "category": "Configuration",
-   "description": "Fast mode — OpenAI Priority Processing / Anthropic Fast Mode (normal/fast/auto/cold/ultrafast) (usage: /fast [normal|fast|auto|cold|ultrafast|status] [--global])"
-  },
-  {
-   "name": "/skin",
-   "category": "Configuration",
-   "description": "Show or change the display skin/theme (usage: /skin [name])"
-  },
-  {
-   "name": "/indicator",
-   "category": "Configuration",
-   "description": "Pick the TUI busy-indicator style (usage: /indicator [ascii|emoji|kaomoji|unicode])"
-  },
-  {
-   "name": "/voice",
-   "category": "Configuration",
-   "description": "Toggle voice mode (usage: /voice [on|off|tts|status])"
-  },
-  {
-   "name": "/wake",
-   "category": "Configuration",
-   "description": "Toggle the 'Hey Hermes' wake word listener (usage: /wake [on|off|status])"
-  },
-  {
-   "name": "/busy",
-   "category": "Configuration",
-   "description": "Control how messages behave while Hermes is working (usage: /busy [queue|steer|interrupt|status])"
-  },
-  {
-   "name": "/autoprune",
-   "category": "Configuration",
-   "description": "Turn automatic pruning of old sessions on or off (usage: /autoprune [on|off|later|status])"
+   "description": "Resume a previously-named session (usage: /resume [name|id|number | all | full | search <query>])"
   },
   {
    "name": "/whoami",
@@ -309,7 +189,7 @@
   {
    "name": "/help",
    "category": "Info",
-   "description": "Show available commands (/help skills lists skill commands, /help <text> filters) (usage: /help [skills|<filter>])"
+   "description": "Show available commands (/help skills lists skill commands, /help <text> filters) (usage: /help [<page>|skills|<filter>])"
   },
   {
    "name": "/palette",
@@ -322,19 +202,14 @@
    "description": "Show token usage and rate limits; `reset` redeems a banked Codex limit reset (usage: /usage [reset [--force]])"
   },
   {
-   "name": "/subscription",
-   "category": "Info",
-   "description": "View your Nous plan and change it in the browser"
-  },
-  {
    "name": "/login",
    "category": "Info",
    "description": "Sign in with a Nous account (keeps your connectors)"
   },
   {
-   "name": "/topup",
+   "name": "/billing",
    "category": "Info",
-   "description": "Show your Nous balance and manage billing on the portal"
+   "description": "Your Nous balance and plan; `topup` adds credits, `upgrade` changes your plan (usage: /billing [topup|upgrade])"
   },
   {
    "name": "/insights",
@@ -344,7 +219,7 @@
   {
    "name": "/platforms",
    "category": "Info",
-   "description": "Show gateway/messaging platform status"
+   "description": "Show messaging platform status; pause or resume a failing platform's reconnects (usage: /platforms [list|pause <name>|resume <name>])"
   },
   {
    "name": "/copy",
@@ -374,12 +249,97 @@
   {
    "name": "/debug",
    "category": "Info",
-   "description": "Upload debug report (system info + logs) and get shareable links (usage: /debug [nous|local])"
+   "description": "Debug report (versions, config keys, error counts; no log text): shows the privacy notice; /debug upload shares links (usage: /debug [upload|nous upload|local])"
+  },
+  {
+   "name": "/config",
+   "category": "Configuration",
+   "description": "Show current configuration"
+  },
+  {
+   "name": "/model",
+   "category": "Configuration",
+   "description": "Switch model (session-scoped; --global to persist) (usage: /model [model|reset] [--provider name] [--reasoning level] [--global|--session] [--refresh] | --runtime [auto|codex_app_server])"
+  },
+  {
+   "name": "/personality",
+   "category": "Configuration",
+   "description": "Set a predefined personality (usage: /personality [name])"
+  },
+  {
+   "name": "/statusbar",
+   "category": "Configuration",
+   "description": "Toggle the context/model status bar (usage: /statusbar [battery [on|off|status] | indicator [ascii|emoji|kaomoji|unicode]])"
+  },
+  {
+   "name": "/timestamps",
+   "category": "Configuration",
+   "description": "Toggle [HH:MM] timestamps on messages and /history (usage: /timestamps [on|off|status])"
+  },
+  {
+   "name": "/verbose",
+   "category": "Configuration",
+   "description": "Cycle tool progress display: off -> new -> all -> verbose (usage: /verbose [off|new|all|verbose])"
+  },
+  {
+   "name": "/footer",
+   "category": "Configuration",
+   "description": "Toggle gateway runtime-metadata footer on final replies (usage: /footer [on|off|status])"
+  },
+  {
+   "name": "/yolo",
+   "category": "Configuration",
+   "description": "Toggle YOLO mode (skip all dangerous command approvals)"
+  },
+  {
+   "name": "/approvals",
+   "category": "Configuration",
+   "description": "Show or set the persistent dangerous-command approval mode (usage: /approvals [manual|smart|off|preapproved])"
+  },
+  {
+   "name": "/reasoning",
+   "category": "Configuration",
+   "description": "Manage reasoning effort and display (usage: /reasoning [level|show|hide|full|clamp] [--global])"
+  },
+  {
+   "name": "/fast",
+   "category": "Configuration",
+   "description": "Fast mode — OpenAI Priority Processing / Anthropic Fast Mode (normal/fast/auto/cold/ultrafast) (usage: /fast [normal|fast|auto|cold|ultrafast|status] [--global])"
+  },
+  {
+   "name": "/skin",
+   "category": "Configuration",
+   "description": "Show or change the display skin/theme (usage: /skin [name])"
+  },
+  {
+   "name": "/voice",
+   "category": "Configuration",
+   "description": "Toggle voice mode (usage: /voice [on|off|tts|status])"
+  },
+  {
+   "name": "/wake",
+   "category": "Configuration",
+   "description": "Toggle the 'Hey Hermes' wake word listener (usage: /wake [on|off|status])"
+  },
+  {
+   "name": "/busy",
+   "category": "Configuration",
+   "description": "Control how messages behave while Hermes is working (usage: /busy [queue|steer|interrupt|status])"
+  },
+  {
+   "name": "/autoprune",
+   "category": "Configuration",
+   "description": "Turn automatic pruning of old sessions on or off (usage: /autoprune [on|off|later|status])"
   },
   {
    "name": "/tools",
    "category": "Tools & Skills",
    "description": "Manage tools: /tools [list|disable|enable] [name...] (usage: /tools [list|disable|enable] [name...])"
+  },
+  {
+   "name": "/mcp",
+   "category": "Tools & Skills",
+   "description": "Manage MCP servers and tools interactively"
   },
   {
    "name": "/toolsets",
@@ -404,12 +364,7 @@
   {
    "name": "/pet",
    "category": "Tools & Skills",
-   "description": "Toggle or adopt a petdex mascot (/pet, /pet list, /pet <slug>) (usage: /pet [toggle|list|scale <n>|<slug>])"
-  },
-  {
-   "name": "/hatch",
-   "category": "Tools & Skills",
-   "description": "Generate a new petdex pet from a description (usage: /hatch [description])"
+   "description": "Toggle or adopt a petdex mascot (/pet, /pet list, /pet <slug>) (usage: /pet [toggle|list|scale <n>|hatch <description>|<slug>])"
   },
   {
    "name": "/learn",
@@ -449,17 +404,7 @@
   {
    "name": "/reload",
    "category": "Tools & Skills",
-   "description": "Reload .env variables into the running session"
-  },
-  {
-   "name": "/reload-mcp",
-   "category": "Tools & Skills",
-   "description": "Reload MCP servers from config"
-  },
-  {
-   "name": "/reload-skills",
-   "category": "Tools & Skills",
-   "description": "Re-scan ~/.hermes/skills/ for newly installed or removed skills"
+   "description": "Reload .env, MCP servers (mcp) or skills (skills) (usage: /reload [mcp|skills])"
   },
   {
    "name": "/browser",
@@ -477,11 +422,6 @@
    "description": "Exit the CLI (use --delete to also remove session history) (usage: /quit [--delete])"
   },
   {
-   "name": "/density",
-   "category": "TUI",
-   "description": "Toggle compact display mode"
-  },
-  {
    "name": "/logs",
    "category": "TUI",
    "description": "Show recent gateway log lines"
@@ -494,36 +434,28 @@
  ],
  "aliases": {
   "/bp": "/blueprint",
-  "/codex_runtime": "/codex-runtime",
   "/compact": "/compress",
   "/compose": "/prompt",
   "/ctx": "/context",
   "/exit": "/quit",
   "/fork": "/branch",
-  "/gateway": "/platforms",
-  "/generate-pet": "/hatch",
-  "/hb": "/heartbeat",
   "/learning": "/journey",
   "/memory-graph": "/journey",
-  "/proactive": "/loop",
   "/q": "/queue",
-  "/reload_mcp": "/reload-mcp",
-  "/reload_skills": "/reload-skills",
   "/reset": "/new",
   "/s": "/steer",
   "/sb": "/statusbar",
-  "/snap": "/snapshot",
   "/suggest": "/suggestions",
   "/tasks": "/agents",
   "/ts": "/timestamps",
-  "/upgrade": "/subscription",
   "/v": "/version"
  },
  "sub": {
   "/approvals": [
    "manual",
    "smart",
-   "off"
+   "off",
+   "preapproved"
   ],
   "/autoprune": [
    "on",
@@ -531,10 +463,14 @@
    "later",
    "status"
   ],
-  "/battery": [
-   "on",
-   "off",
-   "status"
+  "/backup": [
+   "snapshot",
+   "export",
+   "import"
+  ],
+  "/billing": [
+   "topup",
+   "upgrade"
   ],
   "/browser": [
    "connect",
@@ -546,10 +482,6 @@
    "steer",
    "interrupt",
    "status"
-  ],
-  "/codex-runtime": [
-   "auto",
-   "codex"
   ],
   "/context": [
    "all"
@@ -575,16 +507,13 @@
    "list-archived"
   ],
   "/debug": [
-   "nous",
-   "local"
+   "upload",
+   "nous"
   ],
   "/diff": [
    "staged",
    "all",
    "session"
-  ],
-  "/egress": [
-   "status"
   ],
   "/fast": [
    "normal",
@@ -598,27 +527,10 @@
    "off",
    "--global"
   ],
-  "/focus": [
-   "on",
-   "off",
-   "status"
-  ],
   "/footer": [
    "on",
    "off",
    "status"
-  ],
-  "/heartbeat": [
-   "status",
-   "pause",
-   "resume",
-   "clear"
-  ],
-  "/indicator": [
-   "ascii",
-   "emoji",
-   "kaomoji",
-   "unicode"
   ],
   "/journey": [
    "list",
@@ -674,7 +586,13 @@
    "toggle",
    "list",
    "scale",
-   "off"
+   "off",
+   "hatch"
+  ],
+  "/platforms": [
+   "list",
+   "pause",
+   "resume"
   ],
   "/plugins": [
    "update",
@@ -705,6 +623,15 @@
    "clamp",
    "--global"
   ],
+  "/reload": [
+   "mcp",
+   "skills"
+  ],
+  "/resume": [
+   "name",
+   "id",
+   "number"
+  ],
   "/save": [
    "json",
    "md",
@@ -722,9 +649,9 @@
    "diff",
    "approval"
   ],
-  "/snapshot": [
-   "create",
-   "restore"
+  "/statusbar": [
+   "battery",
+   "indicator"
   ],
   "/suggestions": [
    "accept",
@@ -741,6 +668,13 @@
    "list",
    "disable",
    "enable"
+  ],
+  "/verbose": [
+   "off",
+   "new",
+   "all",
+   "verbose",
+   "focus"
   ],
   "/voice": [
    "on",

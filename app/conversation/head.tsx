@@ -19,6 +19,7 @@ import { writeClipboard } from '@/lib/clipboard';
 import { conversationSessionId } from '@/app/conversation-archive-actions';
 import { useRouter } from 'next/navigation';
 import { useView } from '@/app/conversation/chat-view';
+import { useTabName } from '@/app/tab-name';
 
 // The title a chat drawn by its Agent's name shows once the sidebar's poll reads its session (#1228): a Conversation just
 // started is opened before the Engine's list holds it (lib/conversation-list.ts waits only so long for it), and the page
@@ -54,7 +55,12 @@ export function ChatHead({panel,agent,conversation,title:drawn,titled,unnamed,mo
  const state=useAgentState(conversation.agent_id??'');
  // The Engine's messages are a page of the end, not the Conversation's first words: its title stays the database's.
  const named=record&&!live?.engine&&!titled;
- return <><Greeting agent={conversation.agent_id}/><HeadPill panel={panel} agent={agent?.name} back={<HeadBack href={`/c/${slug}/conversations`} label={t('conversationBackToAll')}/>} sub={t('conversationPrivateHead')} face={<span aria-hidden="true" data-greet><AgentFace agent={conversation.face} name={conversation.agent_name} size={24} state={state} live/></span>} before={<ProjectTitle conversation={conversation.id}/>} corner={<><ProjectHead conversation={conversation.id}/><WakeEar/>{more}</>} title={named?conversationTitle({body:record.messages[0]?.body,file:record.messages[0]?.files?.[0]?.name,agent:conversation.agent_name}):title} titleDir="auto"/></>;
+ const shown=named?conversationTitle({body:record.messages[0]?.body,file:record.messages[0]?.files?.[0]?.name,agent:conversation.agent_name}):title;
+ // The browser tab says what the strip of open tabs and the sidebar's row say (#5418), so a rename made anywhere, and a
+ // title given after the first reply, show at once; a row with no title of its session yet leaves the head's.
+ const listed=useSidebarChats()?.find(chat=>chat.id===conversation.id);
+ useTabName((listed&&sessionTitle({title:listed.title,agentName:conversation.agent_name}))??shown);
+ return <><Greeting agent={conversation.agent_id}/><HeadPill panel={panel} agent={agent?.name} back={<HeadBack href={`/c/${slug}/conversations`} label={t('conversationBackToAll')}/>} sub={t('conversationPrivateHead')} face={<span aria-hidden="true" data-greet><AgentFace agent={conversation.face} name={conversation.agent_name} size={24} state={state} live/></span>} before={<ProjectTitle conversation={conversation.id}/>} corner={<><ProjectHead conversation={conversation.id}/><WakeEar/>{more}</>} title={shown} titleDir="auto"/></>;
 }
 
 // The chat head's own menu (#674; design-reference-card: #chat-more, popHTML 'chat'): rename the Conversation (#881),

@@ -17,12 +17,15 @@ anywhere else (a Routine's own run, a sub-agent, a Card's run) is left to Hermes
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections import OrderedDict
 
 from . import teamchat
 from .routine_looks import SCHEDULER
 from .routines import TEAM_CHAT
+
+logger = logging.getLogger(__name__)
 
 # The platforms of gtmworks's two chats (surface.PLACES).
 PRIVATE, TEAM = "tui", "cli"

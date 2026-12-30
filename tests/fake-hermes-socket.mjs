@@ -4,12 +4,14 @@ import { turnsOf, turnCalls } from './fake-hermes-socket/turns.mjs';
 import { requestCalls } from './fake-hermes-socket/requests.mjs';
 import { commandsOf, commandCalls } from './fake-hermes-socket/commands.mjs';
 import { sideCalls } from './fake-hermes-socket/side-tasks.mjs';
+import { subagentsOf } from './fake-hermes-socket/subagents.mjs';
 import { attachmentCalls } from './fake-hermes-socket/attachments.mjs';
 import { rowCalls } from './fake-hermes-socket/rows.mjs';
 import { projectsOf, projectCalls } from './fake-hermes-socket/projects.mjs';
 import { foreignOf, foreignCalls } from './fake-hermes-socket/foreign.mjs';
 import { shelfOf, shelfCalls } from './fake-hermes-socket/shelf.mjs';
 import { watchOf } from './fake-hermes-socket/watch.mjs';
+import { teamShelfOf } from './fake-hermes-socket/team-shelf.mjs';
 import { ownerOf } from './fake-hermes-socket/owner.mjs';
 
 export { labelsOf } from './fake-hermes-socket/model.mjs';
@@ -31,34 +33,38 @@ export { labelsOf } from './fake-hermes-socket/model.mjs';
 // `PARTIAL <text>` streams those words of the reply before that
 // hold, so a turn stopped there keeps them on its interrupted row (`display_metadata.interrupted`, as the pinned Engine keeps
 // a reply cut mid-stream; read in its code, agent/conversation_loop.py, not run by the probe).
+// `HOLD WRITTEN` holds the turn once its whole reply is streamed, before it is stored and the turn ends (#5124).
 // Each `THINK <text>` line is the model's reasoning (#1487), read in the Engine's code: streamed before that hold, or after
 // it for a line after `DELAY`, as the pinned Engine streams a model's native reasoning (`reasoning.delta`,
-// tui_gateway/agent_callbacks.py), and kept on the
-// turn's first assistant row (`reasoning`, hermes_state.py) unless the text holds an `UNKEPT` line, as for a provider
+// tui_gateway/agent_callbacks.py), and kept on the assistant row of the model call that reasoned: the turn's first, or for a `THINK`
+// line after a `CALL` (streamed once that call has its answer, #5523) the row that follows it (`reasoning`, hermes_state.py) unless the text holds an `UNKEPT` line, as for a provider
 // whose reasoning the Engine does not keep.
 //
 // This file puts the socket together. Each family of the Engine's methods it fakes is a file of its own under
 // tests/fake-hermes-socket/ (#1753): the sessions and their state (sessions.mjs), a turn (turns.mjs), the Engine's
-// requests (requests.mjs), the commands (commands.mjs), the side tasks (side-tasks.mjs), files and images
+// requests (requests.mjs), the commands (commands.mjs), the side tasks (side-tasks.mjs), sub-agents (subagents.mjs), files and images
 // (attachments.mjs), a session's rows reacted to and branched (rows.mjs), the projects (projects.mjs), a session from
-// another app (foreign.mjs), the shelf above the box (shelf.mjs) and the gateway's own Turn a send waits behind (owner.mjs), with the Engine's own words (words.mjs) and the fake model (model.mjs) they share. Each part
+// another app (foreign.mjs), the shelf above the box (shelf.mjs), a Bot Chat's goal and loop (team-shelf.mjs) and the gateway's own Turn a send waits behind (owner.mjs), with the Engine's own words (words.mjs) and the fake model (model.mjs) they share. Each part
 // is made from one `ctx`, the socket's parts made before it, and each method is answered by one part, named here.
 
 /**
  * The chat half of the fake Engine's /api/ws.
  * @param {any} settings the fake's settings: `sessions` (the profiles' session store), `profiles`
- * @param {{skillsOf:(profile:string)=>string[],modelOf:(profile:string)=>string,hasProfile:(profile:string)=>boolean,readFile:(path:string)=>string|null,writeFile:(path:string,text:string)=>void,pluginTool?:(name:string,args:any,session:{profile:string,stored:string})=>any,addSkill?:(profile:string,name:string,content:string)=>void}} engine
+ * @param {{skillsOf:(profile:string)=>string[],modelOf:(profile:string)=>string,hasProfile:(profile:string)=>boolean,botChats:()=>Map<string,{id:string,title:string}>,readFile:(path:string)=>string|null,writeFile:(path:string,text:string)=>void,pluginTool?:(name:string,args:any,session:{profile:string,stored:string,asked?:any})=>any,addSkill?:(profile:string,name:string,content:string)=>void}} engine
  */
 export function chatSocket(settings,engine) {
  const ctx=/** @type {any} */({settings,engine});
  const sessions=sessionsOf(ctx);
  Object.assign(ctx,sessions);
- Object.assign(ctx,ownerOf(ctx),turnsOf(ctx),commandsOf(ctx),projectsOf(ctx),foreignOf(ctx),shelfOf(ctx));
+ Object.assign(ctx,ownerOf(ctx),subagentsOf(ctx),turnsOf(ctx),commandsOf(ctx),projectsOf(ctx),foreignOf(ctx),shelfOf(ctx));
  const {state,findRequest}=sessions;
  // The Bot Chat's watch (#2079): a viewer's calls on a Bot Chat's stored id, and the turn a Run of it plays.
  const watch=watchOf(ctx);
+ // The goal and the loop of a Bot Chat (#5069), which begin Turns of their own there.
+ ctx.teamShelf=teamShelfOf(ctx,watch); state.team=ctx.teamShelf.state;
  const viewerCalls=new Map(watch.calls().flatMap(([names,answer])=>names.map(name=>[name,answer])));
- state.watch={...watch.state,turn:watch.turn};
+ state.watch={...watch.state,turn:watch.turn,delegate:watch.delegate};
+ state.teamShelf=ctx.teamShelf;
  // A Bot Chat Run's words read as a gateway turn reads them (#2084): its `@file:` lines expanded from the files staged.
  state.expand=ctx.expanded;
  // A failure the Engine says of a session outside any turn (#4183): one `error` event with its words.

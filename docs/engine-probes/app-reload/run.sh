@@ -7,15 +7,8 @@
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../../.." && pwd)
-MANAGED=$(mktemp)
-trap 'rm -f "$MANAGED"' EXIT
-cat > "$MANAGED" <<'YAML'
-plugins:
-  enabled: [gtmworks]
-  disabled: []
-YAML
-chmod 644 "$MANAGED"
 export STACK_MOUNTS="$REPO/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro
-$MANAGED:/etc/hermes/config.yaml:ro
+$REPO/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro
+$REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
 $HERE/server.py:/opt/probe/server.py:ro"
 sh "$HERE/../engine-stack/stack.sh" run app-reload node "$HERE/probe.mjs"

@@ -44,7 +44,7 @@ function door({ broken = [], sent = { state: 'started', run: 'r1', queued: false
   '@/lib/route-permissions.mjs': permissions, '@/lib/outside-assistant.mjs': settled, '@/lib/outside-assistant-gate': gate,
   '@/lib/conversation-messages': nothing, '@/lib/conversation-list': nothing, '@/lib/conversation-send': { sendToEngine: async () => sent }, '@/lib/conversation-session-marks': { bringBack: () => {} },
   '@/lib/team-chat': nothing, '@/lib/diagnostics.mjs': nothing, '@/lib/agent-about.mjs': nothing, '@/lib/message-length.mjs': require('../lib/message-length.mjs'),
-  '@/lib/conversation-references.mjs': references, '@/lib/i18n.mjs': require('../lib/i18n.mjs'), '@/lib/outside-assistant-turn-tools': { registerTurnTools: () => {} },
+  '@/lib/conversation-references.mjs': references, '@/lib/i18n.mjs': require('../lib/i18n.mjs'), '@/lib/arabic-search.mjs': require('../lib/arabic-search.mjs'), '@/lib/outside-assistant-turn-tools': { registerTurnTools: () => {} },
   '@/lib/outside-assistant-cards': { registerCardTools: () => {} }, '@/lib/outside-assistant-notes': { registerNoteTools: () => {} },
   '@/lib/activity-log.mjs': { parseBefore: () => null, parseWho: () => null }, '@/lib/activity-log-read': nothing,
  });

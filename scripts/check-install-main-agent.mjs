@@ -28,13 +28,14 @@
 //   told <marker>: after the restore, the plugin is in place and offered, and what it was told before the backup is there.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 const {companyProfile,isAgentProfile,forbiddenOf,fixedToolsets}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {everyAgentTools}=await import(`${process.cwd()}/lib/engine/plan-board-tools.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
 const {servedEnvs}=await import(`${process.cwd()}/lib/served-models.mjs`);
 const {releasePlugin,markOwnerSession,forgetOwnerSessions,readOwnerSessions,readOfferedPlugin,readProfilePluginState,readAgentActs,readMadeAgents}=await import(`${process.cwd()}/lib/engine/plugin.mjs`);
+const {openTurns,sendTurn,turnSettled,forgetTurns}=await import(`${process.cwd()}/lib/engine/turns.mjs`);
 const {adoptAgentActs,agentSettingTool,agentRemovalTool,giveAppsTool,madeAgentTool}=await import(`${process.cwd()}/lib/agent-acts.mjs`);
 const {prepareServer,prepareCommandServer,testServer,readApps,disconnectApp}=await import(`${process.cwd()}/lib/engine/apps.mjs`);
 
@@ -127,7 +128,7 @@ const offered=async()=>{
  // the one the route gives alone, for every profile, and a path that is not a read route of its list, or no key, is refused.
  const batch=(paths,key)=>manage('/api/plugins/gtmworks/reads?profile=default',{method:'POST',body:JSON.stringify({paths})},key);
  const asked=[...new Set([profile,...agents,'default'])].flatMap(name=>[`/api/config?profile=${name}`,`/api/config?profile=${name}&include_defaults=false`,`/api/config/schema?profile=${name}`,
-  `/api/env?profile=${name}`,`/api/model/options?profile=${name}`,`/api/tools/toolsets/image_gen/config?profile=${name}`,`/api/providers/oauth?profile=${name}`,`/api/mcp/catalog?profile=${name}`]);
+  `/api/env?profile=${name}`,`/api/model/options?profile=${name}`,`/api/tools/toolsets/image_gen/config?profile=${name}`,`/api/providers/oauth?profile=${name}`]);
  // The Engine's own answer can move between two reads (a model list it is still fetching), so the comparison is
  // lib/install-batch-reads.mjs's (#4147). Imported here, not above: `settled` can also run in an older release's container,
  // which does not have the file.
@@ -260,11 +261,33 @@ const givenCommand=()=>({command:'python3',args:['-c',`import sys;exec(bytes.fro
 const givenApps=['given-key','given-command','given-signin'];
 // A profile pointed at the fake model, as the other checks point theirs; a config write, never a restart. The custom
 // endpoint is named under `providers`, as the Engine's own dashboard writes a custom endpoint, so a model the settings
-// tool changes is validated against it as the screen's save is (#1134).
+// tool changes is validated against it as the screen's save is (#1134). The Engine's background review is off, by its own
+// setting: after ten steps of one Conversation it runs a fork of the Agent, and the next message cancels it. A cancel
+// that lands as the review ends leaves the review's thread marked interrupted, and that message's tool, when it is given
+// the same thread number, is refused "Tool not started: interrupted" (#5105, Hermes's agent/background_review.py). The
+// messages here follow each other in milliseconds, and no step reads what a review writes.
 const pointAtFakeModel=name=>manage(`/api/config?profile=${encodeURIComponent(name)}`,{method:'PUT',
  body:JSON.stringify({config:{model:{provider:'custom',default:'fake-model',base_url:'http://web:8080/v1',api_key:'fake-model-key',context_length:128000},
-  providers:{custom:{base_url:'http://web:8080/v1',api_key:'fake-model-key',models:{'fake-model':{},'fake-model-2':{}}}}}})});
+  providers:{custom:{base_url:'http://web:8080/v1',api_key:'fake-model-key',models:{'fake-model':{},'fake-model-2':{}}}},
+  auxiliary:{background_review:{enabled:false}}}})});
+// A private Conversation's session is made and written to on the Engine's chat socket, as gtmworks's own are (ADR 0046): the
+// team tools act only in a Turn such a message started (ADR 0085). By the session's stored id, the Conversation's own.
+const conversations=new Map();
+const openConversation=async()=>{
+ const conversation=randomUUID();
+ const opened=await openTurns(connection,{conversation,session:null});
+ assert.equal(opened.state,'open',JSON.stringify(opened));
+ conversations.set(opened.session,conversation);
+ return opened.session;
+};
 const run=async(name,input,session)=>{
+ const conversation=conversations.get(session);
+ if(conversation) {
+  const sent=await sendTurn({conversation,text:input});
+  assert.equal(sent.state,'started',JSON.stringify(sent));
+  const ended=await turnSettled(conversation,sent.turn,{signal:AbortSignal.timeout(180000)});
+  return {...ended,status:ended?.outcome==='done'?'completed':ended?.outcome??'not ended'};
+ }
  const started=await (await api(`/p/${encodeURIComponent(name)}/v1/runs`,{method:'POST',body:JSON.stringify({input,...(session?{session_id:session}:{})})})).json();
  assert.ok(started.run_id,JSON.stringify(started));
  return until(`Run ${started.run_id} on ${name} ends`,async()=>{
@@ -346,7 +369,7 @@ if(step==='make') {
  await offered();
  const model=await fakeModel();
  try {
-  const owner=`install-owner-${marker}`, other=`install-other-${marker}`;
+  const other=`install-other-${marker}`;
   // The Administrator's own row: the Activity log names them, and only an active Owner is one (record_main_agent_setting
   // checks it again). The plugin's route is told their id, as a Conversation's send tells it.
   const {data:owners,error:ownerError}=await service.from('members').select('person_id').eq('company_id',company.id).eq('role','owner').is('removed_at',null).limit(1);
@@ -355,6 +378,7 @@ if(step==='make') {
   assert.ok(ownerId,'the Company has an active Owner');
   // The checks before this one leave the main Agent's profile on another provider; its Runs here ask the fake model.
   assert.equal((await pointAtFakeModel(profile)).status,200);
+  const owner=await openConversation();
   assert.equal((await markOwnerSession(connection,{session:owner,person:ownerId,seconds:3600,access:[{provider:'custom',models:['fake-model','fake-model-2']}]})).state,'marked');
   const before=(await profiles()).map(one=>one.name);
   const name=`Install Writer ${marker.slice(-6)}`;
@@ -476,18 +500,29 @@ if(step==='make') {
   assert.match(unmarkedRead.error,/Only an Administrator of this Company can see the team/);
   // gtmworks reads the plugin's record and writes each act into the Activity log with the Administrator as its actor.
   const on={plugin:{agentActs:options=>readAgentActs(connection,options),madeAgents:()=>readMadeAgents(connection)}};
+  // The worker's slow check writes the same acts every five minutes and can come before a read made here, which then
+  // writes none (#5019). So the log itself is read after each, as the Administrator reads it: it is closed to the service
+  // role. Imported here, not above: `settled` can also run in an older release's container, which does not have the file.
+  const {actsLoggedOnce}=await import(`${process.cwd()}/lib/install-acts-logged.mjs`);
+  const administrator=createClient('http://gateway:8080',process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data:{user}}=await administrator.auth.signInWithPassword({email:'proxy-owner@example.com',password:'proxy-owner-password'});
+  assert.equal(user?.id,ownerId,'the first Company\'s Administrator signs in');
+  const loggedOnce=async acts=>{
+   const {data:rows,error:logError}=await administrator.from('company_log').select('actor_id,action,details').eq('company_id',company.id).in('details->>act',acts.map(one=>one.id));
+   assert.equal(logError,null,JSON.stringify(logError));
+   actsLoggedOnce(acts,rows);
+  };
   const recorded=await adoptAgentActs(service,{company:company.id,from:{on,session:owner}});
-  assert.equal(recorded.written,4,'the four changes are read once');
   assert.ok(recorded.cursor>=4,`the reader keeps the act's place: ${recorded.cursor}`);
   assert.equal((await adoptAgentActs(service,{company:company.id,from:{on,session:owner},since:recorded.cursor})).written,0,'and written once');
   // The plugin kept all four acts, and the make tool's own act naming the Administrator who asked for the Agent (#1353);
-  // the database wrote one row for each change, once (the row's actor and details are held by the database test, which
-  // the service role cannot read without a grant the product does not give it).
+  // the Activity log has one row for each change, with the Administrator as its actor.
   const kept=await readAgentActs(connection,{session:owner});
   assert.equal(kept.state,'found');
   assert.deepEqual(kept.acts.map(one=>one.setting).sort(),['agent.reasoning_effort','fallback_model','instructions','made','model']);
   assert.deepEqual(kept.acts.filter(one=>one.setting==='made').map(one=>[one.tool,one.agent_profile,one.person]),[[madeAgentTool,made.profile,ownerId]],
    'the make tool kept its act naming the Administrator');
+  await loggedOnce(kept.acts.filter(one=>one.tool===agentSettingTool));
   // #1135: the main Agent has a test App of each kind of sign-in the probe passed, added as gtmworks adds one: a header
   // key, a command server's key, run in the Work sandbox, and a browser sign-in. In the marked session it gives them to
   // the Agent it made, and an Agent it makes next starts with them: each key App works there (gtmworks's own test, and a
@@ -537,8 +572,8 @@ if(step==='make') {
    assert.deepEqual(kept.map(one=>[one.agent_profile,one.setting,one.new]).filter(one=>givenApps.includes(one[1])).sort(),
     [[made.profile,'given-command','working'],[made.profile,'given-key','working'],[made.profile,'given-signin','sign_in'],
      [analyst.profile,'given-command','working'],[analyst.profile,'given-key','working'],[analyst.profile,'given-signin','sign_in']].sort());
-   const logged=await adoptAgentActs(service,{company:company.id,from:{on,session:owner},since:recorded.cursor});
-   assert.ok(logged.written>=6,`the Apps given are in the Activity log: ${logged.written}`);
+   await adoptAgentActs(service,{company:company.id,from:{on,session:owner},since:recorded.cursor});
+   await loggedOnce(kept.filter(one=>givenApps.includes(one.setting)));
    assert.ok(((await readAgentActs(connection,{})).acts?.length??0)>actsBefore);
   } finally {
    // The test Apps go from every profile, so no later check meets a server whose address was this check's.
@@ -564,7 +599,11 @@ if(step==='make') {
   assert.ok(!(await profiles()).some(one=>one.name===made.profile),`${made.profile} is gone from the Engine`);
   const agentId=made.profile.slice(3).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5');
   const removedRead=await adoptAgentActs(service,{company:company.id,from:{on,session:owner},since:recorded.cursor});
-  assert.deepEqual([removedRead.written,removedRead.removed],[1,[agentId]],'gtmworks reads the removal once');
+  // The read that wrote the removal says which Agent left; when the worker wrote it first, this one wrote nothing.
+  assert.deepEqual([removedRead.written,removedRead.removed],removedRead.written===0?[0,[]]:[1,[agentId]],'gtmworks reads the removal once');
+  const removals=(await readAgentActs(connection,{session:owner})).acts.filter(one=>one.tool===agentRemovalTool);
+  assert.deepEqual(removals.map(one=>one.agent_profile),[made.profile],'the plugin kept one removal');
+  await loggedOnce(removals);
   const {data:left,error:leftError}=await service.from('hermes_agents').select('id').eq('id',agentId);
   assert.equal(leftError,null,JSON.stringify(leftError));
   assert.deepEqual(left,[],'the Agent\'s row is gone from gtmworks');
@@ -578,7 +617,7 @@ if(step==='make') {
   assert.match(after.error,/Only an Administrator of this Company can make an Agent/);
   assert.equal((await profiles()).length,standing,'a refused call makes no profile, and the removed one stays gone');
   console.log(`main Agent plugin: an Owner's session made ${made.profile}, which answered, and changed its model, thinking effort, instructions and Fallback model, gave it the main Agent's Apps and made an Agent that started with them, then removed it only in the turn after it asked; another session was refused, a held setting was refused with its reason, the four acts are in the Activity log, and so was the Owner's next call once their mark was taken off`);
- } finally { await new Promise(resolve=>model.close(resolve)); }
+ } finally { forgetTurns(); await new Promise(resolve=>model.close(resolve)); }
 }
 
 if(step==='tell') {

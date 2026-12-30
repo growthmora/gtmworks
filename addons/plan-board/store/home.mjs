@@ -1,5 +1,6 @@
 import { adminsAlone, uuid, visitor } from '../contract.mjs';
-import { foldedSql, likes } from '../public/folded.mjs';
+import { compareNames, foldedSql, likes, nameOrder } from '../public/folded.mjs';
+import { askedAs } from '../public/meant.mjs';
 import { Refused } from '../refused.mjs';
 import { askerReads, notFound } from './access.mjs';
 import { entryColumns, entryNames } from './activity.mjs';
@@ -20,6 +21,8 @@ import { iso } from './rows.mjs';
 
 /** How many recently viewed boards Home shows. */
 const recentCount=4;
+/** The most boards one read names (#5171): more than a browser keeps as tabs. */
+const mostNamed=100;
 /** How many entries a page of My activity holds. */
 const activityPage=50;
 /** The choices of My cards's Dates filter: overdue, due in the stretch it names from now, or no dates at all. */
@@ -100,6 +103,16 @@ export const homeStore=({inCompany})=>({
   },{snapshot:true}),
 
   /**
+   * The boards of these the person may open now, each by its name (#5171): one closed, deleted or no longer theirs is not
+   * among them. @param {Asker} by @param {string[]} asked @returns {Promise<{id:string,name:string}[]>}
+   */
+  boardNames:(by,asked)=>inCompany(by,async db=>{
+   const ids=asked.filter(id=>uuid.test(id)).slice(0,mostNamed);
+   if(!by.person||by.role===visitor||!ids.length) return [];
+   return db.query(`select o.id,o.name from plan_board.boards o where o.company_id=$1 and o.id=any($3::uuid[]) and o.closed_at is null and ${askerReads('o.id')}`,[by.company,by.person,ids]);
+  },{snapshot:true}),
+
+  /**
    * My cards: every open Plan card the person is a member of, on an open board they read, filtered and sorted as asked
    * (cardFiltersOf), with its board, its list and its labels; and the boards they are on cards of, for the board filter.
    * @param {Asker} by @param {Record<string,unknown>} asked `q`, `board`, `due`, `complete`, `active` and `sort`
@@ -111,15 +124,18 @@ export const homeStore=({inCompany})=>({
    const mine=`from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
     where c.company_id=$1 and c.archived_at is null and l.archived_at is null and b.closed_at is null and c.mirror_of is null
     and exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=$2) and ${askerReads('c.board_id')}`;
-   const boards=await db.query(`select distinct b.id,b.name ${mine} order by b.name,b.id`,values);
-   const where=[filters.q?`and ${foldedSql('c.name')} like all($${values.push(likes(filters.q))}::text[])`:'',filters.board?`and b.id=$${values.push(filters.board)}`:'',
+   const boards=(await db.query(`select distinct b.id,b.name ${mine} order by b.id`,values)).sort((one,other)=>compareNames(one.name,other.name));
+   const cards=await askedAs(filters.q??'',words=>{
+   const values=[by.company,person(by)];
+   const where=[words?`and ${foldedSql('c.name')} like all($${values.push(likes(words))}::text[])`:'',filters.board?`and b.id=$${values.push(filters.board)}`:'',
     filters.due?`and ${dueSql[filters.due]}`:'',filters.complete?`and c.complete=${filters.complete==='complete'}`:'',
     filters.active?`and ${touched}>=now()-interval '1 ${filters.active}'`:''].join(' ');
-   const cards=await db.query(`select c.id,c.name,c.start_at as start,c.due_at as due,c.complete,
+   return db.query(`select c.id,c.name,c.start_at as start,c.due_at as due,c.complete,
     json_build_object('id',b.id,'name',b.name) as board,json_build_object('id',l.id,'name',l.name) as list,
     coalesce((select json_agg(json_build_object('name',x.name,'colour',x.colour) order by x.created_at,x.id) from plan_board.card_labels k
      join plan_board.labels x on x.id=k.label_id where k.card_id=c.id),'[]') as labels
-    ${mine} ${where} order by ${filters.sort==='board'?'b.name,b.id,':''}c.due_at nulls last,b.name,c.position,c.id`,values);
+    ${mine} ${where} order by ${filters.sort==='board'?`${nameOrder('b.name')},b.id,`:''}c.due_at nulls last,${nameOrder('b.name')},c.position,c.id`,values);
+   },found=>!found.length);
    return {filters,boards,cards:cards.map(card=>({...card,start:iso(card.start),due:iso(card.due)}))};
   },{snapshot:true}),
 

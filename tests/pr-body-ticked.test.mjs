@@ -35,7 +35,7 @@ const run = (body, repository, github = {}) => {
 };
 const MARK = '<!-- findings-ticket: scripts/finding.mjs -->';
 const ticket = (lines, { mark = MARK } = {}) => ({ number: 3012, state: 'open', body: `${mark}\nThe findings.\n\n## Acceptance\n\n${lines.map(line => `- [ ] ${line} — from PR #3001 <!-- finding: ${encodeURIComponent(line.toLowerCase())} -->`).join('\n')}\n\n## Hermes charter\n\n- [ ] **Home.** Each line names its own Home.\n` });
-const comment = (issue = 3012) => ({ id: 345, issue_url: `https://api.github.com/repos/o/r/issues/${issue}`, body: 'Judged wrong: …' });
+const comment = (issue = 3012, author_association = 'MEMBER') => ({ id: 345, author_association, user: { login: 'someone' }, issue_url: `https://api.github.com/repos/o/r/issues/${issue}`, body: 'Judged wrong: …' });
 /** GitHub as it is when the line was answered: a findings ticket #3012 that lists it, and the answer on it. */
 const answered = (more = {}) => ({ 'repos/o/r/issues/3012': ticket(['The key field blurs']), 'repos/o/r/issues/comments/345': comment(), ...more });
 
@@ -120,6 +120,7 @@ test('an unticked line passes only when its answer is a real comment on a findin
   assert.deepEqual(passed.calls, ['api repos/o/r/issues/3012', 'api repos/o/r/issues/comments/345'], 'the ticket and the comment, over REST');
   const refused = [
     ['a missing comment', answered({ 'repos/o/r/issues/comments/345': undefined }), /comment 345 .*Not Found/],
+    ['a comment by an account with no place here', answered({ 'repos/o/r/issues/comments/345': comment(3012, 'NONE') }), /comment 345 is by an account with no place in this repository/],
     ['a comment on another issue', answered({ 'repos/o/r/issues/comments/345': comment(3099) }), /comment 345 is on #3099, not #3012/],
     ['a closed issue without the findings-ticket mark', answered({ 'repos/o/r/issues/3012': ticket(['The key field blurs'], { mark: '' }) }), /#3012 is no findings ticket/],
     ['a line not on the ticket', answered({ 'repos/o/r/issues/3012': ticket(['Another line']) }), /#3012 does not list "The key field blurs"/],

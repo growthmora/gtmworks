@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { openPage } from '@/app/beside-store';
 import { useI18n } from '@/lib/i18n-client';
 import { clockOf, useZone } from '@/app/agent-made';
 import { dateFormatter } from '@/lib/activity-log.mjs';
@@ -22,6 +23,7 @@ import type { ProviderLimits } from '@/lib/provider-limit';
 import type { ReadyRole } from '@/lib/ready-roles';
 import type { RoleMark, RoleMarks } from '@/lib/ready-role-marks';
 import enText from '@/lib/messages/ready-made.en.json';
+import { named } from '@/addons/plan-board/public/meant.mjs';
 
 type Category=ReadyRole['category'];
 // The reference's order of categories (TPL_CATS); one with no role is not offered.
@@ -53,6 +55,8 @@ function askOf(own:ReadyAsk|undefined,mark:RoleMark|undefined):ReadyAsk|undefine
  if(own?.state==='asked') return own;
  return mark?.state==='asked'?{conversation:mark.conversation,sendKey:'',state:'asked',at:0}:own;
 }
+// No role is marked: the Engine holds no ask, or could not be read.
+const none:RoleMarks={};
 // The time of a press's ask, read only in its handler: the compiler takes `add`, handed to a card's foot, for render code.
 const clock=()=>Date.now();
 const aDay=24*60*60*1000;
@@ -81,13 +85,19 @@ const boxedAgain:Record<string,string>={conversationRerunFailed:'againFailEngine
 // Each App tile says whether the Company connected that App, as Connect apps reads it, and opens Connect apps on it
 // (#2983): the gallery leaves first, as the "+" menu closes first (app/plus-menu-apps.tsx), and the sheet opens over Lead's
 // chat.
-export default function ReadyMade({slug,company,person,agent,companyName,lead,roles,marks={},picked=null,back=false,query:asked=null,category:chosen=null,providerLimit=null}:{slug:string,company:string,person:string,agent:string,companyName:string,lead:string,roles:ReadyRole[],marks?:RoleMarks,picked?:string|null,back?:boolean,query?:string|null,category?:string|null,providerLimit?:ProviderLimits|null}) {
+export default function ReadyMade({slug,company,person,agent,companyName,lead,roles,marks:given=none,picked=null,back=false,query:asked=null,category:chosen=null,providerLimit=null}:{slug:string,company:string,person:string,agent:string,companyName:string,lead:string,roles:ReadyRole[],marks?:RoleMarks|Promise<RoleMarks>,picked?:string|null,back?:boolean,query?:string|null,category?:string|null,providerLimit?:ProviderLimits|null}) {
  const {t:say}=useI18n(); const text:Record<string,string>=enText;
  const t=(key:string,...values:string[])=>text[key].replace(/\{(\d+)\}/g,(whole,index:string)=>values[Number(index)]??whole);
  const router=useRouter(); const search=useRef<HTMLInputElement>(null);
  // Opened on one role from the search box (?role=, #3075): its name is in the gallery's search, so its card is the one shown.
  const leaving=useLeave(); const [query,setQuery]=useState(()=>asked??roles.find(role=>role.id===picked)?.role??''); const [category,setCategory]=useState<Category|'all'>(()=>order.includes(chosen as Category)?chosen as Category:'all');
  const [failure,setFailure]=useState('');
+ // The marks may still be on their way from the Engine (#4909): the gallery is drawn at once, and adds no role until they are
+ // read, so one already asked for is never asked twice. The last ones read stay while newer ones come. A promise the server's
+ // page handed over is React's own: its `then` returns nothing to chain on.
+ const [landed,setLanded]=useState<RoleMarks|null>(null);
+ useEffect(()=>{ if(!('then' in given)) return; let gone=false; const land=(read:RoleMarks)=>{ if(!gone) setLanded(read); }; given.then(land,()=>land(none)); return ()=>{ gone=true; }; },[given]);
+ const read='then' in given?landed:given; const marks=read??none;
  // One Conversation and send key per role picked, kept for a retry, a second click, or the gallery opened again, so it
  // is asked once; one ask on its way at a time.
  // The marks are this person's in this Company (#2946).
@@ -121,7 +131,7 @@ export default function ReadyMade({slug,company,person,agent,companyName,lead,ro
   // Nothing is asked once the gallery is leaving: what comes back could open nothing (the page is moving on).
   // Read now, not from the last draw: a second press in the same frame finds the first on its way.
   const now=readyAsks(scope);
-  if(askSending(now)||!active.current) return;
+  if(askSending(now)||!read||!active.current) return;
   setFailure('');
   // Ask again runs the failed ask's row again in its Conversation with a key of its own; a press of a refused or lost
   // one sends the same row and key again.
@@ -140,7 +150,7 @@ export default function ReadyMade({slug,company,person,agent,companyName,lead,ro
    :{company,conversation:pick.conversation,agent,role:role.id,sendKey:pick.sendKey});
   const at=clock(); const stillOpen=active.current;
   if(!refused&&!lost&&(answer as {state?:string}|null)?.state==='nothing') { forgetReadyAsk(scope,role.id); if(stillOpen) leave(chat(pick.conversation)); return; }
-  const open={label:t('open'),run:()=>router.push(chat(pick.conversation))};
+  const open={label:t('open'),run:()=>{ openPage(chat(pick.conversation),router.push); }};
   // Another tab may have had the same key's ask taken meanwhile (#2946): a confirmed ask is never made uncertain again.
   const confirmed=readyAsks(scope)[role.id];
   const taken=lost&&confirmed?.state==='asked'&&confirmed.conversation===pick.conversation&&confirmed.sendKey===pick.sendKey;
@@ -160,7 +170,7 @@ export default function ReadyMade({slug,company,person,agent,companyName,lead,ro
  if(leaving.gone) return null;
  const needle=query.trim().toLowerCase();
  // Each chip counts the roles the search finds (#2983): a search that finds nothing reads 0 on every chip.
- const found=roles.filter(role=>role.search.includes(needle));
+ const found=named(roles,needle,(role,words)=>role.search.includes(words));
  const shown=found.filter(role=>category==='all'||role.category===category);
  return <Dialog open onOpenChange={next=>{if(!next) close();}}>
   <DialogContent showCloseButton={false} aria-describedby={undefined} className={`gw modal${leaving.closing?' is-closing':''}`} inert={leaving.closing||undefined} overlayClassName="gw-scrim-still" onOpenAutoFocus={event=>{event.preventDefault();search.current?.focus();}} onCloseAutoFocus={event=>event.preventDefault()}>
@@ -186,7 +196,7 @@ export default function ReadyMade({slug,company,person,agent,companyName,lead,ro
      <div className="tpl__foot">
       {/* The tiles draw the apps (design-reference: tplCardHTML), each a button that names its App and its state. */}
       <span className="tpl__tools">{role.apps.map(app=><RoleApp key={app.key} app={app} {...appLabel(app)} open={openApp}/>)}</span>
-      <RoleFoot role={role} mark={mark} ask={askOf(asks[role.id],mark)} failed={failed} lead={lead} sending={sending} t={t}
+      <RoleFoot role={role} mark={mark} ask={askOf(asks[role.id],mark)} failed={failed} lead={lead} sending={sending||!read} t={t}
        add={()=>void add(role)} leave={leave} chat={chat} slug={slug}/>
      </div>
     </article>; }):<div className="tpl-empty"><b>{needle?t('noMatch',query.trim()):t('noneHere')}</b>

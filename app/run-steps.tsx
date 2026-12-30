@@ -6,7 +6,7 @@
 // pressing it shows the raw detail beneath: the tool's name and the Engine's preview, the line a call with no label reads
 // as. Opened, the lines rise one after another and each check draws itself, only for a moment after opening (`is-just`).
 // Drawn by a Conversation, which supplies the words of its own catalogue; Hermes's labels are its own words, never in it.
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
 import { CopyPill } from '@/app/reply-markdown';
@@ -20,6 +20,8 @@ export type StepsBidiText=(key:string,...values:ReactNode[])=>ReactNode[];
 // The words of a tool the page names itself (lib/step-words.mjs), live and once the reply is in; Hermes's name for any other.
 const stepName=(tool:string,c:StepsText)=>{ const words=stepWords(tool); return words?c(words):tool; };
 const justFor=700;
+// How many Steps a list that stands open by itself shows, its newest (#5523).
+const standingSteps=5;
 // A call as the Engine names it: the tool, and its preview after it.
 export const rawLine=(step:{tool:string,preview:string|null},c:StepsText,cb:StepsBidiText):ReactNode[]=>
  step.preview?cb('stepLine',stepName(step.tool,c),step.preview):[<bdi key="tool">{stepName(step.tool,c)}</bdi>];
@@ -66,17 +68,21 @@ function Opened({step,running,detail,id,c,cb}:{step:RunStep,running:boolean,deta
 }
 
 // A Step's line (#1329): Hermes's label where it gave one, its raw line otherwise; pressing it opens it beneath (#1475).
-function Step({step,index,opening,c,cb}:{step:RunStep,index:number,opening?:StepOpening,c:StepsText,cb:StepsBidiText}) {
+// `used`: told as it is opened.
+function Step({step,index,opening,used,c,cb}:{step:RunStep,index:number,opening?:StepOpening,used:()=>void,c:StepsText,cb:StepsBidiText}) {
  const detail=useId(); const [open,setOpen]=useState(false);
  // What the session read gave: undefined before a read, null while one is on its way, 'failed' when it did not answer,
  // which the next press reads again.
  const [loaded,setLoaded]=useState<StepDetail|null|'failed'|undefined>(undefined);
  const live=opening?.live?.(step);
+ // What the live Turn told of it stays shown once the reply is stored under the same Step (#5124).
+ const [told,setTold]=useState(live);
+ if(live&&live!==told) setTold(live);
  // A Step of the open Turn still running (`started` in a reply once it is in is one that never ended, as today).
  const running=step.state==='started'&&!!opening?.live;
  const opens=!!step.label||!!live||!!opening?.load;
  const press=()=>{
-  setOpen(!open);
+  setOpen(!open); if(!open) used();
   const load=opening?.load;
   if(!open&&!live&&load&&(loaded===undefined||loaded==='failed')) { setLoaded(null); load(index).then(got=>setLoaded(got??'failed'),()=>setLoaded('failed')); }
  };
@@ -89,17 +95,35 @@ function Step({step,index,opening,c,cb}:{step:RunStep,index:number,opening?:Step
   <span className="step__label">{opens?<button type="button" className="step__open" aria-expanded={open} aria-controls={detail} onClick={press}>{line}</button>:line}</span>
   {state}
   {step.state==='failed'&&step.error&&<p className="step__error" dir="auto">{step.error}</p>}
-  {opens&&open&&<Opened step={step} running={running} detail={live??(loaded==='failed'?null:loaded)??null} id={detail} c={c} cb={cb}/>}
+  {opens&&open&&<Opened step={step} running={running} detail={live??(loaded==='failed'?null:loaded)??told??null} id={detail} c={c} cb={cb}/>}
  </li>;
 }
 
-// `opened`: drawn open, as the live list it takes the place of was (#646); `toggled` hears each press.
+// A stored Step names no call, so each keeps the name it had in the live Turn it takes the place of, by its place (#5124). The live
+// one may have told fewer: a read can be cut before the Turn's last calls, so those it told keep their names when they are the
+// first of the stored ones.
+export function useCallNames(steps:readonly RunStep[]):(at:number)=>string|undefined {
+ const [told,setTold]=useState<{call:string,tool:string}[]>([]);
+ const named=steps.flatMap(({call,tool})=>call?[{call,tool}]:[]);
+ if(named.length&&(named.length!==told.length||named.some((one,at)=>one.call!==told[at].call))) setTold(named);
+ const same=told.length===steps.length||told.length<steps.length&&told.every((one,at)=>one.tool===steps[at].tool);
+ return at=>steps[at]?.call??(same?told[at]?.call:undefined);
+}
+
+// `opened`: as the person left it in the live Turn, when they did (#646); `toggled` hears each press on it, and the first Step
+// opened in it, which holds it open. `standing` (#5523): it stands open by itself, the newest group of a Turn at work, on its
+// newest Steps alone, with a line that shows the ones before them and leaves the focus on the group's own line, so a Turn of a hundred calls never grows the page by a line each.
 // `knowledge` (#2476): the Company knowledge line, drawn with its book icon as the fold's first row; it is no call, so the
 // count and the closed fold do not change.
-export function StepsList({steps,c,cb,opened=false,toggled,opening,knowledge}:{steps:RunSteps,c:StepsText,cb:StepsBidiText,opened?:boolean,toggled?:(open:boolean)=>void,opening?:StepOpening,knowledge?:ReactNode}) {
- const list=useId();
- const [open,setOpen]=useState(opened); const [openedAt,setOpenedAt]=useState<number|null>(null);
+export function StepsList({steps,c,cb,opened,standing=false,toggled,opening,knowledge}:{steps:RunSteps,c:StepsText,cb:StepsBidiText,opened?:boolean,standing?:boolean,toggled?:(open:boolean)=>void,opening?:StepOpening,knowledge?:ReactNode}) {
+ const list=useId(); const toggle=useRef<HTMLButtonElement>(null);
+ // What the person left it as, and the first Step drawn then: a list they opened shows them all.
+ const [left,setLeft]=useState<{open:boolean,from:number}|null>(null); const [openedAt,setOpenedAt]=useState<number|null>(null);
  useEffect(()=>{ if(openedAt===null) return; const timer=setTimeout(()=>setOpenedAt(null),justFor); return ()=>clearTimeout(timer); },[openedAt]);
+ const open=left?.open??opened??standing;
+ const from=left?.from??(standing&&opened===undefined?Math.max(0,steps.list.length-standingSteps):0);
+ const leave=(open:boolean,from:number)=>{ setLeft({open,from}); toggled?.(open); };
+ const nameOf=useCallNames(steps.list);
  // A live Turn's call running now is drawn at the list's end (#1475) but is not yet used: the count is of those that ended,
  // and a list of only that call reads Running.
  const count=steps.list.filter(step=>!(opening?.live&&step.state==='started')).length;
@@ -110,10 +134,10 @@ export function StepsList({steps,c,cb,opened=false,toggled,opening,knowledge}:{s
  const secondsText=c(...counted('stepsSeconds',seconds)); const minutesText=c(...counted('stepsMinutes',minutes));
  const took=steps.seconds===null?null:!minutes?secondsText:seconds?c('stepsMinutesSeconds',minutesText,secondsText):minutesText;
  return <div className="steps">
-  <button type="button" className="steps__toggle" aria-expanded={open} aria-controls={list} onClick={()=>{ setOpen(!open); setOpenedAt(open?null:Date.now()); toggled?.(!open); }}>
+  <button ref={toggle} type="button" className="steps__toggle" aria-expanded={open} aria-controls={list} onClick={()=>{ leave(!open,0); setOpenedAt(open?null:Date.now()); }}>
    <span>{took?c('stepsUsedTook',used,took):used}</span><ShellIcon name="chevronDown" className="chev"/>
   </button>
-  <ol className={`steps__list${open&&openedAt!==null?' is-just':''}`} id={list} hidden={!open}>{knowledge&&<li className="steps__note"><ShellIcon name="book"/><span>{knowledge}</span></li>}{steps.list.map((step,index)=>
-   <Step key={step.call??index} step={step} index={index} opening={opening} c={c} cb={cb}/>)}</ol>
+  <ol className={`steps__list${open&&openedAt!==null?' is-just':''}`} id={list} hidden={!open}>{knowledge&&<li className="steps__note"><ShellIcon name="book"/><span>{knowledge}</span></li>}{from>0&&<li className="steps__note"><button type="button" className="steps__more" onClick={()=>{ toggle.current?.focus(); leave(true,0); }}>{c('stepsShowEarlier',from)}</button></li>}{steps.list.map((step,index)=>index<from?null:
+   <Step key={nameOf(index)??index} step={step} index={index} opening={opening} used={()=>{ if(!left?.open) leave(true,from); }} c={c} cb={cb}/>)}</ol>
  </div>;
 }

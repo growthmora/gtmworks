@@ -40,7 +40,7 @@ test('the boards home in the new look: one head row, the navigation\'s groups, a
   const inner=inside(owner.page);
   // The page's one head row: Plan and Kanban, the page's name, and the page's own actions.
   const head=inner.getByRole('banner');
-  await expect(head.getByRole('navigation',{name:en.workTabsName}).getByRole('link')).toHaveText([en.workTabPlan,en.workTabKanban]);
+  await expect(head.getByRole('navigation',{name:en.workTabsName}).getByRole('link')).toHaveText([en.workTabPlan,en.workTabKanban,en.workTabWhiteboards]);
   await expect(head.getByRole('button',{name:en.createBoard,exact:true})).toBeVisible();
   await expect(head.getByRole('button',{name:en.createBoardAI,exact:true})).toBeVisible();
   // Its Create board opens the create popover.

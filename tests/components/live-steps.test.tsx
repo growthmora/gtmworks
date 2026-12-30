@@ -59,8 +59,12 @@ test.each([
  await expect.poll(() => step()?.textContent).toBe(writing);
  await expect.element(screen.getByRole('button', { name: one, exact: true })).toBeVisible();
  expect(live()?.querySelector('.sender')?.textContent).toBe('Ads');
- await screen.getByRole('button', { name: one, exact: true }).click();
+ // The newest group of a Turn at work stands open by itself (#5523); closed and opened again by the person, it is theirs.
+ await expect.element(screen.getByRole('button', { name: one, exact: true })).toHaveAttribute('aria-expanded', 'true');
  expect(live()?.querySelector('.step__label')?.textContent).toBe('meta_ads · campaign results August to October');
+ await screen.getByRole('button', { name: one, exact: true }).click();
+ await expect.element(screen.getByRole('button', { name: one, exact: true })).toHaveAttribute('aria-expanded', 'false');
+ await screen.getByRole('button', { name: one, exact: true }).click();
  await screen.rerender(chat(working, run([found], { tool: 'sheets', preview: null })));
  await expect.poll(() => step()?.textContent).toBe('sheets…');
  // The reply lands: the live turn and its line go, and the reply's list is the session's, drawn once, still open, and
@@ -100,14 +104,14 @@ test('the live line reads Hermes\'s label of the call made now, and the raw line
  await expect.poll(() => step()?.textContent).toBe('Gmail · send email…');
  await screen.rerender(chat(working, run([{ ...labelled, state: 'done' }], { tool: 'terminal', preview: 'whoami' })));
  await expect.poll(() => step()?.textContent).toBe('terminal · whoami…');
- await screen.getByRole('button', { name: 'Used 1 tool', exact: true }).click();
+ await expect.element(screen.getByRole('button', { name: 'Used 1 tool', exact: true })).toHaveAttribute('aria-expanded', 'true');
  expect(live()?.querySelector('.step__open')?.textContent).toBe('Gmail · send email');
 });
 
 test('a reader who opens the chat mid-Run sees the step now and the steps so far at once, not an empty line', async () => {
  const screen = await render(chat(working, run([found, { tool: 'ga4', preview: null, state: 'failed' }], { tool: 'sheets', preview: 'budget split over 30 days' })));
  await expect.poll(() => step()?.textContent).toBe('sheets · budget split over 30 days…');
- await screen.getByRole('button', { name: 'Used 2 tools', exact: true }).click();
+ await expect.element(screen.getByRole('button', { name: 'Used 2 tools', exact: true })).toHaveAttribute('aria-expanded', 'true');
  expect([...live()!.querySelectorAll('.step')].map(item => item.className)).toEqual(['step step--done', 'step step--failed']);
 });
 
@@ -258,6 +262,23 @@ test.each([['read word by word', [{ delta: 'I read the last ' }, { delta: 'three
  expect(document.querySelector('.turn--agent')?.classList.contains('msg-in')).toBe(rises);
 });
 
+// #5124: a press on a button of the live turn outlives its reply being stored, because the elements are the same ones.
+test('in a private Conversation the stored reply keeps the elements of the live turn it takes the place of', async () => {
+ let land: () => void = () => {};
+ const landing = new Promise<void>(resolve => { land = resolve; });
+ const body = 'Counted.\n```js title="count.js"\nlet a=1\n```';
+ const runs = [lines({ run: 'run_1', steps: [], now: null }, { delta: body }, { end: 'ended', run: 'run_1' })];
+ const fake = onPage(async () => runs.shift() ?? lines({ end: 'none' }),
+  [messages([asked]), async () => { await landing; return messages([asked, { ...landed.messages[1], body, steps: undefined }])(); }]);
+ await render(fake.page);
+ await expect.poll(() => live()?.querySelector('.tcard__btn')).toBeTruthy();
+ const turn = live(); const button = turn!.querySelector('.tcard__btn');
+ land();
+ await expect.poll(live).toBeNull();
+ expect(document.querySelector('.turn--agent')).toBe(turn);
+ expect(document.querySelector('.turn--agent .tcard__btn')).toBe(button);
+});
+
 // #4789: a read that ends early never tells its Turn's end, so what it drew is let go once another Turn is named: by the read
 // asked again after a cut, and by the one the browser's `online` asks in place of a read still open. The same Turn read
 // again keeps its words until it has caught up.
@@ -293,6 +314,18 @@ test.each([['cut', false], ['replaced as the connection comes back', true]] as c
  await expect.poll(() => live()?.textContent).toContain('New');
  await expect.poll(() => document.querySelector('[data-author="agent"]:not([data-live])')?.textContent, { message: 'the first Turn\'s reply comes from the session, read again when it could not answer', timeout: 4000 }).toContain('I read the last three campaigns.');
  expect(live()?.textContent).toContain('New');
+});
+
+// #5481: a slow summary of the earlier Conversation is not told as thinking, and the line goes with the Turn's first word.
+test.each([['the Engine says it goes on', { summing: false }], ['the reply begins', { delta: 'Here' }], ['the Turn is read again', { run: 'run_1', steps: [], now: null }]] as const)('while the Engine sums up the earlier Conversation the line says so, until %s', async (_, next) => {
+ let tell: (line: unknown) => void = () => {};
+ const fake = onPage(async () => new Response(new ReadableStream<Uint8Array>({ start(controller) { tell = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`)); } }), { headers: { 'Content-Type': 'application/x-ndjson' } }), [messages([asked])]);
+ await render(fake.page);
+ await expect.poll(() => fake.sessions.mock.calls.length).toBe(1);
+ tell({ run: 'run_1', steps: [], now: null }); tell({ summing: true });
+ await expect.poll(() => step()?.textContent).toBe('Summing up the earlier conversation first…');
+ tell(next);
+ await expect.poll(() => step()?.textContent).toBe('Thinking…');
 });
 
 // #1077: the main Agent's tool made an Agent, so the live read says `made` and the page is drawn again (router.refresh);
@@ -347,7 +380,7 @@ test('a queued turn: once the first Run\'s reply lands its live steps go at once
  await expect.poll(() => step()?.textContent).toBe('sheets · budget…');
 });
 
-test('a Run still streaming stays drawn when a reply lands meanwhile, and its list stays open across a read again', async () => {
+test('a Run still streaming stays drawn when a reply lands meanwhile, and its list stays as the person left it across a read again', async () => {
  const screen = await render(chat(working, run([found], { tool: 'sheets', preview: null }, 'run_2')));
  await screen.getByRole('button', { name: 'Used 1 tool', exact: true }).click();
  // The first Run's reply reaches the page only now, after the next Run's view began.
@@ -356,10 +389,10 @@ test('a Run still streaming stays drawn when a reply lands meanwhile, and its li
  await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
  expect(step()?.textContent).toBe('sheets…');
  expect(live()).not.toBeNull();
- // The live read is cut and read again: the same Run comes back with nothing, then its steps, and its list is still open.
+ // The live read is cut and read again: the same Run comes back with nothing, then its steps, and its list is still closed, as they left it.
  await screen.rerender(chat(later, run([], null, 'run_2')));
  await screen.rerender(chat(later, run([found], { tool: 'sheets', preview: null }, 'run_2')));
- await expect.poll(() => live()?.querySelector('.steps__toggle')?.getAttribute('aria-expanded')).toBe('true');
+ await expect.poll(() => live()?.querySelector('.steps__toggle')?.getAttribute('aria-expanded')).toBe('false');
 });
 
 test.each(['sending', 'queued'] as const)('a %s message queued behind the working Run is drawn under that Run\'s live reply, never above it (#1101, #1118)', async kind => {
@@ -439,9 +472,7 @@ test.each([
   <ConversationTurns slug="rs-learning" company="co-1" record={working} writer asked={() => {}} live={{ view, reply: '', working: true, details }}/>);
  const screen = await render(drawn(run([], now), new Map([['call_1', asking]])));
  const toggle = live()!.querySelector<HTMLButtonElement>('.steps__toggle')!;
- expect(toggle.getAttribute('aria-expanded')).toBe('false');
  expect(toggle.textContent, 'a call still running is not yet a tool used').toBe(running);
- toggle.click();
  await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('true');
  const button = screen.getByRole('button', { name: 'terminal · ls /work', exact: true });
  await expect.element(button).toBeVisible();

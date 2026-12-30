@@ -31,7 +31,7 @@ export function ChatComposer({company,conversation,writer,person,box,press,archi
   {/* Until something is written: a message its Agent cannot answer is then followed by the same words in the chat. */}
   {noModel&&writer&&!live?.record?.messages.length&&<NoModelHint owner slug={slug}/>}
   <ReadAloudBar/>
-  <ConversationComposer company={company} conversation={conversation} record={live?.record??null} writer={writer} asked={live?.asked??store.earlier} sending={live?.sending??store.sendEarly} box={box} press={press} usage sent={sent} steer={live?.steer} turn={live?.turn&&person?{...live.turn,person}:undefined}/>
+  <ConversationComposer company={company} conversation={conversation} record={live?.record??null} writer={writer} asked={live?.asked??store.earlier} sending={live?.sending??store.sendEarly} newest={live?.newest} box={box} press={press} usage sent={sent} steer={live?.steer} turn={live?.turn&&person?{...live.turn,person}:undefined}/>
   <ReadAloudNotSetUp/></>;
  return writer&&person?<FloatingBox person={person} className={className}>{inside}</FloatingBox>:<div className={className}>{inside}</div>;
 }

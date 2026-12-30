@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { actionsOfKind, automaticLineKey, dayOf, daysBack, describeEntry, groupByDay, logCursor, logEmptyNote, logKindLabels, logKinds, matchesFilters, parseBefore, parseKind, parseLogPeriod, parseWho } from '../lib/activity-log.mjs';
 import { i18n } from '../lib/i18n.mjs';
+import { activityLogHref } from '../lib/settings-sections.mjs';
 
 // One log for the Company (#11): what each kind of row says, the page's filters and its days.
 const omar = '20000000-0000-0000-0000-000000000001', writer = '30000000-0000-0000-0000-000000000001', lead = 'a0000000-0000-0000-0000-000000000001';
@@ -315,6 +316,19 @@ test('a person decided what an Agent asked to do: allowed or refused, what was a
 });
 
 // #166: a standing permission revoked reads as the reference's line: who revoked, the permission, Standing to Will ask again.
+// #5427: a standing permission for a whiteboard names no board, and what a Run did by it is counted.
+test('a whiteboard let to an Agent\'s Routines, and what a Run did there, are told with no word of the board', () => {
+ const { t } = i18n(); const standing = { id: 'p', kind: 'whiteboard', writes: true, given_by: 'Omar' };
+ const said = (action, details) => { const line = describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Ads', standing, ...details } }, { agentName: () => 'Ads' }); return [t(line.act[0], ...line.act.slice(1).map(one => one.text)), line.obj, t(line.to.key, ...line.to.values ?? [])]; };
+ assert.deepEqual(said('agent_permission_given', { routines: 1 }), ['let Ads use a whiteboard in its Routines', undefined, 'Read and write']);
+ assert.deepEqual(said('agent_permission_again', { standing: { ...standing, writes: false } }), ['allowed a changed Routine of Ads to use a whiteboard again', undefined, 'Read']);
+ assert.deepEqual(said('agent_permission_taken_back', {}), ['took back a whiteboard from the Routines of Ads', undefined, 'Read and write']);
+ assert.deepEqual(said('agent_permission_used', { routine: 'Weekly look', did: { added: 2, edited: 1, moved: 0, joined: 1 } }), ['used a whiteboard Omar allowed, in the Routine', 'Weekly look', '2 added, 1 edited, 0 moved, 1 joined']);
+ assert.deepEqual(said('agent_permission_used', { routine: 'Weekly look', did: { added: 0, edited: 0, moved: 0, joined: 0 } })[2], 'Read only, nothing changed');
+ assert.equal(describeEntry({ subject: 'agent', action: 'agent_permission_used', agent_id: lead, details: { agent_name: 'Ads', standing, routine: 'Weekly look' } }, { agentName: () => 'Ads' }).to, undefined, 'a line with no counts says none');
+ assert.equal(actionsOfKind('agents').includes('agent_permission_used'), true);
+});
+
 test('a revoked standing permission names the permission, from Standing to Will ask again', () => {
  const line = describeEntry({ subject: 'agent', action: 'agent_permission_revoked', agent_id: lead, details: { agent_name: 'Ads', permission: { text: 'Meta Ads · create_campaign' } } }, { agentName: () => 'Ads' });
  assert.deepEqual([line.act, line.obj, line.from, line.to], [['logActPermissionRevoked', { text: 'Ads' }], 'Meta Ads · create_campaign', { key: 'logPermissionStanding' }, { key: 'logPermissionAsksAgain' }]);
@@ -485,6 +499,18 @@ test('an app the main Agent gave an Agent reads as given, working or waiting for
  assert.deepEqual([i18n().t('logActAppGivenFor', 'Analyst'), i18n().t('logAppWaitsSignIn')], ['gave Analyst', 'Waits for a sign-in']);
 });
 
+// #5330: each act on a webhook the main Agent did for an Administrator, and the copy of a new one's secret.
+test('an act on a webhook names the Agent, the webhook and what was done; a word this version does not know is left out', () => {
+ const row = (did, detail) => describeEntry({ subject: 'agent', action: `agent_webhook_${did}`, details: { agent_name: 'Desk', webhook: 'payments', ...(detail ? { detail } : {}), act: 'a'.repeat(32) } });
+ const made = row('made', 'full');
+ assert.deepEqual([made.act, made.obj, made.to], [['logActWebhookMade', { text: 'Desk' }], 'payments', { key: 'logWebhook.full' }]);
+ assert.deepEqual(row('changed', 'prompt,filters').to, { key: 'logRoutineOptionPair', values: [{ key: 'logWebhook.prompt' }, { key: 'logWebhook.filters' }] });
+ assert.deepEqual(row('tested', 'something_new').to, undefined);
+ const { t } = i18n();
+ for (const did of ['made', 'changed', 'switched_off', 'switched_on', 'tested', 'deleted', 'secret_copied']) assert.match(t(row(did).act[0], 'Desk'), /Desk .*webhook$/, did);
+ for (const part of ['full', 'read', 'prompt', 'events', 'filters', 'skills', 'routine', 'to_team_chat', 'started', 'routine_took', 'filtered', 'refused']) assert.ok(!t(row('tested', part).to.key).startsWith('logWebhook'), part);
+});
+
 // #2593: an App the main Agent gave a new Agent as it made it names the main Agent and the Agent made; the person who asked
 // is the row's actor. A give asked for by name, and every row written before, reads as it did.
 test('an App given as the main Agent made an Agent says the main Agent made it and gave it', () => {
@@ -553,14 +579,31 @@ test('a request moved to the Fallback model names the model it was to run on and
  assert.deepEqual(describeEntry({ subject: 'company', action: 'fallback_model_used', details: {} }).act, ['logActFallbackModelUsed']);
 });
 
-test('a day with no zone given follows the runtime zone, also after it changes', () => {
+test('a day with no zone given follows the runtime zone, also after it changes', async () => {
  const before = process.env.TZ;
  try {
   process.env.TZ = 'UTC';
   assert.equal(dayOf('2026-11-12T23:30:00Z'), '2026-11-12');
+  await null; // a device's zone never changes in the middle of one draw
   process.env.TZ = 'Africa/Cairo';
   assert.equal(dayOf('2026-11-12T23:30:00Z'), '2026-11-13');
  } finally { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; }
+});
+
+test('the runtime zone is asked once for all that is drawn in one go, and again for the next', async () => {
+ const draw = () => ['2026-11-12T10:00:00Z', '2026-11-13T10:00:00Z', '2026-11-14T10:00:00Z'].map(at => dayOf(at));
+ draw(); // the day's formatter is built and kept
+ await null;
+ const Real = Intl.DateTimeFormat;
+ let asked = 0;
+ Intl.DateTimeFormat = class extends Real { constructor(...given) { super(...given); asked += 1; } };
+ try {
+  draw();
+  assert.equal(asked, 1);
+  await null;
+  draw();
+  assert.equal(asked, 2);
+ } finally { Intl.DateTimeFormat = Real; }
 });
 
 test('an edit of the Company knowledge names the part by its title, and says when it was cleared', () => {
@@ -594,7 +637,7 @@ test('a Business line removed names the line as it was and the slug its archived
 });
 
 test('a board made, renamed, deleted, exported or imported names the board, and a rename shows both its names (#2162)', () => {
- const cases={board_made:'logActBoardMade',board_renamed:'logActBoardRenamed',board_deleted:'logActBoardDeleted',board_exported:'logActBoardExported',board_imported:'logActBoardImported'};
+ const cases={board_made:'logActBoardMade',board_renamed:'logActBoardRenamed',board_deleted:'logActBoardDeleted',board_archived:'logActBoardArchived',board_edited:'logActBoardEdited',board_exported:'logActBoardExported',board_imported:'logActBoardImported'};
  for(const [action,key] of Object.entries(cases)) {
   const entry=describeEntry({ subject: 'company', action, details: { slug: 'launch', name: 'Launch', ...action==='board_renamed'?{old_name:'Launch one'}:{} } });
   assert.deepEqual(entry.act,[key],action);
@@ -746,6 +789,9 @@ test('a Routine\'s run options changed name the parts in words, and a Routine fr
  const blueprint = entry('routine_blueprint_used', { routine: 'Morning briefing' });
  assert.deepEqual([blueprint.act, blueprint.obj, blueprint.link], [['logActRoutineBlueprintUsed', { text: 'Ads' }], 'Morning briefing', { kind: 'routine', agent: lead, id: 'abc123def456' }]);
  assert.equal(t('logActRoutineBlueprintUsed', 'Ads'), 'added a routine for Ads from a blueprint');
+ // #5424: what a Routine starts after, set or removed by the main Agent for an Administrator.
+ const after = ['set', 'removed'].map(did => entry(`routine_after_${did}`, {}));
+ assert.deepEqual(after.map(one => [t(one.act[0], 'Ads'), one.obj, one.link]), ['set', 'removed'].map(did => [`${did} what a routine of Ads starts after`, 'Weekly ads', { kind: 'routine', agent: lead, id: 'abc123def456' }]));
 });
 
 test('GPT-Live turned on or off for the Company names the engine and which way it went (#1496)', () => {
@@ -811,6 +857,21 @@ test('a Task deleted for good says so with its title as it was (#2161)', () => {
  assert.deepEqual(i18n().t('logActTaskDeleted'), 'deleted the task for good');
 });
 
+// #5283: a line about a Task names the Task and its board, so it opens it. A row from before the log kept the board, one
+// whose board is no slug the Engine reads, and a deleted Task carry no link.
+test('a line about a Task carries its address on its own board (#5283)', () => {
+ const acts = { task_archived: 'task', task_restored: 'task', task_reclaimed: 'task', task_reassigned: 'task', run_terminated: 'task', kanban_card_made: 'task_id' };
+ for (const [action, id] of Object.entries(acts)) {
+  const line = details => describeEntry({ subject: 'company', action, details: { [id]: 't_1a2b3c4d', title: 'December ads', ...details } });
+  const { link, obj } = line({ board: 'launch' });
+  assert.deepEqual([link, obj], [{ kind: 'task', id: 't_1a2b3c4d', board: 'launch' }, 'December ads'], action);
+  assert.equal(activityLogHref('rs', 'viewer', link), '/c/rs/work/kanban?card=t_1a2b3c4d&board=launch');
+  assert.equal(line({}).link, undefined, `${action} with no board`);
+  assert.equal(line({ board: '../etc' }).link, undefined, `${action} on no board the Engine reads`);
+ }
+ assert.equal(describeEntry({ subject: 'company', action: 'task_deleted', details: { task: 't_1a2b3c4d', board: 'launch', title: 'December ads' } }).link, undefined);
+});
+
 // #2157: a Task made from the board names its maker, its title and the Engine's column it landed in.
 test('a Task made from the board reads as created, with its title and column', () => {
  const row = describeEntry({ subject: 'company', action: 'kanban_card_made', details: { task_id: 't_1a2b3c4d', title: 'December ad copy', column: 'triage' } });
@@ -855,6 +916,18 @@ test('a Skill renamed off a reserved name says whose it was, why, and its two na
  assert.deepEqual([spaceRow.act, spaceRow.from, spaceRow.to], [['logActReservedSharedSkillRenamed'], { text: 'task-drafts' }, { text: 'task-drafts-own' }]);
  for (const words of ['logActReservedSkillRenamed', 'logActReservedSharedSkillRenamed']) assert.ok(i18n().t(words, 'Faye').trim() && i18n().t(words, 'Faye') !== words, `${words}`);
  assert.match(i18n('en').t('logActReservedSkillRenamed', 'Faye'), /^renamed a skill of Faye, since a shared skill has its name:$/);
+});
+
+// #5331: a webhook's secret, or its address, put into a Vercel project by the main Agent for an Administrator.
+test('a webhook\'s secret put into Vercel names the project, the variable and its environments, and leaves out a name the row withheld', () => {
+ const row = (did, details) => describeEntry({ subject: 'agent', action: `agent_webhook_${did}`, details: { agent_name: 'Desk', webhook: 'payments', environments: ['production', 'preview'], act: 'a'.repeat(32), ...details } });
+ const line = row('secret_sent', { project: 'shop', variable: 'WEBHOOK_SECRET' });
+ assert.deepEqual([line.act, line.obj], [['logActWebhookSecretSent', { text: 'Desk' }], 'payments']);
+ const { t } = i18n(), said = part => part.text ?? t(part.key, ...(part.values ?? []).map(said));
+ assert.equal(said(line.to), 'shop, WEBHOOK_SECRET, production, preview');
+ assert.equal(said(row('address_sent', { project: 'shop', withheld: true }).to), 'shop, production, preview');
+ for (const did of ['secret_sent', 'address_sent']) assert.match(t(row(did).act[0], 'Desk'), /into Vercel for Desk .*webhook$/, did);
+ for (const did of ['secret_unsure', 'address_unsure']) assert.match(t(row(did).act[0], 'Desk'), /to Vercel for Desk, with no answer, .*webhook$/, did);
 });
 
 // #4203: an outside system's event that started a Run names the Agent and the webhook it came through.
@@ -947,4 +1020,30 @@ test('an automatic line says more only where the reader may act (#3370, #4463)',
  // link still works (review of #3370).
  assert.match(i18n('en').t('logAutoFallbackUsed'), /usual model’s accounts ran out\. To keep using that model, add another/);
  assert.match(i18n('en').t('logAutoPasswordLinkMade'), /may have ended/);
+});
+
+test('a sign-in saved for the Company\'s Agents (#5402) names the site it is for', () => {
+ const row = details => describeEntry({ subject: 'agent', action: 'agent_sign_in_saved', agent_id: lead, details }, { agentName: () => 'Mona' });
+ assert.deepEqual(row({ site: 'https://shop.example' }).act, ['logActSignInSaved', { text: 'Mona' }]);
+ assert.equal(row({ site: 'https://shop.example' }).obj, 'https://shop.example');
+ assert.equal(row({}).obj, undefined);
+ assert.ok(actionsOfKind('agents').includes('agent_sign_in_saved'));
+});
+
+test('a saved sign-in changed in Settings (#5403) names what was done and the site, and nothing else', () => {
+ for (const [action, act] of [['sign_in_added', 'logActSignInAdded'], ['sign_in_changed', 'logActSignInChanged'], ['sign_in_removed', 'logActSignInRemoved']]) {
+  const line = describeEntry({ subject: 'company', action, details: { site: 'https://shop.example' } }, {});
+  assert.deepEqual([line.act, line.obj], [[act], 'https://shop.example']);
+  assert.ok(actionsOfKind('settings').includes(action));
+ }
+});
+
+test('a build an Agent asked for (#5027) names the issue by its repository, number and title, and whether the person allowed it', () => {
+ const row = (action, build) => describeEntry({ subject: 'agent', action, agent_id: lead, details: { build } }, { agentName: () => 'Ads' });
+ const issue = { repository: 'shop/site', number: 512, title: 'Add a size guide' };
+ assert.deepEqual(row('agent_build_allowed', issue).act, ['logActBuildAllowed', { text: 'Ads' }]);
+ assert.deepEqual(row('agent_build_refused', issue).act, ['logActBuildRefused', { text: 'Ads' }]);
+ assert.equal(row('agent_build_allowed', issue).obj, 'shop/site#512 Add a size guide');
+ assert.equal(row('agent_build_allowed', { repository: 7 }).obj, undefined, 'a row this version cannot read keeps its act alone');
+ assert.ok(actionsOfKind('agents').includes('agent_build_allowed') && actionsOfKind('agents').includes('agent_build_refused'));
 });

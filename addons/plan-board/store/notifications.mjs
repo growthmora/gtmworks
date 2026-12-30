@@ -24,6 +24,7 @@ import { askerReads, idOf, readsBoardOf } from './access.mjs';
 // - `boardClosed`, `boardReopened`, `boardVisibility`: the board's members;
 // - `agentAnswered`: the Member who mentioned an Agent, of the comment it wrote for them (#1846), whether or not they
 //   follow the card; the one change they are told of that they are recorded as making.
+// - `contentAnswered`: who submitted a card's content, of its reviewer's answer (#5555);
 // - `dueSoon`, `itemDueSoon`: a reminder of a card's or a checklist item's due date, to whom it is for.
 // Never the person who did it (but for `agentAnswered`), and only people who read the board; each person once for each change, the first kind
 // above that is theirs. A person reads their own notifications alone, and only those of boards they still read.
@@ -38,14 +39,14 @@ export const noteKinds=Object.freeze(['mentioned','addedToCard','removedFromCard
  'cardArchived','cardRestored','cardCompleted','dueChanged','attachmentAdded','addedToBoard','boardRole','dueSoon','itemDueSoon',
  'reacted','cardRenamed','cardDescribed','dueRemoved','memberAddedToCard','memberRemovedFromCard','itemChecked','itemUnchecked',
  'itemDueChanged','listAdded','listArchived','listRestored','removedFromBoard','joinAsked','memberJoined','boardClosed','boardReopened',
- 'boardVisibility','agentAnswered']);
+ 'boardVisibility','agentAnswered','contentAnswered']);
 /** The bell's filter: each choice and the kinds it shows; none shows them all. */
 export const noteFilters=Object.freeze({
  mentions:Object.freeze(['mentioned']),
  comments:Object.freeze(['commented','reacted','agentAnswered']),
  assigned:Object.freeze(['addedToCard','removedFromCard','itemAssigned']),
  dates:Object.freeze(['dueSoon','itemDueSoon','dueChanged','dueRemoved','itemDueChanged']),
- cards:Object.freeze(['cardAdded','cardMoved','cardArchived','cardRestored','cardCompleted','attachmentAdded','cardRenamed','cardDescribed',
+ cards:Object.freeze(['contentAnswered','cardAdded','cardMoved','cardArchived','cardRestored','cardCompleted','attachmentAdded','cardRenamed','cardDescribed',
   'memberAddedToCard','memberRemovedFromCard','itemChecked','itemUnchecked']),
  boards:Object.freeze(['addedToBoard','boardRole','removedFromBoard','joinAsked','memberJoined','listAdded','listArchived','listRestored',
   'boardClosed','boardReopened','boardVisibility']),
@@ -99,9 +100,16 @@ export const stillReads=`exists(select 1 from plan_board.people p where p.compan
 const eventOfKindJson=`'${JSON.stringify(eventOfKind)}'::jsonb`;
 export const emailsKind=`coalesce((select s.frequency<>'never' and (not (${eventOfKindJson} ? n.kind) or (${eventOfKindJson}->>n.kind)=any(s.events))
  from plan_board.email_settings s where s.company_id=n.company_id and s.person_id=n.person_id),true)`;
-/** How many of the person's notifications are unread, of boards they still read. @param {Connection} db @param {Asker} by */
+/**
+ * The notifications `which` names (of a row named n), locked from the oldest on: for the `where` of every write of more than
+ * one. Two such writes of the same rows (a person marks all read as the email pass clears what they read) then wait for each
+ * other; each in an order of its own, the database ended one of them, and the person's press failed (#4772).
+ * @param {string} which
+ */
+export const inOneOrder=which=>`id=any(array(select n.id from plan_board.notifications n where ${which} order by n.id for update of n))`;
 /** The most notifications one Undo marks unread again: far more than a person's bell ever holds unread. */
 export const mostUnmarked=10000;
+/** How many of the person's notifications are unread, of boards they still read. @param {Connection} db @param {Asker} by */
 const unreadOf=async(db,by)=>(await db.query(`select count(*)::int as unread from plan_board.notifications n where n.company_id=$1 and n.person_id=$2 and n.read_at is null and ${stillReads}`,[by.company,by.person]))[0].unread;
 /** How many unread each card has for the person, by the card's id: a card's front says so however many came since. @param {Connection} db @param {Asker} by */
 const unreadByCard=async(db,by)=>Object.fromEntries((await db.query(`select n.card_id as card,count(*)::int as unread from plan_board.notifications n
@@ -231,6 +239,11 @@ export async function notifyOf(db,by,entry) {
   case 'card.completed': if(after.complete) tell(await followers(),'cardCompleted'); break;
   case 'card.due_changed': tell(await followers(),after.due?'dueChanged':'dueRemoved',after.due?{due:after.due}:{}); break;
   case 'card.attachment_added': tell(await followers(),'attachmentAdded',{name:after.attachment?.name??''}); break;
+  case 'card.content_answered': {
+   const [submission]=await db.query('select submitted_by as "by" from plan_board.content_submissions where id=$1',[after.submission]);
+   tell([submission?.by],'contentAnswered',{answer:after.answer});
+   break;
+  }
   case 'member.added': tell([after.person],'addedToBoard',{role:after.role}); break;
   case 'member.role': tell([after.person],'boardRole',{role:after.role}); break;
   // Taken off a board: told while they still read it (the Company's board, not a private one they are off now).
@@ -300,8 +313,8 @@ export const notificationsStore=({inCompany,noticers,pool})=>({
   markAllNotes:(by,body)=>inCompany(by,async db=>{
    if(!by.person) throw new Refused(404,'notFound');
    const card=body.card===undefined||body.card===null?null:typeof body.card==='string'?idOf(body.card):(()=>{ throw new Refused(400,'cardInvalid'); })();
-   const marked=await db.query(`update plan_board.notifications n set read_at=now() where n.company_id=$1 and n.person_id=$2 and n.read_at is null
-    and ($3::uuid is null or n.card_id=$3) and ($4::uuid is null or (n.board_id=$4 and n.card_id is null)) and ${stillReads} returning n.id`,[by.company,by.person,card,body.board??null]);
+   const marked=await db.query(`update plan_board.notifications set read_at=now() where ${inOneOrder(`n.company_id=$1 and n.person_id=$2 and n.read_at is null
+    and ($3::uuid is null or n.card_id=$3) and ($4::uuid is null or (n.board_id=$4 and n.card_id is null)) and ${stillReads}`)} returning id`,[by.company,by.person,card,body.board??null]);
    return {unread:await unreadOf(db,by),marked:marked.map(row=>Number(row.id)).sort((a,b)=>a-b)};
   }),
   /**
@@ -313,8 +326,8 @@ export const notificationsStore=({inCompany,noticers,pool})=>({
    if(!by.person) throw new Refused(404,'notFound');
    const ids=body.ids;
    if(!Array.isArray(ids)||ids.length>mostUnmarked||!ids.every(id=>Number.isSafeInteger(id)&&id>0)) throw new Refused(400,'idsInvalid');
-   const unmarked=ids.length?await db.query(`update plan_board.notifications n set read_at=null where n.id=any($1::bigint[]) and n.company_id=$2
-    and n.person_id=$3 and n.read_at is not null and ${stillReads} returning n.id`,[ids,by.company,by.person]):[];
+   const unmarked=ids.length?await db.query(`update plan_board.notifications set read_at=null where ${inOneOrder(`n.id=any($1::bigint[]) and n.company_id=$2
+    and n.person_id=$3 and n.read_at is not null and ${stillReads}`)} returning id`,[ids,by.company,by.person]):[];
    return {unread:await unreadOf(db,by),unmarked:unmarked.map(row=>Number(row.id)).sort((a,b)=>a-b)};
   }),
   /**

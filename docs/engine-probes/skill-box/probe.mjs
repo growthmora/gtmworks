@@ -59,7 +59,7 @@ await main(async()=>{
   console.log(`--- ${name}`);
   let from=0; const now=()=>place.events.slice(from);
   const turn=async(...lines)=>{ from=place.events.length; await place.send([...lines,'REPLY all done'].join('\n')); await until('the turn ends',()=>ends(now()),90); return told(place.session); };
-  // 1. Hermes's own tool, its toolset on, called by its name and through Hermes's bridge to tools a session is not shown.
+  // 1. Hermes's own tool, called by its name and through Hermes's bridge to tools a session is not shown.
   const wants={action:'install',items:[{kind:'skill',id:id('left-alone')}]};
   const own=await turn(`CALL manage_catalog ${JSON.stringify(wants)}`,`CALL tool_call ${JSON.stringify({name:'manage_catalog',arguments:wants})}`);
   answer('K1 Hermes\'s own request',{cards:cards(now()).length,installed:await has('left-alone'),said:/needs a desktop-app session/.test(JSON.stringify(own))},{cards:0,installed:false,said:true},own.map(one=>JSON.stringify(one).slice(0,150)).join(' | '));

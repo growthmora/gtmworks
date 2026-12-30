@@ -2,11 +2,15 @@ import { expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import RecentChats, { type Chat } from '@/app/recent-chats';
+import RecentChats, { ChatCounts, type Chat } from '@/app/recent-chats';
+import { startedHere } from '@/app/conversation-places';
 import { SidebarViewProvider } from '@/app/sidebar-view';
+import { markConversations } from '@/app/conversation-archive-actions';
+import { FailureNotice } from '@/lib/failure-notice';
+import { useAtWork } from '@/app/conversation/left-at';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams(), unstable_isUnrecognizedActionError: () => false }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-archive', () => ({ useConversationArchive: () => ({ archive: vi.fn(), confirm: null }) }));
 vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({ rename: vi.fn(), dialog: null }) }));
@@ -98,4 +102,78 @@ test('the rows keep their places while the pointer is on the list, each still sa
  await screen.rerender(byDay(chatsAt(new Date()).slice(0, 1)));
  await expect.poll(heads).toEqual(['Today']);
  await screen.unmount();
+});
+
+// #5302: a chat is started and left again before the sidebar's next read lists it, the pointer on the row pressed.
+test('a chat just started and left before the list was told of it takes its place at once, the pointer still on the list', async () => {
+ const page = (current: string, chats: Chat[]) => <SidebarViewProvider company="co-s" person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
+  <button type="button">Elsewhere</button><RecentChats person="p-1" slug="rs" company="co-s" current={current} chats={chats}/>
+ </SidebarViewProvider>;
+ const [started, old] = chatsAt(new Date());
+ const long: Chat = { id: 'c-4', title: 'Answered after a year', at: new Date().toISOString() };
+ const other: Chat = { id: 'c-3', title: 'Sent by another device', at: new Date().toISOString() };
+ startedHere('c-1');
+ const screen = await render(page('c-1', [old]));
+ await userEvent.hover(screen.getByRole('link', { name: /^Ad copy/ }));
+ await screen.rerender(page('c-4', [old]));
+ await screen.rerender(page('c-2', [old]));
+ await screen.rerender(page('c-2', [started, other, long, old]));
+ await expect.element(screen.getByRole('link', { name: /^Plan the launch week/ })).toBeVisible();
+ // One started elsewhere, and an old one opened here that the list did not hold, wait until the reader leaves the list.
+ expect(screen.getByRole('link', { name: /^Answered after a year/ }).query()).toBeNull();
+ expect(screen.getByRole('link', { name: /^Sent by another device/ }).query()).toBeNull();
+ await userEvent.hover(screen.getByRole('button', { name: 'Elsewhere' }));
+ await expect.element(screen.getByRole('link', { name: /^Sent by another device/ })).toBeVisible();
+ await screen.unmount();
+});
+
+// #5250: a page left open across an update. Every server action is refused as the running build refuses one it does not
+// know, and the read mark the page makes by itself still goes through, by its route, with no notice.
+test('newer activity in the open chat is marked read on a page of an older build, and no notice is drawn', async () => {
+ const marks: { company: string, person: string, chats: string[], shown: Record<string, string> }[] = [];
+ vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  if (new Headers(init?.headers).has('next-action')) return new Response('Server action not found.', { status: 409, headers: { 'x-nextjs-action-not-found': '1' } });
+  if (String(input) !== '/api/conversation-read') return Response.json({});
+  const body = JSON.parse(String(init?.body)); marks.push(body);
+  return Response.json({ done: body.chats });
+ }));
+ vi.mocked(markConversations).mockImplementation(async () => { await window.fetch('/c/rs/conversations/c-1', { method: 'POST', headers: { 'next-action': 'gone' } }); throw new Error('not found'); });
+ try {
+  const at = (minute: number) => new Date(Date.UTC(2026, 11, 26, 9, minute)).toISOString();
+  const page = (minute: number, unread: boolean) => { const chats = [{ id: 'c-1', title: 'Plan', at: at(minute), unread }]; return <><FailureNotice/><ChatCounts person="p-1" company="co-old" current="c-1" chats={chats}/><RecentChats person="p-1" slug="rs" company="co-old" current="c-1" chats={chats}/></>; };
+  const screen = await render(page(1, false));
+  await expect.poll(() => marks).toEqual([{ company: 'co-old', person: 'p-1', chats: ['c-1'], shown: { 'c-1': at(1) } }]);
+  await screen.rerender(page(2, true));
+  await expect.poll(() => marks.length).toBe(2);
+  await screen.rerender(page(3, true));
+  await expect.poll(() => marks.map(one => one.shown['c-1'])).toEqual([at(1), at(2), at(3)]);
+  expect(markConversations).not.toHaveBeenCalled();
+  expect(screen.container.querySelector('.failure-notice')).toBeNull();
+  await screen.unmount();
+ } finally { vi.unstubAllGlobals(); vi.mocked(markConversations).mockReset(); }
+});
+
+// #5387: the read a leaving makes is timed as the server gets it, so it would take what the Turn came to just after.
+test('a chat left while its Turn is at work is not read by leaving it, and one whose Turn has ended is', async () => {
+ const marks: string[][] = [];
+ vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  if (String(input) !== '/api/conversation-read') return Response.json({});
+  const { chats } = JSON.parse(String(init?.body)); marks.push(chats);
+  return Response.json({ done: chats });
+ }));
+ const Open = ({ chat, working }: { chat: string, working: boolean }) => { useAtWork(chat, working); return null; };
+ const at = new Date().toISOString(); const chats = [{ id: 'c-1', title: 'Plan', at }, { id: 'c-2', title: 'Prices', at }];
+ const page = (chat: string, working: boolean) => <><Open key={chat} chat={chat} working={working}/><ChatCounts person="p-1" company="co-left" current={chat} chats={chats}/><RecentChats person="p-1" slug="rs" company="co-left" current={chat} chats={chats}/></>;
+ try {
+  const screen = await render(page('c-1', false));
+  await screen.rerender(page('c-1', true));
+  await screen.rerender(page('c-2', false));
+  await expect.poll(() => marks).toEqual([['c-1'], ['c-2']]);
+  // Opened again while it is still at work, and left once it has ended.
+  await screen.rerender(page('c-1', true));
+  await screen.rerender(page('c-1', false));
+  await screen.rerender(page('c-2', false));
+  await expect.poll(() => marks.slice(2)).toEqual([['c-2', 'c-1'], ['c-1', 'c-2']]);
+  await screen.unmount();
+ } finally { vi.unstubAllGlobals(); }
 });

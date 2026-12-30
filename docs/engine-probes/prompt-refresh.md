@@ -23,7 +23,7 @@ The main Agent `co-111…` and an Agent `ag-aaa…`, each reading the Company's 
 | --- | --- |
 | A Conversation opened on each Agent | each stores V1 in its prompt |
 | V2 saved, no refresh asked; the next turn of each | **both still store V1**, and the model is sent V2 in none of their requests; a new Conversation stores V2 (the finding of #1923) |
-| V3 saved, then `POST /api/plugins/gtmworks/prompt-refreshes?profile=co-111… {}` (`refreshPrompts`) | 200 `{ok: true, profiles: [ag-aaa… epoch 1, co-111… epoch 1]}`; each Agent profile's `state.db` holds one `prompt_refresh.epoch` row, no session's; the shared space is not touched |
+| V3 saved, then `POST /api/plugins/gtmworks/prompt-refreshes?profile=co-111… {}` (`refreshPrompts`) | 200 `{ok: true, profiles: [each with its epoch, one more than before]}`; each Agent profile's `state.db` holds one `prompt_refresh.epoch` row, no session's; the shared space is not touched |
 | The next turn of each Conversation opened before the save | **both store V3**; the model is sent V3 in both requests |
 | A later turn with no new save | V3 kept: one rebuild per refresh |
 | The route with a body naming a session, a list, a GET, a wrong key | 422, 422, 404, 401; nothing more recorded |

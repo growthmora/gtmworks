@@ -8,7 +8,8 @@ import type { SessionWords } from './engine.mjs';
 // - one a Turn was heard in since its answer began, or whose Turn was heard after the Agent's list was last read when it was
 //   asked (`early`): the answer may be from before the Turn's last row was stored, so it is asked once more when the list was
 //   read after that Turn.
-// A Turn heard since an answer began ends its question: the person answered it, or a newer reply is there. Until a new answer
+// A Turn heard since an answer began ends its question: the person answered it, or a newer reply is there; and so does it end
+// that the last Turn left no answer (#5385). Until a new answer
 // comes nothing is guessed. A failed ask leaves every answer as it was, and is tried again at the list's own pace.
 const retryEvery=15000;
 /** The most sessions one request names (gtmworks-plugin/session_reads.py MOST_ASKED); the rest go in further requests. */
@@ -44,8 +45,8 @@ export function askWords(kept:WordsKept,asked:WordsAsked[],listBegan:number,read
  return !!kept.reading&&asked.some(one=>unknown(kept.sessions.get(one.session),one));
 }
 
-/** What a session ended with, as last answered; nothing asked once a Turn was heard since. */
+/** What a session ended with, as last answered; nothing asked, and nothing left unanswered, once a Turn was heard since. */
 export function wordsHeld(kept:WordsKept|undefined,one:WordsAsked):SessionWords|null {
  const held=kept?.sessions.get(one.session);
- return held?.words?{asks:held.words.asks&&!heardSince(held,one),words:held.words.words}:null;
+ return held?.words?{asks:held.words.asks&&!heardSince(held,one),words:held.words.words,...(held.words.unanswered&&!heardSince(held,one)?{unanswered:true}:{})}:null;
 }

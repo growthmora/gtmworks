@@ -1,5 +1,6 @@
 import { serverRequests, autoContinueNote, usageFields, knownCommands, requestPrefix, hex } from './words.mjs';
 import { laneClock } from '../lane.mjs';
+import { newVault } from './vault.mjs';
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: the live
 // sessions and their state, their events, rows and requests, and the methods that make, resume and read a session.
@@ -43,7 +44,9 @@ export function sessionsOf(ctx) {
   // The sub-agents a delegate_task call runs (the probe's section 8, lines 16.1 to 16.5), by their id: each plays its goal as a turn's text
   // is played, after the Turn that dispatched it ended; a `DELAY` line of its goal holds it there until
   // `release(<its id>)`, and a `FAIL` line ends it failed.
-  subagents:/** @type {Map<string,{goal:string,delegation:string,live:string}>} */(new Map()),
+  subagents:/** @type {Map<string,any>} */(new Map()),
+  // What `subagent.list` says of those that did not finish, and a test's refusal of the list (#5412).
+  failedDelegations:/** @type {{stored:string,row:any}[]} */([]),refuseSubagentList:false,
   // A sub-agent's session row written without the Engine's _delegate_from mark (#3400), as one was seen live.
   markless:false,
   // session.resume walks to where the Engine would resume (walkTip), not only the id it is asked for (#3534 review).
@@ -80,7 +83,7 @@ export function sessionsOf(ctx) {
   holdOnSubmit:0,
   // A tool's connection card waits this long for its connection.respond (tools/connectors/operation.py: 600 s); a test
   // shortens it. Each open card by its op_id, answered by connection.respond (tests/fake-hermes-socket/requests.mjs).
-  cardTimeout:600000,cards:/** @type {Map<string,{chat:any,settle:(answer:any)=>void}>} */(new Map()),
+  cardTimeout:600000,vault:newVault(),cards:/** @type {Map<string,{chat:any,settle:(answer:any)=>void}>} */(new Map()),
   // The next approval.respond or clarify.lock is taken, and its socket dropped before it is answered: the request settles
   // after the drop, so its request.cancel is read only with the missed events (a lost answer), unless `dropAnswerSettles`
   // is false: then it stays open for the test to settle as another answer would (#1693).
@@ -89,6 +92,9 @@ export function sessionsOf(ctx) {
   dropOnCommand:false,
   // The next this many commands.catalog are refused, as an Engine that cannot list its commands (#1918).
   failCatalog:0,
+  // The next commands.catalog answers the catalogue the Engine had, its Skills these names, and rebuilds it behind that
+  // answer: every socket is told `skills.changed` once it has (line 5.4, #5068).
+  oldCatalog:/** @type {string[]|null} */(null),
   // The Engine process's replay epoch (tui_gateway/event_replay.py): told on gateway.ready and by session.events.since,
   // and new after a restart, when every live session's numbering starts again.
   epoch:hex(12),rows:0,
@@ -96,6 +102,7 @@ export function sessionsOf(ctx) {
   submitted:/** @type {{live:string,text:string,params:Record<string,unknown>}[]} */([]),
   // Each model switch a session was given (#2103): config.set {session_id, key: model}, as /model takes it, and whether it
   // waits for the next Turn because one ran when it came.
+  /** Whether the Engine refuses to move a session to another model (#4988). */ refuseModelSet:false,
   modelSets:/** @type {{live:string,value:string,model:string,confirmed:boolean,deferred:boolean}[]} */([]),
   // The next truncating prompt.submit is refused busy once, after this ran (tests/fake-hermes-socket/turns.mjs).
   busyCut:/** @type {((chat:any)=>void)|null} */(null),
@@ -144,15 +151,14 @@ export function sessionsOf(ctx) {
   // The session the next session.create makes is answered, but the Engine's routes do not read it until the test takes it
   // out of `unstored` (#1921): an Engine that has made a session and not stored it yet.
   storeLater:false,unstored:/** @type {Set<string>} */(new Set()),
-  // Called with the socket, and awaited, before the next session.history is answered: a test holds a read the holder is
-  // waiting on, or drops the socket under it. It may refuse the read itself with the `fail` it is given, at once (#1931):
-  // it then resolves to 'answered'.
-  beforeHistory:/** @type {((ws:any,fail:(code:number,message:string)=>void)=>Promise<unknown>|void)|null} */(null),
-  // Called with the live session right after the next session.history is answered: a test has the Engine end the held
-  // turn stopped in the same tick, so the read's answer and the turn's end reach the holder together (#1739).
-  afterHistory:/** @type {((chat:any)=>void)|null} */(null),
-  // How many session.history reads were answered: a test knows a held read's answer is on its way.
-  historiesAnswered:0,
+  // Called with the socket, and awaited, before the holder's next read of a session's rows as they are now (the plugin's
+  // page with no archived rows, #5444) is answered: a test holds it, or drops the socket under it. It may refuse the read
+  // itself with the `fail` it is given, at once (#1931): it then resolves to 'answered'.
+  beforeRows:/** @type {((ws:any,fail:()=>void)=>Promise<unknown>|void)|null} */(null),
+  // How many of those reads were answered: a test knows a held read's answer is on its way.
+  rowsAnswered:0,
+  // Each session.context_breakdown asked, by its live id, and how many of the next ones find the session's agent not built yet.
+  breakdowns:/** @type {string[]} */([]),agentBuilding:0,
   // Awaited before the next session.resume is answered: a test holds the Engine resuming a session while a page reads.
   beforeResume:/** @type {Promise<unknown>|null} */(null),
   // Awaited before the next prompt.submit is read: a test holds an Engine slow to take a message, while the page draws it
@@ -193,12 +199,16 @@ export function sessionsOf(ctx) {
   listedSubagents:/** @type {any[]} */([]),processes:/** @type {any[]} */([]),
   // The shelf (#1508, tests/fake-hermes-socket/shelf.mjs): each stored session's goal and to-do list, and the process a test
   // ends (`endProcess`).
-  goals:/** @type {Map<string,any>} */(new Map()),todos:/** @type {Map<string,{todos:any[],revision:number}>} */(new Map()),
+  goals:/** @type {Map<string,any>} */(new Map()),loops:/** @type {Map<string,any>} */(new Map()),todos:/** @type {Map<string,{todos:any[],revision:number}>} */(new Map()),
   endProcess:/** @type {(command:string,code:number,reason?:string)=>boolean} */(()=>false),
   pendingSkills:/** @type {Map<string,{profile:string,name:string,content:string,summary:string}>} */(new Map()),
   sides:/** @type {{method:string,text:string,task:string}[]} */([]),
   // A steer's answer a test holds (#1837, #1847): decided when the test lets it go, or taken at once and only answered late.
   steerLater:/** @type {null|((answer:()=>void)=>void)} */(null),steerTakenLate:/** @type {null|((answer:()=>void)=>void)} */(null),
+  // Each steer asked, with every field it was sent with; and a session being compacted, from `compact(live id)` until
+  // `compact(live id,false)`, as its status lines say it (kind `compacting`, then `compacted`).
+  steered:/** @type {{live:string,text:string,params:any}[]} */([]),
+  compact:(/** @type {string} */ live,on=true)=>{ const chat=state.live.get(live); if(!chat) return; chat.compacting=on; emit(chat,'status.update',on?{kind:'compacting',text:'🗜️ Compacting context — summarizing earlier conversation so I can continue...'}:{kind:'compacted',text:'✓ Context compaction complete — continuing turn...'}); },
   // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
   begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ chat.userRow=push(chat,{role:'user',content:text}); void ctx.play(chat,text); },
   // A request of the Engine raised on the session now, and one withdrawn now with its reason (its request.cancel): a test
@@ -214,13 +224,15 @@ export function sessionsOf(ctx) {
  const limitAt=()=>(Date.now()+laneClock.offset)/1000;
  const open=ws=>ws&&ws.readyState===1;
  const store=chat=>settings.sessions.get(chat.stored);
- // The session's usage in its seventeen fields, counted from the model calls its turns made.
+ // The session's usage in its seventeen fields, counted from the model calls its turns made. The context's five are left
+ // out until the live session made a call, a resumed one's too (agent/context_breakdown.py context_usage_fields, #5521).
+ const contextOf=chat=>chat.measured?Math.max(chat.calls,1)*1200:0;
  const usageOf=chat=>{
-  const used=chat.calls*1200;
+  const used=chat.calls*1200; const context=contextOf(chat);
   const counted={model:chat.served?.model??chat.model,input:used,output:chat.calls*12,reasoning:0,prompt:used,completion:chat.calls*12,total:used+chat.calls*12,calls:chat.calls,
-   context_used:used,context_max:200000,context_percent:Math.round(used/2000),context_source:'estimate',context_estimated:true,compressions:0,
+   context_used:context,context_max:200000,context_percent:Math.round(context/2000),context_source:'provider_usage',context_estimated:false,compressions:0,
    avg_latency_s:0,avg_tps:0,active_subagents:0};
-  return Object.fromEntries(usageFields.map(field=>[field,counted[field]]));
+  return Object.fromEntries(usageFields.filter(field=>context||!field.startsWith('context_')).map(field=>[field,counted[field]]));
  };
  // A saved session's model and provider follow its Engine profile unless the session was moved to another one.
  const profileProvider=name=>{ const held=settings.profiles.get(name); return held&&typeof held.provider==='string'&&held.provider&&held.provider!=='auto'?held.provider:'custom'; };
@@ -299,7 +311,7 @@ export function sessionsOf(ctx) {
   for(const ws of state.sockets) ws.terminate();
  };
  const findRequest=id=>{ for(const chat of state.live.values()) { const found=chat.pending.get(id); if(found) return found; } return null; };
- return {state,at,limitAt,open,store,usageOf,infoOf,emit,broadcast,wire,history,push,liveChat,ask,findRequest};
+ return {state,at,limitAt,open,store,usageOf,contextOf,infoOf,emit,broadcast,wire,history,push,liveChat,ask,findRequest};
 }
 
 /**
@@ -308,7 +320,7 @@ export function sessionsOf(ctx) {
  * @returns {[string[],(call:any)=>any][]} each method this part answers, by its names
  */
 export function sessionCalls(ctx) {
- const {settings,engine,state,at,store,usageOf,infoOf,emit,broadcast,history,push,liveChat,play}=ctx;
+ const {settings,engine,state,at,store,usageOf,contextOf,infoOf,emit,broadcast,history,push,liveChat,play}=ctx;
  return [
   [['client.capabilities'],({ws,params,ok})=>{
    if(params.server_requests===true) state.answering.add(ws); else state.answering.delete(ws);
@@ -366,9 +378,10 @@ export function sessionCalls(ctx) {
     }
    }
    chat.socket=ws;
-   const messages=history(chat);
+   // `omit_messages` leaves the transcript out and still says its size (methods_session.py _resume_response, #5442).
+   const messages=history(chat); const omitted=params.omit_messages===true;
    const todos=state.todos.get(stored);
-   return ok({session_id:chat.live,stored_session_id:stored,message_count:messages.length,messages,info:infoOf(chat),running:chat.running,
+   return ok({session_id:chat.live,stored_session_id:stored,message_count:messages.length,messages:omitted?[]:messages,messages_omitted:omitted,info:infoOf(chat),running:chat.running,
     ...(todos?{todo_state:todos}:{}),
     ...(continued?{auto_continue:continued}:{})}),true;
   }],
@@ -392,16 +405,22 @@ export function sessionCalls(ctx) {
   }],
   [['session.usage'],({ok,chatOf})=>{
    const chat=chatOf(); if(!chat) return true;
-   return ok(usageOf(chat)),true;
+   return ok({...usageOf(chat),nous_route:null}),true;
   }],
-  [['session.history'],async({ws,ok,fail,chatOf})=>{
-   const holding=state.beforeHistory; state.beforeHistory=null;
-   if(holding&&await holding(ws,fail)==='answered') return true;
+  // The Engine's own count of what the session holds (methods_session.py, agent/context_breakdown.py live_context_breakdown):
+  // measured once the live session made a call, else estimated from its prompt, tools and rows; all zero while its agent is built.
+  [['session.context_breakdown'],({ok,chatOf})=>{
+   const chat=chatOf(); if(!chat) return true;
+   state.breakdowns.push(chat.live);
+   if(state.agentBuilding>0) { state.agentBuilding--; return ok({categories:[],context_max:0,context_percent:0,context_used:0,estimated_total:0,context_estimated:false,context_source:'provider_usage',model:chat.model}),true; }
+   const conversation=history(chat).reduce((sum,row)=>sum+Math.ceil(row.text.length/4)+4,0); const estimated=36000+conversation; const used=contextOf(chat)||estimated;
+   return ok({categories:[{id:'system_prompt',tokens:20000},{id:'tool_definitions',tokens:16000},{id:'conversation',tokens:conversation}],estimated_total:estimated,
+    context_max:200000,context_percent:Math.round(used/2000),context_used:used,context_source:chat.measured?'provider_usage':'local_estimate',context_estimated:!chat.measured,model:chat.model,context_files:[]}),true;
+  }],
+  [['session.history'],({ok,chatOf})=>{
    const chat=chatOf(); if(!chat) return true;
    const messages=history(chat);
-   ok({count:messages.length,messages}); state.historiesAnswered++;
-   const after=state.afterHistory; state.afterHistory=null; after?.(chat);
-   return true;
+   return ok({count:messages.length,messages}),true;
   }],
   // A model of one session's own (#2103, the probe's section 3): config.set {session_id, key: model, value}, the value as
   // /model takes it (`<model> --provider <provider>`). The fake keeps the first word as the model, as the Engine's parser
@@ -414,6 +433,7 @@ export function sessionCalls(ctx) {
    if(params.key==='model') {
     const model=value.split(/\s+/)[0];
     if(!model) return fail(4002,'model value required'),true;
+    if(state.refuseModelSet) return fail(5001,'model switch failed'),true;
     const deferred=chat.running===true;
     state.modelSets.push({live:chat.live,value,model,confirmed:params.confirm_expensive_model===true,deferred});
     if(deferred) chat.pendingModel=model;

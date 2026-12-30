@@ -7,7 +7,7 @@ import { sections, movedSections } from '@/lib/navigation';
 import { EmptyState } from '@/components/paperclip/EmptyState';
 import { Inbox } from 'lucide-react';
 import Page from '@/app/page-frame';
-import { approvalQueue, doneQueue } from '@/lib/approval-queue';
+import { approvalQueue, doneQueue, questionsWaiting } from '@/lib/approval-queue';
 import { canCreateCard } from '@/lib/card-permissions.mjs';
 import { pageAlert } from '@/lib/page-alert.mjs';
 import Home from './home';
@@ -24,7 +24,7 @@ import { catalogueAddon } from '@/lib/addons.mjs';
 import { planBoardLast, planBoardRuns } from '@/lib/plan-board-gate.mjs';
 import { planAddress } from '@/lib/plan-board-last.mjs';
 
-export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,decided?:string,item?:string,add?:string,routine?:string,app?:string,tab?:string,view?:string}>}) { const {t}=i18n();
+export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,board?:string,decided?:string,item?:string,add?:string,routine?:string,app?:string,tab?:string,view?:string}>}) { const {t}=i18n();
  const {slug,section:parts}=await params; const asked=await searchParams;
  const oldCard=parts?.[0]==='work'&&parts?.[1]==='board'&&parts.length>2; const section=oldCard?'work/board':parts?.join('/') || 'chats';
  // The Projects page is gone (#1034, #1165): where a Task's work goes is its Business line, the Engine's tenant, so an
@@ -34,9 +34,9 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  if(section==='work/board') { const kept=new URLSearchParams(asked.card?{card:asked.card}:{}).toString(); redirect(`/c/${slug}/work/kanban${kept?`?${kept}`:''}`); }
  const db=await supabase(); const reader=await companyReader(slug);
  // Signing in returns to the page asked for, with Settings' own state (section, agent, period), the Task
- // open over the board (card) kept, so a link to Settings, Subscription and models or to a Task opens there; other query
+ // open over the board (card) and the board itself (#5171) kept, so a link to Settings, Subscription and models or to a Task opens there; other query
  // values (one-time notices) are not carried.
- if(!reader) { const kept=new URLSearchParams(Object.entries({section:asked.section,agent:asked.agent,period:asked.period,card:asked.card,routine:asked.routine,app:asked.app,tab:asked.tab}).filter((entry):entry is [string,string]=>typeof entry[1]==='string')).toString();
+ if(!reader) { const kept=new URLSearchParams(Object.entries({section:asked.section,agent:asked.agent,period:asked.period,card:asked.card,board:asked.board,routine:asked.routine,app:asked.app,tab:asked.tab}).filter((entry):entry is [string,string]=>typeof entry[1]==='string')).toString();
   redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/${parts?.join('/') || 'chats'}${kept?`?${kept}`:''}`)}`); }
  const {user,company,role}=reader; if(reader.removed) redirect(removedHref(reader.removed)); if(!company) notFound();
  const manage=roleAtLeast(role,'manager'); const canOwner=roleAtLeast(role,'owner');
@@ -69,7 +69,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // for a Member goes there, with a link (#2984).
  if(section==='work/new'||section==='work/kanban') {
   const plan=await db.rpc('addons_on',{c:company.id}).then(({data})=>Array.isArray(data)&&data.includes('plan-board')?`/c/${slug}/${catalogueAddon('plan-board')?.path??'plan'}`:null,()=>null);
-  return <Page title={title} tabs={<WorkTabs slug={slug} plan={!!plan}/>} actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content"><Board key={company.id} company={company.id} name={company.name} slug={slug} writer={canCreate} manager={manage} admin={canOwner} me={user.id} creating={section==='work/new'} plan={plan}/></main></Page>;
+  return <Page title={title} tabs={<WorkTabs slug={slug} plan={!!plan}/>} holds={{tools:true}} actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content" data-kanban><Board key={company.id} company={company.id} name={company.name} slug={slug} writer={canCreate} manager={manage} admin={canOwner} me={user.id} creating={section==='work/new'} plan={plan}/></main></Page>;
  }
  // The Skills page (#2039): its list, or Add a skill (`?add`) for a person who may add one, which reads no Agent's Skills.
  if(section==='skills') {
@@ -78,20 +78,20 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
   const adding=asked.add!==undefined&&canAdd;
   const agents=adding?null:await companySkillsPage(company.id);
   const head=await skillsHead({slug,title,canAdd,adding});
-  return <Page title={title} crumbs={head.crumbs} actions={head.actions}><main className="content"><Skills company={company.id} slug={slug} agents={agents} writers={writers} manage={manage} owner={canOwner} adding={adding}/></main></Page>;
+  return <Page title={title} crumbs={head.crumbs} actions={head.actions}><main className="content"><Skills company={company.id} person={user.id} slug={slug} agents={agents} writers={writers} manage={manage} owner={canOwner} adding={adding}/></main></Page>;
  }
  const message=pageAlert(asked.message,t);
  if(section==='approvals') {
-  const [{items,available},done]=await Promise.all([approvalQueue(db,company.id,user.id,role),doneQueue(db,company.id,user.id)]);
+  const [{items,available},done,left]=await Promise.all([approvalQueue(db,company.id,user.id,role),doneQueue(db,company.id,user.id),questionsWaiting(db,company.id)]);
   // Inbox (#3706, #3997): its head says what is there; Mentions and Board updates are the person's Plan board
   // notifications, and Done is the items they decided, read from existing waiting_items rows.
   const plan=planBoardRuns()&&await db.rpc('addons_on',{c:company.id}).then(({data,error})=>!error&&Array.isArray(data)&&data.includes('plan-board'),()=>false);
   const planPath=catalogueAddon('plan-board')?.path??'plan';
   const view=asked.view==='done'?'done':plan&&(asked.view==='mentions'||asked.view==='updates')?asked.view:null;
-  return <Page title={title} heading={<InboxHead slug={slug} company={company.id} plan={plan} drawn={items.length} doneDrawn={done.items.length}/>} actions={<InboxMarkAll slug={slug} plan={plan}/>}><main className="content">
-   {view==='done'?<InboxDone items={done.items} failed={!done.available}/>:view&&plan?<InboxNotes slug={slug} plan={planPath} view={view}/>:<Waiting key={`${company.id}:waiting`} company={company.id} slug={slug} writer={canCreate} me={user.id} items={items} unread={!available} message={message}
+  return <Page title={title} heading={<InboxHead slug={slug} company={company.id} plan={plan} drawn={items.length} doneDrawn={{count:done.items.length,more:done.more}}/>} actions={<InboxMarkAll slug={slug} plan={plan}/>}><main className="content" data-kanban={view?undefined:true}>
+   {view==='done'?<InboxDone items={done.items} failed={!done.available}/>:view&&plan?<InboxNotes slug={slug} plan={planPath} view={view}/>:<Waiting key={`${company.id}:waiting`} company={company.id} slug={slug} writer={canCreate} me={user.id} items={items} questions={left.questions} unread={!available||!left.available} message={message}
    people={{slug}}/>}</main></Page>;
  }
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({waiting,available})=>available?waiting:null):null;
- return <Page title={title}><main className="content">{section==='library'?<Library key={company.id} slug={slug} company={company.id}/>:section==='home'?<Home slug={slug} companyId={company.id} companyName={company.name} waitingRows={waitingRows} role={role}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
+ return <Page title={title}><main className="content">{section==='library'?<Library key={company.id} slug={slug}/>:section==='home'?<Home slug={slug} companyId={company.id} companyName={company.name} waitingRows={waitingRows} role={role}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
 }

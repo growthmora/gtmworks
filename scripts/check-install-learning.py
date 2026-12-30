@@ -40,7 +40,7 @@ def sha():
 
 
 def gates():
-    from tools.write_approval import write_approval_enabled
+    from approval.write_approval import write_approval_enabled
     return [write_approval_enabled("memory"), write_approval_enabled("skills")]
 
 

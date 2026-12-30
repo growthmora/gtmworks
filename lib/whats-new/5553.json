@@ -1,0 +1,5 @@
+{
+ "issue": 5553,
+ "date": "2026-12-30",
+ "en": { "title": "Commands that change your agent for everyone need a Manager, however they are typed", "body": "Nobody can add a system command to a goal any more, one left on an older goal is removed, and only a Manager can remove, update or reset your agent's skills." }
+}

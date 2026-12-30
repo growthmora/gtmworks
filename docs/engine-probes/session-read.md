@@ -1,5 +1,16 @@
 # A Conversation's own messages, read without landing in a sub-agent's session (#3534)
 
+> **Since Hermes v1.1.0 (#4864) the Engine's own read lands right in every case below.** It passes over a sub-agent's row by the
+> fact kept as the row was made (`created_source`), whatever became of its mark, and gives older rows their marks back as it
+> migrates the store. gtmworks's plugin no longer walks for itself: it asks the Engine where a resume lands (`session_store.py`
+> `landing`) and reads there, and keeps what the Engine's route does not answer (the sections after the table). The words and
+> the table below are what v0.23.0 did, and why the plugin's read was made; the output at the end is v1.1.0's.
+>
+> **Reading a very long Conversation whole is slower on v1.1.0**, measured on one machine, one image after the other: its
+> display read checks each message for a copy a compaction made. The oldest of 10,000 messages is found in 1.2 s (0.2 s on
+> v0.23.0) and the files of 10,000 messages are listed in 4.8 s, in three answers (1.3 s). A page of 50 stays under 0.1 s, and
+> which of 200 sessions name a file takes 63 ms, as before.
+
 **The plugin's read lands where the Engine's own does for every session but one a sub-agent ran under, and there it
 lands on the Conversation's own session.** The Engine's read of a session's messages (`GET
 /api/sessions/<id>/messages`, `hermes_cli/web_routers/sessions.py` `get_session_messages`) reads the session its resume
@@ -52,7 +63,19 @@ newest message of the Agent's where the next Turn would be written, whether it e
 person wrote after it (`POST /api/plugins/gtmworks/session-words`, `session_reads.py` `last_words`). Measured on 2026-12-23
 on the same image: twenty sessions, one of 1,501 messages, take a median of 10.0 ms and at most 16.2 ms over HTTP in 50
 reads. SQLite reads it by the Engine's index on `(session_id, id)`, with no scan and no sort. The read writes nothing: the
-store's mark, which the session list gives, is the same after it.
+store's mark, which the session list gives, is the same after it. A message that only says the Agent has nothing to say
+(`NO_REPLY`, #4679) is looked past to the words before it, and a marker closing a real message is dropped, by the Engine's own
+rule (`gateway/response_filters.py`), which the dashboard's process imports: measured on 2026-12-25.
+
+**Which reply asked (#5560).** The same row tells of a question whether a finished reply asks it, for the Inbox's chats that ended on
+a question: `tool_calls` and `finish_reason` (words beside a call are no reply), the stop's mark, `message_uid` and `timestamp`. Read
+in code on the v1.1.0 image, not measured: the columns, in `persistence/sqlite/_schema_ddl.py`.
+
+**Which left the person's message with no answer (#5385).** The same row tells it: the newest message of the Agent's is the
+boundary the Engine closes a failed Turn with (`display_kind: failed_turn`, `conversation-socket.md` 15.3), nobody wrote after
+it, and it carries no mark of its person's stop (`stopped-turn.md`). Measured on 2026-12-27 on the v1.1.0 image. Not told: a
+Turn the Engine ends with no boundary, for a context too long for the model (`agent/conversation_loop.py`
+`_close_durable_failed_turn` leaves those out); its last row is the person's own message, as while a Turn is still at work.
 
 **One message, however long ago it was written (#4414).** A file a message names is opened from the message, which gtmworks
 names by a number (the start of its uid's SHA-1) or, for a reaction, by its row. The plugin answers the messages a page
@@ -99,7 +122,7 @@ Run it again with `sh docs/engine-probes/session-read/run.sh` (about a minute). 
 1.2 alone: the plugin's two pages land on: the asked session, the asked session
 1.3 alone: the plugin's two pages are the Engine's first read, row for row, in order: true (98 rows; a sub-agent's row among them: false)
 2 unmarked: the Engine's read before any sub-agent child landed on: the asked session
-2.1 unmarked: the Engine's read now lands on: c
+2.1 unmarked: the Engine's read now lands on: the asked session
 2.2 unmarked: the plugin's two pages land on: the asked session, the asked session
 2.3 unmarked: the plugin's two pages are the Engine's first read, row for row, in order: true (98 rows; a sub-agent's row among them: false)
 3 marked: the Engine's read before any sub-agent child landed on: the asked session
@@ -107,19 +130,19 @@ Run it again with `sh docs/engine-probes/session-read/run.sh` (about a minute). 
 3.2 marked: the plugin's two pages land on: the asked session, the asked session
 3.3 marked: the plugin's two pages are the Engine's first read, row for row, in order: true (98 rows; a sub-agent's row among them: false)
 4 nested: the Engine's read before any sub-agent child landed on: k
-4.1 nested: the Engine's read now lands on: c
+4.1 nested: the Engine's read now lands on: k
 4.2 nested: the plugin's two pages land on: k, k
 4.3 nested: the plugin's two pages are the Engine's first read, row for row, in order: true (98 rows; a sub-agent's row among them: false)
 5 sibling: the Engine's read before any sub-agent child landed on: k
-5.1 sibling: the Engine's read now lands on: the asked session
+5.1 sibling: the Engine's read now lands on: k
 5.2 sibling: the plugin's two pages land on: k, k
 5.3 sibling: the plugin's two pages are the Engine's first read, row for row, in order: true (98 rows; a sub-agent's row among them: false)
 6 hop: the Engine's read before any sub-agent child landed on: t
-6.1 hop: the Engine's read now lands on: m
+6.1 hop: the Engine's read now lands on: t
 6.2 hop: the plugin's two pages land on: t, t
 6.3 hop: the plugin's two pages are the Engine's first read, row for row, in order: true (98 rows; a sub-agent's row among them: false)
 7 squeezed: the Engine's read before any sub-agent child landed on: t
-7.1 squeezed: the Engine's read now lands on: c
+7.1 squeezed: the Engine's read now lands on: t
 7.2 squeezed: the plugin's two pages land on: t, t
 7.3 squeezed: the plugin's two pages are the Engine's first read, row for row, in order: true (100 rows; a sub-agent's row among them: false)
 8 alone: the plugin's first page and the Engine's, every field of every row, equal: true
@@ -133,13 +156,28 @@ Run it again with `sh docs/engine-probes/session-read/run.sh` (about a minute). 
 10 answered: it ended with a question nobody answered: false
 10 noted: it ended with a question nobody answered: true
 10 silent: it ended with a question nobody answered: false
+10 reacted: it ended with a question nobody answered: false
+10 closed: it ended with a question nobody answered: true
+10 refused: it ended with a question nobody answered: false
+10 cut: it ended with a question nobody answered: false
+10 stopped: it ended with a question nobody answered: false
+10 again: it ended with a question nobody answered: false
+10 later: it ended with a question nobody answered: false
 10 long: it ended with a question nobody answered: true
 10 carried: it ended with a question nobody answered: true
 10 helped: it ended with a question nobody answered: false
+10 reacted: its last words, past the Agent's sign that it has nothing to say: Which one?
+10 closed: its last words, past the Agent's sign that it has nothing to say: Shall I send it?
+10 refused: its last Turn left the person's message with no answer: true
+10 cut: its last Turn left the person's message with no answer: true
+10 stopped: its last Turn left the person's message with no answer: false
+10 again: its last Turn left the person's message with no answer: false
+10 later: its last Turn left the person's message with no answer: false
+10 english: its last Turn left the person's message with no answer: false
 11 a session the store does not hold is told of: false
 12 the store is as it was before the read, by the mark the session list gives it: true
-13 how SQLite reads the last words: SEARCH m USING INDEX idx_messages_session_id (session_id=?); CORRELATED SCALAR SUBQUERY 1; SEARCH later USING INDEX idx_messages_session_id (session_id=? AND id>?)
-time the read of 20 sessions over HTTP, one of 1,501 messages, 50 times: median 10.0 ms, slowest 16.2 ms
+13 how SQLite reads the last words: SEARCH m USING INDEX idx_messages_session_id (session_id=? AND id<?); CORRELATED SCALAR SUBQUERY 1; SEARCH later USING INDEX idx_messages_session_id (session_id=? AND id>?)
+time the read of 27 sessions over HTTP, one of 1,501 messages, 50 times: median 15.8 ms, slowest 25.3 ms
 14 find-long: 10000 messages; each of 9, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true
 14 find-carried: 3003 messages; each of 9, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true
 14 nested: 98 messages; each of 8, by its number, by one drawn after it and by its row, is found as its page shows it, with its place: true
@@ -148,8 +186,8 @@ time the read of 20 sessions over HTTP, one of 1,501 messages, 50 times: median 
 15 a number no message has: []
 15 a session the store does not hold: 404 {"detail":"Session not found"}
 15 no message named, and one named twice: 422, 422
-time the oldest of 10,000, found over HTTP, 15 times: median 205 ms, slowest 278 ms
-time one before a compression of 3,000, found over HTTP, 15 times: median 70 ms, slowest 104 ms
+time the oldest of 10,000, found over HTTP, 15 times: median 1182 ms, slowest 1446 ms
+time one before a compression of 3,000, found over HTTP, 15 times: median 148 ms, slowest 415 ms
 16 files-long: 10000 messages; each of the 400 that name a file, or answered a call beside one, is told as its page shows it, in order, and every message of the person's with them: true
 16 files-long: told in answers: 3, the largest 2.0 MB
 16 files-heavy: 2000 messages; each of the 80 that name a file, or answered a call beside one, is told as its page shows it, in order, and every message of the person's with them: true
@@ -157,8 +195,8 @@ time one before a compression of 3,000, found over HTTP, 15 times: median 70 ms,
 16 files-carried: 3003 messages; each of the 121 that name a file, or answered a call beside one, is told as its page shows it, in order, and every message of the person's with them: true
 16 files-carried: told in answers: 1, the largest 1.3 MB
 17 the files of a session the store does not hold: 404 {"detail":"Session not found"}
-time the rows of the files of 10,000 messages over HTTP, 10 times: median 1495 ms, slowest 1739 ms
+time the rows of the files of 10,000 messages over HTTP, 10 times: median 4822 ms, slowest 5463 ms
 18 of 200 sessions, those that name a file: year-7, year-57, year-107, year-157
 18 of the ones above: files-long, files-heavy, files-carried
-time which of 200 sessions of 40 messages name a file over HTTP, 20 times: median 63 ms, slowest 74 ms
+time which of 200 sessions of 40 messages name a file over HTTP, 20 times: median 63 ms, slowest 78 ms
 ```

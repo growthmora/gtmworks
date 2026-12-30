@@ -128,13 +128,25 @@ test('"+" is on every column, and a Task made from Ready lands in Ready, worked 
  expect([made.assignee,made.status]).toEqual([null,'ready']);
 });
 
+// A phone shows one column at a time: the Task made from Done's "+" lands in Ready, and was made out of sight with nothing
+// said, after a form named for a column it never went to.
+test('on a phone a Task made from another column is brought into view where it landed, and the form names no column it does not go to',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await column(page,'done').getByRole('button',{name:'Create task in Done'}).click();
+ const dialog=page.getByRole('dialog',{name:'New task',exact:true});
+ await dialog.getByLabel('Title').fill('تجهيز صور العيد');
+ await dialog.getByRole('button',{name:'Add task'}).click();
+ await expect(dialog).toHaveCount(0);
+ await expect(column(page,'ready').getByRole('article',{name:/^تجهيز صور العيد/})).toBeInViewport({ratio:1});
+});
+
 test('the Agent menu offers only the Agents the maker sees, and none of the Company\'s people',async({page,browser})=>{
  await signIn(page,'reviewer@example.com','/c/rs-learning/work/kanban');
  await openForm(page,'ready','Ready');
  const dialog=page.getByRole('dialog',{name:'New task — Ready'});
  await dialog.getByRole('button',{name:'Agent: No one yet'}).click();
- const items=await dialog.getByRole('menuitemradio').allInnerTexts();
- expect(items).toEqual(['Ads','No one yet']);
+ await expect.poll(()=>dialog.getByRole('menuitemradio').allInnerTexts()).toEqual(['Ads','No one yet']);
  await dialog.getByRole('menuitemradio',{name:'Ads'}).click();
  await dialog.getByLabel('Title').fill('Shoot the reel at the office');
  await dialog.getByRole('button',{name:'Add task'}).click();
@@ -147,8 +159,7 @@ test('the Agent menu offers only the Agents the maker sees, and none of the Comp
   await signIn(ownerPage,'omar@example.com','/c/rs-learning/work/kanban');
   await ownerPage.getByRole('button',{name:'New task'}).click();
   await ownerPage.getByRole('dialog',{name:'New task'}).getByRole('button',{name:'Agent: No one yet'}).click();
-  const ownerItems=await ownerPage.getByRole('dialog',{name:'New task'}).getByRole('menuitemradio').allInnerTexts();
-  expect(ownerItems).toContain('Hidden');
+  await expect.poll(()=>ownerPage.getByRole('dialog',{name:'New task'}).getByRole('menuitemradio').allInnerTexts()).toContain('Hidden');
  } finally { await context.close(); }
 });
 
@@ -200,7 +211,7 @@ test('New task cannot be opened or typed in before the page is ready, and what i
  await dialog.getByLabel('Priority').fill('2');
  await dialog.getByLabel(/^Skills/).fill('translation');
  await dialog.getByRole('button',{name:'Add task'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban\?board=default$/);
  await expect(column(page,'ready').getByRole('article',{name:/^Typed before the page was ready/})).toBeVisible();
  const made=task('Typed before the page was ready')!;
  expect([made.priority,made.skills,made.status]).toEqual([2,['translation'],'ready']);

@@ -64,6 +64,7 @@ test('the business-lines Skill holds every line and the picking rule, and reads 
  assert.deepEqual(linesOf(content),lines);
  for(const said of ['`rs-learning`: RS Learning. The online platform','tenant','ask the person one question','`line-<slug>`','weak point','whole company'])
   assert.ok(content.includes(said),said);
+ assert.ok(content.includes('- Before any work for a line, in a chat, a Routine or a card, read that line\'s own skill, `line-<slug>`, and follow it.\n'),'the line\'s own Skill is read before any work for it (#5473)');
  assert.deepEqual(linesOf(businessLinesSkill([])),[]);
  assert.ok([...indexOf(content)].length<=indexLimit);
 });
@@ -85,10 +86,65 @@ test('a business-lines Skill made before the new head takes it once, everything 
  assert.equal(businessLinesSkillUpdated(businessLinesSkill([])),businessLinesSkill([]),'this release\'s text is left as it is');
 });
 
+// #5473: the Skill of two lines, one with its instance, as the release before wrote it, and as the one before that did,
+// which had no sentence under the head on where an Administrator changes the lines.
+const heldLines=[{slug:'rs-learning',name:'RS Learning',description:'The online platform.',instance:'a1b2'},{slug:'courses',name:'Courses',description:'Offline and live.'}];
+const headSentence='An Administrator changes the company\'s business lines in Settings › Business lines; the Skill is locked on purpose, so never tell the person to unlock it or to use a command or a switch, and never change it yourself. When someone asks you to add a line or change its name or description, hand them the exact text to paste in Settings › Business lines.\n\n';
+const releaseBefore=`---
+name: business-lines
+description: The company's business lines and how to pick one
+---
+${headSentence}The company's work is split into the business lines below. Every card sits under one of them, as its tenant, or under the whole company, with no tenant.
+
+## The lines
+
+<!-- line: {"slug":"rs-learning","name":"RS Learning","description":"The online platform.","instance":"a1b2"} -->
+- \`rs-learning\`: RS Learning. The online platform.
+<!-- line: {"slug":"courses","name":"Courses","description":"Offline and live."} -->
+- \`courses\`: Courses. Offline and live.
+
+## How to pick a card's line
+
+- When you make a card and no card hands its line down to you, name the line's slug as the card's tenant.
+- A card you make while you work on another card takes that card's line by itself: name no tenant.
+- Work for the whole company, shared by every line, names no tenant.
+- When you cannot tell which line a request belongs to, ask the person one question before you make the card.
+- Before you work on a card of a line, read that line's own skill, \`line-<slug>\`, and follow it.
+- A card you make from a weak point of a diagnosis takes that weak point's line.
+
+## How to fill in a line's detail
+
+- When a person asks you to fill in or change a part of a line's detail, write it in that line's own skill, \`line-<slug>\`, with skill_manage: under the part's own heading, in place of what is there, and leave every other part as it is.
+- Never change this skill: gtmworks writes it whole, and it is locked.
+`;
+const releaseBeforeThat=releaseBefore.replace(headSentence,'');
+
+test('a business-lines Skill of either release before takes the new words once, with every line and its description as it was', () => {
+ for(const held of [releaseBefore,releaseBeforeThat]) {
+  const updated=businessLinesSkillUpdated(held);
+  assert.equal(updated,businessLinesSkill(heldLines),'this release\'s text, whole');
+  assert.deepEqual(linesOf(updated),heldLines);
+  assert.doesNotMatch(updated,/Before you work on a card/);
+  assert.equal(businessLinesSkillUpdated(updated),updated,'a second start writes nothing');
+ }
+});
+
+test('a business-lines Skill changed by hand is not given the new rule: what was written stays', () => {
+ for(const changed of [releaseBefore.replace('and follow it.\n- A card','and follow it. Ask Mona first.\n- A card'),
+  releaseBefore.replace('Offline and live.\n\n## How','Offline and live.\nCourses run on Fridays.\n\n## How'),`${releaseBefore}- Never post on Fridays.\n`]) {
+  assert.notEqual(changed,releaseBefore);
+  assert.equal(businessLinesSkillUpdated(changed),changed);
+ }
+ // One older than the head takes the head alone, as before (#2060): the words written by hand and the rule stay.
+ const older=`${releaseBeforeThat}- Never post on Fridays.\n`;
+ assert.equal(businessLinesSkillUpdated(older),`${releaseBefore}- Never post on Fridays.\n`);
+});
+
 test('a line\'s own Skill names the line, and its description in the Skills index stays within the Engine\'s 60 characters', () => {
  const line={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
  const content=lineSkill(line);
  assert.match(content,/^---\nname: line-rs-learning\ndescription: "Business line: RS Learning"\n---\n# RS Learning\n\nThe online platform\.\n/);
+ assert.ok(content.includes('Read this skill before any work for this line, in a chat, a Routine or a card, and follow it.'),'said when a line is made (#5473)');
  const long=lineSkill({slug:'x',name:'ا'.repeat(40),description:'d'});
  assert.ok([...unquoted(indexOf(long))].length<=indexLimit,unquoted(indexOf(long)));
 });

@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 // Engine's own words, numbers and commands catalogue, as docs/engine-probes/conversation-socket.md recorded them.
 
 // The requests a client that answers them is told the Engine may send (the probe's line 1.3).
-export const serverRequests=['approval','clarify','display.install.sudo','preview.act','preview.read','secret','setup_beat','sudo',
- 'terminal.read','theme.apply','theme.pick','tour','vault.code','vault.save_login','vault.unlock_prompt','window.read'];
+export const serverRequests=['approval','clarify','device.authorize','device.cancel','device.exec','device.release','display.install.sudo','plugin.request',
+ 'preview.act','preview.read','secret','setup_beat','sudo','terminal.read','theme.apply','theme.pick','tour','vault.code','vault.save_login','vault.unlock_prompt','window.read'];
 // The plugin gate's refusals of an action, worded as tools/approval.py's _ACTION_GATE words them (lines 4.4 and 4.7).
 const stopAction=' The user has NOT consented to this action. Do NOT retry it, do NOT rephrase it, and do NOT attempt the same outcome via a different path.';
 export const approvalDenied=`BLOCKED: Action denied by user.${stopAction}`;
@@ -29,14 +29,27 @@ export const recordedCatalogue=JSON.parse(readFileSync('docs/engine-probes/conve
 export const knownCommands=recordedCatalogue.commands.map(command=>command.name.slice(1));
 // The built-ins that write a message the client sends as its next turn (_SLASH_BUILTINS' `send`, lines 5.12): slash.exec
 // answers them as command.dispatch does. Read in code: /queue with no prompt is refused with its usage.
-export const sendingCommands={plan:arg=>`Write a markdown implementation plan for: ${arg}`,queue:arg=>arg,learn:arg=>`Learn a reusable skill from: ${arg}`,moa:arg=>arg};
+// /plan and /learn write the Engine's own prompts, the same on every session (agent/plan_prompt.py, agent/learn_prompt.py; #5068).
+export const sendingCommands={plan:arg=>planMessage(arg),queue:arg=>arg,learn:arg=>learnMessage(arg),moa:arg=>arg,blueprint:arg=>blueprintMessage(arg)};
 // The notice a built-in's `send` comes with (line 17.17: /moa's model for this one turn).
 export const sendingNotices={moa:'MoA one-shot queued with preset default; previous model will be restored after this turn.'};
+// What /goal answers for a goal the last message already said (hermes_cli/goals/manager.py GOAL_ALREADY_SEEN_KICK, v1.1.0; #5574).
+export const goalSeenKick='[Goal set] Continue with the goal you were just given; there is no need to re-read it.';
 // The slash worker's progress line before a /skills answer (lines 17.25 to 17.34), and the write-approval review's words
 // (hermes_cli/write_approval_commands.py, lines 17.25 to 17.34).
 export const skillsProgress='⏳ Processing skills command...\n';
 // A Skill's message as build_skill_invocation_message writes it (line 5.7, 5.9): the Engine's header, the Skill, the request.
 export const skillMessage=(name,content,arg)=>`[IMPORTANT: The user has invoked the "${name}" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n${content}${arg?`\n\nThe user has provided the following instruction alongside the skill invocation: ${arg}`:''}`;
+
+// On a Bot Chat (#4476, docs/engine-probes/team-chat-viewer.md question 6): the built-ins the Engine's gateway refuses as
+// `unsupported_command`, the ones it runs while a turn does, and the messages /plan and /learn write (agent/plan_prompt.py,
+// agent/learn_prompt.py), their rules cut to a line.
+export const botChatRefuses=['history','retry','undo','bg','btw','agents','journey','queue','steer','config','reload','logs','stop','egress'];
+export const runsWhileWorking=['goal','loop','cron','version','profile','platforms','autoprune','whoami','help'];
+export const planMessage=arg=>`[/plan — plan mode]\n\nFor this turn, you are in PLAN MODE — planning only.\n\n${arg?`Task to plan:\n${arg}\n`:'No explicit task was given with /plan — infer the task from the current conversation context.\n'}\nWrite the plan for an implementer with zero context for the codebase and\nquestionable taste.`;
+// /blueprint with an automation's name (hermes_cli/blueprint_cmd.py), as commandInvocationText reads it; without one it answers words.
+export const blueprintMessage=arg=>`Set up the '${arg}' automation for me (automation blueprint '${arg.split(/\s/)[0]}'). Ask me for each detail you need.`;
+export const learnMessage=arg=>`[/learn] The user wants you to learn a reusable skill from the request below, and save it.\n\nTHE REQUEST:\n${arg||'the workflow we just went through in this conversation — review the steps taken and distill them into a reusable skill'}\n\nThe request is open-ended and may mix two kinds of content, in any order.`;
 
 // The largest image image.attach_bytes takes (line 18.17).
 export const attachImageMost=25*1024*1024;

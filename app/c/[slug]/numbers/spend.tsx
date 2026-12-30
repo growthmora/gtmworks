@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { moneyDigits, type Period } from '@/lib/numbers.mjs';
@@ -37,12 +38,13 @@ function AdAccountsDialog({company,saved,closed}:{company:string,saved:()=>void,
  const {t}=useI18n(); const id=useId(); const box=useRef<HTMLDialogElement>(null);
  const [read,setRead]=useState<AdAccounts|null>(null); const [older,setOlder]=useState(false); const [ticked,setTicked]=useState<string[]>([]);
  const [saving,setSaving]=useState(false); const [failed,setFailed]=useState(false);
- const load=useCallback(()=>ask<AdAccounts>(`/api/numbers/accounts?company=${encodeURIComponent(company)}`).then(answer=>{
-  setRead(answer??{state:'unread'});
-  if(answer?.state==='read') setTicked(answer.picked);
- }),[company]);
+ const [reads]=useState(readOrder);
+ const load=useCallback(()=>reads.ask(()=>ask<AdAccounts>(`/api/numbers/accounts?company=${encodeURIComponent(company)}`),answer=>{
+  setRead(answer);
+  if(answer.state==='read') setTicked(answer.picked);
+ },{failed:()=>setRead({state:'unread'})}),[company,reads]);
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
- useEffect(()=>{ void load(); },[load]);
+ useEffect(()=>load(),[load]);
  // An account picked before that can no longer be read stays ticked until a person takes it off.
  const accounts=read?.state==='read'?read.accounts:null, picked=read?.state==='read'?read.picked:[];
  // Sent with what was picked when the list was read, so only what this person ticked and unticked changes.
@@ -60,8 +62,8 @@ function AdAccountsDialog({company,saved,closed}:{company:string,saved:()=>void,
     <button type="button" className="ibtn" aria-label={t('close')} onClick={()=>box.current?.close()}><ShellIcon name="x"/></button></header>
    <div className="modal__body" aria-busy={read===null}>
     {read===null?<p className="ad-note" role="status">{t('numbersAdAccountsReading')}</p>
-     :read.state==='older'?<p className="ad-note"><AgentsOlder company={company} onUpdated={()=>void load()}/></p>
-     :!accounts?<p className="ad-note" role="alert">{t(read.state==='no_app'?'numbersNoSource':'numbersUnread')} {read.state==='unread'&&<button type="button" className="link-btn" onClick={()=>{ setRead(null); void load(); }}>{t('tryAgain')}</button>}</p>
+     :read.state==='older'?<p className="ad-note"><AgentsOlder company={company} onUpdated={()=>load()}/></p>
+     :!accounts?<p className="ad-note" role="alert">{t(read.state==='no_app'?'numbersNoSource':'numbersUnread')} {read.state==='unread'&&<button type="button" className="link-btn" onClick={()=>{ setRead(null); load(); }}>{t('tryAgain')}</button>}</p>
      :!accounts.length?<p className="ad-note">{t('numbersAdAccountsNone')}</p>
      :<ul className="ad-list">{accounts.map(account=><li key={account.id}><label className="ad-row" data-closed={!account.usable&&!picked.includes(account.id)||undefined}>
        <input type="checkbox" checked={ticked.includes(account.id)} disabled={saving||!account.usable&&!picked.includes(account.id)} onChange={event=>setTicked(event.target.checked?[...ticked,account.id]:ticked.filter(one=>one!==account.id))}/>

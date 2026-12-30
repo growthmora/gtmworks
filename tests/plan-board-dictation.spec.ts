@@ -27,6 +27,8 @@ test.beforeAll(async({},testInfo)=>{
  // profile, as the Administrator's first visit makes it: the profile whose speech-to-text a board's recording goes to.
  const profile=`co-${company.replaceAll('-','')}`;
  if(!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile,{soul:'',provider:'openrouter',model:'test/model',key:null,config:{},credentials:{}});
+ // It names who hears it: since Hermes v1 one that names nobody, and holds no key, has no speech-to-text (#4864).
+ fake.settings.profiles.get(profile)!.config={stt:{provider:'groq'}};
  await query(`insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${profile}',true,true)
   on conflict (company_id) do update set profile=excluded.profile;
   insert into public.hermes_agents(id,company_id,name,is_default,profile) select '${mainAgent}','${company}','Main',true,'${profile}'
@@ -119,20 +121,22 @@ for(const size of [desktop,phone]) {
    await save.click();
    await expect(inside.locator('.history-item.comment')).toHaveCount(1);
    await expect(inside.locator('.history-item.comment .comment-text')).toHaveText('Ready: Ship the launch post');
-   await expect(area).toHaveValue('');
+   // Sent, the box closes (#5455).
+   await expect(area).toHaveCount(0);
    await expect.poll(()=>commentCount(card)).toBe(1);
    expect(await commentsOn(card)).toEqual([{body:'Ready: Ship the launch post',edited:false}]);
    expect(fake.settings.transcriptions.length).toBe(recorded+3);
    // Ctrl+Enter (⌘+Enter on a Mac) saves a recording the same way.
    for(const key of ['Control+Enter','Meta+Enter']) {
     const label=key==='Control+Enter'?'Control':'Meta';
+    await inside.locator('[data-focus="compose"]').click();
     await area.fill(`${label}:`);
     await startRecording(editor,area,mic);
     await expect(save).toHaveText(en.dictationStopAndSend);
     await area.press(key);
     await expect.poll(()=>commentCount(card)).toBe(label==='Control'?2:3);
     expect((await commentsOn(card)).map(one=>one.body)).toContain(`${label}: Ship the launch post`);
-    await expect(area).toHaveValue('');
+    await expect(area).toHaveCount(0);
    }
    await expect(inside.locator('.history-item.comment')).toHaveCount(3);
    expect(fake.settings.transcriptions.length).toBe(recorded+5);
@@ -224,8 +228,7 @@ for(const size of [desktop,phone]) {
    expect(await commentsOn(card)).toEqual([{body:'Waiting: Ship the launch post',edited:false}]);
    await expect(inside.locator('.history-item.comment')).toHaveCount(1);
    await expect(inside.locator('.history-item.comment .comment-text')).toHaveText('Waiting: Ship the launch post');
-   await expect(area).toHaveValue('');
-   await expect(save).not.toHaveAttribute('aria-busy','true');
+   await expect(area).toHaveCount(0);
    expect(fake.settings.transcriptions.length).toBe(recorded+1);
    // The same on an edit: pressing Save while its words are written waits and updates the comment once.
    const item=inside.locator('.history-item.comment').first();
@@ -400,7 +403,7 @@ test('a Member dictates a comment with Ctrl+Shift+Space and a description with t
  try {
   const {board,card}=await boardWith(one.request,'Spoken');
   // The box listens in the main Agent's language, the longest recording its profile's.
-  fake.settings.profiles.get(`co-${company.replaceAll('-','')}`)!.config={voice:{max_recording_seconds:45}};
+  fake.settings.profiles.get(`co-${company.replaceAll('-','')}`)!.config={stt:{provider:'groq'},voice:{max_recording_seconds:45}};
   expect((await call(one.request,'GET',`boards/${board}/dictation?box=comment`)).body).toEqual({language:'en',limit:45});
   await one.page.goto(`${frame}/c/${card}`);
   const inside=one.page.frameLocator('iframe');

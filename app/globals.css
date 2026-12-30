@@ -2,7 +2,8 @@
 @layer components {
 
 /* Product content adapters. The visual recipes live with the Paperclip copies. */
-body { margin:0; font-size:var(--gw-fs-base); line-height:1.5; }
+/* `flow-root`: a page's space from the top (`.login`) is inside it, so a page that fits the window does not scroll. */
+body { display:flow-root; margin:0; font-size:var(--gw-fs-base); line-height:1.5; }
 /* An empty `<i>` is a drawn mark (a face's layers, a bar, a dot), never a word: left italic, its
    `::before` or `::after` downloads the italic face. */
 i:empty { font-style:normal; }
@@ -22,6 +23,9 @@ textarea.field { min-height:96px; resize:vertical; }
 /* The caption keeps its line breaks, shows at least four lines and grows with its text. */
 textarea.caption-field { min-height:calc(4lh + 14px); field-sizing:content; white-space:pre-wrap; line-height:20px; }
 h1,h2,h3,p { margin:0; }
+/* Safari works a list item's side out once, from the page's direction, and hands it to everything inside: an Arabic reply,
+   message or point in any list stood at the left. Handed on as it came, each text starts on its own words' side, as in Chrome. */
+:where(li) { text-align:inherit; }
 h1 { font-size:24px; line-height:32px; font-weight:var(--gw-fw-semibold); letter-spacing:-.025em; }
 h2 { font-size:16px; line-height:24px; font-weight:var(--gw-fw-semibold); }
 h3 { font-size:var(--gw-fs-base); font-weight:var(--gw-fw-medium); }
@@ -183,8 +187,6 @@ button.add-card { justify-content:flex-start; border:0; background:transparent; 
 .company-hermes-agents .detail-row :is(button,form,a:not(.agent-row-link),input,select) { position:relative; z-index:1; }
 .agent-row-main p { overflow-wrap:anywhere; }
 .login { width:calc(100% - 32px); max-width:430px; margin:12vh auto; }
-/* Its space from the top is inside the page, so a page that fits the window does not scroll. */
-body:has(> .login) { display:flow-root; }
 .login > :is(p,.button,button) { margin-top:12px; }
 /* A refusal on the pages before a person is in reads as one, not as another line of the page. */
 .auth-page [role=alert] { color:var(--destructive); }

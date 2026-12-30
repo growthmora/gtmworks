@@ -1,27 +1,17 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { listedSpecs } from './playwright-list.mjs';
+import { playwrightSandbox } from './playwright-sandbox.mjs';
 
 // The real playwright.config.ts runs in a sandbox with stand-in specs and no web server, so the order and the
 // skip rules of its projects (functional, then measured alone, then first run) are observed through Playwright itself, as CI runs them (CI=true: one retry).
 function sandbox(t, { functional, firstRun = true, measured }) {
- const output = resolve('test-results');
- mkdirSync(output, { recursive: true });
- const dir = mkdtempSync(join(output, 'projects-'));
- t.after(() => rmSync(dir, { recursive: true, force: true }));
- copyFileSync('package.json', join(dir, 'package.json'));
- // tests/lane.mjs, which the config imports, reads the stack's ports from the repository root's Supabase config.
- mkdirSync(join(dir, 'supabase'));
- copyFileSync('supabase/config.toml', join(dir, 'supabase/config.toml'));
- symlinkSync(resolve('node_modules'), join(dir, 'node_modules'), 'dir');
- mkdirSync(join(dir, 'tests'));
- writeFileSync(join(dir, 'playwright.config.ts'), `import base from ${JSON.stringify(resolve('playwright.config.ts'))};
-export default { ...base, webServer: undefined, reporter: [['json', { outputFile: 'report.json' }]] };
-`);
+ const dir = playwrightSandbox(t, 'projects', "reporter: [['json', { outputFile: 'report.json' }]]");
  const spec = (name, passes) => `import { test, expect } from '@playwright/test';
 test('${name} first', async () => { await new Promise(r => setTimeout(r, 30)); expect(${passes}).toBe(true); });
 test('${name} second', async () => { await new Promise(r => setTimeout(r, 30)); });
@@ -140,6 +130,21 @@ test('chat opens', async () => { await new Promise(r => setTimeout(r, 30)); });
    assert.ok(ends(results, 'measured') <= starts(results, 'first-run'), output);
   }
  });
+});
+
+// #5341: why the Add-on's modules are left to Node is said at `build.external` in playwright.config.ts.
+test('a spec opens the Plan board\'s store, whatever another spec of the run has imported of the Add-on (#5341)', async t => {
+ const dir = sandbox(t, { functional: true });
+ writeFileSync(join(dir, 'tests/imports-addon.spec.ts'), `import { test, expect } from '@playwright/test';
+import { folded } from ${JSON.stringify(resolve('addons/plan-board/public/folded.mjs'))};
+test('imports the Add-on', () => { expect(typeof folded).toBe('function'); });
+`);
+ writeFileSync(join(dir, 'tests/opens-store.spec.ts'), `import { test, expect } from '@playwright/test';
+test('opens the store', async () => { expect(typeof (await import(${JSON.stringify(pathToFileURL(resolve('addons/plan-board/db.mjs')).href)})).boardStore).toBe('function'); });
+`);
+ const { status, results, output } = await run(dir, ['playwright', 'test', '--project=functional', '--no-deps']);
+ assert.equal(status, 0, output);
+ assert.deepEqual(results.map(r => `${r.title}: ${r.status}`).filter(line => /Add-on|store/.test(line)).sort(), ['imports the Add-on: passed', 'opens the store: passed'], output);
 });
 
 // The real config and specs, listed and never run: --list starts no web server.

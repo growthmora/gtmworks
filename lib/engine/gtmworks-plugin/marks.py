@@ -25,9 +25,8 @@ from __future__ import annotations
 import json
 import time
 
-NAME = "gtmworks"
 # The tools a mark can name: `make` the main Agent's team tools (making an Agent, changing an Agent's setting, putting a
-# recurring task on an Agent and removing an Agent, #885, #1134, #1352, #1136). `connections` was Hermes's own sign-in tool (#1133), which no mark
+# recurring task on an Agent, managing a webhook and removing an Agent, #885, #1134, #1352, #5330, #1136). `connections` was Hermes's own sign-in tool (#1133), which no mark
 # rules any more (#4561, app_box.py): an earlier gtmworks still names it, and a mark that named only an unknown tool would be
 # read as naming none, which lets every one.
 TOOLS = ("make", "connections")
@@ -42,11 +41,11 @@ PENDING_LOOK = 0.25
 
 
 def _db():
-    from plugins.plugin_storage import plugin_db
-    db = plugin_db(NAME)
+    from . import store
+    db = store.opened()
     db.execute("CREATE TABLE IF NOT EXISTS owner_sessions (session_id TEXT PRIMARY KEY, person TEXT NOT NULL, "
                "marked REAL NOT NULL, until REAL NOT NULL, tools TEXT NOT NULL DEFAULT '', access TEXT, "
-               "unread INTEGER NOT NULL DEFAULT 0, members TEXT, effort TEXT, pending INTEGER NOT NULL DEFAULT 0)")
+               "unread INTEGER NOT NULL DEFAULT 0, members TEXT, effort TEXT, pending INTEGER NOT NULL DEFAULT 0, events TEXT)")
     # A mark set before #1133 or #1134 has no tool list, access list or unread flag; a release adds them to the
     # profile's own store in place.
     columns = {row[1] for row in db.execute("PRAGMA table_info(owner_sessions)")}
@@ -63,6 +62,9 @@ def _db():
         db.execute("ALTER TABLE owner_sessions ADD COLUMN effort TEXT")
     if "pending" not in columns:
         db.execute("ALTER TABLE owner_sessions ADD COLUMN pending INTEGER NOT NULL DEFAULT 0")
+    # The public address of the main Agent's webhooks (#5330), which only gtmworks knows.
+    if "events" not in columns:
+        db.execute("ALTER TABLE owner_sessions ADD COLUMN events TEXT")
     return db
 
 
@@ -116,7 +118,7 @@ def _members(members):
 
 
 def mark(session_id: str, person: str, seconds=None, tools=None, access=None, unread=False, members=None, effort=None,
-         pending=False) -> tuple[float, float]:
+         pending=False, events=None) -> tuple[float, float]:
     """The session's mark written; answers when it ends and when it was written, which `settle` names it by."""
     now = time.time()
     until = now + life(seconds)
@@ -128,11 +130,11 @@ def mark(session_id: str, person: str, seconds=None, tools=None, access=None, un
     try:
         with db:
             db.execute("INSERT OR REPLACE INTO owner_sessions (session_id, person, marked, until, tools, access, unread, "
-                       "members, effort, pending) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                       "members, effort, pending, events) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        (session_id, person, now, until, _named(tools),
                         None if offered is None else json.dumps(offered, separators=(",", ":")), 1 if unread else 0,
                         None if team is None else json.dumps(team, separators=(",", ":"), ensure_ascii=False), level,
-                        1 if pending else 0))
+                        1 if pending else 0, events if isinstance(events, str) else None))
     finally:
         db.close()
     return until, now
@@ -163,17 +165,17 @@ def settled(session_id: str, look=None) -> dict | None:
 
 
 def read(session_id: str) -> dict | None:
-    """The live mark of a session, or None: an unknown session, a mark past its life and a Turn a press on an Agent's page
-    started (presses.py) alike."""
-    if not session_id:
-        return None
-    # Read here: the plugin's route loads this file alone, beside no package, and never reads a mark.
+    """The live mark a private Conversation's session acts under, or None: an unknown session, a mark past its life and a
+    Turn no person's own message started (presses.py) alike."""
     from . import presses
-    if presses.now(session_id):
-        return None
+    return held(session_id) if session_id and presses.started(session_id) == presses.PERSON else None
+
+
+def held(session_id: str) -> dict | None:
+    """The live mark kept under this name, whatever Turn runs: a session's, or a Team chat's message's (writers.key)."""
     db = _db()
     try:
-        row = db.execute("SELECT person, until, tools, access, unread, marked, members, effort, pending FROM owner_sessions "
+        row = db.execute("SELECT person, until, tools, access, unread, marked, members, effort, pending, events FROM owner_sessions "
                          "WHERE session_id = ?", (session_id,)).fetchone()
     finally:
         db.close()
@@ -188,7 +190,7 @@ def read(session_id: str) -> dict | None:
 
     return {"person": row[0], "until": row[1], "tools": [tool for tool in (row[2] or "").split(",") if tool],
             "access": kept(row[3]), "unread": bool(row[4] or row[8]), "marked": row[5], "members": kept(row[6]), "effort": row[7],
-            "pending": bool(row[8])}
+            "pending": bool(row[8]), "events": row[9]}
 
 
 def allows(mark_: dict | None, tool: str) -> bool:
