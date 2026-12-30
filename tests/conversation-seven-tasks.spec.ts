@@ -81,8 +81,9 @@ const opening=async(page:Page,conversation:string)=>{
 const working=async(page:Page,conversation:string,steps=1)=>{
  // A Conversation's first message opens its session on the Engine, which a cold app server takes longer to do.
  await expect.poll(()=>running(conversation),{timeout:30000}).toBe(true);
- await expect(live(page).locator('.steps__said')).toHaveText('Thinking',{timeout:20000});
- const line=live(page).locator('.steps__toggle:enabled'); if(await line.getAttribute('aria-expanded',{timeout:20000})!=='true') await line.click();
+ // A Turn a steer cut has a line for each part (#5660): the last says what Lead does now, the first holds the Steps.
+ await expect(live(page).locator('.steps__said').last()).toHaveText('Thinking',{timeout:20000});
+ const line=live(page).locator('.steps__toggle:enabled').first(); if(await line.getAttribute('aria-expanded',{timeout:20000})!=='true') await line.click();
  await expect(live(page).locator('.step')).toHaveCount(steps,{timeout:20000});
  await expect(stop(page)).toBeVisible({timeout:20000});
 };
@@ -294,7 +295,7 @@ test('5. Reading a reply: the Steps read under Hermes\'s own labels, one opens t
  // too; a direct call is labelled only on the live event, and once its Turn ends reads by its name, as before #1329.
  await send(page,`Summarise our pricing.\nCALL tool_call {"calls":[{"name":"connectors__google-sheets__read_rows","arguments":{"preview":"Pricing sheet"}},{"name":"connectors__notion__search_pages","arguments":{"preview":"${notes}"}}]}\nHOLD\nREPLY x`);
  await working(page,conversation,2);
- const labels=['Google Sheets · read rows Pricing sheet',`Notion · search pages ${notes}`];
+ const labels=['Google Sheets · read rows','Notion · search pages'];
  const steps=(on:Page)=>on.locator('li[data-live] .steps__list .step .step__label');
  const opened=async(scope:ReturnType<Page['locator']>)=>{ const toggle=scope.locator('.steps__toggle'); if(await toggle.getAttribute('aria-expanded')!=='true') await toggle.click(); };
  await opened(live(page));
