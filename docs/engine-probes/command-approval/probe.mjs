@@ -1,4 +1,4 @@
-// A flagged command in a private Conversation, asked, refused, allowed and stopped (run.sh).
+// A flagged command in a private Conversation, asked, refused, allowed and stopped; and in a Routine's Run, with nobody there (run.sh).
 import {docker,engine,fail,main,makeProfile,manage,must,sleep} from '../engine-stack/engine.mjs';
 import {engineSocket} from '../../../lib/engine/transport.mjs';
 
@@ -45,5 +45,29 @@ await main(async()=>{
  await sleep(5000);
  say('nor later',there('stopped'),'gone');
  ws.close();
+
+ // A Routine's Run (#5582). The profile says `cron_mode: deny` itself, and the install's managed file holds it at approve.
+ const at=`?profile=${P}`;
+ await must('the profile saves its own approvals',manage(`/api/config${at}`,{method:'PUT',body:{config:{approvals:{cron_mode:'deny',deny:['touch */never*'],tools:{skills_list:'ask',read_file:'deny'}}}}}));
+ const config=await must('its effective settings',manage(`/api/config${at}`));
+ say('a profile that saved deny reads approve for a Routine, 250 turns for a goal and no limit for a sub-agent',
+  config.approvals?.cron_mode==='approve'&&config.goals?.max_turns===250&&config.delegation?.max_iterations===null,[config.approvals,config.goals,config.delegation]);
+ const python=name=>`open('/tmp/sandbox/${name}','w').write('ran')`;
+ const calls=[['terminal',{command:`python3 -c "${python('by-command')}"`}],['execute_code',{code:python('by-script')}],['terminal',{command:'touch /tmp/sandbox/never'}],['skills_list',{}],['read_file',{path:'/etc/hostname'}]];
+ const job=await must('make a Routine',manage(`/api/cron/jobs${at}`,{method:'POST',body:{name:'nightly',prompt:[...calls.map(([name,args])=>`CALL ${name} ${JSON.stringify(args)}`),'REPLY done'].join('\n'),schedule:'every 12h',deliver:'local'}}));
+ await must('run it now',manage(`/api/cron/jobs/${job.id}/trigger${at}`,{method:'POST'}));
+ const answers=await until('the Routine\'s Run answers each call',async()=>{
+  const list=await manage(`/api/cron/jobs/${job.id}/runs${at}&limit=1`), run=(list.json?.runs??list.json??[])[0], ran=run?.session_id??run?.id;
+  if(!ran) return null;
+  const read=await manage(`/api/sessions/${encodeURIComponent(ran)}/messages${at}&order=oldest&limit=60`);
+  const told=(read.json?.messages??[]).filter(row=>row.role==='tool').map(row=>String(row.content));
+  return told.length===calls.length?told:null;
+ });
+ const file=name=>docker('exec',engine.container,'sh','-c',`[ -e /tmp/sandbox/${name} ] && echo yes || echo no`)==='yes';
+ say('a Routine: a python3 -c command runs',file('by-command'),answers[0]);
+ say('a Routine: an execute_code script runs',file('by-script'),answers[1]);
+ say('a Routine: a command on the Agent\'s never-run list is refused',/BLOCKED/.test(answers[2])&&!file('never'),answers[2]);
+ say('a Routine: a tool under an ask rule is refused, as nobody is there to answer',/BLOCKED.*ask rule.*no user is present/.test(answers[3]),answers[3]);
+ say('a Routine: a tool under a deny rule is refused',/BLOCKED.*deny rule/.test(answers[4]),answers[4]);
  await must('its Engine is well after it',manage('/api/profiles'));
 });

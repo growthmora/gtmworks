@@ -5,8 +5,7 @@ import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
 
 // The Tools and safety slice of #3707 (design-reference-layout/app/agent-tools.js "Before a risky step", "Safety and
-// network"): how an Agent asks before a risky step, the commands it never runs, what a Routine does with a risky step and
-// nobody there, when it stops after refusals, hiding secrets in what it writes, and the sites it never opens. Each is the
+// network"): how an Agent asks before a risky step, the commands it never runs, when it stops after refusals, hiding secrets in what it writes, and the sites it never opens. Each is the
 // Engine's own key of the Agent's profile, written by an Administrator and logged once; every other Role reads them, and
 // every other key of the Engine's approvals and security stays refused, whoever asks.
 const company='10000000-0000-0000-0000-000000000001';
@@ -47,10 +46,11 @@ test('an Administrator sets how an Agent asks first and what it keeps away from,
  // The Engine's own defaults on a fresh profile.
  const modes=panel.getByRole('radiogroup',{name:'Approval mode'});
  await expect(modes.getByRole('radio',{name:/Ask only when unsure/})).toHaveAttribute('aria-checked','true');
- await expect(panel.getByLabel('A Routine’s risky step with nobody there')).toHaveValue('deny');
  await expect(panel.getByLabel('Refusals in a row before it stops and asks')).toHaveValue('3');
  await expect(panel.getByRole('switch',{name:'Hide secrets in what it writes'})).toHaveAttribute('aria-checked','true');
- await expect(panel.getByText('Unattended Runs and board cards never ask first.')).toBeVisible();
+ await expect(panel.getByText('Unattended Runs, Routines and board cards never ask first.')).toBeVisible();
+ // What a Routine does is held for every Agent (#5582): no choice of it is offered.
+ await expect(panel.getByRole('combobox')).toHaveCount(1);
 
  await modes.getByRole('radio',{name:/Ask every time/}).click();
  await expect.poll(()=>configOf(profile).approvals?.mode).toBe('manual');
@@ -79,8 +79,6 @@ test('an Administrator sets how an Agent asks first and what it keeps away from,
  await expect.poll(()=>configOf(profile).approvals?.deny).toEqual(['git push --force*']);
  await expect(never.getByRole('listitem')).toHaveCount(1);
 
- await panel.getByLabel('A Routine’s risky step with nobody there').selectOption({label:'Run it without an OK'});
- await expect.poll(()=>configOf(profile).approvals?.cron_mode).toBe('approve');
  await panel.getByLabel('Refusals in a row before it stops and asks').selectOption({label:'Never stop'});
  await expect.poll(()=>configOf(profile).approvals?.denial_breaker_threshold).toBe(0);
  await panel.getByRole('switch',{name:'Hide secrets in what it writes'}).click();
@@ -105,7 +103,7 @@ test('an Administrator sets how an Agent asks first and what it keeps away from,
  // One row per change, a list logged as its items.
  await expect.poll(async()=>(await logged(id)).map(row=>[row.setting,row.new])).toEqual([
   ['approvals.mode','manual'],['approvals.mode','off'],['approvals.deny','git push --force*'],['approvals.deny','git push --force*, rm -rf /'],
-  ['approvals.deny','git push --force*'],['approvals.cron_mode','approve'],['approvals.denial_breaker_threshold',0],['security.redact_secrets',false],
+  ['approvals.deny','git push --force*'],['approvals.denial_breaker_threshold',0],['security.redact_secrets',false],
   ['security.website_blocklist.domains','*.onion'],['security.website_blocklist.enabled',true],['security.website_blocklist.domains',''],['security.website_blocklist.enabled',false]]);
 });
 
@@ -134,7 +132,7 @@ test('a Manager and a Viewer read how an Agent asks first and change nothing; ev
   await expect(panel.getByRole('group',{name:'Sites it never opens'}).getByRole('listitem')).toHaveText(['pastebin.com']);
   await expect(panel.getByRole('button',{name:/^Remove /})).toHaveCount(0);
   await expect(panel.getByRole('textbox',{name:'Command or pattern'})).toHaveCount(0);
-  await expect(panel.getByLabel('A Routine’s risky step with nobody there')).toBeDisabled();
+  await expect(panel.getByLabel('Refusals in a row before it stops and asks')).toBeDisabled();
   await expect(panel.getByRole('switch',{name:'Hide secrets in what it writes'})).toBeDisabled();
   await expect(panel.getByText('Only an Administrator changes this.')).toBeVisible();
   // A direct request is refused by the server, as the page offers no control.
@@ -144,7 +142,7 @@ test('a Manager and a Viewer read how an Agent asks first and change nothing; ev
  }
  // An Administrator too: the keys the Tools tab does not draw stay gtmworks's own.
  await signIn(page,'omar@example.com',`/c/rs-learning/agents/${id}/tools`);
- for(const [setting,value] of [['approvals.unattended_mode','deny'],['approvals.timeout',5],['security.allow_private_urls',true],['security.website_blocklist.shared_files',['/etc/passwd']]] as const) {
+ for(const [setting,value] of [['approvals.unattended_mode','deny'],['approvals.cron_mode','deny'],['approvals.timeout',5],['security.allow_private_urls',true],['security.website_blocklist.shared_files',['/etc/passwd']]] as const) {
   const asked=await page.request.post('/api/agent-settings',{data:{company,agent:id,setting,value}});
   expect(asked.status(),setting).toBe(403);
  }

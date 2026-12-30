@@ -133,7 +133,7 @@ test('an Engine publishes no host port, joins its install network and its work n
  assert.deepEqual(managed,{terminal:{backend:'ssh',ssh_host:'sandbox',ssh_user:'pn',ssh_port:2222,ssh_key:'/opt/data/ssh/id_ed25519',ssh_sync_files:false,ssh_passthrough_env:false},
   platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets],cron:[...managedToolsets],webhook:[...eventToolsets]},
   known_plugin_toolsets:{webhook:['gtmworks']},
-  approvals:{unattended_mode:'approve',single_query_mode:'approve',tools:{browser_exec:'deny',browser_cdp:'deny',browser_dialog:'deny'}},
+  approvals:{unattended_mode:'approve',single_query_mode:'approve',cron_mode:'approve',tools:{browser_exec:'deny',browser_cdp:'deny',browser_dialog:'deny'}},
   bot_desktop:{auto_start:true},
   // #1483: every Agent learns by itself, both write approvals held off for every profile.
   skills:{auto_load:['company-knowledge','business-lines','task-drafts'],inline_shell:false,write_approval:false},
@@ -147,8 +147,6 @@ test('an Engine publishes no host port, joins its install network and its work n
   // #5504: an Agent that chose no web backend reads a page; the Engine's own pick, DuckDuckGo, only searches. The shared key
   // alone: a profile's own search_backend or extract_backend wins over it, and one held here would win over the profile's.
   web:{backend:'parallel'},
-  // What v1.1.0 raised or turned on at the Company's cost stays as it was.
-  goals:{max_turns:20},delegation:{max_iterations:250},
   // #5221: a summary is written in the background before it is needed, by Hermes itself. #5310: a Turn waits 600 seconds for it at most.
   compression:{codex_responses_native:false,prepare_ahead:true,context_total_ceiling_seconds:600},
   // ADR 0082: no chat is told it is a terminal; the words are the plugin's (tests/plugin-surface.test.mjs).

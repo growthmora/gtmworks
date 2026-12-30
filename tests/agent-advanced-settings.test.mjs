@@ -75,6 +75,13 @@ test('a key the managed configuration holds is drawn as held, with its reason, f
  }
 });
 
+test('how far one Agent\'s goal and sub-agents go is not held: both are drawn to be changed (#5582)', () => {
+ const read=advancedSettings({schema:{fields:{'goals.max_turns':{type:'number',category:'goals'},'delegation.max_iterations':{type:'string',category:'delegation'}}},
+  config:{goals:{max_turns:250},delegation:{max_iterations:null}}});
+ assert.deepEqual(read.categories.flatMap(category=>category.settings).map(({key,value,held,editable})=>[key,value,held,editable]).sort(),
+  [['delegation.max_iterations',null,null,true],['goals.max_turns',250,null,true]]);
+});
+
 test('a list or a group is shown as it is, marked as one gtmworks cannot edit yet', () => {
  const read=advancedSettings({schema,config});
  const setting=key=>read.categories.flatMap(category=>category.settings).find(found=>found.key===key);

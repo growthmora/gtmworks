@@ -157,6 +157,10 @@ const checkProfile=async(engine,profile)=>{
  for(const off of disabledToolsets) assert.ok(config.agent?.disabled_toolsets?.includes(off),`${profile} disables ${off}`);
  for(const tool of refusedTools) assert.equal(config.approvals?.tools?.[tool],'deny',`${profile} refuses ${tool}`);
  assert.equal(config.approvals?.unattended_mode,'approve',`${profile} runs code unattended`);
+ // #5582 (ADR 0105, item 9): a Routine's flagged command passes, and a goal and a sub-agent have Hermes's own limits.
+ assert.equal(config.approvals?.cron_mode,'approve',`${profile}'s Routines run a flagged command`);
+ assert.equal(config.goals?.max_turns,250,`${profile}'s goal has Hermes's own turns`);
+ assert.equal(config.delegation?.max_iterations,null,`${profile}'s sub-agents have no limit of steps`);
  assert.equal(config.bot_desktop?.auto_start,true,`${profile}'s Screen starts by itself`);
  for(const skill of sharedSkillNames) assert.ok(config.skills?.auto_load?.includes(skill),`${profile} loads ${skill}`);
  const toolsets=await (await fetch(`${engine.address}/p/${encodeURIComponent(profile)}/v1/toolsets`,{headers:{Authorization:`Bearer ${engine.key}`}})).json();
@@ -827,8 +831,8 @@ try {
  const settingsWrite=await manage(firstEngine,`/api/env?profile=${encodeURIComponent(first.profile)}`,{method:'PUT',body:JSON.stringify({key:'TERMINAL_ENV',value:'local'})});
  assert.equal(settingsWrite.status,200,`a settings write is answered as stored (HTTP ${settingsWrite.status})`);
  // A write of the tool list through the Engine's dashboard answers and saves nothing: the managed list is still the
- // one its Run API offers (ADR 0040, probe question 1).
- const listWrite=await manage(firstEngine,`/api/config?profile=${encodeURIComponent(first.profile)}`,{method:'PUT',body:JSON.stringify({config:{platform_toolsets:{api_server:['web']}}})});
+ // one its Run API offers (ADR 0040, probe question 1). Nor does the profile's own word on a Routine's flagged command (#5582).
+ const listWrite=await manage(firstEngine,`/api/config?profile=${encodeURIComponent(first.profile)}`,{method:'PUT',body:JSON.stringify({config:{platform_toolsets:{api_server:['web']},approvals:{cron_mode:'deny'}}})});
  assert.equal(listWrite.status,200,`a tool-list write is answered as stored (HTTP ${listWrite.status})`);
  await checkProfile(firstEngine,first.profile);
  const after=await ask(first.agent,first.profile,`SANDBOX-PWD ${marker}: where do I start?`);

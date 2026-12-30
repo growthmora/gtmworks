@@ -21,7 +21,7 @@ afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.cl
 // it shows, who sees which button, and what a refused act says. The server's side is tests/team-chat-shelf.test.mjs, the whole way
 // tests/team-chat-shelf.spec.ts.
 type Goal = NonNullable<TeamShelf['goal']>; type Loop = NonNullable<TeamShelf['loop']>;
-const goal = (more: Partial<Goal> = {}): Goal => ({ title: 'Draft the launch plan', state: 'active', turns: 3, most: 20, criteria: [], subgoals: [], waiting: null, why: null, setAt: 1, ...more });
+const goal = (more: Partial<Goal> = {}): Goal => ({ title: 'Draft the launch plan', state: 'active', turns: 3, most: 250, criteria: [], subgoals: [], waiting: null, why: null, setAt: 1, ...more });
 const loop = (more: Partial<Loop> = {}): Loop => ({ title: 'Check the inbox', state: 'active', every: 300, runs: 3, most: 100, next: Date.now() + 300_000, until: null, why: null, setAt: 2, ...more });
 
 function server(act: (body: Record<string, unknown>) => Response = () => Response.json({ shelf: null })) {
@@ -51,7 +51,7 @@ test('there is no shelf with nothing to show, one comes with a goal and a loop a
  tell(null); await new Promise(resolve => setTimeout(resolve, 100)); expect(shelf(screen)).toBeNull();
  tell({ goal: goal(), loop: loop({ state: 'waiting', next: null }) });
  await expect.poll(() => row(screen, 'goal')?.textContent ?? '').toContain('Draft the launch plan');
- expect(row(screen, 'goal')!.textContent).toContain('3 of 20');
+ expect(row(screen, 'goal')!.textContent).toContain('3 of 250');
  expect(row(screen, 'loop')!.textContent).toMatch(/Check the inbox.*5 min.*3 of 100/);
  expect(row(screen, 'loop')!.querySelector('[data-loop-state]')?.getAttribute('data-loop-state')).toBe('waiting');
  await open(screen, 'loop'); expect(row(screen, 'loop')!.querySelector('.sline--wait')?.textContent).toMatch(/goal/i);

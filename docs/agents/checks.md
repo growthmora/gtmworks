@@ -76,7 +76,7 @@ gtmworks's plugin takes its names from the pinned Hermes's own modules, never fr
 
 ## Every Engine pin bump: a command that asks for permission
 
-The pull request that bumps the pin runs `sh docs/engine-probes/command-approval/run.sh` (about two minutes): a flagged command's question reaches its person, and a no, a yes and a Stop are each obeyed (#4864). It exits non-zero when an answer changed.
+The pull request that bumps the pin runs `sh docs/engine-probes/command-approval/run.sh` (about two minutes): a flagged command's question reaches its person, and a no, a yes and a Stop are each obeyed (#4864); and a Routine's Run, with nobody there, runs a flagged command and a script, and is still refused what an `ask` or a `deny` rule or the never-run list holds (#5582). It exits non-zero when an answer changed.
 
 ## Every Engine pin bump: an Engine that starts after a hard stop
 

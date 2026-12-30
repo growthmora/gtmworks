@@ -126,6 +126,10 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([morningOff.from, morningOff.to], [{ key: 'logMorningAt1', values: ['9', '30'] }, { key: 'logOff' }]);
  const morningOther = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Lead', field: 'morning', old: '17:30', new: 'other' } });
  assert.deepEqual([morningOther.from, morningOther.to], [{ key: 'logMorningAt3', values: ['5', '30'] }, { key: 'logMorningOther' }]);
+ // What a Routine did with a risky step was one Agent's choice until #5582: a line written then keeps its words.
+ const routine = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'approvals.cron_mode', old: 'deny', new: 'approve' } });
+ assert.deepEqual([routine.act, routine.from, routine.to], [['logActSettingChanged', { key: 'settingApprovalRoutine' }, { text: 'Ads' }], { text: 'deny' }, { text: 'approve' }]);
+ assert.equal(i18n('en').t('settingApprovalRoutine'), 'What a Routine does with a risky step and nobody there');
  // Archiving idle Conversations (#1470): Off, or the days it archives after.
  const archive = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Lead', field: 'archive', old: 'off', new: '7' } });
  assert.deepEqual([archive.act, archive.from, archive.to], [['logActSettingChanged', { key: 'logFieldArchive' }, { text: 'Lead' }], { key: 'logOff' }, { key: 'logArchiveAfter', values: ['7'] }]);

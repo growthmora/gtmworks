@@ -58,7 +58,7 @@ const driver=fake=>({
 const requestsOf=(fake,method)=>fake.settings.managementRequests.filter(request=>request.method===method);
 
 test('every listed setting is in the pinned Engine schema, or names the source line that has it', () => {
- assert.equal(engineSettings.length,31,'the ticket\'s list, #1470\'s two keys of the Engine\'s stale-session sweep and #3912\'s interval that gates it, #3707\'s three of how its memory works, seven of an Agent\'s approval policy and safety and five of its context and cost, and not the two write approvals the managed configuration holds (#1483)');
+ assert.equal(engineSettings.length,30,'the ticket\'s list, #1470\'s two keys of the Engine\'s stale-session sweep and #3912\'s interval that gates it, #3707\'s three of how its memory works, six of an Agent\'s approval policy and safety and five of its context and cost, and not the two write approvals the managed configuration holds (#1483)');
  assert.deepEqual(settingsSchemaProblems(engineSettings,{fields:fixture.schema},fixture.defaults),[],'the list and the pinned fixture agree');
  const keys=engineSettings.map(entry=>entry.key);
  assert.equal(new Set(keys).size,keys.length,'no setting is listed twice');
@@ -307,6 +307,9 @@ test('a Company-wide write sends every profile\'s write before the first one ans
 // held key, a list, a group and a key the description does not name are refused before any write.
 const described={...fixture.schema,
  'display.skin':{type:'string',description:'Display → Skin',category:'display'},
+ // As the pinned Engine describes them: the second's default is nothing, which it calls a text, and reads "40" as 40.
+ 'goals.max_turns':{type:'number',description:'Goals → Max Turns',category:'goals'},
+ 'delegation.max_iterations':{type:'string',description:'Delegation → Max Iterations',category:'delegation'},
  'compression.threshold':{type:'number',description:'Compression → Threshold',category:'compression'},
  'display.show_reasoning':{type:'boolean',description:'Display → Show Reasoning',category:'display'},
  'agent.service_tier':{type:'select',description:'Fast mode',category:'agent',options:['','normal','fast','auto','cold']},
@@ -342,7 +345,7 @@ test('a setting only the Engine describes is written to one Agent\'s profile, ch
   assert.equal((await change('monitoring.attrs.service.name','gtm')).state,'written');
   assert.deepEqual(requestsOf(fake,'PUT').at(-1).body,{config:{monitoring:{attrs:{'service.name':'gtm'}}}});
   // A value of the wrong type or outside the choices is refused, with why, and nothing is written or logged.
-  const puts=requestsOf(fake,'PUT').length; const rowsBefore=logged().length;
+  let puts=requestsOf(fake,'PUT').length, rowsBefore=logged().length;
   for(const [setting,value,problem] of [['compression.threshold','many','type'],['display.show_reasoning','no','type'],['display.skin',3,'type'],['agent.service_tier','warp','choice']])
    assert.deepEqual(await change(setting,value),{state:'invalid',problem},`${setting} ${String(value)}`);
   // A list and a group stay read-only; a key the description does not name is unknown.
@@ -357,6 +360,12 @@ test('a setting only the Engine describes is written to one Agent\'s profile, ch
   assert.deepEqual(await change('bot_desktop.auto_start',false),{state:'held'});
   // Only a listed setting is written Company-wide; a described one names its Agent.
   assert.deepEqual(await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,setting:'display.skin',value:'x'})),{state:'unknown'});
+  // How far one Agent's goal and sub-agents go is an Administrator's to set for that Agent, and nobody else's (#5582).
+  Object.assign(held(),{goals:{max_turns:250},delegation:{max_iterations:null}});
+  assert.deepEqual([(await change('goals.max_turns',40)).state,(await change('delegation.max_iterations','60')).state],['written','written']);
+  assert.deepEqual([held().goals,held().delegation],[{max_turns:40},{max_iterations:'60'}]);
+  puts+=2; rowsBefore+=2;
+  assert.deepEqual(await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(database({owner:false}).db,{company,agent:writer,setting:'goals.max_turns',value:9})),{state:'notAllowed'});
   // A person who is not an Administrator changes nothing.
   assert.deepEqual(await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(database({owner:false}).db,{company,agent:writer,setting:'display.skin',value:'x'})),{state:'notAllowed'});
   assert.equal(requestsOf(fake,'PUT').length,puts,'no refused write reached the Engine');
@@ -376,7 +385,6 @@ test('an Agent\'s approval policy and safety keys are written, lists included; e
   const at_=await profileOf(agentProfile(writer));
   const fixtureDefault=key=>at(fixture.defaults,key);
   assert.deepEqual(await writeSetting(at_,{setting:'approvals.mode',value:'manual'}),{state:'saved',old:fixtureDefault('approvals.mode'),new:'manual'},'approvals.mode');
-  assert.deepEqual(await writeSetting(at_,{setting:'approvals.cron_mode',value:'approve'}),{state:'saved',old:fixtureDefault('approvals.cron_mode'),new:'approve'},'approvals.cron_mode');
   assert.deepEqual(await writeSetting(at_,{setting:'approvals.denial_breaker_threshold',value:0}),{state:'saved',old:fixtureDefault('approvals.denial_breaker_threshold'),new:0},'approvals.denial_breaker_threshold');
   assert.deepEqual(await writeSetting(at_,{setting:'security.redact_secrets',value:false}),{state:'saved',old:fixtureDefault('security.redact_secrets'),new:false},'security.redact_secrets');
   const deny=await writeSetting(at_,{setting:'approvals.deny',value:['git push --force*','rm -rf /']});
@@ -386,17 +394,17 @@ test('an Agent\'s approval policy and safety keys are written, lists included; e
   assert.equal((await writeSetting(at_,{setting:'security.website_blocklist.domains',value:['*.onion','pastebin.com']})).state,'saved');
   assert.equal((await writeSetting(at_,{setting:'security.website_blocklist.enabled',value:true})).state,'saved');
   const config=fake.settings.profiles.get(agentProfile(writer)).config;
-  assert.deepEqual(config.approvals,{deny:['git push --force*','rm -rf /'],mode:'manual',cron_mode:'approve',denial_breaker_threshold:0});
+  assert.deepEqual(config.approvals,{deny:['git push --force*','rm -rf /'],mode:'manual',denial_breaker_threshold:0});
   assert.deepEqual(config.security,{website_blocklist:{enabled:true,domains:['*.onion','pastebin.com']},redact_secrets:false});
   // Each bad value is refused before a write: a choice the Engine does not read, a list that is not text, one too long.
   const before=requestsOf(fake,'PUT').length;
-  const bad=[['approvals.mode','yolo','choice'],['approvals.cron_mode','wait','choice'],['approvals.denial_breaker_threshold',-1,'limit'],
+  const bad=[['approvals.mode','yolo','choice'],['approvals.denial_breaker_threshold',-1,'limit'],
    ['approvals.deny','rm -rf /','type'],['approvals.deny',[1],'type'],['approvals.deny',['ok','ok'],'type'],['approvals.deny',[''],'type'],
    ['approvals.deny',Array.from({length:101},(_,each)=>`c${each}`),'limit'],['security.website_blocklist.domains',['not a site'],'type'],
    // A list sent to a key that holds one value is refused as any other wrong value is.
-   ['approvals.mode',['off'],'choice'],['security.redact_secrets',['x'],'type'],['approvals.denial_breaker_threshold',['1'],'type'],['approvals.cron_mode',['deny'],'type']];
+   ['approvals.mode',['off'],'choice'],['security.redact_secrets',['x'],'type'],['approvals.denial_breaker_threshold',['1'],'type']];
   for(const [setting,value,problem] of bad) assert.deepEqual(await writeSetting(at_,{setting,value}),{state:'invalid',problem},`${setting} ${JSON.stringify(value)}`);
-  for(const setting of ['approvals.timeout','approvals.smart_policy','approvals.single_query_mode','security.allow_private_urls','security.website_blocklist.shared_files',
+  for(const setting of ['approvals.timeout','approvals.smart_policy','approvals.single_query_mode','approvals.cron_mode','security.allow_private_urls','security.website_blocklist.shared_files',
    'security.fake_ip_ranges','security.allow_lazy_installs','security.approval.transport']) {
    assert.equal(engineOwnsSetting(setting),true,setting);
    assert.deepEqual(await writeSetting(at_,{setting,value:'x'}),{state:'owned'},setting);

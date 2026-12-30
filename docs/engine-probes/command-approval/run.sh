@@ -1,7 +1,8 @@
 #!/bin/sh
 # A command that asks for permission (#4864): the pinned Engine, with the install's own managed settings and gtmworks's plugin,
 # runs a private Conversation's Turn whose model asks for `rm -rf` of a folder. Prints whether the question reaches the person on
-# the Conversation's socket, what a no and a yes each do, and what a Stop does while it waits. The work sandbox is a bare ssh
+# the Conversation's socket, what a no and a yes each do, and what a Stop does while it waits; then what a Routine's Run, with
+# nobody there, may do and what stays refused in it (#5582). The work sandbox is a bare ssh
 # server that writes down each command it is given. No route out; about two minutes; it exits non-zero when an answer changed.
 #
 #   sh docs/engine-probes/command-approval/run.sh

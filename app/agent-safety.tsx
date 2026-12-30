@@ -13,10 +13,9 @@ import { ShellIcon } from '@/components/shell-icon';
 // for every Member who sees the Agent through the read of its listed settings (GET /api/agent-settings) and changed by an
 // Administrator through the one write path for an Engine setting (POST /api/agent-settings, lib/engine-settings.mjs
 // designedSafety), each saved as it changes and logged. gtmworks keeps nothing of them.
-// The Engine takes a Routine's risky step as refused or run (`cron_mode`), not the prototype's wait for an OK, and a Run
-// or a board card is held to run its code by the managed configuration, so that row is drawn held. "It may reach" is not
+// A Run, a Routine or a board card is held to run its code by the managed configuration, so that row is drawn held. "It may reach" is not
 // drawn: the Engine's egress proxy does not reach the work sandbox (written on #3707 for Omar).
-const keys={mode:'approvals.mode',deny:'approvals.deny',routine:'approvals.cron_mode',breaker:'approvals.denial_breaker_threshold',
+const keys={mode:'approvals.mode',deny:'approvals.deny',breaker:'approvals.denial_breaker_threshold',
  redact:'security.redact_secrets',blockOn:'security.website_blocklist.enabled',blocked:'security.website_blocklist.domains'} as const;
 type Key=keyof typeof keys;
 const modes=[['manual','safetyModeManual'],['smart','safetyModeSmart'],['off','safetyModeOff']] as const;
@@ -44,7 +43,6 @@ function Safety({company,agent,name,settings,readAt,owner,own}:{company:string,a
  const held=(key:Key)=>`safety:${company}:${agent}:${key}`;
  const mode=useSave<string|null>(held('mode'),text('mode'),readAt);
  const deny=useSave<string[]>(held('deny'),list('deny'),readAt);
- const routine=useSave<string|null>(held('routine'),text('routine'),readAt);
  const breaker=useSave<number|null>(held('breaker'),typeof server('breaker')==='number'?server('breaker') as number:null,readAt);
  const redact=useSave<boolean|null>(held('redact'),typeof server('redact')==='boolean'?server('redact') as boolean:null,readAt);
  const blocked=useSave<string[]>(held('blocked'),list('blocked'),readAt);
@@ -83,14 +81,6 @@ function Safety({company,agent,name,settings,readAt,owner,own}:{company:string,a
     field={t('safetyNeverRunAdd')} placeholder={t('safetyNeverRunPlaceholder')} bad={t('safetyNeverRunBad')} ok={commandOk}
     onChange={next=>lines(deny,'deny',next,t('safetyNeverRun'))}/>
    <ul className="panel-card">
-    <li className="panel-row ag-pick">
-     <span className="panel-row__text"><label className="panel-row__t" htmlFor="sa-routine">{t('safetyRoutine')}</label></span>
-     <select className="set-input" id="sa-routine" value={routine.value??''} disabled={!canChange||routine.value===null} aria-busy={routine.saving||undefined}
-      onChange={event=>one(routine,'routine',event.target.value,t('safetyRoutine'))}>
-      {routine.value===null&&<option value="">{t('safetyReading')}</option>}
-      <option value="deny">{t('safetyRoutineDeny')}</option><option value="approve">{t('safetyRoutineApprove')}</option>
-     </select>
-    </li>
     <li className="panel-row ag-pick">
      <span className="panel-row__text"><label className="panel-row__t" htmlFor="sa-breaker">{t('safetyBreaker')}</label></span>
      <select className="set-input" id="sa-breaker" value={breakerValue===null?'':String(breakerValue)} disabled={!canChange||breakerValue===null} aria-busy={breaker.saving||undefined}

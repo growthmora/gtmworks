@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
-import { disabledToolsets, eventToolsets, everyAgentGets, noAgentGets, refusedTools, managedPlatforms, managedSettings, managedToolsets, fixedToolsets, profileConfig, profileSettingsDiffer, appToolset, forbiddenOf, companyProfile, isAgentProfile, isMainAgentProfile, mainAgentToolset, workFolder } from '../lib/agent-toolsets.mjs';
+import { disabledToolsets, eventToolsets, everyAgentGets, noAgentGets, refusedTools, heldSetting, managedPlatforms, managedSettings, managedToolsets, fixedToolsets, profileConfig, profileSettingsDiffer, appToolset, forbiddenOf, companyProfile, isAgentProfile, isMainAgentProfile, mainAgentToolset, workFolder } from '../lib/agent-toolsets.mjs';
 
 // The 33 toolsets the pinned release names for a session (tools/toolsets.py, TOOLSETS keys of v1.1.0, without the `hermes-*`
 // entries, which are whole Hermes surfaces rather than a session's toolset), so a misspelt name fails here instead of
@@ -61,6 +61,11 @@ test('the install\'s managed configuration is this module\'s list, for the Run A
   const leaves=(value,at='')=>value&&typeof value==='object'&&!Array.isArray(value)?Object.entries(value).flatMap(([key,each])=>leaves(each,at?`${at}.${key}`:key)):[at];
   assert.deepEqual(leaves(managed).sort(),Object.keys(managedSettings).sort(),'the managed file\'s keys are the ones the module describes');
   assert.equal(managedSettings['bot_desktop.auto_start'],'heldScreen');
+  // #5582 (ADR 0105, item 9): a Routine's flagged command passes as a Task's, for every Agent; how far a goal and a sub-agent
+  // go is Hermes's own, and one Agent's to lower.
+  assert.equal(managed.approvals.cron_mode,'approve');
+  assert.equal(heldSetting('approvals.cron_mode'),'heldApprovals');
+  assert.deepEqual([managed.goals,managed.delegation,heldSetting('goals.max_turns'),heldSetting('delegation.max_iterations')],[undefined,undefined,null,null]);
   // #1483: every Agent learns by itself; both write approvals stay off for every profile, and a profile's own value is
   // held as a managed key, drawn with its reason and refused on every write path.
   assert.equal(managed.memory.write_approval,false,'no note waits for an approval');

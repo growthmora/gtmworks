@@ -34,7 +34,8 @@ Run it again with `sh docs/engine-probes/tools-safety/run.sh` (about two minutes
 # 3. What gtmworks does with it
 
 - **When it asks first**, on the Agent's Tools tab: the mode (ask every time, ask when it looks risky, never ask, after a
-  confirmation), the never-run list, what a Routine does with nobody there and when repeated refusals stop the Agent.
+  confirmation), the never-run list and when repeated refusals stop the Agent. What a Routine does with nobody there was a
+  choice here until #5582, and is now held at `approve` with the two others ([command-approval](command-approval.md)).
   It reads them through `lib/engine-settings.mjs`. An Administrator changes each through the one write path for an Engine
   setting (`POST /api/agent-settings`), lists included. The held `unattended_mode` is named with its decision.
 - **Safety and network**, on the same tab: hiding secrets in what it writes, and the sites it never opens. The list and

@@ -865,7 +865,7 @@ test('20. a background process, the goal and the to-do list answer as the pinned
  const set=await socket.must('command.dispatch',{session_id:other.session_id,name:'goal',arg:'Write three posts\nverify: three posts saved\nconstraints: no prices'});
  assert.deepEqual([set.type,set.message],['send','Write three posts'],'20.8');
  const goal=(await socket.must('session.control.read',{session_id:other.session_id})).control.goal;
- assert.deepEqual([goal.title,goal.status,goal.turns_used,goal.max_turns,goal.contract],['Write three posts','active',0,20,{outcome:'',verification:'three posts saved',constraints:'no prices',boundaries:'',stop_when:''}],'20.9');
+ assert.deepEqual([goal.title,goal.status,goal.turns_used,goal.max_turns,goal.contract],['Write three posts','active',0,250,{outcome:'',verification:'three posts saved',constraints:'no prices',boundaries:'',stop_when:''}],'20.9');
  const paused=await socket.must('session.control',{session_id:other.session_id,action:'goal.pause'});
  assert.deepEqual([paused.control.goal.status,paused.control.goal.paused_reason],['paused','user-paused'],'20.11');
  assert.equal((await socket.must('session.control',{session_id:other.session_id,action:'goal.resume'})).control.goal.status,'active','20.12');
