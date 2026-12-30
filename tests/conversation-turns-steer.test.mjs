@@ -234,6 +234,52 @@ test('a steer whose answer comes after its Turn ended is told as a sent message 
  assert.deepEqual(sentUnder(conversation,carried),['DELAY 1\nREPLY taken']);
 });
 
+test('a steer that joined the message queued before it, answered only then, is told as sent and joined, also once that Turn ended (#5646)',async()=>{
+ for(const over of [false,true]) {
+  const conversation=randomUUID();
+  const {session}=await openTurns(connection,{conversation,session:null});
+  const sent=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+  await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
+  const queued=await sendTurn({conversation,text:'DELAY 1\nREPLY queued'});
+  let answer=()=>{}; fake.settings.chat.steerTakenLate=later=>{ answer=later; };
+  const steering=steerTurn({conversation,turn:sent.turn,text:'and be short'});
+  await until(()=>fake.settings.chat.steerTakenLate===null,'the steer to reach the Engine');
+  fake.settings.chat.release(liveOf(session).live);
+  await until(()=>turnEvents(conversation,0).some(event=>event.kind==='joined'),'the steer to join the queued Turn');
+  const carried=turnEvents(conversation,0).find(event=>event.kind==='joined').turn;
+  if(over) { fake.settings.chat.release(liveOf(session).live); await until(()=>openTurn(conversation)===null,'the queued Turn to end'); }
+  answer();
+  assert.equal((await steering).steer,carried);
+  assert.deepEqual(sentUnder(conversation,carried),['and be short']);
+  const own=turnEvents(conversation,0).filter(event=>event.turn===carried).map(event=>event.kind);
+  if(!over) assert.deepEqual(own.slice(-2),['sent','joined']);
+  if(!over) { fake.settings.chat.release(liveOf(session).live); await until(()=>openTurn(conversation)===null,'the queued Turn to end'); }
+  assert.ok(turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===queued.turn));
+ }
+});
+
+test('a steer whose answer is lost after its Turn ended is told as sent, and one a stop let go before that is not (#5646)',async()=>{
+ for(const stopped of [false,true]) {
+  const conversation=randomUUID();
+  const {session}=await openTurns(connection,{conversation,session:null});
+  const sent=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+  await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
+  fake.settings.chat.steerLater=()=>{};
+  const steering=steerTurn({conversation,turn:sent.turn,text:'REPLY unanswered'});
+  await until(()=>fake.settings.chat.steerLater===null,'the steer to reach the Engine');
+  fake.settings.chat.release(liveOf(session).live);
+  await until(()=>steers(conversation).includes('next REPLY unanswered')&&!liveOf(session).running,'the steer carried on');
+  if(stopped) {
+   await stopTurn({conversation});
+   await until(()=>openTurn(conversation)===null,'the stop to let it go');
+  }
+  for(const ws of fake.settings.chat.sockets) ws.terminate();
+  const answered=await steering;
+  assert.equal(answered.state,'steered');
+  assert.deepEqual(sentUnder(conversation,answered.steer),stopped?[]:['REPLY unanswered']);
+ }
+});
+
 test('a read that finds no Turn open is told the steers let go with the last one (#1837)',async()=>{
  const conversation=randomUUID();
  await openTurns(connection,{conversation,session:null});
