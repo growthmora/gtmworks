@@ -168,7 +168,7 @@ test('running it twice leaves one copy, and Lead\'s imported Bot Chat is found a
   const readBody = await read.json() as { messages: { author: string, author_name: string, body: string }[] };
   const fromPeople = readBody.messages.filter(message => message.author === 'person');
   expect(fromPeople.map(message => message.author_name)).toEqual(['Maya Chen', 'Layla Haddad', 'Maya Chen']);
-  expect(fromPeople[1]?.body).toContain('صباح الخير يا فريق');
+  expect(fromPeople[1]?.body).toContain('Good morning team');
   expect(readBody.messages.some(message => message.author === 'agent' && message.body.includes('I have pulled the plan together'))).toBe(true);
 
   // One send on the imported session is taken by the Engine's Run API, with no model call and without waiting for a reply.
