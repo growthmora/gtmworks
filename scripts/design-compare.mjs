@@ -3,7 +3,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { chromium } from '@playwright/test';
-import { defaultSignIn, outputPaths, parseArgs, referenceProblems, referenceRoot, screens, startStaticServer } from './design-compare-lib.mjs';
+import { defaultSignIn, outputPaths, parseArgs, pressUntilShown, referenceProblems, referenceRoot, screens, startStaticServer } from './design-compare-lib.mjs';
 
 import { measure, differences } from './design-landmarks.mjs';
 
@@ -66,12 +66,10 @@ async function openBuilt(page, options, screen) {
   const boardMarker = { card: '.card-window', 'boards-home': '#hm-main', plan: '#canvas', dock: '#canvas', search: '#canvas' }[options.screen];
   if (boardMarker) await page.frameLocator('main.plan-board-frame iframe').locator(boardMarker).waitFor();
   if (options.screen === 'dock') {
-    await page.locator('.top-lead:visible, .m-lead:visible').click();
-    await page.locator('.lead-dock').waitFor();
+    await pressUntilShown(page.locator('.top-lead:visible, .m-lead:visible'), page.locator('.lead-dock'));
   }
   if (options.screen === 'search') {
-    await page.locator('.top-search:visible, .m-top-end [aria-haspopup=dialog]:visible').click();
-    await page.locator('.pal').waitFor();
+    await pressUntilShown(page.locator('.top-search:visible, .m-top-end [aria-haspopup=dialog]:visible'), page.locator('.pal'));
   }
 }
 
