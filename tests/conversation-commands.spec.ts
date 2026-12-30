@@ -220,7 +220,7 @@ test('a Contributor runs Hermes\'s own commands: each shows its result in the Co
  await run(page,'/moa REPLY The second headline.');
  await expect(noteOf(page,'/moa')).toContainText('MoA one-shot queued with preset default',{timeout:20000});
  await expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText('The second headline.',{timeout:20000});
- // /pause is the Engine's gateway's, run on no socket: hidden. /skills approve is a Manager's.
+ // /pause runs on the Engine's socket and waits for the design of a stop (#5535): hidden. /skills approve is a Manager's.
  await run(page,'/pause');
  await expect(page.getByText('/pause is not open in gtmworks yet.')).toBeVisible({timeout:20000});
  await page.getByRole('button',{name:'Remove /pause'}).click();

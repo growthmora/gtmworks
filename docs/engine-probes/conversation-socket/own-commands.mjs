@@ -5,7 +5,8 @@
 // `/bg` and `/btw` with their own methods (`prompt.background`, `prompt.btw`), `/agents` with `subagent.list` and
 // `process.list`, the others with `slash.exec`. On a throwaway Engine of the pinned image with the fake model; run it
 // through own-commands.sh beside it. It prints one line per answer, with no ids and no times in it, so two runs print the
-// same lines. #1757 adds 17.35 to 17.39: a /bg whose asking socket closed, heard again by a resumed session.
+// same lines. #1757 adds 17.35 to 17.39: a /bg whose asking socket closed, heard again by a resumed session. #5549
+// adds 17.40 to 17.43: what a /pause typed in one Conversation holds.
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {engine,main,fail,must,manage,makeProfile,sleep} from '../engine-stack/engine.mjs';
@@ -215,6 +216,40 @@ await main(async()=>{
  answer('17.38','a task that ended while its asking socket was away, the missed events after a resume',held?`hold its background.complete; text "${short(held.payload?.text)}"`:`hold no background.complete (${[...new Set((missedEnded.events??[]).map(event=>event.type))].join(', ')||'none'})`);
  answer('17.39','the background session\'s stored reply while away',rowsOf(await storedMessages(finishedTask)));
  await again2.close();
+
+ // 7. What a /pause typed in one Conversation holds (#5549): where its stop file is written, and whether a Turn on the
+ // socket still runs while it stands, in that Agent's sessions and in another Agent's.
+ const OTHER='other';
+ if(!(Array.isArray(have)?have:have.profiles).some(row=>row.name===OTHER)) await makeProfile(OTHER);
+ const pausing=openSocket();
+ await pausing.ready;
+ await pausing.must('client.capabilities',{server_requests:true});
+ const stopFiles=()=>execFileSync('docker',['exec',engine.container,'find','/opt/data','-name','ESTOP'],{encoding:'utf8'}).trim().split('\n').filter(Boolean).sort().join(', ')||'none';
+ const here=(await pausing.must('session.create',{profile:PROFILE})).session_id;
+ const there=(await pausing.must('session.create',{profile:OTHER})).session_id;
+ const pause=command=>pausing.must('slash.exec',{session_id:here,command},90000);
+ // How a message sent now ends: refused at once, or the words of the Turn it started, or none within the wait.
+ const sent=async(session,words)=>{
+  const from=pausing.events.length;
+  const got=await pausing.call('prompt.submit',{session_id:session,text:`${mark()}\nREPLY ${words}`});
+  if(got.error) return errorOf(got);
+  const until=Date.now()+20000;
+  for(;;) {
+   const end=pausing.events.slice(from).find(event=>event.session_id===session&&event.type==='message.complete');
+   if(end) return `the Turn ends "${short(end.payload?.text)}", status ${end.payload?.status??'none'}`;
+   if(Date.now()>until) return `no end in 20 s (${[...new Set(pausing.events.slice(from).filter(event=>event.session_id===session).map(event=>event.type))].join(', ')||'no event'})`;
+   await sleep(100);
+  }
+ };
+ await sent(here,'before the pause');
+ await sent(there,'before the pause');
+ await pause('/pause');
+ answer('17.40',`the stop file after /pause in a Conversation of the profile ${PROFILE}`,stopFiles());
+ answer('17.41','prompt.submit in that Conversation while it stands',await sent(here,'while paused'));
+ answer('17.42','prompt.submit in a Conversation of another profile while it stands',await sent(there,'while paused'));
+ await pause('/pause off');
+ answer('17.43','after /pause off',`stop file ${stopFiles()}; prompt.submit in that Conversation: ${await sent(here,'after the pause')}`);
+ await pausing.close();
 
  await socket.close();
 });

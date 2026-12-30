@@ -903,7 +903,8 @@ slash.ts` and `slash-desktop-commands.ts`; `tui_gateway/methods_prompt.py` `prom
 approval is written where the Engine writes one (`tools/write_approval.py` `stage_write`, the profile's own
 `pending/skills/`), since the managed configuration holds the write approvals off (ADR 0062, "Every Agent learns by
 itself"). Run on 2026-12-06, twice, with the same lines; run again on 2026-12-08 with lines 17.35 to 17.39 added, with
-the same lines. No container, volume or network was left.
+the same lines. The lines below are the run on Hermes v1.1.0, of 2026-12-30 (#5549), which added lines 17.40 to 17.43, what
+a `/pause` holds. No container, volume or network was left.
 
 | Command | How Hermes Desktop runs it, and gtmworks with it | What the person reads in gtmworks |
 | --- | --- | --- |
@@ -913,11 +914,11 @@ the same lines. No container, volume or network was left.
 | `/plan <task>`, `/moa <prompt>` | `slash.exec` answers `{type: "send", message}` (17.16, 17.17): the message is the next Turn. `/moa`'s comes with a notice: one Turn on the Mixture of Agents preset. | The Turn, drawn as the person typed the command; `/moa`'s notice is a line of its own. |
 | `/bundles`, `/suggestions`, `/blueprint` | `slash.exec` answers words (17.18 to 17.20); `/blueprint <name>` answers a message to send (read in code: the worker's seed, `{type: "send"}`). | The Engine's words, one line. |
 | `/whoami` | `slash.exec` answers the socket's client: "cli (local terminal) … unrestricted … all available" (17.21). The Engine gates no command on a socket (5.13). | gtmworks's own answer: the person's Role, whose written Roles are the commands' only gate. |
-| `/pause`, `/pause off` | **Not on a socket session.** The catalogue does not list it (17.22) and `slash.exec` answers "Unknown command" (17.23, 17.24): it is the messaging gateway's (`gateway_only`, `gateway/run_busy.py`). Read in code: the emergency stop it sets (`agent/estop.py`) is read by the gateway, cron, Kanban and goal loops, never by a socket Turn (`tui_gateway/` reads none of it). | Hidden (`lib/engine-commands.mjs`, group `gateway`), and written on #1460 for Omar. |
+| `/pause`, `/pause off` | `slash.exec` answers the Engine's words (17.23, 17.24), and the catalogue lists the command (17.22). On v0.23.0 it did neither: `/pause` was the messaging gateway's. It writes the stop file `ESTOP` in the home of the Conversation's own profile (17.40), and `/pause off` removes it (17.43). A Turn on the socket never reads it: a message sent while it stands runs, in that Conversation and in another profile's (17.41, 17.42), though the help of `hermes pause` says Desktop turns are held. Read in code, not run: `agent/estop.py` looks in a process's own profile, then in the Engine's root home, and what asks it is the scheduler of Routines (`cron/scheduler_tick.py`), the dispatcher of Task workers (`gateway/kanban_watchers_common.py`), heartbeats and loops (`gateway/run_goals.py`) and new messages of the messaging gateway (`gateway/run_inbound.py`). | Hidden (`lib/engine-commands.mjs`, group `stop`): "/pause is not open in gtmworks yet." Nothing in gtmworks shows that a Company's work is stopped, and which Agents' Routines and Tasks a `/pause` typed in one Conversation stops is not proved. Whether it opens is decided in #5535. |
 | `/skills pending\|approve\|reject\|diff`, `/memory pending` | `slash.exec` (17.25 to 17.34). An approved Skill is the profile's at once (17.29); a rejected one is gone (17.31). The worker's first line is its progress, "⏳ Processing skills command...". | The Engine's words, its progress line left out. Manager and up; a Contributor's is refused with who can run it. |
 
 ```
-engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+engine nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e
 17.1 prompt.background {session_id, text} answers: task_id; task_id bg_<id>
 17.2 the background.complete event on the parent session carries: task_id, text; text "done in the background"
 17.3 GET /api/sessions/<task_id>?profile= reads a stored session: 200; source tui; title "Earlier turns, summarised #2"; parent_session_id none
@@ -957,6 +958,10 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 17.37 the background session's stored reply after the drop: user "probe <id> | DELAY 8 | REPLY the background reply after the …", assistant "the background reply after the drop"
 17.38 a task that ended while its asking socket was away, the missed events after a resume: hold its background.complete; text "the background reply while away"
 17.39 the background session's stored reply while away: user "probe <id> | DELAY 3 | REPLY the background reply while away", assistant "the background reply while away"
+17.40 the stop file after /pause in a Conversation of the profile chat: /opt/data/profiles/chat/ESTOP
+17.41 prompt.submit in that Conversation while it stands: the Turn ends "while paused", status complete
+17.42 prompt.submit in a Conversation of another profile while it stands: the Turn ends "while paused", status complete
+17.43 after /pause off: stop file none; prompt.submit in that Conversation: the Turn ends "after the pause", status complete
 ```
 
 # 10. References with "@" (#1501)
