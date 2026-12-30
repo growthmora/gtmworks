@@ -46,10 +46,10 @@ test('the words alone reach Hermes\'s speech, in Arabic and in English, so the v
  assert.deepEqual(out.spoken.slice(0,2),[[['Good morning'],{}],[['صباح الخير'],{}]]);
  assert.deepEqual(Object.keys(out.schema.parameters.properties),['text']);
 });
-test('a chat is answered with the sound\'s name and no path, each part of a long one; a Routine with the line that hands it over',()=>{
+test('a chat is answered with the sound\'s name, which the chat draws, and its path, for the Agent\'s own work; a Routine with the line that hands it over',()=>{
  const {one,team,long,routine}=out.said;
  assert.deepEqual([one.voice_note,team.voice_note,long.voice_note],[['tts_1.mp3'],['tts_1.mp3'],['tts_2.part01.mp3','tts_2.part02.mp3']]);
- assert.ok(!JSON.stringify([one,team,long]).includes(out.folder));
+ assert.deepEqual([one.files,long.files],[[`${out.folder}/tts_1.mp3`],[`${out.folder}/tts_2.part01.mp3`,`${out.folder}/tts_2.part02.mp3`]]);
  assert.deepEqual(routine.lines,[`MEDIA:${out.folder}/tts_1.mp3`]);
 });
 test('a path, a speed or a voice from the Agent is refused before anything is spoken, and so is a place with no sound',()=>{
