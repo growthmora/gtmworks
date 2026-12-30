@@ -540,3 +540,26 @@ test('/moa as a new chat\'s first message is one message, with its notice',async
  await page.reload();
  await expect(people(page)).toHaveText([/^Pick one\./],{timeout:20000});
 });
+
+// #5640: a command's answer of many lines (/context's) reads as the Engine laid it out wherever a command runs. A Team
+// chat drew it as one paragraph, its page never loading the line's rules, and a phone centred each of its lines.
+test('a long command answer keeps its lines in a Team chat and a Conversation, read from their start at both widths',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh(contributor);
+ fake.settings.chat.outputs.set('context','Conversation: 2 messages\n  user: 1, assistant: 1\n\nContext window: 19,924 / 128,000 tokens (16%)');
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/team/${agent}`);
+ for(const path of [`/c/rs-learning/team/${agent}`,`/c/rs-learning/conversations/${conversation}`]) {
+  // A full load each time: what one page loaded must not stand in for the other's.
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto(path);
+  await commandsReady(page);
+  await run(page,'/context');
+  const out=noteOf(page,'/context').locator('.turn-note__out');
+  await expect(out).toContainText('Context window',{timeout:20000});
+  for(const width of [1440,390]) {
+   await page.setViewportSize({width,height:width===390?844:900});
+   await expect(out,`${path} at ${width}`).toHaveCSS('white-space','pre-wrap');
+   await expect(out,`${path} at ${width}`).toHaveCSS('text-align','start');
+  }
+ }
+});
