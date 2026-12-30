@@ -495,6 +495,8 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]) test(`at
   await shot('rule-stopped');
   await inner.locator('[data-auv="activity"]').click();
   await expect(inner.locator('#automation-panel')).toContainText(en.ruleNoLongerManages);
+  // What the rule did reads as lines of words, a long maker's name beside it and all.
+  expect((await inner.locator('.rule-log li p').first().boundingBox())!.width).toBeGreaterThan(180);
   await shot('rule-log');
  } finally { await admin.context.close(); }
 });

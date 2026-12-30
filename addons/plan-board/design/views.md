@@ -144,7 +144,7 @@ Focus (`public/page/focus-view.js`, `public/focus.css`) is a view of the switche
 - It has no control that decides, moves or dates a card. Your Review leads to "Review content" with the one filled button.
 - The Filter narrows the cards listed and never a section's number; a section that hides some says how many.
 - The schedule list is chosen in a panel of the board menu, "Schedule list", by an Admin. With none, Focus shows no Scheduled and no No date, and tells an Admin so in one line with a button to choose it.
-- On the Calendar, cards said to be one piece's channels and due at the same minute are one entry (`.cal-piece`): the piece's name once in semibold, then a row for each channel with its own box and button. It is dragged, or moved by Alt and an arrow, whole; a move that is refused puts every card back on its date and says so. The schedule list's cards with no due date stand in one line over the days, which scrolls sideways.
+- On the Calendar, cards said to be one piece's channels and due at the same minute are one entry (`.cal-piece`): the piece's name once in semibold, then a row for each channel with its own box and button. It is dragged, or moved by Alt and an arrow, whole; a move that is refused puts every card back on its date and says so. The Filter shows an entry whole while it shows one of its cards. The schedule list's cards with no due date stand in one line over the days, which scrolls sideways.
 - In the Table a card's number stands after its name at `pb-fs-12` in `pb-list-fg-subtle`, as in Focus. The Filter's keyword finds that number alone, with or without `#`.
 - On a phone each control is 44 px high and a card's name has a line to itself.
 

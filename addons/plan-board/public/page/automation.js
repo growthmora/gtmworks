@@ -506,7 +506,7 @@ export function drawAutomation() {
   const back = t('automationBackTo', held.board.name);
   const pageHead = el('header', { class: 'au-pagehead' },
     el('button', { type: 'button', class: 'ibtn au-x', id: 'automation-close', 'aria-label': back, title: back, onclick: closeAutomation }, icon('chevLeft', 16)),
-    icon('bolt'), el('p', { class: 'au-pagetitle' }, el('strong', { text: t('automation') }), el('span', { class: 'au-pageboard', dir: 'auto', text: ` · ${held.board.name}` })),
+    icon('bolt'), el('p', { class: 'au-pagetitle' }, el('strong', { text: t('automation') }), el('span', { class: 'au-pageboard' }, ' · ', el('bdi', { text: held.board.name }))),
     mayChange() ? null : el('span', { class: 'au-viewonly', text: t('automationViewOnly') }));
   const panel = el('section', { class: 'au-panel', role: 'dialog', 'aria-label': t('automation') }, pageHead, el('div', { class: 'au-body' }, drawSide(), main));
   panel.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); closeAutomation(); } });

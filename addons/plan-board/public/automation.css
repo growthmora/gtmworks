@@ -73,13 +73,13 @@
 .rule-activity h4 { margin: 0; font-size: 16px; line-height: 20px; }
 .rule-log-filter { display: flex; align-items: center; gap: 8px; margin-block: 8px; font-size: 13px; color: var(--pb-list-fg-subtle); }
 .rule-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
-.rule-log li { display: flex; align-items: baseline; gap: 8px; padding: 12px 0; border-block-end: 1px solid var(--pb-divider); font-size: 14px; }
-.rule-log li p { margin: 0; overflow-wrap: anywhere; flex: 1; }
+.rule-log li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 12px 0; border-block-end: 1px solid var(--pb-divider); font-size: 14px; }
+.rule-log li p { margin: 0; overflow-wrap: anywhere; flex: 1 1 200px; }
 .rule-severity { flex: none; font-size: 12px; font-weight: 600; color: var(--pb-list-fg-subtle); }
 .rule-log li[data-severity="warning"] .rule-severity { color: var(--pb-acc-yellow-3); }
 .rule-log li[data-severity="error"] .rule-severity { color: var(--pb-text-danger); }
 .rule-log li[data-outcome="failed"] p, .rule-log li[data-outcome="stopped"] p { color: var(--pb-text-danger); }
-.rule-log time { flex: none; font-size: 12px; color: var(--pb-list-fg-subtle); }
+.rule-log time { min-width: 0; overflow-wrap: anywhere; font-size: 12px; color: var(--pb-list-fg-subtle); }
 .rule-templates { margin-top: 8px; }
 .rule-templates h4 { margin: 0 0 8px; font-size: 16px; line-height: 20px; }
 .report-templates { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
