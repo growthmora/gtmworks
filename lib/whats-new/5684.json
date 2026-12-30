@@ -1,0 +1,8 @@
+{
+ "issue": 5684,
+ "date": "2026-12-30",
+ "en": {
+  "title": "A first install that stopped is no longer called an update",
+  "body": "If your first install stops partway, gtmworks now says the install did not finish."
+ }
+}
