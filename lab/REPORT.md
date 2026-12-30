@@ -73,10 +73,10 @@ No one landed in another Company's page or another person's session, and nobody 
 - **"Per day" on Usage is in UTC.** The Engine groups the days itself. The page now says so.
 - **Used links stay on the Administrator's open page** until Done is pressed, though the table above them already shows who joined.
 
-## Questions for Omar
+## Questions for Omar, both answered
 
-1. **Where should a person in several Companies land after signing in?** Today it is the first by name, not the one they used last. For someone added to a second Company in their first week, that may be the wrong one each morning. Remembering it is something new to keep.
-2. **What should happen when the only Administrator is away?** A Manager can make password links, change Roles below their own and read everything, but nobody can invite a person, connect an AI account or an App. The only way on is a second Administrator made beforehand, and nothing suggests one.
+1. **Where should a person in several Companies land after signing in?** The last Company they used. Built in #5079 (#4796): each browser remembers it, and one that remembers none, or a Company the person has left, gives the first by name.
+2. **What should happen when the only Administrator is away?** Settings › Members now suggests that a Company's only Administrator name a second. Built in the same pull request.
 
 ## Tried and found sound
 
