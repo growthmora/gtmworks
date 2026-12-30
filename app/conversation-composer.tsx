@@ -394,7 +394,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const clashes=(list:SlashList|null,name:string)=>!!slash&&isListed(list,name);
  const clash=(files.length>0||links.length>0||linking.chats.length>0||cites.length>0||things.length>0||!!replyTo||people.length>0)&&clashes(slashList,leading);
  // A command that writes no message carries no board, so the box then says nothing of one. A Skill's words are a message.
- const boardless=clashes(slashList,leading)&&!slashList?.skills.some(entry=>entry.name===leading)&&!writesMessage(leading)&&leading!=='/steer';
+ const boardless=clashes(slashList,leading)&&!slashList?.skills.some(entry=>entry.name===leading)&&!writesMessage(leading,chips[0]?text:text.trim().slice(leading.length))&&leading!=='/steer';
  const carriesNow=()=>boardless||editing?[]:carrying.now();
  // Words past the limit as they would be sent (#1585, lib/message-length.mjs): the line under the box names the limit,
  // Send is off and the words stay, as for files. A box that takes any file says to attach them as one.

@@ -3,6 +3,7 @@ promise: "/" in a private Conversation (#1490): a Contributor gets the commands 
 promise, /bg a new Conversation of the person's in their list that opens, /pause hidden, a Contributor's /skills refused, and a Manager's /skills pending, diff, approve and reject leaving the Agent the Skill, and /memory pending.
 promise: A message sent with a command is drawn once, by the words the session holds of it (#5571).
 promise: /moa sent while the Agent works sends nothing and keeps its words in the box (#5574).
+promise: Two /plan messages that waited together are drawn as typed once their Turn ended, with nothing of the Engine's prompt (#5585).
 runtime: 45 s
 also guarded by: engine-commands.test.mjs (every Role without a browser)
 decision: new (#1490)
@@ -19,4 +20,5 @@ decision: new (#1490)
 | `conversation-commands.spec.ts` "/moa sent while the Agent is idle is one message with its notice, through its Turn and after it, and the same words sent twice are two" | stays | New (#5571): /moa's message is drawn once while its Turn runs, after it and after a reload; sent again it is a second message. |
 | `conversation-commands.spec.ts` "/moa sent while the Agent works says to stop the reply first, sends nothing and leaves its words in the box, and goes once the reply ended" | stays | New (#5574), in place of the /moa waiting behind a reply of #5571: the line says to stop the reply, the Engine is asked nothing, no message is drawn, and Enter sends the same words once the reply ended. |
 | `conversation-commands.spec.ts` "the same command waiting twice behind a reply is two messages, with no reload" | stays | Kept from #5571's /moa case (#5574), on /plan: the same words queued twice are two messages while they wait. |
+| `conversation-commands.spec.ts` "two /plan messages that waited together are drawn as typed once their Turn ended, with nothing of the Engine's prompt" | stays | New (#5585): the Engine keeps the two as one row; both commands show once each after the Turn and after a reload, and no line of the prompt /plan writes. |
 | `conversation-commands.spec.ts` "/moa as a new chat's first message is one message, with its notice" | stays | New (#5571): the first message handed to the Conversation holds the bare words, so it is drawn once through its Turn and after a reload. |

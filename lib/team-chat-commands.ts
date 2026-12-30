@@ -3,7 +3,7 @@ import { agentEngine, type ProfileEngine } from './engine/handle.mjs';
 import { argumentsFor, beginsCommand, commandsFor, firstWord, helpWords, typedCommand, type Catalogue, type RefusedFor } from './engine-commands.mjs';
 import { keptRun, roleOf } from './conversation-commands.mjs';
 import { roleAtLeast } from './member-roles.mjs';
-import { commandInvocationText, personsMessage, writesMessage } from './skill-invocation.mjs';
+import { commandInvocationText, onlyWrites, personsMessage, writesMessage } from './skill-invocation.mjs';
 import type { CarriedRef } from './carried-boards.mjs';
 import { carriedFor } from './carried-check.mjs';
 import { sendTeamChat } from './team-chat';
@@ -111,9 +111,9 @@ async function runOnce(db:Database,{company,agent,person,text,sendKey,carry=[]}:
  if(typed.kind==='help') return {state:'output',name,output:helpWords(read.role,read.catalogue,team)};
  // The Engine runs a plugin's command before a Skill of the same name, so a lost answer then may be the plugin's work.
  const shadowed=read.catalogue.plugins.some(each=>each.name.toLowerCase()===name.toLowerCase());
- const builds=typed.kind==='skill'?!shadowed:typed.kind==='command'&&writesMessage(name);
+ const builds=typed.kind==='skill'?!shadowed:typed.kind==='command'&&onlyWrites(name);
  // The board open beside the chat (#5173) goes with the message it writes, and is asked before it runs.
- const refs=builds?carry:[]; const carried=await carriedFor(db,{company,person,agent,refs});
+ const refs=builds||typed.kind==='command'&&writesMessage(name,arg)?carry:[]; const carried=await carriedFor(db,{company,person,agent,refs});
  if(carried.state!=='ok') return {state:'failed',error:carried.error,status:carried.status};
  // A goal or a loop keeps the Agent working by itself, so it runs only where its shelf shows it and ends it (#5069): a plugin of
  // an earlier release runs the command and has no shelf.

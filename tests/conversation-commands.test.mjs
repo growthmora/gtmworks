@@ -232,6 +232,39 @@ test('an image named with "@" in a /moa message is staged and goes with it', asy
  });
 });
 
+// #5585: /goal with words and /blueprint with a name answer a message to send too; /goal's control words do not.
+test('the message /goal or /blueprint writes names the board beside the chat, one that may not be named sets no goal, and /goal pause names none', async () => {
+ const map={kind:'whiteboard',id:randomUUID()}; let there=true; const carry=[{board:map}]; const board=[{board:{...map,name:'Autumn map'}}];
+ await newChat(async({state,send})=>{
+  const conversation=randomUUID();
+  assert.equal((await send(conversation,'/goal ship the launch page',{carry})).state,'started');
+  assert.deepEqual(carriedOf(state.submitted.at(-1).text),{words:'ship the launch page',carries:board});
+  assert.equal((await send(randomUUID(),'/blueprint morning-brief',{carry})).state,'started');
+  assert.deepEqual(carriedOf(state.submitted.at(-1).text).carries,board);
+  there=false; const before=[state.ran.length,state.submitted.length];
+  assert.deepEqual(await send(conversation,'/goal ship the next page',{carry}),{state:'failed',error:'carriedGone',status:409});
+  assert.deepEqual([state.ran.length,state.submitted.length],before);
+  assert.equal((await send(conversation,'/goal pause',{carry})).state,'output'); assert.equal(state.submitted.length,before[1]);
+ },()=>there?[{id:map.id,title:'Autumn map',archived:false}]:[]);
+});
+
+test('a file and an image named with "@" in a /goal or /blueprint message are staged and named in it, and the goal keeps the words typed', async () => {
+ await newChat(async({fake,state,send,profile})=>{
+  fake.settings.files.set(`/opt/data/work/${profile}`,['shot.png','notes.md'].map(name=>({name,size:4,mtime:1})));
+  for(const name of ['shot.png','notes.md']) fake.settings.fileBytes.set(`${workFolder}/${profile}/${name}`,{body:new Uint8Array(4)});
+  const conversation=randomUUID();
+  const goal=await send(conversation,'/goal ship what @file:notes.md says, like @image:shot.png'); assert.equal(goal.state,'started',JSON.stringify(goal));
+  assert.deepEqual(state.attached.map(({kind,name})=>[kind,name]),[['file','notes.md'],['image','shot.png']]);
+  assert.match(goal.words,/^ship what @file:\S*\/\S*notes\S*\.md says, like @image:shot\.png$/); assert.ok(state.submitted.at(-1).text.startsWith(goal.words));
+  assert.deepEqual([...state.goals.values()].map(each=>each.title),['ship what @file:notes.md says, like @image:shot.png']);
+  // The Engine's message holds only the automation's name, so what was named after it follows it.
+  const automation=await send(randomUUID(),'/blueprint morning-brief @file:notes.md'); assert.equal(automation.state,'started',JSON.stringify(automation));
+  assert.match(automation.words,/^\/blueprint morning-brief\n\n@file:\S*\/\S*notes\S*\.md$/);
+  // One that is not there sets no goal.
+  const ran=state.ran.length; assert.equal((await send(conversation,'/goal read @file:gone.md')).error,'conversationReferenceMissing'); assert.equal(state.ran.length,ran);
+ });
+});
+
 // #5574: the Engine spends /moa's model on the Turn that runs, so gtmworks does not ask for it then.
 test('/moa sent while the Agent works, or while a message waits for its limit\'s reset, says it is busy: the Engine gets nothing, and the waiting retry stays', async () => {
  await newChat(async({fake,state,send,profile})=>{

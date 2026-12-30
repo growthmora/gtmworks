@@ -1,0 +1,5 @@
+{
+ "issue": 5585,
+ "date": "2026-12-30",
+ "en": { "title": "/goal and /blueprint take your files and board with them", "body": "In a private chat, the message /goal or /blueprint sends now carries the files you name with @ and the board beside the chat, and commands sent together while the agent is replying are each shown as you typed them." }
+}

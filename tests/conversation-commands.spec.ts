@@ -504,6 +504,28 @@ test('the same command waiting twice behind a reply is two messages, with no rel
  await expect(page.locator('.msg.is-queued')).toHaveCount(0,{timeout:30000});
 });
 
+// #5585: the Engine keeps what waited together as one row, which holds each command's whole prompt.
+test('two /plan messages that waited together are drawn as typed once their Turn ended, with nothing of the Engine\'s prompt',async({page})=>{
+ test.setTimeout(180000);
+ const conversation=await fresh(contributor);
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await commandsReady(page);
+ await box(page).fill('Write the copy.\nPARTIAL The copy\nHOLD\nREPLY The copy.'); await box(page).press('Enter');
+ await expect(page.locator('li[data-live]')).toContainText('The copy',{timeout:30000});
+ for(const [at,typed] of ['/plan the spring sale','/plan the summer sale'].entries()) {
+  await box(page).fill(typed); await box(page).press('Enter');
+  await expect(page.locator('.msg.is-queued')).toHaveCount(at+1,{timeout:20000});
+ }
+ release();
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveCount(2,{timeout:30000});
+ for(const again of [false,true]) {
+  if(again) await page.reload();
+  await expect(people(page).filter({hasText:'/plan the spring sale'})).toHaveCount(1,{timeout:20000});
+  await expect(people(page).filter({hasText:'/plan the summer sale'})).toHaveCount(1);
+  await expect(page.locator('body')).not.toContainText(/PLAN MODE|Write the plan for an implementer/);
+ }
+});
+
 test('/moa as a new chat\'s first message is one message, with its notice',async({page})=>{
  test.setTimeout(120000);
  await newChat(page,'reviewer@example.com');

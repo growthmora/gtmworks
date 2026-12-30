@@ -189,6 +189,18 @@ test('a goal is the Member\'s own message in its own words, a loop answers its w
  world.shelves.length=0; world.answer=()=>({state:'output',output:'Two bundles.'}); await run('/bundles'); assert.deepEqual(world.shelves,[]);
 });
 
+// #5585: a goal's message carries the board, and yet /goal is no command that only writes one: it sets the goal.
+test('a goal\'s message is sent with the board beside the chat, /goal pause asks of none, and a goal whose answer was lost may have run',async()=>{
+ const carry=[{board:{kind:'whiteboard',id:randomUUID()}}]; const asked=[]; world.carried=async send=>{ asked.push(send.refs); return {state:'ok',carries:[]}; };
+ world.answer=()=>({state:'send',message:'draft the plan',notice:''});
+ assert.equal((await run('/goal draft the plan',randomUUID(),{carry})).state,'started'); assert.deepEqual([asked,world.sent[0].carry],[[carry],carry]);
+ world.answer=()=>({state:'output',output:'⏸ Goal paused'});
+ assert.equal((await run('/goal pause',randomUUID(),{carry})).state,'output'); assert.deepEqual(asked.at(-1),[]);
+ world.answer=()=>({state:'unknown'}); const lost=randomUUID(); world.asked.length=0;
+ for(const time of [1,2]) assert.equal((await run('/goal ship it',lost,{carry})).error,'commandUnknown',`time ${time}`);
+ assert.deepEqual(world.asked.map(each=>each.builds),[false]);
+});
+
 test('a Role that may not start a goal or a loop is refused by the server however it asks',async()=>{
  assert.deepEqual(await run('/loop 10m look'),{state:'refused',name:'/loop',who:'manager'});
  world.role='viewer'; for(const text of ['/goal ship it','/goal add a title','/loop 10m look']) assert.equal((await run(text)).state,'refused',text);
