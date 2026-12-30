@@ -54,8 +54,9 @@ shows them, and Hermes's `/pause` stays locked, until the spec that follows is b
    and Settings links to it. A part of the account kept back for people comes only after a person's chat was refused because the
    Agents had used the account up.
 9. **The limits below Hermes's own go.** A goal and a sub-agent take Hermes's numbers. A command that asks for a yes passes in a
-   Routine's Run as in a Task's, both in the Work sandbox, which holds no key. Hermes's proposals of Routines are switched on with the
-   Inbox that shows them.
+   Routine's Run as in a Task's, both in the Work sandbox, which holds no key. A Routine may click and type on its Screen as a Task
+   does, and publishing and spending there are held by the rule's words until the press that holds them in code is built (#5538, #5570).
+   Hermes's proposals of Routines are switched on with the Inbox that shows them.
 
 ## Considered options
 
