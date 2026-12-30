@@ -128,6 +128,7 @@ test('a Routine says why its last run failed when the provider refused it, and t
   // A cause none here knows is said to be unknown, as a Task's is; a run that was cancelled ended in no error.
   assert.deepEqual(await last('RuntimeError: HTTP 500: upstream error'),['failed','unknown']);
   assert.deepEqual(await last('cancelled','cancelled'),['failed',null]);
+  assert.deepEqual(await last('interrupted'),['failed',null],'a run a restart cut off has no cause unknown');
   assert.deepEqual(await last('Script exited with code 1: HTTP 401 from the shop'),['failed',null],'a script\'s own words are not the model provider\'s');
   assert.deepEqual(await last(null,'ok'),['ok',null]);
   // On the page of the run that failed, and not of an earlier one: the job keeps the reason of its last run alone.
