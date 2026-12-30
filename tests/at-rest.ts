@@ -110,15 +110,15 @@ export async function whereMeasuredIsNow(page: Page, point: { x: number, y: numb
       // the list. A person scrolls to the card first, and so does the press.
       if (now && await element.evaluate(cutOff, place(now)).catch(() => false)) { await element.scrollIntoViewIfNeeded(); now = await held.what.boundingBox(); }
       // Drawn anew meanwhile, what was read is of an element that left the page: the one there now is found and looked at (#5557).
-      if (Date.now() < until && await left(element)) continue;
+      if (Date.now() < until && await offThePage(element)) continue;
       return now ? place(now) : point;
     } catch (error) {
-      if (Date.now() >= until || !await left(element)) throw error;
+      if (Date.now() >= until || !await offThePage(element)) throw error;
     } finally { await element.dispose().catch(() => {}); }
   }
 }
 /** Whether an element was taken off the page. */
-const left = (element: ElementHandle<Node>) => element.evaluate(node => !node.isConnected).catch(() => false);
+const offThePage = (element: ElementHandle<Node>) => element.evaluate(node => !node.isConnected).catch(() => false);
 /** In the page: whether something that scrolls or clips around the element, or the window, leaves the point out of sight. */
 function cutOff(element: Element, { x, y }: { x: number, y: number }) {
   // One that left the page has no styles to read, and is cut off by nothing.
