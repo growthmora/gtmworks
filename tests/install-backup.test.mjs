@@ -716,6 +716,26 @@ test('the archive never takes the last of the disk, and is written once', t => {
  assert.match(failed.stderr,/^The backup could not compress the archive \(is the disk full\?\), so nothing was archived\.$/m);
 });
 
+test('an archive takes a backup\'s name only once all of it is there', t => {
+ const directory=mkdtempSync(join(tmpdir(),'gtmworks-archive-place-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ for(const folder of ['bin','.install-lock','disk']) mkdirSync(join(directory,folder));
+ const install=readFileSync('scripts/install.sh','utf8'),start=install.indexOf('backup_place() {'),script=install.slice(start,install.indexOf('\n}\n',start)+3);
+ // mv to another disk is a copy: this one is cut off half way by a full one.
+ writeFileSync(join(directory,'bin/mv'),'#!/bin/sh\n[ -z "${FULL:-}" ] || { head -c 4 "$1" > "$2"; echo "mv: write error: No space left on device" >&2; exit 1; }\nPATH=/usr/bin:/bin exec mv "$@"\n',{mode:0o755});
+ const run=(/** @type {Record<string,string>} */ extra)=>{ writeFileSync(join(directory,'.install-lock/backup.tgz'),'the whole archive');
+  return spawnSync('sh',['-c',`set -eu\n${script}backup_place disk && printf %s "$archive"`],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,...extra}}); };
+ const full=run({FULL:'yes'});
+ assert.equal(full.status,1);
+ assert.match(full.stderr,/No space left on device\nThe archive could not be put in disk \(.*\), so nothing was archived\./);
+ assert.deepEqual(readdirSync(join(directory,'disk')),[],'nothing of it is left');
+ const whole=run({});
+ assert.equal(whole.status,0,whole.stderr);
+ assert.match(whole.stdout,/^disk\/gtmworks-\d{8}T\d{6}Z-\d+\.tgz$/);
+ assert.equal(readFileSync(join(directory,whole.stdout),'utf8'),'the whole archive');
+ assert.equal(readdirSync(join(directory,'disk')).length,1);
+});
+
 // ADR 0048: Git makes a copy on the same disk out of second names, and that copy was broken after a restore. tar writes a
 // second name as a link, which a restore refuses, so the helper's own script runs here over a staging folder.
 test('a file with several names is in the archive under each of them, and never as a link', t => {
