@@ -102,6 +102,9 @@ function places(tree, pattern, keep) {
  return [...found];
 }
 const arabicOutside = tree => places(tree, arabicLetter, path => cleaned(path, arabicToClean) && !aboutArabic.has(path));
+// The files on the list with nothing Arabic left in them. A mark that several scripts share, such as the question mark, is a
+// reason to be on it too, though the check above looks for letters alone.
+const noLongerArabic = (tree, list = aboutArabic) => [...list.keys()].filter(path => !/\p{Script_Extensions=Arabic}/u.test(tree.get(path) ?? ''));
 const namesOutside = (tree, names = businessNames) => places(tree, namesPattern(names), path => cleaned(path, namesToClean));
 const none = (found, instead) => assert.equal(found.length, 0, `${instead}\n${found.join('\n')}`);
 
@@ -112,10 +115,8 @@ test('no picture of a pull request is tracked', () => {
 
 test('no Arabic letter stands outside the files about Arabic writing', () => {
  none(arabicOutside(texts), 'Write these in English. A file that is about Arabic writing goes on `aboutArabic` in this test, with its reason:');
- for (const [path, reason] of aboutArabic) {
-  assert.ok(reason.trim(), `${path} says why it holds Arabic`);
-  assert.match(texts.get(path) ?? '', /\p{Script_Extensions=Arabic}/u, `${path} holds no Arabic any more: take it off \`aboutArabic\``);
- }
+ for (const [path, reason] of aboutArabic) assert.ok(reason.trim(), `${path} says why it holds Arabic`);
+ assert.deepEqual(noLongerArabic(texts), [], 'These hold no Arabic any more: take them off `aboutArabic`');
 });
 
 test('no name of a real business', () => {
@@ -132,6 +133,7 @@ test('each of the three finds its fault in a made-up tree, and says the place an
   ['lib/search.mjs', arabic], ['GLOSSARY.md', arabic], ['lib/arabic-search.mjs', arabic], ['tests/a.test.mjs', arabic], ['PRODUCT.md', 'Plain English.'],
  ]);
  assert.deepEqual(arabicOutside(tree), ['README.md:2', 'design-reference/app.js:1', 'lib/whats-new/1.json:2', 'lib/whats-new.json:1', 'lib/search.mjs:1', 'GLOSSARY.md:1']);
+ assert.deepEqual(noLongerArabic(tree, new Map([['lib/search.mjs', 'x'], ['PRODUCT.md', 'x'], ['gone.mjs', 'x']])), ['PRODUCT.md', 'gone.mjs']);
  const named = new Map([
   ['ROADMAP.md', 'First.\nFor Z&Q Bakery.\nAt zqbakery.example.\nzq-bakery\nZ.Q.\nBakery'], ['PRODUCT.md', "'a\\nQuuxCo'"], ['SECURITY.md', 'example.com/a%20quuxco'],
   ['README.md', 'Jazz q bakery, aquuxco.'], ['lib/whats-new/2.json', 'Quuxco'], ['tests/a.test.mjs', 'Quuxco'],

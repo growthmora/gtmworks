@@ -1,5 +1,5 @@
 file: `demo-seed.spec.ts`
-promise: `npm run demo:seed` fills a fresh local app with one believable marketing team, with no model call and no provider key (#3921): a Company, its people and their Roles in gtmworks, and four or five Agents with profiles, Abouts and looks, a Team chat, three private Conversations with back-and-forth, a Plan board and a Kanban board with a Task in every Engine column, four Routines and finished work for Numbers; a second run leaves one copy, and Lead's imported Bot Chat is found by gtmworks and accepts a team-chat send.
+promise: `npm run demo:seed` fills a fresh local app with one believable marketing team, with no model call and no provider key (#3921): a Company, its people and their Roles in gtmworks, and four or five Agents with profiles, Abouts and looks, a Team chat, three private Conversations with back-and-forth and two Arabic messages from people, a Plan board and a Kanban board with a Task in every Engine column, four Routines and finished work for Numbers; a second run leaves one copy, and Lead's imported Bot Chat is found by gtmworks and accepts a team-chat send.
 runtime: 10 s
 decision: new (#3921)
 

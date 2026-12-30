@@ -127,7 +127,7 @@ export function StepsList({steps,c,cb,opened,standing=false,toggled,opening,know
  // A live Turn's call running now is drawn at the list's end (#1475) but is not yet used: the count is of those that ended,
  // and a list of only that call reads Running.
  const count=steps.list.filter(step=>!(opening?.live&&step.state==='started')).length;
- // Each count takes its number's form (#1415): Egyptian Arabic's plural for three to ten (tools, minutes, seconds) and the
+ // Each count takes its number's form (#1415, lib/i18n.mjs): once Egyptian Arabic's own plural for three to ten and the
  // singular otherwise, as the reference does up to ten; English's plural from two.
  const used=count||!steps.list.length?c(...counted('stepsUsed',count)):c('stepRunning');
  const minutes=Math.floor((steps.seconds??0)/60); const seconds=(steps.seconds??0)%60;

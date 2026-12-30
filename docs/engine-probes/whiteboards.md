@@ -24,7 +24,7 @@ have made.
 
 ## A whole talk about a board (#5240)
 
-Asked on 2026-12-26 on the same Engine, once in English and once in Arabic, each in a new private Conversation on a board of 100 nodes made
+Asked on 2026-12-26 on the same Engine, once in English and once in Arabic (the table gives the English words; the Arabic ones asked the same), each in a new private Conversation on a board of 100 nodes made
 before it (a Goal, 5 Strategies, 20 Decisions, the rest Work and no level). Here nothing the model does was written beforehand: each request of the Engine's
 was handed as it was to a language model, a Claude agent told only to answer as the model behind it.
 

@@ -10,7 +10,7 @@
 # and removes every container, network, volume and image it made. It touches no other container.
 set -eu
 
-# The machine's shared heavy lock, so a Docker build here never runs beside another thread's.
+# The heavy lock this user's runs share (GTMWORKS_HEAVY_LOCK names another), so a Docker build here never runs beside another thread's.
 LOCK=${GTMWORKS_HEAVY_LOCK:-${XDG_CACHE_HOME:-$HOME/.cache}/gtmworks/heavy.lock}
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=${REPO:-$(cd "$HERE/../../.." && pwd)}

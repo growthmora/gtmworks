@@ -1,7 +1,7 @@
 // Text as the board's filter and search compare it (#1390): lower case, and with the marks a person may or may not type
 // left out, so a word is found however it was written. Latin accents go (é is e); in Arabic the short vowels and the
 // other marks over and under a letter (tashkeel), the tatweel that stretches a word, and the hamza over or under an alef
-// (all read as the bare alef), which NFKD writes as a mark after the letter; alef wasla is alef, alef maqsura is ya and teh marbuta is ha,
+// (or a madda on it: all are the bare alef), which NFKD writes as a mark after the letter; alef wasla is alef, alef maqsura is ya and teh marbuta is ha,
 // a hamza on its own is left out, the Persian keyboard's ya and kaf are the Arabic ones, the digits of either keyboard are
 // one digit, and the direction marks a phone leaves in copied text are nothing; and a name in
 // Abd is one word however it was spaced (Abd Allah and Abdallah). The rest of gtmworks compares them so too
