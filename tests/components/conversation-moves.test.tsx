@@ -66,6 +66,8 @@ const open = async (messages: Messages, { width = 1440 }: { width?: number } = {
  await expect.poll(() => screen.container.querySelectorAll('[data-prompt]').length).toBeGreaterThan(0);
  // Put the reader at the end this Conversation opened on.
  scrollTo(transcript(), transcript().scrollHeight);
+ // The rail marks the prompt in view a frame later, later still on a busy machine: the last one, before a test goes on (#5518).
+ await expect.poll(() => screen.container.querySelector('.rail') && !screen.container.querySelector('.rail__i:last-child [aria-current="true"]')).toBeFalsy();
  return { screen, transcript };
 };
 // How far a prompt's top sits below the transcript's own top, as the reader sees it.
