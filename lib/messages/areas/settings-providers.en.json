@@ -153,5 +153,6 @@
   "providersUsageReadAt": "Last read {0}",
   "providersUsageRefresh": "Refresh",
   "providersUsageRefreshing": "Refreshing…",
-  "settingsModelsKeyWhat": "Paid per use, billed by its provider."
+  "settingsModelsKeyWhat": "Paid per use, billed by its provider.",
+  "providersNeedsAddress": "This provider also needs an address of its own, which can’t be set here yet. Its key can’t be changed here, only removed."
 }

@@ -38,6 +38,22 @@ test('the providers that take a key are the Engine\'s primary password rows, wit
  } finally { await fake.close(); }
 });
 
+test('a provider that answers only at its own address is not offered and takes no key; a key already held is listed and removed', async () => {
+ const fake=await fakeHermes();
+ try {
+  madeCompany(fake,one);
+  for(const [env,id,label] of [['AZURE_FOUNDRY_API_KEY','azure-foundry','Azure Foundry'],['LM_API_KEY','lmstudio','LM Studio']]) fake.settings.envRows.push({env,provider:id,label,primary:true,password:true,category:'provider'});
+  const listed=async()=>(await readProviderKeys(install(fake),{space:one.space,profiles:[]})).keys.filter(row=>['azure-foundry','lmstudio'].includes(row.provider));
+  assert.deepEqual(await listed(),[]);
+  for(const provider of ['azure-foundry','lmstudio']) assert.equal((await setProviderKey(install(fake),{space:one.space,profiles:one.agents,provider,value:known})).state,'unknownProvider',provider);
+  assert.ok([one.space,...one.agents].every(name=>!envOf(fake,name).LM_API_KEY&&!envOf(fake,name).AZURE_FOUNDRY_API_KEY),'nothing is written');
+  for(const name of [one.space,...one.agents]) fake.settings.profiles.get(name).env={LM_API_KEY:known};
+  assert.deepEqual(await listed(),[{provider:'lmstudio',label:'LM Studio',set:true,needsAddress:true}]);
+  assert.equal((await removeProviderKey(install(fake),{space:one.space,profiles:one.agents,provider:'lmstudio'})).state,'removed');
+  assert.ok([one.space,...one.agents].every(name=>!envOf(fake,name).LM_API_KEY));
+ } finally { await fake.close(); }
+});
+
 test('a refused, missing, failing or silent Engine is a state, never its text', async () => {
  const fake=await fakeHermes();
  try {
