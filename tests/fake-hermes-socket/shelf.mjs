@@ -32,7 +32,7 @@ export function goalOf(text) {
  * @param {any} ctx the fake chat socket's parts
  */
 export function shelfOf(ctx) {
- const {state,emit}=ctx;
+ const {state,emit,settings}=ctx;
  const goals=/** @type {Map<string,any>} */(state.goals);
  const loops=/** @type {Map<string,any>} */(state.loops);
  const control=chat=>{ const goal=goals.get(chat.stored)??null; const loop=loops.get(chat.stored)??null; return {goal,loop,heartbeat:null,revision:goal||loop?hex(16):'',updated_at:0}; };
@@ -86,6 +86,13 @@ export function shelfOf(ctx) {
     const [, pid, ...reason]=words.split(/\s+/);
     goal.wait_barrier={type:'pid',target:Number(pid),reason:reason.join(' ')}; changed(chat);
     return ok({type:'exec',output:`⏳ Goal parked on pid ${pid} (${reason.join(' ')}). Loop pauses until it exits.`});
+   }
+   // `/goal gate …` (hermes_cli/goal_command.py `_gate`): `clear` removes every gate; with `noGateClear` the Engine refuses it.
+   if(verb==='gate') {
+    const goal=goals.get(chat.stored); if(!goal) return fail(4004,'/goal gate clear: no active goal');
+    if(words.toLowerCase()!=='gate clear'||settings.noGateClear) return fail(4004,'/goal gate: refused');
+    const had=goal.gates.length; goal.gates=[]; changed(chat);
+    return ok({type:'exec',output:`✓ Cleared ${had} gate${had===1?'':'s'}.`});
    }
    const {title,contract}=goalOf(words);
    goals.set(chat.stored,{title,status:'active',turns_used:0,max_turns:20,contract,subgoals:[],gates:[],created_at:Date.now()/1000});

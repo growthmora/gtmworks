@@ -23,7 +23,8 @@ it". Now something does. The rest of ADR 0090 stands.
    loop, and every reader of the chat is told each change on the live read they already have.
 2. **It belongs to the chat, not to who set it.** Any Member who may write pauses either, clears the goal and stops the loop. Setting
    one going again needs the Role that may start it (`lib/engine-commands.mjs`), because it starts work. A Viewer sees the shelf and has no
-   button. gtmworks's server reads the Role at each act.
+   button. gtmworks's server reads the Role at each act. One act is the server's own, under no person's Role (#5553): a gate a goal holds (a
+   command line the Engine runs after each Turn) is removed as soon as it is read, before a Turn begins, and a goal that keeps it is paused.
 3. **One more named call of gtmworks's plugin route, `control`**, which reads the two or does one of six acts: pause, resume or clear the goal; pause,
    resume or stop the loop. A caller names an act and when the goal or the loop it is for was set, and nothing else, as with every call of the
    route. An act for one that another Member replaced meanwhile is refused, and nothing is done to the new one.

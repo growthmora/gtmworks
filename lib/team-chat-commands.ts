@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { agentEngine, type ProfileEngine } from './engine/handle.mjs';
-import { argumentsFor, commandsFor, helpWords, typedCommand, type Catalogue, type RefusedFor } from './engine-commands.mjs';
+import { argumentsFor, beginsCommand, commandsFor, firstWord, helpWords, typedCommand, type Catalogue, type RefusedFor } from './engine-commands.mjs';
 import { keptRun, roleOf } from './conversation-commands.mjs';
 import { roleAtLeast } from './member-roles.mjs';
 import { commandInvocationText, writesMessage } from './skill-invocation.mjs';
@@ -66,7 +66,7 @@ export async function teamChatArguments(db:Database,at:At&{text:string}):Promise
  const read=await catalogueFor(db,at);
  if(read.state==='none') return none;
  if(read.state!=='read') return read;
- if(typedCommand(read.role,at.text.trim().split(/\s/)[0],read.catalogue,team).kind!=='command') return none;
+ if(typedCommand(read.role,firstWord(at.text),read.catalogue,team).kind!=='command') return none;
  const completed=await read.engine.turns.complete({conversation:null,text:at.text});
  if(completed.state!=='read') return {state:'refused',error:'teamChatCommandsUnread',status:503};
  return {state:'listed',items:argumentsFor(read.role,at.text,read.catalogue,completed,team),from:completed.from};
@@ -102,9 +102,9 @@ const sendFailures:Record<string,{error:string,status:number}>={
 };
 
 async function runOnce(db:Database,{company,agent,person,text,sendKey,carry=[]}:At&{text:string,sendKey:string,carry?:readonly CarriedRef[]},sent:(run:string,engine:ProfileEngine)=>void):Promise<TeamCommandRun> {
- if(!/^\/\w/.test(text.trim())) return {state:'words'};
+ if(!beginsCommand(text)) return {state:'words'};
  const read=await catalogueFor(db,{company,agent,person});
- if(read.state==='none') return {state:'refused',name:text.trim().split(/\s/)[0],who:'writer'};
+ if(read.state==='none') return {state:'refused',name:firstWord(text),who:'writer'};
  if(read.state!=='read') return {state:'failed',error:read.error,status:read.status};
  const typed=typedCommand(read.role,text,read.catalogue,team);
  if(typed.kind==='none') return {state:'words'};

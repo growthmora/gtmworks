@@ -76,6 +76,8 @@ export function teamShelfOf(ctx,watch) {
    if(!words||verb==='status') return {type:'exec',output:chat.goal?`⊙ Goal (${chat.goal.status}): ${chat.goal.title}`:'No active goal. Set one with /goal <text>.'};
    if(verb==='pause'||verb==='resume') { const goal=act(id,'goal',verb); return {type:'exec',output:goal?`${verb==='pause'?'⏸ Goal paused':'▶ Goal resumed'}: ${goal.title}`:'No goal set.'}; }
    if(words==='clear'||words==='stop'||words==='done') return {type:'exec',output:act(id,'goal','clear')?'✓ Goal cleared.':'No active goal.'};
+   // Every gate removed; with `noGateClear` the Engine keeps them.
+   if(words==='gate clear') { const had=chat.goal?.gates.length??0; if(!had||settings.noGateClear) return {type:'exec',output:'/goal gate clear: refused'}; chat.goal.gates=[]; changed(id); return {type:'exec',output:`✓ Cleared ${had} gate${had===1?'':'s'}.`}; }
    const {title,contract}=goalOf(words);
    chat.goal={title,status:'active',turns_used:0,max_turns:20,contract,subgoals:[],gates:[],created_at:seconds()};
    changed(id);
@@ -121,6 +123,8 @@ export function teamShelfOf(ctx,watch) {
    goOn:(/** @type {string} */ id)=>goOn(id),
    /** A test lays the goal or the loop as the Engine would have it. */
    set:(/** @type {string} */ id,/** @type {any} */ given)=>{ Object.assign(of(id),given); changed(id); },
+   /** The goal changed with no watch told. */
+   unseen:(/** @type {string} */ id,/** @type {any} */ more)=>{ Object.assign(of(id).goal,more); },
    clear:(/** @type {string} */ id)=>{ act(id,'goal','clear'); act(id,'loop','stop'); },
   },
  };

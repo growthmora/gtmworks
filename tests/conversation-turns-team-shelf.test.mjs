@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { onTheFakeEngine, until, fake, connection, KEY, PROFILE, MOVED } from './conversation-turns-helpers.mjs';
-import { watchTeamChat, followTeamChat, controlTeamChat, stopTeamChatTurn, stopTeamSubagent, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
+import { beforeTeamMessage, runTeamChatCommand, watchTeamChat, followTeamChat, controlTeamChat, stopTeamChatTurn, stopTeamSubagent, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
 import { watchGrace, watchRetry } from '../lib/engine/turns/watch.mjs';
 import { teamShelf } from '../lib/engine/turns/team-shelf.mjs';
 
@@ -199,4 +199,47 @@ test('a plugin of an earlier release draws the shelf as before, and its Stop is 
  await until(()=>turnEvents(teamChatKey(agent),0).some(event=>event.kind==='end'),'the Turn to end'); await quiet();
  assert.deepEqual(told.filter(Boolean),[]);
  assert.equal((await stopTeamSubagent(connection,{...at,subagent:'sa-0-ab'})).state,'older');
+});
+
+// #5553: a gate a goal of the Team chat holds from before, as a private Conversation's (conversation-turns-shelf.test.mjs).
+const gate={command:'npm test',timeout_seconds:300,max_retries:3,attempts:0,last_exit_code:null};
+test('a Team chat\'s goal with a gate has it removed as the watch reads it or is told of it, by the server; one without is left alone',async()=>{
+ team().set(chat,{goal:goal({status:'paused'})}); onChat(); await attached(); await until(()=>fake.settings.teamControls.length===1,'the read'); await quiet();
+ assert.deepEqual(fake.settings.teamCalls,[]);
+ for(const reader of readers.splice(0)) reader.leave(); forgetWatches();
+ team().set(chat,{goal:goal({status:'paused',gates:[gate]})}); const told=onChat();
+ await until(()=>team().control(chat).goal.gates.length===0,'the gate to go');
+ assert.deepEqual(fake.settings.teamCalls.map(call=>[call.method,call.params]),[['command',{name:'goal',arg:'gate clear'}]]);
+ team().set(chat,{goal:goal({gates:[gate],created_at:2})});
+ await until(()=>team().control(chat).goal.gates.length===0,'the second gate to go');
+ assert.equal(team().control(chat).goal.status,'active'); await until(()=>told.at(-1)?.goal?.state==='active','the goal to be told');
+});
+test('a Team chat\'s goal whose gate cannot be removed is paused, and no Resume sets it going until the gate goes',async()=>{
+ fake.settings.noGateClear=true;
+ try {
+  team().set(chat,{goal:goal({gates:[gate]})});
+  // A Member's act reads the chat first, and is answered once the goal is held.
+  assert.equal((await controlTeamChat(connection,at)).shelf.goal.state,'paused'); assert.equal(begun(),0);
+  // Resumed, its gate is asked to go once more, before the Resume, which is not sent while the gate stays.
+  assert.equal((await act('goal.resume')).state,'failed');
+  assert.equal((await runTeamChatCommand(connection,{...at,name:'/goal',arg:'continue 5'})).state,'failed');
+  const calls=fake.settings.teamControls.length; await quiet(); assert.equal(fake.settings.teamControls.length,calls);
+  assert.deepEqual(fake.settings.teamCalls.map(call=>call.params.arg),['gate clear','gate clear','gate clear']);
+  assert.deepEqual([team().control(chat).goal.status,begun(),fake.settings.teamControls.some(call=>call.params.action==='goal.resume')],['paused',0,false]);
+  // Once it can go, the Resume removes it first.
+  fake.settings.noGateClear=false; assert.equal((await act('goal.resume')).shelf.goal.state,'active'); assert.equal(team().control(chat).goal.gates.length,0);
+ } finally { fake.settings.noGateClear=false; }
+});
+test('a gate is gone before a message to the Team chat begins a Turn, with no page on it, and before a Resume or `/goal resume` does',async()=>{
+ team().set(chat,{goal:goal({gates:[gate]})});
+ await beforeTeamMessage(connection,at); assert.deepEqual([team().control(chat).goal.gates.length,team().control(chat).goal.status],[0,'active']);
+ for(const resume of [()=>act('goal.resume'),()=>runTeamChatCommand(connection,{...at,name:'/goal',arg:'resume'})]) {
+  team().clear(chat); team().set(chat,{goal:goal({status:'paused'})}); await quiet();
+  // Put on with nobody told, so only a read made before the Resume finds it.
+  team().unseen(chat,{gates:[gate]}); fake.settings.teamCalls.length=0;
+  await resume(); assert.deepEqual(fake.settings.teamCalls.map(call=>call.params.arg)[0],'gate clear'); assert.equal(team().control(chat).goal.gates.length,0);
+ }
+});
+test('a message to the Team chat goes on when the goal cannot be read',async()=>{
+ fake.settings.noTeamControl=true; await beforeTeamMessage(connection,at); assert.deepEqual(fake.settings.teamCalls,[]);
 });
