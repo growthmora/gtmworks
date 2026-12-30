@@ -53,6 +53,9 @@ MOST = 2000
 # What ends a path in a command, a script or an argument.
 PART = r"[^\s'\"`;|&<>()$*?\[\]{}\\,:]+"
 HOMES = r"(?:~|\$HOME|\$\{HOME\}|/home/pn)"
+# What a Skill holds (tools/skill_manager_tool.py ALLOWED_SUBDIRS): all that is sent of a plugin that is itself a Skill, as
+# its folder also holds the plugin's code and settings.
+HELD = ("references", "templates", "scripts", "assets")
 
 
 def _words(args) -> str:
@@ -78,6 +81,24 @@ def _skill(root: Path, below: str) -> Path | None:
     return None
 
 
+def _brought(plugins: Path, below: str) -> Path | None:
+    """The Skill a path under a profile's plugins folder is in: a folder inside a plugin that holds a SKILL.md, or else the
+    plugin's own folder, which v1.1.0 also lets a plugin register as one (hermes_cli/plugins_content.py register_skill)."""
+    name, _, rest = below.partition("/")
+    plugin = plugins / name
+    if name in ("", ".", "..") or plugin.is_symlink():
+        return None
+    if rest and (skill := _skill(plugin, rest)):
+        return skill
+    return plugin if (plugin / "SKILL.md").is_file() else None
+
+
+def _own(folder: Path) -> bool:
+    """A plugin's own folder, ``profiles/<name>/plugins/<plugin>``, or one category deeper."""
+    return any(len(folder.parents) > up + 2 and folder.parents[up].name == "plugins" and folder.parents[up + 2].name == "profiles"
+               for up in (0, 1))
+
+
 def named(args, home: str, shared=()) -> list[tuple[Path | None, str]]:
     """What a call's arguments name of the Engine's: each file or Skill folder, with its place under the sandbox's
     ``~/.hermes``, or with None where the Engine holds no Skill there. `shared` is the Company's shared Skills folders."""
@@ -86,15 +107,17 @@ def named(args, home: str, shared=()) -> list[tuple[Path | None, str]]:
     if f"{home.parent}/" not in text and "/.hermes/cache/" not in text:
         return []
     found: dict[str, Path | None] = {}
-    for root in (home / "skills", *(Path(one) for one in shared)):
+    # Its own Skills, those a plugin of Hermes's catalogue brought it (in that plugin's folder), and the Company's.
+    for root in (home / "skills", home / "plugins", *(Path(one) for one in shared)):
         # A shared folder is another profile's Skills folder, as this one is its own.
-        if root.name != "skills" or root.parent.parent != home.parent:
+        if root != home / "plugins" and (root.name != "skills" or root.parent.parent != home.parent):
             continue
         for match in re.finditer(rf"{re.escape(str(root))}/({PART})", text):
             below = match[1].rstrip(".")
-            if skill := _skill(root, below):
+            if skill := (_brought if root == home / "plugins" else _skill)(root, below):
                 found[f"{PROFILES}/{skill.relative_to(home.parent)}"] = skill
-            elif not {"", ".", ".."} & set(below.split("/")):
+            # A plugin also holds what is no Skill (its plugin.json): only a path that is no longer there is one that is gone.
+            elif not {"", ".", ".."} & set(below.split("/")) and (root != home / "plugins" or not (root / below).exists()):
                 found[f"{PROFILES}/{root.relative_to(home.parent)}/{below}"] = None
     kinds = "|".join(map(re.escape, CACHES))
     for start, place in ((re.escape(str(home)), f"{PROFILES}/{home.name}/cache"), (rf"{HOMES}/\.hermes", SHOWN)):
@@ -116,9 +139,12 @@ def named(args, home: str, shared=()) -> list[tuple[Path | None, str]]:
 def _files(source: Path) -> list[tuple[Path, str]]:
     """A Skill's own files, by their names in it: no link, and nothing a tool made beside them."""
     files = []
+    plugin = _own(source)
     for folder, folders, names in os.walk(source):
-        folders[:] = sorted(one for one in folders if one not in (".git", "__pycache__") and not (Path(folder) / one).is_symlink())
-        for name in sorted(names):
+        top = plugin and Path(folder) == source
+        folders[:] = sorted(one for one in folders if one not in (".git", "__pycache__") and not (Path(folder) / one).is_symlink()
+                            and (not top or one in HELD))
+        for name in ([one for one in names if one == "SKILL.md"] if top else sorted(names)):
             path = Path(folder) / name
             if path.is_file() and not path.is_symlink():
                 files.append((path, str(path.relative_to(source))))
@@ -172,7 +198,7 @@ printf '{said}done\n'
 GONE = """
 at={place}
 while :; do
-  case "$at" in */skills/*) ;; *) break;; esac
+  case "$at" in */skills/*|*/plugins/*) ;; *) break;; esac
   mark="$HOME/.hermes/.copied/$at"
   if [ -f "$mark" ]; then
     tail -n +2 "$mark" | while IFS= read -r old; do rm -f "$HOME/.hermes/$at/$old"; done

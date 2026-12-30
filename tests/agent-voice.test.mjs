@@ -140,6 +140,17 @@ test('a voice is written only from the ElevenLabs list the profile offers; any o
  } finally { await fake.close(); }
 });
 
+test('a speed set elsewhere, on none of the five steps, stays and never refuses a change of voice alone', async () => {
+ const fake=await engine();
+ try {
+  profileOn(fake,companyProfile(company),{tts:{provider:'elevenlabs',speed:1.1,elevenlabs:{voice_id:'21m00Tcm4TlvDq8ikWAM'}}},{env:{ELEVENLABS_API_KEY:'test-only-elevenlabs'}});
+  const {db}=sessions(fake);
+  for(const speed of [{},{speed:'1.1'}]) assert.equal((await withDriver(DRIVER,driverAt(fake),()=>changeAgentVoice(db,{company,agent:lead,voice:{voice:'pNInz6obpgDQGcFmaJgB',...speed}}))).state,'written');
+  assert.deepEqual([saved(fake).tts.speed,saved(fake).tts.elevenlabs.voice_id],[1.1,'pNInz6obpgDQGcFmaJgB']);
+  assert.ok(writesTo(fake,'/api/config').every(request=>request.body.config.tts.speed===undefined),'the speed is never written');
+ } finally { await fake.close(); }
+});
+
 test('a speed the Engine does not have, or a language alone, is refused before any write', async () => {
  const fake=await engine();
  try {

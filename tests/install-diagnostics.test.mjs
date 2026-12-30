@@ -170,7 +170,10 @@ test('a failed install check says how each Engine stands and where a stuck one w
  const {run,directory}=sandbox(t);
  const kept=join(directory,'kept'); mkdirSync(kept);
  writeFileSync(join(kept,'gateway-exit-diag.log'),`{"ts": "2026-12-30T19:44:50.482250+00:00", "tag": "asyncio.run.SystemExit", "pid": 17, "argv": ["${long}"]}\n`);
- writeFileSync(join(kept,'gateway_faulthandler.log'),`Fatal Python error: Segmentation fault: ${long}\n`);
+ // The last crash alone, from the line that names it, however many threads its dump lists after it (#5666).
+ writeFileSync(join(kept,'gateway_faulthandler.log'),['Fatal Python error: Aborted','  File "/opt/hermes/gateway/older.py", line 1 in earlier',
+  `Fatal Python error: Segmentation fault: ${long}`,...Array(700).fill(`  File "/opt/data/${long}.py", line 1 in ${short}`),
+  'Thread 0x00007f7a951fd782 (most recent call first):','  File "/opt/hermes/gateway/run.py", line 7 in serve',''].join('\n'));
  // The last stacks alone, whole from their start: the stuck loop's own come first, before more than any short tail would keep.
  writeFileSync(join(kept,'gateway-shutdown-watchdog.log'),[
   '{"event": "shutdown_watchdog_fired", "pid": 9, "fired_at": "2026-12-30T18:00:00.000000+00:00"}',
@@ -198,6 +201,8 @@ if(args[0]==='info')`));
   'engine running exit 0 out-of-memory false restarts 1 started 2026-12-30T19:44:49Z',
   'engine record asyncio.run.SystemExit 2026-12-30T19:44:50.482250+00:00',
   'engine crashed: Segmentation fault',
+  '  Thread 0x00007f7a951fd782',
+  '    gateway/run.py:7 serve',
   'engine record loop_liveness_watchdog_fired 2026-12-30T19:44:48.410000+00:00',
   'engine stacks: monitored gateway loop thread stack',
   '    gateway/platforms/api_server.py:2346 _handle_toolsets',

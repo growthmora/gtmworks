@@ -142,7 +142,9 @@ test('a Routine says why its last run failed when the provider refused it, and t
   };
   assert.deepEqual(await last('RuntimeError: HTTP 402: Insufficient credits.'),['failed','credit']);
   assert.deepEqual(await last(`ProviderNotConfiguredError: Profile '${profile}' has no model provider set. Set model.provider in ~/profiles/${profile}/config.yaml.`),['failed','noModel']);
-  assert.deepEqual(await last('RuntimeError: HTTP 500: upstream error'),['failed',null]);
+  // A cause none here knows is said to be unknown, as a Task's is; a run that was cancelled ended in no error.
+  assert.deepEqual(await last('RuntimeError: HTTP 500: upstream error'),['failed','unknown']);
+  assert.deepEqual(await last('cancelled','cancelled'),['failed',null]);
   assert.deepEqual(await last('Script exited with code 1: HTTP 401 from the shop'),['failed',null],'a script\'s own words are not the model provider\'s');
   assert.deepEqual(await last(null,'ok'),['ok',null]);
   // On the page of the run that failed, and not of an earlier one: the job keeps the reason of its last run alone.

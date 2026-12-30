@@ -9,7 +9,7 @@ import { AgentsOlder } from './agents-older';
 import { useState } from 'react';
 import { usePart } from './agent-details-parts';
 import { readRoutinesOf, type RoutinesRead } from './agent-routines-read';
-import { CauseFix, causeKey } from './run-cause';
+import { CauseFix, routineCauseKey } from './run-cause';
 
 // One Agent's own usage on its page (#3996), read live from its Engine profile by the reader's session (agentUsage part):
 // an Agent hidden from the reader reads nothing (lib/company-apps.mjs readAgentUsage). The route is the same Settings
@@ -54,5 +54,5 @@ export function AgentNeeds({company,agent,slug}:{company:string,agent:string,slu
  const names=new Intl.ListFormat(locale,{type:'unit'}).format(failed.map(routine=>routine.name||routine.prompt));
  // Why, when the model provider refused every one of them the same way (#5382).
  const cause=failed.every(routine=>routine.lastCause===failed[0].lastCause)?failed[0].lastCause:null;
- return <p className="ag-attn" role="status" data-routine-failed=""><span>{t('agentRoutineFailed',names)}{cause&&<> {t(causeKey[cause])}<CauseFix cause={cause}/></>}</span> <Link className="link-btn" href={agentPageHref(slug,agent,'routines')}>{t('agentRoutineOpen')}</Link></p>;
+ return <p className="ag-attn" role="status" data-routine-failed=""><span>{t('agentRoutineFailed',names)}{cause&&<> {t(routineCauseKey[cause])}<CauseFix cause={cause}/></>}</span> <Link className="link-btn" href={agentPageHref(slug,agent,'routines')}>{t('agentRoutineOpen')}</Link></p>;
 }

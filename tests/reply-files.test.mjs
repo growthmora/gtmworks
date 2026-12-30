@@ -112,6 +112,22 @@ test('an MCP tool\'s image and a picture of the Screen are read where the tool s
  } finally { for(const name of made) delete work[`toolImages::${name}`]; }
 });
 
+test('an MCP tool\'s sound and file are read where the tool said it saved them, and no other name of those folders',async()=>{
+ const d=drivers();
+ const made=[['audio','audio_a105c772b175.mp3'],['documents','doc_8d3d3d5bd839_report.pdf']];
+ const roots={audio:'audio',documents:'toolDocuments'};
+ for(const [folder,name] of made) work[`${roots[folder]}::${name}`]={type:'application/octet-stream',body:new Uint8Array([1])};
+ try {
+  const cache=`/opt/data/profiles/${profile}/cache`;
+  for(const [folder,name] of made) assert.equal((await read(`${cache}/${folder}/${name}`,d)).state,'found',name);
+  assert.deepEqual(d.asked.map(({folder,name,root})=>[folder,name,root]),made.map(([folder,name])=>['',name,roots[folder]]));
+  d.asked.length=0;
+  for(const path of [`${cache}/audio/voice_81772d8dd4bb.ogg`,`${cache}/audio/recording.ogg`,`${cache}/documents/report.pdf`,`${cache}/documents/native-inputs/${'a'.repeat(64)}/doc_8d3d3d5bd839_x.pdf`,
+   `${cache}/documents/../../memories/MEMORY.md`,'/opt/data/profiles/ag-00000000000000000000000000000000/cache/documents/doc_8d3d3d5bd839_report.pdf']) assert.deepEqual(await read(path,d),{state:'missing'},path);
+  assert.deepEqual(d.asked,[]);
+ } finally { for(const [folder,name] of made) delete work[`${roots[folder]}::${name}`]; }
+});
+
 test('a missing file and one over the size served are told apart from a delivered one, and a relative path is the Agent\'s own',async()=>{
  const d=drivers();
  assert.equal((await read('report/market.pdf',d)).state,'found');
