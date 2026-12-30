@@ -29,6 +29,8 @@ had only written, nor when to look at it again (#5241). This records what is kep
    board, compares, and keeps nothing when they differ. The person and the time are the database's own, never the page's.
 8. **Only a person marks.** An Agent has the right of the person it answers to the words of a board (ADR 0092), and not this one: the
    database refuses it, for an agreement nobody pressed is none. It reads each state, who and when, and may ask for one state alone.
+   [ADR 0101](0101-the-main-agent-agrees-to-a-decision-under-a-strategy-a-person-handed-over.md), decided and not built yet, lets the main
+   Agent mark a Decision under a Goal or a Strategy a person handed over to it.
 9. **Marks come with the board.** Words that repeat those of the mark after them, or the node's own, are left out of the answer, so what is
    agreed and not changed since costs its names and days alone.
 10. **A copy of a board has no marks.** Nobody agreed to anything on it.
