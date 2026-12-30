@@ -770,7 +770,7 @@ async function draw(){
  root.innerHTML='<h1>Hermes dashboard</h1><nav><a id="to-sessions" href="'+base+'/sessions">'+(locale==='ar'?'الجلسات':'Sessions')+'</a></nav><p id="engine-status">Reading…</p><p id="engine-socket">Connecting…</p><p id="engine-theme">…</p><select id="pick-theme"></select>';
  dress();
  root.querySelector('#to-sessions').addEventListener('click',event=>{ event.preventDefault(); history.pushState(null,'',base+'/sessions'); draw(); });
- fetch(base+'/api/status').then(answer=>answer.json()).then(status=>{ root.querySelector('#engine-status').textContent='Engine '+status.version; });
+ fetch(base+'/api/status').then(answer=>answer.json()).then(status=>{ const line=root.querySelector('#engine-status'); if(line) line.textContent='Engine '+status.version; });
  const ticket=await (await fetch(base+'/api/auth/ws-ticket',{method:'POST'})).json();
  const socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+base+'/api/ws?ticket='+ticket.ticket);
  socket.addEventListener('message',event=>{ const line=root.querySelector('#engine-socket'); if(line) line.textContent=JSON.parse(event.data).type; });
