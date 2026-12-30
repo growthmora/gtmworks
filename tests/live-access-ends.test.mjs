@@ -26,7 +26,7 @@ function liveRead(now) {
  const forever=async function* (signal) { try { while(!signal.aborted) { await new Promise(resolve=>setImmediate(resolve)); yield {steps:[]}; } } finally { now.letGo=signal.aborted; } };
  const imports={
   'next/server':server,'@/lib/supabase':{supabase:async()=>db},'@/lib/supabase-config':{supabaseConfig:{url:'http://db.test',anonKey:'anon'}},
-  '@/lib/route-permissions.mjs':{routePermission:async()=>now.permission},'@/lib/uuid.mjs':require('../lib/uuid.mjs'),
+  '@/lib/route-permissions.mjs':{routePermission:async()=>now.permission},'@/lib/uuid.mjs':require('../lib/uuid.mjs'),'@/lib/live-steps.mjs':require('../lib/live-steps.mjs'),
   '@/lib/conversation-access':{readableConversation:async()=>now.chat==='found'?{state:'found',row:{id:conversation,agent_id:agent,hermes_session_id:null,person_id:reader}}:{state:now.chat}},
   '@/lib/engine/handle.mjs':{agentEngine:async()=>now.agent==='found'?{state:'found',agent:{main:false,profile:'ag-1'},engine:{turns:{}}}:{state:now.agent},turnRows:()=>[],turnEnded:()=>false,withShelf:lines=>lines,followSubagents:(_conversation,signal)=>forever(signal)},
   '@/lib/conversation-live.mjs':{turnLines:(_conversation,signal)=>forever(signal)},'@/lib/live-beat.mjs':{withBeat:lines=>lines},
