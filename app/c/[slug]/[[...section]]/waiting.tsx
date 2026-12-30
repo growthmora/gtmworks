@@ -18,9 +18,11 @@ import { QuestionCards, useQuestions } from './question-cards';
 import { WaitingRows, type WaitingPeople } from './waiting-rows';
 import '@/app/board.css';
 
-const rows=()=>[...document.querySelectorAll<HTMLElement>('.waiting-list a')];
-// What holds the keyboard on a question's card is that card's: its one link stands for it among the rows.
-const rowOf=(target:EventTarget&HTMLElement)=>rows().indexOf(target.closest('[data-question]')?.querySelector('a')??target);
+const row='a,[data-question][tabindex]';
+const rows=()=>[...document.querySelectorAll<HTMLElement>(`.waiting-list :is(${row})`)];
+// What holds the keyboard on a question's card is that card's: its one link stands for it among the rows,
+// and the card itself for one with no chat to open (an Outside assistant's, #5561), never an answer a second press would send.
+const rowOf=(target:EventTarget&HTMLElement)=>{ const card=target.closest<HTMLElement>('[data-question]'); return rows().indexOf(card?.matches(row)?card:card?.querySelector('a')??target); };
 const taskOf=(row:HTMLElement)=>row.closest<HTMLElement>('[data-card]')?.dataset.card;
 
 const none:Question[]=[];
