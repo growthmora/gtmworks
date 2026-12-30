@@ -7,8 +7,9 @@ import { companyProfile, profileConfig, workFolder } from '../lib/agent-toolsets
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { saidCommand } from '../lib/said-command.mjs';
 import { carriedOf } from '../lib/carried-boards.mjs';
-import { forgetTurns, heldSession, openTurn } from '../lib/engine/turns.mjs';
+import { forgetTurns, heldSession, openTurn, scheduledRetry } from '../lib/engine/turns.mjs';
 import { chatOf } from '../lib/engine/turns/chats.mjs';
+import { until } from './until.mjs';
 
 // A /bg whose Conversation row is not written (#1502): its task already runs on the Engine, so the same send asked again
 // writes the row of that task and starts no second task.
@@ -87,7 +88,9 @@ async function newChat(run,boards=()=>[]) {
    if(name==='branch_conversation') { if(!rows.has(args.original)) return {data:null,error:{code:'P0002'}}; rows.set(args.conversation,args.session); }
    return {data:true,error:null}; }};
   const send=(conversation,text,more={})=>runConversationCommand(db,service,{company,person,conversation,agent,text,sendKey:randomUUID(),...more});
-  await run({fake,state,db,rows,dropped,send,profile,as:(/** @type {string} */ next)=>{ role=next; },at:conversation=>({company,person,conversation,agent})});
+  await run({fake,state,db,rows,dropped,send,profile,as:(/** @type {string} */ next)=>{ role=next; },at:conversation=>({company,person,conversation,agent})})
+   // What follows a Turn to its end would wait for ever on one left running, and the file with it, also when a case fails.
+   .finally(()=>until(()=>{ for(const live of [...state.held.keys()]) state.release(live); return [...rows.keys()].every(id=>{ const chat=chatOf(id); return !chat?.turn&&!chat?.waiting.length; }); },'every Turn to end'));
  } finally { forgetTurns(); await fake.close(); }
 }
 
@@ -183,13 +186,15 @@ test('a new chat\'s open list gets a Skill the Engine\'s first answer lacked, wi
 });
 
 // #5173: what a Skill or a command writes is a message, so the board open beside the chat goes with it as with any other.
-test('the message /plan writes names the board beside the chat, one that may not be named runs nothing, and a command that writes none names none', async () => {
+test('the message /plan or /moa writes names the board beside the chat, one that may not be named runs nothing, and a command that writes none names none', async () => {
  const map={kind:'whiteboard',id:randomUUID()}; let there=true;
  await newChat(async({state,send,rows})=>{
   const conversation=randomUUID(); const plain=randomUUID();
   assert.equal((await send(plain,'/plan a launch week')).state,'started'); assert.equal((await send(conversation,'/plan a launch week',{carry:[{board:map}]})).state,'started');
   const [without,withBoard]=state.submitted.map(one=>one.text);
   assert.deepEqual(carriedOf(withBoard),{words:without,carries:[{board:{...map,name:'Autumn map'}}]}); assert.deepEqual(carriedOf(without).carries,[]);
+  assert.equal((await send(randomUUID(),'/moa which headline is better',{carry:[{board:map}]})).state,'started');
+  assert.deepEqual(carriedOf(state.submitted.at(-1).text),{words:'which headline is better',carries:[{board:{...map,name:'Autumn map'}}]});
   there=false; const ran=state.ran.length; const other=randomUUID();
   assert.deepEqual(await send(other,'/plan a launch week',{carry:[{board:map}]}),{state:'failed',error:'carriedGone',status:409});
   assert.deepEqual([state.ran.length,rows.has(other)],[ran,false],'nothing ran, and no Conversation is left');
@@ -215,5 +220,50 @@ test('the Turn a command starts answers the words the session will hold: /moa\'s
   // A command of the Agent's own that names another one answers as that one does.
   state.quick.set('best','alias → /moa'); assert.equal(await sentAs('/best which headline is better'),'which headline is better');
   assert.equal(await sentAs('/launch-report for March'),'/launch-report for March');
+ });
+});
+
+// #5574: a /moa message's "@" files are staged on the Engine as any message's are.
+test('an image named with "@" in a /moa message is staged and goes with it', async () => {
+ await newChat(async({fake,state,send,profile})=>{
+  fake.settings.files.set(`/opt/data/work/${profile}`,[{name:'shot.png',size:4,mtime:1}]); fake.settings.fileBytes.set(`${workFolder}/${profile}/shot.png`,{body:new Uint8Array(4)});
+  const sent=await send(randomUUID(),'/moa which headline is better @image:shot.png'); assert.equal(sent.state,'started',JSON.stringify(sent));
+  assert.deepEqual(state.attached.map(({kind,name})=>[kind,name]),[['image','shot.png']]);
+ });
+});
+
+// #5574: the Engine spends /moa's model on the Turn that runs, so gtmworks does not ask for it then.
+test('/moa sent while the Agent works, or while a message waits for its limit\'s reset, says it is busy: the Engine gets nothing, and the waiting retry stays', async () => {
+ await newChat(async({fake,state,send,profile})=>{
+  fake.settings.files.set(`/opt/data/work/${profile}`,[{name:'shot.png',size:4,mtime:1}]); fake.settings.fileBytes.set(`${workFolder}/${profile}/shot.png`,{body:new Uint8Array(4)});
+  const refused=async conversation=>{
+   const before=[state.ran.length,state.submitted.length];
+   for(const words of ['which headline is better','which is better @image:shot.png']) assert.deepEqual(await send(conversation,`/moa ${words}`),{state:'busy',name:'/moa'});
+   assert.deepEqual([state.ran.length,state.submitted.length,state.attached.length],[...before,0]);
+  };
+  const working=randomUUID();
+  assert.equal((await send(working,'/plan a launch week\nDELAY 5')).state,'started');
+  await refused(working);
+  // Held only once the fake model is called: a release before that would miss it.
+  await until(()=>state.held.size,'the Turn to be held');
+  for(const live of state.held.keys()) state.release(live);
+  await until(()=>!openTurn(working),'the Turn to end');
+  const limited=randomUUID();
+  assert.equal((await send(limited,'/plan a launch week\nLIMIT 60')).state,'started');
+  const retry=await until(()=>scheduledRetry(limited),'the retry to be scheduled');
+  await refused(limited);
+  assert.deepEqual(scheduledRetry(limited),retry);
+ });
+});
+
+// #5574: the Engine answers a long goal the last message already said with an instruction of its own.
+test('a /goal in the words the last message said is sent and drawn in the goal\'s own words, never the Engine\'s instruction', async () => {
+ await newChat(async({state,send})=>{
+  const conversation=randomUUID(); const words=`Write the launch week, a post a day. ${'Keep each one short and warm. '.repeat(14)}`.trim();
+  for(const time of [1,2]) {
+   const {state:went,words:drawn}=await send(conversation,`/goal ${words}`);
+   assert.deepEqual([went,drawn,state.submitted.at(-1).text],['started',words,words],`time ${time}`);
+   await until(()=>!openTurn(conversation),'the Turn to end');
+  }
  });
 });

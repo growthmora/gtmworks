@@ -33,6 +33,8 @@ export const knownCommands=recordedCatalogue.commands.map(command=>command.name.
 export const sendingCommands={plan:arg=>planMessage(arg),queue:arg=>arg,learn:arg=>learnMessage(arg),moa:arg=>arg,blueprint:arg=>blueprintMessage(arg)};
 // The notice a built-in's `send` comes with (line 17.17: /moa's model for this one turn).
 export const sendingNotices={moa:'MoA one-shot queued with preset default; previous model will be restored after this turn.'};
+// What /goal answers for a goal the last message already said (hermes_cli/goals/manager.py GOAL_ALREADY_SEEN_KICK, v1.1.0; #5574).
+export const goalSeenKick='[Goal set] Continue with the goal you were just given; there is no need to re-read it.';
 // The slash worker's progress line before a /skills answer (lines 17.25 to 17.34), and the write-approval review's words
 // (hermes_cli/write_approval_commands.py, lines 17.25 to 17.34).
 export const skillsProgress='⏳ Processing skills command...\n';

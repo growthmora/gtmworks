@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { turnLines } from '../lib/conversation-live.mjs';
 import { backgroundOf, commandsMoved, completeCommand, followTurns, openTurn, openTurns, readAgents, readCommands, runCommand, runSide, sendTurn, stoppableTurn, stopTurn, turnEvents } from '../lib/engine/turns.mjs';
+import { chatOf } from '../lib/engine/turns/chats.mjs';
 import { fake, connection, PROFILE, until, read, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). "/"
@@ -117,6 +118,28 @@ test('/undo takes back the last turns, puts the message back, and is refused wit
  await ended(conversation,2);
  assert.deepEqual(await runCommand({conversation,name:'/undo',arg:''}),{state:'prefill',text:'DELAY 4\nREPLY second answer',notice:'↶ Undid 1 turn (2 message(s)). Edit and resubmit, or send a new message.'});
  assert.deepEqual(await runCommand({conversation,name:'/undo',arg:'9'}),{state:'prefill',text:'REPLY first answer',notice:'↶ Undid 1 turn (2 message(s)). Edit and resubmit, or send a new message.'});
+});
+
+// #5574: the Engine spends /moa's model on the next Turn to end, so it is never asked for one while another runs or waits.
+test('/moa is refused as busy while a Turn runs or waits to begin, with nothing asked of the Engine, and runs once none does',async()=>{
+ const conversation=randomUUID(); const busy={state:'refused',message:'session busy',code:4009};
+ fake.settings.skills.set(PROFILE,new Map([['launch-report','---\nname: launch-report\n---\n\nWrite it.\n']]));
+ const {session}=await openTurns(connection,{conversation,session:null});
+ let begin=()=>{}; fake.settings.chat.startLater=()=>new Promise(resolve=>{ begin=resolve; });
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY first'}); const ran=fake.settings.chat.ran.length;
+ assert.equal(chatOf(conversation).turn,null,'sent, not begun yet');
+ assert.deepEqual(await runCommand({conversation,name:'/moa',arg:'which headline is better'}),busy);
+ begin(); await until(()=>chatOf(conversation).turn===first.turn,'the Turn to begin');
+ assert.deepEqual(await runCommand({conversation,name:'/moa',arg:'which headline is better'}),busy);
+ assert.equal(fake.settings.chat.ran.length,ran,'the Engine was asked nothing');
+ // What asks for no model goes on while the Turn runs.
+ for(const run of [{name:'/plan',arg:'a launch week'},{name:'/queue',arg:'and the next'},{name:'/launch-report',arg:'',dispatch:true,skill:true}]) assert.equal((await runCommand({conversation,...run})).state,'send',run.name);
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+ const asked=await runCommand({conversation,name:'/moa',arg:'REPLY the second'});
+ assert.deepEqual([asked.state,asked.message],['send','REPLY the second']); assert.match(asked.notice,/^MoA one-shot queued/);
+ assert.equal((await sendTurn({conversation,text:asked.message})).state,'started');
+ await ended(conversation,2);
 });
 
 // #1502: Hermes's own side tasks and read-outs, as Hermes Desktop runs them (docs/engine-probes/conversation-socket.md

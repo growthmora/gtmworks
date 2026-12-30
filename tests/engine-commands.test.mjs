@@ -135,7 +135,7 @@ test('a name the profile\'s own quick command holds is neither listed nor run, w
 // #1501: the built-ins whose answer is a message sent as the next Turn (the probe's section 5) have what their words
 // reference with "@" staged first, as a Skill's are; one that answers with its own words stages nothing.
 test('the built-ins that write a message are the ones the pinned Engine answers with one',()=>{
- for(const name of ['/plan','/queue','/learn','/init']) {
+ for(const name of ['/plan','/queue','/learn','/init','/moa']) {
   assert.ok(pinned.commands.some(command=>command.name===name),name);
   assert.equal(writesMessage(name),true,name);
  }
