@@ -3526,7 +3526,7 @@ elif [ "$operation" = restore ]; then
   [ "$restoring" != restored ] || { echo 'The data of a restore is back, and starting it did not finish: run gtmworks install.' >&2; exit 1; }
   # The restore checks and unpacks one copy of its own, so what goes back is what passed the check whatever happens to
   # the archive meanwhile.
-  cp "$2" .install-lock/backup.tgz || { echo 'Could not read the backup.' >&2; exit 1; }
+  cp "$2" .install-lock/backup.tgz || { echo "Could not copy the backup into $PWD to restore it: the reason is above (most often that disk is full). The backup itself was not judged: free space, then run this again." >&2; exit 1; }
   check_backup .install-lock/backup.tgz || exit 1
   # Asked before anything stops, so a restore typed on an install that serves costs its people and their Agents nothing. An
   # archive that cannot be restored is told first, whatever the install holds.
