@@ -3,6 +3,7 @@
   "conversationQueued": "It’ll read this after the current reply",
   "conversationNoReply": "No reply",
   "conversationNoRefresh": "Couldn’t refresh. Showing what was last read.",
+  "conversationBackgroundNotice": "A notice from the Agent’s background work",
   "conversationEngineSummary": "The Engine’s summary of earlier messages",
   "conversationKnowledge": "{0} reads the Company knowledge: {1}",
   "conversationImage": "Image {0}",

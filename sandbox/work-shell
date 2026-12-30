@@ -22,10 +22,13 @@ for my $argument (@ARGV) {
 # asks after that code with commands of the chat's own terminal, which all name the terminal, from the root. A command that
 # begins anywhere else says where the chat works; what the last one left behind, where it ended, is the folder in the
 # environment Hermes keeps of the terminal between commands. Kept in /tmp, as Hermes's own files of the terminal and of the code are.
+# A command starts in the folder it names, before bash does: a terminal's first one is a login shell's, which writes that
+# environment before it goes there, and so named the sandbox user's home, where it stood, as the chat's folder to code that
+# ran before any other command.
 my $text = join ' ', @ARGV;
 if (my ($terminal) = $text =~ m{/tmp/hermes-snap-([0-9a-f]+)\.sh}) {
     my $place = "/tmp/hermes-folder-$terminal";
-    if ($text =~ m{builtin cd -- (/(?!tmp/hermes_)[^\s'"\\]+)}) { put($place, $1) }
+    if ($text =~ m{builtin cd -- (/(?!tmp/hermes_)[^\s'"\\]+)}) { put($place, $1); chdir $1 }
     elsif (open my $kept, '<', "/tmp/hermes-snap-$terminal.sh") {
         while (<$kept>) { put($place, $1) if m{^declare -x PWD="(/(?!tmp/hermes_)[^"\\]+)"$} }
     }
