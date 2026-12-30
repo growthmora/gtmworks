@@ -13,6 +13,7 @@
 @import './conversation/empty-chat.css';
 @import './conversation/composer.css';
 @import './conversation/chat-options.css';
+@import './conversation/chat-choice.css';
 @import './shell/details.css';
 @import './switch.css';
 @import './shell/gallery.css';

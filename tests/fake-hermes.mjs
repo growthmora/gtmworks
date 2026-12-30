@@ -1315,7 +1315,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   modelNeedsKey:false,
   // Models a Run may not run on (#158): a Run naming one is answered 400 before it is made, as the pinned release answers a
   // provider or model it cannot resolve (api_server_runs.py 803-809).
-  refusedModels:/** @type {Set<string>} */(new Set()),providerLimits:/** @type {Record<string,string>} */({}),
+  refusedModels:/** @type {Set<string>} */(new Set()),providerLimits:/** @type {Record<string,string>} */({}),modelCapabilities:/** @type {Record<string,object>} */({}),
   // A profile's own benched providers (#3406): the Engine reads each profile's own pool for its list's `limit`.
   profileLimits:/** @type {Map<string,Record<string,string>>} */(new Map()),
   // A profile's own model cooldowns (#3430): by provider, each model no usable entry may serve until its reset, said on the
@@ -1932,7 +1932,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // A Run whose model call fails (#879; `ending` failed, `failure` its words) writes no reply: the session holds the
   // person's message and the calls made, and the Run's record names the failure.
   // So does a Run every account of whose ran out (#622, `outOfQuota`): its record names the Engine's own usage words.
-  if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { watched?.failed(settings.watchFailure); run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',settings.ending==='failed'&&failsBeforeTurn()?{error:settings.failure}:{}); return; }
+  // A Bot Chat's Turn that failed after it began is closed by the Engine's failed-turn boundary, marked with the error.
+  if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { if(run.botChat&&!failsBeforeTurn()) found.messages.push({role:'assistant',content:'Your request was not processed. Send it again if you still want me to carry it out.',display_kind:'failed_turn',display_metadata:{error:settings.failure??'the model call failed',error_surface:{layer:'provider',code:'unknown'}},timestamp:at()}); watched?.failed(settings.watchFailure); run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',settings.ending==='failed'&&failsBeforeTurn()?{error:settings.failure}:{}); return; }
   // A viewer's `session.interrupt` ends the turn as the Engine does (the probe's question 2): the Run reads cancelled and the
   // session keeps the Engine's own line. (The Run's own stop never reaches here for a Bot Chat: it only ends the Run.)
   if(run.stopped) { closeStopped(found,{waiting,stepped,written}); watched?.cut(); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
@@ -3763,7 +3764,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const found=settings.sessions.get(id)??(ran&&{profile:asked,messages:[]});
     if(!found||found.profile!==asked) return send(response,404,{detail:'Session not found'});
     // A session the Engine's socket made reads `source: tui` with its model (#1462, line 7.1).
-    return send(response,200,{id,profile:found.profile,started_at:found.started_at??Date.now()/1000,message_count:found.messages.length,input_tokens:found.input_tokens??0,output_tokens:found.output_tokens??0,...(found.cache_read_tokens!==undefined?{cache_read_tokens:found.cache_read_tokens}:{}),...(found.cache_write_tokens!==undefined?{cache_write_tokens:found.cache_write_tokens}:{}),parent_session_id:found.parent_session_id??null,...(found.branched_from?{_branched_from:found.branched_from}:{}),...(found.source?{source:found.source}:{}),...(found.model!==undefined?{model:found.model}:{})});
+    return send(response,200,{id,profile:found.profile,started_at:found.started_at??Date.now()/1000,message_count:found.messages.length,input_tokens:found.input_tokens??0,output_tokens:found.output_tokens??0,...(found.cache_read_tokens!==undefined?{cache_read_tokens:found.cache_read_tokens}:{}),...(found.cache_write_tokens!==undefined?{cache_write_tokens:found.cache_write_tokens}:{}),parent_session_id:found.parent_session_id??null,...(found.branched_from?{_branched_from:found.branched_from}:{}),...(found.source?{source:found.source}:{}),...(found.model!==undefined?{model:found.model}:{}),
+     // What a pick on the session left there, as JSON (agent_factory.py _persist_live_session_runtime, #5604).
+     ...(found.provider||found.effort?{model_config:JSON.stringify({model:found.model,...(found.provider?{provider:found.provider}:{}),...(found.effort?{reasoning_config:found.effort==='none'?{enabled:false}:{enabled:true,effort:found.effort}}:{})})}:{})});
    }
    // A profile list that answers with this status instead (an Engine busy or going away).
    // The Abouts and the projects of the profiles named, each in one answer (#4510, gtmworks-plugin/roster.py); a profile the
@@ -4345,6 +4348,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     for(const row of settings.envRows.filter(row=>row.primary&&env[row.env]&&!signedIn.includes(row.provider)))
      providers.push({slug:row.provider,name:row.label,is_current:row.provider===own.provider,models:settings.providerModels[row.provider]||[],source:'env'});
     if(own.provider!=='auto'&&!signedIn.includes(own.provider)) providers.push({slug:own.provider,name:own.provider,is_current:true,authenticated:false,models:own.model?[own.model]:[],source:'configured-current'});
+    // What each model takes (inventory.py _apply_capabilities), where a test says it (`modelCapabilities`, by the model's id, #5604).
+    for(const row of providers) { const said=row.models.filter((/** @type {string} */ name)=>settings.modelCapabilities[name]); if(said.length) row.capabilities=Object.fromEntries(said.map((/** @type {string} */ name)=>[name,settings.modelCapabilities[name]])); }
     // A provider whose every account is benched says when it is back (inventory.py _apply_limits, #2705).
     const benched={...settings.providerLimits,...settings.profileLimits.get(scoped)};
     const cooled=settings.profileCooldowns.get(scoped)??{};

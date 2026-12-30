@@ -61,3 +61,41 @@ test('the profiles used last come first, each loaded in its own scope after what
  assert.deepEqual(out.calls,[['plugins',null],['platforms',null],['plugins','new'],['plugins','mid'],['plugins','old'],['plugins','never']]);
  assert.equal(out.daemon,true);
 });
+
+// #5652: the pinned Engine's gateway loads the dashboard's own module too (its gateway/run_api.py `ensure`), so that module
+// says nothing of which process this is. The plugin's route file itself, with stand-ins for the web framework.
+const mounted=String.raw`
+import importlib.util, json, pathlib, sys, tempfile, threading, types
+
+def stub(name, **members):
+    module = types.ModuleType(name)
+    module.__dict__.update(members)
+    sys.modules[name] = module
+
+class Router:
+    def __getattr__(self, method):
+        return lambda *a, **k: lambda route: route
+given = lambda *a, **k: None
+stub('fastapi', APIRouter=Router, HTTPException=Exception, Query=given, Request=object, WebSocket=object, WebSocketDisconnect=Exception)
+stub('pydantic', BaseModel=object, Field=given)
+stub('starlette')
+stub('starlette.concurrency', run_in_threadpool=given)
+stub('starlette.responses', StreamingResponse=object)
+
+plugin = pathlib.Path(sys.argv[1]); sys.argv = json.loads(sys.argv[2])
+with tempfile.TemporaryDirectory() as root:
+    stub('hermes_constants', get_default_hermes_root=lambda: pathlib.Path(root))
+    stub('hermes_cli'); stub('hermes_cli.web_server')
+    open_sign_in = pathlib.Path(root) / 'mcp-tokens/shared/apart/x'; open_sign_in.mkdir(parents=True)
+    spec = importlib.util.spec_from_file_location('plugin_api', plugin / 'dashboard/plugin_api.py')
+    spec.loader.exec_module(importlib.util.module_from_spec(spec))
+    print(json.dumps({'warms': any(one.name == 'gtmworks-warm' for one in threading.enumerate()), 'keeps': open_sign_in.exists()}))
+`;
+for(const [args,does] of /** @type {const} */([
+ [['hermes','dashboard','--host','0.0.0.0'],{warms:true,keeps:false}],
+ [['hermes','gateway','run'],{warms:false,keeps:true}],
+])) test(`with the dashboard's module loaded, \`${args.join(' ')}\` ${does.warms?'warms up and removes the folders of App sign-ins left open':'does neither, so a sign-in open in the dashboard keeps its folder'} (#5652)`,()=>{
+ const ran=spawnSync('python3',['-c',mounted,plugin,JSON.stringify(args)],{encoding:'utf8',timeout:60000,env:{...process.env,PYTHONDONTWRITEBYTECODE:'1'}});
+ assert.equal(ran.status,0,ran.stderr);
+ assert.deepEqual(JSON.parse(ran.stdout),does);
+});

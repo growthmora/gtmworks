@@ -1,6 +1,6 @@
+import { configGet, configSet, profileLevel } from './choice.mjs';
 import { serverRequests, autoContinueNote, usageFields, knownCommands, requestPrefix, hex } from './words.mjs';
 import { laneClock } from '../lane.mjs';
-import { effortLevels } from '../../lib/engine-effort.mjs';
 import { newVault } from './vault.mjs';
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: the live
@@ -103,8 +103,11 @@ export function sessionsOf(ctx) {
   submitted:/** @type {{live:string,text:string,params:Record<string,unknown>}[]} */([]),
   // Each model switch a session was given (#2103): config.set {session_id, key: model}, as /model takes it, and whether it
   // waits for the next Turn because one ran when it came.
-  /** Whether the Engine refuses to move a session to another model (#4988). */ refuseModelSet:false,
+  /** Whether the Engine refuses to move a session to another model (#4988), or its words for it. */ refuseModelSet:/** @type {boolean|string} */(false),
   modelSets:/** @type {{live:string,value:string,model:string,confirmed:boolean,deferred:boolean}[]} */([]),
+  // Each thinking level a session was given (#5604), and what each turn ran on, by its session.
+  effortSets:/** @type {{live:string,value:string}[]} */([]),
+  turnsOn:/** @type {{stored:string,model:string,effort:string}[]} */([]),
   // The next truncating prompt.submit is refused busy once, after this ran (tests/fake-hermes-socket/turns.mjs).
   busyCut:/** @type {((chat:any)=>void)|null} */(null),
   // How many session.interrupt calls the Engine answered: a test knows a rerun sent no stop.
@@ -237,7 +240,7 @@ export function sessionsOf(ctx) {
  };
  // A saved session's model and provider follow its Engine profile unless the session was moved to another one.
  const profileProvider=name=>{ const held=settings.profiles.get(name); return held&&typeof held.provider==='string'&&held.provider&&held.provider!=='auto'?held.provider:'custom'; };
- const infoOf=chat=>({model:chat.served?.model??chat.model,provider:chat.served?.provider??profileProvider(chat.profile),tools:{},skills:{},lazy:true,desktop_contract:8,profile_name:chat.profile,running:chat.running,fast:chat.fast===true,reasoning_effort:chat.runs??chat.reasoning??'',show_reasoning:chat.showReasoning===true});
+ const infoOf=chat=>({model:chat.served?.model??chat.model,provider:chat.served?.provider??chat.provider??profileProvider(chat.profile),tools:{},skills:{},lazy:true,desktop_contract:8,profile_name:chat.profile,running:chat.running,fast:chat.fast===true,reasoning_effort:chat.runs??'',show_reasoning:chat.showReasoning===true});
  // An event of a live session: numbered, kept for session.events.since, and written to the socket it is bound to, if any.
  const emit=(chat,type,payload)=>{
   if(chat.gone) return;
@@ -264,8 +267,9 @@ export function sessionsOf(ctx) {
  };
 
  const liveChat=(stored,profile)=>{
-  const chat={live:hex(8),stored,profile,model:store({stored})?.model??engine.modelOf(profile),seq:0,ring:[],running:false,socket:null,
-   steers:[],queue:[],after:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,gone:false,prompt:'',images:[],fast:false,reasoning:'',showReasoning:false};
+  const kept=store({stored});
+  const chat={live:hex(8),stored,profile,model:kept?.model??engine.modelOf(profile),provider:kept?.provider??null,seq:0,ring:[],running:false,socket:null,
+   steers:[],queue:[],after:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,gone:false,prompt:'',images:[],fast:false,reasoning:'',runs:kept?.effort??profileLevel(settings,profile),showReasoning:false};
   // Every socket that made or resumed the session is attached to it, and each event goes to all of them with one number
   // (23.1, 23.2). `socket` is the last one attached: set, it attaches one more; null detaches them all.
   chat.sockets=new Set();
@@ -423,52 +427,9 @@ export function sessionCalls(ctx) {
    const messages=history(chat);
    return ok({count:messages.length,messages}),true;
   }],
-  // A model of one session's own (#2103, the probe's section 3): config.set {session_id, key: model, value}, the value as
-  // /model takes it (`<model> --provider <provider>`). The fake keeps the first word as the model, as the Engine's parser
-  // does, and answers as the pinned release does: a session a Turn runs on keeps its model and the switch waits for its
-  // next Turn (methods_config_set.py _stash_pending_model_switch).
-  [['config.set'],({params,ok,fail,chatOf})=>{
-   const chat=chatOf(); if(!chat) return true;
-   const value=typeof params.value==='string'?params.value.trim():'';
-   const word=value.toLowerCase();
-   if(params.key==='model') {
-    const model=value.split(/\s+/)[0];
-    if(!model) return fail(4002,'model value required'),true;
-    if(state.refuseModelSet) return fail(5001,'model switch failed'),true;
-    const deferred=chat.running===true;
-    state.modelSets.push({live:chat.live,value,model,confirmed:params.confirm_expensive_model===true,deferred});
-    // A new model's agent runs on the Agent's effort unless the value names one; a level the session was given before stays
-    // held, which config.get still says (model_switch.py _apply_switch_reasoning).
-    const named=/--reasoning (\S+)/.exec(value)?.[1];
-    if(named) chat.reasoning=named;
-    chat.runs=named??settings.profiles.get(chat.profile)?.config?.agent?.reasoning_effort??'medium';
-    if(deferred) chat.pendingModel=model;
-    else { chat.model=model; chat.served=null; const kept=store(chat); if(kept) kept.model=model; emit(chat,'session.info',infoOf(chat)); }
-    return ok({key:'model',value:model,scope:'session',warning:'',confirm_required:false}),true;
-   }
-   if(params.key==='fast') {
-    if(['on','fast','true'].includes(word)) chat.fast=true;
-    else if(['off','normal','false'].includes(word)) chat.fast=false;
-    else if(['','toggle'].includes(word)) chat.fast=!chat.fast;
-    else return fail(4002,`unknown fast mode: ${params.value}`),true;
-    emit(chat,'session.info',infoOf(chat));
-    return ok({key:'fast',value:chat.fast?'fast':'normal'}),true;
-   }
-   if(params.key==='reasoning') {
-    if(['show','on'].includes(word)) chat.showReasoning=true;
-    else if(['hide','off'].includes(word)) chat.showReasoning=false;
-    else if(effortLevels.includes(word)) { chat.reasoning=chat.runs=word; emit(chat,'session.info',infoOf(chat)); return ok({key:'reasoning',value:word}),true; }
-    else return fail(4002,`unknown reasoning value: ${params.value}`),true;
-    return ok({key:'reasoning',value:chat.showReasoning?'show':'hide'}),true;
-   }
-   return fail(4002,`unknown config key: ${params.key}`),true;
-  }],
-  // The session's own effort, else the profile's, else medium (methods_config.py _cfg_get_reasoning).
-  [['config.get'],({params,ok,fail,chatOf})=>{
-   const chat=chatOf(); if(!chat) return true;
-   if(params.key!=='reasoning') return fail(4002,`unknown config key: ${params.key}`),true;
-   return ok({value:chat.reasoning||chat.runs||settings.profiles.get(chat.profile)?.config?.agent?.reasoning_effort||'medium',display:chat.showReasoning?'show':'hide'}),true;
-  }],
+  // What one session runs on (#2103, #5604): ./choice.mjs.
+  [['config.set'],({params,ok,fail,chatOf})=>{ const chat=chatOf(); return chat?configSet(ctx,chat,params,ok,fail):true; }],
+  [['config.get'],({params,ok,fail,chatOf})=>{ const chat=chatOf(); return chat?configGet(ctx,chat,params,ok,fail):true; }],
   // The pinned Engine lacks these (line 9.1).
   [['session.model','session.rewind'],({method,fail})=>{
    return fail(-32601,`unknown method: ${method} — not available on this Hermes backend`),true;

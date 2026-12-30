@@ -21,7 +21,7 @@
 // A request that offers no tools (the Engine's title or compaction call) gets a one-line summary, and a goal's judge (#5069)
 // that there is more to do, so a goal goes on until it is paused, cleared or out of Turns.
 //
-// Every request is kept, and GET /requests on port 8080 gives the newest 50 (the model asked for, tool names offered, last message, every
+// Every request is kept, and GET /requests on port 8080 gives the newest 50 (the model asked for, the thinking level asked for, tool names offered, last message, every
 // user message's text, and the system prompt's `## ` headings and its Bot Mode roster lines), so a probe can show which
 // tools, which prompt sections and which history a Run was offered. GET /requests?contains=<text> counts the kept
 // requests whose whole body (system prompt included) holds that text. A probe's requests are kept whole, up to 500.
@@ -160,7 +160,7 @@ const server=createServer((request,response)=>{
   response.on('finish',()=>{ timing.done=Date.now(); });
   const system=text((body.messages||[]).find(message=>message.role==='system')?.content).split('\n');
   bodies.push(raw);
-  kept.push({at:Date.now(),model:body.model??null,tools:(body.tools||[]).map(tool=>tool.function?.name),last:body.messages?.at(-1),auth:request.headers.authorization||null,
+  kept.push({at:Date.now(),model:body.model??null,effort:body.reasoning_effort??body.reasoning?.effort??(body.reasoning?.enabled===false?'none':null),tools:(body.tools||[]).map(tool=>tool.function?.name),last:body.messages?.at(-1),auth:request.headers.authorization||null,
    headings:system.filter(line=>line.startsWith('## ')),roster:system.filter(line=>line.startsWith('- `@')),
    users:(body.messages||[]).filter(message=>message.role==='user').map(message=>text(message.content))});
   if(kept.length>500) kept.splice(0,kept.length-500);

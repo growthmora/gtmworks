@@ -91,7 +91,7 @@ Read in the pinned v0.23.0 and not run: the pool can already take one entry out 
 
 The last ticket of the move (spec #1089) settles the five tables the register held `open`, and records the three decisions of vault decision 0096 (Omar, 2026-11-30):
 
-- **A Conversation has no model of its own.** It runs on its Agent's model: a Run names no model, the choice leaves every screen and route, and the two columns that kept it are switched off (#1095).
+- **A Conversation has no model of its own.** It runs on its Agent's model: a Run names no model, the choice leaves every screen and route, and the two columns that kept it are switched off (#1095). *Superseded by [ADR 0111](0111-a-conversation-may-run-on-a-model-and-a-thinking-level-its-manager-picks.md) (#5604): a Manager or an Administrator may pick a model for their own Conversation, on the Engine's session; gtmworks still keeps none, and the columns stay off.*
 - **The main Agent is fixed.** It is the Agent on the Company's own profile, always: "Make it main" leaves the screens, the database refuses to move the mark and to remove that Agent, and an install whose mark had moved puts it back in one Activity log entry (#1096).
 - **Removing an Agent deletes its profile in the Engine.** Its memory, Skills, Routines, keys and every Conversation with it go; what stays is the Activity log's record and the removed Agent's name and face wherever history draws them. The Engine answering that it removed the profile, or that it has none, lets gtmworks remove the Agent; any other answer leaves it as it was (#1099).
 
