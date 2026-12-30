@@ -13,6 +13,7 @@ import { useTaskSteps } from '@/app/task-steps';
 import { useArchive } from '@/app/board-archive';
 import type { Question } from '@/lib/agent-questions/words.mjs';
 import type { WaitingItem } from '@/lib/approval-queue';
+import { ChatsLeft } from './chats-left';
 import { QuestionCards, useQuestions } from './question-cards';
 import { WaitingRows, type WaitingPeople } from './waiting-rows';
 import '@/app/board.css';
@@ -29,7 +30,7 @@ const none:Question[]=[];
 // "Waiting on you" (/approvals; ADR 0013, ADR 0050, #2154): its own page, never the board's first column. It lists the
 // reader's waiting rows: the Tasks of every board of the Company's Engine that wait on them (worked out from the read of
 // every board in the browser, #841, #3338), each naming its board and opening on it, and their other rows, newest first,
-// as waiting_list returns them; above them all, the questions Agents left for the reader (#5559, question-cards.tsx). The board this browser chose plays no part: a question on a client's board waits here as
+// as waiting_list returns them; above them all, the questions Agents left for the reader (#5559, question-cards.tsx); and under them, apart from what waits, the chats that ended on a question (#5560, chats-left.tsx). The board this browser chose plays no part: a question on a client's board waits here as
 // one on the default board does. A row that is decided where it waits (a key) carries its own buttons; any other opens
 // its chat. A decision made in a Task's window comes back here, and a failure in words above the list.
 export default function Waiting({company,slug,writer,me,items,questions=none,people,message,unread=false}:{company:string,slug:string,writer:boolean,me:string,items:WaitingItem[],questions?:Question[],people:WaitingPeople,message?:string,unread?:boolean}) {
@@ -77,6 +78,7 @@ export default function Waiting({company,slug,writer,me,items,questions=none,peo
   {waiting&&<div ref={held} className="waiting-list" onFocus={event=>{ const at=rowOf(event.target); stood.current=at<0?Infinity:at; }}><QuestionCards company={company} slug={slug} me={me} writer={writer} cards={left}/><WaitingRows items={items} cards={cards??[]} columnName={columnName} people={people} cardHref={tileHref}
    openCard={(event,card)=>{ if(!opensHere(event,event.currentTarget)) return; event.preventDefault(); show(tileHref(card)); }}/></div>}
   {!waiting&&!unread&&cards!==undefined&&<div className="board-bare" role="note" tabIndex={-1}><p>{t('nothingWaitingOnYou')}</p></div>}
+  <ChatsLeft company={company} slug={slug} me={me}/>
   {archiving.left}
   {open&&<CardWindow key={`${company}:${openBoard??''}`} company={company} cardBoard={openBoard} id={open} me={me} seen={openCard} writer={writer}
    board={onBoard} lines={every.lines??[]} columns={workflow.columns} manual={workflow.manual} cardHref={cardHref}

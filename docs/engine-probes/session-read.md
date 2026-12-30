@@ -67,6 +67,10 @@ store's mark, which the session list gives, is the same after it. A message that
 (`NO_REPLY`, #4679) is looked past to the words before it, and a marker closing a real message is dropped, by the Engine's own
 rule (`gateway/response_filters.py`), which the dashboard's process imports: measured on 2026-12-25.
 
+**Which reply asked (#5560).** The same row tells of a question whether a finished reply asks it, for the Inbox's chats that ended on
+a question: `tool_calls` and `finish_reason` (words beside a call are no reply), the stop's mark, `message_uid` and `timestamp`. Read
+in code on the v1.1.0 image, not measured: the columns, in `persistence/sqlite/_schema_ddl.py`.
+
 **Which left the person's message with no answer (#5385).** The same row tells it: the newest message of the Agent's is the
 boundary the Engine closes a failed Turn with (`display_kind: failed_turn`, `conversation-socket.md` 15.3), nobody wrote after
 it, and it carries no mark of its person's stop (`stopped-turn.md`). Measured on 2026-12-27 on the v1.1.0 image. Not told: a

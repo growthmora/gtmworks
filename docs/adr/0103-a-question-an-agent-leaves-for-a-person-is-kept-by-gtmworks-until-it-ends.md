@@ -40,6 +40,10 @@ Task's block (`kanban_block`) serves a Card. This records where a question for a
    ([ADR 0072](0072-an-administrator-reads-every-conversation-in-their-company.md)).
 8. **What is said in a private chat stays there.** A Team chat's readers see that its question was answered or withdrawn, and not what its
    person said in another chat or why the Agent took it back. Its words are changed only by a Turn of that Team chat.
+9. **A question an Agent still writes in plain words is found, and never kept (#5560).** Under what waits, the Inbox has one closed line
+   for the person's own chats whose last finished reply ends on a question, a day to thirty days old, read from the Engine each time it
+   opens. It is no part of what waits or of its count. Only which reply its person marked as not needed is kept, by that message's
+   number, on their Conversation's row. A read the Engine refuses is said as that, and never as none.
 
 ## What happens at the edges
 

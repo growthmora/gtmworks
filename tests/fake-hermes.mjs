@@ -3534,7 +3534,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
       &&(!words(row).startsWith('[CONTEXT COMPACTION')||(said=>!!said&&!said.startsWith(restated))(words(row).split(summaryEnd)[1]?.trim())));
      // A failed Turn's boundary as the session's newest word, with no stop's mark, left the person's message with no answer (#5385).
      const unanswered=at>=0&&rows[at].display_kind==='failed_turn'&&rows[at].display_metadata?.interrupted!==true&&!answered&&!rows.slice(at+1).some((/** @type {any} */ row)=>row?.role==='assistant'&&words(row)&&row.display_kind!=='hidden');
-     told[id]={asks:/[?؟][\s"'”’»)*_]*$/.test(last.replace(/^[ \t]*MEDIA:.*$/gm,''))&&!answered,words:last.trim().slice(0,400),unanswered};
+     const spoken=last.replace(/^[ \t]*MEDIA:.*$/gm,'').trim(); const asks=/[?؟][\s"'”’»)*_]*$/.test(spoken)&&!answered;
+     told[id]={asks,words:last.trim().slice(0,400),unanswered,question:!asks||rows[at].tool_calls?.length||rows[at].display_metadata?.interrupted===true?null:{words:spoken.split('\n').at(-1)?.split(/(?<=[.!?؟…])\s+(?![a-z])/).at(-1),
+      message:Number.parseInt(createHash('sha1').update(String(rows[at].message_uid??rows[at].id)).digest('hex').slice(0,10),16),at:rows[at].timestamp}};
     }
     return send(response,200,{sessions:told});
    }
