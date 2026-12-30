@@ -200,6 +200,16 @@ function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agen
  });
 }
 
+// A notice the Engine wrote for the Agent, of a command it left running that ended or matched what it watched for, holds the
+// command's output and the Engine's instructions to the Agent: the line says what happened, by the title the Engine gives the
+// row, else by the notice's first line. Any other row's words are as they are.
+const noticeHead='[IMPORTANT: ';
+function noticeLine(message:SessionMessage,raw:string) {
+ if(!raw.startsWith(noticeHead)) return raw;
+ const title=(message.display_metadata as {display_text?:unknown}|undefined)?.display_text;
+ return typeof title==='string'&&title.trim()?title:raw.slice(noticeHead.length).split('\n',1)[0].replace(/[.\]]+$/,'');
+}
+
 // Whether a Task's news is of one given to an Agent the reader is not shown: the Engine names the profile, which no page is given.
 const hiddenAssignee=(news:string,agents:Agents,own:string)=>{ const profile=/^Assignee: @((?:ag|co)-\S+)$/m.exec(news)?.[1]; return !!profile&&profile!==own&&!agents.has(profile); };
 
@@ -269,7 +279,7 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
    // Agent the reader is not shown is left out, as the Task itself is (lib/team-chat-made.ts).
    const [notice]=kanbanNotices(raw);
    if(notice) return hiddenAssignee(raw,agents,handed.profile)?[]:[{id:idOf(message),author:'engine' as const,author_name:'',body:notice.title,created_at:atOf(message),kind:'notice' as const,notice}];
-   const body=clean(raw);
+   const body=clean(noticeLine(message,raw));
    return body?[{id:idOf(message),author:'engine' as const,author_name:'',body,created_at:atOf(message),kind:'plain' as const}]:[];
   }
   // The summary alone in a row of the Agent's (#4624) is no reply, and draws nothing here, as in a `user` row.
