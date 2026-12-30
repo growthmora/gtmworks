@@ -29,7 +29,7 @@ import { carriedFor } from './carried-check.mjs';
 import { spokenReply } from './silent-reply.mjs';
 import { leftWork, silentRow } from './silent-turn';
 import { standingTurn, producerNotice } from './standing-turn.mjs';
-import { failedSurface, isCutRow, isFailedRow, isStopRow } from './stopped-turn';
+import { failedSurface, isCutRow, isFailedRow, isStopRow, limitOf } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
 import { answerWindow, namedAnswers } from './team-chat-answers.mjs';
 import { pastCards, type CardWait } from './team-chat-cards';
@@ -377,15 +377,15 @@ export function unansweredMessageId(stored:SessionMessage[],messages:readonly Om
 // The causes a retry cannot fix, by the code the Engine marks a failed turn's line with: a Bot Chat Turn's Run record holds
 // the provider's own words (`HTTP 402: …`), which name none of them.
 const causeOfCode=new Map<unknown,ModelCause>([['auth','keyRefused'],['auth_permanent','keyRefused'],['billing','noCredit'],['model_not_found','modelMissing'],['model_entitlement','modelMissing']]);
-/** The cause the Engine's line names for the turn of the message at `at`, the first before the next message a `user` row holds. */
-function closingCause(stored:SessionMessage[],at:number) {
+/** The Engine's failed-turn line for the turn of the message at `at`, the first before the next message a `user` row holds. */
+function closingLine(stored:SessionMessage[],at:number) {
  if(at<0) return undefined;
  const closing=stored.slice(at+1).find(message=>message?.role==='user'||isFailedRow(message));
- return isFailedRow(closing)?causeOfCode.get(failedSurface(closing).code):undefined;
+ return isFailedRow(closing)?closing:undefined;
 }
 /** The end of the Run a page names: `unstored` when it ended with no reply and the rows read hold no message it delivered, as a
  * Run that fails before its model call never stores the one it carried (#4397), with the cause when the Engine named one a
- * retry cannot fix. */
+ * retry cannot fix, or the rate limit that ended it, with its reset (#2520). */
 export type TeamRunEnd={unstored:boolean}&NotAnswered;
 /** Null while the Run is open, and for one that could not be read, which says nothing of its message (#4214).
  * shortcut: a Run whose record names no delivery, or whose message is older than the pages the read goes back through (#5179),
@@ -394,9 +394,11 @@ export type TeamRunEnd={unstored:boolean}&NotAnswered;
 export function runEndOf(held:{state:string,delivery?:string,noModel?:boolean,modelRefused?:keyof typeof refusalCause,resetsAt?:string}|null,stored:SessionMessage[]):TeamRunEnd|null {
  if(!held||held.state!=='completed'&&!endedUnanswered.includes(held.state)) return null;
  const at=deliveredAt(stored,held.delivery);
- const cause=held.noModel?'noModel':held.modelRefused?refusalCause[held.modelRefused]:closingCause(stored,at);
+ const line=closingLine(stored,at);
+ const cause=held.noModel?'noModel':held.modelRefused?refusalCause[held.modelRefused]:line&&causeOfCode.get(failedSurface(line).code);
+ const limit=cause?null:limitOf(line);
  return {unstored:held.state!=='completed'&&at<0,
-  ...(cause?{cause}:{}),...(cause&&held.resetsAt?{resets:held.resetsAt}:{})};
+  ...(cause?{cause}:{}),...(cause&&held.resetsAt?{resets:held.resetsAt}:{}),...(limit?{limited:true as const,...limit}:{})};
 }
 
 /** The chat on the Agent's profile, marked with its name, found or made, through the one way a team chat comes to be
@@ -555,7 +557,7 @@ export async function teamChatStep(db:Database,{company,agent,reply,step}:{compa
  const read=await engine.botChat.read(chat.session,{offset:at.offset,limit:50});
  if(read.state!=='found') return {state:read.state==='missing'?'missing':'notNow'};
  const rows=[...read.prefix,...read.messages];
- const detail=replySteps(rows,rows.findIndex(own),{details:true}).steps?.list.at(-1-step)?.detail;
+ const detail=replySteps(rows,rows.findIndex(own),{details:true,profile:engine.profile}).steps?.list.at(-1-step)?.detail;
  return detail?{state:'found',detail}:{state:'missing'};
 }
 

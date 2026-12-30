@@ -2912,9 +2912,20 @@ backup_archive() {
   backup_ready || return 1
   echo "The backup held the install for $held_for seconds, and everything it held was ready again $(( $(date +%s) - held_at )) seconds after it began. The archive is compressed while gtmworks serves."
   backup_compress || return 1
-  archive="$1/gtmworks-$(date -u +%Y%m%dT%H%M%SZ)-$$.tgz"
-  mv .install-lock/backup.tgz "$archive" || return 1
+  backup_place "$1" || return 1
   backup_unstage
+}
+# The archive takes its name in $1 only once all of it is there: to a folder on another disk mv copies, and a copy a full
+# disk cut off once stayed under a backup's name, listed by status as the newest backup and counted by the pruning.
+backup_place() {
+  # A power cut in the middle of that copy leaves a `.part` as large as a backup, which nothing lists. The install lock
+  # keeps this install to one backup at a time; the hour untouched leaves another machine's copy into a shared folder.
+  find "$1" -maxdepth 1 -name 'gtmworks-????????T??????Z-*.tgz.part' -mmin +60 -exec rm -f {} + || true
+  archive="$1/gtmworks-$(date -u +%Y%m%dT%H%M%SZ)-$$.tgz"
+  if mv .install-lock/backup.tgz "$archive.part" && mv "$archive.part" "$archive"; then return 0; fi
+  rm -f "$archive.part"
+  echo "The archive could not be put in $1 (the reason is above; most often that disk is full), so nothing was archived." >&2
+  return 1
 }
 backup_let_go() {
   backup_release || { echo 'A container the backup held could not run again: run the install command again.' >&2; return 1; }
@@ -3515,7 +3526,7 @@ elif [ "$operation" = restore ]; then
   [ "$restoring" != restored ] || { echo 'The data of a restore is back, and starting it did not finish: run gtmworks install.' >&2; exit 1; }
   # The restore checks and unpacks one copy of its own, so what goes back is what passed the check whatever happens to
   # the archive meanwhile.
-  cp "$2" .install-lock/backup.tgz || { echo 'Could not read the backup.' >&2; exit 1; }
+  cp "$2" .install-lock/backup.tgz || { echo "Could not copy the backup into $PWD to restore it: the reason is above (most often that disk is full). The backup itself was not judged: free space, then run this again." >&2; exit 1; }
   check_backup .install-lock/backup.tgz || exit 1
   # Asked before anything stops, so a restore typed on an install that serves costs its people and their Agents nothing. An
   # archive that cannot be restored is told first, whatever the install holds.

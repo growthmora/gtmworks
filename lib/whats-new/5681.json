@@ -1,0 +1,8 @@
+{
+ "issue": 5681,
+ "date": "2026-12-30",
+ "en": {
+  "title": "A restore that runs out of disk space now says so",
+  "body": "It no longer says your backup could not be read when the disk it copies the backup to is full."
+ }
+}

@@ -88,6 +88,14 @@ test('a failed message says why, by the code the Engine marks its turn with, nev
  assert.deepEqual(runEndOf({state:'failed',delivery:omarDelivery},[person('Omar','lost hello',omarDelivery,0),person('Nour','my hello',nourDelivery,5),coded('auth',8)]),{unstored:false});
 });
 
+test('a failed message that a rate limit ended says so, with the reset the Engine\'s line names',()=>{
+ const limited=(surface)=>[person('Omar','lost hello',omarDelivery,0),boundary(3,{error:'HTTP 429',error_surface:{layer:'provider',...surface}})];
+ const reset=Date.UTC(2026,11,30,12)/1000;
+ for(const [surface,end] of [[{code:'rate_limit',resets_at:reset},{limited:true,resets:'2026-12-30T12:00:00.000Z'}],[{code:'rate_limit'},{limited:true}],[{code:'server_error',resets_at:reset},{}]]) {
+  assert.deepEqual(runEndOf({state:'failed',delivery:omarDelivery},limited(surface)),{unstored:false,...end},JSON.stringify(surface));
+ }
+});
+
 test('a turn that failed after its Steps keeps them, as one cut off',()=>{
  const session=[person('Omar','look it up',omarDelivery,0),...steps(1,2),boundary(3)];
  const last=draw(session).at(-1);

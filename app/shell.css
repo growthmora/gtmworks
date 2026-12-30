@@ -34,6 +34,7 @@
 @import './conversation/queue.css';
 @import './conversation/steer.css';
 @import './conversation/box-menus.css';
+@import './conversation/command-line.css';
 @import './conversation/cites.css';
 
 /* The raw values tests/design-values.test.mjs lists under app/shell.css (rawValueExceptions) stay in this file until each

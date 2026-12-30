@@ -1,7 +1,7 @@
 /* "/" in a private Conversation (#1490; design-reference-conversation: 2-commands-skills-search): the list of commands
    and Skills, wider than the "+" menu so a row holds its words and its code; the typed letters marked by weight and
    underline; the line when nothing starts with them and the keys at its foot; a Skill as a chip in the box; and a
-   command that ran as one quiet centred line in the thread (conversation.css). Every message box has these lists, a new
+   command that ran as one quiet centred line in the thread (command-line.css). Every message box has these lists, a new
    chat's and the Lead dock's too, so they come with the shell and not with an open Conversation (#4139). */
 .gw .composer .menu.sugg { width: 400px; max-height: min(480px, 62vh); overflow-y: auto; overscroll-behavior: contain; }
 .gw .menu__ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--gw-text-2); }

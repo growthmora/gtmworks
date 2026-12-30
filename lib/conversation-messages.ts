@@ -207,7 +207,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
  // What the turn did up to the message at `index`, in the order it happened (#5523): its Steps, a question's call left out as its
  // card says it, and its thinking.
  const workOf=(index:number)=>{
-  const read=stepsBetween(all,turn,index,{details:details==='steps'}); const rows=all.slice(turn,index+1);
+  const read=stepsBetween(all,turn,index,{details:details==='steps',profile}); const rows=all.slice(turn,index+1);
   // The holder names a steered Turn by the message that began it and times it whole: each part between its steers takes its own.
   let began=turn; while(steerRow(all[began])) { const before=all.slice(0,began).findLastIndex(startsTurn); if(before<0) break; began=before; }
   const next=(from:number)=>{ const at=all.findIndex((row,at)=>at>=from&&startsTurn(row)); return at<0?all.length:at; };

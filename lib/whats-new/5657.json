@@ -1,0 +1,8 @@
+{
+ "issue": 5657,
+ "date": "2026-12-30",
+ "en": {
+  "title": "Plan board buttons for chosen lists, and rules on the reviewer's answer",
+  "body": "A card button can now show only on the cards in the lists you choose, so each stage offers the press that fits it. A rule can also start when content is accepted, when changes are requested or when content is rejected, so an answered card moves to its next list by itself."
+ }
+}

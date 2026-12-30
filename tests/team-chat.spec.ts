@@ -42,7 +42,7 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 test.afterEach(()=>{
- fake.settings.liveHold=false; fake.settings.writingHold=false; fake.settings.livePace=10; fake.settings.liveSteps=()=>[]; fake.settings.ending='completed'; fake.settings.failure=undefined;
+ fake.settings.liveHold=false; fake.settings.writingHold=false; fake.settings.livePace=10; fake.settings.liveSteps=()=>[]; fake.settings.ending='completed'; fake.settings.failure=undefined; fake.settings.failureSurface=undefined;
  fake.settings.questions=()=>[]; fake.settings.approvals=()=>[]; fake.settings.reply=greeting; fake.settings.teamCallDelay=0; fake.settings.teamCallGate=null;
  for(const run of fake.settings.runs) { fake.settings.releaseWriting(run.id); if(!run.released) fake.settings.release(run.id); }
 });
@@ -433,6 +433,19 @@ test('a turn the Agent could not answer stops saying it is writing, and says it 
  await expect(under).toHaveCount(0);
  await page.reload();
  await expect(under).toHaveText([/did not answer\./],{timeout:15000});
+});
+
+test('a turn a rate limit ended says so under the message, with when the limit resets and a Try again',async({page})=>{
+ test.setTimeout(120000);
+ fake.settings.ending='failed'; fake.settings.failureSurface={code:'rate_limit',resets_at:Math.round(Date.now()/1000)+3600};
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await send(page,'Limited hello');
+ const limit=page.locator('[data-outcome=rate-limit]');
+ await expect(limit).toContainText('hit its provider’s rate limit. The limit resets at',{timeout:15000});
+ // Said to a screen reader as every other failed message of the sender's is.
+ await expect(limit).toHaveAttribute('role','alert');
+ await expect(limit.getByRole('button',{name:'Try again'})).toBeVisible();
+ await expect(page.getByText('The Agent did not answer')).toHaveCount(0);
 });
 
 // #2434: the page's own read of the session saw the Run fail first, and only then did the live read bring the Turn's end.

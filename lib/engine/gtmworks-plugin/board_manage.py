@@ -144,12 +144,14 @@ def update_board(args: dict, **kwargs) -> str:
 
 
 TRIGGER = {"type": "object", "description": (
-    "What sets it going, by its `kind`. A button: {kind:'button', on:'card' (shown on every card) or 'board' (in the board's "
-    "head; it then names the `list` whose cards it acts on), icon: one of bolt, check, flag, star, clock, calendar, person, "
+    "What sets it going, by its `kind`. A button: {kind:'button', on:'card' (shown on every card, or only on the "
+    "cards in its `lists` when it names any: [list ids]) or 'board' (in the board's head; it then names the `list` whose "
+    "cards it acts on), icon: one of bolt, check, flag, star, clock, calendar, person, "
     "tag, arrow, bell, chat, chart, zone, close:true to close the card once done}. A card's event: {kind:'card', event: "
     "added, created, moved, completed, incompleted, labelAdded, labelRemoved, memberJoined, memberLeft, attachmentAdded, "
-    "commentPosted, checklistAdded, itemAdded, itemChecked, itemUnchecked, fieldSet or fieldCleared, list: a list's id or "
-    "null for any, by: 'anyone', a member's id, or 'except:' and a member's id}. A due date coming: {kind:'due', amount, "
+    "commentPosted, checklistAdded, itemAdded, itemChecked, itemUnchecked, fieldSet, fieldCleared, or the reviewer's answer to "
+    "its content: contentAccepted, contentChanges (changes requested) or contentRejected, list: a list's id or null for "
+    "any, by: 'anyone', a member's id, or 'except:' and a member's id}. A due date coming: {kind:'due', amount, "
     "unit: minutes, hours, days, workdays, weeks or months, zone}. A calendar: {kind:'schedule', every: once (date: "
     "YYYY-MM-DD), day, workday, week (days: 0 Sunday to 6), month (day) or year (month, day), time: 'HH:MM', zone, list}. A "
     "list's own event: {kind:'list', event: created, renamed or archived}, whose actions only create cards. A zone is a "
