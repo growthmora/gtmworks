@@ -1,6 +1,6 @@
 {
  "issue": 5474,
- "date": "2026-12-28",
+ "date": "2026-12-30",
  "en": {
   "title": "Drag a task across the Kanban board on a phone or a narrow window",
   "body": "Hold a task at the edge of the board and the next columns now come into view, with a mouse or a finger, so you can drop it in a column you could not see when you picked it up. The board then stays on the column where you let go."
