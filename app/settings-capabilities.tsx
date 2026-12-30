@@ -7,6 +7,7 @@ import { capabilities, capabilityHref, findCapabilities, type Capability, type C
 import { SettingsIcon } from './settings-icons';
 import { agentPageTabLabels } from '@/lib/agent-page.mjs';
 import en from '@/lib/messages/engine-capabilities.en.json';
+import { named } from '@/lib/bidi';
 
 // Settings › Everything the Engine can do (#3707; design-reference-layout/app/r7-hermes.js): every capability of the
 // pinned Engine under its heading, each saying where it lives in gtmworks and opening it for a reader whose Role may. Only
@@ -26,10 +27,12 @@ export default function EngineCapabilities({slug,role,installOwner,main}:{slug:s
  const wanted=useDeferredValue(query);
  const groups=findCapabilities(wanted,t);
  const count=groups.reduce((sum,[,rows])=>sum+rows.length,0);
+ // The Agent's name is isolated: the row takes its direction from its own words (settings.css), so an Arabic name at the
+ // start of "…’s Memory tab" turned the whole line round.
  const where=(home?:CapabilityHome)=>home?.settings?t(settingsSections.find(([key])=>key===home.settings)?.[1]??home.settings)
   :home?.path?t(pages[home.path])
-  :home?.advanced?(main?t('capHomeAdvanced',main.name):t('capHomeAdvancedMain'))
-  :home&&main?t('capHomeAgent',main.name,t(agentPageTabLabels[home.agent!])):home?t('capHomeAgentMain',t(agentPageTabLabels[home.agent!])):'';
+  :home?.advanced?(main?named(t,'capHomeAdvanced',main.name):t('capHomeAdvancedMain'))
+  :home&&main?named(t,'capHomeAgent',main.name,t(agentPageTabLabels[home.agent!])):home?t('capHomeAgentMain',t(agentPageTabLabels[home.agent!])):'';
  const row=(item:Capability)=>{
   const name=t(`cap.${item.id}`);
   const href=capabilityHref(item.home??null,{slug,role,installOwner,main:main?.id});
