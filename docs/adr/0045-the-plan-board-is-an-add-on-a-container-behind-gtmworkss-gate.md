@@ -53,4 +53,4 @@ Omar's decision of 2026-12-04 (vault decisions 0121, 0122 and 0123, a grill of f
 - A new kind of person: a Guest, invited to boards only. The sign-in and invitations serve them without giving them anything else of gtmworks.
 - The database gains the Add-on's schema, against the move's target of about 20 tables (vault decision 0083); vault decision 0121 makes it an exception, and each table is registered with its reason.
 - Trello's Customer Agreement (section 2.2) forbids reverse engineering and building a competing product, and gtmworks is public; Omar was told before he decided (vault decision 0121).
-- RS moves only when every feature is built; it is judged 30 days later: no RS activity left on Trello, about the same weekly volume on the Plan board (296 moves and 113 comments in the 30 days before 2026-12-04), and an Agent mentioned at least once a week.
+- The first Company moves only when every feature is built; it is judged 30 days later: no activity of its team left on Trello, about the same weekly moves and comments on the Plan board as there were on Trello, and an Agent mentioned at least once a week.

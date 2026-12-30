@@ -19,7 +19,7 @@ Omar's decision of 2026-12-01 (vault decision 0098, spec #1124). It carries [ADR
 
 ## Context
 
-- Omar asked the main Agent, on his first real work in gtmworks (RS Academy, 2026-12-01), to remove an Agent and add an Analyst. It made the Analyst, and then told him it could not give it the Apps he had connected, remove an Agent, change another Agent's settings or do a job in their Conversation. His words: "I do not like an Agent that tells me it cannot."
+- Omar asked the main Agent, on his first real work in gtmworks (2026-12-01), to remove an Agent and add an Analyst. It made the Analyst, and then told him it could not give it the Apps he had connected, remove an Agent, change another Agent's settings or do a job in their Conversation. His words: "I do not like an Agent that tells me it cannot."
 - His own Hermes can do all of it because it runs its terminal on his machine, with every key, for one owner. A gtmworks Agent's terminal runs in the Company's Work sandbox, which holds no key and cannot reach the Engine's own files ([ADR 0018](0018-an-engine-and-a-work-sandbox-per-company.md), ADR 0033). That limit protects the keys, and the person asking is not always Omar.
 - The Engine offers a plugin tools an Agent calls natively, a section of its system prompt, and its own data ([ADR 0039](0039-a-new-feature-lives-in-one-of-three-homes.md)). gtmworks's plugin already runs inside each Engine: it makes an Agent for an Administrator (#865, #884, #1056).
 - An Agent's settings, its model, Fallback model, thinking effort, learning mode and instructions, are its own profile's in the Engine, written by gtmworks's screens ([ADR 0016](0016-the-engine-profile-is-the-agent.md), [ADR 0036](0036-the-move-onto-hermes-ends-at-a-count.md) item 2).
