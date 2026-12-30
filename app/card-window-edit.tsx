@@ -1,6 +1,6 @@
 'use client';
 import { effortLabelKey, effortLevels, knownEffort } from '@/lib/engine-effort.mjs';
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentsOlder, agentsOlder } from './agents-older';
 import { ShellIcon } from '@/components/shell-icon';
@@ -13,7 +13,7 @@ import { useKeptText } from './kept-text';
 import { ModelOptions, modelPicked, useModelOptions } from './card-model';
 import { boardChoice, type BoardLine } from './board-read';
 import type { CardLine } from '@/lib/business-lines-skill.mjs';
-import { walkMenu } from '@/lib/menu-keys';
+import { useMenu } from './use-menu';
 
 // What a Member who may write changes in the Task window (spec #831, #837; design-reference-card: cwHeadHTML's status
 // button and title, cwDescHTML, cwSideHTML's waits-for rows, popHTML 'status' and 'waits', cwSetCol,
@@ -22,25 +22,6 @@ import { walkMenu } from '@/lib/menu-keys';
 // words, the person's own stay in the field, and the window says so. A Viewer gets none of these (app/card-window.tsx).
 type Say=(key:string,...values:unknown[])=>string;
 type Done=(answer:ChangeAnswer)=>void;
-
-/** A small menu under its button: opens on press, Escape closes it back to the button without closing the Card. */
-function useMenu() {
- const [open,setOpen]=useState(false); const buttonRef=useRef<HTMLButtonElement>(null); const menuRef=useRef<HTMLDivElement>(null); const id=useId();
- useEffect(()=>{
-  if(!open) return;
-  (menuRef.current?.querySelector<HTMLElement>('[aria-checked="true"]:not([aria-disabled="true"])')??menuRef.current?.querySelector<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"])'))?.focus();
-  const outside=(event:PointerEvent)=>{ if(!menuRef.current?.contains(event.target as Node)&&!buttonRef.current?.contains(event.target as Node)) setOpen(false); };
-  document.addEventListener('pointerdown',outside);
-  return ()=>document.removeEventListener('pointerdown',outside);
- },[open]);
- const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
-  if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); buttonRef.current?.focus(); return; }
-  if(event.key==='Tab') { setOpen(false); return; }
-  walkMenu(event,'[role^="menuitem"]');
- };
- const close=()=>{ setOpen(false); buttonRef.current?.focus(); };
- return {open,setOpen,buttonRef,menuRef,id,keys,close};
-}
 
 /** The status in the head, a button that opens the Engine's own columns; a column its workflow does not allow from
  * where the Task is says why, and is not offered. */

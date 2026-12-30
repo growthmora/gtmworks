@@ -39,20 +39,11 @@ test('the chat reads its model, fast mode, reasoning and context count, and chan
  assert.equal((await setOption(connection, { conversation, session: opened.session, key: 'reasoning', value: true })).state, 'saved');
  const shown = await readOptions(connection, { conversation, session: opened.session });
  assert.equal(shown.options.showReasoning, true);
- // A model the Company offers moves the session alone, with no --global write.
- const moved = await setOption(connection, { conversation, session: opened.session, key: 'model', value: 'openai-codex/fake-model' });
- assert.equal(moved.state, 'saved');
- assert.deepEqual([moved.options.model, moved.options.provider], ['fake-model', 'openai-codex']);
- assert.equal(fake.settings.chat.modelSets.length, 1);
- assert.equal(fake.settings.chat.modelSets[0].value, 'fake-model --provider openai-codex');
- assert.equal(fake.settings.chat.modelSets[0].confirmed, true);
- assert.equal(liveOf(opened.session).model, 'fake-model');
  assert.deepEqual(fake.settings.profiles.get('chat'), profileBefore, 'the Agent profile is left as it was');
- // A model no Provider offers, a wrong value and a missing key are refused.
- assert.equal((await setOption(connection, { conversation, session: opened.session, key: 'model', value: 'openrouter/not-offered' })).state, 'notOffered');
+ // A wrong value is refused, and its model is a pick's to change (tests/conversation-choice.test.mjs).
  assert.equal((await setOption(connection, { conversation, session: opened.session, key: 'fast', value: 'yes' })).state, 'invalid');
- assert.equal((await setOption(connection, { conversation, session: opened.session, key: 'other', value: true })).state, 'invalid');
- assert.equal(fake.settings.chat.modelSets.length, 1);
+ for (const key of ['other', 'model']) assert.equal((await setOption(connection, { conversation, session: opened.session, key, value: true })).state, 'invalid');
+ assert.equal(fake.settings.chat.modelSets.length, 0);
  // A session on the profile's own provider reports that provider, so the offered models match its current one.
  const savedProfile = fake.settings.profiles.get(connection.profile);
  try {
@@ -63,10 +54,6 @@ test('the chat reads its model, fast mode, reasoning and context count, and chan
   assert.equal(openedCodex.state, 'open');
   const profileRead = await readOptions(codex, { conversation: onCodex, session: openedCodex.session });
   assert.deepEqual([profileRead.options.model, profileRead.options.provider], ['gpt-5.5', 'openai-codex']);
-  await sendTurn({ conversation: onCodex, text: 'REPLY codex' });
-  await ended(onCodex);
-  assert.equal((await setOption(codex, { conversation: onCodex, session: openedCodex.session, key: 'model', value: 'openai-codex/fake-model' })).state, 'saved');
-  assert.equal(fake.settings.sessions.get(openedCodex.session).model, 'fake-model');
  } finally { fake.settings.profiles.delete('codex-chat'); fake.settings.profiles.set(connection.profile, savedProfile); }
 });
 

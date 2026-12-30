@@ -1,0 +1,35 @@
+/* The model and the thinking level of one Conversation, under its message box, beside the use of the chat (#5604). Where they do not
+   fit on one line the use goes under them. */
+.gw .composer-foot { position: relative; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 4px 12px; max-width: var(--gw-chat-col); margin: 4px auto 0; }
+.gw .composer-foot > .chat-usage { flex: 1 1 auto; margin: 4px 0 0; padding-inline-end: 8px; text-align: end; }
+.gw .chat-choice { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.gw .chat-choice__b {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 28px; padding: 0 8px; border-radius: var(--gw-r-full);
+  font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2);
+}
+.gw .chat-choice__m { min-width: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; }
+.gw .chat-choice__l { flex: none; color: var(--gw-text-3); white-space: nowrap; }
+.gw .chat-choice__b > .gw-icon { flex: none; width: 12px; height: 12px; color: var(--gw-text-3); }
+.gw .chat-choice__b[aria-expanded="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
+.gw .chat-choice__b[aria-disabled="true"], .gw .chat-choice__b[aria-disabled="true"] .chat-choice__l { color: var(--gw-text-4); }
+@media (hover: hover) { .gw .chat-choice__b:hover:not([aria-disabled="true"]) { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+/* The models scroll; the levels and the way back to the Agent's own stay in sight under them. */
+.gw .chat-choice__menu { display: flex; flex-direction: column; inset-inline-start: 0; bottom: calc(100% + 6px); width: 320px; max-width: 100%; padding: 0; overflow: hidden; }
+.gw .chat-choice__models { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px; }
+.gw .chat-choice__models .menu__t { overflow-wrap: anywhere; }
+.gw .chat-choice__menu .menu__item > .gw-icon { flex: none; }
+.gw .chat-choice__levels { flex: none; padding: 4px 4px 8px; border-top: 0.5px solid var(--gw-border-2); }
+.gw .chat-choice__own { flex: none; padding: 4px; border-top: 0.5px solid var(--gw-border-2); }
+.gw .chat-choice__row { display: flex; flex-wrap: wrap; gap: 4px; padding-inline: 6px; }
+.gw .chat-choice__chip { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: var(--gw-r-full); box-shadow: var(--gw-ring-control); font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
+.gw .chat-choice__chip[aria-checked="true"] { background: var(--gw-primary); box-shadow: none; color: var(--gw-on-primary); font-weight: var(--gw-fw-medium); }
+@media (hover: hover) { .gw .chat-choice__chip:hover:not([aria-checked="true"]) { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .chat-choice__line { margin: 0; padding: 8px 10px; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
+.gw .chat-choice__said { margin: 0; padding: 2px 8px 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); overflow-wrap: anywhere; }
+.gw .chat-choice__said.is-bad { color: var(--gw-danger-text); }
+/* A finger's place, though it is drawn small. */
+@media (max-width: 767px), (pointer: coarse) {
+  .gw .chat-choice__b::before { content: ""; position: absolute; inset: -8px 0; }
+  .gw .chat-choice__row { gap: 8px; }
+  .gw .chat-choice__chip { min-height: 44px; padding: 0 12px; }
+}

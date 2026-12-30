@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 
 // A Conversation's own options and context gauge (#3707 closing slice, in the Agent's Activity › Conversations section
@@ -21,6 +22,8 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({}, testInfo) => {
  freshSeed(testInfo);
  fake = await laneHermes();
+ // The models a pick may name are the Company's Providers' (#5604), which are read through its shared space.
+ await giveSharedSpace(fake, company);
  fake.settings.profiles.set(profile, { soul: '', provider: 'openai-codex', model: 'gpt-5.5', key: fake.settings.key, config: {}, credentials: {} });
  fake.settings.defaultCredentials['openai-codex'] = 'codex-token-chat-options';
  fake.settings.subscriptionModels['openai-codex'] = ['gpt-5.5', 'gpt-5.5-codex-max'];
@@ -73,7 +76,7 @@ test('an Administrator reads a chat\'s context gauge and changes its options on 
  await expect(model.getByRole('option')).toHaveText(['gpt-5.5 · openai-codex', 'gpt-5.5-codex-max · openai-codex']);
  const profileBefore = structuredClone(fake.settings.profiles.get(profile));
  await model.selectOption('openai-codex/gpt-5.5-codex-max');
- await expect.poll(() => fake.settings.chat.modelSets.some((row: { value: string; confirmed: boolean }) => row.value === 'gpt-5.5-codex-max --provider openai-codex' && row.confirmed)).toBe(true);
+ await expect.poll(() => fake.settings.chat.modelSets.some((row: { value: string; confirmed: boolean }) => row.value === 'gpt-5.5-codex-max --provider openai-codex --session --reasoning medium' && row.confirmed)).toBe(true);
  await expect(model).toHaveValue('openai-codex/gpt-5.5-codex-max');
  const fast = options.getByRole('switch', { name: 'Fast mode' });
  await expect(fast).toHaveAttribute('aria-checked', 'false');
@@ -109,7 +112,7 @@ test('an Administrator reads a chat\'s context gauge and changes its options on 
  expect(fake.settings.profiles.get(profile)).toEqual(profileBefore);
 });
 
-test('a Manager and a Contributor change their own chat\'s options, while a Viewer is refused and opens no private chat', async ({ page }) => {
+test('a Manager changes their own chat\'s model and fast mode, a Contributor whether its reasoning shows alone, and a Viewer is refused and opens no private chat', async ({ page }) => {
  test.setTimeout(180000);
  for (const [role, email] of [['Manager', 'manager@example.com'], ['Contributor', 'reviewer@example.com']] as const) {
   const person = role === 'Manager' ? people.manager : people.contributor;
@@ -124,9 +127,13 @@ test('a Manager and a Contributor change their own chat\'s options, while a View
   await expect(toggle, role).toBeVisible({ timeout: 20000 });
   await toggle.click();
   const options = chat.getByRole('region', { name: 'This chat’s options' });
-  const fast = options.getByRole('switch', { name: 'Fast mode' });
-  await fast.click();
-  await expect(fast, role).toHaveAttribute('aria-checked', 'true');
+  // The model and fast mode are a Manager's and an Administrator's (#5604).
+  const fast = options.getByRole('switch', { name: 'Fast mode' }), models = options.getByRole('combobox', { name: 'Model for this chat' });
+  const reasoning = options.getByRole('switch', { name: 'Show its reasoning' });
+  await reasoning.click();
+  await expect(reasoning, role).toHaveAttribute('aria-checked', 'true');
+  if (role === 'Manager') { await fast.click(); await expect(fast, role).toHaveAttribute('aria-checked', 'true'); await expect(models).toBeEnabled(); }
+  else { await expect(fast, role).toHaveCount(0); await expect(models, role).toHaveCount(0); }
   await expect(options.getByRole('button', { name: 'Plan first' }), role).toBeVisible();
  }
  await page.context().clearCookies();
