@@ -104,6 +104,7 @@ const aboutArabic = new Map([
  ['tests/components/ready-made.test.tsx', 'a ready-made role found by its Arabic name'],
  ['tests/components/reply-markdown.test.tsx', 'the direction of a line and a table'],
  ['tests/components/reply-media.test.tsx', "the direction of a voice note's words"],
+ ['tests/components/screen-typing.test.tsx', 'a letter of any script typed on the Screen'],
  ['tests/components/settings-apps.test.tsx', 'a name written in Arabic letters alone leaves no key'],
  ['tests/components/settings-find.test.tsx', "an Arabic keyboard's keys"],
  ['tests/components/settings-info.test.tsx', "an Arabic label's help, read from the right"],

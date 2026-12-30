@@ -57,7 +57,7 @@ class Client:
                 self.held['goal'] = {'status': 'active'}
                 return {'type': 'send', 'message': 'go on with it', 'display': '/goal resume', 'goal_resume': 'token-2', 'notice': 'Goal resumed: the launch copy'}
             if params['name'] == 'launch-report':
-                return {'type': 'skill', 'name': 'launch-report', 'message': 'Résumé', 'arg': params['arg'], 'timeout': _timeout}
+                return {'type': 'skill', 'name': 'launch-report', 'message': 'Dvořák', 'arg': params['arg'], 'timeout': _timeout}
             return {'type': 'exec', 'output': params['name']}
         if method == 'session.resume':
             # A failure asked for is the command's own attach, never the watch's.
@@ -475,7 +475,7 @@ test('a command runs on the route\'s own chat, on a connection of its own that h
   ['command.dispatch',{...chat,name:'undo',arg:''}],['command.dispatch',{...chat,name:'long',arg:''}]],'the chat is the route\'s own, and nothing refused reaches the Engine');
  assert.deepEqual(answers.slow,{type:'exec',output:'slow'});
  assert.deepEqual(order,['stop','slow'],'a slow command does not hold up a Stop');
- assert.equal(answers.skill.message,'Résumé'); assert.ok(answers.skill.timeout>10,'the Engine is given longer than a plain call');
+ assert.equal(answers.skill.message,'Dvořák'); assert.ok(answers.skill.timeout>10,'the Engine is given longer than a plain call');
  assert.deepEqual(answers.undo,[4001,'unsupported_command'],'the Engine\'s own refusal, by its code');
  assert.deepEqual(answers.long,[4004,'too_long'],'an answer no frame carries is told, never dropped');
  assert.equal(log.filter(each=>each==='connected').length,5,'the watch\'s connection, and one for each command run');

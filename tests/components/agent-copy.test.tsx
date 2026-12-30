@@ -90,7 +90,7 @@ test('an export refusal and an import refusal are said under the dialog', async 
 // #5463: a person in more than one Company is told which one the Agent goes to; in one, the box reads as before.
 test('the import dialog names the Company the Agent goes to, only for a person in more than one', async () => {
  await page.viewport(1440, 900);
- for (const [name, heading] of [[null, 'Import an Agent'], ['P&Q Consultations', 'Import an Agent into P&Q Consultations'], ['Société Hope', 'Import an Agent into Société Hope']] as const) {
+ for (const [name, heading] of [[null, 'Import an Agent'], ['P&Q Consultations', 'Import an Agent into P&Q Consultations'], ['Spółka Hope', 'Import an Agent into Spółka Hope']] as const) {
   const screen = await render(<CompanyHere name={name}><div className="gw"><ImportAgent slug="pq-learning" company={company}/></div></CompanyHere>);
   await screen.getByRole('button', { name: 'Import an Agent' }).click();
   await expect.element(screen.getByRole('dialog', { name: heading, exact: true })).toBeVisible();

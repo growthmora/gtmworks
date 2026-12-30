@@ -84,7 +84,7 @@ test('every byte a command wrote arrives, on each of its outputs, however late i
   assert.equal(out, numbers);
   assert.match(err, /^\d+\n$/);
   assert.equal(status, 5);
-  assert.equal(session('cat; echo oui >&2', { input: 'déjà vu' }).out, 'déjà vu');
+  assert.equal(session('cat; echo już >&2', { input: 'już było' }).out, 'już było');
 });
 
 // Perl runs a signal's handler between two of its steps. A command that ended just before the shell began to wait was never

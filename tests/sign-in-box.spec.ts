@@ -48,7 +48,7 @@ const kept=async(words:string)=>[...(await laneRowsAsync<{table_name:string}>(`s
 for(const kind of ['private','team'] as const) {
  test(`in a ${kind} chat an Administrator saves a sign-in with the keyboard alone, the same reply carries on, and what was typed is kept by the Engine's vault only`,async({page})=>{
   test.setTimeout(120000);
-  const password='clé-Secret-5402'; const sent:string[]=[];
+  const password='hasło-Secret-5402'; const sent:string[]=[];
   await signIn(page,'omar@example.com',chats[kind]);
   page.on('request',request=>{ if((request.postData()??'').includes('Secret-5402')||request.url().includes('Secret-5402')) sent.push(new URL(request.url()).pathname); });
   await ask(page,kind,'save_login','Three orders came today.');

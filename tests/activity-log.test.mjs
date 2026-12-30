@@ -406,10 +406,10 @@ test('an Agent opened for a Member, or kept hidden from them, names both', () =>
 // #1354: an Administrator or a Manager showing an Agent to a Member, or hiding it, in Settings › Members names the
 // Member and the Agent.
 test('an Agent shown to a Member, or hidden from them, names both', () => {
- const shown = describeEntry({ subject: 'member', action: 'agent_shown', person_id: omar, agent_id: writer, details: { person_name: 'Zoë', agent_name: 'Marketing Weekly Reporter' } });
- assert.deepEqual([shown.act, shown.obj, shown.from, shown.to], [['logActAgentShownTo', { text: 'Zoë' }], 'Marketing Weekly Reporter', undefined, undefined]);
- const hidden = describeEntry({ subject: 'member', action: 'agent_hidden', person_id: omar, agent_id: writer, details: { person_name: 'Zoë', agent_name: 'board-watch' } });
- assert.deepEqual([hidden.act, hidden.obj], [['logActAgentHiddenFrom', { text: 'Zoë' }], 'board-watch']);
+ const shown = describeEntry({ subject: 'member', action: 'agent_shown', person_id: omar, agent_id: writer, details: { person_name: 'Žofie', agent_name: 'Marketing Weekly Reporter' } });
+ assert.deepEqual([shown.act, shown.obj, shown.from, shown.to], [['logActAgentShownTo', { text: 'Žofie' }], 'Marketing Weekly Reporter', undefined, undefined]);
+ const hidden = describeEntry({ subject: 'member', action: 'agent_hidden', person_id: omar, agent_id: writer, details: { person_name: 'Žofie', agent_name: 'board-watch' } });
+ assert.deepEqual([hidden.act, hidden.obj], [['logActAgentHiddenFrom', { text: 'Žofie' }], 'board-watch']);
  { const { t } = i18n(); assert.deepEqual([t('logActAgentShownTo', 'Mona'), t('logActAgentHiddenFrom', 'Mona')], ['showed an agent to Mona', 'hid an agent from Mona']); }
 });
 

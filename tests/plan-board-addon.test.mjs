@@ -908,7 +908,7 @@ test('a Guest\'s request for a file of the page runs neither arrival, at its own
 
 test('the Company\'s name reaches the Add-on as the gate wrote it, with accents too, and a broken one is no name (#2360)',()=>{
  const headers=over=>Object.fromEntries(Object.entries(gate(over)).filter(([,value])=>value!==undefined));
- for(const name of ['PQ Learning','Société PQ','  spaced  name  ']) {
+ for(const name of ['PQ Learning','Spółka PQ','  spaced  name  ']) {
   const said=Buffer.from(name,'utf8').toString('base64url');
   const read=cameThroughGate(headers({'x-gtmworks-company-name':said}),key);
   assert.equal(read?.companyName,name.replace(/\s+/g,' ').trim());

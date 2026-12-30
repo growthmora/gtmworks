@@ -147,9 +147,9 @@ test('a person in more than one Company reads which in the title, and it changes
  const written: string[] = [];
  const set = Object.getOwnPropertyDescriptor(Document.prototype, 'title')!.set!;
  vi.spyOn(document, 'title', 'set').mockImplementation(title => { written.push(title); set.call(document, title); });
- await screen.rerender(at('Zoë & Co', 'Numbers'));
- await tab().toBe('Numbers · \u2068Zoë & Co\u2069 · gtmworks');
- expect(written.filter(title => title.includes('Inbox') && title.includes('Zoë') || title.includes('Numbers') && title.includes('Acme'))).toEqual([]);
+ await screen.rerender(at('Žofie & Co', 'Numbers'));
+ await tab().toBe('Numbers · \u2068Žofie & Co\u2069 · gtmworks');
+ expect(written.filter(title => title.includes('Inbox') && title.includes('Žofie') || title.includes('Numbers') && title.includes('Acme'))).toEqual([]);
  vi.restoreAllMocks();
  // A page with no name yet still says whose it is.
  await screen.rerender(at('Acme', null));

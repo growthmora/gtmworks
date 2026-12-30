@@ -41,8 +41,8 @@ const asked=calls=>{
 const patch=text=>({mode:'patch',patch:`*** Begin Patch\n${text}\n*** End Patch`});
 
 test('every file a patch names is named where the chat works, and nothing else in the patch changes',()=>{
-  const [answer]=asked([['patch',patch('*** Update File: Café notes/résumé.md\n@@\n-*** old\n+*** Update File: a line of the text\n*** Add File: new.md\n+made\n*** Delete File: /work/agent/gone.md\n*** Move File: a.md -> b/c.md'),'chat']]);
-  assert.deepEqual(answer,{action:'modify',args:{patch:patch('*** Update File: /work/agent/Café notes/résumé.md\n@@\n-*** old\n+*** Update File: a line of the text\n*** Add File: /work/agent/new.md\n+made\n*** Delete File: /work/agent/gone.md\n*** Move File: /work/agent/a.md -> /work/agent/b/c.md').patch}});
+  const [answer]=asked([['patch',patch('*** Update File: Łódź notes/dvořák.md\n@@\n-*** old\n+*** Update File: a line of the text\n*** Add File: new.md\n+made\n*** Delete File: /work/agent/gone.md\n*** Move File: a.md -> b/c.md'),'chat']]);
+  assert.deepEqual(answer,{action:'modify',args:{patch:patch('*** Update File: /work/agent/Łódź notes/dvořák.md\n@@\n-*** old\n+*** Update File: a line of the text\n*** Add File: /work/agent/new.md\n+made\n*** Delete File: /work/agent/gone.md\n*** Move File: /work/agent/a.md -> /work/agent/b/c.md').patch}});
 });
 
 test('a patch Hermes takes as it is goes on as it was written',()=>{

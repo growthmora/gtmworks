@@ -117,16 +117,16 @@ test('a bare path in the Agent\'s own work folder, in a Card\'s note or comment,
  try {
   const ad=profileOf(ads);
   fake.settings.profiles.set(ad,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
-  fake.settings.files.set(`/opt/data/work/${ad}`,[{name:'Café content plan.docx',size:4}]);
-  fake.settings.fileBytes.set(`/opt/data/work/${ad}/Café content plan.docx`,{body:'plan',type:'application/octet-stream'});
+  fake.settings.files.set(`/opt/data/work/${ad}`,[{name:'Łódź content plan.docx',size:4}]);
+  fake.settings.fileBytes.set(`/opt/data/work/${ad}/Łódź content plan.docx`,{body:'plan',type:'application/octet-stream'});
   const id=fake.settings.kanban.task({title:'Content plan',status:'done',assignee:ad}).id;
   fake.settings.kanban.run(id,{profile:ad,status:'done',outcome:'completed',ended_at:3,
-   summary:`The plan is ready.\nPath: /work/${ad}/Café content plan.docx\nMEDIA:/work/${ad}/Café content plan.docx\nThe key is in /opt/data/auth.json`});
+   summary:`The plan is ready.\nPath: /work/${ad}/Łódź content plan.docx\nMEDIA:/work/${ad}/Łódź content plan.docx\nThe key is in /opt/data/auth.json`});
   fake.settings.kanban.comment(id,ad,`Also:\n/work/${ad}/gone.pdf`);
   const {card}=await readCompanyCard(reader(),{company,card:id});
   // Named once though written bare and by a tag; the comment's missing file is listed, and read as missing.
-  assert.deepEqual(card?.files.map(file=>[file.key,file.name,file.state]),[['s0','Café content plan.docx','ready'],[`c${card?.comments[0]?.id}-0`,'gone.pdf','ready']]);
-  assert.equal(card?.summary,'The plan is ready.\nPath: Café content plan.docx\nThe key is in /opt/data/auth.json');
+  assert.deepEqual(card?.files.map(file=>[file.key,file.name,file.state]),[['s0','Łódź content plan.docx','ready'],[`c${card?.comments[0]?.id}-0`,'gone.pdf','ready']]);
+  assert.equal(card?.summary,'The plan is ready.\nPath: Łódź content plan.docx\nThe key is in /opt/data/auth.json');
   assert.equal(card?.comments[0]?.body,'Also:');
   const read=await readCardFile(reader(),{company,card:id,file:'s0'});
   assert.equal(read.state,'found');
@@ -269,9 +269,9 @@ test('a file a worker hands in from the work sandbox reaches its Card and is rea
   fake.settings.profiles.set(ad,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   const id=kanban.task({title:'Landing page headlines',status:'done',assignee:ad}).id;
   fake.settings.files.set('/opt/data/work',[{name:id,isFolder:true},{name:ad,isFolder:true}]);
-  fake.settings.fileBytes.set(`/opt/data/work/${id}/landing-headlines-ar.txt`,{body:'Résumé: save two hours a week',type:'text/plain'});
+  fake.settings.fileBytes.set(`/opt/data/work/${id}/landing-headlines-ar.txt`,{body:'Łódź: save two hours a week',type:'text/plain'});
   fake.settings.files.set(`/opt/data/work/${id}`,[{name:'landing-headlines-ar.txt',size:23},{name:'cta.txt',size:8}]);
-  fake.settings.fileBytes.set(`/opt/data/work/${id}/cta.txt`,{body:'Résumé: sign up now',type:'text/plain'});
+  fake.settings.fileBytes.set(`/opt/data/work/${id}/cta.txt`,{body:'Łódź: sign up now',type:'text/plain'});
   fake.settings.files.set(`/opt/data/work/${profileOf(seo)}`,[{name:'secret.txt',size:6}]);
   // Another Task's own folder in the same work folder, which its own Card's readers may see and this one's may not.
   const other=kanban.task({title:'Pricing page',status:'done',assignee:ad}).id;
@@ -292,10 +292,10 @@ test('a file a worker hands in from the work sandbox reaches its Card and is rea
   const read=await readCardFile(reader(),{company,card:id,file:`${handed}-0`});
   assert.equal(read.state,'found');
   assert.equal(read.name,'landing-headlines-ar.txt');
-  assert.equal(text(read.body),'Résumé: save two hours a week');
+  assert.equal(text(read.body),'Łódź: save two hours a week');
   assert.ok(fake.settings.managementRequests.some(request=>String(request.path).startsWith('/api/fs/download?')&&String(request.path).includes(encodeURIComponent(`/work/${id}/landing-headlines-ar.txt`))),'read in the sandbox');
   // The Engine's own name for the work folder is the same file, read in the sandbox.
-  assert.equal(text((await readCardFile(reader(),{company,card:id,file:`${handed}-4`})).body),'Résumé: sign up now');
+  assert.equal(text((await readCardFile(reader(),{company,card:id,file:`${handed}-4`})).body),'Łódź: sign up now');
   // Outside the work folder, in another Agent's own folder, or in another Task's: never asked for.
   for(const n of [1,2,5]) assert.deepEqual(await readCardFile(reader(),{company,card:id,file:`${handed}-${n}`}),{state:'missing'});
   assert.ok(!fake.settings.managementRequests.some(request=>/auth\.json|secret\.txt|pricing\.txt/.test(decodeURIComponent(String(request.path)))));
@@ -314,14 +314,14 @@ test('a Card\'s text, Markdown and CSV files are read for the Library\'s preview
  try {
   const id=fake.settings.kanban.task({title:'Landing page',status:'ready',assignee:profileOf(ads)}).id;
   const add=(name,body)=>addCardFile(reader(),{company,card:id,person:omar,file:{name,type:'application/octet-stream',body:new TextEncoder().encode(body)}});
-  await add('headlines.txt','Café headlines\nTwo');
+  await add('headlines.txt','Łódź headlines\nTwo');
   await add('notes.md','# Plan\n- one');
   await add('leads.csv','name,city\nMona,Cairo\n');
   await add('brief.pdf','%PDF-1.4');
   const preview=file=>previewCardFile(reader(),{company,card:id,me:omar,file});
   const size=words=>new TextEncoder().encode(words).byteLength;
   const type='application/octet-stream';
-  assert.deepEqual(await preview('a1'),{state:'found',preview:{name:'headlines.txt',kind:'text',type,byteSize:size('Café headlines\nTwo'),truncated:false,text:'Café headlines\nTwo'}});
+  assert.deepEqual(await preview('a1'),{state:'found',preview:{name:'headlines.txt',kind:'text',type,byteSize:size('Łódź headlines\nTwo'),truncated:false,text:'Łódź headlines\nTwo'}});
   assert.deepEqual((await preview('a2')).preview,{name:'notes.md',kind:'text',type,byteSize:size('# Plan\n- one'),truncated:false,text:'# Plan\n- one'});
   assert.deepEqual((await preview('a3')).preview,{name:'leads.csv',kind:'table',type,byteSize:size('name,city\nMona,Cairo\n'),truncated:false,text:'name,city\nMona,Cairo\n'});
   assert.deepEqual((await preview('a4')).preview,{name:'brief.pdf',kind:'none',type,byteSize:8,truncated:false,text:null});

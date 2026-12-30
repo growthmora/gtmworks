@@ -11,7 +11,7 @@ import { laneHermes } from './lane-hermes';
 // ready with it, the command and Update now, and Backup in Settings, hides it, and it stays hidden — also as a
 // Contributor of another Company (#917); a Manager and an Administrator of another Company who is not the install owner
 // see none of it (#917).
-const arrived={issue:999999,date:'2026-11-21',en:{title:'Faster boards',body:'The board opens at once, however many cards it holds.'},ar:{title:'Tableaux plus rapides',body:'Le tableau répond tout de suite, avec toutes ses cartes.'}};
+const arrived={issue:999999,date:'2026-11-21',en:{title:'Faster boards',body:'The board opens at once, however many cards it holds.'}};
 const fakeSource=()=>new Promise<Server>(resolve=>{
  const server=createServer((request,response)=>{
   const body=request.url==='/releases?per_page=100&page=1'?[{tag_name:'v9.9.9',published_at:new Date(Date.now()-2*86400000).toISOString()}]

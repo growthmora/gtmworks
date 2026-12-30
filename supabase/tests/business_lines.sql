@@ -20,7 +20,7 @@ select throws_ok($$select public.check_business_line('10000000-0000-0000-0000-00
 select throws_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001','PQ Learning',null)$$,'22023','businessLineEmpty','a description is given');
 select throws_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001',repeat('n',41),'Platform')$$,'22023','businessLineTooLong','a name is 40 characters at most');
 select throws_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001','PQ Learning',repeat('d',161))$$,'22023','businessLineTooLong','a description is 160 characters at most');
-select lives_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001',repeat('é',40),repeat('é',160))$$,'a letter outside ASCII counts as one character');
+select lives_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001',repeat('ő',40),repeat('ő',160))$$,'a letter outside ASCII counts as one character');
 select throws_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001','PQ Learning',E'Platform\nand more')$$,'22023','businessLineInvalid','each is one line');
 select throws_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001','PQ Learning','key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789')$$,'22023','businessLineSecret','a secret is kept out');
 select lives_ok($$select public.log_business_line('10000000-0000-0000-0000-000000000001','pq-learning','PQ Learning')$$,'the Owner logs the line made');

@@ -324,7 +324,7 @@ test('a person in control pastes from their computer onto the Screen, and Escape
  const arrived=()=>fake.settings.screenInputs.slice(from).filter(input=>input.kind!=='pointer').map(input=>input.kind==='clipboard'?input.text:`${input.down?'+':'-'}${input.key?.toString(16)}`);
 
  // The person's own words, accents included, as the Screen's clipboard, and then its paste keys.
- const words='Café: Pa$$ 1\nsecond line';
+ const words='Łódź: Pa$$ 1\nsecond line';
  await paste(page,words);
  await expect.poll(arrived).toEqual(expect.arrayContaining(['-ffe3']));
  await expect.poll(()=>arrived()[arrived().findIndex(each=>each===words)]).toBe(words);
@@ -336,7 +336,7 @@ test('a person in control pastes from their computer onto the Screen, and Escape
  await expect.poll(()=>arrived().slice(menu)).toEqual(['from the menu','+ffe3','+76','-76','-ffe3']);
  // What cannot go says so and sends nothing.
  const refused=arrived().length;
- await canvas.evaluate(element=>{ const clipboardData=new DataTransfer(); clipboardData.setData('text/plain','é'.repeat(130_000)); element.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true})); });
+ await canvas.evaluate(element=>{ const clipboardData=new DataTransfer(); clipboardData.setData('text/plain','ő'.repeat(130_000)); element.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true})); });
  await expect(page.locator('.toast')).toContainText('That’s too long to paste on the screen at once.');
  await canvas.evaluate(element=>element.dispatchEvent(new ClipboardEvent('paste',{clipboardData:new DataTransfer(),bubbles:true,cancelable:true})));
  await expect(page.locator('.toast').filter({hasText:'Only words can be pasted on the screen.'})).toBeVisible();
@@ -418,8 +418,8 @@ test.describe('on a phone',()=>{
   await page.keyboard.type('n1'); await page.keyboard.press('Enter');
   await expect.poll(typed).toEqual([0x50,0x61,0x73,0xff08,0x6e,0x31,0xff0d]);
   // What the phone pastes into the field is pasted on the Screen (#5401).
-  await field.evaluate(element=>{ const clipboardData=new DataTransfer(); clipboardData.setData('text/plain','Né 42'); element.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true})); });
-  await expect.poll(()=>fake.settings.screenInputs.slice(from).find(input=>input.kind==='clipboard')?.text).toBe('Né 42');
+  await field.evaluate(element=>{ const clipboardData=new DataTransfer(); clipboardData.setData('text/plain','Łódź 42'); element.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true})); });
+  await expect.poll(()=>fake.settings.screenInputs.slice(from).find(input=>input.kind==='clipboard')?.text).toBe('Łódź 42');
   await expect.poll(()=>typed().slice(-2)).toEqual([0xffe3,0x76]);
   await expect(field).toBeFocused();
   await expect(field).toHaveValue('');

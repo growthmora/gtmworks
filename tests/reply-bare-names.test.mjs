@@ -31,8 +31,8 @@ const folders=held=>{ const asked=[]; return {asked,files:{list:async(folder,whe
 }}}; };
 
 test('a name alone on its line, a list mark, bold or backticks round it, is a file of the folder of the full path above it',()=>{
- const text=`The page:\n${at}/page.html\nIn the same folder:\npage.png\n- \`page.pdf\`\n2. **Café page.png**\nThat is all.`;
- const beside=['page.png','page.pdf','Café page.png'].map(name=>`${at}/${name}`);
+ const text=`The page:\n${at}/page.html\nIn the same folder:\npage.png\n- \`page.pdf\`\n2. **Łódź page.png**\nThat is all.`;
+ const beside=['page.png','page.pdf','Łódź page.png'].map(name=>`${at}/${name}`);
  const got=read(text,beside);
  assert.deepEqual(got,{paths:[`${at}/page.html`],beside,body:'The page:\nIn the same folder:\nThat is all.'});
  assert.deepEqual(read(`MEDIA:${at}/a.png\nb.png`,[`${at}/b.png`]).body,'','a tag\'s path is a full path too');

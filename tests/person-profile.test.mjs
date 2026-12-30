@@ -16,15 +16,15 @@ test('no username is refused as required, whatever is in the bio',()=>{
  for(const username of [undefined,null,'','   ',5]) assert.deepEqual(profileOf({username,bio:'x'}),{ok:false,error:'usernameRequired'});
 });
 test('a username with a capital, a space, a dash, an @ or an accented letter is refused as invalid',()=>{
- for(const username of ['Omar','o m','o-m','@omar','zoë','omar.x']) assert.deepEqual(profileOf({username}),{ok:false,error:'usernameInvalid'},username);
+ for(const username of ['Omar','o m','o-m','@omar','žofie','omar.x']) assert.deepEqual(profileOf({username}),{ok:false,error:'usernameInvalid'},username);
 });
 test('a username longer than 30 is refused as invalid, and 30 is kept',()=>{
  assert.equal(profileOf({username:'a'.repeat(31)}).error,'usernameInvalid');
  assert.equal(profileOf({username:'a'.repeat(30)}).ok,true);
 });
 test('a bio longer than 500 characters is refused, and 500 is kept; it is counted in characters, not bytes',()=>{
- assert.deepEqual(profileOf({username:'a',bio:'é'.repeat(501)}),{ok:false,error:'bioTooLong'});
- assert.equal(profileOf({username:'a',bio:'é'.repeat(500)}).ok,true);
+ assert.deepEqual(profileOf({username:'a',bio:'ő'.repeat(501)}),{ok:false,error:'bioTooLong'});
+ assert.equal(profileOf({username:'a',bio:'ő'.repeat(500)}).ok,true);
 });
 test('a bio that is not text is refused',()=>{
  assert.deepEqual(profileOf({username:'a',bio:{}}),{ok:false,error:'bioInvalid'});
@@ -36,12 +36,12 @@ test('a bio that is not text is refused',()=>{
 import { nameOf, photoOf, longestPhoto, photoHref } from '../lib/person-profile.mjs';
 test('a name is trimmed and kept; an empty or blank one is refused as required',()=>{
  assert.deepEqual(nameOf('  Salma Adel \n'),{ok:true,name:'Salma Adel'});
- assert.deepEqual(nameOf('Zoë'),{ok:true,name:'Zoë'});
+ assert.deepEqual(nameOf('Žofie'),{ok:true,name:'Žofie'});
  for(const name of [undefined,null,'','   ',5,{}]) assert.deepEqual(nameOf(name),{ok:false,error:'nameRequired'},String(name));
 });
 test('a name longer than 80 characters is refused, and 80 is kept, counted in characters',()=>{
- assert.deepEqual(nameOf('é'.repeat(81)),{ok:false,error:'nameTooLong'});
- assert.equal(nameOf('é'.repeat(80)).ok,true);
+ assert.deepEqual(nameOf('ő'.repeat(81)),{ok:false,error:'nameTooLong'});
+ assert.equal(nameOf('ő'.repeat(80)).ok,true);
 });
 const png=Uint8Array.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0,0,0,13]);
 const jpeg=Uint8Array.from([0xff,0xd8,0xff,0xe0,0,16]);

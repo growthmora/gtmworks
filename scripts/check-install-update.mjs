@@ -56,7 +56,7 @@ writeProof({step:'sign-in',state:signIn.signIns.anthropic.state,company});
 // The fake model: one reply, an accent in it, streamed or not, and every request it was sent. It stands in for the Company's own
 // model access; the Agent's memory is what the Engine itself puts in the request.
 const asked=[];
-const reply='Hello and voilà, a reply from the test model.';
+const reply='Hello from Łódź, a reply from the test model.';
 const model=createServer((request,response)=>{
  let raw=''; request.on('data',chunk=>{ raw+=chunk; }); request.on('end',()=>{
   if(request.method!=='POST'||!request.url.endsWith('/chat/completions')) { response.writeHead(404); return response.end(); }
@@ -83,7 +83,7 @@ try {
  assert.equal(pointed.status,200,'the Company profile points at the fake model');
  const {data:signedIn}=await owner.auth.getUser();
  const conversation=randomUUID();
- const send={person:signedIn.user.id,company,conversation,sendKey:randomUUID(),agent:agent.id,message:'Café opening: write one short headline.'};
+ const send={person:signedIn.user.id,company,conversation,sendKey:randomUUID(),agent:agent.id,message:'Łódź opening: write one short headline.'};
  // A profile the worker has not confirmed yet is none the Engine handle offers: the send is refused with nothing
  // started, so the same send (the same key, so the same Turn) is made again until it is ready (#282).
  // The message is a Turn on the Engine's socket (#1511).

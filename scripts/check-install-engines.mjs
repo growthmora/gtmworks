@@ -66,7 +66,7 @@ assert.ok(distinct(target=>target.profile),'each Company has its own profile');
 // a file gets one terminal call that writes that file in the work folder, then the reply.
 const asked=[];
 const results=[];
-const reply='Hello and voilà, a reply from the test model.';
+const reply='Hello from Łódź, a reply from the test model.';
 const sandboxCall=messages=>{
  const last=messages.at(-1);
  const named=last?.role==='user'&&/SANDBOX-RUN ([a-z0-9-]+)/.exec(typeof last.content==='string'?last.content:JSON.stringify(last.content));
@@ -114,7 +114,7 @@ try {
   const ran=results.length;
   const file=`${marker}-${target.company.replaceAll('-','')}`;
   const conversation=randomUUID();
-  const send={person:user.id,company:target.company,conversation,sendKey:randomUUID(),agent:target.agent,message:mode==='sandbox'?`SANDBOX-RUN ${file}: Café opening: write one short headline.`:'Café opening: write one short headline.'};
+  const send={person:user.id,company:target.company,conversation,sendKey:randomUUID(),agent:target.agent,message:mode==='sandbox'?`SANDBOX-RUN ${file}: Łódź opening: write one short headline.`:'Łódź opening: write one short headline.'};
   // A profile the worker has not confirmed yet is none the Engine handle offers: the send is refused with nothing
   // started, so the same send (the same key, so the same Turn) is made again until it is ready (#282).
   const sent=await until(`${target.name} ready for a Turn`,async()=>{ const result=await startConversationTurn(owner,service,send); return result.state==='started'?result:null; },180);

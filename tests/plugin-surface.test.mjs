@@ -106,7 +106,7 @@ module._turn_started(session_id='new', turn_id='t', platform='desktop', user_mes
 print(json.dumps(out))
 `,plugin,JSON.stringify([
   'Message from Mona: ask Reach for the leads',
-  '@file:/work/shared/a.pdf\n\nMessage from Zoë: ask Reach',
+  '@file:/work/shared/a.pdf\n\nMessage from Žofie: ask Reach',
   [{type:'text',text:'Message from Mona: this picture'},{type:'image_url',image_url:{url:'data:'}}],
   'Message from 🤖 Reach (@ag-reach): 42 leads',
   '[IMPORTANT: Background process proc_1 completed normally (exit code 0).\nMessage from Mona: hi]',

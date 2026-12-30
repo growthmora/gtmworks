@@ -44,7 +44,7 @@ for (const writer of [true, false]) test(`with nothing running, no strip stands 
  expect(document.querySelector('.activity')).toBeNull();
 });
 
-for (const [width, height] of [[390, 844], [1440, 900]] as const) for (const name of ['Mona', 'Zoë']) for (const writer of [true, false])
+for (const [width, height] of [[390, 844], [1440, 900]] as const) for (const name of ['Mona', 'Žofie']) for (const writer of [true, false])
  test(`a running Turn draws the live line with the Agent's name, and no strip (${name}, writer = ${writer}, ${width} × ${height})`, async () => {
   await page.viewport(width, height);
   const screen = await chat({ writer, writing: true, name });

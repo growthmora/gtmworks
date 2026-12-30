@@ -124,7 +124,7 @@ test('a message with a file still being sent when the page closes is back in the
  let left=()=>{}; const going=new Promise<void>(resolve=>{ left=resolve; });
  await page.route('**/api/conversations',route=>{ if(route.request().method()==='POST') { left(); return; } return route.continue(); });
  const starts=fake.settings.chat.prompts.length;
- await page.locator('.composer input[type=file]').setInputFiles({name:'résumé.csv',mimeType:'text/csv',buffer:Buffer.from('week,spend\n1,100\n')});
+ await page.locator('.composer input[type=file]').setInputFiles({name:'dvořák.csv',mimeType:'text/csv',buffer:Buffer.from('week,spend\n1,100\n')});
  await box(page).fill('Read the report'); await box(page).press('Enter');
  await going;
  const asked=page.waitForEvent('dialog'); page.once('dialog',dialog=>void dialog.accept());
@@ -135,7 +135,7 @@ test('a message with a file still being sent when the page closes is back in the
  await expect(box(page)).toHaveValue('Read the report');
  // One line or the other, by whether the browser told the page of the cut before it left: it is back either way.
  await expect(page.locator('.composer__ctx')).toContainText(/Maybe sent as the page closed|Restored your unsent message/);
- await expect(page.locator('.att-row')).toContainText('résumé.csv');
+ await expect(page.locator('.att-row')).toContainText('dvořák.csv');
  expect(fake.settings.chat.prompts.slice(starts)).toEqual([]);
  await box(page).press('Enter');
  await expect.poll(()=>fake.settings.chat.prompts.slice(starts).filter((said:string)=>said.includes('Read the report')).length,{timeout:20000}).toBe(1);

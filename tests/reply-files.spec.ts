@@ -84,10 +84,10 @@ test('files written as a picture, a link and the Engine\'s own path arrive in bo
  try {
   const id=randomUUID(); const profile=companyProfile; const work=`/opt/data/work/${profile}`; const at=`/work/${profile}`;
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
-  fake.settings.files.set(work,[{name:'chart 1.png',size:png.length},{name:'Café sales report.pdf',size:250000},{name:'raw.zip',size:26*1024*1024}]);
+  fake.settings.files.set(work,[{name:'chart 1.png',size:png.length},{name:'Łódź sales report.pdf',size:250000},{name:'raw.zip',size:26*1024*1024}]);
   fake.settings.fileBytes.set(`${work}/chart 1.png`,{body:png,type:'image/png'});
-  fake.settings.fileBytes.set(`${work}/Café sales report.pdf`,{body:pdf,type:'application/pdf'});
-  fake.settings.reply=()=>`The work is done.\n![Chart](${at}/chart%201.png)\n**MEDIA:/opt/data${at}/raw.zip**\n- [notes](file://${at}/notes.txt)\nOpen [the report](${at}/Café sales report.pdf) first.`;
+  fake.settings.fileBytes.set(`${work}/Łódź sales report.pdf`,{body:pdf,type:'application/pdf'});
+  fake.settings.reply=()=>`The work is done.\n![Chart](${at}/chart%201.png)\n**MEDIA:/opt/data${at}/raw.zip**\n- [notes](file://${at}/notes.txt)\nOpen [the report](${at}/Łódź sales report.pdf) first.`;
   await laneRunAsync(`do $$ begin
     update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
     insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${id}','${company}','${randomUUID()}','Trainer',true,'${profile}');
@@ -102,7 +102,7 @@ test('files written as a picture, a link and the Engine\'s own path arrive in bo
    await page.getByRole('button',{name:'Send',exact:true}).click();
    const reply=page.locator('.msg[data-author=agent]:not([data-live])').last();
    await expect(reply.locator('img.reply-media__image'),chat).toBeVisible({timeout:30000});
-   await expect(reply.locator('a.file-chip'),chat).toHaveText(['Café sales report.pdf244 KB']);
+   await expect(reply.locator('a.file-chip'),chat).toHaveText(['Łódź sales report.pdf244 KB']);
    await expect(reply.locator('[data-outcome=file-gone]')).toHaveText(/^notes\.txt was moved, or never saved/);
    await expect(reply.locator('[data-outcome=file-too-large]')).toHaveText(/^raw\.zip is over 25 MB/);
    // The link in the words opens the same file.

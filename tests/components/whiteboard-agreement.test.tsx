@@ -26,7 +26,7 @@ let asked: Record<string, unknown>[]; let elsewhere: (n: number, data: Record<st
 
 const visited: Record<string, unknown> = { state: 'found', title: 'Visit', status: 'Done', done: true, who: [] };
 async function open({ edits = true, work = visited } = {}) {
- const people: Record<string, { name: string, here: boolean }> = { [omar]: { name: 'Omar', here: true }, [mona]: { name: 'Zoë', here: false } }; const board = { id: 'b', company: 'c', title: null, shared: true, grows: 'right', root, seq: 1, archived: false, mine: true, maker: 'Omar', edits, restores: false, people } as Answer['board'];
+ const people: Record<string, { name: string, here: boolean }> = { [omar]: { name: 'Omar', here: true }, [mona]: { name: 'Žofie', here: false } }; const board = { id: 'b', company: 'c', title: null, shared: true, grows: 'right', root, seq: 1, archived: false, mine: true, maker: 'Omar', edits, restores: false, people } as Answer['board'];
  let state = opened({ board, items: items() }); const first = { board, items: items() }; let seq = 1; let next = 10; asked = []; things = () => state.things;
  const whole = () => ({ board: { ...board, seq }, items: [...state.things.values()].map(one => ({ ...one, seq })) }); const set = (n: string, marks: unknown[]) => { state.things.set(n, { ...state.things.get(n)!, marks: marks as Thing['marks'] }); seq += 1; };
  elsewhere = (n, data, marked) => { const marks = state.things.get(id(n))!.marks ?? []; if (marked) { set(id(n), marked === 'marked' ? [{ ...marks[0], id: next += 1, by: mona }, ...marks] : [{ ...marks[0], ...marked }, ...marks.slice(1)]); return; } state = play(state, [{ op: 'patch', id: id(n), set: { data } }]); seq += 1; };

@@ -13,8 +13,8 @@ test('a password needs at least 10 characters and a matching confirmation', () =
  assert.equal(passwordProblem('a'.repeat(9),'a'.repeat(9)),'passwordTooShort');
  assert.equal(passwordProblem('a'.repeat(10),'a'.repeat(10)),null);
  // Characters, not bytes or UTF-16 units: nine letters, one outside ASCII, are too short, ten are enough.
- assert.equal(passwordProblem('mötdepass','mötdepass'),'passwordTooShort');
- assert.equal(passwordProblem('mötdepasse','mötdepasse'),null);
+ assert.equal(passwordProblem('hasłodrzw','hasłodrzw'),'passwordTooShort');
+ assert.equal(passwordProblem('hasłodrzwi','hasłodrzwi'),null);
  assert.equal(passwordProblem('🔑'.repeat(9),'🔑'.repeat(9)),'passwordTooShort');
  assert.equal(passwordProblem('a'.repeat(10),'b'.repeat(10)),'passwordsDoNotMatch');
  // Without a confirmation field (sign-in), only the length counts.
@@ -24,8 +24,8 @@ test('a password needs at least 10 characters and a matching confirmation', () =
 test('a password the auth service would refuse for its length is refused before a link is spent on it, counted as the service counts', () => {
  assert.equal(passwordProblem('a'.repeat(72),'a'.repeat(72)),null);
  assert.equal(passwordProblem('a'.repeat(73),'a'.repeat(73)),'passwordTooLong');
- assert.equal(passwordProblem('é'.repeat(36),'é'.repeat(36)),null);
- assert.equal(passwordProblem('é'.repeat(37),'é'.repeat(37)),'passwordTooLong');
+ assert.equal(passwordProblem('ő'.repeat(36),'ő'.repeat(36)),null);
+ assert.equal(passwordProblem('ő'.repeat(37),'ő'.repeat(37)),'passwordTooLong');
  // The link is claimed, and the Member's other sessions ended, only after the rule.
  const route=readFileSync('app/password/submit/route.ts','utf8');
  assert.ok(route.indexOf('passwordProblem(password')<route.indexOf("rpc('claim_password_link'"));

@@ -62,7 +62,7 @@ test('changes made just before going to another page of gtmworks are saved, a fi
   await expect.poll(line.asked).toBe(1);
   await inside.locator(`[data-card="${cards[1]}"] .card-name`).click();
   await inside.locator('.card-window [data-focus="attach-action"]').click();
-  await inside.locator('.popover input[type=file]').setInputFiles({name:'Café product ad.png',mimeType:'image/png',buffer:Buffer.alloc(200_000,7)});
+  await inside.locator('.popover input[type=file]').setInputFiles({name:'Łódź product ad.png',mimeType:'image/png',buffer:Buffer.alloc(200_000,7)});
   await inside.locator('.card-window').press('Escape');
   await completed(inside,cards[2]);
   // Another page of gtmworks's, opened in the same tab: the board is gone from it, and what it had not saved is sent on.
@@ -71,7 +71,7 @@ test('changes made just before going to another page of gtmworks are saved, a fi
   expect(line.asked()).toBe(1);
   expect(await saved()).toEqual({done:[],files:[]});
   line.letGo();
-  await expect.poll(saved,{timeout:20000}).toEqual({done:['Post','Reel'],files:[['Café product ad.png',200_000]]});
+  await expect.poll(saved,{timeout:20000}).toEqual({done:['Post','Reel'],files:[['Łódź product ad.png',200_000]]});
  } finally { await context.close(); }
 });
 

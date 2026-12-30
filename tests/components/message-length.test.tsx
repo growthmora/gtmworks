@@ -26,7 +26,7 @@ beforeEach(() => { fetches.mockReset(); fetches.mockImplementation(async () => n
 afterEach(() => { drawn.splice(0).forEach(screen => screen.unmount()); vi.unstubAllGlobals(); });
 const keep = <T extends { unmount: () => void }>(screen: T) => { drawn.push(screen); return screen; };
 
-const words = (count: number) => 'Résumé meeting Excel meeting notes - '.repeat(Math.ceil(count / 36)).slice(0, count);
+const words = (count: number) => 'Łódź a meeting Excel meeting notes - '.repeat(Math.ceil(count / 36)).slice(0, count);
 const sendButton = () => ({ name: en.conversationSend, exact: true });
 
 test('the line names the limit the rule holds', () => {

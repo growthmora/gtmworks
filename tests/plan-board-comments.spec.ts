@@ -65,8 +65,8 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   // bytes each) are a comment, and one more is refused as too long, not as too large a request.
   const escaped=(text:string)=>JSON.stringify({body:text}).replace(/[\u0080-\uffff]/g,char=>`\\u${char.charCodeAt(0).toString(16).padStart(4,'0')}`);
   const sentAs=async(body:string)=>{ const answer=await member.request.fetch(`${addon}/api/cards/${card}/comments`,{method:'POST',headers:{'content-type':'application/json'},data:body}); return [answer.status(),answer.status()===201?null:(await answer.json()).error]; };
-  expect(await sentAs(escaped('é'.repeat(16384)))).toEqual([201,null]);
-  expect(await sentAs(escaped('é'.repeat(16385)))).toEqual([400,'commentTooLong']);
+  expect(await sentAs(escaped('ő'.repeat(16384)))).toEqual([201,null]);
+  expect(await sentAs(escaped('ő'.repeat(16385)))).toEqual([400,'commentTooLong']);
   const long=(await laneRowsAsync(`select id from plan_board.comments where card_id='${card}' and length(body)=16384`))[0].id as string;
   expect((await call(member.request,'DELETE',`comments/${long}`)).status).toBe(200);
   const before=(await kinds(board)).length;

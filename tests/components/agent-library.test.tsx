@@ -277,12 +277,12 @@ test('an upload that fails after the reader opened another folder, or another ta
   vi.stubGlobal('fetch', vi.fn((input: string, init?: RequestInit) => init?.method === 'PUT' ? new Promise<Response>(resolve => { refuse = () => resolve(Response.json({ error: 'agentLibraryExists' }, { status: 409 })); }) : listing(input, init)));
   const screen = await drawn();
   await expect.element(screen.getByRole('button', { name: /^reports/ })).toBeVisible();
-  const input = screen.container.querySelector<HTMLInputElement>('input[type=file]')!; const picked = new DataTransfer(); picked.items.add(new File(['x'], 'résumé.csv')); input.files = picked.files; input.dispatchEvent(new Event('change', { bubbles: true }));
+  const input = screen.container.querySelector<HTMLInputElement>('input[type=file]')!; const picked = new DataTransfer(); picked.items.add(new File(['x'], 'dvořák.csv')); input.files = picked.files; input.dispatchEvent(new Event('change', { bubbles: true }));
   await expect.poll(() => toast.mock.calls.length).toBe(1);
   if (away === 'folder') { await screen.getByRole('button', { name: /^reports/ }).click(); await expect.element(screen.getByText('q3.csv')).toBeVisible(); } else await screen.unmount();
   refuse();
   await expect.poll(() => toast.mock.calls.length).toBe(2);
-  expect(String(toast.mock.lastCall?.[0])).toContain('résumé.csv');
+  expect(String(toast.mock.lastCall?.[0])).toContain('dvořák.csv');
   expect(toast.mock.lastCall?.[1]).toMatchObject({ icon: 'alert' });
   if (away === 'folder') await screen.unmount();
  }

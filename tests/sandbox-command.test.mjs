@@ -51,7 +51,7 @@ test('a command that is not one program, a control character or too much is refu
 });
 
 test('a command server\'s keys are carried base64 by name, decoded to the names the server reads, and read back as names only', () => {
- const values={ODOO_API_KEY:'odoo-secret-value',GA4_TOKEN:'café\nnaïve'};
+ const values={ODOO_API_KEY:'odoo-secret-value',GA4_TOKEN:'łódź\ndvořák'};
  const keys=Object.entries(values).map(([name,value])=>({name,value}));
  const token='0123abcd';
  const server=sandboxServer({profile,key:'odoo',command:'node',args:['-e','process.stdout.write(JSON.stringify([process.env.ODOO_API_KEY,process.env.GA4_TOKEN,process.env.GTMW_KEY_ODOO__ODOO_API_KEY??"unset"]))'],keys:keys.map(key=>key.name),token});
@@ -61,7 +61,7 @@ test('a command server\'s keys are carried base64 by name, decoded to the names 
  assert.deepEqual(server.args.slice(hostAt-4,hostAt),['-o',`SendEnv=GTMW_KEY_ODOO__${token}__ODOO_API_KEY`,'-o',`SendEnv=GTMW_KEY_ODOO__${token}__GA4_TOKEN`]);
  const remote=server.args.at(-1);
  assert.match(remote,new RegExp(`exec python3 -c '[^']*' ODOO_API_KEY GTMW_KEY_ODOO__${token}__ODOO_API_KEY GA4_TOKEN GTMW_KEY_ODOO__${token}__GA4_TOKEN -- 'node' '-e' `));
- assert.equal(remote.includes('odoo-secret-value')||remote.includes('naïve')||remote.includes(Buffer.from(values.GA4_TOKEN).toString('base64')),false,'no value, raw or encoded, is in the remote command');
+ assert.equal(remote.includes('odoo-secret-value')||remote.includes('dvořák')||remote.includes(Buffer.from(values.GA4_TOKEN).toString('base64')),false,'no value, raw or encoded, is in the remote command');
  assert.deepEqual(server.env,{[`GTMW_KEY_ODOO__${token}__ODOO_API_KEY`]:`${'${'}GTMW_KEY_ODOO__${token}__ODOO_API_KEY}`,[`GTMW_KEY_ODOO__${token}__GA4_TOKEN`]:`${'${'}GTMW_KEY_ODOO__${token}__GA4_TOKEN}`},'the entry holds only the references');
  assert.deepEqual(sandboxCommandOf(server),{command:'node',args:['-e','process.stdout.write(JSON.stringify([process.env.ODOO_API_KEY,process.env.GA4_TOKEN,process.env.GTMW_KEY_ODOO__ODOO_API_KEY??"unset"]))'],keys:['ODOO_API_KEY','GA4_TOKEN']});
  // The value never travels in the entry either: only the name it is saved under and its reference.
@@ -169,7 +169,7 @@ test('a key as a file is named on the route like any key, marked in the remote c
 });
 
 test('the server reads its file key at the path its name holds: the exact value, mode 600, in a fresh /dev/shm folder that goes when it ends', () => {
- const value='{"type":"service_account","private_key":"-----BEGIN PRIVATE KEY-----\\ncafé\\n-----END PRIVATE KEY-----\\n"}\n';
+ const value='{"type":"service_account","private_key":"-----BEGIN PRIVATE KEY-----\\nłódź\\n-----END PRIVATE KEY-----\\n"}\n';
  const ran=spawnSync('bash',['-c',runnableOf(fileServer(report))],{encoding:'utf8',env:fileEnv({GOOGLE_APPLICATION_CREDENTIALS:value,TOKEN:'the-token'})});
  assert.equal(ran.status,0,ran.stderr);
  const seen=JSON.parse(ran.stdout);

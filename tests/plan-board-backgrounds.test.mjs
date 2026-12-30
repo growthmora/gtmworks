@@ -167,6 +167,6 @@ test('a board\'s JSON export holds the board and its activity, and nothing of th
  assert.ok(!('you' in exported)&&!('lastChange' in exported));
  assert.equal(exported.lists[0].cards[0].id,'c1');
  assert.equal(fileNameOf('Content plan: May'),'Content-plan-May');
- assert.equal(fileNameOf('Café content plan'),'Café-content-plan');
+ assert.equal(fileNameOf('Łódź content plan'),'Łódź-content-plan');
  assert.equal(fileNameOf('???'),'board');
 });

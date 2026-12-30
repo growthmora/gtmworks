@@ -28,7 +28,7 @@ def write(path, text, mode=0o644):
 skill = home / 'skills' / 'data' / 'sheet-cleaner'
 write(skill / 'SKILL.md', 'Run scripts/clean.py')
 run = write(skill / 'scripts' / 'clean.py', '#!/usr/bin/env python3\nprint("cleaned")\n', 0o755)
-write(skill / 'assets' / 'Café report form.txt', 'template')
+write(skill / 'assets' / 'Łódź report form.txt', 'template')
 write(skill / 'scripts' / '__pycache__' / 'clean.pyc', 'x')
 shared = engine / 'profiles' / space / 'skills'
 write(shared / 'brand' / 'SKILL.md', 'x'); write(shared / 'brand' / 'logo.svg', '<svg/>')
@@ -87,7 +87,7 @@ copy = sandbox / '.hermes' / 'profiles' / run.relative_to(home.parent)
 said['runs'] = bool(copy.stat().st_mode & stat.S_IXUSR) and copy.read_text() == run.read_text()
 said['again'] = call('execute_code', {'code': f'import subprocess\nsubprocess.run([{str(run)!r}])'})
 (copy.parent.parent / 'made by the agent.xlsx').write_text('work')
-write(run, 'changed', 0o755); (skill / 'assets' / 'Café report form.txt').unlink()
+write(run, 'changed', 0o755); (skill / 'assets' / 'Łódź report form.txt').unlink()
 said['changed'] = call('terminal', {'command': str(run)})
 said['now'] = [copy.read_text(), there()]
 said['shared'] = [call('some_app_tool', {'files': [{'path': f'{shared}/brand/logo.svg'}]})['sent'], (sandbox / '.hermes/profiles' / space / 'skills/brand/logo.svg').exists()]
@@ -116,7 +116,7 @@ test('a Skill\'s folder and the rest of a long answer are where Hermes said when
  assert.deepEqual(said.forbidden,Array(7).fill([]),'no memory, sign-in, setting, link or other Agent\'s Skill is ever sent');
  assert.deepEqual(said.nothing,[]);
  assert.deepEqual(said.script,{answer:null,sent:[a,'tar']});
- assert.deepEqual(said.skill,[`${own}/SKILL.md`,`${own}/assets/Café report form.txt`,`${own}/scripts/clean.py`],'the whole Skill, without its links and leftovers');
+ assert.deepEqual(said.skill,[`${own}/SKILL.md`,`${own}/assets/Łódź report form.txt`,`${own}/scripts/clean.py`],'the whole Skill, without its links and leftovers');
  assert.ok(said.runs,'the script is the Skill\'s own and can be run');
  assert.deepEqual(said.again,{answer:null,sent:[a]},'the same Skill is not sent twice');
  assert.deepEqual(said.changed.sent,[a,'tar']);

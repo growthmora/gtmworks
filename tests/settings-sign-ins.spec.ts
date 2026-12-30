@@ -55,21 +55,21 @@ test('an Administrator adds, changes and removes a sign-in with the keyboard alo
  // Add: its site is cut to its origin before it is saved.
  await page.getByLabel('Site address').focus(); await page.keyboard.insertText('https://shop.example/login?next=/orders');
  await expect(page.locator('#si-new-works')).toHaveText('Works on shop.example only.');
- await press(page,'Tab'); await page.keyboard.insertText('ads@example.com'); await press(page,'Tab'); await page.keyboard.insertText('clé-First-5403');
+ await press(page,'Tab'); await page.keyboard.insertText('ads@example.com'); await press(page,'Tab'); await page.keyboard.insertText('hasło-First-5403');
  await expect(page.locator('#si-new-password')).toHaveAttribute('type','password');
  await press(page,'Tab'); await page.keyboard.insertText('Ads account'); await press(page,'Enter');
  await expect(rows(page)).toHaveCount(1); await expect(rows(page)).toContainText('shop.example'); await expect(rows(page)).toContainText('ads@example.com · Ads account'); await expect(rows(page).locator('time')).toBeVisible();
  await expect(page.locator('#si-new-site')).toBeFocused(); await expect(page.locator('#si-new-password')).toHaveValue('');
- expect(vault().items.map(({origin,name,password})=>[origin,name,password])).toEqual([['https://shop.example','ads@example.com','clé-First-5403']]);
+ expect(vault().items.map(({origin,name,password})=>[origin,name,password])).toEqual([['https://shop.example','ads@example.com','hasło-First-5403']]);
  const {handle}=vault().items[0];
  // The Agent fills it on its Screen, and no box is put in the chat.
  vault().page='https://shop.example'; await turn(page,{action:'fill',handle},'I signed in.');
  expect(vault().filled).toEqual([handle]); await expect(page.locator('.app-box')).toHaveCount(0);
  // Change: the password alone; the fields left empty keep what is there, and the next fill is of the new one.
  await page.goto(address); const change=page.getByRole('button',{name:'Change the sign-in ads@example.com for shop.example'});
- await change.focus(); await press(page,'Enter'); await page.getByLabel('New password').focus(); await page.keyboard.insertText('clé-Second-5403'); await press(page,'Enter');
+ await change.focus(); await press(page,'Enter'); await page.getByLabel('New password').focus(); await page.keyboard.insertText('hasło-Second-5403'); await press(page,'Enter');
  await expect(page.getByLabel('New password')).toHaveCount(0); await expect(change).toBeFocused();
- expect(vault().items).toHaveLength(1); expect(vault().items[0]).toMatchObject({handle,name:'ads@example.com',password:'clé-Second-5403',label:'Ads account'});
+ expect(vault().items).toHaveLength(1); expect(vault().items[0]).toMatchObject({handle,name:'ads@example.com',password:'hasło-Second-5403',label:'Ads account'});
  await turn(page,{action:'fill',handle},'I signed in again.'); expect(vault().filled).toEqual([handle,handle]);
  // Remove, after a question that names the site and says what it does not do.
  await page.goto(address); const remove=page.getByRole('button',{name:'Remove the sign-in ads@example.com for shop.example'});

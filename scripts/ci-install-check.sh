@@ -1044,18 +1044,18 @@ mcp_marker="sandbox-mcp-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 # The random part is the key's own single-line mark: the leak checks look for it as well as for the base64 form, so the
 # decoded value is caught too, written whole or one line of it.
 mcp_key_mark="proof-key-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
-mcp_key="$mcp_key_mark-$(printf 'café\nnaïve')"
+mcp_key="$mcp_key_mark-$(printf 'łódź\ndvořák')"
 mcp_key_hash=$(printf '%s' "$mcp_key" | sha256sum | cut -d' ' -f1)
 mcp_key_b64=$(printf '%s' "$mcp_key" | base64 -w0)
 # A second key is given as a file (#1022): the server reads it at the path its name holds, a file of mode 600 in a fresh
 # folder of the sandbox's memory, and the folder is gone once the server is removed.
 mcp_file_mark="proof-file-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
-mcp_file="{\"mark\":\"$mcp_file_mark\","$'\n'"\"line\":\"café\"}"
+mcp_file="{\"mark\":\"$mcp_file_mark\","$'\n'"\"line\":\"łódź\"}"
 mcp_file_hash=$(printf '%s' "$mcp_file" | sha256sum | cut -d' ' -f1)
 mcp_file_b64=$(printf '%s' "$mcp_file" | base64 -w0)
 # The key replaced while the Engine runs (#1108): the Agent's next Run, with no Engine restart, reads the new value.
 mcp_new_key_mark="proof-new-key-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
-mcp_new_key="$mcp_new_key_mark-$(printf 'café\nnée')"
+mcp_new_key="$mcp_new_key_mark-$(printf 'łódź\nśnieg')"
 mcp_new_key_hash=$(printf '%s' "$mcp_new_key" | sha256sum | cut -d' ' -f1)
 mcp_new_key_b64=$(printf '%s' "$mcp_new_key" | base64 -w0)
 docker exec -i "$sandbox" sh -ec 'mkdir -p /work/tools; cat > /work/tools/sandbox-proof-mcp.mjs' < scripts/sandbox-proof-mcp.mjs \

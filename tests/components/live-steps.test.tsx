@@ -80,7 +80,7 @@ test.each([
 
 // #4442: the live Turn's sender line names the Agent just above, so the live line keeps the name for a screen reader alone, with
 // no room or gap of its own.
-for (const [width, height] of [[390, 844], [1440, 900]] as const) for (const name of ['Ads', 'Café ads']) test(`while a Turn runs the Agent's name is in sight once, and the live line still says it to a screen reader (${name}, ${width} × ${height})`, async () => {
+for (const [width, height] of [[390, 844], [1440, 900]] as const) for (const name of ['Ads', 'Łódź ads']) test(`while a Turn runs the Agent's name is in sight once, and the live line still says it to a screen reader (${name}, ${width} × ${height})`, async () => {
  await browser.viewport(width, height);
  const record = { ...working, conversation: { ...working.conversation, agent_name: name } };
  const screen = await render(chat(record, run([found], null)));

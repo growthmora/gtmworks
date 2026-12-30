@@ -601,7 +601,7 @@ test('a new chat is begun with any file, and with photos as a camera takes them'
  const screen = await chat({ empty: { state: 'main', reader: 'owner', owners: [] }, width: 390 });
  const input = screen.container.querySelector<HTMLInputElement>('.composer input[type="file"]')!;
  expect(input.accept).toBe('');
- const files = [new File(['%PDF-1.4'], 'Café sales report (final).pdf', { type: 'application/pdf' }), ...['Photo é1.jpg', 'Photo é2.jpg'].map(name => new File([new Uint8Array(5_000_000)], name, { type: 'image/jpeg' }))];
+ const files = [new File(['%PDF-1.4'], 'Łódź sales report (final).pdf', { type: 'application/pdf' }), ...['Photo ő1.jpg', 'Photo ő2.jpg'].map(name => new File([new Uint8Array(5_000_000)], name, { type: 'image/jpeg' }))];
  await userEvent.upload(input, files);
  for (const { name } of files) await expect.element(screen.getByText(name).first()).toBeInTheDocument();
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Check these{Enter}');

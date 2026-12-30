@@ -105,12 +105,12 @@ test('a desktop notification is encrypted to the browser as RFC 8291 writes it, 
  assert.notEqual(pushKeys(randomBytes(32).toString('hex')).publicKey,install.publicKey);
  assert.equal(Buffer.from(install.publicKey,'base64url').length,65);
  const browser=aBrowser();
- const sent=pushRequest('https://push.example.com/send/abc',browser.keys,'{"title":"Café"}',install);
+ const sent=pushRequest('https://push.example.com/send/abc',browser.keys,'{"title":"Łódź"}',install);
  assert.equal(sent.method,'POST');
  assert.equal(sent.headers['Content-Encoding'],'aes128gcm');
  assert.equal(sent.headers.TTL,'86400');
  // Only the browser reads it.
- assert.equal(decrypted(sent.body,browser.ecdh,browser.auth),'{"title":"Café"}');
+ assert.equal(decrypted(sent.body,browser.ecdh,browser.auth),'{"title":"Łódź"}');
  // The token names the push service's origin, the install as whom to ask, and is signed by the install's key, whose public
  // half is the one the browser subscribed with.
  const [, token, key]=/^vapid t=([^,]+), k=(.+)$/.exec(sent.headers.Authorization);

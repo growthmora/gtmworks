@@ -27,8 +27,8 @@ const inPrivate=content=>pageMessages([said(content),reply],[],[],'Lead',{profil
 const inTeam=content=>drawn({messages:[said(content),reply],context:[said(content),reply],from:0,newest:true,names:new Map(),agentName:'Lead',agents:new Map(),waits:new Map(),files:teamFiles('co-test')})[0];
 
 test('a press is read as its words and its page, in a private Conversation and in a Team chat',()=>{
- for(const read of [inPrivate(`${pressMark('café.html')}\nPick B\nand go`),inTeam(`${teamChatHead('Omar')}${pressMark('café.html')}\nPick B\nand go`)])
-  assert.deepEqual([read.author,read.body,read.pressed,read.via],['person','Pick B\nand go','café.html',undefined]);
+ for(const read of [inPrivate(`${pressMark('łódź.html')}\nPick B\nand go`),inTeam(`${teamChatHead('Omar')}${pressMark('łódź.html')}\nPick B\nand go`)])
+  assert.deepEqual([read.author,read.body,read.pressed,read.via],['person','Pick B\nand go','łódź.html',undefined]);
 });
 
 test('no other message is read as a press, and an Outside assistant\'s own words stay whole',()=>{

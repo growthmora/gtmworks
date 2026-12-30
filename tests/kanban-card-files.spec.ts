@@ -174,7 +174,7 @@ test('a file a worker handed in from the work sandbox shows in the Card\'s files
  const card=kanban.task({title:'Landing page headlines',status:'done',assignee:adsProfile}).id;
  fake.settings.files.set('/opt/data/work',[{name:card,isFolder:true},{name:adsProfile,isFolder:true}]);
  fake.settings.files.set(`/opt/data/work/${card}`,[{name:'landing-headlines-ar.txt',size:23}]);
- fake.settings.fileBytes.set(`/opt/data/work/${card}/landing-headlines-ar.txt`,{body:'Résumé: save two hours a week',type:'text/plain'});
+ fake.settings.fileBytes.set(`/opt/data/work/${card}/landing-headlines-ar.txt`,{body:'Łódź: save two hours a week',type:'text/plain'});
  const run=kanban.run(card,{profile:adsProfile,status:'done',outcome:'completed',ended_at:Math.floor(Date.now()/1000),summary:'Three headlines, attached as a text file.'});
  kanban.event(card,'completed',{summary:'Three headlines, attached as a text file.',artifacts:[`/work/${card}/landing-headlines-ar.txt`,'/opt/data/auth.json']},run.id);
  const attachments=kanban.attachments.length;
@@ -187,7 +187,7 @@ test('a file a worker handed in from the work sandbox shows in the Card\'s files
   // A text file opens in the Library's read-only preview (#2984), whose Download is the file's own address.
   await filesRow(page).getByRole('button',{name:'Open landing-headlines-ar.txt'}).click();
   const preview=page.getByRole('dialog',{name:'landing-headlines-ar.txt'});
-  await expect(preview.locator('.pv-text')).toHaveText('Résumé: save two hours a week');
+  await expect(preview.locator('.pv-text')).toHaveText('Łódź: save two hours a week');
   const href=(await preview.getByRole('link',{name:'Download'}).getAttribute('href'))!;
   await page.keyboard.press('Escape');
   await expect(preview).toHaveCount(0);
@@ -195,7 +195,7 @@ test('a file a worker handed in from the work sandbox shows in the Card\'s files
   const read=await page.request.get(href);
   expect(read.status()).toBe(200);
   expect(read.headers()['content-disposition']).toMatch(/^attachment;/);
-  expect(await read.text()).toBe('Résumé: save two hours a week');
+  expect(await read.text()).toBe('Łódź: save two hours a week');
   expect((await page.request.get(href.replace('-0?','-1?'))).status()).toBe(404);
   expect(await sheet.innerHTML()).not.toMatch(new RegExp(`${adsProfile}|/opt/data|/work/`));
  }
@@ -208,14 +208,14 @@ test('at 390 a Card\'s .txt file opens in the Library\'s preview and reads its t
  await page.setViewportSize({width:390,height:844});
  const kanban=fake.settings.kanban;
  const card=kanban.task({title:'Facebook post',status:'ready',assignee:adsProfile}).id;
- kanban.attach(card,{filename:'post.txt',body:Buffer.from('Résumé course in Excel for accountants starts on Sunday.\nSign up now.'),uploaded_by:'Mona'});
+ kanban.attach(card,{filename:'post.txt',body:Buffer.from('Łódź course in Excel for accountants starts on Sunday.\nSign up now.'),uploaded_by:'Mona'});
  kanban.attach(card,{filename:'brief.pdf',body:Buffer.from('%PDF the brief'),uploaded_by:'Mona'});
  await signIn(page,'omar@example.com',`${board}?card=${card}`);
  await expect(filesRow(page).getByRole('link',{name:'Download brief.pdf'})).toBeVisible();
  const chip=filesRow(page).getByRole('button',{name:'Open post.txt'});
  await chip.click();
  const preview=page.getByRole('dialog',{name:'post.txt'});
- await expect(preview.locator('.pv-text')).toHaveText('Résumé course in Excel for accountants starts on Sunday.\nSign up now.');
+ await expect(preview.locator('.pv-text')).toHaveText('Łódź course in Excel for accountants starts on Sunday.\nSign up now.');
  await expect(preview).toContainText('Read only. Download it to keep or change it.');
  const download=preview.getByRole('link',{name:'Download'});
  await expect(download).toBeFocused();
@@ -223,7 +223,7 @@ test('at 390 a Card\'s .txt file opens in the Library\'s preview and reads its t
  expect(href).toMatch(new RegExp(`^/c/pq-learning/files/board/${card}/a\\d+\\?board=default$`));
  const read=await page.request.get(href);
  expect(read.headers()['content-disposition']).toMatch(/^attachment;/);
- expect(await read.text()).toBe('Résumé course in Excel for accountants starts on Sunday.\nSign up now.');
+ expect(await read.text()).toBe('Łódź course in Excel for accountants starts on Sunday.\nSign up now.');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
  await page.screenshot({path:'test-results/screenshots/card-file-preview-390.png'});
  await page.keyboard.press('Escape');

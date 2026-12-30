@@ -35,8 +35,8 @@ test('code that found no sandbox is not told to install Python',()=>{
 });
 
 test('a picture that is not there is told as that',()=>{
-  const said="Error analyzing image: sandbox returned non-image data for '/work/a/café 1.png': Only base64 data is allowed";
+  const said="Error analyzing image: sandbox returned non-image data for '/work/a/łódź 1.png': Only base64 data is allowed";
   const answer=told('vision_analyze',{success:false,error:said,analysis:`There was a problem. Error: ${said}`});
-  assert.deepEqual(answer,{success:false,error:"There is no such file in the work sandbox, or it cannot be read: '/work/a/café 1.png'",analysis:"There is no such file in the work sandbox, or it cannot be read: '/work/a/café 1.png'"});
+  assert.deepEqual(answer,{success:false,error:"There is no such file in the work sandbox, or it cannot be read: '/work/a/łódź 1.png'",analysis:"There is no such file in the work sandbox, or it cannot be read: '/work/a/łódź 1.png'"});
   assert.equal(told('vision_analyze',{success:true,analysis:'a cat'}),null);
 });
