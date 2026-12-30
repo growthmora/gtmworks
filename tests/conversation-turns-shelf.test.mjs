@@ -232,3 +232,44 @@ test('a server that lost its views still lists the working ones, and a refused l
   assert.deepEqual([shelf.processes.map(each=>each.command),shelf.goal,shelf.todos],[['npm run watch'],null,null]);
  } finally { fake.settings.chat.refuseSubagentList=false; release(found.id); }
 });
+
+// #5553: a gate is a command line the Engine runs after each Turn of a goal. Nobody adds one, and one a goal holds from before
+// is removed by the server before the goal's next Turn; the goal whose gate stays is paused.
+const gate={command:'npm test',timeout_seconds:300,max_retries:3,attempts:0,last_exit_code:null};
+const goalOn=session=>fake.settings.chat.goals.get(session);
+const goalWords=()=>fake.settings.chat.ran.filter(each=>each.name==='goal').map(each=>[each.method,each.arg]);
+/** A Conversation whose goal holds `gates`, opened again by a process that knows nothing of it. */
+const gatedGoal=async(gates,more={})=>{
+ const {conversation,session}=await opened(); await runCommand({conversation,name:'/goal',arg:'Write three posts'});
+ Object.assign(goalOn(session),{gates,...more}); forgetTurns(); fake.settings.chat.ran.length=0;
+ assert.equal((await openTurns(connection,{conversation,session,resumeOnly:true})).state,'open');
+ return {conversation,session};
+};
+test('a goal read with a gate has it removed before the next Turn begins, and goes on; one without is left alone',async()=>{
+ const held=await gatedGoal([gate,gate]);
+ let atStart;
+ const begun=until(()=>openTurn(held.conversation)||turnEvents(held.conversation,0).length,'the Turn to begin').then(()=>{ atStart=goalOn(held.session).gates.length; });
+ await sendTurn({conversation:held.conversation,text:'REPLY one post'}); await begun;
+ assert.equal(atStart,0); assert.deepEqual(goalWords().at(0)?.[1],'gate clear'); assert.equal(goalWords().length,1);
+ assert.deepEqual([goalOn(held.session).status,goalOn(held.session).title],['active','Write three posts']);
+ await ended(held.conversation);
+ // One the Engine tells of while the Conversation is open.
+ goalOn(held.session).gates=[gate];
+ await shelfOf(held.conversation); await until(()=>goalOn(held.session).gates.length===0,'the gate to go');
+ assert.equal(goalOn(held.session).status,'active');
+ const free=await gatedGoal([]); await sendTurn({conversation:free.conversation,text:'REPLY ok'}); await ended(free.conversation);
+ assert.deepEqual(goalWords(),[]); assert.equal(goalOn(free.session).status,'active');
+});
+test('a goal whose gate cannot be removed is paused before the next Turn, and again when someone resumes it',async()=>{
+ fake.settings.noGateClear=true;
+ try {
+  const {conversation,session}=await gatedGoal([gate]);
+  await sendTurn({conversation,text:'REPLY ok'});
+  assert.deepEqual([goalOn(session).status,goalOn(session).gates.length],['paused',1]);
+  await ended(conversation);
+  assert.equal((await shelfOf(conversation)).shelf.goal.state,'paused');
+  await actOnGoal({conversation,act:'resume'}); await until(()=>goalOn(session).status==='paused','the goal to be paused again');
+  // Nothing goes round: it is asked of the Engine once, and left while it stays paused.
+  const asked=goalWords().length; await new Promise(resolve=>setTimeout(resolve,100)); assert.equal(goalWords().length,asked);
+ } finally { fake.settings.noGateClear=false; }
+});

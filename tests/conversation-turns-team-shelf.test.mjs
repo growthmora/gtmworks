@@ -200,3 +200,28 @@ test('a plugin of an earlier release draws the shelf as before, and its Stop is 
  assert.deepEqual(told.filter(Boolean),[]);
  assert.equal((await stopTeamSubagent(connection,{...at,subagent:'sa-0-ab'})).state,'older');
 });
+
+// #5553: a gate a goal of the Team chat holds from before, as a private Conversation's (conversation-turns-shelf.test.mjs).
+const gate={command:'npm test',timeout_seconds:300,max_retries:3,attempts:0,last_exit_code:null};
+test('a Team chat\'s goal with a gate has it removed as the watch reads it or is told of it, by the server; one without is left alone',async()=>{
+ team().set(chat,{goal:goal({status:'paused'})}); onChat(); await attached(); await until(()=>fake.settings.teamControls.length===1,'the read'); await quiet();
+ assert.deepEqual(fake.settings.teamCalls,[]);
+ for(const reader of readers.splice(0)) reader.leave(); forgetWatches();
+ team().set(chat,{goal:goal({status:'paused',gates:[gate]})}); const told=onChat();
+ await until(()=>team().control(chat).goal.gates.length===0,'the gate to go');
+ assert.deepEqual(fake.settings.teamCalls.map(call=>[call.method,call.params]),[['command',{name:'goal',arg:'gate clear'}]]);
+ team().set(chat,{goal:goal({gates:[gate],created_at:2})});
+ await until(()=>team().control(chat).goal.gates.length===0,'the second gate to go');
+ assert.equal(team().control(chat).goal.status,'active'); await until(()=>told.at(-1)?.goal?.state==='active','the goal to be told');
+});
+test('a Team chat\'s goal whose gate cannot be removed is paused, and again when someone resumes it',async()=>{
+ fake.settings.noGateClear=true;
+ try {
+  team().set(chat,{goal:goal({gates:[gate]})});
+  // A Member's act reads the chat first, and is answered once the goal is held.
+  assert.equal((await controlTeamChat(connection,at)).shelf.goal.state,'paused'); assert.equal(begun(),0);
+  await act('goal.resume'); await until(()=>team().control(chat).goal.status==='paused','the goal to be paused again');
+  const calls=fake.settings.teamControls.length; await quiet(); assert.equal(fake.settings.teamControls.length,calls);
+  assert.equal(fake.settings.teamCalls.length,1);
+ } finally { fake.settings.noGateClear=false; }
+});

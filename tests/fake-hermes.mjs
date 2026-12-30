@@ -1256,7 +1256,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // The Turns the Engine began by itself on a Bot Chat (#5069), and how long it waits between two of a goal's (ms). A plugin of an
   // earlier release does not read or act on them (`noTeamControl`).
   engineTurns:/** @type {any[]} */([]),engineTurn:/** @type {any} */(null),goalPause:60,noTeamControl:false,noTeamSubagents:false,teamSubagentCalls:/** @type {any[]} */([]),
-  teamCallDelay:0,noTeamCommands:false,teamCallGate:/** @type {Promise<unknown>|null} */(null),teamAnswerGate:/** @type {Promise<unknown>|null} */(null),
+  teamCallDelay:0,noTeamCommands:false,noGateClear:false,teamCallGate:/** @type {Promise<unknown>|null} */(null),teamAnswerGate:/** @type {Promise<unknown>|null} */(null),
   interruptIdle:false,
   botMarks:/** @type {Map<string,{title:string}>} */(new Map()),
   // Each session archived on a profile ("profile:session", #674), every flag sent to one, and the status a flag is
