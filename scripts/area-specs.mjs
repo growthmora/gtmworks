@@ -211,6 +211,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/routine_week.py',
   'lib/engine/gtmworks-plugin/routines.py',
   'lib/engine/gtmworks-plugin/sales.py',
+  'lib/engine/gtmworks-plugin/sandbox_away.py',
   'lib/engine/gtmworks-plugin/saves.py',
   'lib/engine/gtmworks-plugin/screen_page.py',
   'lib/engine/gtmworks-plugin/screen_turns.py',

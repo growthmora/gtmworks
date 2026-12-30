@@ -15,10 +15,12 @@ rule to it first.
 """
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
 
 TOOL = "computer_use"
+AGENT = re.compile(r"(?:ag|co)-[\w-]+$")
 # The Screen of each Agent has a folder here (bots/desktop/sandbox_host.py `_remote_dir`): one is up while its launcher
 # runs and its server answers on the socket.
 ASK = ('for s in /tmp/hermes-bot-desktop/*/; do [ -S "$s/rfb.sock" ] && kill -0 "$(cat "$s/launcher.pid")" 2>/dev/null '
@@ -50,7 +52,8 @@ def taken(tool: str, profile: str, home: Path) -> str | None:
     """What to answer in place of a start that cannot succeed, or None to let the call go on."""
     if tool != TOOL or (env := _sandbox()) is None:
         return None
-    other = next((name for name in env.execute(ASK, timeout=15)["output"].split() if name != profile), None)
+    # A sandbox that is away answers with ssh's own words, which name nobody: the call goes on and says that.
+    other = next((name for name in env.execute(ASK, timeout=15)["output"].split() if AGENT.match(name) and name != profile), None)
     if other is None:
         return None
     from bots.desktop import lease, runtime, sandbox_host

@@ -44,6 +44,7 @@ print(json.dumps([other, answers]))
 const ran=spawnSync('python3',['-c',script,plugin],{encoding:'utf8',input:JSON.stringify([
   {up:['ag-'+'b'.repeat(32)]},{person:true},{person:false,display:':20'},{display:null,up:[]},{up:['ag-'+'a'.repeat(32)]},{up:['ag-'+'b'.repeat(32)],where:'gateway'},{where:'terminal',tool:'terminal'},
   {idle:1900},{person:true},{idle:7300},
+  {idle:200,person:false,up:['ssh:','Could','not','resolve','hostname','sandbox:']},
 ])});
 const [other,answers]=ran.status===0?JSON.parse(ran.stdout):[null,[]];
 
@@ -64,3 +65,5 @@ test('a Screen nobody has used for as long as Hermes allows is put to sleep, and
   assert.deepEqual(answers[8][2],[]);
   assert.deepEqual(answers[9],[null,1,[['stop',other],['release',true]]]);
 });
+
+test('a sandbox that does not answer is nobody at the Screen',()=>{ assert.deepEqual(answers[10],[null,1,[]]); });
