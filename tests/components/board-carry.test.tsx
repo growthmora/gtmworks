@@ -159,7 +159,8 @@ test('the line follows the Cards that scroll under a resting hand, and the drop 
  body('done').scrollTop += 2 * (middle(tile('done_2')).y - middle(tile('done_1')).y);
  await expect.poll(() => document.querySelector('.is-drop-before')?.getAttribute('data-card-id')).toBe('done_3');
  up(to.x, to.y - 10);
- expect(onMove.mock.calls).toEqual([['ready_0', 'done', 'done_3', expect.anything()]]);
+ // With the column each Task was drawn in as this one was picked up (#5689).
+ expect(onMove.mock.calls).toEqual([['ready_0', 'done', 'done_3', expect.anything(), new Map(two.map(card => [card.id, card.column]))]]);
 });
 
 test('a mouse carries after 5px with its main button only, a plain press opens the Task, and the release after a carry does not', async () => {

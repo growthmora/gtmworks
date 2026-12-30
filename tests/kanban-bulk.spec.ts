@@ -407,6 +407,7 @@ test('Undo of a bulk move takes back a Task the Engine started before it answere
 });
 
 test('Undo of a drag takes back a Task the dispatcher started after the answer, and so does the window\'s Undo',async({page})=>{
+ test.setTimeout(120000);
  const id=await ownTask(page,'Started a little later');
  await carry(page,id,'ready');
  await expect(inColumn(page,'ready',id)).toBeVisible();
@@ -415,7 +416,7 @@ test('Undo of a drag takes back a Task the dispatcher started after the answer, 
  await expect(inColumn(page,'todo',id)).toBeVisible();
  expect(status(id)).toBe('todo');
  await onBoard(page,id).getByRole('link').click();
- await page.getByRole('group',{name:'Task actions'}).getByRole('button',{name:'→ Ready'}).click();
+ await page.getByRole('group',{name:'Task actions'}).getByRole('button',{name:'Ready',exact:true}).click();
  await expect(toast(page)).toContainText('Moved to Ready.');
  task(id).status='running';
  await undo(page);

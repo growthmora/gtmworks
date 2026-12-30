@@ -71,7 +71,7 @@ test('a warning is said in words, with how often it was seen and the acts it off
  await warnings.getByRole('button', { name: 'Comment' }).click();
  await expect.element(screen.getByRole('textbox', { name: 'Write a comment' })).toHaveFocus();
  await warnings.getByRole('button', { name: 'Unblock' }).click();
- await expect.poll(() => writes().map(one => [one.path, one.body.change])).toEqual([['/api/board/card/edit', { column: 'ready', fromWindow: true }]]);
+ await expect.poll(() => writes().map(one => [one.path, one.body.change])).toEqual([['/api/board/card/edit', { column: 'ready', was: 'blocked', fromWindow: true }]]);
 });
 
 test('a Viewer reads the warnings and is offered none of their acts', async () => {
