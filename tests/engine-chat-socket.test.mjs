@@ -326,7 +326,10 @@ test('5. the commands list answers as the pinned Engine did', async()=>{
  line('5.12','slash.exec {command: /plan a launch week} answers',`${Object.keys(planned).join(', ')}; type ${planned.type??'none'}`);
  const whoami=await socket.must('slash.exec',{session_id:listed.session_id,command:'/whoami'});
  line('5.13','slash.exec {command: /whoami} answers',`${Object.keys(whoami).join(', ')}; ${short(whoami.output)}`);
- // The session's usage, the same seventeen fields message.complete carries (line 6.1).
+ // The session's usage, the same seventeen fields message.complete carries (line 6.1), read as the probe did on a session that
+ // had run a Turn: before its first model call the pinned Engine leaves the context's five out (context_usage_fields, #5521).
+ assert.equal(Object.keys(await socket.must('session.usage',{session_id:listed.session_id})).some(field=>field.startsWith('context_')),false);
+ await turn(socket,listed.session_id,`${mark()}\nREPLY counted`);
  assert.equal(Object.keys(await socket.must('session.usage',{session_id:listed.session_id})).join(', '),recorded('6.1','session.usage answers'));
  await socket.close();
 });

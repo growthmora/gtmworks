@@ -480,7 +480,6 @@
 .gw :is(.sov-page, .ag-panel) .dp-sec .agent-use__figures { padding-inline: var(--s2); }
 /* A text button's own padding stands outside the line its words start on. */
 .gw :is(.sov-page, .ag-panel) .dp-sec .lib-tools { padding-inline: 0; margin-inline-start: -6px; }
-.gw :is(.sov-page, .ag-panel) .dp-sec .chat-options__toggle { margin-inline-start: -6px; }
 /* A link that is a sentence, or its end, starts where the words do. */
 .gw .sov-page :is(.panel-row__d, .panel-empty, .set-hint) > .link-btn { padding-inline: 0; }
 /* A group's parts are not boxed again, and the group's name is the box's. */
