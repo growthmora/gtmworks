@@ -129,3 +129,15 @@ test('a Routine made to start after others while its form is open saves the rest
  await screen.getByRole('button', { name: 'Save' }).click();
  await vi.waitFor(() => expect(sent.map(one => [one.action, one.options])).toEqual([['options', { effort: 'high' }]]));
 });
+
+test('a result that could not be sent is not said as a run that did not finish, and a Routine the Engine paused says so', async () => {
+ const run = { lastRunAt: '2026-12-22T09:00:00.000Z', on: false, state: 'paused' as const };
+ const screen = await render(row(null, false, { ...run, lastStatus: 'unsent' }));
+ await expect.element(screen.getByText(/its result wasn’t sent/)).toBeVisible();
+ expect(screen.getByText(/didn’t finish/).query()).toBeNull();
+ await screen.rerender(row(null, false, { ...run, lastStatus: 'failed', lastCause: 'signIn', stopped: 'empty' }));
+ await expect.element(screen.getByText('The Engine paused it: it has nothing to run.')).toBeVisible();
+ expect(screen.getByRole('link', { name: /Providers/ }).query()).toBeNull();
+ await screen.rerender(row(null, false, { ...run, lastStatus: 'failed', stopped: 'engine' }));
+ await expect.element(screen.getByText('The Engine paused it by itself.')).toBeVisible();
+});

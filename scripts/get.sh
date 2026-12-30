@@ -706,7 +706,9 @@ op_install() {
         *) fail "$dir already runs gtmworks $current. To move it to $requested, run: $(update_command "$requested"). Nothing was changed.";;
       esac
       target=$current
-      if [ "$interrupted" = yes ]; then say "Finishing the update of $dir to gtmworks $target, which did not finish; its keys and data are kept."
+      # A first install records its release only once it has finished.
+      if [ "$interrupted" = yes ] && [ -z "$(recorded)" ]; then say "Finishing the install of gtmworks $target in $dir, which did not finish; its keys and data are kept."
+      elif [ "$interrupted" = yes ]; then say "Finishing the update of $dir to gtmworks $target, which did not finish; its keys and data are kept."
       else say "Repairing gtmworks $target in $dir; its keys and data are kept."; fi
     else
       # An install with data and no recorded release (a release installed by hand, or a first install that did not
@@ -1540,8 +1542,8 @@ op_restore() {
   # The release the install is moving to is this one, whatever an update that did not finish had recorded.
   save_pending "$version" "$stage"
   place_release "$stage"
-  run_installer
-  run_installer restore "$archive"
+  go_back_step
+  go_back_step restore "$archive"
   rm -f "$restoring_file"
   # The archive may predate migrations $version carries: its update applies them, as an update to it would.
   run_installer update
@@ -1577,6 +1579,15 @@ restoring_file=.gtmworks-restoring
 restore_command() { printf 'gtmworks restore %s --version %s --yes --no-backup' "$(quote "$(sed -n 1p "$dir/$restoring_file")")" "$(sed -n 2p "$dir/$restoring_file")"; }
 not_restoring() {
   [ ! -s "$dir/$restoring_file" ] || fail "A restore of $dir stopped in the middle, and its data is not back yet. The updater finishes it, or run: $(restore_command). Nothing was changed."
+}
+# A go-back's installer run that stops leaves gtmworks down until the restore finishes, and its own last line is a tool's
+# error (a full disk's `tar: write error`): this says what to do, and where the data from before is.
+go_back_step() {
+  run_installer "$@" || {
+    step_status=$?
+    say "The restore did not finish (the reason is above), so gtmworks does not serve until it does. The updater tries again; or put the reason right (a full disk: free space) and run: $(restore_command).${archive_made:+ The data from before is in $archive_made.}" >&2
+    exit "$step_status"
+  }
 }
 # The updater finishes a restore that was cut off, before anything else and with nobody asked: no data of the install is
 # there to serve until it does. One that fails is tried again an hour later. Returns 1 when there is none.
@@ -1705,7 +1716,9 @@ op_status() {
   if [ -s "$restoring_file" ]; then say "A restore stopped in the middle, and its data is not back yet. The updater finishes it, or run: $(restore_command)"
   else
     case "$(sed -n 1p .install-restoring 2> /dev/null || true)" in
-      '') [ -z "$(pending)" ] || say "An update to gtmworks $(pending) did not finish: run gtmworks install to finish it.";;
+      '') if [ -z "$(pending)" ]; then :
+          elif [ -z "$(recorded)" ]; then say "The install of gtmworks $(pending) did not finish: run gtmworks install to finish it."
+          else say "An update to gtmworks $(pending) did not finish: run gtmworks install to finish it."; fi;;
       restored) say 'The data of a restore is back, and starting it did not finish. The updater finishes it, or run: gtmworks install';;
       *) say "A restore stopped in the middle, and only a part of its data is back. The updater finishes it, or run: gtmworks restore $(quote "$(sed -n 1p .install-restoring)")";;
     esac
