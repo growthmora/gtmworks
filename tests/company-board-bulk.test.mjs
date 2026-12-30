@@ -236,3 +236,19 @@ test('an archive waits for the queue a restore of the same Task holds, and goes 
   assert.deepEqual(asked(fake),['POST /api/plugins/kanban/tasks/bulk']);
  } finally { await fake.close(); }
 });
+
+test('a bulk move leaves a Task that has moved since the person saw it, names it, and moves the rest', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const finished=kanban.task({title:'December ads',status:'done',assignee:profileOf(ads)}).id;
+  const waiting=kanban.task({title:'Email',status:'ready'}).id;
+  const was={[finished]:'ready',[waiting]:'ready'};
+  // The Agent finished one after the page drew both in Ready: it is not reopened.
+  assert.deepEqual(await act([finished,waiting],{status:'todo',was}),{state:'done',changed:[waiting],left:[{id:finished,why:'moved'}],unnamed:[],unlogged:[]});
+  assert.deepEqual([status(fake,finished),status(fake,waiting)],['done','todo']);
+  // Completed with a note: the one already done does not get it, and is named; with no note there is nothing to say of it.
+  assert.deepEqual((await act([finished],{status:'done',was,summary:'Sent it.'})).left,[{id:finished,why:'moved'}]);
+  assert.deepEqual((await act([finished],{status:'done',was})).left,[]);
+ } finally { await fake.close(); }
+});

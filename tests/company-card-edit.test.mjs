@@ -387,3 +387,25 @@ test('a status the Task window moves is attributed to the person, and a board dr
   assert.deepEqual(kanban.comments.filter(comment=>comment.task_id===dropped),[]);
  } finally { await fake.close(); }
 });
+
+// A move names the column the person saw the Task in: one its Agent finished since is not reopened by a move picked from
+// the old view, and a completion's note that was not added is not told as made.
+test('a column move from a view of the board that has moved on is refused, not made over it', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'December ads',status:'ready',assignee:profileOf(ads)}).id;
+  const task=kanban.tasks[0];
+  // The Agent finished it after the person's page drew it in Ready.
+  task.status='done';
+  assert.deepEqual(await change(reader(),id,{column:'todo',was:'ready'}),{state:'stale'});
+  assert.deepEqual(await change(reader(),id,{column:'done',was:'ready',summary:'42 sign-ups.'}),{state:'stale'});
+  assert.equal(task.status,'done');
+  // Already where it was asked to go, with nothing to add: no act, and nothing to refuse.
+  assert.deepEqual(await change(reader(),id,{column:'done',was:'ready'}),{state:'changed',same:true});
+  // Picked from what the Task shows now, the move is made.
+  assert.deepEqual(await change(reader(),id,{column:'ready',was:'done'}),{state:'changed'});
+  // The dispatcher starts a ready Task that has an Agent.
+  assert.equal(task.status,'running');
+ } finally { await fake.close(); }
+});

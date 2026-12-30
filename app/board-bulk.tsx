@@ -31,19 +31,21 @@ export function useBulkText():Say {
  return (key,...values)=>(text[key]??key).replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 }
 
-type Act={status:string,summary?:string}|{priority:number}|{assignee:string|null,reclaimFirst?:boolean};
-type Why='missing'|'engine'|'waits'|'busy'|'unnamed'|'unanswered';
+type Act={status:string,was:Record<string,string>,summary?:string}|{priority:number}|{assignee:string|null,reclaimFirst?:boolean};
+type Why='missing'|'engine'|'waits'|'busy'|'moved'|'unnamed'|'unanswered';
 type Answer=BoardAnswer&{changed?:string[],left?:{id:string,why:Why}[],unnamed?:string[],error?:string};
 type Asked={status:number,answer:Answer|null};
 async function ask(company:string,board:string,cards:string[],act:Act):Promise<Asked> {
  if('status' in act) movedByHand(cards,act.status);
+ // Each part says where its own Tasks were seen, so the body stays within the route's size.
+ const sent='status' in act?{...act,was:Object.fromEntries(cards.map(id=>[id,act.was[id]]))}:act;
  try {
-  const response=await fetch(`/api/board/bulk?board=${encodeURIComponent(board)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,cards,act})});
+  const response=await fetch(`/api/board/bulk?board=${encodeURIComponent(board)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,cards,act:sent})});
   return {status:response.status,answer:await response.json().catch(()=>null) as Answer|null};
  } catch { return {status:0,answer:null}; }
 }
 
-const leftKey:Record<Exclude<Why,'unanswered'>,string>={waits:'bulkLeftWaits',busy:'bulkLeftBusy',engine:'bulkLeftEngine',missing:'bulkLeftMissing',unnamed:'bulkLeftUnnamed'};
+const leftKey:Record<Exclude<Why,'unanswered'>,string>={waits:'bulkLeftWaits',busy:'bulkLeftBusy',engine:'bulkLeftEngine',missing:'bulkLeftMissing',moved:'bulkLeftMoved',unnamed:'bulkLeftUnnamed'};
 type Seen={id:string,title:string,column:string};
 
 /**
@@ -58,7 +60,7 @@ export function useBulk({company,cards,columns,manual,columnName,onBoard,refresh
  // Every title the board has shown, so a Task that left it meanwhile is still named.
  const titles=useRef(new Map<string,string>());
  useEffect(()=>{ for(const card of cards) titles.current.set(card.id,card.title); },[cards]);
- const named=(list:{id:string,why:Why}[])=>setLeft((['waits','busy','engine','missing','unnamed','unanswered'] as Why[]).map(why=>({why,titles:list.filter(one=>one.why===why).map(one=>titles.current.get(one.id)??'')})).filter(one=>one.titles.length));
+ const named=(list:{id:string,why:Why}[])=>setLeft((['waits','busy','engine','moved','missing','unnamed','unanswered'] as Why[]).map(why=>({why,titles:list.filter(one=>one.why===why).map(one=>titles.current.get(one.id)??'')})).filter(one=>one.titles.length));
  // An act is asked of the board it was made on (`board`), and an Undo of it too: a person who has chosen another board since
  // finds that board as it was, and the answer's board is drawn only where it belongs.
  async function apply(ids:string[],act:Act,board=boardChoice(company)) {
@@ -76,7 +78,7 @@ export function useBulk({company,cards,columns,manual,columnName,onBoard,refresh
  async function move(ids:string[],to:string,{summary,refused=[]}:{summary?:string,refused?:string[]}={}) {
   const board=boardChoice(company);
   const before=new Map(ids.map(id=>[id,cards.find(card=>card.id===id)?.column??'']));
-  const done=ids.length?await apply(ids,{status:to,...summary?{summary}:{}}):{changed:[],left:[]};
+  const done=ids.length?await apply(ids,{status:to,was:Object.fromEntries(before),...summary?{summary}:{}}):{changed:[],left:[]};
   if(!done) return null;
   const all=[...done.left,...refused.map(id=>({id,why:'engine' as Why}))];
   named(all);
@@ -89,7 +91,7 @@ export function useBulk({company,cards,columns,manual,columnName,onBoard,refresh
     // A Task the Engine's moves do not take back is not offered, and says so as a refused one does.
     const offered=new Set([...groups.values()].flat());
     let refusedAny=done.changed.some(id=>!offered.has(id));
-    for(const [from,list] of groups) { const back=await apply(list,{status:from},board); if(!back||back.left.length) refusedAny=true; }
+    for(const [from,list] of groups) { const back=await apply(list,{status:from,was:Object.fromEntries(list.map(id=>[id,to]))},board); if(!back||back.left.length) refusedAny=true; }
     toast(refusedAny?b('bulkUndoRefused'):b('bulkUndone'),refusedAny?{icon:'x'}:{});
    })(); }}:undefined;
    toast(to==='done'?b(...counted('bulkCompleted',done.changed.length)):b(...counted('bulkMoved',done.changed.length,done.changed.length,columnName(to))),{action:undo});
