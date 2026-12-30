@@ -143,6 +143,7 @@ replied('left', 'I read both. The first is ready.\n\n**Which one first?**', None
 replied('left-arabic', 'قريت الاتنين. أبدأ بأنهي واحد؟', '[]', 'stop')
 replied('left-path', 'Is this the one? Shall I send it?\n\n- **/work/co-1/my report.pdf**\n[the sheet](/work/co-1/a.xlsx)', None, 'stop')
 replied('left-for-example', 'Ready. Do you want a page, e.g. a menu?')
+replied('left-short-form', 'Both ran. Do we compare Meta vs. Google with Dr. Ali?')
 replied('beside-a-call', 'Shall I look?', '[{"id": "c1"}]', 'tool_calls')
 replied('cut-short', 'Shall I look?', None, None, json.dumps({'interrupted': True}))
 replied('web-link', 'Shall I read it?\n[the page](https://example.com/a.html)', None, 'stop')
@@ -223,12 +224,12 @@ test('the plugin says which sessions ended with a question nobody answered, and 
   silent:false,long:true,wordy:true,
   // #4679: a reply that says it has nothing to say is looked past, to the words before it, which the person answered.
   reacted:false,'reacted-only':false,'closed-silent':true,'reacted-twice':false,
-  left:true,'left-arabic':true,'left-path':true,'left-for-example':true,'beside-a-call':true,'cut-short':true,'web-link':false});
+  left:true,'left-arabic':true,'left-path':true,'left-for-example':true,'left-short-form':true,'beside-a-call':true,'cut-short':true,'web-link':false});
  // #5560: of a finished reply that asks, its last sentence, the number the chat draws it under and its time; of any other, none.
  const question=(/** @type {string} */ name)=>out.read[name].question;
  assert.deepEqual(question('left'),{words:'**Which one first?**',message:parseInt(createHash('sha1').update('uid-left').digest('hex').slice(0,10),16),at:1700000000.5});
- assert.deepEqual(['english','left-arabic','handed','left-path','left-for-example','bracket','carried','closed-silent'].map(name=>question(name).words),
-  ['Which one first?','أبدأ بأنهي واحد؟','Shall I send it?','Shall I send it?','Do you want a page, e.g. a menu?','It is ready (shall I send it?)','Which one first?','Shall I send it?']);
+ assert.deepEqual(['english','left-arabic','handed','left-path','left-for-example','left-short-form','bracket','carried','closed-silent'].map(name=>question(name).words),
+  ['Which one first?','أبدأ بأنهي واحد؟','Shall I send it?','Shall I send it?','Do you want a page, e.g. a menu?','Do we compare Meta vs. Google with Dr. Ali?','It is ready (shall I send it?)','Which one first?','Shall I send it?']);
  assert.equal(question('wordy').words.length,400);
  for(const name of ['said','answered','helped','failed','silent','reacted','web-link','beside-a-call','cut-short']) assert.equal(question(name),null,name);
  assert.deepEqual(out.shown.map(row=>({...row,how:undefined})),[{carrier:1,display_content:'live',display_kind:'process_complete'},{carrier:1,display_content:'live'},{carrier:1,display_content:'live'},{display_kind:'hidden'},{role:'user'}].map(row=>({...row,how:undefined})));

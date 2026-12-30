@@ -355,8 +355,8 @@ def _text(content) -> str:
 # with nothing else on the line but a list's mark or bold, its path in the work folder or a link or a picture that leads to it.
 HANDED = re.compile(r"^[ \t]*(?:MEDIA:.*|(?:[-+*•][ \t]+)?[*_`]*(?:MEDIA:.*|/(?:work|opt/data)/[^\n]*\.\w{1,10}"
                     r"|!?\[[^\]\n]*\]\((?![ \t<]*https?:)[^)\n]*\.\w{1,10}>?[ \t]*\))[*_`]*[ \t]*)$", re.MULTILINE)
-# Where one sentence ends and the next begins on a line. A small letter begins none: "e.g. this one?" is one sentence.
-SENTENCES = re.compile(r"(?<=[.!?؟…])[\"'”’»)*_]*\s+(?![a-z])")
+# Where one sentence ends and the next begins on a line. A small letter begins none ("e.g. this one?"), and a short form ends none.
+SENTENCES = re.compile(r"(?<=[.!?؟…])(?<!\b[Vv]s\.)(?<!\b[DM]r\.)(?<!\bMs\.)(?<!\bMrs\.)(?<!\bapprox\.)(?<!\be\.g\.)(?<!\bi\.e\.)[\"'”’»)*_]*\s+(?![a-z])")
 
 
 def _asks(text: str) -> bool:
@@ -373,7 +373,8 @@ def _last_sentence(text: str) -> str:
 
 
 def _finished(row) -> bool:
-    """Whether a message of the Agent's is a reply it finished: not words beside a call, and not cut by its person's stop."""
+    """Whether a message of the Agent's is a reply it finished: not words beside a call, by the rule the chat draws one by
+    (lib/conversation-messages.ts toolTurn: calls count unless the row says it stopped), and not cut by its person's stop."""
     called = row["tool_calls"] not in (None, "", "[]") and row["finish_reason"] != "stop"
     return not called and row["finish_reason"] != "tool_calls" and not _stopped(row["display_metadata"])
 

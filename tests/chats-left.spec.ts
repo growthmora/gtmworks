@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -51,7 +51,10 @@ test('the chats whose last reply asked something a day to thirty days ago are li
  await page.screenshot({ path: testInfo.outputPath('chats-left-390.png') }); await testInfo.attach('chats-left-390', { path: testInfo.outputPath('chats-left-390.png'), contentType: 'image/png' }); await page.setViewportSize({ width: 1440, height: 900 });
  const context = await browser.newContext(); const other = await context.newPage(); await signIn(other, 'manager@example.com', inbox); await open(other, 1); expect(await says(other)).toEqual(['A question of another Member\'s?']); await context.close();
  // A row opens its chat at that reply.
- await rows(page).first().getByRole('link').click(); await expect(page).toHaveURL(new RegExp(`${english.path}(\\?message=\\d+)?$`)); await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Which of the three headlines do you prefer?', { timeout: 20000 });
+ const uid = fake.settings.sessions.get(english.session)!.messages.at(-1)!.message_uid; const number = Number.parseInt(createHash('sha1').update(uid).digest('hex').slice(0, 10), 16);
+ const link = rows(page).first().getByRole('link'); await expect(link).toHaveAttribute('href', `${english.path}?message=${number}`); await link.click(); await expect(page).toHaveURL(new RegExp(english.path)); await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Which of the three headlines do you prefer?', { timeout: 20000 });
+ // The chat found that message: it takes the number off its address, and says of none that it is gone.
+ await expect(page).toHaveURL(new RegExp(`${english.path}$`)); await expect(page.locator('.toast')).toHaveCount(0);
 });
 
 test('Not needed holds after a reload and in another browser, and a new question in that chat is listed again; a message takes a row away', async ({ page, browser }) => {

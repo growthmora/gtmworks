@@ -34,8 +34,8 @@ export function ChatsLeft({company,slug,me}:{company:string,slug:string,me:strin
   if(said) { setError({chat,said}); return; }
   // A read that was out from before the mark would bring the row back.
   const again=reads.fence(); setChats(was=>was&&was.filter(one=>one.chat!==chat)); if(again) read();
-  // The keyboard goes to the row that takes its place, or back to the line.
-  requestAnimationFrame(()=>{ const rows=list.current?.querySelectorAll<HTMLElement>('button')??[]; (rows[Math.min(at,rows.length-1)]??line.current??document.querySelector<HTMLElement>('.waiting-view .board-bare'))?.focus(); });
+  // The keyboard goes to the row that takes its place, or, with none left, to the last of what waits or the line that says nothing does.
+  requestAnimationFrame(()=>{ const rows=list.current?.querySelectorAll<HTMLElement>('button')??[]; (rows[Math.min(at,rows.length-1)]??[...document.querySelectorAll<HTMLElement>('.waiting-view :is(.waiting-list a, .board-bare)')].at(-1))?.focus(); });
  };
  if(unread) return <section className="chats-left"><p className="chats-left__line"><span className="od-fill" role="status">{t('chatsLeftUnread')}</span><button type="button" className="link-btn" onClick={()=>read()}>{t('tryAgain')}</button></p></section>;
  if(!chats?.length) return null;

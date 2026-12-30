@@ -26,10 +26,10 @@ export type SessionRead={state:'found',turns:SessionTurn[],usage:SessionUsage|nu
 // preview, its last activity (ISO) and its archived mark.
 // `messages`: how many messages the session holds, as the Engine's list counts them; null when it does not say.
 export type SessionListed={id:string,title:string|null,preview:string,at:string|null,archived:boolean,messages:number|null,tokens:number|null,parent?:string|null,branchedFrom?:string|null,started?:string|null};
-// What a session ended with (#4434): whether the Agent's last message asks its person something nobody has answered, and
-// its opening words as one plain line; and `unanswered`, that its last Turn failed with no answer to the person (#5385).
 /** The last sentence of the reply that asks, the number the chat draws that message under, and when it was written (ms). */
 export type ChatQuestion={words:string,message:number,at:number};
+// What a session ended with (#4434): whether the Agent's last message asks its person something nobody has answered, and
+// its opening words as one plain line; and `unanswered`, that its last Turn failed with no answer to the person (#5385).
 export type SessionWords={asks:boolean,words:string,unanswered?:boolean,question?:ChatQuestion|null};
 export type SessionListRead={state:'found',sessions:SessionListed[],total:number}|{state:'missing'|'refused'|'unreachable',sessions:null,total:0};
 // One stored message of a session, as the Engine's messages route returns it: a person's message, the Agent's tool call,

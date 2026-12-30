@@ -24,7 +24,7 @@ beforeEach(() => {
  });
 });
 afterEach(async () => { vi.unstubAllGlobals(); await page.viewport(1280, 800); });
-const show = () => render(<div className="gw"><main className="content"><div className="board-view waiting-view"><ChatsLeft company={company} slug="rs-learning" me="p-1"/></div></main></div>);
+const show = () => render(<div className="gw"><main className="content"><div className="board-view waiting-view"><div className="waiting-list"><a href="/c/rs-learning/one">A thing that waits</a></div><ChatsLeft company={company} slug="rs-learning" me="p-1"/></div></main></div>);
 
 test('the line is closed, opens in place, and each row names its Agent and day, says the last sentence and leads to that message', async () => {
  const screen = await show(); const line = screen.getByRole('button', { name: '2 chats ended on a question nobody answered' });
@@ -42,7 +42,7 @@ test('Not needed marks the reply the row showed, takes the row away and leaves t
  saves = true; await first.click(); await expect.element(screen.getByRole('button', { name: '1 chat ended on a question nobody answered' })).toBeVisible();
  expect(sent.at(-1)).toEqual({ company, person: 'p-1', chat: left(1).chat, message: 101 });
  const next = screen.getByRole('button', { name: /^Not needed: أنهي/ }); await expect.element(next).toHaveFocus(); await next.click();
- await expect.poll(() => document.querySelector('.chats-left')).toBeNull();
+ await expect.poll(() => document.querySelector('.chats-left')).toBeNull(); await expect.element(screen.getByRole('link', { name: 'A thing that waits' })).toHaveFocus();
 });
 
 test('a read that failed says so and never a number, and can be tried again; with none there is no line', async () => {
