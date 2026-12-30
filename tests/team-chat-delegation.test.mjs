@@ -70,4 +70,7 @@ test('a notice of a command left running is one line of what happened, never its
  assert.deepEqual(draw([ended,matched]).map(message=>[message.author,message.kind,message.body]),[
   ['engine','plain','Background Process Failed (exit 4): npm run report'],
   ['engine','plain','Background process proc_2 matched watch pattern "ERROR"']]);
+ // A person's message the Engine stored under the same kind, from another of its processes, is drawn whole.
+ const words='[IMPORTANT: read this.\nAll of it, the second line too.';
+ assert.deepEqual(draw([{id:8,role:'user',display_kind:'internal_notification',display_metadata:{presentation:'user'},content:words,timestamp:start+99}]).map(message=>message.body),[words]);
 });
