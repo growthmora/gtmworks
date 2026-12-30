@@ -183,7 +183,8 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
   const changed=changedValues(agent);
   const stamp=draftStamp(agent);
   const changes:Record<string,unknown>=Object.fromEntries(Object.entries(changed).filter(([key])=>!key.startsWith('voice.')&&!key.startsWith('archive.')));
-  if(Object.keys(changed).some(key=>key.startsWith('voice.'))) changes.voice={speed,...(voice?{voice}:{})};
+  // Only what was changed goes here too: the other may have changed elsewhere since the page was opened.
+  if(Object.keys(changed).some(key=>key.startsWith('voice.'))) changes.voice={...('voice.speed' in changed?{speed}:{}),...('voice.voice' in changed&&voice?{voice}:{})};
   // Only what was changed goes, so a draft older than someone else's save sends back nothing it did not change.
   if(Object.keys(changed).some(key=>key.startsWith('archive.'))) changes.archive={...('archive.on' in changed?{on:archiveOn==='on'}:{}),...('archive.days' in changed?{days:Number(archiveDays)}:{})};
   if(saving||!Object.keys(changes).length) return;

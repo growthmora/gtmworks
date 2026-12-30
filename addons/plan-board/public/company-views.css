@@ -43,7 +43,7 @@ body:has(#company-views) > .shortcuts { inset-block-start: calc(var(--pb-topbar-
 .wt td a { color: var(--pb-page-text); text-decoration: none; }
 .wt td a:hover { text-decoration: underline; }
 /* a card's name is its row's head, in the row's own size */
-.wt tbody th { font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-400); white-space: normal; }
+.wt tbody th { font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-400); white-space: normal; overflow-wrap: anywhere; }
 .wt tbody th a { color: var(--pb-page-text); text-decoration: none; }
 .wt tbody th a:hover { text-decoration: underline; }
 .company-views .wt .sort-button { margin-inline-start: -4px; }

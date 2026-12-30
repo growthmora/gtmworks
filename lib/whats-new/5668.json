@@ -1,0 +1,5 @@
+{
+ "issue": 5668,
+ "date": "2026-12-30",
+ "en": { "title": "Tools you turned off stay off when you reconnect an app", "body": "A tool you turned off for an app in the Engine's dashboard stays off when you sign in to it again or give it a new token." }
+}

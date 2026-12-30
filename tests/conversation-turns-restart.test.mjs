@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { turnLines } from '../lib/conversation-live.mjs';
 import { askedTurn, chooseTurn, heldSession, openTurn, openTurns, recoverTurns, runningSessions, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { fake, connection, KEY, until, read, ended, liveOf, asking, restartHolder, guardedStep, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
@@ -33,7 +34,7 @@ test('gtmworks restarted mid-Turn: the Engine names the session it runs, and the
  assert.equal(openTurn(idle),null);
 });
 
-test('the Engine restarted mid-Turn: the Turn and the message queued behind it end as not finished, the message stays, and the next one runs',async()=>{
+test('the Engine restarted mid-Turn: the Turn and the message queued behind it end as not finished, the queued one lost, the first one stays, and the next one runs',async()=>{
  fake.settings.chat.autoContinue=false;
  guardedStep();
  try {
@@ -44,10 +45,16 @@ test('the Engine restarted mid-Turn: the Turn and the message queued behind it e
   await until(()=>openTurn(conversation)===first.turn&&liveOf(session)?.pending.size===1,'the Turn to wait mid-way');
   const queued=await sendTurn({conversation,text:'REPLY queued'});
   assert.equal(queued.state,'queued');
+  // A page follows the Turn open as the Engine restarts.
+  const told=[]; const reading=(async()=>{ for await(const line of turnLines(conversation,AbortSignal.timeout(20000))) told.push(line); })();
   fake.settings.chat.restart();
   await ended(conversation,2);
   const ends=turnEvents(conversation,0).filter(event=>event.kind==='end');
-  assert.deepEqual(ends.map(event=>[event.turn,event.outcome,event.cause]),[[queued.turn,'failed','restarted'],[first.turn,'failed','restarted']]);
+  // The queued one went with the Engine's queue: it never began, and ends lost, so its page offers to send it again.
+  assert.deepEqual(ends.map(event=>[event.turn,event.outcome,event.cause]),[[queued.turn,'failed','lost'],[first.turn,'failed','restarted']]);
+  await reading;
+  const end=told.at(-1);
+  assert.deepEqual([end.run,end.restarted,end.dropped,end.unsent],[first.turn,true,[queued.turn],[queued.turn]]);
   assert.equal(openTurn(conversation),null,'no Turn is left open');
   // The person's message and the Step the Turn made are the session's, as the Engine kept them.
   const rows=fake.settings.sessions.get(session).messages;

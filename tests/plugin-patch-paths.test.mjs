@@ -4,10 +4,11 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Hermes takes a multi-file patch's names from the chat's folder only on its own machine: in the work sandbox its write
-// guard refused every relative one. The plugin's hook names them in full (gtmworks-plugin/patch_paths.py). The hook runs
-// here with stand-ins for Hermes's resolver and its two header patterns; scripts/check-engine-commands.py asks the pinned
-// Engine's own.
+// Hermes takes a multi-file patch's names, and a read's, from the chat's folder only on its own machine. In the work sandbox
+// its write guard refused every relative name of a patch, and a file read by its name was looked for where the last `cd` of a
+// sub-agent went, in the terminal it shares. The plugin's hook names them in full (gtmworks-plugin/patch_paths.py). The hook
+// runs here with stand-ins for Hermes's resolver and its two header patterns; scripts/check-engine-commands.py asks the
+// pinned Engine's own.
 const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmworks-plugin');
 const script=String.raw`
 import importlib.util, json, pathlib, posixpath, re, sys, types
@@ -53,4 +54,33 @@ test('a patch Hermes takes as it is goes on as it was written',()=>{
     ['patch',{path:'a.md',old_string:'*** Add File: x',new_string:'b'},'chat'],
     ['patch',{mode:'patch'},'chat'],
   ]),[null,null,null,null,null]);
+});
+
+test('a file read by its name is named where the chat works, and a name that says where it is goes on as written',()=>{
+  assert.deepEqual(asked([
+    ['read_file',{path:'تقارير يناير/تقرير.md',offset:2},'chat'],
+    ['read_file',{path:'/work/agent/a.md'},'chat'],
+    ['read_file',{path:'~/a.md'},'chat'],
+    ['read_file',{path:'a.md'},'here'],
+    ['read_file',{},'chat'],
+  ]),[{action:'modify',args:{path:'/work/agent/تقارير يناير/تقرير.md'}},null,null,null,null]);
+});
+
+test('a write refused for a file of the Agent\'s own Skills says that skill_manage writes it, and any other answer is left as it is',()=>{
+  const refused=(path,extra={})=>JSON.stringify({success:false,error:`Write denied: '${path}' is outside HERMES_WRITE_SAFE_ROOT (/work). Unset the variable or add this path's directory prefix.`,...extra});
+  const own=`/opt/data/profiles/ag-${'a'.repeat(32)}`;
+  const script=String.raw`
+import importlib.util, json, sys, types
+spec = importlib.util.spec_from_file_location('patch_paths', sys.argv[1]); module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+print(json.dumps([module.skill_refused(result, sys.argv[2]) for result in json.load(sys.stdin)]))
+`;
+  const ran=spawnSync('python3',['-c',script,join(plugin,'patch_paths.py'),`ag-${'a'.repeat(32)}`],{encoding:'utf8',input:JSON.stringify([
+    refused(`${own}/skills/data/sheet/SKILL.md`),refused(`${own}/memories/MEMORY.md`),refused(`/opt/data/profiles/ag-${'b'.repeat(32)}/skills/theirs/SKILL.md`),
+    refused('/tmp/a.md'),'{"success":true}','not JSON',
+  ])});
+  assert.equal(ran.status,0,ran.stderr);
+  const [skill,...others]=JSON.parse(ran.stdout);
+  assert.match(JSON.parse(skill).error,/SKILL\.md' is a Skill's file.*skill_manage.*'patch'.*'write_file'/);
+  assert.doesNotMatch(skill,/HERMES_WRITE_SAFE_ROOT/);
+  assert.deepEqual(others,[null,null,null,null,null]);
 });

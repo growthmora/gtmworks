@@ -459,7 +459,9 @@ downloads the new release's two files, pulls its images by digest, applies its
 migrations from inside the new image and recreates the containers whose image
 changed — every Company's Engine included: an Engine whose image the release
 changed is recreated from the new release's Engine template with its own data
-volume, its key and its network, so no Company is left on an old Engine. It keeps
+volume, its key and its network, so no Company is left on an old Engine. As an
+Engine starts, Hermes migrates its root `config.yaml`, and gtmworks runs the same
+migrator for every Agent's profile too, with its backups. It keeps
 the existing volumes and `.env.install`, downloads no source,
 and every file in the install folder stays owned by you. Its last line is the
 exact command that goes back to the release you ran before:
@@ -473,7 +475,8 @@ anything, that command checks the archive as restore does (only a backup's own
 entries, each of them present) and refuses an archive whose database applied a
 migration `<previous>` does not carry, or whose `.env.install` that release's own
 check refuses; then it names what it replaces and asks you
-to type `yes` (`--yes` answers for a script). It then backs up the current data,
+to type `yes` (`--yes` answers for a script). It then downloads every image that
+release runs, and changes nothing when one cannot be downloaded. It then backs up the current data,
 makes the install anew with that release, restores the archive and applies that
 release's migrations the archive predates (every Engine's data, now in the
 archive, goes back with it).

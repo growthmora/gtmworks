@@ -75,6 +75,8 @@ Agent's mark.
 - **Handed over by itself after three or four agreements.** Rejected: a count cannot tell a careful yes from a quick one, and a
   right is given by a person.
 - **Each Agent agrees for the number it owns.** Rejected: a target is not data yet, and two Agents could agree against each other.
+  [ADR 0112](0112-a-target-is-a-number-a-person-sets-on-a-figure-gtmworks-reads.md) makes a Target data and keeps this: one Agent looks after a
+  Target, and only the main Agent agrees.
 - **A written list of what each Agent may decide.** Rejected: words that code cannot hold, on a screen of their own.
 - **An agreement that opens the publishing and the spending under it.** Rejected: one mark of an Agent would pass every other gate.
 - **Only a person's own press is their yes.** Rejected by Omar: he answers where he is asked. The writer of a message is known to
