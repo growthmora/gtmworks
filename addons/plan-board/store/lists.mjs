@@ -101,122 +101,126 @@ export async function sortList(db,by,listId,how,onBoard) {
  return {cards};
 }
 
+/** A new list at the end of a board already locked for the change. @param {Connection} db @param {Asker} by @param {string} board @param {{name?:unknown}} body */
+export async function listAdded(db,by,board,body) {
+ const name=nameOf(body.name,512);
+ const [{last}]=await db.query('select max(position) as last from plan_board.lists where board_id=$1',[board]);
+ const [list]=await db.query(`insert into plan_board.lists as l(company_id,board_id,name,position,created_by) values ($1,$2,$3,$4,$5) returning ${listColumns}`,[by.company,board,name,last===null?origin:last+step,by.person]);
+ await recordActivity(db,by,{board,list:list.id,kind:'list.created',after:{name,position:list.position}});
+ return {...list,watching:false,cards:[]};
+}
+
+/**
+ * One change to a list: its name; its position on its board, or on another board of the Company it moves to with its
+ * Plan cards; whether it is archived; its colour; whether it is collapsed or pinned; its card limit; or whether the
+ * asker watches it. Each is its own activity entry; a change to what it already is writes nothing.
+ * @param {Connection} db @param {Asker} by @param {string} listId @param {Record<string,unknown>} body
+ */
+export async function listChanged(db,by,listId,body) {
+ const asked=['name','position','archived','colour','collapsed','pinned','cardLimit','watching'].filter(field=>body[field]!==undefined);
+ // A move to another board names the board with the position there; anything else is one change at a time. A list
+ // that is not there is missing whatever the body says.
+ const oneChange=asked.length===1&&(body.board===undefined||asked[0]==='position');
+ const [field]=asked;
+ let list;
+ /** @type {string|null} the board a list moves to, when it is another */
+ let to=null;
+ if(body.board!==undefined&&body.board!==null) {
+  const [found]=await db.query('select l.board_id as board from plan_board.lists l where l.id=$1 and l.company_id=$2',[idOf(listId),by.company]);
+  if(!found) throw notFound();
+  if(!oneChange) throw new Refused(400,'oneChange');
+  const target=typeof body.board==='string'&&uuid.test(body.board)?body.board.toLowerCase():null;
+  if(!target) throw new Refused(400,'boardInvalid');
+  // Both boards locked, always in the same order, so two lists crossing between them wait for each other in turn.
+  for(const one of [found.board,target].sort()) {
+   // Each locked as lockedBoard locks it (its place in the board's line taken then), and only when the person is a Member
+   // or Admin of it (#1370); a board to move to that they do not read is no board they may name.
+   try { await lockedBoard(db,by,one); }
+   catch(error) { throw one===target&&error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
+  }
+  [list]=await db.query(`select ${listColumns},l.board_id as board from plan_board.lists l where l.id=$1`,[idOf(listId)]);
+  // Moved to a third board while these were being locked: the page reads the board again.
+  if(list.board!==found.board&&list.board!==target) throw new Refused(409,'changed');
+  if(target!==list.board) to=target;
+  // A board an Administrator asked to delete goes with what is on it (#1367): no list crosses between it and a board that
+  // stays, so the erasure takes neither one made after the request nor one from before it that was carried out of reach.
+  if(to) await notErasing(db,list.board,to);
+ } else {
+  list=await lockedList(db,by,listId);
+  if(!oneChange) throw new Refused(400,'oneChange');
+  // An archived list is out of the board: it is renamed, placed or restored, and nothing on its menu reaches it.
+  if(list.archivedAt&&!['name','position','archived'].includes(field)) throw notFound();
+ }
+ const about={board:list.board,list:list.id};
+ /** @type {Array<{id:string,position:number}>|null} */
+ let spreadOut=null;
+ /** @param {string} column @param {unknown} value @param {string} kind @param {string} name the field's name in the activity */
+ const set=async(column,value,kind,name=field)=>{
+  await db.query(`update plan_board.lists set ${column}=$2 where id=$1`,[list.id,value]);
+  await recordActivity(db,by,{...about,kind,before:{[name]:list[field]},after:{[name]:value}});
+ };
+ if(field==='name') {
+  const name=nameOf(body.name,512);
+  if(name!==list.name) await set('name',name,'list.renamed');
+ } else if(field==='position') {
+  const position=positionOf(body.position);
+  if(to) {
+   if(list.archivedAt) throw notFound();
+   // Its Plan cards follow it (their board is the list's, on update cascade), with their members and reminders; its
+   // activity stays the history of both. A label is its board's: each card takes the one of the same name and colour on
+   // the board it goes to, made there when there is none (#1372).
+   const labelled=await db.query(`delete from plan_board.card_labels x using plan_board.cards c
+    where c.id=x.card_id and c.list_id=$1 returning x.card_id as card,x.label_id as label`,[list.id]);
+   // Its acts withdrawn before it moves: a Run that ended first keeps its offer, one that ends after offers nothing.
+   if(to!==list.board) await withdrawMovedActs(db,{list:list.id});
+   await db.query('update plan_board.lists set board_id=$2,position=$3 where id=$1',[list.id,to,position]);
+   await labelsThere(db,by,to,labelled);
+   const moved={before:{board:list.board,position:list.position},after:{board:to,position}};
+   await recordActivity(db,by,{...about,kind:'list.moved',...moved});
+   await recordActivity(db,by,{board:to,list:list.id,kind:'list.moved',...moved});
+   spreadOut=await spread(db,'lists',to);
+  } else if(position!==list.position) {
+   await db.query('update plan_board.lists set position=$2 where id=$1',[list.id,position]);
+   const change=await recordActivity(db,by,{...about,kind:'list.moved',before:{position:list.position},after:{position}});
+   spreadOut=await spreadAfter(db,change,'lists',list.board);
+  }
+ } else if(field==='archived') {
+  if(typeof body.archived!=='boolean') throw new Refused(400,'archivedInvalid');
+  if(body.archived!==Boolean(list.archivedAt)) {
+   await db.query(`update plan_board.lists set archived_at=${body.archived?'now()':'null'} where id=$1`,[list.id]);
+   await recordActivity(db,by,{...about,kind:body.archived?'list.archived':'list.restored',before:{archived:!body.archived},after:{archived:body.archived}});
+  }
+ } else if(field==='colour') {
+  if(body.colour!==null&&!listColours.includes(/** @type {any} */(body.colour))) throw new Refused(400,'colourInvalid');
+  if(body.colour!==list.colour) await set('colour',body.colour,'list.colourChanged');
+ } else if(field==='collapsed'||field==='pinned') {
+  if(typeof body[field]!=='boolean') throw new Refused(400,`${field}Invalid`);
+  if(body[field]!==list[field]) await set(field,body[field],`list.${field==='collapsed'?body[field]?'collapsed':'expanded':body[field]?'pinned':'unpinned'}`);
+ } else if(field==='cardLimit') {
+  const limit=body.cardLimit;
+  if(limit!==null&&!(Number.isInteger(limit)&&/** @type {number} */(limit)>=1&&/** @type {number} */(limit)<=largestLimit)) throw new Refused(400,'limitInvalid');
+  // A board with List Limits off sets no limit (#2449): each list keeps the one it had, for when it is turned on again.
+  await refuseOff(db,list.board,'listLimits');
+  if(limit!==list.cardLimit) await set('card_limit',limit,'list.limitChanged');
+ } else {
+  if(typeof body.watching!=='boolean') throw new Refused(400,'watchingInvalid');
+  const changed=body.watching
+   ?await db.query('insert into plan_board.list_watchers(company_id,list_id,person_id) values ($1,$2,$3) on conflict do nothing returning list_id',[by.company,list.id,by.person])
+   :await db.query('delete from plan_board.list_watchers where list_id=$1 and person_id=$2 returning list_id',[list.id,by.person]);
+  if(changed.length) await recordActivity(db,by,{...about,kind:body.watching?'list.watched':'list.unwatched',before:{watching:!body.watching},after:{watching:body.watching}});
+ }
+ const [changed]=await db.query(`select ${listColumns},l.board_id as board,exists(select 1 from plan_board.list_watchers w where w.list_id=l.id and w.person_id=$2) as watching
+  from plan_board.lists l where l.id=$1`,[list.id,by.person]);
+ return spreadOut?{...changed,spreadOut}:changed;
+}
+
 /** @param {StoreFrame} frame */
 export const listsStore=({inCompany})=>({
 
-  /** A new list at the end of a board. @param {Asker} by @param {string} boardId @param {{name?:unknown}} body */
-  addList:(by,boardId,body)=>inCompany(by,async db=>{
-   const board=await lockedBoard(db,by,boardId);
-   const name=nameOf(body.name,512);
-   const [{last}]=await db.query('select max(position) as last from plan_board.lists where board_id=$1',[board]);
-   const [list]=await db.query(`insert into plan_board.lists as l(company_id,board_id,name,position,created_by) values ($1,$2,$3,$4,$5) returning ${listColumns}`,[by.company,board,name,last===null?origin:last+step,by.person]);
-   await recordActivity(db,by,{board,list:list.id,kind:'list.created',after:{name,position:list.position}});
-   return {...list,watching:false,cards:[]};
-  }),
-
-  /**
-   * One change to a list: its name; its position on its board, or on another board of the Company it moves to with its
-   * Plan cards; whether it is archived; its colour; whether it is collapsed or pinned; its card limit; or whether the
-   * asker watches it. Each is its own activity entry; a change to what it already is writes nothing.
-   * @param {Asker} by @param {string} listId @param {Record<string,unknown>} body
-   */
-  changeList:(by,listId,body)=>inCompany(by,async db=>{
-   const asked=['name','position','archived','colour','collapsed','pinned','cardLimit','watching'].filter(field=>body[field]!==undefined);
-   // A move to another board names the board with the position there; anything else is one change at a time. A list
-   // that is not there is missing whatever the body says.
-   const oneChange=asked.length===1&&(body.board===undefined||asked[0]==='position');
-   const [field]=asked;
-   let list;
-   /** @type {string|null} the board a list moves to, when it is another */
-   let to=null;
-   if(body.board!==undefined&&body.board!==null) {
-    const [found]=await db.query('select l.board_id as board from plan_board.lists l where l.id=$1 and l.company_id=$2',[idOf(listId),by.company]);
-    if(!found) throw notFound();
-    if(!oneChange) throw new Refused(400,'oneChange');
-    const target=typeof body.board==='string'&&uuid.test(body.board)?body.board.toLowerCase():null;
-    if(!target) throw new Refused(400,'boardInvalid');
-    // Both boards locked, always in the same order, so two lists crossing between them wait for each other in turn.
-    for(const one of [found.board,target].sort()) {
-     // Each locked as lockedBoard locks it (its place in the board's line taken then), and only when the person is a Member
-     // or Admin of it (#1370); a board to move to that they do not read is no board they may name.
-     try { await lockedBoard(db,by,one); }
-     catch(error) { throw one===target&&error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
-    }
-    [list]=await db.query(`select ${listColumns},l.board_id as board from plan_board.lists l where l.id=$1`,[idOf(listId)]);
-    // Moved to a third board while these were being locked: the page reads the board again.
-    if(list.board!==found.board&&list.board!==target) throw new Refused(409,'changed');
-    if(target!==list.board) to=target;
-    // A board an Administrator asked to delete goes with what is on it (#1367): no list crosses between it and a board that
-    // stays, so the erasure takes neither one made after the request nor one from before it that was carried out of reach.
-    if(to) await notErasing(db,list.board,to);
-   } else {
-    list=await lockedList(db,by,listId);
-    if(!oneChange) throw new Refused(400,'oneChange');
-    // An archived list is out of the board: it is renamed, placed or restored, and nothing on its menu reaches it.
-    if(list.archivedAt&&!['name','position','archived'].includes(field)) throw notFound();
-   }
-   const about={board:list.board,list:list.id};
-   /** @type {Array<{id:string,position:number}>|null} */
-   let spreadOut=null;
-   /** @param {string} column @param {unknown} value @param {string} kind @param {string} name the field's name in the activity */
-   const set=async(column,value,kind,name=field)=>{
-    await db.query(`update plan_board.lists set ${column}=$2 where id=$1`,[list.id,value]);
-    await recordActivity(db,by,{...about,kind,before:{[name]:list[field]},after:{[name]:value}});
-   };
-   if(field==='name') {
-    const name=nameOf(body.name,512);
-    if(name!==list.name) await set('name',name,'list.renamed');
-   } else if(field==='position') {
-    const position=positionOf(body.position);
-    if(to) {
-     if(list.archivedAt) throw notFound();
-     // Its Plan cards follow it (their board is the list's, on update cascade), with their members and reminders; its
-     // activity stays the history of both. A label is its board's: each card takes the one of the same name and colour on
-     // the board it goes to, made there when there is none (#1372).
-     const labelled=await db.query(`delete from plan_board.card_labels x using plan_board.cards c
-      where c.id=x.card_id and c.list_id=$1 returning x.card_id as card,x.label_id as label`,[list.id]);
-     // Its acts withdrawn before it moves: a Run that ended first keeps its offer, one that ends after offers nothing.
-     if(to!==list.board) await withdrawMovedActs(db,{list:list.id});
-     await db.query('update plan_board.lists set board_id=$2,position=$3 where id=$1',[list.id,to,position]);
-     await labelsThere(db,by,to,labelled);
-     const moved={before:{board:list.board,position:list.position},after:{board:to,position}};
-     await recordActivity(db,by,{...about,kind:'list.moved',...moved});
-     await recordActivity(db,by,{board:to,list:list.id,kind:'list.moved',...moved});
-     spreadOut=await spread(db,'lists',to);
-    } else if(position!==list.position) {
-     await db.query('update plan_board.lists set position=$2 where id=$1',[list.id,position]);
-     const change=await recordActivity(db,by,{...about,kind:'list.moved',before:{position:list.position},after:{position}});
-     spreadOut=await spreadAfter(db,change,'lists',list.board);
-    }
-   } else if(field==='archived') {
-    if(typeof body.archived!=='boolean') throw new Refused(400,'archivedInvalid');
-    if(body.archived!==Boolean(list.archivedAt)) {
-     await db.query(`update plan_board.lists set archived_at=${body.archived?'now()':'null'} where id=$1`,[list.id]);
-     await recordActivity(db,by,{...about,kind:body.archived?'list.archived':'list.restored',before:{archived:!body.archived},after:{archived:body.archived}});
-    }
-   } else if(field==='colour') {
-    if(body.colour!==null&&!listColours.includes(/** @type {any} */(body.colour))) throw new Refused(400,'colourInvalid');
-    if(body.colour!==list.colour) await set('colour',body.colour,'list.colourChanged');
-   } else if(field==='collapsed'||field==='pinned') {
-    if(typeof body[field]!=='boolean') throw new Refused(400,`${field}Invalid`);
-    if(body[field]!==list[field]) await set(field,body[field],`list.${field==='collapsed'?body[field]?'collapsed':'expanded':body[field]?'pinned':'unpinned'}`);
-   } else if(field==='cardLimit') {
-    const limit=body.cardLimit;
-    if(limit!==null&&!(Number.isInteger(limit)&&/** @type {number} */(limit)>=1&&/** @type {number} */(limit)<=largestLimit)) throw new Refused(400,'limitInvalid');
-    // A board with List Limits off sets no limit (#2449): each list keeps the one it had, for when it is turned on again.
-    await refuseOff(db,list.board,'listLimits');
-    if(limit!==list.cardLimit) await set('card_limit',limit,'list.limitChanged');
-   } else {
-    if(typeof body.watching!=='boolean') throw new Refused(400,'watchingInvalid');
-    const changed=body.watching
-     ?await db.query('insert into plan_board.list_watchers(company_id,list_id,person_id) values ($1,$2,$3) on conflict do nothing returning list_id',[by.company,list.id,by.person])
-     :await db.query('delete from plan_board.list_watchers where list_id=$1 and person_id=$2 returning list_id',[list.id,by.person]);
-    if(changed.length) await recordActivity(db,by,{...about,kind:body.watching?'list.watched':'list.unwatched',before:{watching:!body.watching},after:{watching:body.watching}});
-   }
-   const [changed]=await db.query(`select ${listColumns},l.board_id as board,exists(select 1 from plan_board.list_watchers w where w.list_id=l.id and w.person_id=$2) as watching
-    from plan_board.lists l where l.id=$1`,[list.id,by.person]);
-   return spreadOut?{...changed,spreadOut}:changed;
-  }),
+  /** A new list at the end of a board (`listAdded`). @param {Asker} by @param {string} boardId @param {{name?:unknown}} body */
+  addList:(by,boardId,body)=>inCompany(by,async db=>listAdded(db,by,await lockedBoard(db,by,boardId),body)),
+  /** One change to a list (`listChanged`). @param {Asker} by @param {string} listId @param {Record<string,unknown>} body */
+  changeList:(by,listId,body)=>inCompany(by,db=>listChanged(db,by,listId,body)),
 
   /**
    * A copy of a list, by the name given, right after it on its board, with a copy of each of its open Plan cards in the

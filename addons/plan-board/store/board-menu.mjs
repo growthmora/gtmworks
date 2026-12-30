@@ -39,6 +39,59 @@ export async function dropBoard(db,company,board) {
  await listDropped(db,company,files.map(one=>one.file));
 }
 
+/**
+ * One change of a board already locked for it (changeBoard below, and an Agent that manages it, managing.mjs): the value
+ * `body` gives `field`, checked and written, an activity entry with its before and after.
+ * @param {Connection} db @param {Asker} by @param {import('./access.mjs').Access} access @param {string} field @param {Record<string,unknown>} body
+ */
+export async function boardChanged(db,by,access,field,body) {
+ /** @param {string} column @param {unknown} value @param {unknown} was @param {string} kind */
+ const set=async(column,value,was,kind)=>{
+  if(value===was) return;
+  await db.query(`update plan_board.boards set ${column}=$2 where id=$1`,[access.id,value]);
+  await recordActivity(db,by,{board:access.id,kind,before:{[field]:was},after:{[field]:value}});
+ };
+ if(field==='name') {
+  // Its spaces folded, as a board's name is when it is made (app.mjs boardName).
+  const name=boardNameOf(body.name);
+  await set('name',name,access.name,'board.renamed');
+  return {id:access.id,name};
+ }
+ if(field==='description') {
+  if(typeof body.description!=='string'||[...body.description].length>16384) throw new Refused(400,'descriptionInvalid');
+  const description=body.description.trim();
+  await set('description',description,access.description,'board.described');
+  return {id:access.id,description};
+ }
+ if(field==='visibility') {
+  if(typeof body.visibility!=='string'||!visibilities.includes(/** @type {any} */(body.visibility))) throw new Refused(400,'visibilityInvalid');
+  await set('visibility',body.visibility,access.visibility,'board.visibility');
+  // Who reads the board changed: the boards showing a card of it as a mirror read again once this commits (#1688).
+  if(body.visibility!==access.visibility) await mirrorsOfBoard(db,access.id);
+  return {id:access.id,visibility:body.visibility};
+ }
+ if(field==='closed') {
+  if(typeof body.closed!=='boolean') throw new Refused(400,'closedInvalid');
+  if(body.closed!==access.closed) {
+   await db.query(`update plan_board.boards set closed_at=${body.closed?'now()':'null'} where id=$1`,[access.id]);
+   if(!body.closed) await scheduledAnew(db,access.id);
+   await recordActivity(db,by,{board:access.id,kind:body.closed?'board.closed':'board.reopened',before:{closed:access.closed},after:{closed:body.closed}});
+  }
+  return {id:access.id,closed:body.closed};
+ }
+ const value=body[field];
+ if(!/** @type {readonly unknown[]} */(boardSettings[/** @type {keyof typeof boardSettings} */(field)]).includes(value)) throw new Refused(400,'settingInvalid');
+ // Card aging is a board feature (#1386): the board features panel turns it on and off, and its style is set here only
+ // while it is on, kept for when it is turned on again.
+ if(field==='cardAging') {
+  if(value==='off') throw new Refused(400,'settingInvalid');
+  if(access.settings.cardAging==='off') throw new Refused(403,'featureOff');
+  await db.query('update plan_board.boards set aging_style=$2 where id=$1',[access.id,value]);
+ }
+ await set(settingColumns[/** @type {keyof typeof settingColumns} */(field)],value,access.settings[/** @type {keyof Settings} */(field)],'board.setting');
+ return {id:access.id,[field]:value};
+}
+
 /** The most of a board's archived cards read at once, and the most items of its archive one act takes. */
 export const archivedPage=1000;
 /** @param {StoreFrame} frame */
@@ -55,51 +108,7 @@ export const boardMenuStore=({inCompany})=>({
    const [field]=asked;
    const access=await boardFor(db,by,boardId,field==='name'||field==='description'?'member':'admin',{closed:field==='closed'&&body.closed===false});
    if(asked.length!==1) throw new Refused(400,'oneChange');
-   /** @param {string} column @param {unknown} value @param {unknown} was @param {string} kind */
-   const set=async(column,value,was,kind)=>{
-    if(value===was) return;
-    await db.query(`update plan_board.boards set ${column}=$2 where id=$1`,[access.id,value]);
-    await recordActivity(db,by,{board:access.id,kind,before:{[field]:was},after:{[field]:value}});
-   };
-   if(field==='name') {
-    // Its spaces folded, as a board's name is when it is made (app.mjs boardName).
-    const name=boardNameOf(body.name);
-    await set('name',name,access.name,'board.renamed');
-    return {id:access.id,name};
-   }
-   if(field==='description') {
-    if(typeof body.description!=='string'||[...body.description].length>16384) throw new Refused(400,'descriptionInvalid');
-    const description=body.description.trim();
-    await set('description',description,access.description,'board.described');
-    return {id:access.id,description};
-   }
-   if(field==='visibility') {
-    if(typeof body.visibility!=='string'||!visibilities.includes(/** @type {any} */(body.visibility))) throw new Refused(400,'visibilityInvalid');
-    await set('visibility',body.visibility,access.visibility,'board.visibility');
-    // Who reads the board changed: the boards showing a card of it as a mirror read again once this commits (#1688).
-    if(body.visibility!==access.visibility) await mirrorsOfBoard(db,access.id);
-    return {id:access.id,visibility:body.visibility};
-   }
-   if(field==='closed') {
-    if(typeof body.closed!=='boolean') throw new Refused(400,'closedInvalid');
-    if(body.closed!==access.closed) {
-     await db.query(`update plan_board.boards set closed_at=${body.closed?'now()':'null'} where id=$1`,[access.id]);
-     if(!body.closed) await scheduledAnew(db,access.id);
-     await recordActivity(db,by,{board:access.id,kind:body.closed?'board.closed':'board.reopened',before:{closed:access.closed},after:{closed:body.closed}});
-    }
-    return {id:access.id,closed:body.closed};
-   }
-   const value=body[field];
-   if(!/** @type {readonly unknown[]} */(boardSettings[/** @type {keyof typeof boardSettings} */(field)]).includes(value)) throw new Refused(400,'settingInvalid');
-   // Card aging is a board feature (#1386): the board features panel turns it on and off, and its style is set here only
-   // while it is on, kept for when it is turned on again.
-   if(field==='cardAging') {
-    if(value==='off') throw new Refused(400,'settingInvalid');
-    if(access.settings.cardAging==='off') throw new Refused(403,'featureOff');
-    await db.query('update plan_board.boards set aging_style=$2 where id=$1',[access.id,value]);
-   }
-   await set(settingColumns[/** @type {keyof typeof settingColumns} */(field)],value,access.settings[/** @type {keyof Settings} */(field)],'board.setting');
-   return {id:access.id,[field]:value};
+   return boardChanged(db,by,access,field,body);
   }),
 
   /**

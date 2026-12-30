@@ -10717,16 +10717,17 @@ CREATE FUNCTION public.plan_board_mention_granted(asked text) RETURNS TABLE(ment
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $_$
- select n.id, n.company_id, c.slug, n.board_id, n.card_id, n.agent_id, n.person_id, m.role::text, p.language, p.theme, o.changed_at
+ select n.id, n.company_id, c.slug, n.board_id, n.card_id, n.agent_id, coalesce(n.person_id, n.agent_id), coalesce(m.role::text, 'agent'), p.language, p.theme, o.changed_at
  from public.plan_board_mentions n
  join public.companies c on c.id=n.company_id
- join public.members m on m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null
- join public.people p on p.id=n.person_id
+ left join public.members m on m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null
+ left join public.people p on p.id=n.person_id
  join public.company_addons o on o.company_id=n.company_id and o.addon='plan-board' and o.turned_on
   and (o.changed_at is null or n.asked_at>=o.changed_at)
  join public.install_addons i on i.addon=o.addon and i.version is not null
  where asked ~ '^[A-Za-z0-9_-]{43}$' and n.grant_hash=encode(pg_catalog.sha256(convert_to(asked,'UTF8')),'hex')
-  and n.ended_at is null and n.withdrawn_at is null and public.agent_visible_to(n.company_id, n.person_id, n.agent_id);
+  and n.ended_at is null and n.withdrawn_at is null
+  and (n.asked_by_agent is not null or m.person_id is not null and public.agent_visible_to(n.company_id, n.person_id, n.agent_id));
 $_$;
 
 ALTER FUNCTION public.plan_board_mention_granted(asked text) OWNER TO postgres;
@@ -10759,8 +10760,9 @@ CREATE FUNCTION public.plan_board_mention_work(after uuid DEFAULT NULL::uuid) RE
     AS $$
  select n.id, n.company_id, n.agent_id, n.person_id, n.board_id, n.card_id, n.comment_id, n.session, n.run, n.input, n.started_at, n.asked_at, coalesce(n.profile, a.profile),
   n.withdrawn_at is null
-   and exists(select 1 from public.members m where m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null)
-   and public.agent_visible_to(n.company_id, n.person_id, n.agent_id)
+   and (n.asked_by_agent is not null
+    or exists(select 1 from public.members m where m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null)
+     and public.agent_visible_to(n.company_id, n.person_id, n.agent_id))
    and exists(select 1 from public.company_addons o join public.install_addons i on i.addon=o.addon and i.version is not null
     where o.company_id=n.company_id and o.addon='plan-board' and o.turned_on and (o.changed_at is null or n.asked_at>=o.changed_at))
  from public.plan_board_mentions n join public.hermes_agents a on a.id=n.agent_id
@@ -19088,7 +19090,7 @@ CREATE TABLE public.plan_board_mentions (
     card_id uuid NOT NULL,
     comment_id uuid NOT NULL,
     agent_id uuid NOT NULL,
-    person_id uuid NOT NULL,
+    person_id uuid,
     asked_at timestamp with time zone DEFAULT now() NOT NULL,
     session text,
     run text,
@@ -19099,6 +19101,8 @@ CREATE TABLE public.plan_board_mentions (
     withdrawn_at timestamp with time zone,
     ended_at timestamp with time zone,
     outcome text,
+    asked_by_agent uuid,
+    CONSTRAINT plan_board_mentions_asked_by CHECK (((person_id IS NULL) <> (asked_by_agent IS NULL))),
     CONSTRAINT plan_board_mentions_ended CHECK (((ended_at IS NULL) = (outcome IS NULL))),
     CONSTRAINT plan_board_mentions_grant_hash_check CHECK ((grant_hash ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT plan_board_mentions_input_check CHECK (((length(input) >= 1) AND (length(input) <= 4000))),
@@ -23316,6 +23320,13 @@ ALTER TABLE ONLY public.plan_board_file_writes
 
 ALTER TABLE ONLY public.plan_board_mentions
     ADD CONSTRAINT plan_board_mentions_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES public.hermes_agents(id) ON DELETE CASCADE;
+
+--
+-- Name: plan_board_mentions plan_board_mentions_asked_by_agent_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_mentions
+    ADD CONSTRAINT plan_board_mentions_asked_by_agent_fkey FOREIGN KEY (asked_by_agent) REFERENCES public.hermes_agents(id) ON DELETE CASCADE;
 
 --
 -- Name: plan_board_mentions plan_board_mentions_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres

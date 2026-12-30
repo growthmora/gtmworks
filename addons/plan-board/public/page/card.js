@@ -2,6 +2,7 @@ import { otherBoards } from './other-boards.js';
 import { api, between, boardPage, canChange, canvas, colours, colourWords, editRefusal, el, neighboursAmong, notice, photoCredit, t, visitor } from './shared.js';
 import { drawCardActs } from './acts.js';
 import { drawCardContent } from './content.js';
+import { drawCardPiece } from './pieces.js';
 import { drawCardButtons } from './buttons.js';
 import { boardId, current, holdUntilDrawn, listOf, write } from './board.js';
 import { coverOf, draw, drawFront, drawShownView, frontFocus, progressOf, votesSaid } from './lists.js';
@@ -58,10 +59,9 @@ import { agentClass, initials, withPhoto } from './faces.js';
 Object.assign(held, { opened: null, popover: null, editing: null, search: '', windowKept: null });
 // The open card's own parts (#2355): its comments and activity pane, its actions menu and its compact band once the title
 // scrolls away. The pane is the person's own and stays as they leave it; the other two close with the card.
-Object.assign(held, { pane: true, actionsOpen: false, fromMenu: false, drawnCard: null, titleTyping: null });
+Object.assign(held, { pane: true, actionsOpen: false, fromMenu: false, drawnCard: null, titleTyping: null, opening: 0 });
 // Each opening of a card counts anew (#2670): a card closed and opened again is a new opening, so something waiting on
 // the first (a card button's close, buttons.js) leaves the second alone.
-Object.assign(held, { opening: 0 });
 export const cardOf = id => { for (const list of held.board?.lists ?? []) { const card = list.cards.find(one => one.id === id); if (card) return { card, list }; } return null; };
 /** A card on the board, or one of its archived cards (#1379), which opens saying it is archived. */
 export const foundOf = id => {
@@ -174,7 +174,7 @@ export function saveCard(card, path, method, body, { draw: now = true, front = f
     const badge = progressOf(card);
     // Renamed when the write sent a name: the card's name was set before it went, so the answer's alone does not tell.
     const renamed = Object.getPrototypeOf(body ?? 0) === Object.prototype && 'name' in body;
-    for (const field of ['name', 'start', 'due', 'complete', 'repeat', 'reminder', 'members', 'labels', 'checklists', 'description', 'attachments', 'cover', 'stickers', 'number', 'template', 'voters', 'comments', 'fields', 'location']) card[field] = made[field];
+    for (const field of ['name', 'start', 'due', 'complete', 'repeat', 'reminder', 'members', 'labels', 'checklists', 'description', 'attachments', 'cover', 'stickers', 'number', 'template', 'voters', 'comments', 'fields', 'location', 'piece', 'channel']) card[field] = made[field];
     // A link to a board comes with the board when a rename made it one (#1378). A rename that links to no board, or to
     // one not the Company's, drops the board it linked before; any other change leaves it as it is.
     if (made.linked) card.linked = made.linked; else if (renamed || roleOf(card.name)?.role !== 'board') delete card.linked;
@@ -418,7 +418,7 @@ export function drawCard() {
   const mainBox = el('div', { class: 'card-main' },
     el('div', { class: 'card-sticky-wrap' }, sticky), archivedNote, badge,
     el('section', { class: 'card-header' }, doneButton(card, live), title), watchingMark, actrow, data,
-    drawDescription(card, live), drawCardFields(card, live), drawCardLocation(card, live), drawAttachments(card), drawCardContent(card, live), drawChecklists(card),
+    drawDescription(card, live), drawCardFields(card, live), drawCardLocation(card, live), drawAttachments(card), drawCardContent(card, live), drawCardPiece(card, live), drawChecklists(card),
     drawCardButtons(card, live), drawCardActs(card, live));
   const side = pane ? el('aside', { class: 'card-side', 'aria-label': t('commentsActivity') }, historyBox) : null;
   const box = el('section', { class: `card-window card-back${cardSize()}${pane ? '' : ' no-pane'}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id,

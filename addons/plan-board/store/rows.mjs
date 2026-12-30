@@ -42,10 +42,13 @@ const votersRead=`case when (select b.votes_hidden from plan_board.boards b wher
 // is a template, the card it mirrors and who voted on it (#1379). With how many comments it has, for its front's badge
 // (#1378). With its value of each of its board's Custom
 // Fields, by the field's id (#1386): a text, a number written as text, a date, true for a ticked checkbox, or an option's id.
+// With the piece it is a channel of, and the channels it was last submitted for, or null (#5556, store/pieces.mjs).
 // With its location, or null (#1389, store/map.mjs). Its members are those who read its board now (#1698, memberReads).
 export const cardColumns=`c.id,c.list_id as "list",c.name,c.position,c.start_at as "start",c.due_at as "due",c.complete,
  ${locationRead},
- c.repeat,c.reminder,c.description,c.number,c.template,c.mirror_of as "mirrorOf",
+ c.repeat,c.reminder,c.description,c.number,c.template,c.mirror_of as "mirrorOf",c.piece,
+ case when c.piece is null then null else (select string_agg(x.value->>'name',', ' order by x.ordinality) from (select s.channels from plan_board.content_submissions s
+  where s.card_id=c.id order by s.version desc limit 1) n,jsonb_array_elements(n.channels) with ordinality x) end as channel,
  (select count(*)::int from plan_board.comments k where k.card_id=c.id) as comments,
  ${votersRead},
  coalesce((select json_object_agg(v.field_id,coalesce(to_json(v.text_value),to_json(v.number_value::text),to_json(${isoSql('v.date_value')}),to_json(v.checked),to_json(v.option_id)))

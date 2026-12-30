@@ -1,0 +1,49 @@
+/* Focus (#5556, page/focus-view.js), the Calendar's joined entry and its No date strip (page/calendar-view.js), the open
+   card's piece (page/pieces.js) and a card's number in the Table. Values are tokens.css's; logical properties throughout. */
+.board .canvas[data-view="focus"] { padding: 12px; overflow: hidden; }
+.focus-view { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.focus-view h2.view-bar-title { margin: 0; cursor: default; }
+.focus-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 16px; display: grid; align-content: start; gap: 24px; }
+.focus-section { min-width: 0; width: 100%; max-width: 840px; margin-inline: auto; }
+.focus-head { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--pb-fs-16); line-height: var(--pb-lh-24); font-weight: var(--pb-fw-600); color: var(--pb-list-fg); }
+summary.focus-head { list-style: none; padding: 4px 8px; margin-inline: -8px; border-radius: var(--pb-r-4); cursor: pointer; }
+summary.focus-head::-webkit-details-marker { display: none; }
+summary.focus-head::before { content: ''; flex: none; width: 7px; height: 7px; margin: 0 4px; border-inline-end: 1.5px solid currentColor; border-block-end: 1.5px solid currentColor; transform: rotate(-45deg); }
+details[open] > summary.focus-head::before { transform: rotate(45deg); }
+summary.focus-head:hover { background: var(--pb-hover); }
+.focus-title { min-width: 0; overflow-wrap: anywhere; }
+.focus-count { flex: none; min-width: 20px; padding: 0 6px; border-radius: var(--pb-r-full); background: var(--pb-btn-bg); font-size: var(--pb-fs-12); line-height: 20px; text-align: center; }
+[data-section="waiting"] .focus-count { background: var(--pb-primary-bg); color: var(--pb-primary-fg); }
+.focus-section > .note { margin: 8px 0 0; color: var(--pb-list-fg-subtle); }
+.focus-feed { margin-block-start: 8px; text-decoration: none; }
+.focus-cards { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.focus-card { min-width: 0; padding: 8px 12px; border-radius: var(--pb-r-8); background: var(--pb-card-bg); color: var(--pb-card-fg); box-shadow: var(--pb-shadow-raised); display: grid; gap: 4px; overflow-wrap: anywhere; }
+.focus-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.focus-open { flex: 1 1 200px; min-width: 0; min-height: 28px; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.focus-open:hover bdi { text-decoration: underline; }
+.focus-list { font-size: var(--pb-fs-12); color: var(--pb-list-fg-subtle); }
+.focus-name-schedule { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: 100%; max-width: 840px; margin: 0 auto; }
+.card-number { margin-inline-start: 6px; font-weight: 400; font-size: var(--pb-fs-12); color: var(--pb-list-fg-subtle); white-space: nowrap; }
+.board-table .card-number { flex: none; margin: 0; }
+
+.cal-piece .cal-piece-name { display: block; font-weight: var(--pb-fw-600); overflow-wrap: anywhere; }
+.cal-piece .cal-card-row + .cal-card-row { margin-block-start: 4px; }
+.calendar-undated { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-block-end: 1px solid var(--pb-divider); }
+.calendar-undated h3 { flex: none; margin: 0; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-600); }
+.calendar-undated ul { flex: 1; min-width: 0; display: flex; gap: 8px; margin: 0; padding: 2px; list-style: none; overflow-x: auto; scrollbar-width: thin; }
+.calendar-undated li { flex: none; max-width: 240px; }
+.calendar-undated button { max-width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: var(--pb-r-4); background: var(--pb-card-bg); color: var(--pb-card-fg); box-shadow: var(--pb-shadow-raised);
+  font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+
+.piece-cards { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+.piece-open { width: 100%; min-height: 32px; padding: 4px 8px; margin: 0; border: 0; border-radius: var(--pb-r-4); background: var(--pb-btn-bg); color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.piece-open:hover { background: var(--pb-hover); }
+.content-hold { display: grid; gap: var(--pb-space-sm); margin-block-start: var(--pb-space-sm); }
+.content-hold textarea { width: 100%; }
+
+@media (max-width: 749px) {
+  .board .canvas[data-view="focus"] { padding: 8px; }
+  .focus-scroll { padding: 12px 12px 72px; }
+  .focus-open, summary.focus-head, .focus-feed, .focus-name-schedule button, .calendar-undated button, .piece-open { min-height: 44px; }
+  .focus-open { flex-basis: 100%; }
+}

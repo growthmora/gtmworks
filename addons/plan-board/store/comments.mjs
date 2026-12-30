@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { agentMentionsIn, longestComment, mentionsIn, reactions } from '../comments.mjs';
 import { agentRole, guest } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { idOf, lockedCard, notFound, readBoard } from './access.mjs';
+import { agentOn, idOf, lockedCard, notFound, readBoard } from './access.mjs';
 import { entryColumns, entryNames, recordActivity, voterShown } from './activity.mjs';
 import { claimKey, keptFor } from './request-keys.mjs';
 import { aboutCard, iso, requestOf } from './rows.mjs';
@@ -81,7 +81,7 @@ export const commentRead=async(db,id)=>commentOf((await db.query(`select ${comme
 const runsOn=async(db,card)=>(await db.query(`select n.id,n.comment_id as comment,n.asked_at as "askedAt",n.ended_at as "endedAt",
  case when n.outcome is not null then n.outcome when n.started_at is not null then 'working' else 'waiting' end as state,
  exists(select 1 from plan_board.comments x where x.mention_id=n.id) as answered,
- ${agentNamed('n.agent_id')} as agent,${personNamed('n.person_id')} as person
+ ${agentNamed('n.agent_id')} as agent,${personNamed('coalesce(n.person_id,n.asked_by_agent)')} as person
  from public.plan_board_mentions n join plan_board.cards c on c.id=n.card_id where n.card_id=$1 order by n.asked_at desc,n.id desc`,[card]))
  .map(run=>({...run,askedAt:iso(run.askedAt),endedAt:iso(run.endedAt)}));
 /**
@@ -105,7 +105,7 @@ const lockedComment=async(db,by,id,{anyone=false,administrator=false}={})=>{
  * person it mentions on the card's board (or, for an edit, mentioned by it already), and each Agent one picked for the
  * writer (#1384, plan_board.agent_picks) or, for an edit, mentioned by it already. A Guest is offered no Agent: an Agent
  * a Guest's text names is kept as its words and mentions no one, so it starts nothing; so does an Agent's own comment
- * (`by` null), which mentions no Agent. @param {Connection} db @param {Asker|null} by @param {string} board
+ * (`by` null), which mentions no Agent, but for the one a rule an Agent made asks (`by.asks`, #5563), a member of the board. @param {Connection} db @param {Asker|null} by @param {string} board
  * @param {unknown} value @param {{people?:string[],agents?:string[],body?:string}} [kept] whom the comment mentioned before, and its text
  * A Plan card or a board it mentions (#2455) is one the writer reads, kept without its title (store/mention-links.mjs):
  * `writer`, the person whose comment it is, who is `by` unless the text is an Agent's a person adds as theirs (a summary).
@@ -122,6 +122,10 @@ export const commentBody=async(db,by,board,value,kept={},writer=by)=>{
  const onBoard=new Set((await db.query('select person_id from plan_board.members where board_id=$1 and person_id=any($2::uuid[])',[board,mentions])).map(row=>row.person_id));
  if(mentions.some(person=>!onBoard.has(person)&&!(kept.people??[]).includes(person))) throw new Refused(400,'mentionInvalid');
  // An Agent's comment mentions no Agent (#3421, ADR 0068 item 5): its text keeps the name, and starts no Run.
+ if(by?.asks) {
+  if(!(await db.query(`select 1 where ${agentOn('$1::uuid','$2::uuid','$3::uuid')}`,[board,by.asks,by.company])).length) throw new Refused(400,'agentNotOnBoard');
+  return {body,mentions,agents:[by.asks]};
+ }
  const agents=by&&by.role!==guest&&by.role!==agentRole?agentMentionsIn(body):[];
  const picked=new Set(agents.length?(await db.query('select agent_id from plan_board.agent_picks where person_id=$1 and agent_id=any($2::uuid[])',[by?.person,agents])).map(row=>row.agent_id):[]);
  if(agents.some(agent=>!picked.has(agent)&&!(kept.agents??[]).includes(agent))) throw new Refused(400,'mentionInvalid');
@@ -130,12 +134,13 @@ export const commentBody=async(db,by,board,value,kept={},writer=by)=>{
 /**
  * Each Agent a comment newly mentions, asked to answer it (#1384): one row of public.plan_board_mentions per Agent and
  * comment, written in the comment's transaction, which gtmworks's worker starts the Agent's Run for. An Agent the comment
- * already mentioned is not asked again. @param {Connection} db @param {Asker} by @param {{id:string,board:string}} card
+ * already mentioned is not asked again. Asked by a rule an Agent made (#5563), it names that Agent and no person. @param {Connection} db @param {Asker} by @param {{id:string,board:string}} card
  * @param {string} comment @param {string[]} agents
  */
 const askAgents=async(db,by,card,comment,agents)=>{
- if(agents.length) await db.query(`insert into public.plan_board_mentions(company_id,board_id,card_id,comment_id,agent_id,person_id)
-  select $1,$2,$3,$4,unnest($5::uuid[]),$6 on conflict (comment_id,agent_id) do nothing`,[by.company,card.board,card.id,comment,agents,by.person]);
+ if(agents.length) await db.query(`insert into public.plan_board_mentions(company_id,board_id,card_id,comment_id,agent_id,person_id,asked_by_agent)
+  select $1,$2,$3,$4,unnest($5::uuid[]),$6,$7 on conflict (comment_id,agent_id) do nothing`,
+  [by.company,card.board,card.id,comment,agents,by.role===agentRole?null:by.person,by.role===agentRole?by.person:null]);
 };
 /**
  * The open mentions of a comment, Plan card or board being deleted, withdrawn in the deleting transaction (#1384): no
@@ -145,6 +150,16 @@ const askAgents=async(db,by,card,comment,agents)=>{
 export const withdrawMentions=async(db,of,id)=>{
  await db.query(`update public.plan_board_mentions set withdrawn_at=now() where ${of}=$1 and ended_at is null and withdrawn_at is null`,[id]);
 };
+
+/**
+ * The open mentions of an Agent taken off a board that a rule another Agent made asked there (#5563), withdrawn as above:
+ * they are asked of the board's own Agents alone. @param {Connection} db @param {string} board @param {string} agent
+ */
+export const withdrawAgentAsked=(db,board,agent)=>db.query(`update public.plan_board_mentions set withdrawn_at=now()
+ where board_id=$1 and agent_id=$2 and asked_by_agent is not null and ended_at is null and withdrawn_at is null`,[board,agent]);
+/** The mentions an Agent's rules asked on a board it no longer manages (#5563), withdrawn while no Run has started on them. @param {Connection} db @param {string} board @param {string} agent */
+export const withdrawAskedBy=(db,board,agent)=>db.query(`update public.plan_board_mentions set withdrawn_at=now()
+ where board_id=$1 and asked_by_agent=$2 and started_at is null and ended_at is null and withdrawn_at is null`,[board,agent]);
 
 /**
  * A comment written on a Plan card by one who may comment on it (#1376): Markdown, mentioning people of the board. In the

@@ -137,3 +137,14 @@ test('the tools\' route reads a grant from its header alone, and knows the Plan 
  for(const [method,tool] of [['POST',['card']],['PATCH',['comments']],['DELETE',['comments']],['GET',['cards']],['POST',['cards','x','move']],['PUT',['comments',comment,'files']],['GET',['comments',comment,'files']],['GET',['suggestion']],['POST',['image']],['PUT',['suggestion','image']]])
   assert.equal(agentPath(method,tool,new URLSearchParams({board})),null,`${method} ${tool.join('/')}`);
 });
+
+test('a mention an Agent\'s rule asked for starts the mentioned Agent\'s Run with words that name nobody (#5563)',async()=>{
+ const {db,updates}=dbOf([row({person_id:null})]);
+ const engine=engineOf();
+ assert.deepEqual(await keepPlanBoardMentions(db,{health:health(),engineOf:engine.engineOf}),{started:1,ended:0,refused:0});
+ const sent=engine.calls.filter(([kind])=>kind==='send');
+ assert.equal(sent.length,1);
+ assert.equal(sent[0][1].input,mentionInput(null));
+ assert.equal(updates[0].values.input,mentionInput(null));
+ assert.doesNotMatch(mentionInput(null),/A Member|null|undefined/);
+});

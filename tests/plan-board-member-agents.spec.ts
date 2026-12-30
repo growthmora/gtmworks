@@ -291,11 +291,12 @@ test('Invariant 4, role holds: an Observer Agent changes nothing, and a Member A
   expect(attached.status()).toBe(403);
   const after=(await call(admin.request,'GET',`cards/${card}`)).body;
   expect([after.name,after.list.id,after.labels,after.archived??false]).toEqual(['Card',lists.Doing,[],false]);
-  // The Member Agent: the board's settings, its members and its rules are no tool's, and the Add-on's own routes refuse it.
-  for(const [method,path,body] of [['PATCH',`boards/${board}`,{name:'Taken'}],['POST',`boards/${board}/members`,{person:people.reviewer,role:'member'}],
-   ['DELETE',`boards/${board}/members/${people.manager}`,undefined],['POST',`boards/${board}/rules`,{name:'Mine',trigger:{kind:'card',event:'added',list:lists.Done},actions:[{do:'join'}]}],
-   ['GET',`boards/${board}/rules`,undefined]] as [string,string,unknown][])
-   expect((await tool(request,sami,method,path,body)).status,`${method} ${path}`).toBe(404);
+  // The Member Agent: the board's members are no tool's, its settings and its rules only an Agent's that manages the board
+  // (#5563, tests/plan-board-agent-manages.spec.ts), and the Add-on's own routes refuse it.
+  for(const [method,path,body,status] of [['PATCH',`boards/${board}`,{name:'Taken'},403],['POST',`boards/${board}/members`,{person:people.reviewer,role:'member'},404],
+   ['DELETE',`boards/${board}/members/${people.manager}`,undefined,404],['POST',`boards/${board}/rules`,{name:'Mine',trigger:{kind:'card',event:'added',list:lists.Done},actions:[{do:'join'}]},403],
+   ['GET',`boards/${board}/rules`,undefined,403]] as [string,string,unknown,number][])
+   expect((await tool(request,sami,method,path,body)).status,`${method} ${path}`).toBe(status);
   // And the Add-on itself refuses them to a member Agent let through its gate.
   const since=await turnedOn();
   for(const [method,path,body] of [['PATCH',`boards/${board}`,{name:'Taken'}],['POST',`boards/${board}/members`,{person:people.reviewer,role:'member'}],

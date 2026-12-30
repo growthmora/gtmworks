@@ -14,6 +14,7 @@ import { boardPage, cardEmbedPage, companyViewsPage, contentPage, guestsPage, ho
 import { Refused } from './refused.mjs';
 import { agentTools, memberAgentReaches, memberAgentTools } from './routes/agent.mjs';
 import { actTools } from './routes/acts.mjs';
+import { managingAgentTools } from './routes/managing.mjs';
 import { fileAnswer } from './routes/attachments.mjs';
 import { boardName } from './routes/boards.mjs';
 import { backgroundColours } from './store/backgrounds.mjs';
@@ -69,7 +70,7 @@ const json=(response,status,body)=>{ response.writeHead(status,{'Content-Type':'
 /** @type {Array<[string,RegExp,(store:BoardStore,by:Asker,ids:string[],request:import('node:http').IncomingMessage)=>Promise<[number,unknown,Record<string,string>?]>,boolean?]>} */
 const routes=(await areaRoutes()).flatMap(area=>area.value);
 /** What a member Agent reaches (#3421): its own routes, and the board Member's routes routes/agent.mjs names. */
-const memberAgentRoutes=[...memberAgentTools,...routes.filter(([method,pattern])=>memberAgentReaches.some(([asked,path])=>asked===method&&pattern.test(path)))];
+const memberAgentRoutes=[...memberAgentTools,...managingAgentTools,...routes.filter(([method,pattern])=>memberAgentReaches.some(([asked,path])=>asked===method&&pattern.test(path)))];
 
 /** A person's address for a card's local part: the card's id, the person's and the mark the install's key makes of them (cardEmail). */
 const cardAddress=/^([a-z2-7]{26})\.([a-z2-7]{26})\.[a-z2-7]{10}$/;
@@ -226,10 +227,11 @@ export function planBoardServer({key,store}) {
   if(at.role===visitor&&(!reading||!visitorPath.test(path))) return missing(response);
   /** @type {Asker} */
   const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince,importHosts:at.importHosts,...at.companyAi===false?{companyAiOff:true}:{},
-   ...(at.role===agentRole?{agent:at.agent,session:at.session}:at.agent?{agent:at.agent,...(at.act?{act:at.act}:{mention:at.mention})}:{})};
+   ...(at.role===agentRole?{agent:at.agent,session:at.session,...at.mention?{mention:at.mention}:{}}:at.agent?{agent:at.agent,...(at.act?{act:at.act}:{mention:at.mention})}:{})};
   // A member Agent (#3421, ADR 0068) reaches its own routes and a board Member's acts alone, as itself; who may do what
   // there is the store's to say, from its member row and Board role.
-  if(at.role===agentRole) return routed(memberAgentRoutes,by,path,request,response,{agent:true});
+  // In the Run a rule another Agent made asked of it (#5563), its grant's tools are a mention's (below), as itself.
+  if(at.role===agentRole&&!at.mention) return routed(memberAgentRoutes,by,path,request,response,{agent:true});
   // An Agent acting for the person in a mention's Run (#1384), or the main Agent in an AI act's Run (#1385), reaches its
   // own routes alone; who may do what there is the store's to say, from the person it acts for and their right to
   // comment.
