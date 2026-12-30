@@ -33,11 +33,12 @@ A `good first issue` needs no deep knowledge of the Engine. Its body says the fi
 
 ## The triage rules (Omar, 2026-12-12, #2903; 2026-12-13, decision 0194, #3130)
 
-- Every open issue carries one category (`bug`, `enhancement`, `wish`, or `flaky`) and, but for the three kinds below, one state (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` or `wontfix`), and every ticket one `area:` label. An issue opened with no state gets `needs-triage` by itself (`.github/workflows/issue-state.yml`, which reads no title and runs only when an issue is opened), so a new spec is triaged like any other issue.
-- Three kinds of open issue carry no state, because every state would mislead or would let the dispatcher start a session nobody wants (Omar, 2026-12-25):
+- Every open issue but a wayfinder map and its tickets (below) carries one category (`bug`, `enhancement`, `wish`, or `flaky`) and, but for the four kinds below, one state (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` or `wontfix`), and every ticket one `area:` label. An issue opened with no state gets `needs-triage` by itself (`.github/workflows/issue-state.yml`, which reads no title and runs only when an issue is opened), so a new spec is triaged like any other issue.
+- Four kinds of open issue carry no state, because every state would mislead or would let the dispatcher start a session nobody wants (the first three: Omar, 2026-12-25; the fourth: #5543):
   - **A `flaky` issue** is left to its recorder (#2902).
   - **A spec whose tickets are filed.** The dispatcher never launches a spec. The spec closes by itself when its last ticket closes (`docs/agents/issue-tracker.md`). Triage takes `needs-triage` off it once its tickets exist (#3498, #4917).
   - **An issue a hand-run session is building.** It carries `building` and no `ready-for-agent`, so the dispatcher starts no second session (#4455, #4772). When the hand-run work stops before the issue is done, triage swaps `building` for `ready-for-agent`.
+  - **A wayfinder map or one of its tickets.** It carries its `wayfinder:` label alone, no category or area either: it is a decision, not build work (`docs/agents/issue-tracker.md`, "Wayfinding operations").
 - The cloud dispatcher reads a ticket's area from its `area:` label, for its one-session-per-area hold and its bundling; only a ticket with no `area:` label falls back to its title's prefix. A `flaky` issue and a round of wishes carry no area.
 - A `flaky` issue is opened only when its test needs a fix (#2902).
 - A finding (work found in this repository, not a Weak point of a Company's Diagnosis, `GLOSSARY.md`: what a build session meets outside its ticket, a real finding of a late review, a failing test of the nightly `Disorderly Engine` run, filed in `area:tests`) is filed with `scripts/finding.mjs`, never as an issue of its own, and arrives ready to build: only a wish and Omar's calls wait for triage (decision 0194).
