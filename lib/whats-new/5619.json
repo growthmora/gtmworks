@@ -1,0 +1,5 @@
+{
+ "issue": 5619,
+ "date": "2026-12-30",
+ "en": { "title": "A background command's news is one line in a team chat", "body": "When a command your agent left running ends, a team chat says so in one line instead of showing the engine's notice to the agent with its output." }
+}

@@ -12,7 +12,9 @@ and this section says what is true, for each kind of session:
 - a Card's run: ``kanban``, for which the Engine has no words of its own;
 - a Routine's run: ``cron``, whose own hint stays, being true;
 - the Run API's: ``api_server``, whose answers are written in a Plan card's comments;
-- anywhere else (a sub-agent, an outside system's event), nothing.
+- a sub-agent: ``subagent``, which nobody reads; it is told its work folder only, as the Engine finds no folder of the
+  sandbox on its own disk and so gives it none of its own "WORKSPACE PATH" (agent/subagents/progress.py);
+- anywhere else (an outside system's event), nothing.
 
 Each sentence is a promise the pages keep: Markdown is lib/reply-markdown.mjs's, a handed file lib/reply-files.mjs's, a
 fenced page, drawing or diagram lib/reply-embeds.mjs's. Change one with the other. It is paid for on every turn, so it
@@ -74,6 +76,12 @@ COMMENT = (HEAD + "People read your answer in gtmworks, in a web browser, as pla
            "open a path and no file is attached. " + KEPT)
 
 
+# Hermes's own words for a sub-agent's folder, which it leaves out over ssh. Outside PLACES: a sub-agent's prompt is new each
+# time, so these words renew no open chat's.
+SUBAGENT = ("WORKSPACE PATH:\n/work/{profile}\nYour terminal starts in this folder. Use this exact path for local "
+            "repository/workdir operations unless the task explicitly says otherwise.")
+
+
 def chat_of(platform) -> str:
     """The Engine's platform of a session by the one name this plugin knows each of gtmworks's places by: a Team chat is
     ``cli``, and ``desktop`` when Hermes v1 made it (gateway/session_bot.py ``_create_bot_chat``)."""
@@ -85,8 +93,9 @@ PLACES = {"tui": CHAT, "cli": CHAT, "kanban": CARD_RUN, "cron": ROUTINE, "api_se
 
 
 def text(platform: str, profile: str) -> str:
-    """What a session on this platform is told, or nothing for one no person reads."""
-    return PLACES.get(chat_of(platform), "").replace("{profile}", profile).replace("{repository}", REPOSITORY)
+    """What a session on this platform is told: nothing for an outside system's event."""
+    said = SUBAGENT if platform == "subagent" else PLACES.get(chat_of(platform), "")
+    return said.replace("{profile}", profile).replace("{repository}", REPOSITORY)
 
 
 # Where each turn now running is read, for a tool whose answer depends on it: its session's platform, told by the turn's

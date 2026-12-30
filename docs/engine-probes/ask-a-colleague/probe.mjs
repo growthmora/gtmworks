@@ -46,7 +46,7 @@ await main(async()=>{
  const READ=`CALL tool_call ${JSON.stringify({name:'gtmworks_read_team',arguments:{}})}`;
  const ask=async assignee=>{
   const id=`m-${randomUUID().slice(0,8)}`; await mark();
-  await rpc('prompt.submit',{session_id:own.session_id,text:`${id}\nCALL kanban_create ${JSON.stringify({title:'لوجو الكورس',assignee,body:`CALL kanban_complete ${JSON.stringify({summary:READ})}\nREPLY ok`})}\nREPLY asked`});
+  await rpc('prompt.submit',{session_id:own.session_id,text:`${id}\nCALL kanban_create ${JSON.stringify({title:'Course logo',assignee,body:`CALL kanban_complete ${JSON.stringify({summary:READ})}\nREPLY ok`})}\nREPLY asked`});
   return until('the Card',async()=>{ const all=await rows(session); const at=all.findIndex(row=>String(row.content).startsWith(id)); const after=all.slice(at+1); return at>=0&&after.some(row=>row.role==='assistant'&&row.content==='asked')&&String(after.find(row=>row.role==='tool')?.content); });
  };
  const refused=await ask('Designer');
@@ -56,9 +56,9 @@ await main(async()=>{
  answer('A2','a Card for the Agent called مصمم الهوية',kept.assignee===DESIGNER?'its own profile':String(kept.assignee),'its own profile');
  const all=await until('the news',async()=>{ const read=await rows(session); const at=read.findIndex(row=>row.role==='user'&&String(row.content).includes(`Kanban ${card.task_id}`)); return at>=0&&read.slice(at).some(row=>row.role==='assistant'&&row.content)&&read; });
  const from=all.findIndex(row=>row.role==='user'&&String(row.content).includes(`Kanban ${card.task_id}`)); const news=all[from];
- answer('A3','the news in the same Conversation',String(news.content).replaceAll(card.task_id,'<card>').replaceAll(DESIGNER,'<profile>').replace(READ,'<its result>').replace('\n',' / '),'✔ [default] @<profile> Kanban <card> done — لوجو الكورس / <its result>');
+ answer('A3','the news in the same Conversation',String(news.content).replaceAll(card.task_id,'<card>').replaceAll(DESIGNER,'<profile>').replace(READ,'<its result>').replace('\n',' / '),'✔ [default] @<profile> Kanban <card> done — Course logo / <its result>');
  const drawn=pageMessages(all,[],[],'Lead',{profile:LEAD,socket:true},true); const line=drawn.find(message=>message.kind==='notice');
- answer('A4','what the page draws of it',`${line?.notice.state} "${line?.notice.title}", then the Agent's ${drawn[drawn.indexOf(line)+1]?.author==='agent'?'answer':'nothing'}; the person's messages: ${drawn.filter(message=>message.author==='person').length}`,'completed "لوجو الكورس", then the Agent\'s answer; the person\'s messages: 2');
+ answer('A4','what the page draws of it',`${line?.notice.state} "${line?.notice.title}", then the Agent's ${drawn[drawn.indexOf(line)+1]?.author==='agent'?'answer':'nothing'}; the person's messages: ${drawn.filter(message=>message.author==='person').length}`,'completed "Course logo", then the Agent\'s answer; the person\'s messages: 2');
  const read=answered=>{ const got=JSON.parse(answered); return got.success?'read':`refused: ${got.error.split('.')[0]}`; };
  answer('A5','a team tool the result asks for, in the Turn it started',read(all.slice(from).find(row=>row.role==='tool')?.content??'{"success":true}'),'refused: Only an Administrator of this Company can see the team');
  await mark(); const id=`m-${randomUUID().slice(0,8)}`;

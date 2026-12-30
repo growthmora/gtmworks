@@ -147,7 +147,8 @@ again: until setup is finished it prints the same link, and afterwards the
 sign-in address instead.
 
 Port **3000** (app and Supabase gateway) must be free; it binds **only to
-127.0.0.1**. For a remote server, forward it over SSH
+127.0.0.1**: an install on a machine where another program holds it stops before
+it migrates anything. For a remote server, forward it over SSH
 (`ssh -L 3000:localhost:3000 your-server`) and open the setup link there. On a
 fresh install, enter your name, email, a password of at least 10 characters
 (twice) and your first company name; you are signed in at once, with no email
@@ -649,7 +650,10 @@ gtmworks restore backups/gtmworks-<date>-<number>.tgz
 
 Restore only accepts an empty install, and refuses any other before it stops anything: install the same release as the backup
 first, then restore the trusted archive (or, on a running install, use
-`gtmworks restore <archive> --version vX.Y.Z` as Update describes). It replaces that
+`gtmworks restore <archive> --version vX.Y.Z` as Update describes). A backup that a
+later release made is refused too, before anything changes: move the install to that
+release or a newer one first (`gtmworks update`, or `gtmworks update --channel main`
+for a backup of a main build), then restore it. It replaces that
 empty install's volumes, each Engine's key (`.engines/`) and `.env.install`, including its keys and origin settings,
 and restarts the stack, every Company's Engine included: each Company comes back on
 its own Engine, in that Engine's own container with its own network, volume and key,

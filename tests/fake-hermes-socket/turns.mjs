@@ -208,6 +208,15 @@ export function turnsOf(ctx) {
  // What waits in the session's queue begins as the turn before it ends: a sub-agent's result as its row and the Engine's
  // answer to it, and a person's messages, every one waiting at once, as one turn (24.9). A message's row, written marked
  // when it was taken, is written again at the end without the mark and with its images, and the marked one goes (24.8).
+ // The steers no Step was left for are one more message, behind those that waited, and run with them as one turn (v1.1.0
+ // tui_gateway/prompt_turn.py _run_post_turn_followups).
+ function afterTurn(chat) {
+  const steer=chat.steers.splice(0).join('\n');
+  if(steer&&!chat.queue.length) { chat.userRow=push(chat,{role:'user',content:steer}); return play(chat,steer,undefined,[]); }
+  if(steer) chat.queue.push({words:steer,images:[]});
+  return nextWaiting(chat);
+ }
+
  function nextWaiting(chat) {
   const next=chat.queue.shift();
   if(next===undefined) return undefined;
@@ -288,7 +297,8 @@ export function turnsOf(ctx) {
     push(chat,{role:'tool',tool_call_id:id,tool_name:call.name,content:pythonJson(ran.answer),...(ran.diff?{display_metadata:{tool_result_metadata:{inline_diff:ran.diff}}}:{})});
     emit(chat,'tool.complete',{tool_id:id,name:call.name,args:call.args,...(labels.length?{labels}:{}),duration_s:(Date.now()-started)/1000,result:ran.answer,...(ran.diff?{inline_diff:ran.diff}:{})});
     emit(chat,'session.usage',{usage:usageOf(chat)});
-    const steer=chat.steers.shift();
+    // Every steer it holds, as one row, a line each (v1.1.0 agent/interrupt_control.py).
+    const steer=chat.steers.splice(0).join('\n')||undefined;
     // The words as the model reads them, between the Engine's own lines, and as a person reads them (24.3). The model does what
     // the steer says next: the calls it names, in place of those left, and its reply.
     if(steer!==undefined) { push(chat,{role:'user',content:`${steerOpens}\n${steer}\n${steerCloses}`,display_kind:'steer',display_content:steer}); const next=planOf(steer,replyTo(steer)); reply=next.reply; closing=next.closing; calls.splice(calls.indexOf(call)+1,calls.length,...next.calls); }
@@ -322,9 +332,7 @@ export function turnsOf(ctx) {
   if(state.dropSettled) { state.dropSettled=false; chat.socket?.terminate(); }
   else emit(chat,'session.info',infoOf(chat));
   for(const job of chat.after.splice(0)) void job();
-  const steer=chat.steers.shift();
-  if(steer!==undefined) { chat.userRow=push(chat,{role:'user',content:steer}); return play(chat,steer,undefined,[]); }
-  return nextWaiting(chat);
+  return afterTurn(chat);
  }
 
  // A turn whose model calls the provider refused for its rate limit, every try (15.1–15.3): the Engine's waits and status
@@ -347,9 +355,7 @@ export function turnsOf(ctx) {
    error,recoverable,error_surface:surface});
   chat.running=false; chat.interrupted=false;
   emit(chat,'session.info',infoOf(chat));
-  const steer=chat.steers.shift();
-  if(steer!==undefined) { chat.userRow=push(chat,{role:'user',content:steer}); return play(chat,steer,undefined,[]); }
-  return nextWaiting(chat);
+  return afterTurn(chat);
  }
 
  // The credential pool walked for a person's Turn, as the Run fake walks it for a Run (tests/fake-hermes.mjs, #621, #622,

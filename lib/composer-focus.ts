@@ -3,7 +3,7 @@ import { pageBeingOpened } from './page-opening';
 /** A field a person writes in. */
 export const writtenIn='input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 // "N" starts a new chat (design-reference: the N key), for a person who can write. By the key's place, not its letter,
-// so it also works on an Arabic keyboard (where that key types «ى»). Shift is let through, as in the reference. It waits
+// so it also works on an Arabic keyboard (where that key types alef maksura). Shift is let through, as in the reference. It waits
 // while the person types in a field or while a layer is open: the card sheet (<dialog open>), first
 // run and every Paperclip dialog. The phone drawer (#sidebar) takes role=dialog while it covers the page, and the
 // reference lets N work there.

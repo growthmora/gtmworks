@@ -174,7 +174,7 @@ await main(async()=>{
   const inside=marker(); const made=await socket.must('session.create',{profile:P});
   const attach=async file=>{ const answer=await socket.must('file.attach',{session_id:made.session_id,name:file.name,data_url:`data:${file.type};base64,${Buffer.from(file.body).toString('base64')}`}); return {state:'attached',ref:answer.ref_text}; };
   const ready=await prepareAttachments({attach,detach:async()=>{},copy:files=>copyFilesToWork({...connection,profile:P},files)},{text:'change both',links:[],refs:[],files:[
-   {name:'أسعار الشتاء.csv',type:'text/csv',body:new TextEncoder().encode('item,price\nlatte,40\n')},
+   {name:'winter prices.csv',type:'text/csv',body:new TextEncoder().encode('item,price\nlatte,40\n')},
    {name:'brief.zip',type:'application/zip',body:new Uint8Array(zip({'plan.txt':`The launch code is ${inside}.\n`}))}]});
   if(ready.state!=='ready') throw new Error(`6: the files were ${ready.state}`);
   const [sheet,archive]=ready.text.split('\n').filter(line=>line.startsWith('- /work/')).map(line=>line.slice(2));

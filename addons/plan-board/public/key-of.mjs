@@ -17,7 +17,7 @@ export function keyOf(event) {
   if (/^[a-z0-9]$/.test(key ?? '')) return key;
   // `?` is Shift with `/` on a Latin keyboard: it stays itself, the shortcuts list's key (app.js), not `/`.
   if ([',', '.', '-', ']', '/', '?'].includes(key ?? '')) return key;
-  // `؟` is Shift with the `/` key on an Arabic keyboard: the shortcuts list's `?`, not the search's `/`.
+  // The Arabic question mark is Shift with the `/` key on an Arabic keyboard: the shortcuts list's `?`, not the search's `/`.
   if (key === '؟') return '?';
   if (Object.hasOwn(angles, key ?? '')) return angles[/** @type {'<'|'>'} */ (key)];
   if (/^Digit[0-9]$/.test(event.code ?? '')) return event.code?.slice(5);

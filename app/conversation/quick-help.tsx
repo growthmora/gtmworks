@@ -6,7 +6,7 @@ import { ShellIcon } from '@/components/shell-icon';
 // alone in an empty box opens it where the lists open. What "/", "@" and "?" do; the commands this person's Role can
 // use, as gtmworks listed them for "/" (already filtered, so nothing else reaches it), each a press that writes it into
 // the box; and the keys, with Mac's ⌘ named. On a phone the keys are left out, and one line says the + button holds the
-// same things. Esc or × closes it, and the "?" (or the Arabic "؟") stays in the box as a character.
+// same things. Esc or × closes it, and the "?" (or the Arabic question mark) stays in the box as a character.
 // Where each part of the Conversation lives: docs/conversation-code.md.
 export type HelpCommand={name:string,description:string};
 const kbd=(keys:string[])=><span className="kbds" dir="ltr">{keys.map(key=><span key={key} className="kbd">{key}</span>)}</span>;

@@ -44,8 +44,8 @@ await main(async()=>{
 
  await beside(omar,mine,`work/whiteboards/${map.id}`); const [read]=await told(omar,'What is on it?',[tool('whiteboard_read',{board:'$BESIDE'})]);
  answer('D1 a whiteboard beside, "What is on it?": the tool, the board in its call, and what it answered',[read.call.name,read.call.board===map.id,/Colours/.test(read.text)],['whiteboard_read',true,true],read.text);
- await told(omar,'Add two ideas here',[tool('whiteboard_change',{board:'$BESIDE',acts:[{do:'add',to:'root',title:'Flyers'},{do:'add',to:'root',title:'خصم الافتتاح'}]})]); await inner(omar).locator('.wb-node').filter({hasText:'خصم الافتتاح'}).waitFor();
- answer('D2 "Add two ideas here": the two nodes are on that board, and drawn on it beside the chat with no reload',[Object.values(await titles(omar,map.id)).filter(one=>['Flyers','خصم الافتتاح'].includes(one)).length,await inner(omar).locator('.wb-node').count()],[2,5]); if(shots) await omar.screenshot({path:`${shots}/engine-two-ideas.png`});
+ await told(omar,'Add two ideas here',[tool('whiteboard_change',{board:'$BESIDE',acts:[{do:'add',to:'root',title:'Flyers'},{do:'add',to:'root',title:'Opening discount'}]})]); await inner(omar).locator('.wb-node').filter({hasText:'Opening discount'}).waitFor();
+ answer('D2 "Add two ideas here": the two nodes are on that board, and drawn on it beside the chat with no reload',[Object.values(await titles(omar,map.id)).filter(one=>['Flyers','Opening discount'].includes(one)).length,await inner(omar).locator('.wb-node').count()],[2,5]); if(shots) await omar.screenshot({path:`${shots}/engine-two-ideas.png`});
  await inner(omar).locator(`.react-flow__node[data-id="${map.ids[1]}"]`).click({button:'right'}); await inner(omar).getByRole('menuitem',{name:'Add to the message'}).click(); await omar.locator('.boxchips--carried [data-carried="node"]').waitFor(); await told(omar,'Name this one Paint',[tool('whiteboard_change',{board:'$BESIDE',acts:[{do:'edit',id:'$PUT',title:'Paint'}]})]);
  const now=await titles(omar,map.id); answer('D3 two nodes of the same words, the second put into the message: the one changed',map.ids.map(id=>now[id]),['Colours','Paint']);
 

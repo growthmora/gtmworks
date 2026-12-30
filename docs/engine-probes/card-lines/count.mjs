@@ -1,4 +1,4 @@
-// The count behind spec #1050's measure (decision 0092 س8): two weeks after Business lines reach an install, at least 90%
+// The count behind spec #1050's measure (decision 0092, question 8): two weeks after Business lines reach an install, at least 90%
 // of the Cards any Agent made sit under their right line. "Right" means no line-change comment, and not left under Whole
 // Company while the work belongs to a line. It reads one Company's Engine board over the management listener, as
 // gtmworks reads it (the Kanban plugin's own routes, the Engine's key), and opens no Hermes file. It changes nothing.
