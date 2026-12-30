@@ -178,6 +178,15 @@ def what_a_command_leaves_running() -> None:
     told("and a command starts in the background at once", took < 5, f"{took:.1f} s")
 
 
+def as_long_as_hermes_says() -> None:
+    """Hermes gives up on a tool later than on the longest command it lets an Agent ask for (engine-template.yml
+    HERMES_CONCURRENT_TOOL_TIMEOUT_S)."""
+    from agent.tool_executor import _resolve_concurrent_tool_timeout, _resolve_sequential_tool_timeout
+    from tools.terminal_tool import FOREGROUND_MAX_TIMEOUT
+    waits = [_resolve_sequential_tool_timeout(), _resolve_concurrent_tool_timeout()]
+    told("a command may take as long as its Agent is told", all(wait is None or wait > FOREGROUND_MAX_TIMEOUT for wait in waits), (FOREGROUND_MAX_TIMEOUT, waits))
+
+
 # A profile with no settings of its own: the managed ones are what every Agent has.
 set_terminal_scope(build_profile_terminal_scope(Path(tempfile.mkdtemp())))
 another_chat_closes()
@@ -188,4 +197,5 @@ an_arabic_invoice()
 a_background_command_stopped()
 a_patch_of_files_by_name()
 what_a_command_leaves_running()
+as_long_as_hermes_says()
 sys.exit(1 if failed else 0)

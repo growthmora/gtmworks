@@ -57,6 +57,11 @@ services:
       # 108 bytes for a Unix socket, so the worker's first command failed (CI run 45854207378). This is the root
       # profile's own scratch, the one the gateway's Conversations already use, so only the workers move.
       TMPDIR: /opt/data/cache/scratch
+      # Hermes tells an Agent that a command may run for ten minutes before it (tools/terminal_tool.py FOREGROUND_MAX_TIMEOUT,
+      # 600), and gives up on any tool after seven (agent/tool_executor.py): a command of eight was told as "timed out after
+      # 420.0s", with nothing it had printed, while it ran on to its end unseen. This is the longest a command may take and a
+      # minute to end in. Stop ends it before, as always.
+      HERMES_CONCURRENT_TOOL_TIMEOUT_S: 660
       # A cont-init hook that fails stops the container (s6-overlay's default carries on): an Engine never serves without
       # the file-sync patch or its listener address (#393).
       S6_BEHAVIOUR_IF_STAGE2_FAILS: 2

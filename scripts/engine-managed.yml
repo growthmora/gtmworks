@@ -57,13 +57,6 @@ approvals:
 # (`bot_desktop.idle_stop_minutes`, 30 by default), which gtmworks does not write.
 bot_desktop:
   auto_start: true
-# A command may run for ten minutes before its Agent, as Hermes tells the Agent (tools/terminal_tool.py
-# FOREGROUND_MAX_TIMEOUT, 600). But Hermes gives up on any tool after seven (agent/tool_executor.py, 420): a command of eight
-# minutes was told as "timed out after 420.0s" with nothing it had printed, while it ran on to its end unseen. This is the
-# longest a command may take and the minute it may need to end. Stop ends it before, as always.
-timeouts:
-  tools:
-    concurrent_batch: 660
 # What an Agent is told of its reader's screen (Omar, 2026-12-23). Hermes says it by platform, and calls a private
 # Conversation (`tui`) and a Team chat (`cli`) a terminal, where Markdown does not render and a file is
 # delivered by stating its path; the Run API's (`api_server`) says less than is true. The plugin's own section says what
