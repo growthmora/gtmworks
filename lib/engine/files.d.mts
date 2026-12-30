@@ -7,7 +7,7 @@ export function readWorkSandbox(connection:{address:string,key:string,management
 export type LibraryEntry={name:string,isFolder:boolean,size:number|null,time:string|null};
 export type LibraryList={state:'found',entries:LibraryEntry[]}|{state:'missing'|'refused'|'unreachable'|'invalid',entries:null};
 export type LibraryFile={state:'found',name:string,type:string,size:number,body:Uint8Array<ArrayBuffer>}|{state:'missing'|'refused'|'unreachable'|'invalid'|'tooLarge'};
-export type LibraryRoot='work'|'images'|'videos'|'audio';
+export type LibraryRoot='work'|'images'|'videos'|'audio'|'toolImages';
 export function workSegments(raw:unknown):string[]|null;
 // Whether a name is a Company's shared space, `cs-<company id>` (#2481).
 export function isSharedSpace(raw:unknown):boolean;
