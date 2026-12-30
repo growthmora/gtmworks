@@ -272,6 +272,9 @@ TEAM_RULE = ("## Managing the team\n"
 # as JSON by scripts/plugin-settings.mjs from lib/agent-settings.mjs. tests/plugin-settings.test.mjs holds the two equal.
 SETTING_TOOL = "gtmworks_change_agent_setting"
 SETTINGS = json.loads((Path(__file__).with_name("settings.json")).read_text(encoding="utf-8"))["settings"]
+# What a new Agent takes of the main Agent's settings (_inherit), shipped from lib/agent-toolsets.mjs.
+NEW_AGENT = json.loads((Path(__file__).with_name("new-agent.json")).read_text(encoding="utf-8"))
+NEW_AGENT_SECRET = re.compile(NEW_AGENT["secret"], re.IGNORECASE)
 # The voice of an Agent that saved none (#4758, lib/engine/speech.mjs agentVoice, written here by scripts/plugin-settings.mjs).
 VOICE = json.loads((Path(__file__).with_name("voice.json")).read_text(encoding="utf-8"))["edge"]
 SETTING_KEYS = [entry["key"] for entry in SETTINGS]
@@ -440,23 +443,61 @@ def _taken(profiles, name: str) -> bool:
     return False
 
 
+def _inherit(saved: dict, known: dict, into: dict, path: str = "") -> None:
+    """Every other setting an Administrator may have applied to every Agent, copied from the main Agent's saved config by
+    the one rule both make paths read (new-agent.json, lib/agent-toolsets.mjs inheritedSettings): a key the Engine's
+    defaults name, never gtmworks's own, a held one, an Agent's own, one that deletes by itself, or any key or address."""
+    for key, value in saved.items():
+        if key not in known:
+            continue
+        at = f"{path}.{key}" if path else str(key)
+        if at in NEW_AGENT["whole"]:
+            if isinstance(value, dict):
+                into[key] = _without_secrets(value)
+        elif isinstance(known[key], dict) and known[key]:
+            if isinstance(value, dict):
+                inner = dict(into[key]) if isinstance(into.get(key), dict) else {}
+                _inherit(value, known[key], inner, at)
+                if inner:
+                    into[key] = inner
+        elif at in NEW_AGENT["but"] or not (NEW_AGENT_SECRET.search(at) or any(
+                at == left or at.startswith(f"{left}.") for left in NEW_AGENT["skip"])):
+            into[key] = json.loads(json.dumps(value))
+
+
+def _without_secrets(value):
+    if isinstance(value, dict):
+        return {key: _without_secrets(held) for key, held in value.items() if not NEW_AGENT_SECRET.search(str(key))}
+    return [_without_secrets(held) for held in value] if isinstance(value, list) else value
+
+
 def _same_tools(path, effort=None) -> None:
     """The new profile starts with the main Agent's own tools, which gtmworks keeps to the fixed set every Agent gets
     (lib/agent-toolsets.mjs toolConfig), never with the Engine's defaults: the main Agent's plugin toolset left out, and
     its commands starting in its own folder of the Company's work folder. It starts with the main Agent's default model,
     Fallback model, image and video backends and side jobs' models too (#937, #1131, #3707, #1262): the model, the fallback
     chain in both of the Engine's keys for it, the Engine's own `image_gen.provider` and `video_gen.provider`, and each
-    side job's provider and model the main Agent's profile holds. Its Company's default thinking level is written into
+    side job's provider and model the main Agent's profile holds. It takes every other setting an Administrator may set
+    too (_inherit). Its Company's default thinking level is written into
     its own `agent.reasoning_effort` (#3986), and its voice into `tts.edge.voice` (#4758). Its two write
     approvals are not given (#1483): the managed configuration holds both off for every profile, so it learns by itself
     whatever the main Agent's profile holds."""
     from pathlib import Path
-    from hermes_cli.config import read_user_config_raw
+    from hermes_cli.config import DEFAULT_CONFIG, read_user_config_raw
     from hermes_constants import get_hermes_home
     from utils import atomic_yaml_write
     main = read_user_config_raw(Path(get_hermes_home()) / "config.yaml")
     target = Path(str(path)) / "config.yaml"
     config = read_user_config_raw(target)
+    _inherit(main, DEFAULT_CONFIG, config)
+    # A sub-agent model on a custom endpoint is not given: its address is never copied.
+    sub = main.get("delegation")
+    if isinstance(sub, dict) and (sub.get("provider") == "custom" or sub.get("base_url")):
+        kept = {key: value for key, value in (config.get("delegation") or {}).items() if key not in ("model", "provider")}
+        if kept:
+            config["delegation"] = kept
+        else:
+            config.pop("delegation", None)
     listed = (main.get("platform_toolsets") or {}).get("api_server")
     if isinstance(listed, list):
         config["platform_toolsets"] = {**(config.get("platform_toolsets") or {}),
