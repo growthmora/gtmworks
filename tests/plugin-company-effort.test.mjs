@@ -24,7 +24,7 @@ def read(path):
 def write(path, data, **_):
     pathlib.Path(path).write_text(yaml.safe_dump(data))
 stub('hermes_cli', profiles=stub('hermes_cli.profiles'))
-stub('hermes_cli.config', read_user_config_raw=read, DEFAULT_CONFIG={})
+stub('hermes_cli.config', read_user_config_raw=read, DEFAULT_CONFIG={'agent': {'reasoning_effort': '', 'disabled_toolsets': []}})
 stub('hermes_constants', get_hermes_home=lambda: home)
 stub('utils', atomic_yaml_write=write)
 stub('plugins')

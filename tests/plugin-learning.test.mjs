@@ -39,7 +39,8 @@ writes = []
 profiles = stub('hermes_cli.profiles', list_profiles=lambda: [Profile('ag-' + 'a' * 32, 'Writer')],
                 get_profile_dir=lambda name: writes.append(name) or made)
 stub('hermes_cli', profiles=profiles)
-stub('hermes_cli.config', read_user_config_raw=read, DEFAULT_CONFIG={})
+stub('hermes_cli.config', read_user_config_raw=read,
+     DEFAULT_CONFIG={'memory': {'write_approval': False}, 'skills': {'write_approval': False}, 'model': ''})
 stub('hermes_constants', get_hermes_home=lambda: home)
 stub('utils', atomic_yaml_write=write)
 

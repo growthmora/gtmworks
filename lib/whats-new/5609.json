@@ -1,5 +1,5 @@
 {
  "issue": 5609,
  "date": "2026-12-30",
- "en": { "title": "A new Agent starts with what you applied to every Agent", "body": "The time zone, how it asks first, the web search, Mixture of Agents and the other settings you applied to every Agent now reach an Agent made afterwards; apply a setting again for Agents made before." }
+ "en": { "title": "A new Agent starts with what you applied to every Agent", "body": "The time zone, how it asks first, the web search, Mixture of Agents and other settings you applied to every Agent now reach a new Agent. Settings that delete old work by themselves stay behind: apply those, and anything for Agents made before, again." }
 }

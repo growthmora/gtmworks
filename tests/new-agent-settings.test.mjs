@@ -18,13 +18,18 @@ const agent='ag-000000000000000000000000000a0936';
 const defaults={timezone:'',compression:{threshold:0.5},memory:{nudge_interval:10},approvals:{mode:'smart',deny:[],unattended_mode:'deny'},
  web:{search_backend:''},moa:{default_preset:'default',presets:{default:{enabled:true}}},delegation:{model:'',provider:'',api_key:'',base_url:''},
  agent:{max_turns:null,reasoning_effort:''},display:{personality:''},command_allowlist:[],plugins:{enabled:[]},terminal:{timeout:60},
- sessions:{retention_days:90},security:{website_blocklist:{domains:[]}},auxiliary:{vision:{api_key:''}}};
+ security:{website_blocklist:{domains:[]}},auxiliary:{vision:{api_key:''}},
+ sessions:{auto_prune:false,retention_days:90},checkpoints:{auto_prune:true,retention_days:7},worktrees:{archive_retention_days:30},
+ curator:{archive_ttl_days:0,prune_builtins:false},cron:{output_retention:50,wrap_response:true},kanban:{done_sub_retention_days:30},updates:{backup_keep:5}};
 const preset={enabled:true,reference_models:[{provider:'openrouter',model:'a/b'}],aggregator:{provider:'openrouter',model:'c/d'}};
 // What the main Agent's profile holds: the first block is the Company's, everything after it stays the main Agent's own.
 const company={timezone:'Africa/Cairo',compression:{threshold:0.8},memory:{nudge_interval:3},approvals:{mode:'manual',deny:['rm -rf /']},
  web:{search_backend:'searxng'},moa:{default_preset:'house',presets:{house:preset}},delegation:{model:'fake-small'},agent:{max_turns:44},
- sessions:{retention_days:30},security:{website_blocklist:{domains:['bad.example']}}};
-const main={...company,
+ cron:{wrap_response:false},security:{website_blocklist:{domains:['bad.example']}}};
+// What the Engine deletes by under: the main Agent's alone, however they are set.
+const deletes={sessions:{auto_prune:true,retention_days:1},checkpoints:{auto_prune:true,retention_days:1},worktrees:{archive_retention_days:1},
+ curator:{archive_ttl_days:1,prune_builtins:true},kanban:{done_sub_retention_days:1},updates:{backup_keep:1}};
+const main={...company,...deletes,cron:{...company.cron,output_retention:1},
  approvals:{...company.approvals,unattended_mode:'approve'},delegation:{...company.delegation,api_key:'sk-test-only'},
  moa:{...company.moa,presets:{house:{...preset,aggregator:{...preset.aggregator,api_key:'sk-test-only'}}}},
  agent:{...company.agent,reasoning_effort:'high'},display:{personality:'pirate'},command_allowlist:['git push'],
@@ -45,7 +50,7 @@ test('a new Agent made by the worker takes the settings applied to every Agent',
   assert.deepEqual(await provideAgent(connection,{name:agent,instructions:'Write.',mainAgent:co}),{state:'provided'});
   const made=fake.settings.profiles.get(agent).config;
   for(const [key,value] of Object.entries(company)) assert.deepEqual(made[key],value,key);
-  for(const key of ['display','command_allowlist','plugins','not_an_engine_key']) assert.equal(made[key],undefined,key);
+  for(const key of ['display','command_allowlist','plugins','not_an_engine_key',...Object.keys(deletes)]) assert.equal(made[key],undefined,key);
   assert.equal(made.terminal.timeout,undefined);
  } finally { await fake.close(); }
 });

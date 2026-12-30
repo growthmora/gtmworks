@@ -96,7 +96,14 @@
   "mattermost",
   "dashboard",
   "onboarding",
-  "_config_version"
+  "_config_version",
+  "sessions",
+  "checkpoints",
+  "worktrees",
+  "curator",
+  "cron.output_retention",
+  "kanban.done_sub_retention_days",
+  "updates.backup_keep"
  ],
  "but": [
   "approvals.mode",

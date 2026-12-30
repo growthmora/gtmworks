@@ -445,7 +445,7 @@ def _taken(profiles, name: str) -> bool:
 def _inherit(saved: dict, known: dict, into: dict, path: str = "") -> None:
     """Every other setting an Administrator may have applied to every Agent, copied from the main Agent's saved config by
     the one rule both make paths read (new-agent.json, lib/agent-toolsets.mjs inheritedSettings): a key the Engine's
-    defaults name, never gtmworks's own, a held one, an Agent's own, or any key or address."""
+    defaults name, never gtmworks's own, a held one, an Agent's own, one that deletes by itself, or any key or address."""
     for key, value in saved.items():
         if key not in known:
             continue
