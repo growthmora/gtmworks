@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { UsageSection } from '@/app/settings-section-parts';
+import { Head } from '@/app/settings-page-parts';
 import { i18n, locale } from '@/lib/i18n.mjs';
 import { usageMoney } from '@/lib/settings-sections.mjs';
 import type { UsageRow } from '@/lib/company-app-items';
@@ -173,4 +174,22 @@ for (const width of [390, 1440] as const) test(`what the Engine left out of ever
   expect(value.getBoundingClientRect().right).toBeLessThanOrEqual(tile.getBoundingClientRect().right);
   await screen.rerender(section([{ ...bare, models: models.map((model, n) => n === 3 ? { ...model, cost: 0.5 } : model) }]));
   await expect.poll(() => said('usage-models').length).toBe(15);
+});
+
+const long = 'مساعد التسويق الرقمي والإعلانات المدفوعة وإدارة المحتوى على كل المنصات الاجتماعية';
+
+test('a long Agent name pushes neither the Per agent figures nor a head button off the screen', async () => {
+  const { t } = i18n();
+  const named = rows.map((row, at) => at ? row : { ...row, agents: [{ id: 'a-lead', name: long }] });
+  for (const width of [1280, 390]) {
+    await page.viewport(width, 800);
+    const screen = await render(<div className="gw sov-root"><div className="sov"><div className="sov-page sov-page--usage">
+      <Head title="Agents" extra={<a className="btn btn--secondary btn--sm" href="#ask"><svg width="16" height="16"/><span>{t('settingsAskLead', long)}</span></a>}/>
+      <UsageSection t={t} locale={locale} company="rs" rows={named}/>
+    </div></div></div>);
+    const wrap = document.querySelector('.table-wrap:has(> .usage-table)')!;
+    expect(wrap.scrollWidth, `${width}: the figures`).toBeLessThanOrEqual(wrap.clientWidth);
+    expect(document.querySelector('.sov-head > .btn')!.getBoundingClientRect().right, `${width}: the button`).toBeLessThanOrEqual(width);
+    await screen.unmount();
+  }
 });

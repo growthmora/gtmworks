@@ -69,6 +69,10 @@
 .gw .sov-head__t { flex: 1 1 320px; min-width: 0; display: grid; gap: var(--s1); }
 .gw .sov-h { font-size: var(--gw-fs-xl); line-height: 1.4; font-weight: var(--gw-fw-semibold); }
 .gw .sov-h:focus { outline: none; }
+/* A head button that names an Agent is cut at the page's width, however long the name. */
+.gw .sov-head > .btn { max-width: 100%; min-width: 0; }
+.gw .sov-head > .btn > svg { flex: none; }
+.gw .sov-head > .btn > span { overflow: hidden; text-overflow: ellipsis; }
 
 /* buttons */
 .gw :is(.sov, .apps-sheet, .ag-page) .btn {
@@ -322,6 +326,8 @@
 .gw :is(.sov, .ag-page) .use-kpis .kpi__note { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw :is(.sov, .ag-page) .use-model-sum { margin-top: var(--s2); }
 .gw :is(.sov, .ag-page) .usage-table td:first-child { min-width: 0; }
+/* A long name wraps, so the figures stay on the screen beside it. */
+.gw :is(.sov, .ag-page) .usage-table :is(.usage-agent, .usage-co) { white-space: normal; overflow-wrap: anywhere; }
 /* Per agent on a narrow panel (#3284): the Company, when the table has one, goes under the Agent's name, and the headers
    wrap, so the figures stand beside the name inside the panel and nothing scrolls sideways. */
 .gw :is(.sov, .ag-page) .sov-ta .table-wrap:has(> .usage-table) { container-type: inline-size; }
@@ -330,7 +336,6 @@
   .gw :is(.sov, .ag-page) .sov-ta .usage-table .usage-co { display: none; }
   .gw :is(.sov, .ag-page) .sov-ta .usage-table th { white-space: normal; vertical-align: bottom; }
   .gw :is(.sov, .ag-page) .sov-ta .usage-table :is(th, td) { padding-inline: 6px; }
-  .gw :is(.sov, .ag-page) .sov-ta .usage-table .usage-agent { white-space: normal; overflow-wrap: anywhere; }
   .gw :is(.sov, .ag-page) .sov-ta .usage-table .usage-agent[data-company]::after { content: attr(data-company); display: block; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
   /* The model's long name wraps on a phone too, so the cost stands on the row without scrolling sideways (#3369). */
   .gw :is(.sov, .ag-page) .sov-ta .usage-table.usage-models th[scope="row"] { white-space: normal; overflow-wrap: anywhere; }
