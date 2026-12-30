@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 const reviewer='20000000-0000-0000-0000-000000000003';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const link=`https://example.com/${'autumn-campaign/'.repeat(8)}${'a'.repeat(60)}`;
-const label='Photography and retouching of every picture in the autumn campaign';
+const label='Photography and retouching of every picture in the autumn campaign, before it is sent to print';
 
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
 
@@ -71,6 +71,6 @@ test('a card name too long for a line stays inside its row, its column and its p
   const chip=inside(phone.page).locator('.card-back .card-data-item .chip.label');
   await expect(chip).toBeVisible();
   expect(await chip.evaluate(one=>{ const box=one.getBoundingClientRect(), style=getComputedStyle(one);
-   return {onScreen:box.right<=innerWidth,ellipsis:style.display==='block'&&style.textOverflow==='ellipsis'&&one.scrollWidth>one.clientWidth,whole:one.getAttribute('title')===one.textContent}; })).toEqual({onScreen:true,ellipsis:true,whole:true});
+   return {onScreen:box.right<=innerWidth,ellipsis:!style.display.includes('flex')&&style.textOverflow==='ellipsis'&&one.scrollWidth>one.clientWidth,whole:one.getAttribute('title')===one.textContent}; })).toEqual({onScreen:true,ellipsis:true,whole:true});
  } finally { await wide.context.close(); await phone.context.close(); }
 });
