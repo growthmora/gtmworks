@@ -226,12 +226,13 @@ export function sessionsOf(ctx) {
  const store=chat=>settings.sessions.get(chat.stored);
  // The session's usage in its seventeen fields, counted from the model calls its turns made. The context's five are left
  // out until the live session made a call, a resumed one's too (agent/context_breakdown.py context_usage_fields, #5521).
+ const contextOf=chat=>chat.measured?Math.max(chat.calls,1)*1200:0;
  const usageOf=chat=>{
-  const used=chat.calls*1200;
+  const used=chat.calls*1200; const context=contextOf(chat);
   const counted={model:chat.served?.model??chat.model,input:used,output:chat.calls*12,reasoning:0,prompt:used,completion:chat.calls*12,total:used+chat.calls*12,calls:chat.calls,
-   context_used:used,context_max:200000,context_percent:Math.round(used/2000),context_source:'provider_usage',context_estimated:false,compressions:0,
+   context_used:context,context_max:200000,context_percent:Math.round(context/2000),context_source:'provider_usage',context_estimated:false,compressions:0,
    avg_latency_s:0,avg_tps:0,active_subagents:0};
-  return Object.fromEntries(usageFields.filter(field=>used||!field.startsWith('context_')).map(field=>[field,counted[field]]));
+  return Object.fromEntries(usageFields.filter(field=>context||!field.startsWith('context_')).map(field=>[field,counted[field]]));
  };
  // A saved session's model and provider follow its Engine profile unless the session was moved to another one.
  const profileProvider=name=>{ const held=settings.profiles.get(name); return held&&typeof held.provider==='string'&&held.provider&&held.provider!=='auto'?held.provider:'custom'; };
@@ -310,7 +311,7 @@ export function sessionsOf(ctx) {
   for(const ws of state.sockets) ws.terminate();
  };
  const findRequest=id=>{ for(const chat of state.live.values()) { const found=chat.pending.get(id); if(found) return found; } return null; };
- return {state,at,limitAt,open,store,usageOf,infoOf,emit,broadcast,wire,history,push,liveChat,ask,findRequest};
+ return {state,at,limitAt,open,store,usageOf,contextOf,infoOf,emit,broadcast,wire,history,push,liveChat,ask,findRequest};
 }
 
 /**
@@ -319,7 +320,7 @@ export function sessionsOf(ctx) {
  * @returns {[string[],(call:any)=>any][]} each method this part answers, by its names
  */
 export function sessionCalls(ctx) {
- const {settings,engine,state,at,store,usageOf,infoOf,emit,broadcast,history,push,liveChat,play}=ctx;
+ const {settings,engine,state,at,store,usageOf,contextOf,infoOf,emit,broadcast,history,push,liveChat,play}=ctx;
  return [
   [['client.capabilities'],({ws,params,ok})=>{
    if(params.server_requests===true) state.answering.add(ws); else state.answering.delete(ws);
@@ -412,9 +413,9 @@ export function sessionCalls(ctx) {
    const chat=chatOf(); if(!chat) return true;
    state.breakdowns.push(chat.live);
    if(state.agentBuilding>0) { state.agentBuilding--; return ok({categories:[],context_max:0,context_percent:0,context_used:0,estimated_total:0,context_estimated:false,context_source:'provider_usage',model:chat.model}),true; }
-   const conversation=history(chat).reduce((sum,row)=>sum+Math.ceil(row.text.length/4)+4,0); const estimated=36000+conversation; const used=chat.calls*1200||estimated;
+   const conversation=history(chat).reduce((sum,row)=>sum+Math.ceil(row.text.length/4)+4,0); const estimated=36000+conversation; const used=contextOf(chat)||estimated;
    return ok({categories:[{id:'system_prompt',tokens:20000},{id:'tool_definitions',tokens:16000},{id:'conversation',tokens:conversation}],estimated_total:estimated,
-    context_max:200000,context_percent:Math.round(used/2000),context_used:used,context_source:chat.calls?'provider_usage':'local_estimate',context_estimated:!chat.calls,model:chat.model,context_files:[]}),true;
+    context_max:200000,context_percent:Math.round(used/2000),context_used:used,context_source:chat.measured?'provider_usage':'local_estimate',context_estimated:!chat.measured,model:chat.model,context_files:[]}),true;
   }],
   [['session.history'],({ok,chatOf})=>{
    const chat=chatOf(); if(!chat) return true;
