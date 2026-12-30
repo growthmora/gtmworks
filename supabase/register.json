@@ -602,6 +602,10 @@
    "group": "people",
    "why": "What each Run did on a whiteboard under a standing permission, by the nodes' ids, until its one line is in the Activity log; gone two days after (#5427, ADR 0100)."
   },
+  "agent_questions": {
+   "group": "people",
+   "why": "What an Agent asked one person and left in their Inbox: its words as the Agent gave them to its tool, who it is for, the chat it came from, the day it closes with nothing done, and how it ended (#5559, ADR 0102). No message of the Engine's is copied; the Engine's own question ends with its Turn and is not kept here."
+  },
   "whiteboard_image_drops": {
    "group": "people",
    "why": "Whiteboards deleted for good whose images the worker still has to take out of the install's storage (#5052, ADR 0092)."

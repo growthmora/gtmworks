@@ -8,6 +8,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { useWaitingCount } from './approvals-count-pill';
 import { addon, noteFace, noteHref, noteWhen, noteWords, notesRead, onNotesRead, usePlanNotes, type Note, type NoteWords } from './plan-notes';
 import type { DoneItem } from '@/lib/approval-queue';
+import { endSaid } from '@/lib/agent-questions/words.mjs';
 import { locale } from '@/lib/i18n.mjs';
 import { toast } from './toast';
 import { yearSaid } from '@/lib/work-date.mjs';
@@ -80,7 +81,8 @@ export function InboxHead({slug,company,plan,drawn,doneDrawn=0}:{slug:string,com
  return <div className="heading m-0 min-w-0 inbox-head"><h1 className="page-title">{title}</h1>{said&&<span className="inbox-pill">{said}</span>}</div>;
 }
 
-/** Done (#3997): the items this person decided, newest decision first, read from waiting_items' resolved rows. */
+/** Done (#3997): the items this person decided, newest decision first, read from waiting_items' resolved rows, and the questions Agents
+ * left them that ended (#5559), each with how. */
 export function InboxDone({items,failed=false}:{items:DoneItem[],failed?:boolean}) {
  const {t}=useI18n();
  const when=(at:string)=>new Date(at).toLocaleString(locale,{day:'numeric',month:'short',...yearSaid(at),hour:'numeric',minute:'2-digit'});
@@ -90,6 +92,7 @@ export function InboxDone({items,failed=false}:{items:DoneItem[],failed?:boolean
   {!failed&&items.map(item=><article key={`${item.kind}:${item.id}`} className="inbox-card inbox-card--done" data-kind={item.kind}>
    <div className="inbox-card__body">
     <p className="inbox-card__t"><bdi dir="auto">{item.title}</bdi>{item.body&&<> <span className="inbox-card__sub" dir="auto">{item.body}</span></>}</p>
+    {item.question&&<p className="inbox-card__sub" dir="auto">{endSaid(item.question)}</p>}
     {item.asked_by&&<p className="inbox-card__sub"><bdi dir="auto">{item.asked_by}</bdi></p>}
    </div>
    <time className="inbox-card__at" dateTime={item.resolved_at}>{when(item.resolved_at)}</time>

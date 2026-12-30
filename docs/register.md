@@ -6,9 +6,9 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 120 |
+| Tables | 121 |
 |---|---|
-| people | 57 |
+| people | 58 |
 | install | 9 |
 | exception | 9 |
 | off | 45 |
@@ -42,7 +42,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (57)
+## Tables: people (58)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
@@ -100,6 +100,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `standing_permissions` | What an Administrator allowed an Agent in the Routines they picked: one whiteboard, to read or to change, their own words on when to act, who gave it and when it was last used (#5427, ADR 0100). Not what a Routine may do in general: the Engine keeps its Routines and its own approvals. |  |
 | `standing_permission_routines` | The Routines an Administrator picked for a standing permission, each by its id with a print of what it ran when they allowed it, never what it says (#5427, ADR 0100). |  |
 | `standing_permission_runs` | What each Run did on a whiteboard under a standing permission, by the nodes' ids, until its one line is in the Activity log; gone two days after (#5427, ADR 0100). |  |
+| `agent_questions` | What an Agent asked one person and left in their Inbox: its words as the Agent gave them to its tool, who it is for, the chat it came from, the day it closes with nothing done, and how it ended (#5559, ADR 0102). No message of the Engine's is copied; the Engine's own question ends with its Turn and is not kept here. |  |
 | `whiteboard_image_drops` | Whiteboards deleted for good whose images the worker still has to take out of the install's storage (#5052, ADR 0092). |  |
 | `screen_notes` | Screen notes a Member left about gtmworks itself: the words, what they pointed at, page, viewport, version, errors, picture, who said it, who approved it, what became of it and when (#4104, ADR 0077). |  |
 | `screen_note_picture_drops` | Screen note pictures a deleted, erased or expired note let go of, waiting for the worker to remove them from the private bucket (#4104). |  |

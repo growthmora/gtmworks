@@ -22,6 +22,7 @@ import { SentFiles } from '@/app/conversation/sent-files';
 import { isAsked, readAloudable, type ConversationMessage, type MessageReaction } from '@/lib/conversations';
 import type { Reaction } from '@/lib/message-reactions.mjs';
 import { BoardCards } from '@/app/conversation/board-card';
+import { QuestionsLeft } from '@/app/conversation/question-left';
 import { AppBoxes } from '@/app/conversation/app-box';
 import { PluginBoxes } from '@/app/conversation/plugin-box';
 import { SkillBoxes } from '@/app/conversation/skill-box';
@@ -225,6 +226,8 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
    {(!!message.subagents?.length||!!message.changed?.length)&&<div className="tcards">
     {message.subagents?.map(sub=><SubagentCard key={sub.id} sub={relay?withRelay(sub,relay):sub} agent={message.author_name} face={message.face||face} c={c} cb={cb}/>)}
     {!!message.changed?.length&&<FilesChanged files={message.changed} href={fileHref} from={{company,conversation:conversationId,reply:message.id}} c={c} t={t}/>}</div>}
+   {/* The questions it left for a person (#5559). */}
+   <QuestionsLeft steps={message.steps?.list} company={company} slug={slug}/>
    {/* The reactions on the reply (#1492): its person's own, which they take off by pressing it, and its Agent's. */}
    {reactionsOf(message.author_name,message.face||face,reactable?()=>onReact(message.reaction!,null):undefined)}
    {/* The row under the Agent's words (#1477; group 6's): Copy, "Copy full response" when its Turn wrote them in several
