@@ -1,0 +1,5 @@
+{
+ "issue": 5665,
+ "date": "2026-12-30",
+ "en": { "title": "Changing an agent's voice no longer fails over its speed", "body": "If a speed was set elsewhere, you can still change the voice. The page says the speed, and saving one setting leaves the other as it is." }
+}

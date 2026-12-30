@@ -256,3 +256,29 @@ test('a failed Run whose event body stalls after its head names no cause and doe
  } finally { server.closeAllConnections(); server.close(); }
 });
 
+
+// A Run the Engine queued by delivery (a Team chat Turn's) records the provider's answer alone and no output (measured on
+// the pinned release): the status in it names the cause, and a rate limit or an unnamed error names none.
+test('a failed delivery Run says which cause its provider\'s answer names',async()=>{
+ const { createServer }=await import('node:http');
+ let error='';
+ const server=createServer((request,response)=>{
+  if(String(request.url).endsWith('/events')) {
+   response.writeHead(200,{'Content-Type':'text/event-stream'});
+   return void response.end(`data: ${JSON.stringify({seq:0,event:'run.failed',error})}\n\n`);
+  }
+  response.writeHead(200,{'Content-Type':'application/json'});
+  response.end(JSON.stringify({status:'failed',error,delivery_id:'0'.repeat(32)}));
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolve(undefined)));
+ try {
+  const address=`http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */(server.address()).port}`;
+  for(const [said,cause] of [['HTTP 401: Incorrect API key provided','key'],['HTTP 403: Forbidden','key'],['HTTP 402: Insufficient credits','credit'],
+   ['HTTP 404: The model `gpt-9` does not exist or you do not have access to it.','model'],['HTTP 400: gpt-9 is not a valid model ID','model'],
+   ['HTTP 429: You exceeded your current quota, please check your plan and billing details.','credit'],
+   ['HTTP 429: Too many requests',undefined],['HTTP 500: upstream error',undefined],['The tool could not sign in: unauthorized',undefined]]) {
+   error=/** @type {string} */(said);
+   assert.equal((await readRun({address,profile:'writer',key:'test-only-key',run:'run_1'})).modelRefused,cause,error);
+  }
+ } finally { server.closeAllConnections(); server.close(); }
+});

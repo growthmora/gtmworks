@@ -90,7 +90,7 @@ export type StandingPermissions={state:'found',entries:string[]}|{state:'refused
 export type StandingRevoke={state:'revoked'|'gone'|'refused'|'unreachable'|'failed',removed?:'no'|'maybe'|'yes',unconfirmed?:true};
 // An Agent's Routine (#31): one cron job of its own Engine profile, as the contract reads it.
 export type RoutineSchedule={kind:string,expr:string|null,minutes:number|null,display:string|null};
-export type Routine={id:string,name:string,prompt:string,schedule:RoutineSchedule,timezone:string|null,on:boolean,state:'scheduled'|'paused'|'running'|'completed'|'error',nextRunAt:string|null,lastRunAt:string|null,lastStatus:'ok'|'unsent'|'failed'|null,stopped?:'empty'|'engine',lastCause:import('./run-cause.mjs').ModelCause|null,toTeamChat:boolean,
+export type Routine={id:string,name:string,prompt:string,schedule:RoutineSchedule,timezone:string|null,on:boolean,state:'scheduled'|'paused'|'running'|'completed'|'error',nextRunAt:string|null,lastRunAt:string|null,lastStatus:'ok'|'unsent'|'failed'|null,stopped?:'empty'|'engine',lastCause:import('./run-cause.mjs').ModelCause|'unknown'|null,toTeamChat:boolean,
  // Its own model (null: the Agent's) and the Skills its run loads (none: the Agent's own), as the Engine's job holds them (#1258).
  // A provider the job holds with no model name reads as model ''.
  model:{provider:string|null,model:string}|null,skills:string[],

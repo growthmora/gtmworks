@@ -30,7 +30,7 @@ import { RoutineFacts, RoutineOptionsForm } from './routine-options';
 import { RoutineAsk } from './routine-ask';
 import { BlueprintPicker } from './routine-blueprints';
 import { RowOpener, useOpenRow } from './row-opener';
-import { CauseFix, causeKey } from './run-cause';
+import { CauseFix, routineCauseKey } from './run-cause';
 
 type T=ReturnType<typeof useI18n>['t'];
 // The row a Routine was just made in (#205, #1782) keeps the one flash class for this long, in Settings and in the Agent's
@@ -347,7 +347,7 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
      :canManage&&routine.on&&<button type="button" className="link-btn rt-run" {...whileSaving(pending)} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}</span>}
    {/* One the Engine paused by itself says so on its closed row, in place of its last run's cause. */}
    {routine.stopped&&<span className="rt-uses rt-why">{t(routine.stopped==='empty'?'routineStoppedEmpty':'routineStoppedEngine')}</span>}
-   {!routine.stopped&&routine.lastCause&&<span className="rt-uses rt-why">{t(causeKey[routine.lastCause])}<CauseFix cause={routine.lastCause}/></span>}
+   {!routine.stopped&&routine.lastCause&&<span className="rt-uses rt-why">{t(routineCauseKey[routine.lastCause])}<CauseFix cause={routine.lastCause}/></span>}
    {lookWrong&&look}
    {failed===agentsOlder?<span className="set-hint"><AgentsOlder company={company} onUpdated={()=>setFailed(null)}/></span>:failed&&<span className="set-err" role="alert">{t(failed)}</span>}
    <div className="row-body" id={`${id}-body`} ref={body} hidden={!shown}>
