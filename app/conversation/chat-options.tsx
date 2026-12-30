@@ -5,10 +5,11 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
 import { mostTogether, read as readRoute } from '@/lib/together.mjs';
+import { effortLabelKey, effortLevels, knownEffort } from '@/lib/engine-effort.mjs';
 
 // A Conversation's context gauge and own options (#3707, #4042; design-reference-layout/app/agent-settings.js AG.gauge
 // and "This chat's options"), drawn in its Agent's Activity Conversations section (app/agent-conversations.tsx): the
-// Engine's context count and token use, the chat's own model, fast mode and whether its reasoning shows, and a press
+// Engine's context count and token use, the chat's own model, how much it thinks, fast mode and whether its reasoning shows, and a press
 // that opens the chat with /plan in its box. It draws the whole row, so the gear stands on the line of the chat's title
 // (`children`), in a place kept for it from the first draw: its read moves no title and adds no line (#5521). The choices stay on the Engine's session (`config.set`;
 // app/api/conversation-options, lib/engine/turns/options.mjs), never on the Agent's profile.
@@ -18,10 +19,11 @@ import { mostTogether, read as readRoute } from '@/lib/together.mjs';
 // read once it is on the screen, behind every read that has nothing to show yet, with the rows shown beside it in one request that
 // asks the Engine for one after another (app/api/reads); it shows what this tab
 // last read of it meanwhile; and the models, which only the open options draw, are asked for when they are opened.
-// `model`, `provider` and `fast` come only to who may pick them, a Manager or an Administrator (#5604).
+// `model`, `provider`, `fast` and `reasoningEffort` come only to who may pick them, a Manager or an Administrator (#5604).
 type Options={model?:string|null,provider?:string|null,fast?:boolean,showReasoning:boolean,reasoningEffort?:string};
+type Key='model'|'effort'|'fast'|'reasoning';
 type Usage={input?:number,output?:number,context?:{used:number,max:number,percent:number,estimated?:true}};
-type Model={provider:string,providerName:string,model:string};
+type Model={provider:string,providerName:string,model:string,levels?:string[]};
 type Read={state:'reading'|'found'|'gone'|'failed',options:Options|null,usage:Usage,models:Model[]};
 const compact=(value:number)=>value>=1_000_000?`${(value/1_000_000).toFixed(1).replace(/\.0$/,'')}M`:value>=1000?`${(value/1000).toFixed(value>=100000?0:1).replace(/\.0$/,'')}k`:String(value);
 const keyOf=(model?:string|null,provider?:string|null)=>model&&provider?`${provider}/${model}`:model??'';
@@ -45,7 +47,7 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh,children
  const {t}=useI18n();
  const id=`${company}|${conversation}`;
  const [read,setShown]=useState<Read>(()=>last.get(id)??{state:'reading',options:null,usage:{},models:[]});
- const [open,setOpen]=useState(false); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
+ const [open,setOpen]=useState(false); const [picked,setPicked]=useState(0); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  const place=useRef<HTMLDivElement>(null); const [onScreen,setOnScreen]=useState(false); const [reads]=useState(readOrder); const [modelReads]=useState(readOrder);
  const setRead=useCallback((next:(was:Read)=>Read)=>setShown(was=>{ const now=next(was); if(now.state==='found') { last.delete(id); last.set(id,now); if(last.size>mostKept) last.delete(last.keys().next().value!); } return now; }),[id]);
  useEffect(()=>{
@@ -66,8 +68,8 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh,children
   // Its models are this read's alone; the options it carries are drawn only while no newer read or change of them is.
   const order=reads.next();
   return modelReads.ask(signal=>fetchOptions(company,conversation,true,signal),found=>{ if(found.state==='found') { const newest=reads.draw(order); setRead(was=>newest||was.state!=='found'?found:{...was,models:found.models}); } });
- },[company,conversation,open,setRead,reads,modelReads]);
- const change=async(key:'model'|'fast'|'reasoning',value:unknown)=>{
+ },[company,conversation,open,picked,setRead,reads,modelReads]);
+ const change=async(key:Key,value:unknown)=>{
   if(!writer||busy) return;
   setBusy(true); setError('');
   try {
@@ -76,6 +78,8 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh,children
    if(!response.ok||body.state!=='saved'||!body.options) { setError(body.error??'chatOptionFailed'); return; }
    // What the change answers is the newest: a read asked before it does not put the model back.
    reads.fence(); setRead(now=>({...now,state:'found',options:body.options!}));
+   // A new model is given this chat's effort or the Agent's: which, the next read of the options says.
+   if(key==='model') setPicked(count=>count+1);
   } catch { setError('chatOptionFailed'); }
   finally { setBusy(false); }
  };
@@ -88,6 +92,9 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh,children
  // while it cannot count one.
  const context=usage.context?.used?usage.context:null;
  const current=keyOf(options.model,options.provider);
+ const effort=knownEffort(options.reasoningEffort);
+ // The levels its model takes (#5604); the one it is on is named though the model takes others.
+ const taken=models.find(row=>keyOf(row.model,row.provider)===current)?.levels??effortLevels; const levels=effort&&!taken.includes(effort)?[effort,...taken]:taken;
  const choices=[...models];
  if(options.model&&!choices.some(row=>keyOf(row.model,row.provider)===current)) choices.push({provider:options.provider??'',providerName:options.provider??'',model:options.model});
  return <div className="chat-options" ref={place}>
@@ -104,6 +111,12 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh,children
     <select className="set-input" value={current} disabled={!writer||busy} onChange={event=>void change('model',event.target.value)}>
      {choices.map(row=>{ const value=keyOf(row.model,row.provider); return <option key={`${value}-${row.providerName}`} value={value}>{row.model} · {row.providerName}</option>; })}
     </select></label>
+   {/* Its level is read with the open options: until then there is none to show, and none to change from. */}
+   {taken.length>0&&<label className="set-field"><span className="set-label">{t('chatOptionEffort')}</span>
+    <select className="set-input" value={effort??''} disabled={!writer||busy||!effort} onChange={event=>void change('effort',event.target.value)}>
+     {!effort&&<option value="">—</option>}
+     {levels.map(level=><option key={level} value={level}>{t(effortLabelKey(level))}</option>)}
+    </select></label>}
    <div className="chat-options__flag">
     <span className="chat-options__flag-t" id={`chat-fast-${conversation}`}>{t('chatOptionFast')}</span>
     <button type="button" className="switch" role="switch" aria-checked={!!options.fast} aria-labelledby={`chat-fast-${conversation}`} disabled={!writer||busy} onClick={()=>void change('fast',!options.fast)}/>

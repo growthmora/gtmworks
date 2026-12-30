@@ -68,7 +68,7 @@
   "cap.agentModel": "Model and thinking effort per Agent",
   "cap.sideJobs": "Models for side jobs",
   "cap.localModels": "Custom endpoints and local models",
-  "cap.chatModel": "Switch model in a chat, fast mode, show reasoning",
+  "cap.chatModel": "Switch model and thinking effort in a chat, fast mode, show reasoning",
   "cap.soul": "Standing instructions (How it works)",
   "cap.personality": "Personality presets",
   "cap.timeZone": "Time zone per Agent",

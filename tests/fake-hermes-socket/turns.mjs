@@ -233,7 +233,7 @@ export function turnsOf(ctx) {
   chat.running=true; chat.interrupted=false; chat.prompt=text; chat.vaultClosed=false;
   // A model switch asked while a Turn ran waits for this one (#2103, _apply_pending_model_switch).
   if(chat.pendingModel) { Object.assign(chat,chat.pendingModel); chat.pendingModel=null; chat.served=null; const kept=store(chat); if(kept) Object.assign(kept,{model:chat.model,provider:chat.provider}); }
-  state.turnsOn.push({stored:chat.stored,model:chat.model,effort:chat.reasoning});
+  state.turnsOn.push({stored:chat.stored,model:chat.model,effort:chat.runs});
   const prompt=answer!==undefined?text:expanded(text);
   if(answer===undefined) {
    state.prompts.push(prompt);

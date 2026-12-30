@@ -19,8 +19,8 @@ point of ADR 0036's note**; the rest of the note stands.
    included: without it a profile that keeps its switches, or has no default model, takes the switch too.
 4. **Who picks: the Conversation's own person, while a Manager or an Administrator.** It decides what every Turn costs. A Contributor
    and a Viewer neither pick nor read it, and an Administrator who writes in another person's Conversation picks nothing there. A Team
-   chat and a chat not sent yet have none. The route asks the Role again. Fast mode and the model on the Agent's Activity tab follow
-   the same rule; whether the reasoning shows stays with whoever writes.
+   chat and a chat not sent yet have none. The route asks the Role again. Fast mode, the model and the thinking
+   effort on the Agent's Activity tab follow the same rule (#5616 had opened the last to a Contributor); whether the reasoning shows stays with whoever writes.
 5. **It is for the next Turn.** While a Turn runs, or a message waits to begin one, a pick is refused: the Engine would put the model
    off to the next Turn and the level into the one that runs, so the two would part.
 6. **"Use the Agent's default" puts back both.** The Engine resets the model alone, so the level is set to the Agent's current one.
@@ -31,7 +31,8 @@ point of ADR 0036's note**; the rest of the note stands.
 Found by the probe ([conversation-choice.md](../engine-probes/conversation-choice.md)), each held by a test:
 
 - A pick sent before a resumed session's agent is built is answered as set and then lost. gtmworks waits for the agent.
-- A model switch puts the level back on the profile's. gtmworks sends the level along (`--reasoning`), or the nearest the model takes.
+- A model switch puts the level back on the profile's. gtmworks sends along a level a person chose for this chat (`--reasoning`), or
+  the nearest the model takes. A chat given none is sent none, or a later change of its Agent's level would not reach it (#5616).
 - A resume says no level. gtmworks reads the stored session, which also opens no session for a Conversation only looked at.
 
 ## Consequences

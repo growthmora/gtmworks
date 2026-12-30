@@ -1,8 +1,8 @@
 import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { openTurns, readOptions, sendTurn, setOption } from '../lib/engine/turns.mjs';
-import { contextBuild } from '../lib/engine/turns/options.mjs';
+import { choose, openTurns, readOptions, sendTurn, setOption } from '../lib/engine/turns.mjs';
+import { agentBuild, contextBuild } from '../lib/engine/turns/options.mjs';
 import { fake, connection, ended, liveOf, onTheFakeEngine, restartHolder } from './conversation-turns-helpers.mjs';
 
 // A Conversation's own options and context gauge (#3707 closing slice): the live session's usage (`session.usage`), its
@@ -29,7 +29,7 @@ test('the chat reads its model, fast mode, reasoning and context count, and chan
  assert.deepEqual([gauge.state, gauge.models, asked() - before], ['found', [], 0], 'the gauge of a listed chat asks no model list');
  const read = await readOptions(connection, { conversation, session: opened.session, models: true });
  assert.equal(read.state, 'found');
- assert.deepEqual(read.options, { model: 'fake-model', provider: 'custom', fast: false, showReasoning: false, reasoningEffort: '' });
+ assert.deepEqual(read.options, { model: 'fake-model', provider: 'custom', fast: false, showReasoning: false, reasoningEffort: 'medium' });
  assert.deepEqual(read.usage, { input: 1200, output: 12, model: 'fake-model', context: { used: 1200, max: 200000, percent: 1 } });
  assert.ok(read.models.some(row => row.provider === 'openai-codex' && row.model === 'fake-model'));
  // Fast mode and show reasoning are session-scoped config.set calls; the profile is never touched.
@@ -57,6 +57,68 @@ test('the chat reads its model, fast mode, reasoning and context count, and chan
  } finally { fake.settings.profiles.delete('codex-chat'); fake.settings.profiles.set(connection.profile, savedProfile); }
 });
 
+// The effort and the model are a pick's, from either screen (lib/engine/turns/choice.mjs, #5604).
+const set = (/** @type {any} */ at, /** @type {any} */ change) => ['effort', 'model'].includes(change.key) ? choose(at, { ...change, offered: (/** @type {any[]} */ rows) => rows }) : setOption(at, change);
+
+// How much the chat thinks: read with the open options, set on the session alone, and kept with a new model, whose own
+// level the Engine would else read from the Agent's configuration.
+test('the chat reads and sets how much it thinks on its own session, and keeps it with a new model', async () => {
+ const conversation = randomUUID();
+ const opened = await openTurns(connection, { conversation, session: null });
+ assert.equal(opened.state, 'open');
+ const of = { conversation, session: opened.session };
+ const effort = async () => (await readOptions(connection, { ...of, models: true })).options.reasoningEffort;
+ assert.equal(await effort(), 'medium', 'the Agent\'s own, while the chat was given none');
+ const profileBefore = structuredClone(fake.settings.profiles.get('chat'));
+ const saved = await set(connection, { ...of, key: 'effort', value: 'high' });
+ assert.deepEqual([saved.state, saved.options.reasoningEffort, saved.options.showReasoning], ['saved', 'high', false]);
+ assert.equal(await effort(), 'high');
+ assert.equal((await set(connection, { ...of, key: 'model', value: 'openai-codex/fake-model' })).state, 'saved');
+ assert.equal(fake.settings.chat.modelSets.at(-1).value, 'fake-model --provider openai-codex --session --reasoning high');
+ assert.equal(await effort(), 'high');
+ for (const value of ['hardest', '', true, 'show']) assert.equal((await set(connection, { ...of, key: 'effort', value })).state, 'invalid', String(value));
+ assert.equal(await effort(), 'high');
+ assert.deepEqual(fake.settings.profiles.get('chat'), profileBefore, 'the Agent profile is left as it was');
+});
+
+// The Engine reports the Agent's level for a chat given none: carried with a model change, it would pin the chat to it, and a
+// later change of the Agent's level would never reach that chat.
+test('a chat given no effort of its own carries none with a new model, and follows its Agent\'s level after', async () => {
+ const conversation = randomUUID();
+ const opened = await openTurns(connection, { conversation, session: null });
+ assert.equal(opened.state, 'open');
+ const of = { conversation, session: opened.session };
+ const effort = async () => (await readOptions(connection, { ...of, models: true })).options.reasoningEffort;
+ const saved = structuredClone(fake.settings.profiles.get('chat'));
+ try {
+  assert.equal(await effort(), 'medium');
+  assert.equal((await set(connection, { ...of, key: 'model', value: 'openai-codex/fake-model' })).state, 'saved');
+  assert.equal(fake.settings.chat.modelSets.at(-1).value, 'fake-model --provider openai-codex --session');
+  const agent = fake.settings.profiles.get('chat');
+  agent.config = { ...agent.config, agent: { ...agent.config?.agent, reasoning_effort: 'xhigh' } };
+  assert.equal((await set(connection, { ...of, key: 'model', value: 'openai-codex/fake-model' })).state, 'saved');
+  assert.equal(fake.settings.chat.modelSets.at(-1).value, 'fake-model --provider openai-codex --session');
+  assert.equal(await effort(), 'xhigh', 'the Agent\'s new level reaches the chat at its next model');
+ } finally { fake.settings.profiles.set('chat', saved); }
+});
+
+// gtmworks restarted beside a running Engine heard of no choice, and the Engine's switch leaves the agent on the Agent's level: the
+// stored session still holds the chosen one, which is not the Agent's.
+test('a choice made before a restart of gtmworks outlives a model change', async () => {
+ const conversation = randomUUID();
+ const opened = await openTurns(connection, { conversation, session: null });
+ const of = { conversation, session: opened.session };
+ await set(connection, { ...of, key: 'effort', value: 'xhigh' });
+ await sendTurn({ conversation, text: 'REPLY one' });
+ await ended(conversation);
+ restartHolder();
+ assert.equal((await set(connection, { ...of, key: 'model', value: 'openai-codex/fake-model' })).state, 'saved');
+ assert.equal(fake.settings.chat.modelSets.at(-1).value, 'fake-model --provider openai-codex --session --reasoning xhigh', 'found on the stored session, and carried');
+ const chat = fake.settings.chat.live.get(liveOf(opened.session).live);
+ assert.deepEqual([chat.runs, chat.reasoning], ['xhigh', 'xhigh'], 'the agent runs on the choice again');
+ assert.equal((await readOptions(connection, { ...of, models: true })).options.reasoningEffort, 'xhigh');
+});
+
 // #5521: a session resumed afresh has no context in its usage until its next model call, so the Engine's own breakdown says it.
 const storedChat = async (/** @type {string|null} */ said) => {
  const conversation = randomUUID();
@@ -68,8 +130,8 @@ const storedChat = async (/** @type {string|null} */ said) => {
  return { conversation, session: made.session };
 };
 const wait = contextBuild.wait;
-beforeEach(() => { contextBuild.wait = 5; fake.settings.chat.agentBuilding = 0; });
-after(() => { contextBuild.wait = wait; });
+beforeEach(() => { contextBuild.wait = agentBuild.wait = 5; fake.settings.chat.agentBuilding = 0; });
+after(() => { contextBuild.wait = agentBuild.wait = wait; });
 
 test('a stored Conversation opened afresh resumes on the socket and reads its context, though it has not run since', async () => {
  const chat = await storedChat('stored');
@@ -94,6 +156,21 @@ test('a session whose agent is never built is asked a fixed number of times, and
  const read = await readOptions(connection, chat);
  assert.deepEqual([read.state, read.usage.context, read.options.model], ['found', undefined, 'fake-model']);
  assert.equal(fake.settings.chat.breakdowns.length, contextBuild.asks);
+});
+
+// A resumed session builds its agent behind the answer, with what its stored row holds: a choice made before would be lost.
+test('a chat just resumed takes an effort or fast mode only once its agent is built, and says so when it never is', async () => {
+ for (const [key, value] of [['effort', 'low'], ['fast', true]]) {
+  const chat = await storedChat('stored');
+  fake.settings.chat.agentBuilding = 8;
+  assert.equal((await set(connection, { ...chat, key, value })).state, 'saved', key);
+  assert.equal(fake.settings.chat.agentBuilding, 0, key);
+ }
+ const chat = await storedChat('stored');
+ fake.settings.chat.agentBuilding = 1000;
+ assert.deepEqual(await set(connection, { ...chat, key: 'effort', value: 'low' }), { state: 'unreachable' });
+ const read = await readOptions(connection, { ...chat, models: true });
+ assert.deepEqual([read.state, read.options.reasoningEffort], ['found', ''], 'no level is told as the chat\'s own');
 });
 
 test('a chat with no turn has no context, though the Engine counts its prompt and tools', async () => {

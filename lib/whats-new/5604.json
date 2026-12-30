@@ -1,5 +1,5 @@
 {
  "issue": 5604,
  "date": "2026-12-30",
- "en": { "title": "Choose the model and the thinking level of one conversation", "body": "Managers and Administrators pick both under the message box of their own conversation, for its next message on. The agent and every other conversation stay as they are, and one press goes back to the agent’s default. Only they now change a chat’s model and fast mode on the agent’s Activity tab too." }
+ "en": { "title": "Choose the model and the thinking level of one conversation", "body": "Managers and Administrators pick both under the message box of their own conversation, for its next message on. The agent and every other conversation stay as they are, and one press goes back to the agent’s default. Only they now change a chat’s model, thinking effort and fast mode on the agent’s Activity tab too." }
 }

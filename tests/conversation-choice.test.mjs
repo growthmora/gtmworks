@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { levelsOf, nearestLevel } from '../lib/engine-effort.mjs';
 import { readOffered } from '../lib/engine/models.mjs';
-import { agentBuild } from '../lib/engine/turns/choice.mjs';
+import { agentBuild } from '../lib/engine/turns/options.mjs';
 import { choose, openTurns, readChoice, readPicked, rerunTurn, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { logTurnFallback } from '../lib/conversation-start.mjs';
 import { offeredModels } from '../lib/provider-models.mjs';
@@ -48,7 +48,7 @@ test('a model and a level picked are that session\'s alone, for its next Turn, a
  const picked = await one.pick('model', 'openai-codex/big');
  assert.deepEqual([picked.state, picked.choice], ['saved', { provider: 'openai-codex', model: 'big', effort: 'low', levels: levelsOf(fake.settings.modelCapabilities.big) }]);
  assert.equal((await one.pick('effort', 'high')).state, 'saved');
- assert.deepEqual(fake.settings.chat.modelSets.map((/** @type {any} */ set) => [set.live, set.value, set.confirmed]), [[one.live().live, 'big --provider openai-codex --session --reasoning low', true]]);
+ assert.deepEqual(fake.settings.chat.modelSets.map((/** @type {any} */ set) => [set.live, set.value, set.confirmed]), [[one.live().live, 'big --provider openai-codex --session', true]], 'given no level of its own, it carries none');
  assert.deepEqual(fake.settings.chat.effortSets, [{ live: one.live().live, value: 'high' }]);
  assert.deepEqual((await one.say('on the pick')).on, { stored: one.session, model: 'big', effort: 'high' });
  assert.deepEqual((await other.say('as before')).on, { stored: other.session, model: 'fake-model', effort: 'low' });
@@ -116,7 +116,7 @@ test('while a Turn runs a pick is refused, the Turn goes on as it was, and it is
  const long = await sendTurn({ conversation: one.conversation, text: 'DELAY 1\nREPLY long' });
  await until(() => one.live().running, 'the Turn to run');
  for (const [key, value] of /** @type {const} */([['model', 'openai-codex/big'], ['effort', 'high'], ['default', undefined]])) assert.equal((await one.pick(key, value)).state, 'running', key);
- assert.deepEqual([fake.settings.chat.modelSets, fake.settings.chat.effortSets, one.live().model, one.live().reasoning], [[], [], 'fake-model', 'low']);
+ assert.deepEqual([fake.settings.chat.modelSets, fake.settings.chat.effortSets, one.live().model, one.live().runs], [[], [], 'fake-model', 'low']);
  fake.settings.chat.release(one.live().live); await over(one.conversation, long.turn);
  assert.equal((await one.pick('effort', 'high')).state, 'saved');
  assert.equal((await one.say('after it')).on.effort, 'high');

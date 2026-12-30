@@ -55,7 +55,7 @@ const open = async (page: Page, who: Who) => {
  return { conversation, session: await sessionOf(conversation) };
 };
 const sessionOf = async (conversation: string) => (await laneRowsAsync(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id as string;
-const live = (session: string) => [...fake.settings.chat.live.values()].find((chat: { stored: string }) => chat.stored === session) as { live: string; model: string; reasoning: string; running: boolean };
+const live = (session: string) => [...fake.settings.chat.live.values()].find((chat: { stored: string }) => chat.stored === session) as { live: string; model: string; runs: string; running: boolean };
 const post = (page: Page, conversation: string, key: string, value?: unknown) => page.request.post('/api/conversation-options', { data: { company, conversation, key, ...(value !== undefined ? { value } : {}) } });
 const readOf = (page: Page, conversation: string, more = '') => page.request.get(`/api/conversation-options?company=${company}&conversation=${conversation}${more}`);
 const sets = () => fake.settings.chat.modelSets.length + fake.settings.chat.effortSets.length;
@@ -77,7 +77,7 @@ for (const who of ['manager', 'admin'] as const) test(`${who}: a model and a thi
  await model(page, 'High').click();
  await expect(control(page)).toHaveText('gpt-5.5-codex-maxHigh', { timeout: 20000 });
  const mine = live(session).live;
- expect(fake.settings.chat.modelSets.at(-1)).toMatchObject({ live: mine, value: 'gpt-5.5-codex-max --provider openai-codex --session --reasoning low' });
+ expect(fake.settings.chat.modelSets.at(-1)).toMatchObject({ live: mine, value: 'gpt-5.5-codex-max --provider openai-codex --session' });
  expect(fake.settings.chat.effortSets.at(-1)).toEqual({ live: mine, value: 'high' });
  expect(fake.settings.profiles.get(profile)).toEqual(before);
  await say(page, 'On the pick.');
@@ -151,7 +151,7 @@ test('while a Turn runs the control only names what it runs on, a change is answ
  for (const [key, value] of [['model', 'anthropic/claude-opus-4-6'], ['effort', 'high'], ['default', undefined]] as const) {
   const answer = await post(page, conversation, key, value); expect([answer.status(), (await answer.json()).error], key).toEqual([409, 'chatChoiceRunning']);
  }
- expect([sets(), live(session).model, live(session).reasoning]).toEqual([before, 'gpt-5.5', 'low']);
+ expect([sets(), live(session).model, live(session).runs]).toEqual([before, 'gpt-5.5', 'low']);
  fake.settings.chat.release(live(session).live);
  await expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText('A long one.', { timeout: 20000 });
  await expect(control(page)).not.toHaveAttribute('aria-disabled', 'true');

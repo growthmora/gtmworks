@@ -1,4 +1,4 @@
-import { configSet, profileLevel } from './choice.mjs';
+import { configGet, configSet, profileLevel } from './choice.mjs';
 import { serverRequests, autoContinueNote, usageFields, knownCommands, requestPrefix, hex } from './words.mjs';
 import { laneClock } from '../lane.mjs';
 import { newVault } from './vault.mjs';
@@ -240,7 +240,7 @@ export function sessionsOf(ctx) {
  };
  // A saved session's model and provider follow its Engine profile unless the session was moved to another one.
  const profileProvider=name=>{ const held=settings.profiles.get(name); return held&&typeof held.provider==='string'&&held.provider&&held.provider!=='auto'?held.provider:'custom'; };
- const infoOf=chat=>({model:chat.served?.model??chat.model,provider:chat.served?.provider??chat.provider??profileProvider(chat.profile),tools:{},skills:{},lazy:true,desktop_contract:8,profile_name:chat.profile,running:chat.running,fast:chat.fast===true,reasoning_effort:chat.reasoning??'',show_reasoning:chat.showReasoning===true});
+ const infoOf=chat=>({model:chat.served?.model??chat.model,provider:chat.served?.provider??chat.provider??profileProvider(chat.profile),tools:{},skills:{},lazy:true,desktop_contract:8,profile_name:chat.profile,running:chat.running,fast:chat.fast===true,reasoning_effort:chat.runs??'',show_reasoning:chat.showReasoning===true});
  // An event of a live session: numbered, kept for session.events.since, and written to the socket it is bound to, if any.
  const emit=(chat,type,payload)=>{
   if(chat.gone) return;
@@ -269,7 +269,7 @@ export function sessionsOf(ctx) {
  const liveChat=(stored,profile)=>{
   const kept=store({stored});
   const chat={live:hex(8),stored,profile,model:kept?.model??engine.modelOf(profile),provider:kept?.provider??null,seq:0,ring:[],running:false,socket:null,
-   steers:[],queue:[],after:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,gone:false,prompt:'',images:[],fast:false,reasoning:kept?.effort??profileLevel(settings,profile),showReasoning:false};
+   steers:[],queue:[],after:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,gone:false,prompt:'',images:[],fast:false,reasoning:'',runs:kept?.effort??profileLevel(settings,profile),showReasoning:false};
   // Every socket that made or resumed the session is attached to it, and each event goes to all of them with one number
   // (23.1, 23.2). `socket` is the last one attached: set, it attaches one more; null detaches them all.
   chat.sockets=new Set();
@@ -429,6 +429,7 @@ export function sessionCalls(ctx) {
   }],
   // What one session runs on (#2103, #5604): ./choice.mjs.
   [['config.set'],({params,ok,fail,chatOf})=>{ const chat=chatOf(); return chat?configSet(ctx,chat,params,ok,fail):true; }],
+  [['config.get'],({params,ok,fail,chatOf})=>{ const chat=chatOf(); return chat?configGet(ctx,chat,params,ok,fail):true; }],
   // The pinned Engine lacks these (line 9.1).
   [['session.model','session.rewind'],({method,fail})=>{
    return fail(-32601,`unknown method: ${method} — not available on this Hermes backend`),true;
