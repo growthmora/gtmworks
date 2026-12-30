@@ -540,7 +540,7 @@ export async function teamChatStep(db:Database,{company,agent,reply,step}:{compa
  const read=await engine.botChat.read(chat.session,{offset:at.offset,limit:50});
  if(read.state!=='found') return {state:read.state==='missing'?'missing':'notNow'};
  const rows=[...read.prefix,...read.messages];
- const detail=replySteps(rows,rows.findIndex(own),{details:true}).steps?.list.at(-1-step)?.detail;
+ const detail=replySteps(rows,rows.findIndex(own),{details:true,profile:engine.profile}).steps?.list.at(-1-step)?.detail;
  return detail?{state:'found',detail}:{state:'missing'};
 }
 

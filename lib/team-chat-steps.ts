@@ -45,13 +45,13 @@ export const callsBefore=(rows:SessionMessage[],at:number)=>rowsBefore(rows,at).
  * led to it; and the thinking in its places among them (#5523), as every Member saw it while the Agent worked. A question's call is its card, never a Step (#2834). What a call made (a Routine, a Task, a sign-in, an Agent) names
  * a profile: the page's read names it for its reader and leaves out what they do not see (#4651, lib/team-chat-made.ts). `seconds`
  * is null when the Turn's start is on no row read. `details`: each Step carries what it opens to, for the read of one Step alone. */
-export function replySteps(rows:SessionMessage[],at:number,{details=false}:{details?:boolean}={}):Work {
+export function replySteps(rows:SessionMessage[],at:number,{details=false,profile}:{details?:boolean,profile?:string}={}):Work {
  if(!isReply(rows[at])) return {};
  let from=at-1;
  while(from>=0&&!startsTurn(rows[from])&&!isReply(rows[from])) from--;
  // The rows after `from` hold no start of a Turn, so they are read under one that stands for it, at its moment.
  const began={role:'user',content:'',timestamp:rows[Math.max(from,0)].timestamp} as SessionMessage;
- const read=stepsBetween([began,...rows.slice(from+1,at+1)],0,at-from,{details});
+ const read=stepsBetween([began,...rows.slice(from+1,at+1)],0,at-from,{details,profile});
  const list=(read?.list??[]).filter(step=>step.tool!==questionTool);
  const {took,...thoughts}=turnThoughts(rows.slice(from+1,at+1));
  return {...thoughts,...(list.length?{steps:{list,seconds:from<0?null:read!.seconds,...(took?{took}:{})}}:{})};
