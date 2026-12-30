@@ -264,7 +264,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   const answered=ended&&!!runEnd&&body.failedMessage===null; const ownCopy=sentRef.current.some(one=>one.run===run.current);
   if(keepAt&&run.current) keepRun(keepAt,answered||ownCopy?null:run.current,askedBy.current);
   if(ended) {
-   if(body.failedMessage!==null) { setFailedTurn({id:body.failedMessage,cause:runEnd?.cause,resets:runEnd?.resets,asked:askedBy.current?.run===named?askedBy.current.asked:undefined}); unansweredIds.current.add(body.failedMessage); }
+   if(body.failedMessage!==null) { setFailedTurn({id:body.failedMessage,cause:runEnd?.cause,limited:runEnd?.limited,resets:runEnd?.resets,asked:askedBy.current?.run===named?askedBy.current.asked:undefined}); unansweredIds.current.add(body.failedMessage); }
    run.current=null;
   }
   return body;

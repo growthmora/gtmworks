@@ -194,11 +194,14 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
   {message.kind==='answer'&&message.failed&&<p className="note" role="status">{c('conversationAnswerNotDelivered')}</p>}
   {message.lost&&<p className="note" data-outcome="lost">{t('conversationRunLost')}</p>}
   {/* A team chat turn of the reader's that ended with no reply (#3250): said under the message it was, never the newest,
-      with why and where it is fixed when the Engine named a cause a retry cannot fix (#4397). */}
+      with why and where it is fixed when the Engine named a cause a retry cannot fix (#4397), or, when a rate limit ended
+      it, with the limit's reset, as a Conversation says it (#2520). */}
   {/* Try again sends it as it was sent, its files with it (#5378); absent once this tab holds its files no more. */}
-  {message.unanswered&&<p className="note" role="alert" data-outcome={message.unanswered===true?'not-answered':modelOutcome(message.unanswered.cause)}>
+  {message.unanswered&&(message.unanswered!==true&&'limited' in message.unanswered
+   ?<LimitLine kept agent={agentName} resets={message.unanswered.resets} again={canSendAgain&&!sendAgainBusy?()=>sendAgain(message.id):undefined}/>
+   :<p className="note" role="alert" data-outcome={message.unanswered===true?'not-answered':modelOutcome(message.unanswered.cause)}>
    {message.unanswered===true?t(canSendAgain?'teamChatNoAnswer':'teamChatNotAnswered'):<ModelLine cause={message.unanswered.cause} agent={agentName} slug={slug} owner={message.unanswered.owner} resets={message.unanswered.resets}/>}
-   {canSendAgain&&<> <button type="button" className="link-btn" disabled={sendAgainBusy} onClick={()=>sendAgain(message.id)}>{c('conversationTryAgain')}</button></>}</p>}
+   {canSendAgain&&<> <button type="button" className="link-btn" disabled={sendAgainBusy} onClick={()=>sendAgain(message.id)}>{c('conversationTryAgain')}</button></>}</p>)}
   {message.unsent&&<UnsentLine agent={agentName} again={canSendAgain?()=>sendAgain(message.id):undefined} busy={sendAgainBusy}/>}
  </li>;
  }
