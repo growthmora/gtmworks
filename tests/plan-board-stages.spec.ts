@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { test, expect, freshSeed, laneHeld, laneRowsAsync, laneRunAsync as query, laneWaits } from './fresh-seed';
 import type { APIRequestContext, Browser } from '@playwright/test';
@@ -11,8 +10,7 @@ import { signIn } from './sign-in';
 // #5657: a board that runs content through stages. A card button names the lists it shows in, and a press on a card that
 // has left them is refused; and a rule hears the reviewer's answer, each answer its own trigger, once, and only while what
 // was answered still stands. Through gtmworks's gate and the member tools' route on the real database, then in the browser
-// at 1440 and 390 px by keyboard, with a long list name in Arabic and English. Screenshots for the delivery record are
-// written to design/compare/5657 when DELIVERY_SHOTS is set.
+// at 1440 and 390 px by keyboard, with a long list name in Arabic and English.
 const people={manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003'};
 const company='10000000-0000-0000-0000-000000000001';
 const nour={id:'a5657000-0000-4000-8000-000000000001',name:'Nour',profile:'ag-a5657000000040008000000000000001'};
@@ -248,11 +246,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]) test(`at
  test.setTimeout(180000);
  const admin=await signedIn(browser,'manager@example.com',viewport), reviewer=await signedIn(browser,'reviewer@example.com',viewport);
  const {page,inner}=admin;
- const shot=async(name:string,of=page)=>{
-  const path=`design/compare/5657/${name}-${viewport.width}.png`;
-  if(process.env.DELIVERY_SHOTS) mkdirSync('design/compare/5657',{recursive:true});
-  await of.screenshot({animations:'disabled',...(process.env.DELIVERY_SHOTS?{path}:{path:test.info().outputPath(`${name}.png`)})});
- };
+ const shot=async(name:string,of=page)=>{ await test.info().attach(name,{body:await of.screenshot({animations:'disabled'}),contentType:'image/png'}); };
  try {
   const {board,lists:[draft,review,done]}=await boardWith(admin.request,'Spring campaign',['Draft',longName,'Published']);
   const card=await cardIn(admin.request,draft,'منشور إطلاق حملة الربيع Spring launch post');
