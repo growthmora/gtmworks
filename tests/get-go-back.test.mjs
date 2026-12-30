@@ -432,6 +432,8 @@ test('a restore to a release that was cut off is finished by the updater, and no
  assert.notEqual(cut.status,0);
  assert.equal(m.file('.gtmworks-restoring'),`${archive}\nv1.2.3\n\n`);
  const command=`gtmworks restore '${archive.replace("'","'\\''")}' --version v1.2.3 --yes --no-backup`;
+ // The run itself says what to do, after whatever tool error stopped it.
+ assert.ok(cut.stderr.includes(`The restore did not finish (the reason is above), so gtmworks does not serve until it does. The updater tries again; or put the reason right (a full disk: free space) and run: ${command}.\n`),cut.stderr);
  for(const args of [['install'],['update'],['restore',archive]]) {
   m.clear();
   const refused=m.gtmworks(args);
@@ -455,6 +457,15 @@ test('a restore to a release that was cut off is finished by the updater, and no
  assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
  for(const file of ['.gtmworks-restoring','.gtmworks-restore-tried','.gtmworks-pending']) assert.equal(existsSync(join(m.dir,file)),false,file);
  m.clear(); ok(m.gtmworks(['updater'])); assert.deepEqual(m.steps(),[]);
+});
+
+test('a go-back that stops names the backup it took of the data from before', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.10.0']));
+ ok(m.gtmworks(['backup']));
+ const cut=m.gtmworks(['restore',join(m.dir,'backups/gtmworks-test.tgz'),'--version','v1.2.3','--yes'],{extra:{RESTORE_FAILS:'1'}});
+ assert.notEqual(cut.status,0);
+ assert.match(cut.stderr,/run: gtmworks restore .* --version v1\.2\.3 --yes --no-backup\. The data from before is in .*gtmworks-test\.tgz\./);
 });
 
 test('a plain restore that was cut off is run again, or only started when its data is back', t => {
