@@ -32,6 +32,8 @@ export function drawDatesPopover(card, close) {
   const reminder = el('select', { 'aria-label': t('setReminder'), disabled: !card.due }, el('option', { value: '', text: t('reminderNone') }),
     Object.entries(reminderWords).map(([value, text]) => el('option', { value, text, selected: card.reminder === Number(value) })));
   const error = el('p', { class: 'error', role: 'alert' });
+  // Why a Save was refused is said above the actions, which a low window keeps over the box's end (#5475): brought into sight.
+  const refuse = words => { error.textContent = words; error.scrollIntoView({ block: 'nearest' }); };
 
   // The calendar: one month at a time, the days of the boxes marked, the range between them shaded.
   let month = new Date((dueOn.checked ? parsed(dueDay.value) : null) ?? (startOn.checked ? parsed(startDay.value) : null) ?? now);
@@ -88,7 +90,7 @@ export function drawDatesPopover(card, close) {
   drawGrid();
 
   const save = dates => {
-    if (dates.start && dates.due && dates.start > dates.due) { error.textContent = t('startAfterDue'); return; }
+    if (dates.start && dates.due && dates.start > dates.due) { refuse(t('startAfterDue')); return; }
     // The card as the page has it now: a board read again while the form was open has a new one in its place.
     const card = cardOf(shownCard.id)?.card;
     if (!card) return close();
@@ -102,7 +104,7 @@ export function drawDatesPopover(card, close) {
   // the hour a clock reads twice) moves nothing; one set or changed is read on this browser's clock.
   const shown = { startDay: startDay.value, dueDay: dueDay.value, dueTime: dueTime.value };
   const asked = () => {
-    if ((startOn.checked && !parsed(startDay.value)) || (dueOn.checked && !parsed(dueDay.value))) { error.textContent = t('dateInvalid'); return null; }
+    if ((startOn.checked && !parsed(startDay.value)) || (dueOn.checked && !parsed(dueDay.value))) { refuse(t('dateInvalid')); return null; }
     const dueAt = !dueOn.checked || !dueDay.value ? null
       : card.due && dueDay.value === shown.dueDay && dueTime.value === shown.dueTime ? card.due
         : new Date(`${dueDay.value}T${dueTime.value || '12:00'}`).toISOString();
