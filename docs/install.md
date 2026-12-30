@@ -147,7 +147,8 @@ again: until setup is finished it prints the same link, and afterwards the
 sign-in address instead.
 
 Port **3000** (app and Supabase gateway) must be free; it binds **only to
-127.0.0.1**. For a remote server, forward it over SSH
+127.0.0.1**: an install on a machine where another program holds it stops before
+it migrates anything. For a remote server, forward it over SSH
 (`ssh -L 3000:localhost:3000 your-server`) and open the setup link there. On a
 fresh install, enter your name, email, a password of at least 10 characters
 (twice) and your first company name; you are signed in at once, with no email
