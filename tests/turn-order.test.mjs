@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { existsSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { withoutQuestions, workRows } from '../lib/turn-work.mjs';
+import { withoutQuestions, workRows } from '../lib/conversation-work.mjs';
 import { withThought } from '../lib/live-steps.mjs';
 
 // #5523: a Turn's thinking and Steps are drawn in the order they happened. The Engine keeps each stretch of reasoning on the row of

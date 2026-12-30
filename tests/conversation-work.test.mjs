@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stepWords } from '../lib/step-words.mjs';
-import { workDone, workRows } from '../lib/turn-work.mjs';
+import { workDone, workRows } from '../lib/conversation-work.mjs';
 
 // #5660: the line over a reply says what its Agent did, by kind, and opens to a row for each thing in the order it happened.
 const messages=JSON.parse(readFileSync(new URL('../lib/messages/conversation.en.json',import.meta.url),'utf8'));

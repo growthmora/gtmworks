@@ -343,7 +343,7 @@ test('a Run that made an Agent and ended while the page is drawn again with no o
 });
 
 test('a turn waiting behind another person\'s Run says whom the Agent works for', async () => {
- const screen = await render(chat({ ...working, working: 'Mona Adel', workingFor: 'Mona Adel' }));
+ await render(chat({ ...working, working: 'Mona Adel', workingFor: 'Mona Adel' }));
  await expect.poll(() => document.querySelector('.activity')?.textContent).toBe('AdsWorking for Mona Adel');
  expect(words()).toBe('Thinking');
 });

@@ -2,13 +2,13 @@
 // What an Agent did in a Turn, or in the part of one a steer cut (#5523, #5660): one quiet line over the reply's words, and the card it
 // opens to, a row for each piece of thinking and each call in the order they happened. While the Agent works the line says what
 // it does now and for how long, after a small moving mark; once the work ends the same line says what was done, by kind
-// (lib/turn-work.mjs). It is closed until the person opens it, and stays as they left it as calls come and when the reply lands.
+// (lib/conversation-work.mjs). It is closed until the person opens it, and stays as they left it as calls come and when the reply lands.
 // One drawing for the Turn at work and the stored reply, in a private Conversation, its first preview, a Team chat and a
 // Routine's run.
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { thoughtLabel } from '@/lib/thinking-label.mjs';
-import { workDone, workRows } from '@/lib/turn-work.mjs';
+import { workDone, workRows } from '@/lib/conversation-work.mjs';
 import type { RunStep, Thought } from '@/lib/conversations';
 import { RunningTime } from '@/app/running-time';
 import { saidOf, Step, useCallNames, type StepOpening, type StepsBidiText, type StepsText } from '@/app/run-steps';

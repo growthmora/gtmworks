@@ -16,7 +16,7 @@ import { anyAgent, takeFileTags } from '@/lib/media-tags.mjs';
 import { AgentBubble, ReplyTurn } from '@/app/agent-reply';
 import { TurnWork, type Folds, type WorkingOn } from '@/app/turn-work';
 import { questionTool } from '@/lib/step-words.mjs';
-import { withoutQuestions } from '@/lib/turn-work.mjs';
+import { withoutQuestions } from '@/lib/conversation-work.mjs';
 import type { RunStep, Thought } from '@/lib/conversations';
 
 // The Run's view while the place it works in waits on it, null while there is none to draw: nothing works, or no Run has

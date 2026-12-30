@@ -5,7 +5,7 @@ promise: While a provider, the summary of the earlier conversation or the person
 promise: A card opened while the Agent works shows its newest rows, no taller for eighty calls more, and stays open, with what was opened in it, as calls come, when a steer cuts the Turn and once the reply lands, on the same elements (#5124, #5523, #5660).
 promise: On a phone the line and its rows are 44px to press and one line each, in both directions (#5660).
 runtime: 3 s
-also guarded by: turn-work.test.mjs (the words and the rows)
+also guarded by: conversation-work.test.mjs (the words and the rows)
 also guarded by; turn-order.test.mjs (the order read from the Engine's rows)
 also guarded by; team-chat.spec.ts, conversation-socket.spec.ts (live, after a reload and stored, in a real page)
 decision: new (#5523)

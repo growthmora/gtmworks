@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { openTurn, openTurns, sendTurn, steerTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 import { foldedLines, viewFolder, withThought } from '../lib/live-steps.mjs';
-import { workRows } from '../lib/turn-work.mjs';
+import { workRows } from '../lib/conversation-work.mjs';
 import { fake, connection, until, liveOf, ended, asking, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs).
