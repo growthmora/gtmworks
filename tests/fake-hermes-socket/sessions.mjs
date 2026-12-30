@@ -68,6 +68,8 @@ export function sessionsOf(ctx) {
   // A person's Turn whose model call fails in a way the Engine does not retry (#1511), as an `ERROR <code> <words>` line of
   // its text does, without the words in the message: (the turn's text, the live session) → the error surface's code, the
   // Engine's error words and the text its message.complete says (the error's words when none), or null to run it.
+  // Whether the model reads images itself, so the rows of its Turns end in a placeholder line for each (part 18, #5653).
+  readsImages:false,
   failWith:/** @type {((text:string,chat:any)=>{code:string,error:string,text?:string}|null)|null} */(null),
   // How long an approval waits (approvals.timeout), and a question (clarify's timeout); a test shortens them.
   approvalTimeout:300000,clarifyTimeout:300000,

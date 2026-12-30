@@ -228,6 +228,30 @@ test('a rate-limited Turn that carried an image is retried with the same image s
  assert.deepEqual(fake.settings.chat.turnImages.slice(turns),[[shot],[shot]]);
 });
 
+// #5653: the row of a Turn whose model reads images itself ends in a placeholder line too.
+test('on a model that reads images, a queued message is known by its row and a retry sends its words and its image once',async()=>{
+ fake.settings.chat.readsImages=true;
+ try {
+  const conversation=randomUUID();
+  const {session}=await openTurns(connection,{conversation,session:null});
+  const mine=()=>fake.settings.sessions.get(session).messages.filter(each=>each.role==='user');
+  const picture=()=>attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true});
+  await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+  await picture();
+  const queued=await sendTurn({conversation,text:'REPLY second'}); assert.equal(queued.state,'queued');
+  await until(()=>fake.settings.chat.release(liveOf(session).live),'the first Turn\'s hold');
+  await ended(conversation,2);
+  const stored=mine().at(-1); assert.match(stored.content,/^REPLY second\n@image:\S+\n\[screenshot\]$/);
+  assert.equal(turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===queued.turn).row,stored.row_id);
+  await picture();
+  await sendTurn({conversation,text:'LIMIT 1\nREPLY third'});
+  await until(()=>fake.settings.sessions.get(session).messages.some(each=>each.role==='assistant'&&each.content==='third'),'the retry\'s reply');
+  assert.equal(mine().length,3); assert.match(mine().at(-1).content,/^LIMIT 1\nREPLY third\n@image:\S+\n\[screenshot\]$/);
+  assert.doesNotMatch(fake.settings.chat.submitted.at(-1).params.text,/@image|\[screenshot/);
+  assert.equal(fake.settings.chat.turnImages.at(-1).length,1);
+ } finally { fake.settings.chat.readsImages=false; }
+});
+
 test('a retry sends what the person wrote, never the line the Engine added about the Agent\'s Screen (#5400)',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});

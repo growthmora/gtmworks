@@ -395,6 +395,8 @@ Run on 2026-12-05, as Hermes Desktop attaches a person's files to a chat
 | A large paste | the same, `name: pasted_content_<stamp>_<tag>.txt` | As a text file: its words are inlined. The Desktop names a paste over 3,000 characters this way and draws it as "Pasted content". |
 | A link | `@url:<link>` at the head of the text | The Engine fetches the page with its own web tool when the turn runs (`agent/context_references.py`, `tools/web_tools.py web_extract_tool`) and puts its words in the model's call. On this stack, which has no route out, it put "--- Context Warnings --- - @url:<link>: no content extracted" there instead. |
 | The record | `GET /api/sessions/<id>/messages` | A person's row keeps its text as sent, each `@file:` and `@url:` line included, and each image as an `@image:<path>` line after the words (`tui_gateway/session_history.py`). |
+| The record, on a model that reads images itself (#5653) | the same | Not run by the probe, whose fake model reads none: read in the pinned Engine's code (`_persist_turn_message`; `session_rules/turns.py` `_durable_content`, `_image_marker`) and seen in the rows of two live installs. The `@image:` lines are followed by one `[screenshot]` line for each image (`[screenshot detail=high]` where the image was sent with a detail). The Engine's own display takes them off (`_strip_trailing_screenshot_placeholders`); its `/messages` route does not. |
+| The same request, restated as the session was summed up (#5653) | the same | Seen the same way: the words, a blank line, one `[Image attached at: <path>]` line for each image, then one `[image]` line for each. |
 
 So gtmworks sends each file once, with the message, and keeps no copy: the Engine holds it with the session.
 
