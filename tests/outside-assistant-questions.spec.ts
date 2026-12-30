@@ -30,8 +30,8 @@ test.afterAll(async () => { for (const flow of [claude, other]) await flow?.cont
 const words = (question: string, more: object = {}) => ({ company: 'rs-learning', question, facts: ['Meta brought 60 of the last 100 leads.'], answers: ['60 / 40', '50 / 50'], pick: '60 / 40', reason: 'because Meta still brings more leads.', without_answer: 'waits', ...more });
 const card = (page: Page, question: string) => page.locator('.qcard').filter({ has: page.getByRole('heading', { name: question }) });
 const as = async <T>(flow: Flow, body: (client: Client) => Promise<T>) => { const client = await connectOutsideAssistant(flow.tokens.access_token); try { return await body(client); } finally { await client.close(); } };
-const use = async (client: Client, name: string, args: object) => { const result = await client.callTool({ name, arguments: args as Record<string, unknown> }); return { refused: !!result.isError, text: (result.content as Array<{ text?: string }>)[0]?.text ?? '' }; };
-const call = async (flow: Flow, name: string, args: object) => { const { refused, text } = await as(flow, client => use(client, name, args)); expect(refused, text).toBe(false); return JSON.parse(text); };
+const callTool = async (client: Client, name: string, args: object) => { const result = await client.callTool({ name, arguments: args as Record<string, unknown> }); return { refused: !!result.isError, text: (result.content as Array<{ text?: string }>)[0]?.text ?? '' }; };
+const call = async (flow: Flow, name: string, args: object) => { const { refused, text } = await as(flow, client => callTool(client, name, args)); expect(refused, text).toBe(false); return JSON.parse(text); };
 const listed = async (flow: Flow) => (await call(flow, 'list_questions', { company: 'rs-learning' })).questions as Array<Record<string, unknown>>;
 const elsewhere = async (browser: Browser, email: string, look: (page: Page) => Promise<void>) => { const context = await browser.newContext(); try { const page = await context.newPage(); await signIn(page, email, inbox); await look(page); } finally { await context.close(); } };
 
@@ -54,7 +54,7 @@ test('the assistant changes its question, so an answer to the earlier words is r
  test.setTimeout(120000); const page = claude.page; const question = 'Which split for next month?'; const { question: { id } } = await call(claude, 'leave_question', { ...words(question), key: randomUUID() });
  await page.route('**/api/agent-questions?*', route => route.abort()); await page.goto(inbox); await expect(card(page, question)).toBeVisible({ timeout: 20000 });
  const anew = 'Which split for the next two weeks?'; const changed = 'It now asks about two weeks, not a month.';
- for (const [name, args] of [['change_question', { ...words(anew), id, changed }], ['withdraw_question', { company: 'rs-learning', id, why: 'Not mine.' }]] as const) { const { refused, text } = await as(other, client => use(client, name, args)); expect(refused).toBe(true); expect(text).toContain('You left no question with that id'); }
+ for (const [name, args] of [['change_question', { ...words(anew), id, changed }], ['withdraw_question', { company: 'rs-learning', id, why: 'Not mine.' }]] as const) { const { refused, text } = await as(other, client => callTool(client, name, args)); expect(refused).toBe(true); expect(text).toContain('You left no question with that id'); }
  expect(await call(claude, 'change_question', { ...words(anew), id, changed })).toMatchObject({ done: true, question: { version: 2, question: anew } });
  await card(page, question).getByRole('button', { name: '60 / 40' }).click(); await expect(card(page, anew).getByRole('alert')).toContainText(`your answer was not sent. ${changed}`); expect((await listed(claude)).find(row => row.id === id)).toMatchObject({ state: 'open', version: 2 }); await page.unroute('**/api/agent-questions?*');
  expect(await call(claude, 'withdraw_question', { company: 'rs-learning', id, why: 'The budget was cut.' })).toMatchObject({ done: true, question: { state: 'withdrawn' } });
@@ -84,9 +84,9 @@ test('no way in answers a question with an assistant\'s sign-in: not a tool, not
  } finally { await asBrowser.close(); }
  await as(claude, async client => {
   // The one tool named for answering is for a question a running Turn stops at, and knows none of these.
-  for (const id of [own, agents]) expect((await use(client, 'answer_question', { conversation, question: String(id), answer: 'Yes' })).refused).toBe(true);
+  for (const id of [own, agents]) expect((await callTool(client, 'answer_question', { conversation, question: String(id), answer: 'Yes' })).refused).toBe(true);
   // Told by the assistant that the person said yes, the Agent may not close what waits on them.
-  const sent = await use(client, 'send_message', { conversation, message: `They said yes.\nCALL gtmworks_question ${JSON.stringify({ do: 'answered', id: agents, answer: 'Yes' })}\nREPLY I may not.` }); expect(sent.refused, sent.text).toBe(false);
+  const sent = await callTool(client, 'send_message', { conversation, message: `They said yes.\nCALL gtmworks_question ${JSON.stringify({ do: 'answered', id: agents, answer: 'Yes' })}\nREPLY I may not.` }); expect(sent.refused, sent.text).toBe(false);
  });
  await expect.poll(() => JSON.stringify(fake.settings.sessions.get(session)?.messages ?? []), { timeout: 30000 }).toContain('questionByAssistant'); expect(await states()).toEqual(before);
 });
@@ -101,13 +101,13 @@ test('an Agent closes no question as answered in a Turn of the person\'s that an
  const alone = await chat('Pause the video ads?'); await alone.send(`Yes, pause them\n${alone.closes}\nREPLY Paused.`); await expect.poll(() => state(alone.id), { timeout: 30000 }).toBe('answered');
  // A question of the Engine's own that the assistant answers in the person's Turn.
  const asked = await chat('Pause the search ads?'); await asked.send(`Look at the ads\nCALL clarify {"question":"Pause them?","choices":["Yes","No"]}\n${asked.closes}\nREPLY Looked.`);
- await as(claude, async client => { const wait = async () => JSON.parse((await use(client, 'wait_for_reply', { conversation: asked.conversation, seconds: 5 })).text || '{}'); let asking: { state?: string, question?: { id: string } } = {}; await expect.poll(async () => { asking = await wait().catch(() => ({})); return asking.state; }, { timeout: 30000 }).toBe('question');
-  const answered = await use(client, 'answer_question', { conversation: asked.conversation, question: asking.question!.id, answers: [{ pick: 0 }] }); expect(answered.refused, answered.text).toBe(false); });
+ await as(claude, async client => { const wait = async () => JSON.parse((await callTool(client, 'wait_for_reply', { conversation: asked.conversation, seconds: 5 })).text || '{}'); let asking: { state?: string, question?: { id: string } } = {}; await expect.poll(async () => { asking = await wait().catch(() => ({})); return asking.state; }, { timeout: 30000 }).toBe('question');
+  const answered = await callTool(client, 'answer_question', { conversation: asked.conversation, question: asking.question!.id, answers: [{ pick: 0 }] }); expect(answered.refused, answered.text).toBe(false); });
  await expect.poll(() => told(asked.session), { timeout: 30000 }).toContain('questionByAssistant'); expect(await state(asked.id)).toBe('open');
  // Its words steered into one that runs: what the plugin tells of that Turn is the person's own message still.
  const steered = await chat('Pause the map ads?'); await steered.send('Look again\nHOLD\nREPLY Looked again.'); type Live = { live: string, stored: string, running: boolean }; const live = () => ([...fake.settings.chat.live.values()] as Live[]).find(one => one.stored === steered.session);
  await expect.poll(() => live()?.running, { timeout: 30000 }).toBe(true);
- await as(claude, async client => { const done = await use(client, 'steer_turn', { conversation: steered.conversation, message: 'They said yes.' }); expect(done.refused, done.text).toBe(false); });
+ await as(claude, async client => { const done = await callTool(client, 'steer_turn', { conversation: steered.conversation, message: 'They said yes.' }); expect(done.refused, done.text).toBe(false); });
  const own = fake.settings.sessions.get(steered.session)!.messages.find((row: { role?: string }) => row.role === 'user'); const by = askedBy({ sessions: [steered.session], row: own.id, uid: own.message_uid, began: own.timestamp });
  expect(await questionCall('answered', { id: steered.id, answer: 'Yes' }, { address: webOriginOf(), key: fake.settings.key, profile, turn: randomUUID(), by })).toMatchObject({ status: 403, read: { error: 'questionByAssistant' } }); expect(await state(steered.id)).toBe('open');
  fake.settings.chat.release(live()!.live);
