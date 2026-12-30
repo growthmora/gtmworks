@@ -161,7 +161,7 @@ The role that can do everything in its company; only an Administrator can make a
 _Avoid_: Owner (old name until 2026-11-26), super admin
 
 **Install owner / صاحب التثبيت**:
-The person who runs the install from its server: installs and updates it, makes Companies, and sets how people reach it. An install owner enters a Company only as one of its Members. Their account in the app is the one first-run made with the server's setup code, or the Administrator it was handed to with `gtmworks install-owner --email` on the server (#2685): only they press Update now and open Settings › Backup (#917), and only they open a Company's Engine dashboard, in a Company they are an Administrator of (#915).
+The person who runs the install from its server: installs and updates it, makes Companies, and sets how people reach it. An install owner enters a Company only as one of its Members. Their account in the app is the one first-run made with the server's setup code, or the Administrator it was handed to with `gtmworks install-owner --email` on the server (#2685): only they press Update now and open Settings › Backup (#917), and only they open a Company's Engine dashboard, in a Company they are an Administrator of (#915). Decided and not built yet: the install's Craft is theirs, and they pick the Companies that take it (ADR 0108).
 _Avoid_: admin, super admin, agency, instance admin
 
 **Updater / المحدّث**:
@@ -379,8 +379,16 @@ Other people's code that gives one Agent a tool, from Hermes's own catalogue, wh
 _Avoid_: extension; Add-on (a gtmworks part of its own, as the Plan board is)
 
 **Company's shared Skills / مهارات الشركة المشتركة**:
-One folder of Skills per Company, kept in the Company's shared space (`cs-<company id>`), which every Agent of that Company reads. The Company knowledge is kept there: what the whole team shares. No Run ever starts on the shared space.
+One folder of Skills per Company, kept in the Company's shared space (`cs-<company id>`), which every Agent of that Company reads. The Company knowledge is kept there: what the whole team shares. No Run ever starts on the shared space. Decided and not built yet: in a Company picked for it the Craft stands there too, for reading only (ADR 0108), and the Company knowledge goes once the Company memory is there (ADR 0109).
 _Avoid_: team skills, global skills
+
+**Craft / الصنعة**:
+The way of doing a thing, written as Skills that hold no fact of a Company: methods, guides for a case, and what the install owner likes in any Company's work. It is the install owner's own, kept once for the install, and gtmworks ships with none. They pick the Companies that take it, and it grows only when they ask for it and have read the text. Decided and not built yet (ADR 0108).
+_Avoid_: playbook, know-how, best practices, templates; Company memory (what is true of one Company)
+
+**Company memory / ذاكرة الشركة**:
+What a Company's Agents know about it together: the pages they write and read (its customers, numbers, taste, strategy and decisions) and the recall that finds the page a question needs. It never leaves the Company, and each Agent's own memory is apart from it. Decided and not built yet (ADR 0109).
+_Avoid_: wiki, knowledge base, memory bank
 
 **Install-wide / للتثبيت كله**:
 A setting the install holds once for every Company, such as the address people reach it at. Changing it changes it for every Company. A model sign-in is never install-wide: each Company signs in on its own Engine.
