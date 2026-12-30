@@ -29,6 +29,33 @@ test('an image shown in place is kept by the browser, while a download, a PDF an
  assert.deepEqual([notes['Cache-Control'],notes['Content-Type']],['private, no-store','application/octet-stream']);
 });
 
+test('an MP4 video is played in place only when it is asked for to play, by a page that may load it alone (#5555)', () => {
+ const id='0b0a0000-0000-4000-8000-000000000001', video={name:'reel.mp4',type:'video/mp4'};
+ const played=fileAnswer(video,id,false,true);
+ assert.deepEqual([played['Content-Type'],played['Cache-Control']],['video/mp4','private, max-age=31536000, immutable']);
+ assert.match(String(played['Content-Disposition']),/^inline; /);
+ assert.match(String(played['Content-Security-Policy']),/media-src 'self'/);
+ // Opened as any file it is a download, and nothing else is played, whatever its address asks.
+ assert.equal(fileAnswer(video,id,false)['Content-Type'],'application/octet-stream');
+ for(const type of ['video/webm','text/html','application/octet-stream']) assert.equal(fileAnswer({name:'x',type},id,false,true)['Content-Type'],'application/octet-stream',type);
+ assert.doesNotMatch(String(fileAnswer({name:'x.png',type:'image/png'},id,false,true)['Content-Security-Policy']??''),/media-src/);
+});
+
+test('an MP4 video is kept as one only when its bytes are, and a part of a file is read by its range alone (#5555)', async () => {
+ assert.equal(keptType('video/mp4',Buffer.from('\0\0\0\x20ftypisom','latin1')),'video/mp4');
+ assert.equal(keptType('video/mp4',Buffer.from('<script>alert(1)</script>')),'application/octet-stream');
+ const id='0b0a0000-0000-4000-8000-00000000beef';
+ const {calls,fetching}=fakeStorage(()=>new Response('by',{status:206,headers:{'content-range':'bytes 0-1/5'}}));
+ const part=await readFile(company,id,{storage,fetching,range:'bytes=0-1'});
+ assert.equal(part?.status,206);
+ assert.equal(/** @type {Record<string,string>} */(calls[0].init.headers).range,'bytes=0-1');
+ // A range past the end is said as one, not as a file that is not there.
+ assert.equal((await readFile(company,id,{storage,fetching:fakeStorage(()=>new Response('',{status:416})).fetching,range:'bytes=9-'}))?.status,416);
+ const whole=fakeStorage(()=>new Response('bytes'));
+ await readFile(company,id,{storage,fetching:whole.fetching});
+ assert.equal('range' in /** @type {Record<string,string>} */(whole.calls[0].init.headers),false);
+});
+
 test('a card front\'s cover copy is made once beside the original, read from there next time, and nothing when it cannot be made (#3916)', async () => {
  const id='0b0a0000-0000-4000-8000-00000000c0fe', front=frontFileId(id), storage={url:'http://storage.test',key:'service-key'};
  assert.match(front,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);

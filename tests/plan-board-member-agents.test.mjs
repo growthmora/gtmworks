@@ -46,7 +46,7 @@ test('a member Agent reaches a board Member\'s card routes and its own; a board\
  for(const [method,path] of [['GET','/api/agent/boards'],['GET',`/api/boards/${board}`],['GET',`/api/agent/cards/${card}`],['POST',`/api/agent/lists/${board}/cards`],
   ['PATCH',`/api/cards/${card}`],['POST',`/api/agent/cards/${card}/move`],['POST',`/api/cards/${card}/members`],['DELETE',`/api/cards/${card}/members/${agent}`],
   ['POST',`/api/cards/${card}/labels`],['PUT',`/api/cards/${card}/fields/${board}`],['PUT',`/api/cards/${card}/cover`],['POST',`/api/cards/${card}/checklists`],
-  ['POST',`/api/checklists/${board}/items`],['PATCH',`/api/items/${board}`],['DELETE',`/api/items/${board}`],['POST',`/api/cards/${card}/comments`]]) {
+  ['POST',`/api/checklists/${board}/items`],['PATCH',`/api/items/${board}`],['DELETE',`/api/items/${board}`],['POST',`/api/cards/${card}/comments`],['POST',`/api/cards/${card}/content`]]) {
   const got=await ask(method,path);
   assert.ok(got.status<300,`${method} ${path}: ${got.status}`);
  }
@@ -56,6 +56,7 @@ test('a member Agent reaches a board Member\'s card routes and its own; a board\
  for(const [method,path] of [['GET','/'],['GET',`/b/${board}`],['GET','/api/boards'],['POST','/api/boards'],['PATCH',`/api/boards/${board}`],
   ['POST',`/api/boards/${board}/members`],['DELETE',`/api/boards/${board}/members/${agent}`],['GET',`/api/boards/${board}/rules`],['POST',`/api/boards/${board}/rules`],
   ['POST',`/api/boards/${board}/lists`],['POST',`/api/boards/${board}/labels`],['DELETE',`/api/labels/${board}`],['DELETE',`/api/comments/${board}`],
+  ['PUT',`/api/boards/${board}/content-reviewer`],['GET',`/api/boards/${board}/content`],['DELETE',`/api/cards/${card}/content`],['POST',`/api/cards/${card}/content/allow`],['POST',`/api/content/${card}/answer`],
   ['GET','/api/agent/card'],['POST','/api/agent/comments'],['GET','/api/me/agents']]) {
   assert.equal((await ask(method,path)).status,404,`${method} ${path}`);
  }

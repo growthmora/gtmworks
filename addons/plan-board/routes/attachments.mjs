@@ -22,14 +22,14 @@ export function storedOf(request) {
  * for the file's life (its id never changes, #3916); a download, a PDF and every other answer is never kept.
  * @param {{name:string,type:string}} file @param {string|null} id @param {boolean} save
  */
-export function fileAnswer(file,id,save) {
- const inPlace=!save&&viewable(file.type);
+export function fileAnswer(file,id,save,play=false) {
+ const inPlace=!save&&(viewable(file.type)||(play&&file.type==='video/mp4'));
  const kept=inPlace&&file.type!=='application/pdf';
  const named=encodeURIComponent(file.name).replace(/['()*]/g,mark=>`%${mark.charCodeAt(0).toString(16).toUpperCase()}`);
  return {...(id?{[fileHeaders.send]:id}:{}),'Content-Type':inPlace?file.type:'application/octet-stream',
   'Content-Disposition':`${inPlace?'inline':'attachment'}; filename*=UTF-8''${named}`,
   'Cache-Control':kept?'private, max-age=31536000, immutable':'private, no-store','X-Content-Type-Options':'nosniff',
-  ...(file.type==='application/pdf'&&inPlace?{}:{'Content-Security-Policy':"sandbox; default-src 'none'; img-src 'self'"})};
+  ...(file.type==='application/pdf'&&inPlace?{}:{'Content-Security-Policy':`sandbox; default-src 'none'; img-src 'self'${kept&&file.type==='video/mp4'?"; media-src 'self'":''}`})};
 }
 
 /** @type {Route[]} */

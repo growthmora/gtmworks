@@ -1,6 +1,7 @@
 import { otherBoards } from './other-boards.js';
 import { api, between, boardPage, canChange, canvas, colours, colourWords, editRefusal, el, neighboursAmong, notice, photoCredit, t, visitor } from './shared.js';
 import { drawCardActs } from './acts.js';
+import { drawCardContent } from './content.js';
 import { drawCardButtons } from './buttons.js';
 import { boardId, current, holdUntilDrawn, listOf, write } from './board.js';
 import { coverOf, draw, drawFront, drawShownView, frontFocus, progressOf, votesSaid } from './lists.js';
@@ -417,7 +418,7 @@ export function drawCard() {
   const mainBox = el('div', { class: 'card-main' },
     el('div', { class: 'card-sticky-wrap' }, sticky), archivedNote, badge,
     el('section', { class: 'card-header' }, doneButton(card, live), title), watchingMark, actrow, data,
-    drawDescription(card, live), drawCardFields(card, live), drawCardLocation(card, live), drawAttachments(card), drawChecklists(card),
+    drawDescription(card, live), drawCardFields(card, live), drawCardLocation(card, live), drawAttachments(card), drawCardContent(card, live), drawChecklists(card),
     drawCardButtons(card, live), drawCardActs(card, live));
   const side = pane ? el('aside', { class: 'card-side', 'aria-label': t('commentsActivity') }, historyBox) : null;
   const box = el('section', { class: `card-window card-back${cardSize()}${pane ? '' : ' no-pane'}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id,

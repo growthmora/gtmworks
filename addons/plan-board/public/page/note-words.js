@@ -15,7 +15,7 @@ export const noteSentences = Object.freeze({
   itemUnchecked: 'noteItemUnchecked', itemDueChanged: 'noteItemDueChanged', listAdded: 'noteListAdded', listArchived: 'noteListArchived',
   listRestored: 'noteListRestored', removedFromBoard: 'noteRemovedFromBoard', joinAsked: 'noteJoinAsked', memberJoined: 'noteMemberJoined',
   boardClosed: 'noteBoardClosed', boardReopened: 'noteBoardReopened', boardVisibility: 'noteBoardVisibility',
-  agentAnswered: 'noteAgentAnswered',
+  agentAnswered: 'noteAgentAnswered', contentAnswered: 'noteContentAnswered',
 });
 /**
  * A name put into an English sentence: one in Arabic is kept apart in it (Unicode's own marks, which show as nothing), so a
@@ -26,6 +26,7 @@ export const noteSentences = Object.freeze({
 export const isolated = name => /[\u0590-\u08ff\ufb1d-\ufefc]/.test(name) ? `\u2068${name}\u2069` : name;
 
 const roleWords = Object.freeze({ admin: 'roleAdmin', member: 'roleMember', observer: 'roleObserver' });
+const contentWords = Object.freeze({ accepted: 'contentStateAccepted', changes: 'contentStateChanges', rejected: 'contentStateRejected' });
 const visibilityWords = Object.freeze({ private: 'visibilityPrivate', company: 'visibilityCompany', public: 'visibilityPublic' });
 
 /**
@@ -47,6 +48,7 @@ export function noteSaid(note, t) {
     reacted: [about.emoji ?? ''], cardRenamed: [about.from ?? ''], memberAddedToCard: [about.member || t('noteSomeone')],
     memberRemovedFromCard: [about.member || t('noteSomeone')], itemChecked: [about.item ?? ''], itemUnchecked: [about.item ?? ''],
     itemDueChanged: [about.item ?? ''], listAdded: [about.list ?? ''], listArchived: [about.list ?? ''], listRestored: [about.list ?? ''],
+    contentAnswered: [t(contentWords[about.answer] ?? 'contentStateAccepted')],
     boardVisibility: [t(visibilityWords[about.visibility] ?? 'visibilityCompany')],
   }[note.kind] ?? [];
   // Put on a board as a Member is said plainly; as its Admin or an Observer, with the role.

@@ -19,7 +19,9 @@ rules. Names and shapes follow Trello's MCP server where they map, so instructio
 - ``plan_move_card``, ``plan_archive_card``, ``plan_restore_card``;
 - ``plan_add_checklist_item``, ``plan_update_checklist_item``, ``plan_delete_checklist_item``;
 - ``plan_attach_file_to_card``: a file of the Company's work folder attached, once for its key;
-- ``plan_add_comment``: a comment under the Agent's own name.
+- ``plan_add_comment``: a comment under the Agent's own name;
+- ``plan_submit_content``: a card's finished content submitted to the board's reviewer (#5555), whose answer
+  ``plan_get_card`` reads back.
 """
 from __future__ import annotations
 
@@ -52,6 +54,22 @@ REASONS = {
     "keyUsed": "That key was used for another act. Use a new key.",
     "boardInvalid": "That board is not one of yours, or it is closed.",
     "listInvalid": "That list is not on the board.",
+    # A card's content submitted for review (#5555, addons/plan-board/store/content.mjs).
+    "contentNoReviewer": "This board has no content reviewer yet. An Admin of the board names one; until then nothing can be submitted.",
+    "contentRejected": "The reviewer rejected this idea. It can be submitted again only once they allow it on the card.",
+    "contentMirror": "This card is a mirror. Submit the card it shows.",
+    "contentNoChannels": "Give at least one channel with its text.",
+    "contentTooManyChannels": "A submission holds at most 10 channels.",
+    "contentChannelName": "Each channel has a name of 1 to 60 characters.",
+    "contentChannelTwice": "Two channels have one name. Give each channel once.",
+    "contentNoText": "This channel has no text.",
+    "contentTextTooLong": "This channel's text is longer than 16384 characters.",
+    "contentTooManyAttachments": "A channel holds at most 20 pictures and videos.",
+    "contentAttachmentMissing": "This attachment is not on the card. Read the card for its attachments' ids.",
+    "contentAttachmentLink": "This attachment is a link. Attach the picture or the video itself.",
+    "contentAttachmentKind": "This attachment is neither a picture (PNG, JPEG, GIF or WebP) nor an MP4 video.",
+    "contentAttachmentTwice": "One attachment is named twice in this channel.",
+    "contentNotChecked": "Say who checked the piece (checkedBy), in 1 to 200 characters.",
 }
 
 
@@ -120,6 +138,8 @@ def _refusal(status, read) -> str:
     reason = read.get("error") if isinstance(read, dict) else None
     said = REASONS.get(reason) or (NOT_A_MEMBER if status == 404 else f"gtmworks refused this ({reason or status}).")
     extra = {"description": read["description"]} if reason == "descriptionChanged" and isinstance(read, dict) else {}
+    if str(reason or "").startswith("content"):
+        extra = {name: read[name] for name in ("channel", "attachment") if read.get(name)}
     return _answer(False, error=said, reason=reason or status, **extra)
 
 
@@ -353,6 +373,23 @@ def add_comment(args: dict, **kwargs) -> str:
     return _answer(True, comment=read.get("id")) if status == 201 and isinstance(read, dict) else _refusal(status, read)
 
 
+def submit_content(args: dict, **kwargs) -> str:
+    """A card's finished content submitted for its board's reviewer (#5555): the same content sent again while it waits is
+    the submission already there, so a retry makes no second."""
+    card = _id(args.get("cardId"))
+    channels = args.get("channels")
+    if not card or not isinstance(channels, list) or not all(isinstance(one, dict) for one in channels):
+        return _answer(False, error="Give the card's id and its channels, each with its name and text.")
+    body = {"channels": [{"name": one.get("name"), "text": one.get("text"), "attachments": one.get("attachments") or []}
+                         for one in channels], "checkedBy": args.get("checkedBy")}
+    status, read = _ask("POST", f"cards/{card}/content", _session(kwargs), body)
+    if status not in (200, 201) or not isinstance(read, dict):
+        return _refusal(status, read)
+    newest = (read.get("submissions") or [{}])[0]
+    return _answer(True, submission=newest.get("id"), version=newest.get("version"), state=newest.get("state"),
+                   reviewer=(read.get("reviewer") or {}).get("name"), repeated=bool(read.get("repeated")))
+
+
 ID_FIELD = {"type": "string", "description": "An id, as plan_list_boards, plan_get_board or plan_get_card give it."}
 KEY_FIELD = {"type": "string", "description": ("Optional. The same key on a retry answers the first result instead of "
                                                "doing it twice; one is made for you from the call when you give none, so give each its own key "
@@ -366,7 +403,8 @@ SCHEMAS = {
     "plan_get_board": ("Read a Plan board you are a member of: its lists and cards, labels, Custom Fields and people.",
                        {"boardId": ID_FIELD}, ["boardId"]),
     "plan_get_card": ("Read a Plan card on a board you are a member of: its list, description, dates, labels, people, "
-                      "checklists and comments.", {"cardId": ID_FIELD}, ["cardId"]),
+                      "checklists and comments, and its content submitted for review with the reviewer's answers (content).",
+                      {"cardId": ID_FIELD}, ["cardId"]),
     "plan_add_card_to_list": ("Make a card in a list of a board you are a Member of, with its description if you give one: "
                               "as text, or from a file of the work folder (descriptionFile), which keeps the file's text exactly (line ends as \\n).",
                               {"listId": ID_FIELD, "name": {"type": "string"},
@@ -406,6 +444,19 @@ SCHEMAS = {
                                  {"cardId": ID_FIELD, "path": {"type": "string"}, "key": KEY_FIELD}, ["cardId", "path"]),
     "plan_add_comment": ("Comment on a card under your own name. Markdown is kept.",
                          {"cardId": ID_FIELD, "text": {"type": "string"}}, ["cardId", "text"]),
+    "plan_submit_content": ("Submit a card's finished content to the board's content reviewer, who accepts it, asks for "
+                            "changes or rejects the idea, with a reason or without one. Submit only what was checked and is ready to be published as it "
+                            "is. Read the answer later with plan_get_card. If the card's description or a submitted "
+                            "attachment changes afterwards, submit it again.",
+                            {"cardId": ID_FIELD,
+                             "channels": {"type": "array", "description": "One entry for each channel the piece is for.",
+                                          "items": {"type": "object", "required": ["name", "text"], "properties": {
+                                              "name": {"type": "string", "description": "The channel, such as Instagram."},
+                                              "text": {"type": "string", "description": "The exact text its audience will read."},
+                                              "attachments": {"type": "array", "items": {"type": "string"}, "description": (
+                                                  "Ids of the card's own pictures and MP4 videos, in the order they are shown.")}}}},
+                             "checkedBy": {"type": "string", "description": "Who checked the piece before you submit it."}},
+                            ["cardId", "channels", "checkedBy"]),
 }
 HANDLERS = {
     "plan_list_boards": list_boards, "plan_get_board": get_board, "plan_get_card": get_card,
@@ -413,7 +464,7 @@ HANDLERS = {
     "plan_move_card": move_card, "plan_archive_card": archive_card, "plan_restore_card": restore_card,
     "plan_add_checklist_item": add_checklist_item, "plan_update_checklist_item": update_checklist_item,
     "plan_delete_checklist_item": delete_checklist_item, "plan_attach_file_to_card": attach_file_to_card,
-    "plan_add_comment": add_comment,
+    "plan_add_comment": add_comment, "plan_submit_content": submit_content,
 }
 TOOLS = tuple(SCHEMAS)
 

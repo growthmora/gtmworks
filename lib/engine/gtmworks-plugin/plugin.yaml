@@ -29,6 +29,7 @@ provides_tools:
   - plan_update_checklist_item
   - plan_delete_checklist_item
   - plan_attach_file_to_card
+  - plan_submit_content
   - whiteboard_list
   - whiteboard_read
   - whiteboard_make

@@ -24,6 +24,7 @@ import { askerReads, idOf, readsBoardOf } from './access.mjs';
 // - `boardClosed`, `boardReopened`, `boardVisibility`: the board's members;
 // - `agentAnswered`: the Member who mentioned an Agent, of the comment it wrote for them (#1846), whether or not they
 //   follow the card; the one change they are told of that they are recorded as making.
+// - `contentAnswered`: who submitted a card's content, of its reviewer's answer (#5555);
 // - `dueSoon`, `itemDueSoon`: a reminder of a card's or a checklist item's due date, to whom it is for.
 // Never the person who did it (but for `agentAnswered`), and only people who read the board; each person once for each change, the first kind
 // above that is theirs. A person reads their own notifications alone, and only those of boards they still read.
@@ -38,14 +39,14 @@ export const noteKinds=Object.freeze(['mentioned','addedToCard','removedFromCard
  'cardArchived','cardRestored','cardCompleted','dueChanged','attachmentAdded','addedToBoard','boardRole','dueSoon','itemDueSoon',
  'reacted','cardRenamed','cardDescribed','dueRemoved','memberAddedToCard','memberRemovedFromCard','itemChecked','itemUnchecked',
  'itemDueChanged','listAdded','listArchived','listRestored','removedFromBoard','joinAsked','memberJoined','boardClosed','boardReopened',
- 'boardVisibility','agentAnswered']);
+ 'boardVisibility','agentAnswered','contentAnswered']);
 /** The bell's filter: each choice and the kinds it shows; none shows them all. */
 export const noteFilters=Object.freeze({
  mentions:Object.freeze(['mentioned']),
  comments:Object.freeze(['commented','reacted','agentAnswered']),
  assigned:Object.freeze(['addedToCard','removedFromCard','itemAssigned']),
  dates:Object.freeze(['dueSoon','itemDueSoon','dueChanged','dueRemoved','itemDueChanged']),
- cards:Object.freeze(['cardAdded','cardMoved','cardArchived','cardRestored','cardCompleted','attachmentAdded','cardRenamed','cardDescribed',
+ cards:Object.freeze(['contentAnswered','cardAdded','cardMoved','cardArchived','cardRestored','cardCompleted','attachmentAdded','cardRenamed','cardDescribed',
   'memberAddedToCard','memberRemovedFromCard','itemChecked','itemUnchecked']),
  boards:Object.freeze(['addedToBoard','boardRole','removedFromBoard','joinAsked','memberJoined','listAdded','listArchived','listRestored',
   'boardClosed','boardReopened','boardVisibility']),
@@ -238,6 +239,11 @@ export async function notifyOf(db,by,entry) {
   case 'card.completed': if(after.complete) tell(await followers(),'cardCompleted'); break;
   case 'card.due_changed': tell(await followers(),after.due?'dueChanged':'dueRemoved',after.due?{due:after.due}:{}); break;
   case 'card.attachment_added': tell(await followers(),'attachmentAdded',{name:after.attachment?.name??''}); break;
+  case 'card.content_answered': {
+   const [submission]=await db.query('select submitted_by as "by" from plan_board.content_submissions where id=$1',[after.submission]);
+   tell([submission?.by],'contentAnswered',{answer:after.answer});
+   break;
+  }
   case 'member.added': tell([after.person],'addedToBoard',{role:after.role}); break;
   case 'member.role': tell([after.person],'boardRole',{role:after.role}); break;
   // Taken off a board: told while they still read it (the Company's board, not a private one they are off now).

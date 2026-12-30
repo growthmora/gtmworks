@@ -207,6 +207,11 @@ function describe(entry) {
       if (entry.kind === 'card.field_cleared') return t('historyFieldCleared', name);
       return t(entry.kind === 'card.field_set' ? 'historyFieldSet' : 'historyFieldChanged', name, valueWords({ kind: after.kind }, after.value, { option: after.option }));
     }
+    // Its content submitted for review, and the reviewer's answers (#5555).
+    case 'card.content_submitted': return t('historyContentSubmitted', String(after.version));
+    case 'card.content_withdrawn': return t('historyContentWithdrawn', String(after.version));
+    case 'card.content_answered': return t({ changes: 'historyContentChanges', rejected: 'historyContentRejected' }[after.answer] ?? 'historyContentAccepted', String(after.version));
+    case 'card.content_allowed': return t('historyContentAllowed');
     default: return t('historyChanged');
   }
 }

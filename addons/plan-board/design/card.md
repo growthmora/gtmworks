@@ -154,3 +154,9 @@ The open card and the quick card editor of the Plan board (#2355, #2352): the ca
 - The @ list's last line, which opens the board's Share (`.mention-share`, `styles/comments.css`), is set off from the people and Agents above it: a hairline (`pb-hairline`) over it, `pb-space-xs` above that, and its words in `pb-text-subtlest` at `pb-fs-xs`, behind the share icon.
 - Share's footer (`.card-foot`, `card-popovers.css`) holds the card's number and "Added <date>" on one row that wraps, `pb-space-sm` apart, as Trello's does.
 - Share opened from the @ list sits over the open card (`.share-blanket.over-card`, `styles/share.css`), and gives the focus back to the comment when it closes.
+
+## The content submitted for review (#5555)
+
+- "Content review" (`drawCardContent`, `public/page/content.js`, `public/content.css`) is a section of the open card after its attachments, only on a board that has a content reviewer or had one.
+- The newest version is always whole: its number at `pb-fs-xs` in `pb-text-3`, what it is now in `pb-fw-semibold` (accepted in `pb-ok`, changes requested or changed since in `pb-wait`, rejected in `pb-text-danger`), who answered and when, the reasons as chips on `pb-btn2`, and the note as written. An answer that asks for changes or rejects with neither says "No reason was given". The versions before it open from one button.
+- "Submit for review" opens a window over the card (`.content-form`, 640 px at most, `pb-surface-overlay`): a box for each channel, the card's pictures and videos as square tiles that take their number in the order they are pressed, and who checked it.
