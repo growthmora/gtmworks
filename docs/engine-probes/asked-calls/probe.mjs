@@ -12,7 +12,7 @@ let bad=0;
 const answer=(id,got,want)=>{ const said=JSON.stringify(got), same=said===JSON.stringify(want); if(!same) bad++; console.log(`${same?'':'ANSWER CHANGED '}${id}: ${said}${same?'':` (recorded: ${JSON.stringify(want)})`}`); };
 const until=async(what,find,seconds=30)=>{ for(const end=Date.now()+seconds*1000;;await sleep(100)) { const got=await find(); if(got) return got; if(Date.now()>end) fail(what,'nothing in time'); } };
 const secret=`sk-proj-${'a1B2c3D4'.repeat(6)}`;
-const call=(/** @type {string} */ marker)=>`CALL ${tool} ${JSON.stringify({advertiser_request:'أوقف الحملة '.repeat(60),api_key:secret,marker,fields:{status:'PAUSED'}})}\nREPLY done`;
+const call=(/** @type {string} */ marker)=>`CALL ${tool} ${JSON.stringify({advertiser_request:'Pause the campaign. '.repeat(40),api_key:secret,marker,fields:{status:'PAUSED'}})}\nREPLY done`;
 // What the plugin holds for a request, asked of both processes.
 const heldBy=async(/** @type {string} */ request)=>[(await must('the management process',manage(`/api/plugins/gtmworks/asked-call?request=${request}`))).call,(await must('the gateway',api(`/gtmworks/asked-call?request=${request}`))).call].map(one=>one===null?null:one.tool);
 const seen=(/** @type {string} */ command)=>({cut:/chars\)$/.test(command),status:command.split('\n').includes('fields: {"status": "PAUSED"}'),secret:command.includes(secret),lines:command.split('\n').map(line=>line.split(':')[0])});

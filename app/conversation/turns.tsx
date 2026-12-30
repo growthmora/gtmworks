@@ -11,7 +11,7 @@ import { BoardCards } from '@/app/conversation/board-card';
 import { QuestionsLeft } from '@/app/conversation/question-left';
 import { useConversationText } from '@/app/conversation/text';
 import { partUrl } from '@/app/settings-part-read';
-import { readAloudable, isAsked, type ConversationMessage, type MessageReaction, type Thought } from '@/lib/conversations';
+import { readAloudable, isAsked, isStandingTurn, type ConversationMessage, type MessageReaction, type Thought } from '@/lib/conversations';
 import type { Reaction } from '@/lib/message-reactions.mjs';
 import { noteIndex, useCommandNotes } from '@/lib/command-notes';
 import { WorkingLine, useLanding, type LiveRun } from '@/app/run-activity';
@@ -165,6 +165,9 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   setEditing(anew<0?null:messages[anew].id);
  }
  const lastSaid=messages.findLastIndex(message=>message.author==='person');
+ // A Turn the Engine began by itself since then has no message of the person's to run again: Regenerate under its reply
+ // would cut the Conversation back past every such Turn.
+ const begunAlone=messages.findLastIndex(isStandingTurn)>lastSaid;
  // The open Run's face, on the page and in a Card's sheet alike (#184, #700): thinking until its first step, working
  // after it, done once it ended well in front of the reader. A Run waiting on its person's answer (#138) has ended for
  // the face, as the reference's has when its question card is drawn, and waits on them; one that failed or was stopped
@@ -249,7 +252,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   if(message.kind==='undelivered') return `undelivered${message.id}`;
   if(message.kind==='noReply'||message.kind==='replyUnread') return `${message.kind}${message.id}`;
   if(message.kind==='stoppedBy') return `stoppedBy${message.id}`;
-  if(message.kind==='goalTurn'||message.kind==='loopTurn') return `${message.kind}${message.id}`;
+  if(isStandingTurn(message)) return `${message.kind}${message.id}`;
   if(message.kind==='routineFailed') return `routineFailed${message.id}`;
   if(message.kind==='compacted') return `compacted${message.id}`;
   if(message.kind==='notice'&&message.notice) return `notice${message.id}`;
@@ -263,7 +266,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   <ol className="turns" aria-label={t('conversationMessages')} onPointerDown={holdPress}>{withLiveTurn(withLines(messages.map((message,index)=>{
    const isLast=index===messages.length-1;
    const lastAsked=messages[lastSaid];
-   const regenerateFrom=writer&&!!rerun&&!working&&message.id===newest&&index>lastSaid&&lastAsked?.row!==undefined&&!lastAsked?.kind?lastAsked:undefined;
+   const regenerateFrom=writer&&!!rerun&&!working&&message.id===newest&&index>lastSaid&&!begunAlone&&lastAsked?.row!==undefined&&!lastAsked?.kind?lastAsked:undefined;
    const branchMadeAt=message.author==='agent'?branching?.lines?.branches.find(branch=>branch.reply===message.id)?.conversation:undefined;
    const fromThis=from&&message.author==='agent'&&message.id===from.reply?from:null;
    const props:TurnProps={

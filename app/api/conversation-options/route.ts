@@ -6,8 +6,8 @@ import { readableConversation, conversationForAct } from '@/lib/conversation-acc
 import { agentEngine } from '@/lib/engine/handle.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
-// A Conversation's own options and context gauge (#3707 closing slice): its session's model, fast mode, whether its
-// reasoning shows, the Engine's own context count and, asked with `models=1` as the open options are, the models its Agent
+// A Conversation's own options and context gauge (#3707 closing slice): its session's model, how much it thinks, fast mode,
+// whether its reasoning shows, the Engine's own context count and, asked with `models=1` as the open options are, the models its Agent
 // may run on. Any Member who may read the
 // Conversation reads them; only a Member who may write changes them, on the Engine's session alone (config.set), never
 // on the Agent's profile. Nothing is stored in gtmworks.
@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
   const raw = await request.text(); if (raw.length > 2000) return reply({ error: 'chatOptionInvalid' }, 400);
   const body = JSON.parse(raw) as { company?: unknown; conversation?: unknown; key?: unknown; value?: unknown };
   if (!isUuid(body.company) || !isUuid(body.conversation)) return reply({ error: 'chatOptionInvalid' }, 400);
-  if (!['model', 'fast', 'reasoning'].includes(String(body.key))) return reply({ error: 'chatOptionInvalid' }, 400);
+  if (!['model', 'effort', 'fast', 'reasoning'].includes(String(body.key))) return reply({ error: 'chatOptionInvalid' }, 400);
   if (!await routeAllowed(db, file, 'POST', body.company, user.id)) return reply({ error: 'chatOptionNotAllowed' }, 403);
   const found = await conversationForAct<{ id: string; agent_id: string | null; hermes_session_id: string | null }>(db, { company: body.company, person: user.id, conversation: body.conversation, columns: rowColumns });
   if (found.state === 'failed') return reply({ error: 'chatOptionFailed' }, 502);
@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
   if (!found.row.hermes_session_id) return reply({ error: 'chatOptionNotOpen' }, 409);
   const target = await engineAt(db, body.company, found.row.agent_id);
   if ('error' in target) return reply({ error: target.error }, target.status);
-  const done = await target.engine.turns.option({ conversation: body.conversation as string, session: found.row.hermes_session_id, of: { company: body.company, agent: found.row.agent_id! }, key: body.key as 'model' | 'fast' | 'reasoning', value: body.value });
+  const done = await target.engine.turns.option({ conversation: body.conversation as string, session: found.row.hermes_session_id, of: { company: body.company, agent: found.row.agent_id! }, key: body.key as 'model' | 'effort' | 'fast' | 'reasoning', value: body.value });
   if (done.state === 'saved') return reply({ state: 'saved', options: done.options });
   const errors: Record<string, [string, number]> = {
    invalid: ['chatOptionInvalid', 400], notOffered: ['chatOptionNotOffered', 400],

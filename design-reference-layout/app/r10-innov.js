@@ -1,7 +1,7 @@
 /* gtmworks · round 10 · D. Lead reads what it is told, or says what it can't.
    13: any date word Lead doesn't read is named back before a card is chosen. 14: "except X" takes X's cards out, or is
    named back. 15: a card named in the sentence wins over a label. 16: two actions keep both; a rename's new name ends at
-   "and". 17: "assign" means "give", and the four core verbs are read in Egyptian Arabic. 18: the AI board's head noun
+   "and". 17: "assign" means "give". 18: the AI board's head noun
    wins over "course", and a "for X" qualifier goes into the title and the brief, never into a card. */
 (function () {
   const GW = window.GW, A = GW.acts, esc = GW.esc;
@@ -11,20 +11,6 @@
   const findLabel = s => GW.labels.find(L => L.n && new RegExp(`\\b${L.n.replace(/[^\w]/g, '.?')}s?\\b`, 'i').test(s));
   const findList = s => GW.lists.slice().sort((a, b) => b.n.length - a.n.length).find(l => new RegExp(`\\b${l.n.replace(/[^\w ]/g, '.?')}\\b`, 'i').test(s));
   const shown = () => (GW.viewIds && GW.viewIds.shown ? GW.viewIds.shown() : Object.keys(GW.cards));
-
-  /* ── 17. Egyptian Arabic: move, give, archive, label. The sentence is read in English after these few words ── */
-  const AR_NAMES = { 'كريم': 'Karim', 'منى': 'Mona', 'منا': 'Mona', 'عمر': 'Omar', 'نور': 'Nour' };
-  const arabic = s => /[؀-ۿ]/.test(s);
-  const fromArabic = s => {
-    let t = ' ' + s.replace(/[ًٌٍَُِّْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى(?=\s|$)/g, 'ى') + ' ';
-    Object.entries(AR_NAMES).forEach(([ar, en]) => { t = t.replace(new RegExp(`(\\s)(?:ل|لـ)?${ar}(?=\\s)`, 'g'), (m, sp) => `${sp}${m.trim().startsWith('ل') && !m.trim().startsWith(ar) ? 'to ' : ''}${en}`); });
-    t = t.replace(/\s(?:حط|ضيف|زود)\s+(?:لابل|ليبل|علامه|علامة)\s+(\S+)\s+(?:على|علي|لـ|ل)\s+/g, ' add the label $1 to ')
-      .replace(/\s(?:شيل|امسح)\s+(?:لابل|ليبل|علامه|علامة)\s+(\S+)\s+(?:من)\s+/g, ' remove the label $1 from ')
-      .replace(/\s(?:ارشف|ارشيف)(ها|هم|ه)?(?=\s)/g, (m, it) => ` archive${it ? ' it' : ''}`).replace(/\s(?:انقل|نقل|حرك|ودي)(ها|هم|ه)?(?=\s)/g, (m, it) => ` move${it ? ' it' : ''}`).replace(/\s(?:ادي|اعطي|سلم)(ها|هم|ه)?(?=\s)/g, (m, it) => ` give${it ? ' it' : ''}`)
-      .replace(/\s(?:كل)\s+(?:الكروت|الكارتات|الكارت)(?=\s)/g, ' every card').replace(/\s(?:الكروت|الكارتات)\s+(?:المتاخره|المتاخرة|المتأخرة|المتأخره)(?=\s)/g, ' overdue cards')
-      .replace(/\s(?:المتاخره|المتاخرة|المتأخرة|المتأخره|المتاخر|المتأخر)(?=\s)/g, ' overdue').replace(/\s(?:كروت|كارتات)\s+([A-Z]\w+)(?=\s)/g, " $1's cards")
-      .replace(/\s(?:الريلز|ريلز)(?=\s)/g, ' reels').replace(/\s(?:لـ|ل|الى|إلى|علي|على)\s+(?=[A-Za-z])/g, ' to ').replace(/\s(?:لـ|ل)(?=[A-Z])/g, ' to ').replace(/\s(?:و)(?=\s)/g, ' and ');
-    return t.replace(/\s+/g, ' ').trim(); };
 
   /* ── 13. date words Lead doesn't read. A shift ("one week later", "to next week") is read elsewhere and passes ── */
   const DAYS = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
@@ -71,7 +57,6 @@
   const read = (q, view, old) => {
     let s = q.trim();
     /* 17 */
-    if (arabic(s)) { const t = fromArabic(s); if (arabic(t) || !/\b(move|give|archive|label)\b/i.test(t)) return { err: 'Lead reads four verbs in Arabic: «انقل» (move), «ادي» (give), «ارشف» (archive) and «حط لابل … على …» (label). Say which cards, as «كل الكروت» or «الكروت المتأخرة».' }; s = t; }
     s = s.replace(/^\s*assign\s+(\w+)\s+to\s+(.+)$/i, (m, who, rest) => (findPerson(who) ? `give ${rest} to ${who}` : m)).replace(/^\s*assign\b/i, 'give');
     /* 13: before any card is chosen */
     const ud = unreadDate(s); if (ud) return { err: `Lead can’t read “${ud}” as a date yet. ${DATE_HELP}` };

@@ -5,7 +5,7 @@ date: 2026-12-05
 
 # A new migration's version is made from its own ticket
 
-Omar's yes to #1629 (2026-12-05, «موافق» to س63). The rule is written once, in the header of
+Omar's yes to #1629 (2026-12-05, his answer to question 63). The rule is written once, in the header of
 `scripts/migration-version.mjs`, which makes the version; `AGENTS.md` sends a session there before it adds a migration.
 
 ## Context

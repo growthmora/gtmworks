@@ -11,7 +11,7 @@ date: 2026-11-26
 
 > Item 2 is superseded by [ADR 0050](0050-the-kanban-board-is-hermess-own-drawn-exactly-for-agents-only.md) (Omar, 2026-12-08): the board is Hermes's Kanban page drawn exactly, for Agents only, with no Member Assignee and no publishing date.
 
-> Since 2026-11-26 (#902) the Role these ADRs call **Owner** is named **Administrator / أدمن**: same Role, new word; the code keeps `owner`. Past ADR text keeps its words.
+> Since 2026-11-26 (#902) the Role these ADRs call **Owner** is named **Administrator**: same Role, new word; the code keeps `owner`. Past ADR text keeps its words.
 
 Omar's decision of 2026-11-26 (vault decision 0074, a grill of thirteen questions). It carries [ADR 0017](0017-hermes-keeps-skills-knowledge-rules-steps-and-usage.md) and [ADR 0022](0022-hermes-first-then-the-smallest-change.md) to their end. It supersedes:
 

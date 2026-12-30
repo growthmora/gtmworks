@@ -46,7 +46,7 @@
 
   /* ── 19. Your account: your webhooks, next to your Board API tokens ── */
   GW.myHooks = GW.myHooks || {};
-  const HK = () => (GW.myHooks[GW.me] = GW.myHooks[GW.me] || (GW.me === 'omar' ? [{ url: 'https://hooks.rslearning.com/cards', events: 'Card moved, card made' }] : []));
+  const HK = () => (GW.myHooks[GW.me] = GW.myHooks[GW.me] || (GW.me === 'omar' ? [{ url: 'https://hooks.pqlearn.example/cards', events: 'Card moved, card made' }] : []));
   if (ST.sec.account) {
     const baseAcc = ST.sec.account;
     ST.sec.account = app => { const h = baseAcc(app), f = app.mem.hookNew;

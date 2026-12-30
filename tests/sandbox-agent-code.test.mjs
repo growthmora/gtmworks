@@ -78,11 +78,38 @@ test('the login shell tells the code where its chat works, and marks that Hermes
   assert.ok(Date.now() - statSync(join(folder, 'waited')).mtimeMs < 60000, 'each ask is a new one');
   command(`${from}builtin cd -- / || exit 126\neval 'rm -f ${folder}/cells/cell_res_000001.json'`);
   assert.ok(!existsSync(join(folder, 'waited')), 'the answer is there: nobody waits, and nothing runs');
-  // Hermes takes what a command says of its folder as it ends for where the chat works. Its own, from the root, say so too;
-  // an Agent's own command says where it is.
-  const ends = `printf '__HERMES_CWD_${terminal}__%s__HERMES_CWD_${terminal}__' "$(pwd -P)"`;
-  const said = text => command(`${from}builtin cd -- / || exit 126\neval '${text}'\n${ends}`).stdout.split('__').at(2 - 5);
-  assert.equal(said(`rm -f ${folder}/cells/cell_res_000002.json`), '/work/ag-none/مشروع جديد');
-  assert.equal(said('command -v python3 >/dev/null 2>&1 && echo OK'), '/work/ag-none/مشروع جديد');
-  assert.equal(said('cd /usr; true'), '/usr');
+});
+
+// A sub-agent shares its parent's terminal and keeps a shell of its own there, which its commands name beside the parent's.
+test('a sub-agent\'s code starts where its own cd went, and its parent\'s where the parent works', t => {
+  const terminal = id(); const root = `/tmp/hermes-snap-${terminal}.sh`; const own = `/tmp/hermes-snap-${terminal}-${id()}.sh`;
+  const kept = [root, own, `/tmp/hermes-folder-${terminal}`, `/tmp/hermes-folder-${own.slice('/tmp/hermes-snap-'.length, -3)}`];
+  t.after(() => kept.forEach(file => rmSync(file, { force: true })));
+  const work = realpathSync(mkdtempSync(join(tmpdir(), 'ag-'))); t.after(() => rmSync(work, { recursive: true, force: true }));
+  const child = `for __hermes_s in ${own} ${root}; do if [ -f "$__hermes_s" ]; then source "$__hermes_s" >/dev/null 2>&1; break; fi; done\n`;
+  /** The first command of code, and the folder the code is then given. @param {string} from */
+  const codeAfter = from => {
+    const folder = codeFolder(t);
+    command(`${from}builtin cd -- / || exit 126\nmkdir -p ${folder}/cells`);
+    return readFileSync(join(folder, 'folder'), 'utf8');
+  };
+  command(`export -p > ${root}\nbuiltin cd -- ${work} 2>/dev/null || true`);
+  // As Hermes leaves the environments after a command from the root: it names no folder, and the one kept stands.
+  writeFileSync(root, 'declare -x PWD="/"\n');
+  assert.equal(codeAfter(child), work, 'a sub-agent that has run nothing yet works in its parent\'s folder');
+  command(`${child}builtin cd -- ${work} 2> /dev/null || true\nexit 0`);
+  writeFileSync(own, `declare -x PWD="${work}/sub"\n`);
+  assert.equal(codeAfter(child), `${work}/sub`);
+  assert.equal(codeAfter(`source ${root}\n`), work);
+});
+
+// Hermes's first command of a terminal writes the environment it keeps, and only then goes to the chat's folder. Code that
+// ran before any other command, the first thing a chat, a Routine or a Task did, started in the sandbox user's home.
+test('code that runs before any command of the Agent\'s starts where the terminal\'s first command goes', t => {
+  const folder = codeFolder(t); const terminal = id();
+  const kept = [`/tmp/hermes-snap-${terminal}.sh`, `/tmp/hermes-folder-${terminal}`]; t.after(() => kept.forEach(file => rmSync(file, { force: true })));
+  const own = realpathSync(mkdtempSync(join(tmpdir(), 'ag-'))); t.after(() => rmSync(own, { recursive: true, force: true }));
+  command(`export -p > ${kept[0]}\nbuiltin cd -- ${own} 2>/dev/null || true`);
+  command(`source ${kept[0]} >/dev/null 2>&1 || true\nbuiltin cd -- / || exit 126\nmkdir -p ${folder}/cells`);
+  assert.equal(readFileSync(join(folder, 'folder'), 'utf8'), own);
 });

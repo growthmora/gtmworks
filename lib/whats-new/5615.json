@@ -1,0 +1,5 @@
+{
+ "issue": 5615,
+ "date": "2026-12-30",
+ "en": { "title": "A failed routine says it wrote nothing", "body": "When a routine's run failed, gtmworks showed a sentence of the engine's as if your agent had written it; now it shows only what the agent did write." }
+}

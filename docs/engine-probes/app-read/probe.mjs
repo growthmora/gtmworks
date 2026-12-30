@@ -61,9 +61,9 @@ await main(async () => {
  // The campaigns and one's ads (#4200), beside the same spend.
  const campaigns = await ads('ad-campaigns', 'alpha', { days: 7 });
  expect('every page of the campaigns, the archived one too, and what they leave out', [campaigns.rows.length, campaigns.rows.filter(row => row.spend[0].value !== '0'), campaigns.other],
-  [31, [{ campaign: 'حملة الشتاء', ids: ['c1'], spend: [{ currency: 'EGP', value: '1000' }] }, { campaign: 'Archived', ids: ['c99'], spend: [{ currency: 'EGP', value: '200' }] }], [{ currency: 'EGP', value: '34.56' }]]);
- const opened = await ads('ad-campaigns/ads', 'alpha', { days: 7, campaign: 'حملة الشتاء' });
- expect('the ads of a campaign', [opened.ads.map(ad => [ad.name, ad.value]), opened.other], [[['فيديو 1', '900'], ['Static', '100']], []]);
+  [31, [{ campaign: 'Winter campaign', ids: ['c1'], spend: [{ currency: 'EGP', value: '1000' }] }, { campaign: 'Archived', ids: ['c99'], spend: [{ currency: 'EGP', value: '200' }] }], [{ currency: 'EGP', value: '34.56' }]]);
+ const opened = await ads('ad-campaigns/ads', 'alpha', { days: 7, campaign: 'Winter campaign' });
+ expect('the ads of a campaign', [opened.ads.map(ad => [ad.name, ad.value]), opened.other], [[['Video 1', '900'], ['Static', '100']], []]);
  expect('the App\'s write tool was never called', tools().includes('ads_update_entity'), false);
  const { spend: { at: chartsAt, ...drawn } } = await ads('ad-spend/charts', 'alpha', { days: 7 });
  expect('by day and by channel (#4201), a hair short of the total', [drawn, chartsAt === (await ads('ad-spend', 'alpha', { days: 7 })).current.at], [{ state: 'read',
@@ -88,8 +88,8 @@ await main(async () => {
  await must('clear it', manage('/api/config?profile=alpha', { method: 'PUT', body: { config: { timezone: '' } } }));
  const parted = await ads('sales/campaigns', 'alpha', { days: 7 });
  expect('the sales and leads by campaign, those with none apart', [parted.sales.rows, parted.leads.rows, parted.known.names], [
-  [{ campaign: 'حملة الشتاء', count: 50, revenue: [{ currency: 'EGP', value: '505.0' }] }, { campaign: null, count: 203, revenue: [{ currency: 'EGP', value: '2020.0' }, { currency: 'USD', value: '22.5' }] }],
-  [{ campaign: 'حملة الشتاء', count: 30 }, { campaign: null, count: 100 }], ['حملة الشتاء']]);
+  [{ campaign: 'Winter campaign', count: 50, revenue: [{ currency: 'EGP', value: '505.0' }] }, { campaign: null, count: 203, revenue: [{ currency: 'EGP', value: '2020.0' }, { currency: 'USD', value: '22.5' }] }],
+  [{ campaign: 'Winter campaign', count: 30 }, { campaign: null, count: 100 }], ['Winter campaign']]);
  const filter = '[["state", "=", "sale"]]';
  const parts = await ads('sales/charts', 'alpha', { days: 7 });
  expect('the sales by day and by channel (#4201)', parts.sales.series, [{ unit: null, total: 253, days: [0, 0, 250, 0, 0, 0, 3], channels: [{ name: 'Spring page', value: 250 }, { name: null, value: 3 }] }]);

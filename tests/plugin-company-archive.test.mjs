@@ -26,7 +26,8 @@ def read(path):
 def write(path, data, **_):
     pathlib.Path(path).write_text(yaml.safe_dump(data))
 stub('hermes_cli', profiles=stub('hermes_cli.profiles'))
-stub('hermes_cli.config', read_user_config_raw=read)
+stub('hermes_cli.config', read_user_config_raw=read, DEFAULT_CONFIG={'sessions': {
+    'auto_prune': False, 'retention_days': 90, 'auto_archive': False, 'auto_archive_days': 3, 'min_interval_hours': 24}})
 stub('hermes_constants', get_hermes_home=lambda: home)
 stub('utils', atomic_yaml_write=write)
 spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])

@@ -13,12 +13,13 @@
 # container, network, volume and image it made, touches no other container.
 set -eu
 
-LOCK=${GTMWORKS_HEAVY_LOCK:-/home/t3/.cache/gtmworks-378-SbxosC/heavy.lock}
+LOCK=${GTMWORKS_HEAVY_LOCK:-${XDG_CACHE_HOME:-$HOME/.cache}/gtmworks/heavy.lock}
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=${REPO:-$(cd "$HERE/../../.." && pwd)}
 [ -f "$REPO/sandbox/Dockerfile" ] || { echo "run this from the repo" >&2; exit 1; }
 if [ -z "${GW393_LOCKED:-}" ]; then
   free -g | awk 'NR==2 {exit ($7 < 3)}' || { echo "not enough memory available (need >= 3 GB)" >&2; exit 1; }
+  mkdir -p "$(dirname "$LOCK")"
   GW393_LOCKED=1 exec flock "$LOCK" /bin/sh "$HERE/$(basename "$0")" "$@"
 fi
 
@@ -44,7 +45,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 docker image inspect "$ENGINE" >/dev/null 2>&1 || docker pull "$ENGINE" >/dev/null
-docker build -q -t "$IMAGE" -f "$REPO/sandbox/Dockerfile" "$REPO/sandbox" >/dev/null
+bash "$REPO/scripts/docker-build.sh" -q -t "$IMAGE" -f "$REPO/sandbox/Dockerfile" "$REPO/sandbox" >/dev/null
 
 mkdir -p "$WORK/keys"
 ssh-keygen -q -t ed25519 -N '' -C gw393-probe -f "$WORK/keys/id_ed25519"

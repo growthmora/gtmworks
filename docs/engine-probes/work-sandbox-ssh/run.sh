@@ -10,8 +10,8 @@
 # and removes every container, network, volume and image it made. It touches no other container.
 set -eu
 
-# The machine's shared heavy lock, so a Docker build here never runs beside another thread's.
-LOCK=${GTMWORKS_HEAVY_LOCK:-/home/t3/.cache/gtmworks-378-SbxosC/heavy.lock}
+# The heavy lock this user's runs share (GTMWORKS_HEAVY_LOCK names another), so a Docker build here never runs beside another thread's.
+LOCK=${GTMWORKS_HEAVY_LOCK:-${XDG_CACHE_HOME:-$HOME/.cache}/gtmworks/heavy.lock}
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=${REPO:-$(cd "$HERE/../../.." && pwd)}
 [ -f "$REPO/sandbox/Dockerfile" ] || { echo "run this from the repo: $HERE is not docs/engine-probes/work-sandbox-ssh" >&2; exit 1; }
@@ -22,6 +22,7 @@ if [ -z "${GW390_LOCKED:-}" ]; then
     echo "not enough memory available (need >= 3 GB); not starting" >&2
     exit 1
   }
+  mkdir -p "$(dirname "$LOCK")"
   GW390_LOCKED=1 exec flock "$LOCK" /bin/sh "$HERE/$(basename "$0")" "$@"
 fi
 
@@ -59,7 +60,7 @@ docker image inspect "$SANDBOX" >/dev/null 2>&1 || docker pull "$SANDBOX" >/dev/
 # The second container is the install's own work sandbox image (#392, sandbox/Dockerfile): the Engine's
 # published sandbox image pinned by digest, with the sshd the ssh backend needs, the work user `pn`, and
 # the work folder at /work. Nothing about it is made up for the probe.
-docker build -q -t "$IMAGE" -f "$REPO/sandbox/Dockerfile" "$REPO/sandbox" >/dev/null
+bash "$REPO/scripts/docker-build.sh" -q -t "$IMAGE" -f "$REPO/sandbox/Dockerfile" "$REPO/sandbox" >/dev/null
 
 # --- what the probe needs in place before anything starts ---------------------------------------
 mkdir -p "$WORK/keys"

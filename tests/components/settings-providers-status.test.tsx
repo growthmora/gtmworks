@@ -183,3 +183,16 @@ test('every Agent stopped for one reason is said by the heading alone', async ()
   expect(head()).toBe(en.settingsStatusStoppedTwo);
   expect(rows()).toEqual([]);
 });
+
+test('a long Arabic Agent name is cut inside the card on a phone, never drawn past it', async () => {
+  await page.viewport(390, 844);
+  const name = 'مساعد التسويق الرقمي والإعلانات المدفوعة وإدارة المحتوى على كل المنصات الاجتماعية';
+  const agents = [agent('a1', name, ''), agent('a2', 'Coder', 'openai-codex/gpt-5')];
+  const answering = agentsAnswering({ agents: agents.map(({ id, name, model }) => ({ id, name, model, fallback: null })), accounts: [chatgpt], known: ['anthropic', 'openai-codex'], limits: {}, options });
+  await render(<div className="gw" dir="ltr"><div className="sov" style={{ width: 360 }}>
+    <AgentsStatus company="c-long" owner answering={answering} unread={false} agents={agents} readAt={Date.now()} providerName={() => 'Claude'}
+      keyed={() => false} checkedAt={0} check={vi.fn()} openAccount={vi.fn()} addAccount={null}/></div></div>);
+  const right = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().right;
+  await expect.poll(() => document.querySelector('.pvs-agent__name')).not.toBeNull();
+  expect(right('.pvs-agent__name')).toBeLessThanOrEqual(right('.pvs-card'));
+});

@@ -75,6 +75,13 @@ test('an Administrator reads a chat\'s context gauge and changes its options on 
  await model.selectOption('openai-codex/gpt-5.5-codex-max');
  await expect.poll(() => fake.settings.chat.modelSets.some((row: { value: string; confirmed: boolean }) => row.value === 'gpt-5.5-codex-max --provider openai-codex' && row.confirmed)).toBe(true);
  await expect(model).toHaveValue('openai-codex/gpt-5.5-codex-max');
+ // How much this chat thinks: the Agent's level until one is picked here.
+ const effort = options.getByRole('combobox', { name: 'Thinking effort for this chat' });
+ await expect(effort).toHaveValue('medium', { timeout: 20000 });
+ await expect(effort.getByRole('option')).toHaveText(['None', 'Minimal', 'Low', 'Medium', 'High', 'Extra high', 'Max', 'Ultra']);
+ await effort.selectOption('high');
+ await expect(effort).toHaveValue('high');
+ await expect(effort).toBeEnabled();
  const fast = options.getByRole('switch', { name: 'Fast mode' });
  await expect(fast).toHaveAttribute('aria-checked', 'false');
  await fast.click();
@@ -96,6 +103,7 @@ test('an Administrator reads a chat\'s context gauge and changes its options on 
  await againChat.getByRole('button', { name: 'This chat’s options' }).click();
  const again = againChat.getByRole('region', { name: 'This chat’s options' });
  await expect(again.getByRole('combobox', { name: 'Model for this chat' })).toHaveValue('openai-codex/gpt-5.5-codex-max');
+ await expect(again.getByRole('combobox', { name: 'Thinking effort for this chat' })).toHaveValue('high', { timeout: 20000 });
  await expect(again.getByRole('switch', { name: 'Fast mode' })).toHaveAttribute('aria-checked', 'true');
  await expect(again.getByRole('switch', { name: 'Show its reasoning' })).toHaveAttribute('aria-checked', 'true');
 
@@ -106,6 +114,8 @@ test('an Administrator reads a chat\'s context gauge and changes its options on 
  const invalid = await page.request.post('/api/conversation-options', { data: { company, conversation: adminConversation, key: 'fast', value: 'yes' } });
  expect(invalid.status()).toBe(400);
  expect((await invalid.json()).error).toBe('chatOptionInvalid');
+ const noLevel = await page.request.post('/api/conversation-options', { data: { company, conversation: adminConversation, key: 'effort', value: 'hardest' } });
+ expect(noLevel.status()).toBe(400);
  expect(fake.settings.profiles.get(profile)).toEqual(profileBefore);
 });
 

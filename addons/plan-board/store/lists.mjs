@@ -19,7 +19,7 @@ import { cardRow, listColumns, mirrored, nameOf } from './rows.mjs';
 const listColours=Object.freeze(['green','amber','red','violet','blue','sky','teal','rose','indigo','slate']);
 /** The most open Plan cards a list's card limit may name. */
 const largestLimit=5000;
-/** Words in the order they are read (public/folded.mjs): «أحمد» after «ابدأ» and not before it. No words stay null, which
+/** Words in the order they are read (public/folded.mjs): the hamza on the alef of Ahmed does not put it before a word that starts with a bare alef and beh. No words stay null, which
  * sorts last. @param {string} column */
 const asRead=column=>`nullif(${foldedSql(column)},'') collate "und-x-icu"`;
 /** The ways a list's Plan cards are sorted (#1380), each its order in SQL; a tie keeps the order they were in. */

@@ -519,7 +519,7 @@ publish_releases() {
   # its releases before it installs anything builds them from the checkout first, as a source install would.
   if [[ ${GTMWORKS_IMAGE_PREBUILT:-} != true ]]; then
     docker image inspect "$(web_image_tag)" > /dev/null 2>&1 || bash scripts/docker-build.sh -q -t "$(web_image_tag)" . > /dev/null || fail 'build this release image'
-    docker image inspect gtmworks-work-sandbox:local > /dev/null 2>&1 || docker build -q -t gtmworks-work-sandbox:local sandbox > /dev/null || fail 'build the work sandbox image'
+    docker image inspect gtmworks-work-sandbox:local > /dev/null 2>&1 || bash scripts/docker-build.sh -q -t gtmworks-work-sandbox:local sandbox > /dev/null || fail 'build the work sandbox image'
   fi
   docker tag "$(web_image_tag)" localhost:5000/gtmworks:0.0.0-ci || fail 'tag the built image'
   first=$(publish 0.0.0-ci) || fail 'push this release image'

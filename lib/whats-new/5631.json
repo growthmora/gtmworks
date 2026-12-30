@@ -1,0 +1,5 @@
+{
+ "issue": 5631,
+ "date": "2026-12-30",
+ "en": { "title": "An app keeps its time limits when you give it a new token", "body": "A server you gave a longer time limit or an extra header in the Engine's dashboard keeps them when its token or its command changes." }
+}

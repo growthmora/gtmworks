@@ -28,6 +28,7 @@ import { isKanbanNotice, kanbanNotices, taskTitle, wantsTitle } from './kanban-n
 import { conversationWriters } from './conversation-writers.mjs';
 import { engineNote } from './engine-notes.mjs';
 import { queuedRow, stillQueued } from './queued-rows.mjs';
+import { producerNotice, standingTurn } from './standing-turn.mjs';
 import { agentRowSummary, carriedId, carriedSummary, liveRows, standsFor, summaryAlone, summaryIn } from './compaction-carrier.mjs';
 
 export type Database=Awaited<ReturnType<typeof supabase>>;
@@ -51,7 +52,7 @@ export function idOf(message:SessionMessage) {
 // landed after (`display_kind: steer`, docs/engine-probes/conversation-socket.md line 2.3), and the Turn answers them. It
 // starts the turn its answer is drawn under, so the Steps before it stay above it, where they were made.
 const steerRow=(message?:SessionMessage)=>message?.role==='user'&&message.display_kind==='steer';
-const startsTurn=(message?:SessionMessage)=>message?.role==='user'&&!engineNote(message)&&(message.display_kind!=='hidden'||summaryAlone(message));
+const startsTurn=(message?:SessionMessage)=>message?.role==='user'&&!engineNote(message)&&(message.display_kind!=='hidden'||summaryAlone(message)||!!standingTurn(message));
 // An assistant message that made a call is no reply, even when it carries narrative words: the Engine marks it
 // finish_reason tool_calls, and the turn's reply comes after its results.
 const toolTurn=(message?:SessionMessage)=>message?.role==='assistant'&&(message.finish_reason==='tool_calls'||(Array.isArray(message.tool_calls)&&message.tool_calls.length>0&&message.finish_reason!=='stop'));
@@ -227,6 +228,10 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    // A summary folded into this row (#4624) is a line of its own, above the words it carried.
    const carried=carriedSummary(message);
    if(carried!==null) folded(carriedId(idOf(message)),carried,message,turn);
+   // The message the Engine writes to begin a goal's next Turn or a loop's run is one short line, as in a Team chat, and
+   // never the person's words. Read before what is hidden: a Turn a Resume began is one too.
+   const standing=standingTurn(message);
+   if(standing) { shown.push({id:idOf(message),author:'engine',author_name:'',body:'',created_at:atOf(message),turn:turnKey(turn),...(standing.kind==='loop'?{kind:'loopTurn' as const,loopRun:standing.run}:{kind:'goalTurn' as const})}); continue; }
    // One of the Engine's notes (startsTurn) is not the person's words, and the Engine's row of a
    // sub-agent's result (#1488) is the Engine's, never the person's: its card says it.
    if(message.display_kind==='hidden'||engineNote(message)||delegationRow(message)) continue;
@@ -238,6 +243,9 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
     shown.push({id:at?carriedId(idOf(message)+at/64):idOf(message),author:'engine',author_name:'',body:notice.title,created_at:atOf(message),kind:'notice',notice,turn:turnKey(turn)}); });
    if(notices.length) continue;
    if(compactedMessage(message)) { compacted(message,turn); continue; }
+   // Nor is the result of work the Agent left running (a background process's end): the line says what the Engine calls it.
+   const produced=producerNotice(message);
+   if(produced!==null) { shown.push({id:idOf(message),author:'engine',author_name:'',body:produced,created_at:atOf(message),kind:'processTurn',turn:turnKey(turn)}); continue; }
    const {files,via,pressed,carries}=namedFiles(message,idOf(message),reader);
    // A Skill or a command run from "/" is drawn as the person typed it, never the whole message it wrote (#1490, #5068).
    if(body.trim()||files.length||carries) { const run=runOf(message); const waits=queuedRow(message); const named=run||waits?{}:namedOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:commandInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(via?{via}:{}),...(pressed?{pressed}:{}),...(files.length?{files}:{}),...(carries?{carries}:{}),...(run?{run}:{}),...(silent()?{silent:true as const}:{}),...named,...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{}),...(newest&&waits&&stillQueued(all,index)?{queued:true as const}:{})}); }

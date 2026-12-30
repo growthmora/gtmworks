@@ -8,14 +8,17 @@ a line of its own when there is nobody to speak to, and Hermes reads that as an 
 - Code read as "Python 3 is not available in the ssh terminal environment. Install Python": Hermes asks whether there is a
   Python, and takes no answer for a no (tools/code_execution_tool.py). The sandbox's image has one.
 
-And one answer that looks the same and is not: a picture that is not there, told as "non-image data".
+And one answer that looks the same and is not: a file that is not there, told as "non-image data" by each tool that reads a
+picture, a video or a sound out of the sandbox.
 """
 from __future__ import annotations
 
 import json
 
-TERMINAL, CODE, VISION = "terminal", "execute_code", "vision_analyze"
-TOOLS = (TERMINAL, CODE, VISION)
+TERMINAL, CODE = "terminal", "execute_code"
+# The tools whose files Hermes reads out of the sandbox (tools/image_source.py, the video reader of vision_tools.py).
+MEDIA = ("vision_analyze", "video_analyze", "image_generate", "video_generate")
+TOOLS = (TERMINAL, CODE, *MEDIA)
 LOST = 255
 CUT = ("255 is also how a command ends when the connection to the work sandbox is lost under it, or cannot be made, as when the "
        "sandbox restarts. Unless this command answers 255 itself, it was cut: what it printed and made may not be whole, or it did "
@@ -39,7 +42,7 @@ def told(tool: str, result: object) -> str | None:
         answer["exit_code_meaning"] = CUT
     elif tool == CODE and NO_PYTHON in error:
         answer["error"] = AWAY
-    elif tool == VISION and NO_PICTURE in error:
+    elif tool in MEDIA and NO_PICTURE in error:
         named = error.split(NO_PICTURE, 1)[1].rsplit(": ", 1)[0]
         answer["error"] = MISSING + named
         if "analysis" in answer:

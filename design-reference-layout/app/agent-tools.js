@@ -5,7 +5,7 @@
 (function () {
   const GW = window.GW, A = GW.acts, esc = GW.esc, icon = GW.icon, U = GW.u, AG = GW.AG;
   const st = app => (app.mem.ag = app.mem.ag || { tab: 'tools' });
-  GW.safety = { redact: true, blocked: ['*.onion', 'pastebin.com'], allowed: ['*.rslearning.com', 'graph.facebook.com', 'googleapis.com'], egress: 'listed' };
+  GW.safety = { redact: true, blocked: ['*.onion', 'pastebin.com'], allowed: ['*.pqlearn.example', 'graph.facebook.com', 'googleapis.com'], egress: 'listed' };
 
   AG.parts.tools = (app, a) => {
     const s = st(app), tools = GW.agentTools[a.id] || [], perms = GW.permissions[a.id] || [], pol = GW.policy[a.id], hooks = GW.webhooks[a.id] || [];
@@ -54,10 +54,10 @@
     tlStopAll(app) { GW.agents.forEach(a => { a.paused = true; a.wasState = a.state; a.state = 'Paused'; a.screen = 'asleep'; a.pausedAt = `Paused with every Agent by ${GW.people[GW.me].n} · just now`; }); app.render(); app.toast('Every Agent is paused. Nothing new starts until you resume each one.', () => { GW.agents.forEach(a => { a.paused = false; a.state = a.wasState || 'Idle'; a.pausedAt = null; }); app.render(); }); },
     whAdd(app) { st(app).hookNew = true; st(app).hook = {}; app.update('body'); },
     whCancel(app) { st(app).hookNew = false; st(app).hookSecret = null; app.update('body'); },
-    whAddGo(app, el) { const h = st(app).hook || {}; if (!(h.name || '').trim()) { const n = document.getElementById('wh-n'); n.setAttribute('aria-invalid', 'true'); n.focus(); return; } const key = Math.random().toString(36).slice(2, 8), url = `https://engine.rslearning.com/hooks/${el.dataset.arg}/${key}`; GW.webhooks[el.dataset.arg].push({ id: 'w' + key, name: h.name, url, events: h.events || 'any', prompt: h.prompt || 'Read the event and act on it.', deliver: h.deliver || 'team', last: 'Never' }); const s = st(app); s.hookNew = false; s.hookSecret = [url, 'whsec_' + Math.random().toString(36).slice(2, 14)]; app.update('body'); },
+    whAddGo(app, el) { const h = st(app).hook || {}; if (!(h.name || '').trim()) { const n = document.getElementById('wh-n'); n.setAttribute('aria-invalid', 'true'); n.focus(); return; } const key = Math.random().toString(36).slice(2, 8), url = `https://engine.pqlearn.example/hooks/${el.dataset.arg}/${key}`; GW.webhooks[el.dataset.arg].push({ id: 'w' + key, name: h.name, url, events: h.events || 'any', prompt: h.prompt || 'Read the event and act on it.', deliver: h.deliver || 'team', last: 'Never' }); const s = st(app); s.hookNew = false; s.hookSecret = [url, 'whsec_' + Math.random().toString(36).slice(2, 14)]; app.update('body'); },
     whTest(app, el) { const [id, hid] = el.dataset.arg.split('|'), h = GW.webhooks[id].find(x => x.id === hid); h.last = 'Just now'; app.update('body'); app.toast(`Test sent. ${GW.agent(id).n} woke and replied in ${h.deliver === 'team' ? 'the Team chat' : 'a private chat'}.`); },
     whDel(app, el) { const [id, hid] = el.dataset.arg.split('|'), L = GW.webhooks[id], i = L.findIndex(x => x.id === hid); if (i < 0) return; const h = L.splice(i, 1)[0]; app.update('body'); app.toast(`Deleted “${h.name}”. Calls to its address are refused now.`, () => { L.splice(i, 0, h); app.update('body'); }); },
-    vaultAdd(app, el) { GW.vault.push({ site: 'canva.com', user: 'design@rslearning.com', agent: el.dataset.arg, added: 'Just now' }); app.update('body'); app.toast('Login saved to the vault. Its password is never shown again.'); },
+    vaultAdd(app, el) { GW.vault.push({ site: 'canva.com', user: 'design@pqlearn.example', agent: el.dataset.arg, added: 'Just now' }); app.update('body'); app.toast('Login saved to the vault. Its password is never shown again.'); },
     vaultDel(app, el) { const i = GW.vault.findIndex(v => v.site === el.dataset.arg); if (i < 0) return; const v = GW.vault.splice(i, 1)[0]; app.update('body'); app.toast(`Removed the login for ${v.site}.`, () => { GW.vault.splice(i, 0, v); app.update('body'); }); },
     safeFlag(app, el) { GW.safety[el.dataset.arg] = !GW.safety[el.dataset.arg]; app.update('body'); app.toast('Saved.'); }
   });

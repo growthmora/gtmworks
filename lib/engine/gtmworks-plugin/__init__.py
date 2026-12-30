@@ -51,7 +51,8 @@ the Engine's disk, and nothing is copied out of it. A recording attached in any 
 The image or video Hermes's own ``image_generate`` and ``video_generate`` make is copied after the call into the Agent's
 own folder of the work folder, and named in Hermes's own ``agent_visible_image`` field, so its terminal, file tools and
 Apps open it there; the Engine's disk stays out of the sandbox otherwise, as the ssh backend's file sync stays off
-(#2396, generated.py). The image backend ``codex-gemini`` is the plugin's on every profile (#3697, image_fallback.py):
+(#2396, generated.py). A path in ``video_generate``'s ``reference_audio_urls`` is read out of the sandbox as the call's
+reference images and videos are (reference_audio.py). The image backend ``codex-gemini`` is the plugin's on every profile (#3697, image_fallback.py):
 OpenAI through the ChatGPT sign-in first, and Gemini at 2K only when OpenAI is out, never after a content refusal, under
 the Company's monthly cap, each fallback image written with its price to a ledger in the Engine.
 
@@ -69,7 +70,11 @@ the work sandbox, at the same path, just before a tool call that names it runs (
 An Arabic PDF an Agent reads with ``read_file`` is read again in the work sandbox, as Hermes's own reader turns its numbers or
 its letters round (arabic_pdfs.py). An answer made while the sandbox was away says that (sandbox_away.py).
 
-A patch of several files names each in full before it runs, as Hermes does for a chat on its own machine (patch_paths.py).
+A patch of several files and a read name each file in full before they run, as Hermes does for a chat on its own machine
+(patch_paths.py).
+
+An Agent's Python code starts where the chat or the sub-agent that runs it works, whatever a sub-agent's ``cd`` left
+(code_shell.py).
 
 An Agent that needs the Screen while another Agent of its Company has the one there is, is told that and not the X server's
 error (screen_turns.py).
@@ -132,7 +137,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, board_manage, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
+from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, board_manage, builds, code_shell, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, listing, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, reference_audio, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_message
@@ -271,6 +276,9 @@ TEAM_RULE = ("## Managing the team\n"
 # as JSON by scripts/plugin-settings.mjs from lib/agent-settings.mjs. tests/plugin-settings.test.mjs holds the two equal.
 SETTING_TOOL = "gtmworks_change_agent_setting"
 SETTINGS = json.loads((Path(__file__).with_name("settings.json")).read_text(encoding="utf-8"))["settings"]
+# What a new Agent takes of the main Agent's settings (_inherit), shipped from lib/agent-toolsets.mjs.
+NEW_AGENT = json.loads((Path(__file__).with_name("new-agent.json")).read_text(encoding="utf-8"))
+NEW_AGENT_SECRET = re.compile(NEW_AGENT["secret"], re.IGNORECASE)
 # The voice of an Agent that saved none (#4758, lib/engine/speech.mjs agentVoice, written here by scripts/plugin-settings.mjs).
 VOICE = json.loads((Path(__file__).with_name("voice.json")).read_text(encoding="utf-8"))["edge"]
 SETTING_KEYS = [entry["key"] for entry in SETTINGS]
@@ -439,23 +447,61 @@ def _taken(profiles, name: str) -> bool:
     return False
 
 
+def _inherit(saved: dict, known: dict, into: dict, path: str = "") -> None:
+    """Every other setting an Administrator may have applied to every Agent, copied from the main Agent's saved config by
+    the one rule both make paths read (new-agent.json, lib/agent-toolsets.mjs inheritedSettings): a key the Engine's
+    defaults name, never gtmworks's own, a held one, an Agent's own, one that deletes by itself, or any key or address."""
+    for key, value in saved.items():
+        if key not in known:
+            continue
+        at = f"{path}.{key}" if path else str(key)
+        if at in NEW_AGENT["whole"]:
+            if isinstance(value, dict):
+                into[key] = _without_secrets(value)
+        elif isinstance(known[key], dict) and known[key]:
+            if isinstance(value, dict):
+                inner = dict(into[key]) if isinstance(into.get(key), dict) else {}
+                _inherit(value, known[key], inner, at)
+                if inner:
+                    into[key] = inner
+        elif at in NEW_AGENT["but"] or not (NEW_AGENT_SECRET.search(at) or any(
+                at == left or at.startswith(f"{left}.") for left in NEW_AGENT["skip"])):
+            into[key] = json.loads(json.dumps(value))
+
+
+def _without_secrets(value):
+    if isinstance(value, dict):
+        return {key: _without_secrets(held) for key, held in value.items() if not NEW_AGENT_SECRET.search(str(key))}
+    return [_without_secrets(held) for held in value] if isinstance(value, list) else value
+
+
 def _same_tools(path, effort=None) -> None:
     """The new profile starts with the main Agent's own tools, which gtmworks keeps to the fixed set every Agent gets
     (lib/agent-toolsets.mjs toolConfig), never with the Engine's defaults: the main Agent's plugin toolset left out, and
     its commands starting in its own folder of the Company's work folder. It starts with the main Agent's default model,
     Fallback model, image and video backends and side jobs' models too (#937, #1131, #3707, #1262): the model, the fallback
     chain in both of the Engine's keys for it, the Engine's own `image_gen.provider` and `video_gen.provider`, and each
-    side job's provider and model the main Agent's profile holds. Its Company's default thinking level is written into
+    side job's provider and model the main Agent's profile holds. It takes every other setting an Administrator may set
+    too (_inherit). Its Company's default thinking level is written into
     its own `agent.reasoning_effort` (#3986), and its voice into `tts.edge.voice` (#4758). Its two write
     approvals are not given (#1483): the managed configuration holds both off for every profile, so it learns by itself
     whatever the main Agent's profile holds."""
     from pathlib import Path
-    from hermes_cli.config import read_user_config_raw
+    from hermes_cli.config import DEFAULT_CONFIG, read_user_config_raw
     from hermes_constants import get_hermes_home
     from utils import atomic_yaml_write
     main = read_user_config_raw(Path(get_hermes_home()) / "config.yaml")
     target = Path(str(path)) / "config.yaml"
     config = read_user_config_raw(target)
+    _inherit(main, DEFAULT_CONFIG, config)
+    # A sub-agent model on a custom endpoint is not given: its address is never copied.
+    sub = main.get("delegation")
+    if isinstance(sub, dict) and (sub.get("provider") == "custom" or sub.get("base_url")):
+        kept = {key: value for key, value in (config.get("delegation") or {}).items() if key not in ("model", "provider")}
+        if kept:
+            config["delegation"] = kept
+        else:
+            config.pop("delegation", None)
     listed = (main.get("platform_toolsets") or {}).get("api_server")
     if isinstance(listed, list):
         config["platform_toolsets"] = {**(config.get("platform_toolsets") or {}),
@@ -1516,7 +1562,7 @@ def _checked(tool_name="", args=None, session_id="", **kwargs):
     system's event started (#4564, agent_plugins.outside), and what a webhook may not do is refused in the turn its result
     starts in a Team chat (#5330, webhook_turns.refused). A Skill's folder or a saved answer of the Engine's that the
     call names is brought into the sandbox first, where the call looks for it (told_files.brought). The files a patch
-    names are named in full (patch_paths.whole). A Screen that cannot start, as another Agent of the Company has the one
+    names, and the one a read names, are named in full (patch_paths.whole). A Screen that cannot start, as another Agent of the Company has the one
     there is, says so (screen_turns.taken). A write over a file of the work sandbox that the chat has not seen as it is
     now is refused, as Hermes says it is (file_versions.refused). What Hermes began to ask about in v1.1.0, and gtmworks
     never did, is not asked (granted.before)."""
@@ -1541,10 +1587,10 @@ def _checked(tool_name="", args=None, session_id="", **kwargs):
         granted.before(str(tool_name))
     except Exception:  # noqa: BLE001 - Hermes then asks with its own card, or refuses the call in its own words
         results.logger.warning("gtmworks: a card of Hermes's was not answered", exc_info=True)
-    if tool_name == patch_paths.PATCH:
+    if tool_name in patch_paths.TOOLS:
         try:
             named = patch_paths.whole(str(tool_name), args, str(kwargs.get("task_id") or "default"))
-        except Exception:  # noqa: BLE001 - the patch goes on as it was written, and Hermes says what it could not change
+        except Exception:  # noqa: BLE001 - the call goes on as it was written, and Hermes says what it could not do
             named = None
         return {"action": "modify", "args": named} if named else None
 
@@ -1653,16 +1699,21 @@ def _transform_tool_result(tool_name="", result=None, session_id="", **kwargs):
     """The scheduling tool's answer, with where the Routine's results really go (#4658, results.told), without Hermes's line on a
     job saved with no card, and a Routine just made given every tool its runs have (made_routines.py). The connections tool's
     answer, with what the Agent does next (#4561, app_box.told). An image or video the Agent generated, copied into its own work folder and given that path as `agent_visible_image` (#2396, generated.py); Hermes's `post_tool_call` is
-    observer-only, so this is the hook that may replace the result. A right-to-left PDF read again, as it is written (arabic_pdfs.py). An
-    answer made while the sandbox was away says that (sandbox_away.told). Any other answer is left as it is."""
+    observer-only, so this is the hook that may replace the result. A folder read with ``read_file``, listed
+    (listing.py). A right-to-left PDF read again, as it is written (arabic_pdfs.py). An answer made while the sandbox was
+    away says that (sandbox_away.told). Any other answer is left as it is."""
     if tool_name in sandbox_away.TOOLS:
         try:
-            return sandbox_away.told(tool_name, result)
+            said = sandbox_away.told(tool_name, result)
         except Exception:  # noqa: BLE001 - an answer the hook cannot read is left as the tool gave it
-            return None
+            said = None
+        # An image or video that was made still goes on to be copied into the Agent's folder, below.
+        if said is not None or tool_name not in generated.TOOLS:
+            return said
     if tool_name == arabic_pdfs.TOOL:
         try:
-            return arabic_pdfs.reread(kwargs.get("args"), result, str(kwargs.get("task_id") or ""))
+            args, task = kwargs.get("args"), str(kwargs.get("task_id") or "")
+            return listing.listed(args, result, task) or arabic_pdfs.reread(args, result, task)
         except Exception:  # noqa: BLE001 - an answer the hook cannot read is left as the tool gave it
             return None
     if tool_name in generated.TOOLS:
@@ -1748,6 +1799,8 @@ def register(ctx) -> None:
     ctx.register_hook("transform_tool_result", _transform_tool_result)
     # What an Agent recalls of past sessions is what the person it is talking to may read (ADR 0072, recall.py).
     ctx.register_middleware("tool_execution", recall.wrapped(_profile))
+    # An Agent's Python code starts where the chat or sub-agent that runs it works (code_shell.py).
+    ctx.register_middleware("tool_execution", code_shell.wrapped())
     # Any Agent may be mentioned on a Plan card (#1384): its Run's three tools, on every profile (plan.py).
     plan.register(ctx)
     # Any Agent may be added to a Plan board as a member (#3421): a board Member's acts as its tools, as itself (board.py).
@@ -1775,6 +1828,9 @@ def register(ctx) -> None:
     # Any Agent's images may fall back to Gemini when OpenAI is out, under the Company's monthly cap (#3697,
     # image_fallback.py): the image backend `codex-gemini`, which a profile's `image_gen.provider` may name.
     image_fallback.register(ctx)
+    # A video's reference audio may be a file in the work sandbox, as its reference images and videos may
+    # (reference_audio.py).
+    reference_audio.register()
     # An outside system's event is told to its Run whole and in its own letters (#4203, webhooks.py).
     try:
         webhooks.refresh(_profile())

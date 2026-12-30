@@ -1,0 +1,5 @@
+{
+ "issue": 5611,
+ "date": "2026-12-30",
+ "en": { "title": "A goal's next steps no longer show as your messages", "body": "In a private chat, what a goal, a loop or a finished background process starts by itself is one short line, and Resume sets a paused goal working again." }
+}

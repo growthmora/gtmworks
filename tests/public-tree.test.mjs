@@ -10,11 +10,8 @@ import { owner } from '../lib/repository.mjs';
 // Patterns naming private places are assembled from pieces so this file does not match itself.
 const piece = (...parts) => parts.join('');
 
-// The approved design reference is frozen byte for byte (its SHA256SUMS, which the comparison tool checks before each
-// capture) and was read when it was approved, so it is never edited here and no CI test reads it (#271).
-const outsideReference = path => !path.startsWith('design-reference/');
 const tracked = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' })
- .split('\0').filter(path => path && outsideReference(path) && existsSync(path) && statSync(path).isFile());
+ .split('\0').filter(path => path && existsSync(path) && statSync(path).isFile());
 const texts = new Map();
 for (const path of tracked) {
  const bytes = readFileSync(path);
@@ -33,6 +30,120 @@ function offenders(pattern, keep = () => true) {
 test('the scan sees the tree', () => {
  assert.ok(texts.size > 100, `only ${texts.size} text files found`);
  assert.ok(texts.has('AGENTS.md') && texts.has('tests/public-tree.test.mjs'));
+});
+
+// #5601: the tree is in English, as if any company had written it (AGENTS.md, "This repository is public"). Each check
+// takes the tree as a map of path to text, so the made-up tree below shows it failing, and answers `file:line` alone:
+// what it found is not for a public log.
+
+// The files that are about Arabic writing, each with its reason in a few words. #5603 adds its own.
+const aboutArabic = new Map([
+ ['addons/plan-board/migrations/0016_drawer_planner.sql', 'a migration that has run is never edited'],
+ ['addons/plan-board/public/folded.mjs', 'the letters a search reads as one'],
+ ['addons/plan-board/public/key-of.mjs', 'the question mark of an Arabic keyboard'],
+ ['addons/plan-board/public/meant.mjs', 'the keys of an Arabic keyboard'],
+ ['addons/plan-board/public/titled.mjs', 'a sentence ends at an Arabic question mark'],
+ ['addons/plan-board/store/email.mjs', 'the reply and forward words of an Arabic subject'],
+ ['app/conversation-composer.tsx', 'an Arabic question mark opens quick help'],
+ ['components/agent-face.tsx', 'the mark on the face of an Agent with no name'],
+ ['docs/engine-probes/arabic-pdfs.md', 'what a reader makes of an Arabic PDF'],
+ ['docs/engine-probes/ask-a-colleague/probe.mjs', 'asks for an Agent by an Arabic name'],
+ ['docs/engine-probes/carried-boards/probe.mjs', 'a board named in Arabic is kept as written'],
+ ['docs/engine-probes/engine-dashboard.md', 'the Engine dashboard shown in Arabic'],
+ ['docs/engine-probes/listen/probe.mjs', 'a voice note with an Arabic name'],
+ ['docs/engine-probes/session-read/probe.mjs', 'a question that ends in an Arabic question mark'],
+ ['docs/engine-probes/team-chat-file-read.md', 'a file with an Arabic name'],
+ ['docs/engine-probes/team-chat-file-read/probe.mjs', 'a file with an Arabic name'],
+ ['lib/agent-questions/words.mjs', 'the comma of an Arabic sentence'],
+ ['lib/agent-reports.mjs', 'words read whatever way Arabic writes them'],
+ ['lib/arabic-search.mjs', 'the letters a search reads as one'],
+ ['lib/bidi.tsx', 'where an address ends in an Arabic sentence'],
+ ['lib/card-description.mjs', 'which way a line runs'],
+ ['lib/engine/gtmworks-plugin/arabic_pdfs.py', 'an Arabic PDF read as it is written'],
+ ['lib/engine/gtmworks-plugin/handed.py', 'where a path ends in an Arabic sentence'],
+ ['lib/engine/gtmworks-plugin/session_reads.py', 'a sentence ends at an Arabic question mark'],
+ ['lib/engine/gtmworks-plugin/whiteboards.py', 'the headings of an Arabic whiteboard'],
+ ['lib/library-files.mjs', 'the words Arabic file names carry'],
+ ['lib/media-tags.mjs', 'where a path ends in an Arabic sentence'],
+ ['lib/messages/apps.en.json', 'the Arabic words an App is searched by'],
+ ['lib/messages/ready-made.en.json', 'the Arabic names a ready-made Agent is searched by'],
+ ['lib/plain-line.mjs', 'a mark before an Arabic question mark'],
+ ['lib/reply-speech.mjs', 'a sentence ends at an Arabic question mark'],
+ ['lib/routine-sentence.mjs', 'a Routine asked for in Arabic'],
+ ['lib/voice-live-session.ts', 'a sentence ends at an Arabic question mark'],
+ ['lib/whiteboards/levels.mjs', 'the headings of an Arabic whiteboard'],
+ ['sandbox/check/arabic.html', 'Arabic drawn in the work sandbox'],
+ ['sandbox/check/measure-arabic.mjs', 'Arabic drawn in the work sandbox'],
+ ['sandbox/check/render.mjs', 'Arabic drawn in a video'],
+ ['scripts/check-engine-commands.py', 'an Arabic folder name and an Arabic PDF'],
+ ['scripts/check-i18n.mjs', 'the headings of an Arabic whiteboard, which are no interface text'],
+ ['scripts/check-work-sandbox.mjs', 'Arabic drawn, printed and read in the work sandbox'],
+]);
+// The places still to be cleaned of Arabic, and of the names. #5603 takes them off, until these lists and their uses are gone.
+const arabicToClean = ['tests/', 'supabase/', 'scripts/check-engine-store.py', 'scripts/check-install-agent.mjs', 'scripts/check-install-backup-serving.mjs',
+ 'scripts/check-install-busy.mjs', 'scripts/check-install-conversation.mjs', 'scripts/check-install-engine-network.mjs', 'scripts/check-install-engines.mjs',
+ 'scripts/check-install-profiles.mjs', 'scripts/check-install-sandbox-down.mjs', 'scripts/check-install-update.mjs', 'scripts/check-install-whiteboards.mjs',
+ 'scripts/ci-install-check.sh', 'scripts/cloud-hermes.mjs'];
+const namesToClean = ['docs/', 'lib/engine/gtmworks-plugin/image_fallback.py', 'scripts/', 'tests/', 'supabase/'];
+const releaseNote = path => path === 'lib/whats-new.json' || path.startsWith('lib/whats-new/');
+const cleaned = (path, toClean) => releaseNote(path) || !toClean.some(place => path === place || (place.endsWith('/') && path.startsWith(place)));
+const arabicLetter = /\p{Script=Arabic}/gu;
+// In base64, so neither this file nor a failure says one. A space stands for anything but a letter or a digit, or for
+// nothing; a name starts a word, or follows an escape such as \n in a string or %20 in an address.
+const businessNames = ['cnMgbGVhcm5pbmc', 'cnMgYWNhZGVteQ', 'ciBzIGNvbnN1bHQ', 'YWxlZW0'].map(name => Buffer.from(name, 'base64').toString('utf8'));
+const namesPattern = names => new RegExp(`(?:(?<![\\p{L}\\p{N}])|(?<=\\\\[nrt]|%[0-9a-f]{2}))(?:${names.map(name => name.replaceAll(' ', '[^\\p{L}\\p{N}]*')).join('|')})`, 'giu');
+
+const trackedPictures = paths => paths.filter(path => path.startsWith('design/compare/'));
+function places(tree, pattern, keep) {
+ const found = new Set();
+ for (const [path, text] of tree) {
+  if (keep(path)) for (const match of text.matchAll(pattern)) found.add(`${path}:${text.slice(0, match.index).split('\n').length}`);
+ }
+ return [...found];
+}
+const arabicOutside = tree => places(tree, arabicLetter, path => cleaned(path, arabicToClean) && !aboutArabic.has(path));
+// The files on the list with nothing Arabic left in them. A mark that several scripts share, such as the question mark, is a
+// reason to be on it too, though the check above looks for letters alone.
+const noLongerArabic = (tree, list = aboutArabic) => [...list.keys()].filter(path => !/\p{Script_Extensions=Arabic}/u.test(tree.get(path) ?? ''));
+const namesOutside = (tree, names = businessNames) => places(tree, namesPattern(names), path => cleaned(path, namesToClean));
+const none = (found, instead) => assert.equal(found.length, 0, `${instead}\n${found.join('\n')}`);
+
+test('no picture of a pull request is tracked', () => {
+ none(trackedPictures(execFileSync('git', ['ls-files', '-z', 'design/compare'], { encoding: 'utf8' }).split('\0')),
+  'Take these out of the head and show them in the pull request from the commit that holds them (docs/agents/pull-requests.md, "Pictures in a pull request"):');
+});
+
+test('no Arabic letter stands outside the files about Arabic writing', () => {
+ none(arabicOutside(texts), 'Write these in English. A file that is about Arabic writing goes on `aboutArabic` in this test, with its reason:');
+ for (const [path, reason] of aboutArabic) assert.ok(reason.trim(), `${path} says why it holds Arabic`);
+ assert.deepEqual(noLongerArabic(texts), [], 'These hold no Arabic any more: take them off `aboutArabic`');
+});
+
+test('no name of a real business', () => {
+ none(namesOutside(texts), 'These lines name a real business. Say "a Company", or give it a made-up name, such as PQ Learning:');
+});
+
+test('each of the three finds its fault in a made-up tree, and says the place and never the words', () => {
+ const arabic = String.fromCodePoint(0x628, 0x627, 0x628), names = ['z q bakery', 'quuxco'];
+ assert.deepEqual(trackedPictures(['design/README.md', 'design/compare/1/a.png']), ['design/compare/1/a.png']);
+ const tree = new Map([
+  ['README.md', `One line.\nA word: ${arabic}, and ${arabic} again.\n`],
+  ['design-reference/app.js', `// ${arabic}`],
+  ['lib/whats-new/1.json', `{\n "ar": "${arabic}"\n}`], ['lib/whats-new.json', arabic],
+  ['lib/search.mjs', arabic], ['GLOSSARY.md', arabic], ['lib/arabic-search.mjs', arabic], ['tests/a.test.mjs', arabic], ['PRODUCT.md', 'Plain English.'],
+ ]);
+ assert.deepEqual(arabicOutside(tree), ['README.md:2', 'design-reference/app.js:1', 'lib/whats-new/1.json:2', 'lib/whats-new.json:1', 'lib/search.mjs:1', 'GLOSSARY.md:1']);
+ assert.deepEqual(noLongerArabic(tree, new Map([['lib/search.mjs', 'x'], ['PRODUCT.md', 'x'], ['gone.mjs', 'x']])), ['PRODUCT.md', 'gone.mjs']);
+ const named = new Map([
+  ['ROADMAP.md', 'First.\nFor Z&Q Bakery.\nAt zqbakery.example.\nzq-bakery\nZ.Q.\nBakery'], ['PRODUCT.md', "'a\\nQuuxCo'"], ['SECURITY.md', 'example.com/a%20quuxco'],
+  ['README.md', 'Jazz q bakery, aquuxco.'], ['lib/whats-new/2.json', 'Quuxco'], ['tests/a.test.mjs', 'Quuxco'],
+ ]);
+ assert.deepEqual(namesOutside(named, names), ['ROADMAP.md:2', 'ROADMAP.md:3', 'ROADMAP.md:4', 'ROADMAP.md:5', 'PRODUCT.md:1', 'SECURITY.md:1', 'lib/whats-new/2.json:1']);
+ // The names themselves: four, each read back whole.
+ assert.deepEqual(namesOutside(new Map(businessNames.map((name, index) => [`${index}.md`, name.toUpperCase()]))), ['0.md:1', '1.md:1', '2.md:1', '3.md:1']);
+ for (const found of [arabicOutside(tree), namesOutside(named, names)]) {
+  assert.throws(() => none(found, 'Fix:'), error => !new RegExp(`${arabic}|quuxco|bakery`, 'i').test(`${error.message}${error.stack}`) && error.message.includes(found[0]));
+ }
 });
 
 test('superseded decision records and every sentence about subscription tokens are gone', () => {

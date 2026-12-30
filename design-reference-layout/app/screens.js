@@ -517,7 +517,7 @@
     openCard(app, el) {
       if (B.suppressClick) { B.suppressClick = false; return; }
       const id = el.dataset.arg;
-      if (GW.cards[id].link) { app.toast('Opens rslearning.com/courses/year-end in a new tab.'); return; }
+      if (GW.cards[id].link) { app.toast('Opens pqlearn.example/courses/year-end in a new tab.'); return; }
       const had = !!app.s.card;
       app.s.card = id; app.s.cardFull = false; app._peekAnim = !had;
       app.mem.peekRet = 'card-' + id;

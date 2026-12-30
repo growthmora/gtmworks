@@ -60,7 +60,7 @@ export const onThisClock=(view:LiveView,before:LiveRun|null,at=Date.now()):LiveR
  return {...view,...(since!==undefined?{since}:{}),...(calls?{calls}:{}),now:view.now&&{...view.now,...(nowSince!==undefined?{since:nowSince}:{})}};
 };
 // A steer sent into the open Turn (#1499), as the page draws it: waiting for the current Step to end, or landed after the
-// first `after` Steps of the view, with the files it carries (#5168). One that becomes the next Turn, or is let go with a stop, leaves the Turn (`steerMoved`).
+// first `after` Steps of the view, with the files it carries (#5168). One that becomes the next Turn, or is let go with a stop, leaves the Turn (`steerMoved`), as does one told with another.
 export type ShownSteer={id:string,text:string,files?:MessageFile[],carries?:BoardCarried[],state:'waiting'|'landed',after?:number};
 // How many Steps a view tells: a read again tells them one by one from the first, and none drawn goes away meanwhile.
 const stepsIn=(view:Pick<LiveView,'steps'|'now'>)=>view.steps.length+(view.now?1:0);
@@ -182,7 +182,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   // view every read opens with is neither), across the reads a cut-short one repeats.
   let seen=!next&&!opened;
   // The Run the read follows, as its view lines name it, and the Run a terminal line names when no view came first.
-  let readRun:string|null=null; let endRun:string|null=null; let dropped:string[]=[];
+  let readRun:string|null=null; let endRun:string|null=null; let dropped:string[]=[]; let unsent:string[]=[];
   // The key of the send that started the Turn each line names, as the line carries it (#2755).
   let readKey:string|undefined; let endKey:string|undefined;
   // The wait before a read is asked again, ended by `online` rather than waited out.
@@ -191,12 +191,12 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
    const timer=setTimeout(done,ms); wake.current.add(done);
   });
   // The transcript read, asked again a few times in the background when it may answer later.
-  const catchUp=async(lostRun:string|null)=>{
+  const catchUp=async(lostRuns:readonly string[])=>{
    for(let tries=0;;tries++) {
     const outcome=stopped.signal.aborted?'stop':await endedRef.current();
     // A read that landed is the one that decides a lost send: it holds the message if the Engine stored it, and the
     // drawn one goes then; no row of it makes it not sent. A read that failed offers nothing (CodeRabbit on #2033).
-    if(lostRun&&outcome==='read') { await rest(0); letGoRef.current(lostRun,true); }
+    if(lostRuns.length&&outcome==='read') { await rest(0); for(const each of lostRuns) letGoRef.current(each,true); }
     if(stopped.signal.aborted||outcome!=='again'||tries>=3) return;
     await rest(Math.min(1000*2**tries,15000));
    }
@@ -251,7 +251,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         if(scheduled) setRetry({run:scheduled.run,at:Date.now()+scheduled.in});
         else if(endRun&&retryRef.current?.run===endRun) setRetry(null);
         // Messages queued behind this Turn that the Engine let go with it: their sends end with it.
-        const gone=(line as {dropped?:unknown}).dropped; dropped=Array.isArray(gone)?gone.filter((each):each is string=>typeof each==='string'):[];
+        const ids=(list:unknown)=>Array.isArray(list)?list.filter((each):each is string=>typeof each==='string'):[];
+        dropped=ids((line as {dropped?:unknown}).dropped); unsent=ids((line as {unsent?:unknown}).unsent);
         // A message seen sent whose Turn just ended: one the Engine wrote stays until the session's read draws it, with
         // the row it names; one it never wrote goes, as the sender's page lets its own go (#1101, #1589). One queued
         // behind a Turn the Engine let go with it goes too.
@@ -313,14 +314,14 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         if(state==='waiting'||state==='landed') { const shown:ShownSteer={id,text,...(files?{files:files.map((name,at)=>({id:at,name,own:sentImageName(steerKey(id),at)}))}:{}),...(carries?{carries}:{}),state,...(after!==undefined?{after}:{})}; setSteers(now=>now.some(each=>each.id===id)?now.map(each=>each.id===id&&!(state==='waiting'&&each.state==='landed')?shown:each):[...now,shown]); }
         // A steer let go goes back to the box only on a page that held it: a read that opens after its Turn ended is told
         // too (#1837), and a page that never drew it has nothing to give back.
-        else { const held=steersRef.current.some(each=>each.id===id)||sentSteers.current.has(id); if(state==='dropped'&&!held&&steersAsked.current>0) unheldDrops.current.set(id,text); setSteers(now=>now.filter(each=>each.id!==id)); if(state!=='dropped'||held) steerMovedRef.current({id,text,...(files?{files}:{}),...(carries?{carries}:{}),state}); }
+        else { const held=steersRef.current.some(each=>each.id===id)||sentSteers.current.has(id); if(state==='dropped'&&!held&&steersAsked.current>0) unheldDrops.current.set(id,text); setSteers(now=>now.filter(each=>each.id!==id)); if(state!=='merged'&&(state!=='dropped'||held)) steerMovedRef.current({id,text,...(files?{files}:{}),...(carries?{carries}:{}),state}); }
        }
        else {
         // A view says the Turn goes on: a wait the Engine told earlier, of a Turn that ended since a read was cut, is over (#2520).
         setWait(''); setSumming(false);
         // Another Turn than the one drawn (#4789): that one ended and no read told its end, so what it drew goes here, and the
         // session, which holds its reply, is read.
-        if(drawn.current.run!==null&&drawn.current.run!==line.run) { said=''; thoughtSaid=''; thought=[]; letDrawnGo(); void catchUp(null); }
+        if(drawn.current.run!==null&&drawn.current.run!==line.run) { said=''; thoughtSaid=''; thought=[]; letDrawnGo(); void catchUp([]); }
         drawn.current.run=line.run;
         readRun=line.run; readKey=key; filing?.frame(key,{kind:'steps',turn:line.run,steps:line.steps.length+(line.now?1:0)}); namedRunRef.current(line.run); if(line.steps.length||line.now) { seen=true; drawn.current.steps=true; setThinking(false); } setView(before=>before&&before.run===line.run&&stepsIn(line)<stepsIn(before)?before:onThisClock(line,before)); setWorking(true); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run]));
         // The retry began: the Turn it retries no longer says it did not finish. Another Turn open is the server's word
@@ -363,7 +364,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
     if(told) {
      // A failed or stopped Run shows its line now; its transcript catches up without holding the next Run.
      const bare=settleEnd(); setWorking(false);
-     void catchUp(told.lost===true?bare:null);
+     void catchUp([...(told.lost===true&&bare?[bare]:[]),...unsent]);
      // A follow asked while this read told the asked Turn's own failed or stopped end (#1944) lets that end's line go, as
      // any new follow does: unless a newer send named its own Turn meanwhile, that read asks for the told Turn by its name
      // again, and is told its end again, so the line that says why stays.

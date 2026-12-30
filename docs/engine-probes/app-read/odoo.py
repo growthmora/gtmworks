@@ -21,7 +21,7 @@ def answer(name, asked):
         return {"model": asked["model"], "fields": [{"name": one, "type": "datetime", "relation": None, "searchable": True} for one in asked["field_names"]], "total": 1}
     if any(isinstance(term, list) and term[0] == "wrong" for term in asked["domain"]):
         raise ValueError(f"Error executing tool {name}: Invalid field '{asked['model']}.wrong' in request")
-    winter = [1, "حملة الشتاء"]
+    winter = [1, "Winter campaign"]
     if asked["model"] == "utm.campaign":
         groups = [{"title": winter[1], "__count": 1, "__extra_domain": []}]
         return {"groups": groups, "model": asked["model"], "groupby": asked["groupby"], "aggregates": asked["aggregates"], "has_more": False, "next_hint": None}

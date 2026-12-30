@@ -40,4 +40,4 @@ What people write stays theirs: a message, a card, a note or a name in Arabic is
 - `scripts/check-i18n.mjs` and `scripts/add-messages.mjs` read and write English only; `lib/messages/areas.mjs` lists one file per area.
 - The `people.language` and `people.theme` columns keep whatever an older release stored, and nothing reads them; the account functions that set them (`set_language`, `set_theme`) are dropped.
 - A second language or a light theme, if ever wanted again, is a new decision and a new design, not a switch back.
-- The frozen `design-reference*/` folders are kept as they are: they record what was approved, Arabic and light included.
+- The drawings of the older screens, Arabic and light included, left the tree on 2026-12-30 (#5601); `design/README.md` names the commit that holds them. `design-reference-layout/` is the one reference in the tree, in English and dark.
