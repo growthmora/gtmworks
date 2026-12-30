@@ -102,7 +102,7 @@ const waitingCount=cache(async(id:string|undefined,person:string)=>
  id?approvalQueue(await supabase(),id,person).then(({waiting,available})=>available?waiting:undefined,()=>undefined):0);
 // The items the person decided (#3997), shown as Inbox's Done count in its panel.
 const doneCount=cache(async(id:string|undefined,person:string)=>
- id?doneQueue(await supabase(),id,person).then(({items})=>items.length,()=>undefined):0);
+ id?doneQueue(await supabase(),id,person).then(done=>({count:done.items.length,more:done.more}),()=>undefined):undefined);
 /** Starts the Shell's reads for the reader's Company as soon as it is known (#3672): the Company's layout calls it once
  * the Company is found among the reader's own (lib/company-reader companyOf), so they go out beside the reads of the
  * reader's Role rather than after them. Each read is the reader's own, which the database checks as before; the Shell and

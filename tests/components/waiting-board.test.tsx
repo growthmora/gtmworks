@@ -62,7 +62,7 @@ test('Inbox has Done with its count and lists what the person decided', async ()
  const done: DoneItem[] = [
   { kind: 'test_kind', id: 3, title: 'Which plan?', body: 'The annual one', asked_by: 'Lead', card_id: null, conversation_id: null, created_at: '2026-12-10T09:00:00Z', resolved_at: '2026-12-10T10:00:00Z' },
  ];
- const screen = await render(<div className="gw"><InboxPanel slug="rs-learning" company={company} plan={false} drawnCount={0} drawnDone={3}/><InboxDone items={done}/></div>);
+ const screen = await render(<div className="gw"><InboxPanel slug="rs-learning" company={company} plan={false} drawnCount={0} drawnDone={{ count: 3, more: false }}/><InboxDone items={done}/></div>);
  const entry = screen.getByRole('link', { name: /^Done/ });
  await expect.element(entry).toHaveAttribute('href', '/c/rs-learning/approvals?view=done');
  expect(entry.element().textContent).toBe('Done3');

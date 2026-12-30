@@ -14,7 +14,8 @@ import { AgentKeyWaits } from './agent-key-wait-card';
 // The reader's own Waiting on you (ADR 0013, spec #831, #846): the column the Inbox opens the Engine's board on. What
 // needs the reader's reply: the Cards of the Company's Engine board that wait on them (worked out from the board read in the browser, #841), each opening over the
 // board, then their other rows, newest first, as waiting_list returns them, each opening its
-// chat, then the Agents that wait for a key, under the one reason they share. An item a Channel left, or one of the request queues (#930), never
+// chat, then the Agents that wait for a key, under the one reason they share. A question an Agent left (#5559)
+// is no row here: its card stands above them (question-cards.tsx). An item a Channel left, or one of the request queues (#930), never
 // reaches it (lib/approval-queue.ts).
 export type WaitingPeople={slug:string};
 
@@ -22,7 +23,7 @@ export function WaitingRows({items,cards,columnName,people,cardHref,openCard}:{i
  const row=useRowView(people);
  return <>
   {cards.map(card=><BoardCardTile key={`card:${card.board?.slug??''}:${card.id}`} card={card} href={cardHref?.(card)??cardAddress(people.slug,card.id,card.board?.slug)} open={openCard&&(event=>openCard(event,card))} columnName={columnName}/>)}
-  {items.filter(item=>item.kind!=='agent_key').map(row)}
+  {items.filter(item=>item.kind!=='agent_key'&&item.kind!=='agent_question').map(row)}
   <AgentKeyWaits items={items.filter(item=>item.kind==='agent_key')} slug={people.slug}/>
  </>;
 }

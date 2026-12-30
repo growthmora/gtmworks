@@ -16,6 +16,13 @@
 .gw .tcard__m { display: block; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-xs); color: var(--gw-text-3); font-variant-numeric: tabular-nums; }
 /* What waits for a yes is read whole beside a board and on a phone (#5242). */
 .gw .tcard[data-card=whiteboard] .tcard__m { white-space: normal; }
+/* A question the Agent left (#5559): marked while it waits; the Inbox holds the whole of it. */
+.gw .qleft { display: grid; gap: 2px; min-width: 0; margin: 0; padding: 10px 12px; border-radius: var(--gw-r-md); border: 1px solid var(--gw-border-2); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-1); overflow-wrap: anywhere; }
+.gw .qleft.is-open { border-color: var(--gw-wait); }
+.gw .qleft > p { margin: 0; }
+.gw .qleft__head { font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
+.gw .qleft.is-open .qleft__head, .gw .qleft__in { color: var(--gw-wait-text); }
+@media (max-width: 767px) { .gw .qleft__in { display: inline-block; padding-block: 12px; margin-block: -12px; } }
 .gw .tcard__end { flex: none; display: inline-flex; align-items: center; gap: 8px; }
 .gw .tcard__body { display: grid; gap: 10px; min-width: 0; padding: 0 12px 12px; }
 .gw .tcard .gen { animation: gw-breathe 1.4s ease-in-out infinite; }

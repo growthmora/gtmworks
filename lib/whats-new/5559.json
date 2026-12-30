@@ -1,0 +1,5 @@
+{
+ "issue": 5559,
+ "date": "2026-12-30",
+ "en": { "title": "A question an Agent leaves for you waits in your Inbox", "body": "When an Agent needs a decision from you, its question now stands whole in your Inbox, with the facts, its own pick and what happens if you do not answer, until you answer it there or in the chat, or put it off to tomorrow." }
+}

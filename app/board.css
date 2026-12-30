@@ -209,6 +209,29 @@
 .gw .board-view .mcard__who b { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
 .gw .board-view .mcard__time { flex: none; color: var(--gw-text-3); }
 .gw .board-view .mcard__q { font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-1); }
+/* A question an Agent left (#5559): whole enough to answer where it stands. Its words follow their own direction, its buttons the
+   interface's, and a long answer wraps inside its button. */
+.gw .waiting-view .qcard { display: flex; gap: var(--s3); padding: var(--s4); border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 1px solid var(--gw-wait); }
+.gw .waiting-view .qcard__face { flex: none; }
+.gw .waiting-view .qcard__body { flex: 1 1 0; min-width: 0; display: grid; gap: var(--s3); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); overflow-wrap: anywhere; }
+.gw .waiting-view .qcard :is(p, h2) { margin: 0; }
+.gw .waiting-view .qcard__top { display: flex; align-items: baseline; gap: var(--s2); }
+.gw .waiting-view .qcard__top b { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
+.gw .waiting-view .qcard__time { flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .waiting-view .qcard__changed { padding: var(--s2) var(--s3); border-radius: var(--gw-r-sm); background: var(--gw-wait-bg); color: var(--gw-wait-text); }
+.gw .waiting-view .qcard__words { display: grid; gap: 2px; text-align: start; }
+.gw .waiting-view .qcard__q { padding-bottom: 4px; font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); line-height: 1.5; color: var(--gw-text-1); }
+.gw .waiting-view .qcard__pick { padding-top: 6px; color: var(--gw-text-1); }
+.gw .waiting-view .qcard__label { color: var(--gw-text-2); }
+.gw .waiting-view .qcard__acts { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.gw .waiting-view .qcard__acts .btn { height: auto; min-height: 32px; max-width: 100%; padding-block: 5px; border-radius: var(--gw-r-sm); white-space: normal; text-align: start; overflow-wrap: anywhere; }
+.gw .waiting-view .qcard__acts .btn:disabled { opacity: .6; cursor: default; }
+.gw .waiting-view .qcard__quiet { background: none; color: var(--gw-text-2); font-weight: var(--gw-fw-regular); }
+@media (hover: hover) { .gw .waiting-view .qcard__quiet:hover:not(:disabled) { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .waiting-view .qcard__write { display: grid; gap: var(--s2); }
+.gw .waiting-view .qcard__write textarea { width: 100%; min-height: 72px; padding: var(--s2) 10px; border: 1px solid var(--gw-border-2); border-radius: var(--gw-r-sm); background: var(--gw-bg-input); color: var(--gw-text-1); font-size: var(--gw-fs-base); line-height: 1.6; resize: vertical; }
+.gw .waiting-view .qcard__error { color: var(--gw-danger-text); }
+@media (max-width: 767px) { .gw .waiting-view .qcard { gap: var(--s2); padding: var(--s3); } .gw .waiting-view .qcard__acts .btn { min-height: 44px; } }
 /* A learning suggestion, decided where it waits (#25; design-reference: .ln-row, .ln-meta, .ln-acts) */
 .gw .board-view .mcard--rule .mcard__q { overflow-wrap: anywhere; }
 .gw .board-view .ln-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: var(--gw-fs-xs); line-height: 1.6; color: var(--gw-text-3); }

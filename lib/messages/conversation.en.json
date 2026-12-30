@@ -53,6 +53,7 @@
   "stepReacting": "Reacting to a message",
   "stepReadingBoard": "Reading a whiteboard",
   "stepDrawingBoard": "Drawing on a whiteboard",
+  "stepLeavingQuestion": "Leaving a question",
   "stepReadingZip": "Reading a ZIP",
   "stepReadingTeam": "Looking at the team",
   "stepMakingAgent": "Making an Agent",

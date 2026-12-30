@@ -49,9 +49,9 @@ type RunStepApp={app:string,card:string,connected:boolean};
 // `skills` and `plugins`: the Skills (#4563) and the plugins (#4564) a box offered, as its card closed.
 // `signIn` (#5402): the sign-in or the one-time code a box asked for, and how the box ended.
 // `whiteboard` (#5051): the board a call made or changed, by its id alone; `whiteboardThings` (#5242): what it made and changed on it,
-// by their short ids.
+// by their short ids. `question` (#5559): the question a call left for a person, by its id alone.
 // `call` (#1475): the open Turn's own name for a live call, which what it opens to is sent under.
-export type RunStep={call?:string,tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,sandbox?:true,routine?:RunStepRoutine,webhook?:RunStepWebhook,card?:RunStepCard,whiteboard?:string,whiteboardThings?:string[],signIns?:RunStepSignIn[],apps?:RunStepApp[],skills?:SkillOffered[],plugins?:PluginOffered[],signIn?:SignInAsked};
+export type RunStep={call?:string,tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,sandbox?:true,routine?:RunStepRoutine,webhook?:RunStepWebhook,card?:RunStepCard,whiteboard?:string,whiteboardThings?:string[],question?:number,signIns?:RunStepSignIn[],apps?:RunStepApp[],skills?:SkillOffered[],plugins?:PluginOffered[],signIn?:SignInAsked};
 // `took` (#5523): how long each group of calls took, in order, for a Turn whose thinking parts them into several.
 export type RunSteps={list:RunStep[],seconds:number|null,took?:number[]};
 // A file a person sent with a message (#155; design-reference: filesHTML), or an Agent handed over in its reply (#708):

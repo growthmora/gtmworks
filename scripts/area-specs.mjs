@@ -191,6 +191,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/presses.py',
   'lib/engine/gtmworks-plugin/profile_reads.py',
   'lib/engine/gtmworks-plugin/prompts.py',
+  'lib/engine/gtmworks-plugin/questions.py',
   'lib/engine/gtmworks-plugin/quick_commands.py',
   'lib/engine/gtmworks-plugin/reactions.py',
   'lib/engine/gtmworks-plugin/recall.py',

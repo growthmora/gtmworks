@@ -11,7 +11,7 @@ delete from public.company_addons where company_id='10000000-0000-0000-0000-0000
 create temp table isolation_matrix(name text primary key, fixed jsonb not null default '{}');
 insert into isolation_matrix(name) values
  ('agent_access_requests'),('agent_change_proposals'),('agent_looks'),('agent_reader_marks'),('agent_permission_allowed'),('agent_permission_revoked'),('agent_permission_revokes'),('agent_handovers'),('agent_key_waits'),('agent_morning_leases'),('agent_profile_leftovers'),('agent_profiles'),
- ('agent_requests'),('agent_rules'),('agent_setting_owed'),
+ ('agent_questions'),('agent_requests'),('agent_rules'),('agent_setting_owed'),
  ('channel_agents'),('channel_archives'),('channel_attachments'),('channel_invitees'),('channel_messages'),('channel_notes'),('channel_people'),('channel_permissions'),('channel_reads'),('channel_runs'),('channels'),
  ('addon_erasures'),('plan_board_file_drops'),('plan_board_file_writes'),('plan_board_mentions'),('plan_board_acts'),('company_addons'),('company_alerts'),('company_alert_reads'),('push_subscriptions'),('company_app_sign_ins'),('company_guests'),('company_link_agents'),('company_links'),('company_audit'),('company_key_holds'),('company_key_unfinished'),('company_knowledge_edits'),('company_log'),
  ('company_fallback_models'),('company_profile_keepers'),('company_profiles'),('company_provider_models'),('company_shared_spaces'),
@@ -127,6 +127,7 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  -- A change an Agent made to one (#5051) names its key and its turn.
  ('whiteboard_agent_changes', $${"key": "'isolation'", "turn": "'isolation'"}$$),
  -- What a person said of a node (#5241) names what it was and the node's level; only a stop has no day.
+ ('agent_questions', $${"key": "'isolation'", "answers": "array['Yes', 'No']", "pick": "'Yes'"}$$),
  ('standing_permissions', $${"kind": "'whiteboard'"}$$),
  ('standing_permission_routines', $${"routine_id": "'aaaaaa'", "print": "repeat('ab', 32)"}$$),
  ('standing_permission_runs', $${"run": "'isolation'"}$$),

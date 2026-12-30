@@ -22,6 +22,7 @@ import { SentFiles } from '@/app/conversation/sent-files';
 import { isAsked, readAloudable, type ConversationMessage, type MessageReaction } from '@/lib/conversations';
 import type { Reaction } from '@/lib/message-reactions.mjs';
 import { BoardCards } from '@/app/conversation/board-card';
+import { QuestionsLeft } from '@/app/conversation/question-left';
 import { AppBoxes } from '@/app/conversation/app-box';
 import { PluginBoxes } from '@/app/conversation/plugin-box';
 import { SkillBoxes } from '@/app/conversation/skill-box';
@@ -219,6 +220,8 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
   {branches&&message.author==='agent'&&<BranchedFrom slug={slug} from={{conversation:branches.conversation,title:branches.title}} agent={message.author_name} at={clockOf(branches.at,zone)}/>}</>}
    // The whiteboards it drew (#5051).
    boards={<BoardCards steps={message.steps?.list} company={company} slug={slug}/>}
+   // The questions it left for a person (#5559).
+   questions={<QuestionsLeft steps={message.steps?.list} company={company} slug={slug}/>}
    under={<>
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
    {/* The cards the Turn left (#1488): the sub-agents it handed work to, then the files it changed. */}
