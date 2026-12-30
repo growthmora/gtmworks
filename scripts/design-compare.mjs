@@ -69,7 +69,8 @@ async function openBuilt(page, options, screen) {
     await pressUntilShown(page.locator('.top-lead:visible, .m-lead:visible'), page.locator('.lead-dock'));
   }
   if (options.screen === 'search') {
-    await pressUntilShown(page.locator('.top-search:visible, .m-top-end [aria-haspopup=dialog]:visible'), page.locator('.pal'));
+    // The phone's bell opens a dialog too, one level down, and comes in later than the search button.
+    await pressUntilShown(page.locator('.top-search:visible, .m-top-end > [aria-haspopup=dialog]:visible'), page.locator('.pal'));
   }
 }
 

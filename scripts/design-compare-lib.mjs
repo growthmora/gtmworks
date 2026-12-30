@@ -1,4 +1,4 @@
-// Pure helpers for scripts/design-compare.mjs (#285): argument checks, the screen table, output names, a press
+// Helpers for scripts/design-compare.mjs (#285): argument checks, the screen table, output names, a press
 // that waits for the page and a static server over design-reference-layout/ that never answers outside it.
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
@@ -87,7 +87,8 @@ export async function pressUntilShown(button, panel, timeout = 30000) {
       if (!await panel.isVisible() && await button.getAttribute('aria-pressed', { timeout: 1000 }) !== 'true') await button.click({ timeout: 1000 });
       return await panel.waitFor({ timeout: 1000 });
     } catch (error) {
-      if (error.name !== 'TimeoutError' || Date.now() >= end) throw error;
+      if (error.name !== 'TimeoutError') throw error;
+      if (Date.now() >= end) throw new Error(`${panel} did not show within ${timeout / 1000} s: ${error.message}`);
     }
   }
 }

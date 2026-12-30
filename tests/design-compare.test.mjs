@@ -111,7 +111,7 @@ test('bad arguments are rejected with a message naming the problem', () => {
 });
 
 // A page whose button does nothing for its first `asleep` presses, as before the page has come alive (#5601). `toggles`
-// is Lead's button: it carries aria-pressed, a press on the open dock closes it, and the dock shows a wait after the press.
+// is Lead's button: it carries aria-pressed, a press on the open dock closes it, and the dock shows two waits after the press.
 function sleepyPage({ asleep, toggles }) {
   const late = () => Object.assign(new Error('Timeout'), { name: 'TimeoutError' });
   let presses = 0, open = false, waits = 0;
@@ -119,7 +119,7 @@ function sleepyPage({ asleep, toggles }) {
     presses: () => presses,
     button: {
       getAttribute: async () => (toggles ? String(open) : null),
-      click: async () => { if (++presses > asleep) { open = toggles ? !open : true; waits = toggles ? 1 : 0; } },
+      click: async () => { if (++presses > asleep) { open = toggles ? !open : true; waits = toggles ? 2 : 0; } },
     },
     panel: {
       isVisible: async () => open && waits === 0,
@@ -139,7 +139,7 @@ test('a press the page was not ready for is made again until the panel shows, an
 
 test('a panel that never shows fails at the time limit, and any other fault fails at once', async () => {
   const dead = sleepyPage({ asleep: Infinity, toggles: true });
-  await assert.rejects(pressUntilShown(dead.button, dead.panel, 20), { name: 'TimeoutError' });
+  await assert.rejects(pressUntilShown(dead.button, dead.panel, 20), /did not show within 0\.02 s: Timeout/);
   const closed = { getAttribute: async () => { throw new Error('page closed'); } };
   await assert.rejects(pressUntilShown(closed, dead.panel), /page closed/);
 });
