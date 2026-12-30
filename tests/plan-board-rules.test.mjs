@@ -300,6 +300,22 @@ test('a card rule hears each new event once, of the one label, person or field i
  assert.deepEqual(heardKinds({kind:'due'}),[]);
 });
 
+test('a card rule hears the reviewer\'s answer it names and neither of the others, in its list, once for the answer\'s own entry (#5657)',()=>{
+ const answers={contentAccepted:'accepted',contentChanges:'changes',contentRejected:'rejected'};
+ const at=(answer,rest={})=>({kind:'card.content_answered',list,card:'c',before:null,after:{submission:'s',version:1,answer},person:someone,...rest});
+ for(const [event,own] of Object.entries(answers)) {
+  const trigger=triggerOf({kind:'card',event,list});
+  assert.deepEqual(trigger,{kind:'card',event,list,by:'anyone'});
+  assert.deepEqual(heardKinds(trigger),['card.content_answered']);
+  for(const given of Object.values(answers)) assert.equal(heard(trigger,at(given),maker),given===own,`${event} on ${given}`);
+  assert.equal(heard(trigger,at(own,{list:other}),maker),false);
+  assert.equal(heard({...trigger,list:null},at(own,{list:other}),maker),true);
+  assert.equal(heard(trigger,{...at(own),kind:'card.content_submitted'},maker),false);
+ }
+ // No act of a rule records an answer.
+ for(const act of ['contentAccepted','content','answer','accept']) refused(()=>actionsOf([{do:act,answer:'accepted'}]),'actionInvalid');
+});
+
 test('a list rule hears a list made, renamed or archived, by anyone or its maker, never a rule\'s own change or a card\'s (#2594)',()=>{
  const at=(kind,rest={})=>({kind,list,card:null,before:null,after:null,person:someone,...rest});
  assert.deepEqual(['created','renamed','archived'].map(event=>heard({kind:'list',event,by:'anyone'},at(`list.${event}`),maker)),[true,true,true]);

@@ -19,7 +19,8 @@ export const buttonsStore=frame=>{
   /**
    * A button pressed by `by`, on the card `body.card` names for a card button, or a scheduled rule run now by one of the
    * board's Admins: its run's outcome, done, failed or stopped, with why and what it did, and `close: true` only when the button closes its card once done (#2594); a scheduled rule's next run stays
-   * when it was. Refused when the presser may not change the board's cards (403 readOnly; adminOnly for a rule), the board is
+   * when it was. A button for chosen lists acts only on a card still in one of them (#5657), read again under the board's
+   * lock (409 buttonCardMoved). Refused when the presser may not change the board's cards (403 readOnly; adminOnly for a rule), the board is
    * closed (409 boardClosed), the button is off or stopped (409 buttonOff, or buttonChanged when it changed as it was pressed), it is already running on that card (409 buttonRunning), or the card is not one of the board's open
    * cards (404). `origin` is the install's address, which a report's card links its cards at.
    * @param {Asker} by @param {string} ruleId @param {{card?:unknown}} body @param {{origin?:string}} [how]
@@ -49,6 +50,9 @@ export const buttonsStore=frame=>{
      // Gone from the Company meanwhile, they count as a Guest, as ruleRunner counts a maker gone: the boards they are on alone.
      const [presser]=await db.query('select role from plan_board.people where company_id=$1 and person_id=$2',[by.company,by.person]);
      await boardFor(db,{...by,role:presser?.role??guest},now.board,least(now));
+     // Its lists as it now stands: a list since archived or moved to another board is none of them.
+     if(asked.card&&now.trigger.kind==='button'&&now.trigger.lists&&!(await db.query(`select 1 from plan_board.cards c join plan_board.lists l on l.id=c.list_id
+      where c.id=$1 and c.board_id=$2 and l.archived_at is null and l.id=any($3::uuid[])`,[asked.card,now.board,now.trigger.lists])).length) throw new Refused(409,'buttonCardMoved');
      return true;
     },after:async(_db,now)=>{ closes=now.trigger.kind==='button'&&now.trigger.close===true; }});
    // Changed meanwhile (turned off, changed, or made another kind of rule), it did not run.

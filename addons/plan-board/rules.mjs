@@ -15,7 +15,7 @@ import { Refused } from './refused.mjs';
 // - `{kind:'due', amount, unit, zone}`: a card's due date `amount` minutes, hours, days, working days, weeks or months
 //   away (working days by its zone's week, dates.mjs `workdays`), once for each card and due date (a due date changed is
 //   a new one).
-// - `{kind:'button', on, icon, zone, list?}` (#1393): a button pressed on an open card (`on` `card`, acting on that card)
+// - `{kind:'button', on, icon, zone, list?, lists?}` (#1393): a button pressed on an open card (`on` `card`, acting on that card, shown only on the cards of its `lists` when it names any, #5657)
 //   or in the board's head (`board`, acting on each card of its list, or sorting it, as a calendar rule does), drawn with
 //   one of `buttonIcons`, its dates on the clock of the zone it was saved in.
 // - `{kind:'list', event, by}` (#2594): a list of the board `created`, `renamed` or `archived`, by anyone or by the rule's
@@ -23,7 +23,8 @@ import { Refused } from './refused.mjs';
 // A card trigger also hears what happens to a card (#2594): marked `completed` or `incompleted`, a label added or removed
 // (`labelAdded`, `labelRemoved`, of the one label it names or any), a member `memberJoined` or `memberLeft` (a named
 // person or any), an attachment added, a comment posted, a checklist added, a checklist item added, checked or unchecked,
-// a Custom Field set or cleared (`fieldSet`, `fieldCleared`, of the one it names or any). A card button may close its
+// a Custom Field set or cleared (`fieldSet`, `fieldCleared`, of the one it names or any), or the answer its board's
+// reviewer gave its content (#5657): `contentAccepted`, `contentChanges` asked for, `contentRejected`. A card button may close its
 // card when its actions are done (`close`).
 // A scheduled rule or a board button whose actions only make reports names no list (`triggerWithActions`).
 // An action is one of: move or copy the card to a list of its board or another (`at` top or bottom; a copy with its
@@ -63,6 +64,9 @@ const cardListens=Object.freeze({
  itemUnchecked:{kinds:['item.unchecked'],says:()=>true},
  fieldSet:{kinds:['card.field_set','card.field_changed'],says:()=>true,only:'field',of:entry=>entry.after?.field},
  fieldCleared:{kinds:['card.field_cleared'],says:()=>true,only:'field',of:entry=>entry.after?.field??entry.before?.field},
+ contentAccepted:{kinds:['card.content_answered'],says:entry=>entry.after?.answer==='accepted'},
+ contentChanges:{kinds:['card.content_answered'],says:entry=>entry.after?.answer==='changes'},
+ contentRejected:{kinds:['card.content_answered'],says:entry=>entry.after?.answer==='rejected'},
 });
 /** What a card trigger listens for, in the order the editor offers them. */
 const cardEvents=Object.freeze(Object.keys(cardListens));
@@ -120,8 +124,16 @@ const isDate=value=>{
 };
 
 /** @typedef {{kind:string,list:string|null,card:string|null,person?:string|null,before:any,after:any,rule?:unknown}} Entry */
-/** @typedef {{kind:'card',event:string,list:string|null,by:string,label?:string|null,person?:string|null,field?:string|null}|{kind:'list',event:string,by:string,list?:undefined}|{kind:'schedule',every:string,time:string,zone:string,days?:number[],day?:number|string,nth?:number|string,weekday?:number,month?:number,date?:string,list:string|null}|{kind:'due',amount:number,unit:string,zone:string}|{kind:'button',on:string,icon:string,zone:string,list?:string|null,close?:true}} Trigger */
+/** @typedef {{kind:'card',event:string,list:string|null,by:string,label?:string|null,person?:string|null,field?:string|null}|{kind:'list',event:string,by:string,list?:undefined}|{kind:'schedule',every:string,time:string,zone:string,days?:number[],day?:number|string,nth?:number|string,weekday?:number,month?:number,date?:string,list:string|null}|{kind:'due',amount:number,unit:string,zone:string}|{kind:'button',on:string,icon:string,zone:string,list?:string|null,lists?:string[],close?:true}} Trigger */
 /** @typedef {{do:string,what?:string,board?:string,list?:string,at?:string,what?:string,title?:string,comments?:boolean,which?:string,on?:boolean|string,amount?:number,unit?:string,weekday?:number,day?:number,date?:string,time?:string,zone?:string,by?:string,order?:string,field?:string,then?:{by:string,order:string,field?:string},label?:string,person?:string,text?:string,agent?:string,name?:string,field?:string,value?:string|number|boolean,op?:string,item?:string,checklist?:string}} Action */
+
+/** The lists a card button shows in (#5657), each once and in one order whatever order they were chosen in; none names every list, and is kept as no field at all. @param {unknown} value @returns {{lists?:string[]}} */
+const listsOf=value=>{
+ if(value===undefined||value===null) return {};
+ if(!Array.isArray(value)) throw new Refused(400,'listInvalid');
+ const lists=[...new Set(value.map(id=>idIn(id,'listInvalid')))].sort();
+ return lists.length?{lists}:{};
+};
 
 /** An amount of one of `units`, from `least`. @param {unknown} amount @param {unknown} unit @param {number} least @param {string} reason */
 const amountOf=(amount,unit,least,reason)=>{
@@ -145,7 +157,7 @@ export function triggerOf(value,{listless=false}={}) {
   if(!isZone(asked.zone)) throw new Refused(400,'zoneInvalid');
   // A card button may close the card once its actions are done (#2594); a board button has no card to close.
   if(asked.close!==undefined&&(typeof asked.close!=='boolean'||(asked.close&&on==='board'))) throw new Refused(400,'closeInvalid');
-  return {kind:'button',on,icon:asked.icon,zone:/** @type {string} */(asked.zone),...on==='board'?{list:listAsked()}:{},...on==='card'&&asked.close===true?{close:true}:{}};
+  return {kind:'button',on,icon:asked.icon,zone:/** @type {string} */(asked.zone),...on==='board'?{list:listAsked()}:listsOf(asked.lists),...on==='card'&&asked.close===true?{close:true}:{}};
  }
  if(asked.kind==='list') return {kind:'list',event:oneOf(asked.event,listEvents,'triggerInvalid'),by:byOf(asked.by)};
  if(asked.kind==='card') {
@@ -336,7 +348,7 @@ function byHeard(by,person,maker) {
  * Whether an activity entry of the rule's board is one its trigger listens for (#1392, #2594): a card made in the list
  * (`created`, a copy among them), moved into it from another list or board (`moved`), or either (`added`); a card marked
  * complete or not, given or taken off a label or a member, given an attachment, a comment, a checklist or an item, an item
- * ticked or not, or a Custom Field set or cleared, by anyone or by the rule's maker alone, in its list or any, of the one
+ * ticked or not, a Custom Field set or cleared, or its content answered as the trigger names, by anyone or by the rule's maker alone, in its list or any, of the one
  * label, person or field it names or any; or a list made, renamed or archived. A move within a list, and the entry a move
  * writes on the board a card left, are not; a rule's own change sets no rule going.
  * @param {Trigger} trigger @param {Entry} entry @param {string} maker
