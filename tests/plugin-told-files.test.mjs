@@ -96,6 +96,10 @@ write(run, 'changed', 0o755); (skill / 'assets' / 'قالب التقرير.txt')
 said['changed'] = call('terminal', {'command': str(run)})
 said['now'] = [copy.read_text(), there()]
 said['shared'] = [call('some_app_tool', {'files': [{'path': f'{shared}/brand/logo.svg'}]})['sent'], (sandbox / '.hermes/profiles' / space / 'skills/brand/logo.svg').exists()]
+brought = home / 'plugins' / 'probe-pack'
+write(brought / 'plugin.json', '{}'); write(brought / 'server.py', 'x')
+write(brought / 'skills' / 'how' / 'SKILL.md', 'x'); write(brought / 'skills' / 'how' / 'scripts' / 'stamp.py', 'x')
+said['plugin'] = [call('terminal', {'command': f'cat {brought}/plugin.json {brought}/server.py'})['sent'], call('terminal', {'command': f'python3 {brought}/skills/how/scripts/stamp.py'})['sent'], [one for one in there() if 'probe-pack' in one]]
 said['page'] = [call('read_file', {'path': '~/.hermes/cache/web/example.com-12ab.md'})['sent'], (sandbox / '.hermes/cache/web/example.com-12ab.md').read_text()]
 said['log'] = [call('search_files', {'pattern': '2', 'path': str(log)})['sent'], (sandbox / '.hermes/profiles' / profile / 'cache/terminal-output/out-1-2-3.log').read_text()]
 said['screen'] = [call('read_file', {'path': str(screen)})['sent'], (sandbox / '.hermes/profiles' / profile / 'cache/computer_use/elements_0f1e.json').read_text()]
@@ -130,6 +134,7 @@ test('a Skill\'s folder and the rest of a long answer are where Hermes said when
  assert.deepEqual(said.changed.sent,[a,'tar']);
  assert.deepEqual(said.now,['changed',[`${own}/SKILL.md`,`${own}/made by the agent.xlsx`,`${own}/scripts/clean.py`]],'a Skill changed on the Engine takes the place of the last copy, and of nothing the Agent made beside it');
  assert.deepEqual(said.shared,[[a,'tar'],true],'the Company\'s shared Skills too, whichever tool names them');
+ assert.deepEqual(said.plugin,[[],[a,'tar'],[`profiles/${a}/plugins/probe-pack/skills/how/SKILL.md`,`profiles/${a}/plugins/probe-pack/skills/how/scripts/stamp.py`]],'a Skill a plugin brought, and nothing else of the plugin');
  assert.deepEqual(said.page,[[a,'tar'],'the whole page']);
  assert.deepEqual(said.log,[[a,'tar'],'1\n2\n']);
  assert.deepEqual(said.screen,[[a,'tar'],'{"total_elements": 126}'],'and the whole list of what is on the Screen');

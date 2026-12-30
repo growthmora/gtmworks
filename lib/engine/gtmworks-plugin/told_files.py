@@ -84,9 +84,10 @@ def named(args, home: str, shared=()) -> list[tuple[Path, str]]:
     if f"{home.parent}/" not in text and "/.hermes/cache/" not in text:
         return []
     found: dict[str, Path] = {}
-    for root in (home / "skills", *(Path(one) for one in shared)):
+    # Its own Skills, those a plugin of Hermes's catalogue brought it (in that plugin's folder), and the Company's.
+    for root in (home / "skills", home / "plugins", *(Path(one) for one in shared)):
         # A shared folder is another profile's Skills folder, as this one is its own.
-        if root.name != "skills" or root.parent.parent != home.parent:
+        if root != home / "plugins" and (root.name != "skills" or root.parent.parent != home.parent):
             continue
         for match in re.finditer(rf"{re.escape(str(root))}/({PART})", text):
             if skill := _skill(root, match[1].rstrip(".")):
