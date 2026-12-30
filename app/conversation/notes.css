@@ -3,7 +3,7 @@
 .gw .note[role="alert"], .gw .note[data-outcome="lost"] { color: var(--gw-danger-text); }
 /* The page cannot reach the server while a Turn works (#1588): the working line's place, in the warning's colour. */
 .gw .note[data-outcome="no-connection"], .gw .note[data-outcome="no-connection"] .note__icon { color: var(--gw-wait-text); }
-/* «اتحفظت»: the line after an Agent's reply when it saved a lasting rule (#18; design-reference: .note--saved) */
+/* "Saved": the line after an Agent's reply when it saved a lasting rule (#18; design-reference: .note--saved) */
 .gw .note--saved { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 8px; }
 .gw .note__icon { width: 14px; height: 14px; color: var(--gw-text-2); }
 .gw .note__saved { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--gw-r-full); background: var(--gw-primary); color: var(--gw-on-primary); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); line-height: 1; }
@@ -44,7 +44,7 @@
 .gw .turn--user.is-queued .bubble--user { opacity: .72; }
 /* A message just sent, drawn before the send is answered (#756): as a waiting turn is, until it is in. */
 .gw .turn--user.is-sending .bubble--user, .gw .turn--user.is-sending .msg-files { opacity: .72; }
-/* The mark under a message an Outside assistant sent (#2135): one small line naming it, «من Claude». */
+/* The mark under a message an Outside assistant sent (#2135): one small line naming it, "from Claude". */
 .gw .msg-via { padding-inline-end: 4px; font-size: var(--gw-fs-xs); line-height: 16px; color: var(--gw-text-3); }
 /* The Engine's compaction summary (#2142): the model's own notes, so one folded line — the words it kept and the time —
    that opens to the summary's text and closes again. Never open on load. */

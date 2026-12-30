@@ -88,7 +88,7 @@
   .gw :is(.log-page, .details, .ag-panel, .sheet, .cw) .lg-knowledge { grid-template-columns: minmax(0, 1fr); }
   .gw .log-page .lgp-sk-hold.lgp-tools { padding-inline: var(--s4); }
 }
-/* The Outside assistant an act came through (#2139): «من Claude» beside the time, as the Conversation's mark names it (#2135). */
+/* The Outside assistant an act came through (#2139): "from Claude" beside the time, as the Conversation's mark names it (#2135). */
 .gw :is(.log-page, .details, .ag-panel, .sheet, .cw) .lg-via::before { content: "·"; margin-inline-end: 6px; }
 .gw :is(.log-page, .details, .ag-panel, .sheet, .cw) .lg-meta .link-btn { font-size: var(--gw-fs-xs); padding: 0 4px; margin-inline: -4px; min-height: 24px; color: var(--gw-text-2); }
 .gw :is(.log-page, .details, .ag-panel, .sheet, .cw) .lg-card { min-width: 0; max-width: 100%; }
@@ -118,7 +118,7 @@
 .gw .details .lg-wrap :is(.lg-line, .lg-note) { font-size: var(--gw-fs-sm); }
 .gw .details .lg-wrap .lg-card .od-truncate { max-width: 170px; }
 
-/* the Company page «سجل النشاط» */
+/* the Company page "Activity log" */
 .gw .log-page .lgp { position: relative; height: 100%; overflow-y: auto; }
 .gw .log-page .lgp-tools { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--s3); padding: var(--s6) var(--s8) var(--s5); }
 .gw .log-page .lgp-field { display: grid; gap: 6px; }

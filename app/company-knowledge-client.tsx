@@ -86,7 +86,7 @@ export default function KnowledgeEditor({company,part,title,body,person,fresh,re
  }); };
  const keys=(event:KeyboardEvent<HTMLElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); close(); }
-  // By the key's place, not its letter, so Ctrl+S also saves on an Arabic keyboard (where that key types «س»).
+  // By the key's place, not its letter, so Ctrl+S also saves on an Arabic keyboard (where that key types seen).
   else if((event.ctrlKey||event.metaKey)&&event.code==='KeyS') { event.preventDefault(); save(); }
  };
  // #2069: Enter at the end of a "•" line starts the next "• " line, and Enter on the empty bullet ends the list. The edit

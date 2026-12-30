@@ -49,13 +49,13 @@ await main(async()=>{
  await must('save a voice',manage(`/api/config?profile=${P}`,{method:'PUT',body:{config:{tts:{provider:'probe',speed:1.25,providers:{probe:{type:'command',voice:'saved-voice',command}}}}}}));
  inside('sh','-c','rm -f /tmp/said');
  const seen=await turn(own,'by voice',note({text:'Good morning'}),'REPLY Here.');
- const arabic=answerOf(await turn(own,'بالعربي',note({text:'صباح الخير'}),'REPLY اتفضل'),'gtmworks_voice_note');
+ const second=answerOf(await turn(own,'by voice again',note({text:'Good evening'}),'REPLY Here.'),'gtmworks_voice_note');
  await speak('Read aloud');
- answer('1.2','the saved voice and speed each was spoken with, the tool twice, then "Read aloud"',inside('cat','/tmp/said').split('\n').filter(Boolean).join(' / '),'saved-voice|1.25|Good morning / saved-voice|1.25|صباح الخير / saved-voice|1.25|Read aloud');
+ answer('1.2','the saved voice and speed each was spoken with, the tool twice, then "Read aloud"',inside('cat','/tmp/said').split('\n').filter(Boolean).join(' / '),'saved-voice|1.25|Good morning / saved-voice|1.25|Good evening / saved-voice|1.25|Read aloud');
  const first=answerOf(seen,'gtmworks_voice_note');
  answer('1.3','the answer names the sound and no path',`${/^tts_\w+\.mp3$/.test(first.voice_note.join())}, ${JSON.stringify(first).includes('/opt/')}`,'true, false');
  const kept=()=>inside('sh','-c',`ls ${home}/cache/audio`).split('\n').filter(Boolean);
- answer('1.4','the profile\'s cache/audio holds the two notes and nothing of "Read aloud"',String(JSON.stringify(kept())===JSON.stringify([first.voice_note[0],arabic.voice_note[0]].sort())),'true');
+ answer('1.4','the profile\'s cache/audio holds the two notes and nothing of "Read aloud"',String(JSON.stringify(kept())===JSON.stringify([first.voice_note[0],second.voice_note[0]].sort())),'true');
  const file=await fetch(`${engine.manage}/api/files/download?path=${encodeURIComponent(`${home}/cache/audio/${first.voice_note[0]}`)}`,{headers:{Authorization:`Bearer ${engine.key}`,'X-Hermes-Session-Token':engine.key}});
  answer('1.5','the Library\'s managed read serves it',`${file.status}, ${(await file.arrayBuffer()).byteLength>10000}`,'200, true');
  const rows=await rowsOf(own.stored_session_id); const row=toolRows(rows,'gtmworks_voice_note')[2];

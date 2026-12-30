@@ -41,7 +41,7 @@ def paid(price, *parts):
 
 # Two campaigns Odoo shows by one name (it tells them apart by a second name of its own), one that brought nothing, and one
 # archived since (#4200).
-winter, summer, copy, _quiet, gone = [E["utm.campaign"].create({"title": title}) for title in ("حملة الشتاء – خصم 20%", "Summer", "Summer", "Quiet", "Gone")]
+winter, summer, copy, _quiet, gone = [E["utm.campaign"].create({"title": title}) for title in ("Winter campaign – 20% off", "Summer", "Summer", "Quiet", "Gone")]
 week = orders(250, 3, 10.1, source_id=E["utm.source"].create({"name": "Spring page"}).id)
 for campaign, own in ((winter, week[:20]), (summer, week[20:30]), (copy, week[30:35])):
     own.campaign_id = campaign

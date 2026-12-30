@@ -5,7 +5,7 @@ date: 2026-11-20
 
 # Any remote MCP server by address, and every app with all its tools
 
-Hermes's decision of 2026-11-20 for issue #458, under [ADR 0020](0020-full-power-first-limits-only-after-a-real-problem.md). Omar: «حته ان انا اوصل للبتاع بام س بي ده مهم جدا». An Agent must reach any tool that speaks MCP, the way Hermes reaches Open Design and T3 Code for him, and the app list must not be a short, read-only one. This is reversible.
+Hermes's decision of 2026-11-20 for issue #458, under [ADR 0020](0020-full-power-first-limits-only-after-a-real-problem.md). To Omar, reaching a tool through MCP is very important. An Agent must reach any tool that speaks MCP, the way Hermes reaches Open Design and T3 Code for him, and the app list must not be a short, read-only one. This is reversible.
 
 ## Decision
 

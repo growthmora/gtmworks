@@ -4,7 +4,7 @@ Vault decision 0154 judges the Outside assistant ([ADR 0051](adr/0051-an-outside
 by one number: **how many times a week a person gives an Agent work or answers one from an Outside assistant**, read two
 weeks after it works on the live install. gtmworks keeps no counter for it. Every act made through `/mcp` writes one row of
 `company_log` with `via` set to the assistant's name (#2135), and the number is a count of those rows, so it is read, never
-stored. The Activity log screen shows the same rows as «من Claude», and the `read_activity_log` tool reads them as the
+stored. The Activity log screen shows the same rows as "from Claude", and the `read_activity_log` tool reads them as the
 screen does (#2139).
 
 Run it on the install's database as its owner (it reads every Company's rows; add `and company_id = '<id>'` for one
