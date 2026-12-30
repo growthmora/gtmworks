@@ -979,3 +979,30 @@ test('an area\'s reset takes down the installs the one-line and updater areas le
   const updater = script.slice(script.indexOf('\nupdater() {'));
   assert.ok(updater.indexOf('reset_install') < updater.indexOf('the one line installs v0.0.0'), 'the updater area resets before its one-line install');
 });
+
+// #5664: a release's worker makes the Company's profile in the Engine first and its main Agent in the database only once
+// that profile's tools are written and it answers. A proof that waited for the profile alone stopped the worker in
+// between (run 52837484044): the Company had no main Agent, so the Agent staged beside it was the only one on the
+// profile, and the update rightly found no old profile to refuse.
+test('an older release\'s install is ready once its worker made the Company\'s main Agent, not only its profile', () => {
+  const dir = mkdtempSync(resolve(tmpdir(), 'main-agent-made-'));
+  try {
+    const wait = made => spawnSync('bash', ['-c', `. scripts/ci-install-lib.sh
+      sleep() { :; }
+      db() { echo "$2" >> "$dir/asked"; [[ $(wc -l < "$dir/asked") -ge $made ]] && echo 1 || echo 0; }
+      : > "$dir/asked"; main_agent_made company-1 co-1; code=$?; wc -l < "$dir/asked"; head -n 1 "$dir/asked"; exit $code`],
+    { encoding: 'utf8', env: { ...process.env, dir, made: String(made) } });
+    const late = wait(3);
+    assert.equal(late.status, 0, late.stderr);
+    const [asks, query] = late.stdout.trim().split('\n');
+    assert.equal(asks.trim(), '3', 'it asks until the main Agent is there');
+    assert.match(query, /public\.hermes_agents where company_id='company-1' and profile='co-1' and is_default/);
+    assert.equal(wait(1000).status, 1, 'a main Agent never made fails the wait');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  for (const name of ['previous_release_install', 'stable_release_install']) {
+    const start = script.indexOf(`\n${name}() {`);
+    assert.match(script.slice(start, script.indexOf('\n}\n', start)), /^main_agent_made "\$company" "\$profile" \\?$/m, `${name} waits for the main Agent`);
+  }
+});
