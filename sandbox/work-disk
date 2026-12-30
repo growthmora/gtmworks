@@ -31,14 +31,22 @@ case "$host" in /*) ;; *) echo 'work-disk: the folder must be an absolute path' 
 # The mount namespace of the Docker daemon that started this helper, where its containers' volumes are mounted from: a mount
 # made there stays after this container exits. A server can run more than one dockerd (#5514): a rootless one is in another
 # user namespace than this helper, and one inside a container does not see the folder at /disk under the host's path. The
-# host's first process when no dockerd is this helper's.
+# host's first process when no dockerd is this helper's. Any container's process can name itself dockerd, so no program is
+# run from the namespace of one that is not known to be this helper's: it would run as the host's root (#5514). The path is
+# resolved by its names there, so a link through /proc cannot lead back to this helper's own /disk.
+seen_from() {
+  python3 -ISc 'import os, sys
+os.setns(os.open("/proc/" + sys.argv[1] + "/ns/mnt", os.O_RDONLY), os.CLONE_NEWNS)
+seen = os.stat(os.path.realpath(sys.argv[2]))
+os.write(1, b"%d:%d" % (seen.st_dev, seen.st_ino))' "$1" "$host" 2> /dev/null
+}
 dockerds=$(for proc in /proc/[0-9]*; do
   if [ "$(cat "$proc/comm" 2> /dev/null)" = dockerd ]; then echo "${proc#/proc/}"; fi
 done)
 daemon=1
 for pid in $dockerds; do
   [ "$(readlink "/proc/$pid/ns/user" 2> /dev/null)" = "$(readlink /proc/self/ns/user)" ] || continue
-  seen=$(nsenter --target "$pid" --mount -- stat -L -c %d:%i "$host" 2> /dev/null) || continue
+  seen=$(seen_from "$pid") || continue
   if [ "$seen" = "$(stat -c %d:%i /disk)" ]; then daemon=$pid; break; fi
 done
 in_daemon() { nsenter --target "$daemon" --mount -- "$@"; }
@@ -78,7 +86,8 @@ if ! mounted; then
   loop=$(losetup -n -O MAJ:MIN -j "$image" 2> /dev/null | tr -d ' ') || loop=
   for pid in ${loop:+$dockerds}; do
     if awk -v dev="$loop" '$3 == dev { found = 1 } END { exit !found }' "/proc/$pid/mountinfo" 2> /dev/null; then
-      nsenter --target "$pid" --mount -- umount "$host/fs" || true
+      # This image's own umount: -N calls the kernel in that namespace and runs nothing from it (-i, no umount.<type>).
+      umount -i -N "$pid" "$host/fs" || true
     fi
   done
   [ -z "$loop" ] || released
