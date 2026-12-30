@@ -1,6 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
@@ -9,7 +9,8 @@ import { mostTogether, read as readRoute } from '@/lib/together.mjs';
 // A Conversation's context gauge and own options (#3707, #4042; design-reference-layout/app/agent-settings.js AG.gauge
 // and "This chat's options"), drawn in its Agent's Activity Conversations section (app/agent-conversations.tsx): the
 // Engine's context count and token use, the chat's own model, fast mode and whether its reasoning shows, and a press
-// that opens the chat with /plan in its box. The choices stay on the Engine's session (`config.set`;
+// that opens the chat with /plan in its box. It draws the whole row, so the gear stands on the line of the chat's title
+// (`children`), in a place kept for it from the first draw: its read moves no title and adds no line (#5521). The choices stay on the Engine's session (`config.set`;
 // app/api/conversation-options, lib/engine/turns/options.mjs), never on the Agent's profile.
 // Each read resumes that chat's session on the Engine, and the list holds every chat its reader has with the Agent: read all
 // at once, beside every chat opened, 58 of them were 50 resumes and 49 lists of the Agent's models (0.8 s of the Engine's own
@@ -18,7 +19,7 @@ import { mostTogether, read as readRoute } from '@/lib/together.mjs';
 // asks the Engine for one after another (app/api/reads); it shows what this tab
 // last read of it meanwhile; and the models, which only the open options draw, are asked for when they are opened.
 type Options={model:string|null,provider:string|null,fast:boolean,showReasoning:boolean,reasoningEffort?:string};
-type Usage={input?:number,output?:number,context?:{used:number,max:number,percent:number}};
+type Usage={input?:number,output?:number,context?:{used:number,max:number,percent:number,estimated?:true}};
 type Model={provider:string,providerName:string,model:string};
 type Read={state:'reading'|'found'|'gone'|'failed',options:Options|null,usage:Usage,models:Model[]};
 const compact=(value:number)=>value>=1_000_000?`${(value/1_000_000).toFixed(1).replace(/\.0$/,'')}M`:value>=1000?`${(value/1000).toFixed(value>=100000?0:1).replace(/\.0$/,'')}k`:String(value);
@@ -39,7 +40,7 @@ async function fetchOptions(company:string,conversation:string,models:boolean,si
 // Opened at the foot of the side panel, the options are brought into sight, or the press seemed to do nothing (#5271).
 const intoView=(panel:HTMLElement|null)=>panel?.scrollIntoView?.({block:'nearest'});
 
-export function ChatOptions({company,conversation,writer,onPlan,refresh}:{company:string;conversation:string;writer:boolean;onPlan?:()=>void;refresh:string}) {
+export function ChatOptions({company,conversation,writer,onPlan,refresh,children}:{company:string;conversation:string;writer:boolean;onPlan?:()=>void;refresh:string;children?:ReactNode}) {
  const {t}=useI18n();
  const id=`${company}|${conversation}`;
  const [read,setShown]=useState<Read>(()=>last.get(id)??{state:'reading',options:null,usage:{},models:[]});
@@ -77,22 +78,26 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh}:{compan
   } catch { setError('chatOptionFailed'); }
   finally { setBusy(false); }
  };
- if(read.state==='reading'||read.state==='gone') return <div className="chat-options" ref={place} aria-hidden="true"/>;
- if(read.state==='failed') return <div className="chat-options" ref={place}><p className="chat-usage" role="status">{t('chatOptionNoEngine')}</p></div>;
  const {options,usage,models}=read;
- if(!options) return null;
- // A chat that has used nothing yet has no gauge: a row of zeros is the same on every one.
+ if(!options) return <div className="chat-options" ref={place}>
+  <div className="chat-options__head">{children}</div>
+  {read.state==='failed'&&<p className="chat-usage" role="status">{t('chatOptionNoEngine')}</p>}
+ </div>;
+ // A chat with no turn yet has no gauge: the Engine's read leaves its context out (lib/engine/turns/options.mjs), as it does
+ // while it cannot count one.
  const context=usage.context?.used?usage.context:null;
  const current=keyOf(options.model,options.provider);
  const choices=[...models];
  if(options.model&&!choices.some(row=>keyOf(row.model,row.provider)===current)) choices.push({provider:options.provider??'',providerName:options.provider??'',model:options.model});
  return <div className="chat-options" ref={place}>
+  <div className="chat-options__head">{children}
+   <button type="button" className="ibtn chat-options__toggle" aria-label={t('chatOptions')} title={t('chatOptions')} aria-expanded={open} aria-controls={`chat-options-${conversation}`} onClick={()=>setOpen(value=>!value)}><ShellIcon name="gear"/></button>
+  </div>
   {context&&<div className="chat-gauge" role="group" aria-label={t('chatContextGauge')}>
-   <p className="chat-gauge__t">{t('chatContextUsed',context.percent,compact(context.used),compact(context.max))}</p>
+   <p className="chat-gauge__t">{t(context.estimated?'chatContextEstimated':'chatContextUsed',context.percent,compact(context.used),compact(context.max))}</p>
    <div className="chat-gauge__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={context.percent} aria-label={t('chatContextGauge')}><span style={{width:`${Math.max(2,context.percent)}%`}}/></div>
    {context.percent>=85&&<p className="chat-gauge__warn">{t('chatContextNearlyFull')}</p>}
   </div>}
-  <button type="button" className="ibtn chat-options__toggle" aria-label={t('chatOptions')} title={t('chatOptions')} aria-expanded={open} aria-controls={`chat-options-${conversation}`} onClick={()=>setOpen(value=>!value)}><ShellIcon name="gear"/></button>
   {open&&<div ref={intoView} className="chat-options__panel" id={`chat-options-${conversation}`} role="region" aria-label={t('chatOptions')}>
    <label className="set-field"><span className="set-label">{t('chatOptionModel')}</span>
     <select className="set-input" value={current} disabled={!writer||busy} onChange={event=>void change('model',event.target.value)}>
