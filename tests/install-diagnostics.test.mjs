@@ -163,3 +163,52 @@ test('an install in a folder of its own is summed up with the checkout\'s own sc
  assert.doesNotMatch(summed.stderr,/summary unavailable/);
  assert.deepEqual(leaked(summed.stdout+summed.stderr),[]);
 });
+
+// #5636: a job failed on a connection its Engine had closed, and nothing was left to say whether the Engine was killed, ended or
+// ended itself. Hermes writes that down in the Engine's own volume, which goes with the machine.
+test('a failed install check says how each Engine stands and where a stuck one was, and prints nothing else Hermes wrote', t => {
+ const {run,directory}=sandbox(t);
+ const kept=join(directory,'kept'); mkdirSync(kept);
+ writeFileSync(join(kept,'gateway-exit-diag.log'),`{"ts": "2026-12-30T19:44:50.482250+00:00", "tag": "asyncio.run.SystemExit", "pid": 17, "argv": ["${long}"]}\n`);
+ writeFileSync(join(kept,'gateway_faulthandler.log'),`Fatal Python error: Segmentation fault: ${long}\n`);
+ // The last stacks alone, whole from their start: the stuck loop's own come first, before more than any short tail would keep.
+ writeFileSync(join(kept,'gateway-shutdown-watchdog.log'),[
+  '{"event": "shutdown_watchdog_fired", "pid": 9, "fired_at": "2026-12-30T18:00:00.000000+00:00"}',
+  '  File "/opt/hermes/gateway/older.py", line 1 in earlier',
+  `{"event": "loop_liveness_watchdog_fired", "pid": 17, "delay_s": 30.0, "fired_at": "2026-12-30T19:44:48.410000+00:00", "snapshot": {"key": "${long}"}}`,
+  '--- monitored gateway loop thread stack ---',
+  '  File "/opt/hermes/gateway/platforms/api_server.py", line 2346, in _handle_toolsets',
+  `    said = "${long}"`,
+  '--- faulthandler dump (all threads) ---',
+  'Current thread 0x00007f7a951fd780 [python] (most recent call first):',
+  '  File "/opt/hermes/.venv/lib/python3.14/site-packages/aiohttp/web_protocol.py", line 480 in start',
+  '  File "<frozen importlib._bootstrap>", line 1371 in _find_and_load',
+  `  File "/opt/data/profiles/${short}/x.py", line 1 in ${short}`,
+  ...Array(700).fill(`API_SERVER_KEY=${long}`),
+  `Thread 0x00007f7a951fd781 [${short}] (most recent call first):`,''].join('\n'));
+ // Docker holds one Engine, on top of what it answers for the logs.
+ const docker=join(directory,'bin/docker'), rest=readFileSync(docker,'utf8');
+ writeFileSync(docker,rest.replace("if(args[0]==='info')",`if(args[0]==='ps') { console.log('gtmworks-engine-first'); process.exit(0); }
+if(args[0]==='inspect') { console.log('engine running exit 0 out-of-memory false restarts 1 started 2026-12-30T19:44:49Z'); process.exit(0); }
+if(args[0]==='cp') { const at=args[1].lastIndexOf('/'); process.exit(spawnSync('tar',['-cf','-','-C',process.env.KEPT,args[1].slice(at+1)],{stdio:['ignore','inherit','ignore']}).status ?? 1); }
+if(args[0]==='info')`));
+ const summed=run('bash scripts/install-diagnostics.sh',{KEPT:kept});
+ assert.equal(summed.status,0,summed.stderr);
+ assert.deepEqual(summed.stderr.split('--- gtmworks-engine-first ---\n')[1]?.trimEnd().split('\n'),[
+  'engine running exit 0 out-of-memory false restarts 1 started 2026-12-30T19:44:49Z',
+  'engine record asyncio.run.SystemExit 2026-12-30T19:44:50.482250+00:00',
+  'engine crashed: Segmentation fault',
+  'engine record loop_liveness_watchdog_fired 2026-12-30T19:44:48.410000+00:00',
+  'engine stacks: monitored gateway loop thread stack',
+  '    gateway/platforms/api_server.py:2346 _handle_toolsets',
+  'engine stacks: faulthandler dump (all threads)',
+  '  Current thread 0x00007f7a951fd780',
+  '    .venv/lib/python3.14/site-packages/aiohttp/web_protocol.py:480 start',
+  '    frozen importlib._bootstrap:1371 _find_and_load',
+  '  Thread 0x00007f7a951fd781']);
+ assert.deepEqual(leaked(summed.stdout+summed.stderr),[]);
+ // An Engine that kept nothing says so, and the script still ends well.
+ const none=run('bash scripts/install-diagnostics.sh',{KEPT:join(directory,'missing')});
+ assert.equal(none.status,0,none.stderr);
+ assert.match(none.stderr,/^gtmworks-engine-first kept no record$/m);
+});

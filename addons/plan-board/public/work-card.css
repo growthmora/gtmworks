@@ -72,7 +72,7 @@
   .card-back .card-data-item > .card-back-button { margin-block-start: 4px; }
   .card-back .card-list { height: 24px; padding: 0 6px; font-size: var(--pb-fs-sm); line-height: 24px; align-items: center; }
   .card-back .card-data-item .face, .card-back .card-data-item .face.add, .card-back .card-data-item .chip.add { width: 24px; min-width: 24px; height: 24px; font-size: 11px; }
-  .card-back .card-data-item .chip.label { display: inline-flex; align-items: center; height: 22px; min-width: 40px; padding: 0 8px; font: var(--pb-fw-semibold) var(--pb-fs-xs)/1 var(--pb-font); }
+  .card-back .card-data-item .chip.label { height: 22px; min-width: 40px; padding: 0 8px; font: var(--pb-fw-semibold) var(--pb-fs-xs)/22px var(--pb-font); }
   .card-back .card-data-item .vote-count { margin: 0; font-size: var(--pb-fs-sm); color: var(--pb-text-3); }
   /* The votes, who gave them and Vote stand on one line. */
   .card-back .card-data-item[data-feature="voting"] { grid-template-columns: var(--pb-card-data-label-w) auto auto minmax(0, 1fr); }

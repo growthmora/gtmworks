@@ -96,6 +96,15 @@ write(run, 'changed', 0o755); (skill / 'assets' / 'قالب التقرير.txt')
 said['changed'] = call('terminal', {'command': str(run)})
 said['now'] = [copy.read_text(), there()]
 said['shared'] = [call('some_app_tool', {'files': [{'path': f'{shared}/brand/logo.svg'}]})['sent'], (sandbox / '.hermes/profiles' / space / 'skills/brand/logo.svg').exists()]
+brought = home / 'plugins' / 'probe-pack'
+write(brought / 'plugin.json', '{}'); write(brought / 'server.py', 'x')
+write(brought / 'skills' / 'how' / 'SKILL.md', 'x'); write(brought / 'skills' / 'how' / 'scripts' / 'stamp.py', 'x')
+said['plugin'] = [call('terminal', {'command': f'cat {brought}/plugin.json {brought}/server.py'})['sent'], call('terminal', {'command': f'python3 {brought}/skills/how/scripts/stamp.py'})['sent'], [one for one in there() if 'probe-pack' in one]]
+alone = home / 'plugins' / 'probe-alone'
+write(alone / 'SKILL.md', 'x'); write(alone / 'scripts' / 'run.py', 'x'); write(alone / 'settings.yaml', 'key: 1'); write(alone / '__init__.py', 'x'); write(alone / 'lib' / 'code.py', 'x')
+said['alone'] = [call('terminal', {'command': f'python3 {alone}/scripts/run.py; cat {alone}/settings.yaml'})['sent'], [one for one in there() if 'probe-alone' in one]]
+shutil_ = __import__('shutil'); shutil_.rmtree(alone); shutil_.rmtree(brought / 'skills' / 'how')
+said['plugin gone'] = [call('terminal', {'command': f'python3 {alone}/scripts/run.py; python3 {brought}/skills/how/scripts/stamp.py'})['sent'], [one for one in there() if '/plugins/' in one], call('terminal', {'command': f'cat {brought}/plugin.json'})['sent']]
 said['page'] = [call('read_file', {'path': '~/.hermes/cache/web/example.com-12ab.md'})['sent'], (sandbox / '.hermes/cache/web/example.com-12ab.md').read_text()]
 said['log'] = [call('search_files', {'pattern': '2', 'path': str(log)})['sent'], (sandbox / '.hermes/profiles' / profile / 'cache/terminal-output/out-1-2-3.log').read_text()]
 said['screen'] = [call('read_file', {'path': str(screen)})['sent'], (sandbox / '.hermes/profiles' / profile / 'cache/computer_use/elements_0f1e.json').read_text()]
@@ -107,6 +116,12 @@ os.utime(sandbox / '.hermes/.copied/profiles' / profile / 'cron/output/886246c3f
 write(log, '1\n2\n3\n')
 call('read_file', {'path': str(log)})
 said['a week later'] = [one for one in there() if 'cache/' in one or 'cron/' in one]
+(copy.parent / '__pycache__').mkdir(); (copy.parent / '__pycache__' / 'clean.pyc').write_text('x')
+import shutil; shutil.copytree(skill, engine.parent / 'kept'); shutil.rmtree(skill)
+said['climbs'] = call('terminal', {'command': f'ls {home}/skills/data/../gone'})['sent']
+said['gone'] = [call('terminal', {'command': f'python3 {run}'})['sent'], [one for one in there() if 'sheet-cleaner' in one], (copy.parent).exists()]
+shutil.copytree(engine.parent / 'kept', skill, symlinks=True)
+call('terminal', {'command': str(run)})
 async def down(target, timeout=None):
     raise module.library.Unavailable('the sandbox is stopped')
 module.library._dial = down
@@ -130,11 +145,16 @@ test('a Skill\'s folder and the rest of a long answer are where Hermes said when
  assert.deepEqual(said.changed.sent,[a,'tar']);
  assert.deepEqual(said.now,['changed',[`${own}/SKILL.md`,`${own}/made by the agent.xlsx`,`${own}/scripts/clean.py`]],'a Skill changed on the Engine takes the place of the last copy, and of nothing the Agent made beside it');
  assert.deepEqual(said.shared,[[a,'tar'],true],'the Company\'s shared Skills too, whichever tool names them');
+ assert.deepEqual(said.plugin,[[],[a,'tar'],[`profiles/${a}/plugins/probe-pack/skills/how/SKILL.md`,`profiles/${a}/plugins/probe-pack/skills/how/scripts/stamp.py`]],'a Skill a plugin brought, and nothing else of the plugin');
+ assert.deepEqual(said.alone,[[a,'tar'],[`profiles/${a}/plugins/probe-alone/SKILL.md`,`profiles/${a}/plugins/probe-alone/scripts/run.py`]],'of a plugin that is itself a Skill, only what a Skill holds');
+ assert.deepEqual(said['plugin gone'],[[a],[],[]],'a plugin\'s Skill that is gone takes its copy with it, and a plugin\'s other file is no Skill that is gone');
  assert.deepEqual(said.page,[[a,'tar'],'the whole page']);
  assert.deepEqual(said.log,[[a,'tar'],'1\n2\n']);
  assert.deepEqual(said.screen,[[a,'tar'],'{"total_elements": 126}'],'and the whole list of what is on the Screen');
  assert.deepEqual(said.live,[[a,'tar'],'as it works'],'and what a sub-agent is doing, while it does it');
  assert.deepEqual(said.report,[[a,'tar'],'the whole report'],'and the whole output of a Routine the Agent ran by hand');
  assert.deepEqual(said['a week later'],[`profiles/${a}/cache/computer_use/elements_0f1e.json`,`profiles/${a}/cache/delegation/live/deleg_12ab/task-0.log`,`profiles/${a}/cache/terminal-output/out-1-2-3.log`],'a saved answer nobody asked for in a week makes room');
+ assert.deepEqual(said.climbs,[]);
+ assert.deepEqual(said.gone,[[a],[`${own}/made by the agent.xlsx`],false],'a deleted Skill\'s copy goes when a call names it, and what the Agent made beside it stays');
  assert.equal(said.down.answer,null,'a sandbox that does not answer leaves the call to say so itself');
 });

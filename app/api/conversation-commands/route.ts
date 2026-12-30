@@ -7,6 +7,7 @@ import { routePermission } from '@/lib/route-permissions.mjs';
 import { carriedAsked, carriedJsonChars } from '@/lib/carried-check.mjs';
 import { hasThing } from '@/lib/carried-boards.mjs';
 import { conversationArguments, conversationCommands, runConversationCommand } from '@/lib/conversation-commands.mjs';
+import { movedTold } from '@/lib/conversation-choice';
 import { bringBack } from '@/lib/conversation-session-marks';
 import { isUuid } from '@/lib/uuid.mjs';
 import { messageJsonChars, messageTooLong } from '@/lib/message-length.mjs';
@@ -83,7 +84,7 @@ export async function POST(request:NextRequest) {
    return reply({error},status);
   }
   // A command that starts a Turn writes in the Conversation as a message does: an archived one comes back (#4217).
-  if(ran.state==='started') { const {company,conversation}=body as {company:string,conversation:string}; after(()=>bringBack(db,company,conversation,user.id)); return reply({...ran,engine:true}); }
+  if(ran.state==='started') { const {company,conversation}=body as {company:string,conversation:string}; after(()=>bringBack(db,company,conversation,user.id)); const {moved,...started}=ran; return reply({...started,engine:true,...await movedTold(db,{company,person:user.id,conversation},moved)}); }
   return reply(ran);
  } catch { return reply({error:'conversationFailed'},400); }
 }
