@@ -1,0 +1,5 @@
+{
+  "issue": 5614,
+  "date": "2026-12-30",
+  "en": { "title": "Going back over an unfinished update keeps what your Agents wrote", "body": "The files written since the backup are saved in the install's backups folder before the older release is restored." }
+}

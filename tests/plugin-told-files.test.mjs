@@ -38,6 +38,7 @@ memory = write(home / 'memories' / 'MEMORY.md', 'private'); write(home / '.env',
 (home / 'cache' / 'web').mkdir(parents=True); (home / 'cache' / 'web' / 'linked.md').symlink_to(memory)
 page = write(home / 'cache' / 'web' / 'example.com-12ab.md', 'the whole page')
 log = write(home / 'cache' / 'terminal-output' / 'out-1-2-3.log', '1\n2\n')
+screen = write(home / 'cache' / 'computer_use' / 'elements_0f1e.json', '{"total_elements": 126}')
 
 def stub(name, **values):
     module = types.ModuleType(name)
@@ -93,6 +94,7 @@ said['now'] = [copy.read_text(), there()]
 said['shared'] = [call('some_app_tool', {'files': [{'path': f'{shared}/brand/logo.svg'}]})['sent'], (sandbox / '.hermes/profiles' / space / 'skills/brand/logo.svg').exists()]
 said['page'] = [call('read_file', {'path': '~/.hermes/cache/web/example.com-12ab.md'})['sent'], (sandbox / '.hermes/cache/web/example.com-12ab.md').read_text()]
 said['log'] = [call('search_files', {'pattern': '2', 'path': str(log)})['sent'], (sandbox / '.hermes/profiles' / profile / 'cache/terminal-output/out-1-2-3.log').read_text()]
+said['screen'] = [call('read_file', {'path': str(screen)})['sent'], (sandbox / '.hermes/profiles' / profile / 'cache/computer_use/elements_0f1e.json').read_text()]
 live = write(home / 'cache' / 'delegation' / 'live' / 'deleg_12ab' / 'task-0.log', 'as it works')
 said['live'] = [call('terminal', {'command': f'tail -f {live}'})['sent'], (sandbox / '.hermes/profiles' / profile / 'cache/delegation/live/deleg_12ab/task-0.log').read_text()]
 os.utime(sandbox / '.hermes/.copied/cache/web/example.com-12ab.md', (0, 0))
@@ -124,7 +126,8 @@ test('a Skill\'s folder and the rest of a long answer are where Hermes said when
  assert.deepEqual(said.shared,[[a,'tar'],true],'the Company\'s shared Skills too, whichever tool names them');
  assert.deepEqual(said.page,[[a,'tar'],'the whole page']);
  assert.deepEqual(said.log,[[a,'tar'],'1\n2\n']);
+ assert.deepEqual(said.screen,[[a,'tar'],'{"total_elements": 126}'],'and the whole list of what is on the Screen');
  assert.deepEqual(said.live,[[a,'tar'],'as it works'],'and what a sub-agent is doing, while it does it');
- assert.deepEqual(said['a week later'],[`profiles/${a}/cache/delegation/live/deleg_12ab/task-0.log`,`profiles/${a}/cache/terminal-output/out-1-2-3.log`],'a saved answer nobody asked for in a week makes room');
+ assert.deepEqual(said['a week later'],[`profiles/${a}/cache/computer_use/elements_0f1e.json`,`profiles/${a}/cache/delegation/live/deleg_12ab/task-0.log`,`profiles/${a}/cache/terminal-output/out-1-2-3.log`],'a saved answer nobody asked for in a week makes room');
  assert.equal(said.down.answer,null,'a sandbox that does not answer leaves the call to say so itself');
 });

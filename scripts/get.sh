@@ -1484,22 +1484,29 @@ op_restore() {
   # An install whose files are not the release it last ran takes no full backup (install.sh backup), and going back is how
   # its owner gets out of that: what people wrote is saved as a copy of the database.
   copied=
-  if unfinished; then copied=yes first=' The database is copied first.'; fi
+  if unfinished; then copied=yes first=' The database is copied first, and the files written since that backup are saved.'; fi
   [ "$backup" = yes ] || first=' The current data is not backed up first (--no-backup).'
-  confirm "This replaces the data of the gtmworks install in $dir (its database, its files, and .env.install with its keys and settings) with the data in $archive, and runs gtmworks $version on it.$first The agent engine's data is kept."
+  confirm "This replaces the data of the gtmworks install in $dir (its database, its files, its Agents' memory, conversations and work folders, and .env.install with its keys and settings) with the data in $archive, and runs gtmworks $version on it.$first"
   say "Going back to gtmworks $version with the data of $archive.$first"
-  archive_made=
+  archive_made= ran=
   if [ "$backup" = yes ] && [ -n "$copied" ]; then
     copy_database || fail 'The database could not be copied, so nothing was changed. To go back all the same, and lose what was written since that backup, add --no-backup.'
     archive_made=$copy_made
     say "Copy of the current database: $archive_made"
+    ran=$(docker ps -q --filter 'name=^gtmworks-') || ran=
+    save_files_since
   elif [ "$backup" = yes ]; then
     take_backup || fail 'The backup of the current data failed, so nothing was changed.'
     say "Backup of the current data: $archive_made"
   fi
   # From here until the archive's data is back this install holds none, or a new and empty one's: what goes back is written
   # down first, so a restore the server's restart cuts off is finished, and never an empty install in its place.
-  printf '%s\n' "$archive" "$version" "${GTMWORKS_PUT_BACK:+back}" > "$restoring_file"
+  if ! printf '%s\n' "$archive" "$version" "${GTMWORKS_PUT_BACK:+back}" > "$restoring_file"; then
+    # Nothing is replaced yet, and no record has the updater finish this: what the save of the files stopped starts again.
+    rm -f "$restoring_file" 2> /dev/null || true
+    [ -z "$ran" ] || start_again "$ran"
+    fail "Could not write $dir/$restoring_file (most often the disk is full), so nothing was replaced.${ran:+ What the save of the files stopped is started again.}"
+  fi
   claim_data
   compose down
   docker volume rm -f gtmworks-install_database gtmworks-install_database-config gtmworks-install_files
@@ -1520,6 +1527,23 @@ op_restore() {
   own_data
   say "gtmworks $version is running with the data of $archive.${archive_made:+ The data from before is in $archive_made.}"
   [ -z "$incomplete" ] || return 1
+}
+# The files written since $archive was taken, saved before it is put back over an install that takes no full backup: a
+# copy of the database holds none of what the Agents and people wrote into Storage, the Engines and the work folders, and
+# the restore replaces all of it. The way back's own record says when its backup began; of another archive the moment is
+# not known, so every file is saved. The installer stops everything and leaves it stopped for the restore that follows.
+save_files_since() {
+  since=0
+  [ "$(sed -n 1p "$way_back_file" 2> /dev/null)" != "$archive" ] || since=$(sed -n 3p "$way_back_file")
+  case "$since" in ''|*[!0-9]*) since=0;; esac
+  written=$dir/backups/written-since-backup-$(date -u +%Y%m%dT%H%M%SZ)-$$
+  ( umask 077; mkdir "$written" ) && run_installer save-since "$since" "$written/files.tgz" || {
+    rmdir "$written" 2> /dev/null || true
+    fail 'The files written since that backup could not be saved, so nothing was changed. To go back all the same, and lose what was written since that backup, add --no-backup.'
+  }
+  # No file written since leaves no archive.
+  if [ -f "$written/files.tgz" ]; then say "The files written since that backup are saved in $written/files.tgz."
+  else rmdir "$written"; fi
 }
 # A restore to a release that was cut off in the middle (op_restore): the archive, the release, and whether it was the updater
 # putting back an update that did not come up. The installer keeps its own note of a plain one (.install-restoring).
@@ -3213,13 +3237,18 @@ put_back() {
     # Saving it stopped everything. A restore that stopped before it replaced anything leaves it so: what ran starts
     # again, and the failure is recorded in the database.
     if [ -n "$data_before" ] && [ "$(data_created)" = "$data_before" ]; then
-      compose start >> "$log" 2>&1 || true
-      for one in $ran; do docker start "$one" >> "$log" 2>&1 || true; done
+      start_again "$ran" >> "$log" 2>&1
       tries=30
       until updates read > /dev/null 2>&1 || [ "$tries" -eq 0 ]; do tries=$((tries-1)); sleep 1; done
     fi
   fi
   return 1
+}
+# What a save of the written files stopped (save-since), started again when nothing was replaced: the services, and the
+# containers $1 that ran beside them.
+start_again() {
+  compose start || true
+  for one in $1; do docker start "$one" || true; done
 }
 # What was written since the kept backup, into the new folder $1: the database as the update saved it, then the files,
 # which stops everything until the restore.

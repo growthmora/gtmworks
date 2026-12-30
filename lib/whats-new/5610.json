@@ -1,0 +1,5 @@
+{
+ "issue": 5610,
+ "date": "2026-12-30",
+ "en": { "title": "A file your Agent's code makes is where your Agent looks for it", "body": "When running code was the first thing an Agent did in a chat, a Routine or a Task, a file the code made was lost from the Agent's folder; it is made there now." }
+}
