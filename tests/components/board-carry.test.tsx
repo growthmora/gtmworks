@@ -18,12 +18,12 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(
 const names = (key: string) => ({ ready: 'Ready', done: 'Done', later: 'Later' })[key] ?? key;
 const many = (column: string, count: number) => Array.from({ length: count }, (_, at) => ({ id: `${column}_${at}`, title: `${column} ${at}`, column }));
 type Card = ReturnType<typeof many>[number];
-type Asked = { onMove?: () => boolean, drawn?: (name: string) => void, onTrash?: (id: string) => void, writer?: boolean, chosen?: () => void, along?: ReadonlySet<string> };
+type Asked = { onMove?: (...moved: unknown[]) => boolean, drawn?: (name: string) => void, onTrash?: (id: string) => void, writer?: boolean, chosen?: () => void, along?: ReadonlySet<string>, wide?: string };
 
 // Three columns of a board 500 high and 380 wide, so its columns scroll and its sides too: two are in view.
-function Under({ cards, onMove = () => true, drawn = () => {}, onTrash, writer = true, chosen, along }: Asked & { cards: Card[] }) {
+function Under({ cards, onMove = () => true, drawn = () => {}, onTrash, writer = true, chosen, along, wide = '170px' }: Asked & { cards: Card[] }) {
  useEscapeClears(!!chosen, chosen ?? (() => {}));
- return <div className="gw"><div className="board-view" style={{ display: 'flex', flexDirection: 'column', height: 500, width: 380, '--b-col-w': '170px' } as CSSProperties}>
+ return <div className="gw"><div className="board-view" style={{ display: 'flex', flexDirection: 'column', height: 500, width: 380, '--b-col-w': wide } as CSSProperties}>
   <KanbanBoard label="Board" busy={false} cards={cards} columnName={names} onMove={onMove} onTrash={onTrash} carried={along && (id => along.has(id) ? along : null)} message={id => [{ board: { name: 'Board' } as BoardCarried['board'], thing: { id, words: id } }]} trash={{ label: 'Trash', hint: 'Deletes', drop: 'Drop to delete' }}
    renderOverlay={id => <KanbanCard id={id} isOverlay>{cards.find(card => card.id === id)?.title}</KanbanCard>}>
    {['ready', 'done', 'later'].map(column => <Profiler key={column} id={column} onRender={(name, phase) => { if (phase === 'update') drawn(name); }}>
@@ -234,6 +234,91 @@ test('a finger carries after resting 250ms within 8px, a swipe scrolls the board
  touch(card, 'touchcancel', from.x + 30, from.y + 30);
  await expect.poll(carriedBox).toBeNull();
  expect(onMove).not.toHaveBeenCalled();
+});
+
+test('on a phone, whose board snaps to its columns, a Task held at the edge moves the board, is dropped in a column out of sight, and the board snaps again', async () => {
+ const clock = frames();
+ const onMove = vi.fn((..._moved: unknown[]) => true);
+ // A phone's column: one is in view, and a sliver of the next.
+ await render(<Under cards={two} onMove={onMove} wide="332px"/>);
+ let now = 1000;
+ const edge = board().getBoundingClientRect().right - 10;
+ /** Half a second of the screen's frames with the hand where it is; answers how far along the board is then. */
+ const held = () => { for (const next of Array.from({ length: 30 }, () => now += 16)) clock.run(next); return board().scrollLeft; };
+ const inSight = (column: string) => { const own = document.querySelector(`.col[data-column="${column}"]`)!.getBoundingClientRect(), box = board().getBoundingClientRect(); return own.left >= box.left && own.right <= box.right; };
+ /** A board that snaps goes back from a small scroll. */
+ const snaps = () => { const rest = board().scrollLeft; board().scrollLeft = rest - 40; const back = board().scrollLeft === rest; board().scrollLeft = rest; return back; };
+ expect(inSight('later')).toBe(false);
+ const from = await lift('ready_0');
+ move(edge, from.y);
+ expect(held()).toBeGreaterThan(300);
+ up(edge, from.y);
+ expect(onMove.mock.lastCall?.slice(0, 2)).toEqual(['ready_0', 'later']);
+ // The board rests on the column the Task went to, not on the nearer one.
+ expect(inSight('later')).toBe(true);
+ expect(snaps()).toBe(true);
+ await expect.poll(carriedBox).toBeNull();
+ // A finger goes the same way.
+ board().scrollLeft = 0;
+ const card = tile('ready_1'), press = middle(card);
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ touch(card, 'touchstart', press.x, press.y);
+ await vi.advanceTimersByTimeAsync(250);
+ vi.useRealTimers();
+ touch(card, 'touchmove', edge, press.y);
+ expect(held()).toBeGreaterThan(300);
+ touch(card, 'touchend', edge, press.y);
+ expect(onMove.mock.lastCall?.slice(0, 2)).toEqual(['ready_1', 'later']);
+ expect(inSight('later')).toBe(true);
+ expect(snaps()).toBe(true);
+ await expect.poll(carriedBox).toBeNull();
+ // Given back with Escape, the board snaps again too.
+ board().scrollLeft = 0;
+ await lift('ready_0');
+ move(edge, from.y);
+ expect(held()).toBeGreaterThan(300);
+ escape();
+ expect(snaps()).toBe(true);
+ await expect.poll(carriedBox).toBeNull();
+ up(edge, from.y);
+ expect(onMove).toHaveBeenCalledTimes(2);
+ // Wider than a phone nothing snaps, and the board stays where the hand left it.
+ await page.viewport(1000, 700);
+ board().scrollLeft = 0;
+ const wide = await lift('ready_0'), side = board().getBoundingClientRect().right - 10;
+ move(side, wide.y);
+ const left = held();
+ up(side, wide.y);
+ expect(board().scrollLeft).toBe(left);
+ await page.viewport(414, 896);
+});
+
+test('on a phone, a Task held at the edge until the board has come to its end goes to the column there, though the hand is past it', async () => {
+ const clock = frames();
+ const onMove = vi.fn((..._moved: unknown[]) => true);
+ await render(<Under cards={two} onMove={onMove} wide="332px"/>);
+ const columns = board();
+ // The strip of the board beside its first and last column, as the page has it.
+ columns.style.paddingInline = '20px';
+ let now = 1000;
+ const held = () => { for (const next of Array.from({ length: 120 }, () => now += 16)) clock.run(next); };
+ const sideOf = (column: string) => document.querySelector(`.col[data-column="${column}"]`)!.getBoundingClientRect();
+ const from = await lift('ready_0'), end = columns.getBoundingClientRect().right - 5;
+ move(end, from.y);
+ held();
+ expect(sideOf('later').right).toBeLessThan(end);
+ up(end, from.y);
+ expect(onMove.mock.lastCall?.slice(0, 2)).toEqual(['ready_0', 'later']);
+ await expect.poll(carriedBox).toBeNull();
+ // The same at the board's start.
+ columns.scrollLeft = sideOf('done').left - sideOf('ready').left;
+ const back = await lift('done_0'), start = columns.getBoundingClientRect().left + 5;
+ move(start, back.y);
+ held();
+ expect(sideOf('ready').left).toBeGreaterThan(start);
+ up(start, back.y);
+ expect(onMove.mock.lastCall?.slice(0, 2)).toEqual(['done_0', 'ready']);
+ await expect.poll(carriedBox).toBeNull();
 });
 
 test('Escape gives the Task back and lets the chosen ones be, the copy flies home, and a screen reader is told each step', async () => {

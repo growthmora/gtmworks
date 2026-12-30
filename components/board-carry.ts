@@ -23,7 +23,7 @@ export const columnsOf=(scroller:HTMLElement)=>[...scroller.querySelectorAll<HTM
 
 // Within this many pixels of either edge of the board, a carried Card scrolls the columns (design-reference: dragMove), by
 // 12px a sixtieth of a second, so a screen that draws twice as often does not scroll twice as fast. A late frame takes no
-// longer step: on a phone, where the board snaps to a column, a long one would throw it to the next column.
+// longer step, so the board does not leap past where the hand is waiting for it.
 const edge=72, sideways=12, sixtieth=1000/60;
 // A column or the page scrolls within a fifth of its own edge, faster the nearer the pointer is to it and past it: up to
 // this many pixels a millisecond at the edge itself (the speed the board has asked for since #247).
@@ -36,12 +36,25 @@ function boxOf(node:Element):Box {
  return {left:drawn.left+(drawn.width-width)/2-by.e,top:drawn.top+(drawn.height-height)/2-by.f,width,height};
 }
 
+// The column a point on the board's own floor belongs to: the one it is under.
+// On a board that snaps and scrolls, held at its edge until it has come to its end, the hand is past the last column, over
+// the board's own padding: it is over that column, as at the start (#5474). Where the columns all fit, nothing moved under
+// the hand, and beside them is no column.
+function columnBeside(board:HTMLElement,{x,y}:Point,pastEnds:boolean) {
+ const columns=columnsOf(board);
+ const under=columns.find(each=>{ const box=each.getBoundingClientRect(); return x>=box.left&&x<=box.right&&y>box.bottom; });
+ if(under||!pastEnds) return under;
+ const first=columns[0], last=columns.at(-1);
+ if(first&&x<first.getBoundingClientRect().left) return first;
+ return last&&x>last.getBoundingClientRect().right?last:undefined;
+}
+
 // The place under a point: the column there, and the first Card whose middle is below it (null at the column's end). A column
 // is as tall as its Cards: the board's floor under it is its end too (#5329). One hit test answers for the Trash zone too.
-function underAt(board:HTMLElement,{x,y}:Point,carried:Id,idOf:Board['idOf']):Under&{over:HTMLElement|null} {
+function underAt(board:HTMLElement,{x,y}:Point,carried:Id,idOf:Board['idOf'],snaps:boolean):Under&{over:HTMLElement|null} {
  const on=document.elementFromPoint(x,y) as HTMLElement|null;
  const inside=!!on&&board.contains(on);
- const column=on===board?columnsOf(board).find(each=>{ const box=each.getBoundingClientRect(); return x>=box.left&&x<=box.right&&y>box.bottom; }):inside?on?.closest<HTMLElement>('.col'):undefined;
+ const column=on===board?columnBeside(board,{x,y},snaps&&board.scrollWidth>board.clientWidth):inside?on?.closest<HTMLElement>('.col'):undefined;
  const trash=!!on?.closest('[data-board-trash]');
  if(!column) return {column:null,before:null,trash,inside,over:null};
  const own=String(carried);
@@ -118,6 +131,9 @@ export function carrier() {
   const from=point(event); let at=from;
   const went:Went={x:{back:false,on:false},y:{back:false,on:false}};
   let wait:number|undefined, frame=0, time=0, fresh=true, tilt=0, lastX=0, written='', box:Box={left:0,top:0,width:0,height:0};
+  // Whether the board snapped to its columns when the Task was picked up, so the end gives that back: below 768px it does
+  // (app/kanban-look.css).
+  let snaps=false;
   // What scrolls, and the parts of a pixel not scrolled yet: of the board sideways, and of the column or page.
   const spare={side:0,x:0,y:0}; let around:Element[]=[]; let rolling:Element|null=null;
 
@@ -129,7 +145,7 @@ export function carrier() {
   };
   // What is under the pointer now: the Cards move under a resting hand when the board or a column scrolls, and the line and
   // the drop follow them.
-  const read=()=>{ const under=underAt(scroller,at,id,board.idOf); board.read(under,at); return under; };
+  const read=()=>{ const under=underAt(scroller,at,id,board.idOf,snaps); board.read(under,at); return under; };
   let over:HTMLElement|null=null;
   const step=(now:number)=>{
    frame=0;
@@ -163,6 +179,9 @@ export function carrier() {
    clearTimeout(wait); hand!.up=true; box=boxOf(source); around=scrollersAround(scroller); lastX=at.x; heading(from,at);
    // The click that ends a drag reaches nothing, and no text is selected while it lasts.
    document.addEventListener('click',stopClick,true); unselect(); document.addEventListener('selectionchange',unselect);
+   // A snapping board pulls each small step of the carry back to the column it left: it does not snap while a Task is held (#5474).
+   snaps=getComputedStyle(scroller).scrollSnapType!=='none';
+   if(snaps) scroller.style.scrollSnapType='none';
    board.pick(id,box); wake();
   };
   const move=(moved:Event)=>{
@@ -185,10 +204,17 @@ export function carrier() {
    if(!up) return;
    // The click of this release comes after it, so the guards of it go a moment later.
    setTimeout(()=>{ if(hand?.up) return; document.removeEventListener('click',stopClick,true); document.removeEventListener('selectionchange',unselect); },50);
+   // Where the Card is let go is read now, not taken from the last frame: a column or the board may have scrolled since (#4979).
+   const under=how==='drop'?read():null;
+   // Every end of a carry gives the board its snapping back, after that reading, as snapping moves it. Let go over a column,
+   // the board rests on that one: the nearest may be its neighbour, with the Task just put down out of sight (#5474).
+   if(snaps) {
+    scroller.style.scrollSnapType='';
+    if(under?.over) scroller.scrollLeft+=under.over.getBoundingClientRect().left-scroller.getBoundingClientRect().left;
+   }
    if(!how) return;
    if(by&&how==='drop') letGo(by); else stillDown.add();
-   // Where the Card is let go is read now, not taken from the last frame: a column or the board may have scrolled since (#4979).
-   if(how==='drop') board.drop(id,read(),{left:box.left+at.x-from.x,top:box.top+at.y-from.y});
+   if(under) board.drop(id,under,{left:box.left+at.x-from.x,top:box.top+at.y-from.y});
    else board.cancel(id);
   };
   const drop=(event:Event)=>end('drop',event);
