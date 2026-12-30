@@ -31,13 +31,13 @@ _lock = threading.Lock()
 _taken: set[str] = set()
 
 
-def role() -> str | None:
-    """Which of the two this process is, by the command it was started with; None in any other."""
+def serving() -> str | None:
+    """Which of SERVES this process is, by the command it was started with; None in any other."""
     return next((word for word in sys.argv[1:] if word in SERVES), None)
 
 
 def _file(home: Path) -> Path | None:
-    process = role()
+    process = serving()
     return home / f"gtmworks-commands-{process}.json" if process else None
 
 

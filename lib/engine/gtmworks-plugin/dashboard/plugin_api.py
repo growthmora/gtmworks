@@ -897,7 +897,7 @@ settled = profile_reads.Unchanged(profile_reads.Unchanged.SETTINGS, settings_fil
 # Only in the dashboard's own process. The gateway mounts this file too, with the dashboard's own module loaded (the Engine's
 # gateway/run_api.py `ensure`): there the warm-up would load every platform and profile beside the Agents' Runs, and a gateway
 # that restarts alone would remove the folders of sign-ins open in the dashboard (#5652).
-if kept_commands.role() == "dashboard":
+if kept_commands.serving() == "dashboard":
     warm.start()
     app_sign_ins.clear_apart()
 
