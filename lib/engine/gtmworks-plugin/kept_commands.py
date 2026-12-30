@@ -31,9 +31,14 @@ _lock = threading.Lock()
 _taken: set[str] = set()
 
 
+def serving() -> str | None:
+    """Which of SERVES this process is, by the command it was started with; None in any other."""
+    return next((word for word in sys.argv[1:] if word in SERVES), None)
+
+
 def _file(home: Path) -> Path | None:
-    role = next((word for word in sys.argv[1:] if word in SERVES), None)
-    return home / f"gtmworks-commands-{role}.json" if role else None
+    process = serving()
+    return home / f"gtmworks-commands-{process}.json" if process else None
 
 
 def _read(path: Path) -> dict[str, dict]:

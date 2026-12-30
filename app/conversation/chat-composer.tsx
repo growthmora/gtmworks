@@ -2,7 +2,7 @@
 import { useSyncExternalStore, type Ref } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { MessageBoxHandle } from '@/app/conversation-composer';
-import { ConversationComposer } from '@/app/conversation/composer';
+import { ConversationComposer, type Chooses } from '@/app/conversation/composer';
 import type { ThreadConversation } from '@/app/conversation/record';
 import type { PressNow } from '@/app/conversation/page-press';
 import { ReadAloudBar, ReadAloudNotSetUp } from '@/app/read-aloud';
@@ -17,7 +17,7 @@ import { useView } from '@/app/conversation/chat-view';
 // The composer, told the record when it is there and given the send made before it as the transcript asks for its reply
 // once loaded (#297). Over it, while the Conversation is archived, the line that says so (design-reference-card:
 // renderChat's arc-line); a message sent then has brought it back (restore_written_conversation), which a toast says.
-export function ChatComposer({company,conversation,writer,person,box,press,archived,restored,noModel=false}:{company:string,conversation:ThreadConversation,writer:boolean,person:string,box:Ref<MessageBoxHandle>,press?:Ref<PressNow|null>,archived:boolean,restored:()=>void,noModel?:boolean}) {
+export function ChatComposer({company,conversation,writer,chooses,person,box,press,archived,restored,noModel=false}:{company:string,conversation:ThreadConversation,writer:boolean,chooses?:Chooses,person:string,box:Ref<MessageBoxHandle>,press?:Ref<PressNow|null>,archived:boolean,restored:()=>void,noModel?:boolean}) {
  const {live:store,slug}=useView(); const {t}=useI18n(); const router=useRouter();
  const live=useSyncExternalStore(store.subscribe,store.get,()=>undefined);
  const sent=()=>{ if(!archived) return; restored(); router.refresh(); toast(t('conversationBack'),{icon:'restore'}); };
@@ -31,7 +31,7 @@ export function ChatComposer({company,conversation,writer,person,box,press,archi
   {/* Until something is written: a message its Agent cannot answer is then followed by the same words in the chat. */}
   {noModel&&writer&&!live?.record?.messages.length&&<NoModelHint owner slug={slug}/>}
   <ReadAloudBar/>
-  <ConversationComposer company={company} conversation={conversation} record={live?.record??null} writer={writer} asked={live?.asked??store.earlier} sending={live?.sending??store.sendEarly} newest={live?.newest} box={box} press={press} usage sent={sent} steer={live?.steer} turn={live?.turn&&person?{...live.turn,person}:undefined}/>
+  <ConversationComposer company={company} conversation={conversation} record={live?.record??null} writer={writer} chooses={chooses} asked={live?.asked??store.earlier} sending={live?.sending??store.sendEarly} newest={live?.newest} box={box} press={press} usage sent={sent} steer={live?.steer} turn={live?.turn&&person?{...live.turn,person}:undefined}/>
   <ReadAloudNotSetUp/></>;
  return writer&&person?<FloatingBox person={person} className={className}>{inside}</FloatingBox>:<div className={className}>{inside}</div>;
 }

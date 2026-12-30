@@ -131,10 +131,15 @@ test('a command typed by hand that the Role does not allow says who can run it, 
  await page.getByRole('button',{name:'Remove /cron'}).click();
  await expect(box(page)).toHaveValue('list');
  // A hidden command is refused for everyone, and says it is not open yet.
+ await box(page).fill('/fast');
+ await box(page).press('Escape');
+ await box(page).press('Enter');
+ await expect(page.getByText('/fast is not open in gtmworks yet.')).toBeVisible({timeout:20000});
+ // /model opens a control a Manager and an Administrator alone have (#5604, tests/conversation-choice.spec.ts).
  await box(page).fill('/model');
  await box(page).press('Escape');
  await box(page).press('Enter');
- await expect(page.getByText('/model is not open in gtmworks yet.')).toBeVisible({timeout:20000});
+ await expect(page.getByText('Only Managers and Administrators can run /model.')).toBeVisible({timeout:20000});
  expect(ran().length,'nothing refused reached the Engine').toBe(before);
 });
 

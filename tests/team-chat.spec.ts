@@ -426,6 +426,13 @@ test('a turn the Agent could not answer stops saying it is writing, and says it 
  await expect(page.getByText('The Agent did not answer')).toBeVisible({timeout:15000});
  await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
  await expect(page.locator('[data-live]')).toHaveCount(0);
+ // The line the Engine closes a failed turn with is never drawn as the Agent's words: nothing stands under the message, and
+ // the session alone still says, once the tab holds the Run no more, that it was not answered. Only what follows this
+ // message is read: an earlier turn somebody stopped keeps the Engine's line (#2082).
+ const under=page.locator('li[data-author=person]').filter({hasText:'Unanswered hello'}).last().locator('xpath=following-sibling::li');
+ await expect(under).toHaveCount(0);
+ await page.reload();
+ await expect(under).toHaveText([/did not answer\./],{timeout:15000});
 });
 
 // #2434: the page's own read of the session saw the Run fail first, and only then did the live read bring the Turn's end.
@@ -642,7 +649,10 @@ test('a Viewer reads the team chat and cannot write in it',async({page})=>{
  expect(runsIn().length).toBe(before);
  // A Viewer copies (#1477): the Agent's reply and a Member's message, each as written, by keyboard.
  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
- const reply=page.locator('.msg[data-author=agent]').filter({hasText:'Got it, Omar'}).first();
+ // The very reply pressed, by its row: focus on it can bring the reader near the top, where the earlier messages load above
+ // it (#5162), and another reply is then the first.
+ const row=await page.locator('.msg[data-author=agent]').filter({hasText:'Got it, Omar'}).first().getAttribute('data-reply');
+ const reply=page.locator(`.msg[data-reply="${row}"]`);
  await reply.getByRole('button',{name:'Copy'}).focus();
  await page.keyboard.press('Enter');
  await expect(reply.getByRole('button',{name:'Copied'})).toBeVisible();

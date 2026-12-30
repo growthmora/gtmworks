@@ -45,6 +45,7 @@ import { commandUses, countCommandUse } from '@/lib/command-notes';
 import { useBoxFloat } from '@/app/floating-box';
 import { signInHref } from '@/app/session-lost';
 import { ChatDropLayer, LinkChatPicker, LinkedChatPreview, LinkedChatTile, useChatLinks, type LinkedChat } from '@/app/conversation/linked-chat';
+import { tellMoved } from '@/lib/chat-choice';
 import { useChatLinkStore } from '@/app/conversation/linked-chat-row';
 import { CarriedChips, CarriedDropLayer, keysOf, useCarried, type CarryChat } from '@/app/conversation/carried';
 import { QuickHelp } from '@/app/conversation/quick-help';
@@ -62,7 +63,8 @@ const ConnectApps=later(()=>import('./plus-menu-apps'),file=>file.default);
 // box drawn without one (outside a Company) keeps the button, marked "Soon".
 // The "+" menu (#153; design-reference: plusMenuHTML) calls the Agents this Member sees, as the sidebar lists them
 // (CallableAgentsProvider). Connect apps reads the page's Company (ComposerPlaceProvider, from the Shell); a composer
-// drawn outside it has none. A Conversation has no model of its own (#1095): its Runs run on its Agent's model.
+// drawn outside it has none. The "+" menu names no model: a Conversation runs on its Agent's, or on the one picked for it under
+// the box (#5604, app/conversation/chat-choice.tsx).
 // Images go with a message (#155; design-reference: plusMenuHTML's attach, filesHTML, syncFiles): "Attach a file" in
 // the "+" menu opens the picker, each chosen image is a thumbnail of itself above the field (#1327), its chip under it with a
 // cross that takes it off and gives the focus back, and Send is on with a file and no text. `attach` names whether this composer may carry them. What may
@@ -1399,10 +1401,10 @@ export async function postMessage(body:object,path='/api/conversations') {
 // taken the send; a caller that cannot read the session says it may have gone, never that it did or did not. An
 // accepted send whose body cannot be read still has no failure, as before, for the callers that read the session.
 export async function postMessageAnswer(body:object,path='/api/conversations'):Promise<PostedAnswer> {
- return await answerOf(()=>fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
+ return await answerOf((body as {conversation?:unknown}).conversation,()=>fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
 }
 export type PostedAnswer={failure:string|null,answer:Accepted|null,lost?:true};
-async function answerOf(ask:()=>Promise<Response>):Promise<PostedAnswer> {
+async function answerOf(conversation:unknown,ask:()=>Promise<Response>):Promise<PostedAnswer> {
  let response:Response;
  try { response=await ask(); }
  catch { return {failure:'conversationFailed',answer:null,lost:true}; }
@@ -1410,6 +1412,7 @@ async function answerOf(ask:()=>Promise<Response>):Promise<PostedAnswer> {
   if(!response.ok) return {failure:((await response.json()).error as string)||'conversationFailed',answer:null};
  } catch { return {failure:'conversationFailed',answer:null,lost:true}; }
  const answer=await response.json().catch(()=>undefined) as Accepted|null|undefined;
+ tellMoved(conversation,answer?.moved);
  return answer===undefined?{failure:null,answer:null,lost:true}:{failure:null,answer};
 }
 // A private message sent (#4240): one whose answer was lost is asked again under its send key, which the server answers with
@@ -1434,5 +1437,5 @@ export async function postMessageWithFilesAnswer(fields:Record<string,unknown>,f
  // A list (a message's links, #1494) goes as one field each.
  for(const [key,value] of Object.entries(fields)) if(Array.isArray(value)) for(const each of value) form.append(key,String(each)); else if(value!==undefined) form.append(key,String(value));
  for(const file of files) form.append('files',file);
- return await answerOf(()=>fetch(path,{method:'POST',body:form}));
+ return await answerOf(fields.conversation,()=>fetch(path,{method:'POST',body:form}));
 }

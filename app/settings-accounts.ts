@@ -13,14 +13,15 @@ import type { AnsweringAccount } from '@/lib/agents-answering.mjs';
 // the Engine's credential pool found it out of usage. The status part, the accounts' rows and the model pickers all read
 // this one list, so they never disagree on an account's state.
 
-export type KeyRow={provider:string,label:string,set:boolean};
+// `needsAddress`: a key held for a provider that also needs an address gtmworks does not set (lib/engine/providers.mjs).
+export type KeyRow={provider:string,label:string,set:boolean,needsAddress?:true};
 // `account` is the Engine's id of a subscription account, or `key` for a key: what the Provider's name is kept by.
 // `own` is its kind's own name, which it reads under until the Owner names it. A subscription the Engine lists no account
 // for (an older sign-in left on an Agent's profile, or a list the Engine did not answer) is one row for its provider.
 // `on` is the Owner's switch (#619): off, the Provider stays connected and is skipped. `out`: the pool found it out of
 // usage (#2702), or its sign-in ended (`dead`); null when that could not be read, or is still on its first read (`reading`, #4660). A provider's only sign-in that the Engine
 // dropped (#4488) has no account and is `dead` with the state `notConnected`.
-export type Entry={id:string,kind:'subscription'|'key',provider:string,account:string|null,name:string,own:string,state:SubscriptionState|'set',exhausted:boolean,out:boolean|null,reading?:true,dead?:true,on:boolean,email?:string|null,older?:true,stateOlder?:true};
+export type Entry={id:string,kind:'subscription'|'key',provider:string,account:string|null,name:string,own:string,state:SubscriptionState|'set',exhausted:boolean,out:boolean|null,reading?:true,dead?:true,on:boolean,email?:string|null,older?:true,stateOlder?:true,needsAddress?:true};
 
 // How much of an account's usage is spent (#3707; lib/engine/models.mjs readUsage): the windows the Engine read for it,
 // null when it could not read them now, `reading` while the new account's own usage is being read after a sign-in or
@@ -58,7 +59,7 @@ export function entriesOf(t:(key:string)=>string,signIns:CompanySignIns['signIns
    return {id:`sub-${provider}-${row.account}`,kind:'subscription' as const,provider,account:row.account,name:names[nameKey(provider,row.account)]??placed,own:placed,state:'connected' as const,exhausted:!!row.exhausted,out:!!row.dead||row.exhausted,...row.dead?{dead:row.dead}:{},on:providerOn(order,{provider,account:row.account}),...('email' in row?{email:row.email??null}:{}),...(row.older?{older:true as const}:{}),...(row.stateOlder?{stateOlder:true as const}:{})}; });
  });
  const held=(keys??[]).filter(row=>row.set).map(row=>{ const out=Array.isArray(keysOut)?keysOut.includes(row.provider):null;
-  return {id:entryId('key',row.provider),kind:'key' as const,provider:row.provider,account:keyAccount,name:names[nameKey(row.provider,keyAccount)]??row.label,own:row.label,state:'set' as const,exhausted:!!out,out,...keysOut==='reading'?{reading:true as const}:{},on:providerOn(order,{provider:row.provider,account:keyAccount})}; });
+  return {id:entryId('key',row.provider),kind:'key' as const,provider:row.provider,account:keyAccount,name:names[nameKey(row.provider,keyAccount)]??row.label,own:row.label,state:'set' as const,exhausted:!!out,out,...keysOut==='reading'?{reading:true as const}:{},...row.needsAddress?{needsAddress:true as const}:{},on:providerOn(order,{provider:row.provider,account:keyAccount})}; });
  return inOrder([...signed,...held],order);
 }
 export const tileOf=(entry:{kind:Entry['kind'],provider:string,name:string}):{key:string,mark:string}=>({key:entry.kind==='subscription'?subscriptionById[entry.provider as SubscriptionProvider].logo:entry.provider,mark:entry.kind==='subscription'?'':letterOf(entry.name)});
