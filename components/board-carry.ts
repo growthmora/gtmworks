@@ -36,17 +36,25 @@ function boxOf(node:Element):Box {
  return {left:drawn.left+(drawn.width-width)/2-by.e,top:drawn.top+(drawn.height-height)/2-by.f,width,height};
 }
 
-// The place under a point: the column there, and the first Card whose middle is below it (null at the column's end). A column
-// is as tall as its Cards: the board's floor under it is its end too (#5329). One hit test answers for the Trash zone too.
+// The column a point on the board's own floor belongs to: the one it is under.
 // On a board that snaps and scrolls, held at its edge until it has come to its end, the hand is past the last column, over
 // the board's own padding: it is over that column, as at the start (#5474). Where the columns all fit, nothing moved under
 // the hand, and beside them is no column.
+function columnBeside(board:HTMLElement,{x,y}:Point,pastEnds:boolean) {
+ const columns=columnsOf(board);
+ const under=columns.find(each=>{ const box=each.getBoundingClientRect(); return x>=box.left&&x<=box.right&&y>box.bottom; });
+ if(under||!pastEnds) return under;
+ const first=columns[0], last=columns.at(-1);
+ if(first&&x<first.getBoundingClientRect().left) return first;
+ return last&&x>last.getBoundingClientRect().right?last:undefined;
+}
+
+// The place under a point: the column there, and the first Card whose middle is below it (null at the column's end). A column
+// is as tall as its Cards: the board's floor under it is its end too (#5329). One hit test answers for the Trash zone too.
 function underAt(board:HTMLElement,{x,y}:Point,carried:Id,idOf:Board['idOf'],snaps:boolean):Under&{over:HTMLElement|null} {
  const on=document.elementFromPoint(x,y) as HTMLElement|null;
  const inside=!!on&&board.contains(on);
- const ends=snaps&&board.scrollWidth>board.clientWidth;
- const column=on===board?columnsOf(board).find((each,at,all)=>{ const box=each.getBoundingClientRect();
-  return x>=box.left&&x<=box.right?y>box.bottom:ends&&(at===0&&x<box.left||at===all.length-1&&x>box.right); }):inside?on?.closest<HTMLElement>('.col'):undefined;
+ const column=on===board?columnBeside(board,{x,y},snaps&&board.scrollWidth>board.clientWidth):inside?on?.closest<HTMLElement>('.col'):undefined;
  const trash=!!on?.closest('[data-board-trash]');
  if(!column) return {column:null,before:null,trash,inside,over:null};
  const own=String(carried);
@@ -123,7 +131,8 @@ export function carrier() {
   const from=point(event); let at=from;
   const went:Went={x:{back:false,on:false},y:{back:false,on:false}};
   let wait:number|undefined, frame=0, time=0, fresh=true, tilt=0, lastX=0, written='', box:Box={left:0,top:0,width:0,height:0};
-  // Whether the board snaps to its columns: below 768px it does (app/kanban-look.css).
+  // Whether the board snapped to its columns when the Task was picked up, so the end gives that back: below 768px it does
+  // (app/kanban-look.css).
   let snaps=false;
   // What scrolls, and the parts of a pixel not scrolled yet: of the board sideways, and of the column or page.
   const spare={side:0,x:0,y:0}; let around:Element[]=[]; let rolling:Element|null=null;
