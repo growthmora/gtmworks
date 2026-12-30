@@ -312,5 +312,8 @@
   "routineAfterRule.own_webhook": "This routine is started by its webhook, so it can’t start after others. Nothing was changed.",
   "routineAfterRule.webhook": "A routine you chose is started by a webhook, so its results may hold an outsider’s words and nothing can start after it. Nothing was changed.",
   "routineAfterRule.most": "A routine can start after 8 others at most. Untick some. Nothing was changed.",
-  "routineAfterRule.gone": "A routine you chose is gone. Untick it and save again. Nothing was changed."
+  "routineAfterRule.gone": "A routine you chose is gone. Untick it and save again. Nothing was changed.",
+  "routineLastUnsent": "· Last run {0} · its result wasn’t sent",
+  "routineStoppedEmpty": "The Engine paused it: it has nothing to run.",
+  "routineStoppedEngine": "The Engine paused it by itself."
 }

@@ -333,7 +333,7 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
  // One that made its last run is over (the Engine's `completed`), and the Engine turns none of those on again.
  const done=routine.state==='completed';
  const next=done?t('routineDoneNext'):routine.on&&routine.nextRunAt?t(routine.startsAfter?'routineNextLatest':'routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
- const last=routine.lastRunAt?t(routine.lastStatus==='failed'?'routineLastFailed':'routineLast',whenOf(t,locale,routine.lastRunAt,routine.timezone,at)):'';
+ const last=routine.lastRunAt?t(routine.lastStatus==='failed'?'routineLastFailed':routine.lastStatus==='unsent'?'routineLastUnsent':'routineLast',whenOf(t,locale,routine.lastRunAt,routine.timezone,at)):'';
  // What the Routine looks at first (#4204): in sight on the closed row when the look failed or could not be read.
  const lookWrong=routine.look?.state==='unread'||routine.look?.state==='found'&&routine.look.outcome==='failed';
  const look=routine.look?.state==='unread'&&routine.look.older?<span className="rt-uses rt-facts rt-look"><AgentsOlder company={company} onUpdated={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/></span>:<LookFact t={t} look={routine.look??null} when={iso=>whenOf(t,locale,iso,routine.timezone,at)}/>;
@@ -345,7 +345,9 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
    {(next||running||canManage&&routine.on)&&<span className="rt-meta">{next&&<span className={`rt-next${routine.on?'':' is-off'}`}>{next}</span>}
     {running?<span className="rt-running shimmer" role="status">{t('routineRunning')}</span>
      :canManage&&routine.on&&<button type="button" className="link-btn rt-run" {...whileSaving(pending)} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}</span>}
-   {routine.lastCause&&<span className="rt-uses rt-why">{t(causeKey[routine.lastCause])}<CauseFix cause={routine.lastCause}/></span>}
+   {/* One the Engine paused by itself says so on its closed row, in place of its last run's cause. */}
+   {routine.stopped&&<span className="rt-uses rt-why">{t(routine.stopped==='empty'?'routineStoppedEmpty':'routineStoppedEngine')}</span>}
+   {!routine.stopped&&routine.lastCause&&<span className="rt-uses rt-why">{t(causeKey[routine.lastCause])}<CauseFix cause={routine.lastCause}/></span>}
    {lookWrong&&look}
    {failed===agentsOlder?<span className="set-hint"><AgentsOlder company={company} onUpdated={()=>setFailed(null)}/></span>:failed&&<span className="set-err" role="alert">{t(failed)}</span>}
    <div className="row-body" id={`${id}-body`} ref={body} hidden={!shown}>
