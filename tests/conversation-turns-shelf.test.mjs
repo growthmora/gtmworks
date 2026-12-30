@@ -51,7 +51,7 @@ test('a goal set with /goal reads its state, turns and criteria; pause, resume a
  assert.equal(set.state,'send');
  assert.equal(set.message,'Write three posts');
  const goal=(await shelfOf(conversation)).shelf.goal;
- assert.deepEqual(goal,{title:'Write three posts',state:'active',turns:0,most:20,criteria:[{kind:'verification',text:'three posts saved'},{kind:'constraints',text:'no prices'}],subgoals:[],waiting:null,why:null});
+ assert.deepEqual(goal,{title:'Write three posts',state:'active',turns:0,most:250,criteria:[{kind:'verification',text:'three posts saved'},{kind:'constraints',text:'no prices'}],subgoals:[],waiting:null,why:null});
  assert.deepEqual(await actOnGoal({conversation,act:'pause'}),{state:'done',goal:{...goal,state:'paused',why:'user-paused'}});
  assert.equal((await shelfOf(conversation)).shelf.goal.state,'paused');
  assert.equal((await actOnGoal({conversation,act:'resume'})).goal.state,'active');
