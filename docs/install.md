@@ -178,9 +178,10 @@ answer.
 
 **The work sandbox image ([ADR 0059](adr/0059-the-work-sandbox-image.md)).** Every Company's work sandbox runs it: one image,
 built on the Engine's own sandbox image with ffmpeg, Chromium, LibreOffice, Node, Python and the
-Arabic fonts added and an ordinary user to work as. A release pins it by tag and digest
+Arabic fonts added, the Python libraries Hermes tells an Agent it has (`sandbox/requirements.txt`: Excel,
+Word, PowerPoint and PDF files, requests, NumPy) and an ordinary user to work as. A release pins it by tag and digest
 and the install pulls it, so a release install builds nothing; a source checkout builds
-it from `sandbox/Dockerfile`. It takes about **3.71 GB** on disk, with no Open Design since #911 (the install job prints
+it from `sandbox/Dockerfile`. It takes about **3.87 GB** on disk, with no Open Design since #911 (the install job prints
 the measured size on every run). A Company's work folder is a volume, not a copy of the
 image, so the image is fetched once for the whole install.
 
@@ -465,7 +466,8 @@ exact command that goes back to the release you ran before:
 when it did, `gtmworks restore <archive> --version <previous>`, with the time the backup
 was taken: what people wrote after it is lost. An update whose new version does not
 come up names it as well, and so do `gtmworks install` and `gtmworks status` until the install is whole; the
-database is then copied first in the place of a full backup. Before it changes
+database is then copied first in the place of a full backup, and the files written since that backup (in Storage, every
+Engine's volume and every work folder) are saved in `backups/written-since-backup-<date>/files.tgz`. Before it changes
 anything, that command checks the archive as restore does (only a backup's own
 entries, each of them present) and refuses an archive whose database applied a
 migration `<previous>` does not carry, or whose `.env.install` that release's own

@@ -108,10 +108,11 @@ export type MessageReaction={row?:number,mine:Reaction|null,agent:Reaction|null,
 // `mentions` (#5084): the Members it mentions by "@name" in its words, in the order it names them; `own`: the reader.
 // `queued` (#5168): a message the Engine queued behind the Turn that runs, drawn after it until its own Turn begins (lib/queued-rows.mjs).
 // `pressed` (#4565): the page whose button the person pressed; the words are the button's (lib/page-press.mjs).
-// `goalTurn`, `loopTurn` (#5069): in a Team chat, a Turn the Engine began by itself for a goal, or for the run `loopRun` of a loop
-// (lib/standing-turn.mjs).
+// `goalTurn`, `loopTurn` (#5069): a Turn the Engine began by itself for a goal, or for the run `loopRun` of a loop
+// (lib/standing-turn.mjs). `processTurn`: a private Conversation's Turn for a result of the Agent's background work, `body`
+// the Engine's short title of it, '' when it gave none.
 // `carries` (#5173): the board that was open beside the chat, and the Tasks and nodes put into it (lib/carried-boards.mjs).
-export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,author_id?:string,author_photo?:string|null,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'noReply'|'replyUnread'|'compacted'|'stoppedBy'|'notice'|'limit'|'goalTurn'|'loopTurn',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,silent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,uid?:string,standsFor?:string[],subagents?:SubagentCard[],changed?:ChangedFile[],thoughts?:Thought[],reaction?:MessageReaction,steer?:true,steered?:true,queued?:true,unanswered?:true|{cause:ModelCause,owner:boolean,resets?:string},via?:string,pressed?:string,stoppedBy?:string,answeredBy?:string,notice?:KanbanNotice,resets?:string,answers?:Answered,mentions?:{name:string,own?:true}[],carries?:BoardCarried[],loopRun?:number};
+export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,author_id?:string,author_photo?:string|null,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'noReply'|'replyUnread'|'compacted'|'stoppedBy'|'notice'|'limit'|'goalTurn'|'loopTurn'|'processTurn',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,silent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,uid?:string,standsFor?:string[],subagents?:SubagentCard[],changed?:ChangedFile[],thoughts?:Thought[],reaction?:MessageReaction,steer?:true,steered?:true,queued?:true,unanswered?:true|{cause:ModelCause,owner:boolean,resets?:string},via?:string,pressed?:string,stoppedBy?:string,answeredBy?:string,notice?:KanbanNotice,resets?:string,answers?:Answered,mentions?:{name:string,own?:true}[],carries?:BoardCarried[],loopRun?:number};
 // One piece of the Agent's thinking in a Turn (#1487): the reasoning the Engine kept with it, read from the session, never kept
 // here, the number of the Turn's Steps it came after (`after`, #5523), and how long it took (`ms`) while the server that followed
 // the Turn still knows; a read without it shows none.
@@ -120,8 +121,8 @@ export type Thought={text:string,after:number,ms?:number};
 // Agent's reply: the reply's wait, the no-reply check and Try again look past it. So are the words the Agent wrote with it,
 // or with a call that asked its person's permission (#1637), which it carries above its card, or alone.
 export const isAsked=(message:{kind?:ConversationMessage['kind']})=>message.kind==='asked';
-// The line of a Turn the Engine began for a goal or a loop (#5069): what follows it answers that Turn.
-export const isStandingTurn=(message:{kind?:ConversationMessage['kind']})=>message.kind==='goalTurn'||message.kind==='loopTurn';
+// The line of a Turn the Engine began by itself (#5069): what follows it answers that Turn.
+export const isStandingTurn=(message:{kind?:ConversationMessage['kind']})=>message.kind==='goalTurn'||message.kind==='loopTurn'||message.kind==='processTurn';
 /** Whether a Team chat's stored message begins another Turn than the one before it: a person's, a Routine's result or failure, or a
  * goal's or a loop's own. */
 export const beginsTurn=(message:Pick<ConversationMessage,'author'|'kind'>)=>message.author==='person'||message.kind==='routine'||message.kind==='routineFailed'||isStandingTurn(message);

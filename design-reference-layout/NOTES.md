@@ -636,7 +636,7 @@ Missing options:
 1. **A new board is a real empty board with 6 unnamed labels.** Create › Create board, Copy board and Template all open it; the switcher goes back. Measured: "Untitled board", lists To do / Doing / Done, labels green, yellow, orange, red, purple and blue with no names. Content Calendar comes back with its 6 lists and 10 labels.
 2. **Join board** shows for an Observer while Company editing is on. After joining, they can change cards; Undo undoes it.
 3. **Copy pressed twice:** see Fix 0.
-4. **A bad link** ("www.rs learning.com", "htps://x") says "That doesn’t look like a link…". Plain words still search.
+4. **A bad link** ("www.pq learn.example", "htps://x") says "That doesn’t look like a link…". Plain words still search.
 5. **Cover › Photos** has one search box. Measured: 1 input.
 6. **Esc in the checklist item composer** gives focus back to "Add an item".
 7. **Board mentions** were already working: "@Course" lists the board "Course launch · Dec". Nothing changed.
@@ -1174,7 +1174,7 @@ New files (line counts from `wc -l`):
   - Space puts you on the card;
   - Ctrl+C then Ctrl+V on another list pastes a copy;
   - C archives;
-  - `ب` with code KeyF opens Filter (an Arabic layout);
+  - an Arabic letter with code KeyF opens Filter (an Arabic layout);
   - also −, S, T and V.
 - **The shortcuts switch** is per person and works. It is in the shortcuts dialog and in Settings › Plan board › Your preferences, and the board reads it. These are personal preferences, so they are not guarded.
 - **Mouse:** right-click on a card opens quick edit; on a list head, the list menu. Dragging near the board's edge scrolls it.
@@ -1704,7 +1704,7 @@ New files (`wc -l`):
 | `app/r10-roles.js` | 39 | the Viewer rule on the dock, the top bar and the new-chat page; one refusal function |
 | `app/r10-ui.js` | 29 | the bell's one icon, Inbox's title, Numbers' "Why" on the step line, the board name's label |
 | `app/r10-homes.js` | 254 | the twelve missing homes and the three weak ones |
-| `app/r10-innov.js` | 118 | Lead's reading (date words, except, named cards, two actions, Arabic) and the AI board |
+| `app/r10-innov.js` | 103 | Lead's reading (date words, except, named cards, two actions) and the AI board |
 | `app/round-10.css` | 34 | their styles, and the two layout fixes found this round |
 
 Changed in place:
@@ -1844,12 +1844,8 @@ Measured in the Table's Lead box (Preview, then Apply and Undo where a change sh
 | "give every overdue card to Mona and move it to Review" | the move, and "1 already have Mona, so that part stays" |
 | "rename Review to QA and archive every card in Triage" | the list becomes "QA", and the 3 Triage cards are archived; Undo restores |
 | "assign Karim to every card due this week" | read as give: 1 card, "Omar, Mona → Karim" |
-| «ارشف كل الكروت المتأخرة» | archive the overdue card (1) |
-| «انقل كروت كريم لـ Review» | 3 cards to Review |
-| «حط لابل Excel على كروت منى» | +Excel on Mona’s 3 cards |
-| «ادي الكروت المتأخرة لمنى و انقلها لـ Review» | the same as the English two-action sentence |
 
-An Arabic sentence without those four verbs is answered with the four verbs it reads. The interface stays English. Every round-9 example still reads as it did (due this week, this month, today, next quarter, the reels-and-checklist sentence, remove Mona, rename Triage).
+Every round-9 example still reads as it did (due this week, this month, today, next quarter, the reels-and-checklist sentence, remove Mona, rename Triage).
 
 **Create a board with AI.** A "for / about X" qualifier goes into the title and the brief ("Brief: For the bakery."), and the brief becomes the new board's description. No card is the qualifier:
 

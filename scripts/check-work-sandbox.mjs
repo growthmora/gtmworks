@@ -30,6 +30,9 @@ import { workSandboxBase } from '../lib/work-sandbox-image.mjs';
 //   - a Word file and a sheet with Arabic become PDFs, the sheet's formula worked out, whose text and pages are read back,
 //     and a 7z is opened: what an Agent cannot install for itself;
 //   - a program an Agent installs for itself is found by its name in the same chat, and by a command that is no login;
+//   - the Python libraries Hermes tells an Agent it has (sandbox/requirements.txt) are there at their versions, the office
+//     and PDF Skills' own checks pass, a sheet, a Word file and a deck are made and read back, and a version an Agent
+//     installs for itself is the one it gets;
 //   - a browser an Agent starts from its terminal opens on the Agent's own Screen, with the folder of sign-ins the Screen's
 //     Browser button uses (sandbox/chromium), and not on another Agent's;
 //   - the Screen's browser opens with its sign-ins after the container it was left open in was replaced;
@@ -375,6 +378,47 @@ echo "shared $shared other $other together $together after $(ssh $o $at 'echo wo
   ].join('\n'), { allowFailure: true }).stdout.trim().replaceAll('\n', ' ');
   if (office !== '7z 1 1 1') throw new Failed(`a Word file, a sheet or a 7z is not worked on as it should be: ${office}`);
   say('files', 'a Word file and a sheet made into PDFs, their Arabic, numbers and formula read back; a 7z opened');
+
+  // Criterion: the Python libraries an Agent finds, for its terminal and its code (sandbox/requirements.txt). A native part
+  // that does not load fails at the import.
+  const pins = readFileSync('sandbox/requirements.txt', 'utf8').split('\n').map(line => line.match(/^([\w.-]+)==([\w.]+)/)?.slice(1)).filter(Boolean);
+  inside('cat > /tmp/check/libraries.py', { input: `import importlib.metadata as metadata
+import cryptography.hazmat.bindings._rust, defusedxml, docx, httpx, lxml.etree, numpy, openpyxl, pdfplumber, pptx, pypdf, pypdfium2, reportlab, requests, yaml, youtube_transcript_api
+wrong = [name + " is " + metadata.version(name) + ", not " + pin for name, pin in ${JSON.stringify(pins)} if metadata.version(name) != pin]
+assert not wrong, ", ".join(wrong)
+said = "تقرير 1,250.75"
+book = openpyxl.Workbook(); book.active.append([said, "=1+1"]); book.save("made.xlsx")
+paper = docx.Document(); paper.add_paragraph(said); paper.save("made.docx")
+deck = pptx.Presentation(); deck.slides.add_slide(deck.slide_layouts[0]).shapes.title.text = said; deck.save("made.pptx")
+assert [cell.value for cell in openpyxl.load_workbook("made.xlsx").active[1]] == [said, "=1+1"]
+assert docx.Document("made.docx").paragraphs[0].text == said
+assert pptx.Presentation("made.pptx").slides[0].shapes.title.text == said
+print("made")
+` });
+  // The checks are the office and PDF Skills' own words: the first line of each, and what their own environment must import.
+  const libraries = inside([
+    'cd /tmp/check',
+    'python -c "import docx, pptx, openpyxl"',
+    'python -c "import pypdf, reportlab, pdfplumber"',
+    'python -c "import docx, openpyxl, pptx, reportlab, pypdf, pdfplumber, pypdfium2"',
+    'python libraries.py',
+  ].join(' && '), { allowFailure: true });
+  if (libraries.status !== 0 || libraries.stdout.trim() !== 'made') throw new Failed(`an Agent's Python does not hold the libraries of sandbox/requirements.txt: ${libraries.stderr.trim().split('\n').slice(-3).join(' ')}`);
+  say('python libraries', `${pins.length} at their versions; a sheet, a Word file and a deck made and read back`);
+
+  // Criterion: a version an Agent installs for itself wins over the image's. The wheel is made here, so no index is asked.
+  inside('cat > /tmp/check/wheel.py', { input: `import zipfile
+with zipfile.ZipFile("defusedxml-999.0-py3-none-any.whl", "w") as wheel:
+    wheel.writestr("defusedxml/__init__.py", "__version__ = '999.0'\\n")
+    wheel.writestr("defusedxml-999.0.dist-info/METADATA", "Metadata-Version: 2.1\\nName: defusedxml\\nVersion: 999.0\\n")
+    wheel.writestr("defusedxml-999.0.dist-info/WHEEL", "Wheel-Version: 1.0\\nRoot-Is-Purelib: true\\nTag: py3-none-any\\n")
+    wheel.writestr("defusedxml-999.0.dist-info/RECORD", "")
+` });
+  const version = 'python -c "import defusedxml; print(defusedxml.__version__)"';
+  const newer = inside(['cd /tmp/check', 'python wheel.py', 'pip install --quiet --no-index ./defusedxml-999.0-py3-none-any.whl 2> /dev/null', version, 'pip uninstall --quiet --yes defusedxml', version].join(' && '), { allowFailure: true });
+  const own999 = newer.stdout.trim().split('\n');
+  if (own999[0] !== '999.0' || own999[1] !== pins.find(([name]) => name === 'defusedxml')?.[1]) throw new Failed(`a version an Agent installs for itself does not win over the image's: ${newer.stdout} ${newer.stderr}`.slice(0, 600));
+  say('own versions', 'one an Agent installs is the one its Python imports, and the image\'s is there again without it');
 
   // Criterion: what an Agent installs for itself. The home is made anew here, as a Company's is on its first day.
   inside('cat > /tmp/check/own.sh', { input: `#!/bin/sh

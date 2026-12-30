@@ -458,7 +458,7 @@ export function turnCalls(ctx) {
     rows.splice(at);
     survivors=kept.filter(row=>row.role==='user').map(row=>row.row_id);
    }
-   const userRowId=push(chat,{role:'user',content:text}); chat.userRow=userRowId;
+   const userRowId=push(chat,{role:'user',content:text,...(params.display_kind==='hidden'?{display_kind:'hidden'}:{})}); chat.userRow=userRowId;
    if(state.dropOnSubmit) { state.dropOnSubmit=false; ws.terminate(); void play(chat,read,undefined,images); return true; }
    const answer=()=>ok({status:'streaming',...(survivors?{survivor_user_row_ids:survivors}:{}),user_row_id:userRowId});
    // A test may have the answer come once the turn has ended (#1511), as a busy Engine's can after a turn that fails at once.

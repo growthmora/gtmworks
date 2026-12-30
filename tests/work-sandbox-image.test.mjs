@@ -45,6 +45,15 @@ test('a build file with no base image, or with two, is refused', () => {
   assert.throws(() => pinnedBase(`FROM ${base}\nFROM ${base}\n`), /names one base image/);
 });
 
+// The libraries an Agent's Python finds are the reviewed bytes too: an exact version of each, the hash of its wheel for
+// each platform the release builds (one where the wheel is pure Python), and a build that takes nothing else.
+test('the Python libraries are pinned by version and wheel hash, and the build installs nothing else', () => {
+  const lines = readFileSync('sandbox/requirements.txt', 'utf8').replace(/\\\n/g, ' ').split('\n').filter(line => line.trim() && !line.startsWith('#'));
+  assert.ok(lines.length);
+  for (const line of lines) assert.match(line, /^[\w.-]+==[\w.]+(\s+--hash=sha256:[a-f0-9]{64}){1,2}\s*$/);
+  assert.match(readFileSync(dockerfile, 'utf8'), /--no-deps --only-binary=:all: --require-hashes --requirement \/usr\/local\/lib\/gtmworks\/requirements\.txt/);
+});
+
 // The install job is where the image's behavior is proven (#392): it runs the check against the image the install got,
 // after the install has fetched or built it, and fails unless the check ends on its one ok line.
 test('the install job checks the work sandbox image the install got and requires its ok line', () => {
@@ -59,7 +68,7 @@ test('the install job checks the work sandbox image the install got and requires
 test('the install guide states the image size on disk and that every Company\'s sandbox runs it', () => {
   const readme = readFileSync('docs/install.md', 'utf8').replace(/\s+/g, ' ');
   const install = readme.split(/^### From source$/m)[0];
-  assert.match(install, /3\.71 GB/);
+  assert.match(install, /3\.87 GB/);
   assert.match(install, /every Company's (work )?sandbox runs it/i);
 });
 
