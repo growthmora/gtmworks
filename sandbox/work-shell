@@ -27,8 +27,8 @@ for my $argument (@ARGV) {
 # ran before any other command.
 my $text = join ' ', @ARGV;
 if (my ($terminal) = $text =~ m{/tmp/hermes-snap-([0-9a-f]+)\.sh}) {
-    # A sub-agent's commands, its code's with the plugin's help (gtmworks-plugin/code_shell.py), name beside the terminal's
-    # environment one of its own, where its folder is kept. Until it has one of its own, it works in its parent's.
+    # A sub-agent's commands, and with the plugin's help those of each run of code (gtmworks-plugin/code_shell.py), name
+    # beside the terminal's environment one of their own, first, where their folder is kept. Until then it is the terminal's.
     my $whose = $text =~ m{/tmp/hermes-snap-($terminal-[0-9a-f]+)\.sh} ? $1 : $terminal;
     my $place = "/tmp/hermes-folder-$whose";
     if (!-e $place && open my $kept, '<', "/tmp/hermes-folder-$terminal") { put($place, <$kept>) }

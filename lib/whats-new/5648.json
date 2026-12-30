@@ -1,0 +1,5 @@
+{
+ "issue": 5648,
+ "date": "2026-12-30",
+ "en": { "title": "A deleted Skill's scripts no longer run", "body": "After you delete a Skill, your Agent can no longer run the scripts that came with it." }
+}
