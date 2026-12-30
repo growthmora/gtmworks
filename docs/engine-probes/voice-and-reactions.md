@@ -6,7 +6,9 @@
 with nothing else, the call "Read aloud" makes through `/api/audio/speak`. So the voice and speed are the profile's saved
 ones, or the Engine's own when none is saved (1.0 to 1.2), and Hermes writes the sound where it keeps the profile's speech,
 `cache/audio` (1.3, 1.4). The Library's managed read serves it from there (1.5). The session keeps the words in the call and
-the sound's name in the answer (1.6), which is all the chat draws a note from (`lib/reply-voice-notes.mjs`). A path, a speed or a
+the sound's name in the answer (1.6), which is all the chat draws a note from (`lib/reply-voice-notes.mjs`). The answer also names
+the file's path (`files`), so the Agent can use the sound in other work, a video's narration among it, as with Hermes's own tool:
+a command that names it gets the file in the work sandbox (`told_files.py`). A path, a speed or a
 voice from the Agent is refused before anything is spoken (2.1 to 2.4).
 
 `gtmworks_react` (`reactions.py`) puts one of the six emojis gtmworks draws on a person's message of the session it runs in,

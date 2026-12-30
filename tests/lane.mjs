@@ -109,7 +109,19 @@ export const inbox = `${mail}/api/v1/messages`;
 // `npx supabase db query` and `supabase status` in the tests reach this lane's stack.
 if (lane > 0) process.env.SUPABASE_WORKDIR = workdirOf(lane);
 
-// A free loopback port, found by binding one and letting go: for a test's stub server to listen on (#2555).
+// A free loopback port, found by binding one and letting go: for a test's stub server to listen on (#2555). Until that
+// server listens, the kernel can hand the port to another test file's `listen(0)`: a program that can listen on another
+// loopback address takes ownAddress() instead (#5627).
 export const freePort = () => new Promise(resolve => {
  const server = createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); });
 });
+let addressesTaken = 0;
+/**
+ * A loopback address no other test process is handed, for a program told its address before it starts (#5627). The host
+ * is this process's own, from its PID (at most 22 bits, so 127.64.0.0 to 127.127.255.255, never a lane's 127.0.0.x), and
+ * the port lies below ephemeralPorts, so no `listen(0)`, on every address or on one, is given it. Each call gives another.
+ */
+export const ownAddress = () => {
+ const host = `127.${64 + (process.pid >> 16 & 63)}.${process.pid >> 8 & 255}.${process.pid & 255}`, port = 8700 + addressesTaken++;
+ return { host, port, address: `http://${host}:${port}` };
+};

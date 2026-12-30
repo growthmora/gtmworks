@@ -4,7 +4,8 @@
 # `npm ci` and `next build` (the Google fonts) do not, so they fail with SELF_SIGNED_CERT_IN_CHAIN. When that variable
 # names a file, it goes to the build as the BuildKit secret `build-ca`, which the Dockerfile's npm steps trust only while
 # they run, through NODE_EXTRA_CA_CERTS and SSL_CERT_FILE: a secret is mounted for one step, never written to a layer
-# or the build cache's key.
+# or the build cache's key. The work sandbox image's pip step (sandbox/Dockerfile) trusts it the same way, through PIP_CERT
+# (#5623).
 # The same session reaches HTTPS hosts only through its own proxy on the host's 127.0.0.1 (HTTPS_PROXY), which a build's
 # own network cannot reach, so `next build` could not fetch its fonts (#3629). When HTTPS_PROXY is set, the build runs on
 # the host's network and is handed HTTPS_PROXY and NO_PROXY (both spellings, as tools read either). Docker keeps these
