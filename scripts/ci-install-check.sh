@@ -938,7 +938,6 @@ if db -c "insert into public.hermes_agents(company_id,profile,name) values ('$co
 grep -q hermesProfileNotShared profile-refusal.log || { cat profile-refusal.log >&2; fail 'the database refuses a profile of another company, by its guard'; }
 marker="memory-check-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 docker exec -i "$engine_id" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$first" "$marker" || fail "write a memory in the first company's profile"
-if [[ -n ${INSTALL_HOLD:-} ]]; then pwd > "$INSTALL_HOLD"; echo "$engine_key" > "$INSTALL_HOLD.key"; while [[ -f $INSTALL_HOLD ]]; do sleep 2; done; fi
 set +e
 engine_node "$engine_key" - verify "$marker" < scripts/check-install-profiles.mjs; verified=$?
 sleep 10
