@@ -30,7 +30,8 @@ profile's `state.db` `messages` table (`session_id`, `role`, `content`, `display
 writes (`tui_gateway/prompt_attachments.py` `_stage_session_file_attachment`: the profile's `attachments/`, a name taken
 numbered `-2`, `-3`), and the reference it answers (`_attachment_ref_path`). Each is checked again by this probe at a pin bump.
 
-Run it again with `sh docs/engine-probes/zip-read/run.sh` (about three minutes once the sandbox image is built).
+Run it again with `sh docs/engine-probes/zip-read/run.sh` (about three minutes once the sandbox image is built). It was run
+again on 2026-12-30 on `v1.1.0`, the release pinned then, with the sheet of line 6 named in English: every answer was as below.
 
 ```
 engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002

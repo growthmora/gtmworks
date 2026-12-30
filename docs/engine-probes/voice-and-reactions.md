@@ -44,7 +44,8 @@ apart (#4758): Hermes's default, `en-US-AriaNeural`, gives no audio at all for w
 saved speaks at once, with the voice #4758 gives it and Microsoft's service hearing the words. Where the Engine cannot reach
 that service the tool says the voice did not answer (1.0); a provider with no key still says no voice is set up (1.1).
 
-Run it again with `sh docs/engine-probes/voice-and-reactions/run.sh` (about a minute).
+Run it again with `sh docs/engine-probes/voice-and-reactions/run.sh` (about a minute). It was run again on 2026-12-30, on the same
+release, with the second voice note of 1.2 in English: every answer was as below.
 
 ```
 engine nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e
