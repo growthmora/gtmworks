@@ -78,8 +78,6 @@ services:
       # The backend the Engine's terminal, file and code tools use, pinned so no profile and no Settings write can move
       # them back onto the Engine's own disk (ADR 0018).
       - ./engine-managed.yml:/etc/hermes/config.yaml:ro
-      - ./locktrace.py:/opt/hermes/.venv/lib/python3.14/site-packages/locktrace.py:ro
-      - ./locktrace.pth:/opt/hermes/.venv/lib/python3.14/site-packages/locktrace.pth:ro
       # gtmworks's plugin for every Agent (#1056, spec #1054): the install's own package of it, which scripts/install.sh
       # writes from lib/engine/gtmworks-plugin with its revision in plugin.yaml (#3206), mounted read-only where the
       # Engine scans its bundled plugins, so the Engine loads it for every profile at its start and no profile holds a copy

@@ -938,19 +938,7 @@ if db -c "insert into public.hermes_agents(company_id,profile,name) values ('$co
 grep -q hermesProfileNotShared profile-refusal.log || { cat profile-refusal.log >&2; fail 'the database refuses a profile of another company, by its guard'; }
 marker="memory-check-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 docker exec -i "$engine_id" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$first" "$marker" || fail "write a memory in the first company's profile"
-set +e
-engine_node "$engine_key" - verify "$marker" < scripts/check-install-profiles.mjs; verified=$?
-sleep 10
-for traced in $(docker ps --format '{{.Names}}' | grep '^gtmworks-engine-'); do
-  echo "=== $traced"
-  docker exec "$traced" sh -c 'cat /opt/data/logs/gateway-shutdown-watchdog.log 2> /dev/null | tail -c 60000; cat /opt/data/locktrace.json' > "traced-$traced.log"
-  grep -v '^{"edges"' "traced-$traced.log" || true
-  grep '^{"edges"' "traced-$traced.log" > "traced-$traced.json" || true
-  python3 scripts/locktrace-cycles.py "traced-$traced.json" | cut -c1-1500 || true
-  python3 scripts/locktrace-waits.py "traced-$traced.json" | cut -c1-1500 | head -80 || true
-done
-[[ $verified == 0 ]] || fail 'verify'
-fail 'the trace ends here'
+engine_node "$engine_key" - verify "$marker" < scripts/check-install-profiles.mjs || fail "runs on each company profile answer, and a company's memory and knowledge stay in its own runs"
 # An outside system's signed event (#4203, ADR 0078), sent to the public address through the gateway, starts a Run of the
 # Agent whose webhook it names, with four tools; one for a webhook made with Hermes's own command fires a Routine. The
 # Activity log names each webhook, and the events' own words are in no log of the web server, the gateway or the Engine.
