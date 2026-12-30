@@ -34,11 +34,17 @@ case "$host" in /*) ;; *) echo 'work-disk: the folder must be an absolute path' 
 # host's first process when no dockerd is this helper's. Any container's process can name itself dockerd, so no program is
 # run from the namespace of one that is not known to be this helper's: it would run as the host's root (#5514). The path is
 # resolved by its names there, so a link through /proc cannot lead back to this helper's own /disk.
+# Python leaves at once, on an error too: it would read the modules that print one from that namespace.
 seen_from() {
   python3 -ISc 'import os, sys
-os.setns(os.open("/proc/" + sys.argv[1] + "/ns/mnt", os.O_RDONLY), os.CLONE_NEWNS)
-seen = os.stat(os.path.realpath(sys.argv[2]))
-os.write(1, b"%d:%d" % (seen.st_dev, seen.st_ino))' "$1" "$host" 2> /dev/null
+namespace = os.open("/proc/" + sys.argv[1] + "/ns/mnt", os.O_RDONLY)
+try:
+  os.setns(namespace, os.CLONE_NEWNS)
+  seen = os.stat(os.path.realpath(sys.argv[2]))
+  os.write(1, b"%d:%d" % (seen.st_dev, seen.st_ino))
+  os._exit(0)
+except BaseException:
+  os._exit(1)' "$1" "$host" 2> /dev/null
 }
 dockerds=$(for proc in /proc/[0-9]*; do
   if [ "$(cat "$proc/comm" 2> /dev/null)" = dockerd ]; then echo "${proc#/proc/}"; fi
