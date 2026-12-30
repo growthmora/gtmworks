@@ -214,16 +214,20 @@ test('a Team chat\'s goal with a gate has it removed as the watch reads it or is
  await until(()=>team().control(chat).goal.gates.length===0,'the second gate to go');
  assert.equal(team().control(chat).goal.status,'active'); await until(()=>told.at(-1)?.goal?.state==='active','the goal to be told');
 });
-test('a Team chat\'s goal whose gate cannot be removed is paused, and again when someone resumes it',async()=>{
+test('a Team chat\'s goal whose gate cannot be removed is paused, and no Resume sets it going until the gate goes',async()=>{
  fake.settings.noGateClear=true;
  try {
   team().set(chat,{goal:goal({gates:[gate]})});
   // A Member's act reads the chat first, and is answered once the goal is held.
   assert.equal((await controlTeamChat(connection,at)).shelf.goal.state,'paused'); assert.equal(begun(),0);
-  await act('goal.resume'); await until(()=>team().control(chat).goal.status==='paused','the goal to be paused again');
+  // Resumed, its gate is asked to go once more, before the Resume, which is not sent while the gate stays.
+  assert.equal((await act('goal.resume')).state,'failed');
+  assert.equal((await runTeamChatCommand(connection,{...at,name:'/goal',arg:'continue 5'})).state,'failed');
   const calls=fake.settings.teamControls.length; await quiet(); assert.equal(fake.settings.teamControls.length,calls);
-  // Resumed, it is asked to go once more: what failed before may pass now.
-  assert.equal(fake.settings.teamCalls.length,2);
+  assert.deepEqual(fake.settings.teamCalls.map(call=>call.params.arg),['gate clear','gate clear','gate clear']);
+  assert.deepEqual([team().control(chat).goal.status,begun(),fake.settings.teamControls.some(call=>call.params.action==='goal.resume')],['paused',0,false]);
+  // Once it can go, the Resume removes it first.
+  fake.settings.noGateClear=false; assert.equal((await act('goal.resume')).shelf.goal.state,'active'); assert.equal(team().control(chat).goal.gates.length,0);
  } finally { fake.settings.noGateClear=false; }
 });
 test('a gate is gone before a message to the Team chat begins a Turn, with no page on it, and before a Resume or `/goal resume` does',async()=>{
