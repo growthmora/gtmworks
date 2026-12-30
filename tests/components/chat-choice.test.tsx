@@ -61,6 +61,17 @@ test('a Conversation set to no thinking names no level until a list says its mod
  expect(at.reads).toEqual(['choice', 'models']);
 });
 
+test('the line it stands on keeps its height while it is read, once it is named, and where it is not drawn', async () => {
+ let answer: (response: Response) => void = () => {}; vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { answer = resolve; })));
+ const screen = await render(draw()); const height = () => document.querySelector('.composer-foot')!.getBoundingClientRect().height;
+ await expect.element(screen.getByRole('button', { name: 'Model and thinking level' })).toBeVisible(); const reading = height();
+ await expect.poll(() => vi.mocked(fetch).mock.calls.length).toBe(1);
+ answer(Response.json({ state: 'found', choice: agent }));
+ await expect.element(screen.getByRole('button', { name: /: gpt-5.5/ })).toBeVisible(); expect(height()).toBe(reading);
+ await screen.unmount(); route(null); await render(draw());
+ await expect.poll(() => document.querySelector('.chat-choice')).toBeNull(); expect(height()).toBe(reading);
+});
+
 test('a move told before the control is drawn is named once it is', async () => {
  tellMoved('cv', { from: 'early', to: 'gpt-5.5' }); route(); const screen = await render(draw());
  await expect.element(screen.getByRole('status')).toHaveTextContent('early is no longer offered. This conversation now runs on gpt-5.5, its Agent’s model.');

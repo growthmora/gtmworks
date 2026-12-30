@@ -1,8 +1,9 @@
 /* The model and the thinking level of one Conversation, under its message box, beside the use of the chat (#5604). Where they do not
    fit on one line the use goes under them. */
-.gw .composer-foot { position: relative; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 4px 12px; max-width: var(--gw-chat-col); margin: 4px auto 0; }
+.gw .composer-foot { position: relative; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 4px 12px; max-width: var(--gw-chat-col); min-height: 28px; margin: 4px auto 0; }
 .gw .composer-foot > .chat-usage { flex: 1 1 auto; margin: 4px 0 0; padding-inline-end: 8px; text-align: end; }
-.gw .chat-choice { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+/* A column, not a line of text: the line's height would follow the label's baseline, and the box over it would move as the label comes. */
+.gw .chat-choice { flex: 0 1 auto; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 100%; }
 .gw .chat-choice__b {
   position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 28px; padding: 0 8px; border-radius: var(--gw-r-full);
   font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2);

@@ -77,7 +77,7 @@ export function ChatChoice({company,conversation,running,held}:{company:string,c
  // Before a list was read, a session set to None may be on a model without reasoning: either way it does not think.
  const known=row?.levels??choice?.levels; const thinks=choice&&(known?known.length>0:choice.effort!=='none')?knownEffort(choice.effort):null;
  const model=choice?.model?modelName(choice.model):'';
- const both=choice?[model,...thinks?[levelName(thinks)]:[]].filter(Boolean).join(' · '):'';
+ const both=model?[model,...thinks?[levelName(thinks)]:[]].join(' · '):'';
  const providers=[...new Map((models??[]).map(each=>[each.provider,each.providerName])).entries()];
  return <div className="chat-choice" onKeyDown={shown?keys:undefined}>
   <button ref={buttonRef} type="button" className="chat-choice__b" aria-haspopup="menu" aria-expanded={shown} aria-controls={shown?id:undefined} aria-disabled={shut||undefined} aria-busy={saving||choice===undefined&&!unread||undefined}
