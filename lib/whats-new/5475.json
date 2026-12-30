@@ -2,7 +2,7 @@
  "issue": 5475,
  "date": "2026-12-30",
  "en": {
-  "title": "A Routine's time and a card's dates stay in sight in a small window",
+  "title": "A Routine's time and a Plan card's dates stay in sight in a small window",
   "body": "In Settings, pressing Change time on a Routine now brings its fields into view with the cursor in the first one. On a Plan card, when the window is too short for the Dates box, Save and Remove stay at its bottom while you scroll the rest."
  }
 }
