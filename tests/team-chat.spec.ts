@@ -649,7 +649,10 @@ test('a Viewer reads the team chat and cannot write in it',async({page})=>{
  expect(runsIn().length).toBe(before);
  // A Viewer copies (#1477): the Agent's reply and a Member's message, each as written, by keyboard.
  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
- const reply=page.locator('.msg[data-author=agent]').filter({hasText:'Got it, Omar'}).first();
+ // The very reply pressed, by its row: focus on it can bring the reader near the top, where the earlier messages load above
+ // it (#5162), and another reply is then the first.
+ const row=await page.locator('.msg[data-author=agent]').filter({hasText:'Got it, Omar'}).first().getAttribute('data-reply');
+ const reply=page.locator(`.msg[data-reply="${row}"]`);
  await reply.getByRole('button',{name:'Copy'}).focus();
  await page.keyboard.press('Enter');
  await expect(reply.getByRole('button',{name:'Copied'})).toBeVisible();
