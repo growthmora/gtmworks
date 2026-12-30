@@ -1,0 +1,5 @@
+{
+ "issue": 5642,
+ "date": "2026-12-30",
+ "en": { "title": "Providers no longer offers accounts that cannot work", "body": "Azure Foundry and LM Studio also need an address of their own, which gtmworks does not set, so they are offered only where an Agent already has one from the Engine's dashboard. A key you already gave one can be removed." }
+}

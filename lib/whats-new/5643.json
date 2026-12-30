@@ -1,0 +1,8 @@
+{
+ "issue": 5643,
+ "date": "2026-12-30",
+ "en": {
+  "title": "Going back no longer removes your data before it has what it needs",
+  "body": "Every download the older release needs happens first, and nothing changes when one fails."
+ }
+}

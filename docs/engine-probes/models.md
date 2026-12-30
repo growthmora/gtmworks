@@ -52,8 +52,9 @@ Run it again with `sh docs/engine-probes/models/run.sh` (about two minutes). `PR
 - **Usage**, in Settings › Providers: a meter for each window the Engine read, with its reset time, the row warned at 90%,
   an account the Engine could not read said to be not known (`lib/engine/models.mjs` `readUsage`). The label never leaves
   the driver: an account is named by its root pool entry of that label.
-- **Waiting on the closing slice:** a chat's own model (the Conversation's composer and its `model` command lock);
-  routing a sub-agent to another model (M6: no backend but `default`); and custom endpoints, which share their row with
+- **A chat's own model** and thinking level, under a Conversation's message box, for a Manager and an Administrator (#5604,
+  ADR 0111, [conversation-choice.md](conversation-choice.md)); `/model` and `/reasoning` open the same control.
+- **Waiting on the closing slice:** routing a sub-agent to another model (M6: no backend but `default`); and custom endpoints, which share their row with
   local models: local models run on the Engine's own machine and disk (M7), which ADR 0018 keeps off, while a custom
   endpoint needs a check of every address before it is saved. The last two were asked on #3707 for Omar; the closing
   slice drafts their ADR.

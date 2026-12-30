@@ -1,3 +1,4 @@
+import type { Moved } from './chat-choice';
 import type { BoardCarried } from './carried-boards.mjs';
 import { useEffect, useState } from 'react';
 import { reportWait } from './waits';
@@ -29,7 +30,8 @@ export type Sending={id:number,key:string,body:string,files:string[],at:string,p
 // this tab's memory only, so "Send again" sends them with the words while the tab that chose them holds them.
 export type Carried={files:File[],links:string[],chats:string[],pressed?:string,carries?:readonly BoardCarried[]};
 // `again` (#1500): the server had taken this send already, and answered the Turn it started then.
-export type Accepted={run?:string,queued?:boolean,row?:number,again?:boolean};
+// `moved` (#5604): the Conversation's model was gone, and the message goes to its Agent's.
+export type Accepted={run?:string,queued?:boolean,row?:number,again?:boolean,moved?:Moved};
 // The answer to a send says whether the Run it names had already ended (true): its end can reach the page first.
 export type Send=(key:string,body:string,files:readonly {name:string}[],carried?:Carried)=>(failure:string|null,accepted?:Accepted|null)=>boolean;
 const carriedBy=new Map<string,Carried>();

@@ -19,6 +19,7 @@ import { reactToReply } from '@/lib/conversation-react';
 import { isReaction } from '@/lib/message-reactions.mjs';
 import { branchConversation, conversationBranches } from '@/lib/conversation-branch';
 import { rerunConversation } from '@/lib/conversation-rerun';
+import { movedTold } from '@/lib/conversation-choice';
 import { isRoleId, readyRoleAsk } from '@/lib/ready-roles';
 import { isUuid } from '@/lib/uuid.mjs';
 import { carriedAsked, carriedJsonChars } from '@/lib/carried-check.mjs';
@@ -136,7 +137,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  if(engine.state==='started') {
   // Writing in an archived Conversation brings it back (#881): its session's archived mark is cleared after the answer.
   after(()=>bringBack(db,company,conversation,person));
-  return reply({conversation,...(engine.run?{run:engine.run}:{}),...(engine.row!==undefined?{row:engine.row}:{}),engine:true,...(engine.queued?{queued:true}:{}),...(engine.again?{again:true}:{})});
+  return reply({conversation,...(engine.run?{run:engine.run}:{}),...(engine.row!==undefined?{row:engine.row}:{}),engine:true,...(engine.queued?{queued:true}:{}),...(engine.again?{again:true}:{}),...await movedTold(db,{company,person,conversation},engine.moved)});
  }
  return engine.code?(engine.code==='22023'?refuse('conversationFailed',400):refuseFor(engine.code)):refuse(engine.error??'conversationFailed',engine.status??500);
 }
@@ -276,7 +277,7 @@ async function rerun(db:Database,person:string,body:Record<string,unknown>) {
  if(done.state==='nothing') return reply({state:'nothing'});
  if(done.state==='started') {
   after(()=>bringBack(db,company,conversation,person));
-  return reply({conversation,...(done.run?{run:done.run}:{}),...(done.row!==undefined?{row:done.row}:{}),engine:true});
+  return reply({conversation,...(done.run?{run:done.run}:{}),...(done.row!==undefined?{row:done.row}:{}),engine:true,...await movedTold(db,{company,person,conversation},done.moved)});
  }
  return done.code?(done.code==='22023'?refuse('conversationFailed',400):refuseFor(done.code)):refuse(done.error??'conversationFailed',done.status??500);
 }
