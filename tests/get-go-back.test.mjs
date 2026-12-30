@@ -881,6 +881,16 @@ test('an update by hand that does not come up names the way back until it is who
  assert.equal(full.status,1);
  assert.match(full.stderr,/The files written since that backup could not be saved, so nothing was changed\. .* add --no-backup\./);
  assert.deepEqual(m.steps(),['save-since'],'nothing is replaced');
+ // The save leaves everything stopped for the restore: one that stops before it replaces anything starts it again.
+ m.clear();
+ const record=join(m.dir,'.gtmworks-restoring');
+ const cut=m.gtmworks(['restore',archive,'--version','v1.2.3','--yes'],{extra:{RECORD_UNWRITABLE:record}});
+ assert.equal(cut.status,1);
+ assert.match(cut.stderr,/Could not write .*\.gtmworks-restoring .*, so nothing was replaced\. What the save of the files stopped is started again\./);
+ assert.match(m.docker(),/^compose .* start$/m);
+ assert.match(m.docker(),/^start id-engine-running$/m);
+ assert.doesNotMatch(m.docker(),/^(compose .* down|volume rm)\b/m);
+ rmSync(record,{recursive:true,force:true});
  // An update whose migrations rolled back serves on its own files again: there is nothing to go back from.
  ok(m.gtmworks(['restore',archive,'--version','v1.2.3','--yes']));
  assert.equal(m.gtmworks(['update','--version','v1.3.0'],{extra:{FAIL_REF:ref('v1.3.0')}}).status,3);

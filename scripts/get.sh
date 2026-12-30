@@ -1488,11 +1488,12 @@ op_restore() {
   [ "$backup" = yes ] || first=' The current data is not backed up first (--no-backup).'
   confirm "This replaces the data of the gtmworks install in $dir (its database, its files, its Agents' memory, conversations and work folders, and .env.install with its keys and settings) with the data in $archive, and runs gtmworks $version on it.$first"
   say "Going back to gtmworks $version with the data of $archive.$first"
-  archive_made=
+  archive_made= ran=
   if [ "$backup" = yes ] && [ -n "$copied" ]; then
     copy_database || fail 'The database could not be copied, so nothing was changed. To go back all the same, and lose what was written since that backup, add --no-backup.'
     archive_made=$copy_made
     say "Copy of the current database: $archive_made"
+    ran=$(docker ps -q --filter 'name=^gtmworks-') || ran=
     save_files_since
   elif [ "$backup" = yes ]; then
     take_backup || fail 'The backup of the current data failed, so nothing was changed.'
@@ -1500,7 +1501,12 @@ op_restore() {
   fi
   # From here until the archive's data is back this install holds none, or a new and empty one's: what goes back is written
   # down first, so a restore the server's restart cuts off is finished, and never an empty install in its place.
-  printf '%s\n' "$archive" "$version" "${GTMWORKS_PUT_BACK:+back}" > "$restoring_file"
+  if ! printf '%s\n' "$archive" "$version" "${GTMWORKS_PUT_BACK:+back}" > "$restoring_file"; then
+    # Nothing is replaced yet, and no record has the updater finish this: what the save of the files stopped starts again.
+    rm -f "$restoring_file" 2> /dev/null || true
+    [ -z "$ran" ] || start_again "$ran"
+    fail "Could not write $dir/$restoring_file (most often the disk is full), so nothing was replaced.${ran:+ What the save of the files stopped is started again.}"
+  fi
   claim_data
   compose down
   docker volume rm -f gtmworks-install_database gtmworks-install_database-config gtmworks-install_files
@@ -3231,13 +3237,18 @@ put_back() {
     # Saving it stopped everything. A restore that stopped before it replaced anything leaves it so: what ran starts
     # again, and the failure is recorded in the database.
     if [ -n "$data_before" ] && [ "$(data_created)" = "$data_before" ]; then
-      compose start >> "$log" 2>&1 || true
-      for one in $ran; do docker start "$one" >> "$log" 2>&1 || true; done
+      start_again "$ran" >> "$log" 2>&1
       tries=30
       until updates read > /dev/null 2>&1 || [ "$tries" -eq 0 ]; do tries=$((tries-1)); sleep 1; done
     fi
   fi
   return 1
+}
+# What a save of the written files stopped (save-since), started again when nothing was replaced: the services, and the
+# containers $1 that ran beside them.
+start_again() {
+  compose start || true
+  for one in $1; do docker start "$one" || true; done
 }
 # What was written since the kept backup, into the new folder $1: the database as the update saved it, then the files,
 # which stops everything until the restore.
