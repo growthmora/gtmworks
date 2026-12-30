@@ -188,7 +188,7 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
       (#5083). One of files alone has no words to tap on a phone, so its row stays. */}
   {(!!message.body.trim()||!!answer||reactable)&&!message.posting&&!editing&&<MessageActions user text={readableCites(message.body)} c={c} say={setSaid} open={open||!message.body.trim()}
    label={showNames&&message.author_name?c('messageActsTheirs',message.author_name,clock):c('messageActsYours',clock)}>
-   {editable&&<EditButton c={c} message={message.id} open={()=>setEditing(message.id)}/>}{answer&&<AnswerButton run={answer}/>}
+   {editable&&<EditButton c={c} message={message.id} off={message.archived?c('messageEditArchived'):undefined} open={()=>setEditing(message.id)}/>}{answer&&<AnswerButton run={answer}/>}
    {reactable&&<ReactButton mine={reaction?.mine??null} label={t('teamChatReactTo',message.author_name||t('teamChatMember'),clock)} c={c} choose={mine=>onReact(message.reaction!,mine)}/>}</MessageActions>}
   {queuedBehind(message)&&<span className="queued"><ShellIcon name="clock"/>{c('conversationQueued')}</span>}
   {message.kind==='answer'&&message.failed&&<p className="note" role="status">{c('conversationAnswerNotDelivered')}</p>}
