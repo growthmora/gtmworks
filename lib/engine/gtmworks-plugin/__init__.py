@@ -70,7 +70,11 @@ the work sandbox, at the same path, just before a tool call that names it runs (
 An Arabic PDF an Agent reads with ``read_file`` is read again in the work sandbox, as Hermes's own reader turns its numbers or
 its letters round (arabic_pdfs.py). An answer made while the sandbox was away says that (sandbox_away.py).
 
-A patch of several files names each in full before it runs, as Hermes does for a chat on its own machine (patch_paths.py).
+A patch of several files and a read name each file in full before they run, as Hermes does for a chat on its own machine
+(patch_paths.py).
+
+An Agent's Python code starts where the chat or the sub-agent that runs it works, whatever a sub-agent's ``cd`` left
+(code_shell.py).
 
 An Agent that needs the Screen while another Agent of its Company has the one there is, is told that and not the X server's
 error (screen_turns.py).
@@ -133,7 +137,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, board_manage, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, listing, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, reference_audio, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
+from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, board_manage, builds, code_shell, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, listing, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, reference_audio, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_message
@@ -1558,7 +1562,7 @@ def _checked(tool_name="", args=None, session_id="", **kwargs):
     system's event started (#4564, agent_plugins.outside), and what a webhook may not do is refused in the turn its result
     starts in a Team chat (#5330, webhook_turns.refused). A Skill's folder or a saved answer of the Engine's that the
     call names is brought into the sandbox first, where the call looks for it (told_files.brought). The files a patch
-    names are named in full (patch_paths.whole). A Screen that cannot start, as another Agent of the Company has the one
+    names, and the one a read names, are named in full (patch_paths.whole). A Screen that cannot start, as another Agent of the Company has the one
     there is, says so (screen_turns.taken). A write over a file of the work sandbox that the chat has not seen as it is
     now is refused, as Hermes says it is (file_versions.refused). What Hermes began to ask about in v1.1.0, and gtmworks
     never did, is not asked (granted.before)."""
@@ -1583,10 +1587,10 @@ def _checked(tool_name="", args=None, session_id="", **kwargs):
         granted.before(str(tool_name))
     except Exception:  # noqa: BLE001 - Hermes then asks with its own card, or refuses the call in its own words
         results.logger.warning("gtmworks: a card of Hermes's was not answered", exc_info=True)
-    if tool_name == patch_paths.PATCH:
+    if tool_name in patch_paths.TOOLS:
         try:
             named = patch_paths.whole(str(tool_name), args, str(kwargs.get("task_id") or "default"))
-        except Exception:  # noqa: BLE001 - the patch goes on as it was written, and Hermes says what it could not change
+        except Exception:  # noqa: BLE001 - the call goes on as it was written, and Hermes says what it could not do
             named = None
         return {"action": "modify", "args": named} if named else None
 
@@ -1795,6 +1799,8 @@ def register(ctx) -> None:
     ctx.register_hook("transform_tool_result", _transform_tool_result)
     # What an Agent recalls of past sessions is what the person it is talking to may read (ADR 0072, recall.py).
     ctx.register_middleware("tool_execution", recall.wrapped(_profile))
+    # An Agent's Python code starts where the chat or sub-agent that runs it works (code_shell.py).
+    ctx.register_middleware("tool_execution", code_shell.wrapped())
     # Any Agent may be mentioned on a Plan card (#1384): its Run's three tools, on every profile (plan.py).
     plan.register(ctx)
     # Any Agent may be added to a Plan board as a member (#3421): a board Member's acts as its tools, as itself (board.py).

@@ -4,10 +4,11 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Hermes takes a multi-file patch's names from the chat's folder only on its own machine: in the work sandbox its write
-// guard refused every relative one. The plugin's hook names them in full (gtmworks-plugin/patch_paths.py). The hook runs
-// here with stand-ins for Hermes's resolver and its two header patterns; scripts/check-engine-commands.py asks the pinned
-// Engine's own.
+// Hermes takes a multi-file patch's names, and a read's, from the chat's folder only on its own machine. In the work sandbox
+// its write guard refused every relative name of a patch, and a file read by its name was looked for where the last `cd` of a
+// sub-agent went, in the terminal it shares. The plugin's hook names them in full (gtmworks-plugin/patch_paths.py). The hook
+// runs here with stand-ins for Hermes's resolver and its two header patterns; scripts/check-engine-commands.py asks the
+// pinned Engine's own.
 const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmworks-plugin');
 const script=String.raw`
 import importlib.util, json, pathlib, posixpath, re, sys, types
@@ -53,4 +54,14 @@ test('a patch Hermes takes as it is goes on as it was written',()=>{
     ['patch',{path:'a.md',old_string:'*** Add File: x',new_string:'b'},'chat'],
     ['patch',{mode:'patch'},'chat'],
   ]),[null,null,null,null,null]);
+});
+
+test('a file read by its name is named where the chat works, and a name that says where it is goes on as written',()=>{
+  assert.deepEqual(asked([
+    ['read_file',{path:'Łódź notes/dvořák.md',offset:2},'chat'],
+    ['read_file',{path:'/work/agent/a.md'},'chat'],
+    ['read_file',{path:'~/a.md'},'chat'],
+    ['read_file',{path:'a.md'},'here'],
+    ['read_file',{},'chat'],
+  ]),[{action:'modify',args:{path:'/work/agent/Łódź notes/dvořák.md'}},null,null,null,null]);
 });
