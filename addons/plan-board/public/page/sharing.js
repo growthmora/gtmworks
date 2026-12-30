@@ -5,6 +5,7 @@ import { agentFace, calledApart, initials, withPhoto } from './faces.js';
 import { isAdmin, me, visiting } from './who.js';
 import { drawBoardMenu, drawNextStep } from './board-menu.js';
 import { held } from './state.js';
+import { managingOf } from './managing.js';
 import { roleWord, visibilityWord } from './activity-words.js';
 
 /** When this area starts among the board page's: its buttons go among the board's tools before the menu's (../../areas.mjs pageAreas). */
@@ -12,7 +13,7 @@ export const starts = { when: 'board' };
 
 // Who is on the board, and who sees it (#1370, #1371, #1701): its visibility, Share, and asking to join it.
 export const tools = document.getElementById('board-tools');
-export const refusal = error => t(['lastAdmin', 'alreadyMember', 'noSuchPerson', 'viewerObserverOnly', 'adminOnly', 'boardClosed', 'notClosed', 'guestNotAdmin', 'personInCompany', 'emailInvalid', 'agentNotAdmin', 'noSuchAgent'].includes(error?.reason) ? error.reason : 'saveFailed');
+export const refusal = error => t(['lastAdmin', 'alreadyMember', 'noSuchPerson', 'viewerObserverOnly', 'adminOnly', 'boardClosed', 'notClosed', 'guestNotAdmin', 'personInCompany', 'emailInvalid', 'agentNotAdmin', 'noSuchAgent', 'managesMembersOnly'].includes(error?.reason) ? error.reason : 'saveFailed');
 // What the board's visibility is as the server last said it; one change is sent at a time, the menu offering no other
 // choice until it is answered, and a refused one goes back to what the server said.
 // A members read that set out before a change was answered does not draw the visibility it read: a change starts a
@@ -267,6 +268,7 @@ function drawShare() {
         picker.addEventListener('change', () => shareWrite('PATCH', `boards/${boardId}/members/${one.id}`, { role: picker.value }).then(made => { if (made && mine) location.reload(); }));
         if (!mine) row.append(picker, el('button', { type: 'button', 'aria-label': t('removeMember', calledApart(one)), text: t('remove'), onclick: () => shareWrite('DELETE', `boards/${boardId}/members/${one.id}`) }));
         else row.append(picker);
+        if (one.agent) row.append(managingOf(one, { write: shareWrite, again: drawShare }));
       } else {
         row.append(el('span', { class: 'member-role', text: roleWord(one.role) }));
         if (adds && !mine && one.role !== 'admin') row.append(el('button', { type: 'button', 'aria-label': t('removeMember', calledApart(one)), text: t('remove'), onclick: () => shareWrite('DELETE', `boards/${boardId}/members/${one.id}`) }));

@@ -833,7 +833,7 @@ CREATE TABLE public.agent_questions (
     id bigint NOT NULL,
     company_id uuid NOT NULL,
     person_id uuid NOT NULL,
-    agent_id uuid NOT NULL,
+    agent_id uuid,
     conversation_id uuid,
     key text NOT NULL,
     question text NOT NULL,
@@ -857,8 +857,13 @@ CREATE TABLE public.agent_questions (
     sending uuid,
     sending_answer text,
     sending_since timestamp with time zone,
+    client_id uuid,
+    assistant text,
+    revoked boolean DEFAULT false NOT NULL,
     CONSTRAINT agent_questions_answered_in_check CHECK ((answered_in = ANY (ARRAY['inbox'::text, 'chat'::text]))),
     CONSTRAINT agent_questions_answers_check CHECK (((cardinality(answers) >= 2) AND (cardinality(answers) <= 4))),
+    CONSTRAINT agent_questions_asker_check CHECK ((((agent_id IS NULL) = (client_id IS NOT NULL)) AND ((client_id IS NULL) = (assistant IS NULL)) AND ((client_id IS NULL) OR (conversation_id IS NULL)))),
+    CONSTRAINT agent_questions_assistant_check CHECK (((char_length(btrim(assistant)) >= 1) AND (char_length(btrim(assistant)) <= 100))),
     CONSTRAINT agent_questions_changed_check CHECK (((char_length(btrim(changed)) >= 1) AND (char_length(btrim(changed)) <= 500))),
     CONSTRAINT agent_questions_day_check CHECK (((closes_on IS NULL) = (closes_at IS NULL))),
     CONSTRAINT agent_questions_end_check CHECK ((((state = 'open'::text) = (ended_at IS NULL)) AND ((state = 'answered'::text) = (answer IS NOT NULL)) AND ((state = 'answered'::text) = (answered_in IS NOT NULL)) AND ((state = 'withdrawn'::text) = (why IS NOT NULL)))),
@@ -867,8 +872,9 @@ CREATE TABLE public.agent_questions (
     CONSTRAINT agent_questions_pick_check CHECK ((pick = ANY (answers))),
     CONSTRAINT agent_questions_question_check CHECK (((char_length(btrim(question)) >= 1) AND (char_length(btrim(question)) <= 500))),
     CONSTRAINT agent_questions_reason_check CHECK (((char_length(btrim(reason)) >= 1) AND (char_length(btrim(reason)) <= 500))),
+    CONSTRAINT agent_questions_revoked_check CHECK (((revoked = (state = 'closed'::text)) AND ((NOT revoked) OR (client_id IS NOT NULL)))),
     CONSTRAINT agent_questions_sending_check CHECK ((((sending IS NULL) = (sending_since IS NULL)) AND ((sending IS NULL) = (sending_answer IS NULL)))),
-    CONSTRAINT agent_questions_state_check CHECK ((state = ANY (ARRAY['open'::text, 'answered'::text, 'withdrawn'::text]))),
+    CONSTRAINT agent_questions_state_check CHECK ((state = ANY (ARRAY['open'::text, 'answered'::text, 'withdrawn'::text, 'closed'::text]))),
     CONSTRAINT agent_questions_why_check CHECK (((char_length(btrim(why)) >= 1) AND (char_length(btrim(why)) <= 500)))
 );
 
@@ -878,7 +884,7 @@ ALTER TABLE public.agent_questions OWNER TO postgres;
 -- Name: TABLE agent_questions; Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON TABLE public.agent_questions IS 'What an Agent asked one person and left in their Inbox (#5559, ADR 0103): the question as the Agent gave it, the chat it came from (none for a Team chat), the day it closes with nothing done, and how it ended. `version` counts its wordings, so an answer is for the words that were read; `sending` is the one answer on its way to the chat.';
+COMMENT ON TABLE public.agent_questions IS 'What an Agent (#5559, ADR 0103) or a person''s own Outside assistant (#5561, ADR 0107) asked one person and left in their Inbox: the question as it was given, the chat an Agent''s came from (none for a Team chat), the day it closes with nothing done, and how it ended. `version` counts its wordings, so an answer is for the words that were read; `sending` is the one answer on its way to an Agent''s chat; `revoked` is an assistant''s that closed because its person or an Administrator ended the assistant.';
 
 --
 -- Name: agent_question_card(public.agent_questions); Type: FUNCTION; Schema: public; Owner: postgres
@@ -889,7 +895,7 @@ CREATE FUNCTION public.agent_question_card(asked public.agent_questions) RETURNS
     SET search_path TO ''
     AS $$
  select jsonb_strip_nulls(jsonb_build_object('id',q.id,'version',q.version,'agent',(select jsonb_build_object('id',a.id,'name',a.name) from public.hermes_agents a where a.id = q.agent_id),
-  'conversation',q.conversation_id,'question',q.question,'facts',to_jsonb(q.facts),'answers',to_jsonb(q.answers),'pick',q.pick,'reason',q.reason,'closes_on',q.closes_on,'closes_at',q.closes_at,
+  'assistant',q.assistant,'revoked',case when q.revoked then true end,'conversation',q.conversation_id,'question',q.question,'facts',to_jsonb(q.facts),'answers',to_jsonb(q.answers),'pick',q.pick,'reason',q.reason,'closes_on',q.closes_on,'closes_at',q.closes_at,
   'changed',q.changed,'asked_at',q.asked_at,'state',q.state,'answer',q.answer,'answered_in',q.answered_in,'why',q.why,'ended_at',q.ended_at,
   -- An answer that may be in the chat: the server that sent it stopped before it could say.
   'held',case when q.sending_since <= now() - interval '5 minutes' then q.sending_answer end))
@@ -923,7 +929,7 @@ begin
   -- A chat others read is told only what was left in it, and of the rest how many: the words of a question are its person's (ADR 0072).
   own := exists(select 1 from public.conversations v where v.id = chat and v.person_id = person);
   with mine as (select q, q.agent_id = me.id as by_me, own or q.agent_id = me.id and q.conversation_id is not distinct from chat as said from public.agent_questions q
-    where q.company_id = c and q.person_id = person and (q.agent_id = me.id or me.is_default) and public.agent_question_is_theirs(q, person) and public.agent_question_stands(q) = 'open'),
+    where q.company_id = c and q.person_id = person and q.agent_id is not null and (q.agent_id = me.id or me.is_default) and public.agent_question_is_theirs(q, person) and public.agent_question_stands(q) = 'open'),
    shown as (select m.*, row_number() over (order by m.by_me desc, (m.q).asked_at desc, (m.q).id desc) as place from mine m where m.said)
   select coalesce((select jsonb_agg(public.agent_question_card(s.q) || jsonb_build_object('yours',s.by_me) order by s.place) from shown s where s.place <= 20),'[]'::jsonb),
    (select count(*) from shown s where s.place > 20), (select count(*) from mine m where not m.said) into open, more, elsewhere;
@@ -984,7 +990,7 @@ CREATE FUNCTION public.agent_question_is_theirs(q public.agent_questions, person
     AS $$
  select q.person_id = person
   and exists(select 1 from public.members m where m.company_id = q.company_id and m.person_id = person and m.removed_at is null)
-  and public.agent_visible_to(q.company_id, person, q.agent_id)
+  and (q.agent_id is null or public.agent_visible_to(q.company_id, person, q.agent_id))
   and (q.conversation_id is null or public.conversation_can_act(q.company_id, q.conversation_id, person));
 $$;
 
@@ -998,8 +1004,14 @@ CREATE FUNCTION public.agent_question_now(q public.agent_questions) RETURNS publ
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
+declare ended timestamptz;
 begin
- if q.state = 'open' and q.sending_since <= now() - interval '5 minutes' and exists(select 1 from public.conversation_writers w where w.conversation_id = q.conversation_id and w.send_key = q.sending) then
+ if q.state = 'open' and q.client_id is not null and not exists(select 1 from auth.oauth_consents s where s.user_id = q.person_id and s.client_id = q.client_id and s.revoked_at is null) then
+  select max(s.revoked_at) into ended from auth.oauth_consents s where s.user_id = q.person_id and s.client_id = q.client_id;
+  -- A day that passed before the assistant was revoked had closed it already.
+  if q.closes_at <= coalesce(ended, now()) then ended := q.closes_at; else q.revoked := true; end if;
+  q.state := 'closed'; q.ended_at := coalesce(ended, now());
+ elsif q.state = 'open' and q.sending_since <= now() - interval '5 minutes' and exists(select 1 from public.conversation_writers w where w.conversation_id = q.conversation_id and w.send_key = q.sending) then
   q.state := 'answered'; q.answer := q.sending_answer; q.answered_in := 'inbox'; q.ended_at := q.sending_since; q.sending := null; q.sending_answer := null; q.sending_since := null;
  elsif q.state = 'open' and q.sending is null and q.closes_at <= now() then q.state := 'closed'; q.ended_at := q.closes_at; end if;
  return q;
@@ -1063,7 +1075,7 @@ CREATE FUNCTION public.agent_questions_in_chat(c uuid, ids bigint[]) RETURNS jso
    else public.agent_question_card(q) - '{why,held,changed}'::text[] - case when q.answered_in = 'chat' then 'answer' else '' end end
    || jsonb_build_object('mine',q.person_id = auth.uid(),'person',p.name) order by q.id),'[]'::jsonb)
   from public.agent_questions q join public.people p on p.id = q.person_id
-  where q.company_id = c and q.id = any(ids) and public.is_member(c) and public.can_see_agent(c, q.agent_id)
+  where q.company_id = c and q.id = any(ids) and q.agent_id is not null and public.is_member(c) and public.can_see_agent(c, q.agent_id)
    and (q.conversation_id is null or public.conversation_can_act(c, q.conversation_id, auth.uid()));
 $$;
 
@@ -1077,8 +1089,8 @@ CREATE FUNCTION public.agent_questions_waiting(c uuid) RETURNS TABLE(id bigint, 
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select q.id, q.question, a.name, q.conversation_id, q.asked_at, public.agent_question_card(q)
-  from public.agent_questions q join public.hermes_agents a on a.company_id = q.company_id and a.id = q.agent_id
+ select q.id, q.question, coalesce(a.name, q.assistant), q.conversation_id, q.asked_at, public.agent_question_card(q)
+  from public.agent_questions q left join public.hermes_agents a on a.company_id = q.company_id and a.id = q.agent_id
   where q.company_id = c and q.person_id = auth.uid() and public.agent_question_stands(q) = 'open'
    and (q.snoozed_until is null or q.snoozed_until <= now()) and public.agent_question_is_theirs(q, auth.uid())
   order by q.asked_at desc, q.id desc;
@@ -1591,10 +1603,12 @@ CREATE FUNCTION public.answer_agent_question(asked bigint, read integer, said te
 #variable_conflict use_variable
 declare q public.agent_questions; key uuid := send;
 begin
+ -- An Outside assistant acts as the person everywhere but here: a question that waits on them is answered by nobody else (ADR 0107).
+ if coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb ->> 'client_id','') <> '' then raise exception 'questionNotAnAssistants' using errcode = '42501'; end if;
  if btrim(coalesce(said,'')) = '' or read is null or send is null then raise exception 'questionInvalid' using errcode = '22023'; end if;
  select a.* into q from public.agent_questions a where a.id = asked for update;
  if q.id is null or not public.agent_question_is_theirs(q, auth.uid()) then raise exception 'questionNotFound' using errcode = 'P0002'; end if;
- if not public.conversation_can_write(q.company_id, auth.uid()) then raise exception 'questionReadOnly' using errcode = '42501'; end if;
+ if q.agent_id is not null and not public.conversation_can_write(q.company_id, auth.uid()) then raise exception 'questionReadOnly' using errcode = '42501'; end if;
  if q.sending is not null then
   if q.sending_since > now() - interval '5 minutes' then return jsonb_build_object('state','busy'); end if;
   -- Nobody can tell whether that answer went, so no other goes after it: the same one is sent again under its own key, which starts one
@@ -1606,6 +1620,11 @@ begin
  end if;
  if public.agent_question_stands(q) <> 'open' then return jsonb_build_object('state','over','question',public.agent_question_card(q)); end if;
  if q.version <> read then return jsonb_build_object('state','changed','question',public.agent_question_card(q)); end if;
+ -- An Outside assistant's has no chat to be sent to: the answer is kept, and the assistant reads it when it next asks.
+ if q.client_id is not null then
+  update public.agent_questions a set state = 'answered', answer = btrim(said), answered_in = 'inbox', ended_at = now() where a.id = q.id returning a.* into q;
+  return jsonb_build_object('state','kept','question',public.agent_question_card(q));
+ end if;
  update public.agent_questions a set sending = key, sending_answer = said, sending_since = now() where a.id = q.id;
  return jsonb_build_object('state','send','key',key,'company',q.company_id,'question',public.agent_question_card(q));
 end $$;
@@ -3923,6 +3942,20 @@ begin
 end $_$;
 
 ALTER FUNCTION public.claim_password_link(link_hash text) OWNER TO postgres;
+
+--
+-- Name: close_assistant_questions(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.close_assistant_questions(person uuid, client uuid) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ update public.agent_questions q set state = 'closed', revoked = true, ended_at = (public.agent_question_now(q)).ended_at
+  where q.person_id = person and q.client_id = client and q.state = 'open' and (public.agent_question_now(q)).revoked;
+$$;
+
+ALTER FUNCTION public.close_assistant_questions(person uuid, client uuid) OWNER TO postgres;
 
 --
 -- Name: close_channel_run(bigint, text, text, text, bigint, bigint); Type: FUNCTION; Schema: public; Owner: postgres
@@ -6260,6 +6293,22 @@ CREATE FUNCTION public.forget_kanban_cards(c uuid, board text, tasks text[]) RET
 $$;
 
 ALTER FUNCTION public.forget_kanban_cards(c uuid, board text, tasks text[]) OWNER TO postgres;
+
+--
+-- Name: forget_outside_assistant(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.forget_outside_assistant(client uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if auth.uid() is null or coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb ->> 'client_id','') <> '' then raise exception 'outsideAssistantNotAllowed' using errcode = '42501'; end if;
+ delete from public.outside_assistant_uses u where u.person_id = auth.uid() and u.client_id = client;
+ perform public.close_assistant_questions(auth.uid(), client);
+end $$;
+
+ALTER FUNCTION public.forget_outside_assistant(client uuid) OWNER TO postgres;
 
 --
 -- Name: forget_permission_revoked(uuid, uuid, text, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
@@ -10101,6 +10150,63 @@ ALTER FUNCTION public.outside_assistant_name() OWNER TO postgres;
 COMMENT ON FUNCTION public.outside_assistant_name() IS 'The registered name of the OAuth client the request''s token was issued to, while the person''s consent stands; null for anything else (#2138).';
 
 --
+-- Name: outside_assistant_question(uuid, text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.outside_assistant_question(c uuid, call text, args jsonb DEFAULT '{}'::jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+#variable_conflict use_column
+declare
+ me uuid := auth.uid(); client uuid := nullif(nullif(current_setting('request.jwt.claims',true),'')::jsonb ->> 'client_id','')::uuid; named text := public.outside_assistant_name(); q public.agent_questions; act text;
+ given_facts text[] := array(select jsonb_array_elements_text(coalesce(args -> 'facts','[]'::jsonb))); given_answers text[] := array(select jsonb_array_elements_text(coalesce(args -> 'answers','[]'::jsonb)));
+ day date := (args ->> 'closes_on')::date; day_ends timestamptz := (args ->> 'closes_at')::timestamptz; kept text;
+begin
+ if named is null then raise exception 'outsideAssistantRequired' using errcode = '42501'; end if;
+ if not coalesce(public.is_member(c),false) then raise exception 'questionNotMember' using errcode = '42501'; end if;
+ if call = 'list' then
+  -- Those that wait first, then the newest that ended.
+  return (select coalesce(jsonb_agg(l.card order by l.waits desc, l.id desc),'[]'::jsonb) from (
+   select a.id, public.agent_question_stands(a) = 'open' as waits, public.agent_question_card(a) as card from public.agent_questions a
+    where a.company_id = c and a.person_id = me and a.client_id = client order by 2 desc, a.id desc limit 200) l);
+ end if;
+ if day_ends <= now() then raise exception 'questionDayPassed' using errcode = '22023'; end if;
+ if call = 'leave' then
+  if coalesce(args ->> 'key','') = '' then raise exception 'questionInvalid' using errcode = '22023'; end if;
+  -- The assistant's own word for it, so the same one given by another person or assistant is another key.
+  kept := 'assistant:' || me || ':' || client || ':' || encode(sha256(convert_to(args ->> 'key','UTF8')),'hex');
+  insert into public.agent_questions(company_id,person_id,client_id,assistant,key,question,facts,answers,pick,reason,closes_on,closes_at)
+   values (c,me,client,named,kept,args ->> 'question',given_facts,given_answers,args ->> 'pick',args ->> 'reason',day,day_ends)
+   on conflict (company_id,key) do nothing returning * into q;
+  if q.id is null then select a.* into q from public.agent_questions a where a.company_id = c and a.key = kept; return public.agent_question_card(q) || '{"again":true}'::jsonb; end if;
+  act := 'left';
+ else
+  select a.* into q from public.agent_questions a where a.id = (args ->> 'id')::bigint and a.company_id = c and a.person_id = me and a.client_id = client for update;
+  if q.id is null then raise exception 'questionNotFound' using errcode = 'P0002'; end if;
+  if public.agent_question_stands(q) <> 'open' then return public.agent_question_card(q) || '{"over":true}'::jsonb; end if;
+  case call
+  when 'change' then
+   -- The same words are no change: the call was sent twice.
+   if (q.question,q.facts,q.answers,q.pick,q.reason,q.closes_on,q.closes_at) is not distinct from (args ->> 'question',given_facts,given_answers,args ->> 'pick',args ->> 'reason',day,day_ends) then return public.agent_question_card(q); end if;
+   update public.agent_questions a set question = args ->> 'question', facts = given_facts, answers = given_answers, pick = args ->> 'pick', reason = args ->> 'reason',
+     closes_on = day, closes_at = day_ends, version = a.version + 1, changed = args ->> 'changed', worded_at = now() where a.id = q.id returning a.* into q;
+   act := 'changed';
+  when 'withdraw' then
+   update public.agent_questions a set state = 'withdrawn', why = args ->> 'why', ended_at = now() where a.id = q.id returning a.* into q;
+   act := 'withdrawn';
+  else raise exception 'questionInvalid' using errcode = '22023';
+  end case;
+ end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at,via)
+  values (c,me,public.log_actor_kind(c,me),(select p.name from public.people p where p.id = me),'company','assistant_question_' || act,
+   jsonb_build_object('private',true,'teller',me,'question',q.id),'outside_assistant',nextval('public.outside_assistant_log_seq'),now(),named);
+ return public.agent_question_card(q);
+end $$;
+
+ALTER FUNCTION public.outside_assistant_question(c uuid, call text, args jsonb) OWNER TO postgres;
+
+--
 -- Name: outside_assistant_started(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -10717,16 +10823,17 @@ CREATE FUNCTION public.plan_board_mention_granted(asked text) RETURNS TABLE(ment
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $_$
- select n.id, n.company_id, c.slug, n.board_id, n.card_id, n.agent_id, n.person_id, m.role::text, p.language, p.theme, o.changed_at
+ select n.id, n.company_id, c.slug, n.board_id, n.card_id, n.agent_id, coalesce(n.person_id, n.agent_id), coalesce(m.role::text, 'agent'), p.language, p.theme, o.changed_at
  from public.plan_board_mentions n
  join public.companies c on c.id=n.company_id
- join public.members m on m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null
- join public.people p on p.id=n.person_id
+ left join public.members m on m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null
+ left join public.people p on p.id=n.person_id
  join public.company_addons o on o.company_id=n.company_id and o.addon='plan-board' and o.turned_on
   and (o.changed_at is null or n.asked_at>=o.changed_at)
  join public.install_addons i on i.addon=o.addon and i.version is not null
  where asked ~ '^[A-Za-z0-9_-]{43}$' and n.grant_hash=encode(pg_catalog.sha256(convert_to(asked,'UTF8')),'hex')
-  and n.ended_at is null and n.withdrawn_at is null and public.agent_visible_to(n.company_id, n.person_id, n.agent_id);
+  and n.ended_at is null and n.withdrawn_at is null
+  and (n.asked_by_agent is not null or m.person_id is not null and public.agent_visible_to(n.company_id, n.person_id, n.agent_id));
 $_$;
 
 ALTER FUNCTION public.plan_board_mention_granted(asked text) OWNER TO postgres;
@@ -10759,8 +10866,9 @@ CREATE FUNCTION public.plan_board_mention_work(after uuid DEFAULT NULL::uuid) RE
     AS $$
  select n.id, n.company_id, n.agent_id, n.person_id, n.board_id, n.card_id, n.comment_id, n.session, n.run, n.input, n.started_at, n.asked_at, coalesce(n.profile, a.profile),
   n.withdrawn_at is null
-   and exists(select 1 from public.members m where m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null)
-   and public.agent_visible_to(n.company_id, n.person_id, n.agent_id)
+   and (n.asked_by_agent is not null
+    or exists(select 1 from public.members m where m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null)
+     and public.agent_visible_to(n.company_id, n.person_id, n.agent_id))
    and exists(select 1 from public.company_addons o join public.install_addons i on i.addon=o.addon and i.version is not null
     where o.company_id=n.company_id and o.addon='plan-board' and o.turned_on and (o.changed_at is null or n.asked_at>=o.changed_at))
  from public.plan_board_mentions n join public.hermes_agents a on a.id=n.agent_id
@@ -10926,6 +11034,7 @@ CREATE FUNCTION public.put_off_agent_question(asked bigint, until timestamp with
 #variable_conflict use_variable
 declare q public.agent_questions;
 begin
+ if coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb ->> 'client_id','') <> '' then raise exception 'questionNotAnAssistants' using errcode = '42501'; end if;
  select a.* into q from public.agent_questions a where a.id = asked for update;
  if q.id is null or not public.agent_question_is_theirs(q, auth.uid()) then raise exception 'questionNotFound' using errcode = 'P0002'; end if;
  if public.agent_question_stands(q) <> 'open' then return false; end if;
@@ -13444,6 +13553,7 @@ begin
  delete from auth.oauth_authorizations
   where user_id=person and client_id=client and status='approved' and authorization_code is not null;
  delete from public.outside_assistant_uses where person_id=person and client_id=client;
+ perform public.close_assistant_questions(person,client);
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,person_id,action,details,source,source_id,created_at)
   values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select name from public.people where id=auth.uid()),'member',person,'assistant_ended',
    jsonb_build_object('person_name',(select name from public.people where id=person),'assistant',(select left(client_name,120) from auth.oauth_clients where id=client),'private','owners','teller',person),
@@ -19088,7 +19198,7 @@ CREATE TABLE public.plan_board_mentions (
     card_id uuid NOT NULL,
     comment_id uuid NOT NULL,
     agent_id uuid NOT NULL,
-    person_id uuid NOT NULL,
+    person_id uuid,
     asked_at timestamp with time zone DEFAULT now() NOT NULL,
     session text,
     run text,
@@ -19099,6 +19209,8 @@ CREATE TABLE public.plan_board_mentions (
     withdrawn_at timestamp with time zone,
     ended_at timestamp with time zone,
     outcome text,
+    asked_by_agent uuid,
+    CONSTRAINT plan_board_mentions_asked_by CHECK (((person_id IS NULL) <> (asked_by_agent IS NULL))),
     CONSTRAINT plan_board_mentions_ended CHECK (((ended_at IS NULL) = (outcome IS NULL))),
     CONSTRAINT plan_board_mentions_grant_hash_check CHECK ((grant_hash ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT plan_board_mentions_input_check CHECK (((length(input) >= 1) AND (length(input) <= 4000))),
@@ -21004,6 +21116,12 @@ CREATE INDEX agent_permission_allowed_agent ON public.agent_permission_allowed U
 --
 
 CREATE INDEX agent_questions_agent ON public.agent_questions USING btree (company_id, agent_id);
+
+--
+-- Name: agent_questions_assistant; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX agent_questions_assistant ON public.agent_questions USING btree (person_id, client_id) WHERE (client_id IS NOT NULL);
 
 --
 -- Name: agent_questions_conversation; Type: INDEX; Schema: public; Owner: postgres
@@ -23316,6 +23434,13 @@ ALTER TABLE ONLY public.plan_board_file_writes
 
 ALTER TABLE ONLY public.plan_board_mentions
     ADD CONSTRAINT plan_board_mentions_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES public.hermes_agents(id) ON DELETE CASCADE;
+
+--
+-- Name: plan_board_mentions plan_board_mentions_asked_by_agent_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_mentions
+    ADD CONSTRAINT plan_board_mentions_asked_by_agent_fkey FOREIGN KEY (asked_by_agent) REFERENCES public.hermes_agents(id) ON DELETE CASCADE;
 
 --
 -- Name: plan_board_mentions plan_board_mentions_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
@@ -26234,6 +26359,12 @@ REVOKE ALL ON FUNCTION public.claim_password_link(link_hash text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.claim_password_link(link_hash text) TO service_role;
 
 --
+-- Name: FUNCTION close_assistant_questions(person uuid, client uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.close_assistant_questions(person uuid, client uuid) FROM PUBLIC;
+
+--
 -- Name: FUNCTION close_channel_run(message bigint, run text, run_outcome text, reply text, used_input bigint, used_output bigint); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -26970,6 +27101,13 @@ GRANT ALL ON FUNCTION public.forget_kanban_cards(c uuid, tasks text[]) TO servic
 
 REVOKE ALL ON FUNCTION public.forget_kanban_cards(c uuid, board text, tasks text[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.forget_kanban_cards(c uuid, board text, tasks text[]) TO service_role;
+
+--
+-- Name: FUNCTION forget_outside_assistant(client uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.forget_outside_assistant(client uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forget_outside_assistant(client uuid) TO authenticated;
 
 --
 -- Name: FUNCTION forget_permission_revoked(c uuid, agent uuid, entry text, kept timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
@@ -28247,6 +28385,13 @@ GRANT ALL ON FUNCTION public.outside_assistant_door_key() TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.outside_assistant_name() FROM PUBLIC;
+
+--
+-- Name: FUNCTION outside_assistant_question(c uuid, call text, args jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.outside_assistant_question(c uuid, call text, args jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.outside_assistant_question(c uuid, call text, args jsonb) TO authenticated;
 
 --
 -- Name: FUNCTION outside_assistant_started(); Type: ACL; Schema: public; Owner: postgres

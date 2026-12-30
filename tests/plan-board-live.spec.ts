@@ -4,6 +4,10 @@ import { signIn } from './sign-in';
 import { settled } from './settled';
 import { pageRequests } from './page-quiet';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+import { readFileSync } from 'node:fs';
+// The version this Add-on is at, and later ones: read from its manifest, so raising it moves them all.
+const [major,minor]=(JSON.parse(readFileSync('addons/plan-board/package.json','utf8')).version as string).split('.').map(Number);
+const planVersion=(by:number)=>`${major}.${minor+by}.0`;
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
@@ -929,7 +933,7 @@ test('a page drawn by another Add-on offers a non-blocking refresh only when the
   await expect(page.locator('#live')).toHaveAttribute('data-live','open');
   await expect(page.locator('#refresh-offer')).toBeHidden();
   // A hello naming a later Add-on offers Refresh, and moves nothing of the page: no reload, no modal.
-  said.version='0.13.0';
+  said.version=planVersion(1);
   const before=hellos;
   for(const drop of drops.splice(0)) drop();
   await expect.poll(()=>hellos).toBeGreaterThan(before);
@@ -984,16 +988,16 @@ test('a page drawn by another Add-on keeps an open card, its draft and an Automa
   const draft=page.locator('.comment-input');
   await draft.fill('a draft kept in the open card');
   await expect(offer(page)).toBeHidden();
-  await hear('0.13.0');
+  await hear(planVersion(1));
   await expect(offer(page)).toBeVisible();
   await expect(page.locator('#card-title')).toHaveValue('One');
   await expect(draft).toHaveValue('a draft kept in the open card');
   expect(loads.count).toBe(1);
   // A later hello naming the version that drew the page (a rollback) withdraws the choice; so does an older Add-on.
-  await hear('0.12.0');
+  await hear(planVersion(0));
   await expect(offer(page)).toBeHidden();
   await expect(draft).toHaveValue('a draft kept in the open card');
-  await hear('0.11.0');
+  await hear('0.0.1');
   await expect(offer(page)).toBeHidden();
   expect(loads.count).toBe(1);
   // A newer Add-on again offers it, and a rule left open waits for nothing: the offer does not force a reload.
@@ -1001,7 +1005,7 @@ test('a page drawn by another Add-on keeps an open card, its draft and an Automa
   await expect(page.locator('#card-title')).toHaveCount(0);
   await page.locator('#automation-button').click();
   await page.locator('#automation-panel #rule-new').click();
-  await hear('0.14.0');
+  await hear(planVersion(2));
   await expect(offer(page)).toBeVisible();
   expect(loads.count).toBe(1);
   await expect(page.locator('#automation-panel #rule-name')).toBeVisible();

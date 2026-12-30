@@ -400,9 +400,10 @@ test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at th
    near(at.y-join,top-112,`${focus} is ${top-112} under Join`);
    near(at.x,menu.x,`${focus} is on the menu's start edge`);
   }
-  await expect(page.locator('.card-menu-popover .card-action')).toHaveCount(9);
+  // The drawing's nine rows in 325, and gtmworks's own last one, Another channel of…, in 32 more (#5556).
+  await expect(page.locator('.card-menu-popover .card-action')).toHaveCount(10);
   near((await row('share-action')).y-((await row('watch-action')).y+32),17,'the groups are 17 apart');
-  near(menu.height,325,'the menu is 325 high');
+  near(menu.height,325+32,'the menu is 325 high, and one row');
   // A panel is the shared 304 px popover under the same button, with a back arrow that puts the menu back.
   await page.locator('.card-menu-popover [data-focus="move-action"]').click();
   const panel=await box('.card-back .popover');

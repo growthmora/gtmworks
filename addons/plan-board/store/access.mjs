@@ -131,7 +131,8 @@ export const agentActive=async(db,by)=>(await db.query('select 1 from plan_board
  * What the person asking may do on a board: their role on it (null when they are not on it and are no Company
  * Administrator), whether they are its member, whether they read it, whether it is closed, and its settings. A Member of
  * the Company who is not on a board that is not private, whose Company editing is on, acts on it as a Member (#1381).
- * @typedef {{id:string,name:string,visibility:string,role:BoardRole|null,member:boolean,reads:boolean,agent?:boolean,closed:boolean,description:string,madeAt:string,madeBy:string,settings:Settings,template:boolean}} Access
+ * `manages`: an Agent its Admin lets manage the board (#5563), as its member row says, only while it is a Member there.
+ * @typedef {{id:string,name:string,visibility:string,role:BoardRole|null,member:boolean,manages:boolean,reads:boolean,agent?:boolean,closed:boolean,description:string,madeAt:string,madeBy:string,settings:Settings,template:boolean}} Access
  */
 /**
  * The person's access to a board of the Company, or the missing page when it is not the Company's. With `lock`, the
@@ -145,14 +146,14 @@ export async function accessOf(db,by,id,{lock=false}={}) {
  // The board and the person's role are read after the board is locked, in statements of their own: one waiting on the
  // lock then reads what a change committed meanwhile gave or took, not what there was when it started to wait.
  const [board]=await db.query(`select ${boardColumns} from plan_board.boards b where b.id=$1`,[found.id]);
- let [{role:member}={role:null}]=by.person?await db.query('select role from plan_board.members where board_id=$1 and person_id=$2',[board.id,by.person]):[];
+ let [{role:member,manages}={role:null,manages:false}]=by.person?await db.query(`select role${by.role===agentRole?',manages_since is not null as manages':''} from plan_board.members where board_id=$1 and person_id=$2`,[board.id,by.person]):[];
  // A member Agent reaches the boards it is a member of alone, while it is one of the Company's Agents (#3421): its row
  // and its being active are read here, in the change's own transaction, after the board's lock.
  if(by.role===agentRole&&member&&!await agentActive(db,by)) member=null;
  const role=roleWith(by,member,board);
  // A Guest (#1371) reads the boards they are on alone.
  const reads=role!==null||(by.role!==guest&&by.role!==agentRole&&(board.visibility==='public'||(board.visibility==='company'&&Boolean(by.person)&&by.role!=='visitor')));
- return {id:board.id,name:board.name,visibility:board.visibility,role,member:Boolean(member),reads,agent:by.role===agentRole,closed:board.closedAt!==null,template:board.template,templateCategory:board.templateCategory??null,
+ return {id:board.id,name:board.name,visibility:board.visibility,role,member:Boolean(member),manages:by.role===agentRole&&role==='member'&&Boolean(manages),reads,agent:by.role===agentRole,closed:board.closedAt!==null,template:board.template,templateCategory:board.templateCategory??null,
   description:board.description,madeAt:new Date(board.madeAt).toISOString(),madeBy:board.madeBy,settings:settingsOf(board)};
 }
 /**
@@ -199,6 +200,16 @@ export const boardFor=async(db,by,id,least,{closed=false,lock=true}={})=>{
  const access=await readBoard(db,by,id,{lock});
  if(access.role!=='admin'&&(least==='admin'||access.role!=='member')) throw new Refused(403,least==='admin'?'adminOnly':'readOnly');
  if(access.closed&&!closed) throw new Refused(409,'boardClosed');
+ return access;
+};
+/**
+ * The board, locked, when the Agent asking manages it (#5563, ADR 0106): as boardFor for a Member, then 403
+ * agentNotManager without the permission. Read after the board's lock, in the change's own transaction, so one taken back
+ * while a call waited for the board refuses that call. @param {Connection} db @param {Asker} by @param {string} id @param {{lock?:boolean}} [options]
+ */
+export const managedBoard=async(db,by,id,options)=>{
+ const access=await boardFor(db,by,id,'member',options);
+ if(!access.manages) throw new Refused(403,'agentNotManager');
  return access;
 };
 /** A role a body names. @param {unknown} value @param {readonly string[]} allowed */

@@ -35,12 +35,12 @@ export function placeCardPopover(box) {
 }
 
 /** The panels the actions menu opens (#2357), each with a back arrow to it and under the ⋯ that opened the menu. */
-export const menuPanels = ['move', 'copy', 'fromTemplate', 'mirror', 'merge', 'share'];
+export const menuPanels = ['move', 'copy', 'fromTemplate', 'mirror', 'merge', 'piece', 'share'];
 /** Whether the popover open is a panel the actions menu opened: `held.fromMenu` is only read for these, so a stale one never moves another popover. */
 export const fromMenu = () => Boolean(held.fromMenu) && menuPanels.includes(held.popover);
 
 /** The button a popover of the open card stands under: the part it is about, the button that opened it, or else Add. */
-const stands = { move: 'list', copy: 'actions', fromTemplate: 'actions', mirror: 'actions', merge: 'actions', share: 'actions', delete: 'actions', stickers: 'nav-pu', cardPowerUps: 'nav-pu', cardAutomation: 'nav-auto' };
+const stands = { move: 'list', copy: 'actions', fromTemplate: 'actions', mirror: 'actions', merge: 'actions', piece: 'actions', share: 'actions', delete: 'actions', stickers: 'nav-pu', cardPowerUps: 'nav-pu', cardAutomation: 'nav-auto' };
 export function popoverTrigger(box) {
   const focus = name => box.querySelector(`[data-focus="${name}"]`);
   // The actions menu stands under the band's ⋯, and so does each panel it opens, Move too (which stands under the list chip when the chip opened it).

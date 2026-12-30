@@ -1,0 +1,8 @@
+{
+ "issue": 5563,
+ "date": "2026-12-30",
+ "en": {
+  "title": "Let an Agent manage a Plan board",
+  "body": "Admins of a Plan board can now turn on Manage this board for one Agent, in Share. The Agent makes and moves lists, makes its own buttons and rules, and changes how the board shows, always as itself and never as an Admin. Take it back at any time: everything the Agent automated stops at once and says why."
+ }
+}

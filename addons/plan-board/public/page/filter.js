@@ -49,9 +49,10 @@ export const shownNow = () => (held.board?.lists ?? []).flatMap(list => list.car
 /** Whether a Plan card is shown under the board's filter. */
 // A mirror card is named by the card it shows (#1379), so the keyword reads that name (#1878).
 export const shown = card => shows(card, { ...held.filter, keyword: keywordMeant() });
-const shows = (card, filter) => shownBy(card.name == null && card.mirror?.name ? { ...card, name: card.mirror.name } : card, filter, {
+// Its number is the shown card's own, which a mirror has none of.
+const shows = (card, filter) => shownBy(card.mirrorOf ? { ...card, number: null, name: card.name ?? card.mirror?.name } : card, filter, {
   me: visitor ? null : myself, labelName: id => { const label = held.board?.labels.find(one => one.id === id); return label ? labelText(label) : ''; },
-  personName: id => personOf(id).name,
+  personName: id => personOf(id).name, listName: filter.keyword ? held.board?.lists.find(list => list.id === card.list)?.name ?? '' : '',
 });
 /** The keyword the board's cards answer to (meant.mjs), worked out once for all the cards of one drawing. */
 let keywordRead = null;

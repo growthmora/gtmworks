@@ -4,6 +4,7 @@ import { boardId, write } from './board.js';
 import { closed, drawBoardMenu, drawHead, heads, morePanels, showPanel } from './board-menu.js';
 import { myself, redraw } from './card.js';
 import { answerWords, contentRefused, isVideo, mediaSrc, reasons } from './content-parts.js';
+import { focusChanged } from './focus-view.js';
 import { imageTypes } from './description.js';
 import { when } from './activity-words.js';
 import { icon } from './plan-icons.js';
@@ -15,7 +16,7 @@ import { isAdmin } from './who.js';
 export const starts = { when: 'after-menu', after: ['views'] };
 
 // A Plan card's finished content and its board's reviewer (#5555), on the board: "Review content" with how many pieces
-// wait, for the reviewer alone; the open card's section, where the team submits it, takes it back and reads the answers;
+// wait, for the reviewer alone; the open card's section, where the team submits it, takes it back, puts it on hold (#5556) and reads the answers;
 // and the board menu's panel where an Admin names the reviewer. The reviewer answers on a page of its own (content-feed.js).
 
 // ---------- "Review content", in the board's head ----------
@@ -46,6 +47,8 @@ async function readCount() {
 // ---------- the open card's section ----------
 /** The open card's content as last read, for the card and the turn it was read in; `failed` when the read did not come. */
 let kept = { card: null, turn: -1, read: null, failed: false }, turn = 0, older = false, saving = false;
+/** The hold being written for a card (#5556): its card and the reason typed, kept while the card is drawn again. */
+let holding = null;
 const cardReads = readOrder();
 async function readCard(card) {
   const mine = kept = { card, turn, read: kept.card === card ? kept.read : null, failed: false }, done = hold('card');
@@ -66,8 +69,9 @@ async function change(card, method, path, body, said) {
     await held.writes;
     const made = await api(method, `cards/${card.id}/content${path}`, body);
     cardReads.fence();
-    // Changed by someone since it was sent, its answer may be the older of the two: the content is read again.
-    if (cutShort(made) || turn !== asked) turn++; else if (held.opened === card.id) kept = { card: card.id, turn, read: made, failed: false };
+    // Changed by someone since it was sent, its answer may be the older of the two: it is shown, and the content is read again.
+    if (cutShort(made) || turn !== asked) turn++;
+    if (!cutShort(made) && held.opened === card.id) kept = { card: card.id, turn: asked, read: made, failed: false };
     say(t(said));
     return null;
   } catch (error) { turn++; return error; }
@@ -78,19 +82,37 @@ const changeAndSay = async (...asked) => { const refused = await change(...asked
 
 /** What a submission is now, as a line. */
 function stateSaid(one, reviewer) {
-  const word = { waiting: 'contentStateWaiting', held: 'contentStateHeld', withdrawn: 'contentStateWithdrawn', replaced: 'contentStateReplaced', changed: 'contentStateChanged' }[one.state] ?? answerWords[one.state];
+  const word = { waiting: 'contentStateWaiting', onHold: 'contentStateOnHold', held: 'contentStateHeld', withdrawn: 'contentStateWithdrawn', replaced: 'contentStateReplaced', changed: 'contentStateChanged' }[one.state] ?? answerWords[one.state];
   return el('p', { class: 'content-state', 'data-state': one.state }, el('span', { text: one.state === 'waiting' && !reviewer ? t('contentStateNoReviewer') : t(word, `\u2068${reviewer?.name ?? ''}\u2069`) }));
 }
 /** One submission: what it is now, who submitted and checked it, and its answer with its reasons and its note as written. */
 function drawSubmission(one, reviewer) {
-  const answer = one.answer;
+  const answer = one.answer, hold = one.hold;
   return el('li', { class: 'content-submission', 'data-version': String(one.version) },
     el('div', { class: 'content-submission-head' }, el('span', { class: 'content-version', text: t('contentVersion', String(one.version)) }), stateSaid(one, reviewer)),
+    hold && el('p', { class: 'content-note', dir: 'auto', text: hold.reason }),
+    hold && el('p', { class: 'content-by', text: t('contentAnsweredBy', hold.by.name ?? t('noteSomeone'), when(hold.at)) }),
     answer && el('p', { class: 'content-by', text: t('contentAnsweredBy', answer.by.name ?? t('noteSomeone'), when(answer.at)) }),
     answer?.reasons.length ? el('ul', { class: 'content-reasons', 'aria-label': t('contentReasons') }, answer.reasons.map(reason => el('li', { text: t(reasons[reason] ?? reason) }))) : null,
     answer && answer.answer !== 'accepted' && !answer.reasons.length && !answer.note ? el('p', { class: 'note content-no-reason', text: t('contentNoReason') }) : null,
     answer?.note && el('p', { class: 'content-note', dir: 'auto', text: answer.note }),
     el('p', { class: 'content-by', text: t('contentSubmittedBy', one.by.name ?? t('noteSomeone'), when(one.at), `\u2068${one.checkedBy}\u2069`) }));
+}
+/** The reason a submission is put on hold for, written on the card itself; Escape or Cancel leaves it as it was. */
+function drawHold(card) {
+  const close = () => { holding = null; redraw(); document.querySelector('.card-window [data-focus="content-hold"]')?.focus(); };
+  const reason = Object.assign(el('textarea', { id: 'content-hold-reason', 'data-focus': 'content-hold-reason', dir: 'auto', rows: '2', maxlength: '1000', required: true, oninput: event => { holding.reason = event.target.value; },
+    onkeydown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } } }), { value: holding.reason });
+  return el('form', { class: 'content-hold', onsubmit: async event => {
+    event.preventDefault();
+    if (saving) return;
+    const asked = holding, refused = await change(card, 'PUT', '/hold', { reason: asked.reason }, 'contentHeld');
+    if (refused) { notice(contentRefused(refused)); return; }
+    // Drawn on hold, the card has let the form go already.
+    if (!holding || holding === asked) { holding = null; if (held.opened === card.id) redraw(); document.querySelector('.card-window [data-focus="content-release"]')?.focus(); }
+  } }, el('label', { for: 'content-hold-reason', text: t('contentHoldReason') }), reason,
+  el('div', { class: 'row' }, el('button', { type: 'submit', class: 'card-back-button primary', 'data-focus': 'content-hold-send', disabled: saving, text: t('contentHold') }),
+    el('button', { type: 'button', class: 'card-back-button', 'data-focus': 'content-hold-cancel', text: t('cancel'), onclick: close })));
 }
 /**
  * The open card's content section: the newest submission with what may be done with it, and the ones before it. Drawn on a
@@ -102,6 +124,7 @@ export function drawCardContent(card, live) {
   if (kept.card !== card.id || kept.turn !== turn) { if (kept.card !== card.id) older = false; queueMicrotask(() => { if (held.opened === card.id && (kept.card !== card.id || kept.turn !== turn)) readCard(card.id); }); }
   const read = kept.card === card.id ? kept.read : null;
   const [newest, ...before] = read?.submissions ?? [];
+  if (holding && (holding.card !== card.id || (read && !read.may.hold))) holding = null;
   if (read && !newest && (!read.may.submit || !live)) return null;
   const tool = (focus, text, onclick, primary = false) => el('button', { type: 'button', class: `card-back-button${primary ? ' primary' : ''}`, 'data-focus': focus, disabled: saving, text, onclick });
   const body = !read ? (kept.failed ? [el('p', { class: 'error', role: 'alert', text: t('loadFailed') }), tool('content-again', t('tryAgain'), () => { turn++; redraw(); })] : [el('p', { class: 'empty', text: '…' })]) : [
@@ -113,8 +136,11 @@ export function drawCardContent(card, live) {
     el('div', { class: 'row' },
       live && read.may.submit && tool('content-submit', t(newest ? 'contentSubmitAgain' : 'contentSubmit'), () => openForm(card, newest), !newest || newest.state === 'changed'),
       live && read.may.takeBack && tool('content-back', t('contentTakeBack'), () => changeAndSay(card, 'DELETE', '', undefined, 'contentTakenBack')),
+      live && read.may.hold && !holding && tool('content-hold', t('contentHold'), () => { holding = { card: card.id, reason: '' }; redraw(); document.getElementById('content-hold-reason')?.focus(); }),
+      live && read.may.release && tool('content-release', t('contentRelease'), () => changeAndSay(card, 'DELETE', '/hold', undefined, 'contentReleased').then(() => document.querySelector('.card-window [data-focus="content-hold"]')?.focus()), true),
       read.may.allow && tool('content-allow', t('contentAllow'), () => changeAndSay(card, 'POST', '/allow', {}, 'contentAllowed')),
-      before.length && !older ? tool('content-older', t('contentOlder', String(before.length)), () => { older = true; redraw(); }) : null)];
+      before.length && !older ? tool('content-older', t('contentOlder', String(before.length)), () => { older = true; redraw(); }) : null),
+    live && holding ? drawHold(card) : null];
   return el('section', { class: 'card-content card-section', 'aria-labelledby': 'card-content-title' },
     el('div', { class: 'card-section-head' }, el('span', { class: 'card-icon' }, icon('eye', 20)), el('h3', { id: 'card-content-title', text: t('contentSection') })),
     el('div', { class: 'card-section-body' }, body));
@@ -209,7 +235,7 @@ async function choose(person) {
   drawBoardMenu();
   let refused = null;
   const made = await write('PUT', `boards/${boardId}/content-reviewer`, { person: person || null }, { answered: error => { refused = error; return true; }, usable: answer => 'reviewer' in answer });
-  if (made && held.board) held.board.content = { reviewer: made.reviewer, submitted: made.submitted, waiting: made.waiting };
+  if (made && held.board) held.board.content = { reviewer: made.reviewer, submitted: made.submitted, waiting: made.waiting, schedule: made.schedule };
   held.menuSaid = made ? t('contentReviewerSaved') : contentRefused(refused);
   choosing = false;
   turn++;
@@ -244,6 +270,7 @@ export const start = () => {
     if (!held.board?.content) return;
     if (entry.kind.startsWith('card.content_')) held.board.content.submitted = true;
     if (!held.board.content.reviewer && !held.board.content.submitted) return;
+    focusChanged();
     if (held.board.content.reviewer?.id === myself) readCount();
     if (entry.card && entry.card === held.opened) { turn++; redraw(); }
   };

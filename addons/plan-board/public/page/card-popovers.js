@@ -15,6 +15,7 @@ import { fieldsShown } from './custom-fields.js';
 import { held } from './state.js';
 import { holds } from '../folded.mjs';
 import { named } from '../meant.mjs';
+import { drawPiecePopover } from './pieces.js';
 import { popoverHead } from './popover-parts.js';
 import { fromMenu, menuPanels } from './popover-place.js';
 import { icon } from '../card-icons.js';
@@ -220,6 +221,8 @@ export function drawPopover(card, list) {
         onclick: () => merge(card, one) }, one.number != null && el('span', { class: 'muted', text: `#${one.number}` }), el('bdi', { text: one.name })))))
         : el('p', { class: 'empty', text: t('noMatches') }));
   }
+  // The card it is another channel of (#5556), in its own area.
+  if (held.popover === 'piece') return drawPiecePopover(card, shell, searchBox);
   if (held.popover === 'share') return drawCardShare(card, shell);
   if (held.popover === 'delete') {
     return shell(t('deleteCardTitle'), el('p', { text: t('deleteCardSure') }),

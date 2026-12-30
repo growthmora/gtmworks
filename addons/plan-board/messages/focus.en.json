@@ -1,0 +1,20 @@
+{
+ "viewFocus": "Focus",
+ "focusYours": "Your Review",
+ "focusScheduled": "Scheduled",
+ "focusRejected": "Rejected",
+ "focusUndated": "No date",
+ "focusNone": "None",
+ "focusNoneWaits": "Nothing waits for {0}",
+ "focusSubmitted": "Submitted by {0}, {1}",
+ "focusHidden": "The filter hides {0} here.",
+ "focusStale": "This may be out of date. It couldn’t be read again.",
+ "focusNoSchedule": "Name the schedule list to see what is scheduled and what has no date.",
+ "focusNameSchedule": "Choose the list",
+ "scheduleList": "Schedule list",
+ "scheduleSaid": "Focus and the Calendar read this list: its cards with a due date are scheduled, and the ones without are under No date. Renaming or moving the list changes nothing.",
+ "scheduleNone": "None",
+ "scheduleSaved": "Saved",
+ "didScheduleList": "{0} made {2} the schedule list",
+ "didScheduleNone": "{0} removed the schedule list"
+}
