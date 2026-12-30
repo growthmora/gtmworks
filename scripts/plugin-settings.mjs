@@ -14,7 +14,8 @@ import { agentSettings } from '../lib/agent-settings.mjs';
 import { newAgentRule } from '../lib/agent-toolsets.mjs';
 import { apps } from '../lib/app-catalogue.mjs';
 import { owner } from '../lib/repository.mjs';
-import { agentVoice, heardBy } from '../lib/engine/speech.mjs';
+import { agentVoice } from '../lib/engine/speech.mjs';
+import { heardBy } from '../lib/settings-voice-providers.mjs';
 
 const plugin=join(dirname(fileURLToPath(import.meta.url)),'../lib/engine/gtmworks-plugin');
 /** What the plugin ships of the settings: the list, and nothing of the screens' own. */
