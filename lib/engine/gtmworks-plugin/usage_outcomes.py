@@ -12,7 +12,6 @@ import json
 import re
 import sqlite3
 import time
-from pathlib import Path
 
 PROFILE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
@@ -36,7 +35,7 @@ def _stopped(meta) -> bool:
 def read(db, *, now=None) -> dict:
     """The profile's latest failed turn at or before *now* (epoch seconds), or null; `now` is injectable for tests."""
     now = time.time() if now is None else float(now)
-    with db._read_ctx() as conn:
+    with db.reading() as conn:
         try:
             rows = conn.execute(_FAILED, (now,)).fetchall()
         except sqlite3.OperationalError:
@@ -66,11 +65,7 @@ def sessions(db, days: int, *, now=None) -> dict:
     answer does. Over HTTP the list is 100 rows a page, about 160 KB each with every column
     and preview, and each page sorts the whole store again: a profile of 900 sessions took 300 ms of the dashboard's one
     process, this read 55."""
-    from hermes_cli.web_routers.sessions import subagent_listing_scope
     since = (time.time() if now is None else float(now)) - days * 86400
-    include, exclude = subagent_listing_scope(Path(db.db_path).parent, source=None, sources=None, exclude_sources=None)
-    listed = db.list_sessions_rich(limit=MOST_SESSIONS + 1, offset=0, order_by_last_active=False, compact_rows=True,
-                                   exclude_sources=exclude or None, min_message_count=0, include_archived=True,
-                                   archived_only=False, include_subagents=include)
+    listed = db.newest_started(MOST_SESSIONS + 1)
     started = [row for row in listed if isinstance(row.get("started_at"), (int, float)) and row["started_at"] >= since]
     return {"sessions": [{name: row.get(name) for name in SESSION_FIELDS} for row in started], "whole": len(started) <= MOST_SESSIONS}

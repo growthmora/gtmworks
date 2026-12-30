@@ -1,0 +1,5 @@
+{
+ "issue": 5060,
+ "date": "2026-12-25",
+ "en": { "title": "“Send sub-tasks to” in Providers no longer stays on “—” after a lost connection", "body": "When your phone changes network or your computer sleeps while Settings › Providers is being read, the row now gives up after a minute and says it could not be read." }
+}

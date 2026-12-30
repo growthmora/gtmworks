@@ -8,6 +8,9 @@
 .gw .details[hidden] { display: none; }
 .gw .dp-top { display: flex; align-items: center; gap: 4px; height: var(--gw-head-h); padding: 12px; }
 .gw .dp-top .dp-close { margin-inline-start: auto; }
+/* Beside the chat its edge drags it (#5146); over the chat it has none. */
+@media (min-width: 1024px) { .gw .details { position: relative; } }
+@media (max-width: 1023px) { .gw .details > .panel-edge { display: none; } }
 /* Beside the chat the panel has no X: the top bar's button, the Agent's face and the chat's title hide it (#4548). */
 @media (min-width: 1024px) { .gw .dp-top .dp-close { display: none; } }
 .gw .dp-scroll { overflow-y: auto; min-height: 0; padding-bottom: 32px; }
@@ -47,13 +50,14 @@
 /* An Agent's Activity › Conversations (#3707, #4042): each of the reader's Conversations with its gauge and own options. */
 .gw :is(.details, .ag-panel) .agent-convos > .set-hint { margin: 0; padding-inline: 2px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw :is(.details, .ag-panel) .agent-convos__list { gap: 0; }
-.gw :is(.details, .ag-panel) .agent-convo { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 8px; }
+.gw :is(.details, .ag-panel) .agent-convo { min-width: 0; padding: 10px 8px; }
 .gw :is(.details, .ag-panel) .agent-convo + .agent-convo { border-top: 0.5px solid var(--gw-border-2); }
 .gw :is(.details, .ag-panel) .agent-convo__t { margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); line-height: 1.5; color: var(--gw-text-1); overflow-wrap: anywhere; }
+@media (pointer: coarse) { .gw :is(.details, .ag-panel) .agent-convo__link { position: relative; } .gw :is(.details, .ag-panel) .agent-convo__link::before { content: ""; position: absolute; inset: -14px 0; } }
 .gw :is(.details, .ag-panel) .agent-convo__link { color: inherit; text-decoration: none; border-radius: var(--gw-r-xs); }
 @media (hover: hover) { .gw :is(.details, .ag-panel) .agent-convo__link:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .gw :is(.details, .ag-panel) .agent-convo__link:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
-.gw :is(.details, .ag-panel) .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw :is(.details, .ag-panel) .od-truncate { display: block; max-width: 100%; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
 .gw :is(.details, .ag-panel) .dp-file { color: var(--gw-text-1); text-decoration: none; border-radius: var(--gw-r-xs); }
 @media (hover: hover) { .gw .details .dp-file:hover { text-decoration: underline; text-underline-offset: 3px; } }
 /* The Library of an Agent (#194; design-reference: .lib-chev, .lib-hint, .lib-crumbs, .lib-file, .lib-thumb, .lib-dl,
@@ -70,7 +74,7 @@
 .gw :is(.details, .ag-panel) .lib-file__main { display: flex; align-items: center; gap: 10px; flex: 1 1 0; min-width: 0; min-height: 52px; padding: 6px var(--s2); border-radius: var(--gw-r-sm); text-align: start; }
 @media (hover: hover) { .gw .details :is(button, a).lib-file__main:hover { background: var(--gw-bg-hover); } }
 .gw :is(.details, .ag-panel) .lib-file__main .panel-row__text { display: grid; min-width: 0; flex: 1 1 0; }
-.gw :is(.details, .ag-panel) .lib-1l { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gw :is(.details, .ag-panel) .lib-1l { display: block; min-width: 0; white-space: nowrap; overflow: clip visible; text-overflow: ellipsis; }
 .gw :is(.details, .ag-panel) .lib-thumb { width: 36px; height: 36px; flex: none; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; border-radius: var(--gw-r-xs); background: var(--gw-bg-tertiary); color: var(--gw-text-2); }
 .gw :is(.details, .ag-panel) .lib-thumb .gw-icon { width: 18px; height: 18px; }
 .gw .lib-thumb img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; }
@@ -94,6 +98,8 @@
    .modal.is-closing): a centred dialog over the page, the body scrolling between its head and its foot, and the foot's
    Download. The leave runs 190ms, as closeDlg waits. */
 .gw dialog.pv {
+  /* Its own spacing: a chat, which it opens over too, defines none. */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px;
   position: fixed; inset: 0; margin: auto; display: block; padding: 0; border: 0;
   width: min(760px, calc(100vw - 32px)); height: min(820px, calc(100dvh - 48px)); max-width: none; max-height: none;
   border-radius: var(--gw-r-lg); background: var(--gw-bg-chrome); color: var(--gw-text-1); box-shadow: var(--gw-shadow-modal); overflow: hidden;
@@ -103,7 +109,17 @@
 .gw dialog.pv[open] { animation: gw-rise var(--gw-dur-slow) var(--gw-ease-out); }
 .gw dialog.pv.is-closing { animation: gw-modal-out 190ms var(--gw-ease-in) forwards; }
 .gw .pv__inner { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; min-height: 0; }
+.gw .pv .modal__titles { grid-template-columns: minmax(0, 1fr); }
 .gw .pv-title { overflow-wrap: anywhere; }
+/* The file before and the file after (#5393), beside the cross, as a made page's versions are (.made__steps). */
+.gw .pv-steps { flex: none; display: inline-flex; align-items: center; gap: var(--s1); color: var(--gw-text-2); font-size: var(--gw-fs-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gw .pv-steps .circle-btn[aria-disabled] { opacity: .4; cursor: default; }
+/* Its own foot and button, whatever page it opens over: a chat has no look for one (#5393). */
+.gw .pv .modal__foot { flex-wrap: wrap; justify-content: flex-end; }
+.gw .pv .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-height: 36px; padding: 0 var(--s4); border-radius: var(--gw-r-full); font-size: var(--gw-fs-base); line-height: 1.3; font-weight: var(--gw-fw-semibold); text-decoration: none; }
+.gw .pv .btn .gw-icon { width: 16px; height: 16px; flex: none; }
+.gw .pv .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); }
+@media (hover: hover) { .gw .pv .btn--primary:hover { background: var(--gw-primary-hover); } }
 .gw .pv__body { overflow-y: auto; min-height: 0; overscroll-behavior: contain; padding: var(--s2) var(--s6) var(--s6); display: flex; flex-direction: column; gap: var(--s4); }
 .gw .pv-text { margin: 0; font-family: inherit; font-size: var(--gw-fs-sm); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .gw .pv-fig { margin: 0; display: grid; justify-items: center; gap: var(--s2); }
@@ -117,10 +133,14 @@
 .gw .pv .table th { text-align: start; font-weight: var(--gw-fw-regular); color: var(--gw-text-3); padding: 0 var(--s2) var(--s2); border-bottom: 0.5px solid var(--gw-border-2); white-space: nowrap; background: none; }
 .gw .pv .table td { padding: var(--s3) var(--s2); border-bottom: 0.5px solid var(--gw-border-3); white-space: nowrap; }
 .gw .pv .table tbody tr:last-child :is(td, th) { border-bottom: 0; }
-.gw .pv .lib-thumb--lg { width: 44px; height: 44px; }
+.gw .pv .lib-thumb--lg { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; overflow: hidden; border-radius: var(--gw-r-xs); background: var(--gw-bg-tertiary); color: var(--gw-text-2); }
 .gw .pv .lib-thumb--lg .gw-icon { width: 22px; height: 22px; }
 @media (max-width: 599px) {
   .gw dialog.pv { width: 100vw; height: 100dvh; border-radius: 0; }
+  .gw .pv .btn { min-height: 44px; }
+  /* Beside the name there is no room for them: a line of their own under it. */
+  .gw .pv .modal__head { flex-wrap: wrap; row-gap: 0; }
+  .gw .pv-steps { order: 1; flex-basis: 100%; justify-content: center; }
   .gw .pv__body { padding-inline: var(--s4); }
 }
 /* The Agent's memory (#350; design-reference: .mem-intro, .mem-know, .mem-main, .mem-note, .mem-search, .mem-empty,
@@ -248,6 +268,18 @@
 /* How a Routine runs beyond its schedule (#3707): what differs from the Engine's defaults under its schedule, the form that
    changes it, a Routine made from a blueprint, and the commands that repeat work inside a chat. */
 .gw :is(.sov, .details, .ag-panel) .rt-facts { color: var(--gw-text-3); }
+/* What a Routine starts after (#5424): its sources under one another, each name whole however long. */
+.gw :is(.sov, .details, .ag-panel) .rt-starts__list { display: grid; gap: 2px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.gw :is(.sov, .details, .ag-panel) .rt-starts__list li { display: flex; flex-wrap: wrap; column-gap: var(--s2); min-width: 0; }
+.gw :is(.sov, .details, .ag-panel) .rt-starts__list li > * { min-width: 0; overflow-wrap: anywhere; }
+.gw :is(.sov, .details, .ag-panel) .rt-starts__n { color: var(--gw-text-2); }
+.gw :is(.sov, .details, .ag-panel) .rt-starts__bad { color: var(--gw-danger-text); }
+.gw :is(.sov, .details, .ag-panel) .rt-after bdi { min-width: 0; overflow-wrap: anywhere; }
+.gw :is(.sov, .details, .ag-panel) .rt-after__agent { display: flex; align-items: center; gap: 6px; padding-top: 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw :is(.sov, .details, .ag-panel) .rt-after__on { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: 6px 0 2px; font-size: var(--gw-fs-sm); color: var(--gw-text-1); }
+.gw :is(.sov, .details, .ag-panel) .rt-agree { display: grid; gap: var(--s2); padding: var(--s3); border-radius: var(--gw-r-sm); background: var(--gw-bg-tertiary); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-1); overflow-wrap: anywhere; }
+.gw :is(.sov, .details, .ag-panel) .rt-agree :is(p, ul) { margin: 0; }
+.gw :is(.sov, .details, .ag-panel) .rt-agree ul { padding-inline-start: var(--s4, 16px); }
 .gw :is(.sov, .details, .ag-panel) .rt-tune { font-size: var(--gw-fs-xs); }
 .gw :is(.sov, .details, .ag-panel) .rt-options__h { margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
 .gw :is(.sov, .details, .ag-panel) .rt-new .rt-options__h { padding-bottom: 2px; }
@@ -293,6 +325,7 @@
   position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); width: 100%; aspect-ratio: 16 / 10;
   container-type: size; overflow: hidden; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); color: var(--gw-text-2); text-align: start;
 }
+.gw :is(.details, .ag-panel) .scr--bare { grid-template-rows: minmax(0, 1fr); }
 .gw :is(.details, .ag-panel) .scr__bar { display: flex; align-items: center; gap: 2.4cqw; padding: 1.1cqw 1.8cqw; background: var(--gw-bg-tertiary); border-bottom: 0.5px solid var(--gw-border-3); }
 .gw :is(.details, .ag-panel) .scr.is-off .scr__bar { opacity: .6; }
 .gw :is(.details, .ag-panel) .scr__dots { display: inline-flex; gap: 0.8cqw; flex: none; }
@@ -354,7 +387,7 @@
    .vw__screen, .vw-off, .vw__foot, .vw-mode, .modal.is-closing). Its step list is not built, so the stage is the whole body. */
 .gw dialog.viewer {
   position: fixed; inset: 0; margin: auto; display: block; padding: 0; border: 0;
-  width: min(1180px, calc(100vw - 48px)); height: min(820px, calc(100dvh - 48px)); max-width: none; max-height: none;
+  width: calc(100vw - 24px); height: calc(100dvh - 24px); max-width: none; max-height: none;
   border-radius: var(--gw-r-lg); background: var(--gw-bg-chrome); color: var(--gw-text-1); box-shadow: var(--gw-shadow-modal); overflow: hidden;
   font-family: var(--gw-font); font-size: var(--gw-fs-base); line-height: 1.5; -webkit-font-smoothing: antialiased; text-align: start;
 }
@@ -366,8 +399,10 @@
 .gw .vw__titles { flex: 1 1 0; min-width: 0; display: grid; }
 .gw .vw__title { margin: 0; font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); line-height: 1.5; overflow-wrap: anywhere; }
 .gw .vw__body { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
-.gw .vw__stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s5); min-height: 0; overflow-y: auto; background: var(--gw-bg-sidebar); }
-.gw .vw__screen, .gw .vw-off, .gw .vw__stage > .scr-err { width: 100%; max-width: min(100%, calc((100dvh - 380px) * 1.6)); }
+.gw .vw__stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s2); min-height: 0; overflow-y: auto; background: var(--gw-bg-sidebar); container-type: size; }
+/* The Screen takes all the room between the head and the foot, at its own 16:10 (#5401). Asleep, its line has a place below it. */
+.gw .vw__screen, .gw .vw-off, .gw .vw__stage > .scr-err { width: min(100cqw, (100cqh - var(--vw-below, 0px)) * 1.6); }
+.gw .vw__stage:has(> .vw-off) { --vw-below: 140px; }
 .gw .vw__screen { min-width: 280px; }
 /* A phone's keyboard open on the Screen (#4709): its field is out of sight, at a size a phone does not zoom in on, and the
    view takes the height the keyboard leaves (--vw-room and --vw-top, app/agent-screen.tsx) with its foot in one line. */
@@ -408,7 +443,6 @@
   .gw .vw__screen { min-width: 0; }
 }
 .gw dialog.viewer.is-typing { inset-block: var(--vw-top) auto; height: var(--vw-room); max-height: calc(100dvh - var(--vw-top)); margin-block: 0; }
-.gw .viewer.is-typing .vw__screen { max-width: min(100%, calc((var(--vw-room) - 200px) * 1.6)); }
 .gw .viewer.is-typing .vw__foot { flex-wrap: nowrap; }
 .gw .viewer.is-typing .vw-mode { flex: 1 1 0; }
 .gw .viewer.is-typing .vw-mode:not(.is-lost) span { display: none; }
@@ -428,6 +462,8 @@
 .gw :is(.details, .ag-panel) .dp-tools .panel-row__text { display: contents; }
 .gw :is(.details, .ag-panel) .dp-tools .panel-row > .tool-tile { grid-column: 1; grid-row: 1 / span 3; }
 .gw :is(.details, .ag-panel) .dp-tools .panel-row__t { grid-column: 2; grid-row: 1; }
+/* A name that opens its App starts at its description's edge: the link's side padding hangs outside the column (#4883). */
+.gw :is(.details, .ag-panel) .dp-tools .panel-row__t .link-btn { margin-inline-start: -6px; }
 .gw :is(.details, .ag-panel) .dp-tools .panel-row__d { grid-column: 2 / -1; grid-row: 2; }
 .gw :is(.details, .ag-panel) .dp-tools .panel-row__text > .panel-row__meta { grid-column: 2 / -1; grid-row: 3; justify-self: start; margin-top: 2px; line-height: 1.5; }
 .gw :is(.details, .ag-panel) .dp-tools .panel-row > :is(.btn, .link-btn) { grid-column: 3; grid-row: 1; }
@@ -448,3 +484,25 @@
 .gw :is(.details, .ag-panel) :not(.fw) > .dot--working { background: var(--gw-accent); }
 .gw :is(.details, .ag-panel) :not(.fw) > .dot--waiting { background: var(--gw-wait); }
 .gw .dp-scrim { display: none; }
+
+/* The whiteboards an Agent's Routines may use (#5427, app/whiteboard-permissions.tsx), under its standing permissions: a row puts its
+   button under the words where they would starve; the form is the Agent page's own (.ag-setup, .rt-skill). */
+.gw .bp { display: flex; flex-direction: column; gap: var(--s2); margin-top: var(--s2); }
+.gw .bp .bp-row { flex-wrap: wrap; align-items: flex-start; }
+.gw .bp .bp-row > .panel-row__text { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.gw .bp .bp-row .link-btn:not(.bp-take) { display: inline; min-height: 0; padding: 0; margin: 0; text-align: start; white-space: normal; font-size: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.gw .bp-routines { list-style: none; margin: 0; padding: 0; }
+.gw .bp-changed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-block: 4px; }
+.gw .bp-words { white-space: pre-line; }
+.gw .bp-add { align-self: flex-start; }
+.gw .bp-form p { margin: 0; overflow-wrap: anywhere; }
+.gw .bp-form :is(.set-field, .rt-skills, .set-input) { min-width: 0; max-width: 100%; }
+.gw .bp-form :is(.bp-hint, .bp-tells p) { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .bp-tells { display: grid; gap: 6px; }
+.gw .bp-form .bp-tells p { color: var(--gw-text-2); }
+@media (max-width: 720px) {
+  .gw .bp :is(.bp-take, .bp-add, .btn), .gw .bp-form .rt-skill { min-height: 44px; }
+  .gw .bp :is(.bp-row, .bp-form) .link-btn:not(.bp-take) { display: inline-block; min-height: 44px; padding-block: 11px; }
+  .gw .bp .bp-row > .panel-row__text { flex-basis: calc(100% - 48px); }
+  .gw .bp .bp-take { margin-inline-start: auto; }
+}

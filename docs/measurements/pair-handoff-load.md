@@ -47,6 +47,10 @@ evidence `load`):
 CPUs and each loop beside the baseline, its gate and every window whose continuity failed) and "The database's own
 account".
 
+Since #5355 the evidence also keeps, as `slowRequests`, the gateway's own lines of every probe request that waited over half
+the blind limit, with the owner read its page's render made: times, status, upstream names and the build only. The report
+prints them for each failed window under "Where each slow request's time went".
+
 ## The runs, in order
 
 Each is `./ci.sh install pair-handoff` on the standard 4-CPU runner, seed 3502, a 100 ms cadence, the 1000 ms limit (the limit at that run's time) and the

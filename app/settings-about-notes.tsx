@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { startTransition, useRef, useState } from 'react';
 import { counted } from '@/lib/i18n.mjs';
 import { useI18n } from '@/lib/i18n-client';
@@ -21,12 +22,12 @@ export const AboutNotes=({entries,locale}:{entries:WhatsNewEntry[],locale:string
 // (GET /api/whats-new) as it is pointed at, focused or opened, and drawn then. They follow the last one About shows, so a tab from
 // before an update repeats none. A read that failed says so, and opening the row again reads again.
 export function OlderAboutNotes({count,last,locale}:{count:number,last:number,locale:string}) {
- const {t}=useI18n(); const [older,setOlder]=useState<WhatsNewEntry[]|'reading'|'failed'>('reading'); const asked=useRef(false);
+ const {t}=useI18n(); const [older,setOlder]=useState<WhatsNewEntry[]|'reading'|'failed'>('reading'); const asked=useRef(false); const [reads]=useState(readOrder);
  const ask=()=>{
   if(asked.current) return;
   asked.current=true; setOlder('reading');
-  void fetch('/api/whats-new',{cache:'no-store'}).then(async response=>{ if(!response.ok) throw new Error('unread'); return (await response.json() as {entries:WhatsNewEntry[]}).entries; })
-   .then(entries=>startTransition(()=>setOlder(entries.slice(entries.findIndex(item=>item.issue===last)+1))),()=>{ asked.current=false; setOlder('failed'); });
+  reads.ask(()=>fetch('/api/whats-new',{cache:'no-store'}).then(async response=>response.ok?(await response.json() as {entries:WhatsNewEntry[]}).entries:null),
+   entries=>startTransition(()=>setOlder(entries.slice(entries.findIndex(item=>item.issue===last)+1))),{failed:()=>{ asked.current=false; setOlder('failed'); }});
  };
  return <details className="ab-older" onToggle={event=>{ if(event.currentTarget.open) ask(); }}>
   <summary className="panel-row" onPointerEnter={ask} onFocus={ask}><span className="panel-row__t od-fill">{t(...counted('aboutWhatsNewOlder',count))}</span><SettingsIcon name="forward" className="ab-older__chev"/></summary>

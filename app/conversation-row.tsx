@@ -8,6 +8,7 @@ import { locale } from '@/lib/i18n.mjs';
 import { dayAhead, recentDay, sinceMoved, standingOf, waitsOnOwner, type Standing } from '@/lib/sidebar.mjs';
 import type { Chat } from './recent-chats';
 import { yearSaid } from '@/lib/work-date.mjs';
+import { dateFormatter } from '@/lib/activity-log.mjs';
 
 // What a Conversation's row says under its title (#4434; the approved drawing, prototype/chats-list): who it is, the Agent's
 // own still face and name, and how it stands, in words. A list that already said one of them in its group's head does not
@@ -24,16 +25,22 @@ export function useNow(every=30000):Date {
  return now;
 }
 
-const marks:Record<Exclude<Standing,''>,{icon:ShellIconName,word:string}>={waiting:{icon:'hand',word:'sbViewStatusWaiting'},finished:{icon:'passed',word:'sbViewStatusFinished'},working:{icon:'todoNow',word:'sbViewStatusWorking'}};
-const clock=(date:Date)=>date.toLocaleTimeString(locale,{hour:'numeric',minute:'2-digit'});
+const marks:Record<Exclude<Standing,''>,{icon:ShellIconName,word:string}>={waiting:{icon:'hand',word:'sbViewStatusWaiting'},unanswered:{icon:'alert',word:'sbViewStatusUnanswered'},finished:{icon:'passed',word:'sbViewStatusFinished'},working:{icon:'todoNow',word:'sbViewStatusWorking'}};
+// Each row writes a time or a day, and the list is drawn again as chats move: their formatters are kept (#5433).
+const clock=(date:Date)=>dateFormatter(locale,{hour:'numeric',minute:'2-digit'}).format(date);
 type Translate=(key:string,...values:unknown[])=>string;
 // "Tomorrow, 9:00 AM" on its own; "tomorrow, 9:00 AM" after "Snoozed until".
 function timeAhead(t:Translate,value:string,now:Date,inside=false):string {
  const until=new Date(value), day=dayAhead(value,now);
- return day==='today'?clock(until):day==='tomorrow'?t(inside?'sbRowTomorrowInside':'sbRowTomorrow',clock(until)):t('sbRowDayAt',until.toLocaleDateString(locale,day==='week'?{weekday:'long'}:{day:'numeric',month:'short',...yearSaid(until,undefined,now)}),clock(until));
+ return day==='today'?clock(until):day==='tomorrow'?t(inside?'sbRowTomorrowInside':'sbRowTomorrow',clock(until)):t('sbRowDayAt',dateFormatter(locale,day==='week'?{weekday:'long'}:{day:'numeric',month:'short',...yearSaid(until,undefined,now)}).format(until),clock(until));
 }
 /** "Snoozed until tomorrow, 9:00 AM", as the message after a snooze and a row's card say it. */
 export const snoozedUntil=(t:Translate,value:string,now:Date)=>t('sbRowSnoozedUntil',timeAhead(t,value,now,true));
+/** How a chat stands as its icon alone, its word kept for a screen reader: a tab's room (#5035). */
+export function StandingMark({stands}:{stands:Standing}) {
+ const {t}=useI18n();
+ return stands&&<span className={`thread-end thread-end--${stands}`} data-stands={stands} title={t(marks[stands].word)}><ShellIcon name={marks[stands].icon}/><span className="sr-only">{t(marks[stands].word)}</span></span>;
+}
 // Its Agent finished its whole to-do list (#1508, B12): the row says that much of it.
 const wholeList=(chat:Chat,stands:Standing)=>stands==='finished'&&!!chat.tasksDone;
 
@@ -54,7 +61,7 @@ export function RowStanding({chat,place,person,now}:{chat:Chat,place:RowPlace,pe
  }
  // "9:00 AM" today, and yesterday under Yesterday's own head; "Yesterday" elsewhere; the date before that.
  const day=recentDay(chat.at,now);
- return end('',<time className="thread-item__time" dateTime={chat.at}>{day==='today'||said(place,'yesterday')?clock(at):day==='yesterday'?t('yesterday'):at.toLocaleDateString(locale,{day:'numeric',month:'short',...yearSaid(at,undefined,now)})}</time>);
+ return end('',<time className="thread-item__time" dateTime={chat.at}>{day==='today'||said(place,'yesterday')?clock(at):day==='yesterday'?t('yesterday'):dateFormatter(locale,{day:'numeric',month:'short',...yearSaid(at,undefined,now)}).format(at)}</time>);
 }
 
 /** How a Conversation stands and since when, in full, as its card and its sheet say it whatever its row's group has said (#4435). */

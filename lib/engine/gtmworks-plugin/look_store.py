@@ -12,7 +12,6 @@ import re
 import sqlite3
 import time
 
-NAME = "gtmworks"
 JOB = re.compile(r"^[0-9a-f]{6,64}$")
 FIELDS = ("job", "source", "look", "set_at", "seen", "pending", "pending_run", "looked_at", "outcome", "saved", "ran_at", "ran", "told", "before")
 
@@ -27,8 +26,8 @@ def script_name(job: str) -> str:
 
 
 def _db():
-    from plugins.plugin_storage import plugin_db
-    db = plugin_db(NAME)
+    from . import store
+    db = store.opened()
     # `pending` is what is seen once the Run `pending_run` starts; `ran` is the last Run that did. `told` is the last one that
     # was told of something new, and `before` what was seen before it, for when it did not finish.
     db.execute("CREATE TABLE IF NOT EXISTS routine_looks (job TEXT PRIMARY KEY, source TEXT NOT NULL, look TEXT NOT NULL, "

@@ -11,7 +11,10 @@ const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmwo
 const run=body=>{
  const ran=spawnSync('python3',['-c',String.raw`
 import importlib.util, json, pathlib, sqlite3, sys
-spec = importlib.util.spec_from_file_location('work_faults', pathlib.Path(sys.argv[1]) / 'work_faults.py')
+package = type(sys)('gtmworks_plugin')
+package.__path__ = [sys.argv[1]]
+sys.modules['gtmworks_plugin'] = package
+spec = importlib.util.spec_from_file_location('gtmworks_plugin.work_faults', pathlib.Path(sys.argv[1]) / 'work_faults.py')
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 `+body,plugin],{encoding:'utf8'});
@@ -39,14 +42,14 @@ print(json.dumps([say('connected'), say('lazy'), say('failed'), say('configured'
 
 test('a Routine is told of when its last run did not end well, with why, when, and whether a person stopped it', () => {
  const {answer,out}=run(String.raw`
-jobs = [{'id': 'never'}, {'id': 'good', 'last_status': 'ok', 'last_error': None}, {'id': 'sent', 'last_status': 'delivery_queued'}, {'id': 'looks', 'last_status': 'ok', 'script': 'gtmworks-look-looks.py'},
+jobs = [{'id': 'never'}, {'id': 'good', 'last_status': 'ok', 'last_error': None}, {'id': 'sent', 'last_status': 'delivery_queued'}, {'id': 'looks', 'last_status': 'ok', 'script': 'gtmworks-look-looks.py'}, {'id': 'waits', 'last_status': 'ok', 'script': 'gtmworks-after-waits.py'},
     {'id': 'bad', 'last_status': 'error', 'last_error': 'private words', 'last_run_at': '2027-01-02T03:04:05+00:00'},
     {'id': 'account', 'last_status': 'error', 'last_error': 'No usable credentials found', 'last_failure': {'at': 5}, 'provider': 'openrouter'},
     {'id': 'undelivered', 'last_status': 'delivery_failed', 'last_error': 'rejected your API key'}, {'id': 'stopped', 'last_status': 'cancelled'}]
 print(json.dumps(mod.routine_faults(jobs, lambda job: mod._named(job.get('provider') or 'anthropic'))))`);
- assert.deepEqual(answer.map(row=>[row.id,row.stopped,row.cause,row.at,...row.providers]),[['looks',false,'other',null,'anthropic'],['bad',false,'other',1798859045,'anthropic'],
+ assert.deepEqual(answer.map(row=>[row.id,row.stopped,row.cause,row.at,...row.providers]),[['looks',false,'other',null,'anthropic'],['waits',false,'other',null,'anthropic'],['bad',false,'other',1798859045,'anthropic'],
   ['account',false,'account',5,'openrouter'],['undelivered',false,'other',null,'anthropic'],['stopped',true,'other',null,'anthropic']]);
- assert.deepEqual(answer.filter(row=>row.quiet).map(row=>row.id),['looks'],'a look that found nothing hides how the run before it ended');
+ assert.deepEqual(answer.filter(row=>row.quiet).map(row=>row.id),['looks','waits'],'a look that found nothing, or a time the day had run before, hides how the run before it ended');
  assert.doesNotMatch(out,/private words|credentials|rejected/);
 });
 
@@ -112,7 +115,8 @@ def stub(name, **values):
         setattr(sys.modules[name], key, value)
 stub('hermes_constants', set_hermes_home_override=home.set, reset_hermes_home_override=home.reset)
 stub('tools')
-stub('tools.mcp_tool_loop', _run_on_mcp_loop=lambda every, timeout: asyncio.run(every()), _signal_reconnect=lambda server: None)
+stub('tools.mcp')
+stub('tools.mcp.runtime', _run_on_mcp_loop=lambda every, timeout: asyncio.run(every()), _signal_reconnect=lambda server: None)
 asked = {}
 class Server:
     def __init__(self, name):

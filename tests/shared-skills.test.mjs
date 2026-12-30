@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { engineRecord, engineServing } from './engine-records.mjs';
 import { makeSharedSpace as provideCompanySharedSpace, completeSharedSpace, sharedSpace, lockedSkills, sharedSkillNames, noBusinessLines } from '../lib/shared-skills.mjs';
 import { isTaskDraftsSkill, taskDraftsSkill, taskDraftsSkillUpdated } from '../lib/task-drafts-skill.mjs';
-import { indexLimit } from '../lib/business-lines-skill.mjs';
+import { businessLinesSkill, indexLimit } from '../lib/business-lines-skill.mjs';
 import { knowledgeSkill, knowledgeSkillUpdated, readKnowledge, saveKnowledge } from '../lib/company-knowledge-skill.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { provideSharedSpace, provideCompanySpace, writeSharedSkill, releaseSharedSkill, holdSharedSkill, readSkillLocks, finishSpaceLock } from '../lib/engine/skills.mjs';
@@ -68,9 +68,9 @@ test('a profile made reading the shared folder lists each locked shared Skill as
     assert.deepEqual(listed.filter(row=>row.name===skill).map(row=>[row.provenance,row.locked]),[['external',true]],`${name} ${skill}`);
    }
   }
-  // Made once: the key, the settings and the lock are written, and nothing is read back.
+  // Made once: its built-in Skills are looked for (#5072), then the key, the settings and the lock are written, and nothing is read back.
   const written=makes.filter(request=>request.path.endsWith(`?profile=${made}`)).map(request=>`${request.method} ${request.path.split('?')[0]}`);
-  assert.deepEqual(written,['PUT /api/env','PUT /api/config',...sharedSkillNames.map(()=>'PUT /api/skills/lock')]);
+  assert.deepEqual(written,['GET /api/skills','PUT /api/env','PUT /api/config',...sharedSkillNames.map(()=>'PUT /api/skills/lock')]);
  } finally { await fake.close(); }
 });
 
@@ -326,6 +326,28 @@ test('a head that cannot be written does not drop the Skills the space was given
   assert.deepEqual(await completeSharedSpace(await companyEngine(rs),rs),{state:'held',given:[],held:sharedSkillNames,renamed:[],unfinished:[]});
   assert.match(skillOf(fake,rs,'business-lines'),/Settings › Business lines/,'the next start writes the head');
  } finally { fake.settings.skillWriteFail.clear(); await fake.close(); }
+});
+
+// #5473: the first start after the update gives a space that holds the business lines the new rule on a line's own Skill,
+// its lines as they were and the lock kept; the next start writes nothing.
+test('a space\'s business lines take the new rule on a line\'s own Skill at one start, and the next writes nothing', async () => {
+ const fake=await bothServing();
+ try {
+  const hermes=install(fake);
+  assert.equal((await provideSharedSpace(hermes,{name:space(rs)})).state,'provided');
+  const now=businessLinesSkill([{slug:'courses',name:'Courses',description:'Offline and live.'}]);
+  const before=now.replace('Before any work for a line, in a chat, a Routine or a card, read','Before you work on a card of a line, read');
+  assert.notEqual(before,now);
+  fake.settings.skills.set(space(rs),new Map([['business-lines',before]]));
+  fake.settings.skillLocks.add(`${space(rs)}:business-lines`);
+  const writes=()=>requests(fake).filter(request=>request.startsWith('PUT /api/skills/content')).length;
+  assert.equal((await completeSharedSpace(await companyEngine(rs),rs)).state,'held');
+  assert.equal(skillOf(fake,rs,'business-lines'),now);
+  assert.ok(fake.settings.skillLocks.has(`${space(rs)}:business-lines`),'still locked');
+  const written=writes();
+  assert.equal((await completeSharedSpace(await companyEngine(rs),rs)).state,'held');
+  assert.equal(writes(),written,'a second start writes nothing');
+ } finally { await fake.close(); }
 });
 
 test('the driver asks the Engine about reserved names only, and a refused key is refused', async () => {

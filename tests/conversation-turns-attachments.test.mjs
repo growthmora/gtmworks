@@ -133,12 +133,13 @@ test('a message sent while a Turn runs keeps its own images: the Engine takes th
  // Its row is found though the Engine wrote it with the image's line after the words (#1696 review).
  await until(()=>openTurn(conversation)===queued.turn,'the queued image message\'s Turn to begin');
  await until(()=>turnRows(conversation).length===2,'the queued image message\'s row');
- const imageRow=fake.settings.sessions.get(session).messages.find(each=>each.role==='user'&&each.content.startsWith('DELAY 1\nREPLY second\n@image:')).id;
+ // The Engine runs both messages that waited as one Turn, the image's line after all their words (probe line 24.9, #5168).
+ const imageRow=fake.settings.sessions.get(session).messages.find(each=>each.role==='user'&&each.content.startsWith('DELAY 1\nREPLY second\n\nREPLY third\n@image:')).id;
  assert.equal(turnRows(conversation)[1],imageRow);
+ assert.equal(fake.settings.chat.turnImages.at(-1).length,1);
  fake.settings.chat.release(liveOf(session).live);
- // The reader's events hold the newest Turns; the session holds all three replies once the last has ended.
- await until(()=>fake.settings.sessions.get(session).messages.filter(each=>each.role==='assistant').length===3,'the three replies');
- assert.deepEqual(sentRows(session).map(row=>row.replace(/upload_\w+/,'upload')),['DELAY 1\nREPLY first',`DELAY 1\nREPLY second\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`,'REPLY third']);
+ await until(()=>fake.settings.sessions.get(session).messages.filter(each=>each.role==='assistant').length===2,'the two replies');
+ assert.deepEqual(sentRows(session).map(row=>row.replace(/upload_\w+/,'upload')),['DELAY 1\nREPLY first',`DELAY 1\nREPLY second\n\nREPLY third\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`]);
 });
 
 // #1589: the line another page draws the message by names the images staged with it, from the Engine's own name for each
@@ -225,6 +226,20 @@ test('a rate-limited Turn that carried an image is retried with the same image s
  assert.deepEqual(read(conversation),['turn','end failed','turn','seen','end done']);
  // The first try and its retry each went with the image.
  assert.deepEqual(fake.settings.chat.turnImages.slice(turns),[[shot],[shot]]);
+});
+
+test('a retry sends what the person wrote, never the line the Engine added about the Agent\'s Screen (#5400)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ assert.equal((await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true})).state,'attached');
+ await sendTurn({conversation,text:'LIMIT 1\nREPLY sent as written'}); await ended(conversation);
+ // The row as the pinned Engine keeps it when a Screen stopped just before the message (conversation-socket.md 25.10, 25.12).
+ const row=fake.settings.sessions.get(session).messages.find(each=>each.role==='user'); const path=/@image:(\S+)/.exec(row.content)[1];
+ row.display_metadata={...row.display_metadata,typed_ask:row.content};
+ row.content=`LIMIT 1\nREPLY sent as written\n\n[Image attached at: ${path}]\n[screenshot]\nBot Screen: this profile's own headless desktop is no longer running. Do not refer to 'the bot screen' or route GUI launches at it; GUI apps from the terminal open on the user's own display again.`;
+ await ended(conversation,2);
+ const sent=fake.settings.sessions.get(session).messages.filter(each=>each.role==='user');
+ assert.equal(sent.length,1); assert.match(sent[0].content,/^(?:LIMIT 1\n)?REPLY sent as written\n+@image:\S+$/);
 });
 
 test('a retry whose submit is refused after it staged its images again lets them go, so the next message goes without them (#1501, Codex)',async()=>{

@@ -1,0 +1,5 @@
+{
+ "issue": 4883,
+ "date": "2026-12-24",
+ "en": { "title": "An app's name lines up with its description", "body": "On an agent's Tools tab, each connected app's name now starts at the same edge as the text under it." }
+}

@@ -6,6 +6,7 @@ import { playwright } from '@vitest/browser-playwright';
 // nothing answers (`nowhere`), and each outside address it tried is named.
 import { nowhere, watchOutside } from './tests/offline.mjs';
 import { readWhatsNew } from './lib/whats-new.mjs';
+import { watchModules } from './scripts/vitest-modules.mjs';
 
 // Outside requests each test browser session made (a session has its own context and runs its files one at a time), read
 // and emptied by tests/components/offline-setup.ts after each test.
@@ -19,7 +20,7 @@ export default defineConfig({
   // arguments would stop a test's rerender from reaching the screen under it, so only the app's files are compiled.
   plugins: [react(), babel({ parallel: true, presets: [reactCompilerPreset()], exclude: [/[\\/]node_modules[\\/]/, /\0rolldown\/runtime\.js/, /[\\/]tests[\\/]/] })],
   // Prebundled up front so Vite never reloads a running test to add it.
-  optimizeDeps: { include: ['react/jsx-dev-runtime', 'react-dom/client', 'vitest-browser-react', 'mermaid'] },
+  optimizeDeps: { include: ['react/jsx-dev-runtime', 'react-dom/client', 'vitest-browser-react', 'mermaid', '@xyflow/react'] },
   // A client screen can load a server action (New's picked Agent, #769): Next replaces it with a reference, Vite follows
   // it to server code that imports `server-only`. Next's own empty stub lets the scan through, so it never gives up on
   // prebundling and reloads a running test.
@@ -38,6 +39,7 @@ export default defineConfig({
           const hosts: string[] = [];
           outside.set(context, hosts);
           watchOutside(context, host => hosts.push(host));
+          watchModules(context);
         },
         // One round trip to the page first: Playwright delivers a page's events in order, so each request it had started
         // by then has been named.

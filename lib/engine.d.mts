@@ -18,7 +18,7 @@ export type BotChatOpened={state:'found',session:string,created:boolean,page?:un
 // A Routine gtmworks's routine tool put on another Agent (#1885) also names the profile it was put on, which stays on the server.
 // `card`: the Card a create through the Engine's Kanban tool made (#844), its task id, its title and the profile it was
 // given to, which only the server reads.
-export type RunStep={tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,detail?:import('./step-detail.mjs').StepDetail,sandbox?:true,routine?:{name:string,schedule:string,profile?:string},card?:{id:string,title:string,profile:string},signIns?:{app:string,profile:string}[],apps?:{app:string,card:string,connected:boolean}[],skills?:import('./engine/skill-offers.mjs').SkillOffered[],plugins?:import('./engine/agent-plugin-offers.mjs').PluginOffered[],made?:{profile:string,apps:{app:string,state:'working'|'sign_in'|'had'}[]}};
+export type RunStep={tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,detail?:import('./step-detail.mjs').StepDetail,sandbox?:true,routine?:{name:string,schedule:string,profile?:string},webhook?:{name:string,copy:string,profile:string},card?:{id:string,title:string,profile:string},whiteboard?:string,signIns?:{app:string,profile:string}[],apps?:{app:string,card:string,connected:boolean}[],skills?:import('./engine/skill-offers.mjs').SkillOffered[],plugins?:import('./engine/agent-plugin-offers.mjs').PluginOffered[],made?:{profile:string,apps:{app:string,state:'working'|'sign_in'|'had'}[]}};
 export type SessionTurn={at:number,seconds:number,steps:RunStep[]};
 export type SessionUsage={input:number,output:number,cached?:number};
 export type SessionRead={state:'found',turns:SessionTurn[],usage:SessionUsage|null}|{state:'missing'|'refused'|'unreachable',turns:null,usage:null};
@@ -26,9 +26,11 @@ export type SessionRead={state:'found',turns:SessionTurn[],usage:SessionUsage|nu
 // preview, its last activity (ISO) and its archived mark.
 // `messages`: how many messages the session holds, as the Engine's list counts them; null when it does not say.
 export type SessionListed={id:string,title:string|null,preview:string,at:string|null,archived:boolean,messages:number|null,tokens:number|null,parent?:string|null,branchedFrom?:string|null,started?:string|null};
+/** The last sentence of the reply that asks, the number the chat draws that message under, and when it was written (ms). */
+export type ChatQuestion={words:string,message:number,at:number};
 // What a session ended with (#4434): whether the Agent's last message asks its person something nobody has answered, and
-// its opening words as one plain line.
-export type SessionWords={asks:boolean,words:string};
+// its opening words as one plain line; and `unanswered`, that its last Turn failed with no answer to the person (#5385).
+export type SessionWords={asks:boolean,words:string,unanswered?:boolean,question?:ChatQuestion|null};
 export type SessionListRead={state:'found',sessions:SessionListed[],total:number}|{state:'missing'|'refused'|'unreachable',sessions:null,total:0};
 // One stored message of a session, as the Engine's messages route returns it: a person's message, the Agent's tool call,
 // the tool's answer or its reply, and the Engine's own compaction summary (a user message that starts with
@@ -37,7 +39,7 @@ export type SessionMessage={role:string,content?:unknown,timestamp?:number,tool_
 // The last messages of a session, a page at a time (#875). `prefix` is the page before the one asked for, when that one
 // starts in the middle of a turn: only its tool calls are read, so the first reply on the page still carries its steps.
 // `usage` is the session's token use, read beside the newest page only.
-export type SessionMessagesRead={state:'found',messages:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],more:boolean}|{state:'missing'|'refused'|'unreachable'|'older',messages:null,prefix:[],suffix:[],more:false,strayed?:true};
+export type SessionMessagesRead={state:'found',messages:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],rows:number,more:boolean}|{state:'missing'|'refused'|'unreachable'|'older',messages:null,prefix:[],suffix:[],more:false,strayed?:true};
 export type Agent={name:string,instructions:string,model:string|null,ready:boolean,displayName?:string|null,description?:string,descriptionAuto?:boolean,botTitle?:string|null};
 export type AgentRequest={name:string,instructions:string,model?:string|null};
 export type CreatedAgent={state:'created',agent:Agent}|{state:'exists'|'refused'|'unreachable'|'failed',agent:null};
@@ -54,7 +56,7 @@ export type RemovedAgent={state:'removed'|'missing'|'refused'|'unreachable'};
 export type ProfileApps={state:'found',apps:{key:string,state:import('./app-catalogue.mjs').AppState}[]}|{state:'refused'|'unreachable'|'failed',apps:null};
 // One recording as text (#160): the transcript, or why there is none. `unavailable` is the engine saying it has no
 // speech-to-text provider to use; an empty transcript is silence, not an error.
-export type Transcription={state:'transcribed',text:string}|{state:'unavailable'|'refused'|'unreachable'|'failed'};
+export type Transcription={state:'transcribed',text:string}|{state:'unavailable'|'refused'|'failed'}|{state:'unreachable',cause?:string};
 // The language an Agent's profile listens in (`stt.language`; null when the profile detects it itself), and the longest recording
 // it takes in seconds (`voice.max_recording_seconds`, the Engine's 120 when unset or unread; #1481).
 export type DictationSettings={state:'found',language:string|null,limit:number}|{state:'refused'|'unreachable'|'failed',language:null,limit:number};
@@ -88,20 +90,28 @@ export type StandingPermissions={state:'found',entries:string[]}|{state:'refused
 export type StandingRevoke={state:'revoked'|'gone'|'refused'|'unreachable'|'failed',removed?:'no'|'maybe'|'yes',unconfirmed?:true};
 // An Agent's Routine (#31): one cron job of its own Engine profile, as the contract reads it.
 export type RoutineSchedule={kind:string,expr:string|null,minutes:number|null,display:string|null};
-export type Routine={id:string,name:string,prompt:string,schedule:RoutineSchedule,timezone:string|null,on:boolean,state:'scheduled'|'paused'|'running'|'completed'|'error',nextRunAt:string|null,lastRunAt:string|null,lastStatus:'ok'|'failed'|null,lastError:string|null,toTeamChat:boolean,
+export type Routine={id:string,name:string,prompt:string,schedule:RoutineSchedule,timezone:string|null,on:boolean,state:'scheduled'|'paused'|'running'|'completed'|'error',nextRunAt:string|null,lastRunAt:string|null,lastStatus:'ok'|'failed'|null,lastCause:import('./run-cause.mjs').ModelCause|null,toTeamChat:boolean,
  // Its own model (null: the Agent's) and the Skills its run loads (none: the Agent's own), as the Engine's job holds them (#1258).
  // A provider the job holds with no model name reads as model ''.
  model:{provider:string|null,model:string}|null,skills:string[],
  // How it runs beyond its schedule (#3707, lib/engine/routines.mjs optionsOf).
  options:RoutineOptions,
  // It runs only when something is new in an App (#4204, lib/engine/routine-looks.mjs), null when it runs every time.
- look?:RoutineLook|null};
+ look?:RoutineLook|null,
+ // It starts when other Agents' Routines finish (#5424, lib/engine/routine-after.mjs), null when it runs by its schedule alone.
+ startsAfter?:RoutineStarts|null};
 // What a Routine looks at before its Agent is woken: an App's kind of record with a filter, `where` in the App's own words;
 // when it last looked and how that ended (`nothing` new, something `new`, `failed`, or `asked` for by hand with nothing new),
 // the wake-ups it saved, and when its Agent last ran and how that run ended (`ranAs`, the Engine's own word). `unread` when the plugin did not say.
 export type LookFilter={field:string,compare:'is'|'not'|'contains'|'more'|'less',value:string};
 export type RoutineLook={state:'unread',older?:true}|{state:'found',source:string,kind:string,name:string,filter:LookFilter|null,where:{field:string,compare:string,value:string}|null,
  lookedAt:string|null,outcome:'nothing'|'new'|'failed'|'asked'|null,saved:number,ranAt:string|null,ranAs:string|null};
+// What a Routine starts after: each source's Agent, name, how it stands today (`at`, when the run that state is of began) and its last good
+// run; whether the Routine's last fire woke nobody, and when its Agent last ran and how that ended. A source of an Agent the reader
+// does not see is only that (`agent` and `name` null; `state` too, but for an Agent that is no more). `profile` and the Engine's `id` of the Routine never
+// leave the server with the row (lib/agent-routines.mjs asShown).
+export type RoutineSource={profile?:string,id?:string,removed?:boolean,agent:string|null,name:string|null,state:'done'|'running'|'failed'|'not_run'|'paused'|'ended'|'gone'|'not_today'|'webhook'|null,at:string|null,goodAt:string|null};
+export type RoutineStarts={state:'unread',older?:true}|{state:'found',sources:RoutineSource[],slept:boolean,ranAt:string|null,ranAs:string|null};
 export type LookKinds={state:'found',kinds:{id:string,name:string}[]}|{state:'noApp'|'unread'|'older'|'unreachable'};
 export type LookFields={state:'found',fields:{id:string,name:string,type:string,compares:LookFilter['compare'][],options:{id:string,name:string}[]}[]}|{state:'noApp'|'unread'|'older'|'unreachable'};
 export type RoutineOptions={repeat:{times:number|null,completed:number},graceMinutes:number|null,catchUp:boolean|null,effort:string|null,toolsets:string[]|null,

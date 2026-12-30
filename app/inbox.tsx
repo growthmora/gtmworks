@@ -8,9 +8,11 @@ import { ShellIcon } from '@/components/shell-icon';
 import { useWaitingCount } from './approvals-count-pill';
 import { addon, noteFace, noteHref, noteWhen, noteWords, notesRead, onNotesRead, usePlanNotes, type Note, type NoteWords } from './plan-notes';
 import type { DoneItem } from '@/lib/approval-queue';
+import { endSaid } from '@/lib/agent-questions/words.mjs';
 import { locale } from '@/lib/i18n.mjs';
 import { toast } from './toast';
 import { yearSaid } from '@/lib/work-date.mjs';
+import { useTabName } from '@/app/tab-name';
 
 // Inbox (#3706; design-reference-layout #/inbox, app/r8-roles.js "per-person Inbox", app/r9-ui.js "Inbox's head counts
 // what it lists"): its own context panel, Waiting on you, Mentions, Board updates and Done, each with the count of what
@@ -32,6 +34,8 @@ function useUnreadNotes(slug:string,plan:boolean) {
  const mentions=held.notes.length;
  return {mentions,more:held.more,updates:held.more?undefined:held.unread-mentions,unread:held.unread};
 }
+/** How many items Done has, or, with `more`, at least has. */
+type DoneCount={count:number,more:boolean};
 /** A count as the panel and the head show it: "50+" past a full page. */
 const shownCount=(count:number,more:boolean)=>more?`${count}+`:String(count);
 
@@ -41,7 +45,7 @@ export function PlacePanel({inbox,children}:{inbox:ReactNode,children:ReactNode}
  return inbox&&/^\/c\/[^/]+\/approvals\/?$/.test(pathname)?inbox:children;
 }
 
-export function InboxPanel({slug,company,plan,drawnCount,drawnDone}:{slug:string,company:string,plan:boolean,drawnCount?:number,drawnDone?:number}) {
+export function InboxPanel({slug,company,plan,drawnCount,drawnDone}:{slug:string,company:string,plan:boolean,drawnCount?:number,drawnDone?:DoneCount}) {
  const {t}=useI18n(); const view=viewOf(useSearchParams().get('view'),plan);
  const waiting=useWaitingCount(company,drawnCount); const notes=useUnreadNotes(slug,plan);
  const entry=(to:InboxView,name:string,count:number|string|undefined,wait=false)=><Link key={to} className="sb-item inbox-entry" href={to==='waiting'?`/c/${slug}/approvals`:`/c/${slug}/approvals?view=${to}`}
@@ -53,7 +57,7 @@ export function InboxPanel({slug,company,plan,drawnCount,drawnDone}:{slug:string
     {entry('waiting','waitingOnYou',waiting,true)}
     {plan&&entry('mentions','inboxMentions',notes?shownCount(notes.mentions,notes.more):undefined)}
     {plan&&entry('updates','inboxBoardUpdates',notes?.updates)}
-    {entry('done','inboxDone',drawnDone)}
+    {entry('done','inboxDone',drawnDone&&shownCount(drawnDone.count,drawnDone.more))}
    </div>
   </nav>
  </>;
@@ -68,18 +72,19 @@ function inboxTitle(t:(name:string,...values:string[])=>string,waiting:number,me
 
 /** `drawn`: the waiting items the page drew from the server, so the head says Waiting on you with the page's first content,
  * before the board's Tasks that wait on the person are read (ADR 0030); the count with them follows. `doneDrawn`: the
- * items the person decided the page drew. */
-export function InboxHead({slug,company,plan,drawn,doneDrawn=0}:{slug:string,company:string,plan:boolean,drawn:number,doneDrawn?:number}) {
+ * items of Done the page drew. */
+export function InboxHead({slug,company,plan,drawn,doneDrawn}:{slug:string,company:string,plan:boolean,drawn:number,doneDrawn?:DoneCount}) {
  const {t}=useI18n(); const view=viewOf(useSearchParams().get('view'),plan);
  const waiting=useWaitingCount(company,drawn)??drawn; const notes=useUnreadNotes(slug,plan);
- const doneSaid=doneDrawn?t(...counted('inboxDoneCount',doneDrawn) as [string,...string[]]):'';
+ const doneSaid=doneDrawn?.count?t(...counted('inboxDoneCount',doneDrawn.count,shownCount(doneDrawn.count,doneDrawn.more)) as [string,...string[]]):'';
  const {title,said}=view==='waiting'?inboxTitle(t,waiting,notes?.mentions??0,!!notes?.more)
   :view==='done'?{title:t('inboxDone'),said:doneSaid}:{title:t(view==='mentions'?'inboxMentions':'inboxBoardUpdates'),said:''};
- useEffect(()=>{ document.title=`${title}${said?` · ${said}`:''} · gtmworks`; },[title,said]);
+ useTabName(said?`${title} · ${said}`:title);
  return <div className="heading m-0 min-w-0 inbox-head"><h1 className="page-title">{title}</h1>{said&&<span className="inbox-pill">{said}</span>}</div>;
 }
 
-/** Done (#3997): the items this person decided, newest decision first, read from waiting_items' resolved rows. */
+/** Done (#3997): the items this person decided, newest decision first, read from waiting_items' resolved rows, and the questions Agents
+ * left them that ended (#5559), each with how. */
 export function InboxDone({items,failed=false}:{items:DoneItem[],failed?:boolean}) {
  const {t}=useI18n();
  const when=(at:string)=>new Date(at).toLocaleString(locale,{day:'numeric',month:'short',...yearSaid(at),hour:'numeric',minute:'2-digit'});
@@ -89,6 +94,7 @@ export function InboxDone({items,failed=false}:{items:DoneItem[],failed?:boolean
   {!failed&&items.map(item=><article key={`${item.kind}:${item.id}`} className="inbox-card inbox-card--done" data-kind={item.kind}>
    <div className="inbox-card__body">
     <p className="inbox-card__t"><bdi dir="auto">{item.title}</bdi>{item.body&&<> <span className="inbox-card__sub" dir="auto">{item.body}</span></>}</p>
+    {item.question&&<p className="inbox-card__sub" dir="auto">{endSaid(item.question)}</p>}
     {item.asked_by&&<p className="inbox-card__sub"><bdi dir="auto">{item.asked_by}</bdi></p>}
    </div>
    <time className="inbox-card__at" dateTime={item.resolved_at}>{when(item.resolved_at)}</time>

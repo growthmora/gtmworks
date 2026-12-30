@@ -63,11 +63,12 @@ export async function serveDriver({host,port,token,launchServer,identity=hostIde
     else if(op==='browser') { browser??=await /** @type {NonNullable<typeof launchServer>} */ (launchServer)(host); send({id,endpoint:browser.wsEndpoint()}); }
     else if(op==='probes'&&probes) send({id,error:'the probes are already running'});
     else if(op==='probes') {
-     const {origin,cadence,clockBase,builds,inFlight}=message.options;
+     // `slowOver` left out by the proof (none given) is no limit: JSON has no Infinity.
+     const {origin,cadence,clockBase,builds,inFlight,slowOver}=message.options;
      // Each sample goes to the proof as it is answered; the driver keeps none.
      const journeys=new Proxy({},{set:(target,name,value)=>{ value.push=(/** @type {any} */ sample)=>{ send({name,sample}); return 0; }; return Reflect.set(target,name,value); }});
      const load=/** @type {number[][]} */ ([]); load.push=(row)=>{ send({load:row}); return 0; };
-     probes=probeThread({origin,cadence,clockBase,journeys,builds,inFlight,load},message.list);
+     probes=probeThread({origin,cadence,clockBase,journeys,builds,inFlight,load,slowOver},message.list);
      send({id,started:true});
     }
     else if(op==='builds') probes?.builds(message.builds);
@@ -121,13 +122,13 @@ export async function connectDriver(url,{pings=20}={}) {
  return {
   identity,clock:clockAtStart,measureClock:clock,
   browserEndpoint:async()=>/** @type {string} */ ((/** @type {any} */ (await ask({op:'browser'}))).endpoint),
-  /** @param {{origin:string,cadence:number,clockBase:number,journeys:Record<string,any[]>,builds:any,inFlight?:number,load?:number[][]}} options @param {any[]} list */
-  probes:({origin,cadence,clockBase,journeys,builds,inFlight=1,load},list)=>{
+  /** @param {{origin:string,cadence:number,clockBase:number,journeys:Record<string,any[]>,builds:any,inFlight?:number,load?:number[][],slowOver?:number}} options @param {any[]} list */
+  probes:({origin,cadence,clockBase,journeys,builds,inFlight=1,load,slowOver},list)=>{
    for(const journey of list) journeys[journey.name]=[];
    streamed=message=>{ if(message.sample&&journeys[message.name]) journeys[message.name].push(message.sample); else if(message.load) load?.push(message.load); };
    // The driver's thread reads its clock as `performance.timeOrigin + performance.now() - clockBase`: moved by the offset,
    // that is this side's run clock.
-   const started=ask({op:'probes',options:{origin,cadence,clockBase:clockBase+clockAtStart.offset,builds,inFlight},list});
+   const started=ask({op:'probes',options:{origin,cadence,clockBase:clockBase+clockAtStart.offset,builds,inFlight,slowOver},list});
    // A connection lost before the stop is that stop's failure, never an unhandled rejection that ends the proof.
    started.catch(()=>null);
    /** @type {Promise<void>|null} */ let stopped=null;

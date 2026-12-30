@@ -91,3 +91,9 @@ test('the ten minutes count from when the Engine stored the result, not the repl
  assert.equal(replyOfTurn([asked('1',{run:'a'}),replied('1',{created_at:oneAgo,subagents:[{id:'sa-1',state:'done',seconds:1200,endedAt:elevenAgo}]})],{run:'a'}).awaiting,undefined);
  assert.equal(replyOfTurn([asked('1',{run:'a'}),replied('1',{created_at:twentyAgo,subagents:[{id:'sa-1',state:'done',seconds:1,endedAt:oneAgo}]})],{run:'a'}).awaiting,true);
 });
+
+test('a Turn that ended with nothing to say is told so, never as unanswered nor by an earlier Turn\'s reply (#4679)', () => {
+ const page=[asked('1',{run:'a'}),replied('1',{body:'the plan'}),asked('2',{run:'b',silent:true})];
+ for(const of of [{run:'b'},undefined]) assert.deepEqual(replyOfTurn(page,of),{turn:[],stopped:false,cut:false,silent:true});
+ assert.equal(replyOfTurn(page,{run:'a'}).silent,undefined);
+});

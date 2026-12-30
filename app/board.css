@@ -9,10 +9,10 @@
 }
 
 /* The board fills the page under the sidebar, as the reference's view does; its columns scroll inside. */
-.gw .content:has(> .work-root > .board-view) { padding: 0; height: 100%; }
+.gw .content[data-kanban] { padding: 0; height: 100%; }
 /* Work's views (Kanban, Inbox) name their own face, as each page does (#3835); the frame names only the shell's. */
 .gw .work-root { font-family: var(--gw-font); }
-.gw .work-root:has(> .board-view) { height: 100%; display: flex; flex-direction: column; }
+.gw .work-root { height: 100%; display: flex; flex-direction: column; }
 .gw .work-root > .work-error { margin: var(--gw-r-lg, 16px) 32px 0; }
 .gw .board-view:not(.board-view--page) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .gw .board-view:not(.board-view--page) > * { flex: none; }
@@ -23,7 +23,7 @@
 .gw .board-view .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .gw .board-view .num { font-variant-numeric: tabular-nums; }
 .gw .board-view .od-fill { flex: 1 1 0; min-width: 0; }
-.gw .board-view .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw .board-view .od-truncate { display: block; max-width: 100%; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
 .gw .board-view .od-nowrap { white-space: nowrap; }
 .gw .board-view .od-clamp-3 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .gw .board-view .od-rail { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; padding-block: 2px; min-width: 0; }
@@ -38,7 +38,7 @@
    Kanban docs beside the board switcher (dist/index.js DocsLink). The line keeps to one line and is whole in its title. On a
    phone, where the top bar names the board and the first Task starts within the top 200px (#1780), the line is not drawn
    and the `?` stays in the one row of tools. */
-.gw .board-view .board-about { margin: 0; padding: var(--s6) var(--s8) 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gw .board-view .board-about { margin: 0; padding: var(--s6) var(--s8) 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); white-space: nowrap; overflow: clip visible; min-width: 0; text-overflow: ellipsis; }
 .gw .board-view .board-about + .board-tools { padding-top: var(--s3); }
 /* Where a person's work goes, under the header's line while the Plan board Add-on is on (#2984). */
 .gw .board-view .board-plan { margin: 0; padding: var(--s1) var(--s8) 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
@@ -85,6 +85,22 @@
 /* What every Agent under it waits for, said once (#4463). */
 .gw .waiting-view .waiting-why { margin: var(--s2) 0 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
 @media (max-width: 767px) { .gw .waiting-view .waiting-list { padding-inline: var(--s3); } }
+/* The chats that ended on a question nobody answered (#5560): one quiet line under what waits, never in its colour. */
+.gw .waiting-view .chats-left { max-width: calc(760px - 2 * var(--s8)); margin: 0 var(--s8) var(--s8); border: 1px solid var(--gw-border-1); border-radius: var(--gw-r-md); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
+.gw .waiting-view .waiting-list + .chats-left { margin-top: calc(var(--s2) - var(--s8)); }
+.gw .waiting-view .chats-left :is(p, ul) { margin: 0; }
+.gw .waiting-view .chats-left__line { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 44px; padding: var(--s2) var(--s4); border: 0; border-radius: var(--gw-r-md); background: none; font: inherit; color: inherit; text-align: start; }
+.gw .waiting-view .chats-left__line[aria-expanded="true"] { border-end-start-radius: 0; border-end-end-radius: 0; }
+@media (hover: hover) { .gw .waiting-view button.chats-left__line:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .waiting-view .chats-left__list { padding: 0; list-style: none; }
+.gw .waiting-view .chats-left__row { display: grid; gap: var(--s2); justify-items: start; padding: var(--s3) var(--s4); border-top: 1px solid var(--gw-border-1); }
+.gw .waiting-view .chats-left__top { display: flex; align-items: baseline; gap: var(--s2); width: 100%; }
+.gw .waiting-view .chats-left__top b { font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .waiting-view .chats-left__top time { flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .waiting-view .chats-left__words { width: 100%; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+@media (hover: hover) { .gw .waiting-view .chats-left__words:hover { color: var(--gw-text-1); text-decoration: underline; } }
+.gw .waiting-view .chats-left .chats-left__error { color: var(--gw-danger-text); }
+@media (max-width: 767px) { .gw .waiting-view .chats-left { margin-inline: var(--s3); } .gw .waiting-view .chats-left__row .btn { min-height: 44px; } .gw .waiting-view .chats-left__words { padding-block: 10px; } }
 /* "Show archived" (#2154): a tick that puts the archived Tasks in the columns' place, and takes them away again. */
 .gw .board-view .board-tools .bt-check { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--gw-fs-sm); color: var(--gw-text-2); cursor: pointer; }
 .gw .board-view .board-tools .bt-check input { accent-color: var(--gw-primary); }
@@ -119,7 +135,9 @@
 }
 .gw .board-view .col.is-over { background: var(--gw-bg-active); box-shadow: inset 0 0 0 1.5px var(--gw-text-1); }
 .gw .board-view .col.is-blocked { box-shadow: inset 0 0 0 1.5px var(--gw-border-1); }
-.gw .board-view .col.is-blocked .col__body { opacity: .5; }
+/* The whole list at once: dimmed Task by Task, a year's list was styled Task by Task as one was picked up (#5415). */
+.gw .board-view .col.is-blocked .col__body { opacity: .25; }
+.gw .board-view .col.is-blocked .kcard.is-drag-src { opacity: 1; }
 .gw .board-view .col__head { display: flex; align-items: center; gap: var(--s2); height: 48px; padding-inline: var(--s4) var(--s2); }
 .gw .board-view .col__name { margin: 0; font-size: var(--gw-fs-base); line-height: 1; font-weight: var(--gw-fw-semibold); text-transform: none; letter-spacing: normal; color: var(--gw-text-1); }
 .gw .board-view .col__count { margin: 0; padding: 0; background: none; font-size: var(--gw-fs-xs); color: var(--gw-text-3); font-weight: var(--gw-fw-regular); }
@@ -144,10 +162,10 @@
 .gw .board-view .kcard:active { transform: scale(0.985); }
 .gw .board-view .kcard:has(a:focus-visible) { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
 .gw .board-view .kcard.is-drag-src { opacity: .35; transform: none; background: transparent; box-shadow: inset 0 0 0 1px var(--gw-border-1); }
-/* The carried Card leans with the pointer's speed (#131; design-reference: dragMove): the board sets --gw-tilt each frame. */
+/* The carried Card. It leans with the pointer's speed (#131; design-reference: dragMove) by the transform of the box that
+   carries it (components/board-carry.ts), so nothing inside it is styled again as it moves (#5415). */
 .gw .kcard--ghost {
-  box-shadow: var(--gw-border-2) 0 0 0 0.5px, var(--gw-shadow-modal); transform: rotate(calc(2deg + var(--gw-tilt, 0deg))) scale(1.03); cursor: grabbing;
-  transform-origin: 50% 30%; will-change: transform;
+  box-shadow: var(--gw-border-2) 0 0 0 0.5px, var(--gw-shadow-modal); cursor: grabbing;
 }
 /* The carried Card is drawn from the document's body, outside the shell, and follows the pointer: it never catches it, so
    the Card under the finger is the one read (#174). */
@@ -207,6 +225,29 @@
 .gw .board-view .mcard__who b { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
 .gw .board-view .mcard__time { flex: none; color: var(--gw-text-3); }
 .gw .board-view .mcard__q { font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-1); }
+/* A question an Agent left (#5559): whole enough to answer where it stands. Its words follow their own direction, its buttons the
+   interface's, and a long answer wraps inside its button. */
+.gw .waiting-view .qcard { display: flex; gap: var(--s3); padding: var(--s4); border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 1px solid var(--gw-wait); }
+.gw .waiting-view .qcard__face { flex: none; }
+.gw .waiting-view .qcard__body { flex: 1 1 0; min-width: 0; display: grid; gap: var(--s3); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); overflow-wrap: anywhere; }
+.gw .waiting-view .qcard :is(p, h2) { margin: 0; }
+.gw .waiting-view .qcard__top { display: flex; align-items: baseline; gap: var(--s2); }
+.gw .waiting-view .qcard__top b { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
+.gw .waiting-view .qcard__time { flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .waiting-view .qcard__changed { padding: var(--s2) var(--s3); border-radius: var(--gw-r-sm); background: var(--gw-wait-bg); color: var(--gw-wait-text); }
+.gw .waiting-view .qcard__words { display: grid; gap: 2px; text-align: start; }
+.gw .waiting-view .qcard__q { padding-bottom: 4px; font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); line-height: 1.5; color: var(--gw-text-1); }
+.gw .waiting-view .qcard__pick { padding-top: 6px; color: var(--gw-text-1); }
+.gw .waiting-view .qcard__label { color: var(--gw-text-2); }
+.gw .waiting-view .qcard__acts { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.gw .waiting-view .qcard__acts .btn { height: auto; min-height: 32px; max-width: 100%; padding-block: 5px; border-radius: var(--gw-r-sm); white-space: normal; text-align: start; overflow-wrap: anywhere; }
+.gw .waiting-view .qcard__acts .btn:disabled { opacity: .6; cursor: default; }
+.gw .waiting-view .qcard__quiet { background: none; color: var(--gw-text-2); font-weight: var(--gw-fw-regular); }
+@media (hover: hover) { .gw .waiting-view .qcard__quiet:hover:not(:disabled) { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .waiting-view .qcard__write { display: grid; gap: var(--s2); }
+.gw .waiting-view .qcard__write textarea { width: 100%; min-height: 72px; padding: var(--s2) 10px; border: 1px solid var(--gw-border-2); border-radius: var(--gw-r-sm); background: var(--gw-bg-input); color: var(--gw-text-1); font-size: var(--gw-fs-base); line-height: 1.6; resize: vertical; }
+.gw .waiting-view .qcard__error { color: var(--gw-danger-text); }
+@media (max-width: 767px) { .gw .waiting-view .qcard { gap: var(--s2); padding: var(--s3); } .gw .waiting-view .qcard__acts .btn { min-height: 44px; } }
 /* A learning suggestion, decided where it waits (#25; design-reference: .ln-row, .ln-meta, .ln-acts) */
 .gw .board-view .mcard--rule .mcard__q { overflow-wrap: anywhere; }
 .gw .board-view .ln-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: var(--gw-fs-xs); line-height: 1.6; color: var(--gw-text-3); }
@@ -220,7 +261,6 @@
 @media (prefers-reduced-motion: reduce) {
   .gw .board-view .kcard, .gw .board-view .col, .gw .board-view .chip { transition: none; }
   .gw .board-view .kcard:hover { transform: none; }
-  .gw .kcard--ghost { transform: none; }
   .gw .board--enter .kcard .bar__fill { animation: none; }
 }
 @media (pointer: coarse) { .gw .kcard[data-card-id] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } .gw .kcard a { -webkit-user-drag: none; } }
@@ -398,7 +438,7 @@
 /* The board a Card of Waiting on you is on (#3338), named above its title: those places read every board of the Company. */
 .gw .kt-board { display: inline-flex; align-items: center; gap: 3px; min-width: 0; max-width: 100%; height: 18px; padding: 0 6px; border-radius: var(--gw-r-full); background: var(--gw-bg-tertiary); color: var(--gw-text-2); white-space: nowrap; overflow: hidden; }
 .gw .kt-board .gw-icon { width: 13px; height: 13px; flex: none; }
-.gw .kt-board bdi { overflow: hidden; text-overflow: ellipsis; }
+.gw .kt-board bdi { overflow: clip visible; min-width: 0; text-overflow: ellipsis; }
 .gw .kt-warn { display: inline-flex; align-items: center; flex: none; }
 .gw .kt-warn .gw-icon { width: 14px; height: 14px; }
 .gw .kt-warn--warning { color: var(--gw-wait-text); }
@@ -450,18 +490,14 @@
 .gw .board-view .ib:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
 .gw .board-view .bf-menu { position: absolute; z-index: 60; top: calc(100% + 6px); inset-inline: 0 auto; width: 260px; max-height: min(420px, 60vh); overflow-y: auto; }
 .gw .board-view .bf-menu .menu__item[aria-checked="true"] { background: var(--gw-bg-active); }
-.gw .board-view .bf-menu .menu__t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gw .board-view .col.is-blocked .col__body:has(> .col__note) { opacity: 1; }
-.gw .board-view .col.is-blocked .col__body > :not(.col__note) { opacity: .5; }
-.gw .board-view .col__note { display: none; margin: 0; padding: var(--s2) var(--s3); border-radius: var(--gw-r-sm); background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-size: var(--gw-fs-xs); line-height: 1.5; }
-.gw .board-view .col.is-blocked .col__note { display: block; }
+.gw .board-view .bf-menu .menu__t { min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 .gw .board-view .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 @media (max-width: 767px) { .gw .board-view .bf-menu { width: min(340px, calc(100vw - 16px)); } }
 
 /* The board switcher (#2162): the Engine's boards, their counts and the acts of an Administrator or a Manager. */
 .gw .board-view .bsw__button { gap: var(--s2); }
 .gw .board-view .bsw__button .gw-icon { --b-icon: 16px; }
-.gw .board-view .bsw__label { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.gw .board-view .bsw__label { max-width: 180px; overflow: clip visible; min-width: 0; text-overflow: ellipsis; }
 .gw .board-view .bsw__n { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .board-view .bsw { width: min(440px, calc(100vw - 32px)); max-height: min(640px, calc(100vh - 48px)); padding: var(--s4) var(--s4) var(--s5); overflow-y: auto; }
 .gw .board-view .bsw__head { display: flex; align-items: center; gap: var(--s3); padding-inline-start: var(--s2); }
@@ -482,12 +518,28 @@
 .gw .board-view .bsw__plan { display: flex; align-items: center; gap: var(--s2); padding: var(--s3) var(--s2) 0; }
 .gw .board-view .bsw__plan .gw-icon { --b-icon: 16px; flex: none; }
 .gw .board-view .bsw__buttons { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s2); }
+.gw .board-view .bsw__about { display: block; color: var(--gw-text-3); font-size: var(--gw-fs-xs); }
+.gw .board-view .bsw__acts .ib.is-on { color: var(--gw-text-1); }
+.gw .board-view .bsw__form .bsw__icon { width: 72px; text-align: center; }
+.gw .board-view .bsw__form .bsw__check { display: flex; align-items: center; gap: var(--s2); min-height: 36px; color: var(--gw-text-1); }
+.gw .board-view .bsw__form .bsw__check input { min-height: 0; accent-color: var(--gw-primary); }
+.gw .board-view .bsw__form p { margin: 0; }
 @media (hover: hover) { .gw .board-view .bsw__pick:hover { background: var(--gw-bg-elevated-hover); } }
+/* The boards a person pinned as tabs (#4908), above the columns. */
+.gw .board-mark { flex: none; width: 18px; text-align: center; line-height: 1; }
+.gw .board-view .board-pins { display: flex; gap: var(--s1); padding: var(--s2) var(--s4) 0; overflow-x: auto; scrollbar-width: none; flex: none; }
+.gw .board-view .board-pin { display: inline-flex; align-items: center; gap: var(--s2); flex: none; max-width: 200px; height: 32px; padding: 0 var(--s3); border: 0; border-radius: var(--gw-r-md); background: transparent; color: var(--gw-text-2); font: inherit; font-size: var(--gw-fs-sm); touch-action: manipulation; }
+.gw .board-view .board-pin .gw-icon { --b-icon: 16px; flex: none; }
+.gw .board-view .board-pin.is-current { background: var(--gw-bg-active); color: var(--gw-text-1); }
+.gw .board-view .board-pin.is-carried { position: relative; z-index: 1; background: var(--gw-bg-elevated); }
+.gw .board-view .board-pin.is-over { box-shadow: var(--gw-ring-hairline); }
+@media (hover: hover) { .gw .board-view .board-pin:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+@media (pointer: coarse) { .gw .board-view .board-pin { height: 44px; } }
 @media (max-width: 767px) {
   /* The switcher is a mark and the chevron on a phone, where the one row of tools has no room for a board's name (#2162). */
   .gw .board-view .bsw__button .bsw__label, .gw .board-view .bsw__button .bsw__n, .gw .board-view .bsw__button > .gw-icon:last-child { display: none; }
   .gw .board-view .bsw__pick { min-height: 48px; }
 }
 
-/* The tooltips of a face's badges sit above the title link that covers the card, so hovering one reaches it (#2156). */
-.gw .kcard .kt-warn, .gw .kcard .kt-pri, .gw .kcard .kt-prog, .gw .kcard .kt-links, .gw .kcard .kt-comments, .gw .kcard .kt-age { position: relative; z-index: 1; }
+/* The tooltips of a face's badges sit above the title link that covers the card, so hovering one reaches it (#2156); a press on one goes to that link (app/board-card.tsx, #5185). */
+.gw .kcard .kt-warn, .gw .kcard .kt-pri, .gw .kcard .kt-prog, .gw .kcard .kt-links, .gw .kcard .kt-comments, .gw .kcard .kt-age { position: relative; z-index: 1; cursor: pointer; }

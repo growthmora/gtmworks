@@ -1,0 +1,5 @@
+{
+ "issue": 5111,
+ "date": "2026-12-25",
+ "en": { "title": "A long agent name no longer hides the search box", "body": "In a narrow window, the top bar now shortens a long name on your main agent, so the search box beside it always shows its words." }
+}

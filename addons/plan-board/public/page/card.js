@@ -1,5 +1,7 @@
+import { otherBoards } from './other-boards.js';
 import { api, between, boardPage, canChange, canvas, colours, colourWords, editRefusal, el, neighboursAmong, notice, photoCredit, t, visitor } from './shared.js';
 import { drawCardActs } from './acts.js';
+import { drawCardContent } from './content.js';
 import { drawCardButtons } from './buttons.js';
 import { boardId, current, holdUntilDrawn, listOf, write } from './board.js';
 import { coverOf, draw, drawFront, drawShownView, frontFocus, progressOf, votesSaid } from './lists.js';
@@ -22,14 +24,15 @@ import { chip } from './front-parts.js';
 import { filterOn } from '../card-filter.mjs';
 import { icon } from '../card-icons.js';
 import { placeCardPopover, popoverTrigger, sideOf } from './popover-place.js';
-import { popoverHead } from './popover-parts.js';
-import { colourBlindSwitch, doneButton, drawDates, drawTitle, watchSticky } from './card-parts.js';
+import { firstIn, popoverHead } from './popover-parts.js';
+import { colourBlindSwitch, doneButton, drawDates, drawTitle, seeComments, watchSticky } from './card-parts.js';
 import { drawMirror } from './card-mirror.js';
 import { drawCardMenu } from './card-menu.js';
 import { takeFiles } from './card-drop.js';
 import { cardSize, sizeButton } from './card-size.js';
+import { boardInert, underHead } from './card-beside.js';
 import { drawCell, endCell } from './table-cells.js';
-import { drawIn } from './draw-in.js';
+import { drawIn, standing } from './draw-in.js';
 // The labels' switch is drawn from the labels popover too (card-popovers.js), as it always was through this module.
 export { colourBlindSwitch };
 
@@ -83,7 +86,7 @@ export function openCard(id, { push = true, replace = false } = {}) {
   const another = held.opened !== id || held.quick || Boolean(held.cell);
   // A card opened whole is never in the quick editor, nor holds another card's draft there (#1378).
   held.cell = null; held.opened = id; held.popover = null; held.popoverFrom = null; held.actionsOpen = false; held.editing = null; held.search = ''; held.viewing = null; held.quick = false; held.quickDraft = null;
-  if (another) { startHistory(id); held.opening++; }
+  if (another) { startHistory(id); held.opening++; held.describing = null; }
   // Opened anew, the card is the latest of the person's recent cards (#2451), which the search box offers: only a note,
   // so a failure to write it changes nothing on the page.
   if (another && !visitor) api('POST', `cards/${id}/viewed`).catch(() => {});
@@ -235,18 +238,6 @@ export const cardWindow = el('div', { class: 'card-backdrop', hidden: true, onpo
 // it after; its window says so as it is drawn.
 region('card', () => cardWindow.querySelector('.card-window'));
 
-/**
- * While a card is open the board behind it is inert: no pointer, focus or reader reaches it. Share opened over the card
- * from its comment's @ list (#2940, sharing.js showShare) is not behind it. The side peek and Open full on a computer leave
- * the board's head row usable (#3810): a press in it closes the card first, as a press on the board does, so what the head
- * opens stands where the card was, and the head keeps the keyboard.
- */
-// A Table cell's editor (table-cells.js, .cell-host) keeps the whole board behind it, head included (#3810's review).
-const wide = matchMedia('(min-width: 750px)'), sidePeekOpen = () => Boolean(cardWindow.querySelector(':scope > .card-back:not(.cell-host)')) && wide.matches;
-// A window widened or narrowed with the card open frees or holds the head again, and the peek stands under it.
-wide.addEventListener('change', () => { if (!held.opened || cardWindow.hidden) return; boardInert(true); cardWindow.style.setProperty('--card-top', `${Math.max(0, document.querySelector('.board-head')?.getBoundingClientRect().bottom ?? 0)}px`); });
-export const boardInert = on => { const head = on && sidePeekOpen(); for (const child of boardPage.children) if (child !== cardWindow && !child.matches('.share-blanket.over-card')) child.inert = on && !(head && child.matches('.board-head')); };
-document.addEventListener('click', event => { if (!held.opened || held.quick || held.cell || !sidePeekOpen() || !event.target.closest?.('.board-head')) return; const pressed = event.target.closest('button, a[href], [tabindex]'); closeCard(); pressed?.focus(); }, true);
 export function drawCard() {
   // Not under a finger held on a part of it (touch-drag.js): drawn once the hold ends (board.js idle).
   if (held.fingerHeld) { held.drawWaits = []; holdUntilDrawn('card'); return; }
@@ -256,6 +247,7 @@ export function drawCard() {
   const { card, list } = found; if (held.cell) return drawCell(card, list); // a Table cell's popover (table-cells.js): alone, under its cell
   // Focus inside the card stays on the control drawn in its place, or else on the card itself.
   const hadFocus = cardWindow.contains(document.activeElement);
+  const inPopover = hadFocus && Boolean(document.activeElement.closest('.popover')); // it stays in it, its control named or not (#4455)
   // A checklist or an item saved meanwhile has its id in place of the one it had on the page.
   const focused = hadFocus ? (document.activeElement.dataset.focus?.replace(/pending-\d+/g, id => savedAs.get(id) ?? id) ?? null) : null;
   // A title being typed goes on in the title drawn in its place, when it is the same card's: it is the person's, and a title
@@ -276,23 +268,24 @@ export function drawCard() {
   // On a phone the card's columns do not scroll, the card does: it keeps its place too, or it jumps to its top under a finger
   // on it each time it is drawn again (#2546).
   const windowScroll = drawn?.querySelector('.card-window')?.scrollTop ?? 0;
+  // The comment or description being typed in stands on the screen where it stood, with the list open under it (#5482).
+  const standAgain = standing(drawn && (writing || historyBox.contains(document.activeElement)) ? document.activeElement : null, drawn?.querySelector('.card-body'));
   // `typingIn`, what was being typed in the card's comments and activity (#1376), keeps its caret.
   const put = (box, typingIn = null, typedAt = null) => {
     // Every window says what the card's reads are, whichever drew it (the card's back, a mirror's or the quick editor, #2890).
     if (box.classList?.contains('card-window')) box.setAttribute('aria-busy', busyOf('card'));
-    // The peek slides in when a card is opened anew, not at each redraw of the same card (#3703, work-card.css).
-    if (!drawn) box.classList?.add('is-arriving');
+    // The peek slides in when a card is opened anew, not at each redraw of the same card, nor as another card takes its place (#3703, #5170).
+    if (!drawn && !cardWindow.querySelector(':scope > .card-back:not(.cell-host)')) box.classList?.add('is-arriving');
     box = drawIn(cardWindow, box);
     cardWindow.classList.remove('is-cell'); cardWindow.classList.toggle('quick', Boolean(held.quick));
     cardWindow.hidden = false;
-    // The side peek and Open full stand under the board's head row, which stays in view (#3703, work-card.css).
-    cardWindow.style.setProperty('--card-top', `${Math.max(0, document.querySelector('.board-head')?.getBoundingClientRect().bottom ?? 0)}px`);
+    underHead();
     boardInert(true);
     const main = box.querySelector('.card-main'), side = box.querySelector('.card-side');
-    if (main) main.scrollTop = mainScroll;
-    if (side) side.scrollTop = sideScroll;
     // The side peek scrolls its body, the card and its comments as one column (#3703).
-    const body = box.querySelector('.card-body'); if (body) body.scrollTop = bodyScroll;
+    const body = box.querySelector('.card-body');
+    const scrollBack = () => { if (main) main.scrollTop = mainScroll; if (side) side.scrollTop = sideScroll; if (body) body.scrollTop = bodyScroll; };
+    scrollBack();
     // A popover stands under the button that opened it (#2351, #2355, #2356): the open card's by Trello's rule
     // (popover-place.js), the quick editor's by its own (fronts.css).
     const shown = box.querySelector('.popover');
@@ -302,13 +295,16 @@ export function drawCard() {
     if (typingIn?.isConnected) { typingIn.focus(); if (typedAt) typingIn.setSelectionRange(...typedAt); }
     else {
       // With an attachment open in the viewer, a redraw keeps the focus in the viewer, not on the card behind it.
-      if (hadFocus) (focused && box.querySelector(`[data-focus="${focused}"]`) || (held.viewing && cardWindow.querySelector('.viewer')) || box).focus();
+      if (hadFocus) (focused && box.querySelector(`[data-focus="${focused}"]`) || (inPopover && shown && firstIn(shown)) || (held.viewing && cardWindow.querySelector('.viewer')) || box).focus();
       if (typing && document.activeElement.matches('textarea, input[type="text"]')) document.activeElement.setSelectionRange(...typing);
     }
     if (keptAt) { const again = box.querySelector('.popover input[type="search"]'); again?.focus(); again?.setSelectionRange(...keptAt); }
     if (writing && held.describing?.area.isConnected) { held.describing.area.focus(); held.describing.area.setSelectionRange(writing[0], writing[1]); held.describing.area.scrollTop = writing[2]; }
     // Focusing a control scrolls the card to it or to its top: it is put back where it was after the focus.
     box.scrollTop = windowScroll;
+    // So are its columns under a field being typed in: a person who scrolled away from it is not pulled back (#5482).
+    if (typingIn || writing) scrollBack();
+    standAgain([main, side, body, box]);
   };
   // The quick editor (#1378) is drawn in the card's place, over its front.
   if (held.quick) return put(drawQuick(card, list));
@@ -422,7 +418,7 @@ export function drawCard() {
   const mainBox = el('div', { class: 'card-main' },
     el('div', { class: 'card-sticky-wrap' }, sticky), archivedNote, badge,
     el('section', { class: 'card-header' }, doneButton(card, live), title), watchingMark, actrow, data,
-    drawDescription(card, live), drawCardFields(card, live), drawCardLocation(card, live), drawAttachments(card), drawChecklists(card),
+    drawDescription(card, live), drawCardFields(card, live), drawCardLocation(card, live), drawAttachments(card), drawCardContent(card, live), drawChecklists(card),
     drawCardButtons(card, live), drawCardActs(card, live));
   const side = pane ? el('aside', { class: 'card-side', 'aria-label': t('commentsActivity') }, historyBox) : null;
   const box = el('section', { class: `card-window card-back${cardSize()}${pane ? '' : ' no-pane'}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id,
@@ -441,7 +437,11 @@ export function drawCard() {
     live ? el('button', { type: 'button', 'data-focus': 'nav-auto', 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === 'cardAutomation'),
       onclick: () => openPopover('cardAutomation') }, icon('bolt'), el('span', { class: 'card-nav-label', text: t('automations') })) : null,
     live ? el('span', { class: 'vsep', 'aria-hidden': 'true' }) : null,
-    el('button', { type: 'button', 'data-focus': 'nav-comments', 'aria-pressed': String(pane), onclick: () => { held.pane = !held.pane; drawCard(); cardWindow.querySelector('[data-focus="nav-comments"]')?.focus(); } },
+    el('button', { type: 'button', 'data-focus': 'nav-comments', 'aria-pressed': String(pane), onclick: () => {
+      // On and out of sight, the press shows them (#5456); else it puts them away, or back and into sight.
+      if (pane && seeComments(cardWindow)) return;
+      held.pane = !held.pane; drawCard(); seeComments(cardWindow); cardWindow.querySelector('[data-focus="nav-comments"]')?.focus();
+    } },
       icon('comment'), el('span', { class: 'card-nav-label', text: t('comments') }))));
   if (live) takeFiles(box, card);
   // The viewer is modal: the card behind it is out of reach of the keyboard and of screen readers while it is open.
@@ -531,9 +531,7 @@ export function drawPlace(card, list, mode, moving = [card.id]) {
     fillPlaces();
   };
   fillLists();
-  api('GET', 'boards').then(boards => {
-    for (const one of boards) if (one.id !== held.board.id && (one.role === 'admin' || one.role === 'member')) boardSelect.append(el('option', { value: one.id, dir: 'auto', text: one.name }));
-  }, () => {});
+  const readBoard = otherBoards(boardSelect);
   boardSelect.addEventListener('change', async () => {
     const chosen = boardSelect.value;
     target = null;
@@ -541,7 +539,7 @@ export function drawPlace(card, list, mode, moving = [card.id]) {
     placeSelect.replaceChildren();
     if (chosen === held.board.id) target = { id: held.board.id, name: held.board.name, lists: held.board.lists };
     else {
-      try { const read = await api('GET', `boards/${chosen}`); if (boardSelect.value === chosen) target = { id: chosen, name: read.name, lists: read.lists }; }
+      try { const read = await readBoard(chosen); if (!read || boardSelect.value !== chosen) return; target = read; }
       catch { if (boardSelect.value === chosen) notice(t('loadFailed')); return; }
     }
     if (target?.id === boardSelect.value) fillLists();
@@ -573,7 +571,9 @@ export function openPopover(name, about = null, from = null, viaMenu = false) {
   // Attachment › Recent and the card's Automation are read anew each time they open (card-bar.js, #2551).
   if (held.popover === 'attach') held.recentAttach = null;
   if (held.popover === 'cardAutomation') held.cardRules = null;
-  drawCard(); cardWindow.querySelector('.popover input, .popover select, .popover button')?.focus();
+  drawCard();
+  const shown = cardWindow.querySelector('.popover');
+  if (shown) firstIn(shown).focus();
 }
 
 /** A label as a chip: its colour, its name, and in colour-blind mode its hue's pattern. */

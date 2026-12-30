@@ -1,0 +1,5 @@
+{
+ "issue": 5242,
+ "date": "2026-12-26",
+ "en": { "title": "Put what you settled in a chat on a whiteboard", "body": "Open the menu under an Agent's reply and press Put on a whiteboard: pick the board, add a line if you like, and the Agent writes it there with its reasons, its evidence and a link back to the chat. It lands as Proposed; the card under the answer says how many nodes wait for your yes and opens the first." }
+}

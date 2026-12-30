@@ -9,7 +9,7 @@ import { engineServing } from './engine-records.mjs';
 import { refreshPrompts } from '../lib/engine/plugin.mjs';
 
 // #1923: a Company knowledge edit reaches the Conversations already open because gtmworks's plugin records the Engine's
-// own profile-wide refresh epoch (hermes_state_prompt_refresh.py request_prompt_refresh) in every Agent profile. Over the
+// own profile-wide refresh epoch (its storage interface's sessions.request_prompt_refresh) in every Agent profile. Over the
 // plugin's own Python with a stand-in of the Engine's profile list and shared state.db store, whose epoch is the
 // Engine's own SQL on a real SQLite file; and over the Hermes wire fake through the driver.
 const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmworks-plugin');
@@ -36,11 +36,11 @@ for name in names:
 PROFILE_KEY = "prompt_refresh.epoch"
 SESSION_KEY_PREFIX = "prompt_refresh.epoch:"
 class Store:
-    """hermes_state_prompt_refresh.SessionPromptRefreshMixin.request_prompt_refresh, on the profile's state.db."""
-    def __init__(self, path):
-        self.path = path
-    def request_prompt_refresh(self, session_id=None):
-        key = PROFILE_KEY if session_id is None else SESSION_KEY_PREFIX + session_id
+    """session_store.py refresh_prompts: what the Engine's sessions.request_prompt_refresh writes in the profile's store."""
+    def __init__(self, home):
+        self.home, self.path = home, home / 'state.db'
+    def refresh_prompts(self):
+        key = PROFILE_KEY
         conn = sqlite3.connect(str(self.path))
         try:
             row = conn.execute("SELECT MAX(CAST(value AS INTEGER)) FROM state_meta WHERE key = ? OR substr(key, 1, ?) = ?",
@@ -53,10 +53,10 @@ class Store:
             conn.close()
 acquired = []
 released = []
-def acquire(path):
-    acquired.append(path.parent.name)
-    return Store(path)
-engine = types.SimpleNamespace(profiles=lambda: listed, acquire=acquire, release=lambda db: released.append(db.path.parent.name))
+def acquire(home):
+    acquired.append(home.name)
+    return Store(home)
+engine = types.SimpleNamespace(profiles=lambda: listed, acquire=acquire, release=lambda db: released.append(db.home.name))
 
 out = {'first': prompts.refresh(None, engine=engine), 'second': prompts.refresh({}, engine=engine)}
 for name, asked in (('session', {'session_id': 'abc'}), ('profile', {'profile': 'co-x'}), ('list', []), ('text', 'all')):
@@ -67,10 +67,10 @@ for name, asked in (('session', {'session_id': 'abc'}), ('profile', {'profile': 
         out[name] = 'ValueError'
 # A profile whose store cannot be written: the others are still refreshed, and the request fails naming it.
 broken = listed[2].name
-def failing(path):
-    if path.parent.name == broken:
+def failing(home):
+    if home.name == broken:
         raise OSError('database is locked')
-    return acquire(path)
+    return acquire(home)
 engine_broken = types.SimpleNamespace(profiles=engine.profiles, acquire=failing, release=engine.release)
 try:
     prompts.refresh(None, engine=engine_broken)

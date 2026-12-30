@@ -80,6 +80,7 @@ const sentenceKeys = {
   'board.background': 'didBoardBackground',
   // Board templates (#1383).
   'board.template': 'didBoardTemplate',
+  'board.content_reviewer': 'didContentReviewer', 'card.content_submitted': 'didContentSubmitted', 'card.content_withdrawn': 'didContentWithdrawn', 'card.content_answered': 'didContentAccepted', 'card.content_allowed': 'didContentAllowed',
   // Board features and Custom Fields (#1386).
   'board.feature': 'didFeatureOn', 'field.created': 'didFieldCreated', 'field.changed': 'didFieldRenamed', 'field.moved': 'didFieldMoved',
   'field.deleted': 'didFieldDeleted', 'card.field_set': 'didCardFieldSet', 'card.field_changed': 'didCardFieldChanged', 'card.field_cleared': 'didCardFieldCleared',
@@ -123,6 +124,9 @@ export function sentenceOf(entry) {
   else if (entry.kind === 'card.template' && after.template === false) key = 'didCardUntemplated';
   // With Hide votes on, another's vote names nobody (#3074): it is told as someone's.
   else if ((entry.kind === 'card.voted' || entry.kind === 'card.unvoted') && !entry.person) key = entry.kind === 'card.voted' ? 'didCardVotedHidden' : 'didCardUnvotedHidden';
+  // A board's content reviewer named or removed, and an answer by what it is (#5555).
+  else if (entry.kind === 'board.content_reviewer') { detail = subject; if (!after.person) key = 'didContentReviewerNone'; }
+  else if (entry.kind === 'card.content_answered') key = { changes: 'didContentChanges', rejected: 'didContentRejected' }[after.answer] ?? key;
   // A card merged into this one is named by its entry (#1379).
   else if (entry.kind === 'card.merged') detail = after.name ?? '…';
   else if (entry.kind === 'member.role') { detail = subject; extra = roleWord(after.role); }

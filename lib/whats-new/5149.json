@@ -1,0 +1,5 @@
+{
+ "issue": 5149,
+ "date": "2026-12-25",
+ "en": { "title": "Turn a branch of a whiteboard into Tasks", "body": "Choose a branch or several nodes and press Turn into Tasks. You see the list first, with an Agent for each and what it waits for; one press makes them all, in order, and each starts when the one before it is done." }
+}

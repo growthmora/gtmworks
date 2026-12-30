@@ -1,5 +1,6 @@
+import { readOrder } from './read-order.js';
 import { drawPopoverAct } from './acts.js';
-import { api, boardPage, canChange, cutShort, el, failedWith, notice, say, t } from './shared.js';
+import { api, boardPage, canChange, cutShort, el, failedWith, notice, say, t, writeIn } from './shared.js';
 import { current, write } from './board.js';
 import { fileAddress, stickerImage } from './lists.js';
 import { cardWindow, drawCard, openPopover, redrawFront, saveCard, when } from './card.js';
@@ -89,7 +90,7 @@ export function drawAttachments(card) {
         held.board?.you?.mayComment ? el('button', { type: 'button', class: 'act', 'data-focus': `comment-${attachment.id}`, 'aria-label': t('commentOnAttachment', attachment.name),
           title: t('commentOnAttachment', attachment.name), text: t('commentAct'), onclick: () => commentAbout(attachment.url ? `[${attachment.name.replace(/[[\]]/g, '')}](${attachment.url.replace(/\(/g, '%28').replace(/\)/g, '%29')})` : `**${attachment.name.replace(/\*/g, '')}**`) }) : null,
         canChange ? el('button', { type: 'button', class: 'act', 'data-focus': `edit-${attachment.id}`, 'aria-label': t('editAttachment', attachment.name), title: t('editAttachment', attachment.name), text: '✎',
-          onclick: () => { held.popover = 'attachment'; held.editing = { id: attachment.id, name: attachment.name, drawn: attachment.name, deleting: false }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } }) : null,
+          onclick: () => { held.popover = 'attachment'; held.editing = { id: attachment.id, name: attachment.name, drawn: attachment.name, deleting: false }; drawCard(); writeIn(cardWindow.querySelector('.popover input')); } }) : null,
         canChange ? el('button', { type: 'button', class: 'act danger', 'data-focus': `delete-${attachment.id}`, 'aria-label': t('deleteAttachment', attachment.name), title: t('deleteAttachment', attachment.name), text: '×',
           onclick: () => { held.popover = 'attachment'; held.editing = { id: attachment.id, name: attachment.name, deleting: true }; drawCard(); cardWindow.querySelector('.popover .danger')?.focus(); } }) : null));
   };
@@ -163,7 +164,7 @@ export function drawAttachPopover(card, shell) {
   for (const field of [address, text]) field.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); insert(); } });
   return shell(t('attachTitle'),
     picker(t('chooseFile'), 'choose-file', files => { held.popover = null; uploadAll(card, files); }),
-    el('p', { class: 'hint', text: t('dropHint') }),
+    el('p', { class: 'hint needs-keys', text: t('dropHint') }),
     el('label', { class: 'field' }, t('linkAddress'), address),
     el('label', { class: 'field' }, t('linkDisplay'), text),
     preview, error,
@@ -241,10 +242,12 @@ export function drawCoverPopover(card, shell) {
   const images = card.attachments.filter(isImage);
   const sizes = el('div', { class: 'cover-sizes', role: 'radiogroup', 'aria-label': t('coverSize') }, ['half', 'full'].map(size => el('button', { type: 'button', role: 'radio',
     class: `cover-size ${size}`, 'data-focus': `size-${size}`, 'aria-checked': String(card.cover?.size === size), disabled: !card.cover,
+    // Opened, the keyboard is on the choices at its head, not on the photos' search far down it (#5455).
+    'data-first': card.cover?.size === size,
     title: card.cover ? undefined : t('coverNeedsOne'), text: t(size === 'half' ? 'coverHalf' : 'coverFull'),
     onclick: () => { setCover(card, { size }); cardWindow.querySelector(`[data-focus="size-${size}"]`)?.focus(); } })));
-  const swatches = el('div', { class: 'colours cover-colours', role: 'radiogroup', 'aria-label': t('coverColours') }, coverColours.map(colour => el('button', { type: 'button', role: 'radio',
-    class: 'swatch', 'data-colour': colour, 'data-focus': `colour-${colour}`, 'aria-checked': String(card.cover?.colour === colour), 'aria-label': t(`colour${colour[0].toUpperCase()}${colour.slice(1)}`),
+  const swatches = el('div', { class: 'colours cover-colours', role: 'radiogroup', 'aria-label': t('coverColours') }, coverColours.map((colour, index) => el('button', { type: 'button', role: 'radio',
+    class: 'swatch', 'data-first': !card.cover && !index, 'data-colour': colour, 'data-focus': `colour-${colour}`, 'aria-checked': String(card.cover?.colour === colour), 'aria-label': t(`colour${colour[0].toUpperCase()}${colour.slice(1)}`),
     title: t(`colour${colour[0].toUpperCase()}${colour.slice(1)}`), onclick: () => { setCover(card, { colour }); cardWindow.querySelector(`[data-focus="colour-${colour}"]`)?.focus(); } })));
   const pictures = images.length ? el('div', { class: 'cover-images', role: 'radiogroup', 'aria-label': t('coverAttachments') }, images.map(image => el('button', { type: 'button', role: 'radio',
     class: 'cover-image', 'data-focus': `image-${image.id}`, 'aria-checked': String(card.cover?.attachment === image.id), 'aria-label': image.name, title: image.name,
@@ -264,6 +267,9 @@ export function drawCoverPopover(card, shell) {
  * them once they are read (the board menu's Stickers panel, #2448).
  */
 const stickersWaiting = new Set();
+const stickerReads = readOrder();
+/** Whichever read of them landed last tells everyone who waits for one. */
+const stickersTold = () => { const all = [...stickersWaiting]; stickersWaiting.clear(); for (const one of all) one(); };
 export function readMyStickers(drawn = () => {}) {
   if (!canChange) return;
   // A read on its way tells everyone who asked during it; one done already has nothing to tell.
@@ -272,15 +278,14 @@ export function readMyStickers(drawn = () => {}) {
   if (held.myStickers !== null) return;
   held.myStickers = [];
   held.myStickersRead = false;
-  const told = () => { const all = [...stickersWaiting]; stickersWaiting.clear(); for (const one of all) one(); };
   // An upload that finished while the list was on its way is kept: the list may have been read before it.
-  api('GET', 'me/stickers').then(read => {
+  stickerReads.ask(() => api('GET', 'me/stickers'), read => {
     const uploaded = (held.myStickers ?? []).filter(one => !read.some(known => known.id === one.id));
     held.myStickers = [...uploaded, ...read];
     held.myStickersRead = true;
     if (held.popover === 'stickers') drawCard();
-    told();
-  }, () => { held.myStickers = null; told(); });
+    stickersTold();
+  }, () => { held.myStickers = null; stickersTold(); });
 }
 /**
  * A sticker placed on a card front: from the open card's Stickers popover, near the middle of the front, or from the board
@@ -368,9 +373,12 @@ export function drawStickersPopover(card, shell) {
         else {
           try {
             // An upload that finished while this read was on its way is kept, as the first read keeps one (readMyStickers).
-            const read = await api('GET', 'me/stickers');
-            held.myStickers = [...(held.myStickers ?? []).filter(one => !read.some(known => known.id === one.id)), ...read];
-            held.myStickersRead = true;
+            const taken = await stickerReads.take(() => api('GET', 'me/stickers'));
+            if (taken) {
+              held.myStickers = [...(held.myStickers ?? []).filter(one => !taken.answer.some(known => known.id === one.id)), ...taken.answer];
+              held.myStickersRead = true;
+              stickersTold();
+            }
           }
           catch { notice(t('changeCutShort')); return; }
         }

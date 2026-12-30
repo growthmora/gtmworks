@@ -244,7 +244,7 @@ test('4. Voice: a message dictated in Arabic is sent, and the reply is read alou
  const arabic='اكتب منشور الإطلاق للأسبوع ده';
  const reply='The launch post for this week is ready.';
  // The Agent's profile listens in Arabic, and the Engine's speech-to-text hears these words.
- fake.settings.profiles.get(profile)!.config={stt:{language:'ar'}};
+ fake.settings.profiles.get(profile)!.config={stt:{language:'ar',provider:'groq'}};
  fake.settings.transcriptionTranscript=arabic;
  const conversation=await fresh();
  await page.addInitScript(soundsStub);
@@ -313,10 +313,19 @@ test('5. Reading a reply: the Steps read under Hermes\'s own labels, one opens t
  // The finished Steps still read under Hermes's labels, and one still opens to its detail.
  await opened(reply);
  await expect(reply.locator('.steps__list .step .step__label')).toHaveText(labels);
+ // The Step opened while the Agent worked is still open, on what it was called with: the stored reply keeps the live turn's
+ // elements (#5124), so each panel is looked for in its own Step.
+ const sheet=reply.locator('.steps__list .step').nth(0), notion=reply.locator('.steps__list .step').nth(1);
+ await expect(sheet.locator('.sdet')).toContainText('Pricing sheet');
+ await expect(notion.locator('.sdet')).toHaveCount(0);
+ // The live turn told this Step's detail too, so the session's own answer is read beside what the panel shows.
+ const read=page.waitForResponse(response=>response.url().includes('/api/conversation-step?'));
  await reply.getByRole('button',{name:'Notion · search pages'}).click();
- await expect(reply.locator('.sdet')).toContainText('pricing notes',{timeout:20000});
+ const answer=await (await read).json();
+ expect(answer.state).toBe('found');
+ expect(JSON.stringify(answer.detail)).toContain('pricing notes');
+ await expect(notion.locator('.sdet')).toContainText('pricing notes',{timeout:20000});
  // Its panel is beneath its name and state at every width, the side panel open or folded, and on a right-to-left page (#4474).
- const notion=reply.locator('.steps__list .step').nth(1);
  await notion.locator('.step__open').click();
  await opensBeneath(page,notion);
  await page.evaluate(()=>{ document.documentElement.dir='rtl'; });
@@ -361,10 +370,9 @@ test('6. Acting on a message: a reply is copied, a sent message edited and rerun
  expect((await laneRowsAsync(`select person_id,agent_id from public.conversations where id='${branch}'`))[0]).toMatchObject({person_id:nour,agent_id:lead});
 });
 
-// The Search box hears Ctrl K once its listener is on the page (as tests/command-search.spec.ts presses it).
 async function pressSearchKey(page:Page) {
- const dialog=page.getByRole('dialog',{name:'Search'});
- await expect.poll(async()=>{ if(!await dialog.isVisible()) await page.keyboard.press('Control+k'); return dialog.isVisible(); }).toBe(true);
+ await page.keyboard.press('Control+k');
+ await expect(page.getByRole('dialog',{name:'Search'})).toBeVisible();
 }
 
 test('7. The list: a Conversation is renamed, pinned, marked unread, searched for and found',async({page})=>{

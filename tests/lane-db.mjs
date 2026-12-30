@@ -86,6 +86,61 @@ export async function laneRun(sql) {
   return psqlText(await run(sql));
 }
 
+/**
+ * Holds what `sql` locks or writes, in a transaction of its own, while `work` runs, then commits it and answers what
+ * `work` answered; a `work` that fails takes it back instead, so nothing stays locked for the next test. Held until the
+ * work is done, never for a number of seconds: a `pg_sleep` in the transaction let go before a slow machine had looked
+ * (#4772). `work` is given the transaction, to write more in it.
+ * @template T
+ * @param {string} sql
+ * @param {(held: { pid: string, run: (sql: string) => Promise<string> }) => Promise<T>} work
+ * @returns {Promise<T>}
+ */
+export async function laneHeld(sql, work) {
+  const client = await poolOf().connect();
+  /** @param {string} text */
+  const inside = async text => {
+    const results = await client.query({ text, rowMode: 'array' });
+    return psqlText(/** @type {pg.QueryArrayResult[]} */ (Array.isArray(results) ? results : [results]));
+  };
+  try {
+    const pid = await inside('begin; select pg_backend_pid();');
+    await inside(sql);
+    const answer = await work({ pid, run: inside });
+    await inside('commit');
+    return answer;
+  } finally {
+    // The connection is closed, not given back: one that did not commit is rolled back by it.
+    client.release(true);
+  }
+}
+
+/**
+ * Asks for something while `sql` is held (`laneHeld`), waits until Postgres says that what was asked waits for exactly
+ * that transaction, runs `meanwhile`, and only then commits: answers what was asked for. One that answers without ever
+ * having waited fails the test, for it met nothing mid-way.
+ * @template T
+ * @param {string} sql
+ * @param {() => Promise<T>} ask
+ * @param {(run: (sql: string) => Promise<string>) => Promise<unknown>} [meanwhile]
+ * @returns {Promise<T>}
+ */
+export async function laneWaits(sql, ask, meanwhile) {
+  /** @type {Promise<T> | undefined} */
+  let asked;
+  await laneHeld(sql, async held => {
+    let answered = false;
+    const said = asked = ask();
+    const settled = said.then(() => { answered = true; }, () => { answered = true; });
+    while (Number((await laneRows(`select count(*)::int as n from pg_stat_activity where ${held.pid} = any(pg_blocking_pids(pid))`))[0].n) === 0) {
+      if (answered) throw new Error(`What was asked answered without waiting for what was held:\n${sql}`);
+      await Promise.race([settled, new Promise(next => setTimeout(next, 20))]);
+    }
+    await meanwhile?.(held.run);
+  });
+  return /** @type {Promise<T>} */ (asked);
+}
+
 /** Ends this worker's pool: its worker's teardown calls this. */
 export async function closeLaneDb() {
   const ending = pool;

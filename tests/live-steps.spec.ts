@@ -54,6 +54,15 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  // The Turn has made no call yet.
  await expect(now).toHaveText('Thinking…',{timeout:20000});
  await expect(line.locator('.activity__who')).toHaveText('Lead');
+ // The Engine sums up the earlier Conversation first (#5481): the line says so, a reload says it too, and it goes as the Turn goes on.
+ fake.settings.chat.compact(chat.live);
+ await expect(now).toHaveText('Summing up the earlier conversation first…',{timeout:20000});
+ await page.reload();
+ await expect(now).toHaveText('Summing up the earlier conversation first…',{timeout:20000});
+ fake.settings.chat.compact(chat.live,false);
+ await expect(now).toHaveText('Thinking…');
+ fake.settings.chat.compact(chat.live);
+ await expect(now).toHaveText('Summing up the earlier conversation first…');
  fake.settings.chat.release(chat.live);
  // While the Turn waits on the call's approval the line says whom it waits for (#4665); the Step names the call made now.
  await expect(now).toHaveText('Waiting for your answer',{timeout:20000});
@@ -61,10 +70,9 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  await expect.poll(()=>chat.pending.size,{timeout:20000}).toBe(1);
  // The Step running now opens beneath its name, as a finished one does (#4474).
  const steps=page.locator('li[data-live] .steps__toggle');
- await steps.click();
+ await expect(steps).toHaveAttribute('aria-expanded','true');
  await expect(page.locator('li[data-live] .step--run')).toContainText('web_search');
  await opensBeneath(page,page.locator('li[data-live] .step--run'));
- await steps.click();
  for(const pending of [...chat.pending.values()]) pending.settle({choice:'once'},'resolved');
  // Both calls ended, the second failed, and the Turn holds before its reply.
  const live=page.locator('li[data-live]');
@@ -73,9 +81,11 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  // Opened again mid-Turn: the steps so far and the line, not an empty line, the failed call with its error under it.
  await page.reload();
  await expect(now).toHaveText('Writing the reply…',{timeout:20000});
- await live.locator('.steps__toggle').click();
+ // The newest group stands open by itself while Lead works (#5523).
+ await expect(live.locator('.steps__toggle')).toHaveAttribute('aria-expanded','true');
  await expect(live.locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone','read_fileFailednot found']);
- // The reply lands with the steps drawn once where the live list was, still open.
+ // The reply lands with the steps drawn once where the live list was, still open: the reader opened it again, so it is theirs.
+ for(const open of ['false','true']) { await live.locator('.steps__toggle').click(); await expect(live.locator('.steps__toggle')).toHaveAttribute('aria-expanded',open); }
  fake.settings.chat.release(chat.live);
  const reply=page.locator('.turn--agent').filter({hasText:`Reply to: ${words}`});
  await expect(reply).toBeVisible({timeout:30000});

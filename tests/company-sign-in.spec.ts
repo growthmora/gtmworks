@@ -47,7 +47,7 @@ test('the Owner signs the company in to ChatGPT and out again; a member only see
   await page.goto('/c/aleem/settings?section=models');
   const chatgpt=page.locator('#add-sub-openai-codex');
   const addAccount=async(provider:string)=>{
-   await expect(async()=>{ await page.locator('#pv-row-add').click(); await expect(page.locator('.pv-add')).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+   await page.locator('#pv-row-add').click(); await expect(page.locator('.pv-add')).toBeVisible();
    await page.locator(`#pv-add-${provider}`).click();
   };
   await addAccount('openai-codex');

@@ -1,0 +1,127 @@
+/* A Plan card's content and its reviewer (#5555): "Review content" in the board's head, the open card's section, the form that
+   submits it, and the reviewer's feed at an address of its own. Values are tokens.css's; logical properties throughout. */
+
+/* ───────── the board's head ───────── */
+.content-button { display: inline-flex; align-items: center; gap: 6px; flex: none; height: var(--pb-row); padding: 0 8px; border-radius: var(--pb-r-6); color: var(--pb-text-1); background: var(--pb-btn2);
+  font: var(--pb-fw-medium) var(--pb-fs-sm)/1 var(--pb-font); text-decoration: none; white-space: nowrap; margin-inline-end: var(--pb-space-sm); }
+.content-button:hover { background: var(--pb-btn2-hover); }
+.content-button .count-pill { min-width: 18px; padding: 0 5px; border-radius: var(--pb-r-full); background: var(--pb-primary); color: var(--pb-on-primary); font-size: var(--pb-fs-2xs); line-height: 18px; text-align: center; }
+
+/* ───────── the open card's section ───────── */
+.card-content .row { display: flex; flex-wrap: wrap; gap: var(--pb-space-sm); margin-block-start: var(--pb-space-sm); }
+.card-back .card-content .card-back-button.primary { background: var(--pb-primary); color: var(--pb-on-primary); }
+.card-back .card-content .card-back-button.primary:hover { background: var(--pb-primary-hover); }
+.content-submissions { display: grid; gap: var(--pb-space-md); margin: 0; padding: 0; list-style: none; }
+.content-submission { display: grid; gap: var(--pb-space-xs); }
+.content-submission + .content-submission { padding-block-start: var(--pb-space-md); border-block-start: 1px solid var(--pb-line-2); }
+.content-submission-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--pb-space-sm); }
+.content-version { color: var(--pb-text-3); font-size: var(--pb-fs-xs); }
+.content-state { margin: 0; font-weight: var(--pb-fw-semibold); }
+.content-state[data-state="accepted"] { color: var(--pb-ok); }
+.content-state[data-state="changes"], .content-state[data-state="changed"] { color: var(--pb-wait); }
+.content-state[data-state="rejected"] { color: var(--pb-text-danger); }
+.content-by { margin: 0; color: var(--pb-text-2); font-size: var(--pb-fs-xs); }
+.content-reasons { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); margin: 0; padding: 0; list-style: none; }
+.content-reasons li { padding: 2px 8px; border-radius: var(--pb-r-full); background: var(--pb-btn2); font-size: var(--pb-fs-xs); }
+.content-note { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ───────── submitting it ───────── */
+.content-form { width: min(640px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: var(--pb-radius-lg); background: var(--pb-surface-overlay); color: var(--pb-text-1); box-shadow: var(--pb-shadow-overlay); overflow: hidden; }
+.content-form::backdrop { background: var(--pb-blanket); }
+.content-form form { display: flex; flex-direction: column; max-height: calc(100dvh - 24px); margin: 0; }
+.content-form-head { display: flex; align-items: center; justify-content: space-between; padding: var(--pb-space-md) var(--pb-space-lg); border-block-end: 1px solid var(--pb-line-2); }
+.content-form-head h2 { margin: 0; font-size: var(--pb-fs-lg); }
+.content-form-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--pb-space-lg); }
+.content-form-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--pb-space-sm); padding: var(--pb-space-md) var(--pb-space-lg); border-block-start: 1px solid var(--pb-line-2); }
+.content-form-foot .error { flex: 1 1 100%; margin: 0; }
+.content-form-foot .error:empty { display: none; }
+.content-form-channels { display: grid; gap: var(--pb-space-lg); margin-block: var(--pb-space-md); }
+.content-form-channel { position: relative; min-width: 0; margin: 0; padding: var(--pb-space-md); border: 1px solid var(--pb-line-2); border-radius: var(--pb-radius-lg); }
+.content-form-channel legend { padding: 0 var(--pb-space-xs); color: var(--pb-text-2); font-size: var(--pb-fs-xs); }
+.content-form :is(label, .content-label) { display: block; margin: var(--pb-space-sm) 0 var(--pb-space-xs); color: var(--pb-text-2); font-size: var(--pb-fs-xs); font-weight: var(--pb-fw-semibold); }
+.content-form :is(input, textarea) { width: 100%; }
+.content-form textarea { resize: vertical; }
+.content-form :is(.content-close, .content-remove) { display: grid; place-items: center; width: var(--pb-row-lg); height: var(--pb-row-lg); margin: 0; padding: 0; border: 0; background: none; color: var(--pb-text-2); }
+.content-form .content-remove { position: absolute; inset-block-start: 0; inset-inline-end: var(--pb-space-xs); }
+.content-form .content-add { display: inline-flex; align-items: center; justify-self: start; gap: 6px; }
+.content-form-media { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: var(--pb-space-sm); }
+.content-pick { position: relative; aspect-ratio: 1; margin: 0; padding: 0; border: 1px solid var(--pb-line-2); border-radius: var(--pb-radius-md); background: var(--pb-bg-sunken); overflow: hidden; }
+.content-pick :is(img, video) { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.content-pick[aria-pressed="true"] { outline: 2px solid var(--pb-primary); outline-offset: -2px; }
+.content-pick-number { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; min-width: 20px; border-radius: var(--pb-r-full); background: var(--pb-primary); color: var(--pb-on-primary); font-size: var(--pb-fs-xs); line-height: 20px; text-align: center; }
+
+/* ───────── the reviewer's feed ───────── */
+html body:has(#content-feed) { padding: 0; background: var(--pb-page-bg); color: var(--pb-text-1); }
+body:has(#content-feed) > :is(.status, .hint) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.content-feed { max-width: 1120px; margin: 0 auto; padding: var(--pb-space-lg); }
+.content-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pb-space-xs) var(--pb-space-md); margin-block-end: var(--pb-space-lg); }
+.content-head h1, .content-nothing h1 { margin: 0; font-size: var(--pb-fs-xl); line-height: 28px; font-weight: var(--pb-fw-semibold); }
+/* A heading is focused by the page itself, for a screen reader to say the next piece: it is no control and shows no ring. */
+:is(.content-head, .content-nothing) h1:focus { outline: none; }
+.content-head .content-back { flex: 0 0 100%; }
+.content-back { display: inline-flex; align-items: center; gap: var(--pb-space-xs); min-height: var(--pb-row-lg); color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
+.content-left { color: var(--pb-text-2); font-size: var(--pb-fs-base); }
+.content-page { display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: var(--pb-space-lg); }
+.content-piece { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pb-space-md); }
+.content-tabs { display: flex; gap: var(--pb-space-xs); overflow-x: auto; border-block-end: 1px solid var(--pb-line-2); }
+.content-tab { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 40px; margin: 0; padding: 0 var(--pb-space-md); border: 0; border-block-end: 2px solid transparent; border-radius: 0; background: none; color: var(--pb-text-2); font-weight: var(--pb-fw-medium); }
+.content-tab[aria-selected="true"] { border-block-end-color: var(--pb-primary); color: var(--pb-text-1); }
+.content-tab:focus-visible { outline-offset: -2px; }
+.content-tab-mark { color: var(--pb-wait); }
+.content-tab[data-opened="true"] .content-tab-mark { color: var(--pb-ok); }
+.content-post { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pb-space-md); padding: var(--pb-space-lg); border-radius: var(--pb-radius-lg); background: var(--pb-bg-list); }
+.content-post[hidden] { display: none; }
+.content-text { margin: 0; font-size: var(--pb-fs-lg); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; }
+.content-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: var(--pb-radius-md); background: var(--pb-bg-sunken); direction: ltr; }
+.content-track::-webkit-scrollbar { display: none; }
+.content-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+.content-media { display: grid; place-items: center; min-height: 200px; height: 100%; margin: 0; }
+.content-media :is(img, video) { display: block; max-width: 100%; max-height: min(640px, 70dvh); object-fit: contain; }
+/* A small video still gets the player's whole width, so its controls have room. */
+.content-media video { width: 100%; }
+.content-media-failed { display: grid; justify-items: center; gap: var(--pb-space-sm); padding: var(--pb-space-lg); text-align: center; }
+.content-media-failed p { margin: 0; color: var(--pb-text-danger); overflow-wrap: anywhere; }
+.content-steps { display: flex; align-items: center; justify-content: center; gap: var(--pb-space-md); margin-block-start: var(--pb-space-sm); }
+.content-step { display: grid; place-items: center; width: 40px; height: 40px; margin: 0; padding: 0; border-radius: var(--pb-r-full); }
+.content-place { min-width: 6ch; color: var(--pb-text-2); font-size: var(--pb-fs-sm); text-align: center; }
+.content-answer { position: sticky; inset-block-start: var(--pb-space-lg); display: grid; gap: var(--pb-space-lg); padding: var(--pb-space-lg); border-radius: var(--pb-radius-lg); background: var(--pb-bg-list); }
+.content-answer :is(h2, label) { display: block; margin: 0 0 var(--pb-space-sm); color: var(--pb-text-1); font-size: var(--pb-fs-base); font-weight: var(--pb-fw-semibold); }
+.content-answer .content-optional { margin: 0 0 var(--pb-space-sm); color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
+.content-answer textarea { width: 100%; resize: vertical; font-size: var(--pb-fs-base); }
+.content-reason-list { display: flex; flex-wrap: wrap; gap: var(--pb-space-sm); margin-block-end: var(--pb-space-lg); }
+.content-reason { min-height: var(--pb-row-lg); margin: 0; padding: 0 var(--pb-space-md); border: 1px solid var(--pb-border-1); border-radius: var(--pb-r-full); background: none; color: var(--pb-text-1); }
+.content-reason[aria-pressed="true"] { border-color: transparent; background: var(--pb-primary); color: var(--pb-on-primary); }
+.content-bar { display: grid; gap: var(--pb-space-sm); }
+.content-bar p { margin: 0; }
+.content-media-state { color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
+.content-media-state:empty, .content-problem:empty { display: none; }
+.content-problem { color: var(--pb-text-danger); font-size: var(--pb-fs-sm); }
+.content-bar-problem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pb-space-sm); }
+.content-bar-problem:not(:has(.content-problem:not(:empty), #content-again:not([hidden]))) { display: none; }
+.content-bar-problem button { margin: 0; }
+.content-bar-buttons { display: grid; gap: var(--pb-space-sm); }
+.content-bar-buttons button { min-height: var(--pb-row-touch); margin: 0; }
+.content-bar-buttons #content-reject { background: none; color: var(--pb-text-danger); }
+.content-bar-buttons #content-reject:hover { background: var(--pb-hover); }
+/* Off, a control says so to the eye too: Accept while a picture is missing, the arrows at either end. */
+.content-feed button:disabled { opacity: 0.45; cursor: default; }
+.content-changed { display: grid; gap: var(--pb-space-md); }
+.content-changed p { margin: 0; }
+.content-nothing { display: grid; justify-items: center; gap: var(--pb-space-md); padding-block: 96px; text-align: center; }
+.content-nothing p { margin: 0; color: var(--pb-text-2); }
+
+@media (max-width: 860px) {
+  .content-page { display: flex; flex-direction: column; align-items: stretch; }
+  /* The three answers stay in reach at the foot of the screen while the piece and the note are read above them: the bar
+     sticks inside the whole page, so the box around the words and the bar is not drawn. */
+  .content-answer { display: contents; }
+  .content-bar { position: sticky; inset-block-end: 0; z-index: 1; margin-inline: calc(-1 * var(--pb-space-lg)); padding: var(--pb-space-md) var(--pb-space-lg); border-block-start: 1px solid var(--pb-line-2); background: var(--pb-page-bg); }
+  .content-bar-buttons { grid-template-columns: auto auto auto; }
+  .content-bar-buttons button { padding-inline: var(--pb-space-sm); }
+  .content-feed { padding-block-end: 0; }
+  .content-answer textarea, .content-form :is(input, textarea) { font-size: var(--pb-fs-lg); }
+  .content-button .content-button-words { display: none; }
+  /* Each control is a finger's 44 px target. */
+  .content-button, .content-feed :is(button, .content-back), .content-form :is(button, input) { min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); }
+  .content-button { justify-content: center; }
+}

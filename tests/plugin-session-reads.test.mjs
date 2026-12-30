@@ -6,171 +6,51 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 // #3534: gtmworks's plugin reads a Conversation's messages where its next Turn would be written, never in a sub-agent's
-// session (session_reads.py). Over the plugin's own Python on a real SQLite file with the Engine's sessions and messages
-// columns, with stand-ins of the Engine's two walk steps written as the pinned release writes them but without its JSON
-// helpers (docs/engine-probes/session-read.md runs the same module on the pinned Engine's own store and SQL).
+// session (session_reads.py). Where that is, the Engine says (session_store.py landing): a stand-in of its walk is `walk` below, and
+// docs/engine-probes/session-read and session-resume ask the pinned Engine itself, a sub-agent's row that lost its mark among
+// them.
 const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmworks-plugin');
-const script=String.raw`
-import contextlib, importlib.util, json, pathlib, sqlite3, sys
-
+/** The Engine's own walk to the session a resume lands on, as `lineage.resolve_resume_target` answers it. */
+const walk=String.raw`
+def walk(conn, sid):
+    step = "SELECT id FROM sessions WHERE parent_session_id = ? AND COALESCE(source, '') NOT IN ('subagent', 'tool') ORDER BY rowid DESC LIMIT 1"
+    while (child := conn.execute(step, (sid,)).fetchone()):
+        sid = child[0]
+    return sid
+`;
+const pages=String.raw`
+import importlib.util, json, pathlib, sys
 spec = importlib.util.spec_from_file_location('session_reads', pathlib.Path(sys.argv[1]) / 'session_reads.py')
 reads = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(reads)
-conn = sqlite3.connect(':memory:')
-conn.row_factory = sqlite3.Row
-conn.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, parent_session_id TEXT, model_config TEXT, started_at REAL, end_reason TEXT)")
-conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT)")
-clock = [0]
-def session(sid, source='tui', parent=None, mark=False, rows=0, end=None):
-    clock[0] += 1
-    conn.execute("INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?)", (sid, source, parent, json.dumps({'_delegate_from': parent}) if mark else None, clock[0], end))
-    for n in range(rows):
-        conn.execute("INSERT INTO messages (session_id, role, content) VALUES (?, ?, ?)", (sid, 'user' if n % 2 == 0 else 'assistant', f'{sid}-{n}'))
-mark = "json_extract(COALESCE(child.model_config, '{}'), '$._delegate_from') IS NULL"
-chain = reads._without_subagents(
-    "SELECT child.id FROM sessions parent JOIN sessions child ON child.parent_session_id = parent.id WHERE parent.id = ? "
-    f"AND parent.end_reason = 'compression' AND {mark} AND COALESCE(child.source, '') != 'tool' ORDER BY child.started_at DESC LIMIT 1")
-child = reads._without_subagents(
-    f"SELECT id FROM sessions AS child WHERE child.parent_session_id = ? AND {mark} AND COALESCE(child.source, '') != 'tool' "
-    "ORDER BY child.started_at DESC, child.id DESC LIMIT 1")
-
 class Store:
-    def get_session(self, sid):
-        return conn.execute("SELECT * FROM sessions WHERE id = ?", (sid,)).fetchone()
-    @contextlib.contextmanager
-    def _read_ctx(self):
-        yield conn
-    def get_messages(self, sid, limit, offset, latest, include_compacted, include_ancestors):
-        rows = [r['content'] for r in conn.execute("SELECT content FROM messages WHERE session_id = ? ORDER BY id DESC LIMIT ? OFFSET ?", (sid, limit, offset))]
-        return {'asked': [limit, offset, latest, include_compacted, include_ancestors], 'rows': rows[::-1]}
+    def session(self, sid): return {'id': sid} if sid in ('n', 'n-k') else None
+    def landing(self, sid): return 'n-k'
+    def messages(self, sid, **asked): return [{'of': sid, **asked}]
 db = Store()
-def landed(sid):
-    return reads.tip(conn, sid, chain, child)
-
-session('alone', rows=4)
-session('p', rows=4); session('p-sub', 'subagent', 'p', rows=3)
-session('m', rows=4); session('m-sub', 'subagent', 'm', mark=True, rows=3)
-session('n', rows=4); session('n-k', 'api_server', 'n', rows=4); session('n-sub', 'subagent', 'n-k', rows=3)
-session('s', rows=4); session('s-k', 'api_server', 's', rows=4); session('s-empty', 'subagent', 's', rows=0)
-session('h', rows=4); session('h-m', 'api_server', 'h', rows=4); session('h-t', 'api_server', 'h-m', rows=4); session('h-empty', 'subagent', 'h-m')
-session('t', rows=4); session('t-tool', 'tool', 't', rows=3)
-session('z', rows=4, end='compression'); session('z-sub', 'subagent', 'z', rows=3); session('z-k', 'tui', 'z', rows=2); conn.execute("UPDATE sessions SET started_at = 0 WHERE id = 'z-k'")
-session('e'); session('e-k', 'api_server', 'e')
-out = {name: landed(name) for name in ('alone', 'p', 'm', 'n', 's', 'h', 't', 'z', 'e')}
-out['page'] = reads.page(db, 'n', offset=0, limit=50, include_compacted=True, sql=(chain, child, 1000))
-out['missing'] = reads.page(db, 'nobody', offset=0, limit=50, include_compacted=True, sql=(chain, child, 1000))
+out = {'page': reads.page(db, 'n', offset=5, limit=50, include_compacted=True), 'missing': reads.page(db, 'nobody', offset=0, limit=50, include_compacted=True),
+       'ready': reads.made_ready(db, 'n'), 'nobody': reads.made_ready(db, 'nobody')}
 for name, args in (('session', ('a b', 0, 50)), ('offset', ('n', -1, 50)), ('limit', ('n', 0, 501)), ('zero', ('n', 0, 0)), ('flag', ('n', True, 50))):
     try:
-        reads.page(db, args[0], offset=args[1], limit=args[2], include_compacted=True, sql=(chain, child, 1000)); out[name] = 'accepted'
+        reads.page(db, args[0], offset=args[1], limit=args[2], include_compacted=True); out[name] = 'accepted'
     except ValueError:
         out[name] = 'ValueError'
 try:
-    reads._without_subagents("SELECT 1 ORDER BY a UNION SELECT 2 ORDER BY b"); out['two'] = 'accepted'
-except RuntimeError:
-    out['two'] = 'RuntimeError'
-print(json.dumps(out))
-`;
-
-test('the plugin\'s read lands where the Engine\'s would, but never in a child a sub-agent made, marked or not, holding rows or not',()=>{
- const run=spawnSync('python3',['-c',script,plugin],{encoding:'utf8'});
- assert.equal(run.status,0,run.stderr);
- const out=JSON.parse(run.stdout);
- assert.equal(out.alone,'alone');
- assert.equal(out.p,'p','an unmarked sub-agent child with rows is passed over');
- assert.equal(out.m,'m','a marked one, as the Engine does');
- assert.equal(out.n,'n-k','a continuation is followed, and the sub-agent under it passed over');
- assert.equal(out.s,'s-k','a newer empty sub-agent child does not stop the walk short of the continuation');
- assert.equal(out.h,'h-t','nor two hops down');
- assert.equal(out.t,'t','a tool\'s session is passed over, as the Engine does');
- assert.equal(out.z,'z-k','the compression chain passes over a sub-agent child too, even the newer one');
- assert.equal(out.e,'e','with no rows anywhere, the session asked (the compression chain\'s end), as the Engine answers');
- assert.deepEqual(out.page,['n-k',{asked:[50,0,true,true,true],rows:['n-k-0','n-k-1','n-k-2','n-k-3']}],'the landed session\'s page, newest first with its compression ancestors, as the Engine\'s route reads');
- assert.equal(out.missing,null,'a session the store does not hold is none');
- for(const name of ['session','offset','limit','zero','flag']) assert.equal(out[name],'ValueError',name);
- assert.equal(out.two,'RuntimeError','an Engine step that is not the one the read was written for is refused');
-});
-
-// #3558: the Engine's resume walks as its read does, so a Conversation whose sub-agent's row lost its mark resumed into the
-// sub-agent's session and could not take a new message. The plugin gives each such row on the walk the mark the Engine
-// writes on every sub-agent's row it makes (`_delegate_from`, its parent) with the Engine's own write, and the Engine's
-// own walk (its SQL as written, no plugin condition) then lands where the plugin's read does.
-const marks=String.raw`
-import contextlib, importlib.util, json, pathlib, sqlite3, sys
-
-spec = importlib.util.spec_from_file_location('session_reads', pathlib.Path(sys.argv[1]) / 'session_reads.py')
-reads = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(reads)
-conn = sqlite3.connect(':memory:')
-conn.row_factory = sqlite3.Row
-conn.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, parent_session_id TEXT, model_config TEXT, started_at REAL, end_reason TEXT)")
-conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT)")
-clock = [0]
-def session(sid, source='tui', parent=None, config=None, rows=0, end=None):
-    clock[0] += 1
-    conn.execute("INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?)", (sid, source, parent, config, clock[0], end))
-    for n in range(rows):
-        conn.execute("INSERT INTO messages (session_id, role, content) VALUES (?, ?, ?)", (sid, 'user', f'{sid}-{n}'))
-mark = "json_extract(COALESCE(child.model_config, '{}'), '$._delegate_from') IS NULL"
-engine_chain = ("SELECT child.id FROM sessions parent JOIN sessions child ON child.parent_session_id = parent.id WHERE parent.id = ? "
-    f"AND parent.end_reason = 'compression' AND {mark} AND COALESCE(child.source, '') != 'tool' ORDER BY child.started_at DESC LIMIT 1")
-engine_child = (f"SELECT id FROM sessions AS child WHERE child.parent_session_id = ? AND {mark} AND COALESCE(child.source, '') != 'tool' "
-    "ORDER BY child.started_at DESC, child.id DESC LIMIT 1")
-sql = (reads._without_subagents(engine_chain), reads._without_subagents(engine_child), 1000)
-writes = []
-class Store:
-    def get_session(self, sid):
-        return conn.execute("SELECT * FROM sessions WHERE id = ?", (sid,)).fetchone()
-    @contextlib.contextmanager
-    def _read_ctx(self):
-        yield conn
-    def patch_session_model_config(self, sid, patch):
-        writes.append([sid, patch])
-        row = conn.execute("SELECT model_config FROM sessions WHERE id = ?", (sid,)).fetchone()
-        try:
-            config = json.loads(row[0]) if row[0] else {}
-        except ValueError:
-            config = {}
-        config.update(patch)
-        conn.execute("UPDATE sessions SET model_config = ? WHERE id = ?", (json.dumps(config), sid))
-db = Store()
-def engine_resume(sid):
-    return reads.tip(conn, sid, engine_chain, engine_child)
-
-session('c', rows=4); session('c-sub', 'subagent', 'c', config=json.dumps({'model': 'kept'}), rows=3)
-session('n', rows=4); session('n-k', 'api_server', 'n', rows=4); session('n-sub', 'subagent', 'n-k', rows=3);
-session('m', rows=4); session('m-sub', 'subagent', 'm', config=json.dumps({'_delegate_from': 'm'}), rows=3)
-session('o', rows=4); session('o-k', 'tui', 'o', rows=2)
-session('x', rows=4); session('x-other', 'tui', 'elsewhere'); session('x-far', 'subagent', 'x-other', rows=3)
-out = {'before': {name: engine_resume(name) for name in ('c', 'n', 'm', 'o')}}
-out['c'] = reads.restore_marks(db, 'c', sql=sql)
-out['n'] = reads.restore_marks(db, 'n', sql=sql)
-out['m'] = reads.restore_marks(db, 'm', sql=sql)
-out['o'] = reads.restore_marks(db, 'o', sql=sql)
-out['missing'] = reads.restore_marks(db, 'nobody', sql=sql)
-out['after'] = {name: engine_resume(name) for name in ('c', 'n', 'm', 'o')}
-out['configs'] = {sid: json.loads(conn.execute("SELECT model_config FROM sessions WHERE id = ?", (sid,)).fetchone()[0] or 'null') for sid in ('c-sub', 'n-sub', 'x-far')}
-out['writes'] = writes
-try:
-    reads.restore_marks(db, 'a b', sql=sql); out['named'] = 'accepted'
+    reads.made_ready(db, 'a b'); out['named'] = 'accepted'
 except ValueError:
     out['named'] = 'ValueError'
 print(json.dumps(out))
 `;
 
-test('a sub-agent\'s row that lost its mark is given it back, and the Engine\'s own resume then lands on the Conversation\'s session',()=>{
- const run=spawnSync('python3',['-c',marks,plugin],{encoding:'utf8'});
+test('a page is read of the session the Engine\'s resume lands on, which is also what a resume is held to',()=>{
+ const run=spawnSync('python3',['-c',pages,plugin],{encoding:'utf8'});
  assert.equal(run.status,0,run.stderr);
  const out=JSON.parse(run.stdout);
- assert.deepEqual(out.before,{c:'c-sub',n:'n-sub',m:'m',o:'o-k'},'the Engine\'s walk lands in an unmarked sub-agent\'s session');
- assert.deepEqual(out.c,['c',['c-sub']]);
- assert.deepEqual(out.n,['n-k',['n-sub']],'the sub-agent under a continuation');
- assert.deepEqual(out.m,['m',[]],'a marked row is left as it is');
- assert.deepEqual(out.o,['o-k',[]],'a session no sub-agent ran under is left as it is');
- assert.equal(out.missing,null);
- assert.deepEqual(out.after,{c:'c',n:'n-k',m:'m',o:'o-k'},'the Engine\'s own walk now lands where the plugin\'s read does');
- assert.deepEqual(out.configs,{'c-sub':{model:'kept',_delegate_from:'c'},'n-sub':{_delegate_from:'n-k'},'x-far':null},'the mark names the parent, the rest of the config kept; a row off the walk is not touched');
- assert.deepEqual(out.writes.map(([sid])=>sid),['c-sub','n-sub'],'only the Engine\'s own write is used, once a row');
- assert.equal(out.named,'ValueError');
+ assert.deepEqual(out.page,['n-k',[{of:'n-k',limit:50,offset:5,compacted:true}]]);
+ assert.equal(out.missing,null,'a session the store does not hold is none');
+ assert.equal(out.ready,'n-k');
+ assert.equal(out.nobody,null);
+ for(const name of ['session','offset','limit','zero','flag','named']) assert.equal(out[name],'ValueError',name);
 });
 
 // #4434: the side panel is told which of its Conversations ended with a question to the person. The plugin reads each
@@ -185,7 +65,7 @@ spec.loader.exec_module(reads)
 conn = sqlite3.connect(':memory:')
 conn.row_factory = sqlite3.Row
 conn.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, parent_session_id TEXT, model_config TEXT, started_at REAL, end_reason TEXT)")
-conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, timestamp REAL, active INTEGER NOT NULL DEFAULT 1, display_kind TEXT, display_metadata TEXT, message_uid TEXT)")
+conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT, timestamp REAL, active INTEGER NOT NULL DEFAULT 1, display_kind TEXT, display_metadata TEXT, message_uid TEXT, tool_calls TEXT, finish_reason TEXT)")
 # The indexes of the pinned release a planner could choose from (hermes_state_common.py).
 conn.execute("CREATE INDEX idx_sessions_parent ON sessions(parent_session_id)")
 conn.execute("CREATE INDEX idx_messages_session ON messages(session_id, timestamp)")
@@ -199,21 +79,13 @@ def session(sid, *rows, source='tui', parent=None, end=None):
     for role, content, *more in rows:
         kind, active = (more + [None, 1][len(more):])[:2]
         conn.execute("INSERT INTO messages (session_id, role, content, timestamp, active, display_kind) VALUES (?, ?, ?, ?, ?, ?)", (sid, role, content, clock[0], active, kind))
-mark = "json_extract(COALESCE(child.model_config, '{}'), '$._delegate_from') IS NULL"
-chain = reads._without_subagents(
-    "SELECT child.id FROM sessions parent JOIN sessions child ON child.parent_session_id = parent.id WHERE parent.id = ? "
-    f"AND parent.end_reason = 'compression' AND {mark} AND COALESCE(child.source, '') != 'tool' ORDER BY child.started_at DESC LIMIT 1")
-child = reads._without_subagents(
-    f"SELECT id FROM sessions AS child WHERE child.parent_session_id = ? AND {mark} AND COALESCE(child.source, '') != 'tool' "
-    "ORDER BY child.started_at DESC, child.id DESC LIMIT 1")
 ran = []
 class Store:
     @contextlib.contextmanager
-    def _read_ctx(self):
+    def reading(self):
         yield conn
-    @staticmethod
-    def _decode_content(content):
-        return json.loads(content[6:]) if isinstance(content, str) and content.startswith('\x00json:') else content
+    def landing(self, sid):
+        return walk(conn, sid)
 db = Store()
 ask = ('user', 'Plan it')
 session('english', ask, ('assistant', 'Two are ready. Which one first?'))
@@ -239,29 +111,61 @@ session('folded', ask, ('assistant', f'[PRIOR CONTEXT — for reference only; no
 session('worked', ask, ('assistant', 'Shall I look?'), ('tool', '{}'), ('assistant', ''), ('tool', 'done?'), ('assistant', 'Looked. All is well.'))
 session('rewound', ask, ('assistant', 'All is well.'), ('assistant', 'Which one first?', None, 0))
 session('failed', ask, ('assistant', 'Your request was not processed. Try again?', 'failed_turn'))
+# #5385: which of them left the person's message with no answer.
+def closed(sid, meta, *rows):
+    session(sid, ask, ('assistant', 'Your request was not processed.', 'failed_turn'), *rows)
+    conn.execute("UPDATE messages SET display_metadata = ? WHERE session_id = ? AND display_kind = 'failed_turn'", (meta, sid))
+closed('refused', json.dumps({'error': '402', 'error_surface': {'code': 'billing'}}))
+closed('refused-noted', json.dumps({'error': '402'}), ('user', 'model changed', 'model_switch'))
+closed('stopped', json.dumps({'interrupted': True}))
+closed('asked-again', json.dumps({'error': '402'}), ('user', 'And now?'))
+closed('answered-later', json.dumps({'error': '402'}), ('user', 'And now?'), ('assistant', 'Two are ready.'))
+closed('spoke-since', json.dumps({'error': '402'}), ('user', 'a process ended', 'process_complete'), ('assistant', 'NO_REPLY'))
+closed('unreadable', '{')
+session('worked-failed', ask, ('assistant', 'I look first.'), ('tool', '{}'), ('assistant', 'This turn did not complete.', 'failed_turn'))
 session('parts', ask, ('assistant', '\x00json:' + json.dumps([{'type': 'text', 'text': 'Here is the picture. '}, {'type': 'image_url'}, {'type': 'text', 'text': 'Is it right?'}])))
 session('carried', ask, ('assistant', 'Working on it.'), end='compression')
 session('carried-on', ('user', '[CONTEXT COMPACTION] what was said'), ('assistant', 'Which one first?'), parent='carried')
 session('helped', ask, ('assistant', 'It is done.'))
 session('helped-sub', ask, ('assistant', 'Which file?'), source='subagent', parent='helped')
 session('silent', ask)
+session('reacted', ask, ('assistant', 'Which one first?'), ('user', 'The second, thanks'), ('assistant', 'NO_REPLY'))
+session('reacted-only', ask, ('assistant', 'NO_REPLY'))
+session('closed-silent', ask, ('assistant', 'Shall I send it?\n\nNO_REPLY'))
+session('reacted-twice', ask, ('assistant', 'It is live.'), ('user', 'Thanks'), ('assistant', 'NO_REPLY'), ('user', 'Great'), ('assistant', 'NO_REPLY'))
 session('long', *[('user' if n % 2 == 0 else 'assistant', f'Line {n}.') for n in range(1500)], ('assistant', 'Shall I go on?' + ' ' * 2))
 session('wordy', ask, ('assistant', 'word ' * 2000 + 'ready?'))
+# #5560: the reply that ended on a question, for the Inbox: only one the Agent finished.
+def replied(sid, content, tool_calls=None, finish=None, meta=None):
+    session(sid, ask, ('assistant', content))
+    conn.execute("UPDATE messages SET message_uid = ?, timestamp = 1700000000.5, tool_calls = ?, finish_reason = ?, display_metadata = ? WHERE session_id = ? AND role = 'assistant'", (f'uid-{sid}', tool_calls, finish, meta, sid))
+replied('left', 'I read both. The first is ready.\n\n**Which one first?**', None, 'stop')
+replied('left-arabic', 'قريت الاتنين. أبدأ بأنهي واحد؟', '[]', 'stop')
+replied('left-path', 'Is this the one? Shall I send it?\n\n- **/work/co-1/my report.pdf**\n[the sheet](/work/co-1/a.xlsx)', None, 'stop')
+replied('left-for-example', 'Ready. Do you want a page, e.g. a menu?')
+replied('left-short-form', 'Both ran. Do we compare Meta vs. Google with Dr. Ali?')
+replied('beside-a-call', 'Shall I look?', '[{"id": "c1"}]', 'tool_calls')
+replied('cut-short', 'Shall I look?', None, None, json.dumps({'interrupted': True}))
+replied('web-link', 'Shall I read it?\n[the page](https://example.com/a.html)', None, 'stop')
 names = [r[0] for r in conn.execute("SELECT id FROM sessions WHERE id NOT IN ('carried-on', 'helped-sub')")]
 # The Engine's own display read of a row it folded a summary into: the words the row holds in display_content.
 def project(rows, **how):
     return [{**row, 'display_content': row['content'].split(']\n', 1)[1].split('\n\n[END', 1)[0]} if str(row['content']).startswith('[PRIOR CONTEXT') else row for row in rows]
-out = {'read': reads.last_words(db, names + ['nobody'], project, sql=(chain, child, 1000))}
+# The Engine's own rule, whose two functions the route hands over (gateway/response_filters.py), in the one marker used here.
+class Silence:
+    is_intentional_silence_response = staticmethod(lambda text: text.strip() == 'NO_REPLY')
+    strip_trailing_silence_marker = staticmethod(lambda text: text.rstrip().removesuffix('\nNO_REPLY').rstrip() if text.rstrip().endswith('\nNO_REPLY') else text)
+out = {'read': reads.last_words(db, names + ['nobody'], project, Silence)}
 conn.set_trace_callback(ran.append)
-reads.last_words(db, ['long'], project, sql=(chain, child, 1000))
+reads.last_words(db, ['long'], project, Silence)
 conn.set_trace_callback(None)
 steps = [0]
 def tick():
     steps[0] += 1
 conn.set_progress_handler(tick, 1)
-reads.last_words(db, ['long'], project, sql=(chain, child, 1000))
+reads.last_words(db, ['long'], project, Silence)
 long_steps, steps[0] = steps[0], 0
-reads.last_words(db, ['english'], project, sql=(chain, child, 1000))
+reads.last_words(db, ['english'], project, Silence)
 out['steps'] = [long_steps, steps[0]]
 conn.set_progress_handler(None, 0)
 out['plan'] = [row['detail'] for sql in ran if 'messages' in sql for row in conn.execute('EXPLAIN QUERY PLAN ' + sql)]
@@ -274,7 +178,7 @@ was = [written('rewritten', 'u-1', 0), written('rewritten', 'u-2', 0), written('
 bare = written('rewritten', None)
 now = [written('rewritten', 'u-1'), written('rewritten', 'u-2')]
 session('other'); foreign = written('other', 'u-3')
-rows = lambda sid, asked: reads.rows_now(db, sid, asked, sql=(chain, child, 1000))
+rows = lambda sid, asked: reads.rows_now(db, sid, asked)
 out['ids'] = {'was': was, 'now': now, 'bare': bare, 'foreign': foreign}
 conn.set_trace_callback(ran.clear() or ran.append)
 out['rows'] = rows('rewritten', [*was, *now, bare, foreign, 10 ** 9])
@@ -288,7 +192,7 @@ for name, sid, asked in (('rows_none', 'rewritten', []), ('rows_flag', 'rewritte
         out[name] = 'ValueError'
 for name, asked in (('named', ['a b']), ('many', ['english'] * 201), ('text', 'english')):
     try:
-        reads.last_words(db, asked, project, sql=(chain, child, 1000)); out[name] = 'accepted'
+        reads.last_words(db, asked, project, Silence); out[name] = 'accepted'
     except ValueError:
         out[name] = 'ValueError'
 # #4624: the Engine's display read takes the kind off a row it folded a summary into; the plugin keeps the row's own.
@@ -298,10 +202,12 @@ print(json.dumps(out))
 `;
 
 test('the plugin says which sessions ended with a question nobody answered, and the Agent\'s last words, one row a session by the index',()=>{
- const run=spawnSync('python3',['-c',words,plugin],{encoding:'utf8'});
+ const run=spawnSync('python3',['-c',walk+words,plugin],{encoding:'utf8'});
  assert.equal(run.status,0,run.stderr);
  const out=JSON.parse(run.stdout);
  const asks=Object.fromEntries(Object.entries(out.read).map(([name,read])=>[name,read.asks]));
+ // #5385: a Turn the Engine closed as failed left no answer, unless its person stopped it, wrote again, or the Agent spoke since.
+ assert.deepEqual(Object.keys(out.read).filter(name=>out.read[name].unanswered).sort(),['failed','refused','refused-noted','unreadable','worked-failed']);
  assert.deepEqual(asks,{
   english:true,arabic:true,bold:true,bracket:true,handed:true,said:false,answered:false,skill:false,
   // A note the Engine writes as the person's (a model changed, a nudge, a compaction's summary) is no answer.
@@ -312,10 +218,20 @@ test('the plugin says which sessions ended with a question nobody answered, and 
   restated:true,'restated-alone':true,folded:true,
   // The same words from a person, or from the Agent, are their own.
   quoted:false,quoting:true,
-  worked:false,rewound:false,failed:false,parts:true,
+  worked:false,rewound:false,failed:false,refused:false,'refused-noted':false,stopped:false,'asked-again':false,'answered-later':false,'spoke-since':false,unreadable:false,'worked-failed':false,parts:true,
   // Read where the next Turn is written: past a compression, never in a sub-agent's session.
   carried:true,helped:false,
-  silent:false,long:true,wordy:true});
+  silent:false,long:true,wordy:true,
+  // #4679: a reply that says it has nothing to say is looked past, to the words before it, which the person answered.
+  reacted:false,'reacted-only':false,'closed-silent':true,'reacted-twice':false,
+  left:true,'left-arabic':true,'left-path':true,'left-for-example':true,'left-short-form':true,'beside-a-call':true,'cut-short':true,'web-link':false});
+ // #5560: of a finished reply that asks, its last sentence, the number the chat draws it under and its time; of any other, none.
+ const question=(/** @type {string} */ name)=>out.read[name].question;
+ assert.deepEqual(question('left'),{words:'**Which one first?**',message:parseInt(createHash('sha1').update('uid-left').digest('hex').slice(0,10),16),at:1700000000.5});
+ assert.deepEqual(['english','left-arabic','handed','left-path','left-for-example','left-short-form','bracket','carried','closed-silent'].map(name=>question(name).words),
+  ['Which one first?','أبدأ بأنهي واحد؟','Shall I send it?','Shall I send it?','Do you want a page, e.g. a menu?','Do we compare Meta vs. Google with Dr. Ali?','It is ready (shall I send it?)','Which one first?','Shall I send it?']);
+ assert.equal(question('wordy').words.length,400);
+ for(const name of ['said','answered','helped','failed','silent','reacted','web-link','beside-a-call','cut-short']) assert.equal(question(name),null,name);
  assert.deepEqual(out.shown.map(row=>({...row,how:undefined})),[{carrier:1,display_content:'live',display_kind:'process_complete'},{carrier:1,display_content:'live'},{carrier:1,display_content:'live'},{display_kind:'hidden'},{role:'user'}].map(row=>({...row,how:undefined})));
  assert.deepEqual(out.shown[0].how,{home:'h'});
  assert.equal('nobody' in out.read,false,'a session the store does not hold is left out');
@@ -325,6 +241,10 @@ test('the plugin says which sessions ended with a question nobody answered, and 
  assert.equal(out.read.parts.words,'Here is the picture. Is it right?');
  assert.equal(out.read.failed.words,'','a failed Turn\'s own line is the Engine\'s, not the Agent\'s');
  assert.equal(out.read.silent.words,'');
+ assert.equal(out.read.reacted.words,'Which one first?');
+ assert.equal(out.read['reacted-only'].words,'');
+ assert.equal(out.read['closed-silent'].words,'Shall I send it?');
+ assert.equal(out.read['reacted-twice'].words,'It is live.');
  assert.equal(out.read.wordy.words.length,400,'an excerpt, never the whole message');
  assert.deepEqual(out.writes,[],'read-only');
  assert.ok(out.plan.length&&out.plan.every((/** @type {string} */ step)=>!/^SCAN|TEMP B-TREE/.test(step)),`by the index, with no scan and no sort: ${out.plan.join('; ')}`);
@@ -354,21 +274,21 @@ conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, sessi
 def session(sid, rows, source='tui', parent=None, end=None):
     conn.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)", (sid, source, parent, end))
     conn.executemany("INSERT INTO messages (session_id, content, message_uid, active, compacted) VALUES (?, ?, ?, ?, ?)", [(sid, *(list(row) + [1, 0][len(row) - 2:])) for row in rows])
-chain = reads._without_subagents("SELECT child.id FROM sessions parent JOIN sessions child ON child.parent_session_id = parent.id WHERE parent.id = ? AND parent.end_reason = 'compression' ORDER BY child.id DESC LIMIT 1")
-child = reads._without_subagents("SELECT id FROM sessions AS child WHERE child.parent_session_id = ? ORDER BY child.id DESC LIMIT 1")
 asked = []
 class Store:
-    def get_session(self, sid):
+    def session(self, sid):
         return conn.execute("SELECT * FROM sessions WHERE id = ?", (sid,)).fetchone()
     @contextlib.contextmanager
-    def _read_ctx(self):
+    def reading(self):
         yield conn
-    def _resume_lineage_ids(self, sid):
+    def landing(self, sid):
+        return walk(conn, sid)
+    def lineage(self, sid):
         parent = conn.execute("SELECT parent.id FROM sessions AS child JOIN sessions AS parent ON parent.id = child.parent_session_id AND parent.end_reason = 'compression' WHERE child.id = ?", (sid,)).fetchone()
         return [parent[0], sid] if parent else [sid]
-    def get_messages(self, sid, limit, offset, latest, include_compacted, include_ancestors):
-        asked.append([limit, offset]); assert latest and include_compacted and include_ancestors
-        ids = self._resume_lineage_ids(sid)
+    def messages(self, sid, limit, offset):
+        asked.append([limit, offset])
+        ids = self.lineage(sid)
         rows = conn.execute(f"SELECT id, content, message_uid FROM messages WHERE session_id IN ({','.join('?' * len(ids))}) AND (active = 1 OR compacted = 1) ORDER BY id DESC LIMIT ? OFFSET ?", (*ids, -1 if limit is None else limit, offset)).fetchall()
         return [{'id': row[0], 'content': row[1], 'message_uid': row[2]} for row in reversed(rows)]
 db = Store()
@@ -377,7 +297,7 @@ session('squeezed', [('first', 'uid-first')], end='compression'); session('squee
 session('helped', [('own', 'uid-own')]); session('helped-sub', [('its', 'uid-its')], source='subagent', parent='helped')
 def ask(sid, **named):
     asked.clear()
-    told = reads.find(db, sid, sql=(chain, child, 1000), **named)
+    told = reads.find(db, sid, **named)
     return None if told is None else [told[0], [[offset, each['content']] for offset, each in told[1]], len(asked)]
 n = lambda uid, row=0: reads.number(row, uid)
 out = {
@@ -399,7 +319,7 @@ print(json.dumps(out))
 `;
 
 test('the plugin finds the message of a number or a row however long ago it was written, with how many are newer',()=>{
- const run=spawnSync('python3',['-c',finding,plugin],{encoding:'utf8'});
+ const run=spawnSync('python3',['-c',walk+finding,plugin],{encoding:'utf8'});
  assert.equal(run.status,0,run.stderr);
  const out=JSON.parse(run.stdout);
  assert.equal(out.number,Number.parseInt(createHash('sha1').update('uid-old').digest('hex').slice(0,10),16),'the number the page draws it under');
@@ -415,4 +335,57 @@ test('the plugin finds the message of a number or a row however long ago it was 
  assert.deepEqual(out.helped,['helped',[],0],'never in a sub-agent\'s session');
  assert.equal(out.missing,null);
  for(const name of ['neither','both','below','minus','named']) assert.equal(out[name],'ValueError',name);
+});
+
+// #5505: a compaction writes a person's message again without the delivery it came by, by which the page names who wrote it, and
+// restates the one being worked on behind its summary, in a row with a uid and no kind of its own.
+const sent=String.raw`
+import contextlib, importlib.util, json, pathlib, sqlite3, sys
+spec = importlib.util.spec_from_file_location('session_reads', pathlib.Path(sys.argv[1]) / 'session_reads.py')
+reads = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reads)
+conn = sqlite3.connect(':memory:')
+conn.row_factory = sqlite3.Row
+conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, message_uid TEXT, platform_message_id TEXT, display_kind TEXT, absorbed_message_uids TEXT, active INTEGER, compacted INTEGER GENERATED ALWAYS AS (1 - active))")
+note = 'internal_notification'
+for row in [(1, 's', 'user', 'A', 'a', 'bot:a', note, None, 0), (2, 's', 'assistant', 'done', 'x', None, None, None, 0), (3, 's', 'user', 'B', 'b', 'bot:b', note, None, 0),
+            (4, 's', 'user', 'a result', 'c', None, 'async_delegation_complete', None, 0), (5, 'other', 'user', 'theirs', 'd', 'bot:d', note, None, 0),
+            (6, 's', 'user', 'A', 'a', None, None, None, 1), (7, 's', 'user', 'SUMMARY B', 'k', None, None, '["a", "b"]', 1),
+            (8, 's', 'user', 'SUMMARY a result', 'l', None, None, '["c"]', 1), (9, 's', 'user', 'typed', 'd', None, None, 'no list', 1),
+            (10, 's', 'user', 'C', 'e', 'bot:e', note, None, 1), (11, 's', 'user', 'noted', 'f', None, 'model_switch', None, 0), (12, 's', 'user', 'noted', 'f', None, None, None, 1)]:
+    conn.execute('INSERT INTO messages VALUES (?,?,?,?,?,?,?,?,?)', row)
+class Store:
+    opened = 0
+    def session(self, sid): return {'id': sid}
+    def landing(self, sid): return sid
+    def lineage(self, sid): return [sid]
+    def messages(self, sid, **asked): return [dict(row) for row in conn.execute('SELECT * FROM messages WHERE session_id = ? AND active = 1 ORDER BY id', (sid,))]
+    @contextlib.contextmanager
+    def reading(self):
+        self.opened += 1
+        yield conn
+# The Engine's own projection: the words behind a summary apart, and the row's kind off with it.
+def project(rows, **how):
+    assert not any('sent_kind' in row for row in rows)
+    return [{**{key: value for key, value in row.items() if key != 'display_kind'}, 'display_content': row['content'][8:]} if row['content'].startswith('SUMMARY ') else dict(row) for row in rows]
+db = Store()
+_, rows = reads.page(db, 's', offset=0, limit=50, include_compacted=True)
+whole = reads.as_sent(db, 's', [row for row in rows if row['id'] == 10])
+print(json.dumps({'rows': [[row['id'], row['platform_message_id'], row.get('display_kind'), 'sent_kind' in row] for row in reads.shown(project, rows)], 'opened': db.opened, 'whole': len(whole),
+                  'found': [row['platform_message_id'] for _, row in reads.find(db, 's', row=7)[1]]}))
+`;
+test('a message a compaction wrote again keeps the delivery it came by and the kind it was written with',()=>{
+ const run=spawnSync('python3',['-c',sent,plugin],{encoding:'utf8'});
+ assert.equal(run.status,0,run.stderr);
+ const out=JSON.parse(run.stdout);
+ assert.deepEqual(out.rows,[
+  [6,'bot:a','internal_notification',false],
+  [7,'bot:b','internal_notification',false],
+  [8,null,'async_delegation_complete',false],
+  [9,null,null,false],
+  [10,'bot:e','internal_notification',false],
+  [12,null,null,false],
+ ],'the message restated is the last the summary\'s row absorbed, and another session\'s row of the same uid is never it');
+ assert.deepEqual([out.opened,out.whole],[1,1],'a row that has both is not looked up');
+ assert.deepEqual(out.found,['bot:b'],'one message found is as its page shows it');
 });

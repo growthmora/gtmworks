@@ -77,7 +77,7 @@ const {startConversationTurn}=await import(`${process.cwd()}/lib/conversation-st
 const {agentEngine,askedTurn,chooseTurn}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
 const {chatOf}=await import(`${process.cwd()}/lib/open-turns.mjs`);
 const {findBotChat,sendBotChat}=await import(`${process.cwd()}/lib/engine/bot-chat.mjs`);
-const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule,reviewRule,connectingRule,offeringRule,pluginRule,attachedRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
+const {companyProfile,profileConfig,disabledToolsets,refusedTools,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule,reviewRule,decisionRule,connectingRule,signingInRule,routineSigningInRule,offeringRule,pluginRule,attachedRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {everyAgentTools}=await import(`${process.cwd()}/lib/engine/plan-board-tools.mjs`);
 const {baselineSoul}=await import(`${process.cwd()}/lib/company-profiles.mjs`);
 const {provideProfile}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
@@ -154,7 +154,8 @@ const profileOf=async(person,agent)=>{ const [found]=await checked(person.from('
 // no person needed to approve each code call. No worker loop wrote its tools.
 const checkProfile=async(engine,profile)=>{
  const config=await (await manage(engine,`/api/config?profile=${encodeURIComponent(profile)}`)).json();
- for(const off of noAgentGets) assert.ok(config.agent?.disabled_toolsets?.includes(off),`${profile} disables ${off}`);
+ for(const off of disabledToolsets) assert.ok(config.agent?.disabled_toolsets?.includes(off),`${profile} disables ${off}`);
+ for(const tool of refusedTools) assert.equal(config.approvals?.tools?.[tool],'deny',`${profile} refuses ${tool}`);
  assert.equal(config.approvals?.unattended_mode,'approve',`${profile} runs code unattended`);
  assert.equal(config.bot_desktop?.auto_start,true,`${profile}'s Screen starts by itself`);
  for(const skill of sharedSkillNames) assert.ok(config.skills?.auto_load?.includes(skill),`${profile} loads ${skill}`);
@@ -384,11 +385,11 @@ try {
  // four Agents, and the fake model sees the marker in the first one's requests alone, on the other Engine never.
  const promptOf=raw=>{ try { const body=JSON.parse(raw); const system=body.messages?.find(message=>message.role==='system')?.content;
   return {body,text:typeof system==='string'?system:Array.isArray(system)?system.map(part=>part?.text||'').join('\n'):''}; } catch { return null; } };
- const rules=[publishingRule,doingWorkRule,reviewRule,connectingRule,offeringRule,pluginRule,attachedRule];
- // An App's box and an attached file are a chat's: a Routine's run, where neither can be used, holds the other rules alone, so
+ const rules=[publishingRule,doingWorkRule,reviewRule,decisionRule,connectingRule,signingInRule,offeringRule,pluginRule,attachedRule];
+ // An App's box, a person's sign-in and an attached file are a chat's: a Routine's run, where none can be used, holds the other rules alone, so
  // the room goes to the Company's Skills (#4586).
- const routineRules=[publishingRule,doingWorkRule,reviewRule];
- const heldRules=text=>rules.filter(rule=>text.includes(rule));
+ const routineRules=[publishingRule,doingWorkRule,reviewRule,routineSigningInRule];
+ const heldRules=text=>[...rules,routineSigningInRule].filter(rule=>text.includes(rule));
  const ruleIn=sent=>sent.some(raw=>{ const one=promptOf(raw); return one?.body?.tools?.length&&rules.every(rule=>one.text.includes(rule)); });
  const memory=[], runAsks=[];
  for(const entry of pair) for(const [agent,profile] of [[entry.agent,entry.profile],[entry.second,entry.secondProfile]])
@@ -1192,7 +1193,7 @@ try {
  const card=await make({title:tag.card,body:`Write a short brief for the launch. ${marker}`,assignee:worker});
  cards.a=card.id;
  assert.equal(card.status,'ready');
- assert.equal(card.created_by,'dashboard');
+ assert.equal(card.created_by,'hermes');
  assert.deepEqual((await read(card.id)).runs,[],'no Run before the tick');
  // A person's file on Card A (#843), added through the Engine's own route as gtmworks adds one: the Engine keeps it in
  // its Kanban attachments folder and names it in the worker's prompt by that path, which the sandbox holds read-only.
@@ -1317,7 +1318,7 @@ try {
  const [a,job,ideaAfter]=await Promise.all([cardFlow,jobFlow,triage]);
  // #1056, #1128: every board session's prompt carries gtmworks's rules, the second Agent's worker and its reviewer
  // included; a worker working a Card may still make the further Cards it needs.
- const rules=[publishingRule,doingWorkRule,reviewRule,connectingRule,offeringRule,pluginRule,attachedRule];
+ const rules=[publishingRule,doingWorkRule,reviewRule,decisionRule,connectingRule,signingInRule,offeringRule,pluginRule,attachedRule];
  assert.ok(seen.prompts.length>=3,`board sessions asked the model: ${seen.prompts.length}`);
  assert.ok(seen.prompts.every(text=>rules.every(rule=>text.includes(rule))),'every rule is in every board session\'s prompt');
  writeProof({step:'kanban',marker,sandbox_host:a.host,pwd:a.pwd,profile:worker,attachment_path:attachment.stored_path,attachment_write:a.written,board:{

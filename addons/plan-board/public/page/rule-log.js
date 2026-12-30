@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, el, t } from './shared.js';
 import { boardId } from './board.js';
 import { held } from './state.js';
@@ -56,11 +57,12 @@ function draw(rule, runs, failed) {
   placePopover(shownBox, anchor, innerWidth < 750);
   if (rereading) document.getElementById('rule-log-close')?.focus();
 }
+const runReads = readOrder();
 /** The rule's runs read, newest first; the popover is drawn again with them while it is still the one open. */
 async function read(rule) {
   const mine = open;
   let runs = null, failed = false;
-  try { runs = await api('GET', `boards/${boardId}/rules/log?rule=${rule.id}`); } catch { failed = true; }
+  try { const taken = await runReads.take(() => api('GET', `boards/${boardId}/rules/log?rule=${rule.id}`), { anew: true }); if (!taken) return; runs = taken.answer; } catch { failed = true; }
   if (open === mine && mine) draw(rule, runs, failed);
 }
 

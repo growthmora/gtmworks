@@ -31,6 +31,8 @@ export function liveSocket(server,{key,store}) {
  // Changes that may narrow who reads a board or what they may do on it (its Admins alone are told of what adminsAlone names).
  // A board closed, reopened, deleted or its settings changed (#1381) may change what anyone may do on it too.
  const narrowing=new Set(['board.visibility','member.role','member.removed','member.left','board.setting','board.closed','board.reopened','board.deleted']);
+ // A person put on the board has a new role on it too (#5189): their own sockets are closed alike, and nobody else's.
+ const joining=new Set(['member.added','member.joined']);
  // A page that stopped reading is closed once this much waits for it, so it holds no more of the Add-on's memory; the
  // page opens another socket and reads the board again.
  const largestBehind=1024*1024;
@@ -104,7 +106,7 @@ export function liveSocket(server,{key,store}) {
    carry=({entry,page,spreadOut})=>{
     if(adminsAlone.includes(entry.kind)&&board?.role!=='admin') return;
     send({kind:'change',id:entry.id,own:Boolean(ownPage)&&page===ownPage,entry:voterShown(entry,board?.settings,by.person),...(spreadOut?{spreadOut}:{})});
-    if(narrowing.has(entry.kind)) close();
+    if(narrowing.has(entry.kind)||joining.has(entry.kind)&&entry.after?.person===by.person) close();
    };
    // /live alone carries the person's notifications (#1377), each once it is committed, to their page's bell; it beats too.
    const unnotice=!board&&store.noticed?store.noticed(by,({company:_,person:__,...notification})=>send({kind:'notification',notification})):()=>{};

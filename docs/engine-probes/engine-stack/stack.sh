@@ -199,7 +199,8 @@ up() {
   if [ "${STACK_PUBLISH:-0}" = 1 ]; then MODEL_PORTS="-p 127.0.0.1:$MODEL_PORT:8080"; fi
   # A probe that must see a tool's own temporary file before the tool deletes it sets AUX_DELAY_MS: the fake model then
   # holds its answer to a no-tools call (the aux model of vision and video) that long. Unset or 0 answers at once.
-  MODEL_ENV="-e AUX_DELAY_MS=${AUX_DELAY_MS:-0}"
+  # SUMMARY_PACE makes it write a compaction's summary as long as a live Agent's, at that many tokens a second (#5310).
+  MODEL_ENV="-e AUX_DELAY_MS=${AUX_DELAY_MS:-0} -e SUMMARY_PACE=${SUMMARY_PACE:-0}"
   # shellcheck disable=SC2086
   docker run -d --name "$MODEL" --network "$NET" --ip "$MODEL_IP" --network-alias fake-model $MODEL_PORTS $MODEL_ENV \
     -v "$HERE/fake-model.mjs:/fake-model.mjs:ro" "$NODE" node /fake-model.mjs >/dev/null
@@ -238,6 +239,9 @@ model:
   base_url: http://fake-model:8080/v1
   api_key: fake-model-key
   context_length: 128000
+# As scripts/engine-managed.yml holds it: a chat on the management socket runs in that process, never in the gateway.
+dashboard:
+  sessions: legacy
 YAML
   docker restart "$ENG" >/dev/null
   ready "$NAME"

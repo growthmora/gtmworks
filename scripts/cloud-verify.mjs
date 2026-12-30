@@ -268,7 +268,7 @@ async function journey(page) {
  // Plan board's page draws the Work page's head row, its tabs first, inside its frame (#3704).
  await page.locator('.shell-rail').getByRole('link',{name:'Work',exact:true}).click();
  await page.frameLocator('iframe[name="gw-plan"]').getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Kanban',exact:true}).click();
- await expect(page).toHaveURL(`${origin}/c/${seeded.company}/work/kanban`);
+ await expect(page).toHaveURL(`${origin}/c/${seeded.company}/work/kanban?board=default`);
  await expect(page.locator('#board-cols > .col .col__name')).toHaveText(['Triage','Todo','Scheduled','Ready','Running','Blocked','Review','Done']);
  const engineCard=page.locator('.col[data-column="running"]').getByRole('article',{name:/^Weekly report for the team/});
  await expect(engineCard).toBeVisible({timeout:15000});
@@ -304,7 +304,6 @@ async function journey(page) {
   await expect(routine.locator('.panel-row__d')).toContainText('Last run',{timeout:30000});
   // The last result waits in the row, opened by its name (#4465).
   await routine.getByRole('button',{name:brief,exact:true}).click();
-  await routine.getByRole('button',{name:`Show the last result of “${brief}”`}).click();
   await expect(routine.getByText('Here is what ran overnight.')).toBeVisible();
   await routine.getByRole('link',{name:'Open the run'}).click();
   // The link is a client navigation: the address changes once the page it opens has been asked for.

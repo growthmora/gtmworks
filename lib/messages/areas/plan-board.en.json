@@ -15,5 +15,6 @@
   "planRunAsked": "Asked",
   "planRunTool": "Used",
   "planBoardUpdatingTitle": "The Plan board is being updated",
-  "planBoardUpdatingBody": "It opens here by itself. If it takes more than a few minutes, an Administrator can update it in Settings › Add-ons."
+  "planBoardUpdatingBody": "It opens here by itself. If it takes more than a few minutes, an Administrator can update it in Settings › Add-ons.",
+  "planCommentSignIn": "Sign in to read this comment"
 }

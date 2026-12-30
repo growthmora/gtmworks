@@ -37,8 +37,8 @@ out['files'] = copy.deepcopy(files)
 before = len(writes); out['again'] = webhooks.settle(one); out['writes'] = len(writes) - before
 files[one].pop(f'{one}-lead'); webhooks.settle(one); out['removed'] = sorted(files['default'])
 # Hermes's own command run again for a webhook already completed, and a route that only delivers its words.
-files[one]['all'] = {'secret': 'new', 'prompt': 'Again', 'cron_job': 'job9'}
-files[one]['tell'] = {'secret': 's9', 'prompt': 'Paid: {sum}', 'deliver_only': True, 'deliver': 'slack'}
+files[one]['all'] = {'secret': 'new', 'prompt': 'Again', 'cron_job': 'job9', 'signature': 'generic'}
+files[one]['tell'] = {'secret': 's9', 'prompt': 'Paid: {sum}', 'deliver_only': True, 'deliver': 'slack', 'signature': 'github'}
 webhooks.settle(one); out['redone'] = [files['default'][f'{one}-{name}'] for name in ('all', 'tell')]; out['own'] = sorted(files[one])
 # What a Run is told, from the message as Hermes renders it (webhook.py _render_prompt): the whole event cut at 4,000
 # characters and a list at 2,000, each letter that is not English written as six.
@@ -81,8 +81,8 @@ test('an Agent\'s webhooks are the same in its own file and the listener\'s, nam
  out = JSON.parse(ran.stdout); const one = `co-${'1'.repeat(32)}`, two = `ag-${'2'.repeat(32)}`, gone = `ag-${'3'.repeat(32)}`;
  const untouched = ['root-own', `${one}-payment`, `${gone}-kept`];
  assert.deepEqual(out.one, [
-  { name: 'all', description: '', events: [], prompt: 'Sum it up', deliver: 'log', enabled: false, secret_set: true },
-  { name: 'lead', description: '', events: ['form.submitted'], prompt: 'Read {name}', deliver: 'log', enabled: true, secret_set: true },
+  { name: 'all', description: '', events: [], prompt: 'Sum it up', deliver: 'log', enabled: false, secret_set: true, power: 'read', routine: null, filters: null, skills: [] },
+  { name: 'lead', description: '', events: ['form.submitted'], prompt: 'Read {name}', deliver: 'log', enabled: true, secret_set: true, power: 'full', routine: { id: 'job2', name: null, own: false, to_team_chat: false }, filters: null, skills: ['a'] },
  ], 'read in the person\'s own words, with no secret');
  const root = out.files.default;
  assert.deepEqual(Object.keys(root).sort(), [`${two}-lead`, `${one}-all`, `${one}-lead`, ...untouched].sort(), 'this module\'s copies of a removed Agent\'s and a deleted route are gone, and no other route');
@@ -102,6 +102,7 @@ test('an Agent\'s webhooks are the same in its own file and the listener\'s, nam
  assert.deepEqual(out.removed, [`${two}-lead`, `${one}-all`, ...untouched].sort());
  const [again, tell] = out.redone;
  assert.deepEqual([again.secret, again.cron_job, again.enabled], ['new', 'job9', false], 'the newer record is kept, and one switched off stays off');
+ assert.deepEqual([again.signature, tell.signature], [undefined, 'github'], 'Hermes\'s own default would refuse GitHub\'s signature; one a person named is kept (#4864)');
  assert.equal(tell.prompt, 'Paid: {sum}', 'words sent to people are as written');
  assert.deepEqual(out.own, [`${one}-all`, `${one}-tell`]);
  assert.deepEqual(out.refused, ['Invalid', 'Invalid', 'Invalid', 'Missing']);
@@ -121,4 +122,30 @@ test('a Run is told the whole event in its own letters, where Hermes cut it and 
  assert.deepEqual(out.odd.slice(0, 2), [null, null]); assert.match(out.odd[2], /ص\?"\n\}$/, 'half a letter stops nothing');
  assert.deepEqual(out.others, [null, null], 'no other message and no other route is touched');
  assert.deepEqual(out.routine, ['Record it', `${out.lead}Record it\n\nThe event, cut after its first 4,000 characters:\n{__raw__}`]);
+});
+
+// #5330: a full webhook's Run has the tools a plugin of Hermes's catalogue added, as a Routine's has; a read one's has none.
+const outside = String.raw`
+import importlib.util, json, pathlib, sys, types
+def module(name, **parts):
+    made = types.ModuleType(name); made.__dict__.update(parts); sys.modules[name] = made; return made
+folder, run = pathlib.Path(sys.argv[1]), [None]
+module('agent'); module('agent.subagent_lifecycle', get_active_subagent_parent=lambda: run[0])
+routes = {'full': {'copied_by': 'gtmworks', 'power': 'full'}, 'read': {'copied_by': 'gtmworks', 'power': 'read'}, 'old': {'copied_by': 'gtmworks'}, 'job': {'copied_by': 'gtmworks', 'own_routine': True, 'cron_job': 'j1'}}
+module('hermes_cli', webhook=module('hermes_cli.webhook', _load_subscriptions=lambda: routes))
+module('tools'); module('tools.registry', registry=types.SimpleNamespace(get_toolset_for_tool=lambda tool: tool))
+module('cron'); module('cron.jobs', resolve_job_ref=lambda ref: {'id': {'Webhook: job': 'j1'}.get(ref, ref)})
+package = module('gtmworks'); package.__path__ = [str(folder)]
+from gtmworks import agent_plugins, webhook_tool
+agent_plugins.toolsets = lambda: {'theirs'}
+def call(user, tool='theirs', platform='webhook'):
+    run[0] = types.SimpleNamespace(platform=platform, _user_id=user); return agent_plugins.outside(tool) is None
+ask = lambda **args: webhook_tool.its_own(args) is None
+print(json.dumps({'webhook:' + name: call('webhook:' + name) for name in [*routes, 'none']} | {'nobody': call(None), 'other': call('webhook:read', 'web'), 'chat': call(None, platform='tui'),
+    'jobs': [ask(action='update', job_id='j1'), ask(action='remove', job_id='Webhook: job'), ask(action='update', job_id='j2'), ask(action='run', job_id='j1'), ask(action='list')]}))
+`;
+test('a tool of a catalogue plugin runs in a full webhook\'s Run alone, and nobody widens a webhook\'s own Routine with the scheduling tool', () => {
+ const ran = spawnSync('python3', ['-c', outside, plugin], { encoding: 'utf8', env: { PATH: process.env.PATH, PYTHONDONTWRITEBYTECODE: '1' } });
+ assert.equal(ran.status, 0, ran.stderr);
+ assert.deepEqual(JSON.parse(ran.stdout), { 'webhook:full': true, 'webhook:read': false, 'webhook:old': false, 'webhook:job': false, 'webhook:none': false, nobody: false, other: true, chat: true, jobs: [false, false, true, true, true] });
 });

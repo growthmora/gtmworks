@@ -1,0 +1,5 @@
+{
+ "issue": 5395,
+ "date": "2026-12-27",
+ "en": { "title": "A chat answered while you were away opens at its newest message", "body": "When you go back to a chat you had left partway up and something was written in it since, it now opens at its end on a slow network too, instead of staying where you had left it. With nothing new, it still opens where you were reading." }
+}

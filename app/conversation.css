@@ -29,7 +29,7 @@
 .gw .vbar__ic { display: inline-flex; color: var(--gw-text-1); }
 .gw .vbar__t { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; gap: 6px; }
 .gw .vbar__b { flex: none; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); white-space: nowrap; }
-.gw .vbar__m { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .vbar__m { min-width: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw :is(.vbar, .composer__ctx, .fbar) .link-btn {
   display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--gw-r-full); background: transparent;
   font-size: var(--gw-fs-xs); color: var(--gw-text-2); white-space: nowrap; flex: none;
@@ -97,7 +97,10 @@
 .gw .rail__list::-webkit-scrollbar { display: none; }
 .gw .rail__i { display: flex; flex: none; }
 .gw .rail__m { display: flex; align-items: center; justify-content: flex-end; width: 36px; height: 20px; padding: 0 6px; border: 0; border-radius: var(--gw-r-xs); background: none; }
-.gw .rail__tick { display: block; width: 10px; height: 2px; border-radius: var(--gw-r-full); background: var(--gw-text-4); transition: width var(--gw-dur-fast) var(--gw-ease-out), background-color var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .rail__tick { display: block; width: 10px; height: 2px; border-radius: var(--gw-r-full); background: var(--gw-text-4); }
+/* a mark grows and shrinks over time under the pointer or the keyboard alone: as the chat scrolls one mark after another comes
+   into view, and each laid the page out again at every frame (#5441) */
+.gw .rail:hover .rail__tick, .gw .rail__m:focus-visible .rail__tick { transition: width var(--gw-dur-fast) var(--gw-ease-out), background-color var(--gw-dur-fast) var(--gw-ease-out); }
 .gw .rail__m.is-cur .rail__tick { width: 22px; height: 3px; background: var(--gw-text-1); }
 @media (hover: hover) { .gw .rail__m:hover:not(.is-cur) .rail__tick { width: 16px; background: var(--gw-text-2); } }
 .gw .rail__m:focus-visible:not(.is-cur) .rail__tick { width: 16px; background: var(--gw-text-2); }
@@ -125,7 +128,7 @@
 }
 .gw .kept > .gw-icon { flex: none; width: 14px; height: 14px; color: var(--gw-text-2); }
 .gw .kept__who { flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.gw .kept__t { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.4; }
+.gw .kept__t { min-width: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; line-height: 1.4; }
 
 /* Scroll to bottom, centred above the box; with messages below, a pill that counts them */
 .gw .tobot {
@@ -162,7 +165,7 @@
 }
 .gw .plist__b[aria-current="true"] .plist__n { background: var(--gw-primary); color: var(--gw-on-primary); }
 .gw .plist__txt { flex: 1 1 0; min-width: 0; display: grid; gap: 1px; }
-.gw .plist__t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-base); line-height: 1.4; }
+.gw .plist__t { overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-base); line-height: 1.4; }
 .gw .plist__m { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 767px) {
@@ -172,7 +175,7 @@
   .gw .moves-prompts::before { content: ""; position: absolute; inset: -4px; }
   .gw .moves-prompts .gw-icon { width: 18px; height: 18px; }
   /* Below the wake word's status, which sits under the head's end on a phone (.ear-pill, 32px tall), not across it. */
-  .gw .convo:has(.chat__end .ear-pill) .moves-prompts { top: calc(var(--gw-head-h) + 48px); }
+  .gw .chat__top:has(.ear-pill) ~ .transcript-pane .moves-prompts { top: calc(var(--gw-head-h) + 48px); }
   /* Under the head's corners, whose buttons are 44px on a phone (top 14px, app/conversation/head.css), not over them (#3701). */
   .gw .kept-wrap { inset-inline: 12px; top: calc(var(--gw-head-h) + 18px); }
   .gw .kept { position: relative; }
@@ -204,7 +207,7 @@
   display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 10px;
   border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); line-height: 1.4; color: var(--gw-text-1); text-align: start;
 }
-.gw .hrow > .menu__code { font-size: var(--gw-fs-xs); color: var(--gw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw .hrow > .menu__code { font-size: var(--gw-fs-xs); color: var(--gw-text-2); overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .gw button.hrow:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: -2px; }
 @media (hover: hover) { .gw button.hrow:hover { background: var(--gw-bg-hover); } }
 .gw .qhelp__note { margin: 4px 10px 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
@@ -370,7 +373,7 @@
 .gw .fbar { display: flex; align-items: center; gap: 6px; min-height: 36px; padding-block: 2px; padding-inline: 4px 6px; border-bottom: 0.5px solid var(--gw-border-3); }
 .gw .fbar__grip { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; border-radius: var(--gw-r-full); color: var(--gw-text-3); cursor: grab; touch-action: none; }
 .gw .fbar__grip .gw-icon { width: 16px; height: 16px; }
-.gw .fbar__t { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .fbar__t { flex: 1 1 0; min-width: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw .composer.is-near .fbar__t { color: var(--gw-text-1); }
 .gw .fbar__dock .gw-icon { width: 14px; height: 14px; }
 @media (hover: hover) { .gw .fbar__grip:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }

@@ -1,7 +1,8 @@
 import Link from '@/lib/link';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
-import { agentsMainFirst, memoryAgent, settingsHref } from '@/lib/settings-sections.mjs';
+import { orderAgents } from '@/lib/sidebar.mjs';
+import { memoryAgent, settingsHref } from '@/lib/settings-sections.mjs';
 import { agentPageHref } from '@/lib/agent-page.mjs';
 import { knowledgeParts, pickPart } from '@/lib/company-knowledge.mjs';
 import { KnowledgeText } from './settings-section-parts';
@@ -25,7 +26,7 @@ export async function readKnowledgeStored(db:Awaited<ReturnType<typeof supabase>
  // own name stays for a person the reader no longer sees.
  const actor=edit?.actor_id as string|null|undefined;
  const {data:now}=actor?await db.from('people').select('name').eq('id',actor).maybeSingle():{data:null};
- return {part,edit:error?false as const:edit?{actor_id:actor??null,actor_name:(now?.name as string|undefined)||edit.actor_name as string|null,created_at:edit.created_at as string}:null,agents:agentsMainFirst(agentRows||[])};
+ return {part,edit:error?false as const:edit?{actor_id:actor??null,actor_name:(now?.name as string|undefined)||edit.actor_name as string|null,created_at:edit.created_at as string}:null,agents:orderAgents(agentRows||[])};
 }
 
 export async function CompanyKnowledge({slug,company,canManage,person,stored:{part,edit,agents},asked}:{slug:string,company:string,canManage:boolean,person:string,stored:KnowledgeStored,asked:number}) {

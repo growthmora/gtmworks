@@ -15,9 +15,9 @@ test('the images are the install\'s pinned images and the checks\' helpers, each
   assert.equal(out.status, 0, out.stderr);
   const images = out.stdout.trim().split('\n');
   for (const image of [
-    'supabase/postgres:17.6.1.136@sha256:f371b5f3f2ac0a05703f33d6e6134515fb2498cab708fb948a0aeb7481467c00',
-    'nginx:1.28.0-alpine@sha256:30f1c0d78e0ad60901648be663a710bdadf19e4c10ac6782c235200619158284',
-    'nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002',
+    'supabase/postgres:17.12.0.013@sha256:1609fec2bcbc10119c7d67684ac7f8e673c32eab4abdf04e3603bb6cfe844138',
+    'nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce',
+    'nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e',
     'alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab',
     'node:22.14.0-alpine3.21@sha256:9bef0ef1e268f60627da9ba7d7605e8831d5b56ad07487d24d1aa386336d1944',
     'curlimages/curl:8.12.1@sha256:94e9e444bcba979c2ea12e27ae39bee4cd10bc7041a472c4727a558e213744e6',
@@ -192,7 +192,7 @@ esac
   }
 }
 
-const postgres = 'supabase/postgres:17.6.1.136@sha256:f371b5f3f2ac0a05703f33d6e6134515fb2498cab708fb948a0aeb7481467c00';
+const postgres = 'supabase/postgres:17.12.0.013@sha256:1609fec2bcbc10119c7d67684ac7f8e673c32eab4abdf04e3603bb6cfe844138';
 const alpine = 'alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab';
 const playwright = 'mcr.microsoft.com/playwright:v1.64.1-noble';
 
@@ -201,7 +201,7 @@ test('pull reads a missing Docker Hub image through mirror.gcr.io by the same re
   assert.equal(out.status, 0, out.stderr);
   // A digest cannot be a tag's target: the tag is the reference without it, and Docker then finds the image by both.
   assert.deepEqual(calls, [
-    `pull -q mirror.gcr.io/${postgres}`, `tag mirror.gcr.io/${postgres} supabase/postgres:17.6.1.136`, `tag ${postgres} supabase/postgres:17.6.1.136`,
+    `pull -q mirror.gcr.io/${postgres}`, `tag mirror.gcr.io/${postgres} supabase/postgres:17.12.0.013`, `tag ${postgres} supabase/postgres:17.12.0.013`,
     `pull -q mirror.gcr.io/library/${alpine}`, `tag mirror.gcr.io/library/${alpine} alpine:3.21`, `tag ${alpine} alpine:3.21`,
   ]);
 });
@@ -245,7 +245,7 @@ test('pull asks Docker Hub nothing after the mirror served an image a classic im
 test('pull prints, in order, the reference to save for each image: a pinned one by its tag, pointed at its digest, any other as given', () => {
   const { out, calls } = pulls([playwright, alpine, postgres], { present: [alpine], refuse: [`mirror.gcr.io/${postgres}`] });
   assert.equal(out.status, 0, out.stderr);
-  assert.equal(out.stdout, [playwright, 'alpine:3.21', 'supabase/postgres:17.6.1.136', ''].join('\n'));
+  assert.equal(out.stdout, [playwright, 'alpine:3.21', 'supabase/postgres:17.12.0.013', ''].join('\n'));
   assert.ok(calls.includes(`tag ${alpine} alpine:3.21`), 'the tag names the pinned digest before it is saved');
   // A bare `name@digest` has no tag to save it by, and is printed as given.
   const bare = 'example/tool@sha256:' + 'a'.repeat(64);
@@ -284,7 +284,7 @@ esac
   }
 }
 
-const nginx = 'nginx:1.28.0-alpine@sha256:30f1c0d78e0ad60901648be663a710bdadf19e4c10ac6782c235200619158284';
+const nginx = 'nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce';
 
 test('fill pulls on the machine each Docker Hub image the proof pulls, by the reference the install names, and no other registry\'s', () => {
   const { out, calls } = fills();

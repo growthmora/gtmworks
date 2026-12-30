@@ -1,0 +1,5 @@
+{
+ "issue": 5574,
+ "date": "2026-12-30",
+ "en": { "title": "/moa waits for the reply to end, and takes your files with it", "body": "In a private chat, /moa sent while the agent is replying now asks you to stop the reply first and keeps your words in the box, and its message carries the files you name with @ and the board beside the chat." }
+}

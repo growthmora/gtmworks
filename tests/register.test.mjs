@@ -69,8 +69,6 @@ test('the check is red on a loop that copies from the Engine that ADR 0036 does 
  assert.deepEqual(changed(copy => { copy.adr = copy.adr.filter(name => name !== 'Made Agents'); }), ['the loop Made Agents copies from the Engine and ADR 0036\'s exceptions do not name it']);
  assert.deepEqual(changed(copy => { copy.adr.push('Copy everything'); }), ['ADR 0036\'s exceptions name the loop Copy everything, which the worker does not run']);
  assert.deepEqual(changed(copy => { copy.adr.push('Provider accounts'); }), ['ADR 0036\'s exceptions name the loop Provider accounts twice']);
- // The exceptions record more than the loops that copy: "Agent replies" drives Runs and is written there too.
- assert.ok(tree().adr.includes('Agent replies'), 'the record names the loop that drives Runs');
  // The section ends at the next level-two heading: a loop recorded in a later note is not an exception.
  const adr = readFileSync(ADR, 'utf8');
  const later = `${adr.split('## Exceptions to item 3')[0]}## Exceptions to item 3\n\nNo loop is recorded here.\n\n## Note, later\n\n- **The worker's "Made Agents" loop** goes here now.\n`;

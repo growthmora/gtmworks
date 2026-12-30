@@ -14,11 +14,13 @@ const owner='20000000-0000-0000-0000-000000000001';
 const dashboardRow='Engine logs and system (advanced)';
 // The tools' keys are an Administrator's alone (#1132).
 const toolKeysRow='Tools\' keys';
+// So are the saved sign-ins (#5403).
+const signInsRow='Saved sign-ins';
 const sections=[
- 'Company', 'Members', 'Company knowledge', 'Business lines', 'Add-ons', 'Agents', 'Learning', 'Routines', 'Apps', 'Providers', 'Voice',
+ 'Company', 'Members', 'Company knowledge', 'Business lines', 'Add-ons', 'Agents', 'Learning', 'Routines', 'Apps', signInsRow, 'Providers', 'Voice',
  toolKeysRow, 'Usage', 'Everything the Engine can do', dashboardRow, 'Backups', 'Your profile', 'Your account', 'Your voice', 'About',
 ];
-const staffSections=sections.filter(section=>section!=='Backups'&&section!=='Add-ons'&&section!==dashboardRow&&section!==toolKeysRow);
+const staffSections=sections.filter(section=>section!=='Backups'&&section!=='Add-ons'&&section!==dashboardRow&&section!==toolKeysRow&&section!==signInsRow);
 
 test('the rail\'s gear opens Settings as a page of the frame, Escape stays on it, and Back returns to the board',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
@@ -48,7 +50,7 @@ test('the rail\'s gear opens Settings as a page of the frame, Escape stays on it
  await expect(overlay).toBeVisible();
  // A section replaces the one before it in the history, so Back returns to the page Settings were opened from.
  await page.goBack();
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban\?board=default$/);
  await expect(overlay).toHaveCount(0);
 });
 
@@ -583,8 +585,7 @@ test('the Owner finds a setting by name with /, opens it with an empty search, a
  const find=overlay.getByRole('searchbox',{name:'Find a setting'});
  const shown=overlay.locator('.sov-nav .sb-item');
  await expect(shown).toHaveText(sections);
- // A key pressed before the page has hydrated does nothing, so it is pressed again until the search takes the focus.
- await expect(async()=>{ await page.locator('.frame-head .page-title').click(); await page.keyboard.press('/'); await expect(find).toBeFocused({timeout:2000}); }).toPass({timeout:30000});
+ await page.locator('.frame-head .page-title').click(); await page.keyboard.press('/'); await expect(find).toBeFocused();
  await expect(find).toHaveValue('');
  await page.keyboard.type('back');
  await expect(shown).toHaveText(['Backups']);
@@ -617,7 +618,7 @@ test('a Viewer finds their sections by name and never one the Role may not open'
  const find=overlay.getByRole('searchbox',{name:'Find a setting'});
  const shown=overlay.locator('.sov-nav .sb-item');
  await expect(shown).toHaveText(['Members','Business lines','Agents','Your profile','Your account','About']);
- await expect(async()=>{ await page.locator('.frame-head .page-title').click(); await page.keyboard.press('/'); await expect(find).toBeFocused({timeout:2000}); }).toPass({timeout:30000});
+ await page.locator('.frame-head .page-title').click(); await page.keyboard.press('/'); await expect(find).toBeFocused();
  await page.keyboard.type('agen');
  await expect(shown).toHaveText(['Agents']);
  await page.keyboard.press('Enter');

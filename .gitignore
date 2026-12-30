@@ -32,3 +32,5 @@ playwright.local.*
 playwright.*.local.*
 # The isolated pair handoff proof's evidence, kept by ./ci.sh install pair-handoff (#3502).
 /pair-handoff-evidence.json
+# The pages' switch proof's, kept by ./ci.sh install pages-switch (#5322).
+/pages-switch-evidence.json

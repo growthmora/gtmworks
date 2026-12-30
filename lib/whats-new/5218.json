@@ -1,0 +1,8 @@
+{
+ "issue": 5218,
+ "date": "2026-12-25",
+ "en": {
+  "title": "Type a new name straight over the old one",
+  "body": "Copy a board, rename a chat, or change a label's or an attachment's name: the old name is already selected, so just type."
+ }
+}

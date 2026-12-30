@@ -1,0 +1,5 @@
+{
+ "issue": 5509,
+ "date": "2026-12-29",
+ "en": { "title": "When an agent asks several agents at once, each reply shows as its own message", "body": "The team chat names each agent that was asked and shows every reply under the agent who wrote it, instead of one block of raw text; one that did not answer is a short line." }
+}

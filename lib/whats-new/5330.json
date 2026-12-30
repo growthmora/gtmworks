@@ -1,0 +1,8 @@
+{
+ "issue": 5330,
+ "date": "2026-12-26",
+ "en": {
+  "title": "Ask the main agent for a webhook",
+  "body": "Ask the main agent in its chat to connect an outside system, and it makes the webhook for itself or any agent, tests it and changes it. You choose whether its runs use the agent’s apps or only read and answer, and you copy its secret once from under the reply."
+ }
+}

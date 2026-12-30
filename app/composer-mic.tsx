@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react';
 import { noChange } from '@/lib/hydrated';
 import { ShellIcon } from '@/components/shell-icon';
@@ -11,7 +12,9 @@ import Link from '@/lib/link';
 // of the field, the dot breathes and the clock runs; the words then go in at the caret (design-reference: recs,
 // recClock, WAVE_N, phFor, syncMic, waveTick, startMic, stopMic, composerHTML 1350-1356, the mic press and click, Escape
 // and insertAtCaret). The recording is made by the browser and sent once to the Engine, which turns it into text for the
-// Agent's own profile; nothing keeps it here, and the Engine's answer is only its words.
+// Agent's own profile, and the Engine's answer is only its words. One that did not become text (#5357) is held in this
+// page's memory, and nowhere else, until it does, the person discards it, they record again or the Agent changes: Try again
+// sends the same recording, and one an Engine that is away never received is sent again by itself.
 // The shortcut (#1481, design-reference-conversation/4-voice.html): Ctrl+Shift+Space, ⌘+Shift+Space on a Mac, starts
 // dictation in the box that holds the focus and stops it again, keeping the words as the second click does. The longest
 // recording is the Agent profile's own `voice.max_recording_seconds`, read with the listening language, as Hermes Desktop
@@ -45,6 +48,21 @@ export const audioUrl=async(blob:Blob)=>{
 
 type Mode='press'|'hold'|'click'|'key';
 type Session={mode:Mode,started:number};
+// A recording on its way to being text: whom it was made for, the `line` that says why it is not text yet (none while a try
+// is under way), and when its own tries end (`until`, 0 while none is planned) with the pause before the next. `dropped`: let
+// go, so no answer to it is taken. `nth`: how many recordings its place had seen, so a later one replaces it in any box.
+type KeptLine='chatDictationWaiting'|'chatDictationAway'|'chatDictationFailed';
+type Recording={id:number,blob:Blob,place:{target:DictationTarget,turn:number},line:KeptLine|null,nth:number,dropped:boolean,until:number,pause:number,timer?:ReturnType<typeof setTimeout>};
+type DictationAnswer={text?:unknown,state?:unknown,again?:unknown,owner?:unknown,slug?:unknown};
+// The kept recordings of boxes the person left, by each box's place, for when it opens again. In this page's memory only.
+const leftBehind=new Map<string,Recording>();
+// How many recordings each place has seen, and the box open at it now, which takes one that fails after its own box closed.
+const recorded=new Map<string,number>();
+const openAt=new Map<string,()=>void>();
+// An Engine that restarts is back in about a minute: its recording is sent again after 2 s, 4 s, 8 s, then every 30 s at most.
+const AGAIN_FIRST_MS=2000;
+const AGAIN_MOST_MS=30_000;
+const AGAIN_FOR_MS=180_000;
 
 // The microphone's own state and its four parts in the composer: the cross, the waveform with its hint, the dot and
 // clock, and the button. `insert` puts the words in at the caret; `field` gives the field the focus again.
@@ -52,8 +70,9 @@ type Session={mode:Mode,started:number};
 // `send` sends the box with the dictation's words put in (#3558, #3587): a Send pressed while recording (`finishAndSend`, and
 // Enter in this box while it records) or while the words are being written (`sendWhenWritten`) waits for them and sends
 // them with the box instead of only putting them in; `sending` holds while it waits. A dictation that fails sends nothing.
-// `closed` takes the words of a recording whose box was closed while they were being written.
-export function useComposerDictation({target,insert,closed,field,holds,usable,onStart,send:sendBox}:{target?:DictationTarget,insert:(text:string)=>void,closed?:(text:string)=>void,field:()=>void,holds?:(node:Node|null)=>boolean,usable?:()=>boolean,onStart?:()=>void,send?:(words:string)=>void}) {
+// `closed` takes the words of a recording whose box was closed while they were being written. `keep` names the box's place, so
+// a recording that is not text yet is there when the person comes back to it (#5357).
+export function useComposerDictation({target,keep='',insert,closed,field,holds,usable,onStart,send:sendBox}:{target?:DictationTarget,keep?:string,insert:(text:string)=>void,closed?:(text:string)=>void,field:()=>void,holds?:(node:Node|null)=>boolean,usable?:()=>boolean,onStart?:()=>void,send?:(words:string)=>void}) {
  // The clock's own count, so reaching the longest recording stops it once, outside React's state updater.
  const counted=useRef(0);
  const {t}=useI18n();
@@ -81,7 +100,7 @@ export function useComposerDictation({target,insert,closed,field,holds,usable,on
  // The recording's own longest: what its own read answered, else the last one known for its Agent. Only the newest read
  // writes what is known, so an older answer that arrives late never shortens a newer recording.
  const recordingLimit=useRef(LIMIT_S);
- const asked=useRef(0);
+ const [reads]=useState(readOrder);
  const mac=useSyncExternalStore(noChange,isMac,()=>false);
  const live=useRef<Session|null>(null);
  const clockTimer=useRef<ReturnType<typeof setInterval>|null>(null);
@@ -117,6 +136,7 @@ export function useComposerDictation({target,insert,closed,field,holds,usable,on
  // nothing (a keyboard press on the mic or the cross, or a control that went away); the words go in without asking for
  // it. A press from outside the box never opens a phone's keyboard.
  const focusWasHere=useRef(false);
+ const noteFocus=()=>{ focusWasHere.current=!!holdsNow.current?.(document.activeElement); };
  const giveFocusBack=()=>{
   const active=document.activeElement;
   if(active instanceof HTMLTextAreaElement&&holdsNow.current?.(active)) return;
@@ -134,6 +154,14 @@ export function useComposerDictation({target,insert,closed,field,holds,usable,on
  const recordingFor=useRef<{target:DictationTarget,turn:number}|null>(null);
  const turnNow=useRef(0);
  const finishing=useRef(false);
+ // The recording that did not become text yet (#5357).
+ const kept=useRef<Recording|null>(null);
+ const keepNow=useRef(keep); keepNow.current=keep;
+ function drop() {
+  const recording=kept.current; if(!recording) return;
+  kept.current=null; recording.dropped=true; clearTimeout(recording.timer);
+  doneWriting(recording.id); if(mounted.current) setError('');
+ }
 
  const put=(next:Session|null)=>{ live.current=next; if(mounted.current) setSession(next); };
  const assetsOf=(id:number)=>{ let found=owned.current.get(id); if(!found) { found={stream:null,audio:null,recorder:null,chunks:[]}; owned.current.set(id,found); } return found; };
@@ -170,21 +198,21 @@ export function useComposerDictation({target,insert,closed,field,holds,usable,on
  function askLanguage(id:number) {
   const place=targetNow.current; if(!place) return;
   const key=placeKeyOf(place);
-  const turn=++asked.current;
   // Read again for each recording, so a limit or language changed on the Agent since holds from the next one.
   const query=new URLSearchParams({company:place.company,agent:place.agent});
-  void fetch(`/api/dictation?${query}`,{cache:'no-store'}).then(response=>response.ok?response.json():null)
-   .then(body=>{
-    if(typeof body?.limit==='number'&&Number.isFinite(body.limit)&&body.limit>0) {
-     if(turn===asked.current) limits.current.set(key,body.limit);
+  reads.ask(()=>fetch(`/api/dictation?${query}`,{cache:'no-store'}).then(response=>response.ok?response.json():null),body=>{
+    if(typeof body.limit==='number'&&Number.isFinite(body.limit)&&body.limit>0) {
+     limits.current.set(key,body.limit);
      if(id===sessionNo.current&&live.current) recordingLimit.current=body.limit;
     }
-    if(mounted.current&&typeof body?.language==='string'&&body.language) setSpoken({key,language:body.language});
-   }).catch(()=>{});
+    if(mounted.current&&typeof body.language==='string'&&body.language) setSpoken({key,language:body.language});
+   });
  }
  async function start(mode:Mode) {
   if(live.current||!targetNow.current||unavailable) return;
-  focusWasHere.current=!!holdsNow.current?.(document.activeElement);
+  noteFocus();
+  drop();
+  if(keep) { leftBehind.delete(keep); recorded.set(keep,(recorded.get(keep)??0)+1); }
   const id=++sessionNo.current;
   const assets=assetsOf(id);
   const place=targetNow.current;
@@ -240,29 +268,87 @@ export function useComposerDictation({target,insert,closed,field,holds,usable,on
   if(modeTimer.current) { clearTimeout(modeTimer.current); modeTimer.current=null; }
   if(skipTimer.current) { clearTimeout(skipTimer.current); skipTimer.current=null; }
  }
- async function transcribe(blob:Blob,id:number) {
-  const place=recordingFor.current;
-  if(!place||!mounted.current) { doneWriting(id); return; }
-  setWriting(true);
+ // `byItself`: a try nobody pressed for, which never moves the focus off what the person is at.
+ async function transcribe(recording:Recording,byItself=false) {
+  const {id,blob,place}=recording;
+  recording.line=null; writingFor.current=id; if(mounted.current) setWriting(true);
+  let response:Response|null=null; let body:DictationAnswer|null=null;
   try {
    const dataUrl=await audioUrl(blob);
-   const response=await fetch('/api/dictation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...place.target,dataUrl,mimeType:blob.type||'audio/webm'})});
-   const body=await response.json().catch(()=>null);
-   // Another Agent picked while this one was being written owns the box now: its answer is not this composer's to put in.
-   if(place.turn!==turnNow.current) return;
-   if(response.ok&&typeof body?.text==='string') {
-    const words=body.text.trim();
-    if(!mounted.current) { if(words) closedNow.current?.(words); return; }
-    // A newer recording never costs this one its words: they go in the box, and only the newest is sent by a Send.
-    if(id===sessionNo.current&&sendAfter.current===id&&sendNow.current) { const go=sendNow.current; letSendGo(); go(words); return; }
-    if(words) insertNow.current(words); return;
-   }
-   if(!mounted.current||id!==sessionNo.current) return;
-   if(response.ok&&body?.state==='unavailable') { setUnavailable(true); setNoProvider({owner:body.owner===true,slug:typeof body.slug==='string'?body.slug:''}); setError('chatDictationUnavailable'); return; }
-   setError('chatDictationFailed');
-  } catch { if(mounted.current&&id===sessionNo.current) setError('chatDictationFailed'); }
-  finally { doneWriting(id); giveFocusBack(); }
+   response=await fetch('/api/dictation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...place.target,dataUrl,mimeType:blob.type||'audio/webm'})});
+   body=await response.json().catch(()=>null);
+  } catch { response=null; }
+  if(recording.dropped) return;
+  if(waitsAfter(recording,response?.ok===true,body)) return;
+  doneWriting(id);
+  if(!mounted.current) return;
+  if(!byItself) giveFocusBack();
+  else if(document.activeElement?.closest('.composer-error__kept')) focusField.current();
  }
+ // Takes one answer to a recording: whether it now waits to be sent again by itself.
+ function waitsAfter(recording:Recording,ok:boolean,body:DictationAnswer|null) {
+  const {id,place}=recording;
+  // Another Agent picked while this one was being written owns the box now: its answer is not this composer's to put in.
+  if(place.turn!==turnNow.current) return false;
+  // Recorded again since, in this place's next box: only the words of a first try are still taken, as below.
+  const heard=ok&&typeof body?.text==='string';
+  if(recording.nth!==(recorded.get(keepNow.current)??0)&&(!heard||kept.current===recording)) return false;
+  if(ok&&typeof body?.text==='string') {
+   const words=body.text.trim();
+   if(kept.current===recording) { kept.current=null; if(mounted.current) setError(''); }
+   if(!mounted.current) { if(words) closedNow.current?.(words); return false; }
+   // A newer recording never costs this one its words: they go in the box, and only the newest is sent by a Send.
+   if(id===sessionNo.current&&sendAfter.current===id&&sendNow.current) { const go=sendNow.current; letSendGo(); go(words); return false; }
+   if(words) insertNow.current(words);
+   return false;
+  }
+  if(id!==sessionNo.current) return false;
+  if(ok&&body?.state==='unavailable') {
+   kept.current=null; if(!mounted.current) return false;
+   setUnavailable(true); setNoProvider({owner:body.owner===true,slug:typeof body.slug==='string'?body.slug:''}); setError('chatDictationUnavailable'); return false;
+  }
+  kept.current=recording;
+  const away=body?.state==='unreachable';
+  if(away&&body?.again===true) {
+   // It never reached the Engine, so it goes again by itself.
+   recording.until||=Date.now()+AGAIN_FOR_MS;
+   recording.pause=Math.min(AGAIN_MOST_MS,recording.pause*2||AGAIN_FIRST_MS);
+   if(Date.now()+recording.pause<=recording.until) recording.line='chatDictationWaiting';
+  }
+  recording.line??=away?'chatDictationAway':'chatDictationFailed';
+  if(!mounted.current) { leave(); return false; }
+  setError(recording.line);
+  if(recording.line!=='chatDictationWaiting') return false;
+  recording.timer=setTimeout(()=>tryByItself(recording),recording.pause);
+  return true;
+ }
+ // Its own try, unless its three minutes ended meanwhile (a sleeping computer, a box closed for longer).
+ function tryByItself(recording:Recording) {
+  if(Date.now()<=recording.until) { void transcribe(recording,true); return; }
+  recording.line='chatDictationAway'; setError(recording.line); doneWriting(recording.id);
+ }
+ // The box closed on a recording that is not text yet: it waits for the box to open again. One on its way is left to land.
+ function leave() {
+  const recording=kept.current; if(!recording?.line) return;
+  clearTimeout(recording.timer); kept.current=null;
+  if(!keepNow.current) return;
+  leftBehind.set(keepNow.current,recording); openAt.get(keepNow.current)?.();
+ }
+ function comeBack() {
+  const left=leftBehind.get(keep); if(!left||!mounted.current||live.current||kept.current) return;
+  leftBehind.delete(keep);
+  const place=targetNow.current; if(!place||placeKeyOf(left.place.target)!==placeKeyOf(place)) return;
+  const recording:Recording={...left,id:++sessionNo.current,place:{target:place,turn:turnNow.current}};
+  kept.current=recording; setError(recording.line??'');
+  if(recording.line==='chatDictationWaiting') tryByItself(recording);
+ }
+ // Try again and Discard, in the line under the box: the focus goes back to the field as their button goes (#3985).
+ function sendAgain() {
+  const recording=kept.current; if(!recording) return;
+  noteFocus();
+  Object.assign(recording,{until:0,pause:0}); setError(''); void transcribe(recording); focusAfterDraw();
+ }
+ function discard() { noteFocus(); drop(); focusAfterDraw(); }
  function finish(keep:boolean) {
   if(!live.current||finishing.current) return;
   finishing.current=true;
@@ -286,7 +372,9 @@ export function useComposerDictation({target,insert,closed,field,holds,usable,on
    // Stopped before anything was recorded (the microphone was still opening): the person is told, not left with an
    // empty box (#3194).
    if(!chunks.length) { doneWriting(id); if(mounted.current) setError('chatDictationNothingHeard'); focusAfterDraw(); finishing.current=false; return; }
-   void transcribe(chunks[0],id); finishing.current=false;
+   const place=recordingFor.current;
+   if(place&&mounted.current) void transcribe({id,blob:chunks[0],place,line:null,nth:recorded.get(keepNow.current)??0,dropped:false,until:0,pause:0}); else doneWriting(id);
+   finishing.current=false;
   };
   if(made&&made.state!=='inactive') { made.onstop=done; try { made.stop(); } catch { done(); } }
   else done();
@@ -346,6 +434,9 @@ export function useComposerDictation({target,insert,closed,field,holds,usable,on
  // Escape cancels a recording wherever the focus is, as the reference does, and a release outside the button still ends a
  // hold (the reference listens on the document).
  const finishNow=useRef(finish); finishNow.current=finish;
+ const dropNow=useRef(drop); dropNow.current=drop;
+ const leaveNow=useRef(leave); leaveNow.current=leave;
+ const comeBackNow=useRef(comeBack); comeBackNow.current=comeBack;
  const finishAndSendNow=useRef(finishAndSend); finishAndSendNow.current=finishAndSend;
  const upNow=useRef(onPointerUp); upNow.current=onPointerUp;
  const cancelNow=useRef(onPointerCancel); cancelNow.current=onPointerCancel;
@@ -356,6 +447,7 @@ export function useComposerDictation({target,insert,closed,field,holds,usable,on
   if(lastPlaceKey.current===placeKey) return;
   lastPlaceKey.current=placeKey;
   if(live.current) finishNow.current(false);
+  dropNow.current();
   sessionNo.current+=1; turnNow.current+=1;
   recordingFor.current=null;
  },[placeKey]);
@@ -399,7 +491,13 @@ export function useComposerDictation({target,insert,closed,field,holds,usable,on
   document.addEventListener('keydown',keys);
   return ()=>{ boxes.delete(me); document.removeEventListener('keydown',keys); };
  },[able]);
- useEffect(()=>{ mounted.current=true; return ()=>{ mounted.current=false; clearTimers(); for(const assets of owned.current.values()) { stopAudio(assets); try { assets.recorder?.stop(); } catch {} } owned.current.clear(); }; },[]); // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{ mounted.current=true; return ()=>{ mounted.current=false; clearTimers(); leaveNow.current(); for(const assets of owned.current.values()) { stopAudio(assets); try { assets.recorder?.stop(); } catch {} } owned.current.clear(); }; },[]); // eslint-disable-line react-hooks/exhaustive-deps
+
+ useEffect(()=>{
+  if(!keep) return;
+  const back=()=>comeBackNow.current(); openAt.set(keep,back); back();
+  return ()=>{ if(openAt.get(keep)===back) openAt.delete(keep); };
+ },[keep]);
 
  const mode=session?.mode;
  // The catalogue's "Listening ·" keeps its separator; the language and its own separator are left out when none was read,
@@ -425,5 +523,9 @@ export function useComposerDictation({target,insert,closed,field,holds,usable,on
  const help=error==='chatDictationUnavailable'&&noProvider?(noProvider.owner&&noProvider.slug
   ?<> <Link className="composer-error__link" href={`${settingsHref(noProvider.slug,'models')}#md-stt`}>{t('chatDictationSetProvider')}</Link></>
   :!noProvider.owner?<> {t('chatDictationAskOwner')}</>:null):null;
- return {recording:!!session,writing,sending,error,help,unavailable,cancel:cancelButton,wave,clock:rec,button,tip:unavailable?null:tip,finish,finishAndSend,sendWhenWritten};
+ // While it is sent again by itself there is nothing to press but Discard.
+ const waiting=error==='chatDictationWaiting';
+ const act={type:'button',className:'composer-error__link composer-error__act',onPointerDown:keepFocus,onMouseDown:keepFocus} as const;
+ const keptActs=waiting||error==='chatDictationFailed'||error==='chatDictationAway'?<span className="composer-error__kept">{!waiting&&<> <button {...act} onClick={sendAgain}>{t('tryAgain')}</button></>} <button {...act} onClick={discard}>{t('chatDictationDiscard')}</button></span>:null;
+ return {recording:!!session,writing,waiting,sending,error,help:keptActs??help,unavailable,cancel:cancelButton,wave,clock:rec,button,tip:unavailable?null:tip,finish,finishAndSend,sendWhenWritten};
 }

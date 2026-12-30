@@ -122,7 +122,7 @@ test('a profile reads back each listed setting with its type, choices, default, 
   const setting=key=>read.settings.find(found=>found.key===key);
   assert.deepEqual(
    (({where,type,default:fallback,value,limits,label})=>({where,type,default:fallback,value,limits,label}))(setting('delegation.max_concurrent_children')),
-   {where:'profile',type:'number',default:10,value:3,limits:{min:1,integer:true,source:'tools/delegate_tool_config.py 104-117'},label:'settingSubagentLimit'});
+   {where:'profile',type:'number',default:10,value:3,limits:{min:1,integer:true,source:'agent/subagents/config.py 102-115'},label:'settingSubagentLimit'});
   assert.equal(setting('model').value,'openrouter/anthropic/claude-opus-4.6');
   assert.equal(setting('delegation.model').value,'openai/gpt-5.5');
   assert.equal(setting('delegation.reasoning_effort').value,'high');

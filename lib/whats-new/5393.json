@@ -1,0 +1,8 @@
+{
+ "issue": 5393,
+ "date": "2026-12-27",
+ "en": {
+  "title": "Look through files without closing each one",
+  "body": "A picture, a text or a table opens in the same window wherever it is: in a chat, the Library, a task or an Agent’s Files. Press the arrows, or the Left and Right keys, to go to the next one, and Download saves it. A task’s pictures no longer open in a new tab."
+ }
+}

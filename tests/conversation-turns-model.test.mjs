@@ -1,9 +1,16 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { engineServing, modelAccess } from './engine-records.mjs';
+import { chatOf } from '../lib/engine/turns/chats.mjs';
+import { retryOffer } from '../lib/engine/turns/retry.mjs';
+import { companyProfile } from '../lib/agent-toolsets.mjs';
+import { offerOf } from '../lib/conversation-start.mjs';
+import { companyEngine } from '../lib/engine/handle.mjs';
+import { serverAccessReader } from '../lib/provider-models.mjs';
 import { openTurns, rerunTurn, scheduledRetry, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { noProviderError } from './fake-hermes.mjs';
-import { fake, connection, until, onTheFakeEngine, PROFILE } from './conversation-turns-helpers.mjs';
+import { fake, connection, until, onTheFakeEngine, KEY, PROFILE } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs) on the Hermes wire fake (#2103): a Turn's session keeps the model it was made
 // with, so a provider that stopped serving it refuses every Turn. Before a Turn is sent, the session's model is checked
@@ -98,7 +105,7 @@ test('only the switched-on providers\' list counts: a model a switched-off provi
   const {session}=await openTurns(connection,{conversation,session:null});
   Object.assign(profile,{provider:'openai-codex',model:'fake-model-b'});
   // As lib/provider-models.mjs reads the Company's access: A is switched off, B serves fake-model-b.
-  const sent=await sendTurn({conversation,text:'REPLY after the switch',offered:async()=>[{provider:'openai-codex',model:'fake-model-b'}]});
+  const sent=await sendTurn({conversation,text:'REPLY after the switch',offer:{off:async()=>false,offered:async()=>[{provider:'openai-codex',model:'fake-model-b'}]}});
   assert.equal(sent.state,'started');
   assert.equal((await endOf(conversation,sent.turn)).outcome,'done');
   assert.deepEqual(fake.settings.chat.modelSets.map(set=>set.model),['fake-model-b']);
@@ -171,26 +178,45 @@ test('a session already on the Agent\'s current model is sent even when no Provi
  } finally { fake.settings.defaultCredentials=credentials; fake.settings.subscriptionModels=models; }
 });
 
-test('what the Providers offer is asked only for a session that is not on its Agent\'s model, and kept for the retry a rate limit leaves',async()=>{
+test('what the Providers offer is read only for a session that is not on its Agent\'s model, or whose Provider is switched off, never as a rate limit\'s retry is scheduled',async()=>{
  const profile=fake.settings.profiles.get(PROFILE); const kept={...profile};
  try {
   const conversation=randomUUID();
   await openTurns(connection,{conversation,session:null});
-  let asked=0; const offered=async()=>{ asked++; return [{provider:'openai-codex',model:'fake-model-b'}]; };
+  let asked=0; let switches=0; const offer={off:async()=>{ switches++; return false; },offered:async()=>{ asked++; return [{provider:'openai-codex',model:'fake-model-b'}]; }};
   const lists=()=>fake.settings.managed.filter(call=>String(call.path).startsWith('/api/model/options')).length;
   const before=lists();
-  const first=await sendTurn({conversation,text:'REPLY on the Agent\'s model',offered});
+  const first=await sendTurn({conversation,text:'REPLY on the Agent\'s model',offer});
   assert.equal((await endOf(conversation,first.turn)).outcome,'done');
-  assert.deepEqual([asked,lists()-before],[0,0],'neither the offer nor a model list is read');
-  // A limit's retry checks the model again at its reset, when the request that sent the message is long gone.
-  const limited=await sendTurn({conversation,text:'LIMIT 60\nREPLY later',offered});
+  assert.deepEqual([switches,asked,lists()-before],[1,0,0],'the switch is asked once (#5014), and neither the offer nor a model list is read');
+  // A limit's retry asks at its reset, by the server's own read (#4988): nothing is read of this send's for it.
+  const limited=await sendTurn({conversation,text:'LIMIT 60\nREPLY later',offer});
   assert.equal((await endOf(conversation,limited.turn)).cause,'rateLimit');
-  assert.equal(asked,1,'read as the retry is scheduled');
+  assert.equal(asked,0,'not read as the retry is scheduled');
   Object.assign(profile,{provider:'openai-codex',model:'fake-model-b'});
-  const moved=await sendTurn({conversation,text:'REPLY after the change',offered});
+  const moved=await sendTurn({conversation,text:'REPLY after the change',offer});
   assert.equal(moved.state,'started');
-  assert.equal(asked,2,'and for a session its Agent\'s model has left behind');
+  assert.equal(asked,1,'read for a session its Agent\'s model has left behind');
  } finally { Object.assign(profile,kept); }
+});
+
+// #4544: nobody is there at the reset to press again, so the Engine's own list, which names a switched-off provider too, does not do.
+test('a limit\'s retry off its Agent\'s model goes at the reset when its Provider is still switched on, and waits for a press when that cannot be read',async()=>{
+ const profile=fake.settings.profiles.get(PROFILE); const kept={...profile}; const models=fake.settings.subscriptionModels['openai-codex'];
+ // Sent on the Agent's own model, which an Administrator changes while the retry waits.
+ const retried=async(answer,off)=>{
+  Object.assign(profile,kept); retryOffer.off=async()=>off;
+  const conversation=randomUUID(); const {session}=await openTurns(connection,{conversation,session:null});
+  const limited=await endOf(conversation,(await sendTurn({conversation,text:`LIMIT 2\nREPLY ${answer}`})).turn);
+  Object.assign(profile,{provider:'openai-codex',model:'fake-model-b'});
+  const end=await endOf(conversation,limited.retry.turn);
+  return [end.outcome,end.cause,fake.settings.sessions.get(session).messages.some(row=>row.role==='assistant'&&row.content===answer)];
+ };
+ try {
+  fake.settings.subscriptionModels['openai-codex']=['fake-model','fake-model-b'];
+  assert.deepEqual(await retried('its Provider is on',false),['done',undefined,true]);
+  assert.deepEqual(await retried('its switch is not read',null),['failed','rateLimit',false]);
+ } finally { fake.settings.subscriptionModels['openai-codex']=models; Object.assign(profile,kept); }
 });
 
 test('a send while no switched-on provider serves the Agent\'s different model is refused at once with a reason',async()=>{
@@ -212,4 +238,261 @@ test('a send while no switched-on provider serves the Agent\'s different model i
   fake.settings.defaultCredentials=credentials; fake.settings.subscriptionModels=models;
   Object.assign(profile,kept);
  }
+});
+
+// #4988: what the Providers offer is read at the limit's reset, not at the limit, by the server itself with no Member's session.
+// The Company holds an OpenRouter key, a Claude subscription and an Anthropic key; its Agent is on OpenRouter as the limit comes.
+const company='10000000-0000-0000-0000-000000004988';
+const paid={provider:'openrouter',model:'openai/gpt-5.5'}, other={provider:'anthropic',model:'claude-opus-4-6'};
+const asked={...retryOffer};
+async function onPaid({moved=other,start=paid,lists=[moved.model]}={}) {
+ // As the server asks it, of a database that answers company_model_access (tests/engine-records.mjs).
+ Object.assign(retryOffer,asked);
+ const engine=await engineServing(company); const space=`cs-${company.replaceAll('-','')}`, main=companyProfile(company);
+ for(const name of [space,main]) engine.settings.profiles.set(name,{soul:'',...paid,key:KEY,config:{},credentials:{},
+  env:{ANTHROPIC_API_KEY:'sk-ant-test-0123456789abcdef',OPENROUTER_API_KEY:'sk-or-v1-test-0123456789abcdef'}});
+ engine.settings.defaultCredentials.anthropic='test-only-claude-oauth';
+ engine.settings.defaultPool.anthropic=[{id:'c1aude',label:'',auth_type:'oauth',source:'manual:hermes_pkce',priority:0,access_token:'test-only-claude'}];
+ engine.settings.subscriptionModels.anthropic=lists;
+ modelAccess.set(company,{profile:main,profiles:[main],space,order:[]});
+ Object.assign(engine.settings.profiles.get(main),start);
+ const conversation=randomUUID();
+ const {session}=await openTurns({address:engine.address,managementAddress:engine.managementAddress,key:KEY,profile:main},{conversation,session:null,of:{company,agent:randomUUID()}});
+ return {engine,conversation,
+  // An Administrator gives the Agent another model, and switches the OpenRouter key off.
+  change:({off=true}={})=>{ Object.assign(engine.settings.profiles.get(main),moved); if(off) modelAccess.get(company).order=[{provider:'openrouter',account:'key',place:null,enabled:false}]; },
+  live:()=>[...engine.settings.chat.live.values()].find(chat=>chat.stored===session),
+  answered:answer=>engine.settings.sessions.get(session).messages.some(each=>each.role==='assistant'&&each.content===answer)};
+}
+async function limitedOnPaid(answer,moved=other,start=paid) {
+ const at=await onPaid({moved,start});
+ // What this send's sign-in reads of the Providers, with every one switched on.
+ const sent=await sendTurn({conversation:at.conversation,text:`LIMIT 1\nREPLY ${answer}`,offer:{off:async()=>false,offered:async()=>[paid,other]}});
+ const {retry,resetsAt,row}=await endOf(at.conversation,sent.turn);
+ assert.ok(retry,'the retry is scheduled');
+ return {...at,retry,resetsAt,row,answered:()=>at.answered(answer)};
+}
+
+test('a Provider switched off while a limit\'s retry waits is not paid for it: the session is moved to the Agent\'s model at the reset',async()=>{
+ const at=await limitedOnPaid('on the other Provider');
+ try {
+  at.change();
+  assert.equal((await endOf(at.conversation,at.retry.turn)).outcome,'done');
+  assert.deepEqual(at.engine.settings.chat.modelSets.map(set=>set.model),[other.model],'moved before the message went');
+  assert.deepEqual([at.live().model,at.answered()],[other.model,true]);
+ } finally { await at.engine.close(); }
+});
+
+test('a Provider switched off with the Agent left on it is not paid for a retry; with the Agent\'s own still on, the Engine is asked for no list',async()=>{
+ const off=await limitedOnPaid('never, its own is off',paid);
+ try {
+  off.change();
+  const end=await endOf(off.conversation,off.retry.turn);
+  assert.deepEqual([end.outcome,end.cause,off.answered()],['failed','model',false]);
+ } finally { await off.engine.close(); }
+ const on=await limitedOnPaid('its own is on');
+ try {
+  modelAccess.get(company).order=[{provider:'anthropic',account:'key',place:null,enabled:false}];
+  const lists=()=>on.engine.settings.managed.filter(call=>String(call.path).startsWith('/api/model/options')).length; const before=lists();
+  assert.equal((await endOf(on.conversation,on.retry.turn)).outcome,'done');
+  assert.deepEqual([on.answered(),lists()-before],[true,0]);
+ } finally { await on.engine.close(); }
+});
+
+test('another Provider\'s model of the same name does not stand in for the one switched off: the session is moved to that Provider',async()=>{
+ const at=await limitedOnPaid('on the one of the same name',{provider:'anthropic',model:paid.model});
+ try {
+  at.change();
+  assert.equal((await endOf(at.conversation,at.retry.turn)).outcome,'done');
+  assert.deepEqual(at.engine.settings.chat.modelSets.map(set=>set.value),[`${paid.model} --provider anthropic`]);
+  assert.equal(at.answered(),true);
+ } finally { await at.engine.close(); }
+});
+
+test('a retry whose Provider is still switched on goes on it, though the Agent\'s model moved',async()=>{
+ const at=await limitedOnPaid('still on it');
+ try {
+  at.change({off:false});
+  assert.equal((await endOf(at.conversation,at.retry.turn)).outcome,'done');
+  assert.deepEqual([at.engine.settings.chat.modelSets,at.live().model,at.answered()],[[],paid.model,true]);
+ } finally { await at.engine.close(); }
+});
+
+test('with neither Provider switched on the retry ends with its cause; when what they offer cannot be read it keeps the limit with Try again. Nothing is sent',async()=>{
+ const none=await limitedOnPaid('never, none is on');
+ try {
+  none.change();
+  modelAccess.get(company).order.push({provider:'anthropic',account:'key',place:null,enabled:false},{provider:'anthropic',account:'c1aude',place:null,enabled:false});
+  const before=none.engine.settings.chat.submitted.length;
+  const end=await endOf(none.conversation,none.retry.turn);
+  assert.deepEqual([end.outcome,end.cause,none.engine.settings.chat.submitted.length],['failed','noModel',before]);
+ } finally { await none.engine.close(); }
+ const unread=await limitedOnPaid('never, not read');
+ try {
+  unread.change(); modelAccess.set(company,null);
+  const before=unread.engine.settings.chat.submitted.length;
+  const end=await endOf(unread.conversation,unread.retry.turn);
+  assert.deepEqual([end.outcome,end.cause,end.resetsAt,end.row,unread.engine.settings.chat.submitted.length],['failed','rateLimit',unread.resetsAt,unread.row,before]);
+  assert.deepEqual([unread.engine.settings.chat.modelSets,unread.answered()],[[],false]);
+ } finally { await unread.engine.close(); }
+});
+
+test('while the Company\'s keys cannot be read on the Engine, a retry goes on a Provider with nothing switched off, and not on one with a switch off',async()=>{
+ const space=`cs-${company.replaceAll('-','')}`;
+ const on=await limitedOnPaid('its Provider has no switch off');
+ try {
+  on.change({off:false}); on.engine.settings.profiles.delete(space);
+  assert.equal((await endOf(on.conversation,on.retry.turn)).outcome,'done');
+  assert.deepEqual([on.engine.settings.chat.modelSets,on.answered()],[[],true]);
+ } finally { await on.engine.close(); }
+ const off=await limitedOnPaid('never, a switch is off');
+ try {
+  off.change(); off.engine.settings.profiles.delete(space);
+  const end=await endOf(off.conversation,off.retry.turn);
+  assert.deepEqual([end.outcome,end.cause,off.answered()],['failed','rateLimit',false]);
+ } finally { await off.engine.close(); }
+});
+
+test('a session that names its Provider and no model is retried while that Provider is on, and not once it is off',async()=>{
+ const unnamed=async(answer,off)=>{
+  const at=await limitedOnPaid(answer);
+  try {
+   chatOf(at.conversation).model=''; at.change({off});
+   const end=await endOf(at.conversation,at.retry.turn);
+   return [end.outcome,end.cause,at.answered()];
+  } finally { await at.engine.close(); }
+ };
+ assert.deepEqual(await unnamed('it names no model',false),['done',undefined,true]);
+ assert.deepEqual(await unnamed('never, it is off',true),['failed','rateLimit',false]);
+});
+
+test('a Provider with one account switched off is not taken to serve a model its others do not list, though the Agent is on it too',async()=>{
+ const at=await limitedOnPaid('never, only the key served it',other,{provider:'anthropic',model:'claude-key-only'});
+ try {
+  modelAccess.get(company).order=[{provider:'anthropic',account:'key',place:null,enabled:false}];
+  const end=await endOf(at.conversation,at.retry.turn);
+  assert.deepEqual([end.outcome,end.cause,at.answered()],['failed','model',false]);
+ } finally { await at.engine.close(); }
+ const served=await limitedOnPaid('its subscription lists it',other,other);
+ try {
+  modelAccess.get(company).order=[{provider:'anthropic',account:'key',place:null,enabled:false}];
+  assert.equal((await endOf(served.conversation,served.retry.turn)).outcome,'done');
+  assert.equal(served.answered(),true);
+ } finally { await served.engine.close(); }
+});
+
+test('while the Engine lists no models, a retry goes on a Provider with nothing switched off, and not on one with a switch off',async()=>{
+ const unlisted=async(answer,off)=>{
+  const at=await limitedOnPaid(answer);
+  try {
+   at.change({off}); at.engine.settings.modelOptionsFail=true;
+   const end=await endOf(at.conversation,at.retry.turn);
+   return [end.outcome,end.cause,at.answered()];
+  } finally { await at.engine.close(); }
+ };
+ assert.deepEqual(await unlisted('no list, nothing off',false),['done',undefined,true]);
+ assert.deepEqual(await unlisted('never, no list and off',true),['failed','rateLimit',false]);
+});
+
+test('a move the Engine did not take sends nothing on the Provider that is off: the limit keeps Try again',async()=>{
+ const at=await limitedOnPaid('never, not moved');
+ try {
+  at.change(); at.engine.settings.chat.refuseModelSet=true;
+  const end=await endOf(at.conversation,at.retry.turn);
+  assert.deepEqual([end.outcome,end.cause,at.answered()],['failed','rateLimit',false]);
+ } finally { await at.engine.close(); }
+});
+
+// #4996: a Provider switched off whole is not in the offer, so another one's model of the same name answered for it.
+// `lists`: what the Claude subscription lists; `act` sends as the server does, asking what the Providers offer itself.
+const namesake=[paid.model,other.model];
+const offerNow=async()=>offerOf(await serverAccessReader(company),company,(await companyEngine(company)).on(companyProfile(company)));
+
+test('a message, and its Try again, on a Provider switched off is not answered by another\'s model of the same name: the session moves to the Agent\'s model first',async()=>{
+ const at=await onPaid({lists:namesake});
+ try {
+  const first=await sendTurn({conversation:at.conversation,text:'REPLY before the switch',offer:await offerNow()});
+  assert.equal((await endOf(at.conversation,first.turn)).outcome,'done');
+  at.change();
+  const again=await rerunTurn({conversation:at.conversation,row:first.row,text:'REPLY run again',offer:await offerNow()});
+  assert.equal((await endOf(at.conversation,again.turn)).outcome,'done');
+  assert.deepEqual([at.engine.settings.chat.modelSets.map(set=>set.value),at.answered('run again')],[[`${other.model} --provider ${other.provider}`],true]);
+ } finally { await at.engine.close(); }
+ const sent=await onPaid({lists:namesake});
+ try {
+  sent.change();
+  const {turn}=await sendTurn({conversation:sent.conversation,text:'REPLY on the Agent\'s',offer:await offerNow()});
+  assert.equal((await endOf(sent.conversation,turn)).outcome,'done');
+  assert.deepEqual([sent.engine.settings.chat.modelSets.map(set=>set.value),sent.answered('on the Agent\'s')],[[`${other.model} --provider ${other.provider}`],true]);
+ } finally { await sent.engine.close(); }
+});
+
+test('a message on a Provider switched off, its Agent moved to another\'s model of the same name, moves there; while it is on, nothing is moved and no list is read',async()=>{
+ const same={provider:'anthropic',model:paid.model};
+ const sent=async off=>{
+  const at=await onPaid({moved:same,lists:namesake});
+  try {
+   at.change({off});
+   const offer=await offerNow(); let lists=0;
+   const {turn}=await sendTurn({conversation:at.conversation,text:'REPLY the same name',offer:{off:offer.off,offered:()=>{ lists++; return offer.offered(); }}});
+   assert.equal((await endOf(at.conversation,turn)).outcome,'done');
+   return [at.engine.settings.chat.modelSets.map(set=>set.value),lists];
+  } finally { await at.engine.close(); }
+ };
+ assert.deepEqual(await sent(true),[[`${paid.model} --provider anthropic`],1]);
+ assert.deepEqual(await sent(false),[[],0]);
+});
+
+test('a message is refused with its cause when its Provider is off and the Agent is on another of its models',async()=>{
+ const at=await onPaid({moved:{...paid,model:'openai/gpt-5.5-mini'},lists:namesake});
+ try {
+  at.change();
+  const before=at.engine.settings.chat.submitted.length;
+  assert.deepEqual(await sendTurn({conversation:at.conversation,text:'REPLY never',offer:await offerNow()}),{state:'modelGone',cause:'model'});
+  assert.deepEqual([at.engine.settings.chat.modelSets,at.engine.settings.chat.submitted.length],[[],before]);
+ } finally { await at.engine.close(); }
+});
+
+test('a session on a custom endpoint, or on a Provider whose switch cannot be read, stays where it is when another Provider lists a model of the same name',async()=>{
+ const stays=async(start,unread=false)=>{
+  const at=await onPaid({start,lists:namesake});
+  try {
+   at.change();
+   const offer=await offerNow();
+   const {turn}=await sendTurn({conversation:at.conversation,text:'REPLY where it was',offer:unread?{...offer,off:async()=>null}:offer});
+   assert.equal((await endOf(at.conversation,turn)).outcome,'done');
+   return at.engine.settings.chat.modelSets;
+  } finally { await at.engine.close(); }
+ };
+ assert.deepEqual(await stays({provider:'custom',model:paid.model}),[]);
+ assert.deepEqual(await stays(paid,true),[]);
+});
+
+// #5014: the same with the Agent left on that Provider: only the switch, kept in the database, says that a key is not paid for.
+test('a message, and its Try again, in a chat whose Agent is still on a key switched off is refused with its cause, and nothing is sent',async()=>{
+ const at=await onPaid({moved:paid});
+ try {
+  const first=await sendTurn({conversation:at.conversation,text:'REPLY before the switch',offer:await offerNow()});
+  assert.equal((await endOf(at.conversation,first.turn)).outcome,'done');
+  at.change();
+  const before=at.engine.settings.chat.submitted.length;
+  assert.deepEqual(await sendTurn({conversation:at.conversation,text:'REPLY never',offer:await offerNow()}),{state:'modelGone',cause:'model'});
+  assert.deepEqual(await rerunTurn({conversation:at.conversation,row:first.row,text:'REPLY never again',offer:await offerNow()}),{state:'modelGone',cause:'model'});
+  assert.deepEqual([at.engine.settings.chat.modelSets,at.engine.settings.chat.submitted.length],[[],before]);
+ } finally { await at.engine.close(); }
+});
+
+test('a message on its Agent\'s own Provider and model goes while another account of that Provider lists the model, and when the switch or what is offered cannot be read',async()=>{
+ const goes=async(start,off,offerAs=offer=>offer)=>{
+  const at=await onPaid({start,moved:start,lists:[other.model]});
+  try {
+   modelAccess.get(company).order=[{provider:off,account:'key',place:null,enabled:false}];
+   const {turn}=await sendTurn({conversation:at.conversation,text:'REPLY it goes',offer:offerAs(await offerNow())});
+   assert.equal((await endOf(at.conversation,turn)).outcome,'done');
+   return [at.engine.settings.chat.modelSets,at.answered('it goes')];
+  } finally { await at.engine.close(); }
+ };
+ assert.deepEqual(await goes(other,'anthropic'),[[],true],'the subscription still lists it');
+ assert.deepEqual(await goes(paid,'openrouter',offer=>({...offer,off:async()=>null})),[[],true],'the switch is not read');
+ assert.deepEqual(await goes(paid,'openrouter',offer=>({...offer,offered:async()=>null})),[[],true],'what is offered is not read');
 });

@@ -14,6 +14,13 @@ Engine's socket, held by gtmworks's server; the page reads them from gtmworks) a
 [ADR 0049](0049-the-queue-of-waiting-messages-is-held-in-the-persons-browser.md) (the queue of waiting messages is
 the person's browser's, and is not a row of the Conversation).
 
+> Amended on 2026-12-24 (#4455): the rule of point 5 is every screen's. A read of a screen's state is asked through `ask` or
+> `take` of `lib/read-order.ts`, which numbers it, gives its answer to the screen only while no newer one is drawn, and drops
+> it after a change; `useReads` (`app/settled.tsx`) also holds the region round it busy while a read is out, so the part that
+> orders its reads says when it settled. `scripts/ordered-reads.mjs` (`./ci.sh tree`) names a read that reaches a screen any
+> other way. The Conversation's store and the apps' list keep rules of their own over the same numbers. The Team chat, which
+> the consequences below left where it was, reads through it too.
+
 ## Context
 
 A Conversation page asks for the same Conversation's state in several reads that the Engine and the network may answer

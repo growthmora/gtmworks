@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // ADR 0023: an update applies every migration before this release's app starts, while the release it replaces still
 // serves, and a migration whose name ends in _cutover only once this release's app and worker answer. So every other
@@ -135,4 +138,34 @@ test('a cutover that drops a table says so on its first line, so the update back
  const install=readFileSync('scripts/install.sh','utf8');
  assert.match(install,/\[ "\$\(head -n 1 "\$file"\)" = '-- drops tables' \]/);
  assert.ok(install.indexOf('backup_before_drop || exit 1\napply_migrations\n')>0,'the backup comes right before the first migration');
+});
+
+// #4495: while the pages switch with people at work, nobody may wait on a migration for longer than a moment. What the
+// database answers to these limits was run on the pinned Postgres; here, what is sent, and what is made of each answer.
+test('while people work only what is new is sent, under limits, and one that needs longer applies nothing and says so',t=>{
+ const install=readFileSync('scripts/install.sh','utf8'); const start=install.indexOf('apply_migrations() {');
+ const block=install.slice(start,install.indexOf('\n}\n',start)+3);
+ const run=(/** @type {string} */ applied,answers=/** @type {string[]} */([]),env={GTMWORKS_PAGES_SWITCH:'yes'})=>{
+  const dir=mkdtempSync(join(tmpdir(),'gtmworks-moment-')); t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  mkdirSync(join(dir,'supabase/migrations'),{recursive:true}); mkdirSync(join(dir,'.install-lock'));
+  for(const name of ['001.sql','002.sql','002.verify.sql']) writeFileSync(join(dir,'supabase/migrations',name),'');
+  writeFileSync(join(dir,'applied'),applied); answers.forEach((answer,at)=>writeFileSync(join(dir,`answer-${at+1}`),answer));
+  // Each transaction sent is kept; the database answers it as the file of its number says, and takes it when there is none.
+  const done=spawnSync('sh',['-c',`sleep() { :; }
+compose() { case "$*" in *'select name from'*) cat applied; return;; esac
+ n=$(($(cat tries 2> /dev/null || echo 0)+1)); echo $n > tries; cat > "sent-$n"; [ ! -f "answer-$n" ] || { cat "answer-$n" >&2; return 3; }; }
+${block}apply_migrations`],{cwd:dir,encoding:'utf8',env:{...process.env,GTMWORKS_PAGES_SWITCH:'',...env}});
+  const sent=readdirSync(dir).filter(name=>name.startsWith('sent-')).map(name=>readFileSync(join(dir,name),'utf8'));
+  return {status:done.status,sent,said:done.stderr};
+ };
+ const lock='ERROR:  canceling statement due to lock timeout\n', slow='FATAL:  terminating connection due to transaction timeout\n';
+ assert.deepEqual([run('001.sql\n002.sql\n').status,run('001.sql\n002.sql\n').sent],[0,[]],'nothing new, so no lock is taken');
+ const one=run('001.sql\n');
+ assert.equal(one.status,0); assert.match(one.sent[0],/\\ir \/migrations\/002\.sql/); assert.doesNotMatch(one.sent[0],/001\.sql|verify/);
+ assert.ok(one.sent[0].indexOf("lock_timeout='800ms'; set local transaction_timeout='1800ms'")<one.sent[0].indexOf('lock table public.companies'),'the limits come before the lock');
+ assert.deepEqual([run('001.sql\n',[lock,lock]).status,run('001.sql\n',[lock,lock]).sent.length],[0,3],'a lock not had is asked for again');
+ const never=run('001.sql\n',Array(5).fill(slow)); assert.deepEqual([never.status,never.sent.length],[85,5]);
+ assert.equal(run('001.sql\n',['ERROR:  relation "x" already exists\n']).status,3,'any other failure stops at once');
+ // Any other update sends what it did: every migration, and no limit.
+ const usual=run('001.sql\n',[],{GTMWORKS_PAGES_SWITCH:''}); assert.match(usual.sent[0],/\\ir \/migrations\/001\.sql/); assert.doesNotMatch(usual.sent[0],/timeout/);
 });

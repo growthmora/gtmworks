@@ -12,8 +12,17 @@
 .gw .tcard__ic { width: 32px; height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--gw-r-sm); background: var(--gw-bg-tertiary); color: var(--gw-text-2); }
 .gw .tcard__ic > .gw-icon { width: 16px; height: 16px; }
 .gw .tcard__titles { flex: 1 1 0; min-width: 0; display: grid; gap: 1px; }
-.gw .tcard__t { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: var(--gw-fw-semibold); }
-.gw .tcard__m { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-xs); color: var(--gw-text-3); font-variant-numeric: tabular-nums; }
+.gw .tcard__t { display: block; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; font-weight: var(--gw-fw-semibold); }
+.gw .tcard__m { display: block; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-xs); color: var(--gw-text-3); font-variant-numeric: tabular-nums; }
+/* What waits for a yes is read whole beside a board and on a phone (#5242). */
+.gw .tcard[data-card=whiteboard] .tcard__m { white-space: normal; }
+/* A question the Agent left (#5559): marked while it waits; the Inbox holds the whole of it. */
+.gw .qleft { display: grid; gap: 2px; min-width: 0; margin: 0; padding: 10px 12px; border-radius: var(--gw-r-md); border: 1px solid var(--gw-border-2); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-1); overflow-wrap: anywhere; }
+.gw .qleft.is-open { border-color: var(--gw-wait); }
+.gw .qleft > p { margin: 0; }
+.gw .qleft__head { font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
+.gw .qleft.is-open .qleft__head, .gw .qleft__in { color: var(--gw-wait-text); }
+@media (max-width: 767px) { .gw .qleft__in { display: inline-block; padding-block: 12px; margin-block: -12px; } }
 .gw .tcard__end { flex: none; display: inline-flex; align-items: center; gap: 8px; }
 .gw .tcard__body { display: grid; gap: 10px; min-width: 0; padding: 0 12px 12px; }
 .gw .tcard .gen { animation: gw-breathe 1.4s ease-in-out infinite; }
@@ -64,13 +73,33 @@
 @media (hover: hover) { .gw button.tcard__head:hover { background: var(--gw-bg-hover); } }
 .gw .tcard__head > .chev { width: 16px; height: 16px; flex: none; }
 .gw .flist { display: grid; margin: 0; padding: 0 4px 4px; list-style: none; }
-.gw .flist li { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px; border-top: 0.5px solid var(--gw-border-3); }
+.gw .flist li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px; border-top: 0.5px solid var(--gw-border-3); }
 .gw .flist li > .gw-icon { width: 14px; height: 14px; flex: none; color: var(--gw-text-3); }
 .gw .flist__p { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; color: inherit; }
 .gw a.flist__p { text-decoration: none; }
 @media (hover: hover) { .gw a.flist__p:hover { text-decoration: underline; } }
 .gw .diffn { flex: none; display: inline-flex; gap: 6px; font-size: var(--gw-fs-xs); font-variant-numeric: tabular-nums; color: var(--gw-text-2); white-space: nowrap; }
 .gw .diffn .del { color: var(--gw-text-3); }
+/* What changed in one file (#5485): the row's button at its end, and under the row the lines in the frame a reply's code
+   has (.mdblock). The sign keeps its own column on the left whichever way a line reads. */
+.gw .flist__open { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; flex: none; min-height: 28px; margin-inline-end: -8px; padding: 0 8px; border-radius: var(--gw-r-full); }
+.gw .flist__open > .chev { width: 14px; height: 14px; color: var(--gw-text-3); transition: transform var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .flist__open[aria-expanded="true"] > .chev { transform: rotate(180deg); }
+@media (hover: hover) { .gw .flist__open:hover { background: var(--gw-bg-hover); } }
+.gw .fchg { flex: 1 0 100%; min-width: 0; display: grid; gap: 8px; padding-bottom: 8px; }
+.gw .fchg__n { margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .fchg__n > .link-btn { display: inline-flex; }
+@media (max-width: 767px) { .gw .flist__open { min-height: 44px; min-width: 44px; } .gw .fchg__n > .link-btn { align-items: center; min-height: 44px; } }
+.gw .fchg__one { display: grid; gap: 4px; min-width: 0; }
+.gw .fchg__code { max-height: 320px; overflow: hidden auto; padding-block: 6px; border-radius: var(--gw-r-md); background: var(--gw-bg-sidebar); box-shadow: var(--gw-block-ring); font-family: var(--gw-font-mono); font-size: var(--gw-fs-xs); line-height: 1.7; color: var(--gw-text-1); direction: ltr; }
+.gw .fchg__part + .fchg__part { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--gw-border-1); }
+.gw .fchg__l { display: grid; grid-template-columns: 1ch minmax(0, 1fr); gap: 8px; padding-inline: 12px; }
+.gw .fchg__l--add { background: color-mix(in srgb, var(--gw-accent) 16%, transparent); }
+.gw .fchg__l--del { background: color-mix(in srgb, var(--gw-danger-text) 16%, transparent); }
+.gw .fchg__s { color: var(--gw-text-2); -webkit-user-select: none; user-select: none; }
+.gw .fchg__x { min-height: 1.7em; white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; }
+.gw .fchg__x--out { font-family: var(--gw-font); color: var(--gw-text-3); }
+@media (prefers-reduced-motion: reduce) { .gw .flist__open > .chev { transition: none; } }
 .gw .turn--note { display: flex; justify-content: center; }
 .gw .compacted {
   display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 4px 12px; border-radius: var(--gw-r-full);
@@ -90,7 +119,7 @@
 /* A link nobody loaded yet: one row (#4398). */
 .gw .linkrow { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding-inline: 12px 8px; }
 .gw .linkrow > .gw-icon { width: 16px; height: 16px; flex: none; color: var(--gw-text-3); }
-.gw .linkrow__at { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--gw-text-2); }
+.gw .linkrow__at { flex: 1 1 0; min-width: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; color: var(--gw-text-2); }
 .gw .linkrow .tcard__btn { padding: 0 10px; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); }
 /* An embed: its consent prompt before anything loads from outside, keeping the content's shape. */
 .gw .gate {
@@ -117,7 +146,7 @@
 .gw .lcard__txt { flex: 1 1 0; min-width: 0; display: grid; gap: 2px; align-content: start; }
 .gw .lcard.is-loading .lcard__txt .sk { display: block; height: 10px; }
 .gw .lcard__t, .gw .lcard__d { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.gw .lcard__t { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); line-height: 1.45; }
+.gw .lcard__t { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); line-height: 1.6; }
 .gw .lcard__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
 .gw .lcard__h { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .lcard__h > .gw-icon { width: 12px; height: 12px; }
@@ -139,17 +168,20 @@
   .gw .bubble--md { width: auto; padding: 12px 14px; }
 }
 /* What the Agent made, large (app/artifact-pane.tsx, #4562): beside the chat in the details' place, or over the screen. */
-.gw .convo:has(> .made) { grid-template-columns: minmax(360px, 2fr) minmax(0, 3fr); }
-.gw .made { display: grid; outline: none; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--gw-bg-chrome); border-inline-start: 0.5px solid var(--gw-border-3); color: var(--gw-text-1); font-size: var(--gw-fs-sm); }
+/* Three parts of five, or as wide as the person dragged it (#5146), with at least 360px left for each. */
+.gw .convo[data-made] { grid-template-columns: minmax(0, 1fr) clamp(var(--gw-beside-least-w), var(--gw-beside-kept, 60%), max(var(--gw-beside-least-w), 100% - var(--gw-beside-least-w))); }
+.gw .made { position: relative; display: grid; outline: none; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--gw-bg-chrome); border-inline-start: 0.5px solid var(--gw-border-3); color: var(--gw-text-1); font-size: var(--gw-fs-sm); }
 .gw .made--over:not([open]) { display: none; }
-.gw .made--over { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; }
+.gw .made--over { position: fixed; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; }
 .gw .made__head { display: flex; align-items: center; gap: 8px; min-height: var(--gw-head-h); padding: 8px 12px 8px 16px; border-bottom: 0.5px solid var(--gw-border-3); }
 .gw .made__titles { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
-.gw .made__t { min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-msg); font-weight: var(--gw-fw-semibold); }
+.gw .made__t { min-width: 0; margin: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-msg); font-weight: var(--gw-fw-semibold); }
 .gw .made__steps { display: inline-flex; align-items: center; color: var(--gw-text-2); font-size: var(--gw-fs-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* A whiteboard beside the chat (#5051, app/board-pane.tsx): the board scrolls by itself. */
+.gw .made__body[data-kind="whiteboard"] { overflow: hidden; }
 .gw .made .circle-btn { background: none; box-shadow: none; }
 @media (hover: hover) { .gw .made .circle-btn:not(:disabled):hover { background: var(--gw-bg-hover); } }
-.gw .convo:has(> .made) .composer-area { padding-inline: 12px; }
+.gw .convo[data-made] .composer-area { padding-inline: 12px; }
 .gw .made__steps .circle-btn:disabled { opacity: .4; }
 .gw .made__acts { flex: none; display: inline-flex; align-items: center; }
 .gw .made .circle-btn[aria-pressed="true"] { background: var(--gw-bg-tertiary); color: var(--gw-text-1); }

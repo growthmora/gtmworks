@@ -232,6 +232,20 @@ test('a read asked before the save that lands after it does not close the editor
 // back with its editor open after a reload or Back — over the page it opened on, so a page someone changed meanwhile is
 // still refused as changed (#1359) rather than silently replaced.
 const draftOf = (part: string) => (JSON.parse(localStorage.getItem('gtmworks:unsent') ?? 'null') as { drafts: Record<string, { text: string, from?: string }> } | null)?.drafts[`knowledge:${company}:${part}`];
+test('a page typed in and typed back to what it said keeps nothing, and its editor stays closed after a reload (#5209)', async () => {
+ const screen = await render(editor('Decision 1: Riyadh first.', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await field.fill('Something else');
+ expect(draftOf('decisions')).toMatchObject({ text: 'Something else' });
+ await field.fill('Decision 1: Riyadh first.');
+ await expect.element(field).toHaveValue('Decision 1: Riyadh first.');
+ expect(draftOf('decisions')).toBeUndefined();
+ await screen.unmount();
+ const again = await render(editor('Decision 1: Riyadh first.', 2));
+ await expect.element(again.getByRole('button', { name: 'Edit' })).toBeVisible();
+ await expect.element(again.getByRole('textbox', { name: 'Edit “Decisions”' })).not.toBeInTheDocument();
+});
 test('an unsaved page comes back with its editor open after a reload or Back; opening alone keeps nothing, and Cancel clears it', async () => {
  const screen = await render(editor('Decision 1: Riyadh first.', 1));
  await screen.getByRole('button', { name: 'Edit' }).click();

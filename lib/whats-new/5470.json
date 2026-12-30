@@ -1,0 +1,5 @@
+{
+ "issue": 5470,
+ "date": "2026-12-28",
+ "en": { "title": "A chat you leave for Inbox stays read", "body": "A reply that arrived while you had a chat open is no longer shown as new after you go from that chat to Inbox." }
+}

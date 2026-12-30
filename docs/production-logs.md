@@ -20,15 +20,25 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
 
 - `"event":"server_action_failed"`: a server action threw (`"outcome":"threw"`) or handled a failure and showed a message
   (`"outcome":"returned"`). Fields: `action`, `company` and `slug` (from the action's own form, so a company's failures carry the company; empty for actions that belong to no company), `status`, `errorClass`, `code`, `message`. Redirects are not failures.
-- `"event":"client_error"`: the browser reported an error from one of our pages to `POST /api/client-errors` (at most 60 a
-  minute). Fields: `source` (`page`, `promise`, `error-page`, `server-action`), `path` (no query), `stage`, `status`, `code`, `message`, `stack`. Never input values.
+- `"event":"client_error"`: the browser reported an error from one of our pages to `POST /api/client-errors` (at most 20 a
+  minute from one sender and 300 from all). Fields: `source` (`page`, `promise`, `error-page`, `server-action`), `path` (no query), `stage`, `status`, `code`, `message`, `stack`. Never input values.
 - `"event":"chat_opened"`: one line per chat opened (`/c/<slug>/conversations/<id>`), written once its response has gone.
   Fields: `company`, `conversation`, and `ms`, each step's elapsed milliseconds from the page's start: `frame` (sign-in,
   Companies and the Conversation), `reads` (the page's other reads), `details` (the Agent's details), `sidebar` (the
   Shell's reads), `firstByte` (the frame is drawn and its first bytes leave) and `done`. The Hermes
   session is no step of an open since #766: a Conversation's messages and their steps are their own request after the page is drawn (#875), and nothing of the old record is read since #883. A step that did not run is left out. Never a body or a key. `render` (#762) says
-  what the render was: `open` (a person opened the page), `prefetch` (a link drew it ahead of a press) or `refresh` (the
-  page the browser already showed, drawn again); only `open` lines measure what a person waited for.
+  what the render was: `open` (a person opened the page), `prefetch` (a link pointed at, focused or touched read it
+  ahead of a press, whole or in short; a press that follows uses the page read and writes no line of its own, #5459) or
+  `refresh` (the page the browser already showed, drawn again); only `open` lines measure, from start to end, what a person waited for. A press made
+  before its `prefetch` has landed waits for the rest of that one request, and no line says that it did.
+- `"event":"new_chat_opened"`: one line per new chat opened (`/c/<slug>/chat`, an Agent's or the main Agent's), written once
+  its response has gone (#4909), in the shape of `chat_opened` with no `conversation`, since none is made yet. Fields:
+  `company`, `render` (as for `chat_opened`) and `ms`: `frame` (sign-in, the Company and its Agents), `opening` (an Owner's
+  visit to the main Agent only: whether Lead's opening takes it, #434), `reads` (the page's own database reads), `details`
+  (the Agent's details, which the page does not wait for), `sidebar`, `firstByte` and `done`. `opening` is the one step that
+  may ask the Engine, for a model, and only while nothing was ever written in the Company; a visit it takes to the opened
+  Conversation has no `reads` and no `firstByte`. The provider's limit and the no-model line are the browser's own requests
+  afterwards (`settings_part_read`, parts `providerLimits` and `hasModel`, ADR 0030).
 - `"event":"plan_opened"`, `"event":"card_opened"` and `"event":"plan_wrote"` (#3419): the Plan board's speed, measured in
   the person's browser and written by the Add-on, so they are read with `docker compose --env-file .env.install -f
   docker-compose.install.yml logs plan-board`, not `logs web`. The page sends what it measured to the Add-on's `POST
@@ -101,7 +111,8 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   `kept` line existed (#2477's measurement).
 - `"event":"dictation_done"`: one line per dictation sent to `POST /api/dictation` (#3587), written once the Engine has
   answered. Fields: `company`, `agent`, `bytes` (the recording's size), `mimeType` (its type, such as `audio/webm`),
-  `state` (`transcribed`, `unavailable`: the Agent's profile has no speech-to-text provider, or `failed`) and `ms`,
+  `state` (`transcribed`, `unavailable`: the Agent's profile has no speech-to-text provider,
+  `unreachable`: the Engine gave no answer, as while it restarts (#5357), or `failed`) and `ms`,
   whole milliseconds: `read` (the request's body read and parsed) and `engine` (the Engine's transcribe call). A
   recording refused before it reached the Engine (too large, not audio, an Agent the reader does not see) writes none.
   Never the words, the audio or the person.
@@ -135,8 +146,8 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   read. Fields: `company`, `agent`, `cause` (`unreachable`, `timedOut`, `refused`, `noNetwork`, `errorAnswer`, `failed`,
   `noProfile`, `database`, `missing`). The page keeps the last good list it read in the last minute and reads again.
 - `"event":"message_drawn"`: from a person pressing Send in a Conversation until their own message was drawn, measured
-  by their browser and reported to `POST /api/waits` (#762). Fields: `company`, `conversation`, `ms`. At most 120 lines
-  a minute from the browser's reports; never a message's text.
+  by their browser and reported to `POST /api/waits` (#762). Fields: `company`, `conversation`, `ms`. At most 60 lines
+  a minute from one sender and 600 from all; never a message's text.
 - `"event":"message_sent"`: a person's message on its way to the Engine (#4379), one line per send, written by the server.
   Fields: `company`, `conversation`, `state` (`started`, or `refused`), `session` (`held`: open already; `resumed` or `made` for
   it), and from the send, `ms.checked` (until the database let it go to its Agent), `ms.session` (until its session was open on

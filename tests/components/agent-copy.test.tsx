@@ -3,6 +3,7 @@ import { act, type ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { ExportAgent, ImportAgent } from '@/app/agent-copy';
+import { CompanyHere } from '@/app/company-here';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
@@ -84,4 +85,15 @@ test('an export refusal and an import refusal are said under the dialog', async 
  await act(async () => { input.files = carried('writer.tar.gz'); input.dispatchEvent(new Event('change', { bubbles: true })); });
  await imported.getByRole('button', { name: 'Import', exact: true }).click();
  await expect.element(imported.getByRole('alert')).toHaveTextContent('An Agent already has this name. Nothing was changed.');
+});
+
+// #5463: a person in more than one Company is told which one the Agent goes to; in one, the box reads as before.
+test('the import dialog names the Company the Agent goes to, only for a person in more than one', async () => {
+ await page.viewport(1440, 900);
+ for (const [name, heading] of [[null, 'Import an Agent'], ['R&S Consultations', 'Import an Agent into R&S Consultations'], ['شركة الأمل', 'Import an Agent into شركة الأمل']] as const) {
+  const screen = await render(<CompanyHere name={name}><div className="gw"><ImportAgent slug="rs-learning" company={company}/></div></CompanyHere>);
+  await screen.getByRole('button', { name: 'Import an Agent' }).click();
+  await expect.element(screen.getByRole('dialog', { name: heading, exact: true })).toBeVisible();
+  await screen.unmount();
+ }
 });

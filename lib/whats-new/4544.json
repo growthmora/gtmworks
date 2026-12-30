@@ -1,0 +1,5 @@
+{
+ "issue": 4544,
+ "date": "2026-12-25",
+ "en": { "title": "An update that skipped a version leaves your Agents at work", "body": "When your server goes past a version, the next update still brings the new pages first and lets each Company’s Agents finish, as long as the pages work with the version they run." }
+}

@@ -31,9 +31,9 @@ export async function skillsHead({slug,title,canAdd,adding}:{slug:string,title:s
  if(adding) return {crumbs:[{label:title,href:`/c/${slug}/skills`},{label:text.addSkill}],actions:undefined};
  return {crumbs:undefined,actions:canAdd?<Link className="sk-add" href={`/c/${slug}/skills?add=1`}><ShellIcon name="plus"/>{text.addSkill}</Link>:undefined};
 }
-export default async function Skills({company,slug,agents,writers,owner=false,manage,adding=false}:{company:string,slug:string,agents:AgentSkills[]|null,writers:{id:string,name:string}[],owner?:boolean,manage:boolean,/** Asked only of a person who may add a Skill (mayAddSkill). */adding?:boolean}) { const {t}=i18n(); const text:Record<string,string>=en; const s=(key:string,...values:unknown[])=>text[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? ''));
+export default async function Skills({company,person,slug,agents,writers,owner=false,manage,adding=false}:{company:string,person:string,slug:string,agents:AgentSkills[]|null,writers:{id:string,name:string}[],owner?:boolean,manage:boolean,/** Asked only of a person who may add a Skill (mayAddSkill). */adding?:boolean}) { const {t}=i18n(); const text:Record<string,string>=en; const s=(key:string,...values:unknown[])=>text[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? ''));
  const own=manage?writers:[];
- const write=(file:boolean)=><SkillWrite company={company} slug={slug} agents={own} file={file} words={writeWords(text)}/>;
+ const write=(file:boolean)=><SkillWrite company={company} person={person} slug={slug} agents={own} file={file} words={writeWords(text)}/>;
  if(adding) return <div className="sk-adding">
   {/* `forward` draws the chevron that points left (components/shell-icon.tsx). */}
   <Link className="sk-back" href={`/c/${slug}/skills`}><ShellIcon name="forward"/>{s('backToSkills')}</Link>

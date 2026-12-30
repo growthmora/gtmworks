@@ -1,102 +1,18 @@
 'use client';
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { ShellIcon } from '@/components/shell-icon';
-import { FileName } from '@/components/file-name';
 import { useI18n } from '@/lib/i18n-client';
-import { counted } from '@/lib/i18n.mjs';
 import { fileSize } from '@/lib/agent-details.mjs';
-import { libraryUploadLimit } from '@/lib/library-rules.mjs';
-import { csvTable } from '@/lib/file-preview.mjs';
-import { directionOf } from '@/lib/bidi';
-import { PreviewDialog } from '@/app/preview-dialog';
+import { FilePreview } from '@/app/file-preview';
+import type { Steps } from '@/app/preview-dialog';
 import { FeedWhen } from '@/app/c/[slug]/log/log-client';
-import { toast } from '@/app/toast';
-import './shell.css';
 
-// One file of an Agent's Library, read-only (#195; design-reference: openPreview, previewBodyHTML, the #preview close
-// handler, closeDlg, toast): its name over the Agent's name, when it was saved and its size, and a body that is a raster
-// picture, text or Markdown as plain text in its own direction, a CSV's first rows as a table in its own direction
-// (#1605), an Excel workbook's first sheet the same way (#1641), or its icon and a Download. The Engine reads the text
-// and says whether more follows; the picture is drawn through the download route, which serves inline only the raster
-// types. A vector image or a page is never drawn. The foot says it is read-only and carries Download, which is where the
-// keyboard starts. A CSV read whole but longer than its first rows says how many of how many rows it shows (#1604); a
-// workbook says the same of its first sheet, and of how many sheets when it holds more than one. One the Engine cut by
-// size says how big the whole file is instead, its count unknown. It opens in the one preview dialog
-// (app/preview-dialog), and closing it hands the keyboard back to the file's row. A generated image or video is read by
-// its own Library root (#353, #1141), and the work folder by none.
+// One file of an Agent's Library in the read-only preview (#195, app/file-preview.tsx): its name over the Agent's name, when it was
+// saved and its size.
 export type PreviewFile={name:string,folder:string,size:number|null,time:string|null,root?:'work'|'images'|'videos'};
-type Sheet={head:string[]|null,rows:string[][],total:number,sheets:number};
-type Body={kind:'image'|'text'|'table'|'sheet'|'none',type:string,byteSize:number,truncated:boolean,text:string|null,sheet?:Sheet};
-type Read={state:'loading'}|{state:'failed',stopped?:boolean}|{state:'found',body:Body};
 
-/** A file over the size gtmworks serves (an Agent makes one, no person uploads it) is never asked for: its route refuses it. */
-export const tooLargeToDownload=(size:number|null)=>size!==null&&size>libraryUploadLimit;
-/** What pressing a file's Download says: that it is on its way, or that it is too large, and then nothing is asked for. */
-export function downloadPressed(event:MouseEvent,file:{name:string,size:number|null},t:ReturnType<typeof useI18n>['t']) {
- if(!tooLargeToDownload(file.size)) { toast(t('agentLibraryDownloading',file.name),{icon:'download'}); return; }
- event.preventDefault();
- toast(t('agentLibraryDownloadTooLarge',file.name,fileSize(libraryUploadLimit)));
-}
-
-export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{company:string,slug:string;agent:string;agentName:string;file:PreviewFile;onClosed:()=>void}) {
+export function AgentFilePreview({company,slug,agent,agentName,file,steps,onClosed}:{company:string,slug:string;agent:string;agentName:string;file:PreviewFile;steps?:Steps;onClosed:()=>void}) {
  const {t}=useI18n();
  const query=new URLSearchParams({company,agent,name:file.name,...(file.root&&file.root!=='work'?{root:file.root}:{}),...(file.folder?{folder:file.folder}:{})});
  const download=`/c/${encodeURIComponent(slug)}/agent-files/${encodeURIComponent(agent)}?${new URLSearchParams({...(file.root&&file.root!=='work'?{root:file.root}:{}),...(file.folder?{folder:file.folder}:{}),name:file.name})}`;
- return <FilePreview name={file.name} read={`/api/agent-files/preview?${query}`} download={download} readOnly={t('agentFilePreviewReadOnly',agentName)} onClosed={onClosed}
+ return <FilePreview name={file.name} read={`/api/agent-files/preview?${query}`} download={download} readOnly={t('agentFilePreviewReadOnly',agentName)} steps={steps} onClosed={onClosed}
   sub={<p className="modal__sub"><bdi>{agentName}</bdi>{file.time?<>{' · '}<FeedWhen value={file.time}/></>:null}{file.size===null?null:<>{' · '}<bdi dir="ltr">{fileSize(file.size)}</bdi></>}</p>}/>;
-}
-
-/**
- * The read-only preview of one file (the Library's, and a Card's file since #2984): `read` answers what to draw (the
- * Library's preview body), `download` serves the file, `sub` is the line under its name and `readOnly` the foot's words.
- */
-export function FilePreview({name,read:address,download,sub,readOnly,onClosed}:{name:string,read:string,download:string,sub:ReactNode,readOnly:string,onClosed:()=>void}) {
- const {t,locale}=useI18n();
- const [read,setRead]=useState<Read>({state:'loading'});
- const downloadButton=useRef<HTMLAnchorElement>(null);
- const file={name};
-
- useEffect(()=>{
-  let live=true;
-  void fetch(address,{cache:'no-store'})
-   .then(response=>response.json().catch(()=>null))
-   .then(body=>{ if(live) setRead(typeof body?.kind==='string'?{state:'found',body:body as Body}:{state:'failed',stopped:body?.error==='workSandboxNotRunning'}); })
-   .catch(()=>{ if(live) setRead({state:'failed'}); });
-  return ()=>{ live=false; };
- },[address]);
-
- const body=read.state==='found'?read.body:null;
- const table=useMemo(()=>body?.kind==='table'&&body.text!==null?csvTable(body.text):body?.kind==='sheet'?body.sheet??null:null,[body]);
- let content=null; let more:string|null=null;
- if(read.state==='failed') content=<p className="pv-note">{t(read.stopped?'workSandboxNotRunning':'agentFilePreviewUnreadable')}</p>;
- else if(body?.kind==='image') content=<figure className="pv-fig"><img className="pv-img" src={download} alt={file.name}/></figure>;
- else if(table) {
-  // Read whole, a table longer than its first rows counts them; cut by size, its count is unknown and the size is said below.
-  const number=(value:number)=>new Intl.NumberFormat(locale).format(value);
-  const sheets=body?.kind==='sheet'?body.sheet?.sheets??1:1;
-  const notes=[];
-  if(!body?.truncated&&table.total>table.rows.length) notes.push(t(...counted('attachSheetRows',table.total,number(table.total),number(table.rows.length))));
-  if(!body?.truncated&&sheets>1) notes.push(t(...counted('attachSheetFrom',sheets,number(sheets))));
-  more=notes.length?notes.join(' '):null;
-  // The table runs in its content's own direction, whatever the interface's (#1605): the first strong letter of its
-  // header row, or of its first row where there is no header, so the first column sits at the start side and the
-  // sideways scroll starts there. A table with no letter at all keeps the interface's direction.
-  const tableDirection=directionOf((table.head??table.rows[0]??[]).join(' '),'ltr');
-  content=<div className="table-wrap" dir={tableDirection}><table className="table">
-   {table.head?<thead><tr>{table.head.map((cell,at)=><th key={at}>{cell}</th>)}</tr></thead>:null}
-   <tbody>{table.rows.map((row,at)=><tr key={at}>{row.map((cell,column)=><td key={column}>{cell}</td>)}</tr>)}</tbody>
-  </table></div>;
- } else if(body?.kind==='text'&&body.text!==null) content=<pre className="pv-text" dir="auto">{body.text}</pre>;
- else if(body?.kind==='none') content=<div className="pv-none"><ShellIcon name="file"/><span><FileName name={file.name}/></span></div>;
-
- // The keyboard starts on Download, as the reference puts it; however it closed, the Library takes it back to the file's row.
- return <PreviewDialog title={<FileName name={file.name}/>} focus={downloadButton} onClosed={onClosed}
-  thumb={<span className="lib-thumb lib-thumb--lg">{body?.kind==='image'?<img className="lib-thumb__img" src={download} alt=""/>:<ShellIcon name="file"/>}</span>}
-  sub={sub}
-  foot={<footer className="modal__foot">
-   <span className="modal__foot-t">{readOnly}</span>
-   <a ref={downloadButton} className="btn btn--primary" href={download} download onClick={event=>downloadPressed(event,{name,size:body?.byteSize??null},t)}><ShellIcon name="download"/><span>{t('agentFilePreviewDownload')}</span></a>
-  </footer>}>
-  {content}{body?.truncated?<p className="pv-more">{t('agentFilePreviewMore',fileSize(body.byteSize))}</p>:more?<p className="pv-more">{more}</p>:null}
- </PreviewDialog>;
 }

@@ -17,6 +17,7 @@ import { mergedState } from '../lib/app-catalogue.mjs';
 import { sandboxSecretOf } from '../lib/sandbox-command.mjs';
 import { repository } from '../lib/repository.mjs';
 import { forgetKept, measuredRead } from '../lib/settings-part-kept.mjs';
+import { until } from './until.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
 const DRIVER={'read':'apps.read','testApp':'apps.test','session':'sessions.read','usage':'sessions.usage','prepare':'apps.prepare','prepareServer':'apps.prepareServer','prepareCommand':'apps.prepareCommandServer','test':'apps.testServer','start':'apps.startSignIn','poll':'apps.pollSignIn','cancel':'apps.cancelSignIn','finish':'apps.finishSignIn','disconnect':'apps.disconnect','turnOff':'apps.turnOff'};
 
@@ -188,10 +189,8 @@ test('each Agent\'s state is read from its own profile: connected, waiting for a
   assert.deepEqual(apps?.find(app=>app.key==='canva')?.agents.map(agent=>agent.state),['off','off','off','off',null]);
   assert.equal(apps?.find(app=>app.key==='canva')?.state,'off');
   assert.doesNotMatch(JSON.stringify(apps),/profile|co-|ag-|hermes|opt\//i);
-  // #2478: the catalogue is the same list for every profile, so it is the Company's own profile's; which of its servers
-  // each Agent has, and has on, is that Agent's own profile's saved settings, each read once, the shared one too.
-  const catalogueReads=fake.settings.managementRequests.slice(read).filter(request=>request.path?.startsWith('/api/mcp/catalog'));
-  assert.ok(catalogueReads.length>0&&catalogueReads.every(request=>profileOf(request.path)===companyProfile(company)),'the catalogue read is the Company\'s own profile\'s');
+  // #2478: which servers each Agent has, and has on, is that Agent's own profile's saved settings, each read once, the shared
+  // one too.
   const settingsReads=fake.settings.managementRequests.slice(read).filter(request=>request.path?.startsWith('/api/config?')&&request.path.includes('include_defaults=false'));
   assert.deepEqual(settingsReads.map(request=>profileOf(request.path)).sort(),[companyProfile(company),agentProfile(analyst),agentProfile(writer),missing.profile].sort(),'each profile\'s own settings are read once, the shared one too');
  } finally { await fake.close(); }
@@ -335,8 +334,8 @@ test('an app turned on for one Agent is in that Agent\'s profile and no other, a
   const vendorState=new URL(String(started.body.url)).searchParams.get('state');
   assert.deepEqual(await withDriver(DRIVER,driver,()=>finishCompanyAppSignIn(omar.db,{person:owner,app:'klaviyo',answer:{code:'c',state:vendorState}})),{slug:'rs-consultations',outcome:'connected'});
   assert.deepEqual(await change('poll',writer),{status:200,body:{status:'connected',agents:[writer]}});
-  const scoped=fake.settings.managementRequests.slice(mark).filter(request=>/^\/api\/(config|mcp\/(catalog|servers))/.test(request.path||''));
-  assert.ok(scoped.length>=4,'the catalogue, the config and the sign-in were asked');
+  const scoped=fake.settings.managementRequests.slice(mark).filter(request=>/^\/api\/(config|mcp\/servers)/.test(request.path||''));
+  assert.ok(scoped.length>=3,'the config, the server and its turn-on were asked');
   assert.deepEqual([...new Set(scoped.map(request=>profileOf(request.path)))],[agentProfile(writer)],'every request names Writer\'s profile');
   assert.equal('tools' in serversOf(fake,agentProfile(writer)).klaviyo,false,'connecting writes no tool filter');
   assert.equal(serversOf(fake,companyProfile(company)).klaviyo,undefined,'Lead\'s profile has none of it');
@@ -978,8 +977,6 @@ test('a catalogue app’s field value never reaches the browser in a reason', as
  try {
   makeProfile(fake,companyProfile(company));
   const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
-  fake.settings.catalog.push('alltrails'); fake.settings.catalogAuth.alltrails='none';
-  fake.settings.catalogEnv.alltrails=[{name:'ALLTRAILS_TOKEN',prompt:'Token',required:true}];
   const secret='field-secret-value';
   fake.settings.appErrors['alltrails']=`Invalid key ${secret} refused`;
   const answered=await changeCompanyApp(omar.db,{company,person:owner,agent:lead,app:'alltrails',action:'connect',fields:{ALLTRAILS_TOKEN:secret}});
@@ -1040,8 +1037,6 @@ test('an app with a declared field asks the browser for the app page instead of 
  const fake=await engineServing(company);
  try {
   makeProfile(fake,companyProfile(company));
-  fake.settings.catalog.push('asana');
-  fake.settings.catalogEnv.asana=[{name:'ASANA_CLIENT_ID',prompt:'Client ID',required:true}];
   const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow]});
   assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,agent:lead,app:'asana',action:'connect'}),{status:200,body:{needs:'details'}});
   assert.equal(serversOf(fake,companyProfile(company)).asana,undefined,'nothing was installed without its field');
@@ -1297,8 +1292,7 @@ test('a Company\'s app tests reach its Engine one at a time, from two tabs at on
   const tab=()=>keys.map(app=>withDriver(DRIVER,driverAt(fake),()=>testCompanyApp(someone.db,{company,app})));
   const tested=[...tab(),...tab()];
   const otherTested=withDriver(DRIVER,driverAt(otherFake),()=>testCompanyApp(elsewhere.db,{company:other,app:'klaviyo'}));
-  for(let wait=0;!(fake.settings.appTestsOpen.size&&otherFake.settings.appTestsOpen.size)&&wait<1000;wait++) await new Promise(resolve=>setTimeout(resolve,5));
-  assert.ok(fake.settings.appTestsOpen.size&&otherFake.settings.appTestsOpen.size,'two Companies are tested at the same time');
+  await until(()=>fake.settings.appTestsOpen.size&&otherFake.settings.appTestsOpen.size,'two Companies to be tested at the same time');
   // The list is drawn while the tests wait their turn.
   const listed=await withDriver(DRIVER,driverAt(fake),()=>readCompanyApps(someone.db,{company,test:false}));
   assert.deepEqual(keys.map(key=>listed?.find(app=>app.key===key)?.state),['checking','checking','checking']);
@@ -1538,6 +1532,21 @@ test('an App\'s test is asked of the Engine once for every reader, until a write
   assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,agent:writer,app:'client-docs',action:'disconnect'}),{status:200,body:{status:'off'}});
   await testCompanyApp(omar.db,{company,app:'client-docs'});
   assert.equal(tests()-before,3,'after a write the profile that still has it is tested again');
+ } finally { await fake.close(); }
+});
+
+// #4455: a verdict is kept for each Agent as its own test ends, so a list read before the rest have ended names the App connected
+// and an Agent still checking. The page asks that App's test all the same (app/company-apps-read.ts `awaited`).
+test('a list read when only one Agent\'s test has ended reads that Agent as tested and the others as checking, until the App is tested', async () => {
+ const fake=await engineServing(company);
+ try {
+  for(const name of [companyProfile(company),agentProfile(writer)]) { makeProfile(fake,name); fake.settings.profiles.get(name).config.mcp_servers={'client-docs':{url:'https://docs.example/mcp',enabled:true}}; }
+  const omar=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow]});
+  const listed=async()=>{ const app=(await withDriver(DRIVER,driverAt(fake),()=>readCompanyApps(omar.db,{company,test:false,kept:true})))?.find(found=>found.key==='client-docs'); return [app?.state,...(app?.agents.map(agent=>agent.state)??[])]; };
+  assert.equal((await testAgentTool(omar.db,{company,agent:writer,app:'client-docs'}))?.state,'connected');
+  assert.deepEqual(await listed(),['connected','checking','connected']);
+  assert.deepEqual((await testCompanyApp(omar.db,{company,app:'client-docs'}))?.agents.map(agent=>agent.state),['connected','connected']);
+  assert.deepEqual(await listed(),['connected','connected','connected']);
  } finally { await fake.close(); }
 });
 

@@ -1,0 +1,5 @@
+{
+ "issue": 5498,
+ "date": "2026-12-29",
+ "en": { "title": "A Plan card's Labels list stays under its button", "body": "In a card's quick editor, the open Labels list no longer jumps out of its place when someone else changes the board." }
+}

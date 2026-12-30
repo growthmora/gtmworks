@@ -4,7 +4,7 @@
 
 `gtmworks_voice_note` (`lib/engine/gtmworks-plugin/voice_note.py`) takes the words and calls Hermes's `text_to_speech_tool`
 with nothing else, the call "Read aloud" makes through `/api/audio/speak`. So the voice and speed are the profile's saved
-ones, or the Engine's own when none is saved (1.1, 1.2), and Hermes writes the sound where it keeps the profile's speech,
+ones, or the Engine's own when none is saved (1.0 to 1.2), and Hermes writes the sound where it keeps the profile's speech,
 `cache/audio` (1.3, 1.4). The Library's managed read serves it from there (1.5). The session keeps the words in the call and
 the sound's name in the answer (1.6), which is all the chat draws a note from (`lib/reply-voice-notes.mjs`). A path, a speed or a
 voice from the Agent is refused before anything is spoken (2.1 to 2.4).
@@ -33,18 +33,23 @@ What the tools lean on: the `session_id` the dispatcher passes a handler, the `p
 `release_or_close`) and `SessionDB.get_messages` and `get_message_reactions`. Each is checked again by this probe at a pin
 bump: it exits non-zero when an answer changed.
 
-Measured on 2026-12-24 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
+Measured on 2026-12-24 on `nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e`,
 the image `scripts/engine-template.yml` pins, unmodified, with this release's managed configuration and gtmworks's plugin
 where the template mounts them, the fake model of `engine-stack/` and no route out. The voice is a command provider of the
 probe's own (`tts.providers`), so no provider's key was used and no real voice was heard. The real free voices were asked
 apart (#4758): Hermes's default, `en-US-AriaNeural`, gives no audio at all for words that are only Arabic, and
 `en-US-AvaMultilingualNeural`, which gtmworks gives an Agent that saved no voice, speaks Arabic and English.
 
+**The free voice comes with the image since v1.1.0.** It carries `edge_tts`, which v0.23.0's did not, so an Agent with no voice
+saved speaks at once, with the voice #4758 gives it and Microsoft's service hearing the words. Where the Engine cannot reach
+that service the tool says the voice did not answer (1.0); a provider with no key still says no voice is set up (1.1).
+
 Run it again with `sh docs/engine-probes/voice-and-reactions/run.sh` (about a minute).
 
 ```
-engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+engine nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e
 --- 1. a voice note in a private Conversation
+1.0 with no voice saved and no route to the Engine's own default, "Read aloud" is refused and the tool says: 400, The voice did not answer, so the voice note was not recorded
 1.1 with no voice the Engine can use, "Read aloud" is refused and the tool says: 400, No voice is set up for you, so the voice note was not recorded
 1.2 the saved voice and speed each was spoken with, the tool twice, then "Read aloud": saved-voice|1.25|Good morning / saved-voice|1.25|صباح الخير / saved-voice|1.25|Read aloud
 1.3 the answer names the sound and no path: true, false

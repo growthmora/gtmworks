@@ -53,8 +53,13 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 // read there, with the export it names after it (`path:name` or `path#name`, a line number being digits), before anything
 // is written. One `main` lacks is refused with exit code 2, naming the open pull requests that change that file: the
 // finding is posted as a comment on that pull request, so no session is launched on a base `main` does not have (#3775;
-// #3736 fixed a tab only #3738 had, and its session waited about an hour on it). A wish or a call for Omar names no file
-// to build on and is not checked. A bare name (`file.mjs`) names no path and is not read.
+// #3736 fixed a tab only #3738 had, and its session waited about an hour on it). A path any other part names, and an
+// identifier any part names in backticks that no file the brief names holds on `main`, may be what the fix creates: it is
+// refused the same way only when an open pull request holds it, a name in its head's copy of one of those files (#5494;
+// #5470's fix built on a component only #5469 had). A wish or a call for Omar names no file to build on and is not
+// checked. A bare file name (`file.mjs`) names no path and is not read.
+// shortcut: a head cut before `main` removed a name still holds it, and a brief naming both the removed name and its file
+// is refused for it. Upgrade when one is seen.
 // shortcut: two findings of one area filed within the same second can each read the body before the other writes it, and
 // one line is lost (both comments stay). Sessions share no lock to serialize them on (#2927). Upgrade when one is seen.
 // So too a line or a `building` label that reaches a filing's own new issue between its second read and its close as a
@@ -69,7 +74,7 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 //                                          --category bug|enhancement [--effort high]      a fault: lands on the findings ticket
 //                                          --category wish | --needs-omar [--category …]   waits for triage
 //          files the finding; prints what it did
-//          exits 2 on a fault naming code `main` does not have, naming the open pull requests that hold it (#3775)
+//          exits 2 on a fault naming code `main` does not have, naming the open pull requests that hold it (#3775, #5494)
 // The repository is GITHUB_REPOSITORY, else this one (lib/repository.mjs). FINDING_SETTLE_MS sets the wait for GitHub's
 // list after an issue is opened (6000 ms; a test with a stand-in `gh` sets 0).
 
@@ -112,7 +117,7 @@ export const FORM = [
   'A fault (--category bug or enhancement) is filed complete, ready to build: its body holds four headed parts.',
   '',
   '## What is wrong',
-  'What fails and where, naming the file as `main` has it (`path/to/file.mjs:12`, an export as `path/to/file.mjs:name`); code only an open pull request has is a comment on that pull request instead.',
+  'What fails and where, naming the file as `main` has it (`path/to/file.mjs:12`, an export as `path/to/file.mjs:name`); code only an open pull request has, named here or in any part below, is a comment on that pull request instead.',
   '',
   '## The fix',
   'Its shape: what changes, in which file.',
@@ -168,8 +173,10 @@ export function briefParts(body) {
   return Object.fromEntries(Object.entries(parts).map(([part, text]) => [part, text.join('\n').trim()]));
 }
 
+/** The extensions a named file has. */
+const EXTENSION = '(?:[cm]?[jt]sx?|json|ya?ml|md|css|sql|sh|html|py|toml)';
 /** A file named in a text: a path with a slash, or a name with an extension. */
-const namesFile = text => /[\w.-]\/[\w.-]|[\w-]\.(?:[cm]?[jt]sx?|json|ya?ml|md|css|sql|sh|html|py|toml)\b/i.test(text);
+const namesFile = text => new RegExp(`[\\w.-]/[\\w.-]|[\\w-]\\.${EXTENSION}\\b`, 'i').test(text);
 
 /** The kind of a finding (`fault` or `triage`), or an error that names what it lacks and prints the form. */
 export function kindOf({ category, needsOmar, body }) {
@@ -213,10 +220,15 @@ export function listed(body, title) {
   });
 }
 
+/** Whether a comment's words count in this repository: its writer has a place here, or is the workflows' own account. The
+ * repository is public and anyone may comment on its issues, so any other comment is read as what a stranger says
+ * (`docs/agents/issue-tracker.md`, "Whose words count"). @param {{author_association?:string,user?:{login?:string}|null}} comment */
+export const counts = comment => ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(comment?.author_association ?? '') || comment?.user?.login === 'github-actions[bot]';
+
 /** What each unticked line of a findings ticket says: the line, its hidden identity left out, and the text of every
- * comment that names it as its brief does (`commentText`'s first line), so a ticked line's brief says nothing (#4592). */
+ * comment that counts and names it as its brief does (`commentText`'s first line), so a ticked line's brief says nothing (#4592). */
 export function untickedFindings(body, comments) {
-  const briefs = comments.map(comment => String(comment.body ?? ''))
+  const briefs = comments.filter(counts).map(comment => String(comment.body ?? ''))
     .map(text => ({ text, title: text.match(/^\*\*(.+)\*\*(?:, met again)?\r?(?:\n|$)/)?.[1] })).filter(({ title }) => title);
   return String(body ?? '').split(/\r?\n/).map(line => line.match(/^\s*[-*] \[ \] (.+)$/)?.[1]).filter(Boolean)
     .map(item => [item.replace(ID, ''), ...briefs.filter(({ title }) => titleKey(title) === keyOf(item)).map(({ text }) => text)].join('\n'));
@@ -287,7 +299,7 @@ function refuseTooLongFault(clean) {
  * line), `dir/file.ext:name` or `dir/file.ext#name`. A path inside a URL, or one starting at `/`, is none. */
 export function namedPaths(text) {
   const named = new Map();
-  const pattern = /(?<![\w./:#-])((?:[\w.-]+\/)+[\w.-]*[\w-]\.(?:[cm]?[jt]sx?|json|ya?ml|md|css|sql|sh|html|py|toml))\b(?:[:#]([A-Za-z_$][\w$]*))?/g;
+  const pattern = new RegExp(`(?<![\\w./:#-])((?:[\\w.-]+/)+[\\w.-]*[\\w-]\\.${EXTENSION})\\b(?:[:#]([A-Za-z_$][\\w$]*))?`, 'g');
   for (const [, raw, name] of String(text ?? '').matchAll(pattern)) {
     const path = raw.replace(/^(?:\.\/)+/, '');
     if (path.startsWith('../')) continue;
@@ -296,6 +308,41 @@ export function namedPaths(text) {
     named.set(path, names);
   }
   return [...named].map(([path, names]) => ({ path, names: [...names] }));
+}
+
+// Words of the language itself: a brief that says "returns `undefined`" names no code of this repository.
+const LANGUAGE = new Set(['async', 'await', 'boolean', 'false', 'null', 'number', 'object', 'string', 'true', 'undefined']);
+
+// A file's name with its line anchor (`a.mjs#L12`), or a Markdown file's heading (`a.md#the-rule`).
+const FILE_IN_CODE = new RegExp(`(?<![\\w./-])[\\w./-]*[\\w-]\\.(?:md#[\\w-]+|${EXTENSION}\\b(?!\\()(?:#L\\d+(?:-L\\d+)?)?)`, 'g');
+
+// A fenced block, from its own line (which names its language) to the line that closes it, or to the text's end.
+const FENCE = /^[ \t]*(`{3,}|~{3,})[^`\n]*\n([\s\S]*?)(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))/gm;
+// A span of any number of backticks; it ends at its paragraph's end at the latest, so a lone backtick does not turn the
+// prose after it into code.
+const SPAN = /(?<!`)(`+)(?!`)((?:(?!\n\s*\n)[\s\S])*?[^`])\1(?!`)/g;
+// What stands before a name an import or a type gives (`import { Badge }`, `const mark: Badge`, `new Badge`).
+const NAME_FOLLOWS = /(?:[:{,|&]|\b(?:as|extends|implements|import|new|type|typeof))\s*$/;
+
+/** The identifiers a text names in backticks (a span, or a fenced block): each alone in its span (`name`, `name()`), and
+ * among other code those no sentence or command is made of: a function called, a component's tag or object
+ * (`<Badge />`, `Badge.draw`), a capitalised name an import or a type gives, or one holding a capital, a digit, `_` or
+ * `$` past its start. A path, a file's name, an address, an HTML tag and a hyphenated name are none. */
+export function namedIdentifiers(text) {
+  const names = new Set();
+  const codes = [];
+  const prose = String(text ?? '').replace(FENCE, (_, fence, code) => { codes.push(code); return '\n\n'; });
+  for (const [, , span] of prose.matchAll(SPAN)) codes.push(span);
+  for (const raw of codes) {
+    const code = raw.replace(/\bhttps?:\/\/\S+/g, ' ').replace(FILE_IN_CODE, ' ');
+    const found = [...code.matchAll(/(<\/?)?(?<![\w$-])([A-Za-z_$][\w$]*)(?![\w$-])(?=(\s*\()?)(?=(\.\w)?)/g)].filter(([, tag, name]) => !LANGUAGE.has(name) && !(tag && /^[a-z]/.test(name)));
+    for (const { 2: name, 1: tag, 3: called, 4: member, index } of found) {
+      const functionCalled = called && code[index - 1] !== '.'; // `answer.json()` calls the platform's own
+      const capitalised = /^[A-Z]/.test(name) && (member || NAME_FOLLOWS.test(code.slice(Math.max(0, index - 20), index)));
+      if (found.length === 1 || tag || functionCalled || capitalised || /.[A-Z\d_$]/.test(name)) names.add(name);
+    }
+  }
+  return [...names];
 }
 
 const SCRIPT = /\.[cm]?[jt]sx?$/;
@@ -356,16 +403,21 @@ function declaredNames(text) {
   return names;
 }
 
+const escaped = name => name.replace(/\$/g, '\\$');
+
 /** Whether a script's text exports the name: a declaration (`export function name`, a class, a type…), any binding of
  * `export const|let|var` (`export const other = 1, name = 2`), or the name an export list gives (`export { name }`,
  * `export { other as name } from '…'`). A comment exports nothing. */
 export function exportsName(source, name) {
   const text = withoutComments(source);
-  const word = name.replace(/\$/g, '\\$');
+  const word = escaped(name);
   return new RegExp(`\\bexport\\s+(?:declare\\s+)?(?:default\\s+)?(?:async\\s+)?(?:abstract\\s+)?(?:function\\*?|class|type|interface|enum)\\s+${word}(?![\\w$])|\\bexport\\s+default\\s+${word}\\s*(?:;|$)`, 'm').test(text)
     || declaredNames(text).includes(name)
     || [...text.matchAll(/\bexport\s+(?:type\s+)?\{([^}]*)\}/g)].some(([, list]) => list.split(',').some(item => oneLine(item).replace(/^type\s+/, '').split(/\s+as\s+/).at(-1) === name));
 }
+
+/** Whether a text holds the name as a whole word (`ChatCounts` is not in `ChatCountsOld`, nor `card` in `pb-card`). */
+const holdsName = (text, name) => new RegExp(`(?<![\\w$-])${escaped(name)}(?![\\w$-])`).test(text);
 
 /** A refusal the command exits 2 on: the finding belongs on a pull request, not on `main`'s findings ticket (#3775). */
 export class HeldOnPull extends Error {
@@ -382,49 +434,78 @@ function textAt({ repository, path, ref, gh }) {
   }
 }
 
-/** Refuses a fault whose **What is wrong** names a file, or an export of one, that `main` lacks, naming the open pull
- * requests that hold it: a pull request is named only when it adds or changes the file and, for an export, its head
- * exports the name, so the finding is never handed to a session that does not own the code (#3775, CodeRabbit's late
- * review of #3777). */
+/** Refuses a fault that builds on code `main` lacks, naming the open pull requests that hold it.
+ * What its **What is wrong** names there, a file or an export of one, must be on `main`: it is refused whether or not a pull
+ * request holds it, and one is named only when it adds or changes the file and, for an export, its head exports the name,
+ * so the finding is never handed to a session that does not own the code (#3775, CodeRabbit's late review of #3777).
+ * A file any other part names, and an identifier any part names that none of the brief's files holds on `main`, may be
+ * what the fix creates: it is refused only when an open pull request holds it (#5494). */
 function refuseUnmergedBase({ repository, body, gh }) {
+  const parts = briefParts(body);
+  const paths = namedPaths(body);
+  const onMain = new Map(paths.map(({ path }) => [path, textAt({ repository, path, ref: 'main', gh })]));
   const missing = [];
-  for (const { path, names } of namedPaths(briefParts(body)['What is wrong'])) {
-    const text = textAt({ repository, path, ref: 'main', gh });
-    if (text === undefined) missing.push({ path, lacking: SCRIPT.test(path) ? names : [], absent: true, what: `\`${path}\` is not on \`main\`` });
-    else if (SCRIPT.test(path)) {
-      const lacking = names.filter(name => !exportsName(text, name));
-      if (lacking.length) missing.push({ path, lacking, what: `\`${path}\` has no export ${lacking.map(name => `\`${name}\``).join(', ')} on \`main\`` });
-    }
+  const reported = new Set();
+  for (const { path, names } of namedPaths(parts['What is wrong'])) {
+    const text = onMain.get(path);
+    const lacking = SCRIPT.test(path) ? names.filter(name => text === undefined || !exportsName(text, name)) : [];
+    const headHolds = lacking.length ? head => lacking.every(name => exportsName(head, name)) : undefined;
+    if (text === undefined) missing.push({ kind: 'file', paths: [path], headHolds, what: `\`${path}\` is not on \`main\`` });
+    else if (lacking.length) missing.push({ kind: 'export', paths: [path], headHolds, what: `\`${path}\` has no export ${lacking.map(name => `\`${name}\``).join(', ')} on \`main\`` });
+    for (const item of [path, ...lacking]) reported.add(item);
+  }
+  for (const { path } of paths) {
+    if (onMain.get(path) === undefined && !reported.has(path)) missing.push({ kind: 'other file', paths: [path], what: `\`${path}\` is not on \`main\`` });
+  }
+  // A comment holds no code, on `main` or at a head.
+  const codeOf = (text, path) => (SCRIPT.test(path) ? withoutComments(text) : text);
+  const present = [...onMain].filter(([, text]) => text !== undefined).map(([path, text]) => ({ path, code: codeOf(text, path) }));
+  for (const name of new Set([...namedIdentifiers(body), ...paths.flatMap(({ path, names }) => (SCRIPT.test(path) ? names : []))])) {
+    if (reported.has(name) || present.some(({ code }) => holdsName(code, name))) continue;
+    const headHolds = (head, path) => holdsName(codeOf(head, path), name);
+    missing.push({ kind: 'name', paths: present.map(({ path }) => path), headHolds, what: `\`${name}\` is in no file the brief names on \`main\`` });
   }
   if (!missing.length) return;
   const pulls = pages(gh, `repos/${repository}/pulls?state=open`);
   // Each pull request's files are read once, whatever the number of paths missing; a file it removes it does not hold.
   const files = pulls.map(pull => ({ pull, kept: new Set(pages(gh, `repos/${repository}/pulls/${pull.number}/files`).filter(({ status }) => status !== 'removed').map(({ filename }) => filename)) }));
-  // Each candidate holds the code, lacks it, or has a head that could not be read (a 502): an unread head is named apart, to
-  // check by hand, and never hides a holder or stops the others being read (CodeRabbit's review of #3780).
-  const verdict = (pull, path, lacking) => {
-    if (!lacking.length) return 'holds';
-    let text;
-    try {
-      text = pull.head?.sha && textAt({ repository, path, ref: pull.head.sha, gh });
-    } catch {
-      return 'unread';
+  // A head's copy of a file is read once too, and one that could not be read (a 502) is `null`.
+  const heads = new Map();
+  const headText = (pull, path) => {
+    const key = `${pull.number}:${path}`;
+    if (!heads.has(key)) {
+      try {
+        heads.set(key, pull.head?.sha ? textAt({ repository, path, ref: pull.head.sha, gh }) : undefined);
+      } catch {
+        heads.set(key, null);
+      }
     }
-    return typeof text === 'string' && lacking.every(name => exportsName(text, name)) ? 'holds' : 'lacks';
+    return heads.get(key);
   };
-  const held = missing.map(({ path, lacking, absent, what }) => {
-    const judged = files.filter(({ kept }) => kept.has(path)).map(({ pull }) => ({ pull, is: verdict(pull, path, lacking) }));
+  // Each candidate holds the code, lacks it, or has a head that could not be read: an unread head is named apart, to
+  // check by hand, and never hides a holder or stops the others being read (CodeRabbit's review of #3780).
+  const verdict = (pull, touched, headHolds) => {
+    if (!headHolds) return 'holds'; // the file itself is what `main` lacks
+    const texts = touched.map(path => [headText(pull, path), path]);
+    if (texts.some(([text, path]) => typeof text === 'string' && headHolds(text, path))) return 'holds';
+    return texts.some(([text]) => text === null) ? 'unread' : 'lacks';
+  };
+  const held = missing.map(({ kind, paths: where, headHolds, what }) => {
+    const judged = files.map(({ pull, kept }) => ({ pull, touched: where.filter(path => kept.has(path)) }))
+      .filter(({ touched }) => touched.length).map(({ pull, touched }) => ({ pull, is: verdict(pull, touched, headHolds) }));
     const of = is => judged.filter(item => item.is === is).map(({ pull }) => pull);
-    return { what, by: of('holds'), unread: of('unread'), file: Boolean(absent) };
-  });
+    return { kind, what, by: of('holds'), unread: of('unread') };
+  }).filter(({ kind, by, unread }) => ['file', 'export'].includes(kind) || by.length || unread.length);
+  if (!held.length) return;
   const named = pull => `#${pull.number} ${pull.html_url ?? ''}`.trim();
   throw new HeldOnPull([
-    'A fault is built on `main`, and this one names code `main` does not have (#3775):',
-    ...held.filter(({ by, unread }) => by.length || !unread.length).map(({ what, by, file }) => by.length
+    'A fault is built on `main`, and this one names code `main` does not have (#3775, #5494):',
+    ...held.filter(({ by, unread }) => by.length || !unread.length).map(({ kind, what, by }) => by.length
       ? `  ${what}: an open pull request holds it, ${by.map(named).join(', ')}.`
-      : `  ${what}, and no open pull request holds it: ${file ? 'name the file as `main` has it (its path from the repository\'s root); a file the fix creates is named under **The fix** alone' : 'name an export `main` has, or the file alone'}.`),
+      : `  ${what}, and no open pull request holds it: ${kind === 'file' ? 'name the file as `main` has it (its path from the repository\'s root); a file the fix creates is named under **The fix** alone' : 'name an export `main` has, or the file alone'}.`),
     ...held.flatMap(({ what, unread }) => unread.map(pull => `  ${what}: the head of ${named(pull)} could not be read: check it by hand.`)),
     ...(held.some(({ by }) => by.length) ? ['A finding about code only an open pull request has is not filed: post it as a comment on that pull request, so its own session fixes it before the merge; once it is merged, the finding is filed.'] : []),
+    ...(held.some(({ kind }) => kind === 'name') ? ['A name `main` has in another file is filed once the brief names that file too.'] : []),
   ].join('\n'));
 }
 

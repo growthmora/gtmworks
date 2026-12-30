@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -9,7 +8,6 @@ import { signIn } from './sign-in';
 // Assignee and when it was made, and Restore puts one back in its column. With more archived Cards than one page holds,
 // the list shows fifty, newest made first, "Show more" adds the rest, and its search reads every archived title, so a
 // Card past the first page is found and opened.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -21,7 +19,7 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
@@ -66,7 +64,7 @@ test('the archive list shows fifty archived Cards, newest first, "Show more" add
  const made=[kanban.task({title:'مُــهمّة إعلانات ديسمبر',status:'archived'}).id];
  for(let n=2;n<=60;n++) made.push(kanban.task({title:`Archived plan ${String(n).padStart(2,'0')}`,status:'archived'}).id);
  // A Card with no Agent shows only where gtmworks's row beside it is (fail closed, ADR 0033): these were made from the board.
- query(`insert into public.kanban_cards(company_id,task_id) values ${[...made].map(id=>`('${rs}','${id}')`).join(',')} on conflict do nothing`);
+ await laneRunAsync(`insert into public.kanban_cards(company_id,task_id) values ${[...made].map(id=>`('${rs}','${id}')`).join(',')} on conflict do nothing`);
  await signIn(page,'reviewer@example.com',board);
  await archivedToggle(page).check();
  await expect(archivedToggle(page)).toHaveAccessibleName('Show archived 60');

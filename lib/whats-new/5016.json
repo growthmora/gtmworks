@@ -1,0 +1,5 @@
+{
+ "issue": 5016,
+ "date": "2026-12-25",
+ "en": { "title": "A Routine run's page no longer stays on “Running…” after a lost connection", "body": "When your phone changes network or your computer sleeps while the page of a run is open, the page now reads the run again and shows its result without a reload." }
+}

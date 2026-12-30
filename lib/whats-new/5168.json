@@ -1,0 +1,5 @@
+{
+ "issue": 5168,
+ "date": "2026-12-25",
+ "en": { "title": "Correct a working agent with a picture or a file", "body": "While an agent works, Steer now takes the images and files in the box along with your words, so a correction with a screenshot reaches the reply in progress instead of waiting for the next one." }
+}

@@ -2,10 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { readCompanyBoard } from '../lib/company-board.mjs';
-import { archiveCompanyCards, readArchivedCards, restoreCompanyCards } from '../lib/company-board-archive.mjs';
+import { archiveCompanyCards, readArchivedCards, readArchivedNames, restoreCompanyCards } from '../lib/company-board-archive.mjs';
 import { makeSharedSpace } from '../lib/shared-skills.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
+import { until } from './until.mjs';
 
 // Spec #831 (#842): a person clears the board without losing anything. Archiving is the Engine's archived status, read
 // and written through the Engine handle on the wire fake, as the reader may see the board: a Card leaves the board and
@@ -79,9 +80,9 @@ test('archiving writes one Activity row a Task under the person, and restoring o
   const logged=[];
   assert.deepEqual(await archive(reader(agents,{logged}),{company,me,cards:[idea,done]}),{state:'archived',archived:[idea,done],left:[],unlogged:[]});
   // A few rows are written at a time, so their order is the RPC's to choose: one row each, by Task.
-  assert.deepEqual(logged.map(row=>({person:row.person,act:row.act,agent:row.agent,task:row.task,title:row.title})).sort((a,b)=>a.task<b.task?-1:1),[
-   {person:me,act:'task_archived',agent:null,task:idea,title:'A podcast'},
-   {person:me,act:'task_archived',agent:ads,task:done,title:'Weekly report'},
+  assert.deepEqual(logged.map(row=>({person:row.person,act:row.act,agent:row.agent,board:row.board,task:row.task,title:row.title})).sort((a,b)=>a.task<b.task?-1:1),[
+   {person:me,act:'task_archived',agent:null,board:'default',task:idea,title:'A podcast'},
+   {person:me,act:'task_archived',agent:ads,board:'default',task:done,title:'Weekly report'},
   ].sort((a,b)=>a.task<b.task?-1:1));
   for(const row of logged) assert.match(row.change,/^[0-9a-f-]{36}$/);
   // A refused archive (a Card an Agent works on, not confirmed) writes nothing.
@@ -95,6 +96,13 @@ test('archiving writes one Activity row a Task under the person, and restoring o
   assert.deepEqual(logged.map(row=>({act:row.act,agent:row.agent,task:row.task,title:row.title})),[
    {act:'task_restored',agent:ads,task:done,title:'Weekly report'},
   ]);
+  // A Task of another board is logged with that board, archived and restored (#5283).
+  kanban.makeBoard({slug:'launch',name:'Launch'});
+  const there=kanban.on('launch').task({title:'Launch post',status:'todo',assignee:profileOf(ads)}).id;
+  logged.length=0;
+  await archive(reader(agents,{logged}),{company,me,cards:[there],board:'launch'});
+  await restore(reader(agents,{logged}),{company,me,cards:[there],board:'launch'});
+  assert.deepEqual(logged.map(row=>[row.act,row.task,row.board]),[['task_archived',there,'launch'],['task_restored',there,'launch']]);
   // A Task with no Agent on the board whose own record names an Agent hidden from some Members carries no title: a row
   // naming no Agent is read by every Member, and its record keeps the assignee and Run that unassigning does not remove.
   const unassigned=kanban.task({title:'Competitor pricing leak',status:'todo',assignee:profileOf(seo)}).id;
@@ -321,8 +329,7 @@ test('a Card with no Agent fails closed: during a restore a Member who cannot se
   const now=()=>kanban.tasks.find(task=>task.id===secret);
   fake.settings.managedDelay=(method,path)=>method==='PATCH'&&path.startsWith(`/api/plugins/kanban/tasks/${secret}`)&&now().status==='ready'&&now().assignee===null?400:null;
   const restoring=restore(reader(everyone,{rows:[idea]}),{company,me,cards:[secret]});
-  for(let tries=0;tries<100&&!(now().status==='ready'&&now().assignee===null);tries++) await new Promise(done=>setTimeout(done,5));
-  assert.deepEqual([now().status,now().assignee],['ready',null],'the restore holds the Card with no Agent');
+  await until(()=>now().status==='ready'&&now().assignee===null,'the restore to hold the Card with no Agent');
   const during={board:await shown(contributor()),archived:(await readArchivedCards(contributor(),{company,me})).cards.map(card=>card.id)};
   fake.settings.managedDelay=null;
   assert.deepEqual(await restoring,{state:'restored',restored:[secret],left:[],unlogged:[]});
@@ -409,5 +416,30 @@ test('the archived list\'s search reads the seven fields the live board\'s searc
   for(const query of [done.id,'headlines','EXCEL COURSE','winning headline','وفر ساعتين','lookback','ads','RS Learning','rs-learning']) assert.deepEqual(await found(query),['Landing headlines'],query);
   assert.deepEqual(await found(other.id),['Weekly report']);
   assert.deepEqual(await found('nothing like it'),[]);
+ } finally { await fake.close(); }
+});
+
+// #5276: the search box finds an archived Task by its title whichever board it was on, so its read is of every board at
+// once, by the archived list's own rule for who sees which, and carries the name and the board alone.
+test('the archived Tasks of every board are read by name, each with its board, and none the reader may not see (#5276)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  for(const [slug,name] of [['launch','Launch'],['old','Old work']]) kanban.makeBoard({slug,name});
+  const reel=kanban.task({title:'Shoot three reels',status:'archived',assignee:profileOf(ads),created_at:10}).id;
+  const page=kanban.on('launch').task({title:'Landing page',body:'Three headlines.',status:'archived',assignee:profileOf(ads),created_at:20}).id;
+  const loose=kanban.on('launch').task({title:'A Task of nobody',status:'archived',created_at:5}).id;
+  kanban.on('launch').task({title:'Seo\'s own',status:'archived',assignee:profileOf(seo)});
+  kanban.on('launch').task({title:'Still on the board',status:'done',assignee:profileOf(ads)});
+  kanban.on('old').task({title:'On a deleted board',status:'archived',assignee:profileOf(ads)});
+  kanban.removeBoard('old');
+  const [first,launch]=[{slug:'default',name:'Default'},{slug:'launch',name:'Launch'}];
+  const read=await readArchivedNames(reader(),{company,me});
+  assert.deepEqual(read,{state:'found',cards:[{id:page,title:'Landing page',board:launch},{id:reel,title:'Shoot three reels',board:first},{id:loose,title:'A Task of nobody',board:launch}]});
+  // A Contributor sees a Task with no Agent only by the board's rule: this one has no row beside it.
+  assert.deepEqual((await readArchivedNames(reader(agents,{role:'contributor'}),{company,me})).cards.map(card=>card.id),[page,reel]);
+  // One board that does not answer leaves no list one board short.
+  fake.settings.managedFail=(_method,path)=>path.startsWith('/api/plugins/kanban/board?')&&path.includes('board=launch')?500:null;
+  assert.notEqual((await readArchivedNames(reader(),{company,me})).state,'found');
  } finally { await fake.close(); }
 });

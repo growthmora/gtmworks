@@ -17,7 +17,10 @@ def register(ctx):
             from hermes_cli.profiles import get_profile_dir
             async with _async_profile_runtime_scope(get_profile_dir(asked["profile"])):
                 try:
-                    answer = await asyncio.to_thread(ctx.call_mcp, asked["server"], asked["tool"], asked.get("arguments"), 10)
+                    # In v1 a context calls the Apps of the profile it was made for, so the asked profile's own is used.
+                    from hermes_cli.plugins import get_plugin_manager
+                    own = type(ctx)(ctx.manifest, get_plugin_manager())
+                    answer = await asyncio.to_thread(own.call_mcp, asked["server"], asked["tool"], asked.get("arguments"), 10)
                 except PermissionError as error:
                     answer = {"refused": str(error)}
             return web.json_response(answer)

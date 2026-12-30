@@ -17,6 +17,7 @@ function Harness() {
   <button type="button" onClick={() => { asked.push(engine.cut()); }}>Cut</button>
   <button type="button" onClick={() => { asked.push(engine.more()); }}>Older</button>
   <p data-page>{engine.page?.messages.map(message => message.body).join(' | ') ?? 'none'}</p>
+  <p data-answered>{String(engine.answered)}</p>
   <p data-kinds>{engine.page?.messages.map(message => message.kind ?? 'msg').join(' | ') ?? 'none'}</p>
   <p data-cards>{engine.page?.messages.flatMap(message => (message.cards ?? []).map(card => `${message.stopped ? 'stopped' : 'asked'}:${card.kind === 'reply' ? card.card.id : 'made'}`)).join(' | ') ?? 'none'}</p>
  </div>;
@@ -367,4 +368,23 @@ test('an older page that holds only a copy of a stopped Turn\'s question is foll
  answers.shift()!(Response.json({ state: 'found', messages: [{ ...person, id: 5, body: 'Before', created_at: '2026-06-10T09:30:00Z' }], nextOffset: 4, hasMore: false }));
  await expect.poll(() => document.querySelector('[data-page]')?.textContent, { timeout: 4000 }).toBe('Before | Hello | ');
  expect(cards()).toBe('stopped:7');
+});
+
+test('a newest read that failed is no answer of the chat, and the next that reads the session is', async () => {
+ const answers: ((response: Response) => void)[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (String(url).includes('&intent=read')) return new Promise<Response>(resolve => answers.push(resolve));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return new Promise<Response>(() => {});
+ });
+ const screen = await render(<Harness/>);
+ const answered = () => document.querySelector('[data-answered]')?.textContent;
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(0);
+ for (const answer of answers.splice(0)) answer(Response.json({ state: 'unreachable' }));
+ await screen.getByRole('button', { name: 'Refresh' }).click();
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBe(1);
+ expect(answered()).toBe('false');
+ answers.shift()!(found([person, reply]));
+ await Promise.all(asked);
+ await expect.poll(answered, { timeout: 4000 }).toBe('true');
 });

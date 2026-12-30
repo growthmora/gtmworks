@@ -3,10 +3,10 @@
 # Engine of the pinned image, then removes it. The Engine runs with the install's managed configuration mounted where
 # scripts/engine-template.yml mounts it; no Work sandbox is needed, because the probe's turns call no terminal. The probe
 # itself uses only the Engine's routes, and viewer.py runs inside the Engine's container for the viewer's side of a chat
-# (its local gateway socket). gtmworks's plugin is mounted where the template mounts it, because question 5 is its
-# `team-chat-watch` route (#2081, ADR 0041): the one way in gtmworks's server has to the chat's frames. It runs at every bump of
+# (its local gateway socket). gtmworks's plugin is mounted where the template mounts it, because questions 5 to 7 are its
+# `team-chat-watch` route (#2081, ADR 0041; #4476, ADR 0090; #5069, ADR 0097): the one way in gtmworks's server has to the chat's frames. It runs at every bump of
 # the Engine pin (docs/agents/checks.md, "Every Engine pin bump: the Team chat probe"), and a changed answer fails the bump.
-# About five minutes: the Engine's own start, four turns, and one restart.
+# About eight minutes: the Engine's own start, its turns, a goal's and a loop's waited for, and one restart.
 #
 #   sh docs/engine-probes/team-chat-viewer/run.sh
 set -eu
@@ -19,7 +19,6 @@ PLUGIN_PACKAGE=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/gtmworks-team-chat-viewer-plug
 node "$REPO/lib/engine/plugin-package-write.mjs" write "$REPO/lib/engine/gtmworks-plugin" "$PLUGIN_PACKAGE" > /dev/null
 export STACK_MOUNTS="$REPO/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro
 $REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
-$REPO/scripts/engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro
 $PLUGIN_PACKAGE:/opt/hermes/plugins/gtmworks:ro"
 # As scripts/engine-template.yml: a failing cont-init hook stops the Engine, and the workers' scratch is the root's.
 export STACK_ENV="S6_BEHAVIOUR_IF_STAGE2_FAILS=2

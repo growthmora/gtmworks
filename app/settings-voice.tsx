@@ -1,5 +1,7 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
+import { withinLimit } from '@/lib/within-limit';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { CompanyVoice } from '@/lib/company-speech.mjs';
@@ -26,20 +28,17 @@ const voiceOf=(data:Record<string,unknown>|null):CompanyVoice=>({...unread,...(d
 export function VoiceSettings({company,slug,owner}:{company:string,slug:string,owner:boolean}) {
  const {t}=useI18n();
  const [read,setRead]=useState<Read>({data:null,readAt:0,state:'reading'});
- const [asked,setAsked]=useState(0);
+ const [asked,setAsked]=useState(0); const [reads]=useState(readOrder);
  // A read that fails keeps the last good one (ADR 0030); with none, the page says it could not read.
  useEffect(()=>{
-  const controller=new AbortController();
-  const fail=()=>setRead(was=>({...was,state:'failed'}));
   // One of the page's Engine reads, in Settings' queue of four (#898), its answer's body read inside its turn. Leaving
   // the section aborts it, even while the body is still arriving: that rejection is caught with any other (#2437), never
-  // left to the page as an unhandled one.
-  settingsReads(()=>fetch(`/api/voice-settings?company=${encodeURIComponent(company)}`,{cache:'no-store',signal:controller.signal})
-   .then(async response=>response.ok?await response.json() as {data:CompanyVoice,readAt:number}:null),controller.signal)
-   .then(body=>{ if(body&&body.data.keys!==null) setRead({data:body.data,readAt:body.readAt,state:'read'}); else fail(); })
-   .catch(()=>{ if(!controller.signal.aborted) fail(); });
-  return ()=>controller.abort();
- },[company,asked]);
+  // left to the page as an unhandled one. One never answered is over at its limit, and gives its place in the queue back
+  // (lib/within-limit.ts, #5022).
+  return reads.ask(signal=>settingsReads(()=>withinLimit(signal,until=>fetch(`/api/voice-settings?company=${encodeURIComponent(company)}`,{cache:'no-store',signal:until})
+   .then(async response=>response.ok?await response.json() as {data:CompanyVoice,readAt:number}:null)),signal).then(body=>body&&body.data.keys!==null?body:null),
+   body=>setRead({data:body.data,readAt:body.readAt,state:'read'}),{failed:()=>setRead(was=>({...was,state:'failed'}))});
+ },[company,asked,reads]);
  const saved=useSave<CompanyVoice>(`voice:${company}`,read.data??unread,read.readAt);
  const [vocabulary,setVocabulary]=useState<string|null>(null);
  // The Agents a change missed, and that change, which Try again sends again as it was (a switch turned Off is sent Off

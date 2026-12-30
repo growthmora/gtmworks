@@ -1,8 +1,8 @@
 import { canChange, canvas, colourOf, el, say, t } from './shared.js';
 import { drawListActs } from './acts.js';
 import { locationBadge } from './map.js';
-import { current, currentList, holdUntilDrawn, idle, openedHere, write } from './board.js';
-import { drawAddList, drawComposer, drawMenu, openComposer, placeMenu, setList } from './list-menu.js';
+import { boardId, current, currentList, holdUntilDrawn, idle, openedHere, write } from './board.js';
+import { drawAddList, drawComposer, drawMenu, keptMenu, openComposer, placeMenu, setList } from './list-menu.js';
 import { cardOf, initials, openCard, openPopover, personOf, redraw, saveCard, votesHiddenFrom } from './card.js';
 import { agentClass, withPhoto } from './faces.js';
 import { labelText } from './activity-words.js';
@@ -14,11 +14,17 @@ import { startDrag } from './drag.js';
 import { drawHead } from './board-menu.js';
 import { fieldBadges } from './custom-fields.js';
 import { held } from './state.js';
+import { offerAgain, offeredIn } from './card-words.js';
 import { chip, datesBadge } from './front-parts.js';
 import { icon } from './plan-icons.js';
 import { collapsedByFilter, matchesOf, shown } from './filter.js';
 import { filterOn } from '../card-filter.mjs';
+import { noteBoardPlace, putBackBoard } from '../board-place.mjs';
 import { drawView, keepViewFocus } from './views.js';
+
+// Where the board stands is kept as it is scrolled, and it is put back there when the page draws it first (#5353).
+const parts = { list: '[data-cards]', listId: 'cards', card: '[data-card]', cardId: 'card' };
+canvas.addEventListener('scroll', event => { if (canvas.querySelector('.lists')) noteBoardPlace(boardId, canvas, event.target, parts); }, { capture: true, passive: true });
 
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
 // cover, stickers, badges and age.
@@ -36,15 +42,21 @@ export function draw(focus, { keepCard = false } = {}) {
   const onFront = focus === undefined ? frontFocus() : null;
   // Typing in a composer goes on in the one drawn in its place, where the caret was.
   const typing = focus === undefined && document.activeElement?.matches?.('.add-list input, .composer textarea') ? document.activeElement : null;
+  // The names its list offers stay offered under it (#5302): closed, Enter added the card with half a name in its title.
+  const offered = typing && offeredIn(typing);
   focus ??= document.activeElement?.closest?.('.add-list input') ? '.add-list input' : document.activeElement?.closest?.('.composer textarea') ? '.composer textarea' : undefined;
-  const kept = new Map([...canvas.querySelectorAll('[data-cards]')].map(cards => [cards.dataset.cards, cards.scrollTop]));
+  const again = canvas.querySelector('.lists'), scrolled = new Map([...canvas.querySelectorAll('[data-cards]')].map(cards => [cards.dataset.cards, cards.scrollTop]));
   const lists = el('ol', { class: 'lists', 'aria-label': t('lists') }, held.board.lists.map(drawList));
   if (canChange) lists.append(drawAddList());
-  canvas.replaceChildren(lists);
   // The open list menu stands outside the scrolled lists, as Trello's popover does (#2352), so a pinned list cannot hold it.
+  // A form in it (keptMenu) never leaves the page as the lists are drawn anew, so its focus stays too.
   const menuList = held.menu && held.board.lists.find(one => one.id === held.menu);
-  if (menuList) canvas.append(drawMenu(menuList));
-  for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = kept.get(cards.dataset.cards) ?? 0;
+  const kept = menuList ? keptMenu(menuList) : null;
+  for (const child of [...canvas.childNodes]) if (child !== kept) child.remove();
+  canvas.prepend(lists);
+  if (menuList && !kept) canvas.append(drawMenu(menuList));
+  if (again) for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = scrolled.get(cards.dataset.cards) ?? 0;
+  else putBackBoard(boardId, canvas, parts);
   holdPinned();
   placeMenu();
   drawHead();
@@ -53,7 +65,9 @@ export function draw(focus, { keepCard = false } = {}) {
   if (!keepCard) redraw();
   if (focus) canvas.querySelector(focus)?.focus();
   onFront?.();
-  if (typing) canvas.querySelector(focus)?.setSelectionRange(typing.selectionStart, typing.selectionEnd, typing.selectionDirection);
+  const box = typing && canvas.querySelector(focus);
+  box?.setSelectionRange(typing.selectionStart, typing.selectionEnd, typing.selectionDirection);
+  if (box && offered) offerAgain(box, offered);
 }
 
 /** A pinned list stays in view at the board's start while the board scrolls (#1380): each after the pinned before it, as wide as they are drawn. */
@@ -227,6 +241,9 @@ export function drawFront(card) {
       return image;
     })));
   }
+  // A full cover with a picture on the card has its name over a shade: said by the card, as a rule that looks for the
+  // picture (`:has(img)`) made the browser style every card's name again at each change of the board (#5319).
+  if (cover && card.cover.size === 'full' && front.querySelector('img')) front.classList.add('cover-photo');
   return front;
 }
 /**

@@ -47,5 +47,20 @@
   "ncNewIn": "Create task in {0}",
   "ncSpecify": "Start in Triage: a Specifier writes it out first",
   "ncSkills": "Skills, separated by commas",
-  "ncNoParent": "No task"
+  "ncNoParent": "No task",
+  "ncDescription": "Description",
+  "ncAdvanced": "Advanced",
+  "ncModel": "Model",
+  "ncModelOwn": "The Agent’s model",
+  "ncEffort": "Thinking",
+  "ncEffortOwn": "The Agent’s level",
+  "ncNothingStarts": "Added, but it waits: tasks aren’t being started on this server now. Whoever runs it can turn that on.",
+  "estimateAsk": "Estimate the work",
+  "estimateAsking": "Estimating…",
+  "estimateSaid": "Rough guess: {0}",
+  "estimateSmall": "small",
+  "estimateMedium": "medium",
+  "estimateLarge": "large",
+  "estimateTokens": "about {0} tokens",
+  "estimateFailed": "No estimate came back. Try again."
 }

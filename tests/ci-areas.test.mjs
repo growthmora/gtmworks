@@ -163,7 +163,7 @@ for (const path of ['worker/index.mjs', 'supabase/seed.sql', 'tests/frame.spec.t
 // change (#1219, #2800), and the full suite runs after the merge.
 for (const path of [
   'lib/engine.mjs', 'lib/i18n/messages.en.json', 'worker/index.mjs', 'next.config.mjs', 'server.js',
-  'lib/engine/turns/send.mjs', 'lib/engine/model-failure.mjs', 'lib/conversation-start.mjs', 'lib/open-turns.mjs',
+  'lib/engine/turns/send.mjs', 'lib/model-failure.mjs', 'lib/conversation-start.mjs', 'lib/open-turns.mjs',
   'Dockerfile', 'docker-compose.install.yml', '.env.install.example', 'scripts/install.sh', 'scripts/get.sh',
   'scripts/ci-install-check.sh', 'scripts/ci-install-lib.sh', 'scripts/ci-install-machine.sh',
   '.github/actions/install-machine/action.yml', 'playwright.install.config.ts', 'tests/install/rate-limit.install.ts',

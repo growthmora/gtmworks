@@ -44,3 +44,10 @@ export const likeText=text=>text.replace(/[%_\\]/g,mark=>`\\${mark}`);
 
 /** What a person typed as the SQL `like` patterns that each find one of its words anywhere. @param {unknown} typed */
 export const likes=typed=>folded(typed).trim().split(/\s+/).map(word=>`%${likeText(sought(word))}%`);
+
+const collator=new Intl.Collator('en',{numeric:true,sensitivity:'base'});
+/** The order of two names: as they are read, so «احمد» stands with «أحمد» and not after «إسراء», and then as they are written.
+ * @param {unknown} one @param {unknown} other */
+export const compareNames=(one,other)=>collator.compare(folded(one),folded(other))||collator.compare(String(one??''),String(other??''));
+/** The same order in SQL, for `order by`. @param {string} column */
+export const nameOrder=column=>`${foldedSql(column)},${column}`;

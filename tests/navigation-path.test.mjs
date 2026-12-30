@@ -11,8 +11,8 @@ test('the prepared click path measures the Inbox and the Activity log from the r
  assert.deepEqual(step('inbox'), { name: 'inbox', link: '.shell-rail a[href$="/approvals"]', path: '/approvals', content: '.waiting-view', motion: { shown: 0, settled: 200 } });
  assert.deepEqual(step('activity log'), { name: 'activity log', open: '#btn-more', link: '.shell-rail [role="menu"] a[href$="/log"]', path: '/log', content: '.log-page', motion: { shown: 0, settled: 200 } });
  // The board opens a Card in its window and closes it, with the window's approved motion as its only allowance.
- assert.deepEqual(step('open sheet'), { name: 'open sheet', link: '#board-cols .kcard[data-card="t_0000c0de"] a', path: '/work/kanban', search: '?card=t_0000c0de', content: '.cw[open]', motion: { shown: 0, settled: 280 } });
- assert.deepEqual(step('close sheet'), { name: 'close sheet', link: '.cw[open] .cw-head .circle-btn[aria-label="Close the task"]', path: '/work/kanban', search: '', content: '.board', gone: '.cw[open]', motion: { shown: 190, settled: 190 } });
+ assert.deepEqual(step('open sheet'), { name: 'open sheet', link: '#board-cols .kcard[data-card="t_0000c0de"] a', path: '/work/kanban', search: '?card=t_0000c0de&board=default', content: '.cw[open]', motion: { shown: 0, settled: 280 } });
+ assert.deepEqual(step('close sheet'), { name: 'close sheet', link: '.cw[open] .cw-head .circle-btn[aria-label="Close the task"]', path: '/work/kanban', search: '?board=default', content: '.board', gone: '.cw[open]', motion: { shown: 190, settled: 190 } });
  // A step that opens a new page waits for the page's 200ms fadeIn, beside which the current place's fade runs
  // (#135); one that opens the board (the Kanban board, spec #2118) waits for its 700ms entrance beside them (#131, #559); a step that stays on its page (the Card window) has its own allowance
  // only. Each run starts on the board.

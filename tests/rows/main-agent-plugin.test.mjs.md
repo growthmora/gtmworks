@@ -5,6 +5,7 @@ promise, and the main Agent's own prompt section names its team tools, the read-
 promise; the fake Engine starts with the plugin loaded, as every install has it, so no test turns it on (#2939)
 promise; the revision is no longer kept in the source's `plugin.yaml` (#3206): the Engine reports this release's revision when it loaded the plugin's package, whose `plugin.yaml` names the revision of the plugin's other files, and a plugin loaded with no revision or another release's is not current
 promise; the plugin's own route answers on the main Agent's profile, and a session is marked as an Owner's through it, with the life gtmworks names, zero included, or the plugin's default, and with the tools it lets (a mark that names none lets both, as an earlier release's did, #1133).
+promise: The rule has an Agent asked whether it told another one answer truthfully and offer a Card by name, made only on a yes, with none of the private conversation on it, and told as queued (#4997).
 runtime: 0.2 s
 also guarded by: scripts/check-install-main-agent.mjs (the same on the pinned Engine, in the install proof's agents, update and backup areas)
 also guarded by; scripts/check-install-profiles.mjs (every rule in a Run's, a Team chat turn's, a Routine's and a board session's prompt)

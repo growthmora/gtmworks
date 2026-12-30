@@ -1,0 +1,5 @@
+{
+ "issue": 5232,
+ "date": "2026-12-26",
+ "en": { "title": "An agent removed while its chat opens says so", "body": "Opening an agent's chat in the moment it is removed now shows Page not found; before, the page could say it could not be loaded." }
+}

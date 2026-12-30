@@ -5,6 +5,7 @@ import { supabaseConfig } from '@/lib/supabase-config';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { actsDue, adoptAgentActs } from '@/lib/agent-acts.mjs';
 import type { LiveMade } from '@/lib/made-agents.mjs';
+import type { TeamShelf } from '@/lib/engine/turns.mjs';
 import { agentEngine } from '@/lib/engine/handle.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
@@ -22,6 +23,7 @@ import { teamChatChoices } from '@/lib/team-chat';
 // after the last goes (lib/engine/turns/watch.mjs). The page never opens the Engine's socket; no frame, method or session
 // name comes from it. A Turn's end is a line, after which the page reads the session, which holds the reply. Nothing is kept.
 // A beat is written every 20 s with nothing else written (#2512).
+// A `{shelf}` line says what goal and loop the chat has now (#5069), null for none: as the read begins, and each time they change.
 // In the main Agent's chat a `{made}` line says one of its team tools made or removed an Agent (#4607).
 // `{moved:true}` ends the stream when another web process holds the watch from here on (#4494): the page reads again, and says
 // with `following=1` that it draws an open Turn, whose end it is told if it ended meanwhile.
@@ -67,11 +69,13 @@ export async function GET(request:NextRequest) {
   if(target.state!=='found') return new Response(line({end:'unreachable'}),{headers});
   // The Permission choices the reader's Role may send (#2083): a card offers only those, as a private Conversation's does.
   // A read that failed is a reader not made, so the page asks again, never cards drawn with no choice to press.
-  const {data:may,error:mayFailed}=await db.rpc('permission_choices',{c:company});
-  if(mayFailed) return new Response(line({end:'unreachable'}),{headers});
+  const [{data:may,error:mayFailed},{data:administrator,error:roleFailed}]=await Promise.all([db.rpc('permission_choices',{c:company}),db.rpc('is_company_owner',{c:company})]);
+  if(mayFailed||roleFailed) return new Response(line({end:'unreachable'}),{headers});
   const acts=target.agent.main===true?teamActs(target.engine,company):null;
-  let tell=(_:LiveMade)=>{};
-  const watch=target.engine.teamChat.watch({agent,company},acts?()=>void acts.read().then(made=>{ if(made) tell(made); }):undefined);
+  // What is told beside a Turn's lines. The shelf is what stands, so the latest told before the stream was made is its first line.
+  let shelf:TeamShelf|null|undefined;
+  let tell=(value:LiveMade|{shelf:TeamShelf|null})=>{ if('shelf' in value) shelf=value.shelf; };
+  const watch=target.engine.teamChat.watch({agent,company},acts?()=>void acts.read().then(made=>{ if(made) tell(made); }):undefined,now=>tell({shelf:now}));
   const ended=new AbortController();
   const finish=()=>{ ended.abort(); watch.leave(); };
   // The reader is let go if the stream cannot be made, so a failure here never leaves a reader on the watch.
@@ -92,10 +96,13 @@ export async function GET(request:NextRequest) {
     if(again.state==='found') again.engine.teamChat.follow(agent);
     return !(again.state==='missing'||again.state==='profileMissing'||again.state==='invalid');
    };
-   lines=untilMoved(whileAllowed(withBeat(teamChatLines(agent,ended.signal,((may as PermissionChoice[]|null)??[]).filter(choice=>teamChatChoices.includes(choice)),params.get('following')==='1')),allowed,{refused:finish}));
+   lines=untilMoved(whileAllowed(withBeat(teamChatLines(agent,ended.signal,((may as PermissionChoice[]|null)??[]).filter(choice=>teamChatChoices.includes(choice)),params.get('following')==='1',administrator===true)),allowed,{refused:finish}));
   } catch (error) { finish(); throw error; }
   return new Response(new ReadableStream({
-   start(controller) { tell=made=>{ if(!ended.signal.aborted) controller.enqueue(line(made)); }; },
+   start(controller) {
+    tell=value=>{ if(!ended.signal.aborted) controller.enqueue(line(value)); };
+    if(shelf!==undefined) tell({shelf});
+   },
    async pull(controller) {
     try {
      const next=await lines.next();

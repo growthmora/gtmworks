@@ -1,0 +1,8 @@
+{
+ "issue": 5402,
+ "date": "2026-12-27",
+ "en": {
+  "title": "Save a sign-in once, and every agent can use it",
+  "body": "When a site on an agent's Screen asks it to sign in, a box in the chat now asks you for the name and the password. An administrator saves them for the company, and every agent fills them on that site from then on. A one-time code has its own box, and is not kept."
+ }
+}

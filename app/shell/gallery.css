@@ -133,3 +133,10 @@ dialog.gw.modal:not([open]) { display: none; }
 }
 .gw .tool-tile--ink { background: var(--gw-primary); color: var(--gw-on-primary); }
 .gw .tool-tile--ink .gw-icon { width: 22px; height: 22px; }
+
+/* A phone on its side with its keyboard open leaves a dialog about as tall as its head and foot: it scrolls whole there, so
+   the field being written in is not left a strip between them. */
+@media (max-height: 300px) {
+  .gw.modal.modal.modal .modal__inner { overflow-y: auto; }
+  .gw.modal.modal.modal .modal__inner > .modal__body { flex: none; overflow: visible; }
+}

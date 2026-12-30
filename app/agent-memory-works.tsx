@@ -4,7 +4,7 @@ import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import type { AgentMemorySettings, MemoryProviders, MemoryWorks } from '@/lib/agent-memory-settings.d.mts';
 import type { MemoryProviderField, MemoryProviderState } from '@/lib/engine.mjs';
-import { usePart } from './agent-details-parts';
+import { PartUnread, usePart } from './agent-details-parts';
 import { savedToast, send, useSave } from './settings-saved';
 import { toast } from './toast';
 
@@ -14,8 +14,14 @@ import { toast } from './toast';
 // each key through the one write path for an Engine setting (POST /api/agent-settings), the control saying "Saving"
 // until the Engine has read it back, and uses a provider the Engine says is ready. One that needs its key set is set up
 // here with its other fields; its key is kept in Settings › Tools' keys and never shown.
-type Loaded=Extract<AgentMemorySettings,{state:'found'}>&{readAt:number};
-const loadedOf=(body:unknown)=>{ const read=body as Partial<Loaded>|null; return read?.state==='found'&&typeof read.own==='boolean'?{...read,readAt:typeof read.readAt==='number'?read.readAt:Date.now()} as Loaded:null; };
+// The five keys carry when they were read, so keys kept over an unread answer never pass for newer than a save made since (#5356).
+type Loaded={own:boolean,works:{settings:MemoryWorks,readAt:number}|null,provider:MemoryProviders|null};
+const loadedOf=(body:unknown):Loaded|null=>{
+ const read=body as Partial<Extract<AgentMemorySettings,{state:'found'}>&{readAt:number}>|null;
+ if(read?.state!=='found'||typeof read.own!=='boolean') return null;
+ return {own:read.own,works:read.settings?{settings:read.settings,readAt:typeof read.readAt==='number'?read.readAt:Date.now()}:null,provider:read.provider??null};
+};
+const unreadOf=(loaded:Loaded)=>(['works','provider'] as const).filter(key=>!loaded[key]);
 // The prototype's sizes, the Engine's own default in the middle of each (2200 and 1375, docs/engine-probes/memory-learning.md M1).
 const noteSizes=[1100,2200,4400]; const peopleSizes=[690,1375,2750];
 const nudges=[5,10,15,30,0];
@@ -25,23 +31,23 @@ const refusalWords=(error:string)=>error==='settingNotAllowed'||error==='memoryS
 
 export function AgentMemoryWorks({company,agent,name,owner,toolKeysHref}:{company:string,agent:string,name:string,owner:boolean,toolKeysHref?:string}) {
  const {t}=useI18n();
- const [read,reread]=usePart(`/api/agent-memory-settings?company=${company}&agent=${agent}`,loadedOf);
+ const [read,reread,asking]=usePart(`/api/agent-memory-settings?company=${company}&agent=${agent}`,loadedOf,{unreadOf});
  if(read.state==='loading') return <section className="dp-sec" aria-busy="true"><p className="panel-empty">{t('memoryWorksReading')}</p></section>;
- if(read.state==='failed') return <section className="dp-sec"><div className="panel-card"><p className="panel-empty">{t('memoryWorksUnread')}</p></div></section>;
+ if(read.state==='failed') return <section className="dp-sec"><PartUnread words={t('memoryWorksUnread')} again={reread} asking={asking}/></section>;
  const loaded=read.value;
  const canChange=owner&&loaded.own;
  return <>
   <section className="dp-sec" aria-labelledby="mw-h">
    <h3 className="dp-label" id="mw-h"><span>{t('memoryWorks')}</span></h3>
-   {loaded.settings?<Works company={company} agent={agent} name={name} works={loaded.settings} readAt={loaded.readAt} canChange={canChange}/>
-    :<div className="panel-card"><p className="panel-empty">{t('memoryWorksUnread')}</p></div>}
+   {loaded.works?<Works company={company} agent={agent} name={name} works={loaded.works.settings} readAt={loaded.works.readAt} canChange={canChange}/>
+    :<PartUnread words={t('memoryWorksUnread')} again={reread} asking={asking}/>}
    {!owner&&<p className="ag-note" id="mw-owner">{t('memoryWorksOwnerOnly')}</p>}
    {owner&&!loaded.own&&<p className="ag-note">{t('memoryWorksShared')}</p>}
   </section>
   <section className="dp-sec" aria-labelledby="lm-h">
    <h3 className="dp-label" id="lm-h"><span>{t('memoryLongTerm')}</span></h3>
    {loaded.provider?<Providers company={company} agent={agent} provider={loaded.provider} canChange={canChange} toolKeysHref={toolKeysHref} reread={reread}/>
-    :<div className="panel-card"><p className="panel-empty">{t('memoryLongTermUnread')}</p></div>}
+    :<PartUnread words={t('memoryLongTermUnread')} again={reread} asking={asking}/>}
   </section>
  </>;
 }
@@ -132,9 +138,10 @@ function Providers({company,agent,provider,canChange,toolKeysHref,reread}:{compa
 const fieldsOf=(body:unknown)=>{ const read=body as {fields?:unknown}|null; return Array.isArray(read?.fields)?read.fields as MemoryProviderField[]:null; };
 function ProviderSetup({company,agent,name,busy,toolKeysHref,onUse,onCancel}:{company:string,agent:string,name:string,busy:boolean,toolKeysHref?:string,onUse:(values:Record<string,string>)=>void,onCancel:()=>void}) {
  const {t}=useI18n();
- const [read]=usePart(`/api/agent-memory-settings?company=${company}&agent=${agent}&provider=${encodeURIComponent(name)}`,fieldsOf);
+ const [read,again,asking]=usePart(`/api/agent-memory-settings?company=${company}&agent=${agent}&provider=${encodeURIComponent(name)}`,fieldsOf);
  const [values,setValues]=useState<Record<string,string>>({});
- if(read.state!=='found') return <div className="ag-setup"><p className="panel-empty">{read.state==='loading'?t('memoryWorksReading'):t('memoryLongTermUnread')}</p></div>;
+ if(read.state==='loading') return <div className="ag-setup"><p className="panel-empty">{t('memoryWorksReading')}</p></div>;
+ if(read.state==='failed') return <div className="ag-setup"><PartUnread words={t('memoryLongTermUnread')} again={again} asking={asking}/></div>;
  const fields=read.value;
  const shown=(field:MemoryProviderField)=>values[field.key]??String(field.value??'');
  return <form className="ag-setup" aria-labelledby="lm-setup-h" onSubmit={event=>{ event.preventDefault(); onUse(values); }}>

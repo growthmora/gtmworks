@@ -33,6 +33,10 @@ function applyPatch(fake,row) {
   task.provider_override=clear?null:(typeof body.provider_override==='string'&&body.provider_override.trim()?body.provider_override.trim():null);
   fake.settings.kanban.event(task.id,'model_override_set',{model:task.model_override,provider:task.provider_override});
  }
+ if(body.clear_reasoning_effort===true||typeof body.reasoning_effort==='string') {
+  task.reasoning_effort=body.clear_reasoning_effort===true?null:body.reasoning_effort;
+  fake.settings.kanban.event(task.id,'reasoning_effort_set',{reasoning_effort:task.reasoning_effort});
+ }
 }
 
 const bodyOf=request=>new Promise(done=>{ const chunks=[]; request.on('data',chunk=>chunks.push(chunk)); request.on('end',()=>{ try { done(JSON.parse(Buffer.concat(chunks).toString()||'{}')); } catch { done({}); } }); });
@@ -59,6 +63,14 @@ function recovery(fake,request,response,url) {
   const id=url.searchParams.get('task_id');
   reply(response,200,{home_channels:(config.homeChannels??[]).map(home=>({...home,subscribed:!!id&&!!config.subscribed?.get(home.platform)?.has(id)}))}); return true;
  }
+ // An estimate (#4908): `kanban.aux.estimate` is what the auxiliary model answers, for a title not yet a Task and for a Task.
+ const estimate=/^\/(?:tasks\/([^/]+)\/)?estimate$/.exec(path);
+ if(estimate&&request.method==='POST') {
+  void bodyOf(request).then(body=>{ record(fake,request,body);
+   if(estimate[1]&&!kanban.tasks.some(task=>task.id===decodeURIComponent(estimate[1]))) return reply(response,404,{detail:'task not found'});
+   reply(response,200,config.aux?.estimate??{ok:true,est_tokens:42000,complexity:'M',rationale:'Three ads, one image each.',model:'fake-model'}); });
+  return true;
+ }
  const route=/^\/(tasks\/([^/]+)\/(specify|decompose|reassign|home-subscribe\/([^/]+))|runs\/(\d+)\/terminate)$/.exec(path);
  if(!route||!['POST','DELETE'].includes(request.method)) return false;
  void bodyOf(request).then(body=>{
@@ -84,7 +96,7 @@ function recovery(fake,request,response,url) {
    if(body.reclaim_first===true) kanban.reclaim(id,body.reason||'reassign');
    if(task.status==='running'&&task.claim_lock) return reply(response,409,{detail:stillRunning(id)});
    const profile=typeof body.profile==='string'&&body.profile?body.profile:null;
-   if(task.assignee!==profile) task.consecutive_failures=0;
+   if(task.assignee!==profile) Object.assign(task,{consecutive_failures:0,last_failure_error:null});
    task.assignee=profile; kanban.event(id,'assigned',{assignee:profile});
    return reply(response,200,{ok:true,task_id:id,assignee:profile});
   }
@@ -155,4 +167,25 @@ export function withTaskWindow(fake) {
  fake.close=async()=>{ if(current===fake) current=null; await close(); };
  current=fake;
  return fake;
+}
+
+/**
+ * The model provider did not take a Task's try (#5382), as the pinned Engine was measured to end it (docs/engine-probes/stopped-work.md):
+ * a key refused or no such model (`forGood`) stops the Task at its first try, anything else puts it back to be tried again, in the
+ * Engine's one sentence for all of them. The provider's `words` are in the worker's log, under the line of its exit code.
+ * @param {any} kanban @param {string} id @param {string} words @param {{forGood?:boolean}} [how]
+ */
+export function providerRefuses(kanban,id,words,{forGood=false}={}) {
+ const task=kanban.tasks.find(found=>found.id===id); const from=task.status==='review'?'review':'ready';
+ const run=kanban.runs.find(found=>found.task_id===id&&found.ended_at==null)??kanban.run(id,{profile:task.assignee});
+ const pid=26000+run.id; const code=forGood?78:75; const outcome=forGood?'crashed':'rate_limited';
+ kanban.logs??=new Map();
+ kanban.logs.set(id,`${kanban.logs.get(id)??''}Session: local-${run.id}\n\n[kanban-worker-exit] rc=${code}\n${words}\n`);
+ const error=forGood?`pid ${pid} exited on a terminal provider error (exit 78): the provider rejected this profile's credential or model — fix the configuration, then unblock. [owner admission settled failed] Worker's last output: "Session: local-${run.id} ${words.replace(/\s+/g,' ')}"`
+  :`pid ${pid} exited rate-limited (quota wall) — requeued without counting a failure [owner admission settled failed]`;
+ Object.assign(run,{status:outcome,outcome,error,ended_at:run.started_at+1});
+ Object.assign(task,{status:forGood?'blocked':from,last_failure_error:error,consecutive_failures:(task.consecutive_failures??0)+(forGood?1:0),claim_lock:null,claim_expires:null,worker_pid:null,current_run_id:null});
+ kanban.event(id,outcome,{pid,exit_code:code,...forGood?{terminal_provider:true}:{retry_status:from}},run.id);
+ if(forGood) kanban.event(id,'gave_up',{failures:task.consecutive_failures,effective_limit:2,limit_source:'dispatcher',error,trigger_outcome:'crashed',retry_status:from},run.id);
+ else kanban.event(id,'respawn_guarded',{reason:'rate_limit_cooldown'});
 }

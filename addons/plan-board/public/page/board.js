@@ -1,4 +1,4 @@
-import { api, boardPage, canChange, canvas, editRefusal, el, failedWith, later, notice, say, t } from './shared.js';
+import { api, boardPage, canChange, canvas, editRefusal, el, failedWith, later, notice, readLimit, say, t } from './shared.js';
 import { drain, letGo } from './changes.js';
 import { draw } from './lists.js';
 import { closeCard, foundOf, openCard } from './card.js';
@@ -123,12 +123,12 @@ const holdRedrawn = () => { const holds = redrawnRegions.map(name => hold(name))
  * one, a board answers as to a visitor, 404 unless it is public, which says nothing of it: it stays as it is, with what is
  * open and being written on it, and is read again until they are signed in. One the server knows is asked of once more,
  * as they may have signed in since that answer. Answers why it may be, the refusal met on the way (`signedOut` when the
- * session ended) or nothing refused, and null when it is not theirs.
+ * session ended) or nothing refused, and null when it is not theirs. A check never answered says nothing of it either.
  */
 const mayStillBeTheirs = async () => {
   const why = error => error.status === 404 || error.status === 403 ? null : error;
-  try { await api('GET', 'me'); } catch (error) { return why(error); }
-  return api('GET', `boards/${boardId}`).then(() => ({}), why);
+  try { await api('GET', 'me', undefined, false, {}, readLimit); } catch (error) { return why(error); }
+  return api('GET', `boards/${boardId}`, undefined, false, {}, readLimit).then(() => ({}), why);
 };
 export const load = () => {
   clearTimeout(readAgain);
@@ -144,7 +144,8 @@ export const load = () => {
   const done = holdRedrawn();
   const mine = boardReads.next();
   letGoForHello();
-  api('GET', `boards/${boardId}`).then(read => {
+  // No other read is asked while this one is open, so one never answered fails at the limit and is asked again (#5166).
+  api('GET', `boards/${boardId}`, undefined, false, {}, readLimit).then(read => {
     if (held.gone || boardReads.older(mine)) return;
     if (busy()) { held.stale = true; return; }
     // A write made on the page while the board was read may be missing from what was read: the page keeps its own
@@ -239,6 +240,21 @@ Object.assign(held, { ownOnItsWay: 0 });
 Object.assign(held, { lost: 0 });
 // A write of this page was not saved, and the board has not been read since (#4194).
 Object.assign(held, { unsaved: false });
+/**
+ * Nothing is sent while the browser has no connection (#5231): a write asked then would fail, and the board read after it
+ * would take the change off the page, a new Plan card's words with it. A write whose turn comes meanwhile keeps its place
+ * until the server answers again, and the ones after it wait behind it. It was never sent, so it is never saved twice; one
+ * whose connection drops once it is sent is lost, as below.
+ */
+const away = () => navigator.onLine === false;
+async function connected() {
+  for (let tries = 0; away() || tries; tries++) {
+    if (away()) await new Promise(back => addEventListener('online', back, { once: true }));
+    // The browser says so as the network comes, often a moment before the server can be reached.
+    try { await api('GET', 'me', undefined, false, {}, readLimit); return; } catch (error) { if (error.status) return; }
+    await new Promise(tried => setTimeout(tried, later(tries)));
+  }
+}
 /** The lists whose move is still waiting, and how many of their moves wait. */
 export const moving = new Map();
 /**
@@ -255,9 +271,13 @@ export const moving = new Map();
 export const write = (method, path, body, { gone, headers, changes, answered, usable } = {}) => {
   held.waiting++;
   held.writesMade++;
-  const drawnAll = holdRedrawn();
+  // One that waits for the connection draws nothing yet, so nothing is said to be on its way until its turn.
+  let drawnAll = away() ? null : holdRedrawn();
   const one = waits({ method, path, body, headers });
+  if (away()) notice(t('savedOnceConnected'));
   const run = held.writes.then(async () => {
+    if (away()) { drawnAll?.(); drawnAll = null; await connected(); }
+    drawnAll ??= holdRedrawn();
     if (!itsTurn(one)) return null;
     try {
       const made = await api(method, typeof path === 'function' ? path() : path, typeof body === 'function' ? body() : body, true, headers);
@@ -272,7 +292,7 @@ export const write = (method, path, body, { gone, headers, changes, answered, us
     finally { if (--held.waiting === 0 && held.stale) { held.stale = false; await load(); } }
   });
   held.writes = run.then(() => {}, () => {});
-  const letGo = () => { setTimeout(drawnAll, 0); };
+  const letGo = () => { setTimeout(() => drawnAll(), 0); };
   run.then(letGo, letGo);
   return run;
 };

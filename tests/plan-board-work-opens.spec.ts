@@ -116,12 +116,14 @@ for(const width of sizes) {
    // So does the Plan tab the Plan board's own pages draw.
    await inner.getByRole('navigation',{name:en.workTabsName}).getByRole('link',{name:en.workTabPlan}).click();
    await expect(page).toHaveURL(`${frame}/b/${b}`);
+   // B is drawn, so it was asked for before A below: the board asked for last is the one Work opens.
+   await drawn(inner);
    // And Work in the search box, whichever board an address led to before.
    await view(request,a);
    await page.goto(`/c/${slug}/numbers`);
    const box=page.getByRole('dialog',{name:'Search'});
-   // The key is heard once the page is hydrated (command-search.spec.ts pressSearchKey).
-   await expect.poll(async()=>{ if(!await box.isVisible()) await page.keyboard.press('Control+k'); return box.isVisible(); }).toBe(true);
+   await page.keyboard.press('Control+k');
+   await expect(box).toBeVisible();
    await box.getByRole('combobox',{name:'Search'}).fill('work');
    await box.getByRole('option',{name:'Work',exact:true}).click();
    await expect(page).toHaveURL(`${frame}/b/${a}`);

@@ -59,6 +59,11 @@ test('Share offers the card\'s embed code with a Copy button (#1789)',async({bro
   await sharing.getByRole('button',{name:en.copyEmbed}).click();
   await expect(shown.locator('#status')).toHaveText(en.embedCopied);
   await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe(said);
+  // Its link, for a place that takes one with its words, under the card's name (#5454).
+  await sharing.getByRole('button',{name:en.copyLink}).click();
+  const link=await sharing.getByRole('textbox',{name:en.cardLink}).inputValue();
+  await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe(link);
+  expect(await page.evaluate(async()=>(await (await navigator.clipboard.read())[0].getType('text/html')).text())).toContain(`<a href="${link}">Embedded card</a>`);
  } finally { await context.close(); }
 });
 

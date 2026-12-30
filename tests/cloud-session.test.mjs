@@ -4,6 +4,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { until } from './until.mjs';
 
 // #485: every Claude Code cloud session brings the whole local app up with one repo-owned command. The SessionStart hook
 // (scripts/cloud-session-setup.sh) prepares the machine; `npm run cloud:up` starts the stack and the app.
@@ -53,8 +54,8 @@ test('in a cloud session the hook starts dockerd in the background and installs 
  try {
   const first=m.run([],{CLAUDE_CODE_REMOTE:'true'});
   assert.equal(first.status,0,first.stderr);
-  // dockerd runs detached; give it a moment to write its call.
-  for(let i=0;i<50&&!existsSync(join(m.dir,'dockerd-started'));i++) await new Promise(resolve=>setTimeout(resolve,100));
+  // dockerd runs detached: its call is written in its own time.
+  await until(()=>existsSync(join(m.dir,'dockerd-started')),'dockerd to write its call');
   assert.ok(m.calls().some(call=>call.startsWith('dockerd')),m.calls().join('\n'));
   assert.deepEqual(m.calls().filter(call=>call.startsWith('npm')),['npm ci --no-audit --no-fund']);
   // The same lockfile again: nothing is installed, and a running daemon is not started twice.

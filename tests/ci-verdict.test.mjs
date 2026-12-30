@@ -175,10 +175,18 @@ test('the flaky repeat is a job of its own: asked for by `changes` on a pull req
   assert.ok(jobs.specs.steps.every(step => !String(step.run ?? '').includes('flaky-repeat')), 'specs repeats no flaky issue');
   const step = job.steps.find(entry => entry.name === 'flaky-repeat');
   // The issues' titles and bodies reach the script as a file, never inside a command line.
-  assert.equal(step.env.FLAKY_TESTS, '${{ needs.changes.outputs.flaky-tests }}');
+  assert.equal(step.env.FLAKY_TESTS, '${{ toJSON(matrix.runner.tests) }}');
   assert.match(step.run, /printf '%s' "\$FLAKY_TESTS" > "\$RUNNER_TEMP\/flaky-tests\.json"/);
   assert.match(step.run, /\.\/ci\.sh flaky-repeat "\$RUNNER_TEMP\/flaky-tests\.json"/);
-  assert.doesNotMatch(JSON.stringify(job), /\$\{\{\s*needs\.changes\.outputs\.flaky-tests\s*\}\}[^"]*"run"/);
+  assert.ok(job.steps.every(entry => !/matrix\.runner/.test(entry.run ?? '')), 'no title inside a command');
+  // The plan's runners share the repeats (#5097): one that fails stops no other and is let pass by nothing, so the matrix's
+  // one result, which `check` reads below, is red when any runner's is.
+  assert.equal(job.strategy.matrix.runner, "${{ fromJSON(needs.changes.outputs.flaky-runners || '[{}]') }}");
+  assert.equal(job.strategy['fail-fast'], false);
+  assert.equal(job['continue-on-error'], undefined);
+  assert.equal(step['continue-on-error'], undefined);
+  for (const upload of job.steps.filter(entry => entry.with?.name)) assert.match(upload.with.name, /-\$\{\{ matrix\.runner\.shard \}\}$/, 'each runner uploads under a name of its own');
+  assert.equal(Number(step.env.GTMWORKS_TEST_LANES), (await import('../scripts/flaky-repeat.mjs')).LANES, 'the plan counts the lanes the job has');
   assert.ok(job['timeout-minutes'] >= 30, 'a ceiling for a hang, well clear of its slowest green run');
   // `changes` reads the closed issues once each, from the event's own payload, and answers both outputs.
   const read = jobs.changes.steps.find(entry => entry.id === 'flaky');
@@ -193,11 +201,10 @@ test('the flaky repeat is a job of its own: asked for by `changes` on a pull req
   assert.equal(read.env.RUN_ID, '${{ github.run_id }}');
   assert.equal(jobs.changes.permissions.checks, 'read');
   assert.equal(jobs.changes.permissions.actions, 'read');
-  assert.equal(job.name, 'flaky-repeat${{ needs.changes.outputs.flaky-marks }}');
+  assert.equal(job.name, 'flaky-repeat ${{ matrix.runner.name }}');
   assert.equal(jobs['edit-code-result'].steps.find(entry => entry.id === 'edit').env.FLAKY_ON_HEAD, '${{ needs.changes.outputs.flaky-on-head }}');
-  for (const name of ['flaky-marks', 'flaky-on-head']) assert.equal(jobs.changes.outputs[name], `\${{ steps.flaky.outputs.${name} }}`);
+  for (const name of ['flaky-runners', 'flaky-on-head']) assert.equal(jobs.changes.outputs[name], `\${{ steps.flaky.outputs.${name} }}`);
   assert.equal(jobs.changes.outputs['flaky-repeat'], '${{ steps.flaky.outputs.flaky-repeat }}');
-  assert.equal(jobs.changes.outputs['flaky-tests'], '${{ steps.flaky.outputs.flaky-tests }}');
   assert.equal(jobs.changes.permissions.issues, 'read');
   // `check` waits for it and reads the answer `changes` gave, not the event: a push answers `false` through the same step.
   const env = jobs.check.steps.at(-1).env;

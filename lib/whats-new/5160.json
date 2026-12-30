@@ -1,0 +1,5 @@
+{
+ "issue": 5160,
+ "date": "2026-12-25",
+ "en": { "title": "Numbers says how many visits each campaign brought", "body": "With Google Analytics connected, Campaigns shows each campaign’s visits and how many of them started checkout, between its spend and its sales, so you can tell whether the ad or the website needs fixing." }
+}

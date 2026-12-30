@@ -1,0 +1,5 @@
+{
+ "issue": 5412,
+ "date": "2026-12-27",
+ "en": { "title": "See your agent's sub-agents above the chat box", "body": "While they work, each has a row with its goal, running time and newest step, and you can stop one without stopping the rest." }
+}

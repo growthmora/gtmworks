@@ -14,6 +14,8 @@
 // upload of one or several files (PUT /api/agent-files, one request a file, each checked against the upload limit before
 // a byte is sent) and a new folder (POST /api/agent-files), in the folder open (#1263), as the reference's `add-file`
 // link offers.
+import { readOrder } from '@/lib/read-order';
+import { sendAct, withinLimit } from '@/lib/within-limit';
 import { useEffect, useRef, useState } from 'react';
 import { AgentsOlder, agentsOlder } from './agents-older';
 import { ShellIcon } from '@/components/shell-icon';
@@ -27,7 +29,9 @@ import { libraryName, libraryUploadLimit } from '@/lib/library-rules.mjs';
 import { libraryOrder } from '@/lib/library-order.mjs';
 import { FeedWhen } from '@/app/c/[slug]/log/log-client';
 import { toast } from '@/app/toast';
-import { AgentFilePreview, downloadPressed, tooLargeToDownload, type PreviewFile } from '@/app/agent-file-preview';
+import { AgentFilePreview, type PreviewFile } from '@/app/agent-file-preview';
+import { downloadPressed, tooLargeToDownload } from '@/app/file-preview';
+import { stepsIn } from '@/app/preview-dialog';
 import type { LibraryRow } from '@/lib/agent-files.mjs';
 
 // A Library root is a name, never a path: `work` is the Agent's work folder, `images` the images it generated and
@@ -50,9 +54,12 @@ type LibraryItem={entry:LibraryRow,generated?:GeneratedRoot};
 // never brings the question back in another folder, where a yes would name a file of the same name there (Codex on #1265).
 type Asking={name:string,at:string,pending:boolean,error:'notEmpty'|'stopped'|'older'|'failed'|null};
 // The new folder's name being written, in the folder it was opened in, and why the last try did not make it.
-type Making={at:string,name:string,pending:boolean,error:'invalid'|'exists'|'stopped'|'older'|'failed'|null};
-// What the last upload in this folder could not do, one line a file: the file's name and why.
+type Making={at:string,name:string,pending:boolean,error:'invalid'|'exists'|'stopped'|'older'|'failed'|'lost'|null};
+// What the last upload in this folder could not do, one line a file: the file's name and why; or a delete never answered.
 type Refused={at:string,lines:string[],older:boolean};
+// The server gives a write in the work sandbox two minutes (`libraryTime`, lib/engine/files.mjs), so an act has a little longer. A
+// file's bytes take their own time on top: a weak phone line's 32 KB a second, 32 bytes a millisecond.
+const actWithin=150_000; const uploadWithin=(bytes:number)=>actWithin+bytes/32;
 const newest=(entries:LibraryRow[])=>{ const times=entries.filter(entry=>!entry.isFolder&&typeof entry.time==='string').map(entry=>entry.time as string).sort(); return times.at(-1)??null; };
 
 export function AgentLibrary({company,slug,agent,name}:{company:string,slug:string;agent:string;name:string}) {
@@ -80,27 +87,26 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  const moving=useRef<'in'|'out'|null>(null); const backTo=useRef<string|null>(null);
  const generatedLabel:Record<GeneratedRoot,string>={images:t('agentLibraryGeneratedImages'),videos:t('agentLibraryGeneratedVideos')};
 
+ const [reads]=useState(readOrder);
  const root=place.root; const folder=place.path.join('/');
  // The place a read belongs to: each root is keyed apart, so the images folder and a workspace folder of the same name
  // are never one read. The Library's own root is the work root with no folder open.
  const key=`${root}:${folder}`; const atRoot=root==='work'&&!folder; const inside=!atRoot;
  useEffect(()=>{
-  let live=true;
-  const ask=(at:Root,within:string)=>{
+  // Each list has a limit of its own, so a generated folder never answered does not take the work folder's files with it (#5054).
+  const ask=(at:Root,within:string,asked:AbortSignal)=>{
    const query=`&root=${at}${within?`&folder=${encodeURIComponent(within)}`:''}`;
-   return fetch(`/api/agent-files?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}${query}`,{cache:'no-store'})
-    .then(response=>response.ok?response.json():null)
+   return withinLimit(asked,signal=>fetch(`/api/agent-files?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}${query}`,{cache:'no-store',signal})
+    .then(response=>response.ok?response.json():null))
     .then(body=>Array.isArray(body?.entries)?body.entries as LibraryRow[]:null)
     .catch(()=>null);
   };
   // The Library's own root reads every root at once: each generated folder is a row of the same list, with the count
   // and the newest day its own listing gives it.
-  void Promise.all([ask(root,folder),atRoot?Promise.all(generatedRoots.map(at=>ask(at,''))):Promise.resolve(null)])
-   .then(([entries,lists])=>{ if(!live) return;
+  return reads.ask(signal=>Promise.all([ask(root,folder,signal),atRoot?Promise.all(generatedRoots.map(at=>ask(at,'',signal))):Promise.resolve(null)]),([entries,lists])=>{
     const generated=lists?Object.fromEntries(generatedRoots.map((at,n)=>[at,lists[n]])) as GeneratedRead:null;
     setRead(entries?{key,state:'found',entries,generated}:{key,state:'failed'}); });
-  return ()=>{ live=false; };
- },[company,agent,root,folder,key,atRoot,version]);
+ },[company,agent,root,folder,key,atRoot,version,reads]);
  const shown:Read=read.key===key?read:{key,state:'loading'};
  useEffect(()=>{ placeNow.current=key; },[key]);
 
@@ -122,16 +128,20 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
   // An answer for a folder the reader has left changes nothing on the page but the toast of a delete done.
   const here=()=>!gone.current&&placeNow.current===at;
   try {
-   const response=await fetch('/api/agent-files',{method:'DELETE',headers:{'content-type':'application/json'},cache:'no-store',
-    body:JSON.stringify({company,agent,root,...(folder?{folder}:{}),name:file})});
-   const body=response.ok?null:await response.json().catch(()=>null) as {error?:string}|null;
+   const {ok,body:{error}}=await sendAct<{error:string}>('/api/agent-files',{method:'DELETE',headers:{'content-type':'application/json'},
+    body:JSON.stringify({company,agent,root,...(folder?{folder}:{}),name:file})},actWithin);
    // A file already gone (deleted from another tab, or by the Engine) is what the reader asked for: the folder is read
    // again rather than offering a retry that would fail the same way.
-   if(response.ok) toast(t('agentLibraryDeleted',file));
-   if(!here()) { if(!response.ok&&body?.error!=='agentLibraryMissing') sayAway(t('agentLibraryDeleteFailed',file)); return; }
-   if(response.ok||body?.error==='agentLibraryMissing') { setAsking(null); setVersion(n=>n+1); (rootCrumb.current??uploadButton.current)?.focus(); return; }
-   setAsking({name:file,at,pending:false,error:body?.error==='agentLibraryNotEmpty'?'notEmpty':body?.error==='agentLibrarySandboxStopped'?'stopped':body?.error===agentsOlder?'older':'failed'});
-  } catch { if(here()) setAsking({name:file,at,pending:false,error:'failed'}); else sayAway(t('agentLibraryDeleteFailed',file)); }
+   if(ok) toast(t('agentLibraryDeleted',file));
+   if(!here()) { if(!ok&&error!=='agentLibraryMissing') sayAway(t('agentLibraryDeleteFailed',file)); return; }
+   if(ok||error==='agentLibraryMissing') { setAsking(null); setVersion(n=>n+1); (rootCrumb.current??uploadButton.current)?.focus(); return; }
+   setAsking({name:file,at,pending:false,error:error==='agentLibraryNotEmpty'?'notEmpty':error==='agentLibrarySandboxStopped'?'stopped':error===agentsOlder?'older':'failed'});
+  } catch {
+   // No answer came: it may be deleted, so the question closes and the folder is read again and says.
+   const lost=t('agentLibraryDeleteLost',file);
+   if(!here()) { sayAway(lost); return; }
+   setAsking(null); setRefused({at,lines:[lost],older:false}); setVersion(n=>n+1); (rootCrumb.current??uploadButton.current)?.focus();
+  }
  };
  const deleteButton=(item:LibraryItem)=>{ const entry=item.entry; return item.generated?null:<button type="button" className="circle-btn lib-dl" ref={node=>{ if(node) deleteButtons.current.set(entry.name,node); else deleteButtons.current.delete(entry.name); }}
   aria-label={t('agentLibraryDelete',entry.name)} title={t('agentLibraryDelete',entry.name)} aria-expanded={asking?.name===entry.name}
@@ -157,14 +167,13 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
    toast(t('agentLibraryUploading',file.name));
    try {
     const query=new URLSearchParams({company,agent,...(folder?{folder}:{}),name:file.name});
-    const response=await fetch(`/api/agent-files?${query}`,{method:'PUT',headers:{'content-type':'application/octet-stream'},cache:'no-store',body:file});
-    if(response.ok) { toast(t('agentLibraryUploaded',file.name)); continue; }
-    const body=await response.json().catch(()=>null) as {error?:string}|null;
+    const {ok,body:{error}}=await sendAct<{error:string}>(`/api/agent-files?${query}`,{method:'PUT',headers:{'content-type':'application/octet-stream'},body:file},uploadWithin(file.size));
+    if(ok) { toast(t('agentLibraryUploaded',file.name)); continue; }
     // None of the rest can be taken either: said once.
-    if(body?.error===agentsOlder) { older=true; break; }
-    lines.push(body?.error==='agentLibraryExists'?t('agentLibraryUploadExists',file.name):body?.error==='agentLibraryTooLarge'?t('agentLibraryUploadTooLarge',file.name,limit)
-     :body?.error==='agentLibrarySandboxStopped'?t('agentLibrarySandboxStopped'):t('agentLibraryUploadFailed',file.name));
-   } catch { lines.push(t('agentLibraryUploadFailed',file.name)); }
+    if(error===agentsOlder) { older=true; break; }
+    lines.push(error==='agentLibraryExists'?t('agentLibraryUploadExists',file.name):error==='agentLibraryTooLarge'?t('agentLibraryUploadTooLarge',file.name,limit)
+     :error==='agentLibrarySandboxStopped'?t('agentLibrarySandboxStopped'):t('agentLibraryUploadFailed',file.name));
+   } catch { lines.push(t('agentLibraryUploadLost',file.name)); }
   }
   setUploading(false);
   if(!here()) { const said=[...lines,...older?[t(agentsOlder)]:[]]; if(said.length) sayAway(said.join(' ')); return; }
@@ -179,15 +188,17 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
   if(!libraryName(wanted)) { setMaking({...making,error:'invalid'}); folderName.current?.focus(); return; }
   setMaking({...making,name:wanted,pending:true,error:null});
   try {
-   const response=await fetch('/api/agent-files',{method:'POST',headers:{'content-type':'application/json'},cache:'no-store',
-    body:JSON.stringify({company,agent,root:'work',...(folder?{folder}:{}),name:wanted})});
-   if(response.ok) toast(t('agentLibraryFolderMade',wanted));
-   if(!here()) { if(!response.ok) sayAway(t('agentLibraryFolderFailedAway',wanted)); return; }
-   if(response.ok) { setMaking(null); setVersion(n=>n+1); newFolderButton.current?.focus(); return; }
-   const body=await response.json().catch(()=>null) as {error?:string}|null;
-   setMaking({at,name:wanted,pending:false,error:body?.error==='agentLibraryExists'?'exists':body?.error==='agentLibraryInvalid'?'invalid'
-    :body?.error==='agentLibrarySandboxStopped'?'stopped':body?.error===agentsOlder?'older':'failed'});
-  } catch { if(here()) setMaking({at,name:wanted,pending:false,error:'failed'}); else sayAway(t('agentLibraryFolderFailedAway',wanted)); }
+   const {ok,body:{error}}=await sendAct<{error:string}>('/api/agent-files',{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({company,agent,root:'work',...(folder?{folder}:{}),name:wanted})},actWithin);
+   if(ok) toast(t('agentLibraryFolderMade',wanted));
+   if(!here()) { if(!ok) sayAway(t('agentLibraryFolderFailedAway',wanted)); return; }
+   if(ok) { setMaking(null); setVersion(n=>n+1); newFolderButton.current?.focus(); return; }
+   setMaking({at,name:wanted,pending:false,error:error==='agentLibraryExists'?'exists':error==='agentLibraryInvalid'?'invalid'
+    :error==='agentLibrarySandboxStopped'?'stopped':error===agentsOlder?'older':'failed'});
+  } catch {
+   // No answer came: it may be made, so the folder is read again and says.
+   if(here()) { setMaking({at,name:wanted,pending:false,error:'lost'}); setVersion(n=>n+1); } else sayAway(t('agentLibraryFolderLost',wanted));
+  }
  };
  // The form takes the focus on its name as it opens, and again on a refusal.
  const makingOpen=!!making&&!making.pending;
@@ -208,7 +219,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
    <input ref={folderName} className="set-input" type="text" maxLength={128} value={making.name} disabled={making.pending} aria-invalid={!!making.error&&making.error!=='older'}
     onChange={event=>setMaking({...making,name:event.target.value,error:null})} onKeyDown={event=>{ if(event.key==='Escape') closeMaking(); }}/></label>
   {making.error==='older'?<p className="panel-empty"><AgentsOlder company={company} onUpdated={()=>setMaking(now=>now&&{...now,error:null})}/></p>:making.error&&<p className="set-err" role="alert">{making.error==='invalid'?t('agentLibraryNameInvalid'):making.error==='exists'?t('agentLibraryFolderExists',making.name)
-   :making.error==='stopped'?t('agentLibrarySandboxStopped'):t('agentLibraryFolderFailed')}</p>}
+   :making.error==='stopped'?t('agentLibrarySandboxStopped'):making.error==='lost'?t('agentLibraryFolderLost',making.name):t('agentLibraryFolderFailed')}</p>}
   <div className="panel-form__row panel-form__row--end">
    <button type="button" className="btn btn--secondary" disabled={making.pending} onClick={closeMaking}>{t('cancel')}</button>
    <button type="submit" className="btn btn--primary" aria-busy={making.pending} disabled={making.pending||!making.name.trim()}>{t('agentLibraryNewFolderMake')}</button>
@@ -244,7 +255,9 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  // A file's row opens the read-only preview (#195), and however the dialog closes the keyboard comes back to that row.
  const openFile=(entry:LibraryRow)=>setPreview({name:entry.name,folder,...(root!=='work'?{root}:{}),size:entry.size,time:entry.time});
  const closePreview=()=>{ const row=preview?rows.current.get(preview.name):null; setPreview(null); row?.focus(); };
- const dialog=preview&&<AgentFilePreview company={company} slug={slug} agent={agent} agentName={name} file={preview} onClosed={closePreview}/>;
+ // The files of the folder that is open, one after another (#5393).
+ const beside=(items??[]).flatMap(({entry})=>entry.isFolder?[]:[entry]);
+ const dialog=preview&&<AgentFilePreview company={company} slug={slug} agent={agent} agentName={name} file={preview} steps={stepsIn(beside,beside.findIndex(entry=>entry.name===preview.name),openFile)} onClosed={closePreview}/>;
 
  const list=items&&items.length?<ul className="panel-card">{items.map(item=>{const entry=item.entry; return entry.isFolder?
   <li key={entry.name} className="panel-row lib-file"><button type="button" className="lib-file__main lib-folder" ref={node=>{ if(node) rows.current.set(entry.name,node); else rows.current.delete(entry.name); }} onClick={()=>open(item)}>

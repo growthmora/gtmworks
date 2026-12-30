@@ -6,7 +6,7 @@ import { testHermes } from '../lib/engine/version.mjs';
 test('Test connection authenticates the selected profile and reads the tested version',async()=>{
  const fake=await fakeHermes();
  try {
-  assert.deepEqual(await testHermes({address:fake.address,profile:'writer',key:'test-only-key'}),{state:'connected',version:'0.23.0',features:['run_submission','run_events_sse']});
+  assert.deepEqual(await testHermes({address:fake.address,profile:'writer',key:'test-only-key'}),{state:'connected',version:'1.1.0',features:['run_submission','run_events_sse']});
   assert.deepEqual(fake.settings.requests.map(request=>request.path),['/p/writer/v1/capabilities','/p/writer/health']);
   assert.ok(fake.settings.requests.every(request=>request.authorization==='Bearer test-only-key'));
  } finally { await fake.close(); }

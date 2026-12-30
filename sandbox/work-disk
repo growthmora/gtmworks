@@ -28,11 +28,32 @@ case "$action" in mount|unmount|remove) ;; *) echo "work-disk: unknown action $a
 case "$host" in /*) ;; *) echo 'work-disk: the folder must be an absolute path' >&2; exit 2;; esac
 [ -d "$mounted_at" ] || { echo 'work-disk: the folder has no fs/ to mount at' >&2; exit 2; }
 
-# The Docker daemon's mount namespace, where its containers' volumes are mounted from: a mount made there stays after
-# this container exits. The daemon's own process, or the host's first process when no dockerd is found.
+# The mount namespace of the Docker daemon that started this helper, where its containers' volumes are mounted from: a mount
+# made there stays after this container exits. A server can run more than one dockerd (#5514): a rootless one is in another
+# user namespace than this helper, and one inside a container does not see the folder at /disk under the host's path. The
+# host's first process when no dockerd is this helper's. Any container's process can name itself dockerd, so no program is
+# run from the namespace of one that is not known to be this helper's: it would run as the host's root (#5514). The path is
+# resolved by its names there, so a link through /proc cannot lead back to this helper's own /disk.
+# Python leaves at once, on an error too: it would read the modules that print one from that namespace.
+seen_from() {
+  python3 -ISc 'import os, sys
+namespace = os.open("/proc/" + sys.argv[1] + "/ns/mnt", os.O_RDONLY)
+try:
+  os.setns(namespace, os.CLONE_NEWNS)
+  seen = os.stat(os.path.realpath(sys.argv[2]))
+  os.write(1, b"%d:%d" % (seen.st_dev, seen.st_ino))
+  os._exit(0)
+except BaseException:
+  os._exit(1)' "$1" "$host" 2> /dev/null
+}
+dockerds=$(for proc in /proc/[0-9]*; do
+  if [ "$(cat "$proc/comm" 2> /dev/null)" = dockerd ]; then echo "${proc#/proc/}"; fi
+done)
 daemon=1
-for proc in /proc/[0-9]*; do
-  if [ "$(cat "$proc/comm" 2> /dev/null)" = dockerd ]; then daemon=${proc#/proc/}; break; fi
+for pid in $dockerds; do
+  [ "$(readlink "/proc/$pid/ns/user" 2> /dev/null)" = "$(readlink /proc/self/ns/user)" ] || continue
+  seen=$(seen_from "$pid") || continue
+  if [ "$seen" = "$(stat -c %d:%i /disk)" ]; then daemon=$pid; break; fi
 done
 in_daemon() { nsenter --target "$daemon" --mount -- "$@"; }
 
@@ -48,12 +69,9 @@ used_mib() {
     /^Block count/ { count = $2 } /^Free blocks/ { free = $2 } /^Block size/ { size = $2 }
     END { printf "%d\n", ((count - free) * size + 1048575) / 1048576 }'
 }
-unmount() {
-  mounted || return 0
-  umount "$mounted_at" 2> /dev/null || true
-  in_daemon umount "$host/fs"
-  # The loop device goes with its last mount, a moment after it: one still attached after that means a container still
-  # holds the disk.
+# The loop device goes with its last mount, a moment after it: one still attached after that means a container still holds
+# the disk.
+released() {
   for wait in 1 2 3 4 5 6 7 8 9 10; do
     [ -n "$(losetup -j "$image" 2> /dev/null)" ] || return 0
     sleep 1
@@ -61,6 +79,25 @@ unmount() {
   echo 'work-disk: the disk is still in use by a running container' >&2
   return 1
 }
+unmount() {
+  mounted || return 0
+  umount "$mounted_at" 2> /dev/null || true
+  in_daemon umount "$host/fs"
+  released
+}
+
+# A disk that an earlier release mounted in another daemon's namespace is unmounted there first (#5514): a check or a
+# resize never runs on a mounted filesystem, and its loop device would keep the disk in use until the next restart.
+if ! mounted; then
+  loop=$(losetup -n -O MAJ:MIN -j "$image" 2> /dev/null | tr -d ' ') || loop=
+  for pid in ${loop:+$dockerds}; do
+    if awk -v dev="$loop" '$3 == dev { found = 1 } END { exit !found }' "/proc/$pid/mountinfo" 2> /dev/null; then
+      # This image's own umount: -N calls the kernel in that namespace and runs nothing from it (-i, no umount.<type>).
+      umount -i -N "$pid" "$host/fs" || true
+    fi
+  done
+  [ -z "$loop" ] || released
+fi
 
 case "$action" in
   unmount) unmount; exit 0;;
@@ -130,5 +167,7 @@ if ! mounted; then
   check
   # No device files and no set-uid programs on it: what an Agent writes there is only ever its own user's.
   in_daemon mount -o loop,nodev,nosuid "$host/fs.img" "$host/fs"
+  in_daemon mountpoint -q "$host/fs" \
+    || { echo "work-disk: the disk is not mounted at $host/fs where the Docker daemon (process $daemon) looks for it" >&2; exit 1; }
 fi
 if [ -n "${refused:-}" ]; then echo "used $refused"; exit 4; fi

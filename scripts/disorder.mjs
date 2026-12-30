@@ -14,7 +14,8 @@ import { fileFindings, realGh, repositoryName } from './finding.mjs';
 // (scripts/finding.mjs, #2903, #3130): a new line there, or a comment when the test is listed already. A fake Engine is started per spec file
 // (tests/lane-hermes.ts) and draws its delays from the seed and what came before it in that file, so the command runs the
 // whole file.
-// Usage: node scripts/disorder.mjs files            prints each spec file the run takes, one per line
+// Usage: node scripts/disorder.mjs files [seed]     prints each spec file the seed's run takes, one per line
+//        node scripts/disorder.mjs left-out         prints the titles the run leaves out, as one pattern
 //        node scripts/disorder.mjs seeds <day>      prints the night's seeds, one per line (`<day>-1` … `<day>-5`)
 //        node scripts/disorder.mjs file <folder of disorder-<seed>/report.json> <sha> <run url>
 //                                                   files each failing test with `gh api` (GH_TOKEN, GITHUB_REPOSITORY);
@@ -23,16 +24,41 @@ import { fileFindings, realGh, repositoryName } from './finding.mjs';
 /** How many seeds a night runs: each is one run of every spec the list takes. */
 export const SEEDS = 5;
 
-// What the run takes: every Conversation spec and every Settings › Apps spec. A Conversation spec named otherwise is named
+// What every seed takes: every Conversation spec and every Settings › Apps spec. A Conversation spec named otherwise is named
 // here. The ones that measure a budget with the machine to themselves (chat-steps, message-drawn: playwright.config.ts's
 // `alone`) are left out: a delay of the Engine's would only fail their budget. The team chat is not a Conversation (GLOSSARY.md).
 // The Plan board's specs whose writes redraw a card, a list or the Dashboard while the board is read again (#3082).
+// Since #4455 the pages' own reads are disordered too (tests/page-disorder.ts), whatever screen they are of, so the screens that read
+// their state more than once are taken with them: the Team chat, the Kanban board, the lists and projects, Numbers, the
+// Settings sections that read parts and rows, and an Agent's own reads. The rest of the specs are shared among the night's seeds (`disorderSpecs`).
 const TAKEN = [/^conversations?(-[a-z0-9-]+)?\.spec\.ts$/, /^settings-apps(-[a-z0-9-]+)?\.spec\.ts$/, /^(message-sending|chat-motion|empty-chat-picker)\.spec\.ts$/,
-  /^plan-board-(card-actions|checklists|live|phones|timeline-dashboard)\.spec\.ts$/];
+  /^plan-board-(card-actions|checklists|live|phones|timeline-dashboard)\.spec\.ts$/,
+  /^(team-chat(-[a-z]+)?|board|kanban-(?!look)[a-z-]+|all-conversations|projects|numbers(-board)?|inbox)\.spec\.ts$/,
+  /^settings-(engine-wait|models-once|models-parts|providers-reads|routines|voice|addons)\.spec\.ts$/,
+  /^agent-(details(-[a-z-]+)?|groups|memory|quick-commands|screen|tools-overview|webhooks)\.spec\.ts$/];
 
-/** The spec files of the run, from the names of the files under tests/. */
-export function disorderSpecs(names) {
-  return names.filter(name => TAKEN.some(pattern => pattern.test(name))).sort().map(name => `tests/${name}`);
+// The tests of those files the run leaves out, each by the opening of its title: one makes several hundred calls to the Engine,
+// one after another, so the seed's delays add up past the test's own minute whatever order the answers come in (41 s here and
+// over 60 s in CI under seed 20261225-2, 5.5 s with none). The rest of its file is taken.
+export const LEFT_OUT = [{ file: 'kanban-bulk.spec.ts', title: 'more Tasks than one call takes are moved and archived to the last' }];
+
+// The specs no seed takes, each kind with why. Every other spec of tests/ that every seed does not take is taken by one of
+// the night's five seeds, a fifth each, so a night goes through all of them once and a new spec is taken with no line
+// here: run by hand, those specs showed three faults of the product no seed had been near (#4455).
+export const NOT_TAKEN = [
+  { why: 'what it proves is a time, a size of work or a rate, which an answer held back on purpose only fails', files: /^(chat-steps|message-drawn|board-live|face-frames|hydration-lag|member-load|plan-board-speed|settings-engine-fanout|takeover|navigation)\.spec\.ts$/ },
+  { why: 'it walks every screen at every width, or draws a reference, and opens each once', files: /^(contrast(-measure)?|layout-walk|kanban-look|role-check|design-(components|reference)|language|frame|forward-chevrons)\.spec\.ts$/ },
+];
+
+/**
+ * The spec files of a seed's run, from the names of the files under tests/: what every seed takes and, for the night's
+ * `<day>-<n>`, the nth fifth of the rest. A folder of tests/ is a run of its own (tests/proxy), and is not taken.
+ */
+export function disorderSpecs(names, seed = '') {
+  const taken = name => TAKEN.some(pattern => pattern.test(name));
+  const rest = names.filter(name => !name.includes('/') && !taken(name) && !NOT_TAKEN.some(({ files }) => files.test(name))).sort();
+  const part = Number(seed.match(/^\d{8}-(\d+)$/)?.[1] ?? 0);
+  return [...names.filter(taken), ...rest.filter((_, at) => at % SEEDS === part - 1)].sort().map(name => `tests/${name}`);
 }
 
 /** The night's seeds: the day and a number, so each night tries new orders and each failure names the one it ran. */
@@ -111,7 +137,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [command, ...rest] = process.argv.slice(2);
   if (command === 'files') {
     const names = execFileSync('git', ['ls-files', '-z', '--', 'tests/*.spec.ts'], { encoding: 'utf8' }).split('\0').filter(Boolean).map(file => file.slice('tests/'.length));
-    for (const file of disorderSpecs(names)) console.log(file);
+    for (const file of disorderSpecs(names, rest[0])) console.log(file);
+  } else if (command === 'left-out') {
+    console.log(LEFT_OUT.map(({ title }) => title).join('|'));
   } else if (command === 'seeds') {
     for (const seed of nightSeeds(rest[0] ?? '')) console.log(seed);
   } else if (command === 'file') {
@@ -121,7 +149,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     // A failure that could not be filed turns the job red, so it is seen on the run.
     if (failed.length) process.exit(1);
   } else {
-    console.error('usage: node scripts/disorder.mjs files | seeds <YYYYMMDD> | file <folder> <sha> <run url>');
+    console.error('usage: node scripts/disorder.mjs files [seed] | left-out | seeds <YYYYMMDD> | file <folder> <sha> <run url>');
     process.exit(2);
   }
 }

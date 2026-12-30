@@ -1,0 +1,8 @@
+{
+ "issue": 5441,
+ "date": "2026-12-28",
+ "en": {
+  "title": "A long chat scrolls more smoothly on a slower computer",
+  "body": "While you scroll, the large face in the details panel holds still like the small ones, and goes on as you rest."
+ }
+}

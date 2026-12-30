@@ -1,0 +1,5 @@
+name: argprobe
+version: 1.0.0
+kind: backend
+description: "The probe plugin of #5331: one tool that sends a value it made itself to a connected App and says only how it ended."
+author: gtmworks

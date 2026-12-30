@@ -1,0 +1,5 @@
+{
+ "issue": 5505,
+ "date": "2026-12-29",
+ "en": { "title": "In a team chat, an agent stays on your newest message through a long piece of work", "body": "When a team chat grew long enough to be summed up while an agent was working, the agent could answer the message before yours again and drop yours; it now goes on with the one it was working on." }
+}

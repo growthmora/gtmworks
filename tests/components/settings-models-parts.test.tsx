@@ -2,6 +2,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ModelsParts } from '@/app/settings-models-parts';
 import { messages as appMessages } from '@/lib/i18n.mjs';
+import { settingsReads } from '@/lib/settings-part-queue.mjs';
+import { fakeClock, nextTask, untilDrawn } from './fake-clock';
 const en = appMessages;
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -11,7 +13,7 @@ import '@/app/settings.css';
 // still on its first read says so; a part whose read fails with no good read shows its own line, and the other parts
 // stay; a failed read that has a last good read keeps it and says it is read again.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
-afterEach(() => { vi.unstubAllGlobals(); for (const part of Object.keys(asks)) delete asks[part]; });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); for (const part of Object.keys(asks)) delete asks[part]; });
 
 const options = [{ provider: 'anthropic', providerName: 'Anthropic', model: 'claude-opus-4-6' }];
 const read = {
@@ -23,18 +25,20 @@ const read = {
   speech: { provider: null, missing: [] },
   images: { options: [], agents: { a1: { name: null } } },
 } as Record<string, unknown>;
-// Each part answers as `answer` says: a body, a failure, or never. `asks` counts each part's requests, so a test can wait
+// Each part answers as `answer` says: a body, a failure, never (out until its own signal ends it, as the browser's is), or
+// cut: its head came and its body never ends. `asks` counts each part's requests, so a test can wait
 // for a read to be asked and answered before it checks what that read did.
 const asks: Record<string, number> = {};
 const settled = (part: string, count: number) => expect.poll(() => asks[part] ?? 0, { timeout: 8000 }).toBeGreaterThanOrEqual(count);
-const stub = (answer: (part: string) => object | Promise<object> | 'fail' | 'never') => vi.stubGlobal('fetch', (url: string) => {
+const stub = (answer: (part: string) => object | Promise<object> | 'fail' | 'never' | 'cut') => vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
   const { searchParams: asked, pathname } = new URL(url, 'http://x');
   // A route that names no part (Mixture of Agents' own) is counted by its path.
   const part = asked.get('part') ?? pathname;
   // The browser's ask for what the web process kept of a part (`kept=1`, #2477) is not counted: only the part's reads are.
   if (asked.get('kept') !== '1') asks[part] = (asks[part] ?? 0) + 1;
   const given = answer(part);
-  if (given === 'never') return new Promise<Response>(() => {});
+  if (given === 'never') return new Promise<Response>((_, refuse) => init?.signal?.addEventListener('abort', () => refuse(init.signal!.reason)));
+  if (given === 'cut') return Promise.resolve(new Response(new ReadableStream(), { status: 200 }));
   if (given === 'fail') return Promise.resolve(new Response('{"error":"settingFailed"}', { status: 502 }));
   // A read the test answers later: it holds the browser's queue of reads asked again until then, as 'never' would for good.
   if (given instanceof Promise) return given.then(body => new Response(JSON.stringify({ data: body, readAt: Date.now() }), { status: 200 }));
@@ -374,34 +378,96 @@ test('each Agent keeps its latest known answer across the quota\'s reads asked a
   await screen.unmount();
 });
 
-// #4159: Refresh reads the models part again after a pause; the first read starts the Engine's refresh and the second picks
-// up the newer usage, and the row says when usage was last read.
-test('Refresh reads the models part again a few seconds later and shows the newer usage', { timeout: 15000 }, async () => {
-  const company = 'co-usage-refresh-4159';
+// An account whose usage the models part says, `usageNow` answering each read of that part, and what its row shows.
+const account = '#pv-d-sub-openai-codex-c0dex1-usage';
+const spent = () => document.querySelector(`${account}-0`)?.textContent;
+const refreshButton = () => document.querySelector<HTMLButtonElement>(`${account}-refresh`)!;
+const drawUsage = async (company: string, usageNow: () => number | 'never' | 'cut') => {
   const accounts = [{ provider: 'openai-codex', account: 'c0dex1', exhausted: false }];
-  const usage = (used: number) => ({ providers: {}, accounts: { c0dex1: [{ label: 'Session', used, resets: null, account: true }] } });
-  const modelsAt = (used: number) => ({ models: { default: { model: 'openai-codex/gpt-5', options: [] }, agents: [], limits: {}, usage: usage(used) } });
-  let refreshing = false; let refreshReads = 0;
+  const modelsAt = (used: number) => ({ models: { default: { model: 'openai-codex/gpt-5', options: [] }, agents: [], limits: {}, usage: { providers: {}, accounts: { c0dex1: [{ label: 'Session', used, resets: null, account: true }] } } } });
   stub(part => {
-    if (part === 'models') {
-      if (refreshing) { refreshReads++; return modelsAt(refreshReads === 1 ? 93 : 41); }
-      return modelsAt(93);
-    }
+    if (part === 'models') { const now = usageNow(); return typeof now === 'number' ? modelsAt(now) : now; }
     if (part === 'signIns') return { ...read.signIns as object, signIns: { 'openai-codex': { state: 'connected', flow: 'device_code' }, anthropic: { state: 'notConnected', flow: 'external' } }, accounts };
     if (part === 'keysOut') return { keysOut: [] };
     return read[part] as object;
   });
   const screen = await draw(company);
-  await expect.poll(() => document.querySelector('#pv-d-sub-openai-codex-c0dex1-usage-0')?.textContent).toContain('93% spent');
-  expect(document.querySelector('#pv-d-sub-openai-codex-c0dex1-usage-read')?.textContent).toMatch(/^Last read /);
-  const button = () => document.querySelector<HTMLButtonElement>('#pv-d-sub-openai-codex-c0dex1-usage-refresh')!;
-  expect(button().textContent).toBe(en.providersUsageRefresh);
+  await expect.poll(spent).toContain('93% spent');
+  return screen;
+};
+
+// #4159: Refresh reads the models part again after a pause; the first read starts the Engine's refresh and the second picks
+// up the newer usage, and the row says when usage was last read.
+test('Refresh reads the models part again a few seconds later and shows the newer usage', { timeout: 15000 }, async () => {
+  let refreshing = false; let refreshReads = 0;
+  const screen = await drawUsage('co-usage-refresh-4159', () => refreshing && ++refreshReads > 1 ? 41 : 93);
+  expect(document.querySelector(`${account}-read`)?.textContent).toMatch(/^Last read /);
+  expect(refreshButton().textContent).toBe(en.providersUsageRefresh);
   refreshing = true;
-  button().click();
-  await expect.poll(() => button().textContent).toBe(en.providersUsageRefreshing);
-  expect(button().disabled).toBe(true);
-  await expect.poll(() => document.querySelector('#pv-d-sub-openai-codex-c0dex1-usage-0')?.textContent, { timeout: 10000 }).toContain('41% spent');
-  await expect.poll(() => button().textContent).toBe(en.providersUsageRefresh);
+  refreshButton().click();
+  await expect.poll(() => refreshButton().textContent).toBe(en.providersUsageRefreshing);
+  expect(refreshButton().disabled).toBe(true);
+  await expect.poll(spent, { timeout: 10000 }).toContain('41% spent');
+  await expect.poll(() => refreshButton().textContent).toBe(en.providersUsageRefresh);
   expect(refreshReads).toBe(2);
   await screen.unmount();
+});
+
+// #5041: a read whose answer never comes (a phone changed network, a computer slept) held Refresh busy until a reload. The
+// first here is never answered at all, the second stops in the middle of its answer.
+test('Refresh whose reads are never answered keeps the last usage and can be pressed again', async () => {
+  let usageNow: () => number | 'never' | 'cut' = () => 93;
+  const screen = await drawUsage('co-usage-unanswered-5041', () => usageNow());
+  await expect.poll(settingsReads.idle).toBe(true);
+  const before = asks.models;
+  usageNow = () => asks.models === before + 1 ? 'never' : 'cut';
+  fakeClock();
+  refreshButton().click();
+  await untilDrawn(() => refreshButton().disabled && asks.models === before + 1, 'Refresh busy');
+  // The server may need long for a slow Engine: its read is not given up on, and no second is asked beside it.
+  await vi.advanceTimersByTimeAsync(55_000);
+  expect(asks.models).toBe(before + 1);
+  expect(refreshButton().disabled).toBe(true);
+  await vi.advanceTimersByTimeAsync(10_000);
+  await untilDrawn(() => asks.models === before + 2, 'the second read');
+  await vi.advanceTimersByTimeAsync(65_000);
+  await untilDrawn(() => !refreshButton().disabled, 'Refresh free again');
+  expect(refreshButton().textContent).toBe(en.providersUsageRefresh);
+  expect(spent()).toContain('93% spent');
+  expect(settingsReads.idle()).toBe(true);
+  usageNow = () => 41;
+  refreshButton().click();
+  await untilDrawn(() => !!spent()?.includes('41% spent'), 'the new usage');
+  await screen.unmount();
+});
+
+test('leaving the page ends the read Refresh has out, which frees its place among the reads of Settings', async () => {
+  let leaving = false;
+  const screen = await drawUsage('co-usage-left-5041', () => leaving ? 'never' : 93);
+  await expect.poll(settingsReads.idle).toBe(true);
+  const before = asks.models; leaving = true;
+  fakeClock();
+  refreshButton().click();
+  await untilDrawn(() => asks.models === before + 1, 'the read');
+  expect(settingsReads.idle()).toBe(false);
+  await screen.unmount();
+  await untilDrawn(settingsReads.idle, 'the place given back');
+  // Nothing is asked for the page left, the read a few seconds later included.
+  await vi.advanceTimersByTimeAsync(10_000);
+  await nextTask();
+  expect(asks.models).toBe(before + 1);
+});
+
+test('leaving the page between the two reads of Refresh asks no second one', async () => {
+  let usage = 93;
+  const screen = await drawUsage('co-usage-left-between-5041', () => usage);
+  await expect.poll(settingsReads.idle).toBe(true);
+  const before = asks.models; usage = 41;
+  fakeClock();
+  refreshButton().click();
+  await untilDrawn(() => !!spent()?.includes('41% spent'), 'the first read');
+  await screen.unmount();
+  await vi.advanceTimersByTimeAsync(10_000);
+  await nextTask();
+  expect(asks.models).toBe(before + 1);
 });

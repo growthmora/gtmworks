@@ -1,4 +1,4 @@
-import { commandArguments, recordedCatalogue, sendingCommands, sendingNotices, skillsProgress, skillMessage } from './words.mjs';
+import { botChatRefuses, commandArguments, planMessage, learnMessage, recordedCatalogue, runsWhileWorking, sendingCommands, sendingNotices, skillsProgress, skillMessage } from './words.mjs';
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: the
 // commands and Skills of a session (#1490, the probe's section 5): the catalogue, completion, and a command run.
@@ -30,7 +30,28 @@ export function commandsOf(ctx) {
   state.pendingSkills.delete(target);
   return `${skillsProgress}Approved 1 skills write(s).`;
  }
- return {pendingReview};
+ // A command or a Skill on a Bot Chat (#4476, docs/engine-probes/team-chat-viewer.md question 6): one method runs a Skill, a
+ // plugin's command and a built-in alike. A built-in the gateway keeps for its own clients is `unsupported_command`, and most
+ // others say in words that they do not run while a turn does.
+ /** @param {any} call @param {boolean} running */
+ function botChatCommand({ws,params,ok,fail},running) {
+  const profile=[...engine.botChats()].find(([,chat])=>chat.id===params.session_id)?.[0]??'';
+  const name=String(params.name??'').toLowerCase(); const arg=typeof params.arg==='string'?params.arg:'';
+  state.ran.push({method:'command.dispatch',name,arg,chat:params.session_id});
+  if(state.dropOnCommand) { state.dropOnCommand=false; ws.terminate(); return true; }
+  const skill=engine.skillsOf(profile).find((/** @type {string} */ each)=>each.toLowerCase()===name);
+  if(skill&&!state.commands.includes(name)) {
+   state.skillUsage.set(skill,(state.skillUsage.get(skill)??0)+1);
+   return ok({type:'skill',message:skillMessage(skill,engine.skillContent?.(profile,skill)??'',arg),name:skill,display:`/${skill}${arg?` ${arg}`:''}`}),true;
+  }
+  if(!state.commands.includes(name)||botChatRefuses.includes(name)) return fail(4001,'unsupported_command'),true;
+  if(running&&!runsWhileWorking.includes(name)) return ok({type:'exec',output:`⏳ Agent is running — \`/${name}\` can't run mid-turn. Wait for the current response or \`/stop\` first.`}),true;
+  if(Object.hasOwn(ctx.teamShelf.commands,name)) return ok(ctx.teamShelf.commands[name](params.session_id,arg)),true;
+  if(name==='plan') return ok({type:'send',message:planMessage(arg)}),true;
+  if(name==='learn') return ok({type:'send',message:learnMessage(arg)}),true;
+  return ok({type:'exec',output:state.outputs.get(name)??''}),true;
+ }
+ return {pendingReview,botChatCommand};
 }
 
 /**
@@ -39,7 +60,7 @@ export function commandsOf(ctx) {
  * @returns {[string[],(call:any)=>any][]} each method this part answers, by its names
  */
 export function commandCalls(ctx) {
- const {engine,state,pendingReview,call,store}=ctx;
+ const {engine,state,pendingReview,call,store,broadcast}=ctx;
  return [
   // A draft with no session yet is read on the profile it names; an unknown profile is 4064 (methods_tools.py, #1490).
   [['commands.catalog'],({params,ok,fail,chatOf})=>{
@@ -52,12 +73,14 @@ export function commandCalls(ctx) {
    const categories=[...new Set(state.commands.map(name=>described.get(`/${name}`)?.category??'Session'))]
     .map(category=>({name:category,pairs:commandPairs.filter(([name])=>(described.get(name)?.category??'Session')===category)}));
    if(state.quick.size) categories.push({name:'User commands',pairs:[...state.quick].map(([name,description])=>[`/${name}`,description])});
-   const skillNames=engine.skillsOf(chat.profile);
+   const older=state.oldCatalog; state.oldCatalog=null;
+   if(older) setTimeout(()=>broadcast('skills.changed',{}),50);
+   const skillNames=engine.skillsOf(chat.profile).filter((/** @type {string} */ name)=>!older||older.includes(name));
    const skills=Object.fromEntries(skillNames.map(name=>[`/${name}`,{usage:state.skillUsage.get(name)??0,origin:'local'}]));
    const pairs=[...commandPairs,...skillNames.map(name=>[`/${name}`,engine.skillDescription?.(chat.profile,name)??'Skill'])];
    const canon={...Object.fromEntries(commandPairs.map(([name])=>[name.toLowerCase(),name])),...recordedCatalogue.aliases};
    return ok({pairs,sub:recordedCatalogue.sub,canon,commands:{},categories,skills,skill_count:skillNames.length,
-    warning:'',plugin_discovery_error:'',plugin_commands:{}}),true;
+    warning:'',plugin_discovery_error:'',plugin_commands:{},plugin_busy_commands:[],retired:{}}),true;
   }],
   // "/" alone completes the commands only; a word after it completes the commands and the Skills it begins (5.2, 5.4).
   // The words after a command complete its first argument (21.1 to 21.8): an item's text takes the place of the typed
@@ -87,7 +110,7 @@ export function commandCalls(ctx) {
    state.ran.push({method,name,arg});
    if(state.dropOnCommand) { state.dropOnCommand=false; ws.terminate(); return true; }
    if(engine.skillsOf(chat.profile).includes(name)&&!state.commands.includes(name)) return fail(4018,`skill command: use command.dispatch for /${name}`),true;
-   if(Object.hasOwn(sendingCommands,name)||name==='goal') return call(ws,'command.dispatch',{session_id:params.session_id,name,arg},ok,fail);
+   if(Object.hasOwn(sendingCommands,name)&&(arg||name!=='blueprint')||name==='goal') return call(ws,'command.dispatch',{session_id:params.session_id,name,arg},ok,fail);
    if(name==='help') return ok({output:`Available Commands\n${state.commands.map(each=>`/${each}`).join('\n')}`}),true;
    if(name==='whoami') return ok({output:'You: cli (local terminal) User: hermes Tier: unrestricted Slash commands: all available'}),true;
    // /undo [N] (21.10, 21.18, 21.26 to 21.30): refused while a turn runs, or with no message of the person's; else the
@@ -102,9 +125,11 @@ export function commandCalls(ctx) {
     const at=users[users.length-turns]; const taken=rows.splice(at);
     return ok({type:'prefill',message:String(taken[0].content),notice:`↶ Undid ${turns} ${turns===1?'turn':'turns'} (${taken.length} message(s)). Edit and resubmit, or send a new message.`}),true;
    }
-   // The gateway's emergency stop is no command of the socket's (17.22 to 17.24).
+   // The whole Engine's emergency stop is a command of the socket's since v1 (17.22 to 17.24); gtmworks runs it for nobody.
+   if(name==='pause') return ok({output:arg.trim()==='off'?'▶️ Resumed — new work is accepted again.':'⏸️ Paused. New cron/kanban/gateway work is on hold; in-flight work finishes normally. Use `/pause off` to resume.'}),true;
    if(!state.commands.includes(name)) return ok({output:`Unknown command /${name} — nothing was sent. Did you mean /paste?\nType /help for the full list.`}),true;
    if(name==='skills'||name==='memory') { const review=pendingReview(chat,name,arg.split(/\s+/).filter(Boolean)); if(review!==null) return ok({output:review}),true; }
+   if(name==='loop') return ok({output:ctx.loopCommand(chat,arg)}),true;
    return ok({output:state.outputs.get(name)??''}),true;
   }],
   // A Skill (5.7) or a built-in that writes a message; any other built-in is not this method's (5.11).

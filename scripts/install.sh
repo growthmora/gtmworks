@@ -1065,6 +1065,93 @@ restore_stashed_profile_plugins() {
     ' || return 1
   done
 }
+# An update that pins another Engine release keeps each Engine's data as it was (#4864): a new Hermes changes the data's own
+# format at its first start, so the release before could start again on its image and its files and still not read its
+# Conversations. The Engine is stopped, its volume copied whole beside it, and only then does the new release start on it.
+# `.engines/<name>/.data-before` names the image the copy belongs to and is written last, so a copy cut off is no copy. One a
+# killed update left goes back only under the release it belongs to, and gives way to a new one once an update leaves the
+# image the Engine runs by then. No Company's volume can have the copy's name: an Engine's slug holds no `_`.
+engine_data_before() { printf '%s_before' "$1"; }
+# The Engine image a template pins.
+template_image() { sed -n 's/^    image: //p' "$1" | head -n 1; }
+keep_engine_data() {
+  [ "${operation:-}" = update ] || return 0
+  kd_container=$(engine_project "$1") kd_marker=$(engine_folder "$1")/.data-before
+  # The image that wrote the data last: the container's, or, for an Engine someone took down, the one its template pinned.
+  kd_id=$(docker ps -aq --no-trunc --filter "name=^$kd_container\$") || { echo "Docker could not say whether $kd_container is there, so its data could not be kept before the update." >&2; return 1; }
+  if [ -n "$kd_id" ]; then kd_image=$(docker inspect -f '{{.Config.Image}}' "$kd_container") || return 1
+  else kd_image=$(template_image "$(engine_template_before "$1")" 2> /dev/null) || kd_image=; fi
+  [ -n "$kd_image" ] && [ "$kd_image" != "$(template_image "$(engine_template_of "$1")")" ] || return 0
+  kd_volume=$(engine_line "$(engine_folder "$1")" ENGINE_VOLUME)
+  [ -n "$kd_volume" ] || { echo "The Engine $kd_container names no data volume, so its data could not be kept before the update." >&2; return 1; }
+  drop_engine_data_before "$1" || return 1
+  docker volume inspect "$kd_volume" > /dev/null 2>&1 || return 0
+  if [ -n "$kd_id" ]; then
+    # Noted, so a run that ends before the new Engine takes its place starts it again as it was.
+    note_stopped "$kd_id" || return 1
+    stopped_for_data "$kd_container" || return 1
+  fi
+  echo "Keeping the data of $kd_container as it is before the new Engine..."
+  if ! docker run --rm --user 0 -v "$kd_volume:/data:ro" -v "$(engine_data_before "$kd_volume"):/before" --entrypoint sh "$node_image" -ec '
+      need=$(du -sm /data | cut -f 1) free=$(df -Pm /before | awk "NR == 2 { print \$4 }")
+      case "$need$free" in *[!0-9]*) ;; *) if [ "$free" -le $((need + 512)) ]; then
+        echo "Not enough free space in the folder Docker keeps its data in to keep the data of the Agents before this update: it takes about $need MB, and $free MB are free there, of which 512 MB stay for gtmworks itself. Free space, then run the update again." >&2
+        exit 1
+      fi;; esac
+      cp -a /data/. /before/ && sync'; then
+    docker volume rm -f "$(engine_data_before "$kd_volume")" > /dev/null 2>&1 || true
+    echo "The data of $kd_container could not be kept, so its new Engine was not started." >&2
+    return 1
+  fi
+  printf '%s\n' "$kd_image" > "$kd_marker.tmp" && mv "$kd_marker.tmp" "$kd_marker"
+}
+# One Engine stopped, seen stopped: Docker can give up on a stop seconds before the container exits (#1804).
+stopped_for_data() {
+  docker stop "$1" > /dev/null 2>&1 || true
+  sd_left=${GTMWORKS_STOP_WAIT:-60}
+  until [ "$(docker inspect -f '{{.State.Running}}' "$1" 2> /dev/null)" = false ]; do
+    [ "$sd_left" -gt 0 ] || { echo "The Engine $1 did not stop, so its data was left as it is." >&2; return 1; }
+    sleep 1
+    sd_left=$((sd_left-1))
+  done
+}
+# The data goes back before the release it belongs to starts again. An Engine still on that release's image never gave its
+# data to another, so its own data, the newest, stays. The new release's data goes only once the copy is known to be there,
+# and the copy stays until the Engine runs on what it put back.
+engine_data_back() {
+  db_marker=$(engine_folder "$1")/.data-before db_half=$(engine_folder "$1")/.data-half db_container=$(engine_project "$1")
+  [ -s "$db_marker" ] || return 0
+  # A copy goes back under its own release alone, unless a put back was cut off: then nothing else is whole.
+  [ -f "$db_half" ] || [ "$(cat "$db_marker")" = "$(template_image "$(engine_template_of "$1")")" ] || return 0
+  if db_image=$(docker inspect -f '{{.Config.Image}}' "$db_container" 2> /dev/null); then
+    [ -f "$db_half" ] || [ "$db_image" != "$(cat "$db_marker")" ] || return 0
+    stopped_for_data "$db_container" || return 1
+  fi
+  db_volume=$(engine_line "$(engine_folder "$1")" ENGINE_VOLUME)
+  db_before=$(engine_data_before "$db_volume")
+  if [ -z "$db_volume" ] || ! docker volume inspect "$db_before" > /dev/null 2>&1; then
+    echo "The data $db_container had before the update is not there to put back ($db_before)." >&2
+    return 1
+  fi
+  # Until all of it is back no release starts on what is there (engine_start).
+  : > "$db_half" || return 1
+  docker run --rm --user 0 -v "$db_volume:/data" -v "$db_before:/before:ro" --entrypoint sh "$node_image" -ec '
+    [ -n "$(ls -A /before)" ]
+    find /data -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+    cp -a /before/. /data/ && sync
+  ' || { echo "The data $db_container had before the update could not be put back: it is whole in the volume $db_before." >&2; return 1; }
+  rm -f "$db_half"
+}
+# The copy is dropped once an Engine runs whole on its data, the new release's or the one it was put back for.
+drop_engine_data_before() {
+  dd_volume=$(engine_line "$(engine_folder "$1")" ENGINE_VOLUME)
+  [ -n "$dd_volume" ] || return 0
+  # The marker first: a volume left without one is no copy, and goes with the next.
+  rm -f "$(engine_folder "$1")/.data-before" "$(engine_folder "$1")/.data-half" || return 1
+  dd_before=$(engine_data_before "$dd_volume")
+  ! docker volume inspect "$dd_before" > /dev/null 2>&1 || docker volume rm -f "$dd_before" > /dev/null \
+    || { echo "The data kept before the update could not be removed: docker volume rm $dd_before" >&2; return 1; }
+}
 # One Engine's own file, written the moment it is complete (#378, C7): under a temporary name, owner-only, then moved into
 # place, so a run ended in the middle of it leaves no half file and no Engine without the key it was given.
 write_engine_env() {
@@ -1121,8 +1208,9 @@ join_engine_network() {
   write_engines_file || return 1
   for service in web worker; do
     # A stopped service is joined by the caller after it starts (the Engines' start stops the worker, #1056).
-    id=$(compose ps -q "$service") || return 1
-    [ -n "$id" ] || continue
+    ids=$(compose ps -q "$service") || return 1
+    # Two apps while the version before is kept beside the new one (#4495): each is on the network.
+    for id in $ids; do
     container_name=$(docker inspect -f '{{.Name}}' "$id") || return 1
     container_name=${container_name#/}
     alias=
@@ -1142,6 +1230,7 @@ join_engine_network() {
     else
       docker network connect "$network" "$id" || crash_looping "$id" 5 || return 1
     fi
+    done
   done
 }
 # Whether Docker waits to start this container again, now or within the seconds given.
@@ -1243,14 +1332,14 @@ agents_unchanged() {
 # writes is under a running Engine.
 agents_can_follow() {
   [ -n "$(engine_names)" ] || { echo 'this install has no Engine of its own yet.'; return 1; }
-  cf_image=$(sed -n 's/^    image: //p' "$engine_template" | head -n 1)
+  cf_image=$(template_image "$engine_template")
   for name in $(engine_names); do
     cf_own=$(engine_line ".engines/$name" ENGINE_TEMPLATE)
     [ -n "$cf_own" ] && [ -f "$cf_own" ] || { echo "$(engine_project "$name") does not run from its own files yet."; return 1; }
-    [ -n "$cf_image" ] && [ "$(sed -n 's/^    image: //p' "$cf_own" | head -n 1)" = "$cf_image" ] || { echo "it pins another Engine than $(engine_project "$name") runs."; return 1; }
+    [ -n "$cf_image" ] && [ "$(template_image "$cf_own")" = "$cf_image" ] || { echo "it pins another Engine than $(engine_project "$name") runs."; return 82; }
     cf_loaded=$(engine_line ".engines/$name" ENGINE_PLUGIN_REVISION)
     [ -n "$cf_loaded" ] && { [ "$cf_loaded" = "$2" ] || grep -Fxq "$cf_loaded" "$1" 2> /dev/null; } \
-      || { echo "its pages are not proven with the version $(engine_project "$name") runs."; return 1; }
+      || { echo "its pages are not proven with the version $(engine_project "$name") runs."; return 84; }
   done
 }
 plugin_revision_in() { sed -n 's/.*Revision \([0-9a-f]\{12\}\)\..*/\1/p' | head -n 1; }
@@ -1260,6 +1349,9 @@ plugin_revision_in() { sed -n 's/.*Revision \([0-9a-f]\{12\}\)\..*/\1/p' | head 
 # release's two files to, before anything is placed; they change nothing of the install. Each answers no, with the reason,
 # when the release applies a cutover, changes a service around the app (the database, sign-in, the database's API, storage,
 # the gateway) or fails its own question about the Agents, and whenever one of these cannot be read: unknown is never safe.
+# Its exit status says which (scripts/get.sh pages_code): 81 a cutover, 82 another Engine, 83 a service around the app, 84 a
+# plugin its pages are not proven with, 1 what could not be read. With GTMWORKS_PAGES_SWITCH the pages are to move while the
+# version before serves beside them (#4495), so the Plan board's own migrations are asked about too (board_staged).
 leaves_agents() {
   la_files=$PWD la_next=$PWD/.install-lock/next
   mkdir -p "$la_next" || return 1
@@ -1272,14 +1364,14 @@ leaves_agents() {
   compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c 'select name from gtmworks_install.schema_migrations;' < /dev/null > "$la_next/applied" \
     && [ -s "$la_next/applied" ] || { echo 'the migrations this install applied could not be read.'; return 1; }
   la_cutover=$(grep '_cutover\.sql$' "$la_next/migrations" | grep -Fvx -f "$la_next/applied" | head -n 1 || true)
-  [ -z "$la_cutover" ] || { echo "it applies a cutover ($la_cutover)."; return 1; }
+  [ -z "$la_cutover" ] || { echo "it applies a cutover ($la_cutover)."; return 81; }
   # The settings the release would add are in the services' definitions too.
   docker run --rm --env-file .env.install "$release_image" node /app/install/lib/install-env.mjs missing > "$la_next/missing" \
     && { cat .env.install; echo; cat "$la_next/missing"; } > "$la_next/.env.install" || { echo "$la_unread"; return 1; }
   # What those services read from the install's files (the gateway's configuration) is in no definition's hash.
   for la_file in $(sed -n 's/^ *- \.\/\([^:]*\.[a-z]*\):.*/\1/p' "$la_files/docker-compose.install.yml"); do
     docker run --rm "$release_image" cat "/app/install/$la_file" > "$la_next/mounted" || { echo "$la_unread"; return 1; }
-    cmp -s "$la_next/mounted" "$la_file" || { echo "it changes a file a service around the app reads ($la_file)."; return 1; }
+    cmp -s "$la_next/mounted" "$la_file" || { echo "it changes a file a service around the app reads ($la_file)."; return 83; }
   done
   # The app, the worker and the Plan board are what such an update replaces; every other service runs as it would be made.
   la_around() { grep -Ev '^(web|worker|plan-board) ' | sort; }
@@ -1288,16 +1380,31 @@ leaves_agents() {
       --format '{{.Label "com.docker.compose.service"}} {{.Label "com.docker.compose.config-hash"}} {{.State}}' > "$la_next/running" \
     || { echo "$la_unread"; return 1; }
   [ -s "$la_next/hashes" ] && [ "$(sed 's/$/ running/' "$la_next/hashes" | la_around)" = "$(la_around < "$la_next/running")" ] \
-    || { echo 'it changes a service around the app, or one does not run as it was made.'; return 1; }
+    || { echo 'it changes a service around the app, or one does not run as it was made.'; return 83; }
   if [ "$operation" = agents-follow ]; then
     engine_template=$la_next/scripts/engine-template.yml
     docker run --rm "$release_image" cat /app/release-source/plugin-revisions > "$la_next/plugin-revisions" 2> /dev/null || true
-    agents_can_follow "$la_next/plugin-revisions" "$(plugin_revision_in < "$la_next/plugin.yaml")"
+    agents_can_follow "$la_next/plugin-revisions" "$(plugin_revision_in < "$la_next/plugin.yaml")" || return $?
+    [ -z "${GTMWORKS_PAGES_SWITCH:-}" ] || board_staged "$la_files/docker-compose.install.yml" "$la_next"
     return
   fi
   next_release_lines "$la_next" "$(plugin_revision_in < "$la_next/plugin.yaml")" "$sandbox_image" || { echo "$la_unread"; return 1; }
   engine_template=$la_next/scripts/engine-template.yml kept_template=scripts/engine-template.yml SANDBOX_IMAGE=$sandbox_image
   agents_unchanged "$la_next/engines" "$la_next/agents-release"
+}
+# Whether the Plan board of the version before runs on what the one the compose file $1 pins does to its tables (#4495): each of
+# its migrations this install has not applied says so with a line that starts `-- staged` (addons/plan-board/README.md). One
+# that does not is taken as a cutover: nothing else tells. An install without the Plan board has none to ask about.
+board_staged() {
+  bs_none=$(compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c "select to_regclass('plan_board.migrations') is null;" < /dev/null) || bs_none=
+  [ "$bs_none" != t ] || return 0
+  bs_image=$(sed -n '/^  plan-board:$/,/^  [a-z]/s/^    image: //p' "$1" | head -n 1)
+  [ "$bs_none" = f ] && [ -n "$bs_image" ] \
+    && compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c 'select name from plan_board.migrations;' < /dev/null > "$2/board-applied" \
+    && docker run --rm --entrypoint sh "$bs_image" -c 'cd /addon/migrations && ls | while read -r one; do grep -q "^-- staged" "$one" || echo "$one"; done' > "$2/board-unsaid" \
+    || { echo "what the release changes in the Plan board's tables could not be read."; return 1; }
+  bs_unsaid=$(grep -Fvx -f "$2/board-applied" "$2/board-unsaid" | head -n 1 || true)
+  [ -z "$bs_unsaid" ] || { echo "it changes the Plan board's tables without saying that the version before runs on them ($bs_unsaid)."; return 81; }
 }
 # The lines the release whose scripts/ are in the folder $1 would write, into $1/agents-release, with nothing made: <folder>
 # <plugin revision> <work sandbox image>. It sets agents_folder to the folder its Engines would run from.
@@ -1370,6 +1477,11 @@ engine_start() {
   # One Company's Agents updated alone (#4492): the last asking whether they work, with nothing new let in, and the stop
   # right after it. Everything slow is behind it already.
   if [ -n "${agents_hold_seconds:-}" ]; then agents_hold "$1" "$agents_hold_seconds" || { agents_left=$?; return 1; }; fi
+  case "${operation:-install}" in update|install)
+    # A run that was cut off may have left this Engine's data half put back, or newer than the release that starts now.
+    engine_data_back "$1" || return 1;;
+  esac
+  keep_engine_data "$1" || return 1
   engine_up_again_once "$1" || return 1
   container=$(engine_project "$1")
   healthy_within "$container" "$wait" || { echo "The Engine $container did not become healthy." >&2; return 1; }
@@ -1467,7 +1579,7 @@ engine_destroy() {
   slug=$1 volume=$2 network=$3
   engine "$slug" down -v --remove-orphans > /dev/null 2>&1 || true
   docker rm -f "$(engine_project "$slug")" "$(sandbox_container "$slug")" "$(exit_container "$slug")" "$(screen_driver_container "$slug")" > /dev/null 2>&1 || true
-  docker volume rm "$volume" "$(old_work_volume "$slug")" "$(host_key_volume "$slug")" > /dev/null 2>&1 || true
+  docker volume rm "$volume" "$(engine_data_before "$volume")" "$(old_work_volume "$slug")" "$(host_key_volume "$slug")" > /dev/null 2>&1 || true
   remove_work_disk "$slug" || echo "The work disk of the Engine $slug could not be removed: $(work_disk_folder "$slug")" >&2
   docker network rm "$(work_network "$slug")" "$(exit_network "$slug")" > /dev/null 2>&1 || true
   # The app and the worker may have joined this Engine's network before a later step failed: detach them first, or the
@@ -1950,11 +2062,16 @@ restore_previous_engine() {
   # by digest, and a source build kept it under the -previous name before rebuilding the tag. The files this release
   # brought stay until every Engine runs from the previous ones, as an Engine of this release may restart meanwhile.
   previous_engine_files_kept_back || return 1
+  # Each Engine's data from before the update first (#4864): the release before cannot read what a newer Hermes left.
+  # One whose data is not back does not start on the other's: its copy stays, named, for the run after.
+  data_left=
+  for name in $(engine_names); do engine_data_back "$name" || data_left="$data_left $name"; done
   # A release before #1056 loads its plugin from the profile; the copy this update took out goes back before its Engine
   # starts (#1056).
   restore_stashed_profile_plugins || return 1
   restored=0
   for name in $(engine_names); do
+    case " $data_left " in *" $name "*) restored=1; continue;; esac
     # Each sandbox gets its own Engine's key again, as engine_start gives it: the key last read belongs to another Company.
     # A previous release from before the sandbox recorded no image and starts none, so it reads no key.
     sandbox_key=
@@ -1962,6 +2079,7 @@ restore_previous_engine() {
     engine "$name" up -d --remove-orphans --wait --wait-timeout 300 || { restored=1; continue; }
     # A restored sandbox counts only once its own Engine reaches it over SSH: its health check sees the port, not the key.
     if [ -n "$sandbox_key" ]; then sandbox_reachable "$name" > /dev/null 2>&1 || restored=1; fi
+    drop_engine_data_before "$name" || true
   done
   # An Engine that did not start from the previous files may still be this release's: its files then stay for it, and
   # the install command run again puts them back.
@@ -2643,10 +2761,22 @@ volumes() {
 # conversations: this transaction takes both tables in that order before any migration alters them (#981), so the update
 # cannot wait for companies while the session waits for conversations. A fresh install has neither table yet, and the
 # Supabase CLI runs the migrations without this transaction, so the lock is taken only where both tables exist.
+#
+# While the pages switch with people at work (#4495), nobody may wait on a migration for longer than a moment: only what this
+# install has not applied is sent, a lock not had within 0.8 seconds is let go and asked for again, and a transaction that
+# holds its locks for 1.8 seconds is ended by the database. One that cannot be applied so is the quiet hour's: the run ends
+# with 85 (scripts/get.sh pages_code), and nothing was applied.
 apply_migrations() {
   stage=${1:-}
   migration_attempts=5
   migration_attempt=1
+  limits=
+  : > .install-lock/migrated
+  if [ -n "${GTMWORKS_PAGES_SWITCH:-}" ]; then
+    compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c 'select name from gtmworks_install.schema_migrations;' < /dev/null > .install-lock/migrated || return 1
+    limits="set local lock_timeout='800ms'; set local transaction_timeout='1800ms';"
+    ls supabase/migrations/*.sql | sed 's#.*/##' | grep -v '\.verify\.sql$' | grep -Fvxq -f .install-lock/migrated || return 0
+  fi
   while :; do
     if {
       printf '%s\n' 'select pg_advisory_xact_lock(237);' 'create schema if not exists gtmworks_install;' \
@@ -2654,7 +2784,7 @@ apply_migrations() {
         'create table if not exists gtmworks_install.schema_migrations(name text primary key);' \
         'select not exists(select 1 from gtmworks_install.schema_migrations) as bootstrap \gset' \
         '\if :bootstrap' '\ir /bootstrap-grants.sql' '\endif' \
-        "select to_regclass('public.companies') is not null and to_regclass('public.conversations') is not null as both_tables \\gset" \
+        "$limits" "select to_regclass('public.companies') is not null and to_regclass('public.conversations') is not null as both_tables \\gset" \
         '\if :both_tables' 'lock table public.companies, public.conversations in access exclusive mode;' '\endif'
       for file in supabase/migrations/*.sql; do
         case "$file" in *.verify.sql) continue;; esac
@@ -2663,6 +2793,7 @@ apply_migrations() {
           *) [ "$stage" != cutover ] || continue;;
         esac
         migration=${file##*/}
+        ! grep -Fxq "$migration" .install-lock/migrated || continue
         printf '%s\n' "select exists(select 1 from gtmworks_install.schema_migrations where name='$migration') as applied \gset" \
           '\if :applied' '\else' "\echo Applying migration: $migration" "\ir /migrations/$migration" \
           "insert into gtmworks_install.schema_migrations values ('$migration');" '\endif'
@@ -2679,11 +2810,13 @@ apply_migrations() {
     # the other order deadlocks with it (#981). Postgres rolls the whole transaction back and names the deadlock, so the
     # same migrations run again, five attempts at most, as the first-run reset does for its own deadlocks (#326); any
     # other failure stops at once.
-    if [ "$migration_attempt" -ge "$migration_attempts" ] || ! grep -q 'ERROR:  deadlock detected' .install-lock/migrations.log; then
+    if [ -n "$limits" ] && grep -Eq 'due to (lock|transaction) timeout' .install-lock/migrations.log; then
+      [ "$migration_attempt" -lt "$migration_attempts" ] || { echo 'The migrations of this release need longer than people may wait while they work.' >&2; return 85; }
+    elif [ "$migration_attempt" -ge "$migration_attempts" ] || ! grep -q 'ERROR:  deadlock detected' .install-lock/migrations.log; then
       return "$migration_status"
     fi
     migration_attempt=$((migration_attempt + 1))
-    echo "The database rolled the migrations back on a deadlock: running them again (attempt $migration_attempt of $migration_attempts)." >&2
+    echo "The database rolled the migrations back$([ -n "$limits" ] || echo ' on a deadlock'): running them again (attempt $migration_attempt of $migration_attempts)." >&2
     sleep 1
   done
 }
@@ -3343,6 +3476,10 @@ case "$restoring" in ''|restored) ;; *) case "$operation" in
   disks) return 0;;
 esac;; esac
 if [ "$operation" = backup ]; then
+  # Nor is an Engine's data half put back after an update (engine_data_back): the next install or update makes it whole.
+  for half in .engines/*/.data-half; do
+    [ ! -f "$half" ] || { echo 'The data of an Engine is only half back after an update that stopped: run gtmworks install first. Nothing was archived.' >&2; exit 1; }
+  done
   test -f .env.install || { echo 'Install first.' >&2; exit 1; }
   refuse_previous_release_engine || exit 1
   # An install with Engine folders that this installer has not updated yet runs Engines this release cannot start again
@@ -3472,6 +3609,8 @@ elif [ "$operation" = restore ]; then
   # Every Engine starts with its Company's sandbox (#393), so the image the restored install's sandboxes run is recorded
   # first, as an install records it: a release pins it, a checkout builds it once.
   work_sandbox_image || return 1
+  # The archive's data is the Engines' own now: a copy a killed update had left belongs to what was there before it.
+  for name in $(engine_names); do drop_engine_data_before "$name" || return 1; done
   engines_up
   # The Engines' start stops the worker so a previous release's plugin loop cannot write a profile (#1056); a restore has
   # already started the app, so the worker starts again here and joins the networks of the Engines that started.
@@ -3519,7 +3658,7 @@ elif [ "$operation" = same-engines ]; then
 elif [ "$operation" = leaves-agents ] || [ "$operation" = agents-follow ]; then
   test -n "$release_image" && test -f "${2:-}/.env.install" || { echo "Usage: sh install.sh $operation <install folder> (from the folder of a release)" >&2; exit 1; }
   # Alone in its own shell: the folder it goes to is the install's, and this run's scratch folder is not there.
-  ( leaves_agents "$2" ) || exit 1
+  ( leaves_agents "$2" ) || exit $?
   return
 elif [ "$operation" = save-since ]; then
   # The updater's step before it puts back a backup an earlier try took (#4451, scripts/get.sh). Everything stops first and
@@ -3781,6 +3920,7 @@ fi
 # Nothing is left of a move of one Company's Agents that was cut off: every Engine runs this release.
 rm -f .engines/*/.env.before
 # The per-profile copies the update took out are no longer needed: a rollback cannot follow this point.
+for name in $(engine_names); do drop_engine_data_before "$name" || true; done
 drop_stashed_profile_plugins || echo 'The old per-profile plugin copies could not all be removed: remove .gtmworks-plugin under each profile.' >&2
 fi
 # Every Engine started from this release's files, or none was to, and they stay whatever fails next.
@@ -3794,16 +3934,22 @@ if [ "$operation" = update ] && [ -z "$release_image" ]; then
   compose up -d --no-deps --wait --wait-timeout 300 auth web worker
 else
   # A release pins every service by digest: compose recreates each one the release changed and leaves the rest running.
-  compose up -d --wait --wait-timeout 300
+  [ -n "${GTMWORKS_PAGES_SWITCH:-}" ] || compose up -d --wait --wait-timeout 300
 fi
-remove_old_mailbox
-worker_stopped=no
-# Each Add-on the install has takes this run's version with it, the newest of its channel (#1367).
-addons_again
+if [ -n "${GTMWORKS_PAGES_SWITCH:-}" ]; then
+  # The app, the worker and the Plan board move while people and Agents work (#4495, ADR 0088): nothing else changed.
+  . ./.gtmworks-switch/pages-switch.sh
+  sw_side_by_side || exit $?
+else
+  remove_old_mailbox
+  worker_stopped=no
+  # Each Add-on the install has takes this run's version with it, the newest of its channel (#1367).
+  addons_again
+fi
 # The app and the worker join every Engine's network once they exist, and again after every recreation.
-join_engine_networks
+[ -n "${GTMWORKS_PAGES_SWITCH:-}" ] || join_engine_networks
 # The extraction replaced the gateway configuration in place; Nginx reads it again without dropping connections.
-if [ "$operation" = update ] && [ -n "$release_image" ]; then compose exec -T gateway nginx -s reload; fi
+if [ "$operation" = update ] && [ -n "$release_image" ] && [ -z "${GTMWORKS_PAGES_SWITCH:-}" ]; then compose exec -T gateway nginx -s reload; fi
 # The install's Engine record (#380, #378, ADR 0018): its address and key, the key encrypted with WEBHOOK_ENCRYPTION_KEY,
 # kept in the database for the app and the worker to answer from. The installer passes the Engine's own address and key to
 # this script alone; they are not in the app's or the worker's environment. A fresh install leaves one record waiting for
@@ -3826,13 +3972,13 @@ for name in $(engine_names); do engine_healths="$engine_healths,'http://$(engine
 compose exec -T web node -e "for(const url of ['http://gateway:8080/api/health','http://gateway:8080/sign-in'$engine_healths]) { let tries=60; for(;;) { let answer; try { answer=(await fetch(url,{signal:AbortSignal.timeout(5000)})).status; } catch(error) { answer=error.message; } if(answer===200) { console.log(url+' 200'); break; } if(--tries<=0) throw new Error(url+' returned '+answer); await new Promise(resolve=>setTimeout(resolve,1000)); } }" --input-type=module
 report_stage check 1 3 checks
 # The worker too (#3079): running is not working, so the install waits up to 90 seconds, since this worker started, for
-# the line it logs after its Agent replies loop's first pass without an error (worker/index.mjs, #2807), which the
+# the line it logs after its Plan board mentions loop's first pass without an error (worker/index.mjs, #2807), which the
 # image's boot proof waits for as well (scripts/ci-image.sh). Its errors meanwhile are tries: an Engine that just started
 # may refuse one pass.
 worker_ready() {
   worker=$(compose ps -q --status running worker) && [ -n "$worker" ] || return 1
   worker_started=$(docker inspect -f '{{.State.StartedAt}}' "$worker") || return 1
-  docker logs --since "$worker_started" "$worker" 2>&1 | grep -qx 'worker: first pass finished (Agent replies)'
+  docker logs --since "$worker_started" "$worker" 2>&1 | grep -qx 'worker: first pass finished (Plan board mentions)'
 }
 worker_wait=${GTMWORKS_WORKER_WAIT:-90}
 worker_tries=$worker_wait

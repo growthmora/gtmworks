@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
 import { useI18n } from '@/lib/i18n-client';
@@ -21,6 +22,11 @@ type Held = LabelsRead & { state: 'reading' | 'read' | 'failed' };
 type ActAnswer = { ok: true } | { ok: false; error: string };
 type Place = Held & { act: (body: Record<string, unknown>) => Promise<ActAnswer>; again: () => void };
 
+async function readLabels(company: string, person: string, signal?: AbortSignal): Promise<LabelsRead | null> {
+ const answer = await readRoute(`/api/conversation-labels?${new URLSearchParams({ company, person })}`, { signal });
+ const data = await answer.json().catch(() => null) as LabelsRead | null;
+ return answer.ok && data && Array.isArray(data.labels) ? { labels: data.labels, marks: data.marks && typeof data.marks === 'object' ? data.marks : {} } : null;
+}
 const empty: Held = { labels: [], marks: {}, state: 'reading' };
 const failed = async (): Promise<ActAnswer> => ({ ok: false, error: 'conversationLabelsFailed' });
 // What the provider hands down changes only with the Company and person: the read reaches each reader through a store it
@@ -53,62 +59,66 @@ function holds(body: Record<string, unknown>, before: LabelsRead, now: LabelsRea
 /** Reads the signed-in person's labels and marks once the Shell shows, until they are read, and offers the one act route for every change. */
 export function ConversationLabelsProvider({ company, person, children }: { company: string; person: string; children: ReactNode }) {
  const [store] = useState(() => readStore<Held>(empty));
- // How many times the labels were settled: a read asked before the latest is older than what is drawn.
- const settled = useRef(0);
- const settle = useCallback((data: LabelsRead) => { settled.current++; store.set({ labels: data.labels, marks: data.marks && typeof data.marks === 'object' ? data.marks : {}, state: 'read' }); }, [store]);
+ // The order of the reads and of the changes, whose answer is the labels themselves (lib/read-order.ts).
+ const [reads] = useState(readOrder);
+ const settle = useCallback((data: LabelsRead) => { store.set({ labels: data.labels, marks: data.marks && typeof data.marks === 'object' ? data.marks : {}, state: 'read' }); }, [store]);
  const again = useRef(nothing);
- const read = useCallback(async () => {
-  const answer = await readRoute(`/api/conversation-labels?${new URLSearchParams({ company, person })}`).catch(() => null);
-  const data = await answer?.json().catch(() => null) as LabelsRead | null;
-  return answer?.ok && data && Array.isArray(data.labels) ? { labels: data.labels, marks: data.marks && typeof data.marks === 'object' ? data.marks : {} } : null;
- }, [company, person]);
+ const read = useCallback(() => reads.take(signal => readLabels(company, person, signal)), [company, person, reads]);
  useEffect(() => {
-  let stopped = false; let timer: ReturnType<typeof setTimeout> | undefined; let asked = 0; let failures = 0;
+  let stopped = false; let timer: ReturnType<typeof setTimeout> | undefined; let failures = 0;
   // Another Company's or person's labels are never shown while this one's are read.
-  settled.current++; store.set(empty);
+  reads.fence(); store.set(empty);
   // A read that failed is asked again, slower each time, and at once when the network is back or the person asks.
   const ask = async () => {
-   clearTimeout(timer); const mine = ++asked;
-   const data = await read();
-   if (stopped || mine !== asked || store.get().state === 'read') return;
-   if (data) { settle(data); return; }
+   clearTimeout(timer);
+   const taken = await read();
+   if (stopped || !taken || store.get().state === 'read') return;
+   if (taken.answer) { settle(taken.answer); return; }
    store.set({ ...store.get(), state: 'failed' });
    timer = setTimeout(() => void ask(), Math.min(2000 * 2 ** failures++, 60000));
   };
   const now = () => { if (store.get().state === 'read') return; failures = 0; void ask(); };
   again.current = now; window.addEventListener('online', now);
   void ask();
-  return () => { stopped = true; clearTimeout(timer); again.current = nothing; window.removeEventListener('online', now); };
- }, [store, read, settle]);
+  return () => { stopped = true; reads.fence(); clearTimeout(timer); again.current = nothing; window.removeEventListener('online', now); };
+ }, [store, read, settle, reads]);
  // A person back at this window sees what they did to their labels on another device: a label made there, or one deleted
  // that would otherwise stay here to be pressed. An act of this window's since the read was asked is the newer word.
  useBack(async () => {
   if (store.get().state !== 'read') return;
-  const before = settled.current; const now = await read();
-  if (now && settled.current === before) settle(now);
+  const now = (await read())?.answer;
+  if (now) settle(now);
  }, 30_000);
  const act = useCallback(async (body: Record<string, unknown>): Promise<ActAnswer> => {
   const before = store.get();
-  const answer = await fetch('/api/conversation-labels', {
-   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company, person, ...body }),
-  }).catch(() => null);
-  const data = await answer?.json().catch(() => null) as (LabelsRead & { error?: string }) | null;
-  if (answer?.ok && data && Array.isArray(data.labels)) { settle(data); return { ok: true }; }
+  const told: { answer: Response | null; data: (LabelsRead & { error?: string }) | null } = { answer: null, data: null };
+  // The labels read now, drawn; a newer answer already drawn stands for them.
+  const fresh = async () => { const taken = await read(); if (taken?.answer) settle(taken.answer); return taken ? taken.answer : store.get(); };
+  const drawn = await reads.change(async () => {
+   told.answer = await fetch('/api/conversation-labels', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company, person, ...body }),
+   }).catch(() => null);
+   told.data = await told.answer?.json().catch(() => null) as typeof told.data;
+   if (!told.answer?.ok || !Array.isArray(told.data?.labels)) throw new Error('no labels');
+   return told.data;
+  }, settle).catch(() => null);
+  if (drawn === false) await fresh();
+  if (drawn !== null) return { ok: true };
+  const { answer, data } = told;
   // An answer lost on the way, or a change saved whose read back failed: the labels say whether it was done, so pressing
   // again never makes a second label of the name.
   if (!answer || answer.ok || answer.status >= 500) {
-   const now = await read();
+   const now = await fresh();
    if (!now) { store.set({ ...store.get(), state: 'failed' }); again.current(); return { ok: false, error: 'conversationLabelsUnsure' }; }
-   settle(now);
    if (before.state === 'read' && holds(body, before, now)) return { ok: true };
   }
   // Refused for a label another device deleted: it goes from this list too, and one asked to be deleted is.
   if (answer?.status === 404) {
-   const now = await read();
-   if (now) { settle(now); if (body.act === 'delete' && holds(body, before, now)) return { ok: true }; }
+   const now = await fresh();
+   if (now && body.act === 'delete' && holds(body, before, now)) return { ok: true };
   }
   return { ok: false, error: typeof data?.error === 'string' ? data.error : 'conversationLabelsFailed' };
- }, [company, person, settle, store, read]);
+ }, [company, person, settle, store, read, reads]);
  const value = useMemo<LabelsStore>(() => ({ subscribe: store.subscribe, get: store.get, act, again: () => again.current() }), [store, act]);
  return <LabelsContext.Provider value={value}>{children}</LabelsContext.Provider>;
 }

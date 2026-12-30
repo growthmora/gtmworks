@@ -100,6 +100,11 @@ class Route(BaseHTTPRequestHandler):
             return self.answer(201, {'attachment': '75000000-0000-4000-8000-000000000001'})
         if path == f'cards/{CARD}/comments':
             return self.answer(201, {'id': '76000000-0000-4000-8000-000000000001'})
+        if path == f'cards/{CARD}/content':
+            if not body['channels'][0].get('text'):
+                return self.answer(400, {'error': 'contentNoText', 'channel': body['channels'][0]['name']})
+            return self.answer(201, {'reviewer': {'id': OTHER, 'name': 'Rana'}, 'repeated': False,
+                                     'submissions': [{'id': ITEM, 'version': 2, 'state': 'waiting'}]})
         return self.answer(404, {'error': 'notFound'})
     do_GET = do_POST = do_PATCH = do_PUT = do_DELETE = handle_one
 
@@ -145,6 +150,14 @@ said['attached_asked'] = {key: asked[-1][key] for key in ('key', 'upload', 'byte
 said['outside'] = call(board.attach_file_to_card, {'cardId': CARD, 'path': '/work/../secret.txt'})
 said['comment'] = call(board.add_comment, {'cardId': CARD, 'text': 'Done.'})
 said['comment_body'] = asked[-1]['body']
+# #5555: a card's content submitted for its board's reviewer.
+said['submitted'] = call(board.submit_content, {'cardId': CARD, 'checkedBy': 'Sami', 'channels': [
+    {'name': 'Instagram', 'text': 'هلا\nSee you', 'attachments': [ITEM]}, {'name': 'X', 'text': 'Short'}]})
+said['submitted_ask'] = {key: asked[-1][key] for key in ('method', 'path', 'body')}
+said['no_text'] = call(board.submit_content, {'cardId': CARD, 'checkedBy': 'Sami', 'channels': [{'name': 'X', 'text': ''}]})
+before = len(asked)
+said['no_channels'] = call(board.submit_content, {'cardId': CARD, 'checkedBy': 'Sami'})
+said['no_channels_asked'] = len(asked) - before
 # #3492: a description taken from a file of the work folder, on a new card and over a card's description.
 said['approved_bytes'] = APPROVED.replace('\r\n', '\n')
 said['from_file'] = call(board.add_card_to_list, {'listId': LIST, 'name': 'Approved', 'descriptionFile': '/work/ag-x/approved.md'})
@@ -287,4 +300,13 @@ test('a description file out of the work folder, not UTF-8 text, too long, sent 
  assert.deepEqual([said.file_long.success,said.file_long.error],[false,'ag-x/long.md is longer than a description\'s 16384 characters.']);
  assert.equal(said.file_unread.success,false);
  assert.match(said.file_unread.error,/Name the description you read/);
+});
+
+test('a card\'s content is submitted with each channel\'s text and attachments as the Agent gave them, and a refusal says why and of which channel (#5555)',()=>{
+ const said=run(), item='73000000-0000-4000-8000-000000000001';
+ assert.deepEqual(said.submitted_ask,{method:'POST',path:'/api/plan-board/member/cards/71000000-0000-4000-8000-000000000001/content',
+  body:{channels:[{name:'Instagram',text:'هلا\nSee you',attachments:[item]},{name:'X',text:'Short',attachments:[]}],checkedBy:'Sami'}});
+ assert.deepEqual(said.submitted,{success:true,submission:item,version:2,state:'waiting',reviewer:'Rana',repeated:false});
+ assert.deepEqual(said.no_text,{success:false,error:'This channel has no text.',reason:'contentNoText',channel:'X'});
+ assert.deepEqual([said.no_channels.success,said.no_channels_asked],[false,0]);
 });

@@ -145,10 +145,8 @@ test('an Agent set alone to another model is counted as differing and keeps it u
  await signIn(page,'omar@example.com',`/c/rs-learning/agents/${critic}/settings`);
  const models=page.locator('#set-model');
  await expect(models.getByRole('radio',{name:/^gpt-5\.5/})).toBeVisible({timeout:30000});
- await expect(async()=>{
-  await models.getByRole('radio',{name:/^gpt-5\.5/}).click();
-  await expect.poll(()=>modelAt(criticProfile),{timeout:3000}).toBe(gpt);
- }).toPass({timeout:30000});
+ await models.getByRole('radio',{name:/^gpt-5\.5/}).click();
+ await expect.poll(()=>modelAt(criticProfile),{timeout:30000}).toBe(gpt);
  // It stays as set: two passes of the worker later, and after a read of the page, nothing wrote it back.
  await workerPasses();
  expect(modelAt(criticProfile)).toBe(gpt);

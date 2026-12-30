@@ -55,6 +55,10 @@ const paths = {
  pause: <path d="M9 5.5v13M15 5.5v13"/>,
  note: <><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.75" cy="17.5" r="2.25"/><circle cx="16.75" cy="15.5" r="2.25"/></>,
  stop: <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>,
+ // Cite (#5034): the words of a reply a person answers.
+ quote: <><path d="M10 7H6.5A1.5 1.5 0 0 0 5 8.5V12h5v1a4 4 0 0 1-3 3.9"/><path d="M10 7v6"/><path d="M19 7h-3.5A1.5 1.5 0 0 0 14 8.5V12h5v1a4 4 0 0 1-3 3.9"/><path d="M19 7v6"/></>,
+ // Reply (#5083): the way back to the message one answers.
+ reply: <><path d="M9 6.5 4.5 11 9 15.5"/><path d="M4.5 11H14a5.5 5.5 0 0 1 5.5 5.5v1"/></>,
  // Steer (#1499; design-reference-conversation/3-steer-queue-shelf.html: steer): a bend to the end side.
  steer: <><path d="M5 4.5v6a4 4 0 0 0 4 4h10"/><path d="M15 10.5l4 4-4 4"/></>,
  // Read aloud (#1482; design-reference-conversation/4-voice.html: speaker).
@@ -160,6 +164,9 @@ const paths = {
  inbox: <><path d="M3 13h5l1.5 3h5l1.5-3h5"/><path d="M5.5 5h13L21 13v6H3v-6z"/></>,
  help: <><circle cx="12" cy="12" r="9"/><path d="M9.2 9a3 3 0 0 1 5.8 1c0 2-3 2.6-3 4.2"/><path d="M12 17.5h.01"/></>,
  panel: <><rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M10 4v16"/></>,
+ // Two pages beside each other, and the two changing places (#5172).
+ beside: <><rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M12 5v14"/></>,
+ swap: <><path d="M4 8.5h15"/><path d="M15.5 5l3.5 3.5L15.5 12"/><path d="M20 15.5H5"/><path d="M8.5 12L5 15.5 8.5 19"/></>,
  grid: <><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></>,
 };
 export type ShellIconName = keyof typeof paths;

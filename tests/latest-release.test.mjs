@@ -80,3 +80,52 @@ test('a named release\'s two files are written from its own address, and a draft
   assert.equal(existsSync(out), false, `nothing written: ${error}`);
  }
 });
+
+// #5508: GitHub answered 503 to one download and the whole area failed; scripts/get.sh asks for the same files with
+// `curl --retry 3`. A transient failure is asked again, and any other answer is the answer.
+const compose = 'https://download.test/v1.3.0/docker-compose.install.yml';
+const failing = (at, failures) => {
+ const { fetch: answer, asked } = served([release('v1.3.0')], good);
+ const signals = [];
+ const fetch = async (url, init) => {
+  if (!url.startsWith(at)) return answer(url, init);
+  signals.push(init?.signal);
+  if (!failures.length) return answer(url, init);
+  asked.push([url]);
+  const failure = failures.shift();
+  if (typeof failure === 'number') return new Response('unavailable', { status: failure });
+  if (failure === 'cut body') return new Response(new ReadableStream({ start: body => body.error(new TypeError('terminated')) }));
+  throw failure;
+ };
+ return { fetch, signals, times: () => asked.filter(([url]) => url.startsWith(at)).length };
+};
+
+test('a list or a download GitHub fails for a moment is asked again, each time with its own minute', async () => {
+ const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+ for (const at of ['https://api.test/releases?', compose]) {
+  for (const failures of [[503], [500, 502, 504], [429, 408], [new TypeError('fetch failed'), timeout], ['cut body']]) {
+   const dir = mkdtempSync(join(tmpdir(), 'latest-release-'));
+   const expected = failures.length + 1;
+   const { fetch, signals, times } = failing(at, [...failures]);
+   assert.equal(await downloadLatestRelease(dir, { fetch, source, token: '', waits: [0, 0, 0] }), 'v1.3.0');
+   assert.equal(readFileSync(join(dir, 'docker-compose.install.yml'), 'utf8'), good[compose]);
+   assert.equal(times(), expected);
+   assert.equal(new Set(signals).size, expected, 'an attempt that timed out does not end the next one');
+  }
+ }
+});
+
+test('a failure that does not pass is said after the last attempt, and a refusal is asked once', async () => {
+ const cases = [
+  [[503, 503, 503, 503], 4, /docker-compose\.install\.yml answered 503/],
+  [[404], 1, /answered 404/],
+  [[403], 1, /answered 403/],
+ ];
+ for (const [failures, asked, error] of cases) {
+  const dir = join(mkdtempSync(join(tmpdir(), 'latest-release-')), 'out');
+  const { fetch, times } = failing(compose, failures);
+  await assert.rejects(downloadLatestRelease(dir, { fetch, source, token: '', waits: [0, 0, 0] }), error);
+  assert.equal(times(), asked);
+  assert.equal(existsSync(dir), false, `nothing written: ${error}`);
+ }
+});

@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from 
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { laneTaskWindowHermes } from './lane-task-window-hermes';
+import { providerRefuses } from './task-window-fake.mjs';
 import { isEngineRead } from './fake-hermes.mjs';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
@@ -116,6 +117,11 @@ test('a Member who may write changes the priority and the model in place, and th
  await models.getByRole('combobox').selectOption('openrouter::fake-model-pro');
  await expect(details(page).getByRole('button',{name:'Model: openrouter: fake-model-pro'})).toBeVisible();
  expect([task(id).model_override,task(id).provider_override]).toEqual(['fake-model-pro','openrouter']);
+ // So is the thinking level, this Task's alone (#4908).
+ await details(page).getByRole('button',{name:'Thinking: The Agent’s own'}).click();
+ await details(page).getByRole('menuitemradio',{name:'High',exact:true}).click();
+ await expect(details(page).getByRole('button',{name:'Thinking: High'})).toBeVisible();
+ expect(task(id).reasoning_effort).toBe('high');
  await page.screenshot({path:'test-results/screenshots/task-window-edit-1280.png'});
 });
 
@@ -241,4 +247,55 @@ test('a model set without a provider is selected from the Engine catalog, not sh
  await details(page).getByRole('button',{name:'Model: fake-model'}).click();
  const models=details(page).getByRole('group',{name:'Model'});
  await expect(models.getByRole('combobox')).toHaveValue('openrouter::fake-model');
+});
+
+test('a Task the model account stopped says why with the way to Providers and goes on from there, and one held back is marked until it works again', async ({page,browser})=>{
+ const tasks=kanban();
+ const stopped=tasks.task({title:'Holiday gift guide',status:'running',assignee:adsProfile}).id, held=tasks.task({title:'Gift card page',status:'todo',assignee:adsProfile}).id;
+ providerRefuses(tasks,stopped,'custom rejected your API key.\n\nProvider said: HTTP 401: Incorrect API key provided.',{forGood:true});
+ const tile=(at:Page,id:string)=>at.locator(`#board-cols .kcard[data-card="${id}"]`);
+ await signIn(page,'omar@example.com',board);
+ await expect(tile(page,stopped).getByRole('img',{name:'Stopped after it failed'})).toBeVisible();
+ await tile(page,stopped).click();
+ const call=windowOf(page).getByRole('region',{name:'Stopped after it failed'});
+ await expect(call).toContainText('It failed and stopped. The provider refused the sign-in or the key.');
+ await call.getByRole('link',{name:'Check the agent’s model in Providers'}).click();
+ await expect(page).toHaveURL(/\/settings\?section=models$/);
+ await page.goBack();
+ await windowOf(page).getByRole('button',{name:'Continue'}).click();
+ await expect.poll(()=>task(stopped).status).not.toBe('blocked');
+ // Another one's try finds the account empty: the board on the screen says so.
+ providerRefuses(tasks,held,'Billing or credits exhausted: HTTP 402: Insufficient credits.');
+ await expect(tile(page,held)).toContainText('Waiting for the model provider');
+ // Somebody who cannot open Providers is told whom to ask, and the provider's own words reach no browser.
+ const context=await browser.newContext(); const other=await context.newPage();
+ const read=other.waitForResponse(response=>response.url().includes('/api/board/card?')&&response.url().includes(held));
+ await signIn(other,'reviewer@example.com',`${board}?card=${held}`);
+ const waiting=windowOf(other).getByRole('region',{name:'Waiting for the model provider'});
+ await expect(waiting).toContainText('The company’s account with the model provider has no credit left. The Task is tried again by itself every few minutes. Ask an Administrator of the company to check it in Settings.');
+ await expect(waiting.getByRole('link')).toHaveCount(0);
+ expect(await (await read).text()).not.toContain('Insufficient');
+ await context.close();
+ // The Engine tries it again, and this time the provider answers.
+ task(held).status='running'; const run=tasks.run(held,{profile:adsProfile}); tasks.event(held,'claimed',{assignee:adsProfile},run.id);
+ await expect(tile(page,held)).not.toContainText('Waiting for the model provider');
+});
+
+// #5419: a Task open over the board prints alone, with its description, its comments and its result.
+test('a Task printed holds its description, every comment and its result, without the board under it', async ({page})=>{
+ const tasks=kanban();
+ const id=tasks.task({title:'Spring catalogue',status:'done',assignee:adsProfile,body:'Write the spring catalogue.',result:'The catalogue is out.'}).id;
+ for(let n=1;n<=15;n++) tasks.comment(id,'Omar Abdo',`Note ${n} on the catalogue.`);
+ await signIn(page,'omar@example.com',`${board}?card=${id}`);
+ const sheet=windowOf(page);
+ await sheet.getByRole('tab',{name:/^Comments/}).click();
+ await expect(sheet.getByRole('tabpanel').locator('.lg-note')).toHaveCount(15);
+ await expect(page.locator('.board')).toBeVisible();
+ await page.emulateMedia({media:'print'});
+ await expect(sheet.locator('.cw-desc-sec')).toContainText('Write the spring catalogue.');
+ await expect(sheet.locator('.cw-result')).toContainText('The catalogue is out.');
+ await expect(sheet.getByRole('tabpanel').locator('.lg-note').last()).toBeVisible();
+ // The window runs on over the pages: nothing of it waits under a scroll of its own.
+ for(const part of ['.cw','.cw-body','.cw-main']) await expect.poll(()=>page.locator(part).evaluate(element=>element.scrollHeight-element.clientHeight),{message:part}).toBeLessThanOrEqual(1);
+ for(const round of ['.board','.shell-rail','.sidebar']) await expect(page.locator(round).first(),round).toBeHidden();
 });

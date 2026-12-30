@@ -1,0 +1,5 @@
+{
+ "issue": 5173,
+ "date": "2026-12-26",
+ "en": { "title": "The Agent knows the board beside its chat", "body": "Open a board beside a chat and your message says which one it is, so you can ask about it without naming it. Drag a Task or a node onto the message box to ask about that one." }
+}

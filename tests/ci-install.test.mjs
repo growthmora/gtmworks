@@ -46,13 +46,14 @@ test('the proof is one job with one matrix entry per area, every entry left to i
 const areaFns = ['first_install', 'companies', 'agents', 'agents_sandbox', 'backup', 'backup_engines', 'proxy', 'rollback', 'update', 'previous_archive', 'release_update', 'sandbox_update', 'sandbox_update_failed', 'staged_update', 'staged_update_failed', 'sandbox_rollback', 'sizes', 'engines_update', 'one_line', 'updater', 'company_agents'];
 // The proof's twenty-two areas (#1446's sandbox-update-failed and staged-update-failed, #553's agents-sandbox and backup-engines, #389's rollback, previous-archive, engines-update and staged-update, #483's release-update, #397's sandbox-update, #504's sandbox-rollback, #400's sizes, #443's updater, #4492's company-agents the last) in the order it has always run them, then the measurement: all of them in subshells when no
 // area is named, one area when one is (#406, #411).
-const allAreas = [...areaFns, 'measure', 'pair_handoff'];
+const allAreas = [...areaFns, 'measure', 'pages_switch', 'pair_handoff'];
 
 test('the dispatch names every area once, in the matrix, the measurement and all\'s own subshells', () => {
   // The measurement is outside the matrix: it is the `install-measure` job's (#408). So is the isolated pair handoff
-  // proof (#3502), run by hand alone (`./ci.sh install pair-handoff`) and in neither `all` nor CI's matrix.
-  assert.deepEqual(cases.map(({ name }) => name), ['all', ...matrix, 'measure', 'pair-handoff'], 'the matrix and the dispatch name the same areas');
-  assert.ok(!cases.find(({ name }) => name === 'all').commands.includes('pair_handoff'), 'all runs no pair handoff proof');
+  // proof (#3502), run by hand alone (`./ci.sh install pair-handoff`) and in neither `all` nor CI's matrix, and the pages'
+  // switch proof (#4495, `./ci.sh install pages-switch`).
+  assert.deepEqual(cases.map(({ name }) => name), ['all', ...matrix, 'measure', 'pair-handoff', 'pages-switch'], 'the matrix and the dispatch name the same areas');
+  assert.ok(!/pair_handoff|pages_switch/.test(cases.find(({ name }) => name === 'all').commands), 'all runs neither proof by hand');
   // A case runs its own area only: one command of the nine or the measurement, never more.
   for (const { name, commands } of cases) if (name !== 'all') {
     const calls = commands.split('; ');
@@ -92,7 +93,7 @@ test('the dispatch names every area once, in the matrix, the measurement and all
   const all = script.split('\n').find(line => /^ all\)/.test(line));
   assert.ok(all, 'no argument runs every area');
   const calls = [...all.matchAll(/\(([a-z][a-z0-9_]*)\)/g)].map(match => match[1]);
-  assert.deepEqual(calls, allAreas.filter(area => area !== 'pair_handoff'), 'all nine run in their order, each in its own subshell, and the measurement last');
+  assert.deepEqual(calls, allAreas.filter(area => area !== 'pair_handoff' && area !== 'pages_switch'), 'all nine run in their order, each in its own subshell, and the measurement last');
 });
 
 test('each entry runs its area with one command and holds no check of the proof', () => {
@@ -313,7 +314,7 @@ test('every ./ci.sh install area the checks document names is a case of the disp
   const doc = readFileSync('docs/agents/checks.md', 'utf8');
   const dispatches = new Set([...script.matchAll(/^ ([\w-]+)\)/gm)].map(([, name]) => name));
   const areas = new Set([...doc.matchAll(/\.\/ci\.sh install ([a-z][a-z-]*)/g)].map(([, area]) => area));
-  assert.deepEqual([...areas].sort(), ['agents', 'agents-sandbox', 'backup', 'backup-engines', 'companies', 'engines-update', 'first-install', 'measure', 'one-line', 'pair-handoff', 'previous-archive', 'proxy', 'release-update', 'rollback', 'sandbox-rollback', 'sandbox-update', 'sandbox-update-failed', 'sizes', 'staged-update', 'staged-update-failed', 'update', 'updater']);
+  assert.deepEqual([...areas].sort(), ['agents', 'agents-sandbox', 'backup', 'backup-engines', 'companies', 'engines-update', 'first-install', 'measure', 'one-line', 'pages-switch', 'pair-handoff', 'previous-archive', 'proxy', 'release-update', 'rollback', 'sandbox-rollback', 'sandbox-update', 'sandbox-update-failed', 'sizes', 'staged-update', 'staged-update-failed', 'update', 'updater']);
   for (const area of areas) assert.ok(dispatches.has(area), `./ci.sh install ${area}`);
 });
 
@@ -324,7 +325,7 @@ test('backup and restore is an area of its own and the first-install job no long
   assert.doesNotMatch(first, /backup/, 'the first-install area runs no backup check');
   assert.match(script, /^ backup\) backup;;$/m, 'the proof has a backup area of its own');
   // The area is one command of the repo, and its sentence names it on a failure.
-  assert.match(readFileSync(resolve('ci.sh'), 'utf8'), /install \[first-install \| companies \| agents \| agents-sandbox \| backup \| backup-engines \| proxy \| rollback \| update \| previous-archive \| release-update \| sandbox-update \| sandbox-update-failed \| staged-update \| staged-update-failed \| sandbox-rollback \| sizes \| engines-update \| one-line \| updater \| company-agents \| measure \| pair-handoff\]/);
+  assert.match(readFileSync(resolve('ci.sh'), 'utf8'), /install \[first-install \| companies \| agents \| agents-sandbox \| backup \| backup-engines \| proxy \| rollback \| update \| previous-archive \| release-update \| sandbox-update \| sandbox-update-failed \| staged-update \| staged-update-failed \| sandbox-rollback \| sizes \| engines-update \| one-line \| updater \| company-agents \| measure \| pages-switch \| pair-handoff\]/);
 });
 
 // #553: the two areas that held the install job longest are each split in two, every check kept and run once: the agents
@@ -381,7 +382,7 @@ test('the release-update area installs the latest published release and v0.3.0 f
   assert.doesNotMatch(area + one, /git (worktree|fetch|cat-file)|[0-9a-f]{40}/, 'no fixed commit');
   assert.equal((area.match(/v\d+\.\d+\.\d+/g) ?? []).every(tag => tag === 'v0.3.0'), true, 'the one fixed tag is v0.3.0');
   assert.match(one, /stable=\$\(node scripts\/latest-release\.mjs "\$dir" "\$1"\)/, 'the named release, by its tag');
-  assert.match(one, /sh "\$dir\/install\.sh" \|\| fail/, 'installed from its own install.sh');
+  assert.match(one, /\ninstall_published "\$dir" \|\| fail/, 'installed from its own install.sh, which install_published runs');
   assert.match(one, /cp "\$root\/release-first\/docker-compose\.install\.yml" "\$root\/release-first\/install\.sh" \. .*\n(?:.*\n)*?\s*sh install\.sh update(?: > [\w.-]+ 2>&1)? \|\| /, 'updated to this release with its two files');
   // The drop's backup: named, checked, before the first migration, restorable, and the old board gone after it.
   for (const check of ["grep -Fxq 'The backup passed its check.' stable-update.log", "(( backed < migrated && checked < migrated ))", "[[ -n $cutover ]] && (( cutover > answered ))",
@@ -874,6 +875,80 @@ test('pause_updater_timer stops the updater timer, waits for its run, and resume
     assert.equal(run(false, ordered, 'true').table, ordered, 'the updater line keeps its place among the settings');
     // A table that cannot be read at resume is never taken for an empty one: the table from before the pause goes back.
     assert.equal(run(false, `MAILTO=""\n${line}`, `touch "${dir}/unreadable"`).table, `MAILTO=""\n${line}`, 'an unreadable table gets the one from before the pause');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// #5217: an Engine that has just started again may read as working, or not at all, for a moment (run 51841815045), so
+// the cut-off part of company-agents looks again as the updater's timer does, for a bounded time.
+test('updater_until_read runs the updater again only while that Company waits as working or unread', () => {
+  const dir = mkdtempSync(resolve(tmpdir(), 'updater-until-read-'));
+  const lib = resolve('scripts/ci-install-lib.sh');
+  // Each look writes the next of these as the file of who waits, and the last one again after that.
+  const run = (looks, { status = 0 } = {}) => {
+    const cases = looks.map((lines, n) => `${n === looks.length - 1 ? '*' : n + 1}) printf '%s' '${lines}';;`).join(' ');
+    return spawnSync('bash', ['-c', `set -eo pipefail; . "${lib}"; cd "${dir}"; n=0
+gtmworks() { [ "$*" = updater ] || exit 9; n=$((n+1)); case $n in ${cases} esac > .gtmworks-agents-waiting; return ${status}; }
+sleep() { SECONDS=$((SECONDS+$1)); }
+updater_until_read first > /dev/null || { echo "failed $n"; exit 0; }
+echo "$n"`], { encoding: 'utf8' }).stdout.trim();
+  };
+  const first = why => `first 1 0 none ${why}\n`;
+  try {
+    assert.equal(run(['']), '1', 'nobody waits');
+    assert.equal(run([first('unread'), '']), '2', 'unread once, updated on the second look');
+    assert.equal(run([first('working'), first('unread'), '']), '3');
+    assert.equal(run([first('failed')]), '1', 'a start that failed is not looked at again');
+    assert.equal(run([first('backup')]), '1');
+    assert.equal(run(['other 1 0 none working\n']), '1', 'another Company is not waited for');
+    assert.equal(run([first('unread')]), '37', 'it stops after three minutes, a look every five seconds');
+    assert.equal(run([first('unread')], { status: 1 }), 'failed 1', 'an updater that fails fails at once');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const cutOff = script.slice(script.indexOf("echo '== a run cut off halfway is put right by the next one'"));
+  assert.match(cutOff, /^updater_until_read first \|\| \{.*\}\nfor folder in [^\n]*runs_release "\$folder" '# 0\.0\.3'/m);
+});
+
+// #5445: v0.3.0's installer was published before an installer repeated a deadlocked migration by itself (#983). Its cutover
+// met its own worker's reads (run 52188718859), it said "run the install command again", and the proof stopped there.
+test('install_published runs the install command again only for an installer that cannot repeat a deadlock itself', () => {
+  const dir = mkdtempSync(resolve(tmpdir(), 'install-published-'));
+  const deadlock = 'psql:/migrations/1_cutover.sql:57: ERROR:  deadlock detected';
+  const again = 'This release serves, but its cutover migrations did not apply: run the install command again.';
+  // Each run of the stand-in installer says the next of these and fails, then the runs after them succeed.
+  const run = (failures, { repeats = false } = {}) => {
+    rmSync(`${dir}/runs`, { force: true });
+    for (let n = 1; n <= 9; n += 1) rmSync(`${dir}/failure-${n}`, { force: true });
+    failures.forEach((lines, n) => writeFileSync(`${dir}/failure-${n + 1}`, `${lines.join('\n')}\n`));
+    writeFileSync(`${dir}/install.sh`, `${repeats ? "# grep -q 'ERROR:  deadlock detected' migrations.log\n" : ''}echo run >> '${dir}/runs'
+failure="${dir}/failure-$(wc -l < '${dir}/runs' | tr -d ' ')"
+if [ -f "$failure" ]; then cat "$failure" >&2; exit 3; fi
+echo installed
+`);
+    const out = spawnSync('bash', ['-c', `set -e; . scripts/ci-install-lib.sh; install_published "$1" || { echo "failed $?"; exit 0; }`, '_', dir], {
+      encoding: 'utf8', env: { ...process.env, RUNNER_TEMP: dir },
+    });
+    return { runs: readFileSync(`${dir}/runs`, 'utf8').trim().split('\n').length, out: out.stdout };
+  };
+  try {
+    assert.equal(run([]).runs, 1, 'an install that succeeds runs once');
+    const second = run([[deadlock, again]]);
+    assert.equal(second.runs, 2);
+    assert.ok(second.out.includes(deadlock) && second.out.includes('installed') && !second.out.includes('failed'), 'both runs are in the log');
+    const stuck = run(Array(9).fill([deadlock, again]));
+    assert.equal(stuck.runs, 5, 'five runs at most, as an installer that repeats it does');
+    assert.match(stuck.out, /failed 3/);
+    for (const [why, lines, options] of [
+      ['another failure of the cutover', ['ERROR:  column does not exist', again]],
+      ['a deadlock the installer did not ask to be run again for', [deadlock]],
+      ['an installer that repeats a deadlock itself', [deadlock, again], { repeats: true }],
+    ]) {
+      const { runs, out } = run([lines], options);
+      assert.equal(runs, 1, why);
+      assert.match(out, /failed 3/, why);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

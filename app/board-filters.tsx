@@ -7,7 +7,8 @@ import { lineChoices, lineKey } from '@/lib/board-lines.mjs';
 import type { CardLine } from '@/lib/business-lines-skill.mjs';
 import { CardLineName, useLineWords } from '@/app/card-line';
 import { searchedText } from '@/lib/board-search.mjs';
-import { holdsWords } from '@/lib/arabic-search.mjs';
+import { holdsWords, compareNames } from '@/lib/arabic-search.mjs';
+import { walkMenu } from '@/lib/menu-keys';
 
 // The board's filters (spec #831, #837, #2156; design-reference-card: renderBoard's #bf-who and #bf-proj, popHTML 'bf-who' and
 // 'bf-proj', bfMatch; the Engine's own page: BoardToolbar): by Assignee (everyone, no one, or an Agent) and by Business line (#1158):
@@ -15,7 +16,7 @@ import { holdsWords } from '@/lib/arabic-search.mjs';
 // (lib/board-lines.mjs lineChoices). Each is an icon button that shows its value once one is chosen and opens a menu of
 // radio items; Escape closes the menu back to its button, arrow keys move and wrap. The Assignees are made from the Tasks
 // the reader sees, so no Agent hidden from them is offered. A Task is given to an Agent only (ADR 0050 item 5), so no
-// person is offered. A Company with no line has no line filter. A filter lives in this page only.
+// person is offered. A Company with no line has no line filter. A filter lives in this browser tab only (app/narrowed.ts).
 export type FilterCard={agent:{id:string,name:string}|null,line?:CardLine|null};
 export type SearchCard=FilterCard&{id:string,title:string,description?:string,result?:string,summary?:string};
 // `line` is a line key (lib/board-lines.mjs lineKey) or 'all'.
@@ -43,7 +44,6 @@ const NoOne=({size}:{size:number})=><span className="cw-noone" style={{'--av':`$
 type Choice={value:string,label:ReactNode,lead?:ReactNode,checked?:boolean,role?:'menuitemcheckbox'|'menuitem',act?:()=>void};
 type Item=Choice|{heading:string}|'sep';
 const itemRoles='[role="menuitemradio"],[role="menuitemcheckbox"],[role="menuitem"]';
-const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
 
 function MenuItem({item,checked,choose}:{item:Choice,checked:boolean,choose:(item:Choice)=>void}) {
  const role=item.role??'menuitemradio';
@@ -66,10 +66,7 @@ function FilterMenu({id,label,value,shownValue,icon,items,onChoose=()=>{},classN
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); button.current?.focus(); return; }
   if(event.key==='Tab') { setOpen(false); return; }
-  const move=moves[event.key]; if(!move) return;
-  event.preventDefault();
-  const list=[...event.currentTarget.querySelectorAll<HTMLElement>(itemRoles)];
-  list[move(list.indexOf(event.target as HTMLElement),list.length)]?.focus();
+  walkMenu(event,itemRoles);
  };
  const chosen=value!=='all';
  return <span className={`bf-pick ${className}`.trim()}>
@@ -88,7 +85,7 @@ function FilterMenu({id,label,value,shownValue,icon,items,onChoose=()=>{},classN
 function useFilterItems(cards:FilterCard[],lines:{slug:string,name:string}[],filter:BoardFilter) {
  const {t}=useI18n();
  const words=useLineWords();
- const byName=(a:{name:string},b:{name:string})=>a.name.localeCompare(b.name);
+ const byName=(a:{name:string},b:{name:string})=>compareNames(a.name,b.name);
  const agents=[...new Map(cards.flatMap(card=>card.agent?[[card.agent.id,card.agent] as const]:[])).values()].sort(byName);
  const lineValues=lineChoices(lines,cards);
  const who=filter.who;

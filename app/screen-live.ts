@@ -16,8 +16,12 @@ import { movedCode } from '@/lib/holding.mjs';
 // nothing the person does arrives, and `reconnecting` says so (#4709); a move to another process of gtmworks's server, which
 // reconnects at once, does not. `press` sends one key to the Screen, for a phone's keyboard (app/screen-typing.ts), and
 // `typing` says that keyboard is open: a tap on the Screen, or a stream that comes back, then leaves the focus in its field.
+// The person who takes control has the keyboard on the Screen at once and keeps it (#5401): it goes there again as the Screen
+// is drawn again after a drop, unless they moved it to a button. `paste` puts their text in the Screen's own clipboard and
+// presses its paste keys. Nothing copied on the Screen comes back: the Engine's Xvnc runs with -SendCutText=0, so a person
+// who only watches never gets it (measured, #5401).
 export type Control = 'agent' | 'mine' | 'other';
-type Rfb = { viewOnly: boolean, background: string, scaleViewport: boolean, resizeSession: boolean, focusOnClick: boolean, disconnect: () => void, focus: () => void, sendKey: (keysym: number, code: string | null) => void, addEventListener: (type: string, listener: () => void) => void };
+type Rfb = { viewOnly: boolean, background: string, scaleViewport: boolean, resizeSession: boolean, focusOnClick: boolean, disconnect: () => void, focus: () => void, clipboardPasteFrom: (text: string) => void, sendKey: (keysym: number, code: string | null, down?: boolean) => void, addEventListener: (type: string, listener: () => void) => void };
 type Events = { taken: () => void, given: () => void, refused: (reason: 'held' | 'notAllowed' | 'failed') => void, lost: (cause: 'closed' | 'other') => void };
 
 // The channel noVNC reads one RFB stream from (core/websock.js attach: send, close, binaryType, the on* handlers,
@@ -37,14 +41,18 @@ class StreamChannel {
 
 // `movedCode`: another process of gtmworks's server carries the Screen from here on (#4494), and its socket is opened at once.
 const retryMs = 2000;
-export function useScreenLive({ company, agent, on, target, onStale }: { company: string, agent: string, on: boolean, target: React.RefObject<HTMLDivElement | null>, onStale: () => void }, events: Events) {
+// The Engine ends the stream of a page that sends it more (bots/desktop/rfb_filter.py: 256 KiB, the message's own bytes in it).
+const pasteLimit = 250_000;
+export function useScreenLive({ company, agent, on, label, target, onStale }: { company: string, agent: string, on: boolean, label: string, target: React.RefObject<HTMLDivElement | null>, onStale: () => void }, events: Events) {
   const [control, setControl] = useState<Control>('agent');
   const [by, setBy] = useState('');
   const [live, setLive] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const socket = useRef<WebSocket | null>(null);
   const handlers = useRef(events);
-  useEffect(() => { handlers.current = events; });
+  // The Screen's name for a screen reader; a renamed Agent changes no stream.
+  const named = useRef(label);
+  useEffect(() => { handlers.current = events; named.current = label; });
   const mine = useRef(false);
   // Control this page held when its socket dropped, until the next socket says who has it now.
   const regaining = useRef(false);
@@ -76,7 +84,13 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
       const client = new RFB(target.current, here, { shared: true });
       // The frame's own background shows around the Screen, in either theme, in place of noVNC's dark grey.
       client.background = 'transparent'; client.scaleViewport = true; client.resizeSession = false; client.focusOnClick = !typed.current; client.viewOnly = !mine.current;
-      client.addEventListener('connect', () => { if (channel === here) setLive(true); });
+      // What the keyboard is on while the Screen has it, for a screen reader.
+      const drawn = target.current.querySelector('canvas'); drawn?.setAttribute('role', 'application'); drawn?.setAttribute('aria-label', named.current);
+      client.addEventListener('connect', () => {
+        if (channel !== here) return;
+        setLive(true);
+        if (mine.current && !typed.current && document.activeElement === document.body) client.focus();
+      });
       client.addEventListener('disconnect', () => { if (rfb.current === client) rfb.current = null; if (channel === here) setLive(false); });
       rfb.current = client;
       here.opened();
@@ -139,6 +153,19 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
     if (listening.current?.readyState === WebSocket.OPEN) listening.current.send(text);
   }, []);
   const press = useCallback((keysym: number) => rfb.current?.sendKey(keysym, null), []);
+  const focus = useCallback(() => rfb.current?.focus(), []);
+  // `held` is what the person holds down to paste, which the Screen has too: Cmd reaches it as Alt and is let go first, and
+  // Ctrl stays down until they let it go. Pasted from the browser's menu, nothing is held.
+  const paste = useCallback((text: string, held: 'ctrl' | 'meta' | null) => {
+    if (new TextEncoder().encode(text).length > pasteLimit) return false;
+    const client = rfb.current;
+    if (!client || !mine.current) return true;
+    client.clipboardPasteFrom(text);
+    if (held === 'meta') { client.sendKey(0xffe9, 'MetaLeft', false); client.sendKey(0xffeb, 'MetaRight', false); }
+    client.sendKey(0xffe3, 'ControlLeft', true); client.sendKey(0x76, 'KeyV', true); client.sendKey(0x76, 'KeyV', false);
+    if (held !== 'ctrl') client.sendKey(0xffe3, 'ControlLeft', false);
+    return true;
+  }, []);
   const typing = useCallback((open: boolean) => { typed.current = open; if (rfb.current) rfb.current.focusOnClick = !open; }, []);
-  return { control, by, live, reconnecting, press, typing, mine: control === 'mine', closedByPerson: useCallback(() => { closed.current = true; }, []), take: useCallback(() => ask({ take: true }), [ask]), giveBack: useCallback(() => ask({ giveBack: true }), [ask]) };
+  return { control, by, live, reconnecting, press, focus, paste, typing, mine: control === 'mine', closedByPerson: useCallback(() => { closed.current = true; }, []), take: useCallback(() => ask({ take: true }), [ask]), giveBack: useCallback(() => ask({ giveBack: true }), [ask]) };
 }

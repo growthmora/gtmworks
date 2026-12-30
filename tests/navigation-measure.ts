@@ -23,18 +23,18 @@ export const clickPath: Step[] = [
   // The board is the Engine's own Kanban board (spec #831): a Card opens over it in the Card window (#835), whose own
   // 280ms rise is its allowance, and its 190ms leave runs before the board is shown again. The Card is the one
   // navigation.spec.ts puts on the lane's fake Engine, at a fixed id.
-  { name: 'open sheet', link: `#board-cols .kcard[data-card="${measuredCard}"] a`, path: '/work/kanban', search: `?card=${measuredCard}`, content: '.cw[open]', motion: { shown: 0, settled: 280 } },
-  { name: 'close sheet', link: '.cw[open] .cw-head .circle-btn[aria-label="Close the task"]', path: '/work/kanban', search: '', content: '.board', gone: '.cw[open]', motion: { shown: 190, settled: 190 } },
+  { name: 'open sheet', link: `#board-cols .kcard[data-card="${measuredCard}"] a`, path: '/work/kanban', search: `?card=${measuredCard}&board=default`, content: '.cw[open]', motion: { shown: 0, settled: 280 } },
+  { name: 'close sheet', link: '.cw[open] .cw-head .circle-btn[aria-label="Close the task"]', path: '/work/kanban', search: '?board=default', content: '.board', gone: '.cw[open]', motion: { shown: 190, settled: 190 } },
   // The Inbox opens from the rail's Inbox; Activity log from the rail's More.
   { name: 'inbox', link: '.shell-rail a[href$="/approvals"]', path: '/approvals', content: '.waiting-view', motion: opensPage },
   { name: 'activity log', open: '#btn-more', link: '.shell-rail [role="menu"] a[href$="/log"]', path: '/log', content: '.log-page', motion: opensPage },
 ];
-// An Agent face's own life is not part of opening a page (#133, #697): its breath, a state's loop and its dot's ring,
-// the CSS animations below by name, all of them infinite; the eyes' and the highlight's lean toward the pointer and the
-// tile's hover lift, the CSS transitions of these face parts (app/face.css); and its blinks, glances and moments, the
-// script animations components/face-life plays on a face's parts. Every other transition inside a face, its expression
+// An Agent face's own life is not part of opening a page (#133, #697): a state's loop and its dot's ring, the
+// CSS animations below by name, all of them infinite; the eyes' and the highlight's lean toward the pointer and the
+// tile's hover lift, the CSS transitions of these face parts (app/face.css); and its breath, blinks, glances and
+// moments, the script animations components/face-life plays on a face's parts. Every other transition inside a face, its expression
 // easing to a new state among them, is part of the page and is measured.
-export const faceAnimations = ['gw-face-breath', 'gw-face-bounce', 'gw-face-sway', 'gw-face-drift', 'gw-face-tick', 'gw-face-settle', 'gw-face-glow', 'gw-face-gaze', 'gw-face-swirl', 'gw-face-nudge', 'gw-dot-ping'];
+export const faceAnimations = ['gw-face-glow', 'gw-face-gaze', 'gw-face-swirl', 'gw-face-nudge', 'gw-dot-ping'];
 export const faceTransitions = '.face, .face .f-eyes, .face .f-specs';
 export const faceParts = '.face, .face *';
 // What a wait for motion to end leaves out (`motionEnded`, tests/settled.ts): an Agent face's own life.

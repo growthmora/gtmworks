@@ -67,7 +67,7 @@ export function AppsSheetProvider({company,slug,person,owner,children}:{company:
  useEffect(()=>()=>stopLeaving.current(),[]);
  const item=sheet.phase!=='closed'&&sheet.view?items?.find(entry=>entry.key===sheet.view):undefined;
  const opening=useRef(show); useLayoutEffect(()=>{ opening.current=show; });
- const value=useMemo<Apps>(()=>({company,person,open:(opener,app,agent,after)=>opening.current(opener,app,agent,after)}),[company,person]);
+ const value=useMemo<Apps>(()=>({company,person,slug,owner,open:(opener,app,agent,after)=>opening.current(opener,app,agent,after)}),[company,person,slug,owner]);
  return <AppsContext.Provider value={value}>
   <AppsSheetShown.Provider value={sheet.phase!=='closed'}>{children}</AppsSheetShown.Provider>
   {/* Drawn only while open or leaving, so a page with the sheet closed holds no dialog. It sits beside the frame, as the

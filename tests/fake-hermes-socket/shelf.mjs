@@ -1,4 +1,4 @@
-import { hex } from './words.mjs';
+import { goalSeenKick, hex } from './words.mjs';
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: what Hermes
 // Desktop's status stack above its composer shows (#1508, docs/engine-probes/conversation-socket.md section 13, lines
@@ -9,7 +9,8 @@ import { hex } from './words.mjs';
 // that asked `notify_on_complete` is told on its session as it ends (`status.update {kind: process}`) and the Engine
 // begins a Turn of its own there (20.4). The goal: `/goal <words>` (command.dispatch) keeps it, its `verify:`,
 // `constraints:` … lines its criteria (`contract`), and answers `type: send` (20.8, 20.9); session.control reads and acts on
-// it, each change sent as `session.control.update`. The to-do list: `todo_list` (through tool_call, 20.15) keeps the whole
+// it, each change sent as `session.control.update`. `/loop <words>` (slash.exec) keeps a loop on the session and
+// answers words, no message (hermes_cli/loops.py, #4828); `stop` lets it go. The to-do list: `todo_list` (through tool_call, 20.15) keeps the whole
 // list with its revision and sends it as `todo.updated`; session.resume carries it as `todo_state` (20.17).
 
 const contractFields={outcome:'outcome',goal:'outcome','done when':'outcome',verification:'verification',verify:'verification',
@@ -31,9 +32,10 @@ export function goalOf(text) {
  * @param {any} ctx the fake chat socket's parts
  */
 export function shelfOf(ctx) {
- const {state,emit}=ctx;
+ const {state,emit,settings}=ctx;
  const goals=/** @type {Map<string,any>} */(state.goals);
- const control=chat=>({goal:goals.get(chat.stored)??null,loop:null,heartbeat:null,revision:goals.has(chat.stored)?hex(16):'',updated_at:0});
+ const loops=/** @type {Map<string,any>} */(state.loops);
+ const control=chat=>{ const goal=goals.get(chat.stored)??null; const loop=loops.get(chat.stored)??null; return {goal,loop,heartbeat:null,revision:goal||loop?hex(16):'',updated_at:0}; };
  const changed=chat=>emit(chat,'session.control.update',{control:control(chat)});
  // A process ends: its exit code and output kept on its row, and a notice asked for told on its session, which then runs
  // a Turn of the Engine's own (20.3, 20.4).
@@ -64,6 +66,15 @@ export function shelfOf(ctx) {
    emit(chat,'todo.updated',kept);
    return {...kept,summary:{total:todos.length}};
   },
+  // `/loop <words>`: kept on the session; `stop` lets it go, and `status` says what is kept.
+  loopCommand(chat,arg) {
+   const words=arg.trim(); const kept=loops.get(chat.stored);
+   if(!words) return 'Usage: /loop [interval] <prompt> — see /loop help.';
+   if(words==='status') return kept?`↻ Loop (active): ${kept.prompt}`:'No active loop.';
+   if(words==='stop') { loops.delete(chat.stored); changed(chat); return kept?'✓ Loop stopped.':'No active loop.'; }
+   loops.set(chat.stored,{prompt:words,status:'active',created_at:Date.now()/1000}); changed(chat);
+   return `↻ Loop set: ${words}`;
+  },
   // `/goal <words>` (20.8): kept active, its turn count from 0 of 20, and sent as the person's message.
   goalCommand(chat,arg,ok,fail) {
    const words=arg.trim();
@@ -76,10 +87,21 @@ export function shelfOf(ctx) {
     goal.wait_barrier={type:'pid',target:Number(pid),reason:reason.join(' ')}; changed(chat);
     return ok({type:'exec',output:`⏳ Goal parked on pid ${pid} (${reason.join(' ')}). Loop pauses until it exits.`});
    }
+   // `/goal gate …` (hermes_cli/goal_command.py `_gate`): `clear` removes every gate; with `noGateClear` the Engine refuses it.
+   if(verb==='gate') {
+    const goal=goals.get(chat.stored); if(!goal) return fail(4004,'/goal gate clear: no active goal');
+    if(words.toLowerCase()!=='gate clear'||settings.noGateClear) return fail(4004,'/goal gate: refused');
+    const had=goal.gates.length; goal.gates=[]; changed(chat);
+    return ok({type:'exec',output:`✓ Cleared ${had} gate${had===1?'':'s'}.`});
+   }
    const {title,contract}=goalOf(words);
    goals.set(chat.stored,{title,status:'active',turns_used:0,max_turns:20,contract,subgoals:[],gates:[],created_at:Date.now()/1000});
    changed(chat);
-   return ok({type:'send',notice:`⊙ Goal set (20-turn budget): ${title}`,message:title});
+   // goal_kick_prompt (hermes_cli/goals/manager.py, read in the image of v1.1.0): a goal of 400 characters or more that the
+   // last message already said is answered with an instruction in its place.
+   const last=String((settings.sessions.get(chat.stored)?.messages??[]).findLast(row=>row.role==='user')?.content??'').split(/\s+/).join(' ');
+   const seen=title.length>=400&&last.includes(title)&&title.length>=0.8*last.length;
+   return ok({type:'send',notice:`⊙ Goal set (20-turn budget): ${title}`,message:seen?goalSeenKick:title});
   },
  };
  function act(chat,verb,ok,fail) {
@@ -118,8 +140,8 @@ export function shelfCalls(ctx) {
   }],
   [['session.control.read'],({ok,chatOf})=>{
    const chat=chatOf(); if(!chat) return true;
-   const goal=state.goals.get(chat.stored)??null;
-   return ok({control:{goal,loop:null,heartbeat:null,revision:goal?'r':'',updated_at:0}}),true;
+   const goal=state.goals.get(chat.stored)??null; const loop=state.loops.get(chat.stored)??null;
+   return ok({control:{goal,loop,heartbeat:null,revision:goal||loop?'r':'',updated_at:0}}),true;
   }],
   // goal.pause, goal.resume and goal.clear as /goal's own words run them (20.11 to 20.13); any other action is refused.
   [['session.control'],({params,ok,fail,chatOf})=>{

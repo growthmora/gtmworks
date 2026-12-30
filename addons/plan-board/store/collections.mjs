@@ -2,6 +2,7 @@ import { guest, visitor } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { askerReads, idOf, makesBoards, notFound, readBoard } from './access.mjs';
 import { nameOf } from './rows.mjs';
+import { nameOrder } from '../public/folded.mjs';
 
 // Board collections (#1383, spec #1365 story 23): the Company's named groups of boards. Its Members see them and filter
 // its boards page by one; a Member who makes boards makes, renames and deletes one, and puts a board they read in it or
@@ -34,7 +35,7 @@ export const collectionsStore=({inCompany})=>({
   collections:by=>by.role===guest||by.role===visitor||!by.person?Promise.resolve([]):inCompany(by,db=>db.query(`select c.id,c.name,
    coalesce((select array_agg(b.id order by b.made_at,b.id) from plan_board.collection_boards x join plan_board.boards b on b.id=x.board_id
     where x.collection_id=c.id and ${askerReads('x.board_id')}),'{}') as boards
-   from plan_board.collections c where c.company_id=$1 order by lower(c.name),c.made_at,c.id`,[by.company,by.person]),{snapshot:true}),
+   from plan_board.collections c where c.company_id=$1 order by ${nameOrder('c.name')},c.made_at,c.id`,[by.company,by.person]),{snapshot:true}),
   /** A new collection of the Company, by its name. @param {Asker} by @param {{name?:unknown}} body @returns {Promise<Collection>} */
   makeCollection:(by,body)=>inCompany(by,async db=>{
    changer(by);

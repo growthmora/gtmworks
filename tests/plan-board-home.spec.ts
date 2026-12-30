@@ -1,5 +1,5 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
-import type { APIRequestContext, Browser, Page } from '@playwright/test';
+import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { settled } from './settled';
@@ -186,6 +186,7 @@ const inside=(page:Page)=>page.frameLocator('iframe');
 const t=en;
 const [email,person]=['manager@example.com',people.manager];
 test(`a Member finds their boards on Home, their cards with their filters and their activity, on the dark page even where the device is light, and in colour-blind friendly mode (#1395)`,async({browser})=>{
+ const began=new Date().toDateString();
  await query(`update plan_board.person_settings set colour_blind=false where person_id='${person}'`);
  const {context,page,request}=await signedIn(browser,email,frame,{colorScheme:'light'});
  try {
@@ -313,7 +314,8 @@ test(`a Member finds their boards on Home, their cards with their filters and th
   await expect(inner.getByRole('heading',{level:1,name:t.myActivity})).toBeVisible();
   await settled(inner.locator('#mine-body'),'their activity');
   const entries=inner.locator('#my-activity > li[data-kind]');
-  await expect(inner.locator('#my-activity > li.acc-day').first()).toHaveText(t.today);
+  // Midnight between what they did and this look makes its day yesterday.
+  await expect(inner.locator('#my-activity > li.acc-day').first()).toHaveText(new Date().toDateString()===began?t.today:/^(Today|Yesterday)$/);
   await expect(entries.first()).toHaveAttribute('data-kind','card.label_added');
   await expect(entries.first()).toContainText(`Late post en`);
   await expect(entries.first().getByRole('link',{name:`Launch en`})).toHaveAttribute('href',`b/${board}`);
@@ -508,16 +510,56 @@ test(`an Administrator reads Home's feed, files and filters templates, puts Most
   await page.goto(`${frame}/views`);
   await settled(inner.locator('#company-views-body'),'Company views');
   await inner.locator('#company-views-filter').click();
+  // #5456: each due choice and Show completed is a line as a board's row is: its button where the boards' boxes are, its
+  // words beside it, and the whole line pressed. At a computer's width and at a phone's.
+  const box=async(locator:Locator)=>(await locator.boundingBox())!;
+  const boardRow=inner.locator('#company-boards label').first();
+  for(const width of [390,1440]) {
+   await page.setViewportSize({width,height:900});
+   const tick=await box(boardRow.locator('input')), row=await box(boardRow);
+   for(const id of ['due-any','due-overdue','due-week','due-none','company-completed']) {
+    const button=await box(inner.locator(`#${id}`)), words=await box(inner.locator(`#${id} + span`)), line=await box(inner.locator(`label:has(> #${id})`));
+    expect(words.x,`${id} at ${width}: its words are after its button`).toBeGreaterThanOrEqual(button.x+button.width);
+    expect(Math.abs((words.y+words.height/2)-(button.y+button.height/2)),`${id} at ${width}: on one line`).toBeLessThanOrEqual(3);
+    expect(Math.abs(button.x-tick.x),`${id} at ${width}: its button where a board's box is`).toBeLessThanOrEqual(1);
+    expect(Math.abs(line.width-row.width),`${id} at ${width}: a line as wide as a board's`).toBeLessThanOrEqual(1);
+   }
+  }
+  const overdue=inner.locator('label:has(> #due-overdue)'), end=await box(overdue);
+  await overdue.click({position:{x:end.width-4,y:end.height/2}});
+  await expect(inner.locator('#due-overdue')).toBeChecked();
+  await settled(inner.locator('#company-views-body'),'Company views under Overdue');
   await inner.locator('#due-week').check();
-  // The box is drawn by its label, which takes the click as a person's would; the Due choice's answer redraws the
-  // filters, so a click on the label it replaced is pressed again, and only while the box is still ticked.
+  // The Due choice's answer redraws the filters, so the next one is chosen once it is drawn. The box is drawn by its label,
+  // which takes the click as a person's would.
+  await settled(inner.locator('#company-views-body'),'Company views under Due this week');
   const completedBox=inner.locator('#company-completed');
-  await expect(async()=>{
-   if(await completedBox.isChecked()) await inner.locator('label.company-completed').click();
-   await expect(completedBox).not.toBeChecked({timeout:1000});
-  }).toPass();
+  await expect(completedBox).toBeChecked();
+  await inner.locator('label.company-completed').click();
+  await expect(completedBox).not.toBeChecked();
   await expect.poll(async()=>(await call(request,'GET','company-views')).body).toMatchObject({due:'week',completed:false});
   await testInfo.attach(`company-filters-en-dark`,{body:await page.screenshot(),contentType:'image/png'});
+
+  // #5456: Escape closes the filter from a choice in it, and the keyboard is on its button.
+  const filter=inner.getByRole('dialog',{name:en.filter}), opener=inner.locator('#company-views-filter');
+  await inner.locator('#due-week').focus();
+  await page.keyboard.press('Escape');
+  await expect(filter).toBeHidden();
+  await expect(opener).toBeFocused();
+  await expect(opener).toHaveAttribute('aria-expanded','false');
+  // And from the button that opened it. The shortcuts list open over it takes the press first, the filter staying.
+  await opener.press('Enter');
+  await expect(filter).toBeVisible();
+  await expect(opener).toBeFocused();
+  await page.keyboard.press('?');
+  const shortcuts=inner.locator('#shortcuts');
+  await expect(shortcuts).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(shortcuts).toBeHidden();
+  await expect(filter).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(filter).toBeHidden();
+  await expect(opener).toBeFocused();
  } finally { await context.close(); }
 });
 
@@ -528,7 +570,7 @@ test('every date a person\'s tables write stays on one line inside its badge, be
   const board=(await call(request,'POST','boards',{name:'Launch plan of the autumn season for every channel'})).body.id as string;
   const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Waiting for the last review of the texts and the pictures before they go out'})).body.id as string;
   const labels:string[]=[];
-  for(const [name,colour] of [['Photography and retouching','green'],['Waiting for approval','red'],['Autumn season launch','sky_bold']]) labels.push((await call(request,'POST',`boards/${board}/labels`,{name,colour})).body.id as string);
+  for(const [name,colour] of [['Photography and retouching','green'],['Waiting for approval','red'],['Autumn season launch','sky_bold'],['','yellow']]) labels.push((await call(request,'POST',`boards/${board}/labels`,{name,colour})).body.id as string);
   const year=new Date().getFullYear();
   const dates={
    'one date':{start:null,due:`${year}-12-20T10:00:00.000Z`},
@@ -545,15 +587,29 @@ test('every date a person\'s tables write stays on one line inside its badge, be
   expect((await call(request,'PUT','company-views',{boards:[board],view:'table',due:'any',completed:true})).status).toBe(200);
 
   const inner=page.frameLocator('iframe');
-  /** Each card's badge: how many lines its words take, whether their box lies inside the badge's, and the name's lines. */
+  /**
+   * Each card's badge: how many lines its words take, whether their box lies inside the badge's, and the name's lines; and
+   * whether each of its labels holds its name (#4891): on one line, inside its chip or cut there with an ellipsis, the chip
+   * inside its cell, clear of the other chips and wide enough to read, as the card's name beside them is. A label with no
+   * name is a chip of its colour, wide enough to see.
+   */
   const drawn=(table:string)=>inner.locator(table).evaluate((element,ids)=>Object.fromEntries(Object.entries(ids).map(([form,id])=>{
-   const row=element.querySelector(`[data-card="${id}"]`)!, badge=row.querySelector('.dates-badge')!, words=badge.lastElementChild!;
-   const linesOf=(of:Element)=>{ const range=document.createRange(); range.selectNodeContents(of); return new Set([...range.getClientRects()].map(box=>Math.round(box.top))).size; };
-   const box=badge.getBoundingClientRect(), text=words.getBoundingClientRect();
-   const inside=text.top>=box.top-.5&&text.bottom<=box.bottom+.5&&text.left>=box.left-.5&&text.right<=box.right+.5;
-   return [form,{lines:linesOf(words),inside,nameWraps:linesOf(row.querySelector('.my-card-name')!)>1}];
+   const row=element.querySelector(`[data-card="${id}"]`)!, badge=row.querySelector('.dates-badge')!, words=badge.lastElementChild!, name=row.querySelector('.my-card-name')!;
+   const wordsOf=(of:Element)=>{ const range=document.createRange(); range.selectNodeContents(of); return range; };
+   const linesOf=(of:Element)=>new Set([...wordsOf(of).getClientRects()].map(box=>Math.round(box.top))).size;
+   const within=(part:DOMRect,whole:DOMRect,sides=true)=>part.top>=whole.top-.5&&part.bottom<=whole.bottom+.5&&(!sides||part.left>=whole.left-.5&&part.right<=whole.right+.5);
+   const chips=[...row.querySelectorAll('.chip.label')], boxes=chips.map(chip=>chip.getBoundingClientRect());
+   const labels=chips.map((chip,at)=>{
+    const box=boxes[at]!;
+    if(chip.querySelector('.visually-hidden')) return {unnamedWide:box.width>=40};
+    // An ellipsis is drawn only by a block that clips its own words, never by a flex box.
+    const style=getComputedStyle(chip), cuts=['hidden','clip'].includes(style.overflowX)&&style.textOverflow==='ellipsis'&&['block','inline-block'].includes(style.display);
+    const clear=boxes.every((other,place)=>place===at||other.left>=box.right-.5||other.right<=box.left+.5||other.top>=box.bottom-.5||other.bottom<=box.top+.5);
+    return {lines:linesOf(chip),inside:within(wordsOf(chip).getBoundingClientRect(),box,!cuts),inCell:within(box,chip.closest('td')!.getBoundingClientRect()),clear,readable:box.width>=100};
+   });
+   return [form,{lines:linesOf(words),inside:within(words.getBoundingClientRect(),badge.getBoundingClientRect()),nameWraps:linesOf(name)>1,nameReadable:name.closest('th')!.getBoundingClientRect().width>=100,labels}];
   })),cards);
-  const expected={lines:1,inside:true,nameWraps:true};
+  const expected={lines:1,inside:true,nameWraps:true,nameReadable:true,labels:[...Array(3).fill({lines:1,inside:true,inCell:true,clear:true,readable:true}),{unnamedWide:true}]};
   for(const [path,body,table] of [['views','#company-views-body','#company-table'],['cards','#mine-body','#my-cards']] as const) for(const width of [1920,1440,390]) {
    await page.setViewportSize({width,height:1006});
    await page.goto(`${frame}/${path}`);

@@ -7,6 +7,7 @@
 // an Agent's page, is a `ReadRegion`: each part that reads says so with `useReadOpen`, and the region is busy while any
 // of them is.
 import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore, type ComponentPropsWithoutRef } from 'react';
+import { readOrder, type ReadOrder } from '@/lib/read-order';
 
 type Reads={hold:()=>()=>void,subscribe:(listener:()=>void)=>()=>void,busy:()=>boolean};
 function makeReads():Reads {
@@ -32,4 +33,15 @@ export function ReadRegion({children,busy:also=false,...props}:ComponentPropsWit
 export function useReadOpen(open:boolean) {
  const region=useContext(Region);
  useLayoutEffect(()=>open&&region?region.hold():undefined,[open,region]);
+}
+
+/** A part's own reads (#4455, #4772): the order they are asked through (lib/read-order.ts), so an older answer never replaces a newer
+ * one, and whether one is out, which the nearest `ReadRegion` is told too, so the part that orders its reads says when it
+ * settled with nothing more to write. `atOnce`: the part reads as it is drawn, so it is busy from its first frame. A part
+ * that reads again on a timer, with nothing for a person to wait for, takes `useState(readOrder)` instead and stays quiet. */
+export function useReads(atOnce=false):readonly [ReadOrder,boolean] {
+ const [out,setOut]=useState(atOnce?1:0);
+ const [reads]=useState(()=>readOrder(setOut));
+ useReadOpen(out>0);
+ return [reads,out>0];
 }

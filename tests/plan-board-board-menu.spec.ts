@@ -95,13 +95,13 @@ test('through the gate, each board setting changes what every role may do, and a
   expect((await call(member.request,'PATCH',`boards/${board}`,{name:'  Content   plan '})).body).toEqual({id:board,name:'Content plan'});
   expect((await call(member.request,'PATCH',`boards/${board}`,{description:'The plan for December.\n'})).body).toEqual({id:board,description:'The plan for December.'});
 
-  // Who may comment, for each role: its Admin, Member, Observer, Company Viewer (an Observer), a Member of the Company
-  // not on it, and a Company Administrator not on it.
+  // Who may comment, for each role: its Admin, Member, Observer, Company Viewer (who only reads, whatever the setting), a
+  // Member of the Company not on it, and a Company Administrator not on it.
   const roles=[admin,member,observer,viewer,outsider,owner];
   const comments=async()=>Promise.all(roles.map(async who=>(await call(who.request,'GET',`boards/${board}`)).body.you.mayComment));
   expect(await comments()).toEqual([true,true,false,false,false,true]);
-  for(const [commenting,may] of [['disabled',[false,false,false,false,false,false]],['observers',[true,true,true,true,false,true]],
-   ['company',[true,true,true,true,true,true]],['public',[true,true,true,true,true,true]],['members',[true,true,false,false,false,true]]] as const) {
+  for(const [commenting,may] of [['disabled',[false,false,false,false,false,false]],['observers',[true,true,true,false,false,true]],
+   ['company',[true,true,true,false,true,true]],['public',[true,true,true,false,true,true]],['members',[true,true,false,false,false,true]]] as const) {
    expect((await call(admin.request,'PATCH',`boards/${board}`,{commenting})).status).toBe(200);
    expect(await comments(),commenting).toEqual(may);
   }
@@ -301,7 +301,10 @@ test('while a board is being copied the panel says so, and a second press makes 
   let asked=0; let answer=()=>{}; const held=new Promise<void>(resolve=>{ answer=resolve; });
   await admin.page.route(`**/plan/addon/api/boards/${board}/copy`,async route=>{ asked++; await held; await route.continue(); });
   await openPanel(inner,en,'copy');
-  await inner.locator('#copy-board-name').fill('Next year');
+  // The old name is chosen whole, so the new one is typed over it (#5218).
+  await expect(inner.locator('#copy-board-name')).toHaveValue('A year of posts');
+  await expect(inner.locator('#copy-board-name')).toBeFocused();
+  await inner.locator('#copy-board-name').pressSequentially('Next year');
   await inner.locator('#copy-board-button').click();
   await expect(inner.getByText(en.copyBoardWorking)).toBeVisible();
   await expect(inner.locator('#copy-board-button')).toBeDisabled();

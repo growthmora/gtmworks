@@ -35,10 +35,14 @@ test('every job has a time limit, so a hung job fails in minutes, not after GitH
   }
 });
 
-test('a job of the full check has a ceiling for a hang, never a limit near its own time, and no workflow step has one', () => {
+test('a job of the full check has a ceiling for a hang, never a limit near its own time, and no workflow step has one but a first checkout', () => {
   for (const name of fullCheck) {
     assert.ok(jobs[name]['timeout-minutes'] >= hangCeiling, `${name}'s limit is at least ${hangCeiling} minutes, so a slow run is not cancelled`);
-    for (const [index, step] of (jobs[name].steps ?? []).entries()) assert.equal(step['timeout-minutes'], undefined, `${name}: step ${index + 1} carries no time limit`);
+    for (const [index, step] of (jobs[name].steps ?? []).entries()) {
+      // #5113: a first checkout that reaches its limit cancels nothing: it is checked out again (tests/ci-checkout.test.mjs).
+      if (step.id === 'checkout' && step.uses?.startsWith('actions/checkout@') && step['continue-on-error'] === true) continue;
+      assert.equal(step['timeout-minutes'], undefined, `${name}: step ${index + 1} carries no time limit`);
+    }
   }
 });
 

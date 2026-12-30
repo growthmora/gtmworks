@@ -1,7 +1,7 @@
-import { api, editRefusal, el, later, notice, t } from './shared.js';
+import { addressInApp, api, editRefusal, el, later, notice, readLimit, t } from './shared.js';
 import { refresh, write } from './board.js';
 import { draw, fileAddress } from './lists.js';
-import { cardOf, colourWords, day, drawCard, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
+import { cardOf, cardWindow, colourWords, day, drawCard, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
 import { agentFace, withPhoto } from './faces.js';
 import { drawMarkdown } from './description.js';
 import { valueWords } from './activity-words.js';
@@ -15,6 +15,7 @@ import { agentsOffered, commentEditor } from './comment-editor.js';
 import { cardOpening, writeTimer } from './timings.js';
 import { drawIn } from './draw-in.js';
 import { writtenIn } from './writing.js';
+import { commentPath } from './note-path.js';
 
 /** When this area starts among the board page's (../../areas.mjs pageAreas). */
 export const starts = { when: 'board' };
@@ -30,8 +31,14 @@ let cardHistory = null, historyFailed = false, details = false, composing = fals
  * drawn as the newest, so a read asked before it, which may not hold it, is never drawn over it.
  */
 const history = readOrder();
-const drawnChange = () => history.drawNewest(history.next());
-let readingOlder = false, loadedOlder = false;
+/** A change of card `id` kept. Another card's read goes on (#5455), and one let go before any was drawn is asked again. */
+function drawnChange(id) {
+  if (held.opened !== id) return;
+  history.drawNewest(history.next());
+  if (cardHistory?.card !== id) readHistory();
+}
+/** `olderFailed`: the last older page asked for failed, so only its button asks for it again (#5156). */
+let readingOlder = false, olderFailed = false, loadedOlder = false;
 // The older pages' reads, one at a time, in the same order: a card opened anew fences the last card's.
 const olderReads = readOrder();
 let editingComment = null, deletingComment = null, reactingTo = null, scrollToComment = false;
@@ -55,16 +62,32 @@ export function startHistory(id) {
   // A card opened anew is timed to its description drawn (#3419).
   if (id) cardOpening();
   history.anew(); olderReads.anew();
-  cardHistory = null; historyFailed = false; editingComment = null; deletingComment = null; reactingTo = null; editEditor = null; readingOlder = false; loadedOlder = false; composing = false;
+  cardHistory = null; historyFailed = false; editingComment = null; deletingComment = null; reactingTo = null; editEditor = null; readingOlder = false; olderFailed = false; loadedOlder = false; composing = false;
   // The box is the card's: what is typed in it is posted on it, whichever card is open when it is sent.
   composerEditor = id && mayComment() ? composerOf(id) : null;
+  composing = Boolean(composerEditor?.area.value.trim());
   scrollToComment = Boolean(linkedComment());
   // The card just opened shows that its history is on its way, and its own box, never the last card's.
   if (id) { drawHistory(); readHistory(); } else historyBox.replaceChildren();
 }
 /** The card's comment box: what is typed in it is posted on that card. @param {string} id */
-const composerOf = id => commentEditor({ label: t('writeComment'), save: (text, draft) => postComment(id, text, draft),
-  left: () => { composing = false; drawHistory(); historyBox.querySelector('[data-focus="compose"]')?.focus(); } });
+function composerOf(id) {
+  const box = () => cardWindow.querySelector('.card-window');
+  // The card takes the keyboard out of its box, so its letters work (#5455). A person who is elsewhere is not pulled back.
+  const toCard = () => { if (editor.element.contains(document.activeElement)) box()?.focus({ preventScroll: true }); };
+  // Saved, or left empty with Escape, the box closes to its button: the next comment is one press away.
+  const close = () => { if (composerEditor !== editor) return; toCard(); composing = false; drawHistory(); };
+  const editor = commentEditor({ place: `comment:${id}`, label: t('writeComment'), saved: close, left: close,
+    // As it is sent, not once it is answered: J pressed meanwhile goes to the next card, not among the words sent. One
+    // that was not saved keeps its words in the box, and the keyboard comes back to them unless the person went on.
+    save: async (text, draft) => {
+      toCard();
+      const saved = await postComment(id, text, draft);
+      if (!saved && composerEditor === editor && document.activeElement === box()) editor.area.focus();
+      return saved;
+    } });
+  return editor;
+}
 /** The open card's comment box as the board lets the person comment now: made if it lets them since the card opened, and
  * none while it does not, its draft kept (#3703's review). */
 /** Why this card's comment box is not offered: archived, for one who comments on the board's cards; else what they do next. */
@@ -99,7 +122,8 @@ export function readHistory() {
   if (!id || visiting) { drawHistory(); return; }
   const mine = history.next();
   const done = hold('card');
-  api('GET', `cards/${id}/history`).then(read => {
+  // One never answered fails at its limit, so the card says so and offers it again, never reading for ever (#5156).
+  api('GET', `cards/${id}/history`, undefined, false, {}, readLimit).then(read => {
     if (held.opened !== id || history.older(mine)) return;
     if (loadedOlder) {
       const kept = keepOlder(read);
@@ -112,7 +136,8 @@ export function readHistory() {
     if (!historyFailed && JSON.stringify(read) === JSON.stringify(cardHistory)) return;
     cardHistory = read; historyFailed = false;
     drawHistory();
-  }, () => { if (history.older(mine)) return; historyFailed = true; drawHistory(); }).finally(() => {
+    // A failed read says nothing while a later one is asked: that one says how the history stands.
+  }, () => { if (history.older(mine) || history.asked() > mine) return; historyFailed = true; drawHistory(); }).finally(() => {
     done();
     // An Agent at work on the card is followed until its Run ends: what it writes, or that it failed, shows without a reload.
     // A read another card's or a later read took over leaves that one's timer as it is.
@@ -129,13 +154,13 @@ async function readOlder(untilLinked = false) {
   const id = held.opened, from = cardHistory?.cursor, entries = details && !untilLinked ? cardHistory?.entriesBefore : null;
   if (!id || !(from || entries) || readingOlder) return;
   const page = cardHistory, mine = olderReads.next();
-  readingOlder = true;
+  readingOlder = true; olderFailed = false;
   let failed = false;
   // The card is busy until the page is read and drawn (#2890).
   const done = hold('card');
   try {
     try {
-      const read = await api('GET', `cards/${id}/history?${new URLSearchParams({ ...(from ? { before: from } : {}), ...(entries ? { entries } : {}) })}`);
+      const read = await api('GET', `cards/${id}/history?${new URLSearchParams({ ...(from ? { before: from } : {}), ...(entries ? { entries } : {}) })}`, undefined, false, {}, readLimit);
       // The card closed or another read took over meanwhile: the page read is not this card's any more, and is dropped.
       if (held.opened === id && cardHistory === page && cardHistory?.cursor === from) {
         cardHistory.comments = [...cardHistory.comments, ...read.comments.filter(one => !cardHistory.comments.some(seen => seen.id === one.id))];
@@ -147,7 +172,7 @@ async function readOlder(untilLinked = false) {
     finally { if (!olderReads.older(mine)) readingOlder = false; }
     // A card left, or a request that replaced this one, draws nothing: the card open now owns the box.
     if (!olderReads.draw(mine) || held.opened !== id) return;
-    if (failed) { notice(t('loadFailed')); drawHistory(); return; }
+    if (failed) { olderFailed = true; notice(t('loadFailed')); drawHistory(); return; }
     drawHistory();
   } finally { done(); }
   if (untilLinked && cardHistory && linkedComment() && !cardHistory.comments.some(one => one.id === linkedComment())) {
@@ -182,6 +207,11 @@ function describe(entry) {
       if (entry.kind === 'card.field_cleared') return t('historyFieldCleared', name);
       return t(entry.kind === 'card.field_set' ? 'historyFieldSet' : 'historyFieldChanged', name, valueWords({ kind: after.kind }, after.value, { option: after.option }));
     }
+    // Its content submitted for review, and the reviewer's answers (#5555).
+    case 'card.content_submitted': return t('historyContentSubmitted', String(after.version));
+    case 'card.content_withdrawn': return t('historyContentWithdrawn', String(after.version));
+    case 'card.content_answered': return t({ changes: 'historyContentChanges', rejected: 'historyContentRejected' }[after.answer] ?? 'historyContentAccepted', String(after.version));
+    case 'card.content_allowed': return t('historyContentAllowed');
     default: return t('historyChanged');
   }
 }
@@ -224,14 +254,15 @@ function drawHistory() {
   if (cardHistory?.cursor || olderEntries) historyBox.append(el('button', { type: 'button', id: 'history-more', 'data-focus': 'history-more', disabled: readingOlder,
     text: t(olderEntries ? 'loadOlderActivity' : 'loadOlderComments'), onclick: () => readOlder() }));
   // Focus stays where it was: in the same box being typed in, or on the control drawn in the place of the one pressed.
-  if (focusedIn?.isConnected) { focusedIn.focus(); if (keptAt) focusedIn.setSelectionRange(...keptAt); }
+  if (focusedIn?.isConnected) { focusedIn.focus({ preventScroll: true }); if (keptAt) focusedIn.setSelectionRange(...keptAt); }
   else if (focusedIn) (focusKey && historyBox.querySelector(`[data-focus="${focusKey}"]`) || historyBox.querySelector('.details'))?.focus();
   // A comment's address opens the card at that comment, reading the older pages until it is in (#1718).
   const linked = linkedComment();
   if (cardHistory && linked && scrollToComment) {
     const item = historyBox.querySelector(`[data-comment="${linked}"]`);
     if (item) { scrollToComment = false; item.scrollIntoView({ block: 'center' }); }
-    else if (cardHistory.cursor) readOlder(true);
+    // A page that failed is asked again by its button, which goes on to the comment, never by the drawing itself: that reads for ever (#5156).
+    else if (cardHistory.cursor) { if (!olderFailed) readOlder(true); }
     else { scrollToComment = false; notice(t('linkedCommentGone')); }
   }
 }
@@ -261,8 +292,9 @@ function drawComment(comment) {
     // A member Agent's own comment (#3421) is for nobody.
     comment.agent && comment.person?.id !== comment.agent.id ? el('span', { class: 'muted', text: `${t('agentFor', nameOf(comment.person))} ` }) : null,
     comment.copiedFrom ? el('span', { class: 'muted', text: `${t('copiedCommentBy', nameOf(comment.copiedFrom))} ` }) : null,
+    // Its time is a place on this page: the link takes the page's query, the board's filter, as it is pressed (#5009).
     comment.pending ? el('time', { class: 'time', datetime: comment.madeAt, text: when(comment.madeAt) })
-      : el('a', { class: 'time', href: commentAddress(id), 'data-focus': `time-${id}`, title: t('commentLink') }, el('time', { datetime: comment.madeAt, text: when(comment.madeAt) })),
+      : el('a', { class: 'time', href: commentAddress(id), onclick: event => { event.currentTarget.search = location.search; }, 'data-focus': `time-${id}`, title: t('commentLink') }, el('time', { datetime: comment.madeAt, text: when(comment.madeAt) })),
     comment.editedAt ? el('span', { class: 'muted', text: ` (${t('edited')})` }) : null);
   const parts = [meta];
   if (editingComment === id && editEditor) parts.push(editEditor.element);
@@ -370,7 +402,7 @@ async function postComment(id, text, draft) {
     return false;
   }
   // A read of the history begun before this write may not hold it: it is let go when it comes.
-  drawnChange();
+  drawnChange(id);
   if (at >= 0) {
     // A history read meanwhile that holds it already keeps that one.
     if (cardHistory.comments.some(one => one.id === made.id)) cardHistory.comments.splice(at, 1); else cardHistory.comments[at] = made;
@@ -381,6 +413,7 @@ async function postComment(id, text, draft) {
   return true;
 }
 function editComment(comment) {
+  const owner = cardHistory?.card;
   editingComment = comment.id;
   deletingComment = null;
   // Closed only while it is still the edit open: a save answered after another edit was opened leaves that one be.
@@ -391,7 +424,7 @@ function editComment(comment) {
   const editor = commentEditor({ body: comment.body, known: comment.mentions, label: t('editComment'), cancel: stop, saved: stop, save: async text => {
     const made = await write('PATCH', `comments/${comment.id}`, { body: text });
     if (!made) return false;
-    replaceComment(made);
+    replaceComment(made, owner);
     // An edit that newly mentions an Agent asks it too (#1384).
     if (made.agents?.some(agent => !(comment.agents ?? []).some(one => one.id === agent.id))) readHistory();
     return true;
@@ -406,19 +439,21 @@ async function deleteComment(comment) {
   // The card whose comment it was, as it is now: another may be open by the time the answer comes.
   const owner = cardHistory?.card;
   const gone = await write('DELETE', `comments/${comment.id}`);
-  if (gone) drawnChange();
+  if (gone) drawnChange(owner);
   if (gone && owner) countComments(owner, -1);
   if (gone && cardHistory?.card === owner) cardHistory.comments = cardHistory.comments.filter(one => one.id !== comment.id);
   drawHistory();
   historyBox.querySelector('.comment-input, .details')?.focus();
 }
 async function react(comment, emoji, on) {
+  const owner = cardHistory?.card;
   const made = await write('PUT', `comments/${comment.id}/reactions`, { emoji, on });
-  if (made) replaceComment(made);
+  if (made) replaceComment(made, owner);
 }
-function replaceComment(made) {
-  if (!cardHistory) return;
-  drawnChange();
+/** @param {any} made @param {string} [owner] the card it is on: another may be open by the time the answer comes */
+function replaceComment(made, owner) {
+  drawnChange(owner);
+  if (!cardHistory || cardHistory.card !== owner) return;
   cardHistory.comments = cardHistory.comments.map(one => one.id === made.id ? made : one);
   drawHistory();
 }
@@ -461,7 +496,7 @@ function reply(comment) {
 }
 /** A comment's address, as gtmworks shows it (the frame's, not the Add-on's own), copied. */
 async function copyCommentLink(id) {
-  const link = new URL(commentAddress(id), document.baseURI).href.replace('/plan/addon/', '/plan/');
+  const link = addressInApp(commentPath(held.opened, id));
   try { await navigator.clipboard.writeText(link); notice(t('commentLinkCopied')); } catch { notice(link); }
 }
 /** The open card watched, or no longer: the person's own. */
@@ -476,5 +511,5 @@ export function watchCard(card) {
 
 /** What this area sets going once every area of the page is read: its listeners and its first drawing. */
 export function start() {
-  addEventListener('hashchange', () => { scrollToComment = true; drawHistory(); dispatchEvent(new Event('planboard:address')); });
+  addEventListener('hashchange', () => { scrollToComment = true; olderFailed = false; drawHistory(); dispatchEvent(new Event('planboard:address')); });
 }

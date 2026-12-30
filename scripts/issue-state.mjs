@@ -1,8 +1,10 @@
 // No issue stays without a state (#2903, Omar's triage rules of 2026-12-12, `docs/agents/triage-labels.md`): an issue opened
 // with none of the five states gets `needs-triage`, so triage sees it. A `flaky` issue is left alone: its life is the
-// recorder's (scripts/flaky-record.mjs, #2902). Run by `.github/workflows/issue-state.yml` on `issues: opened`, with `gh`
-// and a GITHUB_TOKEN of `issues: write`. The labels are read from the issue as it is now, not from the event, so a state a
-// person added in the seconds after opening it is seen. A failed read or write is a warning and turns the job red: the
+// recorder's (scripts/flaky-record.mjs, #2902). A wayfinder map and its tickets (a `wayfinder:` label) stay stateless too:
+// they are decisions, not build work, and carry no triage label (docs/agents/issue-tracker.md, "Wayfinding operations",
+// #5543). Run by `.github/workflows/issue-state.yml` on `issues: opened`, with `gh` and a GITHUB_TOKEN of `issues: write`.
+// The labels are read from the issue as it is now, not from the event, so a state a person added in the seconds after
+// opening it is seen. A failed read or write is a warning and turns the job red: the
 // trigger is `opened` alone, so nothing else would give the issue its state, and a red run is seen.
 // shortcut: a state a person adds between the read and the write is kept, and the issue carries `needs-triage` beside it
 // until triage removes it; the finder (scripts/finding.mjs) already treats such an issue as moved on. Upgrade when seen. No title is read: an issue's area is its `area:` label, set at triage.
@@ -18,8 +20,10 @@ export const STATES = ['needs-triage', 'needs-info', 'ready-for-agent', 'ready-f
 /** The names of an issue's labels, as REST gives them (objects) or as strings. */
 export const labelNames = issue => (issue?.labels ?? []).map(label => typeof label === 'string' ? label : label.name);
 
-/** Whether an issue with these labels needs `needs-triage`: it carries no state and is not `flaky`. */
-export const needsState = labels => !labels.some(label => STATES.includes(label) || label === 'flaky');
+const isWayfinder = label => label.startsWith('wayfinder:');
+
+/** Whether an issue with these labels needs `needs-triage`: it carries no state, is not `flaky` and is no wayfinder map or ticket. */
+export const needsState = labels => !labels.some(label => STATES.includes(label) || label === 'flaky' || isWayfinder(label));
 
 /** The mark of a findings ticket, as scripts/finding.mjs writes it (`TICKET`; the workflow checks out this file alone, so it
  * is written here again, and tests/issue-state.test.mjs holds the two equal). */
@@ -46,7 +50,8 @@ export function run({ issue, repository, gh }) {
     return 'left';
   }
   if (!needsState(labels)) {
-    console.log(`#${issue} has a state or is flaky (${labels.join(', ')}): left as it is`);
+    const why = labels.some(isWayfinder) ? 'is a wayfinder map or ticket' : 'has a state or is flaky';
+    console.log(`#${issue} ${why} (${labels.join(', ')}): left as it is`);
     return 'left';
   }
   try {

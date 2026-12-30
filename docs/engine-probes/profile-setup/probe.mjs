@@ -97,7 +97,7 @@ async function boardWorker(profile,lines) {
  for(const session of workers) { const read=await toolAnswers(profile,session.id); if(read.length&&(await must('read',manage(`/api/sessions/${encodeURIComponent(session.id)}/messages${q(profile)}&order=oldest&limit=5`))).messages.some(one=>String(one.content).includes(marker))) { answers=read; break; } }
  return {status:done.status,sent,answers};
 }
-const where=['CALL terminal {"command":"pwd; hostname; id -un; ls /opt/data/profiles 2>&1 | head -1"}',call('read_file',{path:'/opt/data/config.yaml'}),call('execute_code',{code:'import os; print(os.getcwd(), os.path.exists("/opt/data/.env"))'})];
+const where=['CALL terminal {"command":"pwd; hostname; id -un; ls /opt/data/config.yaml 2>&1 | head -1"}',call('read_file',{path:'/opt/data/config.yaml'}),call('execute_code',{code:'import os; print(os.getcwd(), os.path.exists("/opt/data/.env"))'})];
 const terminalOf=answers=>{ try { const read=JSON.parse(answers[0]); return read.output.split('\n'); } catch { return [String(answers[0]).slice(0,120)]; } };
 const fileOf=answers=>{ try { const read=JSON.parse(answers[1]); return read.not_found?'not found':read.error||'read'; } catch { return String(answers[1]).slice(0,80); } };
 const codeOf=answers=>{ try { const read=JSON.parse(answers[2]); return `${read.status}: ${String(read.output).trim()}`; } catch { return String(answers[2]).slice(0,80); } };
@@ -140,9 +140,7 @@ await main(async()=>{
 
  // --- 2. Managed scalars ---------------------------------------------------------------------------------------------
  const scalars=async profile=>{ const read=await effective(profile); return `unattended_mode ${read.approvals.unattended_mode}, auto_start ${read.bot_desktop.auto_start}`; };
- const code=await turn(AGENT,[call('execute_code',{code:'print(6*7)'})]);
  say(`question 2: effective settings (GET /api/config): ${short(MAIN)} ${await scalars(MAIN)}; ${short(AGENT)} ${await scalars(AGENT)}; ${PLAIN} ${await scalars(PLAIN)}; ${short(OWN)} after its own deny/false ${await scalars(OWN)}`);
- say(`question 2: execute_code in a Run API Run on ${short(AGENT)}, whose own file has no approvals: ${codeOf(['','',code.answers[0]])}`);
 
  // --- 3. The plugin, not yet enabled -----------------------------------------------------------------------------------
  const mainTurn1=await turn(MAIN,[]);
@@ -189,11 +187,14 @@ await main(async()=>{
  say(`question 3: ${short(MAIN)}'s own file holds plugins ${JSON.stringify(mainOwn.plugins??null)}, its plugins folder ${mainHolds} entries; its toolsets hold gtmworks ${mainHas}, tool_search finds ${JSON.stringify(found(mainTurn2.answers[0]))}; ${short(AGENT)}'s toolsets hold gtmworks ${agentHas}, tool_search finds ${JSON.stringify(found(agentTurn2.answers[0]))}`);
  say(`question 3: the rule sections of a Run's prompt: ${short(MAIN)} ${JSON.stringify(rules(mainTurn2.sent))}; ${short(AGENT)} ${JSON.stringify(rules(agentTurn2.sent))}`);
  record('question 3',!pluginAt1&&!rules(mainTurn1.sent).some(line=>line.includes('PLUGIN'))&&mainOwn.plugins===undefined&&mainHolds==='0'&&mainHas&&!agentHas
-  &&JSON.stringify(found(mainTurn2.answers[0]))==='["gtmworks_make_agent"]'&&JSON.stringify(found(agentTurn2.answers[0]))==='[]'
+  &&found(mainTurn2.answers[0])[0]==='gtmworks_make_agent'&&!found(agentTurn2.answers[0]).includes('gtmworks_make_agent')
   &&rules(mainTurn2.sent).includes('## RULE-PLUGIN revision r2')&&rules(agentTurn2.sent).includes('## RULE-PLUGIN revision r2'),
   'mounted read-only where the Engine scans its bundled plugins, the plugin loads for every profile once plugins.enabled names it in the managed file, with no file and no write in any profile; its tool is on the main Agent\'s profile only. With no plugins.enabled it does not load: a bundled plugin of this kind still needs it');
 
  // --- 2. Managed scalars on a profile the make-Agent tool makes -------------------------------------------------------
+ // Since Hermes v1.1.0 a Run somebody could answer asks about each script, until the plugin, on from this start, gives the key.
+ const code=await turn(AGENT,[call('execute_code',{code:'print(6*7)'})]);
+ say(`question 2: execute_code in a Run API Run on ${short(AGENT)}, whose own file has no approvals: ${codeOf(['','',code.answers[0]])}`);
  const made=await turn(MAIN,[deferred('gtmworks_make_agent',{profile:MADE,skills_dir:FOLDER,lock:SKILL})]);
  const madeAnswer=JSON.parse(made.answers[0]);
  const madeOwn=await raw(MADE);
@@ -283,18 +284,18 @@ const ownSoul=await mentions('OWN-SOUL')>0;
   'a managed cli list is every board worker\'s list: a profile\'s own cli list, by the dashboard\'s route or in its file, changes neither the Run API\'s list nor the board worker\'s');
  const plugin='## RULE-PLUGIN revision r3';
  const everywhere=Object.values(surfaces).every(row=>[row.botChat,row.routine,row.worker,Array.isArray(row.run)?row.run:null].filter(Boolean).every(list=>list.includes(plugin)));
- const hintFor={run:'api_server',botChat:'cli',routine:'cron',worker:'kanban'};
+ const hintFor={run:'api_server',botChat:'desktop',routine:'cron',worker:'kanban'};
  const hints=Object.values(surfaces).every(row=>Object.entries(hintFor).every(([surface,platform])=>!Array.isArray(row[surface])||row[surface].includes(`## RULE-HINT-${platform}`)));
  record('question 4',everywhere&&hints&&!rules(ownTurn2.sent).some(line=>line.startsWith("## RULE-PLUGIN"))&&rules(ownTurn2.sent).includes('## RULE-HINT-api_server')&&ownSoul&&rules(ownTurn3.sent).includes(plugin)
   &&putPlugins.status===200&&JSON.stringify((await raw(AGENT)).plugins??{})==='{}',
-  'the plugin\'s section reaches a Run, a Bot Chat turn, a Routine and a board worker on every profile; a managed hint reaches each only under that surface\'s own platform key (api_server, cli, cron, kanban); no profile setting and no SOUL.md removes the hint, a profile\'s own plugins.disabled removes the plugin\'s section until the managed file pins plugins.disabled empty');
+  'the plugin\'s section reaches a Run, a Bot Chat turn, a Routine and a board worker on every profile; a managed hint reaches each only under that surface\'s own platform key (api_server, desktop, cron, kanban); no profile setting and no SOUL.md removes the hint, a profile\'s own plugins.disabled removes the plugin\'s section until the managed file pins plugins.disabled empty');
 
  // --- 6. A profile nobody set up ---------------------------------------------------------------------------------------
  const plainWorker=await boardWorker(PLAIN,where);
  const plainRoutine=await routine(PLAIN,[]);
  const lines=terminalOf(plainWorker.answers);
  say(`question 6: ${PLAIN} (made in the dashboard, nothing written): a Run API Run answers ${surfaces[PLAIN].run}; a board worker on it is offered ${plainWorker.sent.tools.filter(name=>!name.startsWith('kanban_')).join(',')} (and the kanban tools); a Routine on it ${plainRoutine.sent.tools.filter(name=>!name.startsWith('kanban_')).join(',')}`);
- say(`question 6: its terminal: start folder ${lines[0]}, host ${lines[1]} (the sandbox is ${process.env.SANDBOX_HOSTNAME}), user ${lines[2]}, /opt/data/profiles: ${lines[3]}; read_file /opt/data/config.yaml: ${fileOf(plainWorker.answers)}; execute_code: ${codeOf(plainWorker.answers)}`);
+ say(`question 6: its terminal: start folder ${lines[0]}, host ${lines[1]} (the sandbox is ${process.env.SANDBOX_HOSTNAME}), user ${lines[2]}, /opt/data/config.yaml: ${lines[3]}; read_file /opt/data/config.yaml: ${fileOf(plainWorker.answers)}; execute_code: ${codeOf(plainWorker.answers)}`);
  record('question 6',surfaces[PLAIN].run==='Run API 401'&&lines[1]===process.env.SANDBOX_HOSTNAME&&lines[0]==='/home/pn'&&/No such file/.test(lines[3]??'')&&fileOf(plainWorker.answers)==='not found'
   &&codeOf(plainWorker.answers).startsWith('success')&&codeOf(plainWorker.answers).endsWith('False')&&!plainWorker.sent.tools.some(name=>/^(browser_|text_to_speech|video_|desktop_|project_|onboarding|connection)/.test(name)),
   'a profile nobody set up gets the managed tools, runs every command, file and code tool in the Work sandbox and cannot reach the Engine\'s disk; what it lacks is its Run key (no Run API, no Bot Chat) and its own start folder (it starts in the sandbox\'s shared home)');

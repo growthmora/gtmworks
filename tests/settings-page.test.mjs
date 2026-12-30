@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { settingsSections, settingsGroups, sectionGroup, visibleSections, pickSection, refusedSection, settingsHref, leavingSections, agentsMainFirst, usageTotals, usageModels, usageDays, usageApiCalls, usageSkills, usageTools, usageHours, usageBusiestHour, usageStreak, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, memoryAgent, findSections, findGroups } from '../lib/settings-sections.mjs';
+import { settingsSections, settingsGroups, sectionGroup, visibleSections, pickSection, refusedSection, settingsHref, leavingSections, usageTotals, usageModels, usageDays, usageApiCalls, usageSkills, usageTools, usageHours, usageBusiestHour, usageStreak, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, memoryAgent, findSections, findGroups } from '../lib/settings-sections.mjs';
 import { messages } from '../lib/i18n.mjs';
 
 // #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members, Company
 // knowledge and Business lines (#1157); Agents holds Agents, Learning, Routines and Apps; Engine holds Providers and Usage; Backups, Your
 // account and About stand on their own at the end.
 test('the overlay lists its sections in groups, Backups, Your account, Your voice and About on their own at the end', () => {
-  assert.deepEqual(settingsSections.map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'addons', 'agents', 'learning', 'routines', 'apps', 'models', 'voice', 'tools', 'usage', 'capabilities', 'hermes', 'backup', 'profile', 'account', 'your-voice', 'about']);
+  assert.deepEqual(settingsSections.map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'addons', 'agents', 'learning', 'routines', 'apps', 'sign-ins', 'models', 'voice', 'tools', 'usage', 'capabilities', 'hermes', 'backup', 'profile', 'account', 'your-voice', 'about']);
   assert.deepEqual(settingsGroups('owner', true).map(({ group, sections }) => [group, sections.map(([key]) => key)]), [
     ['company', ['company', 'members', 'knowledge', 'lines', 'addons']],
-    ['agents', ['agents', 'learning', 'routines', 'apps']],
+    ['agents', ['agents', 'learning', 'routines', 'apps', 'sign-ins']],
     ['engine', ['models', 'voice', 'tools', 'usage', 'capabilities', 'hermes']],
     [null, ['backup', 'profile', 'account', 'your-voice', 'about']],
   ]);
@@ -32,7 +32,7 @@ test('a Viewer sees only the Members, the Business lines, the Agents, their acco
   // Your voice is for everyone with a box (#1481): a Viewer has none.
   assert.ok(!visibleSections('viewer').some(([key]) => key === 'your-voice'));
   assert.notEqual(pickSection('your-voice', 'viewer'), 'your-voice');
-  assert.deepEqual(visibleSections('manager').map(([key]) => key), settingsSections.map(([key]) => key).filter(key => key !== 'backup' && key !== 'hermes' && key !== 'tools' && key !== 'addons'));
+  assert.deepEqual(visibleSections('manager').map(([key]) => key), settingsSections.map(([key]) => key).filter(key => key !== 'backup' && key !== 'hermes' && key !== 'tools' && key !== 'sign-ins' && key !== 'addons'));
   assert.deepEqual(visibleSections('owner', true).map(([key]) => key), settingsSections.map(([key]) => key));
   // A group none of whose pages the person may open is not drawn at all.
   assert.deepEqual(settingsGroups('viewer').map(({ group, sections }) => [group, sections.map(([key]) => key)]), [['company', ['members', 'lines']], ['agents', ['agents']], [null, ['profile', 'account', 'about']]]);
@@ -72,8 +72,8 @@ test('the breadcrumb names the group of the open page, and nothing for a page on
 });
 
 test('the install owner alone sees Backup (#33, #917)', () => {
-  assert.equal(visibleSections('owner', true).length, 20);
-  assert.equal(visibleSections('owner').length, 18);
+  assert.equal(visibleSections('owner', true).length, 21);
+  assert.equal(visibleSections('owner').length, 19);
   // The install owner sees it whatever their Role in this Company, as the database checks it (#917).
   for (const role of ['owner', 'manager', 'contributor', 'viewer']) {
     assert.ok(visibleSections(role, true).some(([key]) => key === 'backup'), `Backup is the install owner's: ${role}`);
@@ -85,6 +85,16 @@ test('the install owner alone sees Backup (#33, #917)', () => {
   for (const role of ['manager', 'contributor', 'viewer']) assert.notEqual(pickSection('addons', role), 'addons', `a request for Add-ons falls back: ${role}`);
   // An Administrator who is not the install owner has gtmworks's own Settings and no Backup.
   assert.notEqual(pickSection('backup', 'owner'), 'backup');
+});
+
+// #5403: the Company's saved sign-ins are an Administrator's alone, beside its Apps.
+test('an Administrator alone sees the saved sign-ins', () => {
+  for (const role of ['manager', 'contributor', 'viewer']) {
+    assert.ok(!visibleSections(role).some(([key]) => key === 'sign-ins'), role);
+    assert.notEqual(pickSection('sign-ins', role), 'sign-ins', role);
+  }
+  assert.equal(pickSection('sign-ins', 'owner'), 'sign-ins');
+  assert.equal(sectionGroup('sign-ins')?.label, 'agents');
 });
 
 // #1132: the tools' keys are an Administrator's alone, in the Engine group; a request for them from any other Role falls
@@ -147,11 +157,6 @@ test('every overlay state has one address', () => {
   assert.equal(settingsHref('rs', 'usage', { period: '30' }), '/c/rs/settings?section=usage&period=30');
   assert.equal(settingsHref('rs', 'account'), '/c/rs/settings?section=account');
   assert.equal(settingsHref('rs', 'members'), '/c/rs/settings?section=members');
-});
-
-test('the Agents list puts the main Agent first and keeps the others in order', () => {
-  const agents = [{ id: 'a', is_default: false }, { id: 'b', is_default: true }, { id: 'c', is_default: false }];
-  assert.deepEqual(agentsMainFirst(agents).map(agent => agent.id), ['b', 'a', 'c']);
 });
 
 // #193, #2067: Company knowledge links to the memory of the main Agent the reader sees, or to the first Agent they see
@@ -422,6 +427,8 @@ test('an Activity log line opens its App, Routine, Agent setting or Member for a
  assert.equal(activityLogHref('rs', 'manager', { kind: 'agent', id: 'a-1', tab: 'advanced' }), '/c/rs/agents/a-1/settings');
  assert.equal(activityLogHref('rs', 'owner', { kind: 'member', id: 'p-1' }), '/c/rs/settings?section=members#member-p-1');
  assert.equal(activityLogHref('rs', 'viewer', { kind: 'member', id: 'p-1' }), '/c/rs/settings?section=members#member-p-1');
+ // A Task opens on its own board for every Role, as every Role reads the boards (#5283).
+ for (const role of ['owner', 'manager', 'contributor', 'viewer']) assert.equal(activityLogHref('rs', role, { kind: 'task', id: 't_1', board: 'launch' }), '/c/rs/work/kanban?card=t_1&board=launch');
  assert.equal(activityLogHref('rs', 'owner', null), undefined);
 });
 

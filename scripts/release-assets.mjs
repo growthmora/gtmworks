@@ -71,7 +71,7 @@ export function releaseEngineTemplate(text) {
 // /app/release-source). The plugin's source is lib/engine/gtmworks-plugin beside /app/install/scripts (#1056): the
 // install image carries lib/ whole at /app/install/lib, which the installer copies into the install folder and writes
 // the package the template mounts from (lib/engine/plugin-package.mjs, #3206).
-const engineBeside = ['scripts/engine-managed.yml', 'scripts/engine-managed.env', 'scripts/engine-listener-address.py', 'scripts/engine-listener-address.sh', 'scripts/engine-after-stop.sh', 'scripts/engine-ssh-sync-files.sh', 'scripts/engine-codex-accounts.sh', 'scripts/engine-pool-order.sh', 'scripts/engine-dashboard-theme.yaml', 'scripts/engine-dashboard-theme.sh', 'scripts/engine-ssh.sh'];
+const engineBeside = ['scripts/engine-managed.yml', 'scripts/engine-managed.env', 'scripts/engine-listener-address.py', 'scripts/engine-listener-address.sh', 'scripts/engine-after-stop.sh', 'scripts/engine-codex-accounts.sh', 'scripts/engine-pool-order.sh', 'scripts/engine-dashboard-theme.yaml', 'scripts/engine-dashboard-theme.sh', 'scripts/engine-ssh.sh'];
 
 export function writeReleaseAssets(app, directory, sandbox, planBoard) {
  const compose = releaseCompose(readFileSync('docker-compose.install.yml', 'utf8'), app, planBoard);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
-import { actsDue, adoptAgentActs, agentRemovalTool, agentRoutineTool, agentSettingTool, giveAppsTool } from '../lib/agent-acts.mjs';
+import { startAfterTool, actsDue, adoptAgentActs, agentRemovalTool, agentRoutineTool, agentSettingTool, agentWebhookTool, giveAppsTool } from '../lib/agent-acts.mjs';
 import { keepMadeAgents } from '../lib/made-agents.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 
@@ -39,7 +39,7 @@ function adopting({unknown=new Set()}={}) {
    if(written.has(args.act)) return {data:false,error:null};
    written.add(args.act); return {data:true,error:null};
   }
-  if(name==='record_main_agent_setting'||name==='record_main_agent_app'||name==='record_main_agent_routine'||name==='record_main_agent_routine_team_chat') {
+  if(name==='record_main_agent_setting'||name==='record_main_agent_app'||name==='record_main_agent_routine'||name==='record_main_agent_routine_team_chat'||name==='record_main_agent_webhook'||name==='record_main_agent_webhook_sent'||name==='record_main_agent_routine_after') {
    if(unknown.has(args.agent)&&!adopted.has(agentProfile)) return {data:null,error:{code:'P0002'}};
    if(written.has(args.act)) return {data:false,error:null};
    written.add(args.act); return {data:true,error:null};
@@ -196,6 +196,35 @@ test('a Routine the main Agent sent to the team chat is written as Settings\' ro
  assert.equal(read.cursor,5);
 });
 
+test('an act on a webhook is written with its name and what was done, the main Agent\'s own too, and a malformed one is passed over (#5330)', async () => {
+ const act=(seq,setting,old,value,extra={})=>({seq,id:`${String(seq).padStart(2,'0')}${'f'.repeat(30)}`,tool:agentWebhookTool,session:'hooks',person:owner,
+  agent_profile:agentProfile,agent_name:'SEO',setting,old,new:value,old_chars:null,new_chars:null,at:1764590000+seq,...extra});
+ const acts=[act(1,'payments','made','full'),act(2,'leads','changed','prompt,filters',{agent_profile:main,agent_name:'Lead'}),act(3,'payments','secret_copied','',{agent_name:''}),
+  act(4,'Bad Name','made','full'),act(5,'payments','sold','full'),act(6,'payments','made','full',{agent_profile:`co-${'9'.repeat(32)}`})];
+ const on={plugin:{agentActs:async({after})=>({state:'found',acts:acts.filter(one=>one.seq>after)})}};
+ const db=adopting();
+ const read=await adoptAgentActs(db,{company,from:{on,session:'hooks'}});
+ const row=(seq,values)=>({c:company,act:acts[seq-1].id,actor:owner,acted_at:1764590000+seq,...values});
+ assert.deepEqual(db.calls.filter(call=>call.name==='record_main_agent_webhook').map(call=>call.args),[
+  row(1,{agent,webhook:'payments',did:'made',detail:'full'}),row(2,{agent:null,webhook:'leads',did:'changed',detail:'prompt,filters'}),
+  row(3,{agent,webhook:'payments',did:'secret_copied',detail:''})]);
+ assert.equal(read.written,3); assert.equal(read.cursor,6);
+});
+
+test('a webhook\'s secret put into Vercel is written with the project, the variable and its environments, and one that names anything else is passed over (#5331)', async () => {
+ const act=(seq,old,value)=>({seq,id:`${String(seq).padStart(2,'0')}${'e'.repeat(30)}`,tool:agentWebhookTool,session:'sends',person:owner,agent_profile:agentProfile,agent_name:'SEO',
+  setting:'payments',old,new:value,old_chars:null,new_chars:null,at:1764590000+seq});
+ const acts=[act(1,'secret_sent','shop.site/WEBHOOK_SECRET/production,preview'),act(2,'address_sent','acme/shop/URL/preview'),act(3,'secret_sent','shop/A/staging'),act(4,'secret_sent','a/b/shop/A/preview'),act(5,'secret_sent',null),act(6,'secret_unsure','shop/A/preview')];
+ const on={plugin:{agentActs:async({after})=>({state:'found',acts:acts.filter(one=>one.seq>after)})}}, db=adopting();
+ const read=await adoptAgentActs(db,{company,from:{on,session:'sends'}});
+ const row=(seq,values)=>({c:company,act:acts[seq-1].id,actor:owner,agent,webhook:'payments',acted_at:1764590000+seq,...values});
+ assert.deepEqual(db.calls.filter(call=>call.name.startsWith('record_main_agent_webhook')).map(call=>[call.name,call.args]),[
+  ['record_main_agent_webhook_sent',row(1,{did:'secret_sent',project:'shop.site',variable:'WEBHOOK_SECRET',environments:['production','preview']})],
+  ['record_main_agent_webhook_sent',row(2,{did:'address_sent',project:'acme/shop',variable:'URL',environments:['preview']})],
+  ['record_main_agent_webhook_sent',row(6,{did:'secret_unsure',project:'shop',variable:'A',environments:['preview']})]]);
+ assert.deepEqual([read.written,read.cursor],[3,6]);
+});
+
 // #1568 (ADR 0062): a save an Agent made by itself (a Skill learned, improved or removed, a note saved to its memory) is
 // kept by the plugin as an act on that Agent's own profile, with no person (lib/engine/gtmworks-plugin/saves.py). The
 // Conversation's live read of that Agent's session, and the slow check of every Agent's profile, ask the database to write
@@ -284,5 +313,21 @@ test('a Team chat\'s live read asks for the acts once a team tool\'s call is don
   assert.deepEqual([view(), view(['web_search', 'done']), { delta: 'Done.' }, { end: 'ended', run: 't-1' }].map(due), [false, false, false, false], 'a Turn that called none of them reads nothing');
   assert.deepEqual([view(), view([made, 'started']), view([made, 'done']), view([made, 'done']), { end: 'ended', run: 't-2' }].map(due), [false, false, true, false, true]);
   assert.deepEqual([{ end: 'ended', run: 't-3' }, view(), { end: 'ended', run: 't-4' }].map(due), [true, false, false], 'what a Turn called is not known when only its end is told');
+  const ended = (at, tool) => ({ change: { run: 't-1', now: null, ended: { at, step: { tool, state: 'done' } } } });
+  assert.deepEqual([view(), ended(0, 'web_search'), ended(1, made), ended(2, 'web_search'), ended(3, made), { end: 'ended', run: 't-1' }].map(due), [false, false, true, false, true, true], 'a call told as a change counts as one in a view (#5542)');
   assert.equal(due({ end: 'unreachable' }), false);
+});
+
+test('what a Routine starts after, set or removed, is written once under the Administrator, the main Agent\'s own Routine too, and an act that is neither is passed over (#5424)', async () => {
+ const act=(seq,setting,old,value,extra={})=>({seq,id:`${String(seq).padStart(2,'0')}${'d'.repeat(30)}`,tool:startAfterTool,session:'waits',person:owner,agent_profile:main,agent_name:'Lead',
+  setting,old,new:value,old_chars:null,new_chars:null,at:1764590000+seq,...extra});
+ const acts=[act(1,'Daily plan','set','a1b2c3d4e5f6'),act(2,'Report','removed','0a0b0c0d0e0f',{agent_profile:agentProfile,agent_name:'SEO'}),act(3,'Daily plan','swapped','a1b2c3d4e5f6'),
+  act(4,'Daily plan','set','Nora'),act(5,' ','set','a1b2c3d4e5f6'),act(6,'Daily plan','set','a1b2c3d4e5f6',{agent_profile:`co-${'9'.repeat(32)}`}),act(7,'خطة اليوم '.repeat(30),'set','a1b2c3d4e5f6')];
+ const on={plugin:{agentActs:async({after})=>({state:'found',acts:acts.filter(one=>one.seq>after)})}}, db=adopting();
+ const read=await adoptAgentActs(db,{company,from:{on,session:'waits'}});
+ const row=(seq,values)=>({c:company,act:acts[seq-1].id,actor:owner,acted_at:1764590000+seq,...values});
+ assert.deepEqual(db.calls.filter(call=>call.name==='record_main_agent_routine_after').map(call=>call.args),[
+  row(1,{agent:null,routine:'Daily plan',routine_id:'a1b2c3d4e5f6',did:'set'}),row(2,{agent,routine:'Report',routine_id:'0a0b0c0d0e0f',did:'removed'}),
+  row(7,{agent:null,routine:'خطة اليوم '.repeat(20),routine_id:'a1b2c3d4e5f6',did:'set'})]);
+ assert.deepEqual([read.written,read.cursor],[3,7]);
 });

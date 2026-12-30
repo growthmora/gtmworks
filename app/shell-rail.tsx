@@ -13,9 +13,11 @@ import { useAppsCompany, useAppsReader } from './apps-sheet-open';
 import { warmApps } from './company-apps-read';
 import { PersonFace } from './person-face';
 import { useRisePop, useWaitingCount } from './approvals-count-pill';
+import { useEveryBoardCards } from './board-read';
 import { SidebarCompanyMenu } from '@/components/paperclip/SidebarCompanyMenu';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { useShellPlace } from './shell-place';
+import { WorkList, type WorkDoors } from './work-list';
 
 // The rail (#3701; design-reference-layout/system/shell.js rail(), the final round's places): the Company, the main places
 // (Chats, Agents, Work, Inbox with what waits on the reader, Numbers), More, and at its foot Help, Settings and You. It
@@ -45,14 +47,24 @@ export function InboxBadge({company,count}:{company:string,count?:number}) {
  return <span className={`rail-badge${pop?' is-pop':''}`} aria-hidden="true" hidden={!waiting}>{waiting??''}</span>;
 }
 
+// How many Tasks Agents work on now and how many start next, on every board of the Company (#4908; Hermes Desktop's
+// KanbanCount), from the read the Inbox's count already makes: quiet on Work, and nothing at zero.
+function useGoing(company:string) {
+ const cards=useEveryBoardCards(company).cards??[]; const on=(column:string)=>cards.filter(card=>card.column===column).length;
+ return {running:on('running'),ready:on('ready')};
+}
+
 const kanban='work/kanban';
-function Place({slug,company,keyName,path,label,icon,lead,count,work,tab=false}:{slug:string,company:string,keyName:string,path:string,label:string,icon:ShellIconName,lead?:string,count?:number,work:string,tab?:boolean}) {
- const {t}=useI18n(); const waiting=useWaitingCount(company,count);
- const named=keyName==='inbox'&&waiting?t('railInboxWaiting',waiting):t(label);
+function Place({slug,company,keyName,path,label,icon,lead,count,work,person,tab=false}:{slug:string,company:string,person?:string,keyName:string,path:string,label:string,icon:ShellIconName,lead?:string,count?:number,work:string,tab?:boolean}) {
+ const {t}=useI18n(); const waiting=useWaitingCount(company,count); const {running,ready}=useGoing(company); const going=keyName==='work'?running+ready:0;
+ const named=keyName==='inbox'&&waiting?t('railInboxWaiting',waiting):going?t('railWorkGoing',running,ready):t(label);
  const plan=keyName==='work'&&work!==kanban;
- return <SidebarEntry className={tab?'tab-item':'rail-item'} href={placeHref(slug,keyName==='work'&&!plan?work:path,lead)} {...plan?{open:openWork(slug),opening:placeHref(slug,work)}:{}} entry={placeEntry(keyName,path,lead)} aria-label={named} data-place={keyName}>
-  <span className="rail-well"><ShellIcon name={icon}/>{keyName==='inbox'&&<InboxBadge company={company} count={count}/>}</span><span className="rail-name">{t(label)}</span>
+ // Another person signed in, or the Plan board turned off, starts its list anew: nothing read before is shown to them.
+ // Beside the rail's Work its list opens (#5147), which says what the tooltip does, and the tooltip would lie over it.
+ const entry=(doors?:WorkDoors)=><SidebarEntry className={tab?'tab-item':'rail-item'} href={placeHref(slug,keyName==='work'&&!plan?work:path,lead)} {...plan?{open:openWork(slug),opening:placeHref(slug,work)}:{}} entry={placeEntry(keyName,path,lead)} aria-label={named} title={going&&!doors?.['aria-expanded']?named:undefined} data-place={keyName} {...doors}>
+  <span className="rail-well"><ShellIcon name={icon}/>{keyName==='inbox'&&<InboxBadge company={company} count={count}/>}{going>0&&<span className="rail-badge rail-badge--quiet" aria-hidden="true">{going}</span>}</span><span className="rail-name">{t(label)}</span>
  </SidebarEntry>;
+ return keyName==='work'&&person?<WorkList key={`${slug} ${person} ${plan}`} slug={slug} company={company} person={person} plan={plan} going={going?named:undefined}>{entry}</WorkList>:entry();
 }
 
 /** A menu the rail opens beside it (More, You), or above the tab bar on a phone: a button, then its items while open. */
@@ -95,7 +107,7 @@ export function ShellRail({slug,company,companies,lead,role,count,person,update,
  return <nav className="shell-rail" aria-label={t('navigation')}>
   <SidebarCompanyMenu companies={companies} slug={slug} section={switchedSection(place)} rail initial={current?.name.slice(0,1)??''}/>
   <div className="rail-nav">
-   {railPlaces.map(([key,path,label,icon])=><Place key={key} slug={slug} company={company} keyName={key} path={path} label={label} icon={icon} lead={lead} count={count} work={work}/>)}
+   {railPlaces.map(([key,path,label,icon])=><Place key={key} slug={slug} company={company} keyName={key} path={path} label={label} icon={icon} lead={lead} count={count} work={work} person={person.id}/>)}
    <SidebarShown section="more"><RailMore slug={slug} role={role}/></SidebarShown>
   </div>
   <div className="rail-foot">

@@ -422,6 +422,12 @@ await main(async()=>{
  const catalogAfter=await approving.must('commands.catalog',{session_id:listed.session_id});
  const slashAfter=await approving.must('complete.slash',{session_id:listed.session_id,text:'/probe-socket'});
  answer('5.4','a Skill added on the management listener, with no restart',`commands.catalog ${JSON.stringify(catalogAfter).includes(skill)?'lists it':'does not list it'} (skill_count ${catalogAfter.skill_count}); complete.slash "/probe-socket" gives ${slashAfter.items.map(item=>`${item.display} (${item.kind})`).join(', ')||'nothing'}`);
+ // #5068: the catalogue is rebuilt behind that answer, and the Engine then tells every socket so.
+ const toldBefore=approving.events.filter(event=>event.type==='skills.changed').length; const askedAt=Date.now();
+ for(let i=0;i<400&&approving.events.filter(event=>event.type==='skills.changed').length===toldBefore&&!JSON.stringify(catalogAfter).includes(skill);i++) await sleep(100);
+ const told=approving.events.filter(event=>event.type==='skills.changed').slice(toldBefore);
+ const catalogTold=await approving.must('commands.catalog',{session_id:listed.session_id});
+ answer('5.4a','behind that answer, the same socket hears',`${told.length?`skills.changed, session_id ${JSON.stringify(told[0].session_id??null)}, payload ${JSON.stringify(told[0].payload??null)}, within ${Date.now()-askedAt<5000?'5':'40'} s`:'no skills.changed'}; the next commands.catalog ${JSON.stringify(catalogTold).includes(skill)?'lists it':'does not list it'}`);
  const ranSkill=await approving.call('slash.exec',{session_id:listed.session_id,command:`/${skill}`});
  answer('5.5','slash.exec of the Skill answers',ranSkill.error?`error ${ranSkill.error.code}: ${short(ranSkill.error.message).slice(0,120)}`:short(JSON.stringify(ranSkill.result)).slice(0,140));
  // #1490: the whole catalogue of built-in commands, kept as commands.json beside this probe, which
@@ -713,7 +719,7 @@ await main(async()=>{
  const foreignList=await importing.must('session.foreign.list',{});
  answer('14.1','session.foreign.list answers',`${Object.keys(foreignList).join(', ')}; ${foreignList.sessions.length} sessions on a fresh Engine`);
  const home=docker('exec','-u','10000',engine.container,'sh','-c','tr "\\0" "\\n" < /proc/$(pgrep -f " dashboard " | head -1)/environ | sed -n "s/^HOME=//p"');
- answer('14.2','where the dashboard looks for them: its HOME',`${home.trim()}, ~/.claude/projects/*/*.jsonl and ~/.codex/sessions/**/rollout-*.jsonl`);
+ answer('14.2','where the dashboard looks for them: its HOME',`${home.trim()}, ~/.claude/projects/*/*.jsonl and $CODEX_HOME/sessions/**/rollout-*.jsonl`);
  const handleOf=(source,path)=>createHash('sha256').update(`${source}:${path}`).digest('hex');
  const put=async(path,text)=>must(`upload ${path}`,manage('/api/files/upload',{method:'POST',body:{path,data_url:`data:application/octet-stream;base64,${Buffer.from(text).toString('base64')}`,overwrite:false}}));
  const lines=rows=>rows.map(row=>JSON.stringify(row)).join('\n')+'\n';
@@ -750,15 +756,15 @@ await main(async()=>{
   {type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'Draft a launch email'}]}},
   {type:'response_item',payload:{type:'function_call',name:'shell'}},
   {type:'response_item',payload:{type:'message',role:'assistant',content:[{type:'output_text',text:'Subject: We are live'}]}}]);
- const codexPlaced=await put(`.codex/sessions/gtmworks-${mark()}/rollout-one.jsonl`,codexLog);
+ const codexPlaced=await put(`imported/codex/sessions/gtmworks-${mark()}/rollout-one.jsonl`,codexLog);
  const codexImported=await importing.must('session.foreign.import',{id:handleOf('codex',codexPlaced.path),profile:PROFILE});
- answer('14.13','a Codex log under ~/.codex/sessions/<folder>/rollout-<name>.jsonl, imported',`already_imported ${codexImported.already_imported}; source ${(await storedRow(codexImported.session_id)).source}; its messages ${(await storedMessages(codexImported.session_id)).map(message=>`${message.role} "${short(message.content)}"`).join(', ')}`);
+ answer('14.13','a Codex log under $CODEX_HOME/sessions/<folder>/rollout-<name>.jsonl, imported',`already_imported ${codexImported.already_imported}; source ${(await storedRow(codexImported.session_id)).source}; its messages ${(await storedMessages(codexImported.session_id)).map(message=>`${message.role} "${short(message.content)}"`).join(', ')}`);
  const refusedAs=async(label,path,text,source)=>{ const at=await put(path,text); const got=await importing.call('session.foreign.import',{id:handleOf(source,at.path),profile:PROFILE});
   return `${label}: ${got.error?`error ${got.error.code} ${got.error.message}`:'imported'}`; };
  answer('14.14','files that are not a session',[
   await refusedAs('a Codex log put where Claude Code logs go',`.claude/projects/gtmworks-${mark()}/codex.jsonl`,codexLog,'claude'),
   await refusedAs('plain text',`.claude/projects/gtmworks-${mark()}/notes.jsonl`,'hello\nnot a session\n','claude'),
-  await refusedAs('an empty file',`.codex/sessions/gtmworks-${mark()}/rollout-empty.jsonl`,'','codex')].join('; '));
+  await refusedAs('an empty file',`imported/codex/sessions/gtmworks-${mark()}/rollout-empty.jsonl`,'','codex')].join('; '));
  const unknown=await importing.call('session.foreign.import',{id:'0'.repeat(64),profile:PROFILE});
  answer('14.15','a handle of no file',`error ${unknown.error?.code} ${unknown.error?.message}`);
  const cleared=await manage('/api/files',{method:'DELETE',body:{path:placed.path.replace(/\/[^/]+$/,''),recursive:true}});

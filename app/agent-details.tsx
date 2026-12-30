@@ -1,7 +1,8 @@
 'use client';
 import '@/app/log.css';
-import { Suspense, memo, use, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from 'react';
+import { Suspense, memo, use, useCallback, useEffect, useMemo, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { markHolder } from '@/app/holder-mark';
 import Link from '@/lib/link';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
@@ -16,6 +17,7 @@ import { useAgentState } from '@/app/sidebar-live';
 import { agentPageHref } from '@/lib/agent-page.mjs';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import type { DetailsPanel } from '@/app/details-panel';
+import { PanelEdge } from '@/app/panel-edge';
 import NewPrivateChatLink from '@/app/new-private-chat-link';
 import { DetailsChat, onShowRoutines } from '@/app/details-routines';
 import { DetailsFace } from '@/app/agent-look-window';
@@ -28,14 +30,16 @@ export type DetailsAgent={id:string,connection_id:string,name:string,main:boolea
 // Project's folder and idea, the wake word's ear and the chat's own menu. After it, on a phone only, the button that shows the
 // details: a wider screen has it in the top bar (app/shell-top.tsx, #4548), which a phone does not have. It is drawn at every
 // width and shown by the stylesheet (app/conversation/head.css), so the first paint is right before the page knows its width;
-// a head that has it is also how the top bar's own button knows, before any code runs, that this page has details.
+// a head that has it also says so on the frame, for the top bar's own button (app/shell/frame.css).
 // `before`: what stands before the title, the project of a Conversation in one (#1497). `beside`: what stands next to the
 // pill, outside it: the Team chat's pen (#2080).
 export function HeadPill({panel,agent,details,face,title,titleDir,corner,before,beside,back,sub}:{panel?:DetailsPanel,agent?:string,details?:string,face:ReactNode,title:string,titleDir?:'auto',corner?:ReactNode,before?:ReactNode,beside?:ReactNode,back?:ReactNode,sub?:ReactNode}) {
  const {t}=useI18n();
  const inside=<>{face}{before}<span className="head-pill__title" dir={titleDir}>{title}</span></>;
  const label=details??(agent?t('chatDetailsOf',agent):undefined);
- const toggle=panel&&label?<button type="button" className="circle-btn dp-toggle" aria-controls="details" aria-expanded={panel.expanded} aria-label={t(panel.expanded?'chatDetailsHide':'chatDetailsShow')} title={t(panel.expanded?'chatDetailsHide':'chatDetailsShow')} onClick={event=>panel.toggle(event.currentTarget)}><ShellIcon name="panel" className="dp-toggle__icon"/></button>:null;
+ const own=useRef<HTMLButtonElement>(null); const has=!!(panel&&label);
+ useLayoutEffect(()=>markHolder(own.current,'.app-layout','data-head-toggle'),[has]);
+ const toggle=panel&&label?<button ref={own} type="button" className="circle-btn dp-toggle" aria-controls="details" aria-expanded={panel.expanded} aria-label={t(panel.expanded?'chatDetailsHide':'chatDetailsShow')} title={t(panel.expanded?'chatDetailsHide':'chatDetailsShow')} onClick={event=>panel.toggle(event.currentTarget)}><ShellIcon name="panel" className="dp-toggle__icon"/></button>:null;
  return <div className="chat__top">{back}<h1 className="chat__h">{panel&&label?<button type="button" className="head-pill" aria-controls="details" aria-expanded={panel.expanded} aria-label={`${title} · ${label}`} onClick={event=>panel.toggle(event.currentTarget)}>{inside}</button>:<span className="head-pill">{inside}</span>}</h1>{sub&&<span className="chat__sub">{sub}</span>}{beside}{(corner||toggle)&&<div className="chat__end">{corner}{toggle}</div>}</div>;
 }
 
@@ -77,6 +81,7 @@ function DetailsShell({panel,label,start,children}:{panel:DetailsPanel,label:str
     <button ref={close} type="button" className="circle-btn dp-close" aria-label={t('chatCloseDetails')} onClick={done}><ShellIcon name="x"/></button>
    </div>
    <div className="dp-scroll">{children}</div>
+   <PanelEdge part="details" controls="details"/>
   </aside>
  </>;
 }

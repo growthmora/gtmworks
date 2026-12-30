@@ -1,36 +1,21 @@
 """A Conversation's own messages, read where its next Turn would be written and never in a sub-agent's session (#3534).
 
-The Engine's read of a session's messages (GET /api/sessions/{id}/messages, v0.23.0 hermes_cli/web_routers/sessions.py
-`get_session_messages`) reads the session its resume would land on: `resolve_resume_session_id` (hermes_state_messages.py)
-follows the compression chain to its tip, then walks `parent_session_id` forward, the newest child at each step, to the
-deepest session holding messages. It passes over a sub-agent's child only by the `_delegate_from` mark on its
-`model_config`; a live sub-agent's row was seen without it (docs/engine-probes/conversation-socket.md, section 8), and a
-Conversation whose Agent delegated was then read as its sub-agent's session, so gtmworks drew nothing (#3400, #3447).
-Worse, a newer sub-agent child with no rows yet makes the walk stop there and answer the parent, so a read across two
-pages could join the rows of two sessions (#3534's controls).
+The read lands where Hermes's resume does (session_store.py `landing`): the compression chain's tip, then the deepest of its newest
+children that holds messages. Until v1.1.0 Hermes passed over a sub-agent's child only by the `_delegate_from` mark on its
+`model_config`, and a row that had lost it was read, and resumed, as the Conversation itself (#3400, #3447, #3558), so this
+module walked for itself and gave the marks back. Hermes now passes over such a row by the fact kept as it was made
+(`created_source`), and its schema's step 33 gives the marks of older rows back, so the walk is Hermes's alone.
+`made_ready` says where it lands, which gtmworks holds a resume to (lib/engine/turns/open.mjs).
 
-This read is the Engine's own, but for that one step: a child whose own row says it was made by a sub-agent
-(`source = 'subagent'`, the row's fact that does not depend on the mark) is never a continuation, whatever its marks and
-whether or not it holds rows. Everything else is the Engine's: its compression-chain step (`_CHAIN_STEP_SQL`), its child
-step built from its own SQL helpers in the same order, its `get_messages` with the compression ancestors, and its
-display projection, so a page reads as the Engine's route answers it for a session no sub-agent ran in. What it leans on
-is listed in docs/engine-probes/session-read.md, the check at each Engine pin bump.
+A page is Hermes's own read with the compression ancestors, and its display projection. What it leans on is listed in
+docs/engine-probes/session-read.md, the check at each Engine pin bump.
 
-The resume (#3558) walks the same way (`session.resume`'s `_resume_follow_tip` calls `resolve_resume_session_id`), so a
-Conversation whose sub-agent's row lost its mark could not take a new message: the resume landed in the sub-agent's
-session, and gtmworks refuses to open it (lib/engine/turns/open.mjs). `restore_marks` gives each such row back the mark the
-Engine writes on every sub-agent's row it makes (`gateway/session_worker_child.py`: `_delegate_from` naming its parent), as
-the Engine's own schema migration v16 restores it on rows that predate it (`hermes_state_schema.py`), through the Engine's
-own `patch_session_model_config`, on the store the Engine's registry shares with its gateway (`hermes_state_registry.acquire`,
-as stops.py writes): the dashboard's maintenance write is refused while the gateway runs. Only a child whose row says a sub-agent made it and that carries no `_delegate_from`, on
-the walk from the Conversation's session, is touched; the Engine's resume then lands where `tip` does.
-
-The side panel (#4434) asks a third thing of the same walk: whether each of its Conversations ended with a question to its
+The side panel (#4434) asks another thing of the same walk: whether each of its Conversations ended with a question to its
 person, and the Agent's last words. The Engine's session list gives a session's first message and never its last, so
 `last_words` reads one row a session, the newest message of the Agent's, by the Engine's own index on (session_id, id).
 
 A message keeps its `message_uid` for its life, and its row number only until the Engine writes the session's rows again
-(#4477): a compaction or a repair in the middle of a Turn (hermes_state_messages.py `replace_messages`) leaves the old row
+(#4477): a compaction or a repair in the middle of a Turn leaves the old row
 inactive and writes the message on a new one, with the same uid. The Engine's socket names a message by its row alone, so
 `rows_now` says, of rows gtmworks was told, each one's uid and the row that holds that message now.
 
@@ -43,85 +28,21 @@ and answers only the rows the Files tab's list is drawn from, where its pages we
 messages were. The Library lists the files of every Conversation of a person's (#4814): `with_files` says which of many
 sessions name one at all, so only those are read.
 
-This module needs no web framework: `tip`, `page`, `find`, `files`, `with_files`, `last_words`, `rows_now` and `unmarked` are given the
-Engine's store and SQL, so they are tested alone."""
+This module needs no web framework: each read is given the Engine's store (session_store.py), so it is tested alone."""
 from __future__ import annotations
 
 import hashlib
 import json
 import re
-import sqlite3
 
 # A stored session's id (lib/engine/sessions.mjs sessionIdLike), and a profile's name as the Engine's routes take it.
 SESSION = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
 PROFILE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
-# The largest page the Engine's route answers, and its walk's depth (resolve_resume_session_id).
+# The largest page the Engine's route answers.
 MOST = 500
-DEPTH = 32
-# The compression chain's own bound (hermes_state_compression.py `_CHAIN_CAP`) when the Engine's cannot be read.
-CHAIN = 1000
-NOT_SUBAGENT = "  AND COALESCE(child.source, '') != 'subagent'\n"
 
 
-def _without_subagents(sql: str) -> str:
-    """The Engine's child step with one more condition, put before its single ORDER BY."""
-    if sql.count("ORDER BY") != 1:
-        raise RuntimeError("the Engine's child step is not the one this read was written for")
-    return sql.replace("ORDER BY", NOT_SUBAGENT + "ORDER BY", 1)
-
-
-def engine_sql():
-    """The two steps of the walk, from the Engine's own SQL (hermes_state_compression.py `_CHAIN_STEP_SQL`, and the child
-    step of hermes_state_messages.py `resolve_resume_session_id`, built from the same helpers), each passing over a
-    sub-agent's child."""
-    import hermes_state_compression as compression
-    from hermes_state_common import _RESET_END_REASONS_SQL, _legacy_reset_child_sql, _sql_json_extract
-    child = ("SELECT id FROM sessions AS child WHERE child.parent_session_id = ? "
-             f"  AND {_sql_json_extract('child.model_config', '$._branched_from')} IS NULL "
-             f"  AND {_sql_json_extract('child.model_config', '$._delegate_from')} IS NULL "
-             f"  AND {_sql_json_extract('child.model_config', '$._reset_from')} IS NULL "
-             f"  AND NOT {_legacy_reset_child_sql('child', _RESET_END_REASONS_SQL)} "
-             "  AND COALESCE(child.source, '') != 'tool' "
-             "ORDER BY child.started_at DESC, child.id DESC LIMIT 1")
-    return (_without_subagents(compression._CHAIN_STEP_SQL), _without_subagents(child),
-            getattr(compression, "_CHAIN_CAP", CHAIN))
-
-
-def _first(row):
-    if row is None:
-        return None
-    try:
-        return row["id"]
-    except (TypeError, IndexError, KeyError):
-        return row[0]
-
-
-def tip(conn, session_id: str, chain_step: str, child_step: str, chain_cap: int = CHAIN) -> str:
-    """Where the Engine's resume of `session_id` lands, no sub-agent's child taken: the compression chain's tip, then the
-    deepest of its newest children that holds messages; the chain's tip when none does."""
-    current = session_id
-    seen = {current}
-    for _ in range(chain_cap):
-        found = _first(conn.execute(chain_step, (current,)).fetchone())
-        if not found or found in seen:
-            break
-        seen.add(found)
-        current = found
-    start = current
-    best = None
-    seen = {current}
-    for _ in range(DEPTH):
-        if conn.execute("SELECT 1 FROM messages WHERE session_id = ? LIMIT 1", (current,)).fetchone() is not None:
-            best = current
-        found = _first(conn.execute(child_step, (current,)).fetchone())
-        if not found or found in seen:
-            break
-        seen.add(found)
-        current = found
-    return best if best is not None else start
-
-
-def page(db, session_id: str, *, offset: int, limit: int, include_compacted: bool, sql=None):
+def page(db, session_id: str, *, offset: int, limit: int, include_compacted: bool):
     """The session the read lands on and its page, newest first as the Engine's `order=latest` reads (in chronological
     order), with its compression ancestors as the Engine's route reads them. None when the store holds no session of
     exactly this id."""
@@ -131,23 +52,69 @@ def page(db, session_id: str, *, offset: int, limit: int, include_compacted: boo
         raise ValueError("the offset is a whole number from 0")
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MOST:
         raise ValueError(f"the limit is 1 to {MOST}")
-    if db.get_session(session_id) is None:
+    if db.session(session_id) is None:
         return None
-    chain_step, child_step, chain_cap = sql or engine_sql()
-    with db._read_ctx() as conn:
-        landed = tip(conn, session_id, chain_step, child_step, chain_cap)
-    return landed, db.get_messages(landed, limit=limit, offset=offset, latest=True,
-                                   include_compacted=include_compacted, include_ancestors=True)
+    landed = db.landing(session_id)
+    return landed, as_sent(db, landed, db.messages(landed, limit=limit, offset=offset, compacted=include_compacted))
+
+
+# The kinds of a message no person typed that begins a Turn, or that Hermes files as such (session_rules/display_kinds.py).
+NOTICES = ("internal_notification", "process_complete", "async_delegation_complete")
+# What a message's archived rows were first written with: the delivery it came by, and the kind of one no person typed. A chat no
+# message was delivered to has nothing to look for, which the Engine's own index of the deliveries answers without its rows.
+DELIVERED = "SELECT 1 FROM messages WHERE session_id IN ({}) AND platform_message_id IS NOT NULL LIMIT 1"
+SENT = ("SELECT message_uid, platform_message_id, display_kind FROM messages WHERE session_id IN ({}) AND active = 0 AND role = 'user' "
+        "AND message_uid IN ({}) AND (platform_message_id IS NOT NULL "
+        f"OR display_kind IN {NOTICES}) ORDER BY id")
+
+
+def as_sent(db, landed: str, rows: list) -> list:
+    """The rows, each person's with the delivery (`platform_message_id`) its message came by, and the kind it was first written
+    with in `sent_kind`, for `shown`. A compaction writes a message again without the first, and one of an earlier Turn, or the one
+    it restates behind its summary, without the second (#5505): both are still on the message's first row, archived, by its own
+    uid or by the uids the row absorbed, the last of them first."""
+    named = {}
+    for at, row in enumerate(rows):
+        if row.get("role") == "user" and row.get("message_uid") and not (row.get("platform_message_id") and row.get("display_kind")):
+            absorbed = row.get("absorbed_message_uids")
+            try:
+                absorbed = json.loads(absorbed) if isinstance(absorbed, str) else absorbed
+            except ValueError:
+                absorbed = None
+            named[at] = [row["message_uid"], *(uid for uid in reversed(absorbed if isinstance(absorbed, list) else []) if isinstance(uid, str))]
+    if not named:
+        return rows
+    uids = list(dict.fromkeys(uid for each in named.values() for uid in each))
+    line = db.lineage(landed)
+    with db.reading() as conn:
+        marks = ",".join("?" * len(line))
+        if conn.execute(DELIVERED.format(marks), line).fetchone() is None:
+            return rows
+        found = conn.execute(SENT.format(marks, ",".join("?" * len(uids))), (*line, *uids)).fetchall()
+    first = {}
+    for uid, delivery, kind in found:
+        held = first.setdefault(uid, {})
+        for field, value in (("platform_message_id", delivery), ("sent_kind", kind)):
+            if value is not None:
+                held.setdefault(field, value)
+    out = list(rows)
+    for at, each in named.items():
+        sent = next((first[uid] for uid in each if uid in first), {})
+        out[at] = {**rows[at], **{field: value for field, value in sent.items() if not rows[at].get(field)}}
+    return out
 
 
 def shown(project, rows, **how) -> list:
     """The rows as the Engine's own display read shows them (`project`, its `_project_for_display`), but for the kind of a row
     it folded a compaction's summary into (#4624): the Engine takes the row's `display_kind` off with the summary, and a row it
     wrote itself (another Agent's reply coming back, a sub-agent's result) would then read as a person's words. `hidden` stays
-    off: it is the summary's own mark, not the message's."""
-    return [{**each, "display_kind": row["display_kind"]}
-            if each.get("display_content") is not None and not each.get("display_kind") and row.get("display_kind") not in (None, "", "hidden")
-            else each for row, each in zip(rows, project(rows, **how), strict=True)]
+    off: it is the summary's own mark, not the message's. A message a compaction wrote again without its kind has the one it was
+    first written with (`as_sent`)."""
+    kinds = [row.get("sent_kind") if row.get("display_kind") in (None, "", "hidden") else row["display_kind"] for row in rows]
+    drawn = project([{key: value for key, value in row.items() if key != "sent_kind"} for row in rows], **how)
+    return [{**each, "display_kind": kind}
+            if kind and not each.get("display_kind") and (each.get("display_content") is not None or row.get("sent_kind"))
+            else each for row, kind, each in zip(rows, kinds, drawn, strict=True)]
 
 
 # How far under the number asked a message's own may be: a message to several Agents is drawn as one line for each, numbered
@@ -161,7 +128,7 @@ def number(message_id, message_uid) -> int:
     return int(hashlib.sha1(str(message_id if message_uid is None else message_uid).encode()).hexdigest()[:10], 16)
 
 
-def find(db, session_id: str, *, message=None, below: int = 0, row=None, sql=None):
+def find(db, session_id: str, *, message=None, below: int = 0, row=None):
     """The session the read lands on (`page`), and each message a page shows that has this number (`message`, or up to `below`
     under it) or is this row (`row`), newest first, with how many messages are newer than it. Rows of one message that a page
     shows apart (a tool's answer the Engine pruned, beside its original) share a number. None when the store holds no session of
@@ -172,18 +139,16 @@ def find(db, session_id: str, *, message=None, below: int = 0, row=None, sql=Non
         raise ValueError("a message is named by its number or by its row")
     if not 0 <= below <= MOST_BELOW:
         raise ValueError(f"at most {MOST_BELOW} under the number")
-    if db.get_session(session_id) is None:
+    if db.session(session_id) is None:
         return None
 
     def named(message_id, message_uid):
         return message_id == row if message is None else 0 <= message - number(message_id, message_uid) <= below
 
-    chain_step, child_step, chain_cap = sql or engine_sql()
-    with db._read_ctx() as conn:
-        landed = tip(conn, session_id, chain_step, child_step, chain_cap)
+    landed = db.landing(session_id)
     # The rows alone say whether there is one, before any message is read.
-    sessions = db._resume_lineage_ids(landed)
-    with db._read_ctx() as conn:
+    sessions = db.lineage(landed)
+    with db.reading() as conn:
         matching = sum(1 for each in conn.execute(
             f"SELECT id, message_uid FROM messages WHERE session_id IN ({','.join('?' * len(sessions))}) "
             "AND (active = 1 OR compacted = 1)", sessions) if named(each[0], each[1]))
@@ -192,12 +157,12 @@ def find(db, session_id: str, *, message=None, below: int = 0, row=None, sql=Non
     # The Engine reads a compressed session's lineage whole for any page of it, so it is asked for once.
     size = MOST if len(sessions) == 1 else None
     while matching:
-        read = db.get_messages(landed, limit=size, offset=offset, latest=True, include_compacted=True, include_ancestors=True)
+        read = db.messages(landed, limit=size, offset=offset)
         found += [(offset + at, each) for at, each in enumerate(reversed(read)) if named(each["id"], each.get("message_uid"))]
         offset += len(read)
         if size is None or len(read) < size or len(found) >= matching:
             break
-    return landed, found
+    return landed, list(zip([at for at, _ in found], as_sent(db, landed, [each for _, each in found]), strict=True))
 
 
 # The words a row that may name a file holds: a person's image as the Engine keeps it on their row, and what an Agent names one
@@ -235,6 +200,13 @@ def _calls(row) -> list:
     return [each for each in calls if isinstance(each, dict)] if isinstance(calls, list) else []
 
 
+def _answered_with(row, answers) -> bool:
+    """Whether a person's answer to a question the row asked names an image that went with it (#5400)."""
+    asked = [each.get("id") for each in _calls(row)
+             if isinstance(each.get("function"), dict) and each["function"].get("name") == "clarify"]
+    return any(call in answers and any(mark in _text(answers[call][1].get("content")) for mark in IMAGE_MARKS) for call in asked)
+
+
 def _told(row, whole: bool) -> dict:
     """A row as the list needs it: its words whole or their opening, and of its calls what was called and, of a question, what
     was asked."""
@@ -253,10 +225,10 @@ def _told(row, whole: bool) -> dict:
     return told
 
 
-def files(db, session_id: str, *, skip: int = 0, show=None, sql=None):
+def files(db, session_id: str, *, skip: int = 0, show=None):
     """The session the read lands on (`page`), the rows its files are listed from, oldest first, and whether older ones are left
     to ask for (`skip`: how many of the newest were told already). A file is drawn where its Turn's reply, or the words beside a
-    question, names it, so what decides that goes with it: every message of a person's and every one of the Agent's with words
+    question or a person's answer to it, names it, so what decides that goes with it: every message of a person's and every one of the Agent's with words
     or with the Engine's mark on it, the last row before a person writes, and what answered the calls beside a file's name.
     Only a row that may name a file, and those answers, carry their words whole. `show` projects a page's rows for display as
     `session-messages` does. None when the store holds no session of exactly this id."""
@@ -264,22 +236,20 @@ def files(db, session_id: str, *, skip: int = 0, show=None, sql=None):
         raise ValueError("a stored session is named")
     if isinstance(skip, bool) or not isinstance(skip, int) or skip < 0:
         raise ValueError("the rows to pass over are a whole number from 0")
-    if db.get_session(session_id) is None:
+    if db.session(session_id) is None:
         return None
-    chain_step, child_step, chain_cap = sql or engine_sql()
-    with db._read_ctx() as conn:
-        landed = tip(conn, session_id, chain_step, child_step, chain_cap)
+    landed = db.landing(session_id)
     # The Engine reads a compressed session's lineage whole for any page of it, so it is asked for once.
-    size = MOST if len(db._resume_lineage_ids(landed)) == 1 else None
+    size = MOST if len(db.lineage(landed)) == 1 else None
     # The rows to tell by how many are newer; the tools' answers newer than the last call met, until the call says they matter.
     kept = {}
     answers = {}
     offset = 0
     before_person = True  # Read from the newest: the row met next is the last before a person writes, or the session's last.
     while True:
-        read = db.get_messages(landed, limit=size, offset=offset, latest=True, include_compacted=True, include_ancestors=True)
+        read = db.messages(landed, limit=size, offset=offset)
         for at, row in enumerate(reversed(show(read) if show else read)):
-            place, role, whole = offset + at, row.get("role"), _names_file(row)
+            place, role, whole = offset + at, row.get("role"), _names_file(row) or _answered_with(row, answers)
             if whole or before_person or role == "user" or role == "assistant" and (row.get("display_kind") or row.get("display_metadata") or _text(row.get("content")).strip()):
                 kept[place] = _told(row, whole)
             if role == "tool":
@@ -318,28 +288,25 @@ def _named(sessions) -> list:
     return list(dict.fromkeys(sessions))
 
 
-def with_files(db, sessions, *, sql=None) -> list:
+def with_files(db, sessions) -> list:
     """Of the sessions named, those whose Agent's words may name a file, in the rows `files` reads (its compression ancestors'
     with them): the only ones the Library has to read. A session the store does not hold names none, and one the store fails on
     is told with them: it is read by itself, and fails by itself, not all that were asked with it."""
     asked = _named(sessions)
-    chain_step, child_step, chain_cap = sql or engine_sql()
     told = []
-    for session_id in asked:
-        try:
-            if db.get_session(session_id) is None:
-                continue
-            with db._read_ctx() as conn:
-                landed = tip(conn, session_id, chain_step, child_step, chain_cap)
-            lineage = db._resume_lineage_ids(landed)
-            # The words as they are stored: one made of parts is their JSON, which holds the same marks.
-            with db._read_ctx() as conn:
+    with db.reading() as conn:
+        for session_id in asked:
+            try:
+                if db.session(session_id) is None:
+                    continue
+                lineage = db.lineage(db.landing(session_id))
+                # The words as they are stored: one made of parts is their JSON, which holds the same marks.
                 rows = conn.execute(f"SELECT content FROM messages WHERE session_id IN ({','.join('?' * len(lineage))}) "
                                     "AND role = 'assistant' AND (active = 1 OR compacted = 1)", lineage)
                 if any(isinstance(row[0], str) and names_file(row[0]) for row in rows):
                     told.append(session_id)
-        except sqlite3.Error:
-            told.append(session_id)
+            except Exception:  # noqa: BLE001 - Hermes's own errors of a store, or SQLite's: that session is read by itself
+                told.append(session_id)
     return told
 
 
@@ -355,15 +322,26 @@ SUMMARY_END = "--- END OF CONTEXT SUMMARY — respond to the message below, not 
 RESTATED = ("[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. "
             "Continue it; do not start over.]")
 BLANK = "' ' || CHAR(9, 10, 13)"
-LAST = f"""SELECT m.content, m.display_kind, EXISTS(
+LAST = f"""SELECT m.id, m.content, m.display_kind, m.display_metadata, m.message_uid, m.timestamp, m.tool_calls, m.finish_reason, EXISTS(
   SELECT 1 FROM messages AS later WHERE later.session_id = m.session_id AND later.id > m.id AND +later.active = 1
     AND later.role = 'user' AND COALESCE(later.display_kind, '') IN ('', 'steer', 'skill_invocation')
     AND COALESCE(later.display_metadata, '') NOT LIKE '%"compaction_inflight_task_restatement"%'
     AND (COALESCE(later.content, '') NOT LIKE '[CONTEXT COMPACTION%' OR INSTR(later.content, '{SUMMARY_END}') > 0
       AND TRIM(SUBSTR(later.content, INSTR(later.content, '{SUMMARY_END}') + {len(SUMMARY_END)}), {BLANK}) != ''
       AND LTRIM(SUBSTR(later.content, INSTR(later.content, '{SUMMARY_END}') + {len(SUMMARY_END)}), {BLANK}) NOT LIKE '{RESTATED}%')
-) FROM messages AS m WHERE m.session_id = ? AND +m.active = 1 AND m.role = 'assistant' AND COALESCE(m.content, '') != ''
-  AND COALESCE(m.display_kind, '') != 'hidden' ORDER BY m.id DESC LIMIT 1"""
+) AS answered FROM messages AS m WHERE m.session_id = ? AND +m.active = 1 AND m.role = 'assistant' AND COALESCE(m.content, '') != ''
+  AND COALESCE(m.display_kind, '') != 'hidden' AND m.id < ? ORDER BY m.id DESC LIMIT 1"""
+# How many of its messages in a row that say it has nothing to say (#4679) are looked past for the Agent's last words.
+MOST_SILENT = 20
+
+
+# How the store writes a message made of parts (persistence/conversation/messages.py `CONTENT_JSON_PREFIX`).
+PARTS = "\x00json:"
+
+
+def _stored(content):
+    """A message as it was written, from the text the store keeps it as."""
+    return json.loads(content[len(PARTS):]) if isinstance(content, str) and content.startswith(PARTS) else content
 
 
 def _text(content) -> str:
@@ -373,8 +351,12 @@ def _text(content) -> str:
     return content if isinstance(content, str) else ""
 
 
-# A file the Agent hands with its message is a line of its own (ADR 0028), drawn as the file and not as its words.
-HANDED = re.compile(r"^[ \t]*MEDIA:.*$", re.MULTILINE)
+# A file the Agent hands with its message is a line of its own (ADR 0028), drawn as the file and not as its words: its tag, or,
+# with nothing else on the line but a list's mark or bold, its path in the work folder or a link or a picture that leads to it.
+HANDED = re.compile(r"^[ \t]*(?:MEDIA:.*|(?:[-+*•][ \t]+)?[*_`]*(?:MEDIA:.*|/(?:work|opt/data)/[^\n]*\.\w{1,10}"
+                    r"|!?\[[^\]\n]*\]\((?![ \t<]*https?:)[^)\n]*\.\w{1,10}>?[ \t]*\))[*_`]*[ \t]*)$", re.MULTILINE)
+# Where one sentence ends and the next begins on a line. A small letter begins none ("e.g. this one?"), and a short form ends none.
+SENTENCES = re.compile(r"(?<=[.!?؟…])(?<!\b[Vv]s\.)(?<!\b[DM]r\.)(?<!\bMs\.)(?<!\bMrs\.)(?<!\bapprox\.)(?<!\be\.g\.)(?<!\bi\.e\.)[\"'”’»)*_]*\s+(?![a-z])")
 
 
 def _asks(text: str) -> bool:
@@ -383,6 +365,18 @@ def _asks(text: str) -> bool:
     while end and (text[end - 1].isspace() or text[end - 1] in AFTER_QUESTION):
         end -= 1
     return end > 0 and text[end - 1] in "?؟"
+
+
+def _last_sentence(text: str) -> str:
+    """The last sentence of a message, without the files it hands."""
+    return SENTENCES.split(HANDED.sub("", text).strip().rpartition("\n")[2].strip())[-1][-EXCERPT:]
+
+
+def _finished(row) -> bool:
+    """Whether a message of the Agent's is a reply it finished: not words beside a call, by the rule the chat draws one by
+    (lib/conversation-messages.ts toolTurn: calls count unless the row says it stopped), and not cut by its person's stop."""
+    called = row["tool_calls"] not in (None, "", "[]") and row["finish_reason"] != "stop"
+    return not called and row["finish_reason"] != "tool_calls" and not _stopped(row["display_metadata"])
 
 
 def _own(project, content) -> str:
@@ -394,21 +388,49 @@ def _own(project, content) -> str:
     return "" if text.startswith(RESTATED) else text
 
 
-def last_words(db, sessions, project, *, sql=None) -> dict:
+def _stopped(metadata) -> bool:
+    """Whether a closing row carries the mark of its person's stop (stops.py)."""
+    try:
+        read = json.loads(metadata) if isinstance(metadata, str) else metadata
+    except ValueError:
+        return False
+    return isinstance(read, dict) and read.get("interrupted") is True
+
+
+def last_words(db, sessions, project, silence) -> dict:
     """Of each session named, whether its Agent's newest message ends with a question its person has not answered (`asks`),
     and the opening of that message (`words`), read where the session's next Turn would be written. A session the store does
-    not hold is left out. A failed Turn's boundary asks nothing: its line is the Engine's own. `project` is the Engine's
-    display read, for a message it folded a compaction's summary into (#4624)."""
+    not hold is left out. A failed Turn's boundary asks nothing: its line is the Engine's own. As the session's newest word it
+    says that the person's message got no answer (`unanswered`, #5385), unless the person stopped that Turn (stops.py marks its
+    boundary) or wrote again since. `project` is the Engine's
+    display read, for a message it folded a compaction's summary into (#4624). `silence` is the Engine's own rule for a reply
+    that says it has nothing to say, a reaction being the whole answer (#4679, ``gateway/response_filters.py``): such a message
+    is looked past, and a marker that closes a real one is dropped, as the chat draws neither (lib/silent-reply.mjs).
+    Where a reply the Agent finished is what asks, `question` is its last sentence (`words`), the number the chat draws that
+    message under (`message`) and when it was written (`at`), for the Inbox's chats that ended on a question (#5560); else None."""
     asked = _named(sessions)
-    chain_step, child_step, chain_cap = sql or engine_sql()
     told = {}
-    with db._read_ctx() as conn:
+    with db.reading() as conn:
         for session_id in asked:
             if conn.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)).fetchone() is None:
                 continue
-            row = conn.execute(LAST, (tip(conn, session_id, chain_step, child_step, chain_cap),)).fetchone()
-            text = "" if row is None or row[1] == "failed_turn" else _own(project, db._decode_content(row[0]))
-            told[session_id] = {"asks": _asks(text) and not row[2], "words": text.strip()[:EXCERPT]}
+            landed, before, text, answered, unanswered = db.landing(session_id), 2 ** 63 - 1, "", False, False
+            said = None
+            for looked in range(MOST_SILENT):
+                row = conn.execute(LAST, (landed, before)).fetchone()
+                if row is None:
+                    break
+                if row["display_kind"] == "failed_turn":
+                    unanswered = looked == 0 and not row["answered"] and not _stopped(row["display_metadata"])
+                    break
+                own = _own(project, _stored(row["content"]))
+                if not silence.is_intentional_silence_response(own):
+                    text, answered, said = silence.strip_trailing_silence_marker(own), row["answered"], row
+                    break
+                before = row["id"]
+            asks = _asks(text) and not answered
+            told[session_id] = {"asks": asks, "words": text.strip()[:EXCERPT], "unanswered": unanswered, "question": None if not asks or not _finished(said) else {
+                "words": _last_sentence(text), "message": number(said["id"], said["message_uid"]), "at": said["timestamp"]}}
     return told
 
 
@@ -419,7 +441,7 @@ UID = "SELECT message_uid FROM messages WHERE id = ?"
 NOW = "SELECT id FROM messages WHERE session_id = ? AND message_uid = ? AND active = 1 ORDER BY id DESC LIMIT 1"
 
 
-def rows_now(db, session_id: str, rows, *, sql=None):
+def rows_now(db, session_id: str, rows):
     """Of each row named, the `uid` of the message written on it and the `row` that holds that message now where the
     session's next Turn would be written: another number once the Engine wrote the session's rows again, null once a cut took
     the message. A row the store does not hold, or one with no uid, is left out. None when the store holds no session of
@@ -430,11 +452,10 @@ def rows_now(db, session_id: str, rows, *, sql=None):
         raise ValueError(f"1 to {MOST_ROWS} rows are named")
     if any(isinstance(row, bool) or not isinstance(row, int) or row <= 0 for row in rows):
         raise ValueError("a row is a positive whole number")
-    chain_step, child_step, chain_cap = sql or engine_sql()
-    with db._read_ctx() as conn:
+    with db.reading() as conn:
         if conn.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)).fetchone() is None:
             return None
-        landed = tip(conn, session_id, chain_step, child_step, chain_cap)
+        landed = db.landing(session_id)
         told = {}
         for row in dict.fromkeys(rows):
             held = conn.execute(UID, (row,)).fetchone()
@@ -445,94 +466,8 @@ def rows_now(db, session_id: str, rows, *, sql=None):
     return told
 
 
-# The sub-agent children of one session, with their model_config, read whole so the mark is looked for in Python: the
-# Engine's own JSON parse is tolerant, and a row whose config is not JSON is read as having none.
-SUBAGENT_CHILDREN = "SELECT id, model_config FROM sessions WHERE parent_session_id = ? AND COALESCE(source, '') = 'subagent'"
-
-
-def _marked(config) -> bool:
-    if not config:
-        return False
-    try:
-        parsed = json.loads(config)
-    except (TypeError, ValueError):
-        return False
-    return isinstance(parsed, dict) and parsed.get("_delegate_from") is not None
-
-
-def unmarked(conn, session_id: str, chain_step: str, child_step: str, chain_cap: int = CHAIN) -> list:
-    """The sub-agent children with no `_delegate_from`, each with its parent, under every session the walk from
-    `session_id` passes (the compression chain to its tip, then the newest children `tip` takes), in the walk's order."""
-    visited = [session_id]
-    seen = {session_id}
-    current = session_id
-    for _ in range(chain_cap):
-        found = _first(conn.execute(chain_step, (current,)).fetchone())
-        if not found or found in seen:
-            break
-        seen.add(found)
-        visited.append(found)
-        current = found
-    for _ in range(DEPTH):
-        found = _first(conn.execute(child_step, (current,)).fetchone())
-        if not found or found in seen:
-            break
-        seen.add(found)
-        visited.append(found)
-        current = found
-    lost = []
-    for parent in visited:
-        for row in conn.execute(SUBAGENT_CHILDREN, (parent,)).fetchall():
-            child, config = (row["id"], row["model_config"]) if hasattr(row, "keys") else (row[0], row[1])
-            if not _marked(config):
-                lost.append((child, parent))
-    return lost
-
-
-def restore_marks(db, session_id: str, *, sql=None):
-    """Each sub-agent child on the walk from `session_id` that lost its mark given it back (`_delegate_from`: its parent),
-    through the Engine's own `patch_session_model_config`. Answers the session the resume now lands on and the children
-    marked, or None when the store holds no session of exactly this id."""
+def made_ready(db, session_id: str):
+    """The session the Engine's resume of this one lands on, or None when the store holds no session of exactly this id."""
     if not isinstance(session_id, str) or not SESSION.match(session_id):
         raise ValueError("a stored session is named")
-    if db.get_session(session_id) is None:
-        return None
-    chain_step, child_step, chain_cap = sql or engine_sql()
-    with db._read_ctx() as conn:
-        lost = unmarked(conn, session_id, chain_step, child_step, chain_cap)
-    for child, parent in lost:
-        db.patch_session_model_config(child, {"_delegate_from": parent})
-    with db._read_ctx() as conn:
-        landed = tip(conn, session_id, chain_step, child_step, chain_cap)
-    return landed, [child for child, _ in lost]
-
-
-def _engine():
-    import types
-    from hermes_cli import profiles
-    import hermes_state_registry
-    return types.SimpleNamespace(home=lambda name: profiles.get_profile_dir(name) if profiles.profile_exists(name) else None, acquire=hermes_state_registry.acquire,
-                                 release=hermes_state_registry.release)
-
-
-def restore_profile_marks(profile: str, session_id: str, *, engine=None):
-    """`restore_marks` on the profile's own store, as the Engine's registry shares it with its gateway. None when the
-    profile or its store is not there, or the store holds no such session."""
-    if not isinstance(profile, str) or not PROFILE.match(profile):
-        raise ValueError("a profile is named")
-    if not isinstance(session_id, str) or not SESSION.match(session_id):
-        raise ValueError("a stored session is named")
-    engine = engine or _engine()
-    # The one profile's folder by its name: the Engine's list of profiles reads every profile's settings (#4510).
-    import pathlib
-    home = engine.home(profile)
-    if home is None:
-        return None
-    path = pathlib.Path(home) / "state.db"
-    if not path.is_file():
-        return None
-    db = engine.acquire(path)
-    try:
-        return restore_marks(db, session_id)
-    finally:
-        engine.release(db)
+    return None if db.session(session_id) is None else db.landing(session_id)

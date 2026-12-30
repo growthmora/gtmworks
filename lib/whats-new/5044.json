@@ -1,0 +1,5 @@
+{
+ "issue": 5044,
+ "date": "2026-12-25",
+ "en": { "title": "Old handovers of private Conversations are closed in the Activity log too", "body": "A job one Agent handed to another from a private Conversation on the old board is now read only by that Conversation's person and the Administrators." }
+}

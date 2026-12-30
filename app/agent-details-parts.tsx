@@ -1,13 +1,14 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useCallback, useEffect, useState } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
 import { useI18n } from '@/lib/i18n-client';
 import { useReadOpen } from '@/app/settled';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
+import { withinLimit } from '@/lib/within-limit';
+import { whileSaving } from '@/app/while-saving';
 import { AgentMemory, type AgentMemoryProps } from '@/app/agent-memory';
-import { StandingPermissions } from '@/app/standing-permissions';
 import type { MemoryNote } from '@/lib/engine.mjs';
-import type { StandingPermission } from '@/lib/standing-permissions.mjs';
 import type { ConversationFile } from '@/lib/conversation-messages';
 import { fileSize } from '@/lib/agent-details.mjs';
 import { named } from '@/lib/bidi';
@@ -23,52 +24,53 @@ type Read<T>={state:'loading'}|{state:'failed'}|{state:'found',value:T};
 // A read that fails keeps what the part last read and is asked again after a pause, longer each time, while it is shown
 // (#898, ADR 0030); with nothing read yet it shows its own unread line meanwhile.
 const againAfter=[3000,10000,30000];
+// An answer can come with a part of it unread, the Engine not having answered for that part (#5356): `unreadOf` names those
+// keys of the value. The rest is drawn, what an earlier read brought of them stays, and the read is asked again as a failed
+// one is. A value with nothing to draw without its unread part is refused by `parse` instead, which makes the read a failed one.
+// The third answer says a request is out. What was read belongs to its address: another Agent's part starts from its own read.
 // `shared`: a read another part of the same tab makes too, asked once for both (app/agent-routines-read.ts); null is a failed one.
-export function usePart<T>(url:string,parse:(body:unknown)=>T|null,shared?:()=>Promise<unknown>):[Read<T>,()=>void] {
- const [read,setRead]=useState<Read<T>>({state:'loading'}); const [asked,setAsked]=useState(0);
+export function usePart<T>(url:string,parse:(body:unknown)=>T|null,{shared,unreadOf}:{shared?:()=>Promise<unknown>,unreadOf?:(value:T)=>(keyof T)[]}={}):[Read<T>,()=>void,boolean] {
+ const [held,setHeld]=useState<{url:string,read:Read<T>}>({url,read:{state:'loading'}}); const [asked,setAsked]=useState(0);
+ const read:Read<T>=held.url===url?held.read:{state:'loading'};
  // A request is out: the part's region is busy through it, and settled in the pause before a failed one is asked again (#2752).
  const [out,setOut]=useState(false);
  useEffect(()=>{
-  const stopped=new AbortController(); let timer:ReturnType<typeof setTimeout>|undefined; let tries=0;
-  const asked=async()=>{ const response=await settingsReads(()=>readRoute(url,{signal:stopped.signal}),stopped.signal);
+  const reads=readOrder(); let leave=()=>{}; let timer:ReturnType<typeof setTimeout>|undefined; let tries=0;
+  // Its limit is counted from when the queue sends it, and frees its place there (#5031).
+  const fetched=(until:AbortSignal)=>settingsReads(()=>withinLimit(until,async signal=>{ const response=await readRoute(url,{signal});
    if(response.ok) return await response.json() as unknown;
-   await response.arrayBuffer().catch(()=>{}); return null; };
-  const ask=()=>{ if(stopped.signal.aborted) return; setOut(true); void (shared??asked)().then(body=>{
-   if(stopped.signal.aborted) return;
-   const value=body===null?null:parse(body);
-   if(!stopped.signal.aborted) setOut(false);
-   if(value!==null) { setRead({state:'found',value}); return; }
-   failed();
-  }).catch(()=>{ if(!stopped.signal.aborted) { setOut(false); failed(); } }); };
-  const failed=()=>{ setRead(was=>was.state==='found'?was:{state:'failed'}); timer=setTimeout(ask,againAfter[Math.min(tries++,againAfter.length-1)]); };
+   await response.arrayBuffer().catch(()=>{}); return null; }),until);
+  const ask=()=>{ setOut(true); leave=reads.ask(async signal=>{ const body=await (shared?shared():fetched(signal)); return body===null?null:parse(body); },
+   value=>{ const unread=unreadOf?.(value)??[]; setOut(false);
+    setHeld(was=>{ const next={...value}; if(was.url===url&&was.read.state==='found') for(const key of unread) next[key]=was.read.value[key];
+     return {url,read:{state:'found',value:unread.length?next:value}}; });
+    if(unread.length) later(); },{failed:()=>{ setOut(false); setHeld(was=>was.url===url&&was.read.state==='found'?was:{url,read:{state:'failed'}}); later(); }}); };
+  const later=()=>{ timer=setTimeout(ask,againAfter[Math.min(tries++,againAfter.length-1)]); };
   ask();
-  return ()=>{ stopped.abort(); clearTimeout(timer); };
+  return ()=>{ leave(); clearTimeout(timer); };
  },[url,asked]); // eslint-disable-line react-hooks/exhaustive-deps
  useReadOpen(out||read.state==='loading');
- return [read,useCallback(()=>setAsked(value=>value+1),[])];
+ return [read,useCallback(()=>setAsked(value=>value+1),[]),out];
+}
+// What a part says while the Engine has not answered for it (#5356): that it is being asked again, with Try again to ask at
+// once. While a request is out the button waits for it, so a press never makes a second one.
+export function PartUnread({words,again,asking}:{words:string,again:()=>void,asking:boolean}) {
+ const {t}=useI18n();
+ return <div className="panel-card"><p className="panel-empty" role="alert">{words} {t('partTryingAgain')} <button type="button" className="link-btn" onClick={()=>{ if(!asking) again(); }} {...whileSaving(asking)}>{t('tryAgain')}</button></p></div>;
 }
 
 const notesOf=(body:unknown)=>{ const read=body as {notes?:unknown,main?:unknown}; return Array.isArray(read?.notes)?{notes:read.notes as MemoryNote[],main:read.main===true}:null; };
 // Settings draws the same part on an Agent's Memory tab (#898), with its introduction as optional help.
 export function AgentMemoryPart(props:Omit<AgentMemoryProps,'notes'|'main'|'reread'>&{introAsHelp?:boolean}) {
  const {t}=useI18n();
- const [read,reread]=usePart(`/api/agent-memory?company=${props.company}&agent=${props.agent.id}`,notesOf);
+ const [read,reread,asking]=usePart(`/api/agent-memory?company=${props.company}&agent=${props.agent.id}`,notesOf);
  if(read.state==='loading') {
   const line=(width:number)=><div className="sk sk-line" style={{width:`${width}%`}}/>;
   return <section className="dp-sec sk-hold" aria-busy="true"><span className="sr-only">{t('agentMemoryLoading')}</span>
    <div className="panel-card" aria-hidden="true">{[92,78,85].map((width,at)=><div key={at} className="panel-row"><div className="sk-msg" style={{width:'100%'}}>{line(width)}{line(width-30)}</div></div>)}</div></section>;
  }
- if(read.state==='failed') return <section className="dp-sec"><div className="panel-card"><p className="panel-empty">{t('agentMemoryUnread')}</p></div></section>;
+ if(read.state==='failed') return <section className="dp-sec"><PartUnread words={t('agentMemoryUnread')} again={reread} asking={asking}/></section>;
  return <AgentMemory {...props} notes={read.value.notes} main={read.value.main} reread={reread}/>;
-}
-
-const permissionsOf=(body:unknown)=>{ const read=body as {permissions?:unknown}; return Array.isArray(read?.permissions)?read.permissions as StandingPermission[]:null; };
-// The Agent's standing permissions (#166) close the Activity tab; while they are read, and when they cannot be, nothing
-// is drawn there, as a profile with none draws nothing.
-export function AgentPermissionsPart({company,agent,canRevoke}:{company:string,agent:string,canRevoke:boolean}) {
- const [read]=usePart(`/api/agent-permissions?company=${company}&agent=${agent}`,permissionsOf);
- if(read.state!=='found'||!read.value.length) return null;
- return <StandingPermissions company={company} agent={agent} permissions={read.value} canRevoke={canRevoke} returnTo="dp-settings"/>;
 }
 
 const filesOf=(body:unknown)=>{ const read=body as {files?:unknown}; return Array.isArray(read?.files)?read.files as ConversationFile[]:null; };

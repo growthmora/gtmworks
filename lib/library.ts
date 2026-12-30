@@ -56,7 +56,7 @@ export async function readLibrary(db:Database,{company,person}:{company:string,p
   // The Agent's files alone: a person's own images are theirs, not what an Agent made; one its folder no longer holds is gone.
   for(const file of read.files) if(file.author==='agent'&&file.state!=='gone')
    files.push({key:file.key,name:file.name,kind:fileKind(file.name),image:file.image,at:file.at,agent:{id:chat.agent,name:chat.agentName},
-    origin:{type:'conversation',id:chat.id,name:chat.title},waiting:false,archived:false});
+    origin:{type:'conversation',id:chat.id,name:chat.title,message:file.message},waiting:false,archived:false});
  }));
  if(engine) {
   const listed=await engine.boards.list().catch(()=>({state:'unreachable',boards:null}));

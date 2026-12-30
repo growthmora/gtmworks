@@ -119,9 +119,9 @@ test('the columns and Tasks arrive in a request of their own, after the page\'s 
 
 test('an old work/board link opens work/kanban, keeping the Task it had open',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/board');
- await expect(page).toHaveURL(`/c/rs-learning/work/kanban`);
+ await expect(page).toHaveURL('/c/rs-learning/work/kanban?board=default');
  await page.goto(`/c/rs-learning/work/board?card=${cards.running}`);
- await expect(page).toHaveURL(new RegExp(`/work/kanban\\?card=${cards.running}$`));
+ await expect(page).toHaveURL(new RegExp(`/work/kanban\\?card=${cards.running}&board=default$`));
  await expect(page.getByRole('dialog')).toBeVisible();
 });
 

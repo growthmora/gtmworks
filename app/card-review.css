@@ -8,6 +8,9 @@
 .gw .cw .btn--secondary:disabled { background: var(--gw-primary-disabled); color: var(--gw-text-4); outline: none; }
 @media (hover: hover) { .gw .cw .btn--secondary:hover:not(:disabled) { background: var(--gw-btn2-hover); } }
 
+/* why its review failed, under what was handed in (#5018) */
+.gw .cw .cw-call__why { margin: 6px 0 0; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
+
 /* who sent it back, and why */
 .gw .cw .cw-review__by { margin: 1px 0 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
 .gw .cw .cw-review .me__av { --av: 28px; }

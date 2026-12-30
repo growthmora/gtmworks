@@ -7,7 +7,7 @@
   "archiveList": "Archive this list",
   "addCardButton": "Add card",
   "cancelNewCard": "Cancel new card",
-  "enterCardName": "Enter a title or paste a link",
+  "enterCardName": "Enter a title or paste a link. @ adds a person, # a label",
   "listMenuTitle": "List actions",
   "copyList": "Copy list…",
   "copyListButton": "Create list",

@@ -78,7 +78,7 @@ test('the board offers every line, Whole company and a name that is not a line, 
  const dialog=page.getByRole('dialog',{name:'New task'});
  await expect(dialog.getByRole('button',{name:'Business line: RS Learning'})).toBeVisible();
  await expect(dialog).not.toContainText('Project');
- await expect(dialog.locator('input[type="text"], textarea')).toHaveCount(2);
+ await expect(dialog.locator('input[type="text"], textarea')).toHaveCount(3);
  await dialog.getByLabel('Title').fill('Platform reel');
  await dialog.getByRole('button',{name:'Add task'}).click();
  await expect(dialog).toHaveCount(0);
@@ -120,12 +120,10 @@ test('a line made in Settings is in the board\'s filter at once',async({page})=>
  await page.keyboard.press('Escape');
  await page.goto('/c/rs-learning/settings?section=lines');
  const overlay=page.locator('.sov');
- await expect(async()=>{
-  await overlay.locator('#bl-name').fill('Offline courses');
-  await overlay.locator('#bl-description').fill('Workshops in Cairo.');
-  await overlay.locator('#bl-add').click();
-  await expect(overlay.locator('#bl-offline-courses')).toBeVisible({timeout:3000});
- }).toPass({timeout:30000});
+ await overlay.locator('#bl-name').fill('Offline courses');
+ await overlay.locator('#bl-description').fill('Workshops in Cairo.');
+ await overlay.locator('#bl-add').click();
+ await expect(overlay.locator('#bl-offline-courses')).toBeVisible({timeout:30000});
  await page.goto(board);
  await filterButton(page).click();
  await expect(page.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio')).toHaveText(['All lines','RS Learning','Offline courses','Whole company','Spring launchnot a line']);
@@ -154,7 +152,7 @@ test('a Company with no lines shows no line filter and no line on its Cards',asy
   const dialog=page.getByRole('dialog',{name:'New task'});
   await expect(dialog.getByRole('button',{name:/^Agent/})).toBeVisible();
   await expect(dialog.locator('#nc-line')).toHaveCount(0);
-  await expect(dialog.locator('input[type="text"], textarea')).toHaveCount(2);
+  await expect(dialog.locator('input[type="text"], textarea')).toHaveCount(3);
   await page.keyboard.press('Escape');
   await page.goto(`${board}?card=${cards.old}`);
   const details=page.getByRole('dialog').getByRole('complementary',{name:'Task details'});

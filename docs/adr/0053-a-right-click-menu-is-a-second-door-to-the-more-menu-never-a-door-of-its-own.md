@@ -52,6 +52,15 @@ the browser's menu (Back, Reload, Inspect), which never helps with gtmworks's th
    ⋯ items** (#2533). The selection's acts are its bar's (Archive or Restore, over every Conversation chosen), so the
    door holds exactly what the bar holds; a row outside the selection leaves the selection as it is. The row has no ⋯
    button then, so its menu is a door only (`MoreMenu`'s `door`), opened by the same right-click, long press and key.
+10. **On an open whiteboard the bars are the visible menu, and the empty board is a place that answers** (#5148). A thing's
+   menu holds what the bar under the map shows for it, in the bar's order and groups, for one thing or for all that are
+   chosen; an act that opens a panel opens the same panel beside the thing. The empty board is not the empty spot of point
+   4: things are put on it, so its menu holds what can be put down at that point, Paste, Select all, Undo, Redo, Tidy up and
+   Fit to screen, each of which has a button or a key of its own. Both menus are drawn from the lists the bars are drawn from
+   (`canvas/actions.ts`): a new act is in both unless it says `barOnly`, which only an act of a bar over or beside the map
+   can. Where nothing could be pressed (most things, for a Viewer) there is no menu and the browser's stays. The board works
+   out itself what a spot is and hands it to the one opener (`useMoreMenu`'s `spot`). Moving or zooming the board closes the
+   menu, and the finger that opened it drags nothing.
 
 ## Consequences
 

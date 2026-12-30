@@ -169,7 +169,8 @@ for(const [where,path] of [['a Conversation',null],['a new chat','/c/rs-learning
 // #4239: the first message of a new chat is kept as every other box's is.
 test('words and an image written in a new chat are back after leaving it and after a reload, and sending clears them',async({page})=>{
  test.setTimeout(120000);
- const tile=page.locator('.composer__files img');
+ // A new chat's box takes any file (#4894), so the image is drawn as its tile, as a Conversation's is.
+ const tile=page.locator('.composer .att').filter({hasText:'brief.png'}).locator('img');
  await signIn(page,'omar@example.com','/c/rs-learning/chat'); await ready(page);
  await page.locator('.composer input[type=file]').setInputFiles({name:'brief.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])});
  await box(page).fill('Plan the winter launch');
@@ -190,7 +191,7 @@ test('words and an image written in a new chat are back after leaving it and aft
  await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
  await page.goto('/c/rs-learning/chat'); await ready(page);
  await expect(box(page)).toHaveValue('');
- await expect(tile).toHaveCount(0);
+ await expect(page.locator('.composer .att')).toHaveCount(0);
 });
 
 test('a new chat\'s first message whose answer was lost, sent again after a reload, is one Conversation and one Turn',async({page})=>{

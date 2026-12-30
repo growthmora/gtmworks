@@ -215,3 +215,117 @@ for (const width of [390, 1440]) test(`the names stay beside their figures, Arab
   for (const button of document.querySelectorAll<HTMLElement>('.camps__open')) expect(button.getBoundingClientRect().height - 2 * parseFloat(getComputedStyle(button, '::before').top)).toBeGreaterThanOrEqual(44);
  }
 });
+
+// #5160: the visits and started checkouts of a Google Analytics app, between the spend and the leads.
+const seen = (line: CampaignRow, visits: CampaignRow['visits'], checkout: CampaignRow['checkout']): CampaignRow => ({ ...line, visits, checkout });
+const analytics = { ...source, recorded: true, zones: [] as (string | null)[] };
+const visited = (more: Partial<Extract<CampaignTable, { state: 'read' }>> = {}) => {
+ const plain = table() as Extract<CampaignTable, { state: 'read' }>;
+ return { ...plain, analytics, total: { ...plain.total, visits: 1368, checkout: 24 },
+  rows: [seen(rows[0], 1100, 16), seen(rows[1], 0, 0), seen(rows[2], 8, 1), seen(rows[3], absent, absent), seen(rows[4], 260, 7), seen(rows[5], apart, apart), seen(rows[6], 0, 0)], ...more };
+};
+const every = (visits: CampaignRow['visits'], checkout: CampaignRow['checkout'], from: { state: 'pick' | 'unread' } | typeof analytics) => {
+ const whole = visited(); return { ...whole, analytics: from, total: { ...whole.total, visits, checkout }, rows: whole.rows.map(line => seen(line, visits, checkout)) };
+};
+const notes = () => document.querySelector('.camps__notes')!.textContent!;
+
+test('with a Google Analytics app each campaign says its visits and started checkouts, between its spend and its leads', async () => {
+ stub({ campaigns: [visited()] });
+ const screen = await render(numbers());
+ await ready();
+ expect([...document.querySelectorAll('.camps__table thead th')].map(cell => cell.textContent)).toEqual(['Campaign', 'Spend', 'Visits', 'Started checkout', 'Leads', 'Sales', 'Revenue', 'Cost per sale']);
+ expect(lines()).toEqual([
+  [long, 'EGP 1,500', '0', '0', '9', '0', '0', 'No sales'], [winter, 'EGP 1,000', '1,100', '16', '40', '4', 'EGP 8,000', 'EGP 250'],
+  ['Not in Odoo', 'EGP 20.00', '8', '1', 'Not in Odoo'],
+  ['Spend not listed by Meta Ads', 'EGP 5.50', 'Unavailable', 'Unavailable'],
+  ['Referral', 'Not in Meta Ads', 'Not in Meta Ads', '0', '2', 'EGP 900', 'Not in Meta Ads'],
+  ['No known campaign', 'Unavailable', '260', '7', '60', '10', 'EGP 30,000', 'Unavailable']]);
+ expect(cells(document.querySelector('.camps__table tfoot tr')!)).toEqual(['Total', 'EGP 2,526', '1,368', '24', '109', '16', 'EGP 38,900', 'EGP 158']);
+ expect(notes()).toMatch(/Odoo · Dec 16 – 22 · Read .*Google Analytics · Dec 16 – 22 · Read /);
+ expect(notes()).not.toMatch(/counts these days|begin_checkout/);
+ // By keyboard: ordered by the new columns, and the ads under a row keep to its width.
+ (screen.getByRole('columnheader', { name: 'Visits' }).element().querySelector('button') as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ expect(names().slice(0, 3)).toEqual([winter, 'No known campaign', 'Not in Odoo']);
+ await userEvent.keyboard('{Tab}{Enter}');
+ await expect.element(screen.getByRole('columnheader', { name: 'Started checkout' })).toHaveAttribute('aria-sort', 'descending');
+ await screen.getByRole('button', { name: winter }).click();
+ await expect.element(screen.getByText('فيديو 1')).toBeVisible();
+ const wide = (line: Element) => [...line.children].reduce((sum, cell) => sum + (cell as HTMLTableCellElement).colSpan, 0);
+ expect(new Set([...document.querySelectorAll('.camps__table tr')].map(wide))).toEqual(new Set([8]));
+});
+
+test('a property that recorded no begin_checkout says so in the column, and one in another time zone says its own', async () => {
+ const event = { why: 'event' } as const, whole = visited();
+ stub({ campaigns: [{ ...whole, analytics: { ...analytics, recorded: false, zones: ['America/New_York'] }, total: { ...whole.total, checkout: event }, rows: whole.rows.slice(0, 2).map(line => ({ ...line, checkout: event })) }] });
+ await render(numbers());
+ await ready();
+ expect(lines().map(line => line.slice(2, 4))).toEqual([['0', 'Not recorded'], ['1,100', 'Not recorded']]);
+ expect(notes()).toContain('Google Analytics recorded no begin_checkout event in this period.');
+ expect(notes()).toContain('Google Analytics counts these days in America/New York time.');
+});
+
+test('a Google Analytics that could not be read says so in both columns and leaves the rest, and can be tried again', async () => {
+ const unread = { why: 'unread' } as const;
+ stub({ campaigns: [every(unread, unread, { state: 'unread' }), visited()] });
+ const screen = await render(numbers());
+ await ready();
+ expect(lines()[1]).toEqual([winter, 'EGP 1,000', 'Could not be read', '40', '4', 'EGP 8,000', 'EGP 250']);
+ expect(document.querySelector('.camps [role="alert"]')!.textContent).toBe('Google Analytics could not be read. Try again');
+ await screen.getByRole('alert').getByRole('button', { name: 'Try again' }).click();
+ await expect.poll(() => lines()[1]?.[2]).toBe('1,100');
+});
+
+test('of several properties an Administrator chooses one by keyboard, and the visits are read from it', async () => {
+ const property = { why: 'property' } as const, sent: unknown[] = []; let saves = false;
+ const answers = [every(property, property, { state: 'pick' }), visited()];
+ const both = { state: 'read', partial: false, picked: null, properties: [{ id: '12', name: 'Website', account: 'Shop' }, { id: '34', name: 'متجر آخر', account: '' }] };
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  if (url.startsWith('/api/numbers/property') && init?.method === 'POST') { sent.push(JSON.parse(String(init.body))); const said = { state: saves ? 'saved' : 'unread' }; saves = true; return Response.json(said); }
+  return Response.json(url.startsWith('/api/numbers/property') ? both : url.startsWith('/api/numbers/spend') ? spent(2525.5) : url.startsWith('/api/numbers/sales') ? sold(16, 38900, 109)
+   : url.startsWith('/api/numbers/charts') ? { state: 'unread' } : sent.length > 1 ? answers[1] : answers[0]);
+ });
+ const screen = await render(numbers());
+ await ready();
+ expect(lines()[1].slice(0, 4)).toEqual([winter, 'EGP 1,000', 'No property chosen', '40']);
+ (screen.getByRole('button', { name: 'Choose a property' }).element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ const dialog = screen.getByRole('dialog', { name: 'This Company’s Google Analytics property' });
+ await expect.element(dialog.getByRole('radio', { name: 'Website Shop · 12' })).not.toBeChecked();
+ await expect.element(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+ (dialog.getByRole('radio', { name: 'Website Shop · 12' }).element() as HTMLElement).focus();
+ await userEvent.keyboard(' ');
+ await dialog.getByRole('button', { name: 'Save' }).click();
+ await expect.element(dialog.getByRole('alert')).toHaveTextContent('The property was not saved. Try again.');
+ await dialog.getByRole('button', { name: 'Save' }).click();
+ await expect.poll(() => lines()[1]?.[2]).toBe('1,100');
+ expect(sent).toEqual([{ company: 'c1', property: '12' }, { company: 'c1', property: '12' }]);
+ await expect.poll(() => document.querySelector('dialog')).toBeNull();
+ // It can be changed later, from the table's foot.
+ await expect.element(screen.getByRole('button', { name: 'Google Analytics property' })).toBeVisible();
+});
+
+test('a Manager is told that an Administrator chooses the property, with nothing to press', async () => {
+ const property = { why: 'property' } as const;
+ stub({ campaigns: [every(property, property, { state: 'pick' })] });
+ const screen = await render(<div className="gw"><main className="numbers-page"><AppNumbers company="c1" period="7" owner={false}/></main></div>);
+ await ready();
+ await expect.element(screen.getByText('An Administrator chooses the Google Analytics property first.')).toBeVisible();
+ expect(screen.getByRole('button', { name: /property/ }).elements()).toHaveLength(0);
+});
+
+for (const width of [390, 1440]) test(`with the visits the names still stay beside their figures and the page never scrolls sideways (${width})`, async () => {
+ await page.viewport(width, 900);
+ stub({ campaigns: [visited()] });
+ const screen = await render(numbers());
+ await ready();
+ const scroll = document.querySelector<HTMLElement>('.camps__scroll')!;
+ expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+ expect(scroll.scrollWidth > scroll.clientWidth + 1).toBe(width === 390);
+ scroll.scrollLeft = 1000;
+ const opener = screen.getByRole('button', { name: winter }).element(), box = opener.getBoundingClientRect(), edge = scroll.getBoundingClientRect();
+ expect(box.left).toBeGreaterThanOrEqual(edge.left);
+ const cost = opener.closest('tr')!.lastElementChild!.getBoundingClientRect();
+ expect(cost.right).toBeLessThanOrEqual(edge.right + 1); expect(cost.left).toBeGreaterThanOrEqual(box.right);
+ if (width === 390) for (const button of document.querySelectorAll<HTMLElement>('.camps__sort')) expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+});

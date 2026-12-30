@@ -10,7 +10,8 @@
 # updates that fail, split from it by #1446), `staged-update` (the staged removal of Agent levels: its cutover, ADR 0023),
 # `staged-update-failed` (updates that fail after its first step, split from it by #1446), `sizes` (the measured
 # sizes and the default sandbox limits a render finishes within, #400), `engines-update` (a release that pins another Engine image), `one-line` (the one-line install), `company-agents` (each Company's Agents updated by themselves, #4492), `measure` (the
-# profile-size measurement, on a push to main and a manual run only, never on a pull request, #408) and `pair-handoff`
+# profile-size measurement, on a push to main and a manual run only, never on a pull request, #408), `pages-switch` (the pages
+# move to a new release while Agents work, by hand only, #4495) and `pair-handoff`
 # (the isolated pair handoff proof, by hand only, #3502). Every area makes
 # the install, its first run, the Companies, the archives, the local registry and the release files it needs itself
 # (#406–#409), so no area needs another to have run. The helpers the areas share are in scripts/ci-install-lib.sh,
@@ -42,27 +43,35 @@ no_mailbox
 [[ -f .work-sandbox-image ]] || fail 'the install names the work sandbox image it got'
 node scripts/check-work-sandbox.mjs --image "$(cat .work-sandbox-image)" | tee work-sandbox.log || fail 'the work sandbox image'
 grep -qx 'work sandbox: ok' work-sandbox.log || fail 'the work sandbox image prints "work sandbox: ok"'
-# The pinned Engine's file-sync switch (#393): its cont-init hook patches the Engine's own copy to take
-# terminal.ssh_sync_files, and fails when the pinned text is not there. In a throwaway container of the pinned image with
-# the managed configuration, the hook runs twice (as a restarted Engine runs it) and the ssh environment a profile's
-# terminal builds gets sync_files off, even when the profile's own config asks for it on.
+# The pinned Engine's file-sync switch (#393, `terminal.ssh_sync_files`): in a throwaway container of the pinned image with
+# the managed configuration, the ssh environment a profile's terminal builds gets sync_files off, even when the profile's
+# own config asks for it on.
 engine_image=$(sed -n 's/^ *image: //p' scripts/engine-template.yml | head -n 1)
-docker run --rm -v "$PWD/scripts/engine-ssh-sync-files.sh:/hook:ro" -v "$PWD/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro" \
-  --entrypoint /bin/sh "$engine_image" -ec '/hook; /hook; cd /opt/hermes; exec python - <<"PY"
+docker run --rm -v "$PWD/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro" \
+  --entrypoint /bin/sh "$engine_image" -ec 'cd /opt/hermes; exec python - <<"PY"
 import pathlib, tempfile
 from unittest.mock import MagicMock
 home = pathlib.Path(tempfile.mkdtemp())
 (home / "config.yaml").write_text("terminal: {ssh_sync_files: true}\n")
-from tools.terminal_scope import build_profile_terminal_scope, set_terminal_scope
+from terminal_backends.terminal_scope import build_profile_terminal_scope, set_terminal_scope
 set_terminal_scope(build_profile_terminal_scope(home))
-from tools import terminal_tool_backends
+from terminal_backends import backends
 from tools.terminal_tool import _get_env_config
-from tools.terminal_tool_lifecycle import _create_configured_env
-terminal_tool_backends._SSHEnvironment = built = MagicMock()
+from terminal_backends.lifecycle import _create_configured_env
+backends._SSHEnvironment = built = MagicMock()
 config = _get_env_config()
 _create_configured_env(config, config["env_type"], image="", cwd="/work", timeout=30, task_id="sync-check", host_cwd=None)
-assert config["env_type"] == "ssh" and built.call_args.kwargs["sync_files"] is False, built.call_args
-PY' || fail 'the pinned Engine builds its ssh sandbox with file sync off'
+assert config["env_type"] == "ssh" and built.call_args.kwargs["sync_files"] is False and built.call_args.kwargs["passthrough_env"] is False, built.call_args
+PY' || fail 'the pinned Engine builds its ssh sandbox with file sync off and no variable passed to it'
+# Every name gtmworks's plugin takes from Hermes is there under the name it has now (#4864), in the pinned image with the plugin
+# mounted as an install mounts it: an old alias Hermes still serves for a while fails too.
+docker run --rm -i --network none -v "$PWD/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro" --entrypoint /bin/sh "$engine_image" \
+  -ec 'cd /opt/hermes; exec .venv/bin/python -' < scripts/check-engine-names.py || fail "the plugin's names are all in the pinned Engine"
+# And every verb it asks of a session store answers as it reads them, on a store the pinned Engine wrote, where a sub-agent's row
+# that lost its mark is never the Conversation (#3534, #3558).
+docker run --rm --network none -e HERMES_HOME=/tmp/store -v "$PWD/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro" \
+  -v "$PWD/scripts/check-engine-store.py:/check.py:ro" --entrypoint /bin/sh "$engine_image" \
+  -ec 'mkdir -p "$HERMES_HOME"; cd /opt/hermes; .venv/bin/python /check.py make; .venv/bin/python /check.py walk' || fail "the plugin reads the pinned Engine's session store"
 # A ChatGPT sign-in from Settings adds its account (#618): the cont-init hook patches the dashboard's device-code save.
 # In a throwaway container of the pinned image the hook runs twice, and the save the worker calls keeps a second account
 # beside the first, renews an account signed in again in place (same id), removes the second alone with the first still
@@ -88,6 +97,8 @@ assert [i for i, _, _ in again] == [i for i, _, _ in two] and again[0][2] == jwt
 from hermes_cli.auth import get_codex_auth_status
 asyncio.run(ops.remove_credential_pool_entry("openai-codex", 2, None))
 assert rows() == again[:1] and get_codex_auth_status().get("logged_in") is True, rows()
+from hermes_cli.auth import _load_auth_store
+assert not (_load_auth_store().get("suppressed_sources") or {}).get("openai-codex"), "the removal of one account fell back to suppressing them"
 asyncio.run(ops.remove_credential_pool_entry("openai-codex", 1, None))
 assert rows() == []
 oauth._gtmworks_save_codex_login({"access_token": jwt("c"), "refresh_token": "r"})
@@ -364,7 +375,7 @@ for file in supabase/migrations/*.verify.sql scripts/check-rls.sql; do
 done
 [[ $(compose exec -T worker node -e 'console.log(process.pid>0)') == true ]] || fail 'worker process running'
 worker_logs=$(compose logs worker) || fail 'read worker logs'
-if grep -q 'Agent replies worker:' <<< "$worker_logs"; then fail 'worker reaches the database'; fi
+if grep -q 'Plan board mentions worker:' <<< "$worker_logs"; then fail 'worker reaches the database'; fi
 }
 
 # companies: Companies and their Engines (#382, ADR 0018): the first Engine answering an Arabic message, `company add`
@@ -480,7 +491,7 @@ sleep 20
 [[ $(db -c "select m.role from public.members m join public.companies c on c.id=m.company_id join auth.users u on u.id=m.person_id where c.name='Second Company' and u.email='proxy-owner@example.com'") == owner ]] || fail "the existing Person is the second Company's Owner"
 # The second Engine is the template's own: pinned image, its own volume, key and network, no host port, and the
 # app and the worker join its network.
-[[ $(docker inspect -f '{{.Config.Image}}' "$second_container") == *'nousresearch/hermes-agent:v0.23.0@sha256:'* ]] || fail 'the second Engine runs the pinned Hermes image'
+[[ $(docker inspect -f '{{.Config.Image}}' "$second_container") == *'nousresearch/hermes-agent:v1.1.0@sha256:'* ]] || fail 'the second Engine runs the pinned Hermes image'
 ! publishes_host_port "$second_container" || fail 'the second Engine publishes no host port'
 engine_pinned "$second_container" || fail "the second Engine holds the release's managed configuration: the sandbox's terminal and no tool an Agent never gets"
 second_sandbox=$(printf '%s' "$second_container" | sed 's/^gtmworks-engine-/gtmworks-sandbox-/')
@@ -741,6 +752,24 @@ grep -qx 'SANDBOX_DISK=3g' ".engines/$second_slug/.env" || fail "the second Comp
 # start; the updater's every-minute run of `install.sh disks` mounts each and starts them, and leaves a running Company
 # alone. Here the restart is the second Company's disk unmounted with its Engine and sandbox stopped.
 disk_helper() { docker run --rm --privileged --pid host --network none --user 0 --entrypoint /usr/local/bin/work-disk -v "$PWD/.work-disks/$2:/disk" "$(cat .work-sandbox-image)" "$1" "$PWD/.work-disks/$2"; }
+# Root in another container of the server names its process dockerd and waits with its own stat, mount and umount, and its
+# own of the modules Python reads late: the helper, which looks for its daemon among them all, runs none of them, as it
+# would run them as the server's root (#5514). The host folder it is given here is no daemon's, so it asks every one,
+# whatever the order of their PIDs, and has nothing to unmount.
+docker rm -f disk-impostor > /dev/null 2>&1 || true
+docker run -d --name disk-impostor --network none --user 0 --entrypoint sh "$(cat .work-sandbox-image)" -ec '
+  modules=$(python3 -c "import os; print(os.path.dirname(os.__file__))")
+  for name in stat mount umount mountpoint; do printf "#!/bin/sh\necho \$0 >> /ran\nexit 1\n" > /usr/local/sbin/$name; chmod 755 /usr/local/sbin/$name; done
+  for name in traceback textwrap linecache; do echo "print(\"$name.py\", file=open(\"/ran\", \"a\"))" > "$modules/$name.py"; done
+  cp /bin/sleep /tmp/dockerd; exec /tmp/dockerd infinity' > /dev/null || fail 'a container that names itself dockerd'
+impostor_ready() { [[ $(docker exec disk-impostor cat /proc/1/comm 2> /dev/null) == dockerd ]]; }
+for _ in $(seq 1 30); do impostor_ready && break; sleep 1; done
+impostor_ready || fail 'the container names itself dockerd'
+mkdir -p impostor-disk/fs
+docker run --rm --privileged --pid host --network none --user 0 --entrypoint /usr/local/bin/work-disk -v "$PWD/impostor-disk:/disk" \
+  "$(cat .work-sandbox-image)" unmount /no-daemon-has-this-folder || fail 'the work disk helper beside a container that names itself dockerd'
+if docker exec disk-impostor cat /ran 2> /dev/null; then fail 'the work disk helper ran a program of a container that names itself dockerd'; fi
+docker rm -f disk-impostor > /dev/null && rmdir impostor-disk/fs impostor-disk || fail 'remove the container that names itself dockerd'
 first_before=$(started_of gtmworks-sandbox-first)
 docker stop "$second_container" "$second_sandbox" > /dev/null || fail 'stop the second Engine and sandbox'
 disk_helper unmount "$second_slug" || fail "unmount the second Company's work disk"
@@ -878,7 +907,7 @@ engine_key=$(first_engine_key)
 # Every toolset of the pinned Engine has its state and its reason in one record (spec #1120, ADR 0042): the Engine the
 # install runs names its static toolsets, the `hermes-*` bundles aside, and the record must name each of them. A bump of
 # the pin that gains a toolset is red here until the record says what it is and what would let it on.
-engine_toolsets=$(docker exec "$engine_id" /opt/hermes/.venv/bin/python -c 'import sys; sys.path.insert(0, "/opt/hermes"); from toolsets import TOOLSETS; print("\n".join(sorted(name for name in TOOLSETS if not name.startswith("hermes-"))))') \
+engine_toolsets=$(docker exec "$engine_id" /opt/hermes/.venv/bin/python -c 'import sys; sys.path.insert(0, "/opt/hermes"); from tools.toolsets import TOOLSETS; print("\n".join(sorted(name for name in TOOLSETS if not name.startswith("hermes-"))))') \
   || fail "read the pinned Engine's toolsets"
 recorded_toolsets=$(sed -n 's/^| `\([a-z_]*\)` | .*/\1/p' docs/adr/0042-every-toolset-has-its-state-and-its-reason-written.md | LC_ALL=C sort -u)
 [[ $engine_toolsets == "$recorded_toolsets" ]] || fail 'ADR 0042 names every toolset of the pinned Engine'
@@ -1257,8 +1286,23 @@ grep -q '"screen":{"running":true,"display":":20","placement":"terminal:ssh"}' s
 screen_xvnc "$sandbox" || fail "the Screen's X server runs in the Company's sandbox"
 if screen_xvnc "$engine_id"; then fail "no Screen runs on the Engine"; fi
 [[ $(docker exec "$sandbox" cat "/work/$first/$screen_marker-screen.html") == *"SCREEN-$screen_marker"* ]] || fail "the page the Agent opened is in its own folder of the work folder"
+# Each read of the Screen is a short command over the Engine's one ssh connection. One never came back, and by the time the
+# step had failed it was gone, so nothing said what it had waited on (#5037): what runs is written down while the step waits,
+# and the last of it is printed when it fails. A `<defunct>` under a work-shell is a command that ended unnoticed.
+screen_waits() {
+  local list='ps -eo pid=,ppid=,etimes=,stat=,wchan:20=,args='
+  while sleep 4; do
+    date -u +%T
+    docker exec "$engine_id" sh -c "$list | grep -E '[s]sh ' | cut -c1-300" || true
+    docker exec "$sandbox" sh -c "$list | grep -E '[s]shd|[w]ork-shell|[b]ash -c|[d]efunct' | cut -c1-300" || true
+  done
+}
+screen_waits > screen-waits.log 2>&1 &
+screen_waits_pid=$!
 engine_node "$engine_key" - screen-sleep "$screen_marker" < scripts/check-install-profiles.mjs | tee screen-sleep.log \
-  || { screen_logs; fail 'the idle Screen goes to sleep by itself'; }
+  || { screen_logs; tail -n 120 screen-waits.log >&2; kill "$screen_waits_pid" 2> /dev/null; fail 'the idle Screen goes to sleep by itself'; }
+kill "$screen_waits_pid" 2> /dev/null || true
+wait "$screen_waits_pid" 2> /dev/null || true
 grep -q '"screen":{"running":false' screen-sleep.log || fail 'display.status reads the idle Screen asleep'
 if screen_xvnc "$sandbox"; then fail "the asleep Screen's X server is stopped"; fi
 engine_node "$engine_key" - screen-wake "$screen_marker" < scripts/check-install-profiles.mjs | tee screen-wake.log \
@@ -1755,6 +1799,9 @@ point_engine_at_fake_model "$engine_id"
 # comments on it through gtmworks's plugin on the pinned Engine (scripts/check-install-plan-mention.mjs).
 main_agent_plugin_settled || fail 'the plugin is offered again after the Engine restarted'
 engine_node "$(first_engine_key)" - < scripts/check-install-plan-mention.mjs || { docker logs --tail 80 "$(compose ps -q worker)"; engine_errors; fail 'an Agent mentioned on a Plan card reads it and comments on it'; }
+# An Agent's whiteboards (#5051): each of its four tools used by the main Agent for the Administrator, over the Engine's own
+# network, and an image from the work folder and back into it (scripts/check-install-whiteboards.mjs).
+engine_node "$(first_engine_key)" - < scripts/check-install-whiteboards.mjs || { docker logs --tail 80 "$(compose ps -q web)"; engine_errors; fail 'an Agent draws, changes and reads a whiteboard for the person it answers'; }
 second_company || fail 'company add makes the second Company'
 engine_key=$(first_engine_key)
 engine_node "$engine_key" - prepare < scripts/check-install-profiles.mjs | tee prepare-profiles.log || fail 'two companies get two profiles on two Engines with the work tools on, each with one shared space'
@@ -2122,6 +2169,7 @@ set +o pipefail
 fail_prefix='release install check failed: '
 start_registry
 publish_releases
+publish_failed_hermes_release
 docker run --rm -v "$root:/root-folder" "$alpine_image" rm -rf /root-folder/stable-release-latest
 latest=$(node scripts/latest-release.mjs "$root/stable-release-latest") || fail 'the latest published release and its two files'
 releases=(v0.3.0)
@@ -2279,7 +2327,7 @@ docker run --rm -v "$root:/root-folder" "$alpine_image" rm -rf /root-folder/stab
 stable=$(node scripts/latest-release.mjs "$dir" "$1") || fail "the published release $1 and its two files"
 echo "published release: $stable; this release: $first"
 [[ $(ls -A "$dir" | wc -l) == 2 ]] || fail 'the release install directory holds only the two release files'
-sh "$dir/install.sh" || fail "install $stable from its two published files"
+install_published "$dir" || fail "install $stable from its two published files"
 cd "$dir"
 [[ $(cat .install-release) == "$(sed -n 's/^release_image=//p' install.sh)" ]] || fail "the install runs the image $stable pins"
 probe "on $stable"
@@ -2302,12 +2350,53 @@ done
 
 # One update a stable install takes: the published release named (its tag), installed from its own two files, then updated
 # to this release.
+# The Engine a release folder pins, and what one holds of its data that another release would change: each store's own version,
+# its sessions and messages, and the Company's memory.
+engine_image_of() { sed -n 's/^    image: \(nousresearch[^ ]*\)$/\1/p' "$1/scripts/engine-template.yml" | head -n 1; }
+engine_holds() {
+  docker exec -i -u hermes "$1" /opt/hermes/.venv/bin/python - "$profile" <<'PYTHON'
+import hashlib, json, sqlite3, sys
+from pathlib import Path
+home = Path("/opt/data/profiles") / sys.argv[1]
+held = {"memory": hashlib.sha256((home / "memories/MEMORY.md").read_bytes()).hexdigest()}
+for store in (Path("/opt/data/state.db"), home / "state.db"):
+    if store.is_file():
+        with sqlite3.connect(f"file:{store}?mode=ro", uri=True) as db:
+            held[str(store)] = [db.execute("select version from schema_version").fetchall(), sorted(row[0] for row in db.execute("select id from sessions")),
+                                db.execute("select count(*) from messages").fetchone()[0]]
+print(json.dumps(held, sort_keys=True))
+PYTHON
+}
+failed_hermes_update() {
+  local image held said
+  image=$(docker inspect -f '{{.Config.Image}}' "$engine_before")
+  docker exec -u hermes -e HERMES_HOME="/opt/data/profiles/$profile" "$engine_before" /opt/hermes/.venv/bin/python -c \
+    'import sys; sys.path.insert(0, "/opt/hermes"); from hermes_state import SessionDB; db = SessionDB(); db.create_session(session_id="from-before", source="cli"); db.append_message("from-before", role="user", content="written before the update"); db.close()' \
+    || fail "write a Conversation in the Company's profile on $stable"
+  held=$(engine_holds "$engine_before") && [[ $held == *from-before* ]] || fail "read what the Engine of $stable holds"
+  mkdir -p "$RUNNER_TEMP/stable-files" && cp docker-compose.install.yml install.sh "$RUNNER_TEMP/stable-files/" || fail "keep the two files of $stable"
+  cp "$root/release-failed-hermes/docker-compose.install.yml" "$root/release-failed-hermes/install.sh" . || fail 'the files of the release whose Hermes does not come up'
+  if GTMWORKS_ENGINE_WAIT=60 sh install.sh update > failed-hermes.log 2>&1; then cat failed-hermes.log; fail "the update from $stable whose Hermes does not come up must fail"; fi
+  cat failed-hermes.log
+  grep -Fq 'the previous release keeps serving, with its own Engines again' failed-hermes.log || fail "the update from $stable whose Hermes does not come up says the previous release keeps serving"
+  cp "$RUNNER_TEMP/stable-files/docker-compose.install.yml" "$RUNNER_TEMP/stable-files/install.sh" . || fail "the two files of $stable back"
+  [[ $(docker inspect -f '{{.Config.Image}}' "$engine_before") == "$image" ]] || fail "the Engine of $stable runs its own image again"
+  engine_healthy "$engine_before" 120 || fail "the Engine of $stable is healthy again"
+  said=$(engine_holds "$engine_before") || fail "read what the Engine of $stable holds after the failed update"
+  [[ $said == "$held" ]] || { printf 'before: %s\nafter:  %s\n' "$held" "$said"; fail "the Engine of $stable is on its data from before the update"; }
+  if docker volume inspect "$(engine_value .engines/first VOLUME)_before" > /dev/null 2>&1; then fail 'the copy of the data goes once the Engine runs again'; fi
+  probe "on $stable after the update whose Hermes does not come up"
+  echo "release-update: $stable is back on its own Engine and its data from before a failed update"
+}
 stable_release_update() {
 stable_release_install "$1"
 # What the Agent was told, and the sign-in the Company made, before the update: both live in the Engine's data.
 marker="stable-update-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 tell_engine "$engine_before" "$profile" "$marker" || fail "write a memory in the Company's profile on $stable"
 sign_in_engine "$engine_before" || fail "sign the Company in on its Engine on $stable"
+# #4864: from the published release the update is first tried with an Engine that is the real pinned Hermes, opens the data and
+# never comes up. It ends with the published release's own Engine on the data from before, answering; the update below follows it.
+if [[ $1 != v0.3.0 && $(engine_image_of "$PWD") != "$(engine_image_of "$root")" ]]; then failed_hermes_update; fi
 # A Company whose own sandbox memory is below this release's default, as the release before the Screens wrote it (#711):
 # the update raises it to the default. A release of the one-Engine shape (before ADR 0018) keeps no Company limits at all,
 # so its Company follows the default and only the sandbox's memory is read after the update.
@@ -2763,7 +2852,7 @@ cp "$root/release-pages/docker-compose.install.yml" "$root/release-pages/install
 agents_containers > agents-before || fail 'read every Engine, work sandbox and helper before the pages update'
 [[ $(grep -c . agents-before) == 8 ]] || fail 'two Companies run an Engine, a work sandbox and two helpers each'
 web_before=$(compose ps -q web)
-update_began=$(date +%s)
+watch_worker_events
 sh install.sh update > pages-update.log 2>&1 || { cat pages-update.log; fail 'update to the release that changes only the pages'; }
 cat pages-update.log
 [[ $(cat .install-release) == "$pages" && $(compose ps -q web) != "$web_before" ]] || fail 'the pages update replaced the app'
@@ -2771,7 +2860,7 @@ cat pages-update.log
 agents_containers > agents-after || fail 'read every Engine, work sandbox and helper after the pages update'
 diff agents-before agents-after || fail 'a pages update leaves every Engine, work sandbox and helper the same container, never started again'
 grep -Fx 'The Agents were left running: this update replaced no Engine and no work sandbox.' pages-update.log || fail 'the pages update says the Agents were left running'
-[[ $(worker_first_event "$update_began") == create ]] || fail "a pages update leaves the worker running until the app's own replacement"
+[[ $(worker_first_event) == create ]] || fail "a pages update leaves the worker running until the app's own replacement"
 # A release that changes the plugin still makes every Engine again, with the worker stopped first as before; the work
 # sandboxes, whose image is the same, stay.
 docker build -q -t localhost:5000/gtmworks:0.0.1-plugin - > /dev/null <<'DOCKERFILE' || fail 'build the release that changes the plugin'
@@ -2781,7 +2870,7 @@ DOCKERFILE
 plugin=$(publish 0.0.1-plugin) || fail 'push the release that changes the plugin'
 ( cd "$root" && node scripts/release-assets.mjs "$plugin" release-plugin "$sandbox" "$plan_board" ) || fail 'the release files that change the plugin'
 cp "$root/release-plugin/docker-compose.install.yml" "$root/release-plugin/install.sh" . || fail 'the release files that change the plugin in place'
-update_began=$(date +%s)
+watch_worker_events
 sh install.sh update > plugin-update.log 2>&1 || { cat plugin-update.log; fail 'update to the release that changes the plugin'; }
 cat plugin-update.log
 agents_containers > agents-plugin || fail 'read every Engine, work sandbox and helper after the plugin update'
@@ -2793,7 +2882,7 @@ while read -r name before _; do
   esac
 done < agents-before
 grep -Fx 'The Agents were replaced: this update started 2 of 2 Engines and 0 of 2 work sandboxes again, and left the rest running.' plugin-update.log || fail 'the plugin update says every Engine was replaced'
-[[ $(worker_first_event "$update_began") == die ]] || fail 'the plugin update stops the worker before the Engines start'
+[[ $(worker_first_event) == die ]] || fail 'the plugin update stops the worker before the Engines start'
 main_agent_plugin_settled || fail "the main Agent's plugin is offered on every Company after the plugin update"
 # So does a release that changes only a file the Engines mount, a managed setting here (#4499): Compose does not see that
 # file's content, so the Engines' own files name its revision.
@@ -2828,7 +2917,7 @@ changed_sandbox=$(publish_sandbox 0.0.1-sandbox) || fail 'push the changed work 
 ( cd "$root" && node scripts/release-assets.mjs "$settings" release-sandbox "$changed_sandbox" "$plan_board" ) || fail 'the release files that change the work sandbox'
 cp "$root/release-sandbox/docker-compose.install.yml" "$root/release-sandbox/install.sh" . || fail 'the release files that change the work sandbox in place'
 worker_before=$(compose ps -q worker)
-update_began=$(date +%s)
+watch_worker_events
 sh install.sh update > sandbox-only-update.log 2>&1 || { cat sandbox-only-update.log; fail 'update to the release that changes the work sandbox'; }
 cat sandbox-only-update.log
 agents_containers > agents-sandbox || fail 'read every Engine, work sandbox and helper after the work sandbox update'
@@ -2840,7 +2929,7 @@ while read -r name before _; do
   esac
 done < agents-settings
 grep -Fx 'The Agents were replaced: this update started 0 of 2 Engines and 2 of 2 work sandboxes again, and left the rest running.' sandbox-only-update.log || fail 'the work sandbox update says every work sandbox was replaced'
-[[ $(compose ps -q worker) == "$worker_before" && -z $(worker_first_event "$update_began") ]] || fail 'the work sandbox update never stops the worker, whose image is the same'
+[[ $(compose ps -q worker) == "$worker_before" && -z $(worker_first_event) ]] || fail 'the work sandbox update never stops the worker, whose image is the same'
 : > engines-before
 for folder in .engines/*/; do
   name=$(engine_value "$folder" NAME)
@@ -2947,8 +3036,7 @@ grep -Fx "gtmworks v0.0.0: $first" one-line.log || fail 'the log shows the image
 if grep -Ei 'compose build|\[\+\] Building' one-line.log; then fail 'the one line builds nothing'; fi
 grep -Fx 'http://gateway:8080/api/health 200' one-line.log || fail 'the install health probe returns 200'
 cd "$dir"
-# The nightly backup is due at an hour of the clock (#4493): last taken far from now, so it stays out of this area.
-echo 99999999999 > .gtmworks-nightly-backup
+nightly_backup_far
 probe 'after the one line'
 # #1546: the release files run the Plan board Add-on's published image, pinned by digest, with no build. The updater's
 # step (install.sh addon) pulls and starts it on this release install, and its row records the version as the updater
@@ -3274,9 +3362,8 @@ next=$(sed -n 's/^release_image=//p' release-next/install.sh)
 { curl -fsSL "$GTMWORKS_GET" | sh -s -- --version v0.0.0 || fail 'the one line installs v0.0.0'; } 2>&1 | tee updater-install.log
 grep -F "'$HOME/.local/bin/gtmworks' updater > /dev/null 2>&1 # gtmworks updater" "$CRONTAB_FILE" || fail 'the line puts the updater in cron'
 cd "$dir"
-# The nightly backup is due at an hour of the clock (#4493): last taken far from now, so it stays out of this area's runs
-# of the updater whatever hour the area runs at, until its own check.
-echo 99999999999 > .gtmworks-nightly-backup
+# Until the area's own check of the nightly backup (database_copy_and_nightly).
+nightly_backup_far
 # The app and work sandbox images v0.0.0 runs: its update keeps them and the update after it replaces them (#2110).
 app_before=$(cat .install-release) || fail 'read the release v0.0.0 runs'
 sandbox_before=$(cat .work-sandbox-image) || fail 'read the work sandbox image v0.0.0 runs'
@@ -4156,6 +4243,9 @@ for failing in sandbox engine; do
     name="gtmworks-engine-$slug"
     [[ $(docker inspect -f '{{.Config.Image}}' "$name") == "$image" ]] || fail_update "the update whose $failing does not start runs the Engine $name from its image again"
     engine_healthy "$name" 60 || fail_update "the Engine $name is healthy after the update whose $failing does not start"
+    # The data is the one from before the update (#4864): what the failed release's Hermes wrote is gone, and no copy stays.
+    if docker exec "$name" test -e /opt/data/made-by-the-next-release; then fail_update "the Engine $name keeps nothing the release whose $failing does not start wrote in its data"; fi
+    if docker volume inspect "$(engine_value ".engines/$slug" VOLUME)_before" > /dev/null 2>&1; then fail_update "the copy of the data of $name goes once it runs again"; fi
     for part in sandbox exit; do
       engine_healthy "gtmworks-$part-$slug" 60 || fail_update "the $part of $name is healthy after the update whose $failing does not start"
       [[ $(docker inspect -f '{{.Config.Image}}' "gtmworks-$part-$slug") == "$sandbox" ]] || fail_update "the $part of $name runs the image recorded before the update whose $failing does not start"
@@ -4261,7 +4351,7 @@ echo "sizes: one short render at the default limits took $render_seconds s and p
 # launcher.sh, read out of the Engine's image, runs in the first Company's sandbox, and the sandbox's Chromium opens a
 # page through the Company's exit. A Company has one awake Screen, shared by its Agents (vault decision 0068), and the
 # default memory must hold it beside the render.
-launcher=$(docker exec "$engine_id" base64 -w0 /opt/hermes/tools/bot_desktop/launcher.sh) || fail "the pinned Engine's Screen launcher"
+launcher=$(docker exec "$engine_id" base64 -w0 /opt/hermes/bots/desktop/launcher.sh) || fail "the pinned Engine's Screen launcher"
 docker exec -i -e SCREEN_LAUNCHER="$launcher" "$first_sandbox" node --input-type=module - < sandbox/check/screen.mjs | tee screen-defaults.log \
   || fail 'one Screen wakes with a page open in a sandbox at the default limits'
 screen_peak=$(sed -n 's/^screen=.*"peakMiB":\([0-9]*\).*/\1/p' screen-defaults.log)
@@ -4426,7 +4516,7 @@ fail_prefix='company agents install check failed: '
 set -o pipefail
 workspace=$PWD
 dir="$workspace/company-agents-home/gtmworks"
-trap 'status=$?; docker rm -f company-agents-model > /dev/null 2>&1 || true; if [ "$status" -ne 0 ]; then cat "$dir"/.gtmworks-*.log 2> /dev/null || true; (cd "$dir" 2> /dev/null && bash "$workspace/scripts/install-diagnostics.sh") || true; fi; exit "$status"' EXIT
+trap 'status=$?; docker rm -f company-agents-model > /dev/null 2>&1 || true; if [ "$status" -ne 0 ]; then cat "$dir"/.gtmworks-*.log 2> /dev/null || true; echo "Who waits, and why (.gtmworks-agents-waiting):"; cat "$dir/.gtmworks-agents-waiting" 2> /dev/null || true; (cd "$dir" 2> /dev/null && bash "$workspace/scripts/install-diagnostics.sh") || true; fi; exit "$status"' EXIT
 reset_install
 start_registry
 publish_releases
@@ -4443,7 +4533,7 @@ chmod 755 "$workspace/company-agents-bin/systemctl" "$workspace/company-agents-b
 export PATH="$workspace/company-agents-bin:$HOME/.local/bin:$PATH"
 { curl -fsSL "$GTMWORKS_GET" | sh -s -- --version v0.0.0 || fail 'the one line installs v0.0.0'; } 2>&1 | tee company-agents-install.log
 cd "$dir"
-echo 99999999999 > .gtmworks-nightly-backup
+nightly_backup_far
 docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|SETUP_CODE)=' .env.install) \
   -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required \
   "$node_image" node --input-type=module - < "$workspace/scripts/check-install-proxy.mjs" || fail 'first run before company add'
@@ -4558,11 +4648,267 @@ runs_release .engines/first/ '# 0.0.1' "$sandbox_1"
 # It pauses as one that failed does; the pause is ended here.
 grep -E '^first [0-9]+ [0-9]+ none failed$' .gtmworks-agents-waiting || fail 'a move that was cut off pauses too'
 : > .gtmworks-agents-waiting
-GTMWORKS_ENGINE_WAIT=120 gtmworks updater || { cat .gtmworks-agents.log; fail 'the run of the updater after the one cut off'; }
+updater_until_read first || { cat .gtmworks-agents.log; fail 'the run of the updater after the one cut off'; }
 for folder in .engines/first/ "$second_folder"; do runs_release "$folder" '# 0.0.3' "$sandbox"; done
 [[ $(ls .engines/.releases | wc -l) == 1 ]] || fail 'the files no Engine runs from any more are gone'
 again=$(beside .engines/first/ run 1 'work again') && [[ $(beside .engines/first/ ended "$again") == 'completed work again came whole' ]] || fail 'the first Company works on the new version'
 probe 'after every Company updated by itself'
+}
+
+# pages-switch (#4495, spec #4489, ADR 0088): the pages, the worker and the Plan board switch to a new release while Agents
+# work, on a real install of this machine's registry, through its real address. Run by hand only (`./ci.sh install
+# pages-switch`), as pair-handoff is: it needs a second, real build of the app (scripts/pair-handoff-candidate.sh), so the
+# tabs from before ask for files and actions of a build of their own. scripts/check-install-pages-switch.mjs is the people at
+# work through the first switch and judges what they saw; what it cannot see from a browser is judged here. After it, a
+# version that fails its private check, one that dies once it serves, a run cut off at each step, and the wait for old tabs.
+# The first switch leaves pages-switch-evidence.json (#5322), read by scripts/pages-switch-evidence.mjs.
+pages_switch() {
+cd "$root"
+area_setup
+fail_prefix='pages switch check failed: '
+set -o pipefail
+workspace=$PWD
+dir="$workspace/company-agents-home/gtmworks"
+trap 'status=$?; : > "$RUNNER_TEMP/switch-over"; if [ "$status" -ne 0 ]; then docker logs switch-people 2>&1 | tail -n 60 || true; for kept in "$RUNNER_TEMP"/switch-log-*; do echo "--- $kept"; tail -n 40 "$kept"; done 2> /dev/null; cat "$dir"/.gtmworks-switch/state "$dir"/.gtmworks-*.log 2> /dev/null || true; (cd "$dir" 2> /dev/null && bash "$workspace/scripts/install-diagnostics.sh") || true; fi; docker rm -f switch-people switch-model > /dev/null 2>&1 || true; keep_switch_evidence "$status"; exit "$status"' EXIT
+# What is judged and found wrong, but leaves the rest worth judging: one run names every fault it met, and fails at its end.
+local missed=0
+# Each is also a line for the evidence file: of the first switch, which the file is of, or of what the area plays later.
+fail_log="$RUNNER_TEMP/switch-wrong"
+: > "$RUNNER_TEMP/switch-wrong"; : > "$RUNNER_TEMP/switch-wrong-later"
+miss() { echo "MISSED: $*"; echo "$*" >> "$fail_log"; missed=$((missed + 1)); }
+# The evidence of the first switch (#5322), which the people write as they work, kept however the area ends: with the
+# faults judged here added to it, its totals read from it once more, and copied out of the lane's work folder as
+# pair-handoff's is.
+rm -f "$workspace/pages-switch-evidence.json"
+keep_switch_evidence() {
+  local evidence="$workspace/pages-switch-evidence.json" kept
+  [[ -f $evidence ]] || { echo 'the run ended before any evidence was written'; return 0; }
+  [[ $1 == 0 || -s $RUNNER_TEMP/switch-wrong || -s $RUNNER_TEMP/switch-wrong-later ]] || echo 'the area stopped on a command that failed' >> "$fail_log"
+  echo 'what pages-switch-evidence.json holds:'
+  node "$workspace/scripts/pages-switch-evidence.mjs" "$evidence" faults "$RUNNER_TEMP/switch-wrong" "$RUNNER_TEMP/switch-wrong-later" || true
+  for kept in "$RUNNER_TEMP" ${SWITCH_EVIDENCE_OUT:+"$SWITCH_EVIDENCE_OUT"}; do cp "$evidence" "$kept/" 2> /dev/null || true; done
+}
+# What each app and Plan board of a switch said, kept after a version that was taken back is gone.
+( while [[ -d "$RUNNER_TEMP" && ! -f "$RUNNER_TEMP/switch-over" ]]; do
+    for kept in $(docker ps --format '{{.Names}}.{{.ID}}' 2> /dev/null | grep -E 'gtmworks-install-(web|plan-board|worker)-' || true); do [[ -f "$RUNNER_TEMP/switch-log-$kept" ]] || docker logs -f "${kept#*.}" > "$RUNNER_TEMP/switch-log-$kept" 2>&1 & done; sleep 1; done ) > /dev/null 2>&1 &
+local candidate=${PAIR_CANDIDATE_IMAGE:-gtmworks-pair-candidate:b}
+docker image inspect "$candidate" > /dev/null 2>&1 || fail "the second build of the app $candidate (scripts/pair-handoff-candidate.sh)"
+reset_install
+start_registry
+publish_releases
+releases="$workspace/test-releases"
+mkdir -p "$releases/v0.0.0"
+cp release-first/docker-compose.install.yml release-first/install.sh "$releases/v0.0.0/" || fail 'test release v0.0.0'
+echo '[{"tag_name":"v0.0.0"}]' > "$releases/releases.json"
+export GTMWORKS_RELEASES="file://$releases" GTMWORKS_GET="file://$workspace/scripts/get.sh"
+export HOME="$workspace/company-agents-home" CRONTAB_FILE="$workspace/company-agents-crontab"
+mkdir -p "$HOME" "$workspace/company-agents-bin"
+printf '%s\n' '#!/bin/sh' 'exit 1' > "$workspace/company-agents-bin/systemctl"
+printf '%s\n' '#!/bin/sh' 'case "$1" in -l) cat "$CRONTAB_FILE" 2> /dev/null;; -) cat > "$CRONTAB_FILE";; *) exit 2;; esac' > "$workspace/company-agents-bin/crontab"
+chmod 755 "$workspace/company-agents-bin/systemctl" "$workspace/company-agents-bin/crontab"
+export PATH="$workspace/company-agents-bin:$HOME/.local/bin:$PATH"
+# Mail stays on this machine: each Plan board sends to a catcher on its own loopback address.
+export PLAN_BOARD_EMAIL_SMTP="smtp://switch:$(node -e "console.log(require('node:crypto').randomBytes(12).toString('hex'))")@127.0.0.1:2525" PLAN_BOARD_EMAIL_FROM=plan-board@switch.test
+{ curl -fsSL "$GTMWORKS_GET" | sh -s -- --version v0.0.0 || fail 'the one line installs v0.0.0'; } 2>&1 | tail -n 5
+cd "$dir"
+nightly_backup_far
+docker run --rm -i --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|SETUP_CODE)=' .env.install) \
+  -e APP_ORIGIN=http://localhost:3000 -e CHECK_FRAMES=required "$node_image" node --input-type=module - < "$workspace/scripts/check-install-proxy.mjs" || fail 'first run'
+main_agent_plugin_settled || fail 'the plugin is loaded on the first Engine'
+plan_board_check request http://localhost:3000 || fail 'the Administrator asks for the Plan board Add-on'
+gtmworks updater || { cat .gtmworks-addon.log; fail 'the updater installs the Plan board'; }
+echo main > .gtmworks-version
+
+# <version> <Dockerfile lines> [Plan board image]: a release with the lines on top of the one named in $from, whose build has
+# a name of its own.
+local from=$candidate
+switch_release() {
+  { echo "FROM $from"; [[ $from == "$candidate" ]] || echo 'RUN old=$(node /app/scripts/pages-switch.mjs build) && new=g$(node -p "crypto.randomBytes(12).toString(\"hex\")") && grep -rlF "$old" /app/.next | xargs sed -i "s/$old/$new/g" && find /app/.next -name "*.br" -delete'
+    printf '%s\n' "$2"; } | docker build -q -t "localhost:5000/gtmworks:$1-ci" - > /dev/null || fail "build the release $1"
+  image=$(publish "$1-ci") || fail "push the release $1"
+  (cd "$workspace" && node scripts/release-assets.mjs "$image" "$releases/v$1" "$sandbox" "${3:-$plan_board}") || fail "the files of the release $1"
+}
+build_of() { docker exec "$1" node /app/scripts/pages-switch.mjs build; }
+serving() { docker ps --filter label=com.docker.compose.project=gtmworks-install --filter "label=com.docker.compose.service=$1" --format '{{.Names}}' | sort; }
+# A new visit's build, as the gateway answers it.
+visited() { docker run --rm --network host "$curl_image" -sS http://127.0.0.1:3000/sign-in | grep -o 'data-dpl-id="[^"]*"' | head -n 1 | cut -d'"' -f2; }
+people() { docker run --rm --network host "$curl_image" -sS --fail-with-body --max-time "${2:-600}" "http://127.0.0.1:4495/$1"; }
+# An update as the updater runs one that may switch: what decides it is proved in tests/get-pages-switch.test.mjs.
+switch_to() {
+  # The main channel is what this install follows; its test releases have files under a version's name.
+  echo main > .gtmworks-version
+  GTMWORKS_AUTOMATIC_UPDATE=$(date +%s) GTMWORKS_PAGES_ALONE=yes GTMWORKS_PAGES_SWITCH=yes GTMWORKS_SWITCH_SEEN=$(date +%s) \
+    GTMWORKS_SWITCH_WATCH="${watch_for:-6}" GTMWORKS_SWITCH_PROBE_TRIES="${probe_tries:-20}" gtmworks update --version "$1"
+}
+state_of() { sed -n "s/^$1=//p" .gtmworks-switch/state 2> /dev/null | tail -n 1 || true; }
+catcher() {
+  docker run -d --name "$1" --network "container:$2" -v "$workspace/tests/smtp-catcher.mjs:/sink/smtp-catcher.mjs:ro" "$node_image" node --input-type=module -e "
+import { createServer } from 'node:http'; import { smtpCatcher } from '/sink/smtp-catcher.mjs';
+const sink=await smtpCatcher({host:'127.0.0.1',port:2525});
+createServer((_request,response)=>response.end(JSON.stringify(sink.mails))).listen(2526,'127.0.0.1');" > /dev/null
+}
+caught() { docker exec "$1" node -e "fetch('http://127.0.0.1:2526/').then(r=>r.json()).then(mails=>{for(const one of mails) console.log(Buffer.from((one.message.match(/\r\n\r\n([A-Za-z0-9+\/=\r\n]+)\r\n--/)||[])[1]||'','base64').toString().replace(/\n/g,' '))})"; }
+
+echo '== two releases: the pages, the worker, the Plan board and one staged migration change'
+docker build -q -t localhost:5000/gtmworks-plan-board:switch-1 - > /dev/null <<DOCKERFILE || fail 'build the changed Plan board'
+FROM $plan_board
+ENV PLAN_BOARD_BUILD="main a1b2c3d"
+RUN printf '%s\n' '-- staged' 'create table plan_board.switch_probe(id integer);' "comment on table plan_board.switch_probe is 'a probe';" > /addon/migrations/9999_switch_probe.sql && echo '/* switch */' >> /addon/public/app.css 2> /dev/null || true
+DOCKERFILE
+docker push -q localhost:5000/gtmworks-plan-board:switch-1 > /dev/null || fail 'push the changed Plan board'
+board_1=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' localhost:5000/gtmworks-plan-board:switch-1 | sed -n 's#^localhost:5000/gtmworks-plan-board@#localhost:5000/gtmworks-plan-board:switch-1@#p' | head -n 1)
+switch_release 0.0.1 "RUN echo 'create table gtmworks_install.switch_probe(id integer);' > /app/install/supabase/migrations/99999999999990_switch_probe.sql && echo \"console.log('the worker of 0.0.1');\" >> /app/worker/index.mjs" "$board_1"
+from=localhost:5000/gtmworks:0.0.1-ci
+
+echo '== the people and their Agents are at work'
+docker run -d --name switch-model --network gtmworks-engine-first --network-alias fake-model -p 127.0.0.1:4496:8080 \
+  -v "$workspace/scripts/check-install-pages-switch.mjs:/check.mjs:ro" "$node_image" node /check.mjs model > /dev/null || fail 'start the model'
+docker run --rm -i --network gtmworks-engine-first -e ENGINE=gtmworks-engine-first -e ENGINE_KEY="$(first_engine_key)" "$node_image" node --input-type=module - point < "$workspace/scripts/check-install-company-agents.mjs" || fail 'the Engine asks the model'
+profile=$(db -c "select profile from public.hermes_agents where is_default limit 1")
+docker run --rm --network gtmworks-engine-first -e ENGINE_KEY="$(first_engine_key)" "$node_image" node -e "
+fetch('http://gtmworks-engine-first:9119/api/config?profile='+process.argv[1],{method:'PUT',headers:{Authorization:'Bearer '+process.env.ENGINE_KEY,'Content-Type':'application/json'},
+ body:JSON.stringify({config:{model:{provider:'custom',default:'fake-model',base_url:'http://fake-model:8080/v1',api_key:'fake-model-key',context_length:128000}}})}).then(answer=>process.exit(answer.ok?0:1))" "$profile" || fail "the main Agent's profile asks the model"
+old_web=$(serving web) old_board=$(serving plan-board) old_worker=$(docker inspect -f '{{.Id}}' "$(serving worker)")
+old_build=$(build_of "$old_web") new_build=$(docker run --rm "$image" node /app/scripts/pages-switch.mjs build)
+catcher switch-mail-old "$old_board" || fail 'the mail catcher'
+docker run -d --name switch-people --network host --ipc=host -v "$workspace:$workspace" -w "$workspace" \
+  --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) -e APP_ORIGIN=http://localhost:3000 \
+  -e SWITCH_STATE="$dir/.gtmworks-switch/state" -e SWITCH_MODEL=http://127.0.0.1:4496 \
+  -e SWITCH_EVIDENCE="$workspace/pages-switch-evidence.json" -e SWITCH_BUILD="$new_build" -e SWITCH_REVISION="${SWITCH_REVISION:-$(git -C "$workspace" rev-parse HEAD 2> /dev/null || true)}" \
+  mcr.microsoft.com/playwright:v1.64.1-noble node scripts/check-install-pages-switch.mjs people > /dev/null || fail 'the people'
+for attempt in $(seq 1 240); do
+  docker logs switch-people 2>&1 | grep -qx 'the people are at work' && break
+  [[ $(docker inspect -f '{{.State.Running}}' switch-people) == true ]] || fail 'the people are at work'
+  [[ $attempt == 240 ]] && fail 'the people are at work within 8 minutes'; sleep 2
+done
+docker logs switch-people
+agents_containers > "$RUNNER_TEMP/switch-agents-before" || fail 'read the Agents'
+# The same work with no switch first, for at least 30 seconds: what this machine does at rest (#5322).
+people begin 120 || fail 'the control before the switch'
+# Beside the switch: every start and end of a worker, as Docker tells them, and a catcher in the new Plan board as soon as
+# there is one. Nothing is asked of Docker over and over: what a person waits for is measured on this same machine.
+docker events --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=worker \
+  --filter event=start --filter event=die --format '{{.Action}}' > "$RUNNER_TEMP/switch-workers" 2> /dev/null &
+telling=$!
+( until [[ -f "$RUNNER_TEMP/switch-watched" ]]; do
+    board=$(state_of new_board)
+    if [[ -n $board && $(docker inspect -f '{{.State.Running}}' "$board" 2> /dev/null) == true ]] && catcher switch-mail-new "$board" 2> /dev/null; then break; fi
+    sleep 0.3; done ) &
+watching=$!
+
+echo '== the switch'
+{ switch_to v0.0.1 || fail 'the switch to v0.0.1'; } 2>&1 | tee "$RUNNER_TEMP/switch-1.log"
+: > "$RUNNER_TEMP/switch-watched"; wait "$watching" || true; sleep 1; kill "$telling" 2> /dev/null || true
+new_web=$(state_of new_web) new_board=$(state_of new_board)
+grep -Fx 'The Agents were left running: this update replaced no Engine and no work sandbox.' "$RUNNER_TEMP/switch-1.log" || miss 'the switch says the Agents were left running'
+agents_containers | diff "$RUNNER_TEMP/switch-agents-before" - || miss 'every Engine, work sandbox and helper is the same container'
+[[ $(state_of phase) == kept && $(serving web) == "$old_web"$'\n'"$new_web" && $(serving plan-board) == "$old_board"$'\n'"$new_board" ]] || fail 'the version before is kept beside the new one'
+# One ran before it: an end brings it to none, and the start after that to one again.
+echo "workers: $(paste -sd ' ' "$RUNNER_TEMP/switch-workers")"
+[[ $(paste -sd ' ' "$RUNNER_TEMP/switch-workers") == 'die start' && $(docker inspect -f '{{.Id}}' "$(serving worker)") != "$old_worker" ]] || miss 'there was never more than one worker, and it is the new one'
+[[ $(docker exec "$old_board" cat /place/plan-board.now) == standby && $(docker exec "$new_board" cat /place/plan-board.now) == held ]] || miss 'the new Plan board alone owns the timers'
+[[ $(admin_db -c "select count(*) from pg_locks l join pg_stat_activity a using(pid) where l.locktype='advisory' and l.granted and a.application_name='plan-board timers'") == 1 ]] || miss 'the database gave the timers to one'
+[[ $(db -c "select to_regclass('gtmworks_install.switch_probe') is not null") == t && $(cat .install-release) == "$image" ]] || fail 'the staged migration is applied and the release recorded'
+[[ $(visited) == "$new_build" ]] || miss 'a new visit gets the new build'
+echo 'what each container holds in memory while two versions run:'
+docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' $(serving web) $(serving plan-board) $(serving worker) || true
+people "check?build=$new_build" 900 | tee "$RUNNER_TEMP/switch-people.json" || { echo 'MISSED: what the people saw'; missed=$((missed + 1)); } # its faults are in the file already
+ids=$(people state 60)
+field() { node -e "const s=JSON.parse(require('node:fs').readFileSync(0,'utf8')); console.log([].concat(eval('s.'+process.argv[1])).join('\n'))" "$1" <<< "$ids"; }
+card=$(field ids.card) member=$(field ids.member) tag=$(field ids.tag)
+# Each reminder was recorded, told and mailed once, whichever version was at it.
+sleep 45
+told=$(admin_db -c "select count(*) from plan_board.notifications where kind='dueSoon' and person_id='$member' and card_id in ($(field ids.reminders | sed "s/.*/'&'/" | paste -sd, -))")
+[[ $told == $(field ids.reminders | wc -l) ]] || miss "each reminder is told once: $told of $(field ids.reminders | wc -l)"
+{ caught switch-mail-old; caught switch-mail-new; } > "$RUNNER_TEMP/switch-mails" || miss 'read the mails'
+for number in $(seq 0 $(( $(field ids.reminders | wc -l) - 1 ))); do
+  [[ $(grep -o "Due $number $tag is due soon" "$RUNNER_TEMP/switch-mails" | wc -l) == 1 ]] || { grep -o "Due [0-9]* $tag is due soon" "$RUNNER_TEMP/switch-mails" | sort | uniq -c; miss "the reminder $number is mailed once"; }
+done
+echo "reminders: $told told and mailed once, $(caught switch-mail-old | grep -c "$tag" || true) by the version before and $(caught switch-mail-new | grep -c "$tag" || true) by the new one"
+[[ $(admin_db -c "select count(*) from plan_board.activity where kind='card.moved' and card_id='$card'") == $(node -p "JSON.parse(require('node:fs').readFileSync('$RUNNER_TEMP/switch-people.json','utf8')).moves") ]] || miss 'each move of the card is in its history once'
+[[ $(admin_db -c "select count(*) from public.plan_board_mentions m join plan_board.comments c on c.id=m.comment_id where c.body like 'mention-$tag-%' and m.run is not null") == 1 ]] || miss 'the job that came due while no worker ran was done once'
+
+echo '== a person taken off the board and the Company gains nothing with the tab they had'
+people remove 120 | tee "$RUNNER_TEMP/switch-removed.json"
+node -e "const {before,after,write}=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8')); if(!before.every(one=>one==='200 true')||after.some(one=>one.endsWith(' true'))||write<400) process.exit(1)" "$RUNNER_TEMP/switch-removed.json" || miss 'the old tab of a person who was taken off reads and writes nothing'
+
+echo '== the version before goes only once nobody is connected to it'
+GTMWORKS_SWITCH_KEEP=0 GTMWORKS_SWITCH_EMPTY=0 gtmworks updater || fail 'a run of the updater with the old tabs open'
+[[ $(state_of phase) == kept && $(serving web) == "$old_web"$'\n'"$new_web" && $(state_of open) -gt 0 ]] || fail 'the version before stays while its tabs are open'
+people close 60 > "$RUNNER_TEMP/switch-comments.json" || fail 'close the tabs'
+[[ $(admin_db -c "select count(*)||' '||count(distinct body) from plan_board.comments where body like 'comment-$tag-%'") == $(node -p "const w=JSON.parse(require('node:fs').readFileSync('$RUNNER_TEMP/switch-comments.json','utf8')).written.filter(one=>one.status===201).length; w+' '+w") ]] || miss 'every comment written through it all is there once'
+sleep 3
+GTMWORKS_SWITCH_KEEP=0 GTMWORKS_SWITCH_EMPTY=0 gtmworks updater || fail 'a run of the updater with the tabs closed'
+[[ -z $(state_of phase) && $(serving web) == "$new_web" && $(serving plan-board) == "$new_board" ]] || fail 'the version before is gone'
+cmp scripts/install-nginx.conf "$workspace/scripts/install-nginx.conf" || fail 'the gateway serves by its own file again'
+probe 'after the version before went'
+gtmworks status || fail 'gtmworks status finds the install whole'
+
+echo '== a version that fails its private check never receives a visitor'
+fail_log="$RUNNER_TEMP/switch-wrong-later"
+switch_release 0.0.2 "RUN sed -i 's#^ const raw=request.url#if((request.url??\"\").includes(\"/home\")) { response.writeHead(500); response.end(); return undefined; }\\n&#' /app/scripts/web-requests.mjs && grep -q writeHead\(500\) /app/scripts/web-requests.mjs" "$board_1"
+bad_build=$(docker run --rm "$image" node /app/scripts/pages-switch.mjs build)
+before=$(docker ps --no-trunc --format '{{.ID}} {{.Names}}' | sort)
+( while [[ ! -f "$RUNNER_TEMP/switch-visits-done" ]]; do visited || echo unanswered; done > "$RUNNER_TEMP/switch-visits" ) & visiting=$!
+if probe_tries=3 switch_to v0.0.2 > "$RUNNER_TEMP/switch-2.log" 2>&1; then fail 'a version that fails its check must not go in'; fi
+: > "$RUNNER_TEMP/switch-visits-done"; wait "$visiting" || true
+cat "$RUNNER_TEMP/switch-2.log"
+grep -F 'The new version did not pass its check: company-page answered 500.' "$RUNNER_TEMP/switch-2.log" || miss 'it says which check failed'
+[[ $(sort -u "$RUNNER_TEMP/switch-visits") == "$new_build" ]] || { sort "$RUNNER_TEMP/switch-visits" | uniq -c; miss "every visit got the build that serves, never $bad_build"; }
+[[ $(docker ps --no-trunc --format '{{.ID}} {{.Names}}' | sort) == "$before" && -z $(state_of phase) ]] || fail 'the same containers run as before'
+[[ $(sed -n 's/^release_image=//p' install.sh) == "$(cat .install-release)" ]] || fail "the files are the running release's again"
+probe 'after a version that failed its check'
+
+echo '== a version that stops answering once it serves gives its place back, with what was written since'
+switch_release 0.0.3 "RUN printf '%s\n' \"const { phase: heldNow } = await import('../lib/holding.mjs'); setInterval(() => { if (heldNow() === 'holder') setTimeout(() => process.exit(1), 25000); }, 500).unref();\" >> /app/scripts/web-server.mjs" "$board_1"
+written() { docker run --rm --network host --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY)=' .env.install) "$node_image" node --input-type=module -e "
+const origin='http://localhost:3000', as={origin,'content-type':'application/json'};
+const session=await (await fetch(origin+'/auth/v1/token?grant_type=password',{method:'POST',headers:{...as,apikey:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY},body:JSON.stringify({email:'proxy-owner@example.com',password:'proxy-owner-password'})})).json();
+const cookie='sb-gtmworks-auth-token=base64-'+Buffer.from(JSON.stringify(session)).toString('base64url');
+const answer=await fetch(origin+'/c/$1/plan/addon/api/cards/$card/comments',{method:'POST',headers:{...as,cookie},body:JSON.stringify({body:'$2'})});
+if(answer.status!==201) { console.error(answer.status,await answer.text()); process.exit(1); }"; }
+slug=$(db -c "select slug from public.companies where name='Proxy Company'")
+( for attempt in $(seq 1 600); do [[ $(state_of phase) == switched || $(state_of phase) == kept ]] && break; sleep 0.2; done; written "$slug" "since-$tag" ) & writing=$!
+if watch_for=60 switch_to v0.0.3 > "$RUNNER_TEMP/switch-3.log" 2>&1; then cat "$RUNNER_TEMP/switch-3.log"; fail 'a version that stops answering must not stay'; fi
+cat "$RUNNER_TEMP/switch-3.log"
+wait "$writing" || fail 'a comment written on the new version'
+grep -F 'The new version stopped answering: the visitors go back to the version before.' "$RUNNER_TEMP/switch-3.log" || miss 'it says why it went back'
+[[ $(visited) == "$new_build" && $(serving web | head -n 1) == "$new_web" ]] || fail 'the version before serves again'
+[[ $(admin_db -c "select count(*) from plan_board.comments where body='since-$tag'") == 1 ]] || miss 'what was written on the new version is still there'
+for attempt in $(seq 1 30); do [[ -n $(state_of phase) ]] || break; sleep 2; GTMWORKS_SWITCH_EMPTY=0 gtmworks updater || true; done
+[[ -z $(state_of phase) && $(serving web) == "$new_web" && $(serving worker | wc -l) == 1 ]] || fail 'nothing of the version that gave its place back is left'
+probe 'after a version that stopped answering'
+
+echo '== a run cut off at any step is undone by the next run of the updater'
+# Its Plan board is another build too, so the timers move in each of these switches.
+printf '%s\n' 'FROM localhost:5000/gtmworks-plan-board:switch-1' 'ENV PLAN_BOARD_BUILD="main b2c3d4e"' | docker build -q -t localhost:5000/gtmworks-plan-board:switch-2 - > /dev/null \
+  && docker push -q localhost:5000/gtmworks-plan-board:switch-2 > /dev/null || fail 'the second changed Plan board'
+board_2=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' localhost:5000/gtmworks-plan-board:switch-2 | sed -n 's#^localhost:5000/gtmworks-plan-board@#localhost:5000/gtmworks-plan-board:switch-2@#p' | head -n 1)
+switch_release 0.0.4 'RUN true' "$board_2"
+for phase in preparing taking routing worker timers switched; do
+  echo main > .gtmworks-version
+  setsid env GTMWORKS_AUTOMATIC_UPDATE="$(date +%s)" GTMWORKS_PAGES_ALONE=yes GTMWORKS_PAGES_SWITCH=yes gtmworks update --version v0.0.4 > "$RUNNER_TEMP/switch-cut-$phase.log" 2>&1 &
+  cut=$!
+  for attempt in $(seq 1 2400); do [[ $(state_of phase) == "$phase" ]] && break; [[ $attempt == 2400 ]] && { cat "$RUNNER_TEMP/switch-cut-$phase.log"; fail "the switch reaches $phase"; }; sleep 0.05; done
+  kill -9 -- "-$cut" || fail "cut the switch off at $phase"
+  wait "$cut" 2> /dev/null || true
+  gtmworks updater > "$RUNNER_TEMP/switch-undo-$phase.log" 2>&1 || true
+  cat "$RUNNER_TEMP/switch-undo-$phase.log"
+  grep -F 'A switch of the pages was cut off: it is undone.' "$RUNNER_TEMP/switch-undo-$phase.log" || fail "the next run undoes the switch cut off at $phase"
+  # A connection the version taken back still held closes by itself: a later look finds nobody on it.
+  for attempt in $(seq 1 30); do [[ -n $(state_of phase) ]] || break; sleep 2; GTMWORKS_SWITCH_EMPTY=0 gtmworks updater > /dev/null 2>&1 || true; done
+  [[ -z $(state_of phase) && $(serving web) == "$new_web" && $(serving plan-board) == "$new_board" && $(serving worker | wc -l) == 1 && $(visited) == "$new_build" ]] || { docker ps; cat .gtmworks-switch/state; fail "the version before serves alone after a cut at $phase"; }
+  [[ $(docker exec "$new_board" cat /place/plan-board.now) == held && $(sed -n 's/^release_image=//p' install.sh) == "$(cat .install-release)" ]] || fail "its timers and its files are back after a cut at $phase"
+  probe "after a cut at $phase"
+done
+{ switch_to v0.0.4 || fail 'the switch after the ones cut off'; } 2>&1 | tail -n 5
+[[ $(visited) == "$(docker run --rm "$image" node /app/scripts/pages-switch.mjs build)" ]] || fail 'the newest version serves'
+gtmworks pages-switch back || fail 'gtmworks pages-switch back'
+[[ $(visited) == "$new_build" ]] || fail 'the version before serves again by one command'
+agents_containers | diff "$RUNNER_TEMP/switch-agents-before" - || fail 'every Engine is the same container through it all'
+cat .gtmworks-switches
+: > "$RUNNER_TEMP/switch-over"
+[[ $missed == 0 ]] || fail "$missed judged and found wrong, each named above as MISSED"
 }
 
 # pair-handoff (#3502, spec #3498): the isolated pair handoff proof, a feasibility proof that enables no updater path. It
@@ -4575,7 +4921,8 @@ probe 'after every Company updated by itself'
 # and verdicts are kept in RUNNER_TEMP and in PAIR_EVIDENCE_OUT when set. PAIR_DRIVER, when set, names a driver on
 # another host that runs the proof's browser and probes (#3755, scripts/pair-driver.mjs); it is passed by name, so its
 # token is never on a command line. The area fails when the proof could not run to its end, or when a deliberately
-# broken fixture was not caught: a no-go is a result, not a failure of the area.
+# broken fixture was not caught: a no-go is a result, not a failure of the area. Whether it is go or no-go, with each
+# verdict that is not a pass, ends its log and is written to the job's summary (#5321).
 pair_handoff() {
 cd "$root"
 area_setup
@@ -4613,8 +4960,14 @@ ENGINE_KEY=$(first_engine_key) PAIR_CANDIDATE_IMAGE=$candidate PAIR_REPEAT_IMAGE
 # The evidence is kept before any failure is named: in RUNNER_TEMP on CI (the job uploads it), and where
 # PAIR_EVIDENCE_OUT names, outside the lane's work folder that ./ci.sh removes (the checkout it was run from).
 for kept in "$RUNNER_TEMP" ${PAIR_EVIDENCE_OUT:+"$PAIR_EVIDENCE_OUT"}; do cp pair-handoff-evidence.json "$kept/" 2> /dev/null || true; done
+local fixtures=0 said
+node scripts/pair-handoff-verdict.mjs pair-handoff-evidence.json --fixtures || fixtures=$?
+if said=$(node scripts/pair-handoff-verdict.mjs pair-handoff-evidence.json --summary); then
+  echo "$said"
+  [[ -z ${GITHUB_STEP_SUMMARY:-} ]] || echo "$said" >> "$GITHUB_STEP_SUMMARY"
+fi
 [[ $ran == 0 ]] || fail 'the pair handoff proof ran to its end'
-node scripts/pair-handoff-verdict.mjs pair-handoff-evidence.json --fixtures || fail 'every deliberately broken fixture is caught'
+[[ $fixtures == 0 ]] || fail 'every deliberately broken fixture is caught'
 }
 
 # A whole run sampled for the lane's floor (./ci.sh install with INSTALL_ROOM_SAMPLES, #3681) has each area's start marked
@@ -4649,5 +5002,6 @@ case "${1:-all}" in
  company-agents) company_agents;;
  measure) measure;;
  pair-handoff) pair_handoff;;
- *) echo 'usage: bash scripts/ci-install-check.sh [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | company-agents | measure | pair-handoff]' >&2; exit 2;;
+ pages-switch) pages_switch;;
+ *) echo 'usage: bash scripts/ci-install-check.sh [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | company-agents | measure | pages-switch | pair-handoff]' >&2; exit 2;;
 esac

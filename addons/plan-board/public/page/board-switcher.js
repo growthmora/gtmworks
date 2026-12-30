@@ -1,11 +1,13 @@
+import { readOrder } from './read-order.js';
 import { api, el, failedWith, notice, t } from './shared.js';
-import { boardId } from './board.js';
+import { boardId, write } from './board.js';
 import { held } from './state.js';
 import { visibilityWord } from './activity-words.js';
 import { icon } from './plan-icons.js';
 import { makesBoards, openCreateBoard } from './create-board.js';
 import { drawHead } from './board-menu.js';
 import { holds } from '../folded.mjs';
+import { named } from '../meant.mjs';
 
 /** The board's star beside its name and the Switch boards popover (#2359), split from the board menu (#2354): the menu draws its Star row with `toggleStar`. */
 
@@ -22,26 +24,34 @@ let switcherBoards = null, switcherOpener = null;
 const nameButton = () => document.getElementById('switcher-button');
 /** The boards the person viewed lately, and their Company's name, read with the boards (#2598). */
 let switcherRecent = [], switcherCompany = '';
-// The star's own save, which the switcher waits for: the star is drawn at the press, and a boards read made before its
-// save is answered lists it last, unstarred (#2056, #2177).
+// The stars' saves, which the switcher waits for: a star is drawn at the press, and a boards read made before its save is
+// answered lists it last, unstarred (#2056, #2177).
 let starSave = Promise.resolve();
+/**
+ * A board's star saved. This board's own is a write of the board as any other (board.js `write`), so a read of the board
+ * asked before the press never takes it back (#4455); another board's is no part of this board, and its save goes on its own.
+ * It writes no activity (`changes: 0`). @returns {Promise<unknown>} null when it was refused, which is said
+ */
+function saveStar(id, starred) {
+  const path = `boards/${id}/star`, before = starSave;
+  const save = id === boardId ? write('PUT', path, { starred }, { changes: 0 })
+    : before.then(() => api('PUT', path, { starred })).catch(error => { notice(failedWith(error)); return null; });
+  starSave = Promise.all([before, save]).then(() => {});
+  return save;
+}
 export async function toggleStar() {
   if (!held.board) return;
   const starred = !held.board.you.starred;
   held.board.you.starred = starred;
   drawHead();
-  starSave = starSave.then(() => api('PUT', `boards/${boardId}/star`, { starred }))
-    .catch(error => {
-      // The board may have been read again and let go while the save was on its way: the rollback is the head's alone.
-      if (held.board?.you) { held.board.you.starred = !starred; drawHead(); }
-      notice(failedWith(error));
-    });
-  await starSave;
+  // The board may have been read again and let go while the save was on its way, and a later press is a newer choice.
+  if (!await saveStar(boardId, starred) && held.board?.you.starred === starred) { held.board.you.starred = !starred; drawHead(); }
 }
 /**
  * The switcher opened, or closed when it is open. Its search has the focus at once, so what is typed while the boards are
  * read is a search and no shortcut of the board's. @param {HTMLElement|null} [from] what the focus goes back to
  */
+const boardReads = readOrder();
 export async function toggleSwitcher(from = nameButton()) {
   if (!switcher.hidden) { closeSwitcher({ focus: true }); return; }
   switcherOpener = from;
@@ -53,7 +63,9 @@ export async function toggleSwitcher(from = nameButton()) {
   search.focus();
   try {
     await starSave;
-    const [boards, recent] = await Promise.all([api('GET', 'boards'), api('GET', 'me/recent-boards').catch(() => ({ company: '', boards: [] }))]);
+    const taken = await boardReads.take(() => Promise.all([api('GET', 'boards'), api('GET', 'me/recent-boards').catch(() => ({ company: '', boards: [] }))]));
+    if (!taken) return;
+    const [boards, recent] = taken.answer;
     // An answer cut on its way holds no list: said as one that could not be read.
     if (!Array.isArray(boards)) throw new Error('no boards');
     switcherBoards = boards;
@@ -98,14 +110,24 @@ function drawSwitcher() {
 /**
  * The switcher's boards: the starred ones, the recent ones, then the Company's, each a row with its background, its name and
  * its visibility (or that it is the board open), and its star. The word typed keeps the list to the boards it names.
+ * Drawn again under a person who is on one of its rows, it leaves them on that board's row and part, counted from the end,
+ * where a new star moves nothing. It never takes the focus from anywhere else: a star's save lands while its person types.
  */
 function drawBoards() {
+  const part = ['.switch-star', '.switch-board'].find(one => list.contains(document.activeElement) && document.activeElement.matches(one));
+  const board = part && document.activeElement.closest('.switch-row').dataset.row;
+  const rows = () => [...list.querySelectorAll(`.switch-row[data-row="${board}"]`)].reverse();
+  const place = part ? rows().indexOf(document.activeElement.closest('.switch-row')) : -1;
+  drawRows();
+  if (part) (rows()[place] ?? rows()[0])?.querySelector(part).focus({ preventScroll: true });
+}
+function drawRows() {
   if (!switcherBoards) { list.replaceChildren(el('p', { class: 'empty', text: switcherBoards === false ? t('loadFailed') : '…' })); return; }
-  const found = switcherBoards.filter(one => holds(one.name, search.value));
+  const found = named(switcherBoards, search.value, (one, words) => holds(one.name, words));
   const starred = found.filter(one => one.starred);
   // Recent boards in the order they were viewed, each of them a board the list read now holds (so its star is current).
   const recent = switcherRecent.map(id => found.find(one => one.id === id)).filter(Boolean);
-  const row = one => el('div', { class: 'switch-row' },
+  const row = one => el('div', { class: 'switch-row', 'data-row': one.id },
     el('a', { href: `b/${one.id}`, class: 'switch-board', 'aria-current': one.id === boardId ? 'page' : undefined,
       'aria-label': t(one.starred ? 'openStarredBoard' : 'openBoard', one.name) },
     thumbOf(one), el('span', { class: 'switch-stack' },
@@ -144,22 +166,19 @@ async function toggleSwitcherStar(board) {
   board.starred = starred;
   if (current) { held.board.you.starred = starred; drawHead(); }
   drawBoards();
-  const save = starSave.then(() => api('PUT', `boards/${board.id}/star`, { starred }));
-  starSave = save.catch(() => {});
-  try { await save; }
-  catch (error) {
+  if (!await saveStar(board.id, starred)) {
     // A later press of the same star is a newer choice and stays; this one puts both copies back when it is still last.
     if (board.starred === starred) {
       board.starred = was;
-      if (current) { held.board.you.starred = before; drawHead(); }
+      if (current && held.board) { held.board.you.starred = before; drawHead(); }
       drawBoards();
     }
-    notice(failedWith(error));
     return;
   }
-  try { switcherBoards = await api('GET', 'boards'); } catch { /* the boards shown stay */ }
+  // A list asked before the star was saved, by the switcher as it opened, never takes the star back.
+  boardReads.fence();
+  try { const taken = await boardReads.take(() => api('GET', 'boards')); if (taken) switcherBoards = taken.answer; } catch { /* the boards shown stay */ }
   drawBoards();
-  switcher.querySelector(`.switch-star[data-board="${board.id}"]`)?.focus();
 }
 /** The switcher under the board's name, with room for its own height there. */
 function positionSwitcher() {

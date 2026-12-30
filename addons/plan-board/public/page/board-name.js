@@ -18,6 +18,8 @@ export function drawBoardTitle() {
   if (renaming) return;
   const name = held.board?.name ?? words.textContent;
   words.textContent = name;
+  // The frame's page says it in the browser's tab (#5418), so a rename made by someone else shows there too.
+  if (held.board) document.title = name;
   if (nameButton) { nameButton.setAttribute('aria-label', t('boardNameSwitches', name)); nameButton.title = name; }
   const shown = nameButton ?? words;
   if (boardTitle.firstChild !== shown) boardTitle.replaceChildren(shown);

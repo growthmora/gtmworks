@@ -11,7 +11,7 @@ delete from public.company_addons where company_id='10000000-0000-0000-0000-0000
 create temp table isolation_matrix(name text primary key, fixed jsonb not null default '{}');
 insert into isolation_matrix(name) values
  ('agent_access_requests'),('agent_change_proposals'),('agent_looks'),('agent_reader_marks'),('agent_permission_allowed'),('agent_permission_revoked'),('agent_permission_revokes'),('agent_handovers'),('agent_key_waits'),('agent_morning_leases'),('agent_profile_leftovers'),('agent_profiles'),
- ('agent_requests'),('agent_rules'),('agent_setting_owed'),
+ ('agent_questions'),('agent_requests'),('agent_rules'),('agent_setting_owed'),
  ('channel_agents'),('channel_archives'),('channel_attachments'),('channel_invitees'),('channel_messages'),('channel_notes'),('channel_people'),('channel_permissions'),('channel_reads'),('channel_runs'),('channels'),
  ('addon_erasures'),('plan_board_file_drops'),('plan_board_file_writes'),('plan_board_mentions'),('plan_board_acts'),('company_addons'),('company_alerts'),('company_alert_reads'),('push_subscriptions'),('company_app_sign_ins'),('company_guests'),('company_link_agents'),('company_links'),('company_audit'),('company_key_holds'),('company_key_unfinished'),('company_knowledge_edits'),('company_log'),
  ('company_fallback_models'),('company_profile_keepers'),('company_profiles'),('company_provider_models'),('company_shared_spaces'),
@@ -21,9 +21,10 @@ insert into isolation_matrix(name) values
  ('held_agent_changes'),('hermes_agents'),
  ('invitation_agent_access'),('kanban_cards'),('lead_agent_requests'),('lead_agent_temperaments'),('lead_made_agents'),
  ('member_activity'),('member_agent_access'),('member_audit'),('member_invitations'),('member_notes'),('members'),
- ('note_runs'),('numbers_layouts'),('screen_notes'),('provider_names'),('provider_order'),('reply_cards'),('role_permissions'),('routine_results'),('routine_runs_open'),('sidebar_views'),('stopped_runs'),('team_chat_answers'),('team_chat_opens'),('team_chat_stops'),('team_chat_writers'),
+ ('note_runs'),('numbers_layouts'),('screen_notes'),('provider_names'),('provider_order'),('reply_cards'),('role_permissions'),('routine_results'),('routine_runs_open'),('sidebar_views'),('standing_permissions'),('standing_permission_routines'),('standing_permission_runs'),('stopped_runs'),('team_chat_answers'),('team_chat_awaited'),('team_chat_mentions'),('team_chat_opens'),('team_chat_reactions'),('team_chat_stops'),('team_chat_writers'),
  ('unshared_profiles'),
  ('waiting_items'),
+ ('whiteboards'),('whiteboard_items'),('whiteboard_agent_changes'),('whiteboard_marks'),
  ('work_projects');
 -- Values a table's own checks need, as SQL (RS Learning is 10000000-...-0001). The member row names a person of no
 -- Company, as naming the caller would make them a member of RS Learning, and a Contributor, so the Owner-only guard
@@ -55,6 +56,10 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  -- Good morning's lease (#182) names who holds it and until when.
  ('agent_morning_leases', $${"holder": "gen_random_uuid()", "until": "now() + interval '1 minute'"}$$),
  ('agent_profile_leftovers', $${"profile": "'ag-' || md5('isolation')"}$$),
+ -- A message still to be told of (#5132) names its Run.
+ ('team_chat_awaited', $${"run_id": "'run_isolation'"}$$),
+ -- Which of a message's mentions a person's is (#5084), counted from 0.
+ ('team_chat_mentions', $${"place": "0"}$$),
  ('unshared_profiles', $${"profile": "'ag-' || md5('isolation')"}$$),
  -- An entry a revoke took out (#166) names it and when.
  ('agent_permission_allowed', $${"entry": "'isolation'"}$$),
@@ -93,7 +98,7 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  -- An Administrators' alert (#4438) names its kind, its reason and at least one account.
  -- A browser a person allowed (#4439): its push address and keys.
  ('push_subscriptions', $${"endpoint": "'https://push.example.com/isolation'", "p256dh": "repeat('A', 87)", "auth": "repeat('A', 22)"}$$),
- ('company_alerts', $${"kind": "'ai_account'", "subject": "'openai-codex'", "reason": "'quota'", "names": "array['isolation']"}$$),
+ ('company_alerts', $${"kind": "'ai_account'", "subject": "'openai-codex'", "reason": "'quota'", "names": "array['isolation']", "person_id": "null"}$$),
  -- A row beside a Card on the Engine's Kanban board (#836) names the Engine's task.
  ('kanban_cards', $${"task_id": "'t_isolation'"}$$),
  ('members', $${"person_id": "'e3370000-0000-0000-0000-000000000002'", "role": "'contributor'"}$$),
@@ -115,6 +120,18 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  -- A team chat message's writer (#1027) is named by the Engine's delivery id, whose check its shape holds.
  ('team_chat_writers', $${"delivery_id": "'0123456789abcdef0123456789abcdef'"}$$),
  ('screen_notes', $${"words": "'Isolation'", "picked_kind": "'page'"}$$),
+ -- A whiteboard is somebody's, or the Company's (#5051).
+ ('whiteboards', $${"shared": "true"}$$),
+ -- A thing on a whiteboard (#5050) names its kind.
+ ('whiteboard_items', $${"kind": "'topic'"}$$),
+ -- A change an Agent made to one (#5051) names its key and its turn.
+ ('whiteboard_agent_changes', $${"key": "'isolation'", "turn": "'isolation'"}$$),
+ -- What a person said of a node (#5241) names what it was and the node's level; only a stop has no day.
+ ('agent_questions', $${"key": "'isolation'", "answers": "array['Yes', 'No']", "pick": "'Yes'"}$$),
+ ('standing_permissions', $${"kind": "'whiteboard'"}$$),
+ ('standing_permission_routines', $${"routine_id": "'aaaaaa'", "print": "repeat('ab', 32)"}$$),
+ ('standing_permission_runs', $${"run": "'isolation'"}$$),
+ ('whiteboard_marks', $${"how": "'stopped'", "level": "'goal'"}$$),
  ('waiting_items', $${"card_id": "1"}$$)
 ) v(name, fixed) where m.name = v.name;
 select plan((select 1 + 4 * count(*)::int from isolation_matrix));

@@ -111,3 +111,17 @@ test('while its figures are slow Numbers keeps its title and period switch over 
   expect(placeholders.seen()).toEqual([t('numbersLoading'),t('numbersLoading')]);
  } finally { await figures?.stop(); await asAdmin(agentWeek.unset); }
 });
+
+// #5419: on paper Numbers is its own page, its tiles one under or beside another, without the app round it.
+test('Numbers printed holds its tiles, none over another, and none of the app round it',async({page})=>{
+ await wholePages(page,url=>url.pathname===numbersPath);
+ await signIn(page,'omar@example.com',numbersPath);
+ const tiles=page.locator('.kpis .kpi');
+ await expect(tiles).toHaveCount(6);
+ await page.emulateMedia({media:'print'});
+ for(const tile of await tiles.all()) await expect(tile).toBeVisible();
+ const boxes=(await Promise.all((await tiles.all()).map(tile=>tile.boundingBox()))).map(box=>box!);
+ for(const [at,a] of boxes.entries()) for(const b of boxes.slice(at+1))
+  expect(a.x+a.width<=b.x+1||b.x+b.width<=a.x+1||a.y+a.height<=b.y+1||b.y+b.height<=a.y+1,'two tiles overlap').toBe(true);
+ for(const round of ['.shell-rail','.sidebar']) await expect(page.locator(round).first(),round).toBeHidden();
+});

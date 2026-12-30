@@ -11,6 +11,7 @@ import { emailEventKinds, noteFilters, noteKinds } from '../addons/plan-board/st
 import { frameReader } from '../addons/plan-board/frames.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { modulesRun } from '../addons/plan-board/assets.mjs';
+import { until } from './until.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
@@ -42,9 +43,17 @@ test('every kind of notification is the database\'s list, has its sentence in th
  assert.deepEqual([...filtered].sort(),[...noteKinds].sort());
  // Who did it, the card, and what else it says, as each sentence reads; a card's opens the card, a board's the board.
  assert.deepEqual(noteSaid(noteOf('mentioned'),fill(en)),{text:'Sara mentioned you on Brief',path:`c/${card.id}`});
+ // One about a comment opens its card at that comment; one that names none, at the card.
+ const comment='a0000000-0000-4000-8000-00000000000c';
+ assert.equal(noteSaid(noteOf('commented',{comment,text:'تمام'}),fill(en)).path,`c/${card.id}?comment=${comment}`);
  assert.deepEqual(noteSaid(noteOf('cardMoved',{from:'Doing',to:'Done'}),fill(en)),{text:'Sara moved Brief to Done',path:`c/${card.id}`});
  assert.deepEqual(noteSaid(noteOf('addedToBoard',{role:'observer'}),fill(en)),{text:'Sara added you to the board Content plan as Observer',path:`b/${board.id}`});
+ // A request to join opens its board at the requests, where it is answered (#5189).
+ assert.deepEqual(noteSaid({...noteOf('joinAsked'),card:null},fill(en)),{text:'Sara asked to join the board Content plan',path:`b/${board.id}?requests`});
  assert.equal(noteSaid(noteOf('itemDueSoon',{item:'Draft'}),fill(en)).text,'The item Draft on Brief is due soon');
+ // An Arabic name is held apart in the sentence, so what shows it (a phone, a mail app) never lays it out from the right.
+ const arabic={...noteOf('cardMoved',{from:'أفكار',to:'جاهز'}),actor:{id:'x',name:'منى'}};
+ assert.equal(noteSaid({...arabic,card:{...card,name:'تقرير Q3'}},fill(en)).text,'\u2068منى\u2069 moved \u2068تقرير Q3\u2069 to \u2068جاهز\u2069');
  // Someone who left the Company is "Someone".
  assert.equal(noteSaid({...noteOf('commented'),actor:{id:'x',name:null}},fill(en)).text,'Someone commented on Brief');
 });
@@ -145,7 +154,8 @@ test('each notification goes to every browser its person allowed, in English; a 
  told({...noteOf('mentioned'),company:'c1',person:'p1'});
  // Someone else's notification reaches none of these browsers.
  told({...noteOf('commented'),company:'c1',person:'p2'});
- await new Promise(resolve=>setTimeout(resolve,50));
+ // The browser that is gone is forgotten last, once its push service has answered.
+ await until(()=>removed.length,'the browser gone to be forgotten');
  assert.deepEqual(sent.map(one=>one.url),['https://push.example.com/en','https://push.example.com/ar','https://push.example.com/gone']);
  const read=(index,browser)=>JSON.parse(decrypted(sent[index].init.body,browser.ecdh,browser.auth));
  assert.deepEqual(read(0,first),{title:'Content plan',body:'Sara mentioned you on Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'en',for:'p1',neutral:en.pushNeutral,endpoint:'https://push.example.com/en',made:'1700000000000001',mark:install.mark('c1','p1','https://push.example.com/en','1700000000000001')});
@@ -167,7 +177,7 @@ test('each notification goes to every browser its person allowed, in English; a 
  assert.deepEqual(removed,[['c1','https://push.example.com/gone',gone.keys.p256dh]]);
  // A desktop notification of an Agent's comment names the Agent, for the Member it acted for (#1846).
  told({...noteOf('commented'),id:2,actor:{id:'a1',agent:true,name:'Nour',colour:'slate',for:'Sara'},company:'c1',person:'p1'});
- await new Promise(resolve=>setTimeout(resolve,50));
+ await until(()=>sent.length===6,'the second notification to go out');
  assert.equal(read(3,first).body,'Nour (for Sara) commented on Brief');
  assert.equal(read(4,second).body,'Nour (for Sara) commented on Brief');
  stop();
@@ -213,7 +223,7 @@ function aWorker(me,{forgotten=true,deleted=Promise.resolve(),refusals=0,subscri
  };
  const self={registration:{scope:'https://gtm.example/c/rs-learning/plan/addon/',showNotification:async(title,options)=>{ if(refusals>0) { refusals--; throw new Error('the browser did not store it'); } shown.push({title,options}); },
   pushManager:{getSubscription:async()=>held,subscribe}},
-  clients:{matchAll:async()=>[],openWindow:async url=>{ opened.push(url); }},addEventListener:(name,fn)=>{ listeners[name]=fn; }};
+  clients:{matchAll:async()=>own.tabs??[],openWindow:async url=>{ opened.push(url); }},addEventListener:(name,fn)=>{ listeners[name]=fn; }};
  new Function('self','fetch',readFileSync('addons/plan-board/public/sw.js','utf8'))(self,fetch);
  /** A push brought, and everything it waits for. */
  const push=async data=>{ const waits=[]; listeners.push({data:data===undefined?null:{json:()=>data},waitUntil:promise=>waits.push(promise)}); await Promise.all(waits); };
@@ -231,6 +241,12 @@ test('the service worker shows a pushed notification to the person it is for, si
  assert.deepEqual(worker.asked[0],['GET','https://gtm.example/c/rs-learning/plan/addon/api/push','same-origin',undefined,true]);
  assert.deepEqual(worker.shown[0],{title:'Content plan',options:{body:'Sara نقل Brief لـDone',tag:`card-${card.id}`,lang:'en',dir:'auto',data:{url:`https://gtm.example/c/rs-learning/plan/c/${card.id}`}}});
  assert.equal(worker.shown[1].options.data.url,'https://gtm.example/c/rs-learning/plan/');
+ // A comment's own address keeps its place in the card, as it is given now and as a push on its way was given it (#5006).
+ for(const place of ['?comment=','#comment-']) {
+  const at=`c/${card.id}${place}a0000000-0000-4000-8000-00000000000c`;
+  await worker.push({...pushed,path:at});
+  assert.equal(worker.shown.at(-1).options.data.url,`https://gtm.example/c/rs-learning/plan/${at}`);
+ }
  assert.deepEqual(worker.dropped,[]);
  let closed=false;
  const waits=[];
@@ -238,6 +254,48 @@ test('the service worker shows a pushed notification to the person it is for, si
  await Promise.all(waits);
  assert.ok(closed);
  assert.deepEqual(worker.opened,[`https://gtm.example/c/rs-learning/plan/c/${card.id}`]);
+});
+
+test('an Agent\'s answer is told anew over the chat\'s last one, and its press goes to the tab that has the chat open, else to a new one (#5081)',async()=>{
+ const chat='10000000-0000-4000-8000-00000000000c', page=`https://gtm.example/c/rs-learning/conversations/${chat}`;
+ const told={title:'Lead',body:'Answered you',open:`/c/rs-learning/conversations/${chat}`,tag:`chat-${chat}`,lang:'en',for:sara,neutral:'An Agent has news'};
+ const press=async tabs=>{
+  const worker=aWorker(sara,{tabs}); await worker.push(told);
+  assert.deepEqual(worker.shown,[{title:'Lead',options:{body:'Answered you',tag:`chat-${chat}`,renotify:true,lang:'en',dir:'auto',data:{url:page}}}]);
+  const waits=[]; worker.listeners.notificationclick({notification:{close:()=>{},data:worker.shown[0].options.data},waitUntil:promise=>waits.push(promise)});
+  await Promise.all(waits);
+  return worker.opened;
+ };
+ const tab=url=>{ const seen={url,did:[],postMessage:message=>seen.did.push(message),focus:async()=>{ seen.did.push('focus'); }}; return seen; };
+ const elsewhere=tab('https://gtm.example/c/rs-learning/home');
+ assert.deepEqual(await press([elsewhere]),[page]);
+ // A message's place in the address is the same chat still.
+ for(const url of [page,`${page}?message=7#m7`]) {
+  const open=tab(url);
+  assert.deepEqual(await press([elsewhere,open]),[]);
+  assert.deepEqual(open.did,[{gtmworks:'newest'},'focus']);
+ }
+ assert.deepEqual(elsewhere.did,[]);
+ // On a browser someone else is signed in to: a line that names nobody.
+ const locked=aWorker(other); await locked.push(told);
+ assert.deepEqual(locked.shown,[{title:'An Agent has news',options:{body:'',tag:'agent',lang:'en',dir:'auto',data:{url:page}}}]);
+});
+
+test('a mention is shown in the words it was sent with, and its press takes the tab that has the Team chat open to the message, else opens it there (#5084)',async()=>{
+ const chat='https://gtm.example/c/rs-learning/team/10000000-0000-4000-8000-00000000000c', page=`${chat}?message=712`;
+ const told={title:'Omar',body:'Mentioned you in Lead’s team chat',open:page.slice('https://gtm.example'.length),tag:'mention-10000000-0000-4000-8000-00000000000c-712',lang:'en',for:sara,neutral:'Someone was mentioned in gtmworks'};
+ const press=async tabs=>{
+  const worker=aWorker(sara,{tabs}); await worker.push(told);
+  assert.deepEqual(worker.shown,[{title:'Omar',options:{body:told.body,tag:told.tag,lang:'en',dir:'auto',data:{url:page}}}]);
+  const waits=[]; worker.listeners.notificationclick({notification:{close:()=>{},data:worker.shown[0].options.data},waitUntil:promise=>waits.push(promise)});
+  await Promise.all(waits);
+  return worker.opened;
+ };
+ assert.deepEqual(await press([]),[page]);
+ const did=[]; assert.deepEqual(await press([{url:chat,postMessage:message=>did.push(message),focus:async()=>{ did.push('focus'); }}]),[]);
+ assert.deepEqual(did,[{gtmworks:'newest',message:'712'},'focus']);
+ // Someone else, or nobody, signed in: a line that names no one and no chat.
+ for(const me of [null,other]) { const locked=aWorker(me); await locked.push(told); assert.deepEqual(locked.shown,[{title:told.neutral,options:{body:'',tag:'mention',lang:'en',dir:'auto',data:{url:page}}}]); }
 });
 
 test('an alert is shown as written to its Administrator alone, and opens the page of the Company that puts it right (#4439)',async()=>{
@@ -339,7 +397,7 @@ test('a push for a person who is not signed in to the browser shows only the neu
  let answerNow;
  const slow=aWorker(other,{deleted:new Promise(resolve=>{ answerNow=resolve; })});
  const pushing=slow.push(pushed);
- await new Promise(resolve=>setTimeout(resolve,20));
+ await until(()=>slow.shown.length,'the neutral line');
  assert.deepEqual(slow.shown,[neutral]);
  assert.deepEqual(slow.dropped,[]);
  answerNow();
@@ -398,7 +456,7 @@ test('a person\'s page hears each of their notifications on its socket, and stop
  if(socket.head?.length) take(socket.head);
  socket.on('data',take);
  try {
-  const heard=async count=>{ for(let tries=0;messages.length<count&&tries<100;tries++) await new Promise(resolve=>setTimeout(resolve,20)); };
+  const heard=count=>until(()=>messages.length>=count,`${count} messages`);
   await heard(1);
   assert.equal(messages[0].kind,'hello');
   assert.ok(messages[0].beat>0);
@@ -407,8 +465,7 @@ test('a person\'s page hears each of their notifications on its socket, and stop
   // Who it is for is the socket's own person, and not said again.
   assert.deepEqual(messages[1],{kind:'notification',notification:noteOf('commented')});
  } finally { socket.destroy(); }
- for(let tries=0;noticed.size&&tries<100;tries++) await new Promise(resolve=>setTimeout(resolve,20));
- assert.equal(noticed.size,0);
+ await until(()=>noticed.size===0,'the socket gone to be told nothing more');
  // A person's page carries the notification socket; the Plan board's own bell is gone, and a visitor's page opens none.
  const page=await (await fetch(`http://127.0.0.1:${port}/`,{headers:gate()})).text();
  assert.doesNotMatch(page,/id="bell"/);

@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { BODY_LIMIT, INCIDENT_LABELS, INCIDENT_TITLE, TEST_TICKET_LIMIT, TICKET_LABELS, charter, closedTicket, closerFix, failingTests, fastTests, faultOf, fileTickets, fixCommit, fixPulls, jobName, lacksFix, onMain, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
+import { BODY_LIMIT, INCIDENT_LABELS, INCIDENT_TITLE, TEST_TICKET_LIMIT, TICKET_LABELS, charter, closedTicket, closerFix, failingTests, fastTests, faultOf, fileTickets, fixCommit, fixPulls, jobName, lacksFix, logFault, logFaults, onMain, RUNNER_SHUTDOWN, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
 import { pages } from '../scripts/gh-rest.mjs';
 
 // #2800 (decision 0175, ADR 0055): `Full suite after merge` blocks nothing, so each of its failures opens a `priority:p0`,
@@ -402,9 +402,9 @@ const queueClose = commit => [{ event: 'referenced', commit_id: commit, created_
  * time, an issue's timeline, a pull request (`pulls[n]`), GitHub's compare (`compare[\`${base}...${head}\`]` is its status),
  * the GraphQL read of an issue's closer (`graphql[n]` is its answer; an issue with none fails, as GraphQL that cannot be
  * read), the findings tickets, which only the list of every open issue holds, with an issue's comments (`comments[n]`; an
- * issue with none fails, as comments that cannot be read), and the writes, which it records. `refuse` fails the writes
- * whose path it matches. */
-function fakeGh({ open = [], findings = [], comments = {}, closed = [], events = {}, timeline = {}, pulls = {}, compare = {}, graphql = {}, refuse, now = {} } = {}) {
+ * issue with none fails, as comments that cannot be read), the time of the run's commit (`committed`; null fails the read),
+ * and the writes, which it records. `refuse` fails the writes whose path it matches. */
+function fakeGh({ open = [], findings = [], comments = {}, closed = [], events = {}, timeline = {}, pulls = {}, compare = {}, graphql = {}, refuse, now = {}, committed = '2026-12-12T10:00:00Z' } = {}) {
   const written = [];
   const calls = [];
   const paged = (items, page) => JSON.stringify(items.slice((page - 1) * 100, page * 100));
@@ -441,6 +441,7 @@ function fakeGh({ open = [], findings = [], comments = {}, closed = [], events =
     }
     m = line.match(/^api repos\/o\/r\/pulls\/(\d+)$/);
     if (m) { if (!(m[1] in pulls)) throw new Error('HTTP 404'); return JSON.stringify(pulls[m[1]]); }
+    if (line === `api repos/o/r/git/commits/${sha}`) { if (!committed) throw new Error('HTTP 502'); return JSON.stringify({ committer: { date: committed } }); }
     m = line.match(/^api repos\/o\/r\/compare\/(\S+)$/);
     if (m) { if (!(m[1] in compare)) throw new Error('HTTP 404'); return JSON.stringify({ status: compare[m[1]] }); }
     m = line.match(/^api --method (POST|PATCH|PUT) (repos\/o\/r\/issues(?:\/\d+(?:\/comments|\/labels)?)?) --input -$/);
@@ -569,7 +570,7 @@ test('a job\'s ticket is never held back by a closed one: a new fault of the sam
 const HOLD = 'The page is held back from leaving';
 const LATE = 'A late answer is lost';
 const findingLine = (title, { box = ' ', source = 'PR #7' } = {}) => `- [${box}] ${title} — from ${source} <!-- finding: ${encodeURIComponent(title.toLowerCase())} -->`;
-const brief = (title, where, again = '') => ({ body: `**${title}**${again}\n\nFrom PR #7. Category: \`bug\`.\n\n## What is wrong\nA listener stays, so \`${where}\` fails.\n\n## The fix\nIn \`app/layer.ts\`.` });
+const brief = (title, where, again = '') => ({ author_association: 'MEMBER', body: `**${title}**${again}\n\nFrom PR #7. Category: \`bug\`.\n\n## What is wrong\nA listener stays, so \`${where}\` fails.\n\n## The fix\nIn \`app/layer.ts\`.` });
 const findingsTicket = (number, lines, extra = {}) => ({
   number, title: 'screen-notes: findings of 2026-12-23', state: 'open', labels: ['bug', 'ready-for-agent', 'building', 'area:screen-notes'].map(name => ({ name })),
   body: `<!-- findings-ticket: scripts/finding.mjs -->\nThe findings.\n\n## Acceptance\n\n${lines.join('\n')}\n\n${charter}`, ...extra,
@@ -1154,4 +1155,222 @@ test('a fast job with a red step its tests do not account for is never held back
   const github = fakeGh({ closed: [{ ...closedIssue(3865, INCIDENT_TITLE), body: closedBody }], events: { 3865: queueClose(fixSha) }, compare: lacking });
   file(github, [make(sha, fast)]);
   assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues'], 'the lint step keeps an incident of its own');
+});
+
+// #4902: an install area names no test, but its log names its fault. #4898 and #4610 each opened for a fault main had
+// already fixed. A log as GitHub serves it: a time before each line, the assertion Node printed, then the line `fail`
+// of scripts/ci-install-lib.sh prints, and the summary its trap prints after it.
+const logOf = (sentence, assertion, prefix = '') => [
+  'ok  an earlier check', ...(assertion ? ['node:internal/modules/run_main:123', '    ^', '', `AssertionError [ERR_ASSERTION]: ${assertion}`, '', '3 !== 0', '', "  code: 'ERR_ASSERTION',", '}', '', 'Node.js v22.23.5'] : []),
+  `${prefix}install check failed: ${sentence}`, '--- web log summary ---', '##[error]Process completed with exit code 1.',
+].map(line => `2026-12-24T13:21:07.9677363Z ${line}`).join('\n');
+const SYNC = 'an Agent works in its sandbox with the file sync off';
+const COPIED = 'the sandbox holds no file the Engine copied in';
+
+test('a job\'s log names its fault: the failed check, with the assertion above it, and no id that a run makes anew (#4902)', () => {
+  assert.equal(logFault(logOf(SYNC, COPIED)), `${SYNC}: ${COPIED}`);
+  assert.equal(logFault(logOf(SYNC)), SYNC, 'no assertion above it');
+  assert.equal(logFault(logOf('the page answers', undefined, 'one-line ')), 'the page answers', 'an area with a prefix of its own');
+  // #4581 and #4610: one fault, on a profile each run names anew.
+  const routine = profile => logFault(logOf('runs answer', `the Routine's prompt on co-${profile} holds company-knowledge once`));
+  assert.equal(routine('744e7cac47654c2bbf8324eab4804e26'), routine('d54ff60438d2471d93e24b44f279a6f7'));
+  assert.equal(routine('744e7cac47654c2bbf8324eab4804e26'), "runs answer: the Routine's prompt on co-… holds company-knowledge once");
+  assert.equal(logFault(logOf('the run 87efeb69-a832-4461-b31b-e73a31a9bd97 ends')), 'the run … ends');
+  // #4927 and #4943: one fault, whose assertion prints when the box settled, in seconds with their fraction.
+  const settled = (deadline, at) => logFault(logOf('apps come back', `the same Turn has the App: {"deadline_at":${deadline},"settled_at":${at},"settled_by":"deadline"}`));
+  assert.equal(settled('1798126264.5865774', '1798126264.586672'), settled('1798126360.7429504', '1798126360.7430584'));
+  assert.equal(settled('1798126264.5865774', '1798126264.586672'), 'apps come back: the same Turn has the App: {"deadline_at":…,"settled_at":…,"settled_by":"deadline"}');
+  assert.equal(logFault(logOf('port 9119 is defaced on 2 of 3')), 'port 9119 is defaced on 2 of 3', 'a number and a word are the fault\'s own');
+  // The pages switch counts what it missed and ends on the count: each missed line is the fault. An assertion with no
+  // message of its own is told by the values it prints.
+  const missing = (...missed) => logFault([...missed.map(line => `2026-12-24T13:21:07.9677363Z MISSED: ${line}`), logOf(`${missed.length} judged and found wrong, each named above as MISSED`, undefined, '')].join('\n').replace('install check', 'pages switch check'));
+  assert.equal(missing('the page answers', 'the old worker stops'), '2 judged and found wrong, each named above as MISSED: the page answers: the old worker stops');
+  assert.notEqual(missing('the page answers'), missing('the old worker stops'));
+  assert.equal(logFault(logOf('the page answers', 'Expected values to be strictly equal:')), 'the page answers: Expected values to be strictly equal: 3 !== 0');
+  // An assertion of an earlier failure, or a line that only quotes the words, is not this fault.
+  assert.equal(logFault(`${logOf('one', 'its own')}\n${logOf('two')}`), 'two');
+  for (const none of ['', undefined, "2026-12-24T13:21:07.9677363Z   fail_prefix='install check failed: '", '2026-12-24T13:21:07.9677363Z npm ERR! 503']) assert.equal(logFault(none), undefined);
+});
+
+// #5449: GitHub shut the runner of install-company-agents down, and the ticket said "no failed step recorded" and no more.
+test('a job whose runner was shut down names that as its fault, unless a check had failed before it (#5449)', () => {
+  const stopped = readFileSync('tests/ci-logs/integration-133545390129.log', 'utf8');
+  assert.equal(logFault(stopped), RUNNER_SHUTDOWN);
+  assert.equal(logFault(`${logOf(SYNC, COPIED)}\n${stopped}`), `${SYNC}: ${COPIED}`, 'the check that failed is the fault');
+  assert.equal(logFault(readFileSync('tests/ci-logs/constructed-quoted-shutdown.log', 'utf8')), undefined, 'a test that prints such a line');
+  assert.equal(logFault('2026-12-24T13:21:07.9677363Z   ##[error]The runner has received a shutdown signal.'), undefined, 'an indented line is a quote');
+});
+
+test('the run\'s jobs are read with the step each failed at, or the one its runner was stopped in (#5449)', () => {
+  const run = load(readFileSync('.github/workflows/full-suite.yml', 'utf8')).jobs.tickets.steps.map(step => step.run ?? '').join('\n');
+  const query = /\/jobs\?per_page=100" --jq '([^']+)'/.exec(run)[1];
+  const stepOf = (...steps) => JSON.parse(execFileSync('jq', ['-c', query], { encoding: 'utf8', input: JSON.stringify({ jobs: [{ id: 1, name: 'a', conclusion: 'failure', html_url: 'u', steps: steps.map(([name, conclusion]) => ({ name, conclusion })) }] }) })).step;
+  assert.equal(stepOf(['Set up job', 'success'], ['the install proof', 'cancelled'], ['Post Run', 'skipped']), 'the install proof');
+  assert.equal(stepOf(['an earlier one', 'cancelled'], ['the install proof', 'failure']), 'the install proof', 'a failed step comes first');
+  assert.equal(stepOf(['Set up job', 'success']), null);
+});
+
+test('the line the install areas\' `fail` prints is the line the fault is read from, whatever the area\'s prefix (#4902)', () => {
+  const scripts = ['scripts/ci-install-lib.sh', 'scripts/ci-install-check.sh'].map(name => readFileSync(name, 'utf8')).join('\n');
+  const prefixes = [...new Set([...scripts.matchAll(/^\s*fail_prefix='([^']+)'/gm)].map(match => match[1]))];
+  assert.ok(prefixes.length > 1);
+  const printed = spawnSync('bash', ['-c', 'source scripts/ci-install-lib.sh; for fail_prefix; do (fail "the page answers"); done', 'bash', ...prefixes], { encoding: 'utf8' }).stderr.trim().split('\n');
+  assert.equal(printed.length, prefixes.length);
+  for (const line of printed) assert.equal(logFault(`2026-12-24T13:21:07.9677363Z ${line}`), 'the page answers', line);
+});
+
+const installJob = (id = 7, name = 'install-agents-sandbox') => ({ id, name: `suite / ${name}`, conclusion: 'failure', html_url: `https://x/job/${id}`, step: 'the install proof' });
+const incidentWith = (at, fault, jobs = [installJob()]) => tickets({ jobs, shards: [], sha: at, runUrl, faultIn: () => fault })[0];
+const FAULT = `${SYNC}: ${COPIED}`;
+const heldFault = { closed: [{ ...closedIssue(4866, INCIDENT_TITLE), body: incidentWith('old000', FAULT).body }], events: { 4866: queueClose(fixSha) }, compare: { [`${fixSha}...${sha}`]: 'behind', [`${fixSha}...main`]: 'ahead' } };
+
+test('an incident\'s job that names no test, whose fault a closed incident held with a fix its run lacks, comments there and opens nothing (#4902)', () => {
+  assert.ok(heldFault.closed[0].body.includes(`and named no failing test.\n  - \`install-agents-sandbox\` names its fault in its log: \`${FAULT}\``), 'under the job\'s line');
+  const github = fakeGh(heldFault);
+  assert.equal(file(github, [incidentWith(sha, FAULT)]).failed, false);
+  assert.deepEqual(paths(github), ['repos/o/r/issues/4866/comments']);
+  const { body } = github.written[0].data;
+  assert.match(body, new RegExp(`^Failed at abc123 \\(\\[run\\]\\([^)]+\\)\\), a commit older than ${fixSha}, the fix that closed this incident: `));
+  assert.ok(body.includes('https://x/job/7') && body.includes(FAULT), 'the job and its fault');
+});
+
+test('another fault, another job, a fix the run holds, one main lacks, a log that names none and a comment that fails each open the incident (#4902)', () => {
+  const opens = (why, item, extra = {}) => { const github = fakeGh({ ...heldFault, ...extra }); assert.equal(file(github, [item]).failed, false); assert.deepEqual(paths(github), ['repos/o/r/issues'], why); return github; };
+  opens('another assertion of the same check', incidentWith(sha, `${SYNC}: another`));
+  opens('the same words, and more', incidentWith(sha, `${FAULT} again`));
+  opens('only the check, with no assertion', incidentWith(sha, SYNC));
+  opens('the same fault of another job', incidentWith(sha, FAULT, [installJob(8, 'install-agents')]));
+  opens('a run that holds the fix', incidentWith(sha, FAULT), { compare: { ...heldFault.compare, [`${fixSha}...${sha}`]: 'ahead' } });
+  opens('a fix main does not hold', incidentWith(sha, FAULT), { compare: { ...heldFault.compare, [`${fixSha}...main`]: 'diverged' } });
+  opens('a comment that fails', incidentWith(sha, FAULT), { refuse: /issues\/4866\/comments$/ });
+  const unnamed = opens('a log that names no fault', incidentWith(sha, undefined));
+  assert.ok(!unnamed.calls.some(call => call.includes('/events')), 'the closed incident is not even looked at');
+  assert.doesNotMatch(unnamed.written[0].data.body, /names its fault/);
+});
+
+test('a runner shut down always opens the incident, which names it: no fix of a closed one can have ended it (#5449)', () => {
+  const held = { ...heldFault, closed: [{ ...closedIssue(4866, INCIDENT_TITLE), body: incidentWith('old000', RUNNER_SHUTDOWN).body }] };
+  const github = fakeGh(held);
+  assert.equal(file(github, [incidentWith(sha, RUNNER_SHUTDOWN)]).failed, false);
+  assert.deepEqual(paths(github), ['repos/o/r/issues']);
+  assert.ok(github.written[0].data.body.includes(`names its fault in its log: \`${RUNNER_SHUTDOWN}\``));
+});
+
+test('a job added to an open incident brings its fault into the body, so that incident holds it once closed (#4902)', () => {
+  const open = { number: 50, title: INCIDENT_TITLE, state: 'open', body: incidentWith('old000', undefined, [installJob(8, 'install-proxy')]).body, labels: [{ name: 'needs-info' }] };
+  const adding = fakeGh({ open: [open] });
+  file(adding, [incidentWith('old111', FAULT)]);
+  const patched = adding.written.find(item => item.method === 'PATCH').data.body;
+  const github = fakeGh({ ...heldFault, closed: [{ ...closedIssue(50, INCIDENT_TITLE), body: patched }], events: { 50: queueClose(fixSha) } });
+  file(github, [incidentWith(sha, FAULT)]);
+  assert.deepEqual(paths(github), ['repos/o/r/issues/50/comments']);
+});
+
+// #4952: #4947's body named no fault, a later run's comment on it did, and a run older than its fix opened #4952.
+const BOT = 'github-actions[bot]';
+const bodyWithout = incidentWith('old000', undefined).body;
+const laterRun = (fault = FAULT, login = BOT, jobs) => {
+  const github = fakeGh({ open: [{ number: 4947, title: INCIDENT_TITLE, state: 'open', body: bodyWithout, labels: [] }] });
+  file(github, [incidentWith('old111', fault, jobs)]);
+  const body = github.written.filter(item => item.path === 'repos/o/r/issues/4947/comments').map(item => item.data.body).join('\n');
+  assert.ok(body.includes(`names its fault in its log: \`${fault}\``));
+  return { user: { login }, author_association: login === BOT ? 'NONE' : 'MEMBER', body };
+};
+const heldInComment = { ...heldFault, closed: [{ ...closedIssue(4947, INCIDENT_TITLE), body: bodyWithout }], events: { 4947: queueClose(fixSha) }, comments: { 4947: [laterRun()] } };
+const commentReads = github => github.calls.filter(call => /\/comments\?/.test(call)).map(call => Number(call.match(/issues\/(\d+)/)[1]));
+
+test('a fault a closed incident names only in a later run\'s comment holds its job back as its body does (#4953)', () => {
+  assert.ok(!bodyWithout.includes('names its fault'), 'the body names no fault');
+  const github = fakeGh(heldInComment);
+  assert.equal(file(github, [incidentWith(sha, FAULT)]).failed, false);
+  assert.deepEqual(paths(github), ['repos/o/r/issues/4947/comments']);
+  assert.ok(github.written[0].data.body.includes(FAULT));
+});
+
+test('failing tests a closed incident holds between its body and its comments hold their job back (#4953)', () => {
+  const many = Array.from({ length: TEST_TICKET_LIMIT }, (_, index) => [`a walk ${index}`, 'unexpected', [result('failed', `not visible ${index}`)]]);
+  const failing = name => [name, 'unexpected', [result('failed', 'boom')]];
+  const jobs = [{ name: 'suite / integration (1)', conclusion: 'failure', html_url: 'https://x/job/1', step: 'integration' }];
+  const run = (at, ...specs) => tickets({ jobs, shards: [shard(1, ...specs), shard(3, ...many)], sha: at, runUrl })[0];
+  const body = run('old000', failing('the window opens')).body;
+  const first = fakeGh({ open: [{ number: 4947, title: INCIDENT_TITLE, state: 'open', body, labels: [] }] });
+  file(first, [run('old111', failing('the window closes'))]);
+  const comments = { 4947: first.written.map(item => ({ user: { login: BOT }, body: item.data.body })) };
+  const github = fakeGh({ ...heldInComment, closed: [{ ...closedIssue(4947, INCIDENT_TITLE), body }], comments });
+  file(github, [run(sha, failing('the window opens'), failing('the window closes'))]);
+  assert.deepEqual(paths(github), ['repos/o/r/issues/4947/comments']);
+});
+
+test('the fault in anyone else\'s comment, comments or a commit time that cannot be read, and a fix the run holds each open the incident (#4953)', () => {
+  const opens = (why, extra) => {
+    const github = fakeGh({ ...heldInComment, ...extra });
+    const out = file(github, [incidentWith(sha, FAULT)]);
+    assert.equal(out.failed, false);
+    assert.deepEqual(paths(github), ['repos/o/r/issues'], why);
+    return out.logged;
+  };
+  opens('a person\'s comment, a member\'s included', { comments: { 4947: [laterRun(FAULT, 'someone')] } });
+  opens('another fault', { comments: { 4947: [laterRun(`${SYNC}: another`)] } });
+  assert.ok(opens('comments that cannot be read', { comments: {} }).some(line => /^::warning::could not read the comments of #4947 /.test(line)));
+  assert.ok(opens('a commit whose time cannot be read', { committed: null }).some(line => /^::warning::could not read when abc123 was committed /.test(line)));
+  opens('a run that holds the fix', { compare: { ...heldFault.compare, [`${fixSha}...${sha}`]: 'ahead' } });
+});
+
+test('comments are read newest incident first, once each, and only of those closed after the run\'s commit whose body does not hold the fault (#4953)', () => {
+  const closedAt = (number, time, body = bodyWithout) => ({ ...closedIssue(number, INCIDENT_TITLE), closed_at: `2026-12-12T${time}:00Z`, body });
+  const jobs = [installJob(7), installJob(8, 'install-proxy')];
+  const other = { user: { login: BOT }, body: 'Failed again' };
+  // Listed oldest first: 41 closed before the commit, 42 behind the holder, 44 the newest.
+  const closed = [closedAt(41, '09:00'), closedAt(42, '10:10'), closedAt(43, '10:20'), closedAt(44, '10:30')];
+  const comments = { 41: [laterRun()], 42: [other], 43: [laterRun(FAULT, BOT, jobs)], 44: [other] };
+  const events = Object.fromEntries(closed.map(issue => [issue.number, queueClose(fixSha)]));
+  const github = fakeGh({ ...heldFault, closed, comments, events });
+  file(github, [incidentWith(sha, FAULT, jobs)]);
+  assert.deepEqual(paths(github), ['repos/o/r/issues/43/comments', 'repos/o/r/issues/43/comments']);
+  assert.deepEqual(commentReads(github), [44, 43]);
+  assert.equal(github.calls.filter(call => call.includes('/git/commits/')).length, 1);
+  // One closed before the run's commit has its fix in the run: its comments are not asked for.
+  const before = fakeGh({ ...heldFault, closed: closed.slice(0, 1), comments, events });
+  file(before, [incidentWith(sha, FAULT)]);
+  assert.deepEqual(paths(before), ['repos/o/r/issues']);
+  assert.deepEqual(commentReads(before), []);
+  // The newest incident's body holds the fault: nobody's comments are read.
+  const inBody = fakeGh({ ...heldFault, closed: [...closed, closedAt(45, '10:40', heldFault.closed[0].body)], comments, events: { 45: queueClose(fixSha) } });
+  file(inBody, [incidentWith(sha, FAULT)]);
+  assert.deepEqual(paths(inBody), ['repos/o/r/issues/45/comments']);
+  assert.deepEqual(commentReads(inBody), []);
+});
+
+test('only the log of a job that names no test is read, and one that cannot be read names no fault (#4902)', () => {
+  const calls = [];
+  const logged = [];
+  const faultIn = logFaults({ repository: 'o/r', log: line => logged.push(line), gh: args => {
+    calls.push(args.join(' '));
+    if (args[1].includes('/8/')) throw Object.assign(new Error('failed'), { stderr: 'HTTP 404: BlobNotFound' });
+    return logOf(SYNC, COPIED);
+  } });
+  const jobs = [installJob(7), installJob(8, 'install-proxy'), { ...installJob(9, 'install-api'), conclusion: 'success' }, { id: 10, name: 'suite / integration (3)', conclusion: 'failure' }];
+  const items = tickets({ jobs, shards: [shard(3, ['the sidebar opens', 'unexpected', [result('failed', 'boom')]])], sha, runUrl, faultIn });
+  assert.deepEqual(calls, ['api repos/o/r/actions/jobs/7/logs', 'api repos/o/r/actions/jobs/8/logs']);
+  assert.deepEqual(items.at(-1).jobs.map(job => job.fault), [FAULT, undefined]);
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /^::warning::could not read the log of install-proxy \(HTTP 404: BlobNotFound\)/);
+  assert.equal(faultIn({ name: 'install-x' }), undefined, 'a job with no id has no log to ask for');
+  assert.equal(calls.length, 2);
+  // The workflow hands the script each job's id.
+  assert.match(readFileSync('.github/workflows/full-suite.yml', 'utf8'), /--jq '\.jobs\[\] \| \{id, name, conclusion,/);
+});
+
+test('a log gh holds back for its terminal colours is asked for again with them, and still names its fault (#4943)', () => {
+  const calls = [];
+  const logged = [];
+  const faultIn = logFaults({ repository: 'o/r', log: line => logged.push(line), gh: args => {
+    calls.push(args.join(' '));
+    if (!args.includes('--allow-escape-sequences')) throw Object.assign(new Error('failed'), { stderr: 'the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway' });
+    return `\u001b[36;1mnode check.mjs\u001b[0m\n${logOf(SYNC, COPIED)}`;
+  } });
+  assert.equal(faultIn(installJob(7)), FAULT);
+  // Asked plainly first: an older gh does not know the flag and would refuse every log.
+  assert.deepEqual(calls, ['api repos/o/r/actions/jobs/7/logs', 'api repos/o/r/actions/jobs/7/logs --allow-escape-sequences']);
+  assert.deepEqual(logged, []);
 });

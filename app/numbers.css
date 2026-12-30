@@ -42,9 +42,10 @@
 /* A figure's tile (#4198): its lines wrap, and what a person may do stands under them. */
 .gw .numbers-page .kpi { align-content: start; }
 /* A reader who is shown no figures has nothing above the panels either: they keep their distance from the bar. */
-.gw .numbers-page .dash:not(:has(.tiles-head)) .dash__inner { padding-top: var(--s6); }
+.gw .numbers-page .dash[data-no-head] .dash__inner { padding-top: var(--s6); }
 .gw .numbers-page .kpi__val--none { min-height: 1.25em; }
 .gw .numbers-page .kpi__act { justify-self: start; margin-top: var(--s1); }
+@media (pointer: coarse) { .gw .numbers-page .kpi__act { position: relative; } .gw .numbers-page .kpi__act::before { content: ""; position: absolute; inset: -7px 0; } }
 .gw .numbers-page .kpi__acts { display: flex; flex-wrap: wrap; gap: 4px var(--s3); }
 .gw .numbers-page .kpi__acts .link-btn { position: relative; padding-inline: 0; font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
 /* The rule a figure is counted by (#4199); an Odoo filter opens under its line. */

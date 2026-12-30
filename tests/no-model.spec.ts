@@ -66,7 +66,9 @@ test('the Owner sees the notice before writing, and the failed reply links to Su
 test('the empty Conversation first run opens says so too, and is not called all set',async({page})=>{
  const first='e4220000-0000-0000-0000-0000000000f1';
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${first}','${company}','20000000-0000-0000-0000-000000000001','e4220000-0000-0000-0000-000000000001','Lead')`);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${first}?first=alone`);
+ // Signed in first: sign-in's way back keeps the address without its flag.
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
+ await page.goto(`/c/rs-learning/conversations/${first}?first=alone`);
  await expect(notice(page)).toContainText(line);
  await expect(notice(page).getByRole('link',{name:connect})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
  // Its flag leaves the address, so nothing says it on a later visit either.

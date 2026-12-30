@@ -6,6 +6,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { PersonFace, type PersonPhoto } from '@/app/person-face';
 import { conversationSorts, conversationStatuses, type ConversationSort, type ConversationStatus, type ConversationView } from '@/lib/conversation-filter.mjs';
+import { walkMenu } from '@/lib/menu-keys';
 
 // The Conversations list's Filter and order (#1495, B82; design-reference-conversation/7-conversations-list.html: .ltool,
 // .lpop--filter, .lpop--sort, .lchips, .lempty). Filter opens a panel under its button: Status (Running, Waiting on you,
@@ -23,7 +24,6 @@ type People=readonly (PersonPhoto&{former?:boolean})[];
 
 export const statusWords={running:'conversationsStatusRunning',waiting:'conversationsStatusWaiting',idle:'conversationsStatusIdle'} as const;
 const sortWords={updated:'conversationsSortUpdated',created:'conversationsSortCreated',tokens:'conversationsSortTokens'} as const;
-const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n:number)=>n-1};
 
 export const filtersOn=(filters:ListFilters)=>filters.statuses.length+filters.agents.length+filters.owners.length+(filters.everyone?1:0);
 // A number in the reader's own figures.
@@ -46,10 +46,7 @@ function usePopup(items:string,menu:boolean) {
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
   if(event.key==='Tab'&&menu) { setOpen(false); return; }
-  const move=moves[event.key]; if(!move) return;
-  event.preventDefault();
-  const list=[...event.currentTarget.querySelectorAll<HTMLElement>(items)];
-  list[move(list.indexOf(event.target as HTMLElement),list.length)]?.focus();
+  walkMenu(event,items);
  };
  return {open,setOpen,id,button,box,close,keys};
 }

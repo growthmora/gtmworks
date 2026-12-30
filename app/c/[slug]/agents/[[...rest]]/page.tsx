@@ -14,7 +14,8 @@ import { agentFaceStates, faceStateWords } from '@/lib/agent-face-states';
 import { renderOf } from '@/lib/open-turns-read.mjs';
 import { agentPageAddress, agentPageHref, type AgentPageTab } from '@/lib/agent-page.mjs';
 import { capabilities, heldAnchor } from '@/lib/engine-capabilities.mjs';
-import { agentsMainFirst, settingsHref, pageReadAt, agentToolsAnchor } from '@/lib/settings-sections.mjs';
+import { orderAgents } from '@/lib/sidebar.mjs';
+import { settingsHref, pageReadAt, agentToolsAnchor } from '@/lib/settings-sections.mjs';
 import { madeColumns, madeOf } from '@/lib/agent-made';
 import { isNewFor } from '@/lib/sidebar.mjs';
 import Page from '@/app/page-frame';
@@ -67,19 +68,19 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
   db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(read=>mustRead(read,'the Agents')),
   headers().then(given=>agentFaceStates(db,company.id,undefined,renderOf(given))),
  ]);
- const agents=agentsMainFirst((rows||[]) as Agent[]);
+ const agents=orderAgents((rows||[]) as Agent[]);
  const owner=roleAtLeast(role,'owner'), canManage=roleAtLeast(role,'manager'), canWrite=roleAtLeast(role,'contributor');
  const main=agents.find(agent=>agent.is_default);
  if(!address.agent) {
   // One time for every tile, so they share one read of the Agents' profiles.
   const readAt=pageReadAt();
   // Only an Administrator adds an Agent, by asking the main Agent for one (#1012).
-  const ask=owner&&main?<Link className="ag-head-btn" href={`/c/${slug}/chat?new=agent`} aria-label={t('settingsAskLead',main.name)}><SettingsIcon name="chat"/><span>{t('settingsAskLead',main.name)}</span></Link>:undefined;
+  const ask=owner&&main?<Link className="ag-head-btn" href={`/c/${slug}/chat?new=agent`} aria-label={t('settingsAskLead',main.name)}><SettingsIcon name="chat"/><span className="ag-head-btn__t">{t('settingsAskLead',main.name)}</span></Link>:undefined;
   // An Administrator imports an Agent exported from another Company (#3998); every other Role is offered no control.
   const listActions=owner?<><ImportAgent slug={slug} company={company.id}/>{ask}</>:undefined;
   // The head says how many Agents there are beside its title (design-reference-layout: agents.js head).
   const heading=<div className="heading m-0 min-w-0 flex items-center gap-1"><h1 className="page-title">{t('teamAgents')}</h1><span className="ag-head__count num">{agents.length}</span></div>;
-  return <Page title={t('teamAgents')} heading={heading} actions={listActions}><main className="content ag-page"><div className="ag-in">
+  return <Page title={t('teamAgents')} holds={{agents:'list'}} heading={heading} actions={listActions}><main className="content ag-page"><div className="ag-in">
    <AgentsList id="ag-list" empty={<Empty text={t('conversationNoAgent')}/>} grid={t('teamAgents')}
     agents={agents.map(agent=>{const state=faces.of(agent.id).state; return {id:agent.id,name:agent.name,main:!!agent.is_default,state,stateWords:t(faceStateWords[state]),row:<li>
     <Link className="ag-tile" href={agentPageHref(slug,agent.id)}>
@@ -99,7 +100,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
  const made=madeOf(agent,user.id);
  const talkHref=agent.is_default?`/c/${slug}/team/${agent.id}`:`/c/${slug}/chat/${agent.id}`;
  // An Administrator also exports the Agent as a file for another Company (#3998).
- const actions=owner||canWrite||canManage?<>{canWrite&&<Link className="ag-head-btn" href={talkHref} aria-label={t('agentsPlaceTalkTo',agent.name)}><SettingsIcon name="chat"/><span>{t('agentsPlaceTalk')}</span></Link>}{owner&&<ExportAgent company={company.id} agent={{id:agent.id,name:agent.name}}/>}{canManage&&<AgentStop company={company.id} agent={agent.id} name={agent.name} state={state}/>}</>:undefined;
+ const actions=owner||canWrite||canManage?<>{canWrite&&<Link className="ag-head-btn" href={talkHref} aria-label={t('agentsPlaceTalkTo',agent.name)}><SettingsIcon name="chat"/><span className="ag-head-btn__t">{t('agentsPlaceTalk')}</span></Link>}{owner&&<ExportAgent company={company.id} agent={{id:agent.id,name:agent.name}}/>}{canManage&&<AgentStop company={company.id} agent={agent.id} name={agent.name} state={state}/>}</>:undefined;
  const panel=await agentTab({t,tab,slug,company:company.id,companyName:company.name,agent,userId:user.id,personName:reader.person?.name||user.email||'',role,readAt,owner,canManage,canWrite,advanced:asked.view==='advanced'});
  // The head names the Agent with its face, after a way back to all Agents (design-reference-layout: agents.js head); its Main
  // mark and its state are the hero's, once (#4459).
@@ -108,7 +109,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
   <AgentFace agent={agent.id} size={20} state={state}/>
   <h1 className="page-title"><bdi>{agent.name}</bdi></h1>
  </div>;
- return <AgentDraftGuard><Page title={agent.name} agent={agent.id} heading={heading} actions={actions}><main className="content ag-page"><div className="ag-in">
+ return <AgentDraftGuard><Page title={agent.name} agent={agent.id} holds={{agents:'one'}} heading={heading} actions={actions}><main className="content ag-page"><div className="ag-in">
   {isNewFor(agent,user.id)&&<OpenedMark company={company.id} agent={agent.id}/>}
   <div className="ag-hero">
    <DetailsFace agent={{id:agent.id,name:agent.name}}><AgentFace agent={agent.id} size={72} state={state} dot/></DetailsFace>
@@ -162,7 +163,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
   {parts.tools}
   <div className="dp-sections"><AgentToolsetsPart company={company} agent={agent.id} name={agent.name} asked={readAt}/>
    <AgentPlugins key={`plugins-${agent.id}`} company={company} agent={agent.id} name={agent.name} owner={owner}/></div>
-  <PermissionsPart key={`permissions-${agent.id}`} company={company} agent={agent.id} canRevoke={canManage} asked={readAt}/>
+  <PermissionsPart key={`permissions-${agent.id}`} company={company} slug={slug} agent={agent.id} name={agent.name} owner={owner} canRevoke={canManage} asked={readAt}/>
   <AgentSafety company={company} agent={agent.id} name={agent.name} owner={owner}/>
   <AgentWebhooks company={company} agent={agent.id} owner={owner}/>
   <section className="dp-sec" aria-labelledby="ag-held-h"><h3 className="dp-label" id="ag-held-h"><span>{t('agentsPlaceToolsHeld')}</span></h3>

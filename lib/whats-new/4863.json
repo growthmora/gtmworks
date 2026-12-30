@@ -1,0 +1,5 @@
+{
+ "issue": 4863,
+ "date": "2026-12-24",
+ "en": { "title": "A task's review names who really decided it", "body": "A task you pass at the moment an agent starts reviewing it now says you passed it, not the agent, and a task someone moves back to ready no longer says it was sent back by a person whose own send back did not go through." }
+}

@@ -261,8 +261,9 @@ await main(async()=>{
  const silentAfter=(await messages(ALPHA,chat.id)).length;
  say(`question 5: a Routine that answers [SILENT]: last_status ${silentJob.last_status}, ${silentAfter-silentBefore} new messages in the Bot Chat 15 s after its run`);
  const m5f=mark();
- // A run that fails: a base_url with no provider is refused by the Engine's own safety check before the model is called.
- const broken=await routine(`broken-${m5f}`,'This run fails.',{base_url:'http://fake-model:9/v1'});
+ // A run that fails: its model's answer is that the account has nothing left. (A base_url with no provider failed it until
+ // v1.1.0, which refuses that as the Routine is made.)
+ const broken=await routine(`broken-${m5f}`,'This run fails.\nREFUSE fake-model');
  const notice=await until('the failure notice arrives',async()=>{
   const all=await messages(ALPHA,chat.id);
   return all.slice(broken.before).find(one=>one.role==='user'&&String(one.content).includes(`broken-${m5f}`))??null;
@@ -292,16 +293,11 @@ await main(async()=>{
   return note?{note,ms:Date.now()-t6}:null;
  },{timeout:120000});
  // Does anything wake alpha to act on the reply? A model request that carries the completion notice (its "Background
- // process" text with beta's reply) would be alpha woken. 60 s covers a housekeeping tick.
+ // process" text with beta's reply) is alpha woken. 60 s covers a housekeeping tick.
  const heard=async()=>(await requests()).filter(one=>one.users.some(text=>text.includes('Background process')&&text.includes(`beta says 42 leads ${m6}`))).length;
  await sleep(60000);
  const woken=await heard()>0;
  const answered=(await messages(ALPHA,chat.id)).slice(before6).filter(one=>one.role==='assistant').length;
- // The named change: the caller starts a Run in alpha's Bot Chat once the reply is there, and alpha's model gets it.
- const m6w=mark();
- const wake=await turn(ALPHA,`Beta has answered ${m6w}.\nREPLY relayed ${m6w}`,{session_id:chat.id});
- const sentWake=await sentFor(m6w);
- const wakeSees=sentWake.users.at(-1).includes(`beta says 42 leads ${m6}`);
  const betaChat=await botChat(BETA);
  const betaRead=await messages(BETA,betaChat.id);
  const betaTurn=betaRead.find(one=>one.role==='user'&&String(one.content).includes(m6));
@@ -309,17 +305,16 @@ await main(async()=>{
  say(`question 6: alpha's turn ended ${asked.done.status}; message_agent answered ${String(ack?.content).slice(0,240)}`);
  say(`question 6: beta had no Bot Chat before (${betaBefore===null}); beta's Bot Chat ${betaChat.id} now holds ${JSON.stringify(firstLine(betaTurn?.content))} and its reply ${JSON.stringify(betaRead.at(-1)?.content)}`);
  say(`question 6: the reply came back into alpha's Bot Chat ${seconds(back.ms)} after the turn started, as a ${back.note.display_kind} message; the delivery ran on the Engine as: ${command.replace(/\/tmp\/hermes-dm-\S+/,'<dm file>')}`);
- say(`question 6: 60 s later alpha had been woken to act on it: ${woken} (alpha's answers since the hand-off: ${answered}, its own "asked beta" only); a Run started then in alpha's Bot Chat ended ${wake.done.status}, and its model got the reply folded into that turn's message: ${wakeSees}`);
+ say(`question 6: 60 s later alpha had been woken to act on it: ${woken} (alpha's answers since the hand-off: ${answered}, its own "asked beta" and the one the reply woke it for)`);
  // The same hand-off with nothing on the Engine but the Run API: gtmworks starts a Run in beta's Bot Chat, attributed to
  // alpha, and reads the reply back itself.
  const m6r=mark();
  const relayed=await turn(BETA,`Message from alpha ${m6r}.\nREPLY beta answers by the Run API ${m6r}`,{session_id:betaChat.id,author:{id:`bot:${ALPHA}`,name:ALPHA,is_bot:true}});
  say(`question 6: a Run started by the caller in beta's Bot Chat, author bot:${ALPHA}: ${relayed.done.status} "${relayed.done.output}"`);
  record(6,inSandbox&&asked.done.status==='completed'&&/"status": "queued"/.test(String(ack?.content))&&betaBefore===null&&betaTurn&&String(betaTurn.content).startsWith('Message from 🤖 Alpha Writer (@alpha): ')
-  &&command.includes('bot_mode_dm.py --run-delivery')&&relayed.done.status==='completed',
+  &&command.includes('dm_delivery.py --run-delivery')&&relayed.done.status==='completed',
   'delivered and answered under the managed backend: the delivery is a Hermes process on the Engine itself, not the Agent\'s terminal, so the sandbox needs no Hermes; a Run in the other Bot Chat is a second way that needs only the Run API');
  answers['6-woken']=woken;
- answers['6-wake-run']=wake.done.status==='completed'&&wakeSees;
 
  // --- 7. A turn that needs a person: a question, and a command Hermes flags as dangerous ---------------------------
  // 7a. A question with nobody attached. A Bot Chat turn is a producer turn; the Engine's local adapter refuses to park
@@ -642,11 +637,11 @@ await main(async()=>{
  say('');
  say('VERDICT shared permanent chat with names: usable with a named change — the Engine makes, keeps and queues one Bot Chat per Agent with no Desktop, but keeps no person\'s name (gtmworks keeps delivery_id → Member per message), streams nothing live for a Bot Chat turn (only run.completed: the screen reads the turn from the session) and cannot stop one (Stop cancels the Run, the turn finishes)');
  say('VERDICT a Routine\'s result in the chat: usable as shipped — deliver "bot-chat" instead of "local": the result arrives by itself within a minute of the run, [SILENT] leaves nothing, a failure notice arrives as a diagnostic turn; each result costs one more model turn, the Agent\'s answer to it');
- say('VERDICT Agent-to-Agent messages: usable with a named change — message_agent is delivered and answered under the install\'s managed ssh backend (its delivery runs on the Engine, never in the Work sandbox), and the reply is written into the sender\'s Bot Chat at once, but with no Desktop nothing wakes the sender: gtmworks starts a Run in the sender\'s Bot Chat when the reply lands');
+ say('VERDICT Agent-to-Agent messages: usable as shipped — message_agent is delivered and answered under the install\'s managed ssh backend (its delivery runs on the Engine, never in the Work sandbox), the reply is written into the sender\'s Bot Chat at once, and the Engine wakes the sender to act on it');
  say('VERDICT a team chat turn and a person: usable with a named change — without a viewer attached the Engine refuses a question at once (outcome undelivered) and a flagged command waits approvals.timeout (300 s) and is denied; with a viewer attached the turn waits (the question\'s prompt on the session with timeout_s 3600, the command\'s with 300) and the person answers it there. A client on the management listener\'s socket is NOT that viewer (#1052, question 7f): the dashboard is a separate process, so it sees no prompt, the question is still declined, the flagged command still waits and is refused, clarify.respond is unknown there and approval.respond does not take the prompt\'s params. The viewer must be inside the gateway process, whose ticket-gated native socket only the Desktop, the CLI and a process inside the Engine can open; gtmworks\'s plugin is the way in. Without that change the team chat cannot ask a person anything');
  say('VERDICT a message to a profile that is no Agent: no limit, by Omar\'s decision (ADR 0020, vault decision 0095) — marking any profile makes message_agent live on the whole install: an Agent messages the root profile and the Company\'s shared space (whose Run API refuses every Run), and the Engine mints their Bot Chats, runs turns there with message_agent offered, and carries the answers back. No Engine setting keeps such a profile out: hiding is presentation, its instructions only reach its prompt, the protocol switch is the sender\'s and takes the team chat with it, and only deleting the profile from the live roster stops a delivery. Agents keep the Engine\'s full power and no gate is added; the one harm that matters, a rewritten Company knowledge, is closed by the Engine\'s own lock on the Skill in the shared space (question 9).');
  // The recorded result. An answer that differs means the Engine changed or the record is stale.
- const expected={1:true,2:true,3:true,4:true,5:true,6:true,'2-stream':true,'2-install-wide':true,'2-stop-reaches-turn':false,'6-woken':false,'6-wake-run':true,
+ const expected={1:true,2:true,3:true,4:true,5:true,6:true,'2-stream':true,'2-install-wide':true,'2-stop-reaches-turn':false,'6-woken':true,
   '7-no-person':true,'7-person':true,'7-command-no-person':true,'7-command-allow':true,'7-command-deny':true,
   '8-root':true,'8-space':true,'8-hidden':true,'8-instructions':true,'8-target-switch':true,'8-sender-switch':true,'8-loop-guard':true,'8-roster':true,'8-gate':true,'9-space-lock':true,
   '7-management-socket':true};

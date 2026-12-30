@@ -79,19 +79,54 @@ def listed(profile: str) -> list[dict]:
         return [scoped._normalize_job_record(job) for job in jobs if isinstance(job, dict)]
 
 
-def create(profile: str, name: str, prompt: str, schedule: str, timezone: str | None = None, deliver: str = DELIVER) -> dict:
-    """One job made on the named profile by the Engine's own create path, answered as the Engine keeps it."""
+# When a Routine made for a webhook runs by itself: never within anyone's work. Hermes makes no job without a time, and one an
+# event starts keeps its own time for later (cron/jobs.py ``claim_job_for_fire``, a manual fire), so it is there for the next
+# (docs/engine-probes/webhook-power.md, W11). lib/engine/routines.mjs shows it as one its webhook starts.
+ON_EVENT = "2126-01-01T00:00:00"
+
+
+def _refusal(exc: Exception) -> Refused:
+    """What the Engine's own route said of a refusal, or the kind of fault when it said nothing."""
+    detail = getattr(exc, "detail", None)
+    return Refused(str(detail if isinstance(detail, str) else type(exc).__name__)[:200])
+
+
+def create(profile: str, name: str, prompt: str, schedule: str, timezone: str | None = None, deliver: str = DELIVER,
+           skills: list[str] | None = None, tools: list[str] | None = None) -> dict:
+    """One job made on the named profile by the Engine's own create path, answered as the Engine keeps it. ``tools``: the only
+    ones its runs have; none named is every one a Routine's run has."""
     from hermes_cli.web_models import CronJobCreate
     from hermes_cli.web_server_cron import _create_cron_job_sync
     if deliver not in (DELIVER, TEAM_CHAT):
         raise Refused("no such delivery")
     body = CronJobCreate(name=name, prompt=prompt, schedule=schedule, deliver=deliver,
-                         **({"timezone": timezone} if timezone else {}))
+                         **({"timezone": timezone} if timezone else {}), **({"skills": skills} if skills else {}),
+                         **({"enabled_toolsets": tools} if tools else {}))
     try:
         job = _create_cron_job_sync(body, profile)
     except Exception as exc:  # noqa: BLE001 - the route's HTTPException, or anything the Engine raised
-        detail = getattr(exc, "detail", None)
-        raise Refused(str(detail if isinstance(detail, str) else type(exc).__name__)[:200]) from exc
+        raise _refusal(exc) from exc
     if not isinstance(job, dict) or not isinstance(job.get("id"), str) or job.get("profile", profile) != profile:
         raise Refused("the Engine answered without the job")
     return job
+
+
+def change(profile: str, job: str, updates: dict) -> None:
+    """One job of the named profile changed by the Engine's own update path, as Settings changes one."""
+    from hermes_cli.web_models import CronJobUpdate
+    from hermes_cli.web_routers.cron import _update_cron_job_sync
+    try:
+        _update_cron_job_sync(job, CronJobUpdate(updates=updates), profile)
+    except Exception as exc:  # noqa: BLE001 - the route's HTTPException, or anything the Engine raised
+        raise _refusal(exc) from exc
+
+
+def remove(profile: str, job: str) -> None:
+    """One job of the named profile deleted by the Engine's own delete path; one that is gone already is no fault."""
+    from hermes_cli.web_routers.cron import _delete_cron_job_sync
+    try:
+        _delete_cron_job_sync(job, profile)
+    except Exception as exc:  # noqa: BLE001 - as `change`
+        if getattr(exc, "status_code", None) == 404:
+            return
+        raise _refusal(exc) from exc

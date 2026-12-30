@@ -22,7 +22,7 @@ const open = async (more: Partial<CompanyCard>) => {
  const id = `t_${String(++made).padStart(8, '0')}`;
  const card: CompanyCard = { id, title: 'Instagram post: 20% off', column: 'blocked', archived: false, symbol: { kind: 'question' }, agent: lead, question: null, limit: null, line: null,
   madeBy: { agent: lead }, createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true, priority: 0, workspaceKind: null, workspacePath: null,
-  skills: [], goalMode: false, goalMaxTurns: null, modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments: [], review: null,
+  skills: [], goalMode: false, goalMaxTurns: null, modelOverride: null, providerOverride: null, effort: null, blocks: 0, failures: 0, cause: null, latest: null, steps: [], waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments: [], review: null,
   activity: [{ id: 1, kind: 'created', at: null, agent: null }, { id: 2, kind: 'madeWaiting', at: null, agent: null }], runs: [], files: [], ...more };
  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card } : {}), { status: url.startsWith('/api/board/card?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
  const screen = await render(<><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
@@ -65,7 +65,7 @@ test.each([['en', 'Task made', 'Made waiting on you', 'Stopped on a question']] 
 
 test('a Card stopped on a real question still shows its question and "Stopped on a question"', async () => {
  const { call, activity } = await open({ question: 'Which angle should the ads take?', activity: [{ id: 1, kind: 'created', at: null, agent: null }, { id: 2, kind: 'blocked', at: null, agent: lead }],
-  runs: [{ id: 1, n: 1, agent: lead, state: 'question', summary: 'Which angle should the ads take?', startedAt: null, endedAt: null }] });
+  runs: [{ id: 1, n: 1, agent: lead, state: 'question', cause: null, summary: 'Which angle should the ads take?', startedAt: null, endedAt: null }] });
  expect(call().getAttribute('aria-label')).toBe('Has a question');
  expect(call().querySelector('.cw-call__q')?.textContent).toBe('Which angle should the ads take?');
  expect(await activity()).toContain('Stopped on a question');

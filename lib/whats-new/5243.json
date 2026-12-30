@@ -1,0 +1,5 @@
+{
+ "issue": 5243,
+ "date": "2026-12-26",
+ "en": { "title": "A whiteboard shows what came back when work is done", "body": "Open a Decision to see what its finished Tasks and Plan cards brought back, the latest first, and what is still going. When one comes back after you agreed, the Decision says Needs a look: keep it, change it or stop it, or ask an Agent to look it over with you." }
+}

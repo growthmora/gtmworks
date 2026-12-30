@@ -4,6 +4,7 @@ import type { supabase } from './supabase';
 import type { SessionMessage } from './engine.mjs';
 import { agentEngine, heldSession, type ProfileEngine } from './engine/handle.mjs';
 import { idOf, pageMessages, textOf } from './conversation-messages';
+import { queuedLast } from './queued-rows.mjs';
 import { listedSessions } from './conversation-list';
 import { isAsked } from './conversations';
 import { readableConversation } from './conversation-access';
@@ -75,7 +76,7 @@ export async function branchConversation(db:Database,service:Service,{company,pe
  if(!read.whole) return refused('conversationBranchFailed',409);
  // A message the pages read twice (one that came in between two page reads) is counted once.
  const messages=once(read.messages);
- const shown=pageMessages(messages,[],[],found.agent_name,{profile:engine.profile},true).find(message=>message.id===reply);
+ const shown=pageMessages(queuedLast([messages])[0],[],[],found.agent_name,{profile:engine.profile},true).find(message=>message.id===reply);
  if(!shown||shown.author!=='agent'||shown.kind||shown.stopped||shown.cut||!shown.body.trim()||isAsked(shown)) return refused('conversationNotFound',404);
  const at=messages.findLastIndex((message:SessionMessage)=>message.role==='assistant'&&idOf(message)===reply);
  const count=messages.slice(0,at+1).filter(carried).length;

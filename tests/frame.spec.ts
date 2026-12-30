@@ -101,7 +101,7 @@ test('an old Card\'s address leads to the board, and a settings page\'s trail le
  await expect(page.locator('.content .empty')).toHaveText("No skills yet");
  // An old board's Card page leads to the board (#846), and its Work settings are gone with it.
  await page.goto('/c/rs-learning/work/board/1');
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban\?board=default$/);
  await page.goto('/c/rs-learning/settings/work');
  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
  // The old Members page is Settings › Members (#1351): its address opens there.
@@ -240,12 +240,16 @@ test('the company switcher lists only the person\'s companies, and the old all-c
   // From the Chats landing (Lead's Team chat, #3701), another Company opens on its own Chats, never at an address that
   // names this Company's Agent.
   await page.goto('/c/rs-learning/chats');
+  // This account is in several Companies, so the browser's tab says which it is in, and follows the change (#5463).
+  await expect(page).toHaveTitle(/ · \u2068RS Learning\u2069 · gtmworks$/);
   await page.locator('.shell-rail').getByRole('button',{name:'Choose company'}).click();
   const other=page.locator('[data-company-slug]:not([data-company-slug="rs-learning"])').first();
   const slug=await other.getAttribute('data-company-slug');
   await other.click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/(?:chat|team/[0-9a-f-]{36})$`));
   await expect(page.getByRole('heading',{name:'Page not found'})).toHaveCount(0);
+  const named=({'rs-consultations':'R&S Consultations',aleem:'Aleem'} as Record<string,string>)[slug!];
+  await expect(page).toHaveTitle(new RegExp(` · \u2068${named}\u2069 · gtmworks$`));
   await page.goto('/c/rs-learning/home');
   await openNavigation(page);
   await expect(page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true})).toBeVisible();
@@ -255,7 +259,7 @@ test('the company switcher lists only the person\'s companies, and the old all-c
   const count=Number(await badge.textContent());
   await page.goto('/c/rs-learning/approvals');
   await expect(page.locator('.waiting-view')).toBeVisible();
-  expect(await page.locator('.approval-card').count()).toBe(count);
+  await expect.poll(()=>page.locator('.approval-card').count()).toBe(count);
   await page.goto('/c/rs-learning/home');
   await openNavigation(page);
   await page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true}).click();
@@ -284,7 +288,7 @@ test('"N" opens a new chat with its composer focused from the board, Numbers, th
   await idle(page);
   await page.keyboard.press('KeyN');
   await idle(page);
-  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
+  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban\?board=default$/);
  } finally {
   await laneRunAsync(`delete from public.conversations where id='${conversation}'`);
   await laneRunAsync(`delete from public.hermes_agents where id='${agent}'`);
@@ -319,5 +323,38 @@ test('the panel title and Lead\'s dock sit where the approved layout puts them, 
   await expect(page.locator('.lead-dock')).toBeVisible();
   // On a phone it is the shell's one overlay and covers the screen, over the head and the tab bar (#3984).
   await expect.poll(()=>box('.lead-dock')).toEqual({x:0,y:0,width:390,height:844});
+ } finally { await laneRunAsync(`delete from public.hermes_agents where id='${agent}'`); }
+});
+
+// The top bar with a long name on the main Agent (#5111): the search box keeps its words, the name gives way, and no part
+// of the bar is drawn over another, on the narrow desktop and on the wide one.
+test('a long Agent name leaves the top bar\'s search box its words, and nothing in the bar overlaps',async({page})=>{
+ const rs='10000000-0000-0000-0000-000000000001', agent=randomUUID(), name='Seasonal Campaigns and Partnerships Planning Lead for the Region';
+ await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${rs}','${randomUUID()}','${name}',true,'co-${rs.replaceAll('-','')}')`);
+ try {
+  await page.setViewportSize({width:900,height:900});
+  await signIn(page,'omar@example.com','/c/rs-learning/approvals');
+  for(const width of [900,1440]) {
+   await page.setViewportSize({width,height:900});
+   await expect(page.locator('.top-lead')).toContainText(name);
+   await expect(page.locator('.top-bell .bell-btn')).toBeVisible();
+   const faults=()=>page.locator('.shell-top').evaluate(bar=>{
+    const found:string[]=[], label=(el:Element)=>el.getAttribute('aria-label')??el.textContent?.trim()??el.className;
+    const shown=(el:Element)=>el.getClientRects().length>0;
+    const pairs=(parts:Element[],within:DOMRect,where:string)=>parts.forEach((part,i)=>{
+     const a=part.getBoundingClientRect();
+     if(a.left<within.left-1||a.right>within.right+1) found.push(`${label(part)} leaves ${where}`);
+     for(const other of parts.slice(i+1)) { const b=other.getBoundingClientRect(); if(a.left<b.right-1&&b.left<a.right-1) found.push(`${label(part)} overlaps ${label(other)}`); }
+    });
+    const parts=[...bar.querySelectorAll('.shell-word, button')].filter(shown);
+    pairs(parts,bar.getBoundingClientRect(),'the bar');
+    for(const button of parts) pairs([...button.children].filter(shown),button.getBoundingClientRect(),label(button));
+    const words=bar.querySelector('.top-search__t')!;
+    if(words.scrollWidth>words.clientWidth) found.push(`the search box shows ${words.clientWidth}px of its words' ${words.scrollWidth}px`);
+    return found;
+   });
+   await expect.poll(faults,`the top bar at ${width}px`).toEqual([]);
+   await page.locator('.shell-top').screenshot({path:test.info().outputPath(`top-bar-${width}.png`)});
+  }
  } finally { await laneRunAsync(`delete from public.hermes_agents where id='${agent}'`); }
 });

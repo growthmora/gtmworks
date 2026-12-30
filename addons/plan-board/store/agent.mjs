@@ -6,9 +6,11 @@ import { fileAttached } from './attachments.mjs';
 import { addOne, changeOne } from './cards.mjs';
 import { commentBody, commentRead, commentsOn } from './comments.mjs';
 import { takeFile } from './copies.mjs';
+import { contentForAgent } from './content.mjs';
 import { claimKey, keptFor } from './request-keys.mjs';
 import { aboutCard, cardRead } from './rows.mjs';
 import { origin, step } from './positions.mjs';
+import { nameOrder } from '../public/folded.mjs';
 
 // An Agent mentioned on a Plan card (#1384, spec #1365, ADR 0045 item 4): the Agents a person may mention, and what the
 // Agent's three tools reach in its Run, acting for the Member who mentioned it. gtmworks's route for the tools
@@ -110,18 +112,19 @@ export const agentStore=({inCompany})=>({
   agentBoards:by=>inCompany(by,async db=>{
    if(by.role!==agentRole||!await agentActive(db,by)) throw new Refused(403,'notAMember');
    return (await db.query(`select b.id,b.name,case when m.role='admin' then 'member' else m.role end as role,b.closed_at is not null as closed
-    from plan_board.members m join plan_board.boards b on b.id=m.board_id where m.person_id=$1 and b.company_id=$2 order by b.name,b.id`,
+    from plan_board.members m join plan_board.boards b on b.id=m.board_id where m.person_id=$1 and b.company_id=$2 order by ${nameOrder('b.name')},b.id`,
    [by.person,by.company])).map(row=>({...row,closed:Boolean(row.closed)}));
   },{snapshot:true}),
 
   /**
-   * A Plan card as a member Agent reads it (#3421): as cardForAgent reads it, on a board the Agent is a member of; the
+   * A Plan card as a member Agent reads it (#3421): as cardForAgent reads it, with its submissions and their answers (#5555), on a board the Agent is a member of; the
    * missing page anywhere else. @param {Asker} by @param {string} cardId
    */
   agentCardRead:(by,cardId)=>inCompany(by,async db=>{
    const [found]=await db.query('select board_id as board from plan_board.cards where id=$1 and company_id=$2',[idOf(cardId),by.company]);
    if(!found) throw notFound();
-   return cardForAgent(db,by,found.board,cardId.toLowerCase());
+   const read=await cardForAgent(db,by,found.board,cardId.toLowerCase()), content=await contentForAgent(db,found.board,cardId.toLowerCase());
+   return content?{...read,content}:read;
   },{snapshot:true}),
 
   /**

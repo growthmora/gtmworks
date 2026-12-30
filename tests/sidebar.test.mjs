@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, dayAhead, drawPlaces, groupFolded, isPlaced, isQuiet, movePlaces, placesOf, sinceMoved, standingCounts, standingOf, toggleGroup, waitsOnOwner, defaultSidebarView, sidebarView, orderAgents, dayGroup, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor, settleSnooze, snoozePresets, addSavedView, renameSavedView, updateSavedView, removeSavedView, applySavedView, savedViewMost, agentsByName, firstAgents, toggleAgentNames } from '../lib/sidebar.mjs';
+import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, dayAhead, drawPlaces, groupFolded, isPlaced, isQuiet, movePlaces, placesOf, sinceMoved, standingCounts, standingOf, toggleGroup, waitsOnOwner, defaultSidebarView, sidebarView, orderAgents, dayGroup, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor, settleSnooze, snoozePresets, addSavedView, renameSavedView, updateSavedView, removeSavedView, applySavedView, savedViewMost, agentsByName, firstAgents, lastUsedAgents, toggleAgentNames } from '../lib/sidebar.mjs';
 import { beforeMidnight, runnerZone, uuid } from './clock.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
 import { settingsHref } from '../lib/settings-sections.mjs';
@@ -41,9 +41,9 @@ test('an Agent Lead made is new for the person who asked for it until they open 
  assert.equal(isNewFor({ is_default: false, requested_by: null, requester_opened_at: null }, 'omar'), false, 'an attached Agent was asked for by nobody');
 });
 
-test('the main Agent, Lead, comes first and the rest keep their name order', () => {
- const agents = [{ id: 'a', name: 'Ads', is_default: false }, { id: 'l', name: 'Lead', is_default: true }, { id: 'c', name: 'Critic', is_default: false }];
- assert.deepEqual(orderAgents(agents).map(agent => agent.id), ['l', 'a', 'c']);
+test('the main Agent, Lead, comes first and the rest are by name, an Arabic one as it is read', () => {
+ const agents = [{ id: 'e', name: 'إسراء', is_default: false }, { id: 'c', name: 'Critic', is_default: false }, { id: 'l', name: 'Lead', is_default: true }, { id: 'h', name: 'احمد', is_default: false }, { id: 'a', name: 'Ads', is_default: false }];
+ assert.deepEqual(orderAgents(agents).map(agent => agent.id), ['l', 'a', 'c', 'h', 'e']);
  assert.deepEqual(orderAgents([]), []);
 });
 
@@ -299,6 +299,20 @@ test('Group by status puts Waiting on you above Pinned, then Finished, Working, 
  assert.equal(arrange({ group: 'day' }).groups[0].key, 'pinned', 'every other grouping keeps Pinned on top');
  assert.deepEqual(standingCounts(chats, 'me'), { waiting: 3, finished: 1 }, 'the phone\'s button counts the reader\'s own, none snoozed');
  assert.deepEqual(['mona-asks', 'mona-works', 'asked'].map(id => waitsOnOwner(chats.find(chat => chat.id === id), 'me')), [true, false, false]);
+});
+
+// #5385: an answer that never came is not finished work.
+test('an unread chat whose last Turn left no answer stands under Waiting on you as unanswered, above Pinned, and is counted there until it is read', () => {
+ const chats = [
+  { id: 'failed', at: '2026-12-27T08:00:00Z', unread: true, unanswered: true }, { id: 'failed-pinned', at: '2026-12-27T07:00:00Z', unread: true, unanswered: true, pinned: true },
+  { id: 'failed-read', at: '2026-12-27T06:00:00Z', unanswered: true }, { id: 'again', at: '2026-12-27T05:00:00Z', unread: true, unanswered: true, status: 'running' },
+  { id: 'later', at: '2026-12-27T04:00:00Z', unread: true, unanswered: true, snoozedUntil: '2026-12-28T04:00:00Z' }, { id: 'done', at: '2026-12-27T03:00:00Z', unread: true },
+  { id: 'hers', at: '2026-12-27T02:00:00Z', owner: 'mona', unread: true, unanswered: true },
+ ];
+ assert.deepEqual(chats.map(chat => standingOf(chat, 'me')), ['unanswered', 'unanswered', '', 'working', '', 'finished', '']);
+ const arranged = arrangeConversations(chats, viewWith({ group: 'status', everyone: true }), { now: new Date('2026-12-27T09:00:00Z'), person: 'me' });
+ assert.deepEqual(shape(arranged), [['waiting', ['failed', 'failed-pinned']], ['finished', ['done']], ['working', ['again']], ['recent', ['failed-read', 'hers']]]);
+ assert.deepEqual(standingCounts(chats, 'me'), { waiting: 2, finished: 1 });
 });
 
 test('the list opens by status on two lines, with Older and Snoozed folded, and a fold is kept by its grouping (#4434)', () => {
@@ -573,12 +587,25 @@ test('a computer and a phone each keep whether the Agents are names or faces, an
  assert.deepEqual(toggleAgentNames(toggleAgentNames(both, false), true), start);
 });
 
+test('one Agent alone is never left behind "1 more" (#5174)', () => {
+ const some = count => Array.from({ length: count }, (_, at) => at);
+ assert.deepEqual(firstAgents(some(15), at => at !== 11), some(15));
+ assert.deepEqual(firstAgents(some(15), at => at !== 11 && at !== 3), some(15).filter(at => at !== 11 && at !== 3));
+});
+
 test('up to eight Agents all show; of more, six do, and every busy one whatever their number (#4436)', () => {
  const some = count => Array.from({ length: count }, (_, at) => at);
  assert.deepEqual(firstAgents(some(8), () => false), some(8));
  assert.deepEqual(firstAgents(some(9), () => false), some(6));
  assert.deepEqual(firstAgents(some(18), at => at === 12 || at === 17), [0, 1, 2, 3, 12, 17], 'in their own order');
  assert.deepEqual(firstAgents(some(18), at => at >= 10), some(18).slice(10));
+});
+
+test('the Agents a person works with are the three of their newest chats, each once, and only ones the list holds (#5248)', () => {
+ const chat = (agent, day) => ({ agent, at: `2026-12-0${day}T09:00:00Z` });
+ const chats = [chat('copy', 2), chat('ads', 7), chat('gone', 8), chat('ads', 6), chat('seo', 5), chat('lead', 4), { at: '2026-12-09T09:00:00Z' }];
+ assert.deepEqual([...lastUsedAgents(['lead', 'ads', 'copy', 'seo'], chats)], ['ads', 'seo', 'lead']);
+ assert.deepEqual([...lastUsedAgents(['lead'], [])], []);
 });
 
 test('More and Conversations, which both open Customize, are never hidden together: More comes back (#3426)', () => {

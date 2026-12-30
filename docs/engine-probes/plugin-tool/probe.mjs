@@ -98,7 +98,10 @@ await main(async()=>{
  say(`profiles: ${LEAD} (the main Agent) and ${OTHER} (another Agent), made as lib/engine/agents.mjs makes one; no profile holds a copy of the plugin or a line of its own about it`);
  say(`the Engine's start loaded it for every profile: ${LEAD}'s toolsets hold gtmworks ${offeredMain.includes('gtmworks')}, ${OTHER}'s hold it ${offeredOther.includes('gtmworks')}`);
  if(!offeredMain.includes('gtmworks')) fail('the main Agent is offered the plugin\'s toolset',JSON.stringify(offeredMain));
- if(offeredOther.includes('gtmworks')) fail('another Agent is offered no plugin toolset',JSON.stringify(offeredOther));
+ // Every Agent has the toolset (its App and Skill boxes, #4561, #4563): the main Agent's own tools are not in another's.
+ const refused=(await callTool(OTHER,`probe-other-${randomUUID()}`,{name:'Probe Refused',speciality:'Never made.',instructions:'None.'})).result;
+ say(`another Agent asking for ${TOOL}: ${JSON.stringify(refused).slice(0,160)}`);
+ if(refused?.success||!/not/i.test(JSON.stringify(refused))||(await must('the profiles',manage('/api/profiles'))).profiles.length>4) fail('another Agent cannot make an Agent',JSON.stringify(refused));
 
  // --- the rule is in every profile's prompt -------------------------------------------------------------------------
  const firstMarker=`first-${randomUUID().slice(0,8)}`, otherMarker=`other-${randomUUID().slice(0,8)}`;

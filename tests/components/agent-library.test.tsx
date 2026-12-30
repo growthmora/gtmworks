@@ -4,6 +4,7 @@ import { renderToString } from 'react-dom/server';
 import { AgentLibrary } from '@/app/agent-library';
 import { detailsTabs } from '@/app/agent-details-tabs';
 import { i18n } from '@/lib/i18n.mjs';
+import { fakeClock, untilDrawn } from './fake-clock';
 import '@/app/shell.css';
 
 vi.mock('@/lib/link', () => ({ default: (props: { children?: unknown }) => <a {...props as object}/> }));
@@ -40,7 +41,7 @@ const folders = (read: Record<string, Row[] | null>, images: Row[] | null = [], 
  }));
  return asked;
 };
-afterEach(() => { vi.unstubAllGlobals(); toast.mockClear(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); toast.mockClear(); });
 
 const drawn = () => render(<>
  <div className="gw"><div className="details is-open">
@@ -285,4 +286,139 @@ test('an upload that fails after the reader opened another folder, or another ta
   expect(toast.mock.lastCall?.[1]).toMatchObject({ icon: 'alert' });
   if (away === 'folder') await screen.unmount();
  }
+});
+
+// #5054: a list that is never answered (a phone changed network, a computer slept) held the Library with nothing drawn for good.
+/** The Library's reads, each answered from `work` but those of `never`, which get no answer. */
+const heldLists = (never: string) => {
+ const reads: { list: string, signal?: AbortSignal | null }[] = [];
+ vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+  const query = new URL(input, 'http://localhost').searchParams; const list = `${query.get('root')}:${query.get('folder') ?? ''}`;
+  reads.push({ list, signal: init?.signal });
+  return list === never ? new Promise<Response>(() => {}) : Promise.resolve(Response.json({ entries: query.get('root') === 'work' ? work[query.get('folder') ?? ''] : [] }));
+ });
+ return reads;
+};
+const says = (words: string) => document.body.textContent?.includes(words) ?? false;
+test('a Library whose folder is never answered says it could not be read, and Try again reads it', async () => {
+ heldLists('work:'); fakeClock();
+ const screen = await drawn();
+ await vi.advanceTimersByTimeAsync(59_000);
+ expect(says('The Library can’t be read right now.'), 'a slow answer is still waited for').toBe(false);
+ await vi.advanceTimersByTimeAsync(1000);
+ await untilDrawn(() => says('The Library can’t be read right now.'), 'the Library that could not be read');
+ heldLists('none');
+ document.querySelector<HTMLButtonElement>('.lib-empty button')!.click();
+ await untilDrawn(() => says('brief.md'), 'the Library');
+ await screen.unmount();
+});
+test('generated images whose list is never answered do not hold the work folder\'s files, and a read of a Library that was left is cancelled', async () => {
+ const reads = heldLists('images:'); fakeClock();
+ const screen = await drawn();
+ await vi.advanceTimersByTimeAsync(60_000);
+ await untilDrawn(() => says('brief.md'), 'the work folder\'s files');
+ expect(says('The Library can’t be read right now.')).toBe(false);
+ await screen.unmount();
+ const left = await drawn();
+ await untilDrawn(() => reads.length === 6, 'the lists of a Library drawn again');
+ const out = reads.slice(3).find(read => read.list === 'images:')!;
+ expect(out.signal?.aborted).toBe(false);
+ await left.unmount();
+ expect(out.signal?.aborted).toBe(true);
+});
+
+// #5072: an act that is never answered held its button for good. Past the time the server gives it, it may have been done.
+/** The Library's lists from `lists`, and each act, held until the test answers it. */
+const heldActs = (lists: Record<string, Row[]>) => {
+ const acts: { method: string, signal?: AbortSignal | null, answer: (response: Response) => void }[] = []; const reads: string[] = [];
+ vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+  if (init?.method) return new Promise<Response>(answer => { acts.push({ method: init.method!, signal: init.signal, answer }); });
+  const query = new URL(input, 'http://localhost').searchParams;
+  if (query.get('root') === 'work') reads.push(query.get('folder') ?? '');
+  return Promise.resolve(Response.json({ entries: query.get('root') === 'work' ? lists[query.get('folder') ?? ''] : [] }));
+ });
+ return { acts, reads };
+};
+const alertSays = (words: string) => [...document.querySelectorAll('[role="alert"]')].some(line => line.textContent?.includes(words));
+const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(one => one.textContent === name || one.getAttribute('aria-label') === name)!;
+const file = (name: string): Row => ({ name, isFolder: false, size: 12, time: at, files: null, latest: null });
+const pick = (screen: Awaited<ReturnType<typeof drawn>>, picked: File) => {
+ const input = screen.container.querySelector<HTMLInputElement>('input[type=file]')!; const files = new DataTransfer(); files.items.add(picked);
+ input.files = files.files; input.dispatchEvent(new Event('change', { bubbles: true }));
+};
+const stopped = () => new Response(new ReadableStream({ start: body => body.enqueue(new TextEncoder().encode('{"')) }), { status: 409 });
+
+test('a delete that is never answered says the file may be deleted, reads the folder again and can be asked again', async () => {
+ const lists = { '': [file('brief.md'), file('plan.md')] }; const { acts, reads } = heldActs(lists); fakeClock();
+ const screen = await drawn();
+ await untilDrawn(() => says('brief.md'), 'the Library');
+ button('Delete brief.md').click(); await untilDrawn(() => !!button('Delete'), 'the question'); button('Delete').click();
+ await untilDrawn(() => acts.length === 1, 'the delete');
+ await vi.advanceTimersByTimeAsync(149_000);
+ expect(alertSays('may be deleted'), 'a slow answer is still waited for').toBe(false);
+ expect(acts[0].signal?.aborted).toBe(false);
+ lists[''] = [file('plan.md')];
+ await vi.advanceTimersByTimeAsync(1000);
+ await untilDrawn(() => alertSays('“brief.md” may be deleted') && !button('Delete brief.md'), 'what became of the delete, over the folder read again');
+ expect(acts[0].signal?.aborted).toBe(true); expect(reads).toHaveLength(2);
+ button('Delete plan.md').click(); await untilDrawn(() => !!button('Delete'), 'the question asked again');
+ expect(alertSays('may be deleted')).toBe(false);
+ button('Delete').click(); await untilDrawn(() => acts.length === 2, 'the delete asked again');
+ // A refusal whose words stop before their end is given up on too.
+ acts[1].answer(stopped());
+ await vi.advanceTimersByTimeAsync(150_000);
+ await untilDrawn(() => alertSays('“plan.md” may be deleted'), 'what became of the second delete');
+ await screen.unmount();
+});
+
+test('an upload that is never answered has the time its bytes take, says the file may be uploaded, reads the folder again and Add can be pressed again', async () => {
+ const lists = { '': [file('brief.md')] }; const { acts, reads } = heldActs(lists); fakeClock();
+ const screen = await drawn();
+ await untilDrawn(() => says('brief.md'), 'the Library');
+ // 3,200,000 bytes are 100 seconds of a weak phone line.
+ pick(screen, new File([new Uint8Array(3_200_000)], 'film.mp4'));
+ await untilDrawn(() => acts.length === 1 && button('Add').disabled, 'the upload');
+ await vi.advanceTimersByTimeAsync(249_000);
+ expect(acts[0].signal?.aborted, 'a slow line is still waited for').toBe(false);
+ lists[''] = [file('brief.md'), file('film.mp4')];
+ await vi.advanceTimersByTimeAsync(1000);
+ await untilDrawn(() => alertSays('“film.mp4” may be uploaded') && !!button('Delete film.mp4'), 'what became of the upload, over the folder read again');
+ expect(acts[0].signal?.aborted).toBe(true); expect(reads).toHaveLength(2);
+ expect(button('Add').disabled).toBe(false);
+ pick(screen, new File(['x'], 'next.md'));
+ await untilDrawn(() => acts.length === 2, 'the next upload');
+ expect(alertSays('may be uploaded')).toBe(false);
+ await screen.unmount();
+});
+
+test('a new folder that is never answered says it may be made, reads the folder again and can be asked again', async () => {
+ const lists: Record<string, Row[]> = { '': [file('brief.md')] }; const { acts, reads } = heldActs(lists); fakeClock();
+ const screen = await drawn();
+ await untilDrawn(() => says('brief.md'), 'the Library');
+ button('New folder').click(); await untilDrawn(() => !!button('Make folder'), 'the form');
+ const name = document.querySelector<HTMLInputElement>('.lib-confirm input')!;
+ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'drafts'); name.dispatchEvent(new Event('input', { bubbles: true }));
+ await untilDrawn(() => !button('Make folder').disabled, 'the name'); button('Make folder').click();
+ await untilDrawn(() => acts.length === 1, 'the folder asked for');
+ await vi.advanceTimersByTimeAsync(149_000);
+ expect(acts[0].signal?.aborted, 'a slow answer is still waited for').toBe(false);
+ lists[''] = [file('brief.md'), { name: 'drafts', isFolder: true, size: null, time: null, files: 0, latest: null }];
+ await vi.advanceTimersByTimeAsync(1000);
+ await untilDrawn(() => alertSays('the folder “drafts” may be made') && !!button('Delete drafts'), 'what became of the folder, over the list read again');
+ expect(acts[0].signal?.aborted).toBe(true); expect(reads).toHaveLength(2);
+ button('Make folder').click();
+ await untilDrawn(() => acts.length === 2, 'the folder asked for again');
+ await screen.unmount();
+});
+
+test('an act that is never answered is said where the reader is, once they have left the Library', async () => {
+ const { acts } = heldActs({ '': [file('brief.md')] }); fakeClock();
+ const screen = await drawn();
+ await untilDrawn(() => says('brief.md'), 'the Library');
+ button('Delete brief.md').click(); await untilDrawn(() => !!button('Delete'), 'the question'); button('Delete').click();
+ await untilDrawn(() => acts.length === 1, 'the delete');
+ await screen.unmount();
+ expect(acts[0].signal?.aborted, 'leaving does not call the act back').toBe(false);
+ await vi.advanceTimersByTimeAsync(150_000);
+ await untilDrawn(() => toast.mock.calls.some(call => String(call[0]).includes('“brief.md” may be deleted')), 'the notice');
 });

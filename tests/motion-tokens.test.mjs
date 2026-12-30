@@ -10,6 +10,8 @@ import { join } from 'node:path';
 const cssUnder = dir => readdirSync(dir, { withFileTypes: true })
   .flatMap(entry => (entry.isDirectory() ? cssUnder(join(dir, entry.name)) : entry.name.endsWith('.css') ? [join(dir, entry.name)] : []));
 const stylesheets = cssUnder('app').sort();
+// The Plan board draws in a page of its own (its frame), with a list of its own of what to style again.
+const boardStylesheets = cssUnder(join('addons', 'plan-board', 'public')).sort();
 /** @param {string} file */
 const css = file => readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
@@ -164,9 +166,11 @@ test('no stylesheet under app/ styles unnamed parts from aria-busy, so a poll do
 });
 
 /**
- * Rules that go from `:has()`, or from the document's `data-opening` (components/face-life), to a part they do not name.
+ * Rules that go from `:has()`, or from a `data-opening` of the document's own (#4510), to a part they do not name.
  * Chromium keeps one list of what to style again for every `:has()` rule, and one for an attribute: a single rule that
- * ends in "any child" makes each change that any of them looks at style the whole page again (#4510).
+ * ends in "any child" makes each change that any of them looks at style the whole page again (#4510). So does one that ends
+ * in a bare tag or attribute, or in the icon every button has: each `span`, each `[type]` or each icon of a full board is
+ * styled again at every step of a carried card (#5319). A class or an id names a part; a page has a frame or two.
  * @param {string} text the stylesheet, comments removed
  */
 const wholePage = text => [...text.matchAll(/(?<=^|[{};])([^{};]*(?::has\(|\[data-opening)[^{};]*)\{/g)]
@@ -176,7 +180,8 @@ const wholePage = text => [...text.matchAll(/(?<=^|[{};])([^{};]*(?::has\(|\[dat
     /** @param {string} part @returns {boolean} */
     const named = part => {
       const list = part.match(/^:(?:is|where)\((.*)\)/);
-      return list ? topLevel(list[1], /,/).every(inner => named(topLevel(inner, /[\s>+~]/).at(-1) ?? '')) : /^[.#[\w]/.test(part);
+      return list ? topLevel(list[1], /,/).every(inner => named(topLevel(inner, /[\s>+~]/).at(-1) ?? ''))
+        : !part.startsWith('.gw-icon') && (/^(?:[\w-]+)?[.#]/.test(part) || /^iframe\b/.test(part));
     };
     return parts.slice(0, -1).some(part => /:has\(|\[data-opening/.test(part)) && !named(last);
   });
@@ -189,10 +194,99 @@ test('the guard catches a rule from :has() or data-opening to a part it does not
   assert.deepEqual(wholePage('.gw .card > :is(.foot, .bar):has(+ .pick) { padding: 0; }'), []);
   assert.deepEqual(wholePage('.gw:has(.view > .window[open]) :is(.top, .head) { display: none; }'), []);
   assert.deepEqual(wholePage('html[data-opening] .gw .face .breath { animation-play-state: paused; }'), []);
+  assert.equal(wholePage('.option:has(.chip) input[type="checkbox"] { order: 1; }').length, 1);
+  assert.equal(wholePage('.gw .head:not(:has(.count)) .button > span { position: absolute; }').length, 1);
+  assert.equal(wholePage('.gw .name:has(+ :popover-open) .gw-icon { opacity: 1; }').length, 1);
+  assert.deepEqual(wholePage('body:has(#board) > main#board { max-width: none; }'), []);
 });
 
-test('no stylesheet under app/ styles unnamed parts from :has() or data-opening, so a press does not style the whole page', () => {
-  for (const file of stylesheets) assert.deepEqual(wholePage(css(file)), [], file);
+test('no stylesheet of the app or of the Plan board styles unnamed parts from :has() or data-opening, so a press does not style the whole page', () => {
+  for (const file of [...stylesheets, ...boardStylesheets]) assert.deepEqual(wholePage(css(file)), [], file);
+});
+
+// What holds the whole page, a chat or a board, by its class or its tag. A part of its own size (a row, a card, a button, a
+// `__body`) is not one.
+const holder = /^(?:html|body|main)(?![\w-])|:root|\.(?:gw|app-layout|shell|sidebar|lead-dock|app-content|frame-head|content|log-page|numbers-page|convo-page|ag-page|dash|sov|sov-main|sov-page|convo|team-chat|chat|transcript-pane|transcript|transcript__col|composer|board-view|work-root|board-cols|board)(?![\w-])/;
+
+/** @param {string} part one part of a selector @returns {{ own: string, args: string[] }} what the part says it is, and what each of its `:has()` looks for */
+const hasOf = part => {
+  /** @type {string[]} */
+  const args = [];
+  let own = '', from = 0;
+  for (let at = part.indexOf(':has('); at >= 0; at = part.indexOf(':has(', from)) {
+    let end = at + 5;
+    for (let depth = 1; depth && end < part.length; end++) depth += part[end] === '(' ? 1 : part[end] === ')' ? -1 : 0;
+    own += part.slice(from, at); args.push(part.slice(at + 5, end - 1).trim()); from = end;
+  }
+  // What it is `:not()` is not what it is.
+  return { own: (own + part.slice(from)).replace(/:not\([^()]*(?:\([^()]*\))?[^()]*\)/g, ''), args };
+};
+
+/**
+ * Rules whose `:has()` stands on a holder, or on any part and looks into one from beside it (`.a:has(~ .app-content .b)`).
+ * Chromium keeps one list of what to style again for every `:has()` rule and goes through it at each change inside what
+ * any of them looks at: with one on a holder, each letter typed in a chat and each word of a reply styled again whatever
+ * any `:has()` rule names, the side panel's rows among them: 11.3 ms a letter at a quarter of the speed, 0.4 ms without
+ * (#5407).
+ * @param {string} text the stylesheet, comments removed
+ */
+const hasOnHolder = text => [...text.matchAll(/(?<=^|[{};])([^{};]*:has\([^{};]*)\{/g)]
+  .flatMap(match => topLevel(match[1], /,/))
+  .filter(selector => topLevel(selector, /[\s>+~]/).some(part => {
+    if (!part.includes(':has(')) return false;
+    const { own, args } = hasOf(part);
+    return /^\*?$/.test(own) || holder.test(own) || args.some(arg => /^[+~]/.test(arg) && topLevel(arg, /[\s>+~]/).some(inner => holder.test(inner)));
+  }));
+
+/**
+ * A stylesheet without its rules for paper: on screen Chromium asks nothing of them, whatever they look at (#5419).
+ * @param {string} text the stylesheet, comments removed
+ */
+function onScreen(text) {
+  let kept = '', from = 0;
+  for (const match of text.matchAll(/@media print\s*\{/g)) {
+    let depth = 1, end = match.index + match[0].length;
+    for (; end < text.length && depth; end++) depth += text[end] === '{' ? 1 : text[end] === '}' ? -1 : 0;
+    kept += text.slice(from, match.index); from = end;
+  }
+  return kept + text.slice(from);
+}
+
+test('the guard catches a :has() on a holder of the page, a chat or a board, and one that looks into it from beside', () => {
+  assert.equal(hasOnHolder('body:has(> .login) { display: flow-root; }').length, 1);
+  assert.equal(hasOnHolder('.gw:not(:has(.dp-toggle)) .top-details { display: none; }').length, 1);
+  assert.equal(hasOnHolder('.gw .app-content:has(> :is(.log-page, .numbers-page)) { overflow: hidden; }').length, 1);
+  assert.equal(onScreen('.a { b: c; } @media print { @page { margin: 0; } .d:has(.e) { f: g; } } .h { i: j; }'), '.a { b: c; }  .h { i: j; }');
+  assert.equal(hasOnHolder('.gw .a { color: red; } @media (max-width: 767px) { .gw .b, .gw .convo:has(> .made) .c { padding: 0; } }').length, 1);
+  assert.equal(hasOnHolder('.gw :is(.sov-main, .ag-page):has(.savebar) { scroll-padding: 0; }').length, 1);
+  assert.equal(hasOnHolder('.gw :is(.m-top, .frame-head):has(~ .app-content .card[data-open]) { display: none; }').length, 1);
+  assert.equal(hasOnHolder('.gw .top:has(~ .shell .toggle) { display: none; }').length, 1);
+  assert.equal(hasOnHolder('.gw :has(> .made) { display: grid; }').length, 1);
+  assert.deepEqual(hasOnHolder('.gw .thread-row:has(> .thread-acts) > .thread-item { padding: 0; }'), []);
+  assert.deepEqual(hasOnHolder('.gw .board-view .col__body:has(> .column) { opacity: 1; }'), []);
+  assert.deepEqual(hasOnHolder('.gw .composer .tip:has(+ .composer__mic:hover) { display: block; }'), []);
+  assert.deepEqual(hasOnHolder('.gw .chat-tabs:has(.pop) { z-index: 31; }'), []);
+  assert.deepEqual(hasOnHolder('.gw .board-pager:has(.board-edge) ~ .board-cols { margin: 0; }'), []);
+});
+
+test('no stylesheet under app/ puts :has() on a holder of the page, a chat or a board', () => {
+  const found = stylesheets.flatMap(file => hasOnHolder(onScreen(css(file))).map(selector => `${file}: ${selector.trim()}`));
+  assert.deepEqual(found, [], 'This :has() makes each letter typed and each word of a reply restyle the whole page (#5407). '
+    + 'Say the fact on the part styled, or on a near ancestor, as a data- attribute or a class (app/frame.tsx PageHolds, app/holder-mark.ts), '
+    + 'or hang the :has() on a part of its own size, a row, a card or a button.');
+});
+
+// "Any element after any element" is asked about whatever is added or taken away anywhere: Chromium then styles again all
+// that its parent holds. The copy of a carried Task, put in the board's own element, cost the 1,650 parts of the board twice
+// for each carry (#5415).
+const anyAfterAny = text => [...text.matchAll(/(?<=^|[{},;])[^{},;]*\*\s*[+~]\s*\*[^{},;]*(?=[{,])/g)].map(match => match[0].trim());
+
+test('no stylesheet says "any element after any element"', () => {
+  assert.deepEqual(anyAfterAny('.a { color: red; } .gw .faces > * + *, .b ~ .c { margin: 0; }'), ['.gw .faces > * + *']);
+  assert.deepEqual(anyAfterAny('.gw .rows + * { margin: 0; } .a { width: calc(1px * 2 + 3px); }'), []);
+  const found = [...stylesheets, ...boardStylesheets, ...cssUnder('components')].flatMap(file => anyAfterAny(css(file)).map(selector => `${file}: ${selector}`));
+  assert.deepEqual(found, [], 'Each element added or taken away anywhere restyles all that its parent holds because of it (#5415). '
+    + 'Say `> :where(:not(:first-child))`, which weighs the same.');
 });
 
 test('no component of ours outside the Paperclip copies uses Tailwind transition-all', () => {
@@ -205,4 +299,13 @@ test('no component of ours outside the Paperclip copies uses Tailwind transition
   for (const file of [...walk('app'), ...walk('components'), ...walk('lib')]) {
     assert.doesNotMatch(readFileSync(file, 'utf8'), /(?<![\w-])transition-(?:all|\[all)(?![\w-])/, file);
   }
+});
+
+// Tailwind writes a plugin's rules as soon as a word in the source is one of its classes, a comment's too: the typography
+// plugin's, which nothing used, each asked of every element whether it stands in a `not-prose`, so any class that changed
+// restyled all that its element holds: 353 ms of each second of a long chat's scroll at a quarter of the speed, 107 without.
+test('no stylesheet loads a Tailwind plugin', () => {
+  const found = [...stylesheets, ...cssUnder('components')].filter(file => /@plugin\b/.test(css(file)));
+  assert.deepEqual(found, [], 'A plugin\'s rules are in the page\'s own stylesheet whether anything uses them or not. '
+    + 'Write the few rules needed in the area\'s stylesheet (#5407).');
 });

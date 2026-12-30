@@ -1,0 +1,5 @@
+name: fast-clock
+version: 1.0.0
+kind: backend
+description: "The probe's own (docs/engine-probes/prepared-summary/growing.sh): the Engine's fixed compaction times, sixty times shorter."
+author: gtmworks

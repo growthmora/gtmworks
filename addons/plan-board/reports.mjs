@@ -6,6 +6,7 @@
 // store passes the board's open lists and cards, each card open, no template, separator or link.
 
 import { later } from './dates.mjs';
+import { compareNames } from './public/folded.mjs';
 
 /** @typedef {{id:string,name:string}} List */
 /** @typedef {{id:string,number:number|null,name:string,list:string,due:string|null,complete:boolean,members:string[]}} Card */
@@ -36,7 +37,7 @@ export function reportOf({report,lists,cards,at,zone,words,link,personName}) {
  const open=cards.filter(card=>listName.has(card.list));
  const named=(/** @type {Card} */ card)=>{ const address=link(card.id); return address?`[${plain(card.name)}](${address})`:`${card.number?`#${card.number} `:''}${plain(card.name)}`; };
  const line=(/** @type {Card} */ card)=>card.due?words('reportCardLine',named(card),plain(listName.get(card.list)??''),moment(card.due)):words('reportCardLineNoDue',named(card),plain(listName.get(card.list)??''));
- const byDue=(/** @type {Card} */ one,/** @type {Card} */ other)=>(one.due??'￿').localeCompare(other.due??'￿')||one.name.localeCompare(other.name);
+ const byDue=(/** @type {Card} */ one,/** @type {Card} */ other)=>(one.due??'￿').localeCompare(other.due??'￿')||compareNames(one.name,other.name);
  const now=at.getTime(), soon=later(at,soonDays,'days',zone).getTime();
  /** @type {[string,string[]]} */
  const [said,lines]=report.what==='snapshot'

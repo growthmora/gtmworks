@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readUsage } from '../lib/engine/models.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
+import { until } from './until.mjs';
 
 // #3707, the Models slice (docs/engine-probes/models.md M5): how much of each subscription's usage is spent and when it
 // resets, from the `usage` the Engine puts on its model list (hermes_cli/inventory.py _apply_usage, v0.23.0). A provider
@@ -53,8 +54,7 @@ test('a replaced single account never shows the old account\'s usage, and the ne
   fake.settings.refreshedUsage['openai-codex']={windows:[{label:'Session',used_percent:0,resets_at:null,scope:'account'}]};
   const during=await readUsage(connection(fake));
   assert.equal(during.providers['openai-codex'],'reading','the old 100% is not drawn on the new account');
-  await new Promise(resolve=>setTimeout(resolve,80));
-  const after=await readUsage(connection(fake));
+  const after=await until(async()=>{ const read=await readUsage(connection(fake)); return read.providers['openai-codex']!=='reading'&&read; },'the reading to end');
   assert.deepEqual(after.providers['openai-codex'],[{label:'Session',used:0,resets:null,account:true}]);
   assert.equal(JSON.stringify([during,after]).includes('@'),false,'no email leaves the usage read');
  } finally { await fake.close(); }

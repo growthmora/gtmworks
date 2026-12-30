@@ -1,0 +1,8 @@
+{
+ "issue": 5271,
+ "date": "2026-12-26",
+ "en": {
+  "title": "Save with the keyboard",
+  "body": "Ctrl+Enter, or ⌘+Enter on a Mac, now saves in every box where you write a few lines: an agent’s instructions or memory, a routine, a task’s summary, your note and more. In an agent’s side panel, a chat’s options open where you can see them."
+ }
+}

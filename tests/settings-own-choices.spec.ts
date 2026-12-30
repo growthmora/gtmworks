@@ -24,8 +24,7 @@ test.afterEach(async()=>{ await putBack(); });
 async function movedAtAddress(page:Page,section:string) {
  await page.goto('/c/aleem/settings');
  const overlay=overlayOf(page);
- // A press made before the page has its script does nothing, so it is made again until the move is drawn.
- await expect(async()=>{ await overlay.locator(`#sov-nav-${section}`).click(); await expect(page).toHaveURL(new RegExp(`/c/aleem/settings\\?section=${section}$`),{timeout:2000}); }).toPass({timeout:30000});
+ await overlay.locator(`#sov-nav-${section}`).click(); await expect(page).toHaveURL(new RegExp(`/c/aleem/settings\\?section=${section}$`));
  await expect(overlay.locator(`#sov-nav-${section}`)).toHaveAttribute('aria-current','page');
  return overlay;
 }
@@ -70,7 +69,7 @@ test('a Your voice choice at Settings\' address is kept, shown again when the se
 test('opened over a page, and at Settings\' address before any move, Your account has no theme or language box and a voice choice still shows, with no reload',async({page})=>{
  await signIn(page,'omar@example.com','/c/aleem/home');
  // Over a page: a Settings link of the rail's More (#3701), then Your account.
- await expect(async()=>{ await openMore(page); await page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Company knowledge'}).click(); await expect(overlayOf(page)).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ await openMore(page); await page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Company knowledge'}).click(); await expect(overlayOf(page)).toBeVisible();
  const overlay=overlayOf(page);
  await overlay.locator('#sov-nav-account').click();
  await expect(page).toHaveURL(/section=account$/);

@@ -7,7 +7,8 @@ import { signIn } from './sign-in';
 
 // An Agent's incoming webhooks (#3707 closing slice, #4203): on its Tools tab an Administrator adds a route and sees its
 // secret once with how to sign, copies its public address, turns it off and on, and deletes it; an event signed with that
-// secret and sent to that address with no session starts a Run, and the Activity log says so. Every Member who sees the
+// secret and sent to that address with no session starts a Run, and the Activity log says so, as it says who added, switched
+// and deleted the webhook (#5335). Every Member who sees the
 // Agent reads the routes, while only an Administrator changes them and the route refuses the rest.
 // Screenshots for the delivery record are written to design/compare/3707 when DELIVERY_SHOTS is set.
 const company = '10000000-0000-0000-0000-000000000001';
@@ -70,14 +71,19 @@ test('an Administrator adds a route whose secret is shown once with how to sign,
 
 
  // The event comes from outside, through the front door, with no session.
+ const at = String(Math.floor(Date.now() / 1000)), body = JSON.stringify({ type: 'form.submitted', name: 'Mona' });
  const post = (id: string) => {
-  const body = JSON.stringify({ type: 'form.submitted', name: 'Mona' }), at = String(Math.floor(Date.now() / 1000));
   return fetch(new URL(new URL(address).pathname, page.url()), { method: 'POST', body, headers: { 'x-webhook-timestamp': at, 'x-request-id': id,
    'x-webhook-signature-v2': createHmac('sha256', secret).update(`${at}.${body}`).digest('hex') } }).then(answer => answer.status);
  };
  expect(await post('lead-1')).toBe(202);
  expect(await post('lead-1'), 'the same event again').toBe(200);
- expect(fake.settings.events.map(event => [event.id, JSON.parse(event.body).name])).toEqual([['lead-1', 'Mona']]);
+ // What is signed, the time and the body, makes an event the same one; the id beside it does not (ADR 0078, #4864).
+ expect(await post('lead-other'), 'the same event under another id').toBe(200);
+ expect(fake.settings.events.map(event => event.body)).toEqual([body]);
+ // GitHub signs by itself, as the page says: its own signature is taken too.
+ expect(await fetch(new URL(new URL(address).pathname, page.url()), { method: 'POST', body: '{"zen":"Keep it"}', headers: { 'x-github-event': 'form.submitted', 'x-github-delivery': 'gh-1',
+  'x-hub-signature-256': `sha256=${createHmac('sha256', secret).update('{"zen":"Keep it"}').digest('hex')}` } }).then(answer => answer.status), 'signed by GitHub').toBe(202);
 
  await row.getByRole('button', { name: 'Turn off' }).click();
  await expect(rowOf(page, 'new-lead').locator('.badge')).toHaveText('Off');
@@ -111,12 +117,39 @@ test('an Administrator adds a route whose secret is shown once with how to sign,
  expect(fake.settings.webhooks.size).toBe(0);
  await panel.getByRole('button', { name: 'Cancel' }).click();
 
- // The log says the event started a Run and through which webhook, once, and nothing of what it said.
+ // The log says each event started a Run and through which webhook, once, and nothing of what it said.
  await page.goto('/c/rs-learning/log');
  const line = page.getByText(/started a run of .*Lead.* for an outside event, through the webhook/);
- await expect(line).toHaveCount(1);
- await expect(page.getByText('new-lead')).toBeVisible();
+ await expect(line).toHaveCount(2);
+ // And who added the webhook, turned it off and on and deleted it (#5335); the two that were refused left no line.
+ for (const act of ['made for Lead', 'switched off for Lead', 'switched on for Lead', 'deleted from Lead']) await expect(page.getByText(new RegExp(`${act} the webhook`)), act).toHaveCount(1);
+ await expect(page.getByText('new-lead')).toHaveCount(6);
+ await expect(page.getByText('lead-form')).toHaveCount(0);
+ await expect(page.getByText(secret)).toHaveCount(0);
  await expect(page.getByText('Mona')).toHaveCount(0);
+});
+
+// Somebody else deletes a webhook while its row is on this page (#5090).
+test('a webhook that is already gone is deleted with no error, and turning one off says it was already deleted', async ({ page }) => {
+ giveWebhook(fake.settings, profile, 'gone-delete'); giveWebhook(fake.settings, profile, 'gone-toggle');
+ await signIn(page, 'omar@example.com', `/c/rs-learning/agents/${lead}/tools`);
+ const panel = panelOf(page);
+ await rowOf(page, 'gone-delete').getByRole('button', { name: 'Delete', exact: true }).click();
+ await expect(rowOf(page, 'gone-toggle')).toBeVisible();
+ fake.settings.webhooks.delete(`${profile}-gone-delete`);
+ await panel.getByRole('button', { name: 'Delete webhook' }).click();
+ await expect(rowOf(page, 'gone-delete')).toHaveCount(0);
+ await expect(panel.getByRole('alert')).toHaveCount(0);
+
+ fake.settings.webhooks.delete(`${profile}-gone-toggle`);
+ await rowOf(page, 'gone-toggle').getByRole('button', { name: 'Turn off' }).click();
+ await expect(panel.getByRole('alert')).toHaveText('This webhook was already deleted.');
+ await expect(rowOf(page, 'gone-toggle')).toHaveCount(0);
+
+ // Neither was this person's act, so the log does not say they did it (#5335).
+ await page.goto('/c/rs-learning/log');
+ await expect(page.getByText(/deleted from Lead the webhook/)).toHaveCount(1);
+ await expect(page.getByText(/gone-(delete|toggle)/)).toHaveCount(0);
 });
 
 test('a Manager, a Contributor and a Viewer read the Agent\'s webhooks with no way to change them, and the route refuses them', async ({ page }) => {

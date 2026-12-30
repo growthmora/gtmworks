@@ -19,6 +19,10 @@ class Node {
     this.listeners = new Map(); this.textContent = ''; this.value = ''; this.hidden = false; this.inert = false;
     this.classList = { set: new Set(), add: (...names) => names.forEach(n => this.classList.set.add(n)), remove: (...names) => names.forEach(n => this.classList.set.delete(n)), toggle: (n, on) => { const want = on ?? !this.classList.set.has(n); if (want) this.classList.set.add(n); else this.classList.set.delete(n); return want; }, contains: n => this.classList.set.has(n) };
     this.scrollTop = 0; this.scrollLeft = 0; this.offsetWidth = 0; this.offsetHeight = 0; this.clientWidth = 0; this.clientHeight = 0; this.scrollWidth = 0; this.scrollHeight = 0;
+    // A select's value is its chosen option's, as in a browser: options put in anew forget the choice made among those before.
+    if (tag === 'select') Object.defineProperty(this, 'value', { configurable: true,
+      get: () => (this.options.find(one => one === this.chosen) ?? this.options.findLast(one => one.hasAttribute('selected')) ?? this.options[0])?.value ?? '',
+      set: value => { this.chosen = this.options.find(one => one.value === String(value)) ?? null; } });
   }
   get isConnected() { let at = this.parentNode ?? this; while (at.parentNode) at = at.parentNode; return at === globalThis.document?.documentElement || at === globalThis.document; }
   /** A form's controls by their name. */
@@ -71,7 +75,7 @@ class Node {
   focus() { globalThis.document.activeElement = this; }
   blur() { if (globalThis.document.activeElement === this) globalThis.document.activeElement = globalThis.document.body; }
   click() { this.dispatchEvent(new Event('click')); }
-  select() {} setSelectionRange() {} scrollIntoView() {} scrollTo() {} scrollBy() {} showModal() {} close() {} showPopover() {} hidePopover() {}
+  select() {} setSelectionRange(from, to) { this.selectionStart = from; this.selectionEnd = to; } scrollIntoView() {} scrollTo() {} scrollBy() {} showModal() {} close() {} showPopover() {} hidePopover() {}
   animate() { return { finished: Promise.resolve(), cancel: noop, onfinish: null }; }
   getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 }; }
   getClientRects() { return []; }
@@ -157,6 +161,7 @@ export async function pageInNode(html, { address = '', clock = false } = {}) {
     getSelection: () => ({ removeAllRanges: noop, addRange: noop, rangeCount: 0 }), execCommand: () => false,
   });
   const window = new Node('window');
+  const sockets = [];
   const storage = () => { const kept = new Map(); return { getItem: key => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, String(value)), removeItem: key => kept.delete(key) }; };
   Object.assign(globalThis, {
     document, window: globalThis, Node, Element: Node, HTMLElement: Node, Text: Node, SVGElement: Node, Event: globalThis.Event,
@@ -170,7 +175,7 @@ export async function pageInNode(html, { address = '', clock = false } = {}) {
     ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} },
     MutationObserver: class { observe() {} disconnect() {} },
     localStorage: storage(), sessionStorage: storage(),
-    WebSocket: class { addEventListener() {} close() {} send() {} },
+    WebSocket: class extends Node { constructor(url) { super('socket'); this.url = String(url); sockets.push(this); } close() {} send() {} },
   });
   Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async () => {} }, language: documentElement.lang, languages: [documentElement.lang], userAgent: 'node', maxTouchPoints: 0, serviceWorker: undefined }, configurable: true });
   // The page's clock: a timer it sets runs for real, unless the test runs them (`advance`), so a page's long wait (a
@@ -237,6 +242,8 @@ export async function pageInNode(html, { address = '', clock = false } = {}) {
     /** Every request not yet answered whose method and path match. */
     open: (method, path) => sent.filter(one => !one.answered && one.method === method && (path instanceof RegExp ? path.test(one.path) : one.path === path)),
     sent,
+    /** Every socket the page opened, in order, by its `url`: the test says what comes on one by dispatching its event. */
+    sockets,
   };
 }
 /** Until the answers given are read and drawn: every promise the page chained on them, and the timers it set at once. */

@@ -10,7 +10,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/c/rs-learning/home', us
 
 // The top bar (#3701) in the frame that gives it the side panel and the dock: the bar is there for every Company, and
 // Lead's button only while the Company has a main Agent to ask.
-const show = (top: React.ReactNode) => render(<Frame sidebar={<nav aria-label="Navigation"/>} top={top}><PageFrame title="Home"><main/></PageFrame></Frame>);
+const show = (top: React.ReactNode) => render(<Frame rail={<nav className="shell-rail" aria-label="Places"/>} sidebar={<nav aria-label="Navigation"/>} top={top}><PageFrame title="Home"><main/></PageFrame></Frame>);
 
 test('a Company with no Agent has the top bar with its panel fold, Back, Forward and search, and no Lead button', async () => {
  await page.viewport(1440, 900);

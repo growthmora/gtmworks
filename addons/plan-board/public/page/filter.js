@@ -1,4 +1,4 @@
-import { boardPage, el, locale, say, t, visitor } from './shared.js';
+import { boardPage, el, say, t, visitor } from './shared.js';
 import { held } from './state.js';
 import { draw, forgetFilterOpened } from './lists.js';
 import { tools } from './sharing.js';
@@ -6,8 +6,11 @@ import { heads } from './board-menu.js';
 import { initials, myself, personOf } from './card.js';
 import { labelText } from './activity-words.js';
 import { chip } from './front-parts.js';
-import { holds } from '../folded.mjs';
+import { holds, compareNames } from '../folded.mjs';
+import { meant, named } from '../meant.mjs';
 import { filterChoices, filterCount, filterOf, filterOn, filterValue, noFilter, shownBy } from '../card-filter.mjs';
+import { calledApart } from './faces.js';
+import { keepNarrowed, narrowedBy } from '../board-place.mjs';
 
 /** When this area starts: its button goes first among the board's tools and its banner under the board's head, above the closed board's (../../areas.mjs pageAreas). */
 export const starts = { when: 'after-menu' };
@@ -16,10 +19,22 @@ export const starts = { when: 'after-menu' };
 // ../card-filter.mjs's, which says which cards it shows. While it is on, the button says how many options are chosen and
 // a banner over the board how many cards are shown of how many, with Clear filters. It is kept in the board's address
 // (`?filter=…`), so it holds when the board is read again, as a card opens and closes (card.js keeps the address's
-// query) and in every view of the board: a view draws a card when `shown` says so.
+// query) and in every view of the board: a view draws a card when `shown` says so. A board opened by its own address alone, as its
+// tab in gtmworks does, has the filter it was last left with in this browser tab (#5420, ../board-place.mjs).
 
-/** The filter on now, from the board's address. */
-Object.assign(held, { filter: filterOf(new URLSearchParams(location.search).get('filter')) });
+/** Whose filter it is, and of which board, for this browser tab's memory of it. */
+const keptAs = `${boardPage.dataset.person ?? ''}:plan:${boardPage.dataset.board}`;
+/** Writes the filter in the address, where gtmworks's frame follows it (plan-frame.tsx), so a reload or a shared link keeps it. */
+function putInAddress(value) {
+  const address = new URL(location.href);
+  if (value) address.searchParams.set('filter', value); else address.searchParams.delete('filter');
+  history.replaceState(history.state, '', address);
+  dispatchEvent(new Event('planboard:address'));
+}
+/** The filter on now, from the board's address, or else the one the board was left with. */
+const asked = new URLSearchParams(location.search).get('filter');
+Object.assign(held, { filter: filterOf(asked ?? narrowedBy(keptAs)) });
+if (asked) keepNarrowed(keptAs, filterValue(held.filter) || null); else if (filterValue(held.filter)) putInAddress(filterValue(held.filter));
 let panelOpen = false;
 /** Which of the panel's dropdowns is open, and what each one's search box holds (#1866). */
 let openSelect = null;
@@ -33,10 +48,23 @@ export const shownNow = () => (held.board?.lists ?? []).flatMap(list => list.car
 
 /** Whether a Plan card is shown under the board's filter. */
 // A mirror card is named by the card it shows (#1379), so the keyword reads that name (#1878).
-export const shown = card => shownBy(card.name == null && card.mirror?.name ? { ...card, name: card.mirror.name } : card, held.filter, {
+export const shown = card => shows(card, { ...held.filter, keyword: keywordMeant() });
+const shows = (card, filter) => shownBy(card.name == null && card.mirror?.name ? { ...card, name: card.mirror.name } : card, filter, {
   me: visitor ? null : myself, labelName: id => { const label = held.board?.labels.find(one => one.id === id); return label ? labelText(label) : ''; },
   personName: id => personOf(id).name,
 });
+/** The keyword the board's cards answer to (meant.mjs), worked out once for all the cards of one drawing. */
+let keywordRead = null;
+function keywordMeant() {
+  const typed = held.filter.keyword;
+  if (!typed) return typed;
+  if (keywordRead?.typed !== typed) {
+    if (!keywordRead) queueMicrotask(() => { keywordRead = null; });
+    const cards = (held.board?.lists ?? []).flatMap(list => list.cards);
+    keywordRead = { typed, words: meant(typed, words => cards.some(card => shows(card, { ...noFilter(), keyword: words }))) };
+  }
+  return keywordRead.words;
+}
 
 /** The board as its filter shows it: each list with the cards the filter shows, for a view that counts or places cards (Timeline, Dashboard). */
 export const filteredBoard = () => (filterOn(held.filter) ? { ...held.board, lists: held.board.lists.map(list => ({ ...list, cards: list.cards.filter(shown) })) } : held.board);
@@ -66,12 +94,9 @@ function apply(next, said = '') {
   // A list the filter collapsed was opened on this page: a changed filter draws it as it is again (#1866).
   forgetFilterOpened();
   held.filter = next;
-  const address = new URL(location.href);
   const value = filterValue(next);
-  if (value) address.searchParams.set('filter', value); else address.searchParams.delete('filter');
-  history.replaceState(history.state, '', address);
-  // gtmworks's frame follows the page's address (plan-frame.tsx), so a reload or a shared link keeps the filter.
-  dispatchEvent(new Event('planboard:address'));
+  putInAddress(value);
+  keepNarrowed(keptAs, value || null);
   if (held.board) draw(); else drawState();
   if (panelOpen) syncPanel();
   if (said) say(said);
@@ -127,7 +152,7 @@ function selectOf(part, options) {
   const list = el('ul', { id: `filter-select-${part}-list` });
   const empty = el('p', { class: 'filter-select-empty', hidden: true, text: t(part === 'members' ? 'filterNoMembersFound' : 'filterNoLabelsFound') });
   const drawOptions = () => {
-    const found = options.filter(one => holds(one.name, selectSearch[part]));
+    const found = named(options, selectSearch[part], (one, words) => holds(one.name, words));
     list.replaceChildren(...found.map(one => optionIn(part, one.value, ...one.words)));
     empty.hidden = found.length > 0;
   };
@@ -165,7 +190,7 @@ function closeSelect(redraw = true, focus = false) {
   if (focus && was) panel.querySelector(`#filter-select-${was}`)?.focus();
 }
 const group = (title, ...options) => el('fieldset', { class: 'filter-group' }, el('legend', { text: title }), el('ul', {}, options.flat(Infinity)));
-const memberOption = person => [el('span', { class: 'face', 'aria-hidden': 'true', text: initials(person.name) }), el('bdi', { text: person.name })];
+const memberOption = person => [el('span', { class: 'face', 'aria-hidden': 'true', text: initials(person.name) }), el('bdi', { text: calledApart(person) })];
 /** Trello's round mark before a due-date choice: a calendar for none, a clock for the rest, coloured by its state. */
 const dueIcon = value => {
   const drawn = document.createElement('span');
@@ -182,9 +207,9 @@ function drawPanel() {
   const board = held.board;
   panelHadBoard = Boolean(board);
   const people = board ? [...(board.members?.length ? board.members : (board.people ?? []).map(person => person.id)).map(personOf)]
-    .sort((one, other) => one.name.localeCompare(other.name, locale)) : [];
+    .sort((one, other) => compareNames(one.name, other.name)) : [];
   const memberFirst = people.slice(0, shownMembers), memberRest = people.slice(shownMembers);
-  const labels = [...(board?.labels ?? [])].sort((one, other) => labelText(one).localeCompare(labelText(other), locale));
+  const labels = [...(board?.labels ?? [])].sort((one, other) => compareNames(labelText(one), labelText(other)));
   const labelFirst = labels.slice(0, shownLabels), labelRest = labels.slice(shownLabels);
   const keyword = el('input', { type: 'search', id: 'filter-keyword', dir: 'auto', maxlength: '200', autocomplete: 'off', value: held.filter.keyword,
     placeholder: t('keywordPlaceholder'), oninput: event => apply({ ...copy(), keyword: event.target.value.replace(/\s+/g, ' ').trim() }) });
@@ -205,7 +230,7 @@ function drawPanel() {
       group(t('members'), option('members', 'none', el('span', { class: 'face none', 'aria-hidden': 'true', text: '∅' }), el('span', { text: t('filterNoMembers') })),
         visitor || !board ? null : option('members', 'me', el('span', { class: 'face', 'aria-hidden': 'true', text: initials(personOf(myself).name) }), el('span', { text: t('filterAssignedToMe') })),
         memberFirst.map(person => option('members', person.id, memberOption(person))),
-        memberRest.length ? selectOf('members', memberRest.map(person => ({ value: person.id, name: person.name, words: memberOption(person) }))) : null),
+        memberRest.length ? selectOf('members', memberRest.map(person => ({ value: person.id, name: calledApart(person), words: memberOption(person) }))) : null),
       group(t('filterStatus'), option('complete', 'yes', el('span', { text: t('statusComplete') })), option('complete', 'no', el('span', { text: t('statusOpen') }))),
       group(t('filterDue'), filterChoices.due.map(value => option('due', value, dueIcon(value),
         el('span', { text: t({ none: 'datesNone', overdue: 'overdue', day: 'dueNextDay', week: 'filterDueWeek', month: 'dueNextMonth' }[value]) })))),

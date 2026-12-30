@@ -97,7 +97,7 @@ test.describe('on a phone', () => {
 test('a Member starts and stops dictation with Ctrl+Shift+Space, and the route answers the profile\'s longest recording', async ({ page }) => {
  const profile = `co-${company.replaceAll('-', '')}`;
  if (!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile, { soul: '', provider: 'openrouter', model: 'test/model', key: null, config: {}, credentials: {} });
- fake.settings.profiles.get(profile)!.config = { voice: { max_recording_seconds: 45 } };
+ fake.settings.profiles.get(profile)!.config = { stt: { provider: 'groq' }, voice: { max_recording_seconds: 45 } };
  await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
  const box = page.getByRole('textbox', { name: 'Message' });
  await box.fill('Plan:');
@@ -124,7 +124,7 @@ test('a Member starts and stops dictation with Ctrl+Shift+Space, and the route a
 test('a Member\'s own longest recording governs their dictation alone, and never reaches the Agent\'s profile', async ({ page, browser }) => {
  const profile = `co-${company.replaceAll('-', '')}`;
  if (!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile, { soul: '', provider: 'openrouter', model: 'test/model', key: null, config: {}, credentials: {} });
- fake.settings.profiles.get(profile)!.config = { voice: { max_recording_seconds: 45 } };
+ fake.settings.profiles.get(profile)!.config = { stt: { provider: 'groq' }, voice: { max_recording_seconds: 45 } };
  await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=your-voice');
  await page.getByRole('combobox', { name: 'Longest recording' }).selectOption('30');
  await expect(page.getByText('Saved: recordings stop at 30 seconds')).toBeVisible();
@@ -204,9 +204,74 @@ test('a dictation writes one dictation_done line with its size, its state and th
   const log = await readFile(serverLogOf(), 'utf8');
   expect(log.slice(from), 'never the words').not.toContain(fake.settings.transcriptionTranscript);
   fake.settings.transcriptionDelayMs = 0; fake.settings.transcriptionStatus = 500; fake.settings.transcriptionDetail = 'Internal Server Error';
-  expect((await page.request.post('/api/dictation', { data: { company, agent, ...audio } })).status()).toBe(502);
+  expect((await page.request.post('/api/dictation', { data: { company, agent, ...audio }, failOnStatusCode: false })).status()).toBe(502);
   await expect.poll(async () => (await lines()).map(entry => entry.state)).toEqual(['transcribed', 'failed']);
  } finally {
   fake.settings.transcriptionDelayMs = 0; fake.settings.transcriptionStatus = 200; fake.settings.transcriptionDetail = detail;
  }
+});
+
+// #5357: a recording made while the Engine restarts. Its listeners refuse the connection, as a stopped container's do: the
+// route says so apart from a recording that could not be read, the box keeps the recording, and it becomes text by itself
+// once the Engine is back.
+test('a recording made while the Engine is away is kept, and becomes text once it is back (#5357)', async ({ page }) => {
+ await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
+ const from = (await readFile(serverLogOf(), 'utf8').catch(() => '')).length;
+ const box = page.getByRole('textbox', { name: 'Message' });
+ await box.fill('Plan:');
+ const line = page.locator('.composer-error');
+ const heard = fake.settings.transcriptions.length;
+ let sent = '';
+ await fake.stop();
+ try {
+  const refused = page.waitForResponse(response => response.url().endsWith('/api/dictation') && response.request().method() === 'POST');
+  await page.keyboard.press('Control+Shift+Space');
+  await expect(page.locator('.composer__rec')).toContainText('0:01');
+  await page.keyboard.press('Control+Shift+Space');
+  const answer = await refused;
+  sent = answer.request().postDataJSON().dataUrl;
+  expect(answer.status()).toBe(503);
+  expect(await answer.json()).toEqual({ state: 'unreachable', again: true });
+  await expect(line).toHaveText(/isn’t answering right now. Your recording is kept/);
+  await expect(line.getByRole('button', { name: 'Discard recording' })).toBeVisible();
+  await expect.poll(async () => (await readFile(serverLogOf(), 'utf8')).slice(from)).toMatch(/"dictation_done".*"state":"unreachable"/);
+  expect((await readFile(serverLogOf(), 'utf8')).slice(from), 'never the audio').not.toContain(sent.slice(sent.indexOf(',') + 1).slice(0, 200));
+ } finally { await fake.start(); }
+ const again = page.waitForRequest(request => request.url().endsWith('/api/dictation') && request.method() === 'POST');
+ expect((await again).postDataJSON().dataUrl).toBe(sent);
+ await expect(box).toHaveValue('Plan: Draft the launch note', { timeout: 40_000 });
+ await expect(line).toHaveCount(0);
+ expect(fake.settings.transcriptions.length).toBeGreaterThan(heard);
+});
+
+// #5357: Try again pressed by touch, with the keyboard open: the field keeps the focus (ADR 0074).
+test.describe('on a phone, a recording that did not become text', () => {
+ test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+ test('Try again and Discard are pressed by touch, keep the field focused, and the same recording becomes text (#5357)', async ({ page }) => {
+  await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
+  const box = page.getByRole('textbox', { name: 'Message' });
+  await box.fill('Plan:'); await box.focus();
+  const detail = fake.settings.transcriptionDetail;
+  fake.settings.transcriptionStatus = 500; fake.settings.transcriptionDetail = 'Internal Server Error';
+  try {
+   await page.keyboard.press('Control+Shift+Space');
+   await expect(page.locator('.composer__rec')).toContainText('0:01');
+   await page.keyboard.press('Control+Shift+Space');
+   const line = page.locator('.composer-error');
+   await expect(line).toContainText('The recording did not become text.');
+   for (const name of ['Try again', 'Discard recording']) expect((await page.getByRole('button', { name }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+   await page.evaluate(() => { const seen = window as unknown as { left: number }; seen.left = 0; document.querySelector('.composer__input')!.addEventListener('blur', () => { seen.left += 1; }); });
+   await page.getByRole('button', { name: 'Discard recording' }).tap();
+   await expect(line).toHaveCount(0);
+   await expect(box).toBeFocused();
+   await page.keyboard.press('Control+Shift+Space');
+   await expect(page.locator('.composer__rec')).toContainText('0:01');
+   await page.keyboard.press('Control+Shift+Space');
+   await expect(line).toContainText('The recording did not become text.');
+  } finally { fake.settings.transcriptionStatus = 200; fake.settings.transcriptionDetail = detail; }
+  await page.getByRole('button', { name: 'Try again' }).tap();
+  await expect(box).toHaveValue('Plan: Draft the launch note');
+  await expect(box).toBeFocused();
+  expect(await page.evaluate(() => (window as unknown as { left: number }).left), 'the field never lost the focus').toBe(0);
+ });
 });

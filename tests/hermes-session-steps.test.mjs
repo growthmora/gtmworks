@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
 import { hermesEngine as engineFor } from '../lib/engine/contract.mjs';
-import { stepsBetween } from '../lib/engine/sessions.mjs';
+import { cardLeft, stepsBetween } from '../lib/engine/sessions.mjs';
 import { agentRoutineTool } from '../lib/agent-acts.mjs';
 
 // #346 on the fake Engine server, which serves a session's messages as the pinned release's management listener does
@@ -160,6 +160,22 @@ test('a turn\'s gtmworks_add_routine carries the Routine it put on another Agent
   assert.deepEqual(read.turns[0].steps.map(step=>step.routine??null),[
    {name:'Weekly hooks',schedule:'0 9 * * 4',profile:'thursday-hooks'},null,
    {name:'Digest',schedule:'0 8 * * 1',profile:'weekly-digest'},null,null]);
+ } finally { await fake.close(); }
+});
+
+// #5330: a webhook the main Agent made carries its name, its Agent's profile and the id its secret may be copied by; a listing, a
+// refusal and an answer with no such id carry none.
+test('a turn\'s gtmworks_manage_webhook carries the webhook it made and the id of its secret\'s copy',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const tool='gtmworks_manage_webhook', copy='c'.repeat(32), webhook={name:'payments',address:'https://x.test/api/agent-events/a/payments',power:'full'};
+  const answers=[{success:true,made:true,agent:'Desk',profile:'sales-desk',webhook,secret_copy:copy},{success:true,webhooks:[webhook]},{success:false,error:'Say which power the webhook has.'},
+   {success:true,made:true,profile:'sales-desk',webhook,secret_copy:'not-an-id'},{success:true,made:true,profile:'../odd',webhook,secret_copy:copy}];
+  fake.settings.sessions.set('session-wh',{profile,messages:[user(1000,'Connect our payments'),
+   asked(1001,answers.map((_,at)=>at?call(`w${at}`,tool,{action:'list'}):call('w0','tool_call',{calls:[{name:tool,arguments:{action:'make'}}]}))),
+   ...answers.map((said,at)=>result(1002+at,`w${at}`,tool,said)),replied(1010,'Done.')]});
+  const read=await engineFor(connection(fake)).session('session-wh');
+  assert.deepEqual(read.turns[0].steps.map(step=>step.webhook??null),[{name:'payments',copy,profile:'sales-desk'},null,null,null,null]);
  } finally { await fake.close(); }
 });
 
@@ -407,4 +423,18 @@ test('a turn\'s steps carry what they open to only when asked: the arguments, th
  assert.deepEqual(JSON.parse(/** @type {string} */(list[2].detail?.args)),{text:'Hello Mona'});
  assert.deepEqual(JSON.parse(/** @type {string} */(list[2].detail?.answer)),{id:'m-1'});
  assert.equal(list[4].detail?.answer,null);
+});
+
+// #5242: what a step of gtmworks's whiteboard tools wrote, by ids alone: the card under the reply counts, by its reader's own right, what
+// of it waits for a yes. No title goes with them, and nothing that only looks like an id.
+test('a step that drew on a whiteboard names it and what it made and changed there, by ids alone',()=>{
+ const board='b0000000-0000-4000-8000-000000000001';
+ const answer=JSON.stringify({success:true,whiteboard:board,made:[{id:'1a2b3c4d',title:'Open at 900'},{id:'<b>'}],changed:[{id:'5e6f7a8b',title:'Offer 10% off',what:'title'}]});
+ assert.deepEqual(cardLeft('whiteboard_change',answer),{whiteboard:board,whiteboardThings:['1a2b3c4d','5e6f7a8b']});
+ assert.deepEqual(cardLeft('whiteboard_make',JSON.stringify({whiteboard:board})),{whiteboard:board});
+ assert.deepEqual(cardLeft('whiteboard_make',JSON.stringify({whiteboard:board,central:'0c0c0c0c',made:[{id:'1a2b3c4d'}]}))?.whiteboardThings,['0c0c0c0c','1a2b3c4d']);
+ assert.equal(cardLeft('whiteboard_read',answer),null); assert.equal(cardLeft('whiteboard_change','{"success":false}'),null);
+ // #5559: a question left, or written anew, is its card's; one withdrawn or closed is drawn where it was left.
+ assert.deepEqual(cardLeft('gtmworks_question',JSON.stringify({success:true,question:7,state:'open'})),{question:7});
+ for(const answer of [{success:true,question:7,state:'withdrawn'},{success:false,reason:'questionEnd'},{success:true,question:'7',state:'open'}]) assert.equal(cardLeft('gtmworks_question',JSON.stringify(answer)),null);
 });

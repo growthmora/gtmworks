@@ -3,12 +3,13 @@ import { cache } from 'react';
 import type { supabase } from './supabase';
 import type { SessionListed } from './engine.mjs';
 import { companyPageReads } from './company-page-reads';
-import { companyEngine, listedBotChat, openTurn, seenAgents as seenAgentsRead, turnActivity, turnWaits } from './engine/handle.mjs';
+import { companyEngine, heldSession as openedSession, listedBotChat, openTurn, seenAgents as seenAgentsRead, turnActivity, turnWaits } from './engine/handle.mjs';
 import { conversationTitle } from './conversation-title.mjs';
 import { conversationAt, settleSnooze } from './sidebar.mjs';
 import { referenceWords } from './reference-text.mjs';
-import { askList, readList, youngFor, type SessionsKept } from './session-list-reads';
+import { askList, notMadeYet, readList, youngFor, type SessionsKept } from './session-list-reads';
 import { refreshWords } from './session-words';
+import { sharedWork } from './settings-part-kept.mjs';
 import type { ConversationStatus } from './conversation-filter.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -27,12 +28,13 @@ type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:str
 // something is written in it, its last activity with its count of messages, so a clock set back hides nothing; `archived` its own archived mark. `pinned` and `unread` are the
 // person's own, from their row (#1479): an archived Conversation is neither. `session` and `profile` stay on the server:
 // they name where a rename or an archive is written.
+// `starting`: its row names a session still being started (lib/session-list-reads.ts `notMadeYet`, #5502).
 // `created` is when the Conversation was started, its row's; `tokens` what its session has used, as the Engine counts it
 // on its own list (#1495; null when it has not been read or counts none). gtmworks stores neither figure. `status` is
 // whether its Agent works on it now (a Turn open on the Engine's socket, #1485), waits on its person (that Turn asks a
 // question or a Permission request), or neither.
 export type PersonConversation={id:string,owner:string,agent:string,agentName:string,title:string,line:string,at:string,moved:string,created:string,tokens:number|null,
- status:ConversationStatus,settling:boolean,archived:boolean,pinned:boolean,unread:boolean,session:string|null,profile:string|null,snoozedUntil?:string};
+ status:ConversationStatus,settling:boolean,starting:boolean,archived:boolean,pinned:boolean,unread:boolean,session:string|null,profile:string|null,snoozedUntil?:string};
 
 // The last good read of each Agent's sessions, by Company and profile, in the server's memory only: moving between pages
 // draws the lists from it and never waits on the Engine (ADR 0030). A read is fresh for 15 seconds; after that the next
@@ -50,7 +52,7 @@ export type PersonConversation={id:string,owner:string,agent:string,agentName:st
 // is cut to the newest.
 // `chat`: the profile's team chat, its Bot Chat (#1028): the sidebar marks it from its last activity. Null when there is none.
 // `early`: the first good read's whole list, held until a later read finds something written: the process makes that read
-// as it starts (readCompanyLists), before any person's rows have named a session.
+// as it starts, or as it takes over (readCompanyLists), before any person's rows have named a session.
 // `mark`: the Agent's store as the last read found it, which the next read names.
 type Kept=SessionsKept&{reading:Promise<void>|null};
 const memory=((globalThis as {[key:symbol]:unknown})[Symbol.for('gtmworks.sessionLists')]??=new Map<string,Kept>()) as Map<string,Kept>;
@@ -63,8 +65,9 @@ type Profile=NonNullable<Awaited<ReturnType<typeof companyEngine>>> extends {on:
 
 // The sessions of one Agent's profile that `wanted` names, from the last good read, read again when it is stale or does
 // not hold a session asked for; null when there has never been a good read (its rows are then drawn from themselves).
-// `young`: the sessions of Conversations whose rows were made in the last `youngFor` (lib/session-list-reads.ts).
-async function profileSessions(company:string,profile:string,on:Profile|null,wanted:string[],now:number,young:ReadonlySet<string>=new Set()):Promise<Kept|null> {
+// `young`: the sessions of Conversations whose rows were made in the last `youngFor`; `opened`: those this process holds open
+// on the Engine's socket (lib/session-list-reads.ts).
+async function profileSessions(company:string,profile:string,on:Profile|null,wanted:string[],now:number,young:ReadonlySet<string>=new Set(),opened:ReadonlySet<string>=new Set()):Promise<Kept|null> {
  const key=keyOf(company,profile);
  let kept=memory.get(key);
  if(!kept) { kept={early:null,chat:null,at:0,began:0,tried:0,count:0,beganOrder:0,triedOrder:0,sessions:new Map(),complete:false,gone:false,missing:new Set(),wanted:new Map(),reading:null,noted:new Map(),mark:''}; memory.set(key,kept); }
@@ -73,9 +76,11 @@ async function profileSessions(company:string,profile:string,on:Profile|null,wan
  for(const id of kept.early?wanted:[]) if(!kept.wanted.has(id)&&kept.early!.has(id)) { kept.wanted.set(id,kept.beganOrder); kept.sessions.set(id,kept.early!.get(id)!); }
  // Read again when it is stale, asked for a session for the first time, or holds a session started lately without its
  // first words (lib/session-list-reads.ts, #2731).
- const {begin,wait}=askList(kept,wanted,young,now,!!on);
+ const {begin,wait}=askList(kept,wanted,young,now,!!on,opened);
  if(begin!==null&&on) {
-  const reading=readList(kept,on.sessions,begin,{chatOf:listedBotChat}).catch(()=>{}).finally(()=>{ kept.reading=null; });
+  // Every reader's, so the one whose ask began it leaving its page does not end it (#5517): ended, it counted as an Engine
+  // that failed, and a chat just started read as still starting until the list was stale.
+  const reading=sharedWork(()=>readList(kept,on.sessions,begin,{chatOf:listedBotChat})).catch(()=>{}).finally(()=>{ kept.reading=null; });
   kept.reading=reading;
  }
  if(kept.reading&&wait) await Promise.race([kept.reading,new Promise(done=>setTimeout(done,good?newWait:firstWait))]);
@@ -84,7 +89,7 @@ async function profileSessions(company:string,profile:string,on:Profile|null,wan
 
 // The lists' memory is this process's own, so the first page after an update or a restart was drawn only once every Agent's
 // sessions and the last words of its Conversations had been read, two calls an Agent (#4510). The process reads them itself
-// as it starts (lib/lists-at-start.ts), from what the Engine lists: whose Conversation a session is stays with the
+// as it starts, or as it takes over (lib/lists-at-start.ts), from what the Engine lists: whose Conversation a session is stays with the
 // person's own rows, which this never reads. A few Agents at a time, as nobody waits for it; a page asked meanwhile shares
 // the reads that are out.
 const startLanes=4;
@@ -160,7 +165,7 @@ export async function listedSessions(db:Database,company:string,agent:string,ses
 // Administrator's All conversations read (`all`) reads every row of the Company instead: the database's read policy lets
 // them see each, and the row's own person names whom it belongs to. Null when a page could not be read.
 const rowPage=1000;
-async function rowsOf(db:Database,company:string,person:string,all=false):Promise<Row[]|null> {
+async function rowsOf(db:Database,company:string,person:string,all=false,among?:string[]):Promise<Row[]|null> {
  if(!all) {
   const given=await companyPageReads(db,company);
   if(given&&given.person===person) return given.conversations.map(row=>({...row,person_id:person}));
@@ -169,6 +174,7 @@ async function rowsOf(db:Database,company:string,person:string,all=false):Promis
  for(let from=0;;from+=rowPage) {
   let query=db.from('conversations').select('id,agent_id,agent_name,hermes_session_id,person_id,created_at,last_message_at,pinned_at,read_at,snoozed_at,snoozed_until').eq('company_id',company).not('agent_id','is',null);
   if(!all) query=query.eq('person_id',person);
+  if(among) query=query.in('id',among);
   const {data,error}=await query.order('created_at',{ascending:false}).order('id',{ascending:false}).range(from,from+rowPage-1);
   if(error) return null;
   rows.push(...(data||[]) as Row[]);
@@ -180,10 +186,11 @@ async function rowsOf(db:Database,company:string,person:string,all=false):Promis
 // per Agent from the Engine, newest activity first. A Conversation of an Agent they no longer see, or whose Agent is
 // gone, is none of theirs to list; one whose session the Engine's list no longer holds is gone. An Agent whose sessions
 // have never been read (its Engine down since the server started) has its Conversations drawn from their rows. Null when
-// the rows could not be read: the lists then keep what they show.
-export async function personConversations(db:Database,company:string,t:Translate,{now=Date.now(),person,all=false}:{now?:number,person:string,all?:boolean}):Promise<PersonConversation[]|null> {
+// the rows could not be read: the lists then keep what they show. `all`: everyone's, as far as the reader may read them; `among`: of
+// those, only the ones with these ids.
+export async function personConversations(db:Database,company:string,t:Translate,{now=Date.now(),person,all=false,among}:{now?:number,person:string,all?:boolean,among?:string[]}):Promise<PersonConversation[]|null> {
  const [data,seen,engine]=await Promise.all([
-  rowsOf(db,company,person,all),
+  rowsOf(db,company,person,all,among),
   seenAgents(db,company),
   companyEngine(company).catch(()=>null),
  ]);
@@ -198,7 +205,8 @@ export async function personConversations(db:Database,company:string,t:Translate
   byProfile.set(profile,[...byProfile.get(profile)??[],row.hermes_session_id]);
  }
  const young=new Set(rows.flatMap(row=>row.hermes_session_id&&now-Date.parse(row.created_at)<youngFor?[row.hermes_session_id]:[]));
- const reads=new Map(await Promise.all([...byProfile].map(async([profile,sessions])=>[profile,await profileSessions(company,profile,engine?.on(profile)??null,sessions,now,young)] as const)));
+ const opened=new Set(rows.flatMap(row=>{ const held=openedSession(row.id); return held&&'session' in held&&held.session===row.hermes_session_id?[held.session]:[]; }));
+ const reads=new Map(await Promise.all([...byProfile].map(async([profile,sessions])=>[profile,await profileSessions(company,profile,engine?.on(profile)??null,sessions,now,young,opened)] as const)));
  const keptOf=(row:Row)=>row.hermes_session_id&&profiles.has(row.agent_id!)?reads.get(profiles.get(row.agent_id!)!)??null:null;
  const sessionOf=(row:Row)=>row.hermes_session_id?keptOf(row)?.sessions.get(row.hermes_session_id):undefined;
  // A session is gone only by a read that asked for it by its id and began after it was asked for: its profile unknown to
@@ -233,8 +241,10 @@ export async function personConversations(db:Database,company:string,t:Translate
   // A Conversation whose own session the last read has not shown yet is drawn from its row: the list is read again
   // shortly, so its archived mark arrives with the read rather than after the list was drawn (#1636).
   const settling=!!row.hermes_session_id&&!session&&!!keptOf(row)?.reading;
+  const held=openedSession(row.id);
+  const starting=notMadeYet(keptOf(row),row.hermes_session_id,{young:young.has(row.hermes_session_id??''),starting:!!held&&('opening' in held||held.made===true)});
   return {id:row.id,owner:row.person_id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at,moved:`${rawAt} ${session?.messages??''}`,
-   created:new Date(row.created_at).toISOString(),tokens:session?.tokens??null,status,settling,archived,pinned:!archived&&!!row.pinned_at,
+   created:new Date(row.created_at).toISOString(),tokens:session?.tokens??null,status,settling,starting,archived,pinned:!archived&&!!row.pinned_at,
    unread:row.person_id===person&&snooze.unread,session:row.hermes_session_id,profile,...(snooze.snoozed?{snoozedUntil:snooze.snoozedUntil}:{})};
  }).sort((a,b)=>b.at.localeCompare(a.at)||b.id.localeCompare(a.id));
 }

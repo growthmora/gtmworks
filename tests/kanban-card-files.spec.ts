@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync as query, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -9,7 +8,6 @@ import { signIn } from './sign-in';
 // refused before it is sent, with the cap named. A file the Agent named in its summary or a comment by a MEDIA line is
 // listed and downloads, read from the work sandbox; with the sandbox stopped it says it cannot be read now while the
 // person's still download. A Viewer downloads and cannot add, and someone outside a Company finds the missing page.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -24,7 +22,7 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
@@ -77,11 +75,36 @@ test('every file of the Card is listed and downloads: a person\'s, an image as a
  const cut=await page.request.get(href);
  expect(cut.status()).toBe(200);
  expect(await cut.text()).toBe('the cut reel');
- const picture=await page.request.get((await fileLink(page,'reference.png').getAttribute('href'))!);
+ const picture=await page.request.get((await filesRow(page).getByRole('link',{name:'Open reference.png'}).getAttribute('href'))!);
  expect(picture.headers()['content-type']).toBe('image/png');
  expect(picture.headers()['content-disposition']).toMatch(/^inline;/);
  // Nothing the window holds names the Engine's paths or a profile.
  expect(await sheet.innerHTML()).not.toMatch(new RegExp(`${adsProfile}|/opt/data|/work/`));
+});
+
+// #5393: an image opened a new tab of the browser, outside gtmworks, and each of several had to be come back from.
+test('an image of the Card opens over it in the preview with its Download, and the next image is an arrow key away',async({page})=>{
+ await signIn(page,'omar@example.com',`${board}?card=${reel}`);
+ const tabs:string[]=[]; page.context().on('page',tab=>tabs.push(tab.url()));
+ const thumbs=filesRow(page).locator('.cw-thumb');
+ await expect(thumbs).toHaveCount(2);
+ await thumbs.first().click();
+ const drawn=async(name:string,place:string)=>{
+  const preview=page.locator('dialog.pv[open]').filter({hasText:name});
+  await expect(preview.locator('.pv-steps')).toHaveText(place);
+  await expect.poll(()=>preview.locator('img.pv-img').evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
+  return preview;
+ };
+ await drawn('reference.png','1 / 2');
+ await page.keyboard.press('ArrowRight');
+ const last=await drawn('frame.png','2 / 2');
+ const [kept]=await Promise.all([page.waitForEvent('download'),last.getByRole('link',{name:'Download'}).click()]);
+ expect(kept.suggestedFilename()).toBe('frame.png');
+ await page.keyboard.press('Escape');
+ await expect(page.locator('dialog.pv')).toHaveCount(0);
+ // The Card is still open, with the keyboard on the image last shown.
+ await expect(filesRow(page).getByRole('link',{name:'Open frame.png'})).toBeFocused();
+ expect(tabs).toEqual([]);
 });
 
 test('a person adds a file to the Card and it is listed; one past the Engine\'s cap is refused before it is sent',async({page})=>{
@@ -113,7 +136,7 @@ test('with the work sandbox stopped the Agent\'s files say they cannot be read n
   await expect(final.locator('.cw-fl__note')).toHaveText('Can’t be read now: the work sandbox is stopped.');
   await expect(final.getByRole('link')).toHaveCount(0);
   await expect(filesRow(page).locator('.cw-fl',{hasText:'frame.png'}).locator('.cw-thumb')).toHaveCount(0);
-  expect((await page.request.get(`/c/rs-learning/files/board/${reel}/s0`)).status()).toBe(503);
+  expect((await page.request.get(`/c/rs-learning/files/board/${reel}/s0`,{failOnStatusCode:false})).status()).toBe(503);
   const pdf=await page.request.get((await fileLink(page,'brief.pdf').getAttribute('href'))!);
   expect(pdf.status()).toBe(200);
   expect(await pdf.text()).toBe('%PDF the brief');

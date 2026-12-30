@@ -10,6 +10,7 @@
 .gw .cw-diag--error .cw-diag__sev, .gw .cw-diag--critical .cw-diag__sev { color: var(--gw-danger-text); }
 .gw .cw-diag__sev .gw-icon { width: 16px; height: 16px; }
 .gw .cw-diag__t { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); overflow-wrap: anywhere; }
+.gw .cw-diag__n { flex: none; margin-inline-start: auto; font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
 .gw .cw-diag__d { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); overflow-wrap: anywhere; }
 .gw .cw-diag__acts { display: grid; gap: var(--s2); }
 .gw .cw-diag__pick { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); font-size: var(--gw-fs-sm); color: var(--gw-text-2); }

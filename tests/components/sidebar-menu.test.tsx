@@ -8,6 +8,7 @@ import { agentRenamed } from '@/app/agent-renames';
 import { SidebarLive } from '@/app/sidebar-live';
 import { SidebarViewProvider } from '@/app/sidebar-view';
 import type { AgentFaceState } from '@/lib/agent-face-states';
+import type { SidebarChat } from '@/lib/sidebar-chats';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
@@ -99,9 +100,9 @@ test('a name saved in this tab is drawn in the menu at once, until the layout is
 // #4436: an Agent is one line, 28 px on a computer: its face, its name, and Main where it is so. Its state is in the face's
 // mark, the tooltip and the accessible name, and New agent is the head's +, the Owner's alone.
 const many = (count: number): SidebarAgent[] => Array.from({ length: count }, (_, at) => ({ id: `a${at}`, name: at ? `Agent ${at}` : 'Lead', is_default: !at, fresh: false }));
-const crew = (count: number, { owner = true, states = {}, team = {} }: { owner?: boolean, states?: Record<string, AgentFaceState>, team?: Record<string, string> } = {}) =>
+const crew = (count: number, { owner = true, states = {}, team = {}, chats, unopened = [] }: { owner?: boolean, states?: Record<string, AgentFaceState>, team?: Record<string, string>, chats?: SidebarChat[], unopened?: number[] } = {}) =>
  <SidebarLive company="co-1" person="p-1" agents={many(count).map(agent => agent.id)} states={states}><SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: null, revision: 0 }} agents={[]} drawn={['agents']}>
-  <div className="gw app-layout has-rail"><aside className="sidebar is-open"><div className="sb-scroll"><SidebarChats slug="rs" company="co-1" agents={many(count)} owner={owner} writer team={team}/></div></aside></div>
+  <div className="gw app-layout has-rail"><aside className="sidebar is-open"><div className="sb-scroll"><SidebarChats slug="rs" company="co-1" agents={many(count).map((agent, at) => ({ ...agent, fresh: unopened.includes(at) }))} owner={owner} writer team={team} chats={chats} person="p-1"/></div></aside></div>
  </SidebarViewProvider></SidebarLive>;
 const listed = () => [...document.querySelectorAll('.agent-tile[data-agent]')].map(tile => tile.getAttribute('data-agent'));
 
@@ -128,6 +129,15 @@ test('of more than eight Agents six show, with every one that waits, works or ha
  expect(listed()).toHaveLength(18);
  await screen.getByRole('button', { name: 'Show less' }).click();
  expect(listed()).toHaveLength(6);
+});
+
+test('the three Agents the reader used last stay in sight beside any number not opened yet, in the list\'s order (#5248)', async () => {
+ const chat = (agent: number, day: number, theirs = {}): SidebarChat => ({ id: `c${agent}`, title: 'Brief', agent: `a${agent}`, at: `2026-12-0${day}T09:00:00Z`, ...theirs });
+ // An Administrator's list holds another person's chat too, the newest of all: its Agent is not one the reader uses.
+ const chats = [chat(17, 9, { owner: 'p-2', ownerName: 'Layla' }), chat(2, 3), chat(14, 6), chat(1, 5), chat(16, 4)];
+ const screen = await render(crew(18, { chats, unopened: [4, 5, 6, 7, 8, 9] }));
+ await expect.poll(listed).toEqual(['a0', 'a1', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a14', 'a16']);
+ await expect.element(screen.getByRole('button', { name: '8 more' })).toBeVisible();
 });
 
 test('the fold gives one line of small faces on a computer, and on a phone, which starts with the faces, the names with their pens', async () => {

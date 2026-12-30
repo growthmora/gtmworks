@@ -78,7 +78,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *alpine:3.21*) while [ "$1" != ${alpineImage} ]; do shift; done; shift; "$@";;
@@ -238,7 +238,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *alpine:3.21*) exit 0;;
@@ -301,7 +301,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'count(*) from public.companies'*) echo "$COMPANIES";;
@@ -449,7 +449,7 @@ case "$*" in
  'image inspect --format {{.Os}}/{{.Architecture}} '*) case " $HELD " in *" $5 "*) echo "$HELD_PLATFORM"; exit 0;; esac; exit 1;;
  'version --format {{.Server.Os}}/{{.Server.Arch}}') echo linux/amd64;;
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
  *'.State.Health.Status'*) echo healthy;;
  *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\\n';;
  *'count(*) from public.companies'*) echo 1;;
@@ -914,7 +914,7 @@ test('installer preserves secrets, tightens permissions and streams ordered tran
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *validate*) exit "\${VALIDATION_EXIT:-0}";;
@@ -972,7 +972,7 @@ echo "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
   *engine-key*) printf '%s\n' "$ENGINE_KEY";;
@@ -1076,7 +1076,7 @@ echo "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
   *engine-key*) printf '%s\n' "$ENGINE_KEY";;
@@ -1118,12 +1118,12 @@ echo "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
  *'exec -T plan-board node'*) echo 0.1.0;;
  *'exec -T db psql'*) case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
    *to_regclass*) printf '%s\n' "\${RECORDED:-t}";;
    *'select name from gtmworks_install.schema_migrations'*) printf '%s\n' "$APPLIED"; exit "\${APPLIED_EXIT:-0}";;
    *'alter role plan_board'*) cat > /dev/null;;
@@ -1187,13 +1187,13 @@ echo "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
  *'image inspect'*) exit "\${IMAGE_MISSING:-0}";;
  *'exec -T plan-board node'*) echo 0.1.0;;
  *'exec -T db psql'*) case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
    *to_regclass*) echo t;;
    *'select name from gtmworks_install.schema_migrations'*) echo 001_first.sql;;
    *'alter role plan_board'*) cat > /dev/null;;
@@ -1242,7 +1242,7 @@ test('a migration transaction that deadlocks with the running app runs again who
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\\n';;
  *validate*) exit 0;;
@@ -1302,7 +1302,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
   *validate*) exit 0;;
@@ -1506,7 +1506,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *install-env.mjs*)
@@ -1641,7 +1641,7 @@ test('the installer waits for the worker\'s first pass since it started, and fai
 docker() {
   case "$1" in
     inspect) echo 2026-12-12T00:00:00Z;;
-    logs) printf '%s\\n' "$*" >> asked; [ "$(wc -l < asked)" -lt "$PASS_AT" ] || echo 'worker: first pass finished (Agent replies)';;
+    logs) printf '%s\\n' "$*" >> asked; [ "$(wc -l < asked)" -lt "$PASS_AT" ] || echo 'worker: first pass finished (Plan board mentions)';;
   esac
 }
 sleep() { :; }
@@ -1708,7 +1708,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'count(*) from public.companies'*) echo 1;;
@@ -1759,7 +1759,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'/engine-template-'*'.yml up -d --wait'*)
@@ -1831,7 +1831,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 at=$(( $(cat "$CLOCK") - 1000 ))
 case "$*" in
  *' ps -q --status running worker') echo worker-id;;
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
  *'.State.Health.Status'*) echo healthy;;
  # The container Docker named: running until STOPPED_AT seconds of the test's clock, then stopped, as FULL_ID; or READ
  # answers instead, with READ_STATUS.
@@ -2080,7 +2080,7 @@ esac
   `${app}:0.0.9-ci ${images.usedApp}`,
   `${sandbox}:0.0.0-ci ${images.oldSandbox}`, `${sandboxRefs.oldSandbox} ${images.oldSandbox}`,
   `${sandboxRefs.previousSandbox} ${images.previousSandbox}`, `${sandboxRefs.currentSandbox} ${images.currentSandbox}`,
-  `nousresearch/hermes-agent:v0.23.0 ${images.hermes}`,
+  `nousresearch/hermes-agent:v1.1.0 ${images.hermes}`,
   // A repository whose path only ends with the app's, which a substring match would take for it.
   `mirror.example/${app}:customer ${images.foreign}`,
   // An image of the app repository that another repository also names: left whole, so that tag is never touched.
@@ -2178,7 +2178,7 @@ esac
   // Only the moving tag's own image, the sandbox, Hermes and the shared image keep a reference: the installed and previous
   // downloads, the pending ones the tag moved past, and an untracked build with the app's source label have none.
   writeFileSync(join(fixture,'refs'),[`${app}:main ${images.pending}`, `${app}-sandbox@sha256:${'a'.repeat(64)} ${images.sandbox}`,
-   `nousresearch/hermes-agent:v0.23.0 ${images.hermes}`, `${app}@sha256:${'7'.repeat(64)} ${images.shared}`,
+   `nousresearch/hermes-agent:v1.1.0 ${images.hermes}`, `${app}@sha256:${'7'.repeat(64)} ${images.shared}`,
    `mirror.example/customer/gtmworks:latest ${images.shared}`,
    // A download someone tagged again in the app's own repository: theirs to keep.
    `${app}:keep ${images.retagged}`].join('\n')+'\n');

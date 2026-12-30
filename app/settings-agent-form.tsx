@@ -1,6 +1,8 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { markHolder } from './holder-mark';
+import { saveKey } from '@/lib/save-key';
 import { settingsHref } from '@/lib/settings-sections.mjs';
 import { toast } from './toast';
 import { useSettingsRedraw } from './settings-redraw';
@@ -11,11 +13,12 @@ import { agentRenamed } from './agent-renames';
 import { SettingsIcon } from './settings-icons';
 import { GuardedSectionLink } from './settings-guard-link';
 import { SetCount } from './settings-count';
-import { changedMeanwhile, changedValues, commitDraft, openedOn, useDraftNow, draftStamp, focusFirstField, isCurrentDraft, registerFirstField, registerSave, restoreDraft, seedDraft, setDraftFailure, setDraftValue, useBarFlash, useDraftDirty, useDraftFailure, useDraftState, useDraftValue } from './settings-draft';
+import { changedMeanwhile, changedValues, commitDraft, openedOn, pressSave, useDraftNow, draftStamp, focusFirstField, isCurrentDraft, registerFirstField, registerSave, restoreDraft, seedDraft, setDraftFailure, setDraftValue, useBarFlash, useDraftDirty, useDraftFailure, useDraftState, useDraftValue } from './settings-draft';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
 import { refreshOnceReached } from './refresh-reached';
 import { whileSaving } from './while-saving';
+import { partsSaved } from './settings-part-read';
 
 // An Agent's page in Settings (#161, #176, #180; design-reference: settingsHTML's About, How it works and Skills, and
 // sovAgentHTML's save bar). The fields hold a draft until Save, and the bar appears at the bottom of the page as soon as
@@ -32,7 +35,7 @@ export function AgentAbout({agent,name,description}:{agent:string,name:string,de
  return <div className="panel-card set-card"><div className="set-field">
   <label className="sr-only" htmlFor="set-desc">{t('settingsAboutFor',name)}</label>
   <textarea className="set-input set-textarea" id="set-desc" rows={3} dir="auto" value={about} placeholder={t('settingsAboutPh')} aria-describedby="set-desc-hint"
-   onChange={event=>setDraftValue(agent,'about',event.target.value)} ref={field}/>
+   onChange={event=>setDraftValue(agent,'about',event.target.value)} onKeyDown={event=>saveKey(event,pressSave)} ref={field}/>
   {now!==undefined&&<div id="set-desc-now"><p className="set-hint">{t('settingsNowText')}</p><p className="ro-text ro-text--lines" dir="auto">{now||t('settingsNowEmpty')}</p></div>}
  </div></div>;
 }
@@ -59,10 +62,10 @@ const nameRefusals=new Set([agentsOlder,'agentNameEmpty','agentNameTooLong','age
 // handler): the heading counts the switches that are on of all, the rows are the Engine's own order with its description,
 // and a skill the Engine says the Agent learned on its own carries the mark. Every switch is one key of the page's draft
 // (`skill:<name>` = on|off) and is saved with the bar; a person below Manager, or an Agent still on the Company's shared
-// profile, reads On and Off instead of a switch. The Engine's essential skill never reaches here (the Engine driver, lib/engine/), and
+// profile, reads On and Off instead of a switch, as does everyone for the Skill the Engine's reviews need while it is on (#5018). The Engine's essential skill never reaches here (the Engine driver, lib/engine/), and
 // the Company's shared skills stay on the team's page. A learned Skill's mark carries "See the steps" (#181) for everyone
 // who has the Learning section: it opens that Skill's page there, and a draft that differs holds the page first.
-export type AgentSkillRow={name:string,description:string,enabled:boolean,learned:boolean};
+export type AgentSkillRow={name:string,description:string,enabled:boolean,learned:boolean,needed?:true};
 function SkillRow({agent,slug,learning,skill,editable,index}:{agent:string,slug:string,learning:boolean,skill:AgentSkillRow,editable:boolean,index:number}) {
  const {t}=useI18n();
  const field=`skill:${skill.name}`;
@@ -76,7 +79,7 @@ function SkillRow({agent,slug,learning,skill,editable,index}:{agent:string,slug:
     {learning&&<GuardedSectionLink className="link-btn" id={`sk-see-${skill.name}`} href={settingsHref(slug,'learning',{agent,skill:skill.name})} current={false}>{t('settingsSkillSeeSteps')}</GuardedSectionLink>}
    </span>}
   </span>
-  {editable?<button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby={title} onClick={()=>setDraftValue(agent,field,on?'off':'on')}/>
+  {editable&&!(skill.needed&&skill.enabled)?<button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby={title} onClick={()=>setDraftValue(agent,field,on?'off':'on')}/>
    :<span className="panel-row__meta">{on?t('settingsSkillOn'):t('settingsSkillOff')}</span>}
  </li>;
 }
@@ -116,8 +119,8 @@ export function AgentInstructions({agent,name,instructions,sectionChars,limit}:{
  const allowed=Math.max(0,limit-sectionChars);
  return <div className="panel-card set-card"><div className="set-field">
   <label className="sr-only" htmlFor="set-instr">{t('settingsHowFor',name)}</label>
-  <textarea className="set-input set-textarea set-textarea--tall" id="set-instr" rows={6} dir="auto" value={text} maxLength={allowed}
-   aria-describedby="set-instr-hint set-instr-count" onChange={event=>setDraftValue(agent,'instructions',event.target.value.slice(0,allowed))}/>
+  <textarea className="set-input set-textarea set-textarea--tall" id="set-instr" data-pasted="markdown" rows={6} dir="auto" value={text} maxLength={allowed}
+   aria-describedby="set-instr-hint set-instr-count" onChange={event=>setDraftValue(agent,'instructions',event.target.value.slice(0,allowed))} onKeyDown={event=>saveKey(event,pressSave)}/>
   <div className="set-hint-row set-hint-row--end"><SetCount id="set-instr-count" count={text.length+sectionChars} limit={limit}/></div>
   {now!==undefined&&<div id="set-instr-now"><p className="set-hint">{t('settingsNowText')}</p><p className="ro-text ro-text--lines" dir="auto">{now||t('settingsNowEmpty')}</p></div>}
  </div></div>;
@@ -152,6 +155,8 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
  // again (app/settings-redraw.ts, #3035), is given it now (#3139).
  const renamed=(to:string)=>{ agentRenamed(agent,to); redraw.inPlace(); };
  const bar=useRef<HTMLDivElement>(null);
+ // The page keeps what is written under the bar above it while it shows (app/settings.css).
+ useLayoutEffect(()=>dirty?markHolder(bar.current,'.sov-main, .ag-page','data-savebar'):undefined,[dirty]);
  const save=useRef<HTMLButtonElement>(null);
  useEffect(()=>{ registerSave(save.current); return ()=>registerSave(null); },[]);
  // The same flash runs again on every held way out, as the reference removes the class and reads the width. The bar that
@@ -173,8 +178,8 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
  // While a save is on its way there is nothing to go back to yet (#4220): the Engine may hold the new values already.
  const discard=()=>{ if(saving) return; setFailed(null); restoreDraft(); toast(t('settingsBackSaved'),{icon:'x'}); };
  const write=async()=>{
-  // The request belongs to this Agent's draft as it is now: a response that arrives after another Agent was opened, a
-  // newer read or Cancel is dropped, and the values it carried are the snapshot a later edit is compared with.
+  // The request belongs to this Agent's draft as it is now: a response that arrives after another Agent was opened
+  // or Cancel is dropped, and the values it carried are the snapshot a later edit is compared with.
   const changed=changedValues(agent);
   const stamp=draftStamp(agent);
   const changes:Record<string,unknown>=Object.fromEntries(Object.entries(changed).filter(([key])=>!key.startsWith('voice.')&&!key.startsWith('archive.')));
@@ -214,7 +219,7 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
      sent[key]=changed[key];
     }
    }
-   if(Object.keys(patch).length) commitDraft(patch,sent,stamp);
+   if(Object.keys(patch).length) { commitDraft(patch,sent,stamp); partsSaved(company,agent); }
    // A saved About is asked for again wherever gtmworks shows the Agent, including a list this page opens next.
    if('about' in patch) invalidateAgentAbouts();
    // Someone else saved a text this page also changed (#4292): nothing was written over it, and the page shows both.

@@ -1,4 +1,4 @@
-import { test, expect, laneRowsAsync, laneRunAsync } from './fresh-seed';
+import { test, expect, laneHeld, laneRowsAsync, laneRunAsync, laneWaits } from './fresh-seed';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { dbContainerOf } from './lane.mjs';
@@ -29,16 +29,36 @@ test('the pooled reads answer what psql printed, each session starts new, and a 
   expect(await laneRunAsync(`select now() = statement_timestamp()`), 'the next call is outside it').toBe('t');
 });
 
+test('what a session holds is held until what was asked waits for it, and is let go by a test that fails (#4772)', async () => {
+  const key = `hashtext('lane-db.spec'), 4772`;
+  const free = () => laneRunAsync(`select pg_try_advisory_xact_lock(${key})`);
+  // Written while the ask waits, in the same transaction: the ask reads it, for it went on only after the commit.
+  await laneRunAsync('create table if not exists public.lane_db_held(said text)');
+  try {
+    const read = laneWaits(`select pg_advisory_xact_lock(${key}); insert into public.lane_db_held values ('first')`,
+      () => laneRunAsync(`select pg_advisory_lock(${key}); select string_agg(said, ',' order by said) from public.lane_db_held`),
+      run => run(`insert into public.lane_db_held values ('second')`));
+    expect(await read).toBe('first,second');
+
+    await expect(laneWaits(`select pg_advisory_xact_lock(${key})`, () => laneRunAsync('select 1')), 'an ask that meets nothing held').rejects.toThrow(/without waiting for what was held/);
+    expect(await laneHeld(`select pg_advisory_xact_lock(${key})`, free), 'held while the work runs').toBe('f');
+    await expect(laneHeld(`select pg_advisory_xact_lock(${key}); insert into public.lane_db_held values ('third')`, async () => { throw new Error('the test failed'); })).rejects.toThrow('the test failed');
+    await expect.poll(free, 'let go after a failure').toBe('t');
+    expect(await laneRunAsync('select count(*) from public.lane_db_held'), 'and taken back').toBe('2');
+  } finally { await laneRunAsync('drop table public.lane_db_held'); }
+});
+
 test('fifty pooled reads take a small part of fifty docker execs of psql', async () => {
   const read = 'select id from public.people order by id limit 5';
   await laneRowsAsync(read);
-  const timed = async (call: () => Promise<unknown>) => {
+  const timed = async (times: number, call: () => Promise<unknown>) => {
     const start = performance.now();
-    for (let i = 0; i < 50; i++) await call();
+    for (let i = 0; i < times; i++) await call();
     return performance.now() - start;
   };
-  const pooled = await timed(() => laneRowsAsync(read));
-  const exec = await timed(() => psql(asJson(read)));
-  test.info().annotations.push({ type: 'timing', description: `50 reads: pooled ${pooled.toFixed(0)} ms, docker exec ${exec.toFixed(0)} ms` });
-  expect(pooled, `50 pooled reads (${pooled.toFixed(0)} ms) against 50 docker execs (${exec.toFixed(0)} ms)`).toBeLessThan(exec / 5);
+  const pooled = await timed(50, () => laneRowsAsync(read));
+  // A fifth of the fifty docker execs: all of them alone outlast the test's minute on a busy machine.
+  const exec = await timed(10, () => psql(asJson(read)));
+  test.info().annotations.push({ type: 'timing', description: `50 pooled reads ${pooled.toFixed(0)} ms, 10 docker execs ${exec.toFixed(0)} ms` });
+  expect(pooled, `50 pooled reads (${pooled.toFixed(0)} ms) against 10 docker execs (${exec.toFixed(0)} ms)`).toBeLessThan(exec);
 });

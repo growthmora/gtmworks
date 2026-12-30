@@ -1,0 +1,8 @@
+{
+ "issue": 5248,
+ "date": "2026-12-26",
+ "en": {
+  "title": "The Agents you use stay in sight",
+  "body": "With more than eight Agents, the side panel always shows the three you wrote with last. Before, Agents nobody had opened yet could push them behind \"more\"."
+ }
+}

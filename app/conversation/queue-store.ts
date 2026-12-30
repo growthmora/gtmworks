@@ -1,4 +1,5 @@
 'use client';
+import type { BoardCarried } from '@/lib/carried-boards.mjs';
 import { useCallback, useSyncExternalStore } from 'react';
 
 // The queue above the box (#1500; spec #1460 A98-A107; design-reference-conversation: 3-steer-queue-shelf, "Queue"): the
@@ -10,7 +11,9 @@ import { useCallback, useSyncExternalStore } from 'react';
 // its own Turn once the one before it has ended. Nothing of it reaches a table, a column or gtmworks's server (ADR 0033).
 //  - One entry in local storage for the whole browser, so a second tab and a reload read the same queue. It names the
 //    person it is for: another person signing in on the same browser finds none of it.
-//  - `paused`: Stop was pressed while messages waited; none starts on its own until Resume or Send next.
+//  - `paused`: Stop was pressed while messages waited; none of them starts on its own until Resume or Send next.
+//  - `fresh`: written, or sent next, after that Stop. The Stop held back what waited then, not what its person says since:
+//    a fresh message goes in its turn, the others stay paused, and the next Stop holds it back with them.
 //  - `next`: the message Send next put first in line, marked "Next" until it is sent.
 //  - `key`: the send key the message goes with once handed to the Engine, the one the box chose for it (#3696: a message
 //    sent again after its answer was lost keeps its first key, so its hand-off replays the Turn it may have started); an
@@ -25,16 +28,18 @@ import { useCallback, useSyncExternalStore } from 'react';
 //    delete, and the messages after it go on. It takes a new send key, so sent again it is a new message to the server;
 //    edited or sent next, it is theirs again.
 // Every read and write is tried and let go: with storage blocked the queue lives in this tab's memory only.
+//  - `carries` (#5173): the board the box showed as seen when the message was sent, whichever is beside the chat as it goes; the
+//    server reads it again then, and one it may no longer name is let go of (`uncarried`), the queue paused with why.
 //  - `pressed` (#4565): the page whose button the person pressed, whose words these are. Edited, the words are their own.
-export type Queued={id:string,key:string,text:string,at:string,pressed?:string,handing?:true,unsure?:true,doubt?:true};
+export type Queued={id:string,key:string,text:string,at:string,pressed?:string,carries?:readonly BoardCarried[],handing?:true,unsure?:true,doubt?:true,fresh?:true};
 // Where a deleted message stood, by the messages either side of it, so Undo puts it back among those still waiting.
 export type Place={after:string|null,before:string|null};
 export type Queue={entries:Queued[],paused:boolean,next?:string};
 type Entry={person:string,queues:Record<string,Queue>};
 
 const entryKey='gtmworks:queued';
-// The message the queue hands on next: the first one not kept in doubt.
-export const nextUp=(queue:Queue)=>queue.entries.find(each=>!each.doubt);
+// The message the queue hands on next: the first one not kept in doubt, and in a paused queue the first written since.
+export const nextUp=(queue:Queue)=>queue.entries.find(each=>!each.doubt&&(!queue.paused||each.fresh));
 const empty:Queue={entries:[],paused:false};
 const listeners=new Set<()=>void>();
 // This tab's own copy, read in place of local storage only while storage refuses a write or a read.
@@ -60,7 +65,7 @@ function queueIn(entry:Entry|null,person:string,conversation:string):Queue {
  const kept=entry.queues[conversation];
  if(!kept||!Array.isArray(kept.entries)) return empty;
  const entries=kept.entries.filter(isQueued);
- return {entries,paused:kept.paused===true&&entries.length>0,...(typeof kept.next==='string'&&entries.some(each=>each.id===kept.next)?{next:kept.next}:{})};
+ return {entries,paused:kept.paused===true&&entries.some(each=>!each.fresh),...(typeof kept.next==='string'&&entries.some(each=>each.id===kept.next)?{next:kept.next}:{})};
 }
 export function readQueue(person:string,conversation:string):Queue { return queueIn(readEntry(),person,conversation); }
 // The live queue, read again just before it is changed: another tab may have written since this one last drew it.
@@ -80,11 +85,14 @@ function subscribe(listener:()=>void) {
  window.addEventListener('storage',stored);
  return ()=>{ listeners.delete(listener); window.removeEventListener('storage',stored); };
 }
+// What a message keeps whatever becomes of its words or its key.
+const alongOf=(entry:Queued)=>({...(entry.carries?{carries:entry.carries}:{}),...(entry.fresh?{fresh:entry.fresh}:{})});
+const unfresh=(queue:Queue):Queue=>({...queue,entries:queue.entries.map(each=>{ if(!each.fresh) return each; const {fresh:_,...rest}=each; void _; return rest; })});
 // The acts on one Conversation's queue.
 export const queueActs={
  // `key`: the send key the box chose for the message (#3696), so one sent again after its answer was lost (it may have
  // started its Turn) is handed over under its first key, which the server answers with that Turn; else the id.
- add:(queue:Queue,text:string,id=crypto.randomUUID(),key=id,pressed?:string):Queue=>({...queue,entries:[...queue.entries,{id,key,text,at:new Date().toISOString(),...(pressed?{pressed}:{})}]}),
+ add:(queue:Queue,text:string,id=crypto.randomUUID(),key=id,pressed?:string,carries:readonly BoardCarried[]=[]):Queue=>({...queue,entries:[...queue.entries,{id,key,text,at:new Date().toISOString(),...(pressed?{pressed}:{}),...(carries.length?{carries}:{}),...(queue.paused?{fresh:true as const}:{})}]}),
  remove:(queue:Queue,id:string):Queue=>({...queue,entries:queue.entries.filter(each=>each.id!==id),...(queue.next===id?{next:undefined}:{})}),
  // A message deleted and brought back by Undo takes its place again among the messages still waiting: after the one before
  // it, or else before the one after it, or else first, as those before it have gone. It is Next again if it was, and a
@@ -99,15 +107,16 @@ export const queueActs={
  placeOf:(queue:Queue,id:string):Place=>{ const at=queue.entries.findIndex(each=>each.id===id); return {after:queue.entries[at-1]?.id??null,before:queue.entries[at+1]?.id??null}; },
  handing:(queue:Queue,id:string,on:boolean,{unsure=false}:{unsure?:boolean}={}):Queue=>({...queue,entries:queue.entries.map(each=>{
   if(each.id!==id) return each;
-  const kept={id:each.id,key:each.key,text:each.text,at:each.at,...(each.pressed?{pressed:each.pressed}:{})};
+  const kept={id:each.id,key:each.key,text:each.text,at:each.at,...(each.pressed?{pressed:each.pressed}:{}),...alongOf(each)};
   return on?{...kept,handing:true as const}:{...kept,...(unsure?{unsure:true as const}:{})};
  })}),
  // Saved words go under a new send key: the Engine never took these words, and a key it may have seen stands for the old.
- edit:(queue:Queue,id:string,text:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{id:each.id,key:crypto.randomUUID(),text,at:each.at}:each)}),
- doubt:(queue:Queue,id:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{id:each.id,key:crypto.randomUUID(),text:each.text,at:each.at,...(each.pressed?{pressed:each.pressed}:{}),doubt:true as const}:each)}),
- first:(queue:Queue,id:string):Queue=>{ const entry=queue.entries.find(each=>each.id===id); if(!entry) return queue; const {doubt:_,...sure}=entry; void _; return {...queue,entries:[sure,...queue.entries.filter(each=>each!==entry)],next:id}; },
- pause:(queue:Queue):Queue=>({...queue,paused:queue.entries.length>0}),
- resume:(queue:Queue):Queue=>({...queue,paused:false}),
+ edit:(queue:Queue,id:string,text:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{id:each.id,key:crypto.randomUUID(),text,at:each.at,...alongOf(each)}:each)}),
+ uncarried:(queue:Queue,id:string):Queue=>({...queue,entries:queue.entries.map(each=>{ if(each.id!==id) return each; const {carries:_,...rest}=each; void _; return {...rest,key:crypto.randomUUID()}; })}),
+ doubt:(queue:Queue,id:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{id:each.id,key:crypto.randomUUID(),text:each.text,at:each.at,...(each.pressed?{pressed:each.pressed}:{}),...alongOf(each),doubt:true as const}:each)}),
+ first:(queue:Queue,id:string):Queue=>{ const entry=queue.entries.find(each=>each.id===id); if(!entry) return queue; const {doubt:_,...sure}=entry; void _; return {...queue,entries:[{...sure,...(queue.paused?{fresh:true as const}:{})},...queue.entries.filter(each=>each!==entry)],next:id}; },
+ pause:(queue:Queue):Queue=>({...unfresh(queue),paused:queue.entries.length>0}),
+ resume:(queue:Queue):Queue=>({...unfresh(queue),paused:false}),
 };
 // The queue as drawn, kept the same between reads that found the same words, as useSyncExternalStore asks.
 const drawnQueues=new Map<string,{raw:string,queue:Queue}>();

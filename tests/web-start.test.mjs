@@ -47,8 +47,8 @@ esac`);
  return { status, output, seconds: (Date.now() - started) / 1000 };
 }
 
-// An Add-on that answers on its address, as the real one does once it listens.
-const listening = 'exec "$GTMWORKS_TEST_NODE" -e \'require("net").createServer().listen(+process.env.PORT, process.env.HOST); setTimeout(() => {}, 30000)\'';
+// An Add-on that answers on its address, as the real one does once it listens: it tells its contract to the gate's key alone.
+const listening = 'exec "$GTMWORKS_TEST_NODE" tests/fake-plan-board.mjs';
 
 test('a held Add-on port stops the stack at start, naming the address and the holder', async t => {
  const holder = createServer();
@@ -93,6 +93,18 @@ test('an Add-on that never answers stops the stack once the bound has passed', a
  assert.notEqual(run.status, 0, run.output);
  assert.ok(run.seconds >= bound - 0.5 && run.seconds < bound + 3, `took ${run.seconds}s`);
  assert.ok(run.output.includes(`Plan board Add-on did not start on ${address}`), run.output);
+});
+
+test('another program that takes the port while the Add-on is starting is not taken for the Add-on (#5577)', async t => {
+ // Alive as the Add-on is, and answering on its address: one that says yes to every request, and one that never says a word.
+ await Promise.all([['yes to everything', 'response.end("ok")'], ['nothing', '']].map(async ([says, answer]) => {
+  const address = `http://127.0.0.1:${await freePort()}`;
+  const stranger = `"$GTMWORKS_TEST_NODE" -e 'setTimeout(() => require("http").createServer((request, response) => { ${answer} }).listen(+process.env.PORT, process.env.HOST), 1000); setTimeout(() => process.exit(), 15000)' > /dev/null 2>&1 & exec sleep 30`;
+  const run = await webSh(t, { address, addon: stranger });
+  assert.notEqual(run.status, 0, `${says}: ${run.output}`);
+  assert.ok(run.output.includes(`Plan board Add-on did not start on ${address}`), `${says}: ${run.output}`);
+  assert.doesNotMatch(run.output, /the app started/, says);
+ }));
 });
 
 test('a worker that exits at start stops the stack, naming the worker', async t => {

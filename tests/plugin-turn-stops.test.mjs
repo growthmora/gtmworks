@@ -13,11 +13,10 @@ import { tmpdir } from 'node:os';
 const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmworks-plugin');
 const agent=`ag-${'a'.repeat(32)}`;
 const script=String.raw`
-import importlib.util, json, pathlib, sqlite3, sys, types
+import contextlib, importlib, json, pathlib, sqlite3, sys, types
 
-spec = importlib.util.spec_from_file_location('stops', pathlib.Path(sys.argv[1]) / 'stops.py')
-stops = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(stops)
+package = types.ModuleType('gtmworks_plugin'); package.__path__ = [sys.argv[1]]; sys.modules['gtmworks_plugin'] = package
+stops = importlib.import_module('gtmworks_plugin.stops')
 root = pathlib.Path(sys.argv[2]); agent = sys.argv[3]
 home = root / agent; home.mkdir()
 path = home / 'state.db'
@@ -94,17 +93,24 @@ conn.execute("DELETE FROM messages WHERE session_id = 'c-gone' AND content = 'Ea
 conn.close()
 
 class Store:
-    """SessionDB._execute_write: the callback inside BEGIN IMMEDIATE, committed after it."""
-    def __init__(self, path): self.path = path
-    def _execute_write(self, fn):
-        conn = sqlite3.connect(str(self.path), isolation_level=None)
+    """session_store.py: a read-only connection, and the Engine's merge of a row's display metadata."""
+    def __init__(self, home): self.home = home
+    @contextlib.contextmanager
+    def reading(self):
+        conn = sqlite3.connect(f"{(self.home / 'state.db').as_uri()}?mode=ro", uri=True)
         try:
-            conn.execute("BEGIN IMMEDIATE"); out = fn(conn); conn.execute("COMMIT"); return out
+            yield conn
+        finally:
+            conn.close()
+    def say_stopped(self, session, row):
+        conn = sqlite3.connect(str(self.home / 'state.db'))
+        try:
+            with conn: return conn.execute("UPDATE messages SET display_metadata = ? WHERE id = ? AND session_id = ? AND active = 1", (json.dumps({'interrupted': True}), row, session)).rowcount == 1
         finally:
             conn.close()
 acquired, released = [], []
 engine = types.SimpleNamespace(profiles=lambda: [types.SimpleNamespace(name=agent, path=home), types.SimpleNamespace(name='ag-' + 'b' * 32, path=root / 'none')],
-                               acquire=lambda p: acquired.append(p.parent.name) or Store(p), release=lambda db: released.append(db.path.parent.name))
+                               acquire=lambda p: acquired.append(p.name) or Store(p), release=lambda db: released.append(db.home.name))
 out = {}
 for name in ('s-stopped', 's-stopped', 's-failed', 's-replied', 's-newer', 's-missing'):
     out.setdefault(name, []).append(stops.mark(agent, name, asked[name], engine=engine))

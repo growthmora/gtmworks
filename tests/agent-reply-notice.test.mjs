@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { agentTurn, replyWaiting } from '../lib/engine/bot-chat.mjs';
+import { agentTurn } from '../lib/engine/bot-chat.mjs';
 
 // #3548: a specialist's settled reply must not read as undelivered when the pinned Engine clips the notice. The fixture is the
 // live handoff of 2026-12-16, redacted (tests/fixtures/agent-reply-notice.json): the runner's one JSON line is past the
@@ -33,22 +33,17 @@ test('a clipped notice reads as the specialist\'s exact reply, once, read back f
  assert.equal(turnOf(messages,logAt),null);
 });
 
-test('the wake waits on the clipped notice once, whatever its shape, and on nothing after it',()=>{
- const shapes={
-  clipped:fixture.messages[noticeAt].content,
-  footer:`${head}${fixture.resultLine}]\n\n${fixture.footer}`,
-  lf:`${head}${fixture.resultLine}\n]\n\n${fixture.footer}`,
-  crlf:`${head}${fixture.resultLine}\r\n]\n\n${fixture.footer}`,
-  bare:`${head}${fixture.resultLine}\n]`,
-  failed:`[IMPORTANT: Background process ${fixture.process} exited (exit code 1).\nCommand: ${fixture.command}\nOutput:\n{"error": "The teammate could not be reached.", "reason": "runtime_unavailable"}\n]\n\n${fixture.footer}`,
- };
- for(const [shape,content] of Object.entries(shapes)) {
-  const messages=withNotice(content);
-  const key=replyWaiting(messages.slice(0,noticeAt+1));
-  assert.ok(key,`${shape}: waited on before the wake`);
-  assert.equal(replyWaiting(messages.slice(0,noticeAt+1)),key,`${shape}: the same key, so the wake is one Run`);
-  assert.equal(replyWaiting(messages),null,`${shape}: nothing waits once the wake ran`);
- }
+// #4864: Hermes v1.1.0's own runner has another file name, and its notice carries a reply past the 2,000 characters whole. Both
+// lines are as the pinned Engine wrote them (docs/engine-probes/bot-mode.md, question 6); the reply is this file's fixture.
+test('a reply the runner of Hermes v1.1.0 brought back reads whole, and one that Engine clipped is still found in the log',()=>{
+ const command=fixture.command.replace('/opt/hermes/tools/bot_mode_dm.py','/opt/hermes/bots/dm_delivery.py');
+ assert.notEqual(command,fixture.command);
+ const notice=(/** @type {string} */ output)=>`[IMPORTANT: Background process ${fixture.process} completed normally (exit code 0).\nCommand: ${command}\nOutput:\n${output}\n]\n\n${fixture.footer}`;
+ assert.ok(fixture.resultLine.length>2000);
+ assert.deepEqual(turnOf(withNotice(notice(fixture.resultLine)).slice(0,noticeAt+1)),answered(fixture.reply));
+ const messages=withNotice(notice('[… output truncated — showing last 0 chars]'));
+ messages[logAt].content=messages[logAt].content.replace('/opt/hermes/tools/bot_mode_dm.py','/opt/hermes/bots/dm_delivery.py');
+ assert.deepEqual(turnOf(messages),answered(fixture.reply));
 });
 
 test('an inline reply reads whole with the gateway\'s footer, its closing bracket on the line or after a line break, and bare',()=>{
@@ -147,4 +142,99 @@ test('two requests at once each read back their own reply',()=>{
  messages.splice(logCallAt+1,0,call,log);
  assert.deepEqual(turnOf(messages,noticeAt),answered(fixture.reply));
  assert.deepEqual(turnOf(messages,noticeAt+1),answered(reply));
+});
+
+// #5509: `message_agent` to several Agents at once (Hermes v1.1.0, bots/dm_coordination.py). One runner delivers to them all, and
+// their replies come back in one notice, its one JSON line holding an outcome for each.
+const team=['a','b','c','d','e'].map(letter=>`ag-${letter.repeat(32)}`);
+const arabic='الأرقام:\n\n- **٤٢** ليد من الموقع.\n- ١٧ من الإعلانات [مهم].';
+const outcomes=[
+ {to:`@${team[0]}`,delivery_id:'1'.repeat(64),reply:arabic,status:'settled'},
+ {to:`@${team[1]}`,delivery_id:'2'.repeat(64),error:'NOT sent: the teammate could not be reached.',status:'failed'},
+ {to:`@${team[2]}`,delivery_id:'3'.repeat(64),error:'No reply yet.',status:'pending'},
+ {to:'@hermes',delivery_id:'4'.repeat(64),reply:'Two campaigns are live.',status:'settled'},
+ {to:`@${team[4]}`,delivery_id:'5'.repeat(64),error:'The outcome is not known.',status:'ambiguous'}];
+const fanOutLine=JSON.stringify({outcome:`@${team[0]} answered. @${team[1]} never answered: NOT sent.`,replies:outcomes,settled:2,of:5});
+const several='proc_0a1b2c3d4e5f';
+const combined=(/** @type {string} */ output,exit='exited (exit code 1)')=>({role:'user',display_kind:'process_complete',timestamp:1797000100,
+ content:`[IMPORTANT: Background process ${several} ${exit}.\nCommand: /opt/hermes/.venv/bin/python /opt/hermes/bots/dm_delivery.py --fan-out /tmp/hermes-dm-0/fanout-7c1d2e3f.json\nOutput:\n${output}\n]\n\n${fixture.footer}`});
+const clippedOutput='[… output truncated — showing last 0 chars]';
+const callToSeveral=(/** @type {string} */ target)=>({role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id:'call_several',type:'function',function:{name:'message_agent',arguments:JSON.stringify({target,message:'What is live now?'})}}]});
+// The last was refused before anything was sent, so the runner never waited for it.
+const ack={role:'tool',tool_call_id:'call_several',tool_name:'message_agent',content:JSON.stringify({status:'queued',
+ fan_out:[...outcomes.map(({to,delivery_id})=>({to,status:'queued',delivery_id})),{to:'@Nobody',error:'No teammate named \'Nobody\' on this install.'}],process_id:several,reply_delivery:'notification',detail:'Do NOT wait.'})};
+const targets=[team[0],team[1],team[2],'default',team[4]];
+const noEngineText=(/** @type {unknown} */ parts)=>{ for(const raw of ['[IMPORTANT','dm_delivery','fanout','delivery_id','INTERNAL NOTIFICATION','NOT sent',several]) assert.ok(!JSON.stringify(parts).includes(raw),raw); };
+
+test('several replies in one notice read as one part for each Agent asked, in order, with nothing of the Engine\'s',()=>{
+ const parts=[{kind:'answered',profile:team[0],body:arabic},{kind:'undelivered',profile:team[1]},{kind:'noReply',profile:team[2]},
+  {kind:'answered',profile:'default',body:'Two campaigns are live.'},{kind:'noReply',profile:team[4]}];
+ for(const notice of [combined(fanOutLine),combined(fanOutLine,'completed normally (exit code 0)')]) {
+  assert.deepEqual(agentTurn(notice,[notice]),parts);
+  assert.deepEqual(agentTurn(notice,[ack,notice]),parts,'the same with the tool\'s answer beside it');
+  noEngineText(agentTurn(notice,[notice]));
+ }
+ for(const status of ['queued','claimed','cancelled','settled']) {
+  const notice=combined(JSON.stringify({outcome:'',replies:[{to:`@${team[0]}`,status}],settled:0,of:1}));
+  assert.deepEqual(agentTurn(notice,[notice]),[{kind:'noReply',profile:team[0]}],status);
+ }
+});
+
+test('a clipped notice of several replies names who was asked from the tool\'s answer, and without it is one line; never the notice',()=>{
+ for(const output of [clippedOutput,fanOutLine.slice(-900),'']) {
+  const notice=combined(output);
+  assert.deepEqual(agentTurn(notice,[ack,notice]),targets.map(profile=>({kind:'unread',profile})));
+  assert.deepEqual(agentTurn(notice,[notice]),[{kind:'unread',profile:''}]);
+  const other={...ack,content:ack.content.replace(several,'proc_ffffffffffff')};
+  assert.deepEqual(agentTurn(notice,[other,notice]),[{kind:'unread',profile:''}],'the answer of another call');
+ }
+});
+
+test('a call to several Agents asks each by the profile the Engine resolved, and by the names given when its answer is on no page',()=>{
+ const body='What is live now?';
+ const call=callToSeveral(`Reach, ${team[1]},${team[2]} , @hermes, default, ${team[4]}, Nobody`);
+ assert.deepEqual(agentTurn(call,[call,ack]),[...[...targets,'Nobody'].map(profile=>({kind:'asked',profile,body})),{kind:'undelivered',profile:'Nobody'}],'the refused one said so after the asks (#5511)');
+ assert.deepEqual(agentTurn(call,[call]),['Reach',...targets.slice(1),'Nobody'].map(profile=>({kind:'asked',profile,body})));
+});
+
+test('a single delivery whose reply names the combined runner is still the one reply',()=>{
+ const reply='Command: dm_delivery.py --fan-out /tmp/x.json';
+ const notice=withNotice(`${head}${JSON.stringify({outcome:'replied',reply,status:'settled'})}\n]\n\n${fixture.footer}`);
+ assert.deepEqual(turnOf(notice),answered(reply));
+});
+
+// #5511: the Engine may refuse a message before anything goes, in the tool's answer alone: no notice ever says so.
+const answerOf=(/** @type {unknown} */ content)=>({role:'tool',tool_call_id:'call_several',tool_name:'message_agent',content:JSON.stringify(content)});
+const body='What is live now?';
+const askedOf=(/** @type {string[]} */ profiles)=>profiles.map(profile=>({kind:'asked',profile,body}));
+
+test('a message the Engine refused to send is followed by one line that it was not delivered, after every ask of its message',()=>{
+ const one=callToSeveral('Nobody');
+ for(const answer of [{error:'No teammate named \'Nobody\' on this install.',reason:'unknown',teammates:[]},{error:'The runner did not start.',status:'failed'}])
+  assert.deepEqual(agentTurn(one,[one,answerOf(answer)]),[...askedOf(['Nobody']),{kind:'undelivered',profile:'Nobody'}]);
+ const three=callToSeveral(`Nobody, ${team[0]}, ${team[1]}`);
+ const partly=answerOf({status:'queued',fan_out:[{to:'@Nobody',error:'No teammate named \'Nobody\' on this install.'},{to:`@${team[0]}`,status:'queued',delivery_id:'1'.repeat(64)},{to:`@${team[1]}`,status:'queued',delivery_id:'2'.repeat(64)}],process_id:several});
+ assert.deepEqual(agentTurn(three,[three,partly]),[...askedOf(['Nobody',team[0],team[1]]),{kind:'undelivered',profile:'Nobody'}]);
+ // A call refused whole sent none of its messages.
+ assert.deepEqual(agentTurn(three,[three,answerOf({error:'Too many targets.'})]),[...askedOf(['Nobody',team[0],team[1]]),...['Nobody',team[0],team[1]].map(profile=>({kind:'undelivered',profile}))]);
+ // Two calls in one message: the line comes after both asks.
+ const both={...one,tool_calls:[...one.tool_calls,{...callToSeveral(team[0]).tool_calls[0],id:'call_other'}]};
+ assert.deepEqual(agentTurn(both,[both,answerOf({error:'Refused.'}),{...answerOf({status:'queued',to:`@${team[0]}`}),tool_call_id:'call_other'}]),[...askedOf(['Nobody',team[0]]),{kind:'undelivered',profile:'Nobody'}]);
+});
+
+test('a message that went, or that the Engine cannot say did not go, is never said to be undelivered',()=>{
+ const one=callToSeveral(team[0]); const to=`@${team[0]}`;
+ for(const answer of [{status:'queued',to},{status:'queued',to,notification_error:'The runner did not start.'},{status:'ambiguous',error:'Live delivery admission could not be confirmed. Do not resend.'},
+  {status:'queued',fan_out:[{to,status:'queued'}]},{status:'queued',fan_out:[{to,status:'ambiguous',error:'Do not resend.'}]}])
+  assert.deepEqual(agentTurn(one,[one,answerOf(answer)]),askedOf([team[0]]),JSON.stringify(answer));
+ assert.deepEqual(agentTurn(one,[one]),askedOf([team[0]]),'its answer is on no page read');
+});
+
+test('a call that withdraws an earlier message sends none, whatever else it holds',()=>{
+ const call=callToSeveral(team[0]);
+ call.tool_calls[0].function.arguments=JSON.stringify({target:team[0],message:body,cancel:'1'.repeat(64)});
+ assert.equal(agentTurn(call,[call,answerOf({error:'No request with that delivery_id.'})]),null);
+ // The Engine reads a blank one as none, and sends the message.
+ call.tool_calls[0].function.arguments=JSON.stringify({target:team[0],message:body,cancel:' '});
+ assert.deepEqual(agentTurn(call,[call,answerOf({status:'queued',to:`@${team[0]}`})]),askedOf([team[0]]));
 });

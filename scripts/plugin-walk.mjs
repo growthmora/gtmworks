@@ -40,6 +40,10 @@ export const steps={
  'a webhook is made, turned off and deleted':{routes:['POST /webhooks'],
   does:async({on})=>[await on().webhooks.create({name:'lead',events:[],prompt:'Say hello.'}),await on().webhooks.toggle({name:'lead',enabled:false}),await on().webhooks.read(),await on().webhooks.remove('lead')],
   works:([made,off,read,gone])=>made.state==='saved'&&off.state==='saved'&&read.items?.[0]?.enabled===false&&gone.state==='saved'},
+ // Nothing was made in a chat, so the id names no copy: the plugin's own words for that say it was asked.
+ 'a webhook\'s secret that no chat offered is not given':{routes:['POST /webhook-secrets'],
+  does:async({on})=>[await on(main).plugin.webhookSecret({copy:hex()}),await on(main).plugin.webhookSecret({copy:hex(),person:randomUUID()})],
+  works:said=>said.every((/** @type {any} */ one)=>one.state==='gone')},
  'the hub Skills a profile holds are read':{routes:['GET /hub-skills'],does:({on})=>on().hub.installed({check:false}),works:said=>said.state==='found'},
  'a hub Skill not there is not updated':{routes:['POST /hub-updates'],does:({on})=>on().hub.update({name:'pdf'}),works:said=>said.state==='absent'},
  // No plugin is on the Agent, and one that is not there is not switched: both of the Engine's processes answer for it.
@@ -87,6 +91,7 @@ export const steps={
   works:([freed,held,logged])=>freed.state==='freed'&&held.state==='kept'&&logged.state==='logged'},
  'the subscription accounts are read with their emails':{routes:['GET /subscription-accounts'],does:({read,kept})=>read.manage(kept.connection('default'),read.readPath.subscriptionAccounts('default')).then((/** @type {any} */ said)=>({state:read.refusal(said.response),read:Array.isArray(said.result?.accounts)})),works:said=>said.read},
  'what each AI account can do is read':{routes:['GET /account-states'],does:({on})=>on().providers.accountStates(),works:said=>said.state==='found'},
+ 'which side jobs\' models were refused is read':{routes:['GET /side-job-refusals'],does:({on})=>on().models.sideJobRefusals(),works:said=>said.state==='found'},
  'a session is listed, read, and its last words told':{routes:['GET /session-list','GET /session-messages','POST /session-words'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); return [await sessions.newest({limit:50}),await sessions.messages(session),await sessions.words([session]).then((/** @type {any} */ said)=>({...said,sessions:said.sessions&&Object.fromEntries(said.sessions)})),session]; },
   works:([list,page,words,session])=>list.state==='found'&&!!list.mark&&list.sessions.some((/** @type {any} */ one)=>one.id===session)&&page.messages?.some((/** @type {any} */ one)=>one.content==='the reply')&&/the reply/.test(words.sessions?.[session]?.words??'')},
@@ -98,6 +103,25 @@ export const steps={
  'the words of the sessions named are found, and of no other':{routes:['POST /session-search'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); return {own:await sessions.search('repl',[session]),other:await sessions.search('repl',['no-such-session'])}; },
   works:({own,other})=>own.state==='found'&&own.hits[0]?.role==='assistant'&&/the reply/.test(own.hits[0].snippet)&&other.state==='found'&&!other.hits.length},
+ // With a plugin that lacks it a hit names no message, and its Conversation opens at its end, as before (#5299).
+ 'a hit names the message it is in, as the page reads it':{routes:['POST /session-search'],
+  does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); const read=await sessions.search('repl',[session]); if(read.state==='found'&&read.hits.length&&!read.hits[0].message) return {state:'older'};
+   return {...read,page:(await sessions.messages(session)).messages}; },
+  works:said=>said.state==='found'&&said.hits[0].message.content==='the reply'&&said.page.some((/** @type {any} */ one)=>one.message_uid===said.hits[0].message.message_uid)},
+ // With a plugin that lacks it the person's own are found as before, and nothing of a Team chat (#5082). In a profile of its own:
+ // another step stops the Team chat of the Agent.
+ 'the words said in a Team chat are found, with their message':{routes:['POST /session-search'],
+  does:async({on,kept})=>{ const name=`ag-${hex()}`; await kept.make(name); const {botChat,runs,sessions}=on(name);
+   const {session}=await botChat.open({name:'Reem'}); const run=await botChat.send({session,input:'Message from Mona: Say the word.\nREPLY the heron reply',idempotencyKey:hex()});
+   for(let tries=0;tries<120&&(await runs.read(run)).state!=='completed';tries++) await new Promise(resolve=>setTimeout(resolve,250));
+   const read=await sessions.search('heron',[],{chat:true}); if(read.state==='found'&&read.said===null) return {state:'older'};
+   return {...read,rows:(await sessions.messages(session)).messages?.map((/** @type {any} */ one)=>one.message_uid)}; },
+  works:said=>said.state==='found'&&said.said.map((/** @type {any} */ one)=>one.message.role).sort().join()==='assistant,user'&&said.said.every((/** @type {any} */ one)=>one.matched.includes('heron')&&said.rows?.includes(one.message.message_uid))},
+ // With a plugin that lacks it each profile is asked by itself, as before (#5465). One the Engine does not hold, or whose name it refuses, takes nothing from the other.
+ 'many Agents are searched in one request, each answered by itself':{routes:['POST /session-searches'],
+  does:async({on,engine,kept})=>{ const session=await kept.session; const gone=`ag-${hex()}`; const [reads,alone]=await Promise.all([engine.searchProfiles('repl',[{profile:agent,sessions:[session],chat:true},{profile:gone,sessions:[session]},{profile:'x'.repeat(65),sessions:[session]}]),on().sessions.search('repl',[session],{chat:true})]);
+   return {read:reads.get(agent),alone,gone:reads.get(gone)}; },
+  works:({read,alone,gone})=>read.state==='found'&&read.hits.length>0&&JSON.stringify(read)===JSON.stringify(alone)&&gone.state==='missing'},
  'one message of a session is found again':{routes:['GET /session-message'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); const reply=(/** @type {any} */ one)=>one?.content==='the reply'; const row=(await sessions.messages(session)).messages?.find(reply)?.id; return sessions.find(session,reply,{row}); },
   works:said=>said.state==='found'},
@@ -128,19 +152,36 @@ export const steps={
  'a Routine\'s runs are read':{routes:['GET /routine-runs/{job}','GET /routine-week'],
   does:async({on,kept})=>{ const {id}=await kept.routine; return [await on().routines.runs({id}),await on().routines.lastResult({id}),await on().routines.week({since:0})]; },
   works:([runs,last,week])=>runs.state==='found'&&last.state==='found'&&week.state==='found'&&week.unread===0&&!week.older},
+ 'what its Routines run is asked, as prints':{routes:['GET /routine-prints'],
+  does:async({on,kept})=>{ const {id}=await kept.routine; const said=await on().routines.prints(); return {state:said.state,print:said.prints?.get(id)}; },works:said=>said.state==='found'&&/^[0-9a-f]{64}$/.test(said.print)},
  // No Agent here has the App: what the gateway's part of the plugin says of that comes from its route.
  'a Routine is asked to look for something new':{routes:['GET /routine-looks','POST /gtmworks/routine-looks/kinds','POST /gtmworks/routine-looks/fields','POST /gtmworks/routine-looks/on','POST /gtmworks/routine-looks/off'],
   does:async({on,kept,read})=>{ const {routines}=on(); const {id}=await kept.routine; const look={source:'odoo',kind:'crm.lead',filter:null};
    return [await routines.lookKinds({source:'odoo'}),await routines.lookFields({source:'odoo',kind:'crm.lead'}),await routines.look({id,look}),await routines.look({id,look:null}),{state:await read.readLooks(kept.connection(agent)).then((/** @type {any} */ said)=>said instanceof Map?'found':said==='older'?'older':'unread')}]; },
   works:([kinds,fields,turnedOn,off,looks])=>[kinds,fields,turnedOn].every(one=>one.state==='noApp')&&off.state==='done'&&looks.state==='found'},
+ 'what the Routines that wait start after is read':{routes:['GET /routine-after'],
+  does:async({kept,read})=>({state:await read.readStarts(kept.connection(agent)).then((/** @type {any} */ said)=>said instanceof Map?'found':said==='older'?'older':'unread')}),
+  works:said=>said.state==='found'},
+ // The rule it breaks is the plugin's own to say: a Routine that would wait for itself (#5426).
+ 'a Routine is asked to start after others':{routes:['POST /gtmworks/routine-after/on','POST /gtmworks/routine-after/off'],
+  does:async({on,kept})=>{ const {routines}=on(); const {id}=await kept.routine; return [await routines.startAfter({id,sources:[{profile:agent,id}]}),await routines.startAfter({id,sources:null})]; },
+  works:([itself,off])=>itself.state==='ruled'&&['loop','schedule'].includes(itself.why)&&off.state==='done'},
  'what the Company spent on ads is asked':{routes:['POST /gtmworks/ad-spend','POST /gtmworks/ad-spend/charts','POST /gtmworks/ad-campaigns','POST /gtmworks/ad-campaigns/ads','POST /gtmworks/ad-accounts','POST /gtmworks/ad-accounts/pick'],
   does:({on})=>{ const {ads}=on(main); return Promise.all([ads.spend(days),ads.charts(days),ads.campaigns(days),ads.campaignAds({...days,campaign:'Ramadan'}),ads.accounts({profiles:[agent]}),ads.pick({profiles:[agent],accounts:['1'],was:[]})]); },
   works:said=>said.every((/** @type {any} */ one)=>one.state==='no_app')},
  'what the Company sold is asked':{routes:['POST /gtmworks/sales','POST /gtmworks/sales/charts','POST /gtmworks/sales/campaigns','POST /gtmworks/sales/rule'],
   does:({on})=>{ const {sales}=on(main); const rule={sales:null,leads:null}; return Promise.all([sales.read(days),sales.charts(days),sales.campaigns(days),sales.rule({profiles:[agent],rule,was:rule})]); },
   works:said=>said.every((/** @type {any} */ one)=>one.state==='no_app')},
+ 'what the Company\'s campaigns were visited is asked':{routes:['POST /gtmworks/analytics/campaigns','POST /gtmworks/analytics/properties','POST /gtmworks/analytics/properties/pick'],
+  does:({on})=>{ const {analytics}=on(main); return Promise.all([analytics.campaigns(days),analytics.properties({profiles:[agent]}),analytics.pick({profiles:[agent],property:'1'})]); },
+  works:said=>said.every((/** @type {any} */ one)=>one.state==='no_app')},
  'an App with a command is saved, and reaches the open Conversations':{routes:['POST /server-restarts'],
   does:async({on})=>({state:await on().apps.prepareCommandServer({key:'notes',command:'npx',args:['notes']})??'saved'}),works:said=>said.state==='saved'},
+ // Of a server not known to the plugin, as nothing runs here for one it knows: its test stands as the Engine answered it.
+ 'an App that lists its tools is asked whether it reaches its service':{routes:['POST /app-reach'],
+  does:async({on,read,kept})=>{ const {apps,plugin}=on(main), app='reaching'; const stopped=await apps.prepareCommandServer({key:app,command:'npx',args:['notes']}); if(stopped) return {state:stopped};
+   const said=await read.manage(kept.connection(main),`/api/plugins/gtmworks/app-reach?profile=${main}`,{method:'POST',body:{app}}); return said.response.ok||await plugin.knows('POST','/app-reach')?said.result:{state:'older'}; },
+  works:said=>said?.reaches===true},
  // Nobody signs in here: each Agent that has the App waits for the sign-in, and one that lets it go has none.
  'one sign-in of an App is given to several Agents':{routes:['POST /app-sign-ins/join','POST /app-sign-ins/share'],
   does:async({on})=>{ const app='several', profiles=[main,agent];
@@ -174,9 +215,24 @@ export const steps={
    const [parent,child]=[first.card?.id,then.card?.id]; await board.link({parent,child}); if(await kept.lacks(`/api/plugins/gtmworks/cards?task=${parent}`)) return {state:'older'};
    const [many,one]=await Promise.all([board.tasks([parent,child]),board.task(child)]); return {many:many.get(child),one}; },
   works:said=>said.many?.state==='found'&&said.many.card.parents===1&&JSON.stringify(said.many.card.events)===JSON.stringify(said.one?.card?.events)},
+ // The words come from the plugin alone, which before #5243 said neither them nor when the Task was finished; an app goes on without them.
+ 'a whiteboard reads what came of a finished Task':{routes:['GET /cards'],
+  does:async({engine})=>{ const {board}=engine; const made=await board.make({title:'Ask ten schools',body:'',assignee:null,key:hex()}); const id=made.card?.id; const done=await board.complete({id,summary:'Seven of ten said yes'});
+   const one=(await board.tasks([id],{words:5})).get(id); return done.state==='completed'&&one?.state==='found'&&one.card.completedAt===null?{state:'older'}:{done,one}; },
+  works:said=>said.one?.state==='found'&&said.one.card.status==='done'&&[said.one.card.result,said.one.card.summary].includes('Seven')},
  'a Team chat is opened again':{routes:['GET /bot-chat'],
   does:async({on,kept})=>{ const chat=on().botChat; await chat.open({name:'Sara'}); const again=await chat.open({name:'Sara',limit:50}); return again.state==='found'&&again.page===undefined&&await kept.lacks('/api/plugins/gtmworks/bot-chat')?{state:'older'}:again; },
   works:said=>said.state==='found'&&!said.created&&Array.isArray(said.page?.messages)},
+ 'which Team chat message waits for a person is read':{routes:['GET /waiting'],
+  does:async({on,kept})=>await on().botChat.waiting()??(await kept.lacks('/api/plugins/gtmworks/waiting')?{state:'older'}:{state:'unreachable'}),
+  works:said=>Array.isArray(said)},
+ // Nothing is asked here, so each process says it holds no such call.
+ 'the whole call a Permission request asks about is read from both processes':{routes:['GET /asked-call','GET /gtmworks/asked-call'],
+  does:async({on,kept})=>{ if(await kept.lacks('/api/plugins/gtmworks/asked-call?request=none')) return {state:'older'};
+   const {managementAddress,key}=kept.connection(main);
+   const held=await fetch(`${managementAddress}/api/plugins/gtmworks/asked-call?request=none`,{headers:{Authorization:`Bearer ${key}`}});
+   return [await held.json(),await on(main).plugin.knows('GET','/gtmworks/asked-call')]; },
+  works:said=>said[0]?.call===null&&said[1]===true},
  'a Team chat is watched':{routes:['WEBSOCKET /team-chat-watch'],
   does:async({on})=>{ const chat=await on().botChat.open({name:'Sara'}); const watch=on().teamChat.watch({agent:agentId,company}); try { return [chat,await on().teamChat.stop(agentId)]; } finally { watch.leave(); } },
   works:([chat,stopped])=>chat.state==='found'&&stopped.state==='none'},
@@ -217,7 +273,7 @@ async function walk() {
  await ask(`/api/env?profile=${agent}`,'PUT',{key:'OPENROUTER_API_KEY',value:'walk-key'});
  // The first read of a profile's variables takes the Engine seconds, once.
  await fetch(`${management}/api/env?profile=${agent}`,{headers:{Authorization:`Bearer ${key}`}});
- const [{companyEngine},{inReadScope},{readPath},{restoreSessionMarks,readRowsNow},{markStop},{readLooks},{manage,refusal}]=await Promise.all(['handle','read-scope','read-paths','sessions','plugin','routine-looks','wire'].map(name=>app(`lib/engine/${name}.mjs`)));
+ const [{companyEngine},{inReadScope},{readPath},{restoreSessionMarks,readRowsNow},{markStop},{readLooks},{readStarts},{manage,refusal}]=await Promise.all(['handle','read-scope','read-paths','sessions','plugin','routine-looks','routine-after','wire'].map(name=>app(`lib/engine/${name}.mjs`)));
  const engine=await companyEngine(company);
  if(!engine) throw new Error('the app finds no Engine for the walk\'s Company');
  const on=(profile=agent)=>engine.on(profile);
@@ -236,7 +292,7 @@ async function walk() {
   routine:on().routines.create({name:'Leads',prompt:'Say them.',schedule:'0 9 * * *'}).then((/** @type {any} */ made)=>{ if(!made.routine) throw new Error(`the walk's Routine: ${made.state}`); return made.routine; }),
  };
  for(const one of [kept.session,kept.card,kept.routine]) one.catch(()=>{});
- /** @type {At} */ const at={on,engine,kept,inReadScope,read:{readPath,readRowsNow,restoreSessionMarks,markStop,readLooks,manage,refusal}};
+ /** @type {At} */ const at={on,engine,kept,inReadScope,read:{readPath,readRowsNow,restoreSessionMarks,markStop,readLooks,readStarts,manage,refusal}};
  /** @type {[string,{ok:boolean,older:boolean,said:string}][]} */ const said=[]; const left=Object.entries(steps).filter(([,step])=>!step.parts), alone=Object.entries(steps).filter(([,step])=>step.parts);
  const next=async()=>{ for(let one;(one=left.shift());) said.push(...await taken(...one)); };
  /** @returns {Promise<[string,{ok:boolean,older:boolean,said:string}][]>} */

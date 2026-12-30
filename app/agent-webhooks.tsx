@@ -1,26 +1,47 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
+import { sendAct, withinLimit } from '@/lib/within-limit';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentsOlder, agentsOlder } from './agents-older';
 import { writeClipboard } from '@/lib/clipboard';
+import { saveKey } from '@/lib/save-key';
 import { ShellIcon } from '@/components/shell-icon';
+import { named } from '@/lib/bidi';
+import { filterWords } from '@/lib/webhook-words.mjs';
 
 // Incoming webhooks that wake one Agent (#3707 closing slice; design-reference-layout/app/agent-tools.js "Webhooks that
 // wake it"): the Engine's own webhook routes on the Agent's profile (app/api/agent-webhooks, lib/engine/webhooks.mjs).
 // Any Member who sees the Agent reads them; an Administrator adds a route, toggles or deletes one. The Engine shows a new
 // route's secret once; gtmworks keeps none of it. The address is gtmworks's own public door (#4203, ADR 0078), and the
 // person who makes one reads how to sign beside the secret.
-type Hook={name:string,description:string,events:string[],deliver:string,prompt:string,url:string,enabled:boolean,secretSet:boolean};
+type Hook={name:string,description:string,events:string[],deliver:string,prompt:string,url:string,enabled:boolean,secretSet:boolean,power?:'full'|'read',routine?:{name:string|null,own:boolean,toTeamChat:boolean}|null,filters?:unknown,skills?:string[]};
 type Read={state:'reading'|'found'|'failed'|'older',items:Hook[]};
+// An act asks the Engine up to three times, 15 seconds each, and whether its plugin knows the route (lib/engine/webhooks.mjs).
+const actWithin=75_000;
 const nameOk=/^[a-z0-9][a-z0-9_-]{0,63}$/;
-async function fetchHooks(company:string,agent:string):Promise<Read>{
+async function fetchHooks(company:string,agent:string,asked:AbortSignal):Promise<Read>{
  try {
-  const response=await fetch(`/api/agent-webhooks?${new URLSearchParams({company,agent})}`,{cache:'no-store'});
-  const body=await response.json().catch(()=>({})) as {items?:Hook[],error?:string};
-  return response.ok&&Array.isArray(body.items)?{state:'found',items:body.items}:{state:body.error===agentsOlder?'older':'failed',items:[]};
+  return await withinLimit(asked,async signal=>{
+   const response=await fetch(`/api/agent-webhooks?${new URLSearchParams({company,agent})}`,{cache:'no-store',signal});
+   const body=await response.json().catch(()=>({})) as {items?:Hook[],error?:string};
+   return response.ok&&Array.isArray(body.items)?{state:'found',items:body.items}:{state:body.error===agentsOlder?'older':'failed',items:[]};
+  });
  } catch { return {state:'failed',items:[]}; }
 }
 
+
+// What its Runs may do, where its events go and which of them count (#5330), each on its own line. A person changes them by
+// asking the main Agent.
+function HookFacts({hook}:{hook:Hook}) {
+ const {t}=useI18n(); const {routine}=hook; const filters=filterWords(t,hook.filters);
+ return <>
+  <span className="panel-row__d" data-fact="power">{t(hook.power==='full'?'webhooksPowerFull':'webhooksPowerRead')}</span>
+  {routine&&!(routine.own&&!routine.toTeamChat)&&<span className="panel-row__d" data-fact="routine">{routine.name===null?t('webhooksRoutineGone'):routine.own?t('webhooksToTeamChat'):named(t,'webhooksRoutine',routine.name)}</span>}
+  {!!filters.length&&<span className="panel-row__d" data-fact="filters">{t('webhooksOnlyWhen',filters.join('; '))}</span>}
+  {!!hook.skills?.length&&<span className="panel-row__d" data-fact="skills">{named(t,'webhooksSkills',hook.skills.join(', '))}</span>}
+ </>;
+}
 
 export function AgentWebhooks({company,agent,owner}:{company:string;agent:string;owner:boolean}) {
  const {t}=useI18n();
@@ -32,8 +53,15 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
  const [confirm,setConfirm]=useState<string|null>(null);
  const [copied,setCopied]=useState(''); const timer=useRef<ReturnType<typeof setTimeout>>(undefined);
  useEffect(()=>()=>clearTimeout(timer.current),[]);
- const load=async()=>{ setRead(await fetchHooks(company,agent)); };
- useEffect(()=>{ let live=true; void (async()=>{ const found=await fetchHooks(company,agent); if(live) setRead(found); })(); return ()=>{ live=false; }; },[company,agent]);
+ const [reads]=useState(readOrder);
+ // Leaving the part cancels its read, one asked again by a press or a change too (#5054).
+ const left=useRef<AbortSignal>(undefined);
+ const load=async()=>{ const taken=await reads.take(signal=>fetchHooks(company,agent,signal),left.current); if(taken?.answer) setRead(taken.answer); };
+ useEffect(()=>{
+  const leaving=new AbortController(); left.current=leaving.signal;
+  const leave=reads.ask(signal=>fetchHooks(company,agent,signal),setRead);
+  return ()=>{ leave(); leaving.abort(); };
+ },[company,agent,reads]);
  // One act at a time (#4222): a second press on Make the webhook would make another in its place, its secret with it.
  const acting=useRef(false); const [busy,setBusy]=useState(false);
  const act=async(body:Record<string,unknown>)=>{
@@ -42,12 +70,16 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
   try { return await ask(body); } finally { acting.current=false; setBusy(false); }
  };
  const ask=async(body:Record<string,unknown>)=>{
-  const response=await fetch('/api/agent-webhooks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,...body})}).catch(()=>null);
+  const came=await sendAct<{error:string,item:Hook,secret:string}>('/api/agent-webhooks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,...body})},actWithin).catch(()=>null);
   // No answer came: it may be done, so the list is read again and says.
-  if(!response) { setError('webhooksLost'); await load(); return null; }
-  const answer=await response.json().catch(()=>({})) as {error?:string,item?:Hook,secret?:string};
-  if(!response.ok) { setError(answer.error??'webhooksFailed'); return null; }
-  return answer;
+  if(!came) { setError('webhooksLost'); await load(); return null; }
+  if(!came.ok) {
+   setError(came.body.error??'webhooksFailed');
+   // Somebody else deleted it (#5090): the list read again no longer shows it.
+   if(came.body.error==='webhooksGone') await load();
+   return null;
+  }
+  return came.body;
  };
  const create=async()=>{
   const key=form.name.trim().toLowerCase();
@@ -72,7 +104,8 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
     {read.items.length?<ul className="ag-lines" aria-label={t('webhooksTitle')}>{read.items.map(hook=><li key={hook.name} className="panel-row" id={`ag-wh-${hook.name}`}>
      <span className="panel-row__text"><span className="panel-row__t"><bdi>{hook.name}</bdi>{!hook.enabled&&<> <span className="badge">{t('webhooksOffRow')}</span></>}</span>
       <span className="panel-row__d"><code dir="ltr">{hook.url}</code></span>
-      <span className="panel-row__d">{[hook.events.join(', ')||t('webhooksAny'),hook.prompt].filter(Boolean).join(' · ')}</span></span>
+      <span className="panel-row__d" data-fact="prompt"><bdi>{hook.events.join(', ')||t('webhooksAny')}</bdi>{hook.prompt&&<> · <bdi>{hook.prompt}</bdi></>}</span>
+      <HookFacts hook={hook}/></span>
      <span className="od-row ag-wrap">{copyButton(hook.url)}
       {owner&&<button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={()=>void toggle(hook)}>{hook.enabled?t('webhooksDisableRow'):t('webhooksEnableRow')}</button>}
       {owner&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>setConfirm(confirm===hook.name?null:hook.name)} aria-expanded={confirm===hook.name}>{t('webhooksDelete')}</button>}</span>
@@ -87,7 +120,7 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
     {owner&&(open?<div className="ag-setup" id="ag-wh-form">
      <label className="set-field"><span className="set-label">{t('webhooksName')}</span><input className="set-input" value={form.name} placeholder={t('webhooksNamePlaceholder')} onChange={event=>setForm({...form,name:event.target.value})}/></label>
      <label className="set-field"><span className="set-label">{t('webhooksEvents')}</span><input className="set-input" value={form.events} placeholder={t('webhooksEventsPlaceholder')} onChange={event=>setForm({...form,events:event.target.value})}/></label>
-     <label className="set-field"><span className="set-label">{t('webhooksPrompt')}</span><textarea className="set-input set-textarea" rows={2} value={form.prompt} placeholder={t('webhooksPromptPlaceholder')} onChange={event=>setForm({...form,prompt:event.target.value})}/></label>
+     <label className="set-field"><span className="set-label">{t('webhooksPrompt')}</span><textarea className="set-input set-textarea" rows={2} value={form.prompt} data-pasted="words" placeholder={t('webhooksPromptPlaceholder')} onChange={event=>setForm({...form,prompt:event.target.value})} onKeyDown={event=>saveKey(event,()=>{ if(!busy) void create(); })}/></label>
      <div className="panel-form__row"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>setOpen(false)}>{t('webhooksCancel')}</button>
       <button type="button" className="btn btn--primary btn--sm" disabled={busy} aria-busy={busy||undefined} onClick={()=>void create()}>{t('webhooksMake')}</button></div>
     </div>:<button type="button" className="btn btn--secondary btn--sm" id="ag-wh-add" onClick={()=>setOpen(true)}><ShellIcon name="plus"/><span>{t('webhooksAdd')}</span></button>)}

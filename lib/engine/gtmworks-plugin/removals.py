@@ -24,15 +24,14 @@ from __future__ import annotations
 
 import time
 
-NAME = "gtmworks"
 # How long an asked removal waits for the Administrator's answer, and a kept turn for its next one: the longest life of
 # a mark (marks.LONGEST_SECONDS).
 LIFE = 3600
 
 
 def _db():
-    from plugins.plugin_storage import plugin_db
-    db = plugin_db(NAME)
+    from . import store
+    db = store.opened()
     db.execute("CREATE TABLE IF NOT EXISTS asked_removals (session_id TEXT PRIMARY KEY, person TEXT NOT NULL, "
                "agent_profile TEXT NOT NULL, turn_id TEXT NOT NULL, marked REAL NOT NULL, asked REAL NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS session_turns (session_id TEXT PRIMARY KEY, turn_id TEXT NOT NULL, "
@@ -106,6 +105,20 @@ def answered(found: dict | None, person: str, agent_profile: str, current: dict 
     Administrator sent since began."""
     return (same(found, person, agent_profile) and bool(current) and bool(current["turn_id"])
             and current["turn_id"] != found["turn_id"] and current["marked"] > max(found["marked"], found["asked"]))
+
+
+def heard(session_id: str, person: str, what: str) -> str:
+    """Whether the Administrator said yes to `what`, asking for it when it was not asked yet: ``yes``; ``waiting``, asked in this
+    very turn; or ``asked``, just now. `what` is an Agent's profile, or whatever else waits for a yes in a later turn: a webhook's
+    deletion, or what is written into a Vercel project (webhook_tool.py, vercel_env.py)."""
+    found, current = asked(session_id), turn(session_id)
+    if answered(found, person, what, current):
+        return "yes"
+    # Asked again in the turn it was asked in: what was asked stays under its own turn. Anything else is a first call.
+    if same(found, person, what) and current and current["turn_id"] == found["turn_id"]:
+        return "waiting"
+    ask(session_id, person, what, current)
+    return "asked"
 
 
 def done(session_id: str) -> None:

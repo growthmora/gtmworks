@@ -1,0 +1,5 @@
+{
+ "issue": 5084,
+ "date": "2026-12-25",
+ "en": { "title": "Mention a colleague in a team chat, and they are told", "body": "Type @ in an Agent’s team chat and pick a member: the bell and their notifications tell them who mentioned them and where, and a press opens the chat at that message." }
+}

@@ -328,6 +328,13 @@ test('a chat open writes one line of each step\'s whole milliseconds, with ids o
  assert.equal(JSON.parse(chatOpenLine({company:'x',conversation:'y',steps:{},render:'<script>'})).render,'open');
 });
 
+test('a new chat\'s open writes one line of its steps in the chat_opened shape, with the Company\'s id alone (#4909)',async()=>{
+ const {newChatOpenLine}=await import('../lib/diagnostics.mjs');
+ const line=(more={})=>JSON.parse(newChatOpenLine({company:'0B7E3A52-1c4d-4f6a-9b8e-2d5c7f1a3e90',agent:'x',steps:{frame:12.4,opening:20.2,reads:31,firstByte:31.6,body:5,done:301},...more},{now:new Date('2026-12-24T10:00:00Z')}));
+ assert.deepEqual(line(),{event:'new_chat_opened',at:'2026-12-24T10:00:00.000Z',company:'0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90',render:'open',ms:{frame:12,opening:20,reads:31,firstByte:32,done:301}});
+ assert.deepEqual([line({render:'prefetch'}).render,line({render:'<script>'}).render],['prefetch','open']);
+});
+
 test('a Settings open writes one line in the chat_opened shape, with its section and its kind of render (#898)',async()=>{
  const {settingsOpenLine,settingsRenderKind}=await import('../lib/diagnostics.mjs');
  const entry=JSON.parse(settingsOpenLine({company:'0B7E3A52-1c4d-4f6a-9b8e-2d5c7f1a3e90',section:'agents',steps:{frame:20.4,reads:61.5,firstByte:63.2,done:140,body:7}},{now:new Date('2026-11-26T19:00:00Z')}));
@@ -376,6 +383,24 @@ test('a page render is told apart as an open, a prefetch or a refresh from the r
  assert.equal(renderKind(new Headers({rsc:'1',referer:`http://app${path}`}),path),'refresh');
  assert.equal(renderKind(new Headers({rsc:'1',referer:'http://app/c/rs-learning/numbers'}),path),'open');
  assert.equal(renderKind(new Headers({rsc:'1'}),path),'open');
+});
+
+test('a page read whole ahead of a press is a prefetch in the log, and still carries what an open does (#5459)',async()=>{
+ const {renderKind,settingsRenderKind,carriesWholePage}=await import('../lib/diagnostics.mjs');
+ const {readAheadHeader}=await import('../lib/read-ahead.mjs');
+ const path='/c/rs-learning/conversations/0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90';
+ // What Next.js sends for it is an open's request to the letter (no `next-router-prefetch`), and the mark lib/link.tsx adds.
+ const ahead=referer=>new Headers({rsc:'1',[readAheadHeader]:'1',referer:`http://app${referer}`});
+ assert.equal(renderKind(ahead('/c/rs-learning/numbers'),path),'prefetch');
+ assert.equal(settingsRenderKind(ahead('/c/rs/settings?section=models'),'rs',{section:'agents'}),'prefetch');
+ // The page shown, read again, stays a refresh: nobody waited for either.
+ assert.equal(renderKind(ahead(path),path),'refresh');
+ // The press opens the page read ahead, so it holds what an open's does; the short prefetch and a refresh do not.
+ assert.equal(carriesWholePage(ahead('/c/rs-learning/numbers'),path),true);
+ assert.equal(carriesWholePage(new Headers(),path),true);
+ assert.equal(carriesWholePage(new Headers({rsc:'1',referer:'http://app/c/rs-learning/numbers'}),path),true);
+ assert.equal(carriesWholePage(new Headers({rsc:'1','next-router-prefetch':'1'}),path),false);
+ assert.equal(carriesWholePage(ahead(path),path),false);
 });
 
 test('a message sent writes one line of its steps to the Engine, with ids and whole milliseconds only (#4379)',async()=>{

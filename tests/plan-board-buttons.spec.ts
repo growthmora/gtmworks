@@ -1,8 +1,6 @@
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { test, expect, freshSeed, laneRunAsync as query } from './fresh-seed';
+import { test, expect, freshSeed, laneHeld, laneWaits, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { spawn } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 
 // #1393 (spec #1365 stories 79 to 81): a board's Admin makes card buttons and board buttons, each a name, an icon and the
@@ -114,13 +112,11 @@ test('through the gate, an Admin makes card and board buttons and reports; anyon
   // A press while that button is still running is refused, not run again after it: a double press or a second tab sorts
   // nothing twice. The run is held here by a session that has its lock, as a running press holds it.
   const runKey=`hashtext('plan_board.rule_run'),hashtext('${sorter.body.id}:')`;
-  const holder=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-qc',`begin; select pg_advisory_xact_lock(${runKey}); select pg_sleep(8); commit;`],{stdio:'ignore'});
-  const held=async()=>(await query(`select not pg_try_advisory_xact_lock(${runKey})`)).trim();
-  await expect.poll(held).toBe('t');
-  const runsBefore=await logOf(admin.request,board);
-  expect(await call(member.request,'POST',`rules/${sorter.body.id}/press`,{})).toEqual({status:409,body:{error:'buttonRunning'}});
-  expect(await logOf(admin.request,board)).toEqual(runsBefore);
-  await new Promise(done=>holder.on('exit',done));
+  await laneHeld(`select pg_advisory_xact_lock(${runKey})`,async ()=>{
+   const runsBefore=await logOf(admin.request,board);
+   expect(await call(member.request,'POST',`rules/${sorter.body.id}/press`,{})).toEqual({status:409,body:{error:'buttonRunning'}});
+   expect(await logOf(admin.request,board)).toEqual(runsBefore);
+  });
   expect((await call(member.request,'POST',`rules/${sorter.body.id}/press`,{})).body).toEqual({outcome:'done',why:null,did:['sort','complete','complete']});
 
   // Reports: a board button with all four, naming no list, makes four cards at the top of Reports, in the maker's words;
@@ -319,20 +315,8 @@ test(`an Admin makes a card button from a template and a board button with an ic
  * A press admitted, then held where its run takes the rule's row (#2089): a session holds the row until the run waits on
  * it, then makes `meanwhile` and commits, so the run reads the rule and the presser as they stand after it.
  */
-async function pressedWhile<T>(rule:string,meanwhile:string,press:()=>Promise<T>) {
- const holder=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAt']);
- let out='';
- holder.stdout.on('data',chunk=>{ out+=String(chunk); });
- const closed=new Promise(done=>holder.once('close',done));
- holder.stdin.write(`begin;\nselect 1 from plan_board.rules where id='${rule}' for update;\nselect 'held';\n`);
- await expect.poll(()=>out.includes('held'),{timeout:10000}).toBe(true);
- const pressed=press();
- // Until the run waits on the row (at most 20 s), then what changed meanwhile, committed.
- holder.stdin.end(`do $$ begin for i in 1..400 loop exit when exists(select 1 from pg_stat_activity where pid<>pg_backend_pid() and wait_event_type='Lock'
-  and query like '%from plan_board.rules where id=%and enabled and stopped is null for update%'); perform pg_sleep(0.05); end loop; end $$;\n${meanwhile};\ncommit;\n`);
- await closed;
- return pressed;
-}
+const pressedWhile=<T,>(rule:string,meanwhile:string,press:()=>Promise<T>)=>
+ laneWaits(`select 1 from plan_board.rules where id='${rule}' for update`,press,run=>run(meanwhile));
 
 test('a press runs the button as it stood when pressed, and only while its presser\'s Company Role still lets them press it (#2089)',async({browser})=>{
  test.setTimeout(120000);

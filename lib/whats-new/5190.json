@@ -1,0 +1,5 @@
+{
+ "issue": 5190,
+ "date": "2026-12-25",
+ "en": { "title": "Messages that waited together keep their files", "body": "When messages with files or links wait together behind a working agent, the conversation now shows them once, with every file and link named under them, instead of an @file line in your words or a message that seems to wait for ever." }
+}

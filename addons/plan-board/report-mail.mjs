@@ -1,4 +1,5 @@
 import { wordsOf } from './pages.mjs';
+import { isolated } from './public/page/note-words.js';
 import { reportOf } from './reports.mjs';
 import { Refusal, composeMail, sendMail } from './smtp.mjs';
 
@@ -19,7 +20,7 @@ export function reportMail(due,origin,at=new Date()) {
  const {name,description}=reportOf({report:{what:due.what,...due.what==='mine'?{person:due.person}:{}},lists:due.lists,cards:due.cards,at,zone:due.zone,
   words:t,link:card=>path(`c/${card}`),personName:due.personName||undefined});
  const board=path(`b/${due.board.id}`);
- return {subject:t('reportEmailSubject',due.board.name,name),text:[description,'',t('reportEmailFooter',due.board.name),...board?[board]:[]].join('\n')};
+ return {subject:t('reportEmailSubject',isolated(due.board.name),isolated(name)),text:[description,'',t('reportEmailFooter',isolated(due.board.name)),...board?[board]:[]].join('\n')};
 }
 
 /**

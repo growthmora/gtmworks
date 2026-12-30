@@ -8,6 +8,7 @@ import { held } from './state.js';
 import { fingerDrag } from './touch-drag.js';
 import { icon } from '../card-icons.js';
 import { writeTimer } from './timings.js';
+import { calledApart } from './faces.js';
 
 // The open card's checklists and their items (#1374, #1701).
 // Its checklists (#1374): the item composer open (its checklist and what is typed), the item and the checklist title
@@ -237,13 +238,17 @@ function drawItemComposer(card, checklist) {
   text.addEventListener('input', () => { if (held.addingItem) held.addingItem.text = text.value; });
   const close = () => { held.addingItem = null; drawCard(); cardWindow.querySelector(`[data-focus="add-${checklist.id}"]`)?.focus(); };
   const add = () => {
-    const name = text.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
-    if (!name) return text.focus();
-    // On the card at once, at the end of its checklist; the composer stays open for the next.
-    const item = { id: `pending-${++held.pending}`, name, position: undefined, checked: false, member: null, due: null };
-    checklist.items.push(item);
+    // Each line is an item of its own, so a list pasted here is a list, without the marks it was written with (#5153).
+    const lines = text.value.split(/[\r\n]+/).map(line => line.trim()).filter(Boolean);
+    const names = lines.length > 1 ? lines.map(line => line.replace(/^(?:[-*•]|\d{1,3}[.)])\s+/, '')) : lines;
+    if (!names.length) return text.focus();
     held.addingItem = { checklist: checklist.id, text: '' };
-    checklistsSave(card, () => `checklists/${checklist.id}/items`, 'POST', { name }, { saved: made => { savedAs.set(item.id, made.made.id); item.id = made.made.id; } });
+    // On the card at once, at the end of its checklist; the composer stays open for the next.
+    for (const name of names) {
+      const item = { id: `pending-${++held.pending}`, name, position: undefined, checked: false, member: null, due: null };
+      checklist.items.push(item);
+      checklistsSave(card, () => `checklists/${checklist.id}/items`, 'POST', { name }, { saved: made => { savedAs.set(item.id, made.made.id); item.id = made.made.id; } });
+    }
     cardWindow.querySelector(`[data-focus="new-${checklist.id}"]`)?.focus();
   };
   text.addEventListener('keydown', event => {
@@ -296,7 +301,7 @@ function moveItem(card, id, to, index) {
 }
 
 /** The popovers of a card's checklists: adding one, deleting one, and an item's member, due date and actions. */
-export function drawChecklistPopover(card, list, shell, close, searchBox, matches) {
+export function drawChecklistPopover(card, list, shell, close, searchBox, finds) {
   // The card and item as the page has them now: a board read again while a form was open has new ones in their place.
   const cardNow = () => cardOf(card.id)?.card;
   const itemNow = id => cardNow()?.checklists.flatMap(one => one.items).find(one => one.id === id);
@@ -369,7 +374,7 @@ export function drawChecklistPopover(card, list, shell, close, searchBox, matche
   if (!found) return null;
   const { item } = found;
   if (held.popover === 'item-member') {
-    const people = held.board.people.filter(person => matches(person.name));
+    const people = finds(held.board.people, calledApart);
     const pick = person => {
       const card = cardNow(), item = itemNow(found.item.id);
       if (!item) return close();
@@ -380,7 +385,7 @@ export function drawChecklistPopover(card, list, shell, close, searchBox, matche
     };
     return shell(t('assignItem'), searchBox(t('searchMembers')),
       people.length ? el('ul', { class: 'picks' }, people.map(person => el('li', {}, el('button', { type: 'button', 'data-focus': `person-${person.id}`, 'aria-pressed': String(item.member === person.id),
-        onclick: () => pick(person.id) }, el('span', { class: 'face', 'aria-hidden': 'true' }, initials(person.name)), el('bdi', { text: person.name }),
+        onclick: () => pick(person.id) }, el('span', { class: 'face', 'aria-hidden': 'true' }, initials(person.name)), el('bdi', { text: calledApart(person) }),
         item.member === person.id ? el('span', { class: 'tick', 'aria-hidden': 'true', text: '✓' }) : null)))) : el('p', { class: 'empty', text: t('noMatches') }),
       item.member ? el('button', { type: 'button', class: 'wide', text: t('removeItemMember'), onclick: () => pick(item.member) }) : null);
   }

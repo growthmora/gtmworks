@@ -6,8 +6,9 @@
 /**
  * `built` is the part's selector in `file`. `html` is the part as the product draws it (its tag and the attributes rules
  * read) inside the ancestors `built` names, so the part is the one element `built` matches. `held` is the part's scale
- * while a person holds it down, 1 for a part that does not move (#128); a row without it is not pressed.
- * @typedef {{ built: string, file: string, html: string, held?: 0.96 | 0.985 | 0.94 | 1 }} MotionRow
+ * while a person holds it down, 1 for a part that does not move (#128); a row without it is not pressed. `pointed`: the part
+ * moves only while the pointer is on it (#5441), so the pointer is put there first.
+ * @typedef {{ built: string, file: string, html: string, held?: 0.96 | 0.985 | 0.94 | 1, pointed?: true }} MotionRow
  */
 
 // The widths and languages each part is held still at under reduced motion.
@@ -170,8 +171,6 @@ export const motionTable = [
   // work sends a ring, a ::after.
   { built: '.gw .face', file: 'app/face.css', html: '<div class="gw"><span class="face face--live is-vis"></span></div>' },
   { built: '.gw .f-pose', file: 'app/face.css', html: '<div class="gw"><span class="face face--live is-vis" data-temperament="calm" data-state="idle"><span class="f-pose"></span></span></div>' },
-  { built: '.gw .f-breath', file: 'app/face.css', html: '<div class="gw"><span class="face face--live is-vis" data-temperament="calm" data-state="idle"><span class="f-breath"></span></span></div>' },
-  { built: '.gw .face[data-temperament="energetic"] .f-breath', file: 'app/face.css', html: '<div class="gw"><span class="face face--live is-vis" data-temperament="energetic"><span class="f-breath"></span></span></div>' },
   { built: '.gw .f-glow', file: 'app/face.css', html: '<div class="gw"><span class="face face--live is-vis" data-temperament="calm" data-state="idle"><i class="f-glow"></i></span></div>' },
   { built: '.gw .f-core', file: 'app/face.css', html: '<div class="gw"><span class="face face--live is-vis" data-temperament="calm" data-state="idle"><i class="l f-core"></i></span></div>' },
   { built: '.gw .f-swirl', file: 'app/face.css', html: '<div class="gw"><span class="face face--live is-vis" data-temperament="calm" data-state="idle"><i class="l f-swirl"></i></span></div>' },
@@ -188,12 +187,12 @@ export const motionTable = [
   // Agent Lead just made; the working line's words breathe; on send the arrow's copy flies off, and the button's new
   // icon pops in when it turns between send and stop.
   // Moving inside a long Conversation (#1480): the kept prompt and Scroll to bottom rise in and give under a press, the
-  // rail's card fades in and its marks grow, the phone's sheet of prompts rises with its rows giving under a press, and
+  // rail's card fades in and its marks grow under the pointer, the phone's sheet of prompts rises with its rows giving under a press, and
   // the prompt a jump lands on rings once.
   { built: '.gw .kept', file: 'app/conversation.css', html: '<div class="gw"><div class="transcript-pane"><div class="kept-wrap"><button type="button" class="kept">You</button></div></div></div>', held: 0.96 },
   { built: '.gw .tobot', file: 'app/conversation.css', html: '<div class="gw"><div class="transcript-pane" style="height: 200px"><button type="button" class="tobot" aria-label="Scroll to bottom"></button></div></div>', held: 0.96 },
   { built: '.gw .rail__card', file: 'app/conversation.css', html: '<div class="gw"><div class="transcript-pane"><nav class="rail"><span class="rail__card"></span></nav></div></div>' },
-  { built: '.gw .rail__m.is-cur .rail__tick', file: 'app/conversation.css', html: '<div class="gw"><nav class="rail"><ol class="rail__list"><li class="rail__i"><button type="button" class="rail__m is-cur"><span class="rail__tick"></span></button></li></ol></nav></div>' },
+  { built: '.gw .rail__m.is-cur .rail__tick', file: 'app/conversation.css', html: '<div class="gw"><nav class="rail"><ol class="rail__list"><li class="rail__i"><button type="button" class="rail__m is-cur"><span class="rail__tick"></span></button></li></ol></nav></div>', pointed: true },
   { built: '.gw .psheet[open]', file: 'app/conversation.css', html: '<div class="gw"><dialog class="psheet" open></dialog></div>' },
   { built: '.gw .plist__b', file: 'app/conversation.css', html: '<div class="gw"><ol class="plist"><li><button type="button" class="plist__b">Prompt 1</button></li></ol></div>', held: 0.985 },
   { built: '.gw .turn[data-flash] .bubble', file: 'app/conversation.css', html: '<div class="gw"><ol class="turns"><li class="turn turn--user" data-flash=""><div class="bubble bubble--user">Prompt</div></li></ol></div>' },

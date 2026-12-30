@@ -84,6 +84,8 @@ export function memberLoadProbe(fault) {
     for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
      const text=buffer.slice(0,at+1); buffer=buffer.slice(at+1);
      let line=null; try { line=JSON.parse(text); } catch { /* passed on as it came */ }
+     // A change of a view this page was never given (#5542) is lost with it.
+     if(fault.dropStart&&line&&'change' in line) continue;
      if(line&&typeof line.run==='string'&&Array.isArray(line.steps)) {
       if(fault.dropStart) continue;
       // The view the route sends a waiting send before its Turn begins has no `began` (lib/conversation-live.mjs):

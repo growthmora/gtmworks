@@ -125,6 +125,13 @@ test('through the gate, the search finds cards and boards with every operator, A
   expect(names(await filtered('board:ramadan','updated=day'))).toEqual(['Done teaser','Reel script','خطةُ إعلانِ الأسبوع']);
   expect((await filtered('board:ramadan','sort=due')).cards.map(one=>one.name)).toEqual(['Done teaser','خطةُ إعلانِ الأسبوع','Reel script']);
   expect((await filtered('campaign','updated=week')).boards).toEqual([]);
+  // The app's search box (#5304) shows a few cards by their names: a card with the word in its description takes no place of
+  // one with it in its name, and an archived card comes after the others.
+  const byName=async(who:APIRequestContext,q:string,limit=4)=>((await call(who,'GET',`search?q=${encodeURIComponent(q)}&limit=${limit}&names=1`)).body as Found).cards.map(one=>[one.name,one.archived]);
+  expect(await byName(member.request,'reel')).toEqual([['Reel script',false],['Archived reel',true]]);
+  expect(await byName(member.request,'reel',1)).toEqual([['Reel script',false]]);
+  expect(await byName(member.request,'hook')).toEqual([]);
+  expect((await filtered('campaign','names=1')).boards.map(one=>one.name)).toEqual(['Ramadan campaign']);
   for(const filters of ['updated=decade','board=ramadan','closed=yes','sort=name']) expect(await call(member.request,'GET',`search?q=reel&${filters}`),filters).toEqual({status:400,body:{error:'filterInvalid'}});
   // What is not understood is said back, and finds nothing of itself; a search too long is refused.
   expect((await search(member.request,'reel due:tomorrow')).search.unknown).toEqual(['due:tomorrow']);
@@ -611,5 +618,64 @@ test('a person, a board and an archived card are found however their Arabic was 
   // B's box is the board's switcher (#4547), which lists a board under Recent and under its Company: each found is this one.
   await inner.getByRole('dialog',{name:t.switchBoards}).getByRole('searchbox',{name:t.switchSearch}).fill('خطه اعلانات');
   await expect.poll(async()=>[...new Set(await inner.locator('#switcher .switch-name').allTextContents())]).toEqual(['خطة إعلانات أكتوبر']);
+ } finally { await context.close(); }
+});
+
+test('a name typed with the keyboard on the other language is found, by the server and by the page, and ؟ opens the shortcuts (#5334)',async({browser})=>{
+ await query(`update public.people set name='أحمد على' where id='${people.reviewer}'`);
+ const {context,page,request}=await signedIn(browser,email);
+ try {
+  // The words are of this test alone, so that nothing the tests before it made is found by them.
+  const board=(await call(request,'POST','boards',{name:'Zebra kickoff'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+  // Asked by Latin keys for an Arabic name: those to invite, before the person is a Member.
+  const invited=(await call(request,'GET',`boards/${board}/people?q=hpl]`)).body as Array<{id:string}>;
+  expect(invited.map(one=>one.id)).toEqual([people.reviewer]);
+  expect((await call(request,'POST',`boards/${board}/members`,{person:people.reviewer,role:'member'})).status).toBe(201);
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Zebra brochure'})).body.id as string;
+  await call(request,'POST',`lists/${list}/cards`,{name:'Quiet plan'});
+  expect((await call(request,'POST',`cards/${card}/members`,{person})).status).toBe(200);
+  expect((await call(request,'POST',`boards/${board}/labels`,{name:'Printed',colour:'sky'})).status).toBe(201);
+  const old=(await call(request,'POST',`lists/${list}/cards`,{name:'Zebra draft'})).body.id as string;
+  expect((await call(request,'PATCH',`cards/${old}`,{archived:true})).status).toBe(200);
+  const named=async(path:string)=>((await call(request,'GET',path)).body.cards as Array<{name:string}>).map(one=>one.name);
+  // "zebra" and "draft", as a PC's Arabic keyboard writes them.
+  expect(await named(`me/cards?q=${encodeURIComponent('ئثلاقش')}`)).toEqual(['Zebra brochure']);
+  expect(await named(`boards/${board}/archived?q=${encodeURIComponent('يقشبف')}`)).toEqual(['Zebra draft']);
+  expect((await search(request,'ئثلاقش')).cards.map(one=>one.name)).toEqual(['Zebra brochure']);
+  expect((await search(request,'name:"ئثلاقش لاقخ"')).cards.map(one=>one.name)).toEqual(['Zebra brochure']);
+  // The board: its filter, which keeps what was typed, and lets go of the other reading as soon as a card is called that.
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page), names=inner.locator('#canvas .card .card-title-text');
+  await expect(names).toHaveText(['Zebra brochure','Quiet plan']);
+  await inner.locator('body').press('f');
+  const keyword=inner.getByRole('dialog',{name:t.filterTitle}).getByRole('searchbox',{name:t.filterKeyword});
+  await keyword.fill('ئثلاقش');
+  await expect(names).toHaveText(['Zebra brochure']);
+  await expect.poll(()=>filterInAddress(page)).toBe(`keyword:${encodeURIComponent('ئثلاقش')}`);
+  await call(request,'POST',`lists/${list}/cards`,{name:'ئثلاقش'});
+  await expect(names).toHaveText(['ئثلاقش']);
+  await keyword.fill('');
+  await keyword.press('Escape');
+  // A card's lists of members and labels, and "@" in a comment.
+  await page.goto(`${frame}/c/${card}`);
+  const opened=inner.locator('.card-window');
+  await opened.getByRole('button',{name:t.addMembers}).click();
+  await opened.getByRole('dialog',{name:t.members}).getByRole('searchbox').fill('hpl]');
+  await expect(opened.getByRole('dialog',{name:t.members}).locator('.picks button')).toHaveText([/أحمد على/]);
+  await opened.getByRole('dialog',{name:t.members}).press('Escape');
+  await opened.getByRole('button',{name:t.writeComment}).click();
+  await opened.getByRole('textbox',{name:t.writeComment}).pressSequentially('@hpl]');
+  await expect(inner.locator('.mention-list [data-person]')).toHaveText([/أحمد على/]);
+  // The switcher, and the list of shortcuts by the mark an Arabic keyboard writes on the same key.
+  await page.goto(`${frame}/b/${board}`);
+  await settled(inner.locator('#canvas'),'the board');
+  await inner.locator('body').press('b');
+  await inner.getByRole('dialog',{name:t.switchBoards}).getByRole('searchbox',{name:t.switchSearch}).fill('ئثلاقش');
+  await expect.poll(async()=>[...new Set(await inner.locator('#switcher .switch-name').allTextContents())]).toEqual(['Zebra kickoff']);
+  await inner.locator('body').press('Escape');
+  await expect(inner.locator('#switcher')).toBeHidden();
+  await inner.locator('body').evaluate(body=>body.dispatchEvent(new KeyboardEvent('keydown',{key:'؟',code:'Slash',shiftKey:true,bubbles:true,cancelable:true})));
+  await expect(inner.getByRole('dialog',{name:t.shortcutsTitle})).toBeVisible();
  } finally { await context.close(); }
 });

@@ -23,6 +23,9 @@ WORKDIR /app
 # compares it with the newest on that channel (lib/updates.mjs). A local or CI build has none and checks nothing.
 ARG GTMWORKS_VERSION=
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 GTMWORKS_VERSION=$GTMWORKS_VERSION
+# Where this container keeps what its web process is while two versions run (lib/web-place.mjs, #4495).
+ENV GTMWORKS_WEB_PLACE=/place/web
+RUN mkdir /place && chown node:node /place
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
@@ -37,13 +40,22 @@ COPY --from=build --chown=node:node /app/addons/plan-board/contract.mjs /app/add
 # gate and the worker sign with, and the service worker the gate serves, with or without the Add-on.
 COPY --from=build --chown=node:node /app/addons/plan-board/push.mjs ./addons/plan-board/
 COPY --from=build --chown=node:node /app/addons/plan-board/public/sw.js ./addons/plan-board/public/
+# The words of an alert on a phone (lib/company-alert-push.mjs) hold an Arabic name apart as the Add-on's do, and an Agent's
+# card and comment have the Add-on's own limits (lib/plan-board-agent.mjs), with what that file imports. A file lib/, the
+# worker or a script here imports from outside them is copied by name: tests/image-imports.test.mjs fails on one left out.
+COPY --from=build --chown=node:node /app/addons/plan-board/public/page/note-words.js /app/addons/plan-board/public/page/note-path.js ./addons/plan-board/public/page/
+COPY --from=build --chown=node:node /app/addons/plan-board/routes/requests.mjs ./addons/plan-board/routes/
+COPY --from=build --chown=node:node /app/addons/plan-board/comments.mjs /app/addons/plan-board/refused.mjs ./addons/plan-board/
+COPY --from=build --chown=node:node /app/addons/plan-board/public/markdown.js ./addons/plan-board/public/
+# The words a person meant by a name typed with the keyboard on the other language, which the app's own lists ask too (#5334).
+COPY --from=build --chown=node:node /app/addons/plan-board/public/meant.mjs /app/addons/plan-board/public/folded.mjs ./addons/plan-board/public/
 # The installer registers the install's Engine record through this script (#380); a release image needs it too.
 COPY --from=build --chown=node:node /app/scripts/install-engine.mjs /app/scripts/company-add.mjs /app/scripts/company-list.mjs /app/scripts/company-password-link.mjs /app/scripts/install-owner.mjs ./scripts/
 # The updater asks every Engine's GET /health/detailed through this script (#2119): the web image serves it too.
 COPY --from=build --chown=node:node /app/scripts/engines-busy.mjs ./scripts/
 # gtmworks's own web server (ADR 0060): Next's standalone build, and the Screen's live stream on the same address.
 COPY --from=build --chown=node:node /app/scripts/web-server.mjs /app/scripts/web-requests.mjs ./scripts/
-COPY --from=build --chown=node:node /app/scripts/update-artifacts.mjs /app/scripts/update-decision.mjs /app/scripts/update-warmup.mjs /app/scripts/update-warmup-probe.mjs ./scripts/
+COPY --from=build --chown=node:node /app/scripts/update-artifacts.mjs /app/scripts/update-decision.mjs /app/scripts/update-warmup.mjs /app/scripts/update-warmup-probe.mjs /app/scripts/pages-switch.mjs ./scripts/
 COPY --from=build --chown=node:node /app/package.json ./package.json
 # Settings › About opens both as plain text (/licenses/<name>, #616).
 COPY --from=build --chown=node:node /app/LICENSE /app/THIRD_PARTY_NOTICES.md ./
@@ -51,13 +63,14 @@ COPY --from=build --chown=node:node /app/components/paperclip/fonts/*.txt /app/c
 # Everything an install reads from a source checkout, so a release install needs only its compose file and install
 # script: in release mode scripts/install.sh copies /app/install into the install directory (#49).
 COPY --from=build --chown=node:node /app/lib ./install/lib
-COPY --from=build --chown=node:node /app/scripts/install-db.sql /app/scripts/local-default-privileges.sql /app/scripts/install-key.sh /app/scripts/install-nginx.conf /app/scripts/install-gateway-real-ip.sh /app/scripts/engine-template.yml /app/scripts/engine-managed.yml /app/scripts/engine-managed.env /app/scripts/engine-listener-address.py /app/scripts/engine-listener-address.sh /app/scripts/engine-after-stop.sh /app/scripts/engine-ssh-sync-files.sh /app/scripts/engine-codex-accounts.sh /app/scripts/engine-pool-order.sh /app/scripts/engine-dashboard-theme.yaml /app/scripts/engine-dashboard-theme.sh /app/scripts/engine-ssh.sh ./install/scripts/
+COPY --from=build --chown=node:node /app/scripts/install-db.sql /app/scripts/local-default-privileges.sql /app/scripts/install-key.sh /app/scripts/install-nginx.conf /app/scripts/install-gateway-real-ip.sh /app/scripts/engine-template.yml /app/scripts/engine-managed.yml /app/scripts/engine-managed.env /app/scripts/engine-listener-address.py /app/scripts/engine-listener-address.sh /app/scripts/engine-after-stop.sh /app/scripts/engine-codex-accounts.sh /app/scripts/engine-pool-order.sh /app/scripts/engine-dashboard-theme.yaml /app/scripts/engine-dashboard-theme.sh /app/scripts/engine-ssh.sh ./install/scripts/
+COPY --from=build --chown=node:node /app/scripts/pages-switch.sh ./install/scripts/
 COPY --from=build --chown=node:node /app/supabase/migrations ./install/supabase/migrations
 # The main channel (scripts/get.sh --channel main) has no GitHub Release: its compose file and install script are written
 # from these source files by release-assets.mjs, run inside the main image for the digest the install just pulled. Every
 # image also carries its own get.sh, the gtmworks command an install or update of it leaves behind (#437).
 COPY --from=build --chown=node:node /app/docker-compose.install.yml ./release-source/
-COPY --from=build --chown=node:node /app/scripts/install.sh /app/scripts/get.sh /app/scripts/release-assets.mjs /app/scripts/engine-template.yml /app/scripts/engine-managed.yml /app/scripts/engine-managed.env /app/scripts/engine-listener-address.py /app/scripts/engine-listener-address.sh /app/scripts/engine-after-stop.sh /app/scripts/engine-ssh-sync-files.sh /app/scripts/engine-codex-accounts.sh /app/scripts/engine-pool-order.sh /app/scripts/engine-dashboard-theme.yaml /app/scripts/engine-dashboard-theme.sh /app/scripts/engine-ssh.sh ./release-source/scripts/
+COPY --from=build --chown=node:node /app/scripts/install.sh /app/scripts/get.sh /app/scripts/release-assets.mjs /app/scripts/engine-template.yml /app/scripts/engine-managed.yml /app/scripts/engine-managed.env /app/scripts/engine-listener-address.py /app/scripts/engine-listener-address.sh /app/scripts/engine-after-stop.sh /app/scripts/engine-codex-accounts.sh /app/scripts/engine-pool-order.sh /app/scripts/engine-dashboard-theme.yaml /app/scripts/engine-dashboard-theme.sh /app/scripts/engine-ssh.sh ./release-source/scripts/
 # The work sandbox image of the same commit's source (#392, #4490, ADR 0059), by tag and digest: the release workflow
 # builds it first, or finds the one already published for that source, and passes it here, so release-assets.mjs pins the
 # sandbox the image was released with. A local or CI build has none.

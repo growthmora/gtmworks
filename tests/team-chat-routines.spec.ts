@@ -154,7 +154,7 @@ test('a Routine\'s row opens its last result for anyone shown the Agent; a silen
  await openedRow(briefRow);
  const open=briefRow.getByRole('button',{name:'Show the last result of “Leads brief”'});
  const hide=briefRow.getByRole('button',{name:'Hide the result'});
- await open.click();
+ // It opens on the result (#5155).
  await expect(briefRow.locator('.rt-result')).toHaveAttribute('data-outcome','text');
  await expect(briefRow.locator('.rt-result__text')).toHaveText('Spend 806 EGP, 22 leads.');
  await expect(briefRow.locator('.rt-result__at')).toHaveText(/^From the run Today /);

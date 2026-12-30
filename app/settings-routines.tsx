@@ -1,14 +1,17 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { useParams } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentsOlder, agentsOlder } from './agents-older';
 import { AgentFace } from '@/components/agent-face';
-import { cronOf, formOf, onceFormOf, scheduleLabel, whenOf, type ScheduleForm } from '@/lib/routine-schedule.mjs';
+import { cronOf, formOf, fullTimeOf, onceFormOf, scheduleLabel, whenOf, type ScheduleForm } from '@/lib/routine-schedule.mjs';
 import type { ScheduleDraft } from '@/lib/routine-sentence.mjs';
 import type { AgentRoutines, RoutineAction, RoutineChoices } from '@/lib/agent-routines.mjs';
 import type { Routine, RoutineLastResult } from '@/lib/engine.mjs';
+import type { NewReader } from '@/lib/agent-seers.mjs';
 import { readRuns, RunHistory, type RunsPart } from './routine-runs';
 import { Head } from './settings-page-parts';
 import { SettingsIcon } from './settings-icons';
@@ -18,11 +21,16 @@ import { useSettingsRedraw } from './settings-redraw';
 import { browserZone } from '@/lib/time-zone.mjs';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
+import { saveFormKey } from '@/lib/save-key';
 import { focusBack, whileSaving } from './while-saving';
+import { useKeptText } from './kept-text';
 import { LookFact } from './routine-look';
+import { StartsFact } from './routine-starts';
 import { RoutineFacts, RoutineOptionsForm } from './routine-options';
+import { RoutineAsk } from './routine-ask';
 import { BlueprintPicker } from './routine-blueprints';
 import { RowOpener, useOpenRow } from './row-opener';
+import { CauseFix, causeKey } from './run-cause';
 
 type T=ReturnType<typeof useI18n>['t'];
 // The row a Routine was just made in (#205, #1782) keeps the one flash class for this long, in Settings and in the Agent's
@@ -55,7 +63,7 @@ let justMade:{company:string,id:string,at:number}|null=null;
 // reader sees, grouped by Agent, main Agent first, read from each Agent's own Engine profile. The Owner and the Managers
 // switch one off or on, run one now, change when it runs, delete it, or add one; anyone else reads them, each marked On
 // or Off. Every change goes through /api/agent-routines, which the database checks and logs.
-export function RoutinesSection({company,state,agents,canManage,now,agent:wantedAgent,routine:wantedRoutine}:{company:string,state:'found'|'noEngine'|'failed'|'invalid',agents:AgentRoutines[],canManage:boolean,now:string,agent?:string,routine?:string}) {
+export function RoutinesSection({company,person='',state,agents,canManage,canWrite=canManage,now,agent:wantedAgent,routine:wantedRoutine}:{company:string,person?:string,state:'found'|'noEngine'|'failed'|'invalid',agents:AgentRoutines[],canManage:boolean,canWrite?:boolean,now:string,agent?:string,routine?:string}) {
  const {t}=useI18n();
  const withAny=agents.filter(agent=>agent.routines?.length);
  const all=withAny.reduce((count,agent)=>count+(agent.routines?.length??0),0);
@@ -133,13 +141,13 @@ export function RoutinesSection({company,state,agents,canManage,now,agent:wanted
  const anyShown=(agent:string)=>itemsOf(agent).some(item=>!hides(item));
  return <><Head title={t('settingsRoutines')} info={t('settingsRoutinesSub')} meta={count} extra={extra}/>
   {state!=='found'?<div className="panel-card"><p className="panel-empty" role="status">{t('routineNoEngine')}</p></div>:<>
-   {adding!==null&&<NewRoutine t={t} company={company} agents={addable} agent={adding} onClose={()=>setAdding(null)} onAdded={routine=>{ justMade=routine?{company,id:routine.id,at:Date.now()}:null; if(routine) reset(); }}/>}
+   {adding!==null&&<NewRoutine t={t} company={company} person={person} agents={addable} agent={adding} onClose={()=>setAdding(null)} onAdded={routine=>{ justMade=routine?{company,id:routine.id,at:Date.now()}:null; if(routine) reset(); }}/>}
    {fromBlueprint&&<BlueprintPicker t={t} company={company} agents={addable} agent={addable[0]?.agent??''} onClose={()=>setFromBlueprint(false)} onAdded={routine=>{ justMade=routine?{company,id:routine.id,at:Date.now()}:null; if(routine) reset(); }}/>}
    {listed.length>0&&bar}{none&&<div className="panel-card">{none}</div>}
    {withAny.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`} hidden={!anyShown(agent.agent)||undefined}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi> <span className="muted num">{agent.routines!.length}</span></span>
      {canManage&&adding===null&&<button type="button" className="link-btn rt-add-to" id={`rt-add-${agent.agent}`} aria-label={t('routineAdd')} title={t('routineAdd')} onClick={()=>open(agent.agent)}><SettingsIcon name="plus"/></button>}</h4>
-    <ul className="panel-card">{itemsOf(agent.agent).map(item=>({routine:item.routine,hidden:hides(item)})).map(({routine,hidden})=><RoutineRow key={routine.id} hidden={hidden} wanted={routine.id===wantedRoutine&&(!wantedAgent||wantedAgent===agent.agent)} t={t} company={company} agent={agent.agent} agentName={agent.name} routine={routine} canManage={canManage} now={now} flash={flash===flashKey(agent.agent,routine.id)} names={routineNames(agent.routines!)}/>)}</ul>
+    <ul className="panel-card">{itemsOf(agent.agent).map(item=>({routine:item.routine,hidden:hides(item)})).map(({routine,hidden})=><RoutineRow key={routine.id} hidden={hidden} wanted={routine.id===wantedRoutine&&(!wantedAgent||wantedAgent===agent.agent)} t={t} company={company} person={person} agent={agent.agent} agentName={agent.name} routine={routine} canManage={canManage} canWrite={canWrite} now={now} flash={flash===flashKey(agent.agent,routine.id)} names={routineNames(agent.routines!)}/>)}</ul>
    </section>)}
    {!narrowed&&unread.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi></span></h4>
@@ -151,16 +159,18 @@ export function RoutinesSection({company,state,agents,canManage,now,agent:wanted
 // One change sent: no error, or the message key of the one to show. A change done but not written in the Company log
 // answers `unlogged`, so the caller shows that warning last, over its own message (one toast shows at a time).
 // A create answers the Routine the Engine made (`routine`), so the Agent's details can mark the new row.
-export async function send(company:string,agent:string,action:RoutineAction,fields:Record<string,unknown>={}):Promise<{error:string|null,unlogged:boolean,routine?:Routine|null}> {
+export async function send(company:string,agent:string,action:RoutineAction|'after',fields:Record<string,unknown>={}):Promise<{error:string|null,unlogged:boolean,routine?:Routine|null,readers?:NewReader[]}> {
  const response=await fetch('/api/agent-routines',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,action,...fields})}).catch(()=>null);
  // No answer came (#4222): it may be done, and a Routine made twice runs, and is paid for, twice.
  if(!response) return {error:'routineLost',unlogged:false};
- const body=await response.json().catch(()=>null) as {error?:string,logged?:boolean,routine?:Routine|null}|null;
+ const body=await response.json().catch(()=>null) as {error?:string,logged?:boolean,routine?:Routine|null,readers?:NewReader[]}|null;
  if(response.ok) return {error:null,unlogged:body?.logged===false,routine:body?.routine??null};
  // A model or a Skill the Agent may not use, and a change the Engine answered without, say so in their own words (#1258).
  // A toolset or a channel the Agent cannot use, and a change the Engine refused (#3707), likewise.
- const said=[agentsOlder,'routineBusy','routineZoneUnknown','routineModelNotOffered','routineSkillUnknown','routineNotKept','routineTextChanged','routineToolsetUnknown','routineTargetUnknown','routineRefused','routineLookNoApp','routineLookOwnScript','routineLookWatchesPage','routineLookBadValue','routineLookUnread'];
- return {error:body?.error&&said.includes(body.error)?body.error:'routineFailed',unlogged:false,routine:body?.routine??null};
+ // What it starts after (#5426): the rule a choice breaks, and the Members to agree to before it is kept (`readers`).
+ if(body?.error==='routineAfterAsks'&&body.readers) return {error:body.error,unlogged:false,readers:body.readers};
+ const said=[agentsOlder,'routineBusy','routineZoneUnknown','routineModelNotOffered','routineSkillUnknown','routineNotKept','routineTextChanged','routineToolsetUnknown','routineTargetUnknown','routineRefused','routineLookNoApp','routineLookOwnScript','routineLookWatchesPage','routineLookBadValue','routineLookUnread','routineStartsAfterOnly','routineStartsAfterDaily'];
+ return {error:body?.error&&(said.includes(body.error)||body.error.startsWith('routineAfterRule.'))?body.error:'routineFailed',unlogged:false,routine:body?.routine??null};
 }
 // An Agent's Routines by their id, for the ones a Routine follows (#3707).
 export const routineNames=(routines:Routine[])=>Object.fromEntries(routines.map(routine=>[routine.id,routine.name||routine.prompt.slice(0,80)]));
@@ -168,9 +178,10 @@ export const warnUnlogged=(t:T,unlogged:boolean)=>{ if(unlogged) toast(t('routin
 
 // A Routine's last result (#1029), read from the Engine when the person asks for it and drawn under the row as text; a
 // run that wrote nothing, stayed silent, failed or is still going says so in words. A run the Engine holds as a session
-// opens from it (#1825), with its steps and what it ended with, read-only.
+// opens from it (#1825), with its steps and what it ended with, read-only; and a person who can write takes the result to a
+// new Conversation with the Agent (#5155, app/routine-ask.tsx).
 type LastRead={state:'loading'}|{state:'unread',older?:boolean}|{state:'found',result:Extract<RoutineLastResult,{state:'found'}>['result']};
-function LastResult({t,id,agent,routine,read,timezone,now}:{t:T,id:string,agent:string,routine:string,read:LastRead,timezone:string|null,now:string}) {
+function LastResult({t,id,agent,routine,title,read,timezone,now,canWrite}:{t:T,id:string,agent:string,routine:string,title:string,read:LastRead,timezone:string|null,now:string,canWrite:boolean}) {
  const {locale}=useI18n(); const {slug}=useParams<{slug:string}>();
  if(read.state==='loading') return <span className="rt-result" id={id} role="status"><span className="shimmer">{t('routineLastResultLoading')}</span></span>;
  if(read.state==='unread') return <span className="rt-result" id={id} role="alert">{t('routineLastResultUnread')}</span>;
@@ -183,6 +194,7 @@ function LastResult({t,id,agent,routine,read,timezone,now}:{t:T,id:string,agent:
   {result.outcome==='failed'&&result.text&&<span className="rt-result__text">{t('routineLastResultCut')}</span>}
   {(result.outcome==='text'||result.outcome==='failed')&&result.text?<span className="rt-result__text" dir="auto">{result.text}</span>:<span className="rt-result__text">{t(said[result.outcome as keyof typeof said])}</span>}
   {result.session&&<Link className="link-btn rt-result__open" href={`/c/${slug}/routines/${agent}/runs/${encodeURIComponent(result.session)}?routine=${encodeURIComponent(routine)}`}>{t('routineOpenRun')}</Link>}
+  {canWrite&&(result.outcome==='text'||result.outcome==='failed')&&result.text&&<RoutineAsk slug={slug} agent={agent} routine={title} when={fullTimeOf(locale,result.at,timezone)} text={result.text}/>}
  </span>;
 }
 
@@ -201,11 +213,11 @@ function EarlierRuns({t,id,company,agent,routine,read,timezone,now}:{t:T,id:stri
 // Settings draws the page again; the details read the Agent's list again (`onChanged`). `idPrefix` keeps the row's ids
 // apart from the same Routine's row in Settings, which can be open over the details. `flash` marks a row just made.
 // A closed row (#4465) is its name, when it runs and last ran, its next run, Run now and its switch, with whatever went
-// wrong: a last run that didn't finish, a look that failed, a change refused. The rest waits in the opened row: how it
-// differs from the Engine's defaults, its last result and earlier runs, its three forms, and (#1029) the switch that sends
+// wrong: a last run that didn't finish, with why when the model provider refused it (#5382), a look that failed, a change refused. The rest waits in the opened row: how it
+// differs from the Engine's defaults, its last result (read as the row opens, for one that has run, #5155) and earlier runs, its three forms, and (#1029) the switch that sends
 // its result to the Agent's team chat, with the line that says what it costs, for those who change Routines (a reader sees
 // only that it does). A Routine switched off says so by its switch alone.
-export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onChanged,idPrefix='rt',flash=false,hidden=false,wanted=false,names={}}:{t:T,company:string,agent:string,agentName:string,routine:Routine,canManage:boolean,now:string,onChanged?:()=>void,idPrefix?:string,flash?:boolean,hidden?:boolean,wanted?:boolean,names?:Record<string,string>}) {
+export function RoutineRow({t,company,person='',agent,agentName,routine,canManage,canWrite=canManage,now,onChanged,idPrefix='rt',flash=false,hidden=false,wanted=false,names={}}:{t:T,company:string,person?:string,agent:string,agentName:string,routine:Routine,canManage:boolean,canWrite?:boolean,now:string,onChanged?:()=>void,idPrefix?:string,flash?:boolean,hidden?:boolean,wanted?:boolean,names?:Record<string,string>}) {
  const {locale}=useI18n(); const redraw=useSettingsRedraw();
  const [pending,startTransition]=useTransition();
  const [running,setRunning]=useState(false);
@@ -216,31 +228,48 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  const [editingText,setEditingText]=useState(false);
  // How it runs beyond its schedule (#3707), one form of its own beside the text and the schedule.
  const [tuning,setTuning]=useState(false);
- const [lastResult,setLastResult]=useState<LastRead|null>(null);
+ const [lastResult,setLastResult]=useState<LastRead|null>(wanted&&routine.lastRunAt?{state:'loading'}:null);
  const [lastRuns,setLastRuns]=useState<RunsRead|null>(null);
  const title=routine.name||routine.prompt;
- const readLast=useCallback(async()=>{
-  const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine.id)}`,{cache:'no-store'}).catch(()=>null);
-  const body=await response?.json().catch(()=>null) as {error?:string,result?:Extract<LastRead,{state:'found'}>['result']}|null;
-  return response?.ok&&body&&'result' in body?{state:'found' as const,result:body.result??null}:{state:'unread' as const,older:body?.error===agentsOlder};
- },[company,agent,routine.id]);
- const showLast=async()=>{
+ // Its last result and its earlier runs are each read on a press, on a timer while a run goes on, and once the Agents were
+ // updated: each in its own order, so an older answer never says that an ended run is still going (lib/read-order.ts).
+ const [lastReads]=useState(readOrder); const [runReads]=useState(readOrder);
+ const readLast=useCallback((until?:AbortSignal)=>lastReads.take(async asked=>{
+  const read=await withinLimit(asked,async signal=>{
+   const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine.id)}`,{cache:'no-store',signal});
+   return {ok:response.ok,body:await response.json() as {error?:string,result?:Extract<LastRead,{state:'found'}>['result']}|null};
+  }).catch(()=>null);
+  const body=read?.body;
+  return read?.ok&&body&&'result' in body?{state:'found' as const,result:body.result??null}:{state:'unread' as const,older:body?.error===agentsOlder};
+ },until),[company,agent,routine.id,lastReads]);
+ const layLast=()=>void readLast().then(read=>{ if(read?.answer) setLastResult(read.answer); });
+ const layRuns=()=>void runReads.ask(signal=>readRuns(company,agent,routine.id,signal),setLastRuns);
+ const showLast=()=>{
   if(lastResult) { if(lastResult.state!=='loading') setLastResult(null); return; }
-  setLastResult({state:'loading'});
-  setLastResult(await readLast());
+  setLastResult({state:'loading'}); layLast();
  };
- const showRuns=async()=>{
+ // A Routine is opened to read what it made, so a row that has run opens on its last result, read anew each time.
+ const openRow=()=>{
+  if(!shown&&routine.lastRunAt) { setLastResult(was=>was??{state:'loading'}); layLast(); }
+  toggle();
+ };
+ const landed=useRef(false);
+ useEffect(()=>{
+  if(landed.current||!wanted||!routine.lastRunAt) return;
+  landed.current=true;
+  void readLast().then(read=>{ if(read?.answer) setLastResult(read.answer); });
+ },[wanted,routine.lastRunAt,readLast]);
+ const showRuns=()=>{
   if(lastRuns) { if(lastRuns.state!=='loading') setLastRuns(null); return; }
-  setLastRuns({state:'loading'});
-  setLastRuns(await readRuns(company,agent,routine.id));
+  setLastRuns({state:'loading'}); layRuns();
  };
  // A run still going is read again until it ends, so the result it promises shows without reopening.
  const stillRunning=lastResult?.state==='found'&&lastResult.result?.outcome==='running';
  useEffect(()=>{
   if(!stillRunning||following) return;
-  let live=true;
-  const timer=setTimeout(()=>{ void readLast().then(read=>{ if(live) setLastResult(current=>current?read:current); }); },5000);
-  return ()=>{ live=false; clearTimeout(timer); };
+  const left=new AbortController();
+  const timer=setTimeout(()=>{ void readLast(left.signal).then(read=>{ if(read?.answer) setLastResult(current=>current?read.answer:current); }); },5000);
+  return ()=>{ left.abort(); clearTimeout(timer); };
  },[stillRunning,following,lastResult,readLast]);
  // Run now (#1356): "Running" is drawn the moment it is pressed, outside the transition (whose updates draw only when it
  // ends). The press is answered once the Engine has started the run, which goes on: the row follows it from the Engine's
@@ -250,10 +279,13 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  useEffect(()=>{ changed.current=onChanged; });
  useEffect(()=>{
   if(!following) return;
-  let live=true; let timer:ReturnType<typeof setTimeout>|undefined; let missed=0;
+  const left=new AbortController(); let timer:ReturnType<typeof setTimeout>|undefined; let missed=0;
   const look=async()=>{
-   const read=await readLast();
-   if(!live) return;
+   const taken=await readLast(left.signal);
+   if(left.signal.aborted) return;
+   // A press read it again meanwhile: the run is followed from there.
+   if(!taken?.answer) { timer=setTimeout(()=>void look(),5000); return; }
+   const read=taken.answer;
    if(read.state==='unread'&&++missed<3) { timer=setTimeout(()=>void look(),5000); return; }
    setLastResult(current=>current?read:current);
    if(read.state==='found'&&read.result?.outcome==='running') { missed=0; timer=setTimeout(()=>void look(),5000); return; }
@@ -261,7 +293,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
    if(changed.current) changed.current(); else redraw.inPlace();
   };
   timer=setTimeout(()=>void look(),2000);
-  return ()=>{ live=false; clearTimeout(timer); };
+  return ()=>{ left.abort(); clearTimeout(timer); };
  },[following,readLast,redraw]);
  const id=`${idPrefix}-${routine.id}`;
  const at=new Date(now);
@@ -293,17 +325,20 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  };
  // One that made its last run is over (the Engine's `completed`), and the Engine turns none of those on again.
  const done=routine.state==='completed';
- const next=done?t('routineDoneNext'):routine.on&&routine.nextRunAt?t('routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
+ const next=done?t('routineDoneNext'):routine.on&&routine.nextRunAt?t(routine.startsAfter?'routineNextLatest':'routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
  const last=routine.lastRunAt?t(routine.lastStatus==='failed'?'routineLastFailed':'routineLast',whenOf(t,locale,routine.lastRunAt,routine.timezone,at)):'';
  // What the Routine looks at first (#4204): in sight on the closed row when the look failed or could not be read.
  const lookWrong=routine.look?.state==='unread'||routine.look?.state==='found'&&routine.look.outcome==='failed';
  const look=routine.look?.state==='unread'&&routine.look.older?<span className="rt-uses rt-facts rt-look"><AgentsOlder company={company} onUpdated={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/></span>:<LookFact t={t} look={routine.look??null} when={iso=>whenOf(t,locale,iso,routine.timezone,at)}/>;
+ // What it starts after (#5424): its own time is then the latest one.
+ const starts=routine.startsAfter; const schedule=scheduleLabel(t,routine.schedule);
  return <li className={`panel-row rt-row${flash?' is-flash':''}`} data-rt={routine.id} hidden={hidden||undefined}><span className="panel-row__icon"><SettingsIcon name="repeat"/></span>
   <div className="panel-row__text">
-   <RowOpener id={id} title={<bdi>{title}</bdi>} line={<><bdi>{scheduleLabel(t,routine.schedule)}</bdi>{last&&` ${last}`}</>} open={shown} onOpen={toggle} controls={`${id}-body`}/>
+   <RowOpener id={id} title={<bdi>{title}</bdi>} line={<><bdi>{starts?t('routineAtLatest',schedule):schedule}</bdi>{last&&` ${last}`}</>} open={shown} onOpen={openRow} controls={`${id}-body`}/>
    {(next||running||canManage&&routine.on)&&<span className="rt-meta">{next&&<span className={`rt-next${routine.on?'':' is-off'}`}>{next}</span>}
     {running?<span className="rt-running shimmer" role="status">{t('routineRunning')}</span>
      :canManage&&routine.on&&<button type="button" className="link-btn rt-run" {...whileSaving(pending)} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}</span>}
+   {routine.lastCause&&<span className="rt-uses rt-why">{t(causeKey[routine.lastCause])}<CauseFix cause={routine.lastCause}/></span>}
    {lookWrong&&look}
    {failed===agentsOlder?<span className="set-hint"><AgentsOlder company={company} onUpdated={()=>setFailed(null)}/></span>:failed&&<span className="set-err" role="alert">{t(failed)}</span>}
    <div className="row-body" id={`${id}-body`} ref={body} hidden={!shown}>
@@ -313,6 +348,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
     {routine.skills.length>0&&<span className="rt-uses__skills">{t('routineUsesSkills')} <bdi dir="ltr">{routine.skills.join(', ')}</bdi></span>}</span>}
    <RoutineFacts t={t} routine={routine} names={names}/>
    {!lookWrong&&look}
+   {starts&&(starts.state==='unread'&&starts.older?<span className="rt-uses rt-facts rt-starts"><AgentsOlder company={company} onUpdated={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/></span>:<StartsFact t={t} starts={starts} when={iso=>whenOf(t,locale,iso,routine.timezone,at)}/>)}
    <span className="rt-meta">
     <button type="button" className="link-btn rt-last" aria-expanded={!!lastResult} aria-controls={lastResult?`${id}-last`:undefined} aria-label={lastResult?undefined:t('routineLastResultLabel',title)} onClick={()=>void showLast()}>{lastResult?t('routineLastResultHide'):t('routineLastResult')}</button>
     <button type="button" className="link-btn rt-runs-btn" aria-expanded={!!lastRuns} aria-controls={lastRuns?`${id}-runs`:undefined} aria-label={lastRuns?undefined:t('routineEarlierRunsLabel',title)} onClick={()=>void showRuns()}>{lastRuns?t('routineEarlierRunsHide'):t('routineEarlierRuns')}</button>
@@ -323,15 +359,15 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
      <button type="button" className="switch" role="switch" aria-checked={routine.toTeamChat} aria-label={t('routineToTeamChatLabel',title)} aria-describedby={`${id}-chat-d`} {...whileSaving(pending)} onClick={()=>act('deliver',{routine:routine.id,toTeamChat:!routine.toTeamChat})}/>
      <span className="rt-chat__text"><span className="rt-chat__t" aria-hidden="true">{t('routineToTeamChat')}</span><span className="rt-chat__d" id={`${id}-chat-d`}><bdi>{t('routineToTeamChatCost',agentName)}</bdi></span></span></span>
     :routine.toTeamChat&&<span className="rt-chat rt-chat__d">{t('routineSendsToTeamChat')}</span>}
-   {lastResult?.state==='unread'&&lastResult.older?<span className="rt-result" id={`${id}-last`}><AgentsOlder company={company} onUpdated={()=>void readLast().then(setLastResult)}/></span>:lastResult&&<LastResult t={t} id={`${id}-last`} agent={agent} routine={routine.id} read={lastResult} timezone={routine.timezone} now={now}/>}
-   {lastRuns?.state==='unread'&&lastRuns.older?<span className="rt-result rt-runs" id={`${id}-runs`}><AgentsOlder company={company} onUpdated={()=>void readRuns(company,agent,routine.id).then(setLastRuns)}/></span>:lastRuns&&<EarlierRuns t={t} id={`${id}-runs`} company={company} agent={agent} routine={routine.id} read={lastRuns} timezone={routine.timezone} now={now}/>}
-   {editingText&&<RoutineEditor t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-x-${routine.id}`} onClose={closeEditor}
+   {editingText&&<RoutineEditor t={t} company={company} person={person} agent={agent} routine={routine} idPrefix={`${idPrefix}-x-${routine.id}`} onClose={closeEditor}
     onChanged={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/>}
-   {tuning&&<RoutineOptionsForm t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-o-${routine.id}`} onClose={closeTuning}
+   {tuning&&<RoutineOptionsForm t={t} company={company} agent={agent} agentName={agentName} routine={routine} idPrefix={`${idPrefix}-o-${routine.id}`} onClose={closeTuning}
     onChanged={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/>}
    {editing&&<SchedulePicker t={t} idPrefix={`${idPrefix}-e-${routine.id}`} initial={routine.schedule.kind==='once'&&routine.nextRunAt?onceFormOf(routine.nextRunAt):formOf(routine.schedule.expr)} busy={pending} submitLabel={t('routineSave')}
     onCancel={closeChange} onSubmit={form=>act('change',{routine:routine.id,schedule:cronOf(form),timezone:routine.timezone},()=>{ closeChange(); toast(t('routineSaved')); })}
     onDelete={()=>act('delete',{routine:routine.id},()=>toast(t('routineDeleted',title)))} deleteLabel={t('routineDeleteLabel',title)}/>}
+   {lastResult?.state==='unread'&&lastResult.older?<span className="rt-result" id={`${id}-last`}><AgentsOlder company={company} onUpdated={layLast}/></span>:lastResult&&<LastResult t={t} id={`${id}-last`} agent={agent} routine={routine.id} title={title} read={lastResult} timezone={routine.timezone} now={now} canWrite={canWrite}/>}
+   {lastRuns?.state==='unread'&&lastRuns.older?<span className="rt-result rt-runs" id={`${id}-runs`}><AgentsOlder company={company} onUpdated={layRuns}/></span>:lastRuns&&<EarlierRuns t={t} id={`${id}-runs`} company={company} agent={agent} routine={routine.id} read={lastRuns} timezone={routine.timezone} now={now}/>}
    </div>
   </div>
   {canManage&&!done?<button type="button" className="switch" role="switch" aria-checked={routine.on} aria-labelledby={id} {...whileSaving(pending)} onClick={()=>act(routine.on?'pause':'resume',{routine:routine.id})}/>
@@ -387,19 +423,20 @@ export function SchedulePicker({t,idPrefix,initial,busy,submitLabel,onSubmit,onC
 
 // A new Routine, made in Settings on the chosen Agent's own profile: what to do in the person's words and when, and
 // where its result arrives (#1824: the Agent's team chat, checked by default as a result nobody reads does nothing).
-// `onAdded` hands the Engine's answer back, so the list can mark the row it draws next (#1782).
-function NewRoutine({t,company,agents,agent,onClose,onAdded}:{t:T,company:string,agents:AgentRoutines[],agent:string,onClose:()=>void,onAdded:(routine:Routine|null)=>void}) {
+// `onAdded` hands the Engine's answer back, so the list can mark the row it draws next (#1782). What to do is kept in the
+// person's browser until it is added or cancelled (#5222, app/kept-text.ts).
+function NewRoutine({t,company,person,agents,agent,onClose,onAdded}:{t:T,company:string,person:string,agents:AgentRoutines[],agent:string,onClose:()=>void,onAdded:(routine:Routine|null)=>void}) {
  const redraw=useSettingsRedraw();
  const [pending,startTransition]=useTransition();
  const [who,setWho]=useState(agent);
- const [what,setWhat]=useState('');
+ const kept=useKeptText(person,`routine:${company}:new`); const what=kept.text;
  const [deliver,setDeliver]=useState(true);
  const [empty,setEmpty]=useState(false);
  const [failed,setFailed]=useState<string|null>(null);
  useEffect(()=>{ document.getElementById('rt-new')?.focus(); },[]);
 
  const chatName=agents.find(each=>each.agent===who)?.name??'';
- return <div className="panel-card rt-new"><SchedulePicker t={t} idPrefix="rt-n" initial={null} busy={pending} submitLabel={t('routineAddButton')} onCancel={onClose}
+ return <div className="panel-card rt-new"><SchedulePicker t={t} idPrefix="rt-n" initial={null} busy={pending} submitLabel={t('routineAddButton')} onCancel={()=>{ kept.clear(); onClose(); }}
   check={()=>{ const ok=what.trim().length>0; setEmpty(!ok); if(!ok) document.getElementById('rt-new')?.focus(); return ok; }}
   footer={<div className="rt-field"><label className="rt-skill"><input type="checkbox" checked={deliver} onChange={event=>setDeliver(event.target.checked)}/>
    <span className="rt-skill__text"><bdi>{t('routineAddToTeamChat',chatName)}</bdi></span></label></div>}
@@ -417,13 +454,13 @@ function NewRoutine({t,company,agents,agent,onClose,onAdded}:{t:T,company:string
    else { toast(t('routineAdded',title)); warnUnlogged(t,unlogged); }
    // Add keeps the focus while the list is read, so a read that fails leaves a control under the person (#1782); the new
    // row takes the focus once it is drawn (`RoutinesSection`).
-   onClose(); onAdded(routine??null); redraw.inPlace();
+   kept.clear(); onClose(); onAdded(routine??null); redraw.inPlace();
   })}>
   {agents.length>1&&<div className="rt-field"><label className="rt-field__l" htmlFor="rt-n-agent">{t('routineAgent')}</label>
    <select className="set-input" id="rt-n-agent" value={who} onChange={event=>setWho(event.target.value)}>{agents.map(each=><option key={each.agent} value={each.agent}>{each.name}</option>)}</select></div>}
   <div className="rt-field"><label className="rt-field__l" htmlFor="rt-new">{t('routineWhat')}</label>
    <input className="set-input" id="rt-new" dir="auto" maxLength={4000} placeholder={t('routineWhatHint')} value={what} aria-invalid={empty} aria-describedby={empty?'rt-err':undefined}
-    onChange={event=>{ setWhat(event.target.value); if(empty) setEmpty(false); }}/></div>
+    onChange={event=>{ kept.write(event.target.value); if(empty) setEmpty(false); }}/></div>
   {empty&&<span className="panel-form__err" id="rt-err">{t('routineWhatEmpty')}</span>}
   {failed&&<span className="set-err" role="alert">{t(failed)}</span>}
  </SchedulePicker></div>;
@@ -436,30 +473,31 @@ function NewRoutine({t,company,agents,agent,onClose,onAdded}:{t:T,company:string
 // for its own. A part refused or not kept says why, and the row shows what the Engine holds.
 type Choices={state:'loading'}|{state:'unread'}|({state:'found'}&Omit<Extract<RoutineChoices,{state:'found'}>,'state'>);
 const modelText=(model:{provider:string|null,model:string}|null)=>model?`${model.provider??''}${model.provider&&model.model?'/':''}${model.model}`:'';
-function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T,company:string,agent:string,routine:Routine,idPrefix:string,onClose:()=>void,onChanged:()=>void}) {
+function RoutineEditor({t,company,person,agent,routine,idPrefix,onClose,onChanged}:{t:T,company:string,person:string,agent:string,routine:Routine,idPrefix:string,onClose:()=>void,onChanged:()=>void}) {
  const [pending,startTransition]=useTransition();
  const [name,setName]=useState(routine.name);
- const [text,setText]=useState(routine.prompt);
+ // A text left unsaved is in the field again (#5222), over the text it was started from: one changed meanwhile is refused on Save.
+ const kept=useKeptText(person,`routine:${agent}:${routine.id}`); const [startedFrom]=useState(kept.from??routine.prompt);
+ const [text,setText]=useState(kept.restored?kept.text:routine.prompt);
+ const close=()=>{ kept.clear(); onClose(); };
  const [model,setModel]=useState(modelText(routine.model));
  const [skills,setSkills]=useState<string[]>(routine.skills);
  // What the form opened with, moved on by each part a Save got through: a part the person did not touch is never sent,
  // even when the row was read again under it (another person's change to it stays), and a part saved and then put back
  // is sent again.
- const opened=useRef({name:routine.name,prompt:routine.prompt,model:modelText(routine.model),skills:routine.skills});
+ const opened=useRef({name:routine.name,prompt:startedFrom,model:modelText(routine.model),skills:routine.skills});
  const [empty,setEmpty]=useState(false);
  const [failed,setFailed]=useState<string[]>([]);
  // The text another person saved while this one was being written: nothing was written over it, and the next Save is over it.
  const [theirs,setTheirs]=useState<string|null>(null);
- const [choices,setChoices]=useState<Choices>({state:'loading'});
+ const [choices,setChoices]=useState<Choices>({state:'loading'}); const [reads]=useState(readOrder);
  useEffect(()=>{
-  let live=true;
-  void fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'})
-   .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.models)&&Array.isArray(body?.skills)?{state:'found' as const,...body}:{state:'unread' as const}; })
-   .catch(()=>({state:'unread' as const}))
-   .then(read=>{ if(live) setChoices(read); });
+  const leave=reads.ask<Choices>(asked=>withinLimit(asked,signal=>fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store',signal})
+   .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.models)&&Array.isArray(body?.skills)?{state:'found' as const,...body}:{state:'unread' as const}; }))
+   .catch(()=>({state:'unread' as const})),setChoices);
   document.getElementById(`${idPrefix}-name`)?.focus();
-  return ()=>{ live=false; };
- },[company,agent,idPrefix]);
+  return leave;
+ },[company,agent,idPrefix,reads]);
  const found=choices.state==='found'?choices:null;
  // What the Routine holds is always a choice, even one no longer offered, so the form never shows it as changed.
  const held=modelText(routine.model);
@@ -492,9 +530,10 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
    const errors:string[]=[]; let done=0; let unlogged=false;
    for(const [action,fields] of changes) {
     const answer=await send(company,agent,action,{routine:routine.id,...fields});
-    if(answer.error==='routineTextChanged'&&answer.routine) { const {prompt}=answer.routine; opened.current={...opened.current,prompt}; setTheirs(prompt); }
+    if(answer.error==='routineTextChanged'&&answer.routine) { const {prompt}=answer.routine; opened.current={...opened.current,prompt}; kept.write(text,prompt); setTheirs(prompt); }
     if(answer.error) { errors.push(answer.error); continue; }
     done++; unlogged||=answer.unlogged;
+    if(action==='edit'&&promptChanged) kept.clear();
     if(action==='edit') opened.current={...opened.current,...(nameChanged?{name:name.trim()}:{}),...(promptChanged?{prompt:text.trim()}:{})};
     if(action==='model') opened.current={...opened.current,model};
     if(action==='skills') opened.current={...opened.current,skills};
@@ -504,7 +543,7 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
    if(errors.length) { setFailed([...new Set(errors)]); warnUnlogged(t,unlogged); return; }
    if(done) toast(t('routineEdited',name.trim()||text.trim().slice(0,40)));
    warnUnlogged(t,unlogged);
-   onClose();
+   close();
   });
  };
  const toggle=(skill:string,on:boolean)=>setSkills(current=>on?[...current.filter(each=>each!==skill),skill].sort((a,b)=>skillNames.indexOf(a)-skillNames.indexOf(b)):current.filter(each=>each!==skill));
@@ -512,8 +551,8 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
   <div className="rt-field"><label className="rt-field__l" htmlFor={`${idPrefix}-name`}>{t('routineName')}</label>
    <input className="set-input" id={`${idPrefix}-name`} dir="auto" maxLength={200} value={name} onChange={event=>setName(event.target.value)}/></div>
   <div className="rt-field"><label className="rt-field__l" htmlFor={`${idPrefix}-text`}>{t('routineWhat')}</label>
-   <textarea className="set-input set-textarea" id={`${idPrefix}-text`} dir="auto" maxLength={4000} value={text} aria-invalid={empty} aria-describedby={empty?`${idPrefix}-err`:undefined}
-    onChange={event=>{ setText(event.target.value); if(empty) setEmpty(false); }}/></div>
+   <textarea className="set-input set-textarea" id={`${idPrefix}-text`} dir="auto" maxLength={4000} data-pasted="words" value={text} aria-invalid={empty} aria-describedby={empty?`${idPrefix}-err`:undefined}
+    onChange={event=>{ setText(event.target.value); kept.write(event.target.value,opened.current.prompt); if(empty) setEmpty(false); }} onKeyDown={saveFormKey}/></div>
   {empty&&<span className="panel-form__err" id={`${idPrefix}-err`}>{t('routineWhatEmpty')}</span>}
   {choices.state==='loading'&&<p className="set-hint shimmer" role="status">{t('routineChoicesLoading')}</p>}
   {choices.state==='unread'&&<p className="set-hint" role="status">{t('routineChoicesUnread')}</p>}
@@ -533,7 +572,7 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
   {failed.map(error=><span key={error} className="set-err" role="alert">{t(error)}</span>)}
   {theirs!==null&&<span className="rt-result__text" dir="auto">{theirs}</span>}
   <div className="panel-form__row panel-form__row--end">
-   <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={()=>{ if(!pending) onClose(); }}>{t('routineCancel')}</button>
+   <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={()=>{ if(!pending) close(); }}>{t('routineCancel')}</button>
    <button type="submit" className="btn btn--primary btn--sm" {...whileSaving(pending)}>{t('routineSave')}</button></div>
  </form>;
 }

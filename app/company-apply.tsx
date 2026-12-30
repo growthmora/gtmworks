@@ -84,7 +84,7 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
   // Undo applies the one value they all held before (`restorable`), to the Agents this apply wrote alone; an Undo itself
   // offers none.
   const wrote=outcomes.filter(row=>row.outcome==='written'&&typeof row.agent==='string').map(row=>String(row.agent));
-  toast(applied,restore!==undefined&&restore!==sent&&wrote.length?{action:{label:t('settingsUndo'),run:()=>{ void apply(restore,{undoes:{agents:wrote,holds:sent}}); }}}:{});
+  toast(applied,restore!==undefined&&restore!==sent&&wrote.length?{action:{label:t('settingsUndo'),undoes:true,run:()=>{ void apply(restore,{undoes:{agents:wrote,holds:sent}}); }}}:{});
   return true;
  };
  // A choice saves at once; the value every read Agent already holds changes nothing.
@@ -93,7 +93,7 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
  // Agents that held different values are not offered an Undo that would write the most held one over the others.
  const restorable=differ===0&&!unread.length&&common!==undefined&&writable(common)?common:undefined;
  const pick=(next:string|null)=>{ if(applying||(next===common&&!differ&&!missed.length&&!missing.length&&picked===undefined)) return; void apply(next,{restore:restorable}); };
- return {value,pick,choose:apply,common,restorable,differ,read:agents.length-unread.length,unread,applying,saved,error,missed,missing};
+ return {value,values,pick,choose:apply,common,restorable,differ,read:agents.length-unread.length,unread,applying,saved,error,missed,missing};
 }
 export type CompanyApply=ReturnType<typeof useCompanyApply>;
 

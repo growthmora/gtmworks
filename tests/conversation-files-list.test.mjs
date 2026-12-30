@@ -28,19 +28,16 @@ const profile='ag-files', company=randomUUID(), person=randomUUID(), work=`/work
 const plugin=fileURLToPath(new URL('lib/engine/gtmworks-plugin',root));
 // The plugin's read of each session's rows, whole and past the newest `skip` told, with the Engine's store played by the rows.
 const script=String.raw`
-import contextlib, importlib.util, json, pathlib, sys
+import importlib.util, json, pathlib, sys
 spec = importlib.util.spec_from_file_location('session_reads', pathlib.Path(sys.argv[1]) / 'session_reads.py')
 reads = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(reads)
-reads.tip = lambda conn, sid, *walk: sid
 class Store:
-    def __init__(self, rows, lineage): self.rows, self.lineage, self.asked = rows, lineage, []
-    def get_session(self, sid): return None if sid == 'nobody' else {'id': sid}
-    @contextlib.contextmanager
-    def _read_ctx(self): yield None
-    def _resume_lineage_ids(self, sid): return [sid] * self.lineage
-    def get_messages(self, sid, limit, offset, latest, include_compacted, include_ancestors):
-        assert latest and include_compacted and include_ancestors
+    def __init__(self, rows, parts): self.rows, self.parts, self.asked = rows, parts, []
+    def session(self, sid): return None if sid == 'nobody' else {'id': sid}
+    def landing(self, sid): return sid
+    def lineage(self, sid): return [sid] * self.parts
+    def messages(self, sid, limit, offset):
         self.asked.append([limit, offset])
         end = max(0, len(self.rows) - offset)
         return self.rows[0 if limit is None else max(0, end - limit):end]
@@ -48,16 +45,16 @@ out = []
 for rows in json.load(sys.stdin):
     db = Store(rows, 1); told = []; answers = 0; more = True
     while more:
-        landed, part, more = reads.files(db, 's', skip=len(told), show=lambda page: [dict(each, shown=True) for each in page], sql=(None, None, 1)); told = part + told; answers += 1
+        landed, part, more = reads.files(db, 's', skip=len(told), show=lambda page: [dict(each, shown=True) for each in page]); told = part + told; answers += 1
     whole = Store(rows, 2)
-    out.append({'rows': told, 'answers': answers, 'asked': db.asked, 'same': reads.files(whole, 's', sql=(None, None, 1))[1] == reads.files(db, 's', sql=(None, None, 1))[1], 'once': whole.asked})
+    out.append({'rows': told, 'answers': answers, 'asked': db.asked, 'same': reads.files(whole, 's')[1] == reads.files(db, 's')[1], 'once': whole.asked})
 refused = []
 for sid, skip in (('a b', 0), ('s', -1), ('s', True)):
     try:
-        reads.files(Store([], 1), sid, skip=skip, sql=(None, None, 1)); refused.append('accepted')
+        reads.files(Store([], 1), sid, skip=skip); refused.append('accepted')
     except ValueError:
         refused.append('ValueError')
-print(json.dumps({'sessions': out, 'missing': reads.files(Store([], 1), 'nobody', sql=(None, None, 1)), 'refused': refused}))
+print(json.dumps({'sessions': out, 'missing': reads.files(Store([], 1), 'nobody'), 'refused': refused}))
 `;
 function told(sessions) {
  const run=spawnSync('python3',['-c',script,plugin],{encoding:'utf8',input:JSON.stringify(sessions),maxBuffer:64*1024*1024});
@@ -88,6 +85,7 @@ const turns={
  'a stopped Turn whose last words name none':{rows:()=>[says('Go on'),...works(`So far: ${tag('early.md')}`),...works('Now the second part'),at('assistant','',{display_kind:'hidden',display_metadata:{interrupted:true}})],names:[]},
  'a Turn cut before it replied':{rows:()=>[says('Once more'),...works(`Saved ${tag('cut.md')}`),...works('')],names:['cut.md']},
  'the words above an answered question':{rows:()=>[says('Pick for me'),...works(`Two drafts: ${tag('drafts.pdf')}`,'clarify',question,{responses:[{status:'answered',user_response:'A'}]}),replies('A it is.')],names:['drafts.pdf']},
+ 'an image that went with an answer (#5400)':{rows:()=>[says('Pick for me'),...works('','clarify',{questions:[...question.questions,{question:'And why?'}]},{responses:[1,2].map(()=>({status:'answered',user_response:`This one\n@image:${image('dddddddd')}`}))}),replies('Clear.')],names:['image']},
  'the words above a Permission request':{rows:()=>[says('Publish it'),...works(`This one: ${tag('post.png')}`,'terminal',{command:'publish'},{output:'x'.repeat(3000),approval:'Command required approval (publish) and was approved by the user.'}),replies('Published.')],names:['post.png']},
  'a Turn steered':{rows:()=>[says('Write it'),...works(`First ${tag('before-steer.md')}`),says('Shorter please',{display_kind:'steer'}),replies(tag('after-steer.md'))],names:['after-steer.md']},
  'a model switched in the middle of a Turn':{rows:()=>[says('Write more'),...works(`Now ${tag('before-switch.md')}`),says('[System: The active model for this chat has changed to another.]',{display_kind:'model_switch'}),replies('All done, nothing to attach.')],names:['before-switch.md']},
@@ -154,7 +152,7 @@ test('a file an old reply names is listed past 1,100 newer messages',async()=>{
   const connection={address:fake.address,managementAddress:fake.managementAddress,key:'test-only-key',profile};
   const read=session=>readSessionFiles(connection,session);
   const number=Number.parseInt(createHash('sha1').update(messages[1].message_uid).digest('hex').slice(0,10),16);
-  const old=[{key:`f${number}-0`,name:'old.pdf',author:'agent',image:false,size:7,at:new Date(messages[1].timestamp*1000).toISOString(),state:'found'}];
+  const old=[{key:`f${number}-0`,message:number,name:'old.pdf',author:'agent',image:false,size:7,at:new Date(messages[1].timestamp*1000).toISOString(),state:'found'}];
   assert.deepEqual(await listed(read),old);
   // Told in parts, the older rows asked for next.
   const readWhole=async()=>{ fake.settings.pluginFilesGone=false; try { return await read('s-files'); } finally { fake.settings.pluginFilesGone=true; } };

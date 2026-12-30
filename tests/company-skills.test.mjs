@@ -175,10 +175,19 @@ test('a skill is switched off and on for one Agent\'s own profile, checked and l
   assert.deepEqual(await setSkillEnabled({...driverTarget(fake,agentProfile(writer))},{name:'hermes-agent',enabled:false}),{state:'essential'});
   assert.equal(fake.settings.managementRequests.length,asked);
   assert.equal((await readSkills(driverTarget(fake,agentProfile(writer)))).skills.some(skill=>skill.name==='hermes-agent'),false);
+  // The Skill the Engine loads into every reviewing Agent (#5018) is switched on where it is off, and never off.
+  fake.settings.skills.get(agentProfile(writer)).set('sdlc-review',skillMd('sdlc-review')); fake.settings.skillsOff.add(`${agentProfile(writer)}:sdlc-review`);
+  const reviews=async()=>(await readSkills(driverTarget(fake,agentProfile(writer)))).skills.find(skill=>skill.name==='sdlc-review');
+  assert.deepEqual([(await reviews()).needed,(await reviews()).enabled],[true,false]);
+  assert.deepEqual(await toggle(writer,'sdlc-review',true),{state:'changed',name:'sdlc-review'});
+  assert.deepEqual(await toggle(writer,'sdlc-review',false),{state:'needed',name:'sdlc-review'});
+  assert.deepEqual(await setSkillEnabled({...driverTarget(fake,agentProfile(writer))},{name:'sdlc-review',enabled:false}),{state:'needed'});
+  assert.equal((await reviews()).enabled,true);
+  assert.equal(session.logged.length,3);
   const refused=sessions(fake,{refuse:'skillNotAllowed'});
   assert.deepEqual(await toggle(writer,'weekly-recap',false,refused.db),{state:'notAllowed',name:'weekly-recap'});
-  assert.equal((await writerSkills())?.[0].enabled,true);
-  assert.equal(session.logged.length,2);
+  assert.equal((await writerSkills())?.find(skill=>skill.name==='weekly-recap')?.enabled,true);
+  assert.equal(session.logged.length,3);
  } finally { await fake.close(); }
 });
 
