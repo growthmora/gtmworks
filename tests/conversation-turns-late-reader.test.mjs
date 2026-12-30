@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { openTurn, openTurns, sendTurn, steerTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
-import { foldedLines } from '../lib/live-steps.mjs';
+import { foldedLines, withThought } from '../lib/live-steps.mjs';
+import { turnRounds } from '../lib/conversation-rounds.mjs';
 import { fake, connection, until, liveOf, ended, asking, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs).
@@ -19,11 +20,11 @@ function reader(conversation) {
 }
 /** What a page holds once it read the lines, by the page's own rules (app/conversation/engine-run.ts). Times are left out. */
 function stands(lines) {
- const page={sends:[],view:null,details:{},reply:'',thought:'',thinking:false,wait:'',steers:{},cards:{},settled:{},end:null};
+ const page={sends:[],view:null,details:{},reply:'',thoughts:[],thinking:false,wait:'',steers:{},cards:{},settled:{},end:null};
  for(const line of lines) {
   if('sent' in line) { const {ago:_ago,...sent}=line.sent; page.sends=[...page.sends.filter(each=>each.turn!==sent.turn),sent]; }
   else if('detail' in line) { const {call,...detail}=line.detail; page.details[call]=detail; }
-  else if('thought' in line) { page.thought+=line.thought; page.thinking=!line.over; page.wait=''; }
+  else if('thought' in line) { page.thoughts=withThought(page.thoughts,line); page.thinking=!line.over; page.wait=''; }
   else if('delta' in line) { page.reply+=line.delta; page.thinking=false; page.wait=''; }
   else if('wait' in line) page.wait=line.wait;
   else if('steer' in line) page.steers[line.steer.id]=line.steer;
@@ -82,6 +83,30 @@ test('the words so far come as one line, each new one as it comes, and a thought
  const page=stands(late.lines);
  assert.equal(page.reply,'The plan is ready to read.'); assert.equal(page.end.run,sent.turn);
  await late.stop();
+});
+
+// #5523: the order in which the Agent thought and made its calls.
+test('a reader who joins in the middle is told the thinking and the calls in the order they happened, as one who followed from the start',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'THINK Look first.\nDELAY 1\nCALL skills_list {}\nCALL skills_list {}\nTHINK Now the totals.\nCALL skills_list {}\nTHINK Enough.\nHOLD\nREPLY done'});
+ const first=reader(conversation);
+ await until(()=>first.lines.some(line=>line.thought),'the first thinking');
+ fake.settings.chat.release(liveOf(session).live);
+ await until(()=>first.lines.some(line=>line.thought?.includes('Enough')),'the last thinking');
+ const late=reader(conversation);
+ await until(()=>late.lines.some(line=>line.thought?.includes('Enough')),'the late reader to be told');
+ const order=lines=>{ const page=stands(lines); return turnRounds(page.view.steps,page.thoughts).map(round=>[round.thought?.text.trim(),round.steps.length]); };
+ assert.deepEqual(order(first.lines),[['Look first.',2],['Now the totals.',1],['Enough.',0]]);
+ assert.deepEqual(order(late.lines),order(first.lines));
+ const pieces=late.lines.filter(line=>line.thought);
+ assert.deepEqual(pieces.map(line=>[line.after,line.over??false]),[[0,true],[2,true],[3,false]],'one line for each piece, the last still being written');
+ assert.deepEqual(stands(late.lines),stands(first.lines));
+ // The Engine kept each piece on the row of the call it led to, which is where the stored reply reads them.
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+ assert.deepEqual(fake.settings.sessions.get(session).messages.filter(row=>row.role==='assistant').map(row=>row.reasoning??null),['Look first.',null,'Now the totals.','Enough.']);
+ await Promise.all([first.stop(),late.stop()]);
 });
 
 test('a message is told with how long ago it was sent, so a page opened later draws its own time',async()=>{

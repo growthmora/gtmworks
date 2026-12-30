@@ -65,6 +65,8 @@
   "stepPlanBoard": "Working on the Plan board",
   "stepGtmworks": "Working in gtmworks",
   "stepsUsedTook": "{0} · {1}",
+  "stepsEarlier": "{0} earlier",
+  "stepsShowEarlier": "Show {0} earlier",
   "stepLine": "{0} · {1}",
   "stepRunning": "Running",
   "stepRunningFor": "Running for {0}",

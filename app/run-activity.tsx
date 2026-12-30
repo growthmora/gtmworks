@@ -9,13 +9,13 @@
 import { useState, type ReactNode } from 'react';
 import { AgentFace } from '@/components/agent-face';
 import { useAgentState } from '@/app/sidebar-live';
-import { StepsList, rawLine, type StepsBidiText, type StepsText } from '@/app/run-steps';
+import { rawLine, type StepsBidiText, type StepsText } from '@/app/run-steps';
 import { RunningTime } from '@/app/running-time';
 import type { LiveView } from '@/lib/live-steps.mjs';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import { anyAgent, takeFileTags } from '@/lib/media-tags.mjs';
 import { AgentBubble, ReplyTurn } from '@/app/agent-reply';
-import { ThinkingBlock } from '@/app/thinking-block';
+import { TurnWork, type Folds } from '@/app/turn-work';
 import type { Thought } from '@/lib/conversations';
 
 // The Run's view while the place it works in waits on it, null while there is none to draw: nothing works, or no Run has
@@ -33,18 +33,18 @@ export type LiveRun=Omit<LiveView,'now'>&{now:(NonNullable<LiveView['now']>&OnCl
 const wordsOf=(reply:string|undefined)=>reply?takeFileTags(reply,anyAgent).body:'';
 
 // The reply that lands after live steps (#646) or live words (#4775) were drawn takes their place: the turn it is drawn in
-// does not rise in again, then or as a later one lands, and its list is drawn open if the person opened the live one.
+// does not rise in again, then or as a later one lands.
 // `newest` is the newest reply now, `reply` the words of the one being written. A Run whose events ended is over once a
 // newer reply lands, so its view is no longer drawn, though the place may still wait on a next Run (a queued turn, or the
 // next Agent a message called) that is not read yet; a Run still streaming is never taken for over, whatever else the
 // place draws meanwhile. A Run drawn live has landed once it is drawn no more: nothing works, it is over, or the place
-// follows another Run already. Whether the live list is open is kept here, per Run, so a read again of the same Run draws
-// it as it was. Kept as state from the render before, as React keeps it.
+// follows another Run already. The groups of its Steps the person opened or closed are kept here, per Run (`folds`, #5523), so a
+// read again of the same Run draws them as they were. Kept as state from the render before, as React keeps it.
 // `tookPlaceOf` (#5124): the Run whose live turn a stored reply replaced in one draw, whose key it keeps, so its elements
 // stay under a press. A reply drawn before its live turn went keeps its own, and a Run drawn live again takes its key back.
 export function useLanding<Id>({working,live,reply,newest}:{working:boolean,live:LiveRun|null,reply?:string,newest:Id|null}) {
- const [shown,setShown]=useState<string|null>(null); const [landed,setLanded]=useState<ReadonlyMap<Id,boolean>>(()=>new Map());
- const [openRun,setOpenRun]=useState<string|null>(null);
+ const [shown,setShown]=useState<string|null>(null); const [landed,setLanded]=useState<ReadonlySet<Id>>(()=>new Set());
+ const [left,setLeft]=useState<{run:string,held:ReadonlyMap<string,boolean>}|null>(null);
  const [ended,setEnded]=useState<{run:string,newest:Id|null}|null>(null);
  if(live?.ended&&ended?.run!==live.run) setEnded({run:live.run,newest});
  const [seen,setSeen]=useState(newest); const [places,setPlaces]=useState<ReadonlyMap<string,Id>>(()=>new Map());
@@ -53,12 +53,12 @@ export function useLanding<Id>({working,live,reply,newest}:{working:boolean,live
  const drawn=working&&!over?live:null;
  if(shown!==null&&shown!==drawn?.run) {
   setShown(null);
-  if(newest!==null) { setLanded(new Map([...landed,[newest,openRun===shown]])); if(newest!==seen) setPlaces(new Map([...places,[shown,newest]])); }
+  if(newest!==null) { setLanded(new Set([...landed,newest])); if(newest!==seen) setPlaces(new Map([...places,[shown,newest]])); }
  }
  else if(drawn&&shown===null&&(drawn.steps.length||wordsOf(reply))) setShown(drawn.run);
  const run=live?.run??null;
- return {view:over?null:live,open:run!==null&&openRun===run,toggled:(open:boolean)=>setOpenRun(open?run:null),
-  landed:(id:Id)=>landed.has(id),opened:(id:Id)=>landed.get(id)===true,
+ const folds:Folds={held:left&&left.run===run?left.held:new Map(),toggled:(group,open)=>{ if(run!==null) setLeft(now=>({run,held:new Map([...(now?.run===run?now.held:[]),[group,open]])})); }};
+ return {view:over?null:live,folds,landed:(id:Id)=>landed.has(id),
   tookPlaceOf:(id:Id)=>[...places].find(([held,reply])=>reply===id&&held!==drawn?.run)?.[0]};
 }
 
@@ -102,24 +102,23 @@ function ActivityLine({view,senderAbove=false,writing,thinking=false,wait='',sum
  </p>;
 }
 
-// The Agent's turn while it works, from the moment the person sent (#694): its sender line, and once a step ended the
-// steps it finished so far (`view`, null until the Run's live read answers), in the list the reply will carry, open as
-// the person left it for this Run (`open`, `toggled`). `reply` (#876): the reply's words so far, as the model writes them.
+// The Agent's turn while it works, from the moment the person sent (#694): its sender line, then its thinking so far (`thoughts`,
+// #1487) and the steps it finished (`view`, null until the Run's live read answers) in the order they happened (#5523), the last
+// piece of thinking live while the model reasons now (`thinking`), the newest group of steps open (`standing`), and each group as
+// the person left it for this Run (`folds`). `reply` (#876): the reply's words so far, as the model writes them.
 // `children`: what the Run waits on its person for, drawn under its words (#878: a question or a request to act).
 // `details` (#1475): what each call of the open Turn opens to, by its `call`, as its live read sent it; the call made now
 // (a Turn on the socket names its calls) is drawn running at the end of the list, so it opens to its arguments and fills in its answer once it ends.
-// `thought` (#1487): a socket Turn's thinking so far, above its Steps, live while the model reasons now (`thinking`).
 // Called by Turn (app/conversation/turn.tsx), never drawn as a component of its own: the stored reply is the same Turn, so
 // what is pressed or open in the live one stays (#5124).
-export type LiveReply={view:LiveRun|null,agent:string,face:string,open:boolean,toggled:(open:boolean)=>void,reply?:string,thought?:Thought|null,thinking?:boolean,before?:Map<string,number>,details?:ReadonlyMap<string,StepDetail>,boards?:ReactNode,children?:ReactNode};
-export function liveReply({view,agent,face,open,toggled,reply,thought,thinking=false,before,details,boards,children}:LiveReply,c:StepsText,cb:StepsBidiText) {
+export type LiveReply={view:LiveRun|null,agent:string,face:string,standing?:boolean,folds:Folds,reply?:string,thoughts?:readonly Thought[],thinking?:boolean,before?:Map<string,number>,details?:ReadonlyMap<string,StepDetail>,boards?:ReactNode,children?:ReactNode};
+export function liveReply({view,agent,face,standing=true,folds,reply,thoughts,thinking=false,before,details,boards,children}:LiveReply,c:StepsText,cb:StepsBidiText) {
  const written=wordsOf(reply);
  // The call made now, drawn running at the end of the list where its view names it (#1475).
  const running=details&&view?.now?.call?view.now:null;
  return <ReplyTurn className="turn turn--agent msg" data-live
   sender={<><LiveFace face={face}/><bdi>{agent}</bdi></>}
-  thought={thought&&<ThinkingBlock thought={thought} live={thinking} c={c}/>}
-  steps={(!!view?.steps.length||!!running)&&<StepsList steps={{list:running?[...view?.steps??[],{...running,state:'started'}]:view?.steps??[],seconds:null}} c={c} cb={cb} opened={open} toggled={toggled}
+  work={(!!view?.steps.length||!!running||!!thoughts?.length)&&<TurnWork thoughts={thoughts} thinking={thinking} standing={standing} folds={folds} steps={{list:running?[...view?.steps??[],{...running,state:'started'}]:view?.steps??[],seconds:null}} c={c} cb={cb}
    opening={details?{live:step=>step.call?details.get(step.call):undefined,since:running?.since,until:view?.until}:undefined}/>}
   // Drawn as Markdown as it is written (#1474), whole (#4169).
   words={!!written&&<AgentBubble text={written} c={c} writing before={before}/>} boards={boards}>{children}</ReplyTurn>;

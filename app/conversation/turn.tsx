@@ -27,8 +27,7 @@ import { PluginBoxes } from '@/app/conversation/plugin-box';
 import { SkillBoxes } from '@/app/conversation/skill-box';
 import { SignInsAsked } from '@/app/conversation/sign-in-box';
 import { WebhookBox } from '@/app/conversation/webhook-box';
-import { StepsList } from '@/app/run-steps';
-import { ThinkingBlock } from '@/app/thinking-block';
+import { TurnWork } from '@/app/turn-work';
 import { MadeCard } from '@/app/agent-card';
 import { AgentMadeToast, ReaderTime, clockOf } from '@/app/agent-made';
 import { ModelLine } from '@/app/model-line';
@@ -95,7 +94,7 @@ export type TurnProps={
  slug:string,company:string,writer:boolean,details:boolean,names:boolean,showNames:boolean,
  agentName:string,agentId?:string|null,face:string,conversationId:string,zone:string|undefined,
  drawnKey:string,rise:string,open:boolean,editing:boolean,setEditing:(id:number|null)=>void,rerunBusy:boolean,
- latest:boolean,stepsOpened:boolean,regenerateFrom?:ConversationMessage,later:boolean,
+ latest:boolean,regenerateFrom?:ConversationMessage,later:boolean,
  reaction:MessageReaction|undefined,artifactKey?:string,knowledge:string,relay:SubagentViews,drawnCards:ReadonlySet<number>,
  // Opens the window a reply is handed to an Agent from (#5150); absent where it cannot be.
  canBranch:boolean,handed?:(message:ConversationMessage)=>void,
@@ -117,6 +116,7 @@ type SubagentViews=Parameters<typeof withRelay>[1]|undefined;
 
 // A message's file by its key: a private Conversation's by the Conversation, a Team chat's by the Agent whose chat it is (#4445).
 export const fileHrefOf=(slug:string,chat:'conversation'|'team',id:string)=>(file:{id:number,key?:string})=>`/c/${slug}/files/${chat}/${id}/${file.key??''}`;
+const noSteps={list:[],seconds:null};
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 export { queuedBehind };
 
@@ -126,7 +126,7 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
  const artifactKey='live' in props?undefined:props.artifactKey;
  const before=useMemo(()=>artifactKey?new Map(JSON.parse(artifactKey) as [string,number][]):undefined,[artifactKey]);
  if('live' in props) return liveReply(props.live,c,cb);
- const {message,slug,company,writer,details,names,showNames,agentName,agentId,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,rerunBusy,latest,stepsOpened,regenerateFrom,later,reaction,knowledge,relay,drawnCards,canBranch,handed,putOn,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,onAnswer,setSaid,rerun,rises,sendAgain,canSendAgain,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}=props;
+ const {message,slug,company,writer,details,names,showNames,agentName,agentId,face,conversationId,zone,drawnKey,rise,open,editing,setEditing,rerunBusy,latest,regenerateFrom,later,reaction,knowledge,relay,drawnCards,canBranch,handed,putOn,branchMadeAt,fromConversation,fromTitle,fromAt,tap,onReact,askBranch,onAnswer,setSaid,rerun,rises,sendAgain,canSendAgain,sendAgainBusy,stopAgain,cutAgain,cutRestarted,hideLimit,lead,permit}=props;
  const fileHref=fileHrefOf(slug,names?'team':'conversation',conversationId); const drawWith=answerWith(slug,fileHref);
  const faceOf=(size:number,agent?:string,name=agentName)=><span aria-hidden="true"><AgentFace agent={agent||face} name={name} size={size}/></span>;
  const reactable=writer&&message.reaction?.row!==undefined;
@@ -210,9 +210,8 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
     {(message.kind==='fromAgent'||message.kind==='toAgent')&&message.to&&<span className="sender__to">{cb('agentMessageTo',message.to)}</span>}
     {/* A Routine's result in the team chat (#1029): the Agent's own output, named as that Routine's. */}
     {message.kind==='routine'&&message.to&&<span className="sender__to"><bdi dir="auto">{t('teamChatRoutineResult',message.to)}</bdi></span>}<ReaderTime at={message.created_at} clock={clock} withDay className="sender__time"/></>}
-   // The Turn's thinking (#1487), above its Steps, as the Engine kept it.
-   thought={message.thought&&<ThinkingBlock thought={message.thought} c={c}/>}
-   steps={!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={stepsOpened} opening={{load:stepLoader(company,names?'team':'conversation',conversationId,message.id,message.steps.list.length)}}
+   // The Turn's thinking (#1487) and its Steps in the order they happened (#5523), as the Engine kept them.
+   work={(!!message.thoughts?.length||!!message.steps?.list.length)&&<TurnWork thoughts={message.thoughts} steps={message.steps??noSteps} c={c} cb={cb} opening={{load:stepLoader(company,names?'team':'conversation',conversationId,message.id,message.steps?.list.length??0)}}
     knowledge={knowledge&&!names?cb('conversationKnowledge',agentName,knowledge):undefined}/>}
    // The reply's words as Markdown (#1474), a link the Agent says still one its person can open (#1133).
    words={(!!message.body||!!message.files?.length)&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} before={before} agent={message.author_name}/>}

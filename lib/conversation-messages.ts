@@ -1,9 +1,9 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
-import { type ChangedFile, type ConversationMessage, type MadeAgent, type MessageFile, type Thought } from './conversations';
+import { type ChangedFile, type ConversationMessage, type MadeAgent, type MessageFile } from './conversations';
 import type { SessionMessage, SessionUsage } from './engine.mjs';
-import { agentEngine, companyEngine, heldSession, stopMarked, profileGone, seenAgents, stepsBetween, thoughtTime } from './engine/handle.mjs';
+import { agentEngine, companyEngine, heldSession, stopMarked, profileGone, seenAgents, stepsBetween, thoughtTimes } from './engine/handle.mjs';
 import { logActionFailure } from './diagnostics.mjs';
 import { fileTagName } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
@@ -21,6 +21,7 @@ import { agentReaction, rowReactions } from './message-reactions.mjs';
 import { linkedChatsOf, linkedTeamChats } from './conversation-links.mjs';
 import { commandInvocationText } from './skill-invocation.mjs';
 import { leftWork, silentRow } from './silent-turn';
+import { turnThoughts } from './conversation-thoughts';
 import type { FileChange } from './file-changes.mjs';
 import { changedFiles, compactedMessage, delegationRow, subagentCards } from './turn-cards.mjs';
 import { isKanbanNotice, kanbanNotices, taskTitle, wantsTitle } from './kanban-notice.mjs';
@@ -64,47 +65,6 @@ export const heldBeside=(messages:SessionMessage[],engine:{profile:string,files:
 const replyParts=(turn:SessionMessage[],body:string,reader:Reader)=>{
  const parts=turn.filter(agentWords).map(message=>replyText(message,reader)).filter(text=>text.trim());
  return parts.length>1||(parts.length===1&&parts[0]!==body)?{parts}:{};
-};
-// The model's reasoning the Engine kept with an Agent's message (#1487), as Hermes Desktop's chat reads it from the same
-// rows (chat-messages/hydration.ts): the Engine's display copy when it made one, else the reasoning, else its provider's
-// form, else the readable parts of its structured details (their summaries, texts and thinking, never a signature or
-// opaque data). Empty when the Engine kept none.
-const readableKinds:Record<string,string>={'reasoning.summary':'summary','reasoning.text':'text'};
-function detailsText(details:unknown):string {
- let blocks=details;
- if(typeof blocks==='string') {
-  const trimmed=blocks.trim();
-  if(!trimmed.startsWith('[')&&!trimmed.startsWith('{')) return trimmed;
-  try { blocks=JSON.parse(trimmed); } catch { return ''; }
- }
- const said:string[]=[];
- const walk=(node:unknown)=>{
-  if(Array.isArray(node)) { node.forEach(walk); return; }
-  if(!node||typeof node!=='object') return;
-  const record=node as Record<string,unknown>;
-  const field=typeof record.type==='string'?readableKinds[record.type]:undefined;
-  const text=field?record[field]:record.thinking;
-  if(typeof text==='string'&&text.trim()&&!said.includes(text.trim())) said.push(text.trim());
-  for(const [key,value] of Object.entries(record)) if(!['signature','projection','data','type'].includes(key)&&value&&typeof value==='object') walk(value);
- };
- walk(blocks);
- return said.join('\n\n');
-}
-const reasoningOf=(message:SessionMessage)=>{
- if(message.role!=='assistant'||message.display_kind==='hidden') return '';
- const shown=message.display_reasoning;
- if(typeof shown==='string') return shown.trim();
- const text=[message.reasoning,message.reasoning_content].find(each=>typeof each==='string'&&each.trim());
- return typeof text==='string'?text.trim():detailsText(message.reasoning_details);
-};
-// A Turn's thinking: what it reasoned before each of its model calls, in order, and how long it thought when the socket
-// holder still knows (`thoughtMsOf`, by how the person's message the Turn answered is known). None when it kept none.
-type ThoughtMsOf=(message:Named)=>number|null;
-const thoughtOf=(turn:SessionMessage[],thoughtMsOf:ThoughtMsOf):{thought?:Thought}=>{
- const text=turn.map(reasoningOf).filter(Boolean).join('\n\n');
- if(!text) return {};
- const named=namedOf(turn[0]); const ms=named.row===undefined?null:thoughtMsOf(named);
- return {thought:{text,...(ms!==null?{ms}:{})}};
 };
 // The Run that submitted a person's message (#980): the Engine stamps each API Run's input row with its own id
 // (`display_metadata.submission_id`, docs/engine-probes/conversation-read.md), which the page uses to hide a retry's own
@@ -198,12 +158,13 @@ function turnCards(all:SessionMessage[],from:number,to:number,profile:string,new
 // (lib/stopped-turn.ts): `stopped`, with its steps, the words the Agent had written by then and the files they name, and
 // each question it asked that nobody answered, closed. The Engine's own line in that row is never the Agent's words.
 // A stopped turn's questions nobody answered are drawn closed in that turn, so not as turns of their own too.
-// Each reply and each stopped or cut turn carries its Turn's thinking (#1487), its time by `thoughtMsOf`.
+// Each reply and each stopped or cut turn carries its Turn's thinking (#1487) in its places among the Steps (#5523), its times by
+// `thoughtTimesOf`, while the socket holder still knows them.
 /** @param {SessionMessage[]} page @param {SessionMessage[]} prefix @param {SessionMessage[]} suffix @param {string} agentName @param {Reader} reader @param {boolean} newest */
 // `details`: each Step carries what it opens to (`steps`, #1475), or each changed file its lines (`changes`, #5485), for the
 // read of one; a page never asks for them.
 type Details='steps'|'changes'|undefined;
-export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,reader:Reader,newest:boolean,thoughtMsOf:ThoughtMsOf=()=>null,details?:Details):PageMessage[] {
+export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,reader:Reader,newest:boolean,thoughtTimesOf:(message:Named)=>number[]|null=()=>null,details?:Details):PageMessage[] {
  const {profile,images}=reader;
  const all=liveRows([...prefix,...page,...suffix]);
  const shown:PageMessage[]=[];
@@ -242,6 +203,13 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
  // An answer as its person wrote it, with what went with it (#5400).
  const answeredAt=(asked:AskedQuestion,index:number)=>{ const cut=asked.key.lastIndexOf(':'); const call=asked.key.slice(0,cut);
   const result=all.slice(index+1).find(one=>one?.role==='tool'&&one.tool_call_id===call); return answerDrawn(asked,result,result?idOf(result):0,reader); };
+ // What the turn did up to the message at `index`, in the order it happened (#5523): its Steps, a question's call left out as its
+ // card says it, and its thinking.
+ const workOf=(index:number)=>{
+  const read=stepsBetween(all,turn,index,{details:details==='steps'}); const rows=all.slice(turn,index+1); const named=namedOf(rows[0]);
+  const {took,...thoughts}=turnThoughts(rows,named.row===undefined?null:thoughtTimesOf(named));
+  return {thoughts,steps:{list:(read?.list??[]).filter(step=>step.tool!==questionTool),seconds:read?.seconds??null,...(took?{took}:{})}};
+ };
  const besideAsk=(message:SessionMessage|undefined,index:number)=>!!message&&toolTurn(message)&&agentWords(message)&&(askedAt(index).length>0||permissionAsked(all,index));
  turn=0;
  for(let index=0;index<prefix.length;index++) if(startsTurn(all[index])) turn=index;
@@ -307,12 +275,11 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   // A turn a person steered (#1499) did not end: its Steps are drawn under the message that started it, with no reply of
   // their own and nothing cut, and the steer's own turn carries the reply. What it wrote beside them stays for Copy (#1837).
   if(endsHere&&steerRow(all.slice(index+1).find(startsTurn))) {
-   const steps=stepsBetween(all,turn,index,{details:details==='steps'});
-   const list=(steps?.list??[]).filter(step=>step.tool!==questionTool);
+   const {steps,thoughts}=workOf(index);
    // A voice note recorded before the steer is on no reply of its own either (#4567).
    const notes=voiceNotes(all.slice(turn,index+1),profile,idOf);
-   if(list.length) shown.push({id:idOf(message),author:'agent',author_name:agentName,body:'',created_at:atOf(message),turn:turnKey(turn),steered:true,...(notes.length?{files:notes}:{}),...replyParts(all.slice(turn,index+1),'',reader),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
-    steps:{list,seconds:steps?.seconds??null},...turnCards(all,turn,index,profile,newest,details)});
+   if(steps.list.length) shown.push({id:idOf(message),author:'agent',author_name:agentName,body:'',created_at:atOf(message),turn:turnKey(turn),steered:true,...(notes.length?{files:notes}:{}),...replyParts(all.slice(turn,index+1),'',reader),...thoughts,steps,
+    ...turnCards(all,turn,index,profile,newest,details)});
    if(limitNote) shown.push(limitNote);
    continue;
   }
@@ -325,28 +292,27 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    const short=cut||closedCut||!!limitNote;
    const {words,questions}=stoppedTurn(all.slice(turn,index+1));
    const said=words&&!besideAsk(words,all.indexOf(words))?words:null;
-   const steps=stepsBetween(all,turn,index,{details:details==='steps'});
+   const {steps,thoughts}=workOf(index);
    const {files:handed,missed}=said?namedFiles(said,idOf(said),reader):{files:[],missed:[]};
    const files=withVoiceNotes(handed,voiceNotes(all.slice(turn,index),profile,idOf));
    // The card's id is the one the row that asked it draws it with, so a page that holds both copies tells them as one (#2373).
    const cards=questions.map(asked=>({kind:'reply' as const,card:{id:Number.parseInt(createHash('sha1').update(`question:${asked.key}`).digest('hex').slice(0,10),16),
     kind:'question' as const,title:asked.question,question:asked.question,choices:asked.choices,multiple:asked.multiple,state:'closed' as const}}));
-   const list=(steps?.list??[]).filter(step=>step.tool!==questionTool);
    // A cut turn with no step of its own is no turn to draw: the person's message keeps "No reply" (#980). Its questions
    // are drawn where they were asked, as any turn's are.
-   if((cut||limitNote)&&!list.length&&!said) { if(limitNote) shown.push(limitNote); continue; }
-   shown.push({id:limitNote?Number.parseInt(createHash('sha1').update(`limited:${idOf(message)}`).digest('hex').slice(0,10),16):idOf(message),author:'agent',author_name:agentName,body:said?replyText(said,reader):'',created_at:atOf(message),turn:turnKey(turn),...(short?{cut:true as const}:{stopped:true as const}),...(words?replyParts(all.slice(turn,index+1),said?replyText(said,reader):'',reader):{}),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
-    steps:{list,seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(!short&&cards.length?{cards}:{}),...turnCards(all,turn,index,profile,newest,details)});
+   if((cut||limitNote)&&!steps.list.length&&!said) { if(limitNote) shown.push(limitNote); continue; }
+   shown.push({id:limitNote?Number.parseInt(createHash('sha1').update(`limited:${idOf(message)}`).digest('hex').slice(0,10),16):idOf(message),author:'agent',author_name:agentName,body:said?replyText(said,reader):'',created_at:atOf(message),turn:turnKey(turn),...(short?{cut:true as const}:{stopped:true as const}),...(words?replyParts(all.slice(turn,index+1),said?replyText(said,reader):'',reader):{}),...thoughts,steps,
+    ...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(!short&&cards.length?{cards}:{}),...turnCards(all,turn,index,profile,newest,details)});
    if(limitNote) shown.push(limitNote);
    continue;
   }
   if(message?.role==='assistant'&&(silent()&&silentAt.get(turn)===index||lastText.get(turn)===index&&hasReply(message,profile,images))&&!stoppedLater) {
-   const steps=stepsBetween(all,turn,index,{details:details==='steps'});
+   const {steps,thoughts}=workOf(index);
    const {files:own,missed}=namedFiles(message,idOf(message),reader);
    // What the Turn handed over beside a call, whose words are not drawn; a row drawn on its own (besideAsk) keeps its own.
    const calls=all.slice(turn,index).filter((each,at)=>toolTurn(each)&&!besideAsk(each,turn+at));
    const files=withVoiceNotes([...earlierFiles(calls.map(each=>({id:idOf(each),text:textOf(each.content)})),textOf(message.content),profile,({id})=>namedFiles(calls.find(each=>idOf(each)===id)!,id,reader).files),...own],voiceNotes(all.slice(turn,index),profile,idOf));
-   const reply:PageMessage={id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),...replyParts(all.slice(turn,index+1),body,reader),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},
+   const reply:PageMessage={id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),...replyParts(all.slice(turn,index+1),body,reader),...thoughts,steps,
     ...(files.length?{files}:{}),...(missed.length?{missed}:{}),...turnCards(all,turn,index,profile,newest,details),...(silent()?{}:reactionOn(message,'reply'))};
    if(!silent()||leftWork(reply)) shown.push(reply);
   }
@@ -444,7 +410,7 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   const written=found.person_id?conversationWriters(db,{company,conversation:found.id,owner:found.person_id,messages:persons}).catch(()=>()=>null):null;
   const trust=await personImageTrust(target.engine,session,[...read.messages,...read.prefix,...read.suffix]);
   const held=await heldBeside([...read.prefix,...read.messages,...read.suffix],target.engine,company);
-  const messages=await withSandboxState(pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images:trust===null?new Set<string>():trust,held},offset===0,message=>thoughtTime(found.id,message)),target.engine.files);
+  const messages=await withSandboxState(pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images:trust===null?new Set<string>():trust,held},offset===0,message=>thoughtTimes(found.id,message)),target.engine.files);
   const made=messages.some(message=>message.steps?.list.some(step=>step.card||step.signIns||step.made));
   const routed=made||messages.some(message=>message.steps?.list.some(step=>step.routine?.profile||step.webhook));
   let named=messages as ConversationMessage[];

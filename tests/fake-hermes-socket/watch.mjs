@@ -112,6 +112,8 @@ export function watchOf(ctx) {
      settings.chat.cards.set(box.op,{chat:{live:chat.id},settle:(/** @type {any} */ answer)=>box.settle(answer.settled_by??'continue')});
      return box;
     },
+    // The model's reasoning before a call or its reply (#5523), as the socket's turns stream it.
+    thinking:(/** @type {string} */ text)=>publish(chat,'reasoning.delta',{text}),
     step:(/** @type {{tool:string,said?:string,args?:object}} */ step,/** @type {string} */ call)=>{
      tools++;
      publish(chat,'tool.generating',{name:step.tool});

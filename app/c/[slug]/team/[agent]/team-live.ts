@@ -9,6 +9,7 @@ import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation
 import type { LiveRun } from '@/app/run-activity';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { Thought } from '@/lib/conversations';
+import { withThought } from '@/lib/live-steps.mjs';
 import type { LiveDelta, LiveDetail, LiveLine, LiveSumming, LiveThought, LiveView, LiveWait } from '@/lib/live-steps.mjs';
 import type { LiveBeat } from '@/lib/live-beat.mjs';
 import type { TeamShelf } from '@/lib/engine/turns.mjs';
@@ -16,7 +17,7 @@ import type { TeamShelf } from '@/lib/engine/turns.mjs';
 // An Agent's Team chat Turn as it happens (#2081, ADR 0041): the page reads gtmworks's own live route
 // (app/api/team-chat-live), never the Engine, and draws what it reads with the Conversation's own parts, which take the
 // same `EngineLive` a private Conversation's Turn gives them (app/conversation/turns.tsx): the Steps so far and the call
-// made now with Hermes's label, the thinking, the reply's words as they are written, and what the Turn waits on. One read stays
+// made now with Hermes's label, the thinking in its places among them (#5523), the reply's words as they are written, and what the Turn waits on. One read stays
 // open while the page does, Turn after Turn, so a Turn another Member started is drawn too. Once a Turn's end is read, `ended`
 // reads the session, which then holds the reply and its Steps, and only after that read are the live parts let go, so
 // nothing is drawn twice or goes missing. A read that is cut or refused is asked again, more slowly each time, and the
@@ -44,7 +45,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
  const [view,setView]=useState<LiveRun|null>(null);
  const [details,setDetails]=useState<ReadonlyMap<string,StepDetail>>(()=>new Map());
  const [reply,setReply]=useState('');
- const [thought,setThought]=useState<Thought|null>(null);
+ const [thoughts,setThoughts]=useState<readonly Thought[]>([]);
  const [thinking,setThinking]=useState(false);
  const [wait,setWait]=useState('');
  const [summing,setSumming]=useState(false);
@@ -58,14 +59,14 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
 
  useEffect(()=>{
   const stopped=new AbortController();
-  const clear=()=>{ setView(null); setDetails(new Map()); setReply(''); setThought(null); setThinking(false); setWait(''); setSumming(false); setWorking(false); setAsking([]); };
+  const clear=()=>{ setView(null); setDetails(new Map()); setReply(''); setThoughts([]); setThinking(false); setWait(''); setSumming(false); setWorking(false); setAsking([]); };
   const rest=(ms:number)=>new Promise<void>(resolve=>{ const timer=setTimeout(resolve,ms); stopped.signal.addEventListener('abort',()=>{ clearTimeout(timer); resolve(); },{once:true}); });
   const read=async()=>{
    // `moved` (#4494): another process of gtmworks's server holds the chat from here on. It is read there at once, and what is
    // drawn of the open Turn stays until that read has it.
    let open=false; let moved=false;
    for(let failures=0;!stopped.signal.aborted;) {
-    let said=''; let thoughtSaid=''; let got=false; let unreachable=false; const following=moved&&open; if(!moved) open=false; moved=false;
+    let said=''; let thought:Thought[]=[]; let got=false; let unreachable=false; const following=moved&&open; if(!moved) open=false; moved=false;
     try {
      const response=await fetch(`/api/team-chat-live?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}${following?'&following=1':''}`,{cache:'no-store',signal:stopped.signal});
      // Not allowed, or the Agent gone: no later read can answer. Signed out is asked again, slower each time (#4225): the person
@@ -99,7 +100,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
         }
         // The Engine cannot be reached for this Agent: a read that says so is a failed read, asked again slower each time.
         if(line.end==='unreachable') unreachable=true;
-        said=''; thoughtSaid=''; clear();
+        said=''; thought=[]; clear();
        }
        else if('asking' in line&&line.asking&&typeof line.asking==='object') {
         const told=line.asking as LiveAsking;
@@ -112,7 +113,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
        else if('wait' in line&&typeof line.wait==='string') { setWait(line.wait); if(line.wait) setWorking(true); }
        else if('summing' in line) { setSumming(line.summing===true); if(line.summing) setWorking(true); }
        else if('detail' in line&&line.detail&&typeof line.detail==='object') { const {call,...detail}=line.detail as {call:string}&StepDetail; setDetails(now=>new Map(now).set(call,detail)); }
-       else if('thought' in line&&typeof line.thought==='string') { thoughtSaid+=line.thought; setThought({text:thoughtSaid,...('ms' in line&&typeof line.ms==='number'?{ms:line.ms}:{})}); setThinking(!('over' in line)); setWait(''); setSumming(false); setWorking(true); }
+       else if('thought' in line&&typeof line.thought==='string') { thought=withThought(thought,line as LiveThought); setThoughts(thought); setThinking(!('over' in line)); setWait(''); setSumming(false); setWorking(true); }
        else if('delta' in line&&typeof line.delta==='string') { said+=line.delta; setReply(said); setThinking(false); setWait(''); setSumming(false); setWorking(true); }
        else if('steps' in line) { const next=line as LiveView; setWait(''); setSumming(false); if(next.steps.length||next.now) setThinking(false); setView(before=>onThisClock(next,before)); setWorking(true); }
       }
@@ -132,5 +133,5 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
   return ()=>{ stopped.abort(); };
  },[company,agent]);
 
- return {view,reply,thought,thinking,wait,summing,working,details,asking,settle,shelf,setShelf};
+ return {view,reply,thoughts,thinking,wait,summing,working,details,asking,settle,shelf,setShelf};
 }

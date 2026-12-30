@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { chooseTurn, openTurns, sendTurn, thoughtTime, turnEvents } from '../lib/engine/turns.mjs';
+import { chooseTurn, openTurns, sendTurn, thoughtTimes, turnEvents } from '../lib/engine/turns.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 import { add } from '../lib/engine/turns/events.mjs';
 import { fake, connection, until, read, ended, liveOf, onTheFakeEngine, asking, guarded } from './conversation-turns-helpers.mjs';
@@ -32,9 +32,9 @@ test('the model\'s reasoning is the Turn\'s thinking, timed from the Turn\'s sta
  assert.deepEqual(read(conversation).filter(line=>!line.startsWith('thought')),['turn','skills_list started','skills_list done','Here ','it ','is.','end done']);
  const end=turnEvents(conversation,0).find(event=>event.kind==='end');
  // Writing the reply after the thinking is no thinking: its time is the thinking's alone.
- assert.equal(end.thought,12000);
- assert.equal(thoughtTime(conversation,{row:end.row}),12000,'read back by the row of the message the Turn answered');
- assert.equal(thoughtTime(conversation,{row:end.row+1000}),null);
+ assert.deepEqual(end.thoughts,[12000]);
+ assert.deepEqual(thoughtTimes(conversation,{row:end.row}),[12000],'read back by the row of the message the Turn answered');
+ assert.equal(thoughtTimes(conversation,{row:end.row+1000}),null);
  // The Engine keeps the reasoning in its session; gtmworks keeps none of it.
  assert.equal(fake.settings.sessions.get(session).messages.find(row=>row.role==='assistant').reasoning,'Totals by channel\nfirst.');
 });
@@ -46,8 +46,8 @@ test('a Turn with no reasoning has no thinking, and no time is kept for it',asyn
  await ended(conversation);
  const end=turnEvents(conversation,0).find(event=>event.kind==='end');
  assert.equal(turnEvents(conversation,0).some(event=>event.kind==='thought'),false);
- assert.equal('thought' in end,false);
- assert.equal(thoughtTime(conversation,{row:end.row}),null);
+ assert.equal('thoughts' in end,false);
+ assert.equal(thoughtTimes(conversation,{row:end.row}),null);
 });
 
 test('thinking played back after the socket dropped keeps its words but no time, which this process cannot know',async()=>{
@@ -63,8 +63,8 @@ test('thinking played back after the socket dropped keeps its words but no time,
  assert.equal(thoughts.map(event=>event.text).join(''),'Thought while nobody listened.\n');
  assert.ok(thoughts.every(event=>!('ms' in event)));
  const end=turnEvents(conversation,0).find(event=>event.kind==='end');
- assert.equal('thought' in end,false);
- assert.equal(thoughtTime(conversation,{row:end.row}),null);
+ assert.equal('thoughts' in end,false);
+ assert.equal(thoughtTimes(conversation,{row:end.row}),null);
 });
 
 // #1329: the socket's Step events carry Hermes's own labels (v0.23.0 tui_gateway/tool_progress.py, `labels`): a connected
