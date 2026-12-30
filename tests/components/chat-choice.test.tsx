@@ -13,11 +13,11 @@ const models = [{ provider: 'openai-codex', providerName: 'ChatGPT', model: 'gpt
 afterEach(() => { vi.unstubAllGlobals(); });
 /** The route, on what the session holds now; `answer` stands in for the next change's. */
 function route(holds: object | null = agent) {
- const at = { holds, reads: [] as string[], posts: [] as { key: string, value?: string }[], answer: undefined as Response | undefined };
+ const at = { holds, moved: undefined as object | undefined, reads: [] as string[], posts: [] as { key: string, value?: string }[], answer: undefined as Response | undefined };
  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
   if (init?.method === 'POST') { const { key, value } = JSON.parse(String(init.body)); at.posts.push({ key, ...(value !== undefined ? { value } : {}) }); return at.answer ?? Response.json({ state: 'saved', choice: at.holds }); }
   const asked = new URL(url, 'http://app.test').searchParams; at.reads.push(asked.get('models') === '1' ? 'models' : 'choice');
-  return Response.json(at.holds ? { state: 'found', choice: { ...at.holds, ...(asked.has('models') ? { agent } : {}) }, ...(asked.has('models') ? { models } : {}) } : { state: 'notOpen' });
+  return Response.json(at.holds ? { state: 'found', ...(at.moved ? { moved: at.moved } : {}), choice: { ...at.holds, ...(asked.has('models') ? { agent } : {}) }, ...(asked.has('models') ? { models } : {}) } : { state: 'notOpen' });
  }));
  return at;
 }
@@ -54,6 +54,18 @@ test('a model without reasoning draws no thinking level, on the button and in th
  expect(document.querySelectorAll('.chat-choice__levels')).toHaveLength(0);
 });
 
+test('a Conversation set to no thinking names no level until a list says its model thinks', async () => {
+ const at = route({ model: 'gpt-5.5', provider: 'openai-codex', effort: 'none' }); const screen = await render(draw());
+ await screen.getByRole('button', { name: 'Model and thinking level: gpt-5.5', exact: true }).click();
+ await expect.element(screen.getByRole('button', { name: 'Model and thinking level: gpt-5.5 · None' })).toBeVisible();
+ expect(at.reads).toEqual(['choice', 'models']);
+});
+
+test('a move told before the control is drawn is named once it is', async () => {
+ tellMoved('cv', { from: 'early', to: 'gpt-5.5' }); route(); const screen = await render(draw());
+ await expect.element(screen.getByRole('status')).toHaveTextContent('early is no longer offered. This conversation now runs on gpt-5.5, its Agent’s model.');
+});
+
 test('while a Turn runs it names what it runs on and opens nothing, and an open menu closes as one begins', async () => {
  const at = route(); const screen = await render(draw({ running: true }));
  const button = screen.getByRole('button', { name: /^Model and thinking level: gpt-5.5/ });
@@ -84,7 +96,7 @@ test('a send that moved the Conversation, and a reply that went on by itself aft
  at.holds = agent; tellMoved('cv', { from: 'maker/gone', to: 'gpt-5.5' });
  await expect.element(screen.getByRole('status')).toHaveTextContent('gone is no longer offered. This conversation now runs on gpt-5.5, its Agent’s model.');
  await expect.element(screen.getByRole('button', { name: /: gpt-5.5/ })).toBeVisible();
- await screen.rerender(draw({ held: true })); at.holds = { ...agent, model: 'later' }; await screen.rerender(draw({ held: false }));
+ await screen.rerender(draw({ held: true })); at.holds = { ...agent, model: 'later' }; at.moved = { from: 'gpt-5.5', to: 'later' }; await screen.rerender(draw({ held: false }));
  await expect.element(screen.getByRole('status')).toHaveTextContent('gpt-5.5 is no longer offered. This conversation now runs on later, its Agent’s model.');
 });
 

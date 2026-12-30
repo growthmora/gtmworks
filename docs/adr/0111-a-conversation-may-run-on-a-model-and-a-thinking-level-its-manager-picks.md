@@ -40,4 +40,7 @@ Found by the probe ([conversation-choice.md](../engine-probes/conversation-choic
   it did for a session moved any other way (#2103, #4379). One on its Agent's model asks for no list.
 - On an endpoint of the profile's own (`custom`), which is no Provider of a Company, the pinned Engine keeps a picked level and does
   not use it after a restart.
+- A Fallback move in the Activity log names the model the session was set to, not always the Agent's: a Turn on a pick is no move.
+- Which levels a model takes is known only from the model list. Before any list was read since the web process started, a Conversation on
+  its Agent's own model names the Agent's level, though that model may have none; opening the control settles it.
 - Lowering a person's Role leaves their pick where it is: they no longer read it or change it.

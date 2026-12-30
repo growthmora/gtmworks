@@ -5,6 +5,7 @@ import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { readableConversation, conversationForAct } from '@/lib/conversation-access';
 import { agentEngine } from '@/lib/engine/handle.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import type { Offered } from '@/lib/engine/models.mjs';
 import { choosesModel } from '@/lib/conversation-choice';
 import { offeredModels, readModelAccess } from '@/lib/provider-models.mjs';
 
@@ -27,9 +28,9 @@ async function engineAt(db: Awaited<ReturnType<typeof supabase>>, company: strin
 }
 
 // The models the Company's switched-on Providers offer, of those the Engine lists; null when that could not be read.
-function offeredTo(db: Awaited<ReturnType<typeof supabase>>, company: string) {
+function offeredTo(db: Awaited<ReturnType<typeof supabase>>, company: string): Offered {
  const access = readModelAccess(db, { company }).catch(() => null);
- return async (rows: { provider: string; model: string }[]) => { const read = await access; return read && offeredModels(rows, read); };
+ return async rows => { const read = await access; return read && offeredModels(rows, read); };
 }
 // What a person who may not pick the model reads of the options and the use.
 const shownOnly = (options: object) => ({ showReasoning: (options as { showReasoning?: boolean }).showReasoning === true });
@@ -54,8 +55,8 @@ export async function GET(request: NextRequest) {
    if (!chooses) return reply({ error: 'chatChoiceNotAllowed' }, 403);
    // The list open, a pick comes next: the session is opened meanwhile, as its agent takes seconds to build.
    if (listed) void target.engine.turns.open({ conversation, session, resumeOnly: true, of }).catch(() => null);
-   const [now, models] = await Promise.all([target.engine.turns.choice({ conversation, session, agent: listed }), listed ? target.engine.models.offered(offeredTo(db, company)) : null]);
-   if (now.state === 'found') return reply({ state: 'found', choice: now.choice, ...(listed ? { models } : {}) });
+   const [now, models] = await Promise.all([target.engine.turns.choice({ conversation, session, agent: listed, tell: true }), listed ? target.engine.models.offered(offeredTo(db, company)) : null]);
+   if (now.state === 'found') return reply({ state: 'found', choice: now.choice, ...(now.moved ? { moved: now.moved } : {}), ...(listed ? { models } : {}) });
    return now.state === 'notOpen' ? reply({ state: 'notOpen' }) : reply({ error: 'chatOptionFailed' }, 502);
   }
   const read = await target.engine.turns.options({ conversation, session, of, models: listed, ...(listed ? { offered: offeredTo(db, company) } : {}) });

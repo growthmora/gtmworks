@@ -4,7 +4,7 @@ import { roleOf } from './conversation-commands.mjs';
 import { roleAtLeast } from './member-roles.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
-type Moved={from:string,to:string};
+type Moved=import('./engine/turns/model.mjs').Moved;
 
 // Who picks the model and the thinking level of a Conversation, and reads them (#5604, ADR 0111): its own person, while their Role
 // in the Company is Manager or Administrator. An Administrator who writes in another person's Conversation picks nothing there.

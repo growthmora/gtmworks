@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { levelsOf, nearestLevel } from '../lib/engine-effort.mjs';
 import { readOffered } from '../lib/engine/models.mjs';
 import { agentBuild } from '../lib/engine/turns/choice.mjs';
-import { choose, openTurns, readChoice, rerunTurn, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
+import { choose, openTurns, readChoice, readPicked, rerunTurn, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
+import { logTurnFallback } from '../lib/conversation-start.mjs';
 import { offeredModels } from '../lib/provider-models.mjs';
 import { fake, connection, liveOf, onTheFakeEngine, restartHolder, until } from './conversation-turns-helpers.mjs';
 
@@ -103,9 +104,11 @@ test('a pick the session cannot take is refused and nothing is sent: a model no 
  assert.equal((await one.pick('effort', 'high')).state, 'levelNotOffered');
  assert.equal((await one.pick('effort', 'low')).state, 'saved');
  assert.deepEqual((await one.pick('model', 'openai-codex/plain')).choice.levels, []);
- assert.equal(fake.settings.chat.modelSets.at(-1).value, 'plain --provider openai-codex --session');
+ assert.equal(fake.settings.chat.modelSets.at(-1).value, 'plain --provider openai-codex --session --reasoning none');
  assert.equal((await one.pick('effort', 'low')).state, 'levelNotOffered');
- assert.deepEqual((await one.read()).choice.levels, [], 'read again with no list, it still names no level');
+ assert.deepEqual([(await one.read()).choice.levels, (await one.read()).choice.effort], [[], 'none'], 'read again with no list, it still names no level');
+ // Back on a model that thinks, it thinks as its Agent does.
+ assert.equal((await one.pick('model', 'openai-codex/big')).choice.effort, 'low');
 });
 
 test('while a Turn runs a pick is refused, the Turn goes on as it was, and it is taken once the Turn ends', async () => {
@@ -152,6 +155,33 @@ test('a picked model that no Provider serves any more is replaced by the Agent\'
  profile().model = 'gone'; fake.settings.subscriptionModels['openai-codex'] = [];
  const offer = { off: async () => false, offered: async () => [{ provider: 'openai-codex', model: 'big' }] };
  assert.deepEqual(await sendTurn({ conversation: one.conversation, text: 'REPLY never', offer }), { state: 'modelGone', cause: 'model' });
+});
+
+test('a move no send told is told by the next read of the choice, once, and a pick made since leaves nothing to tell', async () => {
+ const one = await chat(); await one.pick('model', 'openai-codex/big');
+ fake.settings.subscriptionModels['openai-codex'] = ['fake-model'];
+ // As a rate limit's retry checks, with nobody waiting for an answer.
+ const { checkServedModel } = await import('../lib/engine/turns/model.mjs'); const { chatOf } = await import('../lib/engine/turns/chats.mjs');
+ assert.equal((await checkServedModel(chatOf(one.conversation))).state, 'switched');
+ const tell = () => readChoice(connection, { conversation: one.conversation, session: one.session, tell: true });
+ assert.deepEqual([(await one.read()).moved, (await tell()).moved, (await tell()).moved], [undefined, { from: 'big', to: 'fake-model' }, undefined]);
+ fake.settings.subscriptionModels['openai-codex'] = ['fake-model', 'big']; await one.pick('model', 'openai-codex/big');
+ fake.settings.subscriptionModels['openai-codex'] = ['fake-model']; await checkServedModel(chatOf(one.conversation));
+ await one.pick('effort', 'high'); assert.equal((await tell()).moved, undefined);
+});
+
+test('a Turn on a picked model is no move to the Fallback model: what it was to run on is the pick', async () => {
+ const one = await chat();
+ assert.equal(await readPicked(connection, { conversation: one.conversation }), null, 'on its Agent\'s model');
+ await one.pick('model', 'openai-codex/big');
+ assert.deepEqual(await readPicked(connection, { conversation: one.conversation }), { provider: 'openai-codex', model: 'big' });
+ /** @type {any[]} */ const logged = []; const service = { rpc: async (/** @type {string} */ name, /** @type {any} */ args) => { logged.push([name, args.from_model, args.to_model]); return { data: true, error: null }; } };
+ const engine = /** @type {any} */({ turns: { picked: (/** @type {any} */ asked) => readPicked(connection, asked) }, models: { read: async () => ({ current: { provider: 'openai-codex', model: 'fake-model' } }), fallbackChain: async () => ({ state: 'found', chain: [{ provider: 'openai-codex', model: 'big' }, { provider: 'openai-codex', model: 'narrow' }] }) } });
+ const settle = async () => { const { sent } = await one.say('settled'); await logTurnFallback(service, { company: 'c', conversation: one.conversation, turn: sent.turn, engine }); };
+ await settle(); assert.deepEqual(logged, [], 'the pick answered, though it is on the Agent\'s Fallback chain');
+ fake.settings.chat.fallbackFor = () => ({ provider: 'openai-codex', model: 'narrow' });
+ try { await settle(); } finally { fake.settings.chat.fallbackFor = null; }
+ assert.deepEqual(logged, [['record_fallback_move', 'big', 'narrow']]);
 });
 
 test('a Conversation opened and sent three messages asks for no model list; the menu opened asks for one', async () => {

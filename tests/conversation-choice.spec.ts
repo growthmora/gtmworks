@@ -126,6 +126,17 @@ test('a pick shows after a reload and an Engine restart, and another Conversatio
  expect(fake.settings.chat.turnsOn.at(-1)).toMatchObject({ model: 'gpt-5.5', effort: 'low' });
 });
 
+test('opening a Conversation and sending three messages asks the Engine for no model list, and opening the control asks for one', async ({ page }) => {
+ const { conversation } = await open(page, 'manager');
+ const lists = () => fake.settings.managed.filter((call: { path?: string }) => String(call.path).startsWith(`/api/model/options?profile=${profile}`)).length;
+ await page.goto('/c/rs-learning/inbox'); const before = lists();
+ await page.goto(address(conversation)); await expect(control(page)).toHaveText('gpt-5.5Low', { timeout: 20000 });
+ for (const words of ['One.', 'Two.', 'Three.']) await say(page, words);
+ expect(lists() - before).toBe(0);
+ await control(page).click(); await expect(model(page, 'gpt-5.5')).toBeFocused({ timeout: 20000 });
+ expect(lists() - before).toBe(1);
+});
+
 test('while a Turn runs the control only names what it runs on, a change is answered 409, and the Turn goes on as it was', async ({ page }) => {
  const { conversation, session } = await open(page, 'manager');
  await expect(control(page)).toHaveText('gpt-5.5Low', { timeout: 20000 });
