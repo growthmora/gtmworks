@@ -375,7 +375,7 @@ export function unansweredMessageId(stored:SessionMessage[],messages:readonly Om
 }
 
 // The causes a retry cannot fix, by the code the Engine marks a failed turn's line with: a Bot Chat Turn's Run record holds
-// the provider's own words (`HTTP 402: …`), which name none of them.
+// the provider's own words (`HTTP 402: …`), whose status names a cause at best.
 const causeOfCode=new Map<unknown,ModelCause>([['auth','keyRefused'],['auth_permanent','keyRefused'],['billing','noCredit'],['model_not_found','modelMissing'],['model_entitlement','modelMissing']]);
 /** The Engine's failed-turn line for the turn of the message at `at`, the first before the next message a `user` row holds. */
 function closingLine(stored:SessionMessage[],at:number) {
@@ -395,7 +395,10 @@ export function runEndOf(held:{state:string,delivery?:string,noModel?:boolean,mo
  if(!held||held.state!=='completed'&&!endedUnanswered.includes(held.state)) return null;
  const at=deliveredAt(stored,held.delivery);
  const line=closingLine(stored,at);
- const cause=held.noModel?'noModel':held.modelRefused?refusalCause[held.modelRefused]:line&&causeOfCode.get(failedSurface(line).code);
+ // The code on the Engine's line is its own reading of the provider's whole answer, so it comes before the Run's words: a
+ // spent budget answered 403 is billing there, and reads by its status as a refused key.
+ const coded=line&&causeOfCode.get(failedSurface(line).code);
+ const cause=held.noModel?'noModel':coded??(held.modelRefused?refusalCause[held.modelRefused]:undefined);
  const limit=cause?null:limitOf(line);
  return {unstored:held.state!=='completed'&&at<0,
   ...(cause?{cause}:{}),...(cause&&held.resetsAt?{resets:held.resetsAt}:{}),...(limit?{limited:true as const,...limit}:{})};
