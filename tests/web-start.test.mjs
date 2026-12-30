@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { freePort } from './lane.mjs';
+import { ownAddress } from './lane.mjs';
 
 // scripts/web.sh stops at start when the Plan board Add-on or the worker does not come up (#2555), with one line naming the
 // process and its address, instead of serving an app whose Add-on routes all answer 503. These run the real script with
@@ -52,11 +52,10 @@ const listening = 'exec "$GTMWORKS_TEST_NODE" tests/fake-plan-board.mjs';
 
 test('a held Add-on port stops the stack at start, naming the address and the holder', async t => {
  const holder = createServer();
- const port = await freePort();
- await new Promise(resolve => holder.listen(port, '127.0.0.1', resolve));
+ const { host, port, address } = ownAddress();
+ await new Promise(resolve => holder.listen(port, host, resolve));
  t.after(() => holder.close());
  for (const [lane, mode] of [[0, 'dev'], [0, 'production'], [1, 'dev'], [1, 'production']]) {
-  const address = `http://127.0.0.1:${port}`;
   const run = await webSh(t, { lane, mode, address, addon: listening });
   assert.notEqual(run.status, 0, `lane ${lane} ${mode}: ${run.output}`);
   assert.ok(run.seconds < bound, `lane ${lane} ${mode}: took ${run.seconds}s`);
@@ -69,17 +68,17 @@ test('a held Add-on port stops the stack at start, naming the address and the ho
 test('a neighbour lane\'s listener on the same port is not named as the holder', async t => {
  // The lanes' Add-ons share a port on different loopback addresses (scripts/web.sh): lane 1's must not be named for lane 0's.
  const neighbour = createServer();
- const port = await freePort();
+ const { port, address } = ownAddress();
  await new Promise(resolve => neighbour.listen(port, '127.0.0.2', resolve));
  t.after(() => neighbour.close());
- const run = await webSh(t, { address: `http://127.0.0.1:${port}`, addon: 'exit 1' });
+ const run = await webSh(t, { address, addon: 'exit 1' });
  assert.notEqual(run.status, 0, run.output);
- assert.ok(run.output.includes(`Plan board Add-on did not start on http://127.0.0.1:${port}`), run.output);
+ assert.ok(run.output.includes(`Plan board Add-on did not start on ${address}`), run.output);
  assert.doesNotMatch(run.output, /PID/);
 });
 
 test('an Add-on that exits at start stops the stack within the bound, naming its address', async t => {
- const address = `http://127.0.0.1:${await freePort()}`;
+ const { address } = ownAddress();
  const run = await webSh(t, { address, addon: 'exit 1' });
  assert.notEqual(run.status, 0, run.output);
  assert.ok(run.seconds < bound, `took ${run.seconds}s`);
@@ -88,7 +87,7 @@ test('an Add-on that exits at start stops the stack within the bound, naming its
 });
 
 test('an Add-on that never answers stops the stack once the bound has passed', async t => {
- const address = `http://127.0.0.1:${await freePort()}`;
+ const { address } = ownAddress();
  const run = await webSh(t, { address, addon: 'exec sleep 30' });
  assert.notEqual(run.status, 0, run.output);
  assert.ok(run.seconds >= bound - 0.5 && run.seconds < bound + 3, `took ${run.seconds}s`);
@@ -98,7 +97,7 @@ test('an Add-on that never answers stops the stack once the bound has passed', a
 test('another program that takes the port while the Add-on is starting is not taken for the Add-on (#5577)', async t => {
  // Alive as the Add-on is, and answering on its address: one that says yes to every request, and one that never says a word.
  await Promise.all([['yes to everything', 'response.end("ok")'], ['nothing', '']].map(async ([says, answer]) => {
-  const address = `http://127.0.0.1:${await freePort()}`;
+  const { address } = ownAddress();
   const stranger = `"$GTMWORKS_TEST_NODE" -e 'setTimeout(() => require("http").createServer((request, response) => { ${answer} }).listen(+process.env.PORT, process.env.HOST), 1000); setTimeout(() => process.exit(), 15000)' > /dev/null 2>&1 & exec sleep 30`;
   const run = await webSh(t, { address, addon: stranger });
   assert.notEqual(run.status, 0, `${says}: ${run.output}`);
@@ -108,7 +107,7 @@ test('another program that takes the port while the Add-on is starting is not ta
 });
 
 test('a worker that exits at start stops the stack, naming the worker', async t => {
- const address = `http://127.0.0.1:${await freePort()}`;
+ const { address } = ownAddress();
  const run = await webSh(t, { address, addon: listening, worker: 'exit 1' });
  assert.notEqual(run.status, 0, run.output);
  assert.ok(run.seconds < bound, `took ${run.seconds}s`);
@@ -118,7 +117,7 @@ test('a worker that exits at start stops the stack, naming the worker', async t 
 
 test('with the port free and both up, the stack starts as before in each lane and mode', async t => {
  for (const [lane, mode] of [[0, 'dev'], [0, 'production'], [2, 'dev'], [2, 'production']]) {
-  const run = await webSh(t, { lane, mode, address: `http://127.0.0.1:${await freePort()}`, addon: listening });
+  const run = await webSh(t, { lane, mode, address: ownAddress().address, addon: listening });
   assert.equal(run.status, 0, `lane ${lane} ${mode}: ${run.output}`);
   assert.match(run.output, /the app started/);
   assert.doesNotMatch(run.output, /did not start/);

@@ -1,12 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
+import { ephemeralPorts, ownAddress } from './lane.mjs';
 
 // #2150: every node test's server takes the port the OS hands it — listen(0), then server.address().port — and a process
 // told its port before it starts asks the OS for one first (tests/plan-board-addon.test.mjs freePort). `node --test` runs
 // every file at once: a port picked from a number range or at random can be another file's server, and a request then
 // reaches it and is reset. A port worked out from another (the first server's port plus 1001) is the same guess, and
-// collided in the merge queue (#2475).
+// collided in the merge queue (#2475). A port asked for and let go can be handed to another file before the process told it
+// listens (#5627), so a process that can listen on any loopback address is given ownAddress() (tests/lane.mjs).
 const files = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
  const path = `${dir}/${entry.name}`;
  return entry.isDirectory() ? files(path) : entry.name.endsWith('.test.mjs') ? [path] : [];
@@ -42,4 +45,16 @@ test('a port from a range, a fixed number or a sum with another port is named, a
 
 test('no node test picks its own port', () => {
  assert.deepEqual(portPickProblems(file => readFileSync(file, 'utf8')), []);
+});
+
+test('ownAddress gives each call and each process its own address, on a port the OS hands to nobody (#5627)', () => {
+ const ask = "import { ownAddress } from './tests/lane.mjs'; process.stdout.write(ownAddress().host);";
+ const mine = [ownAddress(), ownAddress()];
+ assert.notEqual(mine[0].address, mine[1].address);
+ for (const { host, port } of mine) {
+  assert.match(host, /^127\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$/, 'loopback, and no lane\'s address');
+  assert.ok(port > 1024 && port < Number(ephemeralPorts.split('-')[0]), `${port} is one the OS hands out`);
+ }
+ // Another process that is alive at the same time as this one, as another test file's is.
+ assert.notEqual(execFileSync(process.execPath, ['--input-type=module', '-e', ask], { encoding: 'utf8' }), mine[0].host);
 });
