@@ -53,7 +53,7 @@ test('on an install that already runs it, an Administrator installs the Plan boa
  try {
   await expect(page.getByRole('heading',{name:'Add-ons',exact:true})).toBeVisible();
   // The official catalogue: the Plan board, what it does and its version, off for this Company.
-  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.11.0');
+  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.12.0');
   await expect(item(page)).toContainText('Plan board');
   await expect(item(page)).toContainText('Boards where your team organises its content and work, in lists of cards.');
   await expect(page.locator('#addon-plan-board-on')).toHaveText('Not installed for this company');
@@ -189,11 +189,11 @@ test('the first install on a server is a request the updater carries out, and th
   await laneRunAsync(`update public.install_addons set state='working', changed_at=now()`);
   await expect(page.locator('#addon-plan-board-progress')).toHaveText('Installing on the server…');
   await page.screenshot({path:test.info().outputPath('addons-installing.png')});
-  await laneRunAsync(`update public.install_addons set state='done', version='0.11.0', changed_at=now()`);
+  await laneRunAsync(`update public.install_addons set state='done', version='0.12.0', changed_at=now()`);
   await expect(page.locator('#addon-plan-board-on')).toHaveText('On for this company');
   // No check answers here (nothing listens at the lane's update source), so the version stands alone, with no Update
   // (#4535).
-  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.11.0');
+  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.12.0');
   await expect(page.locator('#addon-plan-board-update')).toHaveCount(0);
   // A start that failed is said plainly, and the Administrator asks the updater again.
   await laneRunAsync(`update public.install_addons set state='failed', changed_at=now()`);
@@ -207,8 +207,8 @@ test('the first install on a server is a request the updater carries out, and th
   expect(await laneRunAsync(`select state from public.install_addons where addon='plan-board'`)).toBe('requested');
   // The same version runs again: that says it runs, never that it is the newest (#4535).
   await laneRunAsync(`update public.install_addons set state='current', changed_at=now()`);
-  await expect(page.locator('#addon-plan-board-progress')).toHaveText('Version 0.11.0 is installed and running.');
-  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.11.0');
+  await expect(page.locator('#addon-plan-board-progress')).toHaveText('Version 0.12.0 is installed and running.');
+  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.12.0');
   // Installed, its entry is in the context panel once Settings are left.
   await leaveSettings(page);
   await expect(planEntry(page)).toBeVisible();
@@ -292,10 +292,10 @@ const published=(addon:()=>string)=>new Promise<Server>(done=>{
  server.listen(8643,updateHostOf(),()=>done(server));
 });
 test('with a newer Add-on published the row names both versions and Update opens the updates window; with none it is up to date with no Update',async({browser})=>{
- await laneRunAsync(`update public.install_addons set state='idle', version='0.11.0'; update public.company_addons set turned_on=true where company_id='${aleem}'`);
+ await laneRunAsync(`update public.install_addons set state='idle', version='0.12.0'; update public.company_addons set turned_on=true where company_id='${aleem}'`);
  // multi is an Administrator of Aleem, never the install owner.
  await laneRunAsync(`update public.members set role='owner' where company_id='${aleem}' and person_id='20000000-0000-0000-0000-000000000005'; update public.companies set work_mode='team' where id='${aleem}'`);
- let carries='0.12.0';
+ let carries='0.13.0';
  const source=await published(()=>carries);
  const {context,page}=await signedIn(browser,'omar@example.com',addonsPage);
  const version=page.locator('#addon-plan-board-version'), update=page.locator('#addon-plan-board-update');
@@ -308,7 +308,7 @@ test('with a newer Add-on published the row names both versions and Update opens
   await page.setViewportSize(size);
  };
  try {
-  await expect(version).toHaveText('Version 0.11.0 → 0.12.0');
+  await expect(version).toHaveText('Version 0.12.0 → 0.13.0');
   await pictures('addons-newer');
   await update.click();
   const window=page.getByRole('dialog',{name:'Updates'});
@@ -325,7 +325,7 @@ test('with a newer Add-on published the row names both versions and Update opens
 
   const other=await signedIn(browser,'multi@example.com',addonsPage);
   try {
-   await expect(other.page.locator('#addon-plan-board-version')).toHaveText('Version 0.11.0 → 0.12.0');
+   await expect(other.page.locator('#addon-plan-board-version')).toHaveText('Version 0.12.0 → 0.13.0');
    await expect(other.page.locator('#addon-plan-board-comes')).toHaveText('Comes with the gtmworks update, run by whoever runs your server.');
    await expect(other.page.locator('#addon-plan-board-update')).toHaveCount(0);
    expect((await other.page.request.get('/api/update')).status()).toBe(403);
@@ -334,24 +334,24 @@ test('with a newer Add-on published the row names both versions and Update opens
   } finally { await other.context.close(); }
 
   // The update brought it: the version it went to is the one that runs, and nothing is newer.
+  await laneRunAsync(`update public.install_addons set version='0.13.0' where addon='plan-board'`);
+  await page.reload();
+  await expect(version).toHaveText('Version 0.13.0 · Up to date');
+  await expect(update).toHaveCount(0);
+  await pictures('addons-current');
+  // A newer gtmworks with the same Add-on is not an update of the Add-on.
+  carries='0.12.0';
   await laneRunAsync(`update public.install_addons set version='0.12.0' where addon='plan-board'`);
   await page.reload();
   await expect(version).toHaveText('Version 0.12.0 · Up to date');
   await expect(update).toHaveCount(0);
-  await pictures('addons-current');
-  // A newer gtmworks with the same Add-on is not an update of the Add-on.
-  carries='0.11.0';
-  await laneRunAsync(`update public.install_addons set version='0.11.0' where addon='plan-board'`);
-  await page.reload();
-  await expect(version).toHaveText('Version 0.11.0 · Up to date');
-  await expect(update).toHaveCount(0);
   await laneRunAsync(`update public.install_addons set state='failed', changed_at=now() where addon='plan-board'`);
   await page.reload();
   await expect(page.getByRole('button',{name:'Try again',exact:true})).toBeVisible();
-  await expect(version).toHaveText('Version 0.11.0');
+  await expect(version).toHaveText('Version 0.12.0');
   await pictures('addons-failed');
  } finally {
-  await laneRunAsync(`update public.install_addons set state='idle', version='0.11.0' where addon='plan-board'`);
+  await laneRunAsync(`update public.install_addons set state='idle', version='0.12.0' where addon='plan-board'`);
   await context.close();
   await new Promise(resolve=>source.close(resolve));
  }

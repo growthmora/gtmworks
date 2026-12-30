@@ -109,7 +109,7 @@ export const accountIcons={
  * A page of the Add-on, English, left to right and dark (ADR 0070). Its script is native ES modules
  * (#1701): app.js on every page, and before it the page's own (`script`), bundled as one script with their chunks (#3452).
  * @param {import('./contract.mjs').GateAt} at @param {string} title @param {string} body
- * @param {boolean} [canChange] @param {''|'start'|'home'|'me'|'board-import'|'company-views'} [script] the page's own module under page/, a board's (`start`),
+ * @param {boolean} [canChange] @param {''|'start'|'home'|'me'|'board-import'|'company-views'|'content-feed'} [script] the page's own module under page/, a board's (`start`),
  * a person's own pages' (`me`, #1395) or the import's (#1398)
  * @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841), read by the shortcuts list and the board
  * @param {string} [heading] the page's name in its head row inside gtmworks's Work page (#3704), its title unless said
@@ -316,6 +316,12 @@ export function companyViewsPage(at,settings) {
  // page/company-views.js from the API (store/company-views.mjs).
  return page(at,t('companyViews'),`<main class="wv company-views${settings.colourBlind?' colour-blind':''}" id="company-views"><div id="company-views-body" aria-busy="true"><p class="empty">…</p></div></main>`,writes(at.role),'company-views',settings.shortcuts);
 }
+/**
+ * The reviewer's feed of a board's content (#5555), at an address of its own: page/content-feed.js reads the pieces that
+ * wait for them and draws one at a time. Whoever is not the reviewer is told so there, by the API.
+ * @param {import('./contract.mjs').GateAt} at @param {{id:string,name:string}} board @param {boolean} shortcuts
+ */
+export const contentPage=(at,board,shortcuts)=>page(at,wordsOf()('contentReview'),`<main class="content-feed" id="content-feed" data-board="${escape(board.id)}" data-name="${escape(board.name)}" aria-busy="true"><p class="empty">…</p></main>`,writes(at.role),'content-feed',shortcuts);
 export const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:'visibilityCompany',public:'visibilityPublic'});
 /**
  * One board: its name, the person's role on it, its visibility and its people (public/app.js draws the Share dialog),

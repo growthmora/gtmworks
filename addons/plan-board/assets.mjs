@@ -68,7 +68,7 @@ export const sheetsIn=name=>sheetsFiles[name]??[];
  * them, and a module imported only when it is needed (`import()`) its own, loaded then. A board's page so asks for its
  * script and three chunks, each named under the assets name like every file, so a browser keeps them all.
  */
-const pageKinds=/** @type {const} */(['','start','home','me','board-import','company-views']);
+const pageKinds=/** @type {const} */(['','start','home','me','board-import','company-views','content-feed']);
 /** The modules a page of this kind runs, in their order. @param {string} script @param {boolean} visitor */
 export const modulesRun=(script,visitor)=>['/markdown.js',...script?[`/page/${script}.js`]:[],'/app.js',...visitor?[]:['/page/notes-live.js','/page/search.js','/page/menus.js'],'/page/wired.js'];
 /** A kind's script's name under built/: its own module's, and `-visitor` for a visitor's. @param {string} script @param {boolean} visitor */

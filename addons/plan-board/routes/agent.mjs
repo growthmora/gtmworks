@@ -55,7 +55,7 @@ const anId='00000000-0000-4000-8000-000000000000';
 /**
  * A board Member's routes a member Agent reaches, by their method and a path each matches (#3421, spec #3414 "Tools"):
  * its board's read; a card changed (name, description, dates, archive and restore, a move), its members, labels, Custom
- * Fields and cover; a checklist and its items added, ticked and removed; a comment. Who may do each is the store's to say
+ * Fields and cover; a checklist and its items added, ticked and removed; a comment; its content submitted for review (#5555). Who may do each is the store's to say
  * from its member row and Board role, as for a person: an Observer Agent is refused every change. Nothing that changes a
  * board's settings, members or rules is among them.
  */
@@ -68,4 +68,5 @@ export const memberAgentReaches=Object.freeze([
  ['PUT',`/api/cards/${anId}/cover`],['DELETE',`/api/cards/${anId}/cover`],
  ['POST',`/api/cards/${anId}/checklists`],['POST',`/api/checklists/${anId}/items`],['PATCH',`/api/items/${anId}`],['DELETE',`/api/items/${anId}`],
  ['POST',`/api/cards/${anId}/comments`],
+ ['POST',`/api/cards/${anId}/content`],
 ]);

@@ -6,6 +6,7 @@ import { fileAttached } from './attachments.mjs';
 import { addOne, changeOne } from './cards.mjs';
 import { commentBody, commentRead, commentsOn } from './comments.mjs';
 import { takeFile } from './copies.mjs';
+import { contentForAgent } from './content.mjs';
 import { claimKey, keptFor } from './request-keys.mjs';
 import { aboutCard, cardRead } from './rows.mjs';
 import { origin, step } from './positions.mjs';
@@ -116,13 +117,14 @@ export const agentStore=({inCompany})=>({
   },{snapshot:true}),
 
   /**
-   * A Plan card as a member Agent reads it (#3421): as cardForAgent reads it, on a board the Agent is a member of; the
+   * A Plan card as a member Agent reads it (#3421): as cardForAgent reads it, with its submissions and their answers (#5555), on a board the Agent is a member of; the
    * missing page anywhere else. @param {Asker} by @param {string} cardId
    */
   agentCardRead:(by,cardId)=>inCompany(by,async db=>{
    const [found]=await db.query('select board_id as board from plan_board.cards where id=$1 and company_id=$2',[idOf(cardId),by.company]);
    if(!found) throw notFound();
-   return cardForAgent(db,by,found.board,cardId.toLowerCase());
+   const read=await cardForAgent(db,by,found.board,cardId.toLowerCase()), content=await contentForAgent(db,found.board,cardId.toLowerCase());
+   return content?{...read,content}:read;
   },{snapshot:true}),
 
   /**

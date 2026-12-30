@@ -5,6 +5,7 @@ import { accessOf, boardOf, mayAdd, mayComment, memberReads, opensArchive, readB
 import { recordActivity } from './activity.mjs';
 import { backgroundOf, backgroundRead } from './backgrounds.mjs';
 import { fieldsOf } from './custom-fields.mjs';
+import { contentOnBoard } from './content.mjs';
 import { featuresOf } from './features.mjs';
 import { viewOf } from './views.mjs';
 import { cardColumns, cardOf, iso, labelColumns, listColumns, linked, mirrored } from './rows.mjs';
@@ -220,6 +221,7 @@ export const boardsStore=({inCompany,watchers})=>({
    const named=by.role===guest?await namedOn(db,by,board.id,[...cards,...archivedCards].flatMap(card=>card.voters)):null;
    return {...board,visibility,features,fields,background,template:access.template,templateCategory:access.templateCategory,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
     you:{role,member,starred:mine.starred,watching:mine.watching,view,mayComment:mayComment(access,by),mayAdd:mayAdd(access),...mine.acts&&{acts:true}},members:by.role==='visitor'?[]:members,
+    content:await contentOnBoard(db,by,board.id),
     lists:open,archivedLists:opensArchive(by)?lists.filter(list=>list.archivedAt):[],archivedCards,labels,people,...named&&{named},lastChange:last};
   },{snapshot:true}),
   /**
