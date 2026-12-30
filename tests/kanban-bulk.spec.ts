@@ -386,3 +386,38 @@ test('a Task finished while it is carried is not reopened by the drop, and the b
  await expect(inColumn(page,'done',id)).toBeVisible();
  expect(status(id)).toBe('done');
 });
+
+const undo=(page:Page)=>toast(page).getByRole('button',{name:'Undo'}).click();
+// A Task of this file's own in Todo, drawn on a board wide enough to carry it.
+async function ownTask(page:Page,title:string,assignee?:string) {
+ const id=fake.settings.kanban.task({title,status:'todo',assignee}).id;
+ await query(`insert into public.kanban_cards(company_id,task_id) values ('${rs}','${id}') on conflict do nothing`);
+ await open(page); await page.setViewportSize({width:3200,height:900});
+ return id;
+}
+
+test('Undo of a bulk move takes back a Task the Engine started before it answered',async({page})=>{
+ const id=await ownTask(page,'Started at once',adsProfile);
+ await box(page,id).check();
+ await bar(page).getByRole('button',{name:'→ Ready'}).click();
+ await expect(inColumn(page,'running',id)).toBeVisible();
+ await undo(page);
+ await expect(inColumn(page,'todo',id)).toBeVisible();
+ expect(status(id)).toBe('todo');
+});
+
+test('Undo of a drag takes back a Task the dispatcher started after the answer, and so does the window\'s Undo',async({page})=>{
+ const id=await ownTask(page,'Started a little later');
+ await carry(page,id,'ready');
+ await expect(inColumn(page,'ready',id)).toBeVisible();
+ task(id).status='running';
+ await undo(page);
+ await expect(inColumn(page,'todo',id)).toBeVisible();
+ expect(status(id)).toBe('todo');
+ await onBoard(page,id).getByRole('link').click();
+ await page.getByRole('group',{name:'Task actions'}).getByRole('button',{name:'→ Ready'}).click();
+ await expect(toast(page)).toContainText('Moved to Ready.');
+ task(id).status='running';
+ await undo(page);
+ await expect.poll(()=>status(id)).toBe('todo');
+});

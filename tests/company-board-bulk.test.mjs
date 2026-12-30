@@ -252,3 +252,16 @@ test('a bulk move leaves a Task that has moved since the person saw it, names it
   assert.deepEqual((await act([finished],{status:'done',was})).left,[]);
  } finally { await fake.close(); }
 });
+
+test('a bulk Undo takes back a Task the dispatcher has started since, and leaves one already started again at work', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'December ads',status:'running',assignee:profileOf(ads)}).id;
+  const was={[id]:['ready','running']};
+  assert.deepEqual(await act([id],{status:'ready',was}),{state:'done',changed:[],left:[],unnamed:[],unlogged:[]});
+  assert.equal(status(fake,id),'running');
+  assert.deepEqual((await act([id],{status:'todo',was})).changed,[id]);
+  assert.equal(status(fake,id),'todo');
+ } finally { await fake.close(); }
+});

@@ -5,7 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import en from '@/lib/messages/card-window.en.json';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import { changeCard, type ChangeAnswer } from './card-move';
-import { undoTarget } from '@/lib/board-columns.mjs';
+import { undoSeen, undoTarget } from '@/lib/board-columns.mjs';
 import { saveKey } from '@/lib/save-key';
 import { toast } from './toast';
 import type { BoardAnswer } from './card-window';
@@ -89,7 +89,7 @@ export function StatusActions({company,board=boardChoice(company),card,c,columnN
    setCompleting(false); setSummary(''); onDone(answer as BoardAnswer);
    const landed=landedOf(answer,card.id)??change.column;
    const back=undoTarget(answer.manual?{manual:answer.manual}:null,landed,column);
-   if(back) offerUndo(c('cwMovedTo',columnName(landed)),now=>now.column===landed,now=>moveBack(back,now.column));
+   if(back) offerUndo(c('cwMovedTo',columnName(landed)),now=>undoSeen(landed).includes(now.column??''),now=>moveBack(back,now.column));
    return;
   }
   setSaid(c(moveSaid(answer.error)));

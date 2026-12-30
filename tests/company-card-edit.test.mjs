@@ -409,3 +409,22 @@ test('a column move from a view of the board that has moved on is refused, not m
   assert.equal(task.status,'running');
  } finally { await fake.close(); }
 });
+
+// An Undo names where the dispatcher alone may have carried the Task since the person's move.
+test('an Undo is made on a Task the dispatcher has started since, and never stops one to put it back in Ready', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'December ads',status:'ready',assignee:profileOf(ads)}).id;
+  const task=kanban.tasks[0];
+  task.status='running';
+  // Back to Ready, where it came from: it is at work already, and stays so.
+  assert.deepEqual(await change(reader(),id,{column:'ready',was:['todo','ready','running']}),{state:'changed',same:true});
+  assert.equal(task.status,'running');
+  assert.deepEqual(await change(reader(),id,{column:'todo',was:['ready','running']}),{state:'changed'});
+  assert.equal(task.status,'todo');
+  // Finished since: an Undo does not walk over it.
+  task.status='done';
+  assert.deepEqual(await change(reader(),id,{column:'todo',was:['ready','running']}),{state:'stale'});
+ } finally { await fake.close(); }
+});

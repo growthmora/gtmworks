@@ -2,14 +2,14 @@
 import { toast } from '@/app/toast';
 import { boardChoice, rereadBoard } from '@/app/board-read';
 import { movedByHand } from '@/lib/task-news';
-import { canMove, undoTarget } from '@/lib/board-columns.mjs';
+import { canMove, undoSeen, undoTarget } from '@/lib/board-columns.mjs';
 import type { BoardColumn, BoardLine } from './board-read';
 
 // One change to a Task after it is made (spec #831, #837; the Kanban board #2154), through gtmworks's own route
 // (app/api/board/card/edit): the answer, not the request, says whether it was taken, and carries the board as it now
 // reads, so the Task is drawn where the Engine put it. A refusal says why in the board's words; nothing is changed in the
 // browser before the answer.
-export type CardChange={title:string,was:string}|{description:string,was:string}|{tick:{index:number,text:string,done:boolean}}|{column:string,was?:string,summary?:string,fromWindow?:boolean}|{waitFor:string}|{stopWaitingFor:string}|{child:string}|{stopChild:string}|{priority:number}|{model:{provider:string,model:string}|null}|{effort:string|null}|{line:string|null};
+export type CardChange={title:string,was:string}|{description:string,was:string}|{tick:{index:number,text:string,done:boolean}}|{column:string,was?:string|string[],summary?:string,fromWindow?:boolean}|{waitFor:string}|{stopWaitingFor:string}|{child:string}|{stopChild:string}|{priority:number}|{model:{provider:string,model:string}|null}|{effort:string|null}|{line:string|null};
 export type ChangeAnswer={changed?:string,cards?:unknown[],main?:{id:string,name:string}|null,lines?:BoardLine[],columns?:BoardColumn[],manual?:Record<string,string[]>,error?:string};
 
 /** Sends one change; answers the route's body with `ok`, or `ok:false` with its error (or none when nothing answered). */
@@ -45,7 +45,7 @@ export async function moveCard({company,card,from,to,t,columnName,workflow,onBoa
  const landed=(answer.cards as {id:string,column:string}[]|undefined)?.find(found=>found.id===card)?.column??to;
  const shape={columns:answer.columns??workflow?.columns??[],manual:answer.manual??workflow?.manual??{},archived:'archived'};
  const back=fromWindow?undoTarget(shape,landed,from):canMove(shape,landed,from)?from:null;
- const undo=back?{label:t('boardUndo'),undoes:true as const,run:()=>{ void changeCard(company,card,{column:back,was:landed,...as},board).then(answer=>{
+ const undo=back?{label:t('boardUndo'),undoes:true as const,run:()=>{ void changeCard(company,card,{column:back,was:undoSeen(landed),...as},board).then(answer=>{
   if(!answer.ok) { toast(t(answer.error==='cardChanged'?'cardMoveStale':'boardUndoRefused'),{icon:'x'}); if(answer.error==='cardChanged') stale(); return; }
   onBoard(answer); toast(t('boardBackIn',columnName(back)));
  }); }}:undefined;
