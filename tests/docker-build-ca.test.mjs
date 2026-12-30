@@ -104,6 +104,17 @@ test('the Plan board Add-on\'s npm step trusts the build CA only while it runs, 
   assert.doesNotMatch(line,/build-ca|NODE_EXTRA_CA_CERTS|proxy/i,line);
 });
 
+// #5623: the work sandbox image's one step that fetches over TLS is pip's, and pip trusts PIP_CERT alone.
+test('the work sandbox image\'s pip step trusts the build CA only while it runs, and its image keeps nothing of it',()=>{
+ const dockerfile=read('sandbox/Dockerfile').replace(/\\\n/g,' ');
+ const pip=dockerfile.split('\n').filter(line=>/^RUN\b/.test(line)&&/\bpip install\b/.test(line));
+ assert.equal(pip.length,1,pip.join('\n'));
+ // A build given no secret (CI, a release, an install) has no file there and sets nothing.
+ assert.match(pip[0],/^RUN --mount=type=secret,id=build-ca\s+if \[ -f \/run\/secrets\/build-ca \]; then export PIP_CERT=\/run\/secrets\/build-ca; fi;\s+pip install /);
+ for(const line of dockerfile.split('\n').filter(line=>/^(ENV|ARG|COPY|ADD)\b/.test(line)))
+  assert.doesNotMatch(line,/build-ca|PIP_CERT/i,line);
+});
+
 test('the app image is built through the helper wherever a script builds it from a checkout',()=>{
  const scripts=['ci.sh','scripts/ci-image.sh','scripts/proxy-stack.sh','scripts/ci-install-lib.sh','scripts/ci-install-check.sh'];
  const builds=scripts.flatMap(path=>read(path).split('\n').filter(line=>/docker(-build\.sh| build)\b/.test(line)).map(line=>({path,line})));
