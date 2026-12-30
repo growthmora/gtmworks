@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { BODY_LIMIT, INCIDENT_LABELS, INCIDENT_TITLE, TEST_TICKET_LIMIT, TICKET_LABELS, charter, closedTicket, closerFix, failingTests, fastTests, faultOf, fileTickets, fixCommit, fixPulls, jobName, lacksFix, logFault, logFaults, onMain, RUNNER_SHUTDOWN, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
+import { BODY_LIMIT, INCIDENT_LABELS, INCIDENT_TITLE, TEST_TICKET_LIMIT, TICKET_LABELS, charter, closedTicket, closerFix, failingTests, fastTests, faultOf, fileTickets, fixCommit, fixPulls, jobName, lacksFix, logFault, logFaults, onMain, RUNNER_LOST, RUNNER_SHUTDOWN, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
 import { pages } from '../scripts/gh-rest.mjs';
 
 // #2800 (decision 0175, ADR 0055): `Full suite after merge` blocks nothing, so each of its failures opens a `priority:p0`,
@@ -1204,10 +1204,13 @@ test('a job whose runner was shut down names that as its fault, unless a check h
 test('the run\'s jobs are read with the step each failed at, or the one its runner was stopped in (#5449)', () => {
   const run = load(readFileSync('.github/workflows/full-suite.yml', 'utf8')).jobs.tickets.steps.map(step => step.run ?? '').join('\n');
   const query = /\/jobs\?per_page=100" --jq '([^']+)'/.exec(run)[1];
-  const stepOf = (...steps) => JSON.parse(execFileSync('jq', ['-c', query], { encoding: 'utf8', input: JSON.stringify({ jobs: [{ id: 1, name: 'a', conclusion: 'failure', html_url: 'u', steps: steps.map(([name, conclusion]) => ({ name, conclusion })) }] }) })).step;
+  const stepOf = (...steps) => JSON.parse(execFileSync('jq', ['-c', query], { encoding: 'utf8', input: JSON.stringify({ jobs: [{ id: 1, name: 'a', conclusion: 'failure', html_url: 'u', steps: steps.map(([name, conclusion, status = 'completed']) => ({ name, conclusion, status })) }] }) })).step;
   assert.equal(stepOf(['Set up job', 'success'], ['the install proof', 'cancelled'], ['Post Run', 'skipped']), 'the install proof');
   assert.equal(stepOf(['an earlier one', 'cancelled'], ['the install proof', 'failure']), 'the install proof', 'a failed step comes first');
   assert.equal(stepOf(['Set up job', 'success']), null);
+  // #5650: a runner GitHub lost leaves its step running for good, and the ones after it pending.
+  assert.equal(stepOf(['load the image', 'success'], ['integration', null, 'in_progress'], ['upload', null, 'pending']), 'integration');
+  assert.equal(stepOf(['integration', null, 'in_progress'], ['upload', 'cancelled']), 'upload', 'a step that ended comes first');
 });
 
 test('the line the install areas\' `fail` prints is the line the fault is read from, whatever the area\'s prefix (#4902)', () => {
@@ -1248,13 +1251,16 @@ test('another fault, another job, a fix the run holds, one main lacks, a log tha
   assert.doesNotMatch(unnamed.written[0].data.body, /names its fault/);
 });
 
-test('a runner shut down always opens the incident, which names it: no fix of a closed one can have ended it (#5449)', () => {
-  const held = { ...heldFault, closed: [{ ...closedIssue(4866, INCIDENT_TITLE), body: incidentWith('old000', RUNNER_SHUTDOWN).body }] };
-  const github = fakeGh(held);
-  assert.equal(file(github, [incidentWith(sha, RUNNER_SHUTDOWN)]).failed, false);
-  assert.deepEqual(paths(github), ['repos/o/r/issues']);
-  assert.ok(github.written[0].data.body.includes(`names its fault in its log: \`${RUNNER_SHUTDOWN}\``));
-});
+for (const gone of [RUNNER_SHUTDOWN, RUNNER_LOST]) {
+  test(`a runner gone always opens the incident, which names it: no fix of a closed one can have ended it (${gone}) (#5449, #5650)`, () => {
+    const held = { ...heldFault, closed: [{ ...closedIssue(4866, INCIDENT_TITLE), body: incidentWith('old000', gone).body }] };
+    const github = fakeGh(held);
+    assert.equal(file(github, [incidentWith(sha, gone)]).failed, false);
+    assert.deepEqual(paths(github), ['repos/o/r/issues']);
+    // A lost runner leaves no log for the ticket to send its reader to.
+    assert.ok(github.written[0].data.body.includes(`names its fault${gone === RUNNER_LOST ? '' : ' in its log'}: \`${gone}\``));
+  });
+}
 
 test('a job added to an open incident brings its fault into the body, so that incident holds it once closed (#4902)', () => {
   const open = { number: 50, title: INCIDENT_TITLE, state: 'open', body: incidentWith('old000', undefined, [installJob(8, 'install-proxy')]).body, labels: [{ name: 'needs-info' }] };
@@ -1346,17 +1352,18 @@ test('only the log of a job that names no test is read, and one that cannot be r
   const logged = [];
   const faultIn = logFaults({ repository: 'o/r', log: line => logged.push(line), gh: args => {
     calls.push(args.join(' '));
+    if (args[1].endsWith('/annotations')) return '[]';
     if (args[1].includes('/8/')) throw Object.assign(new Error('failed'), { stderr: 'HTTP 404: BlobNotFound' });
     return logOf(SYNC, COPIED);
   } });
   const jobs = [installJob(7), installJob(8, 'install-proxy'), { ...installJob(9, 'install-api'), conclusion: 'success' }, { id: 10, name: 'suite / integration (3)', conclusion: 'failure' }];
   const items = tickets({ jobs, shards: [shard(3, ['the sidebar opens', 'unexpected', [result('failed', 'boom')]])], sha, runUrl, faultIn });
-  assert.deepEqual(calls, ['api repos/o/r/actions/jobs/7/logs', 'api repos/o/r/actions/jobs/8/logs']);
+  assert.deepEqual(calls, ['api repos/o/r/actions/jobs/7/logs', 'api repos/o/r/actions/jobs/8/logs', 'api repos/o/r/check-runs/8/annotations']);
   assert.deepEqual(items.at(-1).jobs.map(job => job.fault), [FAULT, undefined]);
   assert.equal(logged.length, 1);
   assert.match(logged[0], /^::warning::could not read the log of install-proxy \(HTTP 404: BlobNotFound\)/);
   assert.equal(faultIn({ name: 'install-x' }), undefined, 'a job with no id has no log to ask for');
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   // The workflow hands the script each job's id.
   assert.match(readFileSync('.github/workflows/full-suite.yml', 'utf8'), /--jq '\.jobs\[\] \| \{id, name, conclusion,/);
 });
@@ -1373,4 +1380,24 @@ test('a log gh holds back for its terminal colours is asked for again with them,
   // Asked plainly first: an older gh does not know the flag and would refuse every log.
   assert.deepEqual(calls, ['api repos/o/r/actions/jobs/7/logs', 'api repos/o/r/actions/jobs/7/logs --allow-escape-sequences']);
   assert.deepEqual(logged, []);
+});
+
+// #5650: GitHub lost the runner of integration (6). Such a job leaves no log at all, and only its check run's annotation,
+// copied here from that job, says what happened; the ticket said "no failed step recorded" and no more.
+const LOST = 'The hosted runner lost communication with the server. Anything in your workflow that terminates the runner process, starves it for CPU/Memory, or blocks its network access can cause this error.';
+test('a job whose runner GitHub lost names that from its annotation, as it leaves no log (#5650)', () => {
+  const logged = [];
+  const reading = annotations => logFaults({ repository: 'o/r', log: line => logged.push(line), gh: args => {
+    if (args[1] === 'repos/o/r/actions/jobs/7/logs') throw Object.assign(new Error('failed'), { stderr: 'HTTP 404: BlobNotFound' });
+    assert.equal(args[1], 'repos/o/r/check-runs/7/annotations');
+    return annotations();
+  } });
+  assert.equal(reading(() => JSON.stringify([{ message: 'Node.js 20 is deprecated.' }, { message: LOST }]))(installJob(7)), RUNNER_LOST);
+  assert.deepEqual(logged, [], 'the fault is named, so nothing is missing');
+  assert.equal(reading(() => JSON.stringify([{ message: `a test printed: ${LOST}` }]))(installJob(7)), undefined, 'a quoted line');
+  assert.equal(logged.length, 1);
+  assert.equal(reading(() => { throw new Error('HTTP 403'); })(installJob(7)), undefined);
+  assert.equal(logged.length, 3, 'neither the log nor the annotations could be read');
+  // The ticket job may read a check run's annotations only with this.
+  assert.equal(load(readFileSync('.github/workflows/full-suite.yml', 'utf8')).jobs.tickets.permissions.checks, 'read');
 });
