@@ -442,6 +442,8 @@ test('a turn a rate limit ended says so under the message, with when the limit r
  await send(page,'Limited hello');
  const limit=page.locator('[data-outcome=rate-limit]');
  await expect(limit).toContainText('hit its provider’s rate limit. The limit resets at',{timeout:15000});
+ // Said to a screen reader as every other failed message of the sender's is.
+ await expect(limit).toHaveAttribute('role','alert');
  await expect(limit.getByRole('button',{name:'Try again'})).toBeVisible();
  await expect(page.getByText('The Agent did not answer')).toHaveCount(0);
 });

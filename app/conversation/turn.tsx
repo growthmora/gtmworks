@@ -198,7 +198,7 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
       it, with the limit's reset, as a Conversation says it (#2520). */}
   {/* Try again sends it as it was sent, its files with it (#5378); absent once this tab holds its files no more. */}
   {message.unanswered&&(message.unanswered!==true&&'limited' in message.unanswered
-   ?<LimitLine kept agent={agentName} resets={message.unanswered.resets} again={canSendAgain&&!sendAgainBusy?()=>sendAgain(message.id):undefined}/>
+   ?<LimitLine kept said agent={agentName} resets={message.unanswered.resets} again={canSendAgain&&!sendAgainBusy?()=>sendAgain(message.id):undefined}/>
    :<p className="note" role="alert" data-outcome={message.unanswered===true?'not-answered':modelOutcome(message.unanswered.cause)}>
    {message.unanswered===true?t(canSendAgain?'teamChatNoAnswer':'teamChatNotAnswered'):<ModelLine cause={message.unanswered.cause} agent={agentName} slug={slug} owner={message.unanswered.owner} resets={message.unanswered.resets}/>}
    {canSendAgain&&<> <button type="button" className="link-btn" disabled={sendAgainBusy} onClick={()=>sendAgain(message.id)}>{c('conversationTryAgain')}</button></>}</p>)}
