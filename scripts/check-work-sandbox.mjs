@@ -422,7 +422,7 @@ pgrep -c -x chrome; pkill chrome
   // Criterion: the Screen's browser after an update (sandbox/entrypoint.sh). The lock is the one a browser left open in the
   // container before this one keeps in the home.
   const profile = `/home/${user}/.hermes/bot-desktop/browser-profile`;
-  inside(`mkdir -p ${profile} && ln -s the-last-container-42 ${profile}/SingletonLock`);
+  inside(`mkdir -p ${profile} && ln -sfn the-last-container-42 ${profile}/SingletonLock`);
   docker(['restart', name]);
   const page = inside(`timeout 30 sh -c 'until ss -ltn | grep -q :${sshPort}; do sleep 0.1; done'; timeout 60 chromium --headless --user-data-dir=${profile} --dump-dom 'data:text/html,<p>opened</p>'`, { allowFailure: true });
   if (!page.stdout.includes('<p>opened</p>')) throw new Failed(`the Screen's browser does not open after its container was replaced: ${page.stderr.trim().slice(0, 400)}`);
