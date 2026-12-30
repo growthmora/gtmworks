@@ -293,6 +293,34 @@ test('on a phone, whose board snaps to its columns, a Task held at the edge move
  await page.viewport(414, 896);
 });
 
+test('on a phone, a Task held at the edge until the board has come to its end goes to the column there, though the hand is past it', async () => {
+ const clock = frames();
+ const onMove = vi.fn((..._moved: unknown[]) => true);
+ await render(<Under cards={two} onMove={onMove} wide="332px"/>);
+ const columns = board();
+ // The strip of the board beside its first and last column, as the page has it.
+ columns.style.paddingInline = '20px';
+ let now = 1000;
+ const held = () => { for (const next of Array.from({ length: 120 }, () => now += 16)) clock.run(next); };
+ const sideOf = (column: string) => document.querySelector(`.col[data-column="${column}"]`)!.getBoundingClientRect();
+ const from = await lift('ready_0'), end = columns.getBoundingClientRect().right - 5;
+ move(end, from.y);
+ held();
+ expect(sideOf('later').right).toBeLessThan(end);
+ up(end, from.y);
+ expect(onMove.mock.lastCall?.slice(0, 2)).toEqual(['ready_0', 'later']);
+ await expect.poll(carriedBox).toBeNull();
+ // The same at the board's start.
+ columns.scrollLeft = sideOf('done').left - sideOf('ready').left;
+ const back = await lift('done_0'), start = columns.getBoundingClientRect().left + 5;
+ move(start, back.y);
+ held();
+ expect(sideOf('ready').left).toBeGreaterThan(start);
+ up(start, back.y);
+ expect(onMove.mock.lastCall?.slice(0, 2)).toEqual(['done_0', 'ready']);
+ await expect.poll(carriedBox).toBeNull();
+});
+
 test('Escape gives the Task back and lets the chosen ones be, the copy flies home, and a screen reader is told each step', async () => {
  const onMove = vi.fn(() => true), chosen = vi.fn();
  await render(<Under cards={two} onMove={onMove} chosen={chosen}/>);

@@ -37,11 +37,15 @@ function boxOf(node:Element):Box {
 }
 
 // The place under a point: the column there, and the first Card whose middle is below it (null at the column's end). A column
-// is as tall as its Cards: the board's floor under it is its end too (#5329). One hit test answers for the Trash zone too.
-function underAt(board:HTMLElement,{x,y}:Point,carried:Id,idOf:Board['idOf']):Under&{over:HTMLElement|null} {
+// is as tall as its Cards: the board's floor under it is its end too (#5329). One hit test answers for the Trash zone too. On a board that snaps and scrolls, held at its edge until it
+// has come to its end, the hand is past the last column, over the board's own padding: it is over that column, as at the
+// start (#5474). Where the columns all fit, nothing moved under the hand, and beside them is no column.
+function underAt(board:HTMLElement,{x,y}:Point,carried:Id,idOf:Board['idOf'],snaps:boolean):Under&{over:HTMLElement|null} {
  const on=document.elementFromPoint(x,y) as HTMLElement|null;
  const inside=!!on&&board.contains(on);
- const column=on===board?columnsOf(board).find(each=>{ const box=each.getBoundingClientRect(); return x>=box.left&&x<=box.right&&y>box.bottom; }):inside?on?.closest<HTMLElement>('.col'):undefined;
+ const ends=snaps&&board.scrollWidth>board.clientWidth;
+ const column=on===board?columnsOf(board).find((each,at,all)=>{ const box=each.getBoundingClientRect();
+  return x>=box.left&&x<=box.right?y>box.bottom:ends&&(at===0&&x<box.left||at===all.length-1&&x>box.right); }):inside?on?.closest<HTMLElement>('.col'):undefined;
  const trash=!!on?.closest('[data-board-trash]');
  if(!column) return {column:null,before:null,trash,inside,over:null};
  const own=String(carried);
@@ -131,7 +135,7 @@ export function carrier() {
   };
   // What is under the pointer now: the Cards move under a resting hand when the board or a column scrolls, and the line and
   // the drop follow them.
-  const read=()=>{ const under=underAt(scroller,at,id,board.idOf); board.read(under,at); return under; };
+  const read=()=>{ const under=underAt(scroller,at,id,board.idOf,snaps); board.read(under,at); return under; };
   let over:HTMLElement|null=null;
   const step=(now:number)=>{
    frame=0;
