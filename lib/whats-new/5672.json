@@ -1,0 +1,5 @@
+{
+ "issue": 5672,
+ "date": "2026-12-30",
+ "en": { "title": "/undo gives you back your own words", "body": "After a goal or a loop it no longer fills your box with the Agent's own instruction, and after a command it gives back what you typed." }
+}
