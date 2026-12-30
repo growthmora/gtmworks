@@ -97,6 +97,9 @@ services:
       # left switched on, and the Engine records each move (#621): the same kind of hook, which fails the start if the
       # pinned text moved.
       - ./engine-pool-order.sh:/etc/cont-init.d/08-engine-pool-order:ro
+      # Hermes migrates only the root config.yaml when a new image starts: this hook runs its migrator for each Agent's
+      # profile too, after the root one (01) and before any service.
+      - ./engine-profile-configs.sh:/etc/cont-init.d/10-engine-profile-configs:ro
       # The Engine's own dashboard in gtmworks's colours (#872): gtmworks's theme where Hermes reads a user theme, and a
       # hook that makes it the dashboard's default where the Engine's config names none, so an Owner's own pick is kept.
       - ./engine-dashboard-theme.yaml:/opt/data/dashboard-themes/gtmworks.yaml:ro
