@@ -52,27 +52,19 @@ export function timesOfPart(times:number[]|null,before:SessionMessage[],rows:Ses
 }
 
 /** The thinking of a Turn's rows, a piece for each place among its Steps: `after` counts the Steps before it as the reply lists
- * them, a question's call left out. `took`: how long each group of Steps between two pieces took, from the row that made its
- * first call to its last answer, when there are several. `times`: how long each piece took, by the holder of the Turn, whose
+ * them, a question's call left out. `times`: how long each piece took, by the holder of the Turn, whose
  * pieces are told apart by every call, a question's too; not used when it heard others than the session kept. */
-export function turnThoughts(rows:SessionMessage[],times:number[]|null=null):{thoughts?:Thought[],took?:number[]} {
- const pieces:{text:string,after:number,calls:number}[]=[]; const groups:{from:number,to:number}[]=[];
- let after=0; let calls=0; let apart=true; let open=new Set<unknown>();
+export function turnThoughts(rows:SessionMessage[],times:number[]|null=null):{thoughts?:Thought[]} {
+ const pieces:{text:string,after:number,calls:number}[]=[];
+ let after=0; let calls=0;
  for(const row of rows) {
-  const at=Number(row?.timestamp);
   const text=row?reasoningOf(row):'';
   if(text) {
    const last=pieces.at(-1);
    if(last?.calls===calls) last.text+=`\n\n${text}`; else pieces.push({text,after,calls});
-   apart=true;
   }
-  const made:{tool:string,call:unknown}[]=stepsOfRow(row); const steps=made.filter(step=>step.tool!==questionTool);
-  if(steps.length) {
-   if(apart) { groups.push({from:at,to:at}); open=new Set(); apart=false; }
-   for(const step of steps) open.add(step.call);
-  }
-  if(row?.role==='tool'&&open.has(row.tool_call_id)&&groups.length) groups[groups.length-1].to=at;
-  calls+=made.length; after+=steps.length;
+  const made:{tool:string}[]=stepsOfRow(row);
+  calls+=made.length; after+=made.filter(step=>step.tool!==questionTool).length;
  }
  const known=times?.length===pieces.length?times:null;
  const thoughts:Thought[]=[];
@@ -82,6 +74,5 @@ export function turnThoughts(rows:SessionMessage[],times:number[]|null=null):{th
   if(last?.after===piece.after) { last.text+=`\n\n${piece.text}`; if(ms!==undefined) last.ms=(last.ms??0)+ms; }
   else thoughts.push({text:piece.text,after:piece.after,...(ms!==undefined?{ms}:{})});
  });
- const took=groups.map(({from,to})=>Math.max(0,Math.round(to-from)));
- return {...(thoughts.length?{thoughts}:{}),...(took.length>1&&took.every(Number.isFinite)?{took}:{})};
+ return thoughts.length?{thoughts}:{};
 }

@@ -56,11 +56,11 @@ test('a reply\'s steps on screen are its Hermes session\'s, and the chat shows t
  // now and then (gaps of up to a second), which would stop the clock late, now that the messages are a request of their
  // own read after the page hydrates (#875).
  await page.addInitScript(()=>{
-  const seen=()=>{ if(document.querySelector('.steps__toggle')?.textContent==='Used 2 tools · 41 sec') { (window as unknown as {stepsAt?:number}).stepsAt??=performance.timeOrigin+performance.now(); return true; } return false; };
+  const seen=()=>{ if(document.querySelector('.steps__toggle')?.textContent==='Searched the web, read a file, 1 failed') { (window as unknown as {stepsAt?:number}).stepsAt??=performance.timeOrigin+performance.now(); return true; } return false; };
   new MutationObserver((_,observer)=>{ if(seen()) observer.disconnect(); }).observe(document,{childList:true,subtree:true,characterData:true});
  });
  await page.goto(`/c/rs-learning/conversations/${conversation}`,{waitUntil:'commit'});
- await expect(toggle).toHaveText('Used 2 tools · 41 sec');
+ await expect(toggle).toHaveText('Searched the web, read a file, 1 failed');
  const took=Math.round(await page.evaluate(()=>(window as unknown as {stepsAt:number}).stepsAt)-opened);
  console.log(`chat open to steps visible: ${took} ms`);
  // Where the time went, read after the clock stops: the browser's own timing of the page, and the server's chat_opened
@@ -73,7 +73,7 @@ test('a reply\'s steps on screen are its Hermes session\'s, and the chat shows t
  test.info().annotations.push({type:'open-to-steps-visible-ms',description:String(took)});
  expect(took,'the chat opens with its steps within one second').toBeLessThan(1000);
  await toggle.click();
- await expect(page.locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone','read_file · campaigns.csvFailednot found']);
+ await expect(page.locator('.steps__list .step')).toHaveText(['Searched the web accounting courses Cairo','Read a file campaigns.csv Failed']);
  expect(fake.settings.managementRequests.some(request=>request.path?.startsWith(`/api/plugins/gtmworks/session-messages?profile=${profile}&session=${session}&`)),'read from the Agent\'s own profile, with gtmworks\'s plugin (#3534)').toBe(true);
 });
 
@@ -108,6 +108,6 @@ test('a session read held five seconds holds neither the first byte nor the Conv
   fake.settings.sessionDelay=2000;
   await page.reload({waitUntil:'commit'});
   await expect(page.getByText('Here is the copy.')).toBeVisible({timeout:15000});
-  await expect(page.locator('.steps__toggle')).toHaveText('Used 1 tool · 41 sec',{timeout:15000});
+  await expect(page.locator('.steps__toggle')).toHaveText('Searched the web',{timeout:15000});
  } finally { fake.settings.sessionDelay=0; }
 });

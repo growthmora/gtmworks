@@ -213,8 +213,8 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   const next=(from:number)=>{ const at=all.findIndex((row,at)=>at>=from&&startsTurn(row)); return at<0?all.length:at; };
   let to=index+1; for(let at=next(to);steerRow(all[at]);at=next(at+1)) to=next(at+1);
   const named=namedOf(all[began]);
-  const {took,...thoughts}=turnThoughts(rows,named.row===undefined?null:timesOfPart(thoughtTimesOf(named),all.slice(began,turn),rows,all.slice(index+1,to)));
-  return {thoughts,steps:{list:(read?.list??[]).filter(step=>step.tool!==questionTool),seconds:read?.seconds??null,...(took?{took}:{})}};
+  const thoughts=turnThoughts(rows,named.row===undefined?null:timesOfPart(thoughtTimesOf(named),all.slice(began,turn),rows,all.slice(index+1,to)));
+  return {thoughts,steps:{list:(read?.list??[]).filter(step=>step.tool!==questionTool),seconds:read?.seconds??null}};
  };
  const besideAsk=(message:SessionMessage|undefined,index:number)=>!!message&&toolTurn(message)&&agentWords(message)&&(askedAt(index).length>0||permissionAsked(all,index));
  turn=0;

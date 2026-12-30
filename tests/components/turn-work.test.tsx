@@ -1,190 +1,242 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
-import { userEvent } from 'vitest/browser';
+import { userEvent, page as browser } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { ConversationTurns } from '@/app/conversation-thread';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { LiveRun } from '@/app/run-activity';
 import type { ShownSteer } from '@/app/conversation/engine-run';
-import type { Thought } from '@/lib/conversations';
+import type { RunStep, Thought } from '@/lib/conversations';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(async () => { vi.unstubAllGlobals(); localStorage.clear(); await browser.viewport(1440, 900); });
 
-// #5523: what an Agent did in a Turn is drawn in the order it happened (app/turn-work.tsx): its thinking, the calls that led to, its next
-// thinking, the next calls, then its words; the same live and once the reply is in, and short however long the Turn.
+// #5523, #5660: what an Agent did in a Turn is one line over its reply (app/turn-work.tsx), which says what it does now while it works
+// and what it did once the work ended, and opens to one card: a row for each thought and call in the order they happened.
 const at = '2026-06-10T10:14:00Z';
 const asked = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Plan the campaign', created_at: at };
 const working: ConversationRecord = { conversation: { id: 'cv-1', agent_id: 'a-1', agent_name: 'Ads', face: 'c-1' }, messages: [asked], usage: null, pending: true, failed: false, working: null, canStop: true };
 type Made = LiveRun['steps'][number];
 const made = (n: number, live = true): Made => ({ ...(live ? { call: `call_${n}` } : {}), tool: `tool_${n}`, preview: null, state: 'done' });
 const many = (count: number, live = true) => Array.from({ length: count }, (_, n) => made(n, live));
-const landed = (steps: Made[], thoughts: Thought[], took?: number[]): ConversationRecord => ({ ...working, pending: false, canStop: false, messages: [asked,
- { id: 2, author: 'agent', author_name: 'Ads', body: 'Here is the plan.', created_at: at, thoughts, steps: { list: steps, seconds: 41, ...(took ? { took } : {}) } }] });
-const page = (record: ConversationRecord, live: { view: LiveRun | null, thoughts?: Thought[], thinking?: boolean, reply?: string, steers?: ShownSteer[], working: boolean }) => <div><div className="gw"><div className="chat">
+const landed = (steps: RunStep[], thoughts: Thought[]): ConversationRecord => ({ ...working, pending: false, canStop: false, messages: [asked,
+ { id: 2, author: 'agent', author_name: 'Ads', body: 'Here is the plan.', created_at: at, thoughts, steps: { list: steps, seconds: 41 } }] });
+type Live = { view: LiveRun | null, thoughts?: Thought[], writing?: boolean, reply?: string, wait?: string, summing?: boolean, asks?: boolean, steers?: ShownSteer[], details?: Map<string, never>, working: boolean };
+const page = (record: ConversationRecord, live: Live, dir: 'ltr' | 'rtl' = 'ltr') => <div dir={dir}><div className="gw"><div className="chat">
  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ reply: '', ...live }}/></div></div></div>;
-const view = (steps: Made[], now: LiveRun['now'] = null): LiveRun => ({ run: 'run_1', steps, now });
-const stored = (steps: Made[], thoughts: Thought[], took?: number[]) => page(landed(steps, thoughts, took), { view: null, working: false });
+const view = (steps: Made[], now: LiveRun['now'] = null, more: Partial<LiveRun> = {}): LiveRun => ({ run: 'run_1', steps, now, ...more });
+const stored = (steps: RunStep[], thoughts: Thought[] = [], dir: 'ltr' | 'rtl' = 'ltr') => page(landed(steps, thoughts), { view: null, working: false }, dir);
 
 const turn = () => document.querySelector('li[data-live], li[data-author="agent"]')!;
-const inSight = (element: Element) => element.getClientRects().length > 0;
-/** What the Turn shows from top to bottom: a piece of thinking, a group's line, the reply. */
-const shown = () => [...turn().querySelectorAll('.think, .steps > .steps__toggle, .bubble--agent')].filter(inSight).filter(each => !each.closest('.think') || each.matches('.think'))
- .map(each => each.matches('.think') ? 'thinking' : each.matches('.bubble--agent') ? 'words' : each.textContent);
-const group = (name: string) => [...turn().querySelectorAll<HTMLButtonElement>('.work .steps__toggle')].find(each => each.textContent === name)!;
+const line = () => turn().querySelector<HTMLButtonElement>('.steps__toggle')!;
+const saying = () => turn().querySelector('.steps__said')?.textContent;
+const card = () => document.getElementById(line().getAttribute('aria-controls')!)!;
+const rows = () => [...card().querySelectorAll(':scope > li')].map(row => row.textContent);
 const twoThoughts: Thought[] = [{ text: 'Look first.', after: 0, ms: 4000 }, { text: 'Now the totals.', after: 2, ms: 6000 }];
+const search: RunStep = { tool: 'web_search', preview: 'summer courses', state: 'done' };
+const command: RunStep = { tool: 'terminal', preview: 'ls -la /work', state: 'done' };
 
-test('the thinking and the Steps are in the order they happened while the Agent works and once the reply is in, each group with its own time', async () => {
- const screen = await render(page(working, { view: view([made(0), made(1)]), thoughts: twoThoughts, thinking: true, working: true }));
- await expect.poll(shown).toEqual(['thinking', 'Used 2 tools', 'thinking']);
- expect(turn().querySelectorAll('[data-thinking=live]').length, 'only the thinking of now is drawn as it is written').toBe(1);
- expect([...turn().querySelectorAll('.think')].at(-1)!.matches('[data-thinking=live]')).toBe(true);
- await screen.rerender(page(working, { view: view(many(4)), thoughts: twoThoughts, working: true }));
- await expect.poll(shown).toEqual(['thinking', 'Used 2 tools', 'thinking', 'Used 2 tools']);
- await screen.rerender(stored(many(4, false), twoThoughts, [5, 12]));
- await expect.poll(shown).toEqual(['thinking', 'Used 2 tools · 5 sec', 'thinking', 'Used 2 tools · 12 sec', 'words']);
- expect([...turn().querySelectorAll('.think .steps__toggle')].map(each => each.textContent)).toEqual(['Thought for 4s', 'Thought for 6s']);
+test('at rest one closed line says what was done by kind and what failed, and opens to one card of rows in the order they happened', async () => {
+ const steps: RunStep[] = [command, { tool: 'web_extract', preview: 'https://example.com/gone', state: 'failed', error: '404 Not Found' }, search, { ...command, preview: 'date' }];
+ await render(stored(steps, twoThoughts));
+ await expect.poll(saying).toBe('Ran 2 commands, read a page, searched the web, 1 failed');
+ expect(turn().querySelectorAll('.steps').length, 'one line for the whole Turn').toBe(1);
+ expect([line().getAttribute('aria-expanded'), card().hidden]).toEqual(['false', true]);
+ expect(turn().querySelector('.steps')!.nextElementSibling?.className, 'over the reply').toContain('bubble--agent');
+ line().click();
+ await expect.poll(rows).toEqual(['Look first.', 'Ran a command ls -la /work', 'Read a page https://example.com/gone Failed', 'Now the totals.', 'Searched the web summer courses', 'Ran a command date']);
+ expect(card().textContent).not.toMatch(/Done|Thought for/);
+ const subject = card().querySelector<HTMLElement>('.step__subject--code')!;
+ expect([subject.dir, getComputedStyle(subject).fontFamily]).toEqual(['ltr', expect.stringContaining('monospace')]);
+ line().click();
+ await expect.poll(() => card().hidden).toBe(true);
 });
 
-test('a group whose calls answered at once says no time, never "0 sec"', async () => {
- await render(stored(many(4, false), twoThoughts, [0, 12]));
- await expect.poll(shown).toEqual(['thinking', 'Used 2 tools', 'thinking', 'Used 2 tools · 12 sec', 'words']);
+test('a Turn that only thought says for how long, and nothing when no holder timed it', async () => {
+ const screen = await render(stored([], [{ text: 'Easy.', after: 0, ms: 12_000 }]));
+ await expect.poll(saying).toBe('Thought for 12s');
+ await screen.rerender(stored([], [{ text: 'Easy.', after: 0 }]));
+ await expect.poll(saying).toBe('Thought');
 });
 
-test('while the Agent works the newest group stands open and the ones before it fold; once the reply is in every group is folded', async () => {
- const screen = await render(page(working, { view: view(many(2)), thoughts: twoThoughts.slice(0, 1), working: true }));
- await expect.poll(() => [...turn().querySelectorAll('.work .steps > .steps__toggle')].map(each => each.getAttribute('aria-expanded'))).toEqual(['true']);
- await screen.rerender(page(working, { view: view(many(3)), thoughts: twoThoughts, working: true }));
- const open = () => [...turn().querySelectorAll('.work .steps')].filter(each => !each.closest('.think')).map(each => each.querySelector('.steps__toggle')!.getAttribute('aria-expanded'));
- await expect.poll(open).toEqual(['false', 'true']);
- await screen.rerender(stored(many(3, false), twoThoughts, [5, 12]));
- await expect.poll(open).toEqual(['false', 'false']);
+test('while the Agent works the line is closed and live, says what it does now, and becomes the summary in the same place as the words come', async () => {
+ const screen = await render(page(working, { view: null, working: true }));
+ await expect.poll(saying).toBe('Thinking');
+ await screen.rerender(page(working, { view: view([]), working: true }));
+ await expect.poll(saying).toBe('Thinking');
+ const button = line(); const left = () => button.getBoundingClientRect().top;
+ const top = left();
+ expect(button.querySelector('.dot--working')).not.toBeNull();
+ expect([button.disabled, button.querySelector('.chev')], 'nothing to open yet').toEqual([true, null]);
+ for (const [now, words] of [[{ tool: 'web_search', preview: 'courses' }, 'Searching the web'], [{ tool: 'web_extract', preview: null }, 'Reading a page'], [{ tool: 'connectors__gmail__send_email', preview: null, label: 'Gmail · send email' }, 'Gmail · send email']] as const) {
+  await screen.rerender(page(working, { view: view([], now), working: true }));
+  await expect.poll(saying).toBe(words);
+  expect(turn().querySelector('[role=status]')?.textContent, 'told to a screen reader').toBe(words);
+ }
+ expect(document.querySelector('.activity'), 'nothing else says it').toBeNull();
+ const steps: Made[] = [{ call: 'c1', tool: 'web_search', preview: 'courses', state: 'done' }];
+ await screen.rerender(page(working, { view: view(steps), working: true }));
+ await expect.poll(saying).toBe('Thinking');
+ await screen.rerender(page(working, { view: view(steps), reply: 'Here is', writing: true, working: true }));
+ await expect.poll(saying).toBe('Searched the web');
+ expect([line() === button, left(), button.querySelector('.dot'), turn().querySelector('.steps [role=status]')]).toEqual([true, top, null, null]);
+ const words = () => turn().querySelector('.bubble--agent')!.getBoundingClientRect().top;
+ const place = words();
+ // A call after the words it wrote: the line is live again, and the words stay where they are.
+ await screen.rerender(page(working, { view: view(steps, { tool: 'terminal', preview: null }), reply: 'Here is', working: true }));
+ await expect.poll(saying).toBe('Running a command');
+ expect(words()).toBeCloseTo(place, 0);
+ await screen.rerender(stored([search]));
+ await expect.poll(saying).toBe('Searched the web');
+ expect([line() === button, button.getAttribute('aria-expanded')]).toEqual([true, 'false']);
+ expect(words()).toBeCloseTo(place, 0);
 });
 
-test('a group the person opened or closed stays as they left it when newer calls come and when the reply takes its place', async () => {
- const screen = await render(page(working, { view: view(many(3)), thoughts: twoThoughts, working: true }));
- await expect.poll(() => !!group('Used 1 tool')).toBe(true);
- group('Used 2 tools').click(); group('Used 1 tool').click();
- const open = () => [...turn().querySelectorAll('.work .steps')].filter(each => !each.closest('.think')).map(each => each.querySelector('.steps__toggle')!.getAttribute('aria-expanded'));
- await expect.poll(open).toEqual(['true', 'false']);
- await screen.rerender(page(working, { view: view(many(4)), thoughts: twoThoughts, working: true }));
- await expect.poll(open).toEqual(['true', 'false']);
- await screen.rerender(stored(many(4, false), twoThoughts, [5, 12]));
- await expect.poll(shown).toContain('words');
- expect(open()).toEqual(['true', 'false']);
+test.each([
+ ['a provider makes it wait', { wait: 'Rate limited. Waiting 2.8s…' }, 'Rate limited. Waiting 2.8s…'],
+ ['the earlier conversation is summed up', { summing: true }, 'Summing up the earlier conversation first…'],
+ ['it waits on the person', { asks: true }, 'Waiting for your answer'],
+])('while %s, the line under the transcript says so and the one in the reply rests', async (_, more, words) => {
+ await render(page(working, { view: view([{ call: 'c1', tool: 'web_search', preview: null, state: 'done' }]), working: true, ...more }));
+ await expect.poll(() => document.querySelector('.activity__t')?.textContent).toBe(words);
+ expect(saying()).toBe('Searched the web');
+ expect(turn().querySelector('.steps .dot, .steps [role=status]')).toBeNull();
 });
 
-test('a Step opened in the newest group keeps its panel and its group open when the next thinking comes and once the reply is in', async () => {
- const detail = { fields: [{ name: 'command' as const, text: 'ls /work' }], links: [], args: null, answer: null, error: null, seconds: null };
- const live = { details: new Map([['call_1', detail]]), working: true };
- const screen = await render(page(working, { view: view(many(2)), thoughts: twoThoughts.slice(0, 1), ...live }));
- await screen.getByRole('button', { name: 'tool_1', exact: true }).click();
- const panel = turn().querySelector('.sdet')!;
- expect(panel.textContent).toContain('ls /work');
- await screen.rerender(page(working, { view: view(many(3)), thoughts: twoThoughts, ...live }));
- await expect.poll(shown).toContain('Used 1 tool');
- expect([panel.isConnected, inSight(panel)]).toEqual([true, true]);
- await screen.rerender(stored(many(3, false), twoThoughts, [5, 12]));
- await expect.poll(shown).toContain('words');
- expect([panel.isConnected, inSight(panel)], 'the same panel, not one drawn again').toEqual([true, true]);
-});
-
-test('a press on the live Turn still lands when the stored reply takes its place (#5124)', async () => {
- const screen = await render(page(working, { view: view(many(4)), thoughts: twoThoughts, working: true }));
- await expect.poll(shown).toEqual(['thinking', 'Used 2 tools', 'thinking', 'Used 2 tools']);
- const buttons = [...turn().querySelectorAll('.work button')];
- await screen.rerender(stored(many(4, false), twoThoughts, [5, 12]));
- await expect.poll(shown).toContain('words');
- expect(buttons.map(each => each.isConnected), 'every button pressed before is the one there now').toEqual(buttons.map(() => true));
-});
-
-test('a Turn of 120 model calls shows its newest stretches, the rest behind one line that opens to them, live and once the reply is in', async () => {
- const steps = many(120); const thoughts = steps.map((_, n): Thought => ({ text: `Thought ${n}`, after: n }));
- const height = () => turn().getBoundingClientRect().height;
- const screen = await render(page(working, { view: view(steps.slice(0, 10)), thoughts: thoughts.slice(0, 10), working: true }));
- await expect.poll(shown).toEqual(['Used 7 tools earlier', ...Array.from({ length: 3 }, () => ['thinking', 'Used 1 tool']).flat()]);
- const short = height();
- await screen.rerender(page(working, { view: view(steps), thoughts, working: true }));
- await expect.poll(() => shown()[0]).toBe('Used 117 tools earlier');
- expect(shown().length).toBe(7);
- expect(height(), 'as tall as with ten calls').toBeCloseTo(short, 0);
- await screen.rerender(stored(many(120, false), thoughts, steps.map(() => 1)));
- await expect.poll(() => shown().at(-1)).toBe('words');
- expect(shown().length).toBe(8);
- const earlier = screen.getByRole('button', { name: 'Used 117 tools earlier', exact: true });
- await expect.element(earlier).toHaveAttribute('aria-expanded', 'false');
- await earlier.click();
- await expect.element(earlier).toHaveAttribute('aria-expanded', 'true');
- expect(shown().length, 'every stretch is there').toBe(1 + 240 + 1);
- await earlier.click();
- expect(shown().length).toBe(8);
-});
-
-test('a stretch the person opened something in is not put behind the line as newer ones come', async () => {
- const thoughts = many(8).map((_, n): Thought => ({ text: `Thought ${n}`, after: n * 2 }));
- const screen = await render(page(working, { view: view(many(4)), thoughts: thoughts.slice(0, 2), working: true }));
- await expect.poll(shown).toEqual(['thinking', 'Used 2 tools', 'thinking', 'Used 2 tools']);
- const first = turn().querySelector<HTMLButtonElement>('.work__stretch .steps > .steps__toggle[aria-expanded=false]:not(.think *)')!;
- first.click();
- await expect.poll(() => first.getAttribute('aria-expanded')).toBe('true');
- await screen.rerender(page(working, { view: view(many(16)), thoughts, working: true }));
- await expect.poll(() => shown()[0]).toBe('Used 8 tools earlier');
- expect([first.isConnected, inSight(first), first.getAttribute('aria-expanded')]).toEqual([true, true, 'true']);
-});
-
-test('one group of a hundred calls with no thinking between them stands open on its newest five while the Agent works', async () => {
- const screen = await render(page(working, { view: view(many(100)), working: true }));
- await expect.poll(shown).toEqual(['Used 100 tools']);
- const names = () => [...turn().querySelectorAll('.step__label')].map(each => each.textContent);
- expect(names()).toEqual(['tool_95', 'tool_96', 'tool_97', 'tool_98', 'tool_99']);
- await screen.getByRole('button', { name: 'Show 95 earlier', exact: true }).click();
- await expect.poll(() => names().length).toBe(100);
- await expect.element(screen.getByRole('button', { name: 'Show 95 earlier', exact: true })).not.toBeInTheDocument();
-});
-
-test('a question the Agent asked in the Turn is no Step of it live either, so the groups the person opened stay when the reply lands', async () => {
- const question: Made = { call: 'call_q', tool: 'clarify', preview: null, state: 'done' };
- const thoughts: Thought[] = [{ text: 'Look first.', after: 0 }, { text: 'Now the totals.', after: 3 }];
- const screen = await render(page(working, { view: view([made(0), question, made(1), made(2)]), thoughts, working: true }));
- await expect.poll(shown).toEqual(['thinking', 'Used 2 tools', 'thinking', 'Used 1 tool']);
- const first = group('Used 2 tools'); first.click();
- await expect.poll(() => first.getAttribute('aria-expanded')).toBe('true');
- await screen.rerender(stored(many(3, false), [thoughts[0], { ...thoughts[1], after: 2 }], [5, 12]));
- await expect.poll(shown).toEqual(['thinking', 'Used 2 tools · 5 sec', 'thinking', 'Used 1 tool · 12 sec', 'words']);
- expect([first.isConnected, first.getAttribute('aria-expanded')]).toEqual([true, 'true']);
-});
-
-test('a Turn of more calls than its live read tells keeps the groups the person opened when the reply lands', async () => {
- const thoughts: Thought[] = [{ text: 'Look first.', after: 0 }, { text: 'Now the totals.', after: 2 }];
- const screen = await render(page(working, { view: view(many(200)), thoughts, working: true }));
- await expect.poll(shown).toEqual(['thinking', 'Used 2 tools', 'thinking', 'Used 198 tools']);
- const first = group('Used 2 tools'); first.click();
- await expect.poll(() => first.getAttribute('aria-expanded')).toBe('true');
- await screen.rerender(stored(many(230, false), thoughts, [5, 12]));
- await expect.poll(shown).toEqual(['thinking', 'Used 2 tools · 5 sec', 'thinking', 'Used 228 tools · 12 sec', 'words']);
- expect([first.isConnected, first.getAttribute('aria-expanded')]).toEqual([true, 'true']);
-});
-
-test('a stretch the person pressed something in stays in sight when a steer cuts the Turn after it', async () => {
- const steps = many(5); const thoughts = steps.map((_, n): Thought => ({ text: `Thought ${n}`, after: n }));
- const screen = await render(page(working, { view: view(steps.slice(0, 2)), thoughts: thoughts.slice(0, 2), working: true }));
- await expect.poll(shown).toEqual(['thinking', 'Used 1 tool', 'thinking', 'Used 1 tool']);
- turn().querySelector<HTMLButtonElement>('.think .steps__toggle')!.click();
- const inOrder = ['thinking', 'Used 1 tool', 'Used 1 tool earlier', ...Array.from({ length: 3 }, () => ['thinking', 'Used 1 tool']).flat()];
- await screen.rerender(page(working, { view: view(steps), thoughts, working: true }));
- await expect.poll(() => [...shown()].sort()).toEqual([...inOrder].sort());
- await screen.rerender(page(working, { view: view(steps), thoughts, steers: [{ id: 's1', text: 'Totals only', state: 'landed', after: 5 }], working: true }));
- await expect.poll(() => document.body.textContent).toContain('Totals only');
- expect([...shown()].sort()).toEqual([...inOrder].sort());
-});
-
-test('showing the earlier Steps of the newest group leaves the focus on its line', async () => {
- const screen = await render(page(working, { view: view(many(12)), thoughts: twoThoughts.slice(0, 1), working: true }));
- const more = screen.getByRole('button', { name: 'Show 7 earlier' });
+test('a card opened while the Agent works shows its newest rows, the ones before behind one line, and stays open as calls come and the reply lands', async () => {
+ const screen = await render(page(working, { view: view(many(20)), thoughts: twoThoughts.slice(0, 1), working: true }));
+ await expect.poll(saying).toBe('Thinking');
+ line().click();
+ const newest = (from: number, to: number) => Array.from({ length: to - from }, (_, n) => `tool_${from + n}`);
+ await expect.poll(rows).toEqual(['Show 13 earlier', ...newest(12, 20)]);
+ const height = card().getBoundingClientRect().height;
+ await screen.rerender(page(working, { view: view(many(100)), thoughts: twoThoughts.slice(0, 1), working: true }));
+ await expect.poll(rows).toEqual(['Show 93 earlier', ...newest(92, 100)]);
+ expect(card().getBoundingClientRect().height, 'no taller for eighty calls more').toBeCloseTo(height, 0);
+ await screen.rerender(stored(many(100, false), twoThoughts.slice(0, 1)));
+ await expect.poll(saying).toBe('Used 100 tools');
+ expect([line().getAttribute('aria-expanded'), rows().length]).toEqual(['true', 9]);
+ const more = screen.getByRole('button', { name: 'Show 93 earlier' });
  (more.element() as HTMLButtonElement).focus(); await userEvent.keyboard('{Enter}');
- await expect.poll(() => turn().querySelectorAll('.step').length).toBe(12);
- expect(document.activeElement?.textContent).toBe('Used 12 tools');
+ await expect.poll(() => rows().length).toBe(101);
+ expect(document.activeElement, 'the focus goes to the card\'s own line').toBe(line());
+});
+
+test('a Step opened in a live card keeps its panel, its row and the rows before it as calls come and once the reply is in', async () => {
+ const detail = { fields: [{ name: 'command' as const, text: 'ls /work' }], links: [], args: null, answer: null, error: null, seconds: null };
+ const live = { details: new Map([['call_9', detail]]) as never, working: true };
+ const screen = await render(page(working, { view: view(many(10)), ...live }));
+ await expect.poll(saying).toBe('Thinking'); line().click();
+ await screen.getByRole('button', { name: 'tool_9', exact: true }).click();
+ const panel = turn().querySelector('.sdet')!; const first = rows()[1];
+ expect(panel.textContent).toContain('ls /work');
+ await screen.rerender(page(working, { view: view(many(30)), ...live }));
+ await expect.poll(() => rows().length).toBe(29);
+ expect([panel.isConnected, rows()[1]]).toEqual([true, first]);
+ await screen.rerender(stored(many(30, false)));
+ await expect.poll(saying).toBe('Used 30 tools');
+ expect([panel.isConnected, panel.getClientRects().length > 0], 'the same panel, not one drawn again').toEqual([true, true]);
+});
+
+test('a press on the live line still lands when the stored reply takes its place (#5124)', async () => {
+ const screen = await render(page(working, { view: view(many(4)), thoughts: twoThoughts, working: true }));
+ await expect.poll(saying).toBe('Thinking');
+ const button = line();
+ await screen.rerender(stored(many(4, false), twoThoughts));
+ await expect.poll(saying).toBe('Used 4 tools');
+ button.click();
+ await expect.poll(rows).toEqual(['Look first.', 'tool_0', 'tool_1', 'Now the totals.', 'tool_2', 'tool_3']);
+});
+
+test('a question the Agent asked is no row and no tool of it, live and once the reply is in', async () => {
+ const question: Made = { call: 'call_q', tool: 'clarify', preview: null, state: 'done' };
+ const screen = await render(page(working, { view: view([made(0), question, made(1)]), thoughts: [{ text: 'Now the totals.', after: 2 }], writing: true, reply: 'Here', working: true }));
+ await expect.poll(saying).toBe('Used 2 tools');
+ line().click();
+ await expect.poll(rows).toEqual(['tool_0', 'Now the totals.', 'tool_1']);
+ await screen.rerender(stored(many(2, false), [{ text: 'Now the totals.', after: 1 }]));
+ await expect.poll(() => turn().textContent).toContain('Here is the plan.');
+ expect(rows()).toEqual(['tool_0', 'Now the totals.', 'tool_1']);
+});
+
+test('a Turn a steer cut keeps a line for each part, the one the person opened open and the new one closed', async () => {
+ const screen = await render(page(working, { view: view(many(2)), working: true }));
+ await expect.poll(saying).toBe('Thinking'); line().click();
+ await expect.poll(rows).toEqual(['tool_0', 'tool_1']);
+ await screen.rerender(page(working, { view: view(many(3)), steers: [{ id: 's1', text: 'Totals only', state: 'landed', after: 2 }], working: true }));
+ await expect.poll(() => document.body.textContent).toContain('Totals only');
+ const lines = () => [...document.querySelectorAll('.steps__toggle')].map(each => [each.querySelector('.steps__said')?.textContent, each.getAttribute('aria-expanded')]);
+ await expect.poll(lines).toEqual([['Used 2 tools', 'true'], ['Thinking', 'false']]);
+});
+
+test('a long thought is one line until it is pressed, then whole, and the person\'s choice is the next one\'s', async () => {
+ const long = `**Checking the budget**\n\n${'The week-2 plan is short of two posts. '.repeat(80).trim()}`;
+ const screen = await render(stored([search], [{ text: long, after: 0 }, { text: 'خطة الأسبوع التاني ناقصة بوستين، فلازم نزود اتنين كمان قبل الخميس.', after: 1 }, { text: 'Fine.', after: 1 }]));
+ await expect.poll(saying).toBe('Searched the web'); line().click();
+ const thoughts = () => [...card().querySelectorAll<HTMLElement>('.think')];
+ await expect.poll(() => thoughts().length).toBe(2);
+ expect(thoughts().map(each => each.querySelector('button')!.getBoundingClientRect().height), 'one line each').toEqual([36, 36]);
+ const [first, second] = thoughts(); const button = first.querySelector('button')!;
+ expect([button.textContent, first.querySelector('svg')?.dataset.icon]).toEqual(['Checking the budget', 'chevronDown']);
+ button.click();
+ await expect.poll(() => button.getAttribute('aria-expanded')).toBe('true');
+ const body = first.querySelector<HTMLElement>('.think__body')!;
+ expect([body.querySelector('strong')?.textContent, body.querySelectorAll('p').length, body.textContent!.length > 3000]).toEqual(['Checking the budget', 2, true]);
+ expect(second.querySelector('button')!.getAttribute('aria-expanded'), 'the others stay folded').toBe('false');
+ // Kept open, the thoughts of the next card are open in it.
+ await screen.unmount();
+ await render(stored([search], [{ text: long, after: 0 }]));
+ await expect.poll(saying).toBe('Searched the web'); expect(card().hidden, 'the card itself stays closed').toBe(true); line().click();
+ await expect.poll(() => card().querySelector('.think button')?.getAttribute('aria-expanded')).toBe('true');
+});
+
+test('a failed call opens to its error and what was asked, though nothing else of it can be read', async () => {
+ const screen = await render(stored([{ tool: 'web_extract', preview: 'https://example.com/gone', state: 'failed', error: '404 Not Found' }]));
+ vi.stubGlobal('fetch', vi.fn(async () => new Response('{"state":"notNow"}', { status: 503 })));
+ await expect.poll(saying).toBe('Read a page, 1 failed'); line().click();
+ const row = screen.getByRole('button', { name: 'Read a page https://example.com/gone Failed' });
+ await expect.element(row).toBeVisible();
+ const probe = document.createElement('span'); probe.style.color = 'var(--gw-danger-text)'; document.querySelector('.gw')!.append(probe);
+ expect(getComputedStyle(row.element().querySelector('.step__state')!).color).toBe(getComputedStyle(probe).color);
+ await row.click();
+ await expect.poll(() => card().querySelector('.sdet')?.textContent).toBe('404 Not FoundRead a page · https://example.com/gone');
+});
+
+for (const dir of ['ltr', 'rtl'] as const) test(`on a phone the line and its rows are 44px to press, one line each, and nothing is wider than the chat (${dir})`, async () => {
+ await browser.viewport(390, 844);
+ const long: RunStep[] = [{ ...command, preview: `ls ${'very-long-name-'.repeat(20)}` }, { ...search, preview: 'أفضل كورسات محاسبة في القاهرة للمبتدئين السنة دي بأسعار كويسة ومواعيد مسائية' }, { tool: 'web_extract', preview: `https://example.com/${'a'.repeat(200)}`, state: 'failed' }];
+ await render(stored(long, [{ text: 'A thought long enough to be cut on a phone, and then some more of it to read.', after: 0 }], dir));
+ await expect.poll(saying).toBe('Ran a command, searched the web, read a page, 1 failed'); line().click();
+ await expect.poll(() => rows().length).toBe(4);
+ const box = card().getBoundingClientRect();
+ for (const each of [line(), ...card().querySelectorAll<HTMLElement>('li > button')]) {
+  const at = each.getBoundingClientRect();
+  expect(at.height).toBeGreaterThanOrEqual(44);
+  if (each !== line()) expect(at.height, each.textContent!).toBe(44);
+  expect([at.left >= box.left - 0.5, at.right <= box.right + 0.5]).toEqual([true, true]);
+ }
+ // The chevron stands at the row's end, and the query keeps its own direction.
+ const chevron = card().querySelector('.step__open .chev')!.getBoundingClientRect();
+ expect(dir === 'ltr' ? box.right - chevron.right : chevron.left - box.left).toBeCloseTo(12, 0);
+ const query = card().querySelectorAll<HTMLElement>('.step__subject')[1];
+ expect([query.matches(':dir(rtl)'), card().querySelector<HTMLElement>('.step__subject')!.matches(':dir(ltr)')]).toEqual([true, true]);
+ const failed = card().querySelector('.step__state--fail')!.getBoundingClientRect();
+ expect(failed.width, 'Failed is never cut').toBeGreaterThan(30);
+ expect(card().scrollWidth, 'nothing reaches past the card').toBeLessThanOrEqual(card().clientWidth);
+});
+
+test('the chevron points to the side while the card is closed, and down once it is open', async () => {
+ const screen = await render(stored([search]));
+ await expect.poll(saying).toBe('Searched the web');
+ const turned = () => getComputedStyle(line().querySelector('.chev')!).transform;
+ const side = (degrees: number) => new DOMMatrix(`rotate(${degrees}deg)`).toString();
+ const near = (degrees: number) => { const [a, b] = [new DOMMatrix(turned()), new DOMMatrix(side(degrees))]; return Math.abs(a.a - b.a) + Math.abs(a.b - b.b) < 0.01; };
+ await expect.poll(() => near(-90)).toBe(true);
+ await screen.rerender(stored([search], [], 'rtl'));
+ await expect.poll(() => near(90)).toBe(true);
+ line().click();
+ await expect.poll(turned).toBe('none');
 });

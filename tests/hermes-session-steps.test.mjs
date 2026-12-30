@@ -94,6 +94,19 @@ test('a preview that holds a path, looks like a key or names the Engine is dropp
  } finally { await fake.close(); }
 });
 
+// #5660: a row says which command ran and which file was read, so a path is said there: a file's from the Agent's own work folder on.
+test('a command and a file are said with their paths, never one on the Engine\'s own disk, a key or the Engine\'s name',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const work=`/work/ag-${'a'.repeat(32)}`;
+  const made=[['terminal',{command:`cat ${work}/plan.md`}],['read_file',{path:`${work}/plans/may.md`}],['patch',{path:'notes/a/b.md',old_string:'x',new_string:'y'}],['search_files',{pattern:'*.csv',path:work}],['execute_code',{code:'open("/tmp/a/b.txt")'}],
+   ['read_file',{path:'/opt/data/profiles/co-1/config.yaml'}],['terminal',{command:'export TOKEN=sk-abcdefghijklmnopqrstuvwxyz123456'}],['terminal',{command:'hermes status'}],['web_search',{query:'/etc/passwd'}]];
+  fake.settings.sessions.set('session-paths',{profile,messages:[user(10,'Go'),asked(11,made.map(([name,args],index)=>call(`call_${index}`,name,args))),replied(12,'Done')]});
+  const read=await engineFor(connection(fake)).session('session-paths');
+  assert.deepEqual(read.turns?.[0].steps.map(step=>step.preview),[`cat ${work}/plan.md`,'plans/may.md','notes/a/b.md','*.csv','open("/tmp/a/b.txt")',null,null,null,null]);
+ } finally { await fake.close(); }
+});
+
 test('a long session is read page by page, oldest first',async()=>{
  const fake=await fakeHermes();
  try {

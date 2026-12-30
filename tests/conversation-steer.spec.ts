@@ -111,7 +111,7 @@ test('Stop ends the open Turn, and the stopped turn keeps its steps, its words a
  await expect(page.locator('[data-outcome=stopped]')).toHaveCount(1);
  const turnHolds=async(turn:typeof stopped)=>{
   await expect(turn.locator('.sender')).toContainText('Ads');
-  await expect(turn.locator('.steps__toggle')).toHaveText(/^Used 2 tools/);
+  await expect(turn.locator('.steps__toggle')).toHaveText('Searched the web, read a file');
   await expect(turn.locator('.bubble--agent')).toHaveText(/^One two/);
   await expect(turn.locator('[data-outcome=stopped]')).toContainText('Ads was stopped mid-reply');
  };

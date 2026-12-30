@@ -144,9 +144,10 @@ test('while a Run is open the screen says the Agent is writing and draws its Ste
  await send(page,'Held hello');
  // The Member's message is drawn at once, before the Engine's session holds it, and the Agent's Steps show as they happen.
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Held hello'})).toBeVisible();
- await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Used 2 tools',{timeout:20000});
- // The newest group stands open by itself (#5523), and a Step pressed in it opens beneath its name, at every width (#4474).
- await expect(page.locator('li[data-live] .steps__toggle')).toHaveAttribute('aria-expanded','true');
+ await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Looked at its Skills, ran a command',{timeout:20000});
+ // Closed until the reader opens it (#5660), and a Step pressed in its card opens beneath its name, at every width (#4474).
+ await expect(page.locator('li[data-live] .steps__toggle')).toHaveAttribute('aria-expanded','false');
+ await page.locator('li[data-live] .steps__toggle').click();
  await opensBeneath(page,page.locator('li[data-live] .steps__list .step').nth(1));
  // A Member who may write has Stop while the Turn runs (#2082).
  await expect(page.locator('.composer__send.is-stop')).toBeVisible();
@@ -159,14 +160,14 @@ test('while a Run is open the screen says the Agent is writing and draws its Ste
  await expect(page.locator('[data-live]')).toHaveCount(0);
  // The Steps stay above the reply (#4530), open as the reader left them, with no moment where they are gone or drawn twice.
  const kept=(each:Page)=>each.locator('ol.turns > li').last().locator('.steps__toggle');
- await expect(kept(page)).toHaveText(/^Used 2 tools · \d+ sec/);
+ await expect(kept(page)).toHaveText('Looked at its Skills, ran a command');
  await expect(kept(page)).toHaveAttribute('aria-expanded','true');
  expect(await stepsSeen(page)).toEqual([1]);
  // They are there after a reload, for a second Member and for a Viewer, and a Step opens to what it answered.
  await page.reload();
  const [second,viewer]=await Promise.all(['manager@example.com','viewer@example.com'].map(async email=>{ const each=await browser.newPage(); await signIn(each,email,`/c/rs-learning/team/${lead}`); return each; }));
  for(const each of [page,second,viewer]) {
-  await expect(kept(each)).toHaveText(/^Used 2 tools · \d+ sec/);
+  await expect(kept(each)).toHaveText('Looked at its Skills, ran a command');
   await kept(each).click();
   const step=each.locator('ol.turns > li').last().locator('.steps__list .step').nth(1);
   await step.locator('.step__open').click();
@@ -185,12 +186,12 @@ test('two Members on one team chat see the same Steps live, a Member who comes m
  await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
  await send(page,'Watch together');
  const steps=(each:Page)=>each.locator('li[data-live] .steps__toggle');
- await expect(steps(page)).toHaveText('Used 2 tools',{timeout:20000});
- await expect(steps(second)).toHaveText('Used 2 tools',{timeout:20000});
+ await expect(steps(page)).toHaveText('Looked at its Skills, searched the web',{timeout:20000});
+ await expect(steps(second)).toHaveText('Looked at its Skills, searched the web',{timeout:20000});
  // A Viewer who opens the chat now is a late joiner: it is told the Steps that happened and no control is drawn.
  const viewer=await browser.newPage();
  await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${lead}`);
- await expect(steps(viewer)).toHaveText('Used 2 tools',{timeout:20000});
+ await expect(steps(viewer)).toHaveText('Looked at its Skills, searched the web',{timeout:20000});
  await expect(viewer.locator('.composer')).toHaveCount(0);
  await expect(viewer.locator('.composer__send.is-stop')).toHaveCount(0);
  // One watch for the three pages: the Engine holds one viewer on the chat, not one for each Member.
@@ -800,11 +801,11 @@ test('the pen opens the Member\'s private Conversation with the Agent, which sti
   return ([...fake.settings.chat.live.values()] as {stored:string,live:string,running:boolean}[]).find(chat=>chat.stored===stored); };
  try {
   await expect(page.locator('.composer__send.is-stop')).toBeVisible({timeout:20000});
-  await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
+  await expect(page.locator('li[data-live] .steps__toggle:enabled')).toContainText('Thinking',{timeout:20000});
   await expect.poll(async()=>(await live())?.running,{timeout:20000}).toBe(true);
  } finally { const held=await live(); if(held) fake.settings.chat.release(held.live); }
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it.',{timeout:20000});
- await expect(page.locator('.msg[data-author=agent] .steps__toggle').last()).toContainText('Used 1 tool',{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent] .steps__toggle').last()).toHaveText('Searched the web',{timeout:20000});
  expect(fake.settings.runs.length,'no Run was started').toBe(runs);
 });
 
@@ -959,12 +960,12 @@ test('a stored message whose Run failed is still not answered after a reload, wi
   await page.reload();
   await expect(line,`the ${time} reload`).toBeVisible({timeout:15000});
   await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
-  await expect(page.locator('main .activity')).toHaveCount(0);
+  await expect(page.locator('main .activity, li[data-live]')).toHaveCount(0);
   // Nor do the next reads, which name no Run, take it for open again: the page reads an idle chat every five seconds.
   await page.waitForResponse(response=>new URL(response.url()).pathname==='/api/team-chat'&&!new URL(response.url()).searchParams.has('run'),{timeout:15000});
   await expect(line).toBeVisible();
   await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
-  await expect(page.locator('main .activity')).toHaveCount(0);
+  await expect(page.locator('main .activity, li[data-live]')).toHaveCount(0);
  }
  // The reader's next send is the try again: the line goes, after a reload too.
  fake.settings.ending='completed'; fake.settings.failure=undefined;
@@ -1000,16 +1001,16 @@ test('a Turn a Member stops keeps the Steps it made before the stop, beside who 
  fake.settings.liveSteps=()=>[{tool:'skills_list'}];
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  await send(page,'Stop after a Step');
- await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
+ await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Looked at its Skills',{timeout:20000});
  await watchSteps(page);
  await page.locator('.composer__send.is-stop').click();
  const last=page.locator('ol.turns > li').last();
  await expect(last.locator('.note[data-outcome=stopped-by]')).toHaveText('Stopped by Omar',{timeout:20000});
- await expect(last.locator('.steps__toggle')).toHaveText(/^Used 1 tool · \d+ sec/);
+ await expect(last.locator('.steps__toggle')).toHaveText('Looked at its Skills');
  await expect(page.locator('[data-live]')).toHaveCount(0);
  expect(await stepsSeen(page)).toEqual([1]);
  await page.reload();
- await expect(last.locator('.steps__toggle')).toHaveText(/^Used 1 tool · \d+ sec/);
+ await expect(last.locator('.steps__toggle')).toHaveText('Looked at its Skills');
 });
 
 // Last in the file: a message sent earlier would push the first ones off the newest page, which tests above read.
@@ -1259,7 +1260,7 @@ test('an Agent\'s thinking and Steps are drawn in the order they happened live, 
  fake.settings.liveSteps=()=>[{tool:'skills_list',thought:'Look at what I know first.'},{tool:'web_search',thought:'Now the prices.'}];
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
  await send(page,'Think in order');
- const order=['thinking','Used 1 tool','thinking','Used 1 tool','words'];
+ const order=['thinking','Looked at its Skills','thinking','Searched the web','words'];
  await expect.poll(()=>turnOrder(page),{timeout:20000}).toEqual(order);
  await expect(page.locator('li[data-live]')).toHaveCount(1);
  await page.reload();
@@ -1269,15 +1270,13 @@ test('an Agent\'s thinking and Steps are drawn in the order they happened live, 
  fake.settings.writingHold=false; fake.settings.releaseWriting(run.id); fake.settings.release(run.id);
  await expect(page.locator('[data-live]')).toHaveCount(0,{timeout:20000});
  expect(await turnOrder(page)).toEqual(order);
- // Read again, and by another Member, the thinking is still there and opens to its own words, each in its place.
+ // Read again, and by another Member, the thinking is still there in its own words, each in its place.
  await page.reload();
  const second=await browser.newPage(); await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
  for(const each of [page,second]) {
   await expect.poll(()=>turnOrder(each),{timeout:20000}).toEqual(order);
   const reply=each.locator('ol.turns > li').last();
-  const folds=reply.locator('.think .steps__toggle');
-  for(const n of [0,1]) if(await folds.nth(n).getAttribute('aria-expanded')!=='true') await folds.nth(n).click();
-  await expect(reply.locator('.think__body')).toHaveText(['Look at what I know first.','Now the prices.']);
+  await expect(reply.locator('.think')).toHaveText(['Look at what I know first.','Now the prices.']);
  }
  await second.close();
  // gtmworks keeps none of it.

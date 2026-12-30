@@ -4,7 +4,7 @@ import { withinLimit } from '@/lib/within-limit';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
-import { StepsList } from '@/app/run-steps';
+import { TurnWork } from '@/app/turn-work';
 import { useConversationText } from '@/app/conversation/text';
 import type { MessageFile, RunSteps } from '@/lib/conversations';
 import type { RoutineRunSummary } from '@/lib/engine.mjs';
@@ -18,7 +18,7 @@ import type { ModelCause } from '@/lib/run-cause.mjs';
 import { CauseFix, causeKey } from '@/app/run-cause';
 
 // One run of a Routine as its page draws it (#1825): what the Routine asked, the steps the Agent took, drawn by the
-// Conversation's own steps list, and the words it ended with, drawn as a reply is, with the files they hand over. A run still going says "Running…" and reads again every
+// Conversation's own line and card (app/turn-work.tsx), and the words it ended with, drawn as a reply is, with the files they hand over. A run still going says "Running…" and reads again every
 // five seconds until it ends, as its row's last result does (app/settings-routines.tsx).
 export type RoutineRunData={agent:string,agentName:string,routine:string,routineName:string,routineTimezone?:string|null,
  outcome:'text'|'silent'|'empty'|'failed'|'running',cause?:ModelCause,prompt:string|null,steps:RunSteps|null,text:string|null,files?:MessageFile[],missed?:string[]};
@@ -59,7 +59,7 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now,ca
   <p className="plan-run-who">{t('routineRunAsked')}</p>
   {run.prompt?<p className="plan-run-text" dir="auto">{run.prompt}</p>:<p className="plan-run-note">{t('routineRunPromptUnavailable')}</p>}
   {run.outcome==='running'&&<p className="plan-run-note" role="status">{t('routineRunning')}</p>}
-  {!!run.steps?.list.length&&<StepsList steps={run.steps} c={c} cb={cb}/>}
+  {!!run.steps?.list.length&&<TurnWork steps={run.steps.list} c={c} cb={cb}/>}
   {run.outcome==='failed'&&run.text&&<p className="plan-run-note">{t('routineRunOutcomeFailed')}</p>}
   {run.text||run.files?.length||run.missed?.length?<MadeArea chat={session} texts={[run.text??'']} files={run.files??[]} c={c}><div className="plan-run-reply">
    {(!!run.text||!!run.files?.length)&&<AgentBubble text={run.text??''} c={c} files={run.files} href={fileHref} agent={run.agentName}/>}

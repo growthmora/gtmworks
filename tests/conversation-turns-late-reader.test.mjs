@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { openTurn, openTurns, sendTurn, steerTurn, turnEvents } from '../lib/engine/turns.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 import { foldedLines, viewFolder, withThought } from '../lib/live-steps.mjs';
-import { turnStretches } from '../lib/conversation-stretches.mjs';
+import { workRows } from '../lib/turn-work.mjs';
 import { fake, connection, until, liveOf, ended, asking, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs).
@@ -98,8 +98,8 @@ test('a reader who joins in the middle is told the thinking and the calls in the
  await until(()=>first.lines.some(line=>line.thought?.includes('Enough')),'the last thinking');
  const late=reader(conversation);
  await until(()=>late.lines.some(line=>line.thought?.includes('Enough')),'the late reader to be told');
- const order=lines=>{ const page=stands(lines); return turnStretches(page.view.steps,page.thoughts).map(stretch=>[stretch.thought?.text.trim(),stretch.steps.length]); };
- assert.deepEqual(order(first.lines),[['Look first.',2],['Now the totals.',1],['Enough.',0]]);
+ const order=lines=>{ const page=stands(lines); return workRows(page.view.steps,page.thoughts).map(row=>row.thought?row.thought.text.trim():row.step.tool); };
+ assert.deepEqual(order(first.lines),['Look first.','skills_list','skills_list','Now the totals.','skills_list','Enough.']);
  assert.deepEqual(order(late.lines),order(first.lines));
  const pieces=late.lines.filter(line=>line.thought);
  assert.deepEqual(pieces.map(line=>[line.after,line.over??false]),[[0,true],[2,true],[3,false]],'one line for each piece, the last still being written');

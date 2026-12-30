@@ -13,7 +13,7 @@ import '@/app/shell.css';
 import '@/app/globals.css';
 import { readsApart } from './reads-apart';
 // The line under the transcript (#646); the box's own status line, which says a linked chat (#1505), is another.
-const liveLine=()=>document.querySelector('.convo-status[role="status"]');
+const liveLine=()=>document.querySelector('li[data-live] .steps [role="status"]');
 
 // #756: a sent message is drawn in the transcript the moment its person presses Send, with its text and its files, before
 // the send is answered, and the line under the transcript reads "Thinking" from then; a refused send takes the message
@@ -65,7 +65,7 @@ const pick = async (files: File[]) => {
 };
 
 test.each([
- ['en', 'Message', 'Send', 'MonaThinking…'],
+ ['en', 'Message', 'Send', 'Thinking'],
 ] as const)('in the %s interface, with a send that is never answered, the message and its file are in the transcript and the line reads "Thinking"', async (language, label, send, thinking) => {
  const posts = routes({ post: never, read: session([before, hello]) });
  const screen = await conversation(talk([before, hello]));
@@ -421,7 +421,7 @@ test.each([
  await expect.element(box).toHaveValue('');
  await expect.poll(() => turnOf('Plan the December campaign')[0]?.getAttribute('aria-busy')).toBeNull();
  expect(turnOf('Plan the December campaign')[0].getAttribute('data-kind')).toBe('sending');
- await expect.element(screen.getByRole('status').filter({ hasText: 'Thinking' })).toHaveTextContent('MonaThinking…');
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Thinking' })).toHaveTextContent('Thinking');
 });
 
 test('a message sent before the transcript arrives and refused is not drawn once it does, and its words are in the box', async () => {
@@ -526,14 +526,14 @@ test('a first read that fails while the page follows a Turn draws the message se
  await arrive();
  await expect.poll(() => reads).toBeGreaterThanOrEqual(1);
  await expect.poll(() => turnOf('Plan the December campaign').length).toBe(1);
- await expect.element(screen.getByRole('status').filter({ hasText: 'Thinking' })).toHaveTextContent('MonaThinking…');
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Thinking' })).toHaveTextContent('Thinking');
  expect(document.querySelector('[data-outcome="unread"]'), 'no line that the Conversation could not be read').toBeNull();
  // Read again while the Turn is followed, with no Try again pressed.
  await expect.poll(() => reads, { timeout: 5000 }).toBeGreaterThanOrEqual(2);
  failing = false;
  await expect.poll(() => turnOf('Plan the December campaign')[0]?.getAttribute('data-kind'), { timeout: 10000 }).not.toBe('sending');
  expect(turnOf('Plan the December campaign')).toHaveLength(1);
- await expect.element(screen.getByRole('status').filter({ hasText: 'Thinking' })).toHaveTextContent('MonaThinking…');
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Thinking' })).toHaveTextContent('Thinking');
  expect(document.querySelector('[data-outcome="unread"]')).toBeNull();
 });
 

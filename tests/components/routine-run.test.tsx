@@ -22,7 +22,7 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 // #1825: a Routine's last result offers "Open the run", and the run's page draws its prompt, the Conversation's own
-// steps list ("Used N tools", the label of each step, Failed as a reply draws it) and the final text, reading again every
+// line and card (what was done, each step in words, Failed as a reply draws it) and the final text, reading again every
 // five seconds while it runs.
 const agent='3a000000-0000-0000-0000-000000000011';
 const routine:Routine={id:'aa000000a1',name:'Weekly report',prompt:'Write the weekly report.',schedule:{kind:'cron',expr:'0 9 * * 1',minutes:null,display:'0 9 * * 1'},timezone:null,on:true,
@@ -213,7 +213,7 @@ test('a run still going says Running with its steps so far, reads again after fi
  vi.stubGlobal('fetch', fetchMock);
  const screen = await drawn(running);
  await expect.element(screen.getByText('Running…')).toBeVisible();
- await expect.element(screen.getByRole('button', { name: 'Used 1 tool' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Searched the web' })).toBeVisible();
  await vi.advanceTimersByTimeAsync(4999);
  expect(fetchMock).not.toHaveBeenCalled();
  await vi.advanceTimersByTimeAsync(1);
@@ -221,11 +221,12 @@ test('a run still going says Running with its steps so far, reads again after fi
  expect(screen.getByText('Running…').query()).toBeNull();
  await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  expect(fetchMock).toHaveBeenCalledTimes(1);
- // The list is the Conversation's own: the label line, each step with its name and preview, and Failed as a reply draws it.
- await screen.getByRole('button', { name: 'Used 2 tools' }).click();
- await expect.element(screen.getByText('web_search · weekly leads')).toBeVisible();
- await expect.element(screen.getByText('terminal · fetch report')).toBeVisible();
+ // The line and its card are the Conversation's own: each step in words with its subject, and Failed as a reply draws it.
+ await screen.getByRole('button', { name: 'Searched the web, ran a command, 1 failed' }).click();
+ await expect.element(screen.getByText('weekly leads')).toBeVisible();
+ await expect.element(screen.getByText('fetch report')).toBeVisible();
  await expect.element(screen.getByText('Failed', { exact: true })).toBeVisible();
+ await screen.getByRole('button', { name: /^Ran a command fetch report/ }).click();
  await expect.element(screen.getByText('exit 1', { exact: true })).toBeVisible();
 });
 

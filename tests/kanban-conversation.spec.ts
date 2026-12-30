@@ -161,7 +161,7 @@ test('a message sent while the Engine answers a Task\'s notice waits behind it u
  const mine=page.locator('.msg[data-author=person]',{hasText:asked});
  await expect(mine).toHaveCount(1);
  await expect(mine.locator('.queued')).toHaveText('It’ll read this after the current reply');
- await expect(page.locator('.activity')).toContainText('Thinking');
+ await expect(page.locator('li[data-live] .steps__said')).toHaveText('Thinking');
  await page.screenshot({path:test.info().outputPath('waits-behind-the-notice.png')});
  // The gateway's Turn ends with Lead's answer, then the forwarded message runs and is answered: one message, two answers in order.
  fake.settings.chat.wakeEnd(stored,'The task is being tried again; nothing is needed from you.');
@@ -190,7 +190,7 @@ test('a Task\'s notice the Engine answers on its own shows the Agent at work, an
  const stored=await storedOf(page.url().split('/').at(-1)!);
  const made=madeBy('Plan the March ads').at(-1)!;
  const stop=page.getByRole('button',{name:'Stop Lead'});
- const working=page.locator('.activity');
+ const working=page.locator('li[data-live] .steps__toggle');
  const stops=async()=>{
   const before=fake.settings.chat.interrupts;
   await expect(working).toBeVisible({timeout:20000});

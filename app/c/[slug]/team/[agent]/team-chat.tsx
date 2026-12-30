@@ -562,7 +562,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
     </div><ArriveAtMessage/></CitePlace>
     <div className="composer-area">
      {unread&&<p className="note convo-status" role="alert" data-outcome="unread">{t('teamChatUnread')} <button type="button" className="link-btn" onClick={()=>void sync()}>{t('tryAgain')}</button></p>}
-     {writing&&!live.working&&<WorkingLine view={null} writing agent={agentName} face={agent.id} c={c} cb={cb}/>}
+     {writing&&!live.working&&<WorkingLine writing agent={agentName} face={agent.id} c={c}/>}
      {writer&&shown.messages.length===0&&!more&&<div className="chat-starters" role="group" aria-label={t('teamChatStartFrom')}>
       {starters.map(([name,words])=><button key={name} type="button" className="chat-starters__btn" onClick={()=>box.current?.fill(t(words,agentName))}>{t(name)}</button>)}
      </div>}

@@ -105,7 +105,7 @@ test('a markdown link and a sentence\'s punctuation leave the address whole', as
 
 test('while the Agent works the transcript says so, and the line goes once the reply is in the record', async () => {
  const screen = await render(transcript(talk([sent], { pending: true })));
- await expect.element(screen.getByRole('status')).toHaveTextContent('MonaThinking…');
+ await expect.element(screen.getByRole('status')).toHaveTextContent('Thinking');
  await screen.rerender(transcript(talk([sent, { id: 2, author: 'agent', author_name: 'Mona', body: 'Reply to: Draft the long launch plan', created_at: at }])));
  await expect.element(screen.getByText('Reply to: Draft the long launch plan')).toBeVisible();
  await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
@@ -342,21 +342,21 @@ test('a turn that arrives while the Conversation is open rises once; the turns i
  expect(motionOf(turnOf('Draft the long launch plan'))[0]).toBe('none');
 });
 
-test('a Conversation opened with its history moves nothing but the working line\'s words, which breathe, and are still with reduced motion', async () => {
+test('a Conversation opened with its history moves nothing but the working line\'s dot, which breathes, and are still with reduced motion', async () => {
  const made = { id: 4, author: 'agent' as const, author_name: 'Mona', body: 'Made it.', created_at: at, cards: [{ kind: 'made' as const, agent: { id: 'ag-9', connection_id: 'c-9', name: 'Reach', job: 'Runs Meta ads', apps: [], fresh: false, created_at: at } }] };
  await render(inShell(talk([sent, made], { pending: true, working: 'Omar' })));
  await expect.element(page.getByRole('status')).toBeVisible();
  // An Agent's face lives by itself (components/face-life), as it does on every page; nothing else moves.
  const moving = [...document.querySelectorAll('.transcript *')].filter(element => !element.closest('.fw') && getComputedStyle(element).animationName !== 'none');
- expect(moving.map(element => element.className)).toEqual(['activity__t shimmer']);
- const words = document.querySelector('.activity .shimmer')!;
- const style = getComputedStyle(words);
+ expect(moving.map(element => element.className)).toEqual(['dot dot--working']);
+ const dot = document.querySelector('.steps__toggle .dot')!;
+ const style = getComputedStyle(dot);
  expect([style.animationName, style.animationDuration, style.animationTimingFunction, style.animationIterationCount]).toEqual(['gw-breathe', '1.4s', 'ease-in-out', 'infinite']);
- expect(words.textContent).toBe('Thinking…');
+ expect(document.querySelector('.steps__toggle')?.textContent).toBe('Thinking');
  expect(document.querySelector('.ac-card')!.className).toBe('ac-card');
  await cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
  onTestFinished(async () => { await cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }); });
- expect([getComputedStyle(words).animationName, getComputedStyle(words).opacity]).toEqual(['none', '1']);
+ expect([getComputedStyle(dot).animationName, getComputedStyle(dot).opacity]).toEqual(['none', '1']);
 });
 
 test('the card for an Agent Lead makes while the Conversation is open rises in over 260ms', async () => {
@@ -528,11 +528,13 @@ test('an App taken from the Agent while the Conversation is open offers no sign-
 });
 
 // #1453: Hermes's tool search is named in words in the finished steps, never by its tool's name.
-for (const [search, details] of [['Searching tools · schedule', 'Reading tool details']] as const) test(`a finished tool search reads in words`, async () => {
+for (const [search, details] of [['Searched tools schedule', 'Read tool details']] as const) test(`a finished tool search reads in words`, async () => {
  const initial = talk([sent, { id: 2, author: 'agent', author_name: 'Lead', body: 'Done.', created_at: at,
   steps: { list: [{ tool: 'tool_search', preview: 'schedule', state: 'done' as const }, { tool: 'tool_describe', preview: null, state: 'done' as const }, { tool: 'cronjob_manage', preview: 'Excel reminder', state: 'done' as const }], seconds: 2 } }]);
  await render(transcript(initial));
- expect([...document.querySelectorAll('.turns .step__label')].map(label => label.textContent)).toEqual([search, details, 'cronjob_manage · Excel reminder']);
+ await expect.poll(() => document.querySelector('.steps__toggle')?.textContent).toBe('Searched tools, read tool details, worked on a Routine');
+ document.querySelector<HTMLButtonElement>('.steps__toggle')!.click();
+ await expect.poll(() => [...document.querySelectorAll('.turns .step__label')].map(label => label.textContent)).toEqual([search, details, 'Worked on a Routine Excel reminder']);
 });
 
 // #1330: a turn its person stopped is drawn as a finished turn is, with the stop note under what it did: its name, its
@@ -543,7 +545,7 @@ test('a stopped turn keeps its name, its steps, its words and the stop note, and
  const stopped = { id: 2, author: 'agent' as const, author_name: 'Mona', body: 'Here is the plan so', created_at: at, stopped: true as const, steps };
  const screen = await render(transcript(talk([sent, stopped])));
  const turn = screen.getByRole('list', { name: 'Messages' }).getByRole('listitem').filter({ hasText: 'Here is the plan so' });
- await expect.element(turn.getByRole('button', { name: 'Used 2 tools · 6 min 12 sec' })).toBeVisible();
+ await expect.element(turn.getByRole('button', { name: 'Searched the web, ran a command' })).toBeVisible();
  await expect.element(turn.getByText('Mona was stopped mid-reply')).toBeVisible();
  const before = await render(transcript(talk([sent, { ...stopped, id: 3, body: '' }])));
  expect(before.container.querySelector('[data-outcome=stopped]')?.textContent).toBe('Mona was stopped before replying');
@@ -566,7 +568,7 @@ test('a stopped turn that made a Card still shows the Card\'s row and the way to
  await expect.element(screen.getByText('Task made for Ads · Plan the March ads')).toBeVisible();
  await expect.element(screen.getByRole('link', { name: 'Open the task' })).toHaveAttribute('href', '/c/rs-learning/work/kanban?card=t_f39fce89');
  await expect.element(screen.getByText('Mona was stopped before replying')).toBeVisible();
- await expect.element(screen.getByRole('button', { name: 'Used 2 tools · 9 min' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Worked on the Kanban board, ran a command, 1 failed' })).toBeVisible();
 });
 
 // #1885: a Routine the main Agent put on another Agent names that Agent, the Routine and when it runs, and its link opens
@@ -591,7 +593,7 @@ test('a cut-off turn keeps its steps and the Routine it made, says it was cut of
  const screen = await render(<><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, cut])} writer asked={() => {}}
   live={{ view: null, reply: '', working: false, retry }}/></div></>);
  const turn = screen.getByRole('list', { name: 'Messages' }).getByRole('listitem').filter({ hasText: 'was cut off' });
- await expect.element(turn.getByRole('button', { name: 'Used 2 tools · 7 sec' })).toBeVisible();
+ await expect.element(turn.getByRole('button', { name: 'Made an Agent, worked on a Routine' })).toBeVisible();
  await expect.element(turn.getByText(/^Mona was cut off before replying/)).toBeVisible();
  await expect.element(screen.getByText(/^Routine created: Lead Sorter/)).toBeVisible();
  expect(screen.container.querySelectorAll('.bubble--agent')).toHaveLength(0);

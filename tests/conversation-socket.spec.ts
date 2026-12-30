@@ -80,8 +80,9 @@ test('a message is a Turn on the socket: its Steps and its reply show live, then
  await send(page,working);
  // The first Step ended and the second is the call made now, while the Turn waits on it.
  const live=page.locator('li[data-live]');
- await expect(live.locator('.steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
- await expect(page.locator('li[data-live] .step--run')).toContainText('web_search');
+ await expect(live.locator('.steps__toggle')).toHaveText('Looked at its Skills',{timeout:20000});
+ await live.locator('.steps__toggle').click();
+ await expect(page.locator('li[data-live] .step--run')).toContainText('Searching the web');
  await expect(page.locator('[data-live] .activity__t')).toHaveText('Waiting for your answer');
  // The row keeps the session the Engine made for the Conversation, by the Engine's own stored id.
  const stored=(await storedOf(conversation));
@@ -93,7 +94,7 @@ test('a message is a Turn on the socket: its Steps and its reply show live, then
  await expect(live).toHaveCount(0);
  await page.reload();
  await expect(reply).toHaveText(/The plan is ready\./,{timeout:20000});
- await expect(reply.locator('.steps__toggle')).toContainText('Used 2 tools');
+ await expect(reply.locator('.steps__toggle')).toHaveText('Looked at its Skills, searched the web');
  expect(fake.settings.runs.length,'no Run was started').toBe(runs);
 });
 
@@ -105,8 +106,8 @@ test('the page is closed mid-Turn: the Turn goes on, and a page opened again and
  // A tab of the same person open before the message is sent follows the Turn too.
  const before=await context.newPage(); await open(before,conversation);
  await send(page,working);
- await expect(before.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
- await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
+ await expect(before.locator('li[data-live] .steps__toggle')).toHaveText('Looked at its Skills',{timeout:20000});
+ await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Looked at its Skills',{timeout:20000});
  const stored=(await storedOf(conversation));
  await page.close();
  // Nobody reads it now; the Turn still runs and still waits on its Step.
@@ -114,8 +115,9 @@ test('the page is closed mid-Turn: the Turn goes on, and a page opened again and
  const again=await context.newPage(); const second=await context.newPage();
  for(const tab of [again,second]) {
   await open(tab,conversation);
-  await expect(tab.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
-  await expect(tab.locator('li[data-live] .step--run')).toContainText('web_search');
+  await expect(tab.locator('li[data-live] .steps__toggle')).toHaveText('Looked at its Skills',{timeout:20000});
+  await tab.locator('li[data-live] .steps__toggle').click();
+  await expect(tab.locator('li[data-live] .step--run')).toContainText('Searching the web');
   await expect(tab.locator('[data-live] .activity__t')).toHaveText('Waiting for your answer');
  }
  allow(stored);
@@ -136,7 +138,7 @@ test('a tab that opens while the first message\'s session is being made reads no
  await open(other,conversation);
  expect(await (await first).json()).toEqual({state:'none'});
  made();
- await expect(other.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
+ await expect(other.locator('li[data-live] .steps__toggle')).toHaveText('Looked at its Skills',{timeout:20000});
  await expect(other.locator('[data-outcome=unread]')).toHaveCount(0);
  allow(await storedOf(conversation));
  for(const tab of [page,other]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/The plan is ready\./,{timeout:20000});
@@ -157,7 +159,7 @@ test('a tab that opens after the Engine made the first message\'s session, befor
  expect(await (await first).json()).toEqual({state:'none'});
  await expect(other.locator('[data-outcome=unread]')).toHaveCount(0);
  fake.settings.chat.unstored.clear();
- await expect(other.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
+ await expect(other.locator('li[data-live] .steps__toggle')).toHaveText('Looked at its Skills',{timeout:20000});
  allow(await storedOf(conversation));
  for(const tab of [page,other]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/The plan is ready\./,{timeout:20000});
 });
@@ -440,7 +442,7 @@ test('the Engine restarts mid-Turn: the Conversation says the reply was cut off 
   await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
   await send(page,'CALL skills_list {}\nCALL web_search {"query":"courses"}\nREPLY never');
   const live=page.locator('li[data-live]');
-  await expect(live.locator('.steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
+  await expect(live.locator('.steps__toggle')).toHaveText('Looked at its Skills',{timeout:20000});
   const stored=(await storedOf(conversation));
   await expect.poll(()=>liveOf(stored)?.pending.size,{timeout:20000}).toBe(1);
   fake.settings.chat.restart();
@@ -463,7 +465,7 @@ test('the Engine restarts mid-Turn and runs it again on its own: the Agent is sh
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,working);
- await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
+ await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Looked at its Skills',{timeout:20000});
  const stored=(await storedOf(conversation));
  await expect.poll(()=>liveOf(stored)?.pending.size,{timeout:20000}).toBe(1);
  fake.settings.chat.restart();
@@ -799,16 +801,18 @@ test('the Agent\'s thinking shows live, folds to how long it took, opens with a 
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,thinkingTurn);
- // While the model reasons (its next call held), the block reads "Thinking" with the newest lines of its thought.
- const live=page.locator('li[data-live] [data-thinking=live]');
- await expect(live).toContainText('Thinking',{timeout:20000});
- await expect(live.locator('.think__body')).toContainText('Then the week-2 plan.');
+ // While the model reasons (its next call held), the line reads "Thinking", and its card holds the thought as it is written.
+ const live=page.locator('li[data-live]');
+ await expect(live.locator('.steps__said')).toHaveText('Thinking',{timeout:20000});
+ await live.locator('.steps__toggle:enabled').click();
+ await expect(live.locator('.think__start')).toHaveText(/Then the week-2 plan\.$/,{timeout:20000});
  await released(conversation);
  const reply=page.locator('.msg[data-author=agent]');
  await expect(reply).toHaveText(/The plan is ready\./,{timeout:20000});
- // After the Turn it reads how long it thought, folded by default, and opens to the text with a press.
- const fold=reply.locator('[data-thinking=done] .steps__toggle');
- await expect(fold).toHaveText('Thought briefly');
+ // After the Turn the line says how long it thought, its card open as the person left it, the thought folded by default; it opens
+ // to the text with a press.
+ const line=reply.locator('.steps__toggle'); const fold=reply.locator('.think .step__open');
+ await expect(line).toHaveText('Thought briefly');
  await expect(fold).toHaveAttribute('aria-expanded','false');
  const body=reply.locator('.think__body');
  await expect(body).toBeHidden();
@@ -817,8 +821,9 @@ test('the Agent\'s thinking shows live, folds to how long it took, opens with a 
  await expect(body).toHaveText('Totals by channel first.\nThen the week-2 plan.');
  // Read back from the Engine after a reload, and open, as the person last left one.
  await page.reload();
- await expect(fold).toHaveAttribute('aria-expanded','true',{timeout:20000});
- await expect(fold).toHaveText('Thought briefly');
+ await expect(line).toHaveText('Thought briefly',{timeout:20000}); await expect(line).toHaveAttribute('aria-expanded','false');
+ await line.click();
+ await expect(fold).toHaveAttribute('aria-expanded','true');
  await expect(body).toHaveText('Totals by channel first.\nThen the week-2 plan.');
  // Another Conversation's thinking opens too; folding it there folds them by default again, after a reload too.
  const other=await fresh();
@@ -826,10 +831,12 @@ test('the Agent\'s thinking shows live, folds to how long it took, opens with a 
  await send(page,thinkingTurn);
  await released(other);
  await expect(reply).toHaveText(/The plan is ready\./,{timeout:20000});
+ await line.click();
  await expect(fold).toHaveAttribute('aria-expanded','true');
  await fold.click();
  await expect(body).toBeHidden();
  await open(page,conversation);
+ await line.click({timeout:20000});
  await expect(fold).toHaveAttribute('aria-expanded','false',{timeout:20000});
  await expect(body).toBeHidden();
  // gtmworks keeps none of the thinking: no row of the Conversations holds it.
@@ -843,7 +850,7 @@ test('the Agent\'s thinking and Steps are drawn in the order they happened live,
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'THINK Look for it first.\nCALL skills_list {"category":"leads"}\nCALL skills_list {}\nTHINK Now the totals.\nCALL skills_list {"category":"totals"}\nHOLD\nREPLY The plan is ready.');
- const working=['thinking','Used 2 tools','thinking','Used 1 tool'];
+ const working=['thinking','Looked at its Skills','Looked at its Skills','thinking','Looked at its Skills'];
  await expect.poll(()=>turnOrder(page),{timeout:20000}).toEqual(working);
  await page.reload();
  await expect(page.locator('li[data-live]')).toHaveCount(1,{timeout:20000});
@@ -853,27 +860,26 @@ test('the Agent\'s thinking and Steps are drawn in the order they happened live,
  expect(await turnOrder(page)).toEqual([...working,'words']);
  await page.reload();
  await expect.poll(()=>turnOrder(page),{timeout:20000}).toEqual([...working,'words']);
- // A Step of the second group opens to its own call.
- const second=page.locator('.work__stretch').nth(1);
- await second.locator('.steps > .steps__toggle').last().click();
- await second.locator('.step__open').click();
- await expect(second.locator('.sdet')).toContainText('totals',{timeout:20000});
+ // The Step after the second thought opens to its own call.
+ const last=page.locator('.msg[data-author=agent] .step').last();
+ await last.locator('.step__open').click();
+ await expect(last.locator('.sdet')).toContainText('totals',{timeout:20000});
 });
 
-test('thinking the Engine did not keep shows live, and no empty block is left after the Turn or a reload',async({page})=>{
+test('thinking the Engine did not keep shows live, and no empty line is left after the Turn or a reload',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,`UNKEPT\n${thinkingTurn}`);
- await expect(page.locator('li[data-live] [data-thinking=live]')).toContainText('Thinking',{timeout:20000});
+ await expect(page.locator('li[data-live] .steps__toggle:enabled')).toContainText('Thinking',{timeout:20000});
  await released(conversation);
  const reply=page.locator('.msg[data-author=agent]');
  await expect(reply).toHaveText(/The plan is ready\./,{timeout:20000});
- await expect(page.locator('.think')).toHaveCount(0);
+ await expect(page.locator('.steps')).toHaveCount(0);
  await page.reload();
  await expect(reply).toHaveText(/The plan is ready\./,{timeout:20000});
- await expect(page.locator('.think')).toHaveCount(0);
+ await expect(page.locator('.steps')).toHaveCount(0);
 });
 
 // #1485: everything that leaned on a Conversation's Run is carried by a socket Turn, as each Run test proves it.
@@ -918,8 +924,8 @@ test('the usage the Engine counted shows under the Conversation once its Turn en
  await send(page,'DELAY 1\nCALL skills_list {}\nREPLY counted');
  // #1549: while the first Turn runs, the line counts how long it has run, and no usage line reads 0.
  await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
- const time=page.locator('.activity .activity__time');
- const seconds=async()=>{ const read=/^(\d+):(\d\d)$/.exec(await time.textContent({timeout:1000}).catch(()=>'')??''); return read?Number(read[1])*60+Number(read[2]):-1; };
+ const time=page.locator('li[data-live] .steps__time');
+ const seconds=async()=>{ const read=/^(?:(\d+)m )?(\d+)s$/.exec(await time.textContent({timeout:1000}).catch(()=>'')??''); return read?Number(read[1]??0)*60+Number(read[2]):-1; };
  await expect.poll(seconds,{timeout:20000}).toBeGreaterThanOrEqual(1);
  await expect(page.locator('[data-usage]')).toHaveCount(0);
  // It counts on, and opened again mid-Turn it counts from the Turn's start, not from 0: the first time drawn after the

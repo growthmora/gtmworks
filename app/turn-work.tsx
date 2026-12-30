@@ -1,44 +1,65 @@
 'use client';
-// What an Agent did in a Turn, in the order it happened (#5523; design-reference-conversation/NOTES.md "Where each part sits in a
-// Turn"): a thinking line, the calls it led to, the next thinking line, the next calls. One drawing for the Turn at work and the
-// stored reply, in a private Conversation and a Team chat. While the Agent works the newest group of calls stands open
-// (`standing`); the groups before it fold, and so does every group once the reply is in, except one the person opened or closed,
-// which stays as they left it. A long Turn shows its newest stretches (lib/conversation-stretches.mjs), and the earlier ones stand behind one line.
-import { useId, useState, type ReactNode } from 'react';
+// What an Agent did in a Turn, or in the part of one a steer cut (#5523, #5660): one quiet line over the reply's words, and the card it
+// opens to, a row for each piece of thinking and each call in the order they happened. While the Agent works the line says what
+// it does now and for how long, after a small moving mark; once the work ends the same line says what was done, by kind
+// (lib/turn-work.mjs). It is closed until the person opens it, and stays as they left it as calls come and when the reply lands.
+// One drawing for the Turn at work and the stored reply, in a private Conversation, its first preview, a Team chat and a
+// Routine's run.
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
-import { counted } from '@/lib/i18n.mjs';
-import { foldedStretches, turnStretches } from '@/lib/conversation-stretches.mjs';
-import type { RunSteps, Thought } from '@/lib/conversations';
-import { StepsList, useCallNames, type StepOpening, type StepsBidiText, type StepsText } from '@/app/run-steps';
-import { ThinkingBlock } from '@/app/thinking-block';
+import { thoughtLabel } from '@/lib/thinking-label.mjs';
+import { workDone, workRows } from '@/lib/turn-work.mjs';
+import type { RunStep, Thought } from '@/lib/conversations';
+import { RunningTime } from '@/app/running-time';
+import { saidOf, Step, useCallNames, type StepOpening, type StepsBidiText, type StepsText } from '@/app/run-steps';
+import { ThoughtRow } from '@/app/thinking-block';
 
-// The groups of calls the person opened or closed in a live Turn, by the call each begins with, kept by the page so a Turn read
-// again, or cut in parts by a steer, is drawn as they left it (app/run-activity.tsx `useLanding`). `touched`: the stretches they
-// pressed something in. The line of earlier stretches is held as `earlier`.
-export type Folds={held:ReadonlyMap<string,boolean>,toggled:(group:string,open:boolean)=>void,touched:ReadonlySet<string>,touch:(stretch:string)=>void};
-const earlier='earlier';
+// The cards the person opened or closed in a live Turn, by the part of it each is of, kept by the page so a Turn read again, or cut
+// in parts by a steer, is drawn as they left it (app/run-activity.tsx `useLanding`).
+export type Folds={held:ReadonlyMap<number,boolean>,toggled:(part:number,open:boolean)=>void};
+// What a Turn at work does now: the call it makes, or none while the model thinks, and since when on the page's own clock, when that
+// is known.
+export type WorkingOn={call:{tool:string,label?:string}|null,since?:number};
+// How many rows a card opened while the Agent works shows, its newest, so a Turn of a hundred calls does not push the reply away.
+const newestRows=8;
 
-// `thinking`: the model reasons now, so the last piece is drawn as it is written. `knowledge`: the first row of the newest group.
-export function TurnWork({steps,thoughts,thinking=false,standing=false,folds,opening,knowledge,c,cb}:{steps:RunSteps,thoughts?:readonly Thought[],thinking?:boolean,standing?:boolean,folds?:Folds,opening?:StepOpening,knowledge?:ReactNode,c:StepsText,cb:StepsBidiText}) {
- const list=useId(); const [earlierShown,setEarlierShown]=useState(()=>folds?.held.get(earlier)??false);
- // A stretch the person opened or closed something in is not put behind the line: it stays where they left it.
- const [touched,setTouched]=useState<ReadonlySet<string>>(()=>folds?.touched??new Set());
- const nameOf=useCallNames(steps.list); const callAt=(at:number)=>nameOf(at)??`${at}`;
- const stretches=turnStretches(steps.list,thoughts); const groups=stretches.filter(stretch=>stretch.steps.length); const newest=groups.at(-1);
- // Drawn by the call before it, which stays while its own calls come; what the person pressed is known by the stretch's own first
- // call, which stays its own in the part a steer cuts, and by the call before while it has none.
- const drawn=stretches.map(stretch=>{ const key=stretch.from?callAt(stretch.from-1):'first'; const after=`after ${key}`; const own=stretch.steps.length?callAt(stretch.from):after; return {...stretch,key,own,left:touched.has(own)||touched.has(after)}; });
- const folded=foldedStretches(stretches.length); const behind=new Set(drawn.slice(0,folded).filter(stretch=>!stretch.left).map(stretch=>stretch.key));
- const touch=(own:string)=>{ if(touched.has(own)) return; setTouched(new Set([...touched,own])); folds?.touch(own); };
- const load=opening?.load;
- return <>
-  {behind.size>0&&<div className="steps"><button type="button" className="steps__toggle" aria-expanded={earlierShown} aria-controls={list} onClick={()=>{ setEarlierShown(!earlierShown); folds?.toggled(earlier,!earlierShown); }}>
-   <span>{c('stepsEarlier',c(...counted('stepsUsed',drawn.reduce((sum,stretch)=>behind.has(stretch.key)?sum+stretch.steps.length:sum,0))))}</span><ShellIcon name="chevronDown" className="chev"/></button></div>}
-  <div className="work" id={list}>{drawn.map((stretch,at)=><div key={stretch.key} className="work__stretch" hidden={behind.has(stretch.key)&&!earlierShown}>
-   {stretch.thought&&<ThinkingBlock thought={stretch.thought} live={thinking&&at===drawn.length-1&&!stretch.steps.length} toggled={()=>touch(stretch.own)} c={c}/>}
-   {!!stretch.steps.length&&<StepsList key={callAt(stretch.from)} steps={{list:stretch.steps,seconds:groups.length===1?steps.seconds:steps.took?.[groups.findIndex(group=>group.from===stretch.from)]||null}} c={c} cb={cb}
-    opened={folds?.held.get(callAt(stretch.from))} standing={standing&&stretch.from===newest?.from} toggled={open=>{ touch(stretch.own); folds?.toggled(callAt(stretch.from),open); }}
-    opening={opening&&load?{...opening,load:index=>load(stretch.from+index)}:opening} knowledge={stretch.from===newest?.from?knowledge:undefined}/>}
-  </div>)}</div>
- </>;
+const lowered=(words:string)=>words.charAt(0).toLowerCase()+words.slice(1);
+/** The line at rest: what was done by kind and how many calls failed, or how long the Agent thought when it did nothing else. A call that
+ * waits for a person's yes (`waiting`) is not done, and is said alone when nothing came before it. */
+function saidDone(all:readonly RunStep[],thoughts:readonly Thought[],waiting:boolean,c:StepsText) {
+ const steps=waiting?all.filter(step=>step.state!=='started'):all;
+ if(!steps.length&&!thoughts.length&&all.length) return saidOf(all[all.length-1],c,false);
+ if(!steps.length) return c(...thoughtLabel(thoughts.reduce((sum,{ms})=>sum+(ms??NaN),0)));
+ const {kinds,more,failed}=workDone(steps);
+ return [...kinds.map((said,at)=>at?lowered(c(...said)):c(...said)),...(more?[c('stepsMore',more)]:[]),...(failed?[c('stepsFailed',failed)]:[])].join(', ');
+}
+
+// `now`: given while the Agent works in this part, and nothing else on the page says what it does. `part`: which of a live Turn's
+// parts it is; a stored reply names none, and keeps what the live one it takes the place of was left as. `knowledge` (#2476): the
+// Company knowledge line, the card's first row; it is no call, so the line does not count it.
+export function TurnWork({steps,thoughts=[],now,part,folds,opening,knowledge,c,cb}:{steps:readonly RunStep[],thoughts?:readonly Thought[],now?:WorkingOn,part?:number,folds?:Folds,opening?:StepOpening,knowledge?:ReactNode,c:StepsText,cb:StepsBidiText}) {
+ const card=useId(); const line=useRef<HTMLButtonElement>(null); const nameOf=useCallNames(steps);
+ // `from`: the first row shown, null while the newest ones are. `drawn`: opened once, so its rows keep what was opened in them.
+ const as=(open:boolean)=>({part,open,drawn:open,from:open&&now?null:0});
+ const [left,setLeft]=useState(()=>as(part!==undefined&&!!folds?.held.get(part)));
+ if(part!==undefined&&left.part!==part) setLeft(as(!!folds?.held.get(part)));
+ const rows=workRows(steps,thoughts);
+ if(!rows.length&&!now) return null;
+ const from=left.from??Math.max(0,rows.length-newestRows);
+ const said=now?now.call?saidOf(now.call,c,false):c('activityThinking'):saidDone(steps,thoughts,!!opening?.live,c);
+ const press=()=>{ const open=!left.open; setLeft(open?as(true):{...left,open}); if(part!==undefined) folds?.toggled(part,open); };
+ // The rows stay where they are once the person reads one.
+ const used=()=>setLeft({...left,from});
+ return <div className="steps">
+  <button ref={line} type="button" className={`steps__toggle${now?' is-live':''}`} disabled={!rows.length} aria-expanded={left.open} aria-controls={card} onClick={press}>
+   {now&&<span className="dot dot--working" aria-hidden="true"/>}<bdi className="steps__said">{said}</bdi>{now&&<RunningTime since={now.since} className="steps__time" label={time=>c('activityRanFor',time)} quiet/>}{!!rows.length&&<ShellIcon name="chevronDown" className="chev"/>}
+  </button>
+  {/* Told to a screen reader as it changes, never its seconds. */}
+  {now&&<span className="sr-only" role="status" aria-live="polite">{said}</span>}
+  <ol className="steps__list" id={card} hidden={!left.open||!rows.length}>{(left.open||left.drawn)&&<>
+   {knowledge&&<li className="steps__note"><ShellIcon name="book"/><span>{knowledge}</span></li>}
+   {from>0&&<li className="steps__note"><button type="button" className="steps__more" onClick={()=>{ line.current?.focus(); setLeft({...left,from:0}); }}>{c('stepsShowEarlier',from)}</button></li>}
+   {rows.slice(from).map(row=>row.thought?<ThoughtRow key={`thought ${row.at}`} thought={row.thought} used={used}/>
+    :<Step key={nameOf(row.at)??row.at} step={row.step} index={row.at} opening={opening} used={used} c={c} cb={cb}/>)}</>}</ol>
+ </div>;
 }

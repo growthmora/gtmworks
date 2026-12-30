@@ -310,9 +310,8 @@ async function journey(page) {
   await expect.poll(()=>new URL(page.url()).searchParams.get('routine'),{timeout:15000}).toBe(madeJob.id);
   expect(new URL(page.url()).pathname).toMatch(new RegExp(`^/c/${seeded.company}/routines/[0-9a-f-]{36}/runs/cron_${madeJob.id}_\\d+$`));
   await expect(page.getByText('Write the weekly report for the team.',{exact:true})).toBeVisible();
-  await page.getByRole('button',{name:/Used 1 tool/}).click();
-  await expect(page.getByText('web_search · weekly leads')).toBeVisible();
-  await expect(page.getByText('Done',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Searched the web'}).click();
+  await expect(page.locator('.step')).toHaveText('Searched the web weekly leads');
   await expect(page.getByText('Here is what ran overnight.')).toBeVisible();
   await screenshot(page,'routine-run');
   step('a Routine\'s run opens from its last result with its steps and final text');

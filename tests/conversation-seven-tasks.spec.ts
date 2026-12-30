@@ -78,15 +78,17 @@ const opening=async(page:Page,conversation:string)=>{
  await expect(box(page)).toBeVisible({timeout:20000});
 };
 // The Turn runs on the Engine and the page follows it: its Step done, Lead working.
-const working=async(page:Page,conversation:string,steps='Used 1 tool')=>{
+const working=async(page:Page,conversation:string,steps=1)=>{
  // A Conversation's first message opens its session on the Engine, which a cold app server takes longer to do.
  await expect.poll(()=>running(conversation),{timeout:30000}).toBe(true);
- await expect(live(page).locator('.steps__toggle')).toHaveText(steps,{timeout:20000});
+ await expect(live(page).locator('.steps__said')).toHaveText('Thinking',{timeout:20000});
+ const line=live(page).locator('.steps__toggle:enabled'); if(await line.getAttribute('aria-expanded',{timeout:20000})!=='true') await line.click();
+ await expect(live(page).locator('.step')).toHaveCount(steps,{timeout:20000});
  await expect(stop(page)).toBeVisible({timeout:20000});
 };
 // The page reloaded while the Turn runs: the request is still the person's message, the live progress is read again
 // (the Steps so far, Lead still working), and the Turn itself never stopped.
-const reloadMidTurn=async(page:Page,conversation:string,request:RegExp,steps='Used 1 tool')=>{
+const reloadMidTurn=async(page:Page,conversation:string,request:RegExp,steps=1)=>{
  expect(await running(conversation),'the Turn runs before the reload').toBe(true);
  await page.reload();
  await expect(said(page).filter({hasText:request})).toHaveCount(1,{timeout:20000});
@@ -291,17 +293,17 @@ test('5. Reading a reply: the Steps read under Hermes\'s own labels, one opens t
  // The Agent reaches its connected apps through Hermes's tool bridge, whose calls the Engine labels in the session's read
  // too; a direct call is labelled only on the live event, and once its Turn ends reads by its name, as before #1329.
  await send(page,`Summarise our pricing.\nCALL tool_call {"calls":[{"name":"connectors__google-sheets__read_rows","arguments":{"preview":"Pricing sheet"}},{"name":"connectors__notion__search_pages","arguments":{"preview":"${notes}"}}]}\nHOLD\nREPLY x`);
- await working(page,conversation,'Used 2 tools');
- const labels=['Google Sheets · read rows','Notion · search pages'];
+ await working(page,conversation,2);
+ const labels=['Google Sheets · read rows Pricing sheet',`Notion · search pages ${notes}`];
  const steps=(on:Page)=>on.locator('li[data-live] .steps__list .step .step__label');
  const opened=async(scope:ReturnType<Page['locator']>)=>{ const toggle=scope.locator('.steps__toggle'); if(await toggle.getAttribute('aria-expanded')!=='true') await toggle.click(); };
  await opened(live(page));
  await expect(steps(page)).toHaveText(labels);
- await reloadMidTurn(page,conversation,/Summarise our pricing\./,'Used 2 tools');
+ await reloadMidTurn(page,conversation,/Summarise our pricing\./,2);
  await opened(live(page));
  await expect(steps(page)).toHaveText(labels);
  // One Step opens to its detail: what it was called with.
- await live(page).getByRole('button',{name:'Google Sheets · read rows'}).click();
+ await live(page).getByRole('button',{name:/^Google Sheets · read rows/}).click();
  await expect(live(page).locator('.sdet')).toContainText('Pricing sheet',{timeout:20000});
  await release(conversation);
  const reply=replies(page).last();
@@ -320,7 +322,7 @@ test('5. Reading a reply: the Steps read under Hermes\'s own labels, one opens t
  await expect(notion.locator('.sdet')).toHaveCount(0);
  // The live turn told this Step's detail too, so the session's own answer is read beside what the panel shows.
  const read=page.waitForResponse(response=>response.url().includes('/api/conversation-step?'));
- await reply.getByRole('button',{name:'Notion · search pages'}).click();
+ await reply.getByRole('button',{name:/^Notion · search pages/}).click();
  const answer=await (await read).json();
  expect(answer.state).toBe('found');
  expect(JSON.stringify(answer.detail)).toContain('pricing notes');

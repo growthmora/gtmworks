@@ -33,7 +33,6 @@ import { useSubagentRelay } from '@/app/turn-cards';
 import { ModelLine } from '@/app/model-line';
 import { modelOutcome, refusalCause } from '@/lib/model-causes';
 import type { ConversationRecord } from '@/lib/conversation-frame';
-import { withoutQuestions } from '@/lib/conversation-stretches.mjs';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import { shownName, useAgentRenames } from '@/app/agent-renames';
 import { useZone } from '@/app/agent-made';
@@ -69,7 +68,7 @@ const replyCardIds=(messages:ConversationRecord['messages'])=>messages.flatMap(m
 // `question`: the Run whose open question waits on the person.
 // `steers` (#1499): those sent into the open Turn, landed or waiting for its current Step.
 // `noConnection` (#1588): the page cannot reach gtmworks's server, so the working line says so in place of its step.
-export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:string,thoughts?:readonly Thought[],thinking?:boolean,wait?:string,summing?:boolean,asks?:boolean,working:boolean,details?:ReadonlyMap<string,StepDetail>,noConnection?:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,unfollowed?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
+export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:string,thoughts?:readonly Thought[],writing?:boolean,wait?:string,summing?:boolean,asks?:boolean,working:boolean,details?:ReadonlyMap<string,StepDetail>,noConnection?:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,unfollowed?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
  retrying?:{at:number,cancel?:()=>void},limit?:{resets?:string,arm?:()=>void},
  // A message not sent (#1940): its "Send again", by the drawn message's id, absent where it cannot be sent again. A Team chat's
  // message the Agent did not answer has its "Try again" here too (#5378).
@@ -97,7 +96,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const showNames=names||new Set(messages.filter(message=>message.author==='person'&&(message.author_id||message.author_name)).map(message=>message.author_id??`name:${message.author_name}`)).size>1;
  // The Company knowledge the Agent is given (#2064), read after the page as every Engine-backed part is (ADR 0030):
  // current Company knowledge, never a claim about what a finished reply used. The Engine reports no use of a Skill. It is
- // a detail, so it is the first row of the newest reply's steps fold (#2476), never a line under the thread.
+ // a detail, so it is the first row of the card the newest reply's work opens to (#2476), never a line under the thread.
  // A reader who writes nothing here (a Company Viewer) may not read Company knowledge (Settings' rule), so it is not
  // asked for: the server's refusal would only be an error in the browser's console (#3701, the layout walk).
  const [knowledgePages,setKnowledgePages]=useState<string[]>([]); const [knowledgeReads]=useState(readOrder);
@@ -206,12 +205,13 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const landedSteers=engineLive.steers?.filter(steer=>steer.state==='landed')??[];
  const waitingSteers=engineLive.steers?.filter(steer=>steer.state==='waiting')??[];
  const liveParts=viewParts(live,engineLive.thoughts??[],landedSteers);
- const standing=liveParts.findLastIndex(({view})=>!!view&&withoutQuestions([...view.steps,...view.now?[view.now]:[]]).steps.length>0);
+ // What the line in the reply cannot say, the line under the transcript or the card does, and then it alone speaks (#5660).
+ const saidElsewhere=waitsOnPerson||!!engineLive.noConnection||!!engineLive.wait||!!engineLive.summing||!!engineLive.asks;
  const steerIn=(steer:ShownSteer)=><SteerIn key={`steer${steer.id}`} steer={steer} slug={slug} href={fileHrefOf(slug,'conversation',conversation.id)}/>;
  const liveTurns=liveParts.flatMap((part,at)=>{
   const last=at===liveParts.length-1;
-  const turn=<Turn key={last?`live${live?.run??''}`:`live${live?.run??''}:${at}`} live={{...part,agent:conversation.agent_name,face:conversation.face,standing:at===standing,folds:landing.folds,
-   reply:last?engineLive?.reply:undefined,thinking:last?engineLive?.thinking:undefined,before:artifacts.at(-1),details:engineLive?.details,boards:<BoardCards steps={part.view?.steps} company={company} slug={slug}/>,questions:<QuestionsLeft steps={part.view?.steps} company={company} slug={slug}/>,children:last?engineLive?.card:undefined}}/>;
+  const turn=<Turn key={last?`live${live?.run??''}`:`live${live?.run??''}:${at}`} live={{...part,agent:conversation.agent_name,face:conversation.face,part:at,works:last&&!saidElsewhere,folds:landing.folds,
+   reply:last?engineLive?.reply:undefined,writing:last&&engineLive?.writing,before:artifacts.at(-1),details:engineLive?.details,boards:<BoardCards steps={part.view?.steps} company={company} slug={slug}/>,questions:<QuestionsLeft steps={part.view?.steps} company={company} slug={slug}/>,children:last?engineLive?.card:undefined}}/>;
   return last?[turn]:[turn,steerIn(landedSteers[at])];
  });
  const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),...liveTurns,...waitingSteers.map(steerIn),...turns.slice(liveShown)];
@@ -293,7 +293,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    return <Turn key={keyOf(message,index)} {...props}/>;
   })))}</ol>
   <p className="sr-only" aria-live="polite">{said}</p>
-  {working&&!waitsOnPerson&&(engineLive?.noConnection?<NoConnectionLine/>:<WorkingLine view={live} senderAbove thinking={engineLive?.thinking} wait={engineLive?.wait} summing={engineLive?.summing} asks={engineLive?.asks} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>)}
+  {working&&!waitsOnPerson&&(engineLive?.noConnection?<NoConnectionLine/>:<WorkingLine view={live} senderAbove wait={engineLive?.wait} summing={engineLive?.summing} asks={engineLive?.asks} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c}/>)}
   {engineLive?.retrying&&<RetryLine at={engineLive.retrying.at} agent={conversation.agent_name} cancel={writer?engineLive.retrying.cancel:undefined}/>}
   {failed&&(modelCause
    // The Company has no model at all (#422), or a model error a retry cannot fix (#457): the line says its cause and where
