@@ -39,6 +39,10 @@ test('the ticket\'s named Roles are written as #1490 names them', () => {
  // /pause runs on the socket at the pinned Engine (conversation-socket.md 17.22 to 17.24), and stays hidden until the
  // design of a stop is decided (#5535).
  assert.equal(commandRoles['/pause'].role,'locked');
+ // What fills a chat's context is read by whoever writes in it, in a private Conversation and a Team chat; the commands
+ // that change the context or count other chats stay hidden.
+ assert.deepEqual(commandRoles['/context'],{role:'writer',team:'fits'});
+ for(const name of ['/compress','/status','/usage','/insights']) assert.equal(commandRoles[name].role,'locked',name);
  for(const sub of ['pending','approve','reject','diff']) assert.equal(commandRoles['/skills'].sub?.[sub]?.role,'manager',`/skills ${sub}`);
  assert.equal(commandRoles['/memory'].role,'manager');
  for(const name of ['/help','/steer','/undo','/retry','/queue','/bg','/btw','/agents','/plan','/moa','/bundles','/suggestions','/blueprint','/whoami']) assert.equal(commandRoles[name].role,'writer',name);
