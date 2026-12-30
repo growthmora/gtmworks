@@ -1,0 +1,5 @@
+{
+ "issue": 5622,
+ "date": "2026-12-30",
+ "en": { "title": "Settings keep their shape with an Arabic agent name", "body": "On a phone, a long name no longer runs off Providers, and Everything the Engine can do reads each agent's tab in the right order when the name is Arabic." }
+}
