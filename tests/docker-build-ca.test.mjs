@@ -113,6 +113,12 @@ test('the work sandbox image\'s pip step trusts the build CA only while it runs,
  assert.match(pip[0],/^RUN --mount=type=secret,id=build-ca\s+if \[ -f \/run\/secrets\/build-ca \]; then export PIP_CERT=\/run\/secrets\/build-ca; fi;\s+pip install /);
  for(const line of dockerfile.split('\n').filter(line=>/^(ENV|ARG|COPY|ADD)\b/.test(line)))
   assert.doesNotMatch(line,/build-ca|PIP_CERT/i,line);
+ // The scripts and probes that build it from the checkout go through the helper, which hands the CA over.
+ for(const path of ['ci.sh','scripts/ci-install-lib.sh',...['library-writes/plugin.sh','team-chat-file-read/run.sh','work-sandbox-ssh/file-sync.sh','work-sandbox-ssh/run.sh','zip-read/run.sh'].map(probe=>`docs/engine-probes/${probe}`)]) {
+  const builds=read(path).split('\n').filter(line=>/docker(-build\.sh"?| build) .*(\/| )sandbox"? *>/.test(line));
+  assert.equal(builds.length,1,`${path}: ${builds.join('\n')}`);
+  assert.match(builds[0],/scripts\/docker-build\.sh"? /,`${path}: ${builds[0]}`);
+ }
 });
 
 test('the app image is built through the helper wherever a script builds it from a checkout',()=>{
