@@ -72,6 +72,9 @@ its letters round (arabic_pdfs.py). An answer made while the sandbox was away sa
 A patch of several files and a read name each file in full before they run, as Hermes does for a chat on its own machine
 (patch_paths.py).
 
+An Agent's Python code starts where the chat or the sub-agent that runs it works, whatever a sub-agent's ``cd`` left
+(code_shell.py).
+
 An Agent that needs the Screen while another Agent of its Company has the one there is, is told that and not the X server's
 error (screen_turns.py).
 
@@ -133,7 +136,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, board_manage, builds, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
+from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, board_manage, builds, code_shell, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_message
@@ -1749,6 +1752,8 @@ def register(ctx) -> None:
     ctx.register_hook("transform_tool_result", _transform_tool_result)
     # What an Agent recalls of past sessions is what the person it is talking to may read (ADR 0072, recall.py).
     ctx.register_middleware("tool_execution", recall.wrapped(_profile))
+    # An Agent's Python code starts where the chat or sub-agent that runs it works (code_shell.py).
+    ctx.register_middleware("tool_execution", code_shell.wrapped())
     # Any Agent may be mentioned on a Plan card (#1384): its Run's three tools, on every profile (plan.py).
     plan.register(ctx)
     # Any Agent may be added to a Plan board as a member (#3421): a board Member's acts as its tools, as itself (board.py).

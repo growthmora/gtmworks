@@ -27,9 +27,13 @@ for my $argument (@ARGV) {
 # ran before any other command.
 my $text = join ' ', @ARGV;
 if (my ($terminal) = $text =~ m{/tmp/hermes-snap-([0-9a-f]+)\.sh}) {
-    my $place = "/tmp/hermes-folder-$terminal";
+    # A sub-agent's commands, its code's with the plugin's help (gtmworks-plugin/code_shell.py), name beside the terminal's
+    # environment one of its own, where its folder is kept. Until it has one of its own, it works in its parent's.
+    my $whose = $text =~ m{/tmp/hermes-snap-($terminal-[0-9a-f]+)\.sh} ? $1 : $terminal;
+    my $place = "/tmp/hermes-folder-$whose";
+    if (!-e $place && open my $kept, '<', "/tmp/hermes-folder-$terminal") { put($place, <$kept>) }
     if ($text =~ m{builtin cd -- (/(?!tmp/hermes_)[^\s'"\\]+)}) { put($place, $1); chdir $1 }
-    elsif (open my $kept, '<', "/tmp/hermes-snap-$terminal.sh") {
+    elsif (open my $kept, '<', "/tmp/hermes-snap-$whose.sh") {
         while (<$kept>) { put($place, $1) if m{^declare -x PWD="(/(?!tmp/hermes_)[^"\\]+)"$} }
     }
     if ($text =~ m{(/tmp/hermes_(?:rkernel|exec)_[0-9a-f]+)} && -d $1) {
