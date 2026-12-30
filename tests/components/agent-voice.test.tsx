@@ -228,3 +228,16 @@ test('an Engine that cannot speak says so where the sample is described', async 
  expect(FakeAudio.made.length).toBe(0);
 });
 
+
+test('a save sends only what was changed, so a speed set elsewhere is said and stays', async () => {
+ const fetchSpy = speakAnswer();
+ vi.stubGlobal('fetch', fetchSpy);
+ const list = { state: 'found', available: true, voices: [{ id: 'a', name: 'Rachel' }, { id: 'b', name: 'Bella' }] };
+ const screen = await voicePage(read({ speed: 1.1, provider: 'elevenlabs', voice: 'a', voiceName: 'Rachel', list }));
+ await expect.element(screen.getByText('Now 1.1×, set elsewhere. It stays until you choose a step.')).toBeVisible();
+ expect(document.querySelector<HTMLElement>('#set-speed-2')?.tabIndex).toBe(0);
+ await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Voice' }), 'b');
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await expect.poll(() => fetchSpy.mock.calls.length).toBe(1);
+ expect(JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)).changes).toEqual({ voice: { voice: 'b' } });
+});
