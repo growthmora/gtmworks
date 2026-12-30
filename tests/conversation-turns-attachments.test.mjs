@@ -238,10 +238,13 @@ test('on a model that reads images, a queued message is known by its row and a r
   const picture=()=>attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true});
   await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
   await picture();
-  const queued=await sendTurn({conversation,text:'REPLY second'}); assert.equal(queued.state,'queued');
+  const queued=await sendTurn({conversation,text:'DELAY 1\nREPLY second'}); assert.equal(queued.state,'queued');
   await until(()=>fake.settings.chat.release(liveOf(session).live),'the first Turn\'s hold');
+  // Held until its row is found: a Turn that ends first may go without it (send.mjs).
+  await until(()=>openTurn(conversation)===queued.turn&&turnRows(conversation).length===2,'the queued message\'s row');
+  await until(()=>fake.settings.chat.release(liveOf(session).live),'the queued Turn\'s hold');
   await ended(conversation,2);
-  const stored=mine().at(-1); assert.match(stored.content,/^REPLY second\n@image:\S+\n\[screenshot\]$/);
+  const stored=mine().at(-1); assert.match(stored.content,/^DELAY 1\nREPLY second\n@image:\S+\n\[screenshot\]$/);
   assert.equal(turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===queued.turn).row,stored.row_id);
   await picture();
   await sendTurn({conversation,text:'LIMIT 1\nREPLY third'});
