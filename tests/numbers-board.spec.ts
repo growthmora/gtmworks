@@ -13,11 +13,11 @@ import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 // says no Agent finished or stopped one. "The Agents' work" (#3369) counts the period's finished and stopped Tasks and
 // reads the runs and chats (every Engine session, a Task's or a Routine's Run as well as a Conversation), tokens and the
 // Engine's estimated cost from Settings' Usage read, beside the four ad figures that stay unavailable with no app connected. At 390 the By channel empty state and its button lie inside their panel.
-const rs='10000000-0000-0000-0000-000000000001';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
-const space=`cs-${rs.replaceAll('-','')}`;
+const pq='10000000-0000-0000-0000-000000000001';
+const pqProfile=`co-${pq.replaceAll('-','')}`;
+const space=`cs-${pq.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
-const numbers='/c/rs-learning/numbers';
+const numbers='/c/pq-learning/numbers';
 const day=24*60*60, now=Math.floor(Date.now()/1000);
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const cards:Record<string,string>={};
@@ -27,20 +27,20 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  await laneRunAsync(`do $$ begin
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${pq}','Ads',false,'${adsProfile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);
  // The Company's profile and the Ads Agent's own are on the Engine, as an Agent's is once made: its Routines are read
  // from it, and a profile the Engine lacks is a partial week (#3460), never an empty one (#3473).
- for(const profile of [rsProfile,adsProfile]) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ for(const profile of [pqProfile,adsProfile]) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // #3369: one Conversation of the period, its tokens and the Engine's estimate and actual cost, for "The Agents' work".
  // It is the Ads Agent's own profile, the one Agent this Company's Engine holds in this lane.
  fake.settings.sessions.set('n-usage',{profile:adsProfile,messages:[],input_tokens:6000,output_tokens:100,model:'anthropic/claude-opus-4.6',started_at:now-3600,actual_cost:0.6});
- await giveSharedSpace(fake,rs,{key:null});
+ await giveSharedSpace(fake,pq,{key:null});
  fake.settings.skills.set(space,new Map(lockedSkills.map(({name,content})=>[name,content])));
- fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The online platform.'}]));
+ fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill([{slug:'pq-learning',name:'PQ Learning',description:'The online platform.'}]));
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
@@ -70,16 +70,16 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
  await expect(figure('runs')).toHaveText('1');
  await expect(figure('tokens')).toHaveText('6,100');
  await expect(figure('cost')).toHaveText('$3.78');
- await expect(work.getByRole('link',{name:'See usage'})).toHaveAttribute('href','/c/rs-learning/settings?section=usage');
+ await expect(work.getByRole('link',{name:'See usage'})).toHaveAttribute('href','/c/pq-learning/settings?section=usage');
  await expect(main.locator('.kpis .kpi__val--none'),'the apps\' figures stay unavailable').toHaveText(Array(6).fill('—'));
  const week=main.locator('section[aria-labelledby="h-feed"]');
  await expect(week.locator('.feed li')).toHaveCount(2);
  await expect(week.locator('.feed li .feed__t')).toHaveText(['Ads is blocked on “Weekly report”','Ads’s task is done: “Write the reel script”']);
  // Each Card names its board and opens on it (#3338): the week and the waiting panel read every board of the Company.
- await expect(week.locator(`a[data-card="${cards.done}"]`)).toHaveAttribute('href',`/c/rs-learning/work/kanban?card=${cards.done}&board=default`);
+ await expect(week.locator(`a[data-card="${cards.done}"]`)).toHaveAttribute('href',`/c/pq-learning/work/kanban?card=${cards.done}&board=default`);
 
  const waiting=main.locator('.panel--wait');
- await expect(waiting.locator(`.panel-row[data-card="${cards.stuck}"]`)).toHaveAttribute('href',`/c/rs-learning/approvals?card=${cards.stuck}&board=default`);
+ await expect(waiting.locator(`.panel-row[data-card="${cards.stuck}"]`)).toHaveAttribute('href',`/c/pq-learning/approvals?card=${cards.stuck}&board=default`);
  const pill=page.locator('[data-place="inbox"]:visible .rail-badge');
  await expect(pill).toHaveText(/^\d+$/);
  await expect(waiting.locator('.panel__h .muted')).toHaveText(await pill.innerText());
@@ -87,7 +87,7 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
 
  // The finished Task's link opens its Card on the board.
  await week.locator(`a[data-card="${cards.done}"]`).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${cards.done}&board=default$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/work/kanban\\?card=${cards.done}&board=default$`));
  await expect(page.getByRole('dialog')).toContainText('Write the reel script');
 });
 
@@ -111,9 +111,9 @@ test('back from a Task opened in the agents\' week returns to the week, not the 
   const place=async()=>(await link.boundingBox())?.y??-1; const left=await place();
   held=new Promise<void>(resolve=>{ letGo=resolve; });
   await link.click();
-  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${cards.done}`));
+  await expect(page).toHaveURL(new RegExp(`/c/pq-learning/work/kanban\\?card=${cards.done}`));
   await page.goBack();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/numbers$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/numbers$/);
   await expect(main.locator('.chart__wait')).toHaveCount(6);
   await expect.poll(async()=>Math.abs(await place()-left),'the line stands where the person left it').toBeLessThanOrEqual(2);
   letGo();
@@ -170,7 +170,7 @@ test('an Administrator picks the ad accounts and reads the spend; a Manager read
  let picked:string[]=[];
  const period=(since:string,until:string,value:string)=>({since,until,state:'read',at:Date.now()/1000,spend:[{currency:'EGP',value}]});
  fake.settings.adAnswers={
-  '/gtmworks/ad-accounts':()=>({state:'read',partial:false,picked,accounts:[{id:'1',name:'RS Learning ads',business:'RS',currency:'EGP',usable:true,reason:null},{id:'2',name:'Another business',business:'',currency:'USD',usable:true,reason:null}]}),
+  '/gtmworks/ad-accounts':()=>({state:'read',partial:false,picked,accounts:[{id:'1',name:'PQ Learning ads',business:'PQ',currency:'EGP',usable:true,reason:null},{id:'2',name:'Another business',business:'',currency:'USD',usable:true,reason:null}]}),
   '/gtmworks/ad-accounts/pick':({accounts}:{accounts:string[]})=>{ picked=accounts; return {state:'saved'}; },
   '/gtmworks/ad-spend':()=>picked.length?{state:'read',app:'meta-ads',current:period('2026-12-16','2026-12-22','1234.56'),previous:period('2026-12-09','2026-12-15','900')}:{state:'pick'},
  };
@@ -179,7 +179,7 @@ test('an Administrator picks the ad accounts and reads the spend; a Manager read
   const main=await open(page); const tile=main.locator('.kpi[data-figure="spend"]');
   await tile.getByRole('button',{name:'Choose ad accounts'}).click();
   const dialog=page.getByRole('dialog',{name:'This Company’s ad accounts'});
-  await dialog.getByRole('checkbox',{name:/RS Learning ads/}).check();
+  await dialog.getByRole('checkbox',{name:/PQ Learning ads/}).check();
   await dialog.getByRole('button',{name:'Save'}).click();
   await expect(tile.locator('.kpi__final')).toHaveText('1,235');
   await expect(tile).toContainText('Previous 7 days: EGP 900');
@@ -191,7 +191,7 @@ test('an Administrator picks the ad accounts and reads the spend; a Manager read
     await expect(theirs.getByRole('main').getByRole('heading',{name:'What the agents did this week'})).toBeVisible();
     await expect(theirs.locator('.kpis')).toHaveCount(sees?1:0);
     if(sees) await expect(theirs.locator('.kpi[data-figure="spend"] .kpi__final')).toHaveText('1,235');
-    const status=await theirs.evaluate(async company=>(await fetch(`/api/numbers/spend?company=${company}`)).status,rs);
+    const status=await theirs.evaluate(async company=>(await fetch(`/api/numbers/spend?company=${company}`)).status,pq);
     expect(status,email).toBe(sees?200:403);
    } finally { await context.close(); }
   }
@@ -241,9 +241,9 @@ test('an Administrator sets what counts as a sale and reads the cost of one; a M
     if(sees) { await expect(own.locator('.kpi[data-figure="revenue"] .kpi__final')).toHaveText('120,000'); await expect(own.getByRole('button',{name:/What counts/})).toHaveCount(0); }
     else await expect(own.locator('.kpi')).toHaveCount(0);
     // Asked by their own session past the page, the server decides the same.
-    const said=await theirs.evaluate(async company=>{ const answer=await fetch(`/api/numbers/sales?company=${company}&period=7`); return [answer.status,(await answer.text()).includes('120000')]; },rs);
+    const said=await theirs.evaluate(async company=>{ const answer=await fetch(`/api/numbers/sales?company=${company}&period=7`); return [answer.status,(await answer.text()).includes('120000')]; },pq);
     expect(said,email).toEqual(sees?[200,true]:[403,false]);
-    const set=await theirs.evaluate(async company=>(await fetch('/api/numbers/sales',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,sales:null,leads:null})})).status,rs);
+    const set=await theirs.evaluate(async company=>(await fetch('/api/numbers/sales',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,sales:null,leads:null})})).status,pq);
     expect([set,rule.sales?.date],email).toEqual([403,'invoice_ids.invoice_date']);
    } finally { await context.close(); }
   }
@@ -259,7 +259,7 @@ test('the charts by day and by channel are drawn for an Administrator and a Mana
   '/gtmworks/ad-spend':()=>({state:'read',app:'meta-ads',current:{...span,state:'read',at,spend:[{currency:'EGP',value:'1200'}]},previous:before}),
   '/gtmworks/sales':()=>({state:'read',app:'odoo',rule:{sales:null,leads:null},current:{...span,sales:{state:'read',at,count:4,revenue:[{currency:'EGP',value:'9000'}]},leads:{state:'read',at,count:30}},previous:unread}),
   '/gtmworks/ad-spend/charts':()=>({state:'read',app:'meta-ads',...span,spend:{...chart('EGP','1200',['0','0','1200','0','0','0','0'],[{name:'instagram',value:'1200'}]),zones:['America/Los_Angeles']}}),
-  '/gtmworks/sales/charts':()=>({state:'read',app:'odoo',...span,leads:chart(null,30,[10,20,0,0,0,0,0],[{name:'صفحة الحجز',value:20},{name:null,value:10}]),sales:chart(null,4,[0,0,0,4,0,0,0],[{name:null,value:4}])}),
+  '/gtmworks/sales/charts':()=>({state:'read',app:'odoo',...span,leads:chart(null,30,[10,20,0,0,0,0,0],[{name:'Booking page',value:20},{name:null,value:10}]),sales:chart(null,4,[0,0,0,4,0,0,0],[{name:null,value:4}])}),
  };
  try {
   await page.setViewportSize({width:1440,height:900});
@@ -270,7 +270,7 @@ test('the charts by day and by channel are drawn for an Administrator and a Mana
   await days.getByText('Show as a table').focus(); await page.keyboard.press('Enter');
   await expect(days.getByRole('row',{name:/^Dec 18/})).toHaveText('Dec 181,20000');
   await expect(days.getByRole('row',{name:/^Total/})).toHaveText('Total1,200304');
-  await expect(channels.getByRole('listitem')).toHaveText(['Instagram1,200','صفحة الحجز20','Not recorded10','Not recorded4']);
+  await expect(channels.getByRole('listitem')).toHaveText(['Instagram1,200','Booking page20','Not recorded10','Not recorded4']);
   for(const [email,sees] of [['manager@example.com',true],['reviewer@example.com',false],['viewer@example.com',false]] as const) {
    const context=await browser.newContext(); const theirs=await context.newPage();
    try {
@@ -279,7 +279,7 @@ test('the charts by day and by channel are drawn for an Administrator and a Mana
     await expect(own.getByRole('heading',{name:'What the agents did this week'})).toBeVisible();
     if(sees) await expect(own.getByRole('region',{name:'By day'}).getByRole('img')).toHaveCount(3);
     else await expect(own.locator('.chart,.dash-empty')).toHaveCount(0);
-    for(const of of ['spend','sales']) expect(await theirs.evaluate(async([company,of])=>(await fetch(`/api/numbers/charts?company=${company}&of=${of}`)).status,[rs,of]),`${email} ${of}`).toBe(sees?200:403);
+    for(const of of ['spend','sales']) expect(await theirs.evaluate(async([company,of])=>(await fetch(`/api/numbers/charts?company=${company}&of=${of}`)).status,[pq,of]),`${email} ${of}`).toBe(sees?200:403);
    } finally { await context.close(); }
   }
  } finally { fake.settings.adAnswers={}; }
@@ -287,7 +287,7 @@ test('the charts by day and by channel are drawn for an Administrator and a Mana
 
 // #4200: the campaigns are both apps' answers joined by name, under the top row they come to.
 test('an Administrator reads the campaigns beside their sales, orders them and opens one to its ads on a phone; a Contributor and a Viewer are given none of it',async({page,browser})=>{
- const at=Date.now()/1000,days={since:'2026-12-16',until:'2026-12-22'},before={since:'2026-12-09',until:'2026-12-15'},egp=(value:string)=>[{currency:'EGP',value}],winter='حملة الشتاء – خصم 20%';
+ const at=Date.now()/1000,days={since:'2026-12-16',until:'2026-12-22'},before={since:'2026-12-09',until:'2026-12-15'},egp=(value:string)=>[{currency:'EGP',value}],winter='Winter sale – save 20%';
  const sold={state:'read',at,count:16,revenue:egp('38000')},came={state:'read',at,count:100},spent={state:'read',at,spend:egp('1500')};
  fake.settings.adAnswers={
   '/gtmworks/ad-spend':()=>({state:'read',current:{...days,...spent},previous:{...before,...spent}}),
@@ -314,7 +314,7 @@ test('an Administrator reads the campaigns beside their sales, orders them and o
     await signIn(theirs,email,numbers);
     await expect(theirs.getByRole('main').getByRole('heading',{name:'What the agents did this week'})).toBeVisible();
     await expect(theirs.getByRole('main').getByRole('table')).toHaveCount(0);
-    const said=await theirs.evaluate(company=>Promise.all(['campaigns','campaigns/ads'].map(async path=>(await fetch(`/api/numbers/${path}?company=${company}&campaign=Summer`)).status)),rs);
+    const said=await theirs.evaluate(company=>Promise.all(['campaigns','campaigns/ads'].map(async path=>(await fetch(`/api/numbers/${path}?company=${company}&campaign=Summer`)).status)),pq);
     expect(said,email).toEqual([403,403]);
    } finally { await context.close(); }
   }
@@ -328,7 +328,7 @@ test('an Administrator chooses the Google Analytics property on a phone and read
  fake.settings.adAnswers={
   '/gtmworks/ad-spend':()=>({state:'read',current:{...days,...spent},previous:{since:'2026-12-09',until:'2026-12-15',...spent}}),
   '/gtmworks/ad-campaigns':()=>({state:'read',...days,at,rows:[{campaign:'Winter | Cairo',ids:['11','12'],spend:egp('1000')},{campaign:'Summer',ids:['13'],spend:egp('500')}],other:[]}),
-  '/gtmworks/analytics/properties':()=>({state:'read',partial:false,picked,properties:[{id:'312000001',name:'RS Learning website',account:'RS'},{id:'312000002',name:'Another site',account:''}]}),
+  '/gtmworks/analytics/properties':()=>({state:'read',partial:false,picked,properties:[{id:'312000001',name:'PQ Learning website',account:'PQ'},{id:'312000002',name:'Another site',account:''}]}),
   '/gtmworks/analytics/properties/pick':({property}:{property:string})=>{ picked=property; return {state:'saved'}; },
   '/gtmworks/analytics/campaigns':()=>picked?{state:'read',...days,at,recorded:true,zones:[],rows:[{id:'11',visits:1000,checkout:16},{id:'12',visits:101,checkout:0},{id:'13',visits:4,checkout:0},{id:null,visits:30,checkout:2}]}:{state:'pick'},
  };
@@ -344,7 +344,7 @@ test('an Administrator chooses the Google Analytics property on a phone and read
   const main=await open(page);
   await main.getByRole('button',{name:'Choose a property'}).press('Enter');
   const dialog=page.getByRole('dialog',{name:'This Company’s Google Analytics property'});
-  await dialog.getByRole('radio',{name:/RS Learning website/}).check();
+  await dialog.getByRole('radio',{name:/PQ Learning website/}).check();
   await dialog.getByRole('button',{name:'Save'}).click();
   await read(page); expect(picked).toBe('312000001');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -356,7 +356,7 @@ test('an Administrator chooses the Google Analytics property on a phone and read
     if(sees) { await read(theirs); await expect(theirs.getByRole('button',{name:'Google Analytics property'})).toHaveCount(0); }
     else await expect(theirs.getByRole('main').getByRole('table')).toHaveCount(0);
     const said=await theirs.evaluate(async company=>{ const property={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,property:'312000002'})};
-     return Promise.all([fetch(`/api/numbers/campaigns?company=${company}`),fetch(`/api/numbers/property?company=${company}`),fetch('/api/numbers/property',property)].map(async one=>(await one).status)); },rs);
+     return Promise.all([fetch(`/api/numbers/campaigns?company=${company}`),fetch(`/api/numbers/property?company=${company}`),fetch('/api/numbers/property',property)].map(async one=>(await one).status)); },pq);
     expect(said,email).toEqual([sees?200:403,403,403]);
    } finally { await context.close(); }
   }
@@ -369,7 +369,7 @@ test('an Administrator and a Manager lay out the tiles for each other at once, a
  const tiles=(of:Page)=>of.locator('[data-tile]').evaluateAll(all=>all.map(one=>one.getAttribute('data-tile')));
  const first=['spend','leads','sales','costPerSale','revenue','costPerLead','days','channels','campaigns'];
  const omar='20000000-0000-0000-0000-000000000001';
- const ask=(of:Page,change:object)=>of.evaluate(async([company,person,change])=>(await fetch('/api/numbers/layout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,change})})).status,[rs,omar,change] as const);
+ const ask=(of:Page,change:object)=>of.evaluate(async([company,person,change])=>(await fetch('/api/numbers/layout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,change})})).status,[pq,omar,change] as const);
  const context=await browser.newContext(); const theirs=await context.newPage();
  try {
   await page.setViewportSize({width:1440,height:900});

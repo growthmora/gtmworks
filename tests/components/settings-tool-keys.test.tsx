@@ -10,7 +10,7 @@ import '@/app/settings.css';
 
 // #1132: Settings → Tools' keys. The keys the Engine lists for its tools, in its own words, with whether the Company
 // holds each; an Administrator enters, replaces or removes one, and its value is never drawn back.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/settings' }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const company = '10000000-0000-0000-0000-000000000001';

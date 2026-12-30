@@ -10,7 +10,7 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 // dates, grouped by list or member at another scale, with each group's cards that are not scheduled, and Add; and the
 // Dashboard, whose tiles count the board's cards and are edited, deleted and added.
 const people={ reviewer:'20000000-0000-0000-0000-000000000003', manager:'20000000-0000-0000-0000-000000000002', viewer:'20000000-0000-0000-0000-000000000004' };
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const en=catalogues.en;
 const query=async(sql:string)=>(await laneRunAsync(sql)).trim();

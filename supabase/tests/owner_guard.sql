@@ -2,8 +2,8 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(22);
 -- #774 (vault decision 0071; GLOSSARY.md Owner and Grant): only an Owner changes or removes an Owner, and a Manager
--- never changes their own Role or Grants, whichever way the database is called. RS Learning (seed): عمر the Owner (…01),
--- مدير the Manager (…02), مراجع a Contributor (…03), مشاهد a Viewer (…04) and عضو a Contributor (…05).
+-- never changes their own Role or Grants, whichever way the database is called. PQ Learning (seed): Omar the Owner (…01),
+-- Marta the Manager (…02), Rita a Contributor (…03), Vera a Viewer (…04) and Milo a Contributor (…05).
 insert into auth.users(id,email) values ('a9520000-0000-4000-8000-000000000001','elsewhere@example.test');
 insert into public.people(id,name) values ('a9520000-0000-4000-8000-000000000001','Elsewhere');
 set local role authenticated;

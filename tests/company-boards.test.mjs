@@ -10,7 +10,7 @@ import { archiveCompanyBoard, editCompanyBoard, exportCompanyBoard, importCompan
 const company='10000000-0000-0000-0000-000000000001';
 const companyProfile=`co-${company.replaceAll('-','')}`;
 const me='20000000-0000-0000-0000-000000000001';
-const people=[{person_id:me,role:'owner',people:{name:'Omar Abdo'}}];
+const people=[{person_id:me,role:'owner',people:{name:'Omar Hale'}}];
 const agent={agent:me,name:'Lead',profile:companyProfile,main:true};
 /** The reader's own session: the Company's Engine, its Agents, its rows beside the Tasks, its Members, and log_board_act. */
 function reader(logged=[],{logFails=false,rows=[]}={}) {

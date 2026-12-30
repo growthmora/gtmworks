@@ -17,11 +17,11 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // Without the key the library is not offered: tests/plan-board-backgrounds.test.mjs (photoLibrary, and the gate's word).
 const reviewer='20000000-0000-0000-0000-000000000003';
 const company='10000000-0000-0000-0000-000000000001';
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const en=catalogues.en;
-// Aleem, another Company, with the Add-on on too (#1367): through its own gate, multi@example.com reaches nothing of RS
-// Learning's boards (multi is a Member of both, so RS Learning's gate would let it in).
-const theirs='/c/aleem/plan/addon';
+// Alder, another Company, with the Add-on on too (#1367): through its own gate, multi@example.com reaches nothing of PQ
+// Learning's boards (multi is a Member of both, so PQ Learning's gate would let it in).
+const theirs='/c/alder/plan/addon';
 const theirGateOn=async ()=>(await query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
  on conflict (company_id,addon) do update set turned_on=true`));
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
@@ -77,7 +77,7 @@ type Entry={kind:string,before:{background:unknown}|null,after:{background:unkno
 test('through the gate, a board\'s background is a colour, an uploaded image or a library photo with its credit, changed by its Members alone (#1382)',async({browser,playwright})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const viewer=await signedIn(browser,'viewer@example.com');
- const other=await signedIn(browser,'multi@example.com','/c/aleem/home');
+ const other=await signedIn(browser,'multi@example.com','/c/alder/home');
  const visitor=await playwright.request.newContext({baseURL:new URL(page.url()).origin});
  const request=page.request;
  try {
@@ -157,7 +157,7 @@ test('through the gate, a board\'s background is a colour, an uploaded image or 
 test('through the gate, a Plan card\'s cover is a photo of the install\'s library, read by the gate with its owner\'s key and kept with its credit (#1775)',async({browser,playwright})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const viewer=await signedIn(browser,'viewer@example.com');
- const other=await signedIn(browser,'multi@example.com','/c/aleem/home');
+ const other=await signedIn(browser,'multi@example.com','/c/alder/home');
  const visitor=await playwright.request.newContext({baseURL:new URL(page.url()).origin});
  const request=page.request;
  try {
@@ -259,7 +259,7 @@ test('through the gate, a copied board\'s uploaded background is a file of its o
 test('through the gate, a board is exported as JSON and as CSV by whoever reads it, holding what they may see (#1382)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const viewer=await signedIn(browser,'viewer@example.com');
- const other=await signedIn(browser,'multi@example.com','/c/aleem/home');
+ const other=await signedIn(browser,'multi@example.com','/c/alder/home');
  const request=page.request;
  try {
   const board=(await call(request,'POST','boards',{name:'Plan: June'})).body.id as string;
@@ -283,7 +283,7 @@ test('through the gate, a board is exported as JSON and as CSV by whoever reads 
   const text=(await csv.body()).toString('utf8');
   const origin=new URL(page.url()).origin;
   expect(text.startsWith('﻿Card ID,Card number,Card name,Card link,')).toBe(true);
-  expect(text).toContain(`${card.id},1,"'=1+1 launch, ""teaser""",${origin}${frame}/c/${card.id},,Ideas,,مراجع`);
+  expect(text).toContain(`${card.id},1,"'=1+1 launch, ""teaser""",${origin}${frame}/c/${card.id},,Ideas,,Rita`);
   // Its checklist items done and in all, attachments, comments and votes.
   expect(text.split('\r\n').find(line=>line.startsWith(card.id))?.endsWith(',0,0,0,1,0')).toBe(true);
   expect(text).toContain(`${shelved},2,Shelved,${origin}${frame}/c/${shelved},,Old,`);
@@ -378,9 +378,9 @@ test(`a Member changes a board's background to a colour, a gradient, an upload a
   const menuAgain=again.getByRole('dialog',{name:en.boardMenu,exact:true});
   await menuAgain.getByRole('button',{name:en.activityTitle}).click();
   const activity=again.getByRole('dialog',{name:en.activityTitle});
-  await expect(activity).toContainText(fill(en.didBoardBackgroundPhoto,'مراجع','','','Mona Ali'));
-  await expect(activity).toContainText(fill(en.didBoardBackgroundImage,'مراجع'));
-  await expect(activity).toContainText(fill(en.didBoardBackground,'مراجع','','',en.gradientDusk));
+  await expect(activity).toContainText(fill(en.didBoardBackgroundPhoto,'Rita','','','Mona Ali'));
+  await expect(activity).toContainText(fill(en.didBoardBackgroundImage,'Rita'));
+  await expect(activity).toContainText(fill(en.didBoardBackground,'Rita','','',en.gradientDusk));
   await again.getByRole('button',{name:new RegExp(en.back)}).click();
 
   // Print, export and share: the board's link and a QR code of it, its JSON and its CSV, and its print.

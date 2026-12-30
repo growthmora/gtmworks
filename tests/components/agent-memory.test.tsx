@@ -16,7 +16,7 @@ import '@/app/shell.css';
 // the person may do.
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 const responder=(body:unknown,status=200)=>vi.fn(async (url:string,init:RequestInit)=>{ void url; void init; return new Response(JSON.stringify(body),{status}); });
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/settings' }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); refresh.mockClear(); });
 
@@ -353,9 +353,9 @@ test('the intro says the memory is shared by the whole Company', async () => {
 });
 
 test('Open company knowledge links to the Company knowledge section, and is absent for a Viewer', async () => {
- const owner = await drawn({ notes: three, knowledgeHref: companyKnowledgeHref('rs-learning', 'owner') });
- await expect.element(owner.getByRole('link', { name: 'Open company knowledge' })).toHaveAttribute('href', '/c/rs-learning/settings?section=knowledge');
- const viewer = await drawn({ notes: three, knowledgeHref: companyKnowledgeHref('rs-learning', 'viewer') });
+ const owner = await drawn({ notes: three, knowledgeHref: companyKnowledgeHref('pq-learning', 'owner') });
+ await expect.element(owner.getByRole('link', { name: 'Open company knowledge' })).toHaveAttribute('href', '/c/pq-learning/settings?section=knowledge');
+ const viewer = await drawn({ notes: three, knowledgeHref: companyKnowledgeHref('pq-learning', 'viewer') });
  expect(viewer.container.querySelector('a[href*="knowledge"]')).toBeNull();
  expect(viewer.container.textContent).not.toContain('Open company knowledge');
 });

@@ -11,7 +11,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 
@@ -35,7 +35,7 @@ async function open({ drawn = 30, change = message => message, older = async off
   return Response.json({});
  }));
  const screen = await render(<div className="gw" style={{ height: 600, display: 'flex' }}><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
-  <TeamChat slug="rs-learning" company="co-1" agent={{ id: agent, name: 'Mona' }} personName="Laila" writer writing more nextOffset={drawn}
+  <TeamChat slug="pq-learning" company="co-1" agent={{ id: agent, name: 'Mona' }} personName="Laila" writer writing more nextOffset={drawn}
    record={{ conversation: { id: agent, agent_id: agent, agent_name: 'Mona', face: agent }, messages: newest, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>);
  const view = screen.container.querySelector<HTMLElement>('.transcript')!;
  Object.assign(view.style, { height: '400px', overflowY: 'auto', flex: 'none' });

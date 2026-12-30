@@ -4,7 +4,7 @@ import { openOnVisit, openingMayApply } from '../lib/lead-opening.mjs';
 
 // #434: an Owner's visit to Lead asks the database to open the first Conversation only when the Company has a model for
 // sure, with Lead's words; a "no" or a read that could not tell asks nothing.
-const visit={company:'10000000-0000-0000-0000-000000000001',person:'20000000-0000-0000-0000-000000000001',conversation:'e4340000-0000-0000-0000-000000000001',owner:'Omar Abdo',lead:'Lead',companyName:'RS Learning'};
+const visit={company:'10000000-0000-0000-0000-000000000001',person:'20000000-0000-0000-0000-000000000001',conversation:'e4340000-0000-0000-0000-000000000001',owner:'Omar Hale',lead:'Lead',companyName:'PQ Learning'};
 const service=answer=>{ const calls=[]; return {calls,rpc:async(name,args)=>{ calls.push([name,args]); return answer; }}; };
 
 test('no model, or a read that could not tell, opens nothing and asks the database nothing',async()=>{
@@ -21,8 +21,8 @@ test('with a model, Lead\'s opening is written, greeting them by first name, and
  const [[name,args]]=db.calls;
  assert.equal(name,'open_lead_conversation');
  assert.deepEqual({c:args.c,person:args.person,conversation:args.conversation},{c:visit.company,person:visit.person,conversation:visit.conversation});
- assert.match(args.body,/^Hi Omar, I’m Lead\. I run RS Learning’s team of agents,/);
- assert.match(args.body,/1\. What does RS Learning sell\?\n2\. Who buys it\?\n3\. What’s the goal right now\?$/);
+ assert.match(args.body,/^Hi Omar, I’m Lead\. I run PQ Learning’s team of agents,/);
+ assert.match(args.body,/1\. What does PQ Learning sell\?\n2\. Who buys it\?\n3\. What’s the goal right now\?$/);
  assert.equal(await openOnVisit(service({data:null,error:null}),{...visit,model:true}),null,'a Company not to be opened answers null');
  await assert.rejects(openOnVisit(service({data:null,error:{message:'refused'}}),{...visit,model:true}),/refused/);
 });

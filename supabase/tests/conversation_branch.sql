@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(28);
 -- #1491: a Conversation branched from one of the person's own is a row of theirs with the same Agent, on the session the
 -- Engine made. Only the server asks it, for the Conversation's own person while they may write; asked again it answers the row it wrote; an id or a session another row holds
--- is never taken. RS Learning's Owner (…01), Member (…02) and Viewer (…04).
+-- is never taken. PQ Learning's Owner (…01), Member (…02) and Viewer (…04).
 -- #1694: the worker adopts a branch's Engine copy whose row was never written through branch_conversation_row, with the
 -- same rules: one row for one session, the row of the same person and Agent answered, another person's or Agent's row
 -- never taken over.

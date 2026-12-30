@@ -17,13 +17,13 @@
 2026-11-16T20:03:48.6557146Z ##[group]Run ./ci.sh integration
 [excerpt: lines omitted]
 2026-11-16T20:05:16.7404874Z [evidence] POST https://app.gtmworks.test/api/recent-cards -> 200
-2026-11-16T20:05:17.1972849Z [evidence] request failed: POST https://app.gtmworks.test/c/rs-learning/settings/members net::ERR_NETWORK_CHANGED
+2026-11-16T20:05:17.1972849Z [evidence] request failed: POST https://app.gtmworks.test/c/pq-learning/settings/members net::ERR_NETWORK_CHANGED
 2026-11-16T20:05:17.1977524Z [evidence] console error: Failed to load resource: net::ERR_NETWORK_CHANGED
 2026-11-16T20:05:17.1980411Z [evidence] request failed: GET https://app.gtmworks.test/_next/static/chunks/8343-c7b3055098a6d365.js net::ERR_NETWORK_CHANGED
 2026-11-16T20:05:17.1985380Z [evidence] console error: Failed to load resource: net::ERR_NETWORK_CHANGED
 2026-11-16T20:05:17.1989799Z [evidence] request failed: GET https://app.gtmworks.test/_next/static/chunks/app/c/%5Bslug%5D/chat/%5B%5B...agent%5D%5D/page-ee41b4106e9e636a.js net::ERR_NETWORK_CHANGED
 2026-11-16T20:05:17.1992647Z [evidence] console error: Failed to load resource: net::ERR_NETWORK_CHANGED
-2026-11-16T20:05:17.1998511Z [evidence] request failed: GET https://app.gtmworks.test/c/rs-learning/chat?_rsc=M6dRPN-aUjhucU8N net::ERR_NETWORK_CHANGED
+2026-11-16T20:05:17.1998511Z [evidence] request failed: GET https://app.gtmworks.test/c/pq-learning/chat?_rsc=M6dRPN-aUjhucU8N net::ERR_NETWORK_CHANGED
 [excerpt: lines omitted]
 2026-11-16T20:05:32.7832160Z ##[error]  1) tests/proxy/production-shape.spec.ts:28:5 › Send invitation shows its confirmation, the address gets the link and the link signs the member in 
     Error: expect(locator).toContainText(expected) failed

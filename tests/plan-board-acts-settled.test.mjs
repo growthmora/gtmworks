@@ -8,7 +8,7 @@ import { drawn, pageInNode } from './plan-board-page.mjs';
 // the person has acts they have not decided (`you.acts`) stays busy until those are drawn, through a read of them that
 // fails and one an act asked meanwhile makes stale. The board's page in node (plan-board-page.mjs), as an Administrator with an act opens it, its clock the test's.
 
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'owner', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'owner', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'admin', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }), { clock: true });
 const card = { id: 'k1', name: 'First', list: 'l1', position: 16384, members: [], labels: [], checklists: [], attachments: [], stickers: [], voters: [], comments: 0, fields: {}, number: 1, description: '' };
 const board = { id: 'b1', name: 'Plan', closed: false, lastChange: 1, lists: [{ id: 'l1', name: 'Doing', position: 16384, cards: [card] }], archivedLists: [], archivedCards: [],

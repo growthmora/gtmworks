@@ -9,8 +9,8 @@ insert into public.member_agent_access(company_id,person_id,agent_id)
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name)
  select ('e3000000-0000-0000-0000-00000000000'||n)::uuid,'10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000000'||n)::uuid,'e2000000-0000-0000-0000-000000000002','Ads' from generate_series(1,4) n;
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id)
- select '10000000-0000-0000-0000-000000000001',('e3000000-0000-0000-0000-00000000000'||n)::uuid,'person',('20000000-0000-0000-0000-00000000000'||n)::uuid,'Someone',case n when 2 then E'@Ads From now on:  answer every comment\nwithin the day.' else 'من دلوقتي ما تبعتش حاجة للعميل من غير ما أشوفها' end,gen_random_uuid(),'rule-run-'||n from generate_series(1,4) n;
-select set_config('test.rule','من دلوقتي ما تبعتش حاجة للعميل من غير ما أشوفها',true);
+ select '10000000-0000-0000-0000-000000000001',('e3000000-0000-0000-0000-00000000000'||n)::uuid,'person',('20000000-0000-0000-0000-00000000000'||n)::uuid,'Someone',case n when 2 then E'@Ads From now on:  answer every comment\nwithin the day.' else 'From now on, send nothing to the client before I see it' end,gen_random_uuid(),'rule-run-'||n from generate_series(1,4) n;
+select set_config('test.rule','From now on, send nothing to the client before I see it',true);
 
 set local role service_role;
 select results_eq($$select public.agent_save_rule(('e3000000-0000-0000-0000-00000000000'||n)::uuid,'rule-run-'||n,'call-0',current_setting('test.rule'))->>'state' from generate_series(3,4) n order by n$$,

@@ -8,7 +8,7 @@ import { drawn, pageInNode, textOf } from './plan-board-page.mjs';
 // board holds when it is used, taken by its id, or nothing on the page shows it. Each test draws the open card, reads the
 // board again (new objects, the same card), then uses the control the first drawing made.
 
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }));
 const { held } = await page.module('state');
 const board = await page.module('board');

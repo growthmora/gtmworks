@@ -10,7 +10,7 @@ import '@/app/settings.css';
 
 // #5403: Settings → Saved sign-ins. What each state of the vault says, what a form sends, and what it says when the Engine did
 // not do it. The server is the test's: the whole path is tests/settings-sign-ins.spec.ts.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/settings' }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const company = '10000000-0000-0000-0000-000000000001';

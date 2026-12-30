@@ -11,9 +11,9 @@ import { signIn } from './sign-in';
 // describer. Every choice is a Company Agent by name and face, never a profile name; each change is saved as it is made
 // and its row is in the Activity log under the Administrator's name. A Manager, a Contributor and a Viewer are offered no
 // settings and the server refuses every write before the Engine is asked; a person who is no Member finds no route.
-const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000003';
+const pq='10000000-0000-0000-0000-000000000001', alder='10000000-0000-0000-0000-000000000003';
 const omar='20000000-0000-0000-0000-000000000001';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
+const pqProfile=`co-${pq.replaceAll('-','')}`;
 const lead=randomUUID(), ads=randomUUID();
 const adsProfile=`ag-${ads.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
@@ -24,17 +24,17 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  // The Engine holds each Agent's own profile, and the main Agent keeps the Company's own, with the descriptions the
  // orchestrator reads. The active profile is the Company's, so an unset choice resolves to the main Agent.
- fake.settings.profiles.set(rsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},description:'General',description_auto:false});
+ fake.settings.profiles.set(pqProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},description:'General',description_auto:false});
  fake.settings.profiles.set(adsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},description:'Runs the Meta ads.',description_auto:false});
- fake.settings.kanban.orchestration.active_profile=rsProfile;
+ fake.settings.kanban.orchestration.active_profile=pqProfile;
  await laneRunAsync(`do $$ begin
    update public.company_engines set address='http://${hermesHostOf()}:8642'
-    where id=(select engine_id from public.companies where id='${rs}');
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
+    where id=(select engine_id from public.companies where id='${pq}');
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values
-    ('${lead}','${rs}','Lead',true,'${rsProfile}'),
-    ('${ads}','${rs}','Ads',false,'${adsProfile}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+    ('${lead}','${pq}','Lead',true,'${pqProfile}'),
+    ('${ads}','${pq}','Ads',false,'${adsProfile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);
 });
@@ -45,7 +45,7 @@ const choice=(page:Page,name:string)=>dialog(page).getByRole('combobox',{name:ne
 const agentRow=(page:Page,name:string)=>dialog(page).locator('.orch-agent').filter({hasText:name});
 const openSettings=async(page:Page,email='omar@example.com')=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,email,'/c/rs-learning/work/kanban');
+ await signIn(page,email,'/c/pq-learning/work/kanban');
  await page.getByRole('button',{name:'Orchestration settings'}).click();
  await expect(dialog(page).getByRole('heading',{name:'Orchestration settings'})).toBeVisible();
 };
@@ -65,7 +65,7 @@ test('an Administrator opens the settings and every choice is a Company Agent by
  await expect(agentRow(page,'Lead').getByRole('textbox',{name:'Description for Lead'})).toHaveValue('General');
  // Nothing the screen was sent names a profile or the Engine.
  const body=await page.content();
- for(const secret of [rsProfile,adsProfile,fake.settings.key,fake.address,fake.managementAddress]) expect(body).not.toContain(secret);
+ for(const secret of [pqProfile,adsProfile,fake.settings.key,fake.address,fake.managementAddress]) expect(body).not.toContain(secret);
 });
 
 test('each change is saved as it is made, and the description is written by hand and by the Engine\'s own describer',async({page})=>{
@@ -152,7 +152,7 @@ test('each change is saved as it is made, and the description is written by hand
 
 test('every change is in the Activity log under the Administrator\'s name, and only an Administrator reads it',async({page})=>{
  const settings=await laneRowsAsync<{actor_id:string,setting:string,value:string,agent_name:string}>(`select actor_id,details->>'setting' as setting,details->>'value' as value,details->>'agent_name' as agent_name
-   from public.company_log where company_id='${rs}' and source='board_orchestration' order by id`);
+   from public.company_log where company_id='${pq}' and source='board_orchestration' order by id`);
  expect(settings.map((row:{setting:string})=>row.setting)).toEqual(['orchestrator_profile','default_assignee','auto_decompose','auto_promote_children']);
  for(const row of settings) {
   expect(row.actor_id).toBe(omar);
@@ -160,10 +160,10 @@ test('every change is in the Activity log under the Administrator\'s name, and o
  }
  expect(settings[0].agent_name).toBe('Ads');
  const described=await laneRowsAsync<{actor_id:string,field:string}>(`select actor_id,details->>'field' as field from public.company_log
-   where company_id='${rs}' and agent_id='${ads}' and action='agent_setting_changed' order by id`);
+   where company_id='${pq}' and agent_id='${ads}' and action='agent_setting_changed' order by id`);
  expect(described.length).toBeGreaterThanOrEqual(2);
  for(const row of described) { expect(row.actor_id).toBe(omar); expect(row.field).toBe('about'); }
- await signIn(page,'omar@example.com','/c/rs-learning/log');
+ await signIn(page,'omar@example.com','/c/pq-learning/log');
  await expect(page.getByText('set the orchestrator Agent to Ads')).toBeVisible();
  await expect(page.getByText('set the default Agent to Ads')).toBeVisible();
  await expect(page.getByText('turned off breaking up new triage tasks')).toBeVisible();
@@ -171,7 +171,7 @@ test('every change is in the Activity log under the Administrator\'s name, and o
  await expect(page.getByText('changed the description in the settings of Ads').first()).toBeVisible();
  // A Manager reads the log, and not these rows.
  await page.context().clearCookies();
- await signIn(page,'manager@example.com','/c/rs-learning/log');
+ await signIn(page,'manager@example.com','/c/pq-learning/log');
  await expect(page.getByText('set the orchestrator Agent to Ads')).toHaveCount(0);
 });
 
@@ -180,14 +180,14 @@ test('a Manager, a Contributor and a Viewer are offered no settings, and the ser
  const before=writes();
  for(const email of ['manager@example.com','reviewer@example.com','viewer@example.com']) {
   await page.context().clearCookies();
-  await signIn(page,email,'/c/rs-learning/work/kanban');
+  await signIn(page,email,'/c/pq-learning/work/kanban');
   await expect(page.getByRole('heading',{name:'Kanban board',level:1})).toBeVisible();
   await expect(page.getByRole('button',{name:'Orchestration settings'})).toHaveCount(0);
-  const put=await page.request.put('/api/board/orchestration',{data:{company:rs,change:{orchestrator:lead}}});
+  const put=await page.request.put('/api/board/orchestration',{data:{company:pq,change:{orchestrator:lead}}});
   expect(put.status()).toBe(403);
-  const patch=await page.request.patch('/api/board/orchestration/description',{data:{company:rs,agent:ads,description:'Mine now.'}});
+  const patch=await page.request.patch('/api/board/orchestration/description',{data:{company:pq,agent:ads,description:'Mine now.'}});
   expect(patch.status()).toBe(403);
-  const auto=await page.request.post('/api/board/orchestration/description',{data:{company:rs,agent:ads,overwrite:true}});
+  const auto=await page.request.post('/api/board/orchestration/description',{data:{company:pq,agent:ads,overwrite:true}});
   expect(auto.status()).toBe(403);
  }
  expect(writes()).toBe(before);
@@ -195,10 +195,10 @@ test('a Manager, a Contributor and a Viewer are offered no settings, and the ser
  expect(fake.settings.profiles.get(adsProfile)?.description).toBe(`Auto-described ${adsProfile}`);
  // A person who is no Member of the Company finds no route, and no page.
  await page.context().clearCookies();
- await signIn(page,'viewer@example.com','/c/rs-learning/home');
- expect((await page.request.get(`/api/board/orchestration?company=${aleem}`)).status()).toBe(404);
- expect((await page.request.put('/api/board/orchestration',{data:{company:aleem,change:{autoDecompose:true}}})).status()).toBe(404);
- expect((await page.goto('/c/aleem/work/kanban'))!.status()).toBe(404);
+ await signIn(page,'viewer@example.com','/c/pq-learning/home');
+ expect((await page.request.get(`/api/board/orchestration?company=${alder}`)).status()).toBe(404);
+ expect((await page.request.put('/api/board/orchestration',{data:{company:alder,change:{autoDecompose:true}}})).status()).toBe(404);
+ expect((await page.goto('/c/alder/work/kanban'))!.status()).toBe(404);
 });
 
 // #2984: a change whose write fails and whose read after it fails too is not drawn as saved. The Engine may hold it or not,

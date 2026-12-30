@@ -2,8 +2,8 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(63);
 -- #696 (spec #694, ADR 0027): every Agent's look (shape, colour, temperament), given in the transaction that makes the
--- Agent and kept by its id. RS Learning (1) has Lead, its main Agent, on the Company's own profile; the Owner (…01) and
--- the Manager (…02) each talk to it. Aleem (3) has its own Lead.
+-- Agent and kept by its id. PQ Learning (1) has Lead, its main Agent, on the Company's own profile; the Owner (…01) and
+-- the Manager (…02) each talk to it. Alder (3) has its own Lead.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('d6960000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','d6960000-0000-0000-0000-0000000000c1','Lead',true,'co-10000000000000000000000000000001'),
  ('d6960000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','d6960000-0000-0000-0000-0000000000c3','Lead',true,'co-10000000000000000000000000000003');
@@ -17,7 +17,7 @@ insert into public.conversation_messages(company_id,conversation_id,author,perso
  ('10000000-0000-0000-0000-000000000001','c6960000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000002','Mona','I want someone for our numbers',gen_random_uuid(),'rq-1',now()-interval '1 hour');
 create temporary table named(name text primary key, agent uuid);
 grant all on named to authenticated,service_role;
-insert into named values ('lead','d6960000-0000-0000-0000-000000000001'),('aleem','d6960000-0000-0000-0000-000000000003');
+insert into named values ('lead','d6960000-0000-0000-0000-000000000001'),('alder','d6960000-0000-0000-0000-000000000003');
 create function pg_temp.look(who text) returns text language sql as $$
  select l.shape||' '||l.colour||' '||l.temperament from public.agent_looks l join named n on n.agent=l.agent_id where n.name=who $$;
 
@@ -99,7 +99,7 @@ select is((select count(*)::int from public.agent_looks where request_id=current
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
 select is((select count(*)::int from public.agent_looks where company_id='10000000-0000-0000-0000-000000000001'),
- (select count(*)::int from named where name<>'aleem'),'a Viewer, shown none of the Agents, reads every look of the Company');
+ (select count(*)::int from named where name<>'alder'),'a Viewer, shown none of the Agents, reads every look of the Company');
 select is_empty($$select 1 from public.agent_looks where company_id='10000000-0000-0000-0000-000000000003'$$,'and none of a Company they are not in');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select throws_ok($$insert into public.agent_looks(agent_id,company_id,auto_shape,auto_colour,auto_temperament) values (gen_random_uuid(),'10000000-0000-0000-0000-000000000001','circle','rose','calm')$$,
@@ -142,7 +142,7 @@ select throws_ok($$select public.change_agent_look('10000000-0000-0000-0000-0000
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select throws_ok($$select public.change_agent_look('10000000-0000-0000-0000-000000000001','d6960000-0000-0000-0000-000000000003','colour','rose')$$,'P0002','agentLookNotFound','an Owner names another Company''s Agent with their own Company and changes nothing');
 reset role;
-select is(pg_temp.look('aleem'),'circle indigo calm','so Aleem''s Lead keeps its look');
+select is(pg_temp.look('alder'),'circle indigo calm','so Alder''s Lead keeps its look');
 -- #698: every other Role of the Company is refused, and so is the Owner of another Company, whichever Company they name.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
@@ -150,8 +150,8 @@ select throws_ok($$select public.change_agent_look('10000000-0000-0000-0000-0000
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
 select throws_ok($$select public.change_agent_look('10000000-0000-0000-0000-000000000001',(select agent from named where name='reach'),'colour','rose')$$,'42501','agentLookNotAllowed','nor a Viewer');
 reset role;
-insert into auth.users(instance_id,id,aud,role,email,created_at,updated_at) values ('00000000-0000-0000-0000-000000000000','20000000-0000-0000-0000-000000000698','authenticated','authenticated','aleem-owner@example.com',now(),now());
-insert into public.people(id,name) values ('20000000-0000-0000-0000-000000000698','Aleem''s Owner');
+insert into auth.users(instance_id,id,aud,role,email,created_at,updated_at) values ('00000000-0000-0000-0000-000000000000','20000000-0000-0000-0000-000000000698','authenticated','authenticated','alder-owner@example.com',now(),now());
+insert into public.people(id,name) values ('20000000-0000-0000-0000-000000000698','Alder''s Owner');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000698','owner');
 set local role authenticated;
@@ -204,14 +204,14 @@ set local role authenticated;
 select throws_ok($$select public.change_agent_look('10000000-0000-0000-0000-000000000001',(select agent from named where name='hook'),'colour','rose')$$,'P0002','agentLookNotFound','and is changed no more');
 reset role;
 
--- 13. A ready-made role's face in the gallery is the face its Agent is made with (#697): a Member of Aleem reads the look
+-- 13. A ready-made role's face in the gallery is the face its Agent is made with (#697): a Member of Alder reads the look
 -- each role would take now, and a Member of another Company none.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 select results_eq($$select template,shape,colour,temperament from public.ready_made_looks('10000000-0000-0000-0000-000000000003',array['meta','coder'])$$,
- $$values ('meta','circle','violet','energetic'),('coder','circle','violet','calm')$$,'a Member of Aleem sees each role in the colour Aleem uses least and the role''s temperament');
+ $$values ('meta','circle','violet','energetic'),('coder','circle','violet','calm')$$,'a Member of Alder sees each role in the colour Alder uses least and the role''s temperament');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
-select is_empty($$select 1 from public.ready_made_looks('10000000-0000-0000-0000-000000000003',array['meta'])$$,'and a Viewer of RS Learning alone reads nothing of Aleem''s');
+select is_empty($$select 1 from public.ready_made_looks('10000000-0000-0000-0000-000000000003',array['meta'])$$,'and a Viewer of PQ Learning alone reads nothing of Alder''s');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 reset role;
 insert into public.hermes_agents(id,company_id,connection_id,name,profile,template) values

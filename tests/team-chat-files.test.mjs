@@ -51,8 +51,8 @@ const keyOf=(message,n)=>`f${draw([message]).thread[0].id}-${n}`;
 const told=message=>[message.body,(message.files??[]).map(each=>each.name),message.missed??[]];
 
 test('a reply\'s files are drawn under it with no path in its words, an image an image and an HTML page a plain file',()=>{
- const {thread:[message]}=draw([reply(`الملفات:\n${work(lead,'design/page.html')}\nMEDIA:/work/${space}/marketing/logo.png\nMEDIA:/work/${space}/marketing/jingle.mp3`)]);
- assert.deepEqual([message.body,message.files.map(each=>[each.name,each.image??null,each.media??null])],['الملفات:',[['page.html',null,null],['logo.png',true,null],['jingle.mp3',null,'audio']]]);
+ const {thread:[message]}=draw([reply(`The files:\n${work(lead,'design/page.html')}\nMEDIA:/work/${space}/marketing/logo.png\nMEDIA:/work/${space}/marketing/jingle.mp3`)]);
+ assert.deepEqual([message.body,message.files.map(each=>[each.name,each.image??null,each.media??null])],['The files:',[['page.html',null,null],['logo.png',true,null],['jingle.mp3',null,'audio']]]);
  assert.ok(!JSON.stringify(message).includes('/work/'));
 });
 
@@ -155,7 +155,7 @@ function world(session,{sandbox='running',held={},unread,reads,files={}}={}) {
   const imports={'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':{routePermission},'@/lib/team-chat':{readTeamChatFile},'@/lib/uuid.mjs':{isUuid},'@/lib/reply-file-answer.mjs':fileAnswers};
   const exports={};
   runInNewContext(outputText,{exports,require:name=>imports[name]??require(name),Response,Request,Headers,URL});
-  const response=await exports.GET(new Request(`http://app.test/c/rs-learning/files/team/${agent}/${key}`,{headers,method}),{params:Promise.resolve({slug:'rs-learning',agent,file:key})});
+  const response=await exports.GET(new Request(`http://app.test/c/pq-learning/files/team/${agent}/${key}`,{headers,method}),{params:Promise.resolve({slug:'pq-learning',agent,file:key})});
   return {status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()};
  };
  return {get,downloads};
@@ -317,11 +317,11 @@ const note=(text,names,{answer={success:true,voice_note:names},bridge=true}={})=
 };
 test('a voice note is drawn once with its reply, playable and with its words, and one that was not recorded is not',()=>{
  const failed=note('Never said',[],{answer:{success:false,error:'The voice did not answer.'}});
- const session=[person('by voice please'),...note('صباح الخير يا منى',['tts_1.mp3']),reply(`Here it is.\nMEDIA:/opt/data/profiles/${lead.profile}/cache/audio/tts_1.mp3`),
+ const session=[person('by voice please'),...note('Good morning, Mona',['tts_1.mp3']),reply(`Here it is.\nMEDIA:/opt/data/profiles/${lead.profile}/cache/audio/tts_1.mp3`),
   person('and in English'),...failed,...note('Good morning',['tts_2.part01.mp3','tts_2.part02.mp3'],{bridge:false}),reply('Done.')];
  const {thread}=draw(session);
  const notes=message=>(message.files??[]).map(({name,media,said,key})=>[name,media,said,key]);
- assert.deepEqual(notes(thread[1]),[['tts_1.mp3','audio','صباح الخير يا منى',`v${draw([{...session[2],role:'user',content:'Message from Mona: x'}]).thread[0].id}-0`]]);
+ assert.deepEqual(notes(thread[1]),[['tts_1.mp3','audio','Good morning, Mona',`v${draw([{...session[2],role:'user',content:'Message from Mona: x'}]).thread[0].id}-0`]]);
  assert.deepEqual(notes(thread[3]).map(each=>each.slice(0,3)),[['tts_2.part01.mp3','audio','Good morning'],['tts_2.part02.mp3','audio','']]);
  assert.ok(!JSON.stringify(thread).includes('/opt/data'));
 });

@@ -20,7 +20,7 @@ vi.mock('@/lib/link', () => ({ default: ({ open, opening, ...props }: Opens) => 
 
 const id = (n: number) => `51470000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const [omar, sara] = [id(901), id(902)], company = id(900);
-const long = 'خطة إطلاق فرع المعادي الجديد مع كل ما يلزم من التجهيزات والحملات الإعلانية قبل أول أسبوع';
+const long = 'Launch plan of the new branch with all the preparations and the ad campaigns it needs before its first week';
 const at = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
 const white = (n: number, title: string | null, more = {}) => ({ id: id(n), title, topic: null, archived: false, ...more });
 let answers: { plans: () => unknown, whiteboards: () => unknown }; let asked: string[]; let signedIn: string; let hold: Promise<void> | null;

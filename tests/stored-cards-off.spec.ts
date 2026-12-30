@@ -36,7 +36,7 @@ test.beforeAll(async({},testInfo)=>{
 });
 
 test('a stored question, handed step and permission request, written straight into the database, are neither listed nor counted in Waiting on you',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/approvals');
+ await signIn(page,'omar@example.com','/c/pq-learning/approvals');
  const before=await (await page.request.get(`/api/sidebar?company=${company}`)).json() as {approvals:number};
  await laneRunAsync(`insert into public.reply_cards(company_id,conversation_id,run_id,call_id,kind,title,content,state,created_at) values
   ('${company}','${conversations.question}','stored-question','q1','question','Which tone for the launch?','{"question":"Which tone for the launch?","choices":["Warm","Direct"],"multiple":false}','open',now()),
@@ -55,7 +55,7 @@ test('a stored question, handed step and permission request, written straight in
  await expect(page.getByText(asked)).toHaveCount(0);
  const after=await (await page.request.get(`/api/sidebar?company=${company}`)).json() as {approvals:number};
  expect([before.approvals,after.approvals],'the sidebar\'s count').toEqual([0,0]);
- await page.goto('/c/rs-learning/numbers');
+ await page.goto('/c/pq-learning/numbers');
  await expect(page.locator('main')).toBeVisible();
  await expect(page.getByText(asked)).toHaveCount(0);
 });

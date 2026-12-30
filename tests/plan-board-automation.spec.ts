@@ -17,7 +17,7 @@ import { signIn } from './sign-in';
 const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003',viewer:'20000000-0000-0000-0000-000000000004'};
 const company='10000000-0000-0000-0000-000000000001';
 const nour='a1392000-0000-4000-8000-000000000001', profile=`ag-${nour.replaceAll('-','')}`;
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const {en}=cataloguesOf('addons/plan-board/messages');
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 type Run={rule:string,ruleName:string,card:string|null,cardName:string|null,outcome:string,why:string|null,did:string[]};
@@ -29,7 +29,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- // Nour is picked for the Contributor (مراجع) alone; the Manager (مدير) is not shown her.
+ // Nour is picked for the Contributor (Rita) alone; the Manager (Marta) is not shown her.
  await query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${nour}','${company}','Nour',false,'${profile}');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${people.reviewer}','${nour}');
   update public.agent_looks set picked_colour='slate' where agent_id='${nour}';`);
@@ -94,7 +94,7 @@ test('through the gate, a board\'s Admin makes rules of every trigger and action
    {do:'comment',text:'Ready for review'},{do:'mention',agent:nour,text:'please review this'},{do:'sort',by:'name'},
    {do:'copy',list:done,at:'top',comments:true},{do:'complete',on:true},{do:'dueComplete',on:true}]});
   expect(rule.status).toBe(201);
-  expect(rule.body).toMatchObject({name:'Hand-off',enabled:true,stopped:null,list:review,maker:{id:people.reviewer,name:'مراجع'}});
+  expect(rule.body).toMatchObject({name:'Hand-off',enabled:true,stopped:null,list:review,maker:{id:people.reviewer,name:'Rita'}});
   const read=(await call(member.request,'GET',`boards/${board}/rules`)).body;
   expect(read.rules.map((one:{id:string})=>one.id)).toEqual([rule.body.id]);
   // The Member is offered no Agent that is not picked for them.
@@ -379,7 +379,7 @@ test(`a board Admin makes the list's automations from its menu, mentioning an Ag
   await expect(rule).toHaveCount(1);
   await expect(rule.locator('.rule-says')).toHaveText(`${fill(en.ruleWhenAdded,'Review')}: ${fill(en.ruleMention,'Nour','please review this post')}${en.ruleJoiner}${fill(en.ruleLabel,'Ready')}`);
   await expect(rule.getByRole('switch')).toHaveAttribute('aria-checked','true');
-  await expect(rule.locator('.note')).toHaveText(fill(en.ruleMadeBy,'مراجع'));
+  await expect(rule.locator('.note')).toHaveText(fill(en.ruleMadeBy,'Rita'));
 
   // The Member moves the card into Review: the rule labels it and mentions Nour as the Admin; Nour answers.
   await member.page.goto(`${frame}/b/${board}`);
@@ -440,9 +440,9 @@ test(`a board Admin makes the list's automations from its menu, mentioning an Ag
   await inner.getByRole('button',{name:en.boardMenu,exact:true}).click();
   await inner.locator('#menu-activity').click();
   const shown=inner.locator('#activity-list li p');
-  await expect(shown.filter({hasText:fill(en.didRuleMade,'مراجع','','',fill(en.ruleWhenAddedNamed,'Review'))})).toHaveCount(1);
-  await expect(shown.filter({hasText:fill(en.didRuleOff,'مراجع','','',fill(en.ruleSortMondayNamed,'Review'))})).toHaveCount(1);
-  await expect(shown.filter({hasText:fill(en.byRuleSaid,fill(en.didCardLabelAdded,'مراجع','Launch post','','Ready'),fill(en.ruleWhenAddedNamed,'Review'))})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.didRuleMade,'Rita','','',fill(en.ruleWhenAddedNamed,'Review'))})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.didRuleOff,'Rita','','',fill(en.ruleSortMondayNamed,'Review'))})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.byRuleSaid,fill(en.didCardLabelAdded,'Rita','Launch post','','Ready'),fill(en.ruleWhenAddedNamed,'Review'))})).toHaveCount(1);
   await admin.page.screenshot({path:test.info().outputPath(`automation-en.png`)});
 
   // A Member reads the rules and changes none.

@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 // own, a Company Viewer and a Guest keep theirs, at most 50 each. First at the Add-on's HTTP interface through gtmworks's
 // gate, then as a person sees it, in English.
 const people={reviewer:'20000000-0000-0000-0000-000000000003',manager:'20000000-0000-0000-0000-000000000002',multi:'20000000-0000-0000-0000-000000000005'};
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const password='guest-password-1865';

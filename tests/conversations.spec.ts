@@ -9,10 +9,10 @@ import { watchPlaceholders, wholePages } from './slow-reads';
 
 const query=(sql:string)=>laneRunAsync(sql);
 const rows=(sql:string)=>laneRowsAsync(sql);
-// Omar signs in as the Owner of RS Learning, who connects and attaches its agents.
+// Omar signs in as the Owner of PQ Learning, who connects and attaches its agents.
 async function ownerSignIn(page:Page) {
  await query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
 }
 
 const company='10000000-0000-0000-0000-000000000001';
@@ -82,20 +82,20 @@ test('The Owner starts a private conversation from the board and from Home, and 
  const responses:Promise<string>[]=[];
  const placeholders=await watchPlaceholders(page);
  const letUsageGo=await holdUsage(page);
- await wholePages(page,url=>url.pathname.startsWith('/c/rs-learning/conversations/'));
+ await wholePages(page,url=>url.pathname.startsWith('/c/pq-learning/conversations/'));
  try {
   await ownerSignIn(page); agents=await attachAgents(fake);
   const {Nour,Mona}=agents as Record<string,{profile:string}>;
   // Only finished requests: a still-open stream (the dev server's or a prefetch) has no complete body to read.
   const record=(request:Request)=>{responses.push(request.response().then(response=>response?response.text():'').catch(()=>''));};
   page.on('requestfinished',record);
-  await page.goto('/c/rs-learning/work/kanban');
+  await page.goto('/c/pq-learning/work/kanban');
   await showPanel(page);
   // Starting a Conversation with an Agent from the sidebar: the pen on its tile leads to its empty Conversation (#2080).
   await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Nour'}).click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/chat\/[0-9a-f-]{36}$/);
   await expect(page.locator('.chat .empty-chat h2')).toHaveText('Nour');
-  const text=`Plan the launch week خطة الإطلاق ${Date.now()}`;
+  const text=`Plan the launch week Launch plan ${Date.now()}`;
   await page.getByLabel('Message',{exact:true}).fill(`${text}${held}`);
   await page.evaluate(()=>{(window as unknown as {stayed:boolean}).stayed=true;});
   // The chat just started holds only the message sent, drawn at once: its first read, held here until the message is
@@ -105,7 +105,7 @@ test('The Owner starts a private conversation from the board and from Home, and 
   const lateRead=async(route:Route)=>{ await sentDrawn; await route.continue().catch(()=>{}); };
   await page.route(reads,lateRead);
   await page.getByRole('button',{name:'Send',exact:true}).click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
   const conversation=page.url().split('/').pop()!;
   await expect(page.locator('.msg[data-author=person]')).toHaveText(new RegExp(text));
   drawn();
@@ -146,11 +146,11 @@ test('The Owner starts a private conversation from the board and from Home, and 
   // On a computer the Plan board's page draws the Work page's head row, its tabs first, inside its frame (#3704).
   await page.frameLocator('iframe[name="gw-plan"]').getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Kanban'}).click();
   await expect(page.locator('.board')).toBeVisible();
-  await page.locator(`#sb-recent a[href="/c/rs-learning/conversations/${conversation}"]`).click();
+  await page.locator(`#sb-recent a[href="/c/pq-learning/conversations/${conversation}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/conversations/${conversation}$`));
   await expect(page.locator('.msg[data-author=agent]')).toContainText(`Reply to: ${text}`);
 
-  await page.goto('/c/rs-learning/home');
+  await page.goto('/c/pq-learning/home');
   // Connect apps is an item of the rail's More (#3701).
   await openMore(page);
   await expect(page.locator('#btn-apps')).toHaveAttribute('aria-haspopup','dialog');
@@ -200,7 +200,7 @@ test('Connect apps opens its sheet from the rail\'s More, and its close button, 
  await opened(fromSidebar);
  await page.mouse.click(20,450);
  await closedTo('#btn-more');
- await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/home$/);
 });
 
 test('isolation: another company and a Member below Administrator get not found, while an Administrator reads and writes in another person\'s Conversation',async({page,browser})=>{
@@ -213,14 +213,14 @@ test('isolation: another company and a Member below Administrator get not found,
   const messages=`intent=read&offset=0&limit=50`;
   expect((await page.request.get(`/api/conversations?company=${company}&conversation=${conversation}&${messages}`)).status(),'its own person reads its messages').toBe(200);
   expect((await page.request.get(`/api/conversations?company=${other}&conversation=${conversation}&${messages}`)).status()).toBe(404);
-  expect((await page.goto(`/c/rs-consultations/conversations/${conversation}`))!.status()).toBe(404);
+  expect((await page.goto(`/c/pq-consultations/conversations/${conversation}`))!.status()).toBe(404);
   expect((await send(page,{company:other,conversation,message:'Elsewhere',sendKey:randomUUID()})).status()).toBe(404);
   await query(`update public.members set role='owner' where company_id='${company}' and person_id='${manager}'`);
   const context=await browser.newContext(); const owner=await context.newPage();
   try {
-   await signIn(owner,'manager@example.com','/c/rs-learning/home');
+   await signIn(owner,'manager@example.com','/c/pq-learning/home');
    expect((await owner.request.get(`/api/conversations?company=${company}&conversation=${conversation}&${messages}`)).status(),'an Administrator reads another Member\'s Conversation (#3902)').toBe(200);
-   expect((await owner.goto(`/c/rs-learning/conversations/${conversation}`))!.status()).toBe(200);
+   expect((await owner.goto(`/c/pq-learning/conversations/${conversation}`))!.status()).toBe(200);
    const sent=await send(owner,{conversation,message:'Hello',sendKey:randomUUID()});
    expect(sent.status()).toBe(200);
    expect((await sent.json()).run).toBeTruthy();
@@ -242,13 +242,13 @@ test('A Contributor starts a conversation and gets the reply; nobody else reads 
   const {Mona}=agents as Record<string,{profile:string}>;
   const context=await browser.newContext(); const member=await context.newPage();
   try {
-   await signIn(member,'multi@example.com','/c/rs-learning/home');
+   await signIn(member,'multi@example.com','/c/pq-learning/home');
    await member.locator('.sidebar').getByRole('link',{name:'New chat',exact:true}).click();
    await expect(member.locator('.chat .empty-chat h2')).toContainText('Mona');
    const text=`Draft the course teaser ${Date.now()}`;
    await member.getByLabel('Message',{exact:true}).fill(text);
    await member.getByRole('button',{name:'Send',exact:true}).click();
-   await expect(member).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+   await expect(member).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
    const conversation=member.url().split('/').pop()!;
    await expect(member.locator('.msg[data-author=person]')).toContainText(text);
    await expect(member.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:`Reply to: ${text}`})).toBeVisible();
@@ -257,7 +257,7 @@ test('A Contributor starts a conversation and gets the reply; nobody else reads 
    expect(fake.settings.chat.prompts).toEqual([text]);
    expect((await liveOf(fake,conversation))?.profile).toBe(Mona.profile);
    // The company's Owner (Omar here), an Administrator, reads it (#3902).
-   expect((await page.goto(`/c/rs-learning/conversations/${conversation}`))!.status()).toBe(200);
+   expect((await page.goto(`/c/pq-learning/conversations/${conversation}`))!.status()).toBe(200);
   } finally { await context.close(); }
  } finally { await query(`update public.members set role='contributor' where company_id='${company}' and person_id='${contributor}'`); await detach(agents); await fake.close(); }
 });
@@ -269,11 +269,11 @@ test('A Viewer has no composer and the server refuses their message',async({page
   await ownerSignIn(page); agents=await attachAgents(fake);
   const context=await browser.newContext(); const viewer=await context.newPage();
   try {
-   await signIn(viewer,'viewer@example.com','/c/rs-learning/home');
+   await signIn(viewer,'viewer@example.com','/c/pq-learning/home');
    // No New chat is offered them (#4185); its address still opens, and says why there is no box.
    await expect(viewer.locator('.sidebar').getByRole('heading',{name:'Chats',exact:true})).toBeVisible();
    await expect(viewer.locator('.sidebar').getByRole('link',{name:'New chat',exact:true})).toHaveCount(0);
-   await viewer.goto('/c/rs-learning/chat');
+   await viewer.goto('/c/pq-learning/chat');
    const chat=viewer.locator('.chat');
    await expect(chat.locator('.ro-line')).toHaveText('Your account is view-only.');
    await expect(chat.getByLabel('Message',{exact:true})).toHaveCount(0);
@@ -297,7 +297,7 @@ test('a Conversation whose messages are slow shows the placeholder in its transc
  const placeholders=await watchPlaceholders(page);
  const letUsageGo=await holdUsage(page);
  const [agent,conversation]=[randomUUID(),randomUUID()]; const profile=`ag-${agent.replaceAll('-','')}`; const session=`gtmworks-${conversation}`;
- const path=`/c/rs-learning/conversations/${conversation}`;
+ const path=`/c/pq-learning/conversations/${conversation}`;
  const start=Math.floor(Date.now()/1000)-3600;
  await companyProfile();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
@@ -353,7 +353,7 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
  let agents={};
  try {
   await ownerSignIn(page); agents=await attachAgents(fake);
-  await page.goto('/c/rs-learning/work/kanban');
+  await page.goto('/c/pq-learning/work/kanban');
   await showPanel(page);
   const tile=page.locator('.sidebar .agent-tile').filter({hasText:'Nour'});
   const tileFace=tile.locator('.face');
@@ -372,7 +372,7 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
     hops.push(face.closest('.agent-tile')?'tile':face.closest('.empty-chat')?'chat':face.closest('.head-pill')?'pill':face.closest('#details')?'details':'other'); } })
     .observe(document.body,{subtree:true,attributes:true,attributeFilter:['data-moment'],attributeOldValue:true}); });
   await tile.click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/team\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/team\/[0-9a-f-]{36}$/);
   // The tile's face hops as the press opens the Agent's Team chat (#2080), once, and the same Agent's 72px face in the details
   // panel that page opens beside the chat (#4171) hops once too, as DESIGN.md says of a pressed face; each hop is over after
   // 620ms. The Team chat head draws the Agent's face at 18px, the approved prototype's size (#3796), and a face under 24px
@@ -386,7 +386,7 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
   expect(await page.evaluate(()=>(window as unknown as {twice:()=>number}).twice())).toBe(0);
   // The pen on its face then opens a new private Conversation with it, which the rest of the test works in.
   await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Nour'}).click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/chat\/[0-9a-f-]{36}$/);
   // Hovering a tile lifts its face 2px, after its 180ms transition.
   expect(await tileFace.evaluate(element=>getComputedStyle(element).transition)).toContain('transform 0.18s cubic-bezier(0.16, 1, 0.3, 1)');
   await page.locator('.sidebar .agent-tile').filter({hasText:'Mona'}).hover();
@@ -395,7 +395,7 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
   const text=`Alive ${Date.now()}`;
   await page.getByLabel('Message',{exact:true}).fill(`${text}${held}`);
   await page.getByRole('button',{name:'Send',exact:true}).click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
   const pill=page.locator('.chat .head-pill');
   await expect(pill.locator('.face')).toHaveAttribute('data-state','thinking');
   await pill.hover();
@@ -433,11 +433,11 @@ test('With reduced motion an Agent at work still shows its state and its end, an
  try {
   await page.emulateMedia({reducedMotion:'reduce'});
   await ownerSignIn(page); agents=await attachAgents(fake);
-  await page.goto('/c/rs-learning/work/kanban');
+  await page.goto('/c/pq-learning/work/kanban');
   await showPanel(page);
   const tile=page.locator('.sidebar .agent-tile').filter({hasText:'Nour'});
   await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Nour'}).click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/chat\/[0-9a-f-]{36}$/);
   await tile.hover();
   expect(await tile.locator('.face').evaluate(element=>getComputedStyle(element).transform)).toBe('none');
   await page.getByLabel('Message',{exact:true}).fill(`Still ${Date.now()}${held}`);

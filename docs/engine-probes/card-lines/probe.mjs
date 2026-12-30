@@ -22,7 +22,7 @@ import {countCardLines,shareRight,agentMaker,lineOf} from './count.mjs';
 const hex=c=>c.repeat(32);
 // Lead, on the Company's own profile, and one Agent of the team, on its own; the Company's shared space.
 const LEAD=`co-${hex('1')}`, WRITER=`ag-${hex('a')}`, SPACE=`cs-${hex('1')}`;
-const LINES=[{slug:'rs-learning',name:'RS Learning',description:'The online learning platform and its subscriptions.'},
+const LINES=[{slug:'pq-learning',name:'PQ Learning',description:'The online learning platform and its subscriptions.'},
  {slug:'live-courses',name:'Live courses',description:'The offline and live courses and workshops.'}];
 const conn=profile=>({address:engine.run,managementAddress:engine.manage,key:engine.key,profile});
 const hermes=conn('default');
@@ -81,7 +81,7 @@ await main(async()=>{
 
  // --- 1. The business-lines Skill in every session, with nobody naming it --------------------------------------------
  // The rule's own words and a line's slug line are in the Skill only; the Run's words never name the Skill.
- const RULE='name the line\'s slug as the card\'s tenant', LINE='`rs-learning`: RS Learning.', SOUL=leadSoul.slice(0,80), TENANT_PARAM='Optional namespace for multi-project isolation';
+ const RULE='name the line\'s slug as the card\'s tenant', LINE='`pq-learning`: PQ Learning.', SOUL=leadSoul.slice(0,80), TENANT_PARAM='Optional namespace for multi-project isolation';
  const before={rule:await mentions(RULE),line:await mentions(LINE),soul:await mentions(SOUL),param:await mentions(TENANT_PARAM)};
  const leadHello=await turn(LEAD,'Hello, what can you do for us?',['REPLY I manage the team.']);
  const afterLead={rule:await mentions(RULE),line:await mentions(LINE),soul:await mentions(SOUL),param:await mentions(TENANT_PARAM)};
@@ -96,30 +96,30 @@ await main(async()=>{
  // --- 2. Lead makes Cards from a Conversation ------------------------------------------------------------------------
  const stamp=randomUUID().slice(0,6);
  const titles={line:`January email to platform subscribers ${stamp}`,whole:`Fix the Odoo invoice sync ${stamp}`,unclear:`Promo video ${stamp}`,weak:`Lift trial-to-paid ${stamp}`};
- const lineAsk=await turn(LEAD,'Make a card for the writer: the January email to RS Learning\'s platform subscribers.',
-  [call('kanban_create',{title:titles.line,body:'Draft the January email to the platform\'s subscribers.',assignee:WRITER,tenant:'rs-learning'}),'REPLY Made it under RS Learning.']);
+ const lineAsk=await turn(LEAD,'Make a card for the writer: the January email to PQ Learning\'s platform subscribers.',
+  [call('kanban_create',{title:titles.line,body:'Draft the January email to the platform\'s subscribers.',assignee:WRITER,tenant:'pq-learning'}),'REPLY Made it under PQ Learning.']);
  const lineCard=await titled(titles.line);
  say(`question 2: a line-specific request: Run ${lineAsk.status}; Cards made ${lineCard.length}, tenant ${show(lineCard[0]?.tenant)}, made by ${short(lineCard[0]?.created_by)}`);
  const wholeAsk=await turn(LEAD,'Make a card for the writer: the Odoo invoice sync stopped this morning, it serves every line.',
   [call('kanban_create',{title:titles.whole,body:'Find why the Odoo invoice sync stopped.',assignee:WRITER}),'REPLY Made it for the whole company.']);
  const wholeCard=await titled(titles.whole);
  say(`question 2: whole-Company work: Run ${wholeAsk.status}; Cards made ${wholeCard.length}, tenant ${show(wholeCard[0]?.tenant)}`);
- const question='Which line is this video for: RS Learning (the platform) or the live courses?';
+ const question='Which line is this video for: PQ Learning (the platform) or the live courses?';
  const unclearAsk=await turn(LEAD,'Make a card for a promo video.',[`REPLY ${question}`]);
  const unclearBefore=await titled(titles.unclear);
  say(`question 2: an unclear request: Run ${unclearAsk.status}, Lead answers "${unclearAsk.output.slice(0,90)}"; Cards made ${unclearBefore.length}`);
  const unclearAnswer=await turn(LEAD,'The live courses.',[call('kanban_create',{title:titles.unclear,body:'A promo video for the live courses.',assignee:WRITER,tenant:'live-courses'}),'REPLY Made it under Live courses.'],{session:unclearAsk.session});
  const unclearCard=await titled(titles.unclear);
  say(`question 2: the person's answer in the same Conversation: Run ${unclearAnswer.status}; Cards made ${unclearCard.length}, tenant ${show(unclearCard[0]?.tenant)}`);
- const weakAsk=await turn(LEAD,'Turn the Diagnosis\'s weak point into a card: RS Learning (rs-learning): trial-to-paid fell from 9% to 5%.',
-  [call('kanban_create',{title:titles.weak,body:'Weak point of the Diagnosis, line rs-learning: trial-to-paid fell from 9% to 5%.',assignee:WRITER,tenant:'rs-learning'}),'REPLY Made it.']);
+ const weakAsk=await turn(LEAD,'Turn the Diagnosis\'s weak point into a card: PQ Learning (pq-learning): trial-to-paid fell from 9% to 5%.',
+  [call('kanban_create',{title:titles.weak,body:'Weak point of the Diagnosis, line pq-learning: trial-to-paid fell from 9% to 5%.',assignee:WRITER,tenant:'pq-learning'}),'REPLY Made it.']);
  const weakCard=await titled(titles.weak);
  say(`question 2: a Diagnosis's weak point of a line: Run ${weakAsk.status}; Cards made ${weakCard.length}, tenant ${show(weakCard[0]?.tenant)}`);
  record('question 2',[lineAsk,wholeAsk,unclearAsk,unclearAnswer,weakAsk].every(one=>one.status==='completed')
-  &&lineCard.length===1&&lineCard[0].tenant==='rs-learning'&&lineCard[0].created_by===LEAD
+  &&lineCard.length===1&&lineCard[0].tenant==='pq-learning'&&lineCard[0].created_by===LEAD
   &&wholeCard.length===1&&lineOf(wholeCard[0].tenant)===null
   &&unclearBefore.length===0&&unclearAsk.output.includes(question)&&unclearCard.length===1&&unclearCard[0].tenant==='live-courses'
-  &&weakCard.length===1&&weakCard[0].tenant==='rs-learning',
+  &&weakCard.length===1&&weakCard[0].tenant==='pq-learning',
   'a Card Lead makes from a Conversation carries the slug it names as its tenant, and none when it names none (whole-Company work); a turn that asks the person first makes no Card, and the answer\'s turn makes it under the line; a weak point\'s Card carries the weak point\'s line');
 
  // --- 3. A worker's Cards take its Card's line ------------------------------------------------------------------------
@@ -131,7 +131,7 @@ await main(async()=>{
  const childTitles={line:`Platform launch post ${stamp}`,named:`Workshop teaser named ${stamp}`,emptied:`Shared page post emptied ${stamp}`,other:`Workshop post ${stamp}`,whole:`Shared page post ${stamp}`};
  const parents={};
  for(const [key,title,line,lines] of [
-  ['line',parentTitles.line,'rs-learning',[child(childTitles.line),child(childTitles.named,{tenant:'live-courses'}),child(childTitles.emptied,{tenant:''}),finish]],
+  ['line',parentTitles.line,'pq-learning',[child(childTitles.line),child(childTitles.named,{tenant:'live-courses'}),child(childTitles.emptied,{tenant:''}),finish]],
   ['other',parentTitles.other,'live-courses',[child(childTitles.other),finish]],
   ['whole',parentTitles.whole,null,[child(childTitles.whole),finish]]]) {
   // Made as gtmworks makes a person's Card (lib/engine/board.mjs makeCard), with the line as its tenant.
@@ -151,20 +151,20 @@ await main(async()=>{
  const span=async id=>{ const run=(await must(`read ${id}`,manage(`/api/plugins/kanban/tasks/${encodeURIComponent(id)}`))).runs.at(-1); return [run?.started_at,run?.ended_at]; };
  const [lineSpan,otherSpan]=[await span(parents.line.id),await span(parents.other.id)];
  const overlapped=lineSpan[0]<=otherSpan[1]&&otherSpan[0]<=lineSpan[1];
- say(`question 3: the parents' workers ended ${JSON.stringify(ends)}; their sessions carried the picking rule ${linesAfter>linesBefore}; the rs-learning and live-courses workers' Runs were open at the same time ${overlapped} (${JSON.stringify(lineSpan)} and ${JSON.stringify(otherSpan)}, in seconds)`);
- for(const [key,what] of [['line','on the rs-learning Card, naming no tenant'],['named','on the rs-learning Card, naming live-courses'],['emptied','on the rs-learning Card, naming an empty tenant'],
+ say(`question 3: the parents' workers ended ${JSON.stringify(ends)}; their sessions carried the picking rule ${linesAfter>linesBefore}; the pq-learning and live-courses workers' Runs were open at the same time ${overlapped} (${JSON.stringify(lineSpan)} and ${JSON.stringify(otherSpan)}, in seconds)`);
+ for(const [key,what] of [['line','on the pq-learning Card, naming no tenant'],['named','on the pq-learning Card, naming live-courses'],['emptied','on the pq-learning Card, naming an empty tenant'],
   ['other','on the live-courses Card, naming no tenant, beside the first'],['whole','on the whole-Company Card, naming no tenant']])
   say(`  a Card made ${what}: tenant ${show(childLine(key))}, made by ${short(children[key][0]?.created_by)}`);
  await worked(Object.values(children).flat().map(one=>one.id));
  record('question 3',ends.every(state=>state==='done')&&linesAfter>linesBefore&&overlapped
-  &&childLine('line')==='rs-learning'&&childLine('named')==='live-courses'&&childLine('emptied')==='rs-learning'&&childLine('other')==='live-courses'&&lineOf(childLine('whole'))===null
+  &&childLine('line')==='pq-learning'&&childLine('named')==='live-courses'&&childLine('emptied')==='pq-learning'&&childLine('other')==='live-courses'&&lineOf(childLine('whole'))===null
   &&children.line[0].created_by===WRITER,
   'the worker is started with its Card\'s tenant, and a Card it makes takes that tenant unless it names another; two workers side by side keep their own; a worker on a whole-Company Card makes whole-Company Cards. An empty tenant is no tenant, so a worker on a line\'s Card cannot put a Card under Whole Company');
 
  // --- 4. The count of the 90% measure ---------------------------------------------------------------------------------
  // A person corrects one Agent-made Card through the line route (#1156), twice, and another Agent-made Card stays under
  // Whole Company; the count reads the board as the record says (count.mjs).
- for(const [line,person] of [['live-courses','Omar Abdo'],['rs-learning','Mona Said']]) {
+ for(const [line,person] of [['live-courses','Omar Hale'],['pq-learning','Mona Said']]) {
   const changed=await changeCardLine(hermes,{card:weakCard[0].id,line,person});
   if(changed.state!=='changed') fail(`correct ${weakCard[0].id}'s line to ${line}`,changed.state);
  }

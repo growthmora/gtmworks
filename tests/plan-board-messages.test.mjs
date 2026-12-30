@@ -22,7 +22,7 @@ test('a word said twice, in one file or two areas, or a catalogue in another lan
  try {
   const write=(/** @type {string} */ name,/** @type {string} */ text)=>writeFileSync(join(folder,name),text);
   write('lists.en.json','{"addList":"Add a list","listName":"List name"}');
-  write('lists.ar.json','{"addList":"ضيف ليستة","listName":"اسم الليستة"}');
+  write('lists.ar.json','{"addList":"Add a list too","listName":"The name of it"}');
   write('cards.en.json','{"addList":"Add a list again","cardName":"Card title","cardName":"Card title twice"}');
   write('board.en.json','{"boardName":"Board name","count":3}');
   write('Notes.json','{}');

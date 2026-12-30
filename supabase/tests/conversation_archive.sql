@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(60);
--- #674 (spec #667). A person archives and restores their own Conversations. RS Learning's Ari is shown to the Manager
+-- #674 (spec #667). A person archives and restores their own Conversations. PQ Learning's Ari is shown to the Manager
 -- (…02), a Contributor (…03) and the Viewer (…04). The Manager has "Plans" (its session named in the Engine),
 -- "Busy" (its Run is open, a turn waits behind it, and the Run asks a question, a permission and
 -- hands a step), "Quiet" and "Later"; the Contributor has "Theirs"; the Viewer has "Seen". Busy's open Run is the one its
@@ -21,15 +21,15 @@ insert into public.conversations(id,company_id,person_id,agent_id,agent_name,her
  ('e6740000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a6740000-0000-0000-0000-000000000001','Ari','session-theirs'),
  ('e6740000-0000-0000-0000-000000000006','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000004','a6740000-0000-0000-0000-000000000001','Ari',null);
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,agent_id,body,send_key,run_id,created_at) values
- ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000002','مدير',null,'Plans','e6741000-0000-0000-0000-000000000001','plans-run','2026-11-01 09:00Z'),
+ ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000002','Marta',null,'Plans','e6741000-0000-0000-0000-000000000001','plans-run','2026-11-01 09:00Z'),
  ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000001','agent',null,'Ari','a6740000-0000-0000-0000-000000000001','The plan',null,'plans-run','2026-11-01 09:01Z'),
- ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000002','مدير',null,'Busy','e6741000-0000-0000-0000-000000000002','busy-run','2026-11-02 09:00Z'),
- ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000003','person','20000000-0000-0000-0000-000000000002','مدير',null,'Quiet','e6741000-0000-0000-0000-000000000003','quiet-run','2026-11-03 09:00Z'),
+ ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000002','Marta',null,'Busy','e6741000-0000-0000-0000-000000000002','busy-run','2026-11-02 09:00Z'),
+ ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000003','person','20000000-0000-0000-0000-000000000002','Marta',null,'Quiet','e6741000-0000-0000-0000-000000000003','quiet-run','2026-11-03 09:00Z'),
  ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000003','agent',null,'Ari','a6740000-0000-0000-0000-000000000001','Done',null,'quiet-run','2026-11-03 09:01Z'),
- ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000004','person','20000000-0000-0000-0000-000000000002','مدير',null,'Later','e6741000-0000-0000-0000-000000000004','later-run','2026-11-04 09:00Z'),
+ ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000004','person','20000000-0000-0000-0000-000000000002','Marta',null,'Later','e6741000-0000-0000-0000-000000000004','later-run','2026-11-04 09:00Z'),
  ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000004','agent',null,'Ari','a6740000-0000-0000-0000-000000000001','Sure',null,'later-run','2026-11-04 09:01Z'),
- ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000005','person','20000000-0000-0000-0000-000000000003','مراجع',null,'Theirs','e6741000-0000-0000-0000-000000000005','theirs-run','2026-11-05 09:00Z'),
- ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000006','person','20000000-0000-0000-0000-000000000004','مشاهد',null,'Seen','e6741000-0000-0000-0000-000000000006','seen-run','2026-11-06 09:00Z');
+ ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000005','person','20000000-0000-0000-0000-000000000003','Rita',null,'Theirs','e6741000-0000-0000-0000-000000000005','theirs-run','2026-11-05 09:00Z'),
+ ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000006','person','20000000-0000-0000-0000-000000000004','Vera',null,'Seen','e6741000-0000-0000-0000-000000000006','seen-run','2026-11-06 09:00Z');
 insert into public.conversation_queued_turns(conversation_id,send_key,company_id,person_id,agent_id,message) values
  ('e6740000-0000-0000-0000-000000000002','e6742000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a6740000-0000-0000-0000-000000000001','And the next one');
 insert into public.reply_cards(company_id,conversation_id,run_id,call_id,kind,title,content,state) values
@@ -124,13 +124,13 @@ select is(pg_temp.answer($$select public.archive_conversations('10000000-0000-00
  'e6740000-0000-0000-0000-000000000003,e6740000-0000-0000-0000-000000000004','the Manager archives two more');
 reset role;
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id)
- values('10000000-0000-0000-0000-000000000001',pg_temp.chat(2),'person','20000000-0000-0000-0000-000000000002','مدير','Back to it',gen_random_uuid(),'busy-run-2');
+ values('10000000-0000-0000-0000-000000000001',pg_temp.chat(2),'person','20000000-0000-0000-0000-000000000002','Marta','Back to it',gen_random_uuid(),'busy-run-2');
 select is((select archived_at from public.conversations where id=pg_temp.chat(2)),null,'a message sent in it restores it');
 insert into public.conversation_queued_turns(conversation_id,send_key,company_id,person_id,agent_id,message)
  values(pg_temp.chat(3),gen_random_uuid(),'10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a6740000-0000-0000-0000-000000000001','Queued');
 select is((select archived_at from public.conversations where id=pg_temp.chat(3)),null,'a message queued in it restores it');
 insert into public.conversation_notes(company_id,conversation_id,person_id,author_name,addressed_to,addressed_name,body,send_key)
- values('10000000-0000-0000-0000-000000000001',pg_temp.chat(4),'20000000-0000-0000-0000-000000000002','مدير','20000000-0000-0000-0000-000000000001','عمر','@عمر look',gen_random_uuid());
+ values('10000000-0000-0000-0000-000000000001',pg_temp.chat(4),'20000000-0000-0000-0000-000000000002','Marta','20000000-0000-0000-0000-000000000001','Omar','@Omar look',gen_random_uuid());
 select is((select archived_at from public.conversations where id=pg_temp.chat(4)),null,'a message to a person in it restores it');
 
 -- The Viewer archives their own; someone outside the Company, or nobody signed in, is refused.
@@ -187,7 +187,7 @@ select ok(public.close_conversation_run(pg_temp.chat(5),'theirs-late-run','stopp
 reset role;
 update public.conversations set hermes_session_id=null where id=pg_temp.chat(4);
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id)
- values('10000000-0000-0000-0000-000000000001',pg_temp.chat(4),'person','20000000-0000-0000-0000-000000000002','مدير','One more',gen_random_uuid(),'later-run-2');
+ values('10000000-0000-0000-0000-000000000001',pg_temp.chat(4),'person','20000000-0000-0000-0000-000000000002','Marta','One more',gen_random_uuid(),'later-run-2');
 set local role service_role;
 select ok(public.close_conversation_run(pg_temp.chat(4),'later-run-2','stopped',null,'session-later',null,null,false),'a Run of a Conversation with no session yet closes stopped');
 reset role;

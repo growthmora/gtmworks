@@ -6,7 +6,7 @@ import { signIn } from './sign-in';
 // #350: the Memory tab of an Agent's details shows the notes of its own Hermes profile, or the empty state, and the main
 // Agent says its memory still holds what the company's agents remembered before each got a profile (#121). An Owner may
 // reset one Agent's memory, asked first; the server refuses everyone else, one row of the Company log names the person
-// and the Agent with nothing of the notes, and a skill beside the notes is never shown or touched. RS Learning: Lead,
+// and the Agent with nothing of the notes, and a skill beside the notes is never shown or touched. PQ Learning: Lead,
 // the main Agent, on the Company's profile with three notes and a skill; Ads on its own profile with one; SEO with none.
 // The database side is proven in supabase/tests/memory_reset.sql and the route's Roles in tests/agent-memory.test.mjs.
 // #192 adds the search over the notes with the heading's whole count, "Clear search" and Escape, the intro's lines per
@@ -27,7 +27,7 @@ const openDetails=async(page:Page,email:string,agent:string,name:string)=>{
  // A test may open two Agents' details, and a second sign-in from a signed-in page lands on the chat rather than
  // /sign-in (tests/sign-in.ts): sign out first, as the specs that sign in twice do.
  await page.context().clearCookies();
- await signIn(page,email,`/c/rs-learning/chat/${agent}`);
+ await signIn(page,email,`/c/pq-learning/chat/${agent}`);
  const details=page.getByRole('complementary',{name:`Details: ${name}`,exact:true});
  await expect(details).toBeVisible();
  return details;
@@ -44,7 +44,7 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.skills.set(profile,new Map([['weekly-recap','---\nname: weekly-recap\ndescription: Recaps the week.\n---\nWrite the recap.\n']]));
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await query(`do $$ begin
    set local session_replication_role=replica;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
@@ -215,7 +215,7 @@ test('the Owner searches the notes, clears the search, and opens Company knowled
  const panel=memoryTab(details);
  await expect(panel.locator('.mem-note__t')).toHaveCount(3);
  await expect(panel).toContainText('Kept for every job and shared by the whole Company.');
- await expect(panel.getByRole('link',{name:'Open company knowledge',exact:true})).toHaveAttribute('href','/c/rs-learning/settings?section=knowledge');
+ await expect(panel.getByRole('link',{name:'Open company knowledge',exact:true})).toHaveAttribute('href','/c/pq-learning/settings?section=knowledge');
  const search=panel.getByRole('searchbox',{name:'Search memory',exact:true});
  await search.fill('june');
  await expect(panel.locator('.mem-note__t')).toHaveText(['Runs the June campaign.']);

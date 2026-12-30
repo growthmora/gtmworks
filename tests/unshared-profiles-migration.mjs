@@ -11,7 +11,7 @@ const cutover=readFileSync('supabase/migrations/20270526000001_unshared_profiles
 const verify=readFileSync('supabase/migrations/20270526000001_unshared_profiles_cutover.verify.sql','utf8').replace(/--.*$/gm,'').trim().replace(/;$/,'');
 const one='10000000-0000-0000-0000-000000000001', two='10000000-0000-0000-0000-000000000002';
 const profileOf=id=>`${id.startsWith('1000')?'co':'ag'}-${id.replaceAll('-','')}`;
-// RS Learning's Agents: one made and not shared, one made and shared, one the previous release had not made yet, and one
+// PQ Learning's Agents: one made and not shared, one made and shared, one the previous release had not made yet, and one
 // made and not shared that was removed since.
 const [unshared,shared,unmade,removed]=['a1074000-0000-0000-0000-000000000001','a1074000-0000-0000-0000-000000000002','a1074000-0000-0000-0000-000000000003','a1074000-0000-0000-0000-000000000004'];
 const sql=`begin;

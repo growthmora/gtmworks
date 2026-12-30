@@ -42,7 +42,7 @@ test.afterEach(()=>{ fake.settings.liveHold=false; fake.settings.writingHold=fal
 async function conversation(context:BrowserContext) {
  const id=randomUUID();
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${id}','${company}','${omar}','${agent}','Ads',null)`);
- const page=await context.newPage(); const live=await waits(page,'/api/conversation-live'); await page.goto(`/c/rs-learning/conversations/${id}`);
+ const page=await context.newPage(); const live=await waits(page,'/api/conversation-live'); await page.goto(`/c/pq-learning/conversations/${id}`);
  const box=page.getByLabel('Message',{exact:true}); await expect(box).toBeVisible({timeout:20000});
  return {id,page,box,live,reply:page.locator('.msg[data-author=agent]'),send:async(text:string)=>{ await box.fill(text); await box.press('Enter'); }};
 }
@@ -78,7 +78,7 @@ const unloaded=async(page:Page)=>expect(await page.evaluate(()=>(window as {same
 for(const [name,move] of [['the new web server takes over',()=>second.take()],['the one before takes it back',()=>second.giveBack()]] as const) {
  test(`${name}: replies, a permission request, a message on its way and a draft go on in the open pages`,async({page,context})=>{
   test.setTimeout(120000);
-  await signIn(page,'omar@example.com','/c/rs-learning/conversations');
+  await signIn(page,'omar@example.com','/c/pq-learning/conversations');
   const writing=await conversation(context), asking=await conversation(context), sending=await conversation(context);
   const tag=randomUUID().slice(0,6);
   const words=`PARTIAL The plan starts with the launch post, \nHOLD\nREPLY then two emails. ${tag}`;
@@ -127,7 +127,7 @@ for(const [name,move] of [['the new web server takes over',()=>second.take()],['
 test('the Screen, the board and the Team chat go on in their open pages, and control of the Screen stays the person\'s',async({page,context})=>{
  test.setTimeout(120000);
  const screen=await waits(page,'/api/display/ws');
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${agent}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${agent}`);
  await page.setViewportSize({width:1440,height:900});
  const details=page.getByRole('complementary',{name:'Details: Ads',exact:true});
  await details.locator('section.dp-sec').filter({has:page.getByRole('heading',{name:/^Agent’s screen/})}).getByRole('button',{name:'Watch',exact:true}).click();
@@ -137,17 +137,17 @@ test('the Screen, the board and the Team chat go on in their open pages, and con
  await expect(view.locator('.vw-mode b')).toHaveText('You have control');
 
  const card=fake.settings.kanban.task({title:'Moved across the takeover',status:'ready',assignee:profile});
- const board=await context.newPage(); const boards=await waits(board,'/api/board/events'); await board.goto('/c/rs-learning/work/kanban');
+ const board=await context.newPage(); const boards=await waits(board,'/api/board/events'); await board.goto('/c/pq-learning/work/kanban');
  const inColumn=(column:string)=>board.locator(`#board-cols .col[data-column="${column}"] [data-card="${card.id}"]`);
  await expect(inColumn('ready')).toBeVisible(); await expect.poll(boards.opened).toBeGreaterThan(0);
 
  fake.settings.liveHold=true; fake.settings.liveSteps=()=>[{tool:'skills_list'}]; fake.settings.reply=()=>'The team has it.';
- const team=await context.newPage(); const teamLive=await waits(team,'/api/team-chat-live'); await team.goto(`/c/rs-learning/team/${agent}`);
+ const team=await context.newPage(); const teamLive=await waits(team,'/api/team-chat-live'); await team.goto(`/c/pq-learning/team/${agent}`);
  const box=team.getByLabel('Message',{exact:true}); await box.fill('Hold this one'); await box.press('Enter');
  await expect.poll(teamLive.opened).toBeGreaterThan(0);
  await expect.poll(()=>fake.settings.chat.watch.watchers(fake.settings.botChats.get(profile)?.id)).toBe(1);
  const run=()=>fake.settings.runs.find(each=>String(each.input).includes('Hold this one')); await expect.poll(()=>!!run()).toBe(true);
- const plan=await context.newPage(); const planLive=await waits(plan,'/c/rs-learning/plan/addon/live'); await plan.goto('/c/rs-learning/plan');
+ const plan=await context.newPage(); const planLive=await waits(plan,'/c/pq-learning/plan/addon/live'); await plan.goto('/c/pq-learning/plan');
  await expect.poll(planLive.opened,{timeout:20000}).toBeGreaterThan(0);
  for(const each of [page,board,team,plan]) await mark(each);
 
@@ -188,11 +188,11 @@ test('an open page of a signed-in person holds one socket to its own build',asyn
  const opened:{build:string|null,closed:boolean}[]=[];
  page.on('websocket',socket=>{ const at=new URL(socket.url()); if(at.pathname!=='/api/page-open') return; const one={build:at.searchParams.get('dpl'),closed:false}; opened.push(one); socket.on('close',()=>{ one.closed=true; }); });
  await page.goto('/sign-in'); await expect(page.locator('html[data-wired=true]')).toBeAttached(); expect(opened).toEqual([]);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await expect.poll(()=>opened.filter(one=>!one.closed).length).toBe(1);
  const own=await page.evaluate(()=>{ const file=document.querySelector<HTMLScriptElement>('script[src*="dpl="]'); return file?new URL(file.src).searchParams.get('dpl'):null; });
  expect(own).toMatch(/^g[0-9a-f]+$/); expect(opened.at(-1)?.build).toBe(own);
  // Going to another page inside the app is the same page to it.
- const before=opened.length; await page.locator('a[href="/c/rs-learning/numbers"]').first().click(); await expect(page).toHaveURL(/\/numbers$/); await expect(page.getByRole('heading',{name:'Numbers'}).first()).toBeVisible();
+ const before=opened.length; await page.locator('a[href="/c/pq-learning/numbers"]').first().click(); await expect(page).toHaveURL(/\/numbers$/); await expect(page.getByRole('heading',{name:'Numbers'}).first()).toBeVisible();
  expect(opened.length).toBe(before); expect(opened.at(-1)?.closed).toBe(false);
 });

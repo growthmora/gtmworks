@@ -48,7 +48,7 @@ const shelf=(page:Page)=>page.getByRole('region',{name:'Ads\'s work'});
 const replied=(page:Page,text:string)=>expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText(text,{timeout:20000});
 const call=(tool:string,args:object)=>`CALL ${tool} ${JSON.stringify(args)}`;
 const open=async(page:Page,conversation:string)=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
 };
 
@@ -115,7 +115,7 @@ test('a goal set with /goal shows its state, turns and criteria; Pause, Resume a
  // Another tab of the Conversation, with no Turn running, hears of no change made in this one: it reads its shelf again
  // every 15 s while one is shown (#3028 review), so the pause reaches it.
  const other=await page.context().newPage();
- await other.goto(`/c/rs-learning/conversations/${conversation}`);
+ await other.goto(`/c/pq-learning/conversations/${conversation}`);
  const otherGoal=shelf(other).locator('[data-shelf-goal] [data-goal-state]');
  await expect(otherGoal).toHaveText('Active',{timeout:20000});
  await goal.getByRole('button',{name:'Pause'}).click();
@@ -163,7 +163,7 @@ test('the to-do list updates while the Agent works; hiding the shelf is remember
  await send(page,`${call('tool_call',{name:'todo_list',arguments:{todos:todos.map(todo=>({...todo,status:'completed'}))}})}\nDELAY 60\nREPLY all done`);
  await expect.poll(async()=>liveOf(await storedOf(conversation))?.running===true,{timeout:20000}).toBe(true);
  const elsewhere=await fresh();
- await page.goto(`/c/rs-learning/conversations/${elsewhere}`);
+ await page.goto(`/c/pq-learning/conversations/${elsewhere}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  fake.settings.chat.release(liveOf(await storedOf(conversation)).live);
  await expect.poll(async()=>liveOf(await storedOf(conversation))?.running,{timeout:20000}).toBe(false);

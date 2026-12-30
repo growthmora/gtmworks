@@ -20,7 +20,7 @@ import '@/app/shell.css';
 import '@/app/log.css';
 import '@/app/numbers.css';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/c/rs-learning/numbers', useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/c/pq-learning/numbers', useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const reducedMotion = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] });
 afterEach(async () => { document.documentElement.dir = ''; vi.restoreAllMocks(); vi.unstubAllGlobals(); await reducedMotion(false); });
@@ -51,7 +51,7 @@ const week = (answer: { cards?: unknown[], archivedDone?: unknown[] }, { routine
   : url === `/api/agent-routines?company=${company}&week=7` && !routinesFail ? json({ agents: routines, partial })
   : new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } }));
  return render(<><div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
-  <AgentsWeek company={company} slug="rs-learning" role={role} logged={[]}/>
+  <AgentsWeek company={company} slug="pq-learning" role={role} logged={[]}/>
  </div></div></main></div></>);
 };
 
@@ -65,7 +65,7 @@ test('a Routine that ran this week is a line naming its Agent, the Routine and i
  ] }] });
  const line = screen.getByText(/Meta ads manager ran/).first();
  await expect.element(line).toHaveTextContent('Meta ads manager ran “Meta ads daily numbers” 3 times');
- await expect.element(screen.getByRole('link', { name: '“Meta ads daily numbers”' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines&agent=3a000000-0000-0000-0000-000000000011&routine=abc123def');
+ await expect.element(screen.getByRole('link', { name: '“Meta ads daily numbers”' })).toHaveAttribute('href', '/c/pq-learning/settings?section=routines&agent=3a000000-0000-0000-0000-000000000011&routine=abc123def');
  await expect.element(screen.getByText('Meta ads manager ran “Weekly recap” once')).toBeVisible();
  expect(screen.getByText('Its last run failed').elements()).toHaveLength(1);
  expect(document.querySelector('.feed li .feed__m--failed')!.closest('li')!.textContent).toContain('Weekly recap');
@@ -128,7 +128,7 @@ test('a refresh of the page reads the Routines\' week again', async () => {
    : new Response('{}', { status: 404 });
  });
  const drawn = (at: number) => <><div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
-  <AgentsWeek company={company} slug="rs-learning" role="owner" asked={at} logged={[]}/>
+  <AgentsWeek company={company} slug="pq-learning" role="owner" asked={at} logged={[]}/>
  </div></div></main></div></>;
  const screen = await render(drawn(1));
  await expect.poll(() => document.querySelector('.feed li .feed__t')?.textContent).toBe('Meta ads manager ran “Daily” once');
@@ -159,10 +159,10 @@ const numbers = (period: Period, reading: Reading | null = null, apps = true) =>
  vi.stubGlobal('fetch', async (url: string) => Response.json(!reading ? { state: 'no_app' }
   : url.startsWith('/api/numbers/spend') ? { state: 'read', current: { ...days, state: 'read', at, spend: [{ currency: 'EGP', value: String(reading.spend) }] }, previous: unread }
   : { state: 'read', rule: { sales: null, leads: null }, current: { ...days, sales: { state: 'unread' }, leads: { state: 'read', at, count: reading.leads } }, previous: { ...days, sales: { state: 'unread' }, leads: { state: 'unread' } } }));
- return <><div className="gw"><PageFrame title={t('numbers')} actions={<PeriodSwitch slug="rs-learning" period={period}/>}><main className="numbers-page"><div className="dash">
+ return <><div className="gw"><PageFrame title={t('numbers')} actions={<PeriodSwitch slug="pq-learning" period={period}/>}><main className="numbers-page"><div className="dash">
   <div className="dash__inner" key={period}>
    <AppNumbers company="c1" period={period} owner={false} tiles={numbersTiles.filter(isFigure)}/>
-   <div className="chart-empty"><NoApp t={t} slug="rs-learning" apps={apps}/></div>
+   <div className="chart-empty"><NoApp t={t} slug="pq-learning" apps={apps}/></div>
   </div>
  </div></main></PageFrame></div></>;
 };
@@ -182,12 +182,12 @@ test('with no app connected the figures are unavailable, never a number, and the
  await expect.element(screen.getByText('Shows once spend and sales are both read')).toBeVisible();
  await expect.element(screen.getByText('No app reports figures here yet')).toBeVisible();
  // Its way to Settings › Apps shows the Apps there, never asks to connect one: connecting another would change nothing (#3384).
- await expect.element(screen.getByRole('link', { name: 'See your apps' })).toHaveAttribute('href', '/c/rs-learning/settings?section=apps');
+ await expect.element(screen.getByRole('link', { name: 'See your apps' })).toHaveAttribute('href', '/c/pq-learning/settings?section=apps');
  expect(screen.getByText('Connect an app').elements()).toHaveLength(0);
  expect(document.querySelector('.dash__inner')!.textContent).not.toMatch(/\d/);
  const period = screen.getByRole('group', { name: 'Period' });
  await expect.element(period.getByRole('link', { name: 'Last 7 days' })).toHaveAttribute('aria-current', 'true');
- await expect.element(period.getByRole('link', { name: 'Last 30 days' })).toHaveAttribute('href', '/c/rs-learning/numbers?period=30');
+ await expect.element(period.getByRole('link', { name: 'Last 30 days' })).toHaveAttribute('href', '/c/pq-learning/numbers?period=30');
  await screen.rerender(numbers('30'));
  await expect.element(period.getByRole('link', { name: 'Last 30 days' })).toHaveAttribute('aria-current', 'true');
  await expect.poll(() => screen.getByLabelText('Unavailable').elements()).toHaveLength(6);
@@ -203,7 +203,7 @@ test(`a Viewer reads who connects the apps, with no link to Settings › Apps`, 
  expect(screen.getByRole('link', { name: t('numbersSeeApps') }).elements()).toHaveLength(0);
  expect(document.querySelector('a[href*="section=apps"]')).toBeNull();
  await screen.rerender(numbers('7', null, true));
- await expect.element(screen.getByRole('link', { name: t('numbersSeeApps') })).toHaveAttribute('href', '/c/rs-learning/settings?section=apps');
+ await expect.element(screen.getByRole('link', { name: t('numbersSeeApps') })).toHaveAttribute('href', '/c/pq-learning/settings?section=apps');
  expect(screen.getByText(t('numbersAppsByAdmin')).elements()).toHaveLength(0);
 });
 
@@ -225,7 +225,7 @@ test(`on a phone the period buttons keep the reference's 26px pills at the bar's
 test('on a phone the Activity log\'s filters keep the reference\'s 34px fields, each with a 44px tap area', async () => {
  await page.viewport(390, 900);
  const screen = await render(<><div className="gw"><main className="log-page">
-  <LogFilters slug="rs-learning" filters={{who:'all',kind:'all',period:'all'}} people={[]} agents={[]} count={0}/>
+  <LogFilters slug="pq-learning" filters={{who:'all',kind:'all',period:'all'}} people={[]} agents={[]} count={0}/>
  </main></div></>);
  const fields = screen.getByRole('group', { name: 'Log filters' }).getByRole('combobox').elements();
  expect(fields).toHaveLength(3);
@@ -237,12 +237,12 @@ test(`Agents waiting for the company's key give the reason once and open "Waitin
  const { t } = i18n();
  const item = (id: number, title: string, kind = 'agent_key') => ({ kind, id, title, body: '', asked_by: '', card_id: null, conversation_id: null, created_at: '2026-06-10T09:41:00Z' });
  const screen = await render(<><div className="gw"><div className="panel-card">
-  <WaitingItems t={t} slug="rs-learning" items={[item(3, 'Writer'), item(4, 'Designer'), item(5, 'Which offer first?', 'test_kind')]} face={() => null}/>
+  <WaitingItems t={t} slug="pq-learning" items={[item(3, 'Writer'), item(4, 'Designer'), item(5, 'Which offer first?', 'test_kind')]} face={() => null}/>
  </div></div></>);
  const reason = screen.getByText(t('waitingAgentKeyReason'), { exact: true });
  await expect.element(reason).toBeVisible();
  expect(reason.elements()).toHaveLength(1);
- for (const name of ['Writer', 'Designer']) await expect.element(screen.getByRole('link', { name })).toHaveAttribute('href', '/c/rs-learning/approvals');
+ for (const name of ['Writer', 'Designer']) await expect.element(screen.getByRole('link', { name })).toHaveAttribute('href', '/c/pq-learning/approvals');
  expect(screen.getByRole('link').elements().map(row => row.textContent!.match(/Writer|Designer|Which offer first/)?.[0])).toEqual(['Which offer first', 'Writer', 'Designer']);
 });
 
@@ -268,7 +268,7 @@ test('a Task finished this week stays in the week after it is archived, and an a
  await expect.element(screen.getByText(/Weekly report/)).toBeVisible();
  expect(document.querySelectorAll('.feed li')).toHaveLength(1);
  expect(document.querySelector('.feed')?.textContent).toContain('task is done');
- expect(document.querySelector('.feed a')?.getAttribute('href')).toBe('/c/rs-learning/work/kanban?card=t_archived&board=default');
+ expect(document.querySelector('.feed a')?.getAttribute('href')).toBe('/c/pq-learning/work/kanban?card=t_archived&board=default');
  await expect.poll(() => document.querySelector('.feed time')?.getAttribute('datetime')).toBe(new Date(at * 1000).toISOString());
 });
 
@@ -383,7 +383,7 @@ const figureCards = () => {
     { id: 't_old', title: 'Old', column: 'done', symbol: null, agent: ads, comments: 0, createdAt: now - 41 * 86400, completedAt: now - 40 * 86400, stoppedAt: null, board: { slug: 'default', name: 'Default' } },
   ];
 };
-const figureRows = (company: string): UsageRow[] => [{ company_id: company, company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-lead', name: 'Lead' }],
+const figureRows = (company: string): UsageRow[] => [{ company_id: company, company_name: 'PQ Learning', company_slug: 'pq-learning', agents: [{ id: 'a-lead', name: 'Lead' }],
   input: 6200, output: 94, sessions: 3, cost: 3.91, actual: 0.6, apiCalls: 0, daily: [], models: [], skills: [], tools: [], byKind: null, hours: [], streak: null, failedRun: false }];
 const stubFigures = (cards = figureCards(), archivedDone: unknown[] = [], rows?: (company: string) => UsageRow[]) => {
   const company = `30000000-0000-0000-0000-${String(++figureCompany).padStart(12, '0')}`;
@@ -402,7 +402,7 @@ const agentsScreen = (company: string, period: Period, canUsage = true) => {
   const { t } = i18n();
   return <><div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
     <AppNumbers company={company} period={period} owner={false} tiles={numbersTiles.filter(isFigure)}/>
-    <AgentsFigures company={company} slug="rs-learning" period={period} canUsage={canUsage}/>
+    <AgentsFigures company={company} slug="pq-learning" period={period} canUsage={canUsage}/>
   </div></div></main></div></>;
 };
 const figureValues = () => [...document.querySelectorAll('.agent-work__figure')].map(node => [node.querySelector('dt')!.textContent, node.querySelector('dd')!.textContent]);
@@ -413,7 +413,7 @@ for (const width of [390, 1440] as const) test(`the Agents' figures show for the
   const { t } = i18n();
   const screen = await render(agentsScreen(stubFigures(), '7'));
   await expect.element(screen.getByRole('heading', { name: t('numbersAgentsWork') })).toBeVisible();
-  await expect.element(screen.getByRole('link', { name: t('numbersUsageLink') })).toHaveAttribute('href', '/c/rs-learning/settings?section=usage');
+  await expect.element(screen.getByRole('link', { name: t('numbersUsageLink') })).toHaveAttribute('href', '/c/pq-learning/settings?section=usage');
   const num = (value: number) => new Intl.NumberFormat(locale).format(value);
   await expect.poll(figureValues).toEqual([
     [t('numbersTasksFinished'), num(1)],
@@ -438,11 +438,11 @@ test('the figures follow the page’s period', async () => {
   const company = stubFigures(figureCards(), [archived]);
   const screen = await render(agentsScreen(company, '7'));
   await expect.poll(() => figureValues()[0]).toEqual(['Tasks finished', '1']);
-  await expect.element(screen.getByRole('link', { name: 'See usage' })).toHaveAttribute('href', '/c/rs-learning/settings?section=usage');
+  await expect.element(screen.getByRole('link', { name: 'See usage' })).toHaveAttribute('href', '/c/pq-learning/settings?section=usage');
   await screen.rerender(agentsScreen(company, '30'));
   await expect.poll(() => figureValues()[0]).toEqual(['Tasks finished', '2']);
   // #3369: the link opens Usage on the same period the figures count.
-  await expect.element(screen.getByRole('link', { name: 'See usage' })).toHaveAttribute('href', '/c/rs-learning/settings?section=usage&period=30');
+  await expect.element(screen.getByRole('link', { name: 'See usage' })).toHaveAttribute('href', '/c/pq-learning/settings?section=usage&period=30');
 });
 
 // #3369: one profile the Engine did not answer makes the usage figures unknown, never a subtotal of the other profiles.
@@ -450,7 +450,7 @@ test('a partial usage read shows the usage figures as unavailable, never a subto
   await page.viewport(1440, 900);
   const company = stubFigures(figureCards(), [], id => [
     ...figureRows(id),
-    { company_id: id, company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-other', name: 'Other' }], input: null, output: null, sessions: null, cost: null, actual: null, apiCalls: null, daily: null, models: null, skills: null, tools: null, byKind: null, hours: null, streak: null, failedRun: null },
+    { company_id: id, company_name: 'PQ Learning', company_slug: 'pq-learning', agents: [{ id: 'a-other', name: 'Other' }], input: null, output: null, sessions: null, cost: null, actual: null, apiCalls: null, daily: null, models: null, skills: null, tools: null, byKind: null, hours: null, streak: null, failedRun: null },
   ]);
   const screen = await render(agentsScreen(company, '7'));
   await expect.poll(() => figureValues()).toEqual([
@@ -481,7 +481,7 @@ test('what the server could not read is said, and is neither "nothing waiting" n
  const company = `20000000-0000-0000-0000-${String(++weekCompany).padStart(12, '0')}`;
  vi.stubGlobal('WebSocket', Socket);
  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/every?') ? { cards: [], archivedDone: [], boards: [{ slug: 'default', name: 'Default' }] } : { agents: [], partial: false }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
- const panels = (unread: boolean) => <><AgentsWeek company={company} slug="rs-learning" role="owner" logged={[]} logUnread={unread}/><WaitingPanel company={company} slug="rs-learning" writer count={0} listUnread={unread}>{null}</WaitingPanel></>;
+ const panels = (unread: boolean) => <><AgentsWeek company={company} slug="pq-learning" role="owner" logged={[]} logUnread={unread}/><WaitingPanel company={company} slug="pq-learning" writer count={0} listUnread={unread}>{null}</WaitingPanel></>;
  const screen = await render(panels(true));
  await expect.element(screen.getByText('What waits for you couldn’t be read. Reload the page.')).toBeVisible();
  await expect.element(screen.getByText('This week may be incomplete: the log couldn’t be read. Reload the page.')).toBeVisible();
@@ -496,10 +496,10 @@ test('a week with more log lines than are read counts them all in "more this wee
  vi.stubGlobal('WebSocket', Socket);
  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/every?') ? { cards: [], archivedDone: [], boards: [{ slug: 'default', name: 'Default' }] } : { agents: [], partial: false }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
  const logged = Array.from({ length: 8 }, (_, id) => ({ id, at: new Date(Date.now() - id * 60000).toISOString(), node: <span>Line {id}</span> }));
- const screen = await render(<AgentsWeek company={company} slug="rs-learning" role="owner" logged={logged} unlisted={240}/>);
+ const screen = await render(<AgentsWeek company={company} slug="pq-learning" role="owner" logged={logged} unlisted={240}/>);
  // Six are shown: the two others read, and the 240 not read.
  await expect.element(screen.getByText('242 more this week')).toBeVisible();
  await screen.getByRole('button', { name: 'Show the rest' }).click();
  await expect.element(screen.getByText('Line 7')).toBeVisible();
- await expect.element(screen.getByRole('link', { name: '240 more are in the Activity log' })).toHaveAttribute('href', '/c/rs-learning/log?period=7');
+ await expect.element(screen.getByRole('link', { name: '240 more are in the Activity log' })).toHaveAttribute('href', '/c/pq-learning/log?period=7');
 });

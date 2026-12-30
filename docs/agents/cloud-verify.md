@@ -75,10 +75,10 @@ page and in the local database:
 2. signs out, signs back in with that email and password, answers "Alone" and lands in a Conversation with Lead;
 3. sends Lead a message and sees the reply on the page, and again after a reload, read from the Conversation's Engine session; the row names that session and `public.conversation_messages` holds nothing of it (#883);
 4. opens Numbers (the KPI dashboard) from the sidebar;
-5. puts the seed back, signs in as `omar@example.com`, opens RS Learning's Kanban board from the sidebar and finds, in
+5. puts the seed back, signs in as `omar@example.com`, opens PQ Learning's Kanban board from the sidebar and finds, in
    Running, its tile named "Working on it now", the Task the fake Engine holds (`scripts/cloud-hermes.mjs`): the board
    is the Company's Engine's own Kanban board (#2154), its eight columns read from the Engine's own workflow;
-6. opens RS Learning's Settings → Apps and finds the catalogue the Company's Engine offers, none connected (#925): the
+6. opens PQ Learning's Settings → Apps and finds the catalogue the Company's Engine offers, none connected (#925): the
    apps are read from the Company's own profile, which the worker made again for the seed put back.
 7. makes a Routine on the Company's profile in the fake Engine, runs it from Settings → Recurring tasks, and opens its
    last result's "Open the run": the run's prompt, its step and its final text are read from the Engine's session

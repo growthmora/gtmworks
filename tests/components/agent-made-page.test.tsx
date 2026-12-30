@@ -11,7 +11,7 @@ import '@/app/shell.css';
 import '@/app/globals.css';
 
 declare module 'vitest/browser' { interface BrowserCommands { inAgentPage: (selector: string, act?: { key?: string, hold?: number, hover?: true, tap?: number }) => Promise<boolean> } }
-vi.mock('next/navigation', () => ({ usePathname: () => '/c/rs-learning/chat' }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/c/pq-learning/chat' }));
 
 // #4565: a page an Agent made, in a real browser: its height, colours and font; a press on its button, which is one message;
 // everything its scripts try instead of a press; and a spot marked on it by the pointer and by the keyboard. What it cannot

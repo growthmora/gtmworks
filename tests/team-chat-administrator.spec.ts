@@ -50,7 +50,7 @@ test.afterEach(()=>{ fake.settings.liveHold=false; for(const run of fake.setting
 
 test('an Administrator asks in the Team chat for an Agent and gets it: it is in the sidebar with no reload, and the Activity log names them',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  await page.evaluate(()=>{ (window as unknown as {kept?:boolean}).kept=true; });
  await send(page,'Make Blog please');
  await expect(page.locator('main')).toContainText('Blog is on the team.',{timeout:30000});
@@ -74,7 +74,7 @@ for(const [late,name] of [['page','News'],['watch','Video']] as const)
   if(late==='page') await page.route('**/api/team-chat-live?*',async route=>{ await ended; await route.continue().catch(()=>{}); });
   else fake.settings.earlierPlugin={revision:'0',lacks:['GET /team-chat-watch']};
   try {
-   await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+   await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
    await send(page,`Make ${name} please`);
    await expect.poll(()=>runOf(`Make ${name}`)?.liveDone,{timeout:30000}).toBe(true);
   } finally { fake.settings.earlierPlugin=null; over(); }
@@ -85,7 +85,7 @@ for(const [late,name] of [['page','News'],['watch','Video']] as const)
 
 test('a Member who asks in the same chat right after is refused with the reason, and one who asks while an Administrator\'s Turn runs is too',async({page,browser})=>{
  test.setTimeout(180000);
- await signIn(page,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'manager@example.com',`/c/pq-learning/team/${lead}`);
  await send(page,'Make Ads please');
  await expect(refusals(page)).toHaveCount(1,{timeout:30000});
  const marked=()=>[...fake.settings.ownerSessions.get(profile)!].map(([,mark])=>mark.person);
@@ -93,7 +93,7 @@ test('a Member who asks in the same chat right after is refused with the reason,
  expect(runOf('Make Ads').author).toMatch(new RegExp(`^gtmworks:${manager}:`));
  // The Administrator's Turn is held open; the Member's message waits behind it and then acts as its own writer.
  const owner=await browser.newPage();
- await signIn(owner,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(owner,'omar@example.com',`/c/pq-learning/team/${lead}`);
  fake.settings.liveHold=true;
  await send(owner,'Make Mail please');
  await expect.poll(()=>Boolean(runOf('Make Mail'))).toBe(true);
@@ -110,7 +110,7 @@ test('a Member who asks in the same chat right after is refused with the reason,
 
 test('another Agent\'s Team chat carries no right, and an Administrator whose Role was changed asks in vain',async({page,browser})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${sami}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${sami}`);
  await send(page,'Hello Sami');
  await expect.poll(()=>Boolean(runOf('Hello Sami'))).toBe(true);
  // It names its writer, for their whiteboards (#5051); no mark of an Administrator goes with it, which is what the right is.
@@ -118,7 +118,7 @@ test('another Agent\'s Team chat carries no right, and an Administrator whose Ro
  expect(fake.settings.ownerSessions.get(`ag-${sami.replaceAll('-','')}`)?.size??0).toBe(0);
  // Their Role changed while their page stayed open: the database is asked at each message.
  await laneRunAsync(`update public.members set role='owner' where company_id='${company}' and person_id='${manager}'`);
- const chat=await browser.newPage(); await signIn(chat,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ const chat=await browser.newPage(); await signIn(chat,'manager@example.com',`/c/pq-learning/team/${lead}`);
  await laneRunAsync(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`);
  await send(chat,'Make Late please');
  await expect(refusals(chat)).toHaveCount(3,{timeout:30000});
@@ -129,7 +129,7 @@ test('another Agent\'s Team chat carries no right, and an Administrator whose Ro
 // ADR 0086: the words on a button of an Agent's page are that Agent's, so a press asks for nothing in an Administrator's name.
 test('an Administrator who presses a button on an Agent\'s page brings no right to the Turn it starts, and their own next message does',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const sent=await page.evaluate(async([company,agent,sendKey])=>(await fetch('/api/team-chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,message:'Make Press please',sendKey,pressed:'Plan'})})).status,[company,lead,randomUUID()]);
  expect(sent).toBeLessThan(300);
  await expect.poll(()=>runOf('Make Press')?.liveDone,{timeout:30000}).toBe(true);

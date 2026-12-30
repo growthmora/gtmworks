@@ -72,7 +72,7 @@ test('an uploaded file is listed and downloads back the same; a new folder is li
   assert.equal(back.state,'found'); assert.deepEqual([...(back.state==='found'?back.body:[])],[...bytes],'the same bytes');
   assert.deepEqual(await makeAgentFolder(at,{name:'brief'}),{state:'made'});
   assert.ok((await names(at)).includes('brief'));
-  assert.deepEqual(await uploadAgentFile(at,{folder:'brief',name:'notes.txt',body:new TextEncoder().encode('مسودة')}),{state:'uploaded'});
+  assert.deepEqual(await uploadAgentFile(at,{folder:'brief',name:'notes.txt',body:new TextEncoder().encode('Draft')}),{state:'uploaded'});
   assert.deepEqual(await names(at,'brief'),['notes.txt']);
   assert.deepEqual(fake.settings.libraryWrites,[{act:'upload',target:profile,folder:'',name:'shot.png'},{act:'folder',target:profile,folder:'',name:'brief'},
    {act:'upload',target:profile,folder:'brief',name:'notes.txt'}],'each through the plugin, for this profile');

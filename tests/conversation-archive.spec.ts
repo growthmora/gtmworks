@@ -45,7 +45,7 @@ test('A person archives their Conversation from its head while its Agent replies
  fake.settings.profiles.set(nour.profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  let sessionList:ReturnType<typeof holdManaged>|undefined;
  try {
-  await ownerSignIn(page,`/c/rs-learning/chat/${nour.id}`);
+  await ownerSignIn(page,`/c/pq-learning/chat/${nour.id}`);
   const title=`Plan the launch ${Date.now()}`;
   // The Engine's list of sessions answers late, as on a loaded runner (#1228): the chat opens before any read holds its
   // new session, so the page draws it by its Agent's name until the sidebar's poll reads the session's title.
@@ -53,7 +53,7 @@ test('A person archives their Conversation from its head while its Agent replies
   sessionList=holdManaged(fake,(method,path)=>method==='GET'&&/^\/api\/plugins\/gtmworks\/session-list(\?|$)/.test(path));
   await page.getByLabel('Message',{exact:true}).fill(title);
   await page.getByRole('button',{name:'Send',exact:true}).click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
   await expect(page.locator('.chat .head-pill__title')).toHaveText('Nour');
   const lists=sessionList; await expect.poll(()=>lists.held(),{message:'the lists\' read of the sessions is the one held'}).toBeGreaterThan(0);
   sessionList.release();
@@ -156,7 +156,7 @@ test('A person archives several Conversations from All conversations and one fro
  const [first,second,third]=await conversations(fake,nour,[june,july,august]);
  const archived=(...which:{mark:string}[])=>which.filter(one=>fake.settings.archivedSessions.has(one.mark)).length;
  try {
- await ownerSignIn(page,'/c/rs-learning/conversations');
+ await ownerSignIn(page,'/c/pq-learning/conversations');
  const list=page.locator('.cv-list .cv-row');
  const titled=(title:string)=>list.filter({hasText:title});
  await expect(titled(mark)).toHaveCount(3);

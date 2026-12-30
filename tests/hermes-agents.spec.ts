@@ -12,7 +12,7 @@ const endpoint='/api/hermes-agents';
 // Omar is the Owner of all three seeded companies, so he manages their agents with no extra step.
 async function ownerSignIn(page:Page) {
  await laneRunAsync(`update public.people set language='en' where id='${owner}'`);
- await signIn(page,'omar@example.com','/c/rs-learning/agents');
+ await signIn(page,'omar@example.com','/c/pq-learning/agents');
 }
 // Agents as the worker leaves them: the main one on the Company's own profile, every other on its own `ag-` profile
 // with the record the profile guard reads.
@@ -48,7 +48,7 @@ test('the main Agent is the Company’s own and is refused; an Owner removes ano
   await expect(page.getByRole('button',{name:'Make default',exact:true})).toHaveCount(0);
   expect((await post({intent:'attach',name:'Pasted',speciality:'Writing'})).status()).toBe(400);
   // The main Agent's page says why it cannot be removed, and offers no Delete.
-  await page.goto(`/c/rs-learning/agents/${mona.id}/settings`);
+  await page.goto(`/c/pq-learning/agents/${mona.id}/settings`);
   await page.locator('#set-g-advanced').click();
   await expect(page.getByText('The main agent is the company’s own agent. It can’t be removed.',{exact:true})).toBeVisible();
   await expect(page.locator('#danger-delete')).toHaveCount(0);
@@ -60,7 +60,7 @@ test('the main Agent is the Company’s own and is refused; an Owner removes ano
   // its profile goes in the Engine first, and the page goes back to the Agents place.
   const nourProfile=`ag-${nour.id.replaceAll('-','')}`;
   fake.settings.profiles.set(nourProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
-  await page.goto(`/c/rs-learning/agents/${nour.id}/settings`);
+  await page.goto(`/c/pq-learning/agents/${nour.id}/settings`);
   await page.locator('#set-g-advanced').click();
   await page.getByRole('button',{name:'Delete',exact:true}).click();
   const confirm=page.getByRole('group',{name:'Delete Nour'});
@@ -69,7 +69,7 @@ test('the main Agent is the Company’s own and is refused; an Owner removes ano
   await expect(go).toBeDisabled();
   await confirm.getByLabel('Type Nour to confirm').fill('Nour');
   await go.click();
-  await expect(page).toHaveURL('/c/rs-learning/agents');
+  await expect(page).toHaveURL('/c/pq-learning/agents');
   await expect(list.getByRole('link',{name:/^Nour/})).toHaveCount(0);
   expect(fake.settings.profiles.has(nourProfile)).toBe(false);
   await expect(list.getByRole('link',{name:/^Mona/})).toContainText('Main');
@@ -94,7 +94,7 @@ test('integration: concurrent removals serialize, and the Company’s own Agent 
 
 test('isolation: every company role sees only its own agents; only an Owner changes assignments, and never another company\'s',async({browser})=>{
  test.setTimeout(120000);
- const made=await agents({company,name:'RS agent',main:true},{company:other,name:'Other company agent',main:true},{company,name:'RS extra'});
+ const made=await agents({company,name:'PQ agent',main:true},{company:other,name:'Other company agent',main:true},{company,name:'PQ extra'});
  // The Owner comes last, so the roles before it see the seeded assignment unchanged.
  const roles=[['manager@example.com','20000000-0000-0000-0000-000000000002','manager'],['agent1@example.com','30000000-0000-0000-0000-000000000001','contributor'],['reviewer@example.com','20000000-0000-0000-0000-000000000003','contributor'],['viewer@example.com','20000000-0000-0000-0000-000000000004','viewer'],['manager@example.com','20000000-0000-0000-0000-000000000002','owner']];
  try {
@@ -102,12 +102,12 @@ test('isolation: every company role sees only its own agents; only an Owner chan
    await laneRunAsync(`update public.members set role='${role}' where company_id='${company}' and person_id='${person}'`);
    const context=await browser.newContext(); const page=await context.newPage();
    try {
-    await signIn(page,email,'/c/rs-learning/agents');
+    await signIn(page,email,'/c/pq-learning/agents');
     const list=page.getByRole('main').getByRole('list',{name:'Agents'});
-    await expect(list.getByRole('link',{name:/^RS agent/})).toBeVisible(); await expect(list.getByText('Other company agent')).toHaveCount(0);
+    await expect(list.getByRole('link',{name:/^PQ agent/})).toBeVisible(); await expect(list.getByText('Other company agent')).toHaveCount(0);
     await expect(page.getByRole('button',{name:'Attach agent',exact:true})).toHaveCount(0);
     const own=await page.request.get(`${endpoint}?company=${company}`); expect(own.status()).toBe(200);
-    const agent=(await own.json()).agents.find((row:{name:string})=>row.name==='RS agent'); expect(agent).toBeTruthy();
+    const agent=(await own.json()).agents.find((row:{name:string})=>row.name==='PQ agent'); expect(agent).toBeTruthy();
     expect((await page.request.get(`${endpoint}?company=${other}`)).status()).toBe(404);
     expect((await page.request.post(endpoint,{data:{company:other,agent:agent.id}})).status()).toBe(404);
     const refused=await page.request.post(endpoint,{data:{company,agent:agent.id}});
@@ -124,9 +124,9 @@ test('isolation: every company role sees only its own agents; only an Owner chan
      expect(await laneRowsAsync(`select actor_id from public.company_log where action='agent_removed' and agent_id='${made[2].id}'`)).toEqual([{actor_id:person}]);
     } else {
      expect(extra.status()).toBe(403); expect((await extra.json()).error).toBe('hermesNotAllowed');
-     expect(await laneRowsAsync(`select name from public.hermes_agents where id='${made[2].id}'`)).toEqual([{name:'RS extra'}]);
+     expect(await laneRowsAsync(`select name from public.hermes_agents where id='${made[2].id}'`)).toEqual([{name:'PQ extra'}]);
     }
-    expect(await laneRowsAsync(`select name,is_default from public.hermes_agents where id='${made[0].id}'`)).toEqual([{name:'RS agent',is_default:true}]);
+    expect(await laneRowsAsync(`select name,is_default from public.hermes_agents where id='${made[0].id}'`)).toEqual([{name:'PQ agent',is_default:true}]);
    } finally { await context.close(); }
   }
  } finally {

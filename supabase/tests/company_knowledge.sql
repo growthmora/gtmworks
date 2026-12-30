@@ -30,7 +30,7 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002'
 select is(public.check_company_knowledge('10000000-0000-0000-0000-000000000001','audience',E' \n '),'','the Manager clears a part');
 select public.log_company_knowledge('10000000-0000-0000-0000-000000000001','audience',true);
 select is((select jsonb_build_array(actor_id,actor_kind,actor_name,subject,details) from public.company_log where company_id='10000000-0000-0000-0000-000000000001' and action='company_knowledge_changed' order by id desc limit 1),
- jsonb_build_array('20000000-0000-0000-0000-000000000002','person','مدير','company',jsonb_build_object('part','audience','cleared',true)),'the row names who cleared which part');
+ jsonb_build_array('20000000-0000-0000-0000-000000000002','person','Marta','company',jsonb_build_object('part','audience','cleared',true)),'the row names who cleared which part');
 select throws_ok($$select public.check_company_knowledge('10000000-0000-0000-0000-000000000001','memory','x')$$,'22023','companyKnowledgeInvalid','an unknown part is refused');
 select throws_ok($$select public.log_company_knowledge('10000000-0000-0000-0000-000000000001','memory',false)$$,'22023','companyKnowledgeInvalid','and is never logged');
 select throws_ok($$select public.check_company_knowledge('10000000-0000-0000-0000-000000000001','products',repeat('a',20001))$$,'22023','companyKnowledgeTooLong','a part over 20,000 characters is refused');
@@ -42,7 +42,7 @@ select ok((select bool_and(public.secret_like(t)) from unnest(array['باسور�
 select ok((select not bool_or(public.secret_like(t)) from unnest(array['Password reset: open Settings, then Security','لو نسيت الباسورد اضغط على نسيت كلمة السر','The password field must be 8 characters',E'Password reset:\nstep_1 open settings',E'Password reset\rstep_1: open_settings']) t),'a sentence about a password does not');
 select throws_ok($$select public.check_company_knowledge('10000000-0000-0000-0000-000000000001','audience','باسورد صفحة الفيسبوك: Safwa@2027!')$$,'22023','companyKnowledgeSecret','a password written in a sentence is refused');
 select is(public.check_company_knowledge('10000000-0000-0000-0000-000000000001','audience','Password reset: open Settings, then Security'),'Password reset: open Settings, then Security','a sentence about a password passes');
-select throws_ok($$select public.check_company_knowledge('10000000-0000-0000-0000-000000000003','voice','Manager of RS Learning only')$$,'42501','companyKnowledgeNotAllowed','a Manager of another Company cannot edit it');
+select throws_ok($$select public.check_company_knowledge('10000000-0000-0000-0000-000000000003','voice','Manager of PQ Learning only')$$,'42501','companyKnowledgeNotAllowed','a Manager of another Company cannot edit it');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select throws_ok($$select public.check_company_knowledge('10000000-0000-0000-0000-000000000001','audience','Contributor text')$$,'42501','companyKnowledgeNotAllowed','a Contributor cannot edit it');
 select throws_ok($$select public.log_company_knowledge('10000000-0000-0000-0000-000000000001','audience',false)$$,'42501','companyKnowledgeNotAllowed','nor log an edit');

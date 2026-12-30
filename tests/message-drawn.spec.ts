@@ -31,11 +31,11 @@ test.afterAll(async()=>{ if(fake) fake.settings.chat.beforeSubmit=null; await fa
 
 test('a message sent while the Engine is slow to take it is drawn within 200 ms of the press',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
  const first=`Hello ${Date.now()}`;
  await page.getByLabel('Message',{exact:true}).fill(first);
  await page.getByRole('button',{name:'Send',exact:true}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
  await expect(page.locator('.turn--agent').filter({hasText:`Reply to: ${first}`})).toBeVisible({timeout:30000});
 
  let answerSend=()=>{};
@@ -64,7 +64,7 @@ test(`on ${screen}, an image sent in a Team chat is drawn within 300 ms of the p
  test.setTimeout(120000);
  await page.setViewportSize(size);
  const shot=Buffer.from(await page.evaluate(()=>{ const canvas=Object.assign(document.createElement('canvas'),{width:640,height:400}); const paint=canvas.getContext('2d')!; paint.fillStyle='#2a8c6a'; paint.fillRect(0,0,640,400); return canvas.toDataURL('image/png').split(',')[1]; }),'base64');
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const words=`Our new shop front, from ${screen}`;
  await giveFile(page.locator('.composer'),'pick',{name:'shop front.png',type:'image/png',body:shot});
  await page.getByLabel('Message',{exact:true}).fill(words);

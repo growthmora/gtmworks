@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 // refuses is said and put back as the board holds it (ADR 0064). The page measures each, and sends what it measured to the
 // Add-on's `POST api/timings`, which writes the `plan_opened`, `card_opened` and `plan_wrote` lines
 // (docs/production-logs.md). scripts/plan-board-open-measure.mjs times the same acts on a board of 200 cards.
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const {en}=cataloguesOf('addons/plan-board/messages');
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });

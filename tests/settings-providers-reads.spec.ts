@@ -36,7 +36,7 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 test('an Owner whose model choices cannot be read sees each Agent\'s model and sub-agent limit, and the pickers say their choices are unread',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  const row=page.locator(`#mdl-agent-${lead}`);
  await expect(row.locator(`#mdl-agent-${lead}-model`)).toContainText('claude-opus-4-6',{timeout:30000});
  await expect(page.locator('#md-default .md-choices-unread')).toHaveText('Couldn’t read the model choices right now.');
@@ -54,7 +54,7 @@ test('an Owner whose model choices cannot be read sees each Agent\'s model and s
 test('a ChatGPT account connected while the shared space\'s key pool fails shows at once, and only the keys\' quota is read again',async({page})=>{
  // The shared space is recorded now, so the Company's key is listed.
  await giveSharedSpace(null,company);
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  await expect(page.locator('#pv-row-key-anthropic')).toBeVisible({timeout:30000});
  await expect(page.locator('[id^="pv-row-sub-openai-codex"]')).toHaveCount(0);
  // An account is connected on the root while the pool of the shared space, which holds the key, does not answer, nor the
@@ -63,7 +63,7 @@ test('a ChatGPT account connected while the shared space\'s key pool fails shows
  fake.settings.defaultPool['openai-codex']=[{id:'c0dex1',label:'omar@example.com',auth_type:'oauth',source:'manual:device_code',priority:0,access_token:'test-only-codex-token'}];
  fake.settings.poolFailAt.add(space); fake.settings.poolFailAt.add(co);
  try {
-  await page.goto('/c/rs-learning/settings?section=models');
+  await page.goto('/c/pq-learning/settings?section=models');
   await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).toBeVisible({timeout:30000});
   // The account's details are inline with its row, without opening it.
   await expect(page.locator('#pv-d-sub-openai-codex-c0dex1')).toBeVisible();
@@ -81,20 +81,20 @@ test('a ChatGPT account connected while the shared space\'s key pool fails shows
 test('a stopped Engine\'s answer replaces the Providers list read before, and says the Engine is not running',async({page})=>{
  // The shared space is recorded now, so the Company's key is listed.
  await giveSharedSpace(null,company);
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  await expect(page.locator('#pv-row-key-anthropic')).toBeVisible({timeout:30000});
  await expect(page.locator('#sub-no-engine')).toHaveCount(0);
  // The Engine stops: both its listeners refuse the connection, as a stopped container's do (#3006).
  await fake.stop();
  try {
   // The page draws at once with the list the web process kept, and the new read replaces it.
-  await page.goto('/c/rs-learning/settings?section=models');
+  await page.goto('/c/pq-learning/settings?section=models');
   await expect(page.locator('#sub-no-engine')).toHaveText('The Agents’ Engine isn’t running. The install owner can start it from the server.',{timeout:30000});
   await expect(page.locator('#md-providers').getByRole('button')).toHaveCount(0);
   await expect(page.locator('#pv-read-again')).toHaveCount(0);
  } finally { await fake.start(); }
  // The same in one visit: the list this browser itself kept (the section opened again from another) is replaced too.
- await page.goto('/c/rs-learning/settings?section=models');
+ await page.goto('/c/pq-learning/settings?section=models');
  await expect(page.locator('#pv-row-key-anthropic')).toBeVisible({timeout:30000});
  await expect(page.locator('#sub-no-engine')).toHaveCount(0);
  await fake.stop();
@@ -111,7 +111,7 @@ test('a stopped Engine\'s answer replaces the Providers list read before, and sa
 
 test('a sign-in read whose sign-ins the Engine did not answer is never kept: the web process still answers the last good one',async({page})=>{
  await giveSharedSpace(null,company);
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  await expect(page.locator('#pv-row-key-anthropic')).toBeVisible({timeout:30000});
  const part=`/api/settings-parts?company=${company}&part=signIns`;
  const keptNow=async()=>(await page.request.get(`${part}&kept=1`)).json() as Promise<{kept?:boolean,data?:{signIns?:unknown}}>;

@@ -27,7 +27,7 @@ const messages = async () => ({ items: [], failed: false });
 const agents = [{ id: 'lead', name: 'Lead', main: true }, { id: 'mira', name: 'Mira', main: false }];
 const drawn = (role: string, writer: boolean, installOwner = false) => render(<>
  <button type="button">Before</button><SearchBoxButton/>
- <CommandSearch slug="rs" company="co-1" person={`p-${role}`} role={role} writer={writer} installOwner={installOwner} agents={agents} conversations={conversations} messages={messages}/>
+ <CommandSearch slug="pq" company="co-1" person={`p-${role}`} role={role} writer={writer} installOwner={installOwner} agents={agents} conversations={conversations} messages={messages}/>
 </>);
 // Each row's name and line; a Conversation's time at the row's end follows the reader's clock and is left out.
 const names = (screen: Awaited<ReturnType<typeof drawn>>) => screen.getByRole('option').elements().map(option => option.querySelector('.pal__t')?.textContent);
@@ -48,7 +48,7 @@ test('Ctrl K opens the box from anywhere; typing narrows, arrows move, Enter ope
  await expect.element(field).toHaveAttribute('aria-activedescendant', 'pal-o1');
  await expect.element(screen.getByRole('option', { name: /Weekly plan/ })).toHaveAttribute('aria-selected', 'true');
  await userEvent.keyboard('{ArrowUp}{Enter}');
- expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-1');
+ expect(push).toHaveBeenCalledWith('/c/pq/conversations/cv-1');
  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
  // What was opened is first under Recent the next time, with its kind, once the words that found it are gone (#5370).
  await userEvent.keyboard('{Control>}k{/Control}{Backspace}');
@@ -73,7 +73,7 @@ test('a word inside a message is listed under "In messages", but a Conversation 
   ? [{ id: 'cv-2', snippet: 'in its own Conversation' }, { id: 'cv-1', snippet: 'another Conversation' }]
   : [{ id: 'cv-2', snippet: 'the Reels Ideas for next week' }], failed: false });
  const screen = await render(<>
-  <CommandSearch slug="rs" company="co-1" person="p-hits" role="contributor" writer agents={agents} conversations={conversations} messages={hits}/>
+  <CommandSearch slug="pq" company="co-1" person="p-hits" role="contributor" writer agents={agents} conversations={conversations} messages={hits}/>
  </>);
  await userEvent.keyboard('{Control>}k{/Control}');
  const field = screen.getByRole('combobox');
@@ -86,7 +86,7 @@ test('a word inside a message is listed under "In messages", but a Conversation 
  await expect.element(group.getByRole('option', { name: /Weekly plan.*Reels Ideas/ })).toBeVisible();
  await expect.element(screen.getByRole('group', { name: 'Conversations' })).not.toBeInTheDocument();
  await userEvent.keyboard('{Enter}');
- expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-2');
+ expect(push).toHaveBeenCalledWith('/c/pq/conversations/cv-2');
 });
 
 // #1551, Claude review round 1: the four shown under "In messages" are counted after the hits whose Conversations the
@@ -97,7 +97,7 @@ test('four names cannot hide the hit inside a message', async () => {
  const all = async () => [...named, only];
  const hits = async () => ({ items: [...named.map((chat, at) => ({ id: chat.id, snippet: `named ${at}` })), { id: only.id, snippet: 'the one Reels idea' }], failed: false });
  const screen = await render(<>
-  <CommandSearch slug="rs" company="co-1" person="p-named" role="contributor" writer agents={agents} conversations={all} messages={hits}/>
+  <CommandSearch slug="pq" company="co-1" person="p-named" role="contributor" writer agents={agents} conversations={all} messages={hits}/>
  </>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'reels');
@@ -109,7 +109,7 @@ test('four names cannot hide the hit inside a message', async () => {
 
 // #5082: Agents of an earlier release cannot search their Team chats yet, which is no read that failed.
 test('Team chats that wait for the Agents to be updated are said so, with what was found', async () => {
- const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-older" role="viewer" writer={false} agents={agents} conversations={conversations} messages={async () => ({ items: [{ id: 'cv-2', snippet: 'my own heron' }], team: [], failed: false, older: true })}/>);
+ const screen = await render(<CommandSearch slug="pq" company="co-1" person="p-older" role="viewer" writer={false} agents={agents} conversations={conversations} messages={async () => ({ items: [{ id: 'cv-2', snippet: 'my own heron' }], team: [], failed: false, older: true })}/>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'heron');
  await expect.element(screen.getByText('Messages in Team chats can be searched once your Company’s Agents are updated.')).toBeInTheDocument();
@@ -123,7 +123,7 @@ test('a message of a Team chat says its Agent, who said it and the words, and op
  const hits = async () => ({ items: [{ id: 'cv-2', snippet: 'my own heron' }], team: [
   { agent: 'mira', message: 71, who: 'Omar Adel', at, snippet: '…which heron fits?' }, { agent: 'mira', message: 72, who: 'Mira', at, snippet: 'The heron «طائر» fits' },
   { agent: 'lead', message: 9, who: '', at: new Date(Date.now() - 86_400_000).toISOString(), snippet: 'heron' }, { agent: 'unseen', message: 3, who: 'Nour', at, snippet: 'a hidden heron' }], failed: true });
- const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-team" role="viewer" writer={false} agents={agents} conversations={conversations} messages={hits}/>);
+ const screen = await render(<CommandSearch slug="pq" company="co-1" person="p-team" role="viewer" writer={false} agents={agents} conversations={conversations} messages={hits}/>);
  await userEvent.keyboard('{Control>}k{/Control}');
  const field = screen.getByRole('combobox');
  await userEvent.type(field, 'heron');
@@ -135,47 +135,47 @@ test('a message of a Team chat says its Agent, who said it and the words, and op
  expect([...rows[2].querySelectorAll('.pal__said bdi')].every(name => name.getAttribute('dir') === 'auto')).toBe(true);
  await expect.element(screen.getByText('Messages could not all be searched just now.')).toBeInTheDocument();
  await userEvent.keyboard('{ArrowDown}{Enter}');
- expect(push).toHaveBeenCalledWith('/c/rs/team/mira?message=71');
+ expect(push).toHaveBeenCalledWith('/c/pq/team/mira?message=71');
  expect(soughtWords(71)).toBe('heron');
  expect(JSON.stringify({ ...localStorage })).not.toMatch(/heron|71/);
 });
 
 // #5299: a hit in the person's own Conversation opens it at its message; what was said stays out of the browser.
 test('a message of a private Conversation opens the chat at it, and the Conversation is kept under Recent by its own name', async () => {
- push.mockClear(); takeComposerFocus('/c/rs/conversations/cv-2');
- const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-own-hit" role="viewer" writer={false} agents={agents} conversations={conversations} messages={async () => ({ items: [{ id: 'cv-2', snippet: 'my own heron', message: 88 }, { id: 'cv-1', snippet: 'a heron beside a call' }], team: [], failed: false })}/>);
+ push.mockClear(); takeComposerFocus('/c/pq/conversations/cv-2');
+ const screen = await render(<CommandSearch slug="pq" company="co-1" person="p-own-hit" role="viewer" writer={false} agents={agents} conversations={conversations} messages={async () => ({ items: [{ id: 'cv-2', snippet: 'my own heron', message: 88 }, { id: 'cv-1', snippet: 'a heron beside a call' }], team: [], failed: false })}/>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'heron');
  await expect.element(screen.getByRole('option', { name: /my own heron/ })).toHaveAttribute('aria-selected', 'true');
  await userEvent.keyboard('{Enter}');
- expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-2?message=88');
+ expect(push).toHaveBeenCalledWith('/c/pq/conversations/cv-2?message=88');
  expect(soughtWords(88)).toBe('heron');
  // What was said is read where it stands: the cursor is not asked into the message box.
- expect(takeComposerFocus('/c/rs/conversations/cv-2')).toBeNull();
+ expect(takeComposerFocus('/c/pq/conversations/cv-2')).toBeNull();
  expect(JSON.stringify({ ...localStorage })).not.toMatch(/heron|88/);
  await userEvent.keyboard('{Control>}k{/Control}');
  await expect.element(screen.getByRole('option', { name: /^Weekly plan/ })).toBeVisible();
  // One with no message of its own opens the chat as it did.
  await userEvent.type(screen.getByRole('combobox'), 'heron');
  await screen.getByRole('option', { name: /beside a call/ }).click();
- expect(push).toHaveBeenLastCalledWith('/c/rs/conversations/cv-1');
+ expect(push).toHaveBeenLastCalledWith('/c/pq/conversations/cv-1');
 });
 
 // #5304: a Conversation marked Done is looked for as much as one still in the list, and says that it was put away.
 test('an archived Conversation is found by its name and by its words, after the others, says so, and opens', async () => {
  const away = [{ id: 'cv-8', title: 'Week of the fair', agent: 'mira', agentName: 'Mira', at: '2026-11-20T10:00:00Z' }, { id: 'cv-9', title: 'Stand and prices', agent: 'lead', agentName: 'Lead', at: '2026-11-19T10:00:00Z' }];
- const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-away" role="contributor" writer agents={agents} conversations={conversations}
+ const screen = await render(<CommandSearch slug="pq" company="co-1" person="p-away" role="contributor" writer agents={agents} conversations={conversations}
   messages={async (_, q) => ({ items: q === 'week' ? [{ id: 'cv-9', snippet: 'the week it opens', message: 41 }] : [], away: q === 'week' ? away : [], failed: false })}/>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'week');
  await expect.poll(() => names(screen)).toEqual(['Launch-week reportMira · Earlier', 'Weekly planLead · Earlier', 'Week of the fairArchived · Mira · Earlier', 'Stand and pricesArchived · the week it opens · Earlier']);
  await expect.element(screen.getByRole('group', { name: 'In messages' }).getByRole('option')).toHaveAttribute('title', 'Stand and prices · Archived · the week it opens · Earlier');
  await screen.getByRole('option', { name: /^Stand and prices/ }).click();
- expect(push).toHaveBeenLastCalledWith('/c/rs/conversations/cv-9?message=41');
+ expect(push).toHaveBeenLastCalledWith('/c/pq/conversations/cv-9?message=41');
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'week');
  await screen.getByRole('option', { name: /^Week of the fair/ }).click();
- expect(push).toHaveBeenLastCalledWith('/c/rs/conversations/cv-8');
+ expect(push).toHaveBeenLastCalledWith('/c/pq/conversations/cv-8');
 });
 
 // #5304: a Task that holds the words typed somewhere in its title is answered before the Plan board, whose card has them as its name.
@@ -187,7 +187,7 @@ test('a Plan card with the name typed is the row highlighted, though it comes in
  });
  onTestFinished(() => { vi.unstubAllGlobals(); });
  let read = 0;
- const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-late-card" role="contributor" writer plan agents={agents} conversations={conversations} messages={async () => { read++; return { items: [], failed: false }; }}/>);
+ const screen = await render(<CommandSearch slug="pq" company="co-1" person="p-late-card" role="contributor" writer plan agents={agents} conversations={conversations} messages={async () => { read++; return { items: [], failed: false }; }}/>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.fill(screen.getByRole('combobox'), 'tasting box');
  await expect.element(screen.getByRole('option', { name: /^Prices for the tasting box/ })).toBeVisible();
@@ -198,7 +198,7 @@ test('a Plan card with the name typed is the row highlighted, though it comes in
  await expect.poll(() => names(screen)).toEqual(['Tasting box for subscribersArchived · Ideas · Autumn', 'Prices for the tasting box']);
  await expect.element(screen.getByRole('option', { name: /^Tasting box for subscribers/ })).toHaveAttribute('aria-selected', 'true');
  await userEvent.keyboard('{Enter}');
- expect(push).toHaveBeenLastCalledWith('/c/rs/plan/c/c3');
+ expect(push).toHaveBeenLastCalledWith('/c/pq/plan/c/c3');
 });
 
 test('Esc closes it and gives the focus back where it was; the sidebar button opens it too', async () => { const screen = await drawn('owner', true);
@@ -228,7 +228,7 @@ test('an Administrator is offered the Administrator settings, and Enter opens on
  await userEvent.type(owner.getByRole('combobox'), 'backup');
  await expect.element(owner.getByRole('option', { name: /Backup/ })).toBeVisible();
  await userEvent.keyboard('{Enter}');
- expect(push).toHaveBeenCalledWith('/c/rs/settings?section=backup');
+ expect(push).toHaveBeenCalledWith('/c/pq/settings?section=backup');
 });
 
 // #2063: an Agent's Tools and skills is offered under Settings, with where it sits, and Enter opens that Agent's page
@@ -241,7 +241,7 @@ test('typing "skills" offers an Agent\'s Tools and skills, and Enter opens the A
  await expect.element(option).toBeVisible();
  await expect.poll(() => names(screen)).toContain('Tools and skills of LeadAgents');
  await userEvent.keyboard('{Enter}');
- expect(push).toHaveBeenCalledWith('/c/rs/agents/lead/tools#set-h-tools');
+ expect(push).toHaveBeenCalledWith('/c/pq/agents/lead/tools#set-h-tools');
 });
 
 // #917: Backup is the install owner's alone, whatever their Role, so a Contributor who is the install owner is offered
@@ -252,7 +252,7 @@ test('Backup is offered to the install owner alone, whatever their Role', async 
  await userEvent.type(owner.getByRole('combobox'), 'backup');
  await expect.element(owner.getByRole('option', { name: /Backup/ })).toBeVisible();
  await userEvent.keyboard('{Enter}');
- expect(push).toHaveBeenCalledWith('/c/rs/settings?section=backup');
+ expect(push).toHaveBeenCalledWith('/c/pq/settings?section=backup');
 });
 
 test('an Administrator who is not the install owner is offered no Backup', async () => {
@@ -280,7 +280,7 @@ test('with nothing found, a writer asks the main Agent in a new Conversation, or
  await expect.element(screen.getByRole('combobox')).toHaveFocus();
  await userEvent.type(screen.getByRole('combobox'), 'brunch menu');
  await screen.getByRole('button', { name: 'Ask Lead about “brunch menu”' }).click();
- expect(push).toHaveBeenCalledWith('/c/rs/chat');
+ expect(push).toHaveBeenCalledWith('/c/pq/chat');
  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
 });
 
@@ -290,7 +290,7 @@ test('on Settings with an Agent\'s unsaved change, choosing a place keeps the pa
  const screen = await render(<>
   <main className="sov-root" aria-label="Settings"><p>Home</p></main>
   <button type="button" ref={registerSave}>Save</button>
-  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations} messages={messages}/>
+  <CommandSearch slug="pq" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations} messages={messages}/>
  </>);
  seedDraft('mira', { name: 'Mira' }); setDraftValue('mira','name', 'Mira two');
  onTestFinished(() => { restoreDraft(); registerSave(null); });
@@ -310,7 +310,7 @@ test('while the Conversations are still being read, nothing found says so and of
  const reads: ((found: Read) => void)[] = [];
  const slow = () => new Promise<Read>(done => { reads.push(done); });
  const screen = await render(<>
-  <CommandSearch slug="rs" company="co-1" person="p-reads" role="contributor" writer agents={agents} conversations={slow} messages={messages}/>
+  <CommandSearch slug="pq" company="co-1" person="p-reads" role="contributor" writer agents={agents} conversations={slow} messages={messages}/>
  </>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'weekly');
@@ -336,7 +336,7 @@ test('nothing is said to match only once the Tasks and the people were read, and
  vi.stubGlobal('fetch', (address: string) => address.startsWith('/api/board/archive') ? Promise.resolve(Response.json({ cards: [] })) : new Promise<Response>(done => { answer = done; }));
  onTestFinished(() => { vi.unstubAllGlobals(); });
  const people = async () => [{ id: 'p-1', name: 'Zeina', role: 'manager' }];
- const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-work" role="contributor" writer agents={agents} conversations={conversations} messages={messages} people={people}/>);
+ const screen = await render(<CommandSearch slug="pq" company="co-1" person="p-work" role="contributor" writer agents={agents} conversations={conversations} messages={messages} people={people}/>);
  await userEvent.keyboard('{Control>}k{/Control}');
  // A person is found while the Tasks are still on their way.
  await userEvent.type(screen.getByRole('combobox'), 'zeina');
@@ -381,7 +381,7 @@ test('an archived Task is found by its title once two letters are typed, says so
  await userEvent.fill(field, 'reels');
  await expect.poll(() => names(screen)).toEqual(['Shoot three reelsArchived · Launch']);
  await userEvent.keyboard('{Enter}');
- expect(push).toHaveBeenCalledWith('/c/rs/work/kanban?card=t9&board=launch');
+ expect(push).toHaveBeenCalledWith('/c/pq/work/kanban?card=t9&board=launch');
  expect(archives()).toBe(1);
  // Opened again, the box asks again; an archive that could not be read is said, and never "Nothing matches" alone.
  await userEvent.keyboard('{Control>}k{/Control}');
@@ -399,7 +399,7 @@ test('an archived Task is found by its title once two letters are typed, says so
 test('a name found keeps the highlight when messages that hold the word are read after it, and the word is marked in them', async () => {
  let hits: (found: { items: { id: string, snippet: string }[], failed: boolean }) => void = () => {};
  const slow = () => new Promise<{ items: { id: string, snippet: string }[], failed: boolean }>(done => { hits = done; });
- const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-first" role="contributor" writer agents={agents} conversations={conversations} messages={slow}/>);
+ const screen = await render(<CommandSearch slug="pq" company="co-1" person="p-first" role="contributor" writer agents={agents} conversations={conversations} messages={slow}/>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'mira');
  const agent = screen.getByRole('option', { name: /^Mira/ });
@@ -412,16 +412,16 @@ test('a name found keeps the highlight when messages that hold the word are read
  expect(message.element().querySelector('mark')?.textContent).toBe('Mira');
  await expect.element(agent).toHaveAttribute('aria-selected', 'true');
  await userEvent.keyboard('{Enter}');
- expect(push).toHaveBeenCalledWith('/c/rs/chat/mira');
+ expect(push).toHaveBeenCalledWith('/c/pq/chat/mira');
 });
 
 test('with no name found, the first message is highlighted, and Enter opens its Conversation', async () => {
- const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-only" role="contributor" writer agents={agents} conversations={conversations} messages={async () => ({ items: [{ id: 'cv-2', snippet: 'the brochure is ready' }], failed: false })}/>);
+ const screen = await render(<CommandSearch slug="pq" company="co-1" person="p-only" role="contributor" writer agents={agents} conversations={conversations} messages={async () => ({ items: [{ id: 'cv-2', snippet: 'the brochure is ready' }], failed: false })}/>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'brochure');
  await expect.element(screen.getByRole('option', { name: /^Weekly plan/ })).toHaveAttribute('aria-selected', 'true');
  await userEvent.keyboard('{Enter}');
- expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-2');
+ expect(push).toHaveBeenCalledWith('/c/pq/conversations/cv-2');
 });
 
 // #5193: a Task made from an answer holds the answer's words in its title. A word looked for is the message's as much as the
@@ -432,7 +432,7 @@ test('a Task with the word inside its title leaves Enter to the message read aft
  let hits: (found: { items: { id: string, snippet: string }[], failed: boolean }) => void = () => {};
  const slow = () => new Promise<{ items: { id: string, snippet: string }[], failed: boolean }>(done => { hits = done; });
  const found = { items: [{ id: 'cv-2', snippet: 'Pause the weaker brochure, then wait five days' }], failed: false };
- const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-word" role="contributor" writer agents={agents} conversations={conversations} messages={slow}/>);
+ const screen = await render(<CommandSearch slug="pq" company="co-1" person="p-word" role="contributor" writer agents={agents} conversations={conversations} messages={slow}/>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'brochure');
  const task = screen.getByRole('option', { name: /^Pause the weaker/ }), message = screen.getByRole('option', { name: /^Weekly plan/ });
@@ -453,7 +453,7 @@ test('a Task with the word inside its title leaves Enter to the message read aft
 test('a row a person moved to stays the one Enter opens when a slower read puts rows above it', async () => {
  let hits: (found: { items: { id: string, snippet: string }[], failed: boolean }) => void = () => {};
  const slow = () => new Promise<{ items: { id: string, snippet: string }[], failed: boolean }>(done => { hits = done; });
- const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-move" role="contributor" writer agents={agents} conversations={conversations} messages={slow}/>);
+ const screen = await render(<CommandSearch slug="pq" company="co-1" person="p-move" role="contributor" writer agents={agents} conversations={conversations} messages={slow}/>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'li');
  await expect.element(screen.getByRole('option', { name: /^Library/ })).toHaveAttribute('aria-selected', 'true');
@@ -463,7 +463,7 @@ test('a row a person moved to stays the one Enter opens when a slower read puts 
  hits({ items: [{ id: 'cv-1', snippet: 'the list of the launch' }], failed: false });
  await expect.poll(() => names(screen).length).toBeGreaterThan(1);
  await userEvent.keyboard('{Enter}');
- expect(push).toHaveBeenCalledWith('/c/rs/library');
+ expect(push).toHaveBeenCalledWith('/c/pq/library');
 });
 
 // An Administrator's first visit to the main Agent's chat is sent on to its opening Conversation (lib/lead-opening.mjs):
@@ -473,8 +473,8 @@ test('Ask for a new chat hands its words on to the Conversation the new chat sen
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'brunch menu');
  await screen.getByRole('button', { name: 'Ask Lead about “brunch menu”' }).click();
- expect(push).toHaveBeenCalledWith('/c/rs/chat');
- expect(takeComposerFocus('/c/rs/conversations/cv-opening?first=1')).toBe('brunch menu');
+ expect(push).toHaveBeenCalledWith('/c/pq/chat');
+ expect(takeComposerFocus('/c/pq/conversations/cv-opening?first=1')).toBe('brunch menu');
 });
 
 // An action that opens Settings (Invite member) opens the Settings page at its section.
@@ -483,7 +483,7 @@ test('Invite member opens Settings at Members', async () => {
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'invite');
  await screen.getByRole('option', { name: /^Invite/ }).click();
- expect(push).toHaveBeenCalledWith('/c/rs/settings?section=members');
+ expect(push).toHaveBeenCalledWith('/c/pq/settings?section=members');
 });
 
 // Another modal sheet (the Apps sheet, a Card) holds the page: Ctrl K waits until it closes, so nothing is opened under it.
@@ -519,7 +519,7 @@ test('"meta" offers the Meta Ads App, which opens Connect apps on it, and the Me
  const open = vi.fn();
  const screen = await render(<><AppsContext.Provider value={{ company: 'co-1', person: 'p-owner', open }}>
   <SearchBoxButton/>
-  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer={true} agents={agents} roles={readyRoleNames()} conversations={conversations} messages={messages}/>
+  <CommandSearch slug="pq" company="co-1" person="p-owner" role="owner" writer={true} agents={agents} roles={readyRoleNames()} conversations={conversations} messages={messages}/>
  </AppsContext.Provider></>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox', { name: 'Search' }), 'meta');
@@ -531,7 +531,7 @@ test('"meta" offers the Meta Ads App, which opens Connect apps on it, and the Me
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox', { name: 'Search' }), 'meta ads manager');
  await screen.getByRole('option', { name: /^Meta ads manager/ }).click();
- expect(push).toHaveBeenCalledWith('/c/rs/chat?new=ready&role=meta');
+ expect(push).toHaveBeenCalledWith('/c/pq/chat?new=ready&role=meta');
 });
 
 // #3028 review: an App an Owner added to Connect apps is found by its name too. The box asks for the Company's Apps (the
@@ -548,7 +548,7 @@ test('an App an Owner added is found by its name once the box is open, and opens
  const open = vi.fn();
  const screen = await render(<><AppsContext.Provider value={{ company: 'co-added', person: 'p-added', open }}>
   <SignedIn person="p-added"/><SearchBoxButton/>
-  <CommandSearch slug="rs" company="co-added" person="p-added" role="manager" writer={true} agents={agents} conversations={conversations} messages={messages}/>
+  <CommandSearch slug="pq" company="co-added" person="p-added" role="manager" writer={true} agents={agents} conversations={conversations} messages={messages}/>
  </AppsContext.Provider></>);
  expect(asked.filter(url => url.startsWith('/api/company-apps')), 'nothing read while the box is closed').toEqual([]);
  await userEvent.keyboard('{Control>}k{/Control}');
@@ -569,15 +569,15 @@ test('a name saved in this tab shows in the command search at once', async () =>
 });
 
 test('with the Plan board on screen, a place on it found in the box is opened by the board itself, and by the router from any other page (#5009)', async () => {
- await render(<CommandSearch slug="rs" company="co-1" person="p-plan" role="contributor" writer plan agents={agents} conversations={conversations} messages={messages}/>);
+ await render(<CommandSearch slug="pq" company="co-1" person="p-plan" role="contributor" writer plan agents={agents} conversations={conversations} messages={messages}/>);
  const choose = async () => { await userEvent.keyboard('{Control>}k{/Control}'); await userEvent.keyboard('Plan board'); await userEvent.keyboard('{Enter}'); };
  const asked: string[] = [];
  const board = (event: Event) => { asked.push((event as CustomEvent<string>).detail); event.preventDefault(); };
  window.addEventListener(planOpenEvent, board);
- try { await choose(); expect(asked).toEqual(['/c/rs/plan']); expect(push).not.toHaveBeenCalled(); }
+ try { await choose(); expect(asked).toEqual(['/c/pq/plan']); expect(push).not.toHaveBeenCalled(); }
  finally { window.removeEventListener(planOpenEvent, board); }
  await choose();
- expect(push.mock.calls).toEqual([['/c/rs/plan']]);
+ expect(push.mock.calls).toEqual([['/c/pq/plan']]);
 });
 
 // #5334: the box read on the other keyboard, Arabic or Latin, only where what was typed is nowhere, the messages included.
@@ -585,7 +585,7 @@ test('a name typed with the keyboard on the other language is found and opened; 
  let hits: (found: { items: { id: string, snippet: string }[], failed: boolean }) => void = () => {};
  const slow = () => new Promise<{ items: { id: string, snippet: string }[], failed: boolean }>(done => { hits = done; });
  const plans = async () => [...await conversations(), { id: 'cv-3', title: 'خطة أكتوبر', agent: 'lead', agentName: 'Lead', at: '2026-12-01T10:00:00Z' }];
- const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-keys" role="contributor" writer agents={agents} conversations={plans} messages={slow}/>);
+ const screen = await render(<CommandSearch slug="pq" company="co-1" person="p-keys" role="contributor" writer agents={agents} conversations={plans} messages={slow}/>);
  await userEvent.keyboard('{Control>}k{/Control}');
  const field = screen.getByRole('combobox');
  // No message holds the letters of a Latin name typed on Arabic keys, so nothing is waited for.
@@ -601,7 +601,7 @@ test('a name typed with the keyboard on the other language is found and opened; 
  hits({ items: [], failed: false });
  await expect.element(screen.getByRole('option', { name: /^خطة أكتوبر/ })).toHaveAttribute('aria-selected', 'true');
  await userEvent.keyboard('{Enter}');
- expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-3');
+ expect(push).toHaveBeenCalledWith('/c/pq/conversations/cv-3');
 });
 
 // #5370: three results of one search are looked at one after the other without typing the words again.
@@ -615,11 +615,11 @@ const highlighted = (screen: Awaited<ReturnType<typeof drawn>>) => screen.getByR
 
 test('the box opened again after a result was opened holds its words, selected, with what they found and the row opened last', async () => {
  const { screen, open } = await searched();
- await userEvent.keyboard('{Enter}'); expect(push).toHaveBeenLastCalledWith('/c/rs/conversations/cv-1');
+ await userEvent.keyboard('{Enter}'); expect(push).toHaveBeenLastCalledWith('/c/pq/conversations/cv-1');
  // The reads of this opening are not back yet: what was found stands.
  const field = await open(); expect(names(screen)).toEqual(['Launch-week reportMira · Earlier', 'Weekly planLead · Earlier']); expect(highlighted(screen)).toContain('Launch-week report');
  expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(['week', 0, 4]);
- await userEvent.keyboard('{ArrowDown}{Enter}'); expect(push).toHaveBeenLastCalledWith('/c/rs/conversations/cv-2');
+ await userEvent.keyboard('{ArrowDown}{Enter}'); expect(push).toHaveBeenLastCalledWith('/c/pq/conversations/cv-2');
  await open(); expect(highlighted(screen)).toContain('Weekly plan');
  // The first letter typed takes the words' place, and emptied the box shows Recent.
  await userEvent.keyboard('l'); await expect.element(screen.getByRole('combobox', { name: 'Search' })).toHaveValue('l');
@@ -640,7 +640,7 @@ test('the box opens empty after Esc, after a place gone to by its name, and two 
 
 test('a result renamed or gone since is shown as it is now once the box has read again', async () => {
  let now = await conversations(); const reads = vi.fn(async () => now);
- const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-1" role="contributor" writer agents={agents} conversations={reads} messages={messages}/>);
+ const screen = await render(<CommandSearch slug="pq" company="co-1" person="p-1" role="contributor" writer agents={agents} conversations={reads} messages={messages}/>);
  await userEvent.keyboard('{Control>}k{/Control}week'); await expect.poll(() => names(screen)).toHaveLength(2); await userEvent.keyboard('{Enter}');
  now = [{ ...now[1], title: 'Weekly plan, second' }];
  await userEvent.keyboard('{Control>}k{/Control}'); await expect.poll(() => names(screen)).toEqual(['Weekly plan, secondLead · Earlier']); expect(highlighted(screen)).toContain('Weekly plan, second');
@@ -651,7 +651,7 @@ test('the messages, Tasks, archived ones included, and Plan cards found stand wh
  vi.stubGlobal('fetch', vi.fn((url: string) => later(Response.json(url.includes('/addon/api/search') ? { boards: [], cards: [{ id: 'c-1', name: 'Heron card', list: { name: 'Ideas' }, board: { name: 'Plan' } }] }
   : url.includes('/api/board/archive') ? { cards: [{ id: 't-2', title: 'Heron, put away', board: { slug: 'default', name: 'Default' } }] } : url.includes('/api/board/every') ? { boards: [], cards: [{ id: 't-1', title: 'Heron task', board: { slug: 'default', name: 'Default' } }] } : {}))));
  onTestFinished(() => { vi.unstubAllGlobals(); });
- const screen = await render(<CommandSearch slug="rs" company="co-1" person="p-1" role="contributor" writer plan agents={agents} conversations={async () => later(await conversations())} messages={() => later({ items: [{ id: 'cv-2', snippet: 'The heron flies' }], failed: false })}/>);
+ const screen = await render(<CommandSearch slug="pq" company="co-1" person="p-1" role="contributor" writer plan agents={agents} conversations={async () => later(await conversations())} messages={() => later({ items: [{ id: 'cv-2', snippet: 'The heron flies' }], failed: false })}/>);
  await userEvent.keyboard('{Control>}k{/Control}heron'); await expect.poll(() => names(screen)).toHaveLength(4); const found = names(screen);
  await screen.getByRole('option', { name: /Heron task/ }).click(); await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
  answers = false; await userEvent.keyboard('{Control>}k{/Control}'); await expect.element(screen.getByRole('combobox', { name: 'Search' })).toHaveValue('heron');
@@ -661,17 +661,17 @@ test('the messages, Tasks, archived ones included, and Plan cards found stand wh
 });
 
 test('another Company opens with an empty box', async () => {
- const at = (company: string) => <CommandSearch slug="rs" company={company} person="p-1" role="contributor" writer agents={agents} conversations={conversations} messages={messages}/>;
+ const at = (company: string) => <CommandSearch slug="pq" company={company} person="p-1" role="contributor" writer agents={agents} conversations={conversations} messages={messages}/>;
  const screen = await render(at('co-1')); await userEvent.keyboard('{Control>}k{/Control}week'); await expect.poll(() => names(screen)).toHaveLength(2); await userEvent.keyboard('{Enter}');
  await screen.rerender(at('co-2')); await userEvent.keyboard('{Control>}k{/Control}'); await expect.element(screen.getByRole('combobox', { name: 'Search' })).toHaveValue('');
 });
 
 // #5463: the box looks in the Company in view alone, so a person in more than one is told which found nothing.
 test('a search that finds nothing names the Company it looked in, for a person in more than one', async () => {
- const screen = await render(<CompanyHere name="R&S الأمل"><CommandSearch slug="rs" company="co-1" person="p-several" role="contributor" writer agents={agents} conversations={conversations} messages={messages}/></CompanyHere>);
+ const screen = await render(<CompanyHere name="P&Q الأمل"><CommandSearch slug="pq" company="co-1" person="p-several" role="contributor" writer agents={agents} conversations={conversations} messages={messages}/></CompanyHere>);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'backup');
- await expect.element(screen.getByRole('status').filter({ hasText: 'Nothing matches' })).toHaveTextContent('Nothing matches “backup” in R&S الأمل');
- await expect.element(screen.getByRole('strong')).toHaveTextContent('Nothing matches “backup” in R&S الأمل');
- expect([...screen.getByRole('strong').element().querySelectorAll('bdi')].map(one => one.textContent)).toEqual(['backup', 'R&S الأمل']);
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Nothing matches' })).toHaveTextContent('Nothing matches “backup” in P&Q الأمل');
+ await expect.element(screen.getByRole('strong')).toHaveTextContent('Nothing matches “backup” in P&Q الأمل');
+ expect([...screen.getByRole('strong').element().querySelectorAll('bdi')].map(one => one.textContent)).toEqual(['backup', 'P&Q الأمل']);
 });

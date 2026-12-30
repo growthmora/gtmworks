@@ -15,7 +15,7 @@ const company='10000000-0000-0000-0000-000000000001';
 const link='72000000-0000-4000-8000-000000000001', gone='72000000-0000-4000-8000-000000000002';
 const feed={board:{id:'70000000-0000-4000-8000-000000000001',name:'Content plan; December, 2026'},
  cards:[{id:'71000000-0000-4000-8000-000000000001',name:'Launch post',start:new Date('2026-12-08T07:00:00Z'),due:new Date('2026-12-10T09:30:00Z'),complete:false,list:'Doing',number:7},
-  {id:'71000000-0000-4000-8000-000000000002',name:`A card whose name runs on past one line: ${'كلام '.repeat(20)}`,start:null,due:new Date('2026-12-11T00:00:00Z'),complete:true,list:'Done',number:8}],
+  {id:'71000000-0000-4000-8000-000000000002',name:`A card whose name runs on past one line: ${'łódź '.repeat(20)}`,start:null,due:new Date('2026-12-11T00:00:00Z'),complete:true,list:'Done',number:8}],
  items:[{id:'73000000-0000-4000-8000-000000000001',name:'Write the caption\nand the alt text',due:new Date('2026-12-09T15:00:00Z'),checked:false,card:'Launch post'}]};
 /** Who asked the store for which feed, and the feeds it holds: the link switched off or regenerated, `gone`, answers none. */
 const asked=[];
@@ -25,7 +25,7 @@ let addon;
 before(async()=>{ addon=planBoardServer({key,store}); await new Promise(resolve=>addon.listen(0,'127.0.0.1',resolve)); port=addon.address().port; });
 after(()=>{ addon?.closeAllConnections(); addon?.close(); });
 const visitor={'x-gtmworks-gate':key,'x-gtmworks-person':'','x-gtmworks-company':company,'x-gtmworks-role':'visitor',
- 'x-forwarded-prefix':'/c/rs-learning/plan/addon'};
+ 'x-forwarded-prefix':'/c/pq-learning/plan/addon'};
 const ask=(path,headers=visitor)=>fetch(`http://127.0.0.1:${port}/${path}`,{headers});
 
 test('a calendar link is its id and the gate key\'s mark of it, and the gate passes it to the Add-on for a visitor alone so (#1383)',()=>{
@@ -57,7 +57,7 @@ test('a calendar link answers the board\'s dated cards and items as iCalendar wh
  assert.equal((text.match(/BEGIN:VEVENT/g)??[]).length,3);
  // Every line is 75 octets at most, a longer one folded onto lines that start with a space, and unfolded it is whole.
  for(const line of text.split('\r\n')) assert.ok(Buffer.byteLength(line)<=75,line);
- assert.match(text.replace(/\r\n /g,''),new RegExp(`SUMMARY:✓ A card whose name runs on past one line: ${'كلام '.repeat(20)}\r\n`));
+ assert.match(text.replace(/\r\n /g,''),new RegExp(`SUMMARY:✓ A card whose name runs on past one line: ${'łódź '.repeat(20)}\r\n`));
  // Regenerated or switched off, its person no longer reading the board: the store answers none, and the link is missing.
  assert.equal((await ask(calendarPath(key,gone))).status,404);
  // A mark that is not the key's is missing before the store is asked.

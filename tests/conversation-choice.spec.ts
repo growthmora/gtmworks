@@ -44,7 +44,7 @@ const chatOf = async (who: Who) => {
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${people[who][0]}','${lead}','Lead',null)`);
  return conversation;
 };
-const address = (conversation: string) => `/c/rs-learning/conversations/${conversation}`;
+const address = (conversation: string) => `/c/pq-learning/conversations/${conversation}`;
 const send = async (page: Page, words: string) => { await boxOf(page).fill(words); await boxOf(page).press('Enter'); };
 const say = async (page: Page, reply: string) => { await send(page, `REPLY ${reply}`); await expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText(reply, { timeout: 20000 }); };
 const open = async (page: Page, who: Who) => {
@@ -129,7 +129,7 @@ test('a pick shows after a reload and an Engine restart, and another Conversatio
 test('opening a Conversation and sending three messages asks the Engine for no model list, and opening the control asks for one', async ({ page }) => {
  const { conversation } = await open(page, 'manager');
  const lists = () => fake.settings.managed.filter((call: { path?: string }) => String(call.path).startsWith(`/api/model/options?profile=${profile}`)).length;
- await page.goto('/c/rs-learning/inbox'); const before = lists();
+ await page.goto('/c/pq-learning/inbox'); const before = lists();
  await page.goto(address(conversation)); await expect(control(page)).toHaveText('gpt-5.5Low', { timeout: 20000 });
  for (const words of ['One.', 'Two.', 'Three.']) await say(page, words);
  expect(lists() - before).toBe(0);
@@ -173,7 +173,7 @@ test('a Contributor and a Viewer find no control, read none of it and change non
  for (const [key, value] of [['model', 'anthropic/claude-opus-4-6'], ['fast', true], ['effort', 'high'], ['default', undefined]] as const) expect((await post(page, conversation, key, value)).status(), key).toBe(403);
  expect(held()).toEqual(before);
  // Their Activity tab keeps the gauge, Show its reasoning and Plan first.
- await page.goto(`/c/rs-learning/agents/${lead}`);
+ await page.goto(`/c/pq-learning/agents/${lead}`);
  const row = page.locator(`[data-conversation="${conversation}"]`);
  await row.getByRole('button', { name: 'This chat’s options' }).click({ timeout: 20000 });
  const options = row.getByRole('region', { name: 'This chat’s options' });
@@ -188,12 +188,12 @@ test('a Contributor and a Viewer find no control, read none of it and change non
  expect(fake.settings.chat.modelSets.at(-1)).toMatchObject({ model: 'gpt-5.5' });
  await expect(page.getByText(/no longer offered|gone-model/)).toHaveCount(0);
  await page.context().clearCookies();
- await signIn(page, people.viewer[1], '/c/rs-learning/home');
+ await signIn(page, people.viewer[1], '/c/pq-learning/home');
  const now = sets();
  for (const [key, value] of [['model', 'anthropic/claude-opus-4-6'], ['fast', true], ['effort', 'high'], ['reasoning', true]] as const) expect((await post(page, conversation, key, value)).status(), key).toBe(403);
  expect(sets()).toBe(now);
  expect((await readOf(page, conversation, '&models=1')).status()).toBe(404);
- await page.goto(`/c/rs-learning/agents/${lead}`);
+ await page.goto(`/c/pq-learning/agents/${lead}`);
  await expect(page.getByRole('heading', { name: 'Conversations' })).toBeVisible({ timeout: 20000 });
  await expect(page.getByRole('combobox', { name: 'Model for this chat' })).toHaveCount(0); await expect(control(page)).toHaveCount(0);
 });
@@ -207,8 +207,8 @@ test('no control in a new chat, the Team chat or another person\'s Conversation,
  await expect(admin.locator('.chat-usage')).toBeAttached();
  await expect(control(admin)).toHaveCount(0);
  expect([(await post(admin, theirs.conversation, 'effort', 'high')).status(), (await readOf(admin, theirs.conversation, '&choice=1')).status()]).toEqual([403, 403]);
- await admin.goto(`/c/rs-learning/chat/${lead}`); await expect(boxOf(admin)).toBeVisible({ timeout: 20000 }); await expect(control(admin)).toHaveCount(0);
- await admin.goto(`/c/rs-learning/team/${lead}`); await expect(admin.locator('.team-chat .composer')).toBeVisible({ timeout: 20000 }); await expect(control(admin)).toHaveCount(0);
+ await admin.goto(`/c/pq-learning/chat/${lead}`); await expect(boxOf(admin)).toBeVisible({ timeout: 20000 }); await expect(control(admin)).toHaveCount(0);
+ await admin.goto(`/c/pq-learning/team/${lead}`); await expect(admin.locator('.team-chat .composer')).toBeVisible({ timeout: 20000 }); await expect(control(admin)).toHaveCount(0);
  await context.close();
 });
 

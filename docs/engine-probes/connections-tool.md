@@ -75,7 +75,7 @@ A row whose rule is "Recorded" is a question the issue asks as "what happens", w
   `start_install_oauth`), with the configuration built in memory and no `oauth.redirect_uri`, so its link comes back to
   the Engine's loopback, as C8 measured for an App with no way back. A `none` entry is saved after its server answers.
 - **The Agent showing the link.** The fake model does not write a reply from a tool's answer. That the Agent repeats the
-  link in its reply is the tool's own note to the model ("Show any connect_url to the user") and is checked by hand on RS
+  link in its reply is the tool's own note to the model ("Show any connect_url to the user") and is checked by hand on PQ
   Academy, not here.
 - **What the tool's description steers the model to.** It says a bare name is a hosted connector and `mcp: true` an
   App; on this Engine, with no route out, every hosted action is refused (C3, C10). A model that reads "connect Gmail"

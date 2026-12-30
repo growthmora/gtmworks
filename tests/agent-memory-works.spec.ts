@@ -35,7 +35,7 @@ const memoryOf=(profile:string)=>fake.settings.profiles.get(profile)?.config?.me
 test('an Administrator changes how an Agent\'s memory works and gives it a long-term memory once it is ready',async({page})=>{
  const {id,profile}=await scout();
  try {
-  await signIn(page,'omar@example.com',`/c/rs-learning/agents/${id}/memory`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/agents/${id}/memory`);
   const panel=page.getByRole('tabpanel',{name:'Memory'});
   await expect(panel.getByRole('heading',{name:'How its memory works'})).toBeVisible();
   // What the Engine holds, its own defaults on a fresh profile.
@@ -65,7 +65,7 @@ test('an Administrator changes how an Agent\'s memory works and gives it a long-
   await providers.getByRole('radio',{name:/^retaindb/}).click();
   const setup=panel.getByRole('form',{name:'Set up retaindb'});
   await expect(setup.getByText(/^Api Key: not set yet/)).toBeVisible();
-  await expect(setup.getByRole('link',{name:'Open Tools’ keys › Memory'})).toHaveAttribute('href','/c/rs-learning/settings?section=tools#tk-group-memory');
+  await expect(setup.getByRole('link',{name:'Open Tools’ keys › Memory'})).toHaveAttribute('href','/c/pq-learning/settings?section=tools#tk-group-memory');
   await expect(setup.getByLabel('Base Url')).toHaveValue('https://api.retaindb.com');
   await setup.getByLabel('Project').fill('acme');
   await setup.getByRole('button',{name:'Test, then use it'}).click();
@@ -93,7 +93,7 @@ test('a Viewer reads how an Agent\'s memory works and its long-term memory, and 
  await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${viewer}','${id}')`);
  fake.settings.memoryKeysSet.add('retaindb');
  try {
-  await signIn(page,'viewer@example.com',`/c/rs-learning/agents/${id}/memory`);
+  await signIn(page,'viewer@example.com',`/c/pq-learning/agents/${id}/memory`);
   const panel=page.getByRole('tabpanel',{name:'Memory'});
   await expect(panel.getByRole('switch',{name:'Keep notes'})).toHaveAttribute('aria-checked','true');
   await expect(panel.getByRole('switch',{name:'Keep notes'})).toBeDisabled();

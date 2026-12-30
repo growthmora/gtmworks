@@ -6,7 +6,7 @@ import { SidebarEntry } from '@/app/sidebar-entry';
 
 // The segments the Company's layout has below it, and its search, as the app's router gives them (useSelectedLayoutSegments).
 const route = vi.hoisted(() => ({ segments: [] as string[], search: '' }));
-vi.mock('next/navigation', () => ({ useSelectedLayoutSegments: () => route.segments, usePathname: () => `/c/rs-learning/${route.segments.join('/')}`, useSearchParams: () => new URLSearchParams(route.search) }));
+vi.mock('next/navigation', () => ({ useSelectedLayoutSegments: () => route.segments, usePathname: () => `/c/pq-learning/${route.segments.join('/')}`, useSearchParams: () => new URLSearchParams(route.search) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 // #789: the Shell is drawn once by the Company's layout, so which page is open comes from the segments under it.
@@ -34,7 +34,7 @@ function Marked() {
  return <p data-testid="place">{JSON.stringify(place)}</p>;
 }
 const shell = (marks?: ComponentProps<typeof PageMarks>) => <ShellPlace lead="lead" chatAgents={{ c1: 'ads' }}>
- <nav>{[['chat team/lead', 'Chats'], ['work/kanban', 'Kanban board'], ['numbers', 'Numbers'], ['log', 'Activity log']].map(([entry, name]) => <SidebarEntry key={entry} href={`/c/rs-learning/${entry.split(' ')[0]}`} entry={entry}>{name}</SidebarEntry>)}</nav>
+ <nav>{[['chat team/lead', 'Chats'], ['work/kanban', 'Kanban board'], ['numbers', 'Numbers'], ['log', 'Activity log']].map(([entry, name]) => <SidebarEntry key={entry} href={`/c/pq-learning/${entry.split(' ')[0]}`} entry={entry}>{name}</SidebarEntry>)}</nav>
  {marks && <PageMarks {...marks}/>}<Marked/>
 </ShellPlace>;
 const current = () => [...document.querySelectorAll('[aria-current="page"]')].map(link => link.textContent);

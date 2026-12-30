@@ -63,8 +63,8 @@ test('a card made from an image is held by its list, and each act asks for its o
  await keepPlanBoardActs(db,{health:upkeepSchedule(),grantOf:()=>'G'.repeat(43),engineOf:engine.engineOf});
  assert.equal(engine.calls.find(([kind])=>kind==='grant')[1].card,'ls');
  for(const [act,answer] of [['summary','as `summary`'],['checklist','as `checklist`'],['cover','as `image`'],['card','as `card`']]) {
-  const said=actInput({name:'مراجع'},act);
-  assert.match(said,/^A Member, مراجع, asked you /,act);
+  const said=actInput({name:'Rita'},act);
+  assert.match(said,/^A Member, Rita, asked you /,act);
   assert.ok(said.includes('gtmworks_plan_suggest')&&said.includes(answer),act);
   assert.match(said,/you change nothing on the board yourself/,act);
  }

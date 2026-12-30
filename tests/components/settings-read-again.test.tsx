@@ -15,7 +15,7 @@ vi.mock('@/app/member-note-actions', () => ({ saveMemberNote: vi.fn() }));
 afterEach(() => { refresh.mockReset(); });
 
 test('Add-ons that could not be read are asked for again with one press, and shown once they are', async () => {
- const drawn = (initial: [] | null) => <AddonsSection company="c-1" companyName="RS Learning" initial={initial} available/>;
+ const drawn = (initial: [] | null) => <AddonsSection company="c-1" companyName="PQ Learning" initial={initial} available/>;
  const screen = await render(drawn(null));
  await screen.getByRole('button', { name: 'Try again' }).click();
  expect(refresh).toHaveBeenCalledTimes(1);

@@ -16,7 +16,7 @@ import {openedRow} from './opened-row';
 // of its prompt and delivering to the job's own record; the first start after the update turns the switch on, once, and
 // the job keeps its time. Its run then lands in the main Agent's team chat and opens no Conversation for any Member; it
 // is listed, paused, resumed, re-timed and deleted among that Agent's Routines; a Company made after the update has none.
-// RS Learning: Owner (omar@), Manager (manager@); Mona is the main Agent, on its own profile. The Engine is the fake.
+// PQ Learning: Owner (omar@), Manager (manager@); Mona is the main Agent, on its own profile. The Engine is the fake.
 const company='10000000-0000-0000-0000-000000000001';
 const profileOf=(id:string)=>`ag-${id.replaceAll('-','')}`;
 const mona=randomUUID();
@@ -49,7 +49,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await laneRunAsync(`update public.people set language='en' where id::text like '20000000%'`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await laneRunAsync(`do $$ begin
    set local session_replication_role=replica;
    update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
@@ -83,7 +83,7 @@ test('its run lands in the main Agent\'s team chat with the Agent\'s answer, and
  test.setTimeout(120000);
  const before=await conversations();
  fake.settings.cronReply='Good morning, team. Two leads wait on a reply today.';
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${mona}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${mona}`);
  const ran=await page.request.post('/api/agent-routines',{data:{company,agent:mona,action:'run',routine:morning}});
  expect(ran.status()).toBe(200);
  await page.reload();
@@ -100,7 +100,7 @@ test('its run lands in the main Agent\'s team chat with the Agent\'s answer, and
 
 test('it is listed among the main Agent\'s Routines and paused, resumed, re-timed and deleted there; the main Agent\'s page has no row of it',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'manager@example.com','/c/rs-learning/settings?section=routines');
+ await signIn(page,'manager@example.com','/c/pq-learning/settings?section=routines');
  const row=await openedRow(morningRow(page));
  await expect(row.getByRole('switch',{name:'Send the result of “Good morning” to the team chat'})).toHaveAttribute('aria-checked','true');
  await expect(row.locator('.panel-row__d')).toHaveText(/^Every day · 8:30 AM/);
@@ -116,11 +116,11 @@ test('it is listed among the main Agent\'s Routines and paused, resumed, re-time
  await expect(row.locator('.panel-row__d')).toHaveText(/^Every day · 9:15 AM/);
  expect(job()!.schedule.expr).toBe('15 9 * * *');
  // The main Agent's own page names no Good morning.
- await page.goto(`/c/rs-learning/agents/${mona}/settings`);
+ await page.goto(`/c/pq-learning/agents/${mona}/settings`);
  await expect(page.getByRole('main').locator('#set-desc, #set-name, #set-name-val').first()).toBeVisible();
  await expect(page.getByRole('main').locator('#set-checkin')).toHaveCount(0);
  await expect(page.getByRole('main').getByText('Good morning',{exact:true})).toHaveCount(0);
- await page.goto('/c/rs-learning/settings?section=routines');
+ await page.goto('/c/pq-learning/settings?section=routines');
  await openedRow(morningRow(page));
  await morningRow(page).getByRole('button',{name:'Change when “Good morning” runs'}).click();
  await morningRow(page).getByRole('button',{name:'Delete “Good morning”'}).click();

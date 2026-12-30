@@ -9,13 +9,13 @@ select plan(76);
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('a9500000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f9500000-0000-0000-0000-000000000001', 'Lead', true, 'co-10000000000000000000000000000001'),
  ('a9500000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f9500000-0000-0000-0000-000000000002','Ads',false,'default'),
  ('a9500000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','f9500000-0000-0000-0000-000000000003','SEO',false,'default'),
- ('a9500000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000003','f9500000-0000-0000-0000-000000000004','Aleem Ads',false,'default');
--- An Administrator of Aleem alone, to show one Company's Administrator reaches no other Company's links.
+ ('a9500000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000003','f9500000-0000-0000-0000-000000000004','Alder Ads',false,'default');
+-- An Administrator of Alder alone, to show one Company's Administrator reaches no other Company's links.
 insert into auth.users(id,email) values
- ('a9500000-0000-0000-0000-000000000010','aleem-admin@example.test'),
+ ('a9500000-0000-0000-0000-000000000010','alder-admin@example.test'),
  ('a9500000-0000-0000-0000-000000000011','nour@example.test'),
  ('a9500000-0000-0000-0000-000000000012','late@example.test');
-insert into public.people(id,name) values ('a9500000-0000-0000-0000-000000000010','Aleem Admin');
+insert into public.people(id,name) values ('a9500000-0000-0000-0000-000000000010','Alder Admin');
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000003','a9500000-0000-0000-0000-000000000010','owner');
 
 -- Nobody but the server reads a link, and the secret itself is never a column.
@@ -68,7 +68,7 @@ select is((select array_agg(agent_id) from public.company_link_agents),array['a9
 
 set local role service_role;
 -- Opening the page asks whether the link is open, which uses nothing.
-select is((select company||' '||role from public.invite_link_open(encode(extensions.digest(repeat('b',64),'sha256'),'hex'))),'RS Learning contributor','an open link names its Company and its Role');
+select is((select company||' '||role from public.invite_link_open(encode(extensions.digest(repeat('b',64),'sha256'),'hex'))),'PQ Learning contributor','an open link names its Company and its Role');
 select is((select inviter||' '||label||' '||array_to_string(agents,',') from public.invite_link_open(encode(extensions.digest(repeat('b',64),'sha256'),'hex'))),
  (select name||' Nour Salah Ads' from public.people where id='20000000-0000-0000-0000-000000000001'),'an open link names who invited the Person, the Agents and the name typed for them');
 select is((select used_at from public.company_links),null,'asking leaves the link unused');

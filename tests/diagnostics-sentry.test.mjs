@@ -37,25 +37,25 @@ test('with SENTRY_DSN one throwing action sends exactly one event, with its tags
   assert.deepEqual(kept.map(integration => integration.name), ['OnUncaughtException']);
 
   const form = new FormData();
-  form.set('company', '0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90'); form.set('slug', 'rs-learning');
+  form.set('company', '0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90'); form.set('slug', 'pq-learning');
   const failure = new Error(`invite failed for key service-role-value-1234 with token ${'x'.repeat(40)} and code 123456`);
   failure.status = 422;
   const action = withActionLog('changeMember', async () => { throw failure; }, { write() {}, env });
   await assert.rejects(action(form), /invite failed/);
   assert.equal(events.length, 1);
   const [event] = events;
-  assert.deepEqual(event.tags, { event: 'server_action_failed', action: 'changeMember', company: 'rs-learning', release: 'v9.9.9' });
+  assert.deepEqual(event.tags, { event: 'server_action_failed', action: 'changeMember', company: 'pq-learning', release: 'v9.9.9' });
   assert.match(event.message, /invite failed for key \[redacted\]/);
   assert.match(event.exception.values[0].value, /\[redacted\]/);
   assert.match(event.exception.values[0].value, /\[digits\]/);
   assert.ok(!JSON.stringify(event).includes('service-role-value-1234'));
   // Next hands the same thrown action to onRequestError after withActionLog: it is not sent a second time. Another error
   // of the request is one event of its own, with its path and no query.
-  reportRequestError(failure, { path: '/c/rs/settings?tab=members' });
+  reportRequestError(failure, { path: '/c/pq/settings?tab=members' });
   assert.equal(events.length, 1);
-  reportRequestError(new Error('render failed'), { path: '/c/rs/settings?tab=members' });
+  reportRequestError(new Error('render failed'), { path: '/c/pq/settings?tab=members' });
   assert.equal(events.length, 2);
-  assert.deepEqual([events[1].tags.event, events[1].tags.path], ['request_error', '/c/rs/settings']);
+  assert.deepEqual([events[1].tags.event, events[1].tags.path], ['request_error', '/c/pq/settings']);
 });
 
 test('with SENTRY_DSN one client error within the limit sends one event; over the limit sends none', async () => {
@@ -79,14 +79,14 @@ test('beforeSend redacts the message, each exception value and each frame\'s var
   const token = 'Z'.repeat(40);
   const clean = beforeSend({
     event_id: 'abc123',
-    tags: { event: 'server_action_failed', action: 'saveThing', path: '/c/rs?code=123456', company: 'rs-learning', release: 'v9.9.9', person: 'a@example.test' },
+    tags: { event: 'server_action_failed', action: 'saveThing', path: '/c/pq?code=123456', company: 'pq-learning', release: 'v9.9.9', person: 'a@example.test' },
     message: `failed with ${token} and code 123456`,
     exception: { values: [{ type: 'Error', value: `cause ${token} and 654321`, stacktrace: { frames: [{ filename: `lib/${token}/x.mjs?token=abc123`, function: token, lineno: 3, colno: 4, vars: { password: token, code: '123456', count: 2 } }] } }] },
     request: { data: { password: 'secret' }, cookies: { session: 'cookie-value' }, headers: { authorization: 'Bearer secret' }, query_string: 'code=123456' },
     breadcrumbs: [{ message: 'the last step' }], user: { id: 'person-id' }, extra: { token },
   }, {});
   assert.equal(clean.event_id, 'abc123');
-  assert.deepEqual(clean.tags, { event: 'server_action_failed', action: 'saveThing', path: '/c/rs', company: 'rs-learning', release: 'v9.9.9' });
+  assert.deepEqual(clean.tags, { event: 'server_action_failed', action: 'saveThing', path: '/c/pq', company: 'pq-learning', release: 'v9.9.9' });
   assert.doesNotMatch(clean.message, /ZZZZ/);
   assert.match(clean.message, /\[redacted\].*\[digits\]/);
   assert.doesNotMatch(clean.exception.values[0].value, /ZZZZ|654321/);
@@ -117,7 +117,7 @@ test('a separately loaded copy of the reporter sends through the one started ins
   const { events } = await started(env);
   // Next compiles a route or an action into its own server entry; this is that entry's second copy of the module.
   const copy = await import('../lib/error-reporting.mjs?second-entry');
-  copy.reportActionFailure('fromCopy', new Error('boom'), { env, slug: 'rs-learning' });
+  copy.reportActionFailure('fromCopy', new Error('boom'), { env, slug: 'pq-learning' });
   assert.equal(events.length, 1);
   assert.equal(events[0].tags.action, 'fromCopy');
 });

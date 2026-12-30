@@ -38,15 +38,15 @@ test('gtmworks sign-in claude runs the Engine\'s own Claude sign-in in the Compa
  assert.match(getText,/sh \.\/install\.sh sign-in "\$provider" --company "\$company"/);
  // The real installer runs here, because it owns the lookup and the container the sign-in runs in.
  writeFileSync(join(m.dir,'install.sh'),readFileSync('scripts/install.sh','utf8').replace('release_image=',`release_image=${ref('v1.10.0')}`).replace('sandbox_image=',`sandbox_image=${sandboxRef('v1.10.0')}`));
- const row='http://gtmworks-engine-first:8642|RS Learning\n';
+ const row='http://gtmworks-engine-first:8642|PQ Learning\n';
  // By the Company's name: the record names the Engine, and the Engine's own sign-in runs in it on its root profile.
  writeFileSync(m.env.DB_FILE,row);
- const named=m.gtmworks(['sign-in','claude','--company','RS Learning']);
+ const named=m.gtmworks(['sign-in','claude','--company','PQ Learning']);
  ok(named,'sign-in by name');
- assert.match(named.stdout,/Signing RS Learning in to Claude on its Engine: gtmworks-engine-first/);
+ assert.match(named.stdout,/Signing PQ Learning in to Claude on its Engine: gtmworks-engine-first/);
  assert.match(named.stdout,/https:\/\/claude\.example\/oauth/);
  const docker=m.docker();
- assert.match(docker,/exec -T db psql .*-v company=RS Learning/);
+ assert.match(docker,/exec -T db psql .*-v company=PQ Learning/);
  assert.match(docker,/exec -i -u hermes gtmworks-engine-first hermes auth add anthropic --type oauth --no-browser/);
  // By the Company's id, the same Engine.
  m.clear();
@@ -64,15 +64,15 @@ test('gtmworks sign-in claude runs the Engine\'s own Claude sign-in in the Compa
  assert.match(two.stderr,/More than one Company .* is named Same/);
  assert.doesNotMatch(m.docker(),/auth add anthropic/);
  // A record whose address names no Engine container of this install: refused, and nothing is run.
- m.clear(); writeFileSync(m.env.DB_FILE,'http://db:5432|RS Learning\n');
- const stray=m.gtmworks(['sign-in','claude','--company','RS Learning']);
+ m.clear(); writeFileSync(m.env.DB_FILE,'http://db:5432|PQ Learning\n');
+ const stray=m.gtmworks(['sign-in','claude','--company','PQ Learning']);
  assert.notEqual(stray.status,0);
  assert.match(stray.stderr,/names no Engine of this install/);
  assert.doesNotMatch(m.docker(),/auth add anthropic/);
  // The whole address must name an Engine of this install: no trailing path, port or host part slips past the check.
  for(const address of ['http://gtmworks-engine-first:9999','http://gtmworks-engine-first:8642/other','http://gtmworks-engine-first.evil:8642','https://gtmworks-engine-first:8642']) {
-  m.clear(); writeFileSync(m.env.DB_FILE,`${address}|RS Learning\n`);
-  const refused=m.gtmworks(['sign-in','claude','--company','RS Learning']);
+  m.clear(); writeFileSync(m.env.DB_FILE,`${address}|PQ Learning\n`);
+  const refused=m.gtmworks(['sign-in','claude','--company','PQ Learning']);
   assert.notEqual(refused.status,0,address);
   assert.match(refused.stderr,/names no Engine of this install/,address);
   assert.doesNotMatch(m.docker(),/auth add anthropic/,address);

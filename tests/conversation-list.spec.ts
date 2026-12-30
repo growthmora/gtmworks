@@ -75,7 +75,7 @@ test('the sidebar lists the person\'s Conversations by title, newest first, an u
  test.setTimeout(120000);
  await talks([{words:'Plan the spring ads',title:'Spring ads'},{words:'Write the December newsletter for the accounting course'},
   {words:'Manager only words',title:'Manager plans',person:manager},{words:'Find three new audiences',title:'Audiences',agent:faye,on:fayeProfile}]);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await expect(sidebar(page).first()).toContainText('Audiences',{timeout:20000});
  await expect(sidebar(page).nth(1)).toContainText('Write the December newsletter for the accounting course');
  await expect(sidebar(page).nth(2)).toContainText('Spring ads');
@@ -98,14 +98,14 @@ test('moving between two pages of the Company makes no new Engine read for the s
   // Both Agents' sessions are read now, whenever the test before this one read each.
   await moveServerClockOn(16000);
   const from=Date.now(), earlier=listReads();
-  if(attempt===1) await signIn(page,'omar@example.com','/c/rs-learning/home'); else await page.goto('/c/rs-learning/home');
+  if(attempt===1) await signIn(page,'omar@example.com','/c/pq-learning/home'); else await page.goto('/c/pq-learning/home');
   await expect(page.locator('#sb-recent')).toContainText('Fresh one',{timeout:20000});
   // The count sees the lists' own reads: the ones that drew the sidebar are in it.
   await expect.poll(()=>listReads()-earlier,{timeout:20000}).toBe(2);
   const before=listReads();
   await page.locator('#sb-recent').getByRole('link',{name:'Fresh one'}).click();
   await expect(page).toHaveURL(new RegExp(`/conversations/${conversation}$`));
-  await page.goto('/c/rs-learning/conversations');
+  await page.goto('/c/pq-learning/conversations');
   await expect(page.locator('.cv-list')).toContainText('Fresh one');
   const made=listReads()-before;
   if(Date.now()-from<15000) { expect(made).toBe(0); break; }
@@ -116,7 +116,7 @@ test('moving between two pages of the Company makes no new Engine read for the s
 test('renaming writes the title on the Engine, and the list and the chat head show it',async({page})=>{
  test.setTimeout(120000);
  const {conversation,session}=await talk({words:'Draft the webinar invite'});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  const row=page.locator('#sb-recent .thread-row').filter({hasText:'Draft the webinar invite'});
  await expect(row).toBeVisible({timeout:20000});
  await row.hover();
@@ -149,7 +149,7 @@ test('renaming writes the title on the Engine, and the list and the chat head sh
 test('archiving moves a Conversation to All conversations\' Archived list, and writing in it brings it back',async({page})=>{
  test.setTimeout(150000);
  const {conversation,session}=await talk({words:'Shelve this one',title:'To shelve'});
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const row=page.locator('#sb-recent .thread-row').filter({hasText:'To shelve'});
  await expect(row).toBeVisible({timeout:20000});
  await row.hover();
@@ -158,25 +158,25 @@ test('archiving moves a Conversation to All conversations\' Archived list, and w
  await expect(page.getByText('Archived',{exact:true})).toBeVisible();
  expect(fake.settings.archivedSessions.has(`${profile}:${session}`)).toBe(true);
  await expect(page.locator('#sb-recent')).not.toContainText('To shelve');
- await page.goto('/c/rs-learning/conversations?tab=archived');
+ await page.goto('/c/pq-learning/conversations?tab=archived');
  await expect(page.locator('.cv-list')).toContainText('To shelve',{timeout:20000});
- await page.goto('/c/rs-learning/conversations');
+ await page.goto('/c/pq-learning/conversations');
  await expect(page.locator('.cv-body')).not.toContainText('To shelve');
  // Writing in it brings it back: the session's mark is cleared.
- await page.goto(`/c/rs-learning/conversations/${conversation}`);
+ await page.goto(`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByText('Archived. Writing here brings it back.')).toBeVisible({timeout:20000});
  const box=page.getByLabel('Message',{exact:true});
  await box.fill('One more thing');
  await box.press('Enter');
  await expect.poll(()=>fake.settings.archivedSessions.has(`${profile}:${session}`),{timeout:20000}).toBe(false);
- await page.goto('/c/rs-learning/conversations');
+ await page.goto('/c/pq-learning/conversations');
  await expect(page.locator('.cv-list')).toContainText('To shelve',{timeout:20000});
 });
 
 test('All conversations pages by 50 and searches titles and previews',async({page})=>{
  test.setTimeout(240000);
  await talks(Array.from({length:52},(_,n)=>({words:`Batch words ${n}`,...(n===3?{title:'The odd title'}:{})})));
- await signIn(page,'omar@example.com','/c/rs-learning/conversations');
+ await signIn(page,'omar@example.com','/c/pq-learning/conversations');
  const rows=page.locator('.cv-list .cv-row');
  await expect(rows).toHaveCount(50,{timeout:30000});
  // The seed's general channel was made today, after these, and the tests before opened or wrote in their Conversations
@@ -198,7 +198,7 @@ test('All conversations pages by 50 and searches titles and previews',async({pag
 test('after an Agent is deleted on the Engine, its Conversations leave every list',async({page})=>{
  test.setTimeout(150000);
  await talk({words:'Faye\'s second idea',title:'Faye idea',agent:faye,on:fayeProfile});
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await expect(page.locator('#sb-recent')).toContainText('Faye idea',{timeout:20000});
  const removed=await fetch(`${fake.managementAddress}/api/profiles/${fayeProfile}`,{method:'DELETE',headers:{authorization:`Bearer ${fake.settings.key}`}});
  expect(removed.status).toBe(200);
@@ -206,7 +206,7 @@ test('after an Agent is deleted on the Engine, its Conversations leave every lis
  // them are looked for in both lists each time: one of an hour old or more can leave on its own, by the worker's drift check.
  await moveServerClockOn(16000);
  await expect.poll(async()=>{
-  await page.goto('/c/rs-learning/conversations'); await page.locator('.cv-list').waitFor(); await expect(page.locator('#sb-recent')).toContainText('Fresh one');
+  await page.goto('/c/pq-learning/conversations'); await page.locator('.cv-list').waitFor(); await expect(page.locator('#sb-recent')).toContainText('Fresh one');
   const drawn=`${await page.locator('.cv-list').textContent()} ${await page.locator('#sb-recent').textContent()}`;
   return ['Faye idea','Audiences'].filter(title=>drawn.includes(title));
  },{timeout:90000,intervals:[5000]}).toEqual([]);
@@ -215,12 +215,12 @@ test('after an Agent is deleted on the Engine, its Conversations leave every lis
 test('with the Engine stopped, the sidebar keeps its last list',async({page})=>{
  test.setTimeout(120000);
  await talk({words:'Kept while stopped',title:'Still here'});
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await expect(page.locator('#sb-recent')).toContainText('Still here',{timeout:20000});
  await stopFake();
  // Past the read's freshness on the server's clock the list is asked for again, and the Engine does not answer.
  await moveServerClockOn(16000);
- await page.goto('/c/rs-learning/conversations');
+ await page.goto('/c/pq-learning/conversations');
  await expect(page.locator('#sb-recent')).toContainText('Still here',{timeout:20000});
  await expect(page.locator('.cv-list')).toContainText('Still here');
  await page.reload();

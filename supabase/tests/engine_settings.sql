@@ -7,7 +7,7 @@ insert into public.hermes_agents(id,company_id,name,profile) values
  ('e8000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002','Elsewhere settings agent','co-10000000000000000000000000000002');
 set local role authenticated;
 
--- The Owner of RS Learning logs a change: the Agent, the setting and both values.
+-- The Owner of PQ Learning logs a change: the Agent, the setting and both values.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select lives_ok($$select public.log_engine_setting('10000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000001','memory.memory_char_limit','2200'::jsonb,'2600'::jsonb)$$,'the Owner logs a setting change');
 select is((select concat_ws('|',subject,action,agent_id::text,details->>'setting',details->>'old',details->>'new') from public.company_log

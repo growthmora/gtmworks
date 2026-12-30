@@ -32,7 +32,7 @@ server {
         proxy_pass http://@ENGINE_HOST@/assets/;
     }
 
-    location /engine/rs-learning/ {
+    location /engine/pq-learning/ {
         auth_request /_gate;
         error_page 401 403 = @missing;
         proxy_http_version 1.1;
@@ -42,7 +42,7 @@ server {
         # (HERMES_DASHBOARD_PUBLIC_URL), so the request reaches it as if from there.
         proxy_set_header Host @ENGINE_HOST@;
         proxy_set_header Origin http://@ENGINE_HOST@;
-        proxy_set_header X-Forwarded-Prefix /engine/rs-learning;
+        proxy_set_header X-Forwarded-Prefix /engine/pq-learning;
         proxy_set_header Authorization "Bearer @ENGINE_KEY@";
         proxy_set_header Cookie "";
         proxy_read_timeout 1h;

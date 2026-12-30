@@ -8,7 +8,7 @@ import { i18n } from '../lib/i18n.mjs';
 // which no Engine in this lane answers (#3284).
 const {t}=i18n();
 
-const numbersPath='/c/rs-learning/numbers';
+const numbersPath='/c/pq-learning/numbers';
 
 test('the Numbers page lists what waits on its reader from their own list',async({page})=>{
  const placeholders=await watchPlaceholders(page);
@@ -36,11 +36,11 @@ test('the Numbers page lists what waits on its reader from their own list',async
  await page.frameLocator('iframe[name="gw-plan"]').getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Kanban'}).click();
  await expect(page.locator('.board')).toBeVisible();
  await page.locator(`.shell-rail a[href="${numbersPath}"]`).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/numbers$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/numbers$/);
  await expect(tiles).toHaveCount(6);
  const last30=page.getByRole('link',{name:t('numbersLast30')});
  await last30.click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/numbers\?period=30$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/numbers\?period=30$/);
  await expect(last30).toHaveAttribute('aria-current','true');
  await expect(tiles).toHaveCount(6);
  // No app reports a figure, so none counts (#134): each stays unavailable through the change of period.
@@ -73,7 +73,7 @@ test('while its figures are slow Numbers keeps its title and period switch over 
  await asAdmin(agentWeek.unset); await asAdmin(agentWeek.set);
  let figures:Awaited<ReturnType<typeof holdReads>>|undefined;
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   const placeholder=page.locator('.numbers-page [aria-busy="true"]');
   const tiles=page.locator('.kpis .kpi');
   const switcher=page.getByRole('group',{name:t('numbersPeriod')});
@@ -86,7 +86,7 @@ test('while its figures are slow Numbers keeps its title and period switch over 
   expect(await page.evaluate(()=>(window as unknown as {routerOpened?:number}).routerOpened),'the page came through the router').toBe(1);
   await expect(placeholder).toHaveText(t('numbersLoading'));
   await expect(placeholder.locator('.kpis > .sk')).toHaveCount(6);
-  await expect(page).toHaveURL(/\/c\/rs-learning\/numbers$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/numbers$/);
   await expect(page.locator('.sidebar')).toBeVisible();
   await expect(page.getByRole('heading',{level:1,name:t('numbers')})).toBeVisible();
   await expect(switcher).toBeVisible();
@@ -100,7 +100,7 @@ test('while its figures are slow Numbers keeps its title and period switch over 
   const last30=switcher.getByRole('link',{name:t('numbersLast30')});
   await last30.focus(); await page.keyboard.press('Enter');
   await expect(placeholder).toBeVisible();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/numbers\?period=30$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/numbers\?period=30$/);
   await expect(page.getByRole('heading',{level:1,name:t('numbers')})).toBeVisible();
   await expect(last30).toHaveAttribute('aria-current','true');
   await expect(last30).toBeFocused();

@@ -12,7 +12,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('next/link', () => ({ __esModule: true, default: (props: ComponentProps<'a'>) => <a {...props} onClick={event => { event.preventDefault(); props.onClick?.(event); }}/> }));
 const drawn: { unmount: () => unknown }[] = [];
@@ -44,7 +44,7 @@ async function open({ messages = [] as ConversationMessage[], refuse = null as s
  }));
  const draw = async () => {
   const screen = await render(<div className="gw" style={{ height: 700, display: 'flex' }}><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: id(1) }}><CallableAgentsProvider agents={agents.map(name => ({ id: name, connection_id: name, name, status: 'idle' as const }))}>
-   <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={false} more={false} nextOffset={30}
+   <TeamChat slug="pq-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={false} more={false} nextOffset={30}
     record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages, usage: null, pending: false, failed: false, working: null, canStop: false }}/></CallableAgentsProvider></ComposerPlaceProvider></div>);
   drawn.push(screen); return screen;
  };

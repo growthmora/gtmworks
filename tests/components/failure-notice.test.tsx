@@ -16,7 +16,7 @@ function browserFetch(message: string) {
  }));
  return reports;
 }
-const action = () => window.fetch('/c/rs-learning/numbers', { method: 'POST', headers: { 'next-action': 'a1' } });
+const action = () => window.fetch('/c/pq-learning/numbers', { method: 'POST', headers: { 'next-action': 'a1' } });
 // The notice decides in the page's next task, which a page that is going never runs; the test runs that task itself.
 const nextTask = () => vi.runOnlyPendingTimersAsync();
 

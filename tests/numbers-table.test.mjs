@@ -9,7 +9,7 @@ const egp=value=>[{currency:'EGP',value:String(value)}],usd=value=>[{currency:'U
 const ads=(rows,other=[])=>({state:'read',...days,at:200,other,rows:Object.entries(rows).map(([campaign,spend])=>({campaign,ids:[],spend}))});
 const row=(campaign,count,revenue)=>({campaign,count,...revenue?{revenue}:{}});
 const odoo=(sales,leads,known=[],more={})=>({state:'read',...days,known,sales:{state:'read',at:100,rows:sales},leads:{state:'read',at:90,rows:leads},...more});
-const winter='حملة الشتاء – خصم 20%';
+const winter='Winter sale – save 20%';
 const why=reason=>({why:reason}),absent=why('absent'),apart=why('apart'),unread=why('unread');
 const of=(table,name,kind='campaign')=>{ const {kind:_,name:__,idle:___,...cells}=table.rows.find(one=>one.name===name&&one.kind===kind); return cells; };
 
@@ -70,15 +70,15 @@ test('readings of other days give no cost of a sale',()=>{
 
 test('the rows are ordered by any column, what is unavailable last either way, and no currency is ranked against another',()=>{
  const cells=(name,more)=>({kind:'campaign',name,spend:absent,leads:0,sales:0,revenue:[],cost:absent,...more});
- const rows=[cells('b',{spend:egp(5),leads:3,cost:{currency:'EGP',value:5}}),cells('حملة',{spend:egp(100),leads:1}),{...cells(null,{leads:9}),kind:'none'},cells('a10',{spend:usd(900),leads:3}),cells('a9',{spend:egp(0),leads:why('unread')}),cells('c',{spend:usd(1000)})];
+ const rows=[cells('b',{spend:egp(5),leads:3,cost:{currency:'EGP',value:5}}),cells('drive',{spend:egp(100),leads:1}),{...cells(null,{leads:9}),kind:'none'},cells('a10',{spend:usd(900),leads:3}),cells('a9',{spend:egp(0),leads:why('unread')}),cells('c',{spend:usd(1000)})];
  const names=(by,down)=>ordered(rows,by,down).map(one=>one.name);
- assert.deepEqual(names('spend',true),['حملة','b','c','a10','a9',null]);
- assert.deepEqual(names('spend',false),['a9','b','حملة','a10','c',null]);
- assert.deepEqual(names('leads',true),[null,'a10','b','حملة','c','a9']);
- assert.deepEqual(names('leads',false),['c','حملة','a10','b',null,'a9']);
+ assert.deepEqual(names('spend',true),['drive','b','c','a10','a9',null]);
+ assert.deepEqual(names('spend',false),['a9','b','drive','a10','c',null]);
+ assert.deepEqual(names('leads',true),[null,'a10','b','drive','c','a9']);
+ assert.deepEqual(names('leads',false),['c','drive','a10','b',null,'a9']);
  assert.deepEqual(names('cost',false)[0],'b');
- assert.deepEqual(names('name',false),['a9','a10','b','c','حملة',null]);
- assert.deepEqual(names('name',true),['حملة','c','b','a10','a9',null]);
+ assert.deepEqual(names('name',false),['a9','a10','b','c','drive',null]);
+ assert.deepEqual(names('name',true),['drive','c','b','a10','a9',null]);
 });
 
 // #5160: the visits a Google Analytics app counted, joined by the campaign's id in the ads app.

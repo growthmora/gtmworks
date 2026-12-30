@@ -38,7 +38,7 @@ select is((select count(*)::int from public.channel_notes where channel_id=(sele
 reset role;
 insert into public.channel_notes(company_id,channel_id,kind,invitation_id,invitee_name,actor_id,actor_name)
  select '10000000-0000-0000-0000-000000000001',(select id from general),'invite',i.id,
-  case i.label when 'delivery' then 'Delivery' else 'Mona' end,'20000000-0000-0000-0000-000000000001','عمر'
+  case i.label when 'delivery' then 'Delivery' else 'Mona' end,'20000000-0000-0000-0000-000000000001','Omar'
  from invited i;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
@@ -68,7 +68,7 @@ select throws_ok($$select public.post_channel_message((select id from general),g
  'an invited person who has not joined writes nothing in the channel');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is((select array_agg(kind||':'||invitee_name||':'||actor_name order by invitee_name) from public.channel_notes where channel_id=(select id from general)),
- array['invite:Delivery:عمر','invite:Mona:عمر'],'the Owner reads one quiet line per invitation, naming who invited and the name from the email');
+ array['invite:Delivery:Omar','invite:Mona:Omar'],'the Owner reads one quiet line per invitation, naming who invited and the name from the email');
 select is((select count(*)::int from public.channel_notes where channel_id=(select id from general)),2,'one line per invitation');
 select is((select count(*)::int from public.channel_messages where channel_id=(select id from general)),0,'a note is not a message');
 select is((select count(*)::int from public.channel_runs),0,'and starts no Run');

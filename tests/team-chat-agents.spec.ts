@@ -60,7 +60,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 test('an Agent messages another from its team chat: both chats show both sides, and the asking Agent carries on once',async({page})=>{
  test.setTimeout(180000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${mona}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${mona}`);
  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible();
  await send(page,'Ask Reach for the leads');
  // Mona's own message to Reach, under Mona's name, sent to Reach; then Reach's reply with Reach's face and name.
@@ -85,7 +85,7 @@ test('an Agent messages another from its team chat: both chats show both sides, 
  await noWrapper(page);
  // Reach's own team chat, which the Engine made for the message: Mona's message with Mona's face and name, to Reach,
  // then Reach's reply under its own name.
- await page.goto(`/c/rs-learning/team/${reach}`);
+ await page.goto(`/c/pq-learning/team/${reach}`);
  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Reach'})).toBeVisible();
  const from=page.locator('.msg[data-kind=fromAgent]');
  await expect(from).toHaveCount(1);
@@ -101,7 +101,7 @@ test('an Agent messages another from its team chat: both chats show both sides, 
 
 test('a message to the Engine\'s root profile, and its reply, are plain lines naming that profile in the sender\'s chat',async({page})=>{
  test.setTimeout(180000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${mona}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${mona}`);
  await send(page,'Ask the root for a ping');
  const to=page.locator('.note[data-kind=profileTo]');
  await expect(to).toHaveCount(1,{timeout:20000});
@@ -116,7 +116,7 @@ test('a message to the Engine\'s root profile, and its reply, are plain lines na
 
 test('a reply too long for the Engine\'s notice is drawn whole, once, on the web and to an Outside assistant, and never as undelivered',async({page,browser})=>{
  test.setTimeout(180000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${mona}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${mona}`);
  await send(page,'Ask Reach in full for the leads');
  const reply=page.locator('.msg[data-kind=fromAgent]').filter({hasText:'مصدر 24'});
  await expect(reply).toHaveCount(1,{timeout:20000});
@@ -131,7 +131,7 @@ test('a reply too long for the Engine\'s notice is drawn whole, once, on the web
  const flow=await outsideAssistantTokens(browser,'omar@example.com','Claude');
  const client=await connectOutsideAssistant(flow.tokens.access_token);
  try {
-  const result=await client.callTool({name:'read_team_chat',arguments:{company:'rs-learning',agent:mona}});
+  const result=await client.callTool({name:'read_team_chat',arguments:{company:'pq-learning',agent:mona}});
   const text=(result.content as Array<{type:string,text?:string}>).find(part=>part.type==='text')?.text||'';
   expect(result.isError,text).toBeFalsy();
   const messages=JSON.parse(text).messages as Array<{kind?:string,body:string,author_name:string,to?:string}>;
@@ -141,14 +141,14 @@ test('a reply too long for the Engine\'s notice is drawn whole, once, on the web
   for(const raw of ['[IMPORTANT','INTERNAL NOTIFICATION','dm_delivery']) expect(text).not.toContain(raw);
  } finally { await client.close(); await flow.context.close(); }
  // Reach's own chat holds its reply once, under its own name.
- await page.goto(`/c/rs-learning/team/${reach}`);
+ await page.goto(`/c/pq-learning/team/${reach}`);
  await expect(page.locator('.msg[data-author=agent] .bubble').filter({hasText:'مصدر 24'})).toHaveCount(1);
 });
 
 test('several Agents asked at once are named one by one, and each reply is its own message under its Agent\'s face and name',async({page})=>{
  test.setTimeout(180000);
  fake.settings.messageAgentOutcome=target=>target===profileOf(nour)?{status:'pending',error:'No outcome within the bound.'}:null;
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${mona}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${mona}`);
  await send(page,'Ask all three what is live');
  const asked=page.locator('.msg[data-kind=toAgent]').filter({hasText:'What is live now?'});
  await expect(asked).toHaveCount(3,{timeout:20000});
@@ -177,7 +177,7 @@ test('several Agents asked at once are named one by one, and each reply is its o
 test('a message the Engine refused to send says it was not delivered, alone and beside one that went',async({page})=>{
  test.setTimeout(180000);
  fake.settings.messageAgentRefuses=target=>target==='Nobody'?'No teammate named \'Nobody\' on this install.':null;
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${mona}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${mona}`);
  await send(page,'Ask Nobody alone');
  const undelivered=page.locator('.note[data-kind=undelivered]');
  await expect(page.locator('.note[data-kind=profileTo]').filter({hasText:'Are you there?'})).toHaveCount(1,{timeout:20000});

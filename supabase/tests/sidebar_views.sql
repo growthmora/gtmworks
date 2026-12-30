@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(12);
 -- #3426: each person's sidebar view in a Company is one row, written by set_sidebar_view and read by sidebar_view_kept
 -- (since the cutover of #3489, #3500), each as the signed-in Member for their own row only; a Viewer keeps theirs too, null puts the default back, and a Member of
--- another Company keeps or reads nothing here. RS Learning: 1 Owner, 4 Viewer; b3426… is a Member of the second Company.
+-- another Company keeps or reads nothing here. PQ Learning: 1 Owner, 4 Viewer; b3426… is a Member of the second Company.
 insert into auth.users (instance_id,id,aud,role,email,email_confirmed_at,created_at,updated_at,raw_app_meta_data,raw_user_meta_data,confirmation_token,email_change,email_change_token_new,recovery_token) values
  ('00000000-0000-0000-0000-000000000000','b3426000-0000-0000-0000-000000000001','authenticated','authenticated','sidebar-view-other@example.com',now(),now(),now(),'{"provider":"email","providers":["email"]}','{}','','','','');
 insert into public.people(id,name) values ('b3426000-0000-0000-0000-000000000001','Other Company');

@@ -25,7 +25,7 @@ function reader({role='owner'}={}) {
   if(name==='company_app_agents') return {data:agents,error:null};
   return {data:null,error:{message:`unexpected ${name}`}};
  },from:table=>{
-  if(table==='people') { const who={select:()=>who,eq:()=>who,maybeSingle:async()=>({data:{name:'Omar Abdo'},error:null})}; return who; }
+  if(table==='people') { const who={select:()=>who,eq:()=>who,maybeSingle:async()=>({data:{name:'Omar Hale'},error:null})}; return who; }
   if(table==='members') { const member={select:()=>member,eq:()=>member,is:()=>member,maybeSingle:async()=>({data:role?{role}:null,error:null})}; return member; }
   assert.equal(table,'kanban_cards');
   const where={}; let change=null; let listing=false;
@@ -124,9 +124,9 @@ test('a drop asks the Engine for its own column: leaving Review reopens, Blocked
   // A Task is completed with a line of evidence, which names the person who moved it.
   assert.deepEqual(await change(db,id,{column:'done'}),{state:'changed'});
   assert.equal(kanban.tasks[0].status,'done');
-  assert.equal(kanban.runs.filter(run=>run.task_id===id).at(-1)?.summary,'Moved to Done by Omar Abdo');
+  assert.equal(kanban.runs.filter(run=>run.task_id===id).at(-1)?.summary,'Moved to Done by Omar Hale');
   // The same line under their name, without which the Activity names the Agent (#2984): an Agent may copy the summary.
-  assert.deepEqual(kanban.comments.filter(comment=>comment.task_id===id).map(comment=>[comment.author,comment.body]),[['Omar Abdo','Moved to Done by Omar Abdo']]);
+  assert.deepEqual(kanban.comments.filter(comment=>comment.task_id===id).map(comment=>[comment.author,comment.body]),[['Omar Hale','Moved to Done by Omar Hale']]);
   // A done Task goes back to Ready, which the Engine takes.
   assert.deepEqual(await change(db,id,{column:'ready'}),{state:'changed'});
   assert.equal(kanban.tasks[0].status,'ready');
@@ -212,7 +212,7 @@ test('a Card with no Agent the board would not show the reader is not theirs to 
 // comment, naming the person. A Card under a name that is not a line is moved under a line the same way. The Engine logs
 // it as an edit of the Card, as any other change of it.
 const space=`cs-${company.replaceAll('-','')}`;
-const lines=[{slug:'rs-learning',name:'RS Learning',description:'The online platform.'},{slug:'courses',name:'Offline courses',description:'Workshops in Cairo.'}];
+const lines=[{slug:'pq-learning',name:'PQ Learning',description:'The online platform.'},{slug:'courses',name:'Offline courses',description:'Workshops in Cairo.'}];
 const withLines=async fake=>{
  assert.equal((await makeSharedSpace(await companyEngine(company),company)).state,'provided');
  fake.settings.skills.get(space).set('business-lines',businessLinesSkill(lines));
@@ -223,14 +223,14 @@ test('a Card\'s line changes to another line and to Whole Company, each change o
  try {
   await withLines(fake);
   const kanban=fake.settings.kanban;
-  const id=kanban.task({title:'January offer',status:'todo',tenant:'rs-learning'}).id;
+  const id=kanban.task({title:'January offer',status:'todo',tenant:'pq-learning'}).id;
   const db=reader();
   const comments=()=>kanban.comments.filter(one=>one.task_id===id).map(one=>[one.author,one.body]);
   assert.deepEqual(await change(db,id,{line:'courses'}),{state:'changed'});
   assert.equal(kanban.tasks[0].tenant,'courses');
   assert.deepEqual(await change(db,id,{line:null}),{state:'changed'});
   assert.equal(kanban.tasks[0].tenant,null);
-  assert.deepEqual(comments(),[['gtmworks','Line changed: rs-learning -> courses, by Omar Abdo'],['gtmworks','Line changed: courses -> none, by Omar Abdo']]);
+  assert.deepEqual(comments(),[['gtmworks','Line changed: pq-learning -> courses, by Omar Hale'],['gtmworks','Line changed: courses -> none, by Omar Hale']]);
   // The line the Card already has changes nothing and leaves no comment, and says it changed nothing (#2138).
   assert.deepEqual(await change(db,id,{line:null}),{state:'changed',same:true});
   assert.equal(comments().length,2);
@@ -246,12 +246,12 @@ test('a Card under a name that is not a line is moved under a line, and a typed 
   const kanban=fake.settings.kanban;
   const old=kanban.task({title:'Spring launch ads',status:'todo',tenant:'Spring launch'}).id;
   const db=reader();
-  assert.deepEqual(await change(db,old,{line:'rs-learning'}),{state:'changed'});
-  assert.equal(kanban.tasks[0].tenant,'rs-learning');
-  assert.deepEqual(kanban.comments.filter(one=>one.task_id===old).map(one=>one.body),['Line changed: Spring launch -> rs-learning, by Omar Abdo']);
+  assert.deepEqual(await change(db,old,{line:'pq-learning'}),{state:'changed'});
+  assert.equal(kanban.tasks[0].tenant,'pq-learning');
+  assert.deepEqual(kanban.comments.filter(one=>one.task_id===old).map(one=>one.body),['Line changed: Spring launch -> pq-learning, by Omar Hale']);
   // Only one of the Company's lines or Whole Company: a typed name, a slug no line has or an old name is refused.
   for(const line of ['Spring launch','webinars','',42,undefined]) assert.deepEqual(await change(db,old,{line}),{state:'invalid'});
-  assert.equal(kanban.tasks[0].tenant,'rs-learning');
+  assert.equal(kanban.tasks[0].tenant,'pq-learning');
   // A Card of an Agent hidden from the reader is not theirs to change.
   const hidden=kanban.task({title:'Seo keywords',status:'ready',assignee:profileOf(seo)}).id;
   assert.deepEqual(await change(db,hidden,{line:'courses'}),{state:'missing'});
@@ -284,8 +284,8 @@ test('a Task\'s priority and model are changed on the Engine, each on its own', 
   assert.deepEqual(await change(db,id,{model:{provider:'openrouter',model:''}}),{state:'invalid'});
   // Each write is attributed to the person in the Task's comments, as a comment and a review are.
   assert.deepEqual(kanban.comments.filter(comment=>comment.task_id===id).map(comment=>[comment.author,comment.body]),[
-   ['Omar Abdo','Priority changed to 5 by Omar Abdo'],['Omar Abdo','Priority changed to -2 by Omar Abdo'],
-   ['Omar Abdo','Model changed to openrouter: fake-model by Omar Abdo'],['Omar Abdo','Model cleared by Omar Abdo']]);
+   ['Omar Hale','Priority changed to 5 by Omar Hale'],['Omar Hale','Priority changed to -2 by Omar Hale'],
+   ['Omar Hale','Model changed to openrouter: fake-model by Omar Hale'],['Omar Hale','Model cleared by Omar Hale']]);
   // Each write sends one field only, and its Engine event names it.
   const sent=fake.settings.managementRequests.filter(request=>request.method==='PATCH').map(request=>Object.keys(request.body).sort());
   assert.deepEqual(sent,[['priority'],['priority'],['model_override','provider_override'],['clear_model_override']]);
@@ -307,7 +307,7 @@ test('a child link is added and removed on the Engine, and a Task of an Agent hi
   assert.deepEqual(await change(db,parent,{stopChild:child}),{state:'changed'});
   assert.deepEqual(kanban.links,[]);
   assert.deepEqual(kanban.comments.filter(comment=>comment.task_id===parent).map(comment=>[comment.author,comment.body]),[
-   ['Omar Abdo',`Child linked: ${child} by Omar Abdo`],['Omar Abdo',`Child unlinked: ${child} by Omar Abdo`]]);
+   ['Omar Hale',`Child linked: ${child} by Omar Hale`],['Omar Hale',`Child unlinked: ${child} by Omar Hale`]]);
   assert.deepEqual(await change(db,parent,{child:parent}),{state:'invalid'});
   const hidden=kanban.task({title:'Seo keywords',status:'todo',assignee:profileOf(seo)}).id;
   assert.deepEqual(await change(db,parent,{child:hidden}),{state:'missing'});
@@ -325,11 +325,11 @@ test('Complete sends the person\'s completion summary, which the Engine keeps as
   assert.deepEqual(await change(reader(),id,{column:'done',summary:'Launched the course, 42 sign-ups.'}),{state:'changed'});
   assert.equal(kanban.tasks[0].status,'done');
   assert.equal(kanban.tasks[0].result,'Launched the course, 42 sign-ups.');
-  assert.equal(kanban.runs.filter(run=>run.task_id===id).at(-1)?.summary,'Moved to Done by Omar Abdo\n\nLaunched the course, 42 sign-ups.');
+  assert.equal(kanban.runs.filter(run=>run.task_id===id).at(-1)?.summary,'Moved to Done by Omar Hale\n\nLaunched the course, 42 sign-ups.');
   // An empty summary still completes with the line naming the person, as a drop does.
   const other=kanban.task({title:'Weekly report',status:'ready'}).id;
   assert.deepEqual(await change(reader(),other,{column:'done'}),{state:'changed'});
-  assert.equal(kanban.runs.filter(run=>run.task_id===other).at(-1)?.summary,'Moved to Done by Omar Abdo');
+  assert.equal(kanban.runs.filter(run=>run.task_id===other).at(-1)?.summary,'Moved to Done by Omar Hale');
  } finally { await fake.close(); }
 });
 
@@ -380,7 +380,7 @@ test('a status the Task window moves is attributed to the person, and a board dr
   assert.deepEqual(await change(db,id,{column:'blocked',fromWindow:true}),{state:'changed'});
   assert.equal(kanban.tasks[0].status,'blocked');
   assert.deepEqual(kanban.comments.filter(comment=>comment.task_id===id).map(comment=>[comment.author,comment.body]),[
-   ['Omar Abdo','Status changed to blocked by Omar Abdo']]);
+   ['Omar Hale','Status changed to blocked by Omar Hale']]);
   const dropped=kanban.task({title:'Dropped by the board',status:'ready'}).id;
   assert.deepEqual(await change(db,dropped,{column:'triage'}),{state:'changed'});
   assert.equal(kanban.tasks.find(task=>task.id===dropped).status,'triage');

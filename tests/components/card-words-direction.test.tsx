@@ -3,11 +3,11 @@ import { render } from 'vitest-browser-react';
 import { CardWindow } from '@/app/card-window';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 
-// #1042, RS Academy's Marketing board: an Agent's or a person's own words on a Card (its waiting question, a comment, its
+// #1042, PQ Academy's Marketing board: an Agent's or a person's own words on a Card (its waiting question, a comment, its
 // summary and a run's note) are laid out in their main language by word count, never their first letter. An Arabic line
 // that starts with an English word, or holds an Agent's profile id, still reads right to left, in the English interface
 // too, and the English runs inside it are isolated so each reads in place.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/board', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/board', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/board-live', () => ({ useCardChanges: () => {} }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -15,8 +15,8 @@ const question = 'Feature request لـ Owner (عمر): gtmworks مفيهوش ا�
 const withId = 'طلب من الشات (وكيل المحتوى/SEO، بروفايل ag-8823e92ef312f4867aa523e5d9fd5108).';
 const english = 'Draft the December posts for عمر';
 // A comment is Markdown (#1038): each of its paragraphs is a line of its own, laid out in its own main language.
-const twoLines = `${question}\n\nPlease read https://rs.academy/blog/post-1 first`;
-const withLink = 'راجع https://rs.academy/blog/post-1 النهاردة';
+const twoLines = `${question}\n\nPlease read https://pq.example/blog/post-1 first`;
+const withLink = 'راجع https://pq.example/blog/post-1 النهاردة';
 const withDigits = 'راجع الطلب 123abc النهاردة';
 const withHyphen = 'كلّم Jean‑Luc و Anne-Marie عن خطة الإعلانات بتاعة الشهر الجاي النهاردة';
 const withApostrophe = 'اقرا كتاب O’Reilly عن التسويق، والفصل اللي اسمه Don\'t Panic، وابعتلي رأيك فيه النهاردة';
@@ -41,7 +41,7 @@ const styled = async () => {
 const opened = async (read: CompanyCard) => {
  await styled();
  vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board/card?') ? Response.json({ card: read }) : new Promise<Response>(() => {}));
- const screen = await render(<><div dir="ltr"><div className="gw"><CardWindow company="rs-learning" id={read.id} me="p1" seen={null} writer={false} cardHref={id => `#${id}`}
+ const screen = await render(<><div dir="ltr"><div className="gw"><CardWindow company="pq-learning" id={read.id} me="p1" seen={null} writer={false} cardHref={id => `#${id}`}
   fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/></div></div></>);
  return screen;
 };
@@ -59,10 +59,10 @@ test('the waiting question and a comment that start with an English word but are
  const notes = [...document.querySelectorAll<HTMLElement>('.lg-note')];
  expect(notes.map(note => note.getAttribute('dir'))).toEqual(['rtl', 'ltr', 'rtl', 'rtl', 'rtl', 'rtl', 'rtl']);
  expect(notes.map(note => [...note.querySelectorAll<HTMLElement>('.de-b')].map(line => [line.textContent, line.getAttribute('dir'), getComputedStyle(line).direction])), 'each line in its own main language')
-  .toEqual([[[question, 'rtl', 'rtl']], [[english, 'ltr', 'ltr']], [[question, 'rtl', 'rtl'], ['Please read https://rs.academy/blog/post-1 first', 'ltr', 'ltr']], [[withLink, 'rtl', 'rtl']], [[withApostrophe, 'rtl', 'rtl']], [[withDigits, 'rtl', 'rtl']], [[withHyphen, 'rtl', 'rtl']]]);
+  .toEqual([[[question, 'rtl', 'rtl']], [[english, 'ltr', 'ltr']], [[question, 'rtl', 'rtl'], ['Please read https://pq.example/blog/post-1 first', 'ltr', 'ltr']], [[withLink, 'rtl', 'rtl']], [[withApostrophe, 'rtl', 'rtl']], [[withDigits, 'rtl', 'rtl']], [[withHyphen, 'rtl', 'rtl']]]);
  expect(runs(notes[0]), 'the English runs in an Arabic comment are isolated').toEqual([['Feature request', 'ltr'], ['Owner', 'ltr'], ['gtmworks', 'ltr'], ['insights', 'ltr']]);
  expect(runs(notes[1]), 'the Arabic name in an English comment is isolated').toEqual([['عمر', 'rtl']]);
- expect(runs(notes[3]), 'a link inside Arabic is one run').toEqual([['https://rs.academy/blog/post-1', 'ltr']]);
+ expect(runs(notes[3]), 'a link inside Arabic is one run').toEqual([['https://pq.example/blog/post-1', 'ltr']]);
  expect(runs(notes[4]), 'a Latin word with an apostrophe is one run').toEqual([['O’Reilly', 'ltr'], ['Don\'t Panic', 'ltr']]);
  expect(runs(notes[5]), 'an id that starts with digits is one run').toEqual([['123abc', 'ltr']]);
  expect(runs(notes[6]), 'a name with any hyphen is one run').toEqual([['Jean‑Luc', 'ltr'], ['Anne-Marie', 'ltr']]);

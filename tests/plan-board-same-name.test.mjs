@@ -8,7 +8,7 @@ import { drawn, pageInNode, textOf } from './plan-board-page.mjs';
 // Two Members named Ahmed Hassan stood as the same line in every list the Plan board gives people to choose from: who a
 // card is given to, whom a comment mentions, who the board is filtered by, and who is taken off it. The store gives their
 // usernames for those who share a name, and the page says them. The board's page in node.
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'admin', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }));
 const { held } = await page.module('state');
 const board = await page.module('board');

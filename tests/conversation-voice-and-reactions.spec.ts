@@ -57,7 +57,7 @@ const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{
 const openOwn=async(page:Page)=>{
  const conversation=randomUUID();
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead',null)`);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  return conversation;
 };
@@ -92,7 +92,7 @@ test('asked by voice in a private Conversation, in Arabic and in English, the Ag
  const english=await hears(page,'Good morning, three things today','ltr');
  expect(english).not.toBe(arabic);
  expect(await statusFor(page,english)).toBe(200);
- const other=await browser.newPage(); await signIn(other,'reviewer@example.com','/c/rs-learning');
+ const other=await browser.newPage(); await signIn(other,'reviewer@example.com','/c/pq-learning');
  expect(await statusFor(other,english)).toBe(404);
  await other.close();
  const out=await browser.newPage(); expect(await statusFor(out,english)).toBe(404); await out.close();
@@ -116,7 +116,7 @@ test('a voice note a person attaches goes to the Agent in both kinds of chat, by
  await reply.locator('.steps__toggle').click();
  await expect(reply.locator('.step').first()).toContainText('Listening to a recording');
  await expect(page.locator('.msg[data-author=person]').last()).toContainText('رسالة صوتية.ogg');
- await page.goto(`/c/rs-learning/team/${lead}`);
+ await page.goto(`/c/pq-learning/team/${lead}`);
  await giveFile(composer,'pick',{name:'call.m4a',type:'audio/mp4',body:'sound'});
  await send(page,'What do they say?');
  await expect.poll(()=>String(fake.settings.runs.at(-1)?.input)).toMatch(/^@file:\S+\/attachments\/call(-\d+)?\.m4a\n\nMessage from [^:]+: What do they say\?/);
@@ -168,8 +168,8 @@ test('the Agent\'s reaction is on the person\'s message while it still works, ch
 
 test('in a Team chat every Member hears the voice note and sees the reaction, with no reload, and someone outside the Company hears nothing',async({page,browser})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
- const viewer=await browser.newPage(); await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
+ const viewer=await browser.newPage(); await signIn(viewer,'viewer@example.com',`/c/pq-learning/team/${lead}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  fake.settings.writingHold=true; fake.settings.reply=()=>'Here it is, everyone.';
  fake.settings.liveSteps=()=>{
@@ -221,8 +221,8 @@ test('an Agent that answers with a reaction alone leaves the reaction and no rep
 
 test('in a Team chat a reaction alone is the whole answer for every Member, and nobody sees the marker or an unanswered message',async({page,browser})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
- const viewer=await browser.newPage(); await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
+ const viewer=await browser.newPage(); await signIn(viewer,'viewer@example.com',`/c/pq-learning/team/${lead}`);
  for(const each of [page,viewer]) await expect(each.locator('.msg[data-author=person]').first()).toBeVisible({timeout:20000});
  const replies=await page.locator('.msg[data-author=agent]').count();
  for(const each of [page,viewer]) await watchForMarker(each);
@@ -263,7 +263,7 @@ for(const [name,width,height] of [['a computer',1440,900],['a phone',390,844]] a
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  fake.settings.sessions.set(session,{profile,messages:written()});
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await hears(page,englishWords,'ltr');
  const arabic=page.locator('.msg[data-author=agent]').first();
  await arabic.getByText('Read the words').click();

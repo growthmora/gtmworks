@@ -40,7 +40,7 @@ const loaded=(image:ReturnType<Page['locator']>)=>expect.poll(()=>image.evaluate
 async function asked(page:Page,questions:object,ask:string,before='') {
  const conversation=randomUUID();
  await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  if(before) { await box(page).fill(`REPLY ${before}`); await box(page).press('Enter'); await expect(page.locator('li[data-author=agent][data-reply] .bubble--agent')).toHaveText(before,{timeout:20000}); }
  await box(page).fill(`CALL clarify ${JSON.stringify(questions)}\nREPLY Thank you.`); await box(page).press('Enter');

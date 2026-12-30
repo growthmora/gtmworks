@@ -6,7 +6,7 @@ import { laneHermes } from './lane-hermes';
 import { dropKept } from './drop-kept';
 import { openApps, signIn } from './sign-in';
 
-// #3042: Settings › Apps and the Connect apps sheet tell only what is true. RS Learning has Lead, its main Agent on the
+// #3042: Settings › Apps and the Connect apps sheet tell only what is true. PQ Learning has Lead, its main Agent on the
 // Company's profile, and Writer on a profile of its own, in the fake Engine.
 // - An app whose own test has not answered yet waits for nothing from the person: it is listed under Connected, and moves
 //   to Waiting for you only once its test says it waits.
@@ -39,7 +39,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${writer}','${company}');
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
@@ -64,7 +64,7 @@ test('Connect apps lists an app still being checked under Connected, and moves i
  // Each app's own test is held, as a slow Engine holds it.
  const held:Route[]=[]; let open=false;
  await page.route(url=>url.pathname==='/api/company-apps'&&url.searchParams.has('test'),route=>{ if(open) void route.continue(); else held.push(route); });
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await openApps(page);
  const card=(name:string)=>sheetOf(page).locator('.app-card').filter({has:page.getByRole('heading',{level:5,name,exact:true})});
  await expect(card('Notion').locator('.app__state')).toHaveText('Checking…');
@@ -82,7 +82,7 @@ test('Connect apps lists an app still being checked under Connected, and moves i
 
 test('an Add whose Activity line could not be written says added with its line missing, and Add again writes the line once',async({page})=>{
  const fn='public.record_app_connected(uuid,text,uuid,text[],text)';
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await openApps(page);
  const sheet=sheetOf(page);
  await expect(sheet.locator('#apps-own')).toBeVisible();
@@ -111,8 +111,8 @@ test('an Add whose Activity line could not be written says added with its line m
 
 test('a preset added for two Agents, one failing, keeps each Agent\'s outcome as its card becomes the added server\'s',async({page})=>{
  fake.settings.serverCreateFail.add(`${writerProfile}:odoo`);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
- await page.goto('/c/rs-learning/settings?section=apps');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
+ await page.goto('/c/pq-learning/settings?section=apps');
  await page.locator('#apps-q').fill('odoo');
  await expect(page.locator('.app__name')).toHaveText(['Odoo']);
  await page.getByRole('link',{name:'Connect Odoo'}).click();
@@ -130,8 +130,8 @@ test('a preset added for two Agents, one failing, keeps each Agent\'s outcome as
 
 test('a preset whose Activity line could not be written is finished from the App page it became',async({page})=>{
  const fn='public.record_app_connected(uuid,text,uuid,text[],text)';
- await signIn(page,'omar@example.com','/c/rs-learning/home');
- await page.goto('/c/rs-learning/settings?section=apps');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
+ await page.goto('/c/pq-learning/settings?section=apps');
  await page.locator('#apps-q').fill('open design');
  await expect(page.locator('.app__name')).toHaveText(['Open Design']);
  await page.getByRole('link',{name:'Connect Open Design'}).click();

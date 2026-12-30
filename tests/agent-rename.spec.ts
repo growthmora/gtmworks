@@ -49,7 +49,7 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/agents/${agent}/settings`);
+const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/pq-learning/agents/${agent}/settings`);
 const nameOf=async()=>(await laneRowsAsync(`select name from public.hermes_agents where id='${agent}'`))[0]?.name;
 
 test('a Manager renames the Agent with the bar: the Engine profile keeps its id, and the page, the sidebar, the chat and the log say the new name',async({page})=>{
@@ -81,7 +81,7 @@ test('a Manager renames the Agent with the bar: the Engine profile keeps its id,
  await expect(page.locator('.sidebar .agent-tile .agent-tile__name')).toContainText(['Docs Desk']);
  await expect(page.locator('.sidebar .agent-tile .agent-tile__name')).not.toContainText(['FAQ Tuesday']);
  // The chat's title, the "+" menu and the "@" list offer it by its new name.
- await page.goto(`/c/rs-learning/chat/${agent}`);
+ await page.goto(`/c/pq-learning/chat/${agent}`);
  await expect(page.getByRole('heading',{level:2,name:'Docs Desk'})).toBeVisible();
  const plus=page.getByRole('button',{name:/^More: attach/});
  await plus.click();
@@ -94,19 +94,19 @@ test('a Manager renames the Agent with the bar: the Engine profile keeps its id,
  await box.fill('@faq');
  await expect(page.getByRole('option').filter({hasText:'FAQ Tuesday'})).toHaveCount(0);
  // The Activity log reads the line in words: the Manager, the old name and the new one.
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  await expect(page.getByText('changed the name in the settings of Docs Desk').first()).toBeVisible({timeout:20000});
 });
 
 test('a Conversation with a reply made before the rename shows the new name on its sender line, in its message box and in All conversations',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${chat}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${chat}`);
  const turn=page.locator('.turn--agent').first();
  await expect(turn.locator('.sender bdi')).toHaveText('Docs Desk',{timeout:20000});
  await expect(turn.locator('.sender')).not.toContainText('FAQ Tuesday');
  await expect(turn.locator('.bubble--agent')).toContainText('Open Settings and choose your account.');
  await expect(page.getByRole('textbox',{name:'Message'})).toHaveAttribute('placeholder','Write to Docs Desk…');
  await expect(page.locator('.chat__sub')).toHaveText('Private');
- await page.goto('/c/rs-learning/conversations');
+ await page.goto('/c/pq-learning/conversations');
  const row=page.locator('.cv-list .cv-row').filter({hasText:'How do I reset my password?'});
  await expect(row).toBeVisible({timeout:20000});
  await expect(row.locator('.cv-face')).toHaveAttribute('title','Docs Desk');
@@ -161,7 +161,7 @@ test('a Manager reads Name as a row for an Agent still on the Company\'s shared 
    ('${sharing}','${company}','${randomUUID()}','Old Helper',false,'co-'||replace('${company}','-',''),now());
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${sharing}');
  end $$;`);
- await signIn(page,'manager@example.com',`/c/rs-learning/agents/${sharing}/settings`);
+ await signIn(page,'manager@example.com',`/c/pq-learning/agents/${sharing}/settings`);
  const overlay=page.getByRole('main');
  // About's read, which says whether the profile is the Agent's own, has landed: it too is read-only here.
  await expect(overlay.locator('#set-about')).toBeVisible();
@@ -199,9 +199,9 @@ test('a name saved beside an About the Engine refuses is drawn at once, and the 
 // page, app/settings-redraw.ts): the sidebar, drawn by the layout, draws the saved name at once, and the bar's line stays
 // while the page under it is drawn again.
 test('after a move inside Settings, a saved name is drawn in the sidebar at once, beside the line for what was not saved',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/settings?section=agents');
+ await signIn(page,'manager@example.com','/c/pq-learning/settings?section=agents');
  await page.locator(`#sov-ag-${agent}`).click();
- await expect(page).toHaveURL(`/c/rs-learning/agents/${agent}/settings`);
+ await expect(page).toHaveURL(`/c/pq-learning/agents/${agent}/settings`);
  const overlay=page.getByRole('main');
  const field=overlay.locator('#set-name');
  fake.settings.managedFail=(method,path)=>method!=='GET'&&path.includes(`/api/profiles/${profile}/description`)?500:null;

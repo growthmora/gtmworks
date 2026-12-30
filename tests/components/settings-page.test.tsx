@@ -21,7 +21,7 @@ afterEach(() => { vi.useRealTimers(); push.mockReset(); sessionStorage.clear(); 
 
 // The Owner's Settings open on Your account, as the server draws them (its own parts are proved where they are drawn).
 const account = () => render(<>
- <SettingsChrome t={i18n().t} slug="rs-learning" role="owner" installOwner section="account">
+ <SettingsChrome t={i18n().t} slug="pq-learning" role="owner" installOwner section="account">
   <p>Your account</p>
  </SettingsChrome>
 </>);
@@ -37,7 +37,7 @@ test('on a phone the list is a column of sections and the open section takes its
  await page.viewport(390, 900);
  // The bare address is the list on a phone: its groups' names and Find a setting, a column of sections, not a strip.
  const list = await render(<>
-  <SettingsChrome t={i18n().t} slug="rs-learning" role="owner" installOwner section="account" list>
+  <SettingsChrome t={i18n().t} slug="pq-learning" role="owner" installOwner section="account" list>
    <p>Your account</p>
   </SettingsChrome>
  </>);
@@ -77,7 +77,7 @@ test('the sections sit in their groups', async () => {
 test('Settings are a page: the main landmark named Settings fills the place the frame gives it, its list 220 px wide, with no dialog', async () => {
  await page.viewport(1440, 900);
  const screen = await render(<div style={{ position: 'fixed', left: 64, top: 84, width: 1376, height: 816, display: 'flex', flexDirection: 'column' }}>
-  <div style={{ flex: '1 1 auto', minHeight: 0 }}><SettingsChrome t={i18n().t} slug="rs-learning" role="owner" installOwner section="account"><p>Your account</p></SettingsChrome></div>
+  <div style={{ flex: '1 1 auto', minHeight: 0 }}><SettingsChrome t={i18n().t} slug="pq-learning" role="owner" installOwner section="account"><p>Your account</p></SettingsChrome></div>
  </div>);
  const main = screen.getByRole('main', { name: 'Settings' }).element().getBoundingClientRect();
  expect([main.left, main.top, main.width, main.height]).toEqual([64, 84, 1376, 816]);
@@ -137,7 +137,7 @@ test('with no draft a link out of the Settings page is followed as the link says
 // #616: About names the installed version, lists What's new from the shipped release notes,
 // newest first, and opens the licenses.
 const about = (version?: string) => render(<>
- <SettingsChrome t={i18n().t} slug="rs-learning" role="viewer" section="about">
+ <SettingsChrome t={i18n().t} slug="pq-learning" role="viewer" section="about">
   <AboutSection t={i18n().t} locale={i18n().locale} version={version} entries={whatsNew}/>
  </SettingsChrome>
 </>);

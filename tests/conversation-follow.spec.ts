@@ -61,7 +61,7 @@ const followed = async (page: Page, reply: number) => {
 };
 const open = async (page: Page, conversation: string) => {
  await page.setViewportSize({ width: 1440, height: 900 });
- await signIn(page, 'omar@example.com', `/c/rs-learning/conversations/${conversation}`);
+ await signIn(page, 'omar@example.com', `/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({ timeout: 20000 });
 };
 

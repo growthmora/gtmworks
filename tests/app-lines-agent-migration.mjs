@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { testDb } from './pgtap.mjs';
 
 // #3402 replays the migration that names the Agent of an App's or a Skill-hub line in the log row's agent_id, on an
-// install that holds such lines written before it with the Agent only in details.agent_name. RS Learning has Lead (main),
+// install that holds such lines written before it with the Agent only in details.agent_name. PQ Learning has Lead (main),
 // Ads and SEO; the Contributor (…03) is allowed Ads, the Viewer (…04) nothing beside Lead. Before the update the
 // Contributor reads the old line about SEO; after it, the old and the new lines about SEO reach the Administrator only,
 // the lines about Ads reach the Contributor too, and a Company-wide line reaches every Member as before.
@@ -27,7 +27,7 @@ insert into public.company_audit(id,company_id,actor_id,action,agent_id,skill) o
  (934020003,'${c}','20000000-0000-0000-0000-000000000001','skill_hub_installed','a3402000-0000-0000-0000-000000000003','seo-audit');
 alter table public.company_audit enable trigger company_audit_company_log;
 insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
- select a.company_id,a.actor_id,'person','عمر','company',a.action,
+ select a.company_id,a.actor_id,'person','Omar','company',a.action,
   case when a.app is not null then jsonb_build_object('app',a.app) else jsonb_build_object('skill',a.skill,'for','agent') end
    ||jsonb_build_object('agent_name',(select g.name from public.hermes_agents g where g.id=a.agent_id)),
   'company_audit',a.id,a.created_at

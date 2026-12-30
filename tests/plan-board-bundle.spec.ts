@@ -5,7 +5,7 @@ import { signIn } from './sign-in';
 // #3452: a board page's modules are one bundled script, run in order. Saved searches are a chunk of their own that the
 // Search page loads as it opens: one that fails to load is the page's error alone, and every control after it in the
 // bundle, the account menu among them, is still wired.
-const slug='rs-learning', frame=`/c/${slug}/plan`;
+const slug='pq-learning', frame=`/c/${slug}/plan`;
 const en=cataloguesOf('addons/plan-board/messages').en;
 
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });

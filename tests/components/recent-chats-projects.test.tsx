@@ -4,7 +4,7 @@ import { render } from 'vitest-browser-react';
 import RecentChats from '@/app/recent-chats';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/home', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-archive', () => ({ useConversationArchive: () => ({ archive: vi.fn(), confirm: null }) }));
 vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({ rename: vi.fn(), dialog: null }) }));
@@ -12,12 +12,12 @@ vi.mock('@/app/conversation-archive-actions', () => ({ markConversations: vi.fn(
 // The projects read as a test sets it (#3972): whether it landed, the projects it shows, and whether a read failed first.
 const projectsRead = vi.hoisted(() => ({ landed: true, shown: [] as { key: string, agent: string, name: string, conversations: string[] }[], missed: false }));
 vi.mock('@/app/projects', async (actual) => ({ ...await actual<typeof import('@/app/projects')>(),
- useProjects: () => ({ company: 'co-p', slug: 'rs', read: projectsRead.landed ? { agents: [] } : null, refresh: async () => {}, act: async () => ({ ok: false, error: '' }), projectOf: () => null, find: () => null, openIdea: () => {} }),
+ useProjects: () => ({ company: 'co-p', slug: 'pq', read: projectsRead.landed ? { agents: [] } : null, refresh: async () => {}, act: async () => ({ ok: false, error: '' }), projectOf: () => null, find: () => null, openIdea: () => {} }),
  useShownProjects: () => projectsRead.landed ? projectsRead.shown : [],
  useProjectsMissed: () => projectsRead.missed }));
 
 const drawn = (company: string, chats: { id: string, title: string, at: string }[] | null, person = 'p-1') => <>
- <RecentChats person={person} slug="rs" company={company} chats={chats}/>
+ <RecentChats person={person} slug="pq" company={company} chats={chats}/>
 </>;
 
 // #3972: while the projects are read again, a Conversation the last read placed under a project stays out of the list,

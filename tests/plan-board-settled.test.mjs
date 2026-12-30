@@ -48,7 +48,7 @@ test('a hold is let go once however often it is called, and a region held before
 });
 
 test('a region the server draws empty and reads at once starts busy, so nothing sees it settled before its first read (#2890)', () => {
-  const at = { language: 'en', theme: 'device', prefix: '/c/rs-learning/plan/addon', role: 'member', person: 'p', company: 'c', companyName: 'RS Learning', photos: false, makesCompanies: false };
+  const at = { language: 'en', theme: 'device', prefix: '/c/pq-learning/plan/addon', role: 'member', person: 'p', company: 'c', companyName: 'PQ Learning', photos: false, makesCompanies: false };
   const board = { id: 'b', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false };
   const settings = { colourBlind: false, shortcuts: true };
   assert.match(boardPage(at, board, null, settings), /id="canvas" aria-busy="true"/);
@@ -89,7 +89,7 @@ test('an element drawn busy and drawn over while the region reads is told when i
 let boardInNode = null;
 const onBoard = () => boardInNode ??= (async () => {
   const { pageInNode, drawn, textOf } = await import('./plan-board-page.mjs');
-  const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+  const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
   const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }));
   const cardOf = name => ({ id: 'c1', name, list: 'l1', position: 16384, members: [], labels: [], checklists: [], attachments: [], stickers: [], voters: [], comments: 0, fields: {}, number: 1, description: '' });
   const read = name => ({ id: 'b1', name: 'Plan', closed: false, lastChange: 1, lists: [{ id: 'l1', name: 'Doing', position: 16384, cards: [cardOf(name)] }], archivedLists: [], archivedCards: [], labels: [], people: [], features: {}, settings: {}, customFields: [] });

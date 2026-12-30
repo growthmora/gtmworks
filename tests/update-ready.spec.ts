@@ -11,7 +11,7 @@ import { laneHermes } from './lane-hermes';
 // ready with it, the command and Update now, and Backup in Settings, hides it, and it stays hidden — also as a
 // Contributor of another Company (#917); a Manager and an Administrator of another Company who is not the install owner
 // see none of it (#917).
-const arrived={issue:999999,date:'2026-11-21',en:{title:'Faster boards',body:'The board opens at once, however many cards it holds.'},ar:{title:'بوردات أسرع',body:'البورد بيفتح على طول، مهما كان فيه كروت.'}};
+const arrived={issue:999999,date:'2026-11-21',en:{title:'Faster boards',body:'The board opens at once, however many cards it holds.'}};
 const fakeSource=()=>new Promise<Server>(resolve=>{
  const server=createServer((request,response)=>{
   const body=request.url==='/releases?per_page=100&page=1'?[{tag_name:'v9.9.9',published_at:new Date(Date.now()-2*86400000).toISOString()}]
@@ -26,12 +26,12 @@ const fakeSource=()=>new Promise<Server>(resolve=>{
 
 test('the install owner on an older version sees Update ready with what it brings, the command and Update now, and Backup in Settings; a Manager and an Administrator of another Company see none of it',async({page})=>{
  await laneRunAsync(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002')`);
- // multi is an Owner of Aleem alone, never the install owner.
+ // multi is an Owner of Alder alone, never the install owner.
  await laneRunAsync(`update public.members set role='owner' where company_id='10000000-0000-0000-0000-000000000003' and person_id='20000000-0000-0000-0000-000000000005'`);
  await laneRunAsync(`update public.companies set work_mode='team' where id='10000000-0000-0000-0000-000000000003'`);
  const source=await fakeSource();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   const item=page.getByRole('button',{name:'Update ready (new)',exact:true});
   await item.click();
   const dialog=page.getByRole('dialog',{name:'Updates'});
@@ -49,27 +49,27 @@ test('the install owner on an older version sees Update ready with what it bring
   await expect(page.locator('#btn-more')).toBeVisible();
   await expect(item).toHaveCount(0);
   // Settings › Backup is the install owner's alone (#917).
-  await page.goto('/c/rs-learning/settings');
+  await page.goto('/c/pq-learning/settings');
   await expect(page.locator('#sov-nav').getByRole('link',{name:'Backup'})).toBeVisible();
 
-  // The flag alone, whatever their Role in the Company (#917): as a Contributor of Aleem the install owner still sees
+  // The flag alone, whatever their Role in the Company (#917): as a Contributor of Alder the install owner still sees
   // Update ready and Settings › Backup, and the server still answers them.
   await laneRunAsync(`update public.members set role='contributor' where company_id='10000000-0000-0000-0000-000000000003' and person_id='20000000-0000-0000-0000-000000000001'`);
   await page.context().clearCookies();
   await page.evaluate(()=>localStorage.clear());
-  await signIn(page,'omar@example.com','/c/aleem/settings');
+  await signIn(page,'omar@example.com','/c/alder/settings');
   await expect(page.getByRole('button',{name:'Update ready (new)',exact:true})).toBeVisible();
   await expect(page.locator('#sov-nav').getByRole('link',{name:'Backup'})).toBeVisible();
   expect((await page.request.get('/api/update')).status()).toBe(200);
 
   await page.context().clearCookies();
-  await signIn(page,'manager@example.com','/c/rs-learning/home');
+  await signIn(page,'manager@example.com','/c/pq-learning/home');
   await expect(page.locator('#btn-more')).toBeVisible();
   await expect(page.getByRole('button',{name:'Update ready (new)',exact:true})).toHaveCount(0);
 
   // An Administrator of another Company who is not the install owner sees neither, and the server refuses both (#917).
   await page.context().clearCookies();
-  await signIn(page,'multi@example.com','/c/aleem/settings');
+  await signIn(page,'multi@example.com','/c/alder/settings');
   await expect(page.locator('#sov-nav')).toBeVisible();
   await expect(page.locator('#sov-nav').getByRole('link',{name:'Backup'})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Update ready (new)',exact:true})).toHaveCount(0);
@@ -122,7 +122,7 @@ const leavesAfterEight=async(page:import('@playwright/test').Page,text:string)=>
 };
 
 test('after a build with entries not seen, no dialog opens: the item\'s dot says What\'s new, it lists them, and a second visit has no dot',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const shipped=(await (await page.request.get('/api/update')).json()).shipped as {issue:number,en:{title:string}}[];
  // Every entry seen but the newest, as a browser that saw the build before it.
  await page.evaluate(([key,seen])=>localStorage.setItem(key,seen),[`gtmworks.whatsNew.seen:${omar}`,JSON.stringify(shipped.slice(1).map(entry=>entry.issue))]);
@@ -157,7 +157,7 @@ test('with a Conversation open, an update that starts, runs and ends never moves
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${connection}','Zein',false,'${profile}');
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Zein','${session}')`);
  const firstRead=pageRead(page);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  const composer=page.getByRole('textbox',{name:'Message'});
  await expect(composer).toBeVisible({timeout:30000});
  const before=await composer.boundingBox();
@@ -186,7 +186,7 @@ test('a failed update: its toast leaves, its dot stays until the window was open
  await row(`state='idle', stage=null, recovery=null, reason=null`);
  await page.clock.install();
  const firstRead=pageRead(page);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await expect(page.locator('#btn-more')).toBeVisible();
  await (await firstRead).finished(); await noteToasts(page);
  await row(`state='updating', attempt=attempt+1, stage='install', stage_done=null, stage_total=null, stage_unit=null, stage_at=now(), recovery=null, reason=null`);

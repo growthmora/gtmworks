@@ -66,7 +66,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 async function openFiles(page:Page,email:string,{id=agent,name='Librarian'}={}) {
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,email,`/c/rs-learning/chat/${id}`);
+ await signIn(page,email,`/c/pq-learning/chat/${id}`);
  const details=page.getByRole('complementary',{name:`Details: ${name}`,exact:true});
  await expect(details).toBeVisible();
  await details.getByRole('tab',{name:'Files',exact:true}).click();
@@ -92,7 +92,7 @@ test('the Owner opens the Agent\'s Library above its files, its generated images
  await expect(library.locator('li.lib-file').nth(3)).toContainText('reports');
  await expect(library.getByRole('button',{name:/^reports/})).toHaveAccessibleName(/^reports One file · /);
  await expect(library.getByRole('button',{name:/^empty/})).toHaveAccessibleName(/^empty Empty$/);
- await expect(library.getByRole('link',{name:'Download brief.md',exact:true})).toHaveAttribute('href',`/c/rs-learning/agent-files/${agent}?name=brief.md`);
+ await expect(library.getByRole('link',{name:'Download brief.md',exact:true})).toHaveAttribute('href',`/c/pq-learning/agent-files/${agent}?name=brief.md`);
  const briefRow=library.locator('li.lib-file').filter({hasText:'brief.md'});
  await expect(briefRow.locator('.panel-row__d')).toContainText(fileSize(Buffer.byteLength(brief)));
  await expect(briefRow.locator('time')).toHaveAttribute('datetime',new Date(at*1000).toISOString());
@@ -144,7 +144,7 @@ test('the Owner opens the Agent\'s Library above its files, its generated images
  await expect(library.getByRole('heading',{name:'Generated images 1'})).toBeVisible();
  await expect(library.getByRole('button',{name:'Library of Librarian'})).toBeFocused();
  const image=library.getByRole('link',{name:'Download promo.png',exact:true});
- await expect(image).toHaveAttribute('href',`/c/rs-learning/agent-files/${agent}?root=images&name=promo.png`);
+ await expect(image).toHaveAttribute('href',`/c/pq-learning/agent-files/${agent}?root=images&name=promo.png`);
  await image.click();
  await expect(page.locator('.toast').filter({hasText:'promo.png'})).toContainText('Downloading “promo.png”');
  const generatedFile=await page.request.get((await image.getAttribute('href'))!);
@@ -165,7 +165,7 @@ test('the Owner opens the Agent\'s Library above its files, its generated images
  await expect(library.getByRole('heading',{name:'Generated videos 1'})).toBeVisible();
  await expect(library.getByRole('button',{name:'Library of Librarian'})).toBeFocused();
  const video=library.getByRole('link',{name:'Download teaser.mp4',exact:true});
- await expect(video).toHaveAttribute('href',`/c/rs-learning/agent-files/${agent}?root=videos&name=teaser.mp4`);
+ await expect(video).toHaveAttribute('href',`/c/pq-learning/agent-files/${agent}?root=videos&name=teaser.mp4`);
  await video.click();
  await expect(page.locator('.toast').filter({hasText:'teaser.mp4'})).toContainText('Downloading “teaser.mp4”');
  const videoFile=await page.request.get((await video.getAttribute('href'))!);
@@ -192,7 +192,7 @@ test('a Contributor and a Viewer have no Library, and the server refuses them',a
   expect(generated.status(),email).toBe(403);
   const generatedVideos=await page.request.get(`/api/agent-files?company=${company}&agent=${agent}&root=videos`);
   expect(generatedVideos.status(),email).toBe(403);
-  const file=await page.request.get(`/c/rs-learning/agent-files/${agent}?name=brief.md`);
+  const file=await page.request.get(`/c/pq-learning/agent-files/${agent}?name=brief.md`);
   expect(file.status(),email).toBe(403);
  }
 });
@@ -235,7 +235,7 @@ test('the Owner deletes a generated image after saying yes, and the Activity log
  const elsewhere=await page.request.delete('/api/agent-files',{data:{company,agent,root:'cache',name:'brief.md'}});
  expect(elsewhere.status()).toBe(400);
  await page.context().clearCookies();
- await signIn(page,'viewer@example.com',`/c/rs-learning/chat/${agent}`);
+ await signIn(page,'viewer@example.com',`/c/pq-learning/chat/${agent}`);
  const viewer=await page.request.delete('/api/agent-files',{data:{company,agent,root:'images',name:'promo.png'}});
  expect(viewer.status()).toBe(403);
  expect(fake.settings.deleted.length).toBe(asked+1);
@@ -256,7 +256,7 @@ test('the Owner uploads to the work folder, makes a folder and deletes a file, a
  await expect(library.getByRole('button',{name:/^logo\.png/})).toBeVisible();
  expect(fake.settings.fileBytes.get(`${work}/notes.md`)?.body.toString()).toBe(notes);
  // It downloads back the same.
- const back=await page.request.get(`/c/rs-learning/agent-files/${agent}?name=notes.md`);
+ const back=await page.request.get(`/c/pq-learning/agent-files/${agent}?name=notes.md`);
  expect(await back.text()).toBe(notes);
  // A file over the limit is refused in the page, with the limit named, and nothing of it is sent.
  const sent=fake.settings.libraryWrites.length;
@@ -291,7 +291,7 @@ test('the Owner uploads to the work folder, makes a folder and deletes a file, a
   ['20000000-0000-0000-0000-000000000001','agent_library_uploaded','logo.png'],['20000000-0000-0000-0000-000000000001','agent_library_folder_made','launch'],
   ['20000000-0000-0000-0000-000000000001','agent_library_uploaded','launch/plan.txt'],['20000000-0000-0000-0000-000000000001','agent_library_deleted','launch/plan.txt']]);
  await page.context().clearCookies();
- await signIn(page,'viewer@example.com',`/c/rs-learning/chat/${agent}`);
+ await signIn(page,'viewer@example.com',`/c/pq-learning/chat/${agent}`);
  const viewer=await page.request.put(`/api/agent-files?company=${company}&agent=${agent}&name=x.txt`,{headers:{'content-type':'application/octet-stream'},data:Buffer.from('x')});
  expect(viewer.status()).toBe(403);
  expect((await page.request.post('/api/agent-files',{data:{company,agent,name:'x'}})).status()).toBe(403);

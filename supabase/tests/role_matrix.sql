@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 -- The old board's part of this test left with its tables (#1296).
--- What each Role may do in its own Company, proven at the database (#337). One member of RS Learning holds each Role in
+-- What each Role may do in its own Company, proven at the database (#337). One member of PQ Learning holds each Role in
 -- turn and tries every action below; each action names the Roles that may take it, and every other Role must be refused.
 -- Every Role of member_role must appear, with at least one action it may take and one it may not.
 create temp table role_matrix(action text primary key, statement text not null, allowed text[] not null);
@@ -16,7 +16,7 @@ insert into role_matrix values
   $$select public.make_invite_link('10000000-0000-0000-0000-000000000001', 'Role matrix', 'contributor', '{}', encode(extensions.digest(gen_random_uuid()::text,'sha256'),'hex')) is not null$$,
   '{owner}'),
  ('rename the Company',
-  $$select public.rename_company('10000000-0000-0000-0000-000000000001', 'RS Learning') is not null$$,
+  $$select public.rename_company('10000000-0000-0000-0000-000000000001', 'PQ Learning') is not null$$,
   '{owner}'),
  ('change what a Role may do',
   $$with changed as (update public.role_permissions set allowed = true where company_id = '10000000-0000-0000-0000-000000000001' returning 1)

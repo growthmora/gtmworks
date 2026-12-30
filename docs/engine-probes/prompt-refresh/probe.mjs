@@ -109,7 +109,7 @@ await main(async()=>{
   'only the profile-wide refresh of every Agent profile is recorded; a session named, any other body, method or key is refused and records nothing');
 
  // --- 6. Business lines (#1960): an add, an edit and a remove reach the same Conversations ---------------------------
- const line=one=>({slug:'rs-learning',name:'RS Learning',description:`LINE-${one}: courses on demand.`});
+ const line=one=>({slug:'pq-learning',name:'PQ Learning',description:`LINE-${one}: courses on demand.`});
  // The Engine calls makeBusinessLine, editBusinessLine and removeBusinessLine make after their checks: the line's own
  // Skill and business-lines written, or the own Skill deleted, then the refresh.
  const writeLine=async one=>({
@@ -123,7 +123,7 @@ await main(async()=>{
  const edited=await writeLine('TWO'); const askedEdit=await refreshPrompts(conn(MAIN));
  await turn(MAIN,S1); await turn(AGENT,S2);
  const heldEdit={main:lineHeld(stored(MAIN,S1).prompt),agent:lineHeld(stored(AGENT,S2).prompt)};
- const removed=await removeLineSkill(conn(MAIN),{space:SPACE,slug:'rs-learning'});
+ const removed=await removeLineSkill(conn(MAIN),{space:SPACE,slug:'pq-learning'});
  const gone=await writeSharedSkill(hermes,{space:SPACE,name:businessLinesName,content:businessLinesSkill([])});
  const askedRemove=await refreshPrompts(conn(MAIN));
  await turn(MAIN,S1); await turn(AGENT,S2);

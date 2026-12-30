@@ -6,7 +6,7 @@ import { drawn, pageInNode } from './plan-board-page.mjs';
 // A star pressed in Switch boards moved the focus back to itself once its save and the read after it were answered: out of
 // the search someone had gone on to type in, or of the switcher they had closed and opened again. What they typed next went
 // to the board as its shortcuts. The board's page in node.
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'admin', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }));
 const { switcher, toggleSwitcher } = await page.module('board-switcher');
 const boards = starred => ['b1', 'b2', 'b3'].map(id => ({ id, name: `Board ${id}`, visibility: 'company', starred: starred.includes(id) }));
@@ -16,7 +16,7 @@ const stars = () => switcher.querySelectorAll('.switch-star');
 const asked = async (method, path) => { for (let turn = 0; turn < 20 && !page.open(method, path).length; turn++) await drawn(); return page.open(method, path)[0]; };
 const opened = async () => {
   toggleSwitcher(null);
-  (await asked('GET', 'boards')).answer(boards([])); (await asked('GET', 'me/recent-boards')).answer({ company: 'RS', boards: [] }); await drawn(); await drawn();
+  (await asked('GET', 'boards')).answer(boards([])); (await asked('GET', 'me/recent-boards')).answer({ company: 'PQ', boards: [] }); await drawn(); await drawn();
 };
 const saved = async starred => { (await asked('PUT', 'boards/b2/star')).answer({}); (await asked('GET', 'boards')).answer(boards(starred)); await drawn(); await drawn(); };
 

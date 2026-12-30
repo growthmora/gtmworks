@@ -11,7 +11,7 @@ import { seededPassword, signIn } from './sign-in';
 // supabase/tests/person_name_photo.sql's.
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
-const slug='rs-learning';
+const slug='pq-learning';
 // A person who shares no Company with Omar: signed in, they are told there is no photo of his.
 const outsider={id:'34180000-0000-0000-0000-000000000001',email:'outsider-3418@example.test'};
 const settingsOf=(page:Page)=>page.getByRole('main',{name:'Settings'});

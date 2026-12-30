@@ -11,7 +11,7 @@ const opened=(...keys)=>keys.reduce((state,key)=>openTab(state,{key}),noTabs);
 const keysOf=state=>state.tabs.map(tab=>tab.key);
 
 test('a tab is its page\'s own address: one for each chat, the main Agent\'s new chat by either address, and none for any other page',()=>{
- const key=(path,search='')=>tabKey(`/c/rs/${path}`,new URLSearchParams(search),lead);
+ const key=(path,search='')=>tabKey(`/c/pq/${path}`,new URLSearchParams(search),lead);
  assert.equal(key(chat(1)),chat(1));
  assert.equal(key(`${chat(1)}/`),chat(1));
  assert.equal(key(chat(1).toUpperCase().replace('CONVERSATIONS','conversations')),chat(1));
@@ -31,7 +31,7 @@ test('a tab is its page\'s own address: one for each chat, the main Agent\'s new
 });
 
 test('a board is a tab by its own address, what is open on it is none of its own, and the places and the lists of boards have none (#5171)',()=>{
- const key=(path,search='')=>tabKey(`/c/rs/${path}`,new URLSearchParams(search),lead);
+ const key=(path,search='')=>tabKey(`/c/pq/${path}`,new URLSearchParams(search),lead);
  assert.equal(key(`plan/b/${plan}`),`plan/b/${plan}`);
  assert.equal(key(`plan/b/${plan.toUpperCase()}`,'filter=mine'),`plan/b/${plan}`,'a filter is the board\'s');
  assert.equal(key(`work/whiteboards/${map}`),`work/whiteboards/${map}`);
@@ -39,7 +39,7 @@ test('a board is a tab by its own address, what is open on it is none of its own
  assert.equal(key('work/kanban','card=t_1a2b3c4d&board=launch'),'work/kanban?board=launch','a Task open on a board is that board\'s');
  assert.equal(key('work/new','board=launch'),'work/kanban?board=launch','so is a new Task');
  // An address that does not name its board waits for the page to say it, but for the list of boards, which has none.
- const comes=(path,search='')=>[key(path,search),boardComes(`/c/rs/${path}`,new URLSearchParams(search))];
+ const comes=(path,search='')=>[key(path,search),boardComes(`/c/pq/${path}`,new URLSearchParams(search))];
  for(const [path,search] of [['work/kanban'],['work/kanban','card=t_1a2b3c4d'],['work/kanban','board=Not%20one'],['work/new'],[`plan/c/${plan}`],[`plan/c/${plan}/a-name`]]) assert.deepEqual(comes(path,search),[null,true],path);
  for(const [path,search] of [['work/kanban','list=1'],['plan'],['work'],['work/whiteboards'],['agents']]) assert.deepEqual(comes(path,search),[null,false],path);
  for(const path of ['plan','plan/cards',`plan/c/${plan}`,'plan/b/none','work','work/whiteboards','work/whiteboards/none','agents','approvals','numbers','settings']) assert.equal(key(path),null,path);

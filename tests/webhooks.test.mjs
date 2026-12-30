@@ -40,7 +40,7 @@ test('a webhook is made with its secret once, toggled and removed, and the liste
 // #5330: what the main Agent made from the chat is read with it; one with no power recorded only reads and answers.
 test('a webhook is read with its power, its Routine, its filters and its Skills', async () => {
  const { fake, on } = await make();
- const connection = on(main), filters = [{ field: 'payload.city', equals: 'القاهرة' }];
+ const connection = on(main), filters = [{ field: 'payload.city', equals: 'Łódź' }];
  try {
   giveWebhook(fake.settings, main, 'payment', { power: 'full', routine: { id: 'r1', name: 'Sales record', own: false, to_team_chat: true }, filters, skills: ['invoices'] });
   giveWebhook(fake.settings, main, 'gone', { power: 'more', routine: { id: 'r2', name: null, own: false, to_team_chat: false } });

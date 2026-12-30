@@ -8,12 +8,12 @@ select plan(19);
 insert into public.company_engines(id,address,key_encrypted) values ('e9520000-0000-4000-8000-000000000004','http://127.0.0.1:8642','seed');
 insert into public.companies(id,slug,name,engine_id) values ('19000000-0000-0000-0000-000000000004','elsewhere','Elsewhere','e9520000-0000-4000-8000-000000000004');
 insert into auth.users(id,email) values
- ('b9520000-0000-0000-0000-000000000001','aleem-helper@example.test'),
+ ('b9520000-0000-0000-0000-000000000001','alder-helper@example.test'),
  ('b9520000-0000-0000-0000-000000000002','outsider@example.test'),
  ('b9520000-0000-0000-0000-000000000003','elsewhere-owner@example.test'),
  ('b9520000-0000-0000-0000-000000000005','second-helper@example.test');
 insert into public.people(id,name) values
- ('b9520000-0000-0000-0000-000000000001','Aleem Helper'),
+ ('b9520000-0000-0000-0000-000000000001','Alder Helper'),
  ('b9520000-0000-0000-0000-000000000002','Outsider'),
  ('b9520000-0000-0000-0000-000000000003','Elsewhere Owner'),
  ('b9520000-0000-0000-0000-000000000005','Second Helper');
@@ -25,7 +25,7 @@ insert into public.members(company_id,person_id,role) values
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('a9520000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f9520000-0000-0000-0000-000000000001', 'Lead', true, 'co-10000000000000000000000000000001'),
  ('a9520000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f9520000-0000-0000-0000-000000000002','Ads',false,'default'),
  ('a9520000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','f9520000-0000-0000-0000-000000000003','SEO',false,'default'),
- ('a9520000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000003','f9520000-0000-0000-0000-000000000004','Aleem Ads',false,'default');
+ ('a9520000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000003','f9520000-0000-0000-0000-000000000004','Alder Ads',false,'default');
 
 select ok(has_function_privilege('authenticated','public.add_company_member(uuid,uuid,text,uuid[])','execute')
  and not has_function_privilege('anon','public.add_company_member(uuid,uuid,text,uuid[])','execute')
@@ -36,8 +36,8 @@ set local role authenticated;
 select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is((select array_agg(name order by name) from public.company_addable_people('10000000-0000-0000-0000-000000000001')),
- array['Aleem Helper','Second Helper'],'the Administrator is offered the Members of the other Company they administer, and no one already here or outside them');
-select is((select company from public.company_addable_people('10000000-0000-0000-0000-000000000001') where name='Aleem Helper'),'Aleem','each Person comes with their Company');
+ array['Alder Helper','Second Helper'],'the Administrator is offered the Members of the other Company they administer, and no one already here or outside them');
+select is((select company from public.company_addable_people('10000000-0000-0000-0000-000000000001') where name='Alder Helper'),'Alder','each Person comes with their Company');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select is((select count(*)::int from public.company_addable_people('10000000-0000-0000-0000-000000000001')),0,'a Manager is offered none');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
