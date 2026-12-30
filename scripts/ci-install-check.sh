@@ -2376,8 +2376,14 @@ PYTHON
 # finds every config.yaml at the root's new one, the setting where it was, and the profile's settings from before kept.
 engine_settings() {
   docker exec -i -u hermes "$1" /opt/hermes/.venv/bin/python - "$profile" "${@:2}" <<'PYTHON'
-import sys, yaml
+import sys
 from pathlib import Path
+sys.path.insert(0, "/opt/hermes")
+# The Engine reads YAML through its own module; v0.3.0's has no PyYAML (scripts/check-install-learning.py).
+try:
+    import hermes_yaml as yaml
+except ImportError:
+    import yaml
 data = Path("/opt/data")
 own = data / "profiles" / sys.argv[1]
 read = lambda path: yaml.safe_load(path.read_text()) or {}
@@ -2386,7 +2392,8 @@ if sys.argv[2] == "stage":
     config = read(own / "config.yaml")
     assert config["_config_version"] == root, (config["_config_version"], root)
     config.setdefault("agent", {})["max_turns"] = 37
-    (own / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
+    with open(own / "config.yaml", "w") as file:
+        yaml.safe_dump(config, file, sort_keys=False)
     print(root)
 else:
     assert root > int(sys.argv[3]), f"the root config.yaml stayed at {root}"
