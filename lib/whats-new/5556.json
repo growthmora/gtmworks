@@ -1,0 +1,8 @@
+{
+ "issue": 5556,
+ "date": "2026-12-30",
+ "en": {
+  "title": "See what waits for whom on a Plan board",
+  "body": "Open Focus from a board's views to see what waits for its content reviewer, what was sent back, what is on hold with why, and what is scheduled or still has no date once an Admin names the schedule list. Join cards that are one piece on several channels and the Calendar shows and moves them as one entry. The filter now finds a card by its number, such as #12, and by its list's name."
+ }
+}

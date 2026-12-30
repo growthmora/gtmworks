@@ -18,7 +18,7 @@ export function drawCardMenu(card, found, live, cardWindow) {
   const action = (focus, name, iconName, text) => row(focus, iconName, text, () => openPopover(name, null, null, true), { 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === name) });
   const closeMenu = () => { held.actionsOpen = false; drawCard(); cardWindow.querySelector('[data-focus="actions"]')?.focus(); };
   // Trello's menu has no head (Join, Move, Copy, Mirror, Make template, Watch, then Share and Archive); an archived card's is
-  // Share, Send to board and Delete. Merge, which Trello lacks, stands last.
+  // Share, Send to board and Delete. Merge and Another channel of, which Trello lacks, stand last.
   const menuRows = [
     live && row('join-action', 'userPlus', card.members.includes(myself) ? t('leave') : t('join'), () => toggleMember(card, myself)),
     live && action('move-action', 'move', 'move', t('moveAction')),
@@ -32,7 +32,8 @@ export function drawCardMenu(card, found, live, cardWindow) {
     live && row('archive', 'archive', t('archiveCard'), () => archiveCard(card)),
     found.archived && canChange && row('restore-action', 'move', t('sendToBoard'), () => restoreCard(card)),
     found.archived && canChange && action('delete-action', 'delete', 'trash', t('delete')),
-    live && action('merge-action', 'merge', 'merge', t('mergeAction'))].filter(Boolean);
+    live && action('merge-action', 'merge', 'merge', t('mergeAction')),
+    live && !card.mirrorOf && action('piece-action', 'piece', 'link', t('pieceAction'))].filter(Boolean);
   const cardMenu = el('div', { class: 'popover card-menu-popover', role: 'dialog', 'aria-label': t('actions'), onkeydown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(); } } },
     el('div', { class: 'popover-body' }, el('div', { class: 'card-menu card-menu-panel', role: 'group', 'aria-label': t('actions') },
       ...menuRows.filter(Boolean), menuRows.some(Boolean) && menuEnd.length ? el('hr', { class: 'card-menu-sep' }) : null, ...menuEnd)));

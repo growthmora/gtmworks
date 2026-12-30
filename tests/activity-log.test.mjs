@@ -39,6 +39,11 @@ test('Card, Member and Agent rows say who changed what', () => {
   const row = describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Lead' } }, { agentName: id => id === lead ? 'Lead' : undefined });
   assert.deepEqual([row.act, row.note, i18n('en').t(key, 'Lead')], [[key, { text: 'Lead' }], undefined, en], action);
  }
+ // What it did with a question for the person who signed it in (#5561) says so, with no word of the question.
+ for (const [act, key, en] of [['left', 'logActQuestionLeft', 'left a question in their own Inbox'], ['changed', 'logActQuestionChanged', 'changed a question in their own Inbox'], ['withdrawn', 'logActQuestionWithdrawn', 'withdrew a question from their own Inbox']]) {
+  const row = describeEntry({ subject: 'company', action: `assistant_question_${act}`, details: { question: 4 } });
+  assert.deepEqual([row.act, row.obj, row.note, i18n('en').t(key)], [[key], undefined, undefined, en], act);
+ }
  const note = describeEntry({ subject: 'card', action: 'note', body: 'ملاحظة' });
  assert.deepEqual([note.act, note.note], [['logActNote'], 'ملاحظة']);
  // An idea added in the Ideas column (#188) says so.

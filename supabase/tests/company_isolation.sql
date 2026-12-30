@@ -127,7 +127,7 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  -- A change an Agent made to one (#5051) names its key and its turn.
  ('whiteboard_agent_changes', $${"key": "'isolation'", "turn": "'isolation'"}$$),
  -- What a person said of a node (#5241) names what it was and the node's level; only a stop has no day.
- ('agent_questions', $${"key": "'isolation'", "answers": "array['Yes', 'No']", "pick": "'Yes'"}$$),
+ ('agent_questions', $${"client_id": "gen_random_uuid()", "assistant": "'Claude'", "key": "'isolation'", "answers": "array['Yes', 'No']", "pick": "'Yes'"}$$),
  ('standing_permissions', $${"kind": "'whiteboard'"}$$),
  ('standing_permission_routines', $${"routine_id": "'aaaaaa'", "print": "repeat('ab', 32)"}$$),
  ('standing_permission_runs', $${"run": "'isolation'"}$$),

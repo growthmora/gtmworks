@@ -48,14 +48,25 @@ const read = () => reading('content-feed', async () => {
 function carousel(media, drawOne) {
   const track = el('div', { class: 'content-track', tabindex: media.length > 1 ? '0' : null, role: 'group', 'aria-label': t('contentPictures') }, media.map(one => el('div', { class: 'content-slide' }, drawOne(one))));
   if (media.length < 2) return { element: el('div', { class: 'content-carousel' }, track), pause: () => pauseIn(track) };
-  let at = 0;
+  let at = 0, going = false;
   const place = el('span', { class: 'content-place', role: 'status' });
   const step = (by, word, ic) => el('button', { type: 'button', class: `content-step ${by < 0 ? 'previous' : 'next'}`, 'aria-label': t(word), title: t(word), onclick: () => go(at + by) }, icon(ic));
   const previous = step(-1, 'contentPrevious', 'chevLeft'), next = step(1, 'contentNext', 'chevRight');
   const shown = () => { place.textContent = t('contentPlace', String(at + 1), String(media.length)); previous.disabled = at === 0; next.disabled = at === media.length - 1; };
-  const go = to => { at = Math.max(0, Math.min(media.length - 1, to)); track.scrollTo({ left: at * track.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); pauseIn(track); shown(); };
-  // Moved by a finger: the place follows what is in view once it stops.
-  track.addEventListener('scrollend', () => { const now = Math.round(track.scrollLeft / (track.clientWidth || 1)); if (now !== at) { at = now; pauseIn(track); shown(); } });
+  const slide = behavior => track.scrollTo({ left: at * track.clientWidth, behavior });
+  const go = to => { at = Math.max(0, Math.min(media.length - 1, to)); going = true; slide(matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'); pauseIn(track); shown(); };
+  // Moved by a finger: the place follows what is in view once it stops. A step stopped half-way (a second step, the
+  // other channel opened) is finished instead, so where it stopped is never taken for the place.
+  track.addEventListener('scrollend', () => {
+    if (!track.clientWidth) return;
+    const now = Math.round(track.scrollLeft / track.clientWidth);
+    if (now === at) going = false;
+    else if (going) slide('instant');
+    else { at = now; pauseIn(track); shown(); }
+  });
+  for (const moved of ['pointerdown', 'touchstart', 'wheel']) track.addEventListener(moved, () => { going = false; }, { passive: true });
+  // Shown again, or the phone turned: the same picture stays in view.
+  new ResizeObserver(() => { if (track.clientWidth) slide('instant'); }).observe(track);
   track.addEventListener('keydown', event => { if (event.target !== track) return; if (event.key === 'ArrowRight') { event.preventDefault(); go(at + 1); } else if (event.key === 'ArrowLeft') { event.preventDefault(); go(at - 1); } });
   shown();
   return { element: el('div', { class: 'content-carousel' }, track, el('div', { class: 'content-steps' }, previous, place, next)), pause: () => pauseIn(track) };

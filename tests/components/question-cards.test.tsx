@@ -89,6 +89,19 @@ test('a Viewer reads the whole of it, may put it off, and is offered no answer',
  expect([...document.querySelectorAll('.qcard__acts > *')].map(node => node.textContent)).toEqual(['Tomorrow', 'Open the chat']);
 });
 
+test('an Outside assistant\'s stands with its name and no chat, a Viewer answers it too, and the page says the answer is kept (#5561)', async () => {
+ waits = [question({ agent: undefined, conversation: undefined, assistant: 'Claude' })]; answer = () => { waits = []; return { body: { state: 'kept' } }; }; const screen = await show({ writer: false });
+ const card = screen.getByRole('article', { name: 'Claude asks: Which budget split should I use for next month?' }); await expect.element(card).toBeVisible(); expect(card.element().textContent).toContain('Claude (your outside assistant) asks');
+ expect([...card.element().querySelectorAll('.qcard__acts > *')].map(node => node.textContent)).toEqual(['60 / 40', '50 / 50', 'Answer in words', 'Tomorrow']); expect(card.element().querySelector('a')).toBeNull();
+ await card.getByRole('button', { name: '50 / 50' }).click(); await expect.element(screen.getByText(/^Your answer is kept\. .?Claude.? reads it when it next asks\.$/)).toBeVisible(); await expect.element(screen.getByText('Nothing waiting on you')).toBeVisible(); expect(sent.map(one => one.answer)).toEqual(['50 / 50']);
+});
+
+test('once one is answered the keyboard stands on the next card with no chat to open, never on an answer of it (#5561)', async () => {
+ const next = question({ id: 2, agent: undefined, conversation: undefined, assistant: 'Claude', question: 'Send it now?' }); waits = [question(), next]; answer = () => { waits = [next]; return { body: { state: 'sent' } }; };
+ const screen = await show(); const press = screen.getByRole('article', { name: /Which budget/ }).getByRole('button', { name: '60 / 40' }); await expect.element(press).toBeVisible(); press.element().focus(); await userEvent.keyboard('{Enter}');
+ await expect.element(screen.getByRole('article', { name: /Send it now/ })).toHaveFocus(); await userEvent.keyboard('{Enter}'); expect(sent).toHaveLength(1);
+});
+
 test('answered elsewhere it leaves by itself, and with none waiting the Inbox says so', async () => {
  const screen = await show(); await expect.element(screen.getByRole('article')).toBeVisible(); waits = []; document.dispatchEvent(new Event('visibilitychange'));
  await expect.element(screen.getByText('Nothing waiting on you')).toBeVisible(); expect(document.querySelector('.qcard')).toBeNull(); await expect.element(screen.getByText('Each one stays here until you answer it.')).not.toBeInTheDocument();
@@ -106,8 +119,8 @@ test('fifty of them, long ones in Arabic and in English, stay inside a phone 390
 
 test('Done says how each ended', async () => {
  const done = (id: number, more: Partial<Question>): DoneItem => { const ended = question({ id, ...more, ended_at: '2026-06-12T10:00:00Z' }); return { kind: 'agent_question', id, title: ended.question, body: '', asked_by: agent.name, card_id: null, conversation_id: chat, created_at: ended.asked_at, resolved_at: ended.ended_at!, question: ended }; };
- const screen = await render(<InboxDone items={[done(1, { state: 'answered', answered_in: 'inbox', answer: '60 / 40' }), done(2, { state: 'answered', answered_in: 'chat', answer: 'Go with 50 / 50' }), done(3, { state: 'withdrawn', why: 'The budget was cut.' }), done(4, { state: 'closed', closes_on: '2126-06-14' })]}/>);
- for (const said of ['You answered in your Inbox: 60 / 40', 'Answered in the chat: Go with 50 / 50', 'Ads Analyst withdrew it: The budget was cut.', 'It closed on Jun 14, 2126 without an answer. Nothing was changed.']) await expect.element(screen.getByText(said)).toBeVisible();
+ const screen = await render(<InboxDone items={[done(1, { state: 'answered', answered_in: 'inbox', answer: '60 / 40' }), done(2, { state: 'answered', answered_in: 'chat', answer: 'Go with 50 / 50' }), done(3, { state: 'withdrawn', why: 'The budget was cut.' }), done(4, { state: 'closed', closes_on: '2126-06-14' }), done(5, { agent: undefined, assistant: 'Claude', state: 'closed', revoked: true })]}/>);
+ for (const said of ['You answered in your Inbox: 60 / 40', 'Answered in the chat: Go with 50 / 50', 'Ads Analyst withdrew it: The budget was cut.', 'It closed on Jun 14, 2126 without an answer. Nothing was changed.', 'It closed when the access of Claude was revoked, so nobody reads an answer. Nothing was changed.']) await expect.element(screen.getByText(said)).toBeVisible();
 });
 
 test('the reply that left it says whom it waits on, once however often the turn wrote it, and then how it ended', async () => {

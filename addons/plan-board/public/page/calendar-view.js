@@ -1,4 +1,4 @@
-import { canChange, canvas, colourOf, el, locale, say, t, visitor } from './shared.js';
+import { canChange, canvas, colourOf, el, locale, notice, say, t, visitor } from './shared.js';
 import { current, idle, write } from './board.js';
 import { draw, drawShownView, toggleComplete, warnPast } from './lists.js';
 import { showPanel } from './board-menu.js';
@@ -9,6 +9,8 @@ import { shown } from './filter.js';
 import { held } from './state.js';
 import { carriedCopy, scrollNearEdges, whenHeld } from './touch-drag.js';
 import { dayOf, movedDates } from '../timeline.mjs';
+import { channelOf, entriesOf } from '../pieces.mjs';
+import { scheduled } from './schedule.js';
 import { focusNext, viewBar, viewBarButton, viewClose, viewIcon, viewSelect, viewStep } from './views.js';
 
 // The Calendar view (#1387, spec #1365 story 70; Trello's look from spec #2350): the board's Plan cards the filter shows
@@ -20,6 +22,9 @@ import { focusNext, viewBar, viewBarButton, viewClose, viewIcon, viewSelect, vie
 // box marking it complete and its members' faces; an item its tick box, its text, its card's name and its member. A day of
 // a month with more than three shows three, and Show all. The screen is Trello's: its white panel, its 49 px bar, its
 // 206 px days and the Add under the day's pointer.
+// Cards said to be one piece's channels and due at the same minute (#5556, ../pieces.mjs) are one entry, which names each
+// channel, opens each card and is moved whole or not at all; the schedule list's cards with no due date stand in a strip over
+// the days.
 /** What the Calendar shows: a month or a week, the day it is shown around, the day whose every card is shown, the day a card is being added on, and the month picker open. */
 Object.assign(held, { calendar: { mode: 'month', around: new Date(), expanded: null, adding: null, draft: '', addList: null, focusComposer: false, picking: null, scrollTop: null } });
 /** How many entries a day of a month shows before "+ n more". */
@@ -69,47 +74,67 @@ function pickMonth(year, month) {
 function entriesByDay() {
   const byDay = new Map();
   const put = (iso, entry) => { const key = localDate(new Date(iso)); if (!byDay.has(key)) byDay.set(key, []); byDay.get(key).push(entry); };
-  // A card the board's filter hides is not drawn here, and neither is a checklist item of one (#1390).
-  const cards = held.board.lists.flatMap(list => list.cards.filter(card => !card.mirrorOf && shown(card)));
-  for (const card of [...cards].filter(card => card.due).sort((one, other) => Date.parse(one.due) - Date.parse(other.due))) put(card.due, { card });
+  // A card the board's filter hides is not drawn here, and neither is a checklist item of one (#1390). An entry of several
+  // cards (#5556) is drawn whole while it shows one of them, since it moves whole.
+  const every = held.board.lists.flatMap(list => list.cards.filter(card => !card.mirrorOf)), cards = every.filter(card => shown(card));
+  for (const joined of entriesOf(every.filter(card => card.due).sort((one, other) => Date.parse(one.due) - Date.parse(other.due)))) if (joined.some(card => shown(card))) put(joined[0].due, { cards: joined });
   for (const card of cards) for (const checklist of card.checklists ?? []) for (const item of checklist.items) if (item.due) put(item.due, { card, item });
   return byDay;
 }
 
 /**
- * A card's due date moved to another day at the same time of day, its start by as many days; a due date moved is no longer
- * done, as the dates popover's is (store/cards.mjs). `seen` is the card's dates when the move began, so one made for an
+ * An entry's cards moved to another day at the same time of day, each start by as many days; a due date moved is no longer
+ * done, as the dates popover's is (store/cards.mjs). `seen` is each card's dates when the move began, so one made for an
  * occurrence a completion has moved on from — during a drag, or before it — changes nothing (#1881).
  */
-function moveDue(card, key, seen) {
-  card = current(card);
+function moveDue(cards, key, seen) {
+  cards = cards.map(current);
   const [year, month, date] = key.split('-').map(Number);
   // By whole days of the person's calendar, as a Timeline's bar moves (../timeline.mjs): a start moved by the hours between
   // the two due dates would land on the day before once a change of the clocks lies between them (#4173).
-  const { start, due } = movedDates(seen, 'bar', dayOf(new Date(year, month - 1, date)) - dayOf(seen.due));
-  if (due === seen.due || card.id.startsWith('pending-')) return;
-  const moved = new Date(due);
-  card.start = start;
-  card.due = due;
-  // The Calendar follows the card to its new day, so the keyboard stays on it there.
-  if (!daysShown().some(at => localDate(at) === key)) held.calendar.around = moved;
+  const days = dayOf(new Date(year, month - 1, date)) - dayOf(seen[0].due);
+  if (!days || cards.some(card => card.id.startsWith('pending-'))) return;
+  const moved = seen.map(dates => movedDates(dates, 'bar', days)), before = cards.map(({ start, due, complete }) => ({ start, due, complete }));
+  cards.forEach((card, at) => Object.assign(card, moved[at], { complete: false }));
+  // The Calendar follows the entry to its new day, so the keyboard stays on it there.
+  if (!daysShown().some(at => localDate(at) === key)) held.calendar.around = new Date(moved[0].due);
   if (held.calendar.mode === 'month') held.calendar.expanded = key;
-  card.complete = false;
   draw();
+  const dates = cards.map((card, at) => ({ ...moved[at], repeat: card.repeat, reminder: card.reminder, zone }));
+  if (cards.length > 1) { moveTogether(cards, dates, seen, before); return; }
   // Said only when the store kept the move: a stale one answers the card's next occurrence instead (#1881).
-  saveDates(card, { start, due, repeat: card.repeat, reminder: card.reminder, zone }, seen.due)
-    .then(made => { if (made?.due === due) say(t('dueMovedTo', card.name, day(moved))); });
+  saveDates(cards[0], dates[0], seen[0].due)
+    .then(made => { if (made?.due === dates[0].due) say(t('dueMovedTo', cards[0].name, day(new Date(made.due)))); });
 }
-/** A card carried by the pointer to another day, and its due date moved to the day it is let go on. */
+/** The cards of one piece saved on their new dates in one write (#5556), every one or none: refused, each is back on its old date, and the person is told. */
+function moveTogether(cards, dates, seen, before) {
+  write('PUT', () => `cards/${cards[0].id}/piece/dates`, () => ({ cards: cards.map((card, at) => ({ card: card.id, dates: dates[at], due: seen[at].due })) }), {
+    usable: answer => Array.isArray(answer.cards),
+    answered: error => {
+      cards.forEach((card, at) => Object.assign(current(card), before[at]));
+      draw();
+      // One never answered may have been saved: the board read next says which, and the write says what happened.
+      if (!error.lost) notice(t('pieceNotMoved'));
+      return !error.lost;
+    } }).then(made => {
+    if (!made) return;
+    for (const { id, start, due, complete, repeat, reminder } of made.cards) { const card = cards.map(current).find(one => one.id === id); if (card) Object.assign(card, { start, due, complete, repeat, reminder }); }
+    if (!held.dragging) draw();
+    say(t('dueMovedTo', cards.map(channelOf).join(', '), day(new Date(made.cards[0].due))));
+  });
+}
+/** Each card's dates as they are shown now. */
+const datesOf = cards => cards.map(({ start, due }) => ({ start, due }));
+/** An entry carried by the pointer to another day, and its cards' due dates moved to the day it is let go on. */
 // A finger picks it up when held still on it a moment (touch-drag.js, #1397).
-function dragCard(event, card, chip) {
+function dragEntry(event, cards, chip) {
   if (event.button !== 0) return;
-  // The dates the card showed when the person picked it up: an answer that moves the card on before or during the drag
+  // The dates the cards showed when the person picked them up: an answer that moves a card on before or during the drag
   // is not what they carry, and the store refuses a move made for the occurrence they saw (#1881).
-  const seen = { start: card.start, due: card.due };
-  whenHeld(event, touch => carryToDay(event, card, chip, touch, seen));
+  const seen = datesOf(cards);
+  whenHeld(event, touch => carryToDay(event, cards, chip, touch, seen));
 }
-function carryToDay(event, card, chip, touch, seen) {
+function carryToDay(event, cards, chip, touch, seen) {
   const startX = event.clientX, startY = event.clientY;
   let ghost = null, over = null, at = { x: startX, y: startY }, stopScrolling = () => {};
   // The day under the pointer is the one it would be let go on, shown so.
@@ -150,7 +175,7 @@ function carryToDay(event, card, chip, touch, seen) {
     held.dragged = true;
     setTimeout(() => { held.dragged = false; });
     if (ended.type === 'pointercancel' || !over) { draw(); return; }
-    if (over.dataset.day === localDate(new Date(seen.due))) draw(); else moveDue(card, over.dataset.day, seen);
+    if (over.dataset.day === localDate(new Date(seen[0].due))) draw(); else moveDue(cards, over.dataset.day, seen);
   };
   window.addEventListener('pointermove', follow);
   window.addEventListener('pointerup', end);
@@ -204,38 +229,51 @@ function drawComposer(key) {
 
 /** A person's face, by the initials of their name. */
 const face = id => { const person = personOf(id); return el('span', { class: 'face small', role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) }); };
+/** A checklist item on its day, which is ticked and opens its card. */
+function drawItem({ card, item }) {
+  const ticks = canChange && !card.id.startsWith('pending-') && !item.id.startsWith('pending-');
+  return el('li', { class: `cal-item${item.checked ? ' done' : ''}`, 'data-card-id': card.id },
+    el('input', { type: 'checkbox', class: 'cal-tick', 'data-key': `tick-${item.id}`, checked: item.checked, disabled: !ticks, 'aria-label': item.name,
+      onchange: event => { item.checked = event.target.checked; saveCard(card, () => `items/${item.id}`, 'PATCH', { checked: item.checked }, { front: true }); } }),
+    el('button', { type: 'button', class: 'cal-open', 'data-key': `item-${item.id}`, dir: 'auto', 'aria-label': t('itemOfCard', item.name, card.name), onclick: () => openCard(card.id) },
+      el('span', { class: 'cal-item-name', text: item.name }), el('span', { class: 'cal-of', text: card.name })),
+    item.member ? face(item.member) : null);
+}
 /**
- * An entry of a day: a card, which opens, is marked complete and a Member moves, or a checklist item, which is ticked
- * and opens its card.
+ * An entry of a day: a checklist item, or a card, which opens, is marked complete and a Member moves. The cards of one
+ * piece due at the same minute (#5556) are one entry: a row for each, called by its channel, and any moves them all.
  */
-function drawEntry({ card, item }) {
-  if (item) {
-    const ticks = canChange && !card.id.startsWith('pending-') && !item.id.startsWith('pending-');
-    return el('li', { class: `cal-item${item.checked ? ' done' : ''}`, 'data-card-id': card.id },
-      el('input', { type: 'checkbox', class: 'cal-tick', 'data-key': `tick-${item.id}`, checked: item.checked, disabled: !ticks, 'aria-label': item.name,
-        onchange: event => { item.checked = event.target.checked; saveCard(card, () => `items/${item.id}`, 'PATCH', { checked: item.checked }, { front: true }); } }),
-      el('button', { type: 'button', class: 'cal-open', 'data-key': `item-${item.id}`, dir: 'auto', 'aria-label': t('itemOfCard', item.name, card.name), onclick: () => openCard(card.id) },
-        el('span', { class: 'cal-item-name', text: item.name }), el('span', { class: 'cal-of', text: card.name })),
-      item.member ? face(item.member) : null);
-  }
-  const labels = held.board.labels.filter(label => card.labels?.includes(label.id));
-  const entry = el('li', { class: `cal-card${card.complete ? ' done' : ''}`, 'data-card-id': card.id, title: canChange ? t('dayMoveHint') : undefined },
+function drawEntry(entry) {
+  if (entry.item) return drawItem(entry);
+  const { cards } = entry, joined = cards.length > 1;
+  const labels = held.board.labels.filter(label => cards.some(card => card.labels?.includes(label.id))), members = [...new Set(cards.flatMap(card => card.members ?? []))];
+  const row = (card, faces) => el('span', { class: 'cal-card-row' },
+    canChange && el('input', { type: 'checkbox', class: 'cal-complete', 'data-key': `complete-${card.id}`, checked: card.complete, disabled: card.id.startsWith('pending-'),
+      'aria-label': t('markComplete', card.name), onchange: () => toggleComplete(card) }),
+    el('button', { type: 'button', class: 'cal-open', 'data-key': `card-${card.id}`, dir: 'auto', 'aria-label': joined ? `${channelOf(card)}: ${t('openCard', card.name)}` : t('openCard', card.name), text: joined ? channelOf(card) : card.name,
+      onclick: () => { if (!held.dragged) openCard(card.id); },
+      onkeydown: event => {
+        if (!canChange || !event.altKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+        event.preventDefault();
+        const seen = datesOf(cards);
+        moveDue(cards, localDate(addDays(new Date(seen[0].due), { ArrowUp: -7, ArrowDown: 7, ArrowLeft: -1, ArrowRight: 1 }[event.key])), seen);
+      } }), faces);
+  const faces = members.length ? el('span', { class: 'faces cal-faces', role: 'group', 'aria-label': t('members') }, members.map(face)) : null;
+  // The piece is called by its first card's name where its channels are known; where they are not, each row has its card's name.
+  const drawn = el('li', { class: `cal-card${joined ? ' cal-piece' : ''}${cards.every(card => card.complete) ? ' done' : ''}`, 'data-card-id': cards[0].id, 'data-cards': joined ? cards.map(card => card.id).join(' ') : undefined,
+    'aria-label': joined ? t('pieceEntry', String(cards.length)) : undefined, title: canChange ? t('dayMoveHint') : undefined },
     labels.length ? el('span', { class: 'cal-labels', 'aria-hidden': 'true' }, labels.map(label => el('span', { class: 'cal-label', style: `--label: ${colourOf(label.colour).value}` }))) : null,
-    el('span', { class: 'cal-card-row' },
-      canChange && el('input', { type: 'checkbox', class: 'cal-complete', 'data-key': `complete-${card.id}`, checked: card.complete, disabled: card.id.startsWith('pending-'),
-        'aria-label': t('markComplete', card.name), onchange: () => toggleComplete(card) }),
-      el('button', { type: 'button', class: 'cal-open', 'data-key': `card-${card.id}`, dir: 'auto', 'aria-label': t('openCard', card.name), text: card.name,
-        onclick: () => { if (!held.dragged) openCard(card.id); },
-        onkeydown: event => {
-          if (!canChange || !event.altKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-          event.preventDefault();
-          const days = { ArrowUp: -7, ArrowDown: 7, ArrowLeft: -1, ArrowRight: 1 }[event.key];
-          const seen = { start: card.start, due: card.due };
-          moveDue(card, localDate(addDays(new Date(seen.due), days)), seen);
-        } }),
-      card.members?.length ? el('span', { class: 'faces cal-faces', role: 'group', 'aria-label': t('members') }, card.members.map(face)) : null));
-  if (canChange) entry.addEventListener('pointerdown', event => { if (!event.target.closest('input')) dragCard(event, card, entry); });
-  return entry;
+    joined && cards.some(card => card.channel) ? el('span', { class: 'cal-piece-name', dir: 'auto', text: cards[0].name }) : null,
+    cards.map((card, at) => row(card, at === cards.length - 1 ? faces : null)));
+  if (canChange) drawn.addEventListener('pointerdown', event => { if (!event.target.closest('input')) dragEntry(event, cards, drawn); });
+  return drawn;
+}
+
+/** The schedule list's cards with no due date the filter shows, in a strip over the days (#5556); none without one. */
+function drawUndated() {
+  const cards = scheduled().undated.filter(card => shown(card));
+  return cards.length ? el('section', { class: 'calendar-undated', 'aria-labelledby': 'calendar-undated' }, el('h3', { id: 'calendar-undated', text: t('focusUndated') }),
+    el('ul', {}, cards.map(card => el('li', {}, el('button', { type: 'button', 'data-key': `undated-${card.id}`, dir: 'auto', title: card.name, 'aria-label': t('openCard', card.name), text: card.name, onclick: () => openCard(card.id) }))))) : null;
 }
 
 /** The month picker, as Trello draws it: the year between arrows, then its twelve months. */
@@ -297,6 +335,7 @@ export function drawCalendar() {
       viewClose()),
     calendar.picking ? drawMonthPicker() : null,
     canChange && !held.board.lists.length ? el('p', { class: 'note view-note', text: t('addListFirst') }) : null,
+    drawUndated(),
     // Nothing on the board has a date: the Calendar says so above its empty days.
     !byDay.size ? el('div', { class: 'calendar-empty', role: 'status' }, el('p', { class: 'calendar-empty-title', text: t('calendarEmpty') })) : null,
     el('div', { class: 'calendar-scroll', onscroll: event => { calendar.scrollTop = event.target.scrollTop; } },

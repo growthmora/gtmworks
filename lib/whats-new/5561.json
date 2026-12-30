@@ -1,0 +1,5 @@
+{
+ "issue": 5561,
+ "date": "2026-12-30",
+ "en": { "title": "Your outside assistant can leave you a question in your Inbox", "body": "When Claude, ChatGPT or another assistant you signed in needs a decision from you, its question now waits in your Inbox beside your Agents’, under its name, and it reads the answer you press there." }
+}

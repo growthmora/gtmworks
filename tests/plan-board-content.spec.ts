@@ -105,7 +105,7 @@ test('through the gate, only the board\'s named reviewer answers: an Admin, anot
   // Nothing is submitted until a reviewer is named, by a board Admin alone, and never an Agent, an Observer or a Guest.
   const card=await cardIn(admin.request,list,'Post'), body={channels:[{name:'Instagram',text:'Ready'}],checkedBy:'Sami'};
   expect(await call(member.request,'POST',`cards/${card}/content`,body)).toEqual({status:409,body:{error:'contentNoReviewer'}});
-  expect((await call(admin.request,'GET',`boards/${board}`)).body.content).toEqual({reviewer:null,submitted:false,waiting:0});
+  expect((await call(admin.request,'GET',`boards/${board}`)).body.content).toEqual({reviewer:null,submitted:false,waiting:0,schedule:null});
   const guestId=(await laneRowsAsync<{id:string}>(`select g.person_id as id from public.company_guests g join auth.users u on u.id=g.person_id where u.email='content.guest@example.com'`))[0].id;
   for(const person of [nour.id,people.viewer,guestId,'x']) expect(await call(admin.request,'PUT',`boards/${board}/content-reviewer`,{person}),person).toEqual({status:400,body:{error:'contentReviewerInvalid'}});
   for(const other of [reviewer,member,observer]) expect((await call(other.request,'PUT',`boards/${board}/content-reviewer`,{person:people.multi})).status).toBe(403);
@@ -377,6 +377,15 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) {
    await panel.locator('.content-track').focus();
    await page.keyboard.press('ArrowRight');
    await expect(panel.locator('.content-place')).toHaveText(fill(en.contentPlace,3,6));
+   // A step stopped half-way (the browser says the scroll ended while it is still on its way) is finished: the next step counts from it.
+   await panel.locator('.content-track').evaluate(async(track:HTMLElement)=>{
+    const next=track.parentElement!.querySelector<HTMLElement>('.content-step.next')!, drawn=()=>new Promise(requestAnimationFrame), from=track.scrollLeft;
+    next.click();
+    while(track.scrollLeft===from) await drawn();
+    track.dispatchEvent(new Event('scrollend')); next.click();
+   });
+   await expect.poll(()=>panel.locator('.content-track').evaluate(track=>Math.round(track.scrollLeft/track.clientWidth))).toBe(4);
+   await expect(panel.locator('.content-place')).toHaveText(fill(en.contentPlace,5,6));
 
    // Request changes: several reasons and an Arabic note as one answer, by the keyboard. A save that fails keeps them, and Try again saves once.
    const note='غيّروا الصورة الأولى، والسعر is wrong';

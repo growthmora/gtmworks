@@ -31,15 +31,17 @@ import { nameOrder } from '../public/folded.mjs';
  * Agent was removed from the Company, or taken off the mention's board since the mention (#3421, ADR 0068 item 3): the
  * grant serves a board the Agent is not on, and taking the Agent off ends it at once, mid-Run included. With `lock`, a
  * write's: the mention's board is locked before the Agent's membership is read, as its removal locks it, so the write
- * sees the Agent on the board or taken off, never between (store/members.mjs).
+ * sees the Agent on the board or taken off, never between (store/members.mjs). One a rule another Agent made asked (#5563)
+ * acts for nobody: as itself, only while it is a member of the mention's board.
  * @param {Connection} db @param {Asker} by @param {{lock?:boolean}} [options] @returns {Promise<Mention>}
  */
 async function mentionOf(db,by,{lock=false}={}) {
  if(!by.agent||!by.mention||!by.person) throw new Refused(403,'notAnAgent');
  const [mention]=await db.query(`select id,board_id as board,card_id as card,comment_id as comment,asked_at as "askedAt" from public.plan_board_mentions
-  where id=$1 and company_id=$2 and agent_id=$3 and person_id=$4 and session is not null and ended_at is null`,[by.mention,by.company,by.agent,by.person]);
+  where id=$1 and company_id=$2 and agent_id=$3 and person_id is not distinct from $4 and session is not null and ended_at is null`,[by.mention,by.company,by.agent,by.role===agentRole?null:by.person]);
  if(mention&&lock) await db.query('select 1 from plan_board.boards where id=$1 for update',[mention.board]);
  if(!mention||!await agentActive(db,by)) throw new Refused(403,'runEnded');
+ if(by.role===agentRole&&!await memberOn(db,by.agent,mention.board)) throw new Refused(403,'runEnded');
  const [removed]=await db.query(`select 1 from plan_board.activity where board_id=$1 and kind in ('member.removed','member.left')
   and before->>'person'=$2::text and at>=$3 limit 1`,[mention.board,by.agent,mention.askedAt]);
  if(removed&&!await memberOn(db,by.agent,mention.board)) throw new Refused(403,'runEnded');
@@ -56,7 +58,7 @@ const memberOn=async(db,agent,board)=>(await db.query('select 1 from plan_board.
  */
 async function asItself(db,by,mention) {
  if(!by.agent||!await memberOn(db,by.agent,mention.board)) return null;
- return {company:by.company,person:by.agent,agent:by.agent,role:agentRole,onSince:by.onSince,page:by.page,mentionedBy:by.person,
+ return {company:by.company,person:by.agent,agent:by.agent,role:agentRole,onSince:by.onSince,page:by.page,mentionedBy:by.role===agentRole?null:by.person,
   inRuleRun:await inRuleRun(db,by)};
 }
 /**
@@ -105,15 +107,15 @@ export async function cardForAgent(db,by,board,cardId) {
 export const agentStore=({inCompany})=>({
 
   /**
-   * The boards a member Agent is on (#3421, its tool that reads its boards): each with its name, its Board role there and
-   * whether it is closed, while the Agent is one of the Company's Agents. A board's visibility gives an Agent nothing.
+   * The boards a member Agent is on (#3421, its tool that reads its boards): each with its name, its Board role there,
+   * whether it manages it (#5563) and whether it is closed, while the Agent is one of the Company's Agents. A board's visibility gives an Agent nothing.
    * @param {Asker} by
    */
   agentBoards:by=>inCompany(by,async db=>{
    if(by.role!==agentRole||!await agentActive(db,by)) throw new Refused(403,'notAMember');
-   return (await db.query(`select b.id,b.name,case when m.role='admin' then 'member' else m.role end as role,b.closed_at is not null as closed
+   return (await db.query(`select b.id,b.name,case when m.role='admin' then 'member' else m.role end as role,b.closed_at is not null as closed,m.manages_since is not null and m.role='member' as manages
     from plan_board.members m join plan_board.boards b on b.id=m.board_id where m.person_id=$1 and b.company_id=$2 order by ${nameOrder('b.name')},b.id`,
-   [by.person,by.company])).map(row=>({...row,closed:Boolean(row.closed)}));
+   [by.person,by.company])).map(row=>({...row,closed:Boolean(row.closed),manages:Boolean(row.manages)}));
   },{snapshot:true}),
 
   /**

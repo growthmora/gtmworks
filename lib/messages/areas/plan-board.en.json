@@ -3,6 +3,7 @@
   "planBoardInstalled": "Your Company's Plan boards, on your phone's home screen.",
   "planRunTitle": "{0}'s Run on a Plan card",
   "planRunAskedBy": "Mentioned by {0}",
+  "planRunAskedByRule": "Mentioned by a rule an Agent made on the board",
   "planRunBack": "Back to the comment",
   "planRunState_waiting": "Waiting to start",
   "planRunState_working": "Working…",
