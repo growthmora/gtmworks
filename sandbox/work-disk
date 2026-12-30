@@ -38,7 +38,7 @@ done)
 daemon=1
 for pid in $dockerds; do
   [ "$(readlink "/proc/$pid/ns/user" 2> /dev/null)" = "$(readlink /proc/self/ns/user)" ] || continue
-  seen=$(nsenter --target "$pid" --mount -- stat -c %d:%i "$host" 2> /dev/null) || continue
+  seen=$(nsenter --target "$pid" --mount -- stat -L -c %d:%i "$host" 2> /dev/null) || continue
   if [ "$seen" = "$(stat -c %d:%i /disk)" ]; then daemon=$pid; break; fi
 done
 in_daemon() { nsenter --target "$daemon" --mount -- "$@"; }

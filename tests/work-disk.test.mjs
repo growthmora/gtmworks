@@ -11,11 +11,11 @@ import { join } from 'node:path';
 // folder that is its root, and `nsenter` answers from it. The install job mounts a real disk (scripts/ci-install-check.sh).
 const host = '/srv/gtmworks/.work-disks/first';
 const nsenter = `#!/bin/sh
-# nsenter --target <pid> --mount -- <command> ...; -L, as a link stands for the folder a process has bound there
+# nsenter --target <pid> --mount -- <command> ... The folder is a link here, as an owner may keep it on another disk.
 pid=$2; shift 4
 echo "$pid $*" >> "$STAND/log"
 case "$1" in
-  stat) exec stat -L -c "$3" "$STAND/root/$pid$4";;
+  stat) exec stat "$2" "$3" "$4" "$STAND/root/$pid$5";;
   mount) [ -n "\${MOUNTS_NOTHING:-}" ] || touch "$STAND/mounted-$pid";;
   umount) [ -n "\${BUSY:-}" ] || rm -f "$STAND/loop";;
   mountpoint) [ -f "$STAND/mounted-$pid" ];;
