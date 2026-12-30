@@ -3275,6 +3275,38 @@ $$;
 ALTER FUNCTION public.chat_card_title(message text, agent_name text) OWNER TO postgres;
 
 --
+-- Name: chat_question_not_needed(uuid, uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.chat_question_not_needed(c uuid, chat uuid, message bigint) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ update public.conversations v set question_not_needed = chat_question_not_needed.message
+  where v.id = chat and v.company_id = c and v.person_id = auth.uid() and public.is_member(c) and public.can_see_agent(c, v.agent_id);
+ return found;
+end $$;
+
+ALTER FUNCTION public.chat_question_not_needed(c uuid, chat uuid, message bigint) OWNER TO postgres;
+
+--
+-- Name: chats_left_known(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.chats_left_known(c uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select coalesce(jsonb_object_agg(k.id,jsonb_build_object('not_needed',k.question_not_needed,'kept',k.kept)),'{}'::jsonb) from (
+  select v.id, v.question_not_needed, exists(select 1 from public.agent_questions q where q.conversation_id = v.id and public.agent_question_stands(q) = 'open') as kept
+   from public.conversations v where v.company_id = c and v.person_id = auth.uid() and public.is_member(c)) k
+  where k.kept or k.question_not_needed is not null;
+$$;
+
+ALTER FUNCTION public.chats_left_known(c uuid) OWNER TO postgres;
+
+--
 -- Name: check_agent_name(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -10111,9 +10143,11 @@ CREATE TABLE public.conversations (
     read_at timestamp with time zone DEFAULT now(),
     snoozed_until timestamp with time zone,
     snoozed_at timestamp with time zone,
+    question_not_needed bigint,
     CONSTRAINT conversations_archived_by_archived CHECK (((archived_by IS NULL) OR (archived_at IS NOT NULL))),
     CONSTRAINT conversations_good_morning_day CHECK (((good_morning IS NULL) OR (good_morning_day IS NOT NULL))),
-    CONSTRAINT conversations_model_valid CHECK ((public.model_choice_valid(model) AND public.model_choice_valid(model_before)))
+    CONSTRAINT conversations_model_valid CHECK ((public.model_choice_valid(model) AND public.model_choice_valid(model_before))),
+    CONSTRAINT conversations_question_not_needed CHECK ((question_not_needed >= 0))
 );
 
 ALTER TABLE public.conversations OWNER TO postgres;
@@ -10129,6 +10163,12 @@ COMMENT ON COLUMN public.conversations.snoozed_until IS 'When the owner''s snooz
 --
 
 COMMENT ON COLUMN public.conversations.snoozed_at IS 'When the owner set the snooze (#3909): a later Turn activity than this returns the Conversation early to the list.';
+
+--
+-- Name: COLUMN conversations.question_not_needed; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.conversations.question_not_needed IS 'The reply of this Conversation its person marked as not needed among the chats that ended on a question (#5560): the number the chat draws that message under; no word of it is kept.';
 
 --
 -- Name: own_conversations(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -25986,6 +26026,20 @@ REVOKE ALL ON FUNCTION public.channel_work_stops(ch uuid) FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION public.chat_card_title(message text, agent_name text) FROM PUBLIC;
+
+--
+-- Name: FUNCTION chat_question_not_needed(c uuid, chat uuid, message bigint); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.chat_question_not_needed(c uuid, chat uuid, message bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.chat_question_not_needed(c uuid, chat uuid, message bigint) TO authenticated;
+
+--
+-- Name: FUNCTION chats_left_known(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.chats_left_known(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.chats_left_known(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION check_agent_name(c uuid, agent uuid, new_name text); Type: ACL; Schema: public; Owner: postgres

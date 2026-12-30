@@ -1,0 +1,5 @@
+{
+ "issue": 5560,
+ "date": "2026-12-30",
+ "en": { "title": "Your Inbox shows the chats that ended on a question nobody answered", "body": "Under what waits on you, one closed line counts the chats of the last 30 days whose last reply asked you something: open it to read each question, go to it in its chat, or say it is not needed." }
+}
