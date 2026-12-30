@@ -69,6 +69,8 @@ insert into decisions
  union all select fn,'exempt','writes its caller''s own pin or read mark on the Conversations they name (#1479), archived or not (archiving unpins in the app), and lists none' from unnest(array[
   'public.pin_conversations(uuid,uuid[],boolean)','public.read_conversations(uuid,uuid[],boolean,timestamptz,timestamptz[])']) fn
  union all select 'public.snooze_conversations(uuid,uuid[],timestamp with time zone)','exempt','writes its caller''s own snooze mark on the Conversations they name (#3909), archived or not, and lists none'
+ union all select 'public.chats_left_known(uuid)','exempt','answers, by id, what its caller marked or was asked on their own Conversations (#5560), archived or not; the chats that ended on a question are read from the Engine, where the app leaves out the archived ones by the session''s own mark'
+ union all select 'public.chat_question_not_needed(uuid,uuid,bigint)','exempt','writes its caller''s own mark of a reply as not needed on the one Conversation they name (#5560), archived or not, and lists none'
  union all select 'public.remove_agent_for_good(uuid,uuid)','exempt','removes every Conversation with the Agent an Owner removes for good (#1099), archived or not, once the Engine deleted its profile and sessions; it lists none'
  union all select fn,'exempt','deletes, or asks whether it can delete, the one Conversation of its own its caller names (#1261), archived or not, once the Engine deleted its session; it lists none' from unnest(array[
   'public.conversation_deletable(uuid,uuid)','public.delete_conversation(uuid,uuid,text,text)']) fn

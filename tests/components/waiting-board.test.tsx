@@ -144,7 +144,7 @@ test('Triage says whether the Orchestrator works by itself, to a Viewer too', as
 });
 
 test('a waiting list the server could not read says so, never "Nothing waiting on you" (#4231)', async () => {
- vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ cards: [], boards: [{ slug: 'default', name: 'Default' }], columns, manual }), { headers: { 'Content-Type': 'application/json' } }));
+ vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ chats: [], cards: [], boards: [{ slug: 'default', name: 'Default' }], columns, manual }), { headers: { 'Content-Type': 'application/json' } }));
  const screen = await show('waiting', { items: [], unread: true });
  await expect.element(screen.getByText('Some of what waits on you couldn’t be read. Reload the page.')).toBeVisible();
  await expect.poll(() => screen.container.querySelector('.waiting-view [role="status"]')).toBeNull();
