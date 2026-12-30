@@ -208,7 +208,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const liveTurns=liveParts.flatMap((part,at)=>{
   const last=at===liveParts.length-1;
   const turn=<Turn key={last?`live${live?.run??''}`:`live${live?.run??''}:${at}`} live={{...part,agent:conversation.agent_name,face:conversation.face,standing:at===standing,folds:landing.folds,
-   reply:last?engineLive?.reply:undefined,thinking:last?engineLive?.thinking:undefined,before:artifacts.at(-1),details:engineLive?.details,boards:<><BoardCards steps={part.view?.steps} company={company} slug={slug}/><QuestionsLeft steps={part.view?.steps} company={company} slug={slug}/></>,children:last?engineLive?.card:undefined}}/>;
+   reply:last?engineLive?.reply:undefined,thinking:last?engineLive?.thinking:undefined,before:artifacts.at(-1),details:engineLive?.details,boards:<BoardCards steps={part.view?.steps} company={company} slug={slug}/>,questions:<QuestionsLeft steps={part.view?.steps} company={company} slug={slug}/>,children:last?engineLive?.card:undefined}}/>;
   return last?[turn]:[turn,steerIn(landedSteers[at])];
  });
  const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),...liveTurns,...waitingSteers.map(steerIn),...turns.slice(liveShown)];

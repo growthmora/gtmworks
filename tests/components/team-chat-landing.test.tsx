@@ -28,6 +28,7 @@ async function open(first: ConversationMessage[]) {
   if (url.startsWith('/api/team-chat-live')) return new Response(new ReadableStream<Uint8Array>({ start: controller => { stream = controller; } }));
   if (url.startsWith('/api/team-chat')) return Response.json({ messages, writing, failedMessage: null, more: false, runEnd: null, nextOffset: messages.length });
   if (url.startsWith('/api/whiteboards/')) return Response.json({ board: { title: 'Week 2 map', shared: true } });
+  if (url.startsWith('/api/agent-questions?')) return Response.json({ questions: [{ id: 7, version: 1, agent: { id: 'ag-1', name: 'Mona' }, question: 'Which week first?', facts: [], answers: ['One', 'Two'], pick: 'One', reason: 'it is next.', asked_at: at(), state: 'open', mine: true, person: 'Laila' }] });
   return Response.json({});
  }));
  const screen = await render(<div className="gw"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
@@ -95,14 +96,15 @@ const plan = 'Here it is.\n```html title="plan.html"\n<!doctype html><title>Week
 test('the stored reply keeps the elements of the live turn it takes the place of, its cards, its opened Step and its words', async () => {
  const asked = [person(1, 'Plan the week')];
  const chat = await open(asked);
- const step = { tool: 'web_search', preview: 'week 2', state: 'done' as const, whiteboard: 'b-1' };
+ const step = { tool: 'web_search', preview: 'week 2', state: 'done' as const, whiteboard: 'b-1', question: 7 };
  chat.live({ run: 'a', steps: [{ ...step, call: 'c-1' }], now: null }, { detail: { call: 'c-1', fields: [{ name: 'query', text: 'the week, day by day' }], links: [] } }, { delta: plan });
  const button = () => chat.screen.container.querySelector<HTMLElement>('.turn--agent .tcard__btn');
  await expect.poll(button).not.toBeNull();
  await chat.screen.getByRole('button', { name: 'Used 1 tool' }).click();
  chat.screen.container.querySelector<HTMLElement>('.step__open')!.click();
  await expect.element(chat.screen.getByText('the week, day by day')).toBeVisible();
- const held = ['.turn--agent', '.bubble--agent', '.tcard', '.tcard iframe', '.tcard__btn', '[data-card=whiteboard]', '[data-card=whiteboard] .tcard__btn', '.steps__toggle', '.step__open', '.sdet'].map(at => [at, chat.screen.container.querySelector(at)] as const);
+ await expect.element(chat.screen.getByText('Which week first?')).toBeVisible();
+ const held = ['.turn--agent', '.bubble--agent', '.tcard', '.tcard iframe', '.tcard__btn', '[data-card=whiteboard]', '[data-card=whiteboard] .tcard__btn', '.qleft', '.qleft__in', '.steps__toggle', '.step__open', '.sdet'].map(at => [at, chat.screen.container.querySelector(at)] as const);
  // A Turn queued behind it begins on the same chunk as its end.
  const more = [...asked, { ...agent(2, plan), steps: { list: [step], seconds: 4 } }, person(3, 'And the budget')];
  chat.holds(more, true);

@@ -120,6 +120,8 @@ test('at 390 px the Inbox itself, with none, with fifty and with long ones in Ar
  await laneRunAsync(`insert into public.agent_questions(company_id,person_id,agent_id,key,question,facts,answers,pick,reason,asked_at) select '${company}','${omar}','${lead}','key-long-'||n,case when n%2=0 then '${arabic} ${arabic}' else '${english} ${english}' end,array['${arabic}','https://example.com/an-address-with-no-break-in-it-anywhere/that-goes-on-and-on-and-on-and-on'],case when n%2=0 then array['ميتا','جوجل'] else array['The new page, once it is written and somebody has read it through','The old one'] end,
   case when n%2=0 then 'ميتا' else 'The old one' end,'because it is what people know.',now()-n*interval '1 hour' from generate_series(1,50) n`);
  await expect(page.locator('.qcard')).toHaveCount(50, { timeout: 15000 }); expect(await wide()).toBeLessThanOrEqual(390);
- const small = await page.locator('.qcard__acts > *').evaluateAll(all => all.filter(one => { const { height, left, right } = one.getBoundingClientRect(); return height < 44 || left < 0 || right > 390; }).length); expect(small).toBe(0);
+ // The page is waited for once and every button measured in one step: a wait for each of 200 is longer than any one measure may take (tests/at-rest.ts).
+ const buttons = await page.locator('main').filter({ has: page.locator('.qcard') }).first().evaluate(main => [...main.querySelectorAll('.qcard__acts > *')].map(one => { const { height, left, right } = one.getBoundingClientRect(); return { height, left, right }; }));
+ expect(buttons.length).toBeGreaterThanOrEqual(200); expect(buttons.filter(({ height, left, right }) => height < 44 || left < 0 || right > 390)).toEqual([]);
  await page.screenshot({ path: testInfo.outputPath('inbox-390.png') }); await testInfo.attach('inbox-390', { path: testInfo.outputPath('inbox-390.png'), contentType: 'image/png' });
 });
