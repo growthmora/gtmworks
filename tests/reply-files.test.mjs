@@ -95,6 +95,23 @@ test('an image the Engine generated for the Agent is read from its own generated
  } finally { delete work['images::fal_20261203_101500_promo.png']; delete work['images::huge.png']; }
 });
 
+test('an MCP tool\'s image and a picture of the Screen are read where the tool said it saved them, and no other picture of that folder',async()=>{
+ const d=drivers();
+ const made=['img_81772d8dd4bb.png','computer_use_76847e185ba1421886e6a44203fb1338.jpg'];
+ for(const name of made) work[`toolImages::${name}`]={type:'image/png',body:new Uint8Array([137,80,78,71])};
+ try {
+  const cache=`/opt/data/profiles/${profile}/cache/images`;
+  for(const name of made) assert.equal((await read(`${cache}/${name}`,d)).state,'found',name);
+  assert.deepEqual(d.asked.map(({folder,name,root})=>[folder,name,root]),made.map(name=>['',name,'toolImages']));
+  d.asked.length=0;
+  // A picture a person sent lies in the same folder; another Agent's, one deeper and any other file are not this Agent's.
+  for(const path of [`${cache}/upload_81772d8d.png`,`${cache}/api_81772d8dd4bb.png`,`${cache}/clip_81772d8d.png`,`${cache}/img_81772d8dd4bb.svg`,
+   `${cache}/older/img_81772d8dd4bb.png`,`${cache}/../../memories/MEMORY.md`,'/opt/data/cache/images/img_81772d8dd4bb.png',
+   '/opt/data/profiles/ag-00000000000000000000000000000000/cache/images/img_81772d8dd4bb.png']) assert.deepEqual(await read(path,d),{state:'missing'},path);
+  assert.deepEqual(d.asked,[]);
+ } finally { for(const name of made) delete work[`toolImages::${name}`]; }
+});
+
 test('a missing file and one over the size served are told apart from a delivered one, and a relative path is the Agent\'s own',async()=>{
  const d=drivers();
  assert.equal((await read('report/market.pdf',d)).state,'found');
