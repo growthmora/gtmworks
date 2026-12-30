@@ -24,7 +24,7 @@ Nobody edits it; `(cd design-reference-layout && sha256sum -c SHA256SUMS)` prove
 
 ## Where this copy is not the rule
 
-The screens are kept exactly as approved. The spec and these decisions win where they differ:
+The screens are kept as approved, but for the words changed on 2026-12-30 (above). The spec and these decisions win where they differ:
 
 - **Removed on purpose, stays removed** (gtmworks decisions 0201 and 0206): the Drawer, Inbox and Planner of the Plan board, Split screen, the Plan board's own Personal Settings, Switch accounts and Switch to a Company (the Company switcher does it), Labs, Privacy and Help (help is gtmworks's support page). The prototype shows some of them; they are not built. "Log out of all" lives in Your account.
 - **Held Hermes capabilities** keep the ADR that holds them (0021, 0036, 0040, 0042, 0062); the prototype names it on each held row.

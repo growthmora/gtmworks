@@ -44,9 +44,9 @@ const releaseNote = path => path === 'lib/whats-new.json' || path.startsWith('li
 const cleaned = path => releaseNote(path) || !toClean.some(place => path === place || (place.endsWith('/') && path.startsWith(place)));
 const arabicLetter = /\p{Script=Arabic}/gu;
 // In base64, so neither this file nor a failure says one. A space stands for anything but a letter or a digit, or for
-// nothing; a name starts a word, or follows an escape such as \n in a string.
+// nothing; a name starts a word, or follows an escape such as \n in a string or %20 in an address.
 const businessNames = ['cnMgbGVhcm5pbmc', 'cnMgYWNhZGVteQ', 'ciBzIGNvbnN1bHQ', 'YWxlZW0'].map(name => Buffer.from(name, 'base64').toString('utf8'));
-const namesPattern = names => new RegExp(`(?:(?<![\\p{L}\\p{N}])|(?<=\\\\[nrt]))(?:${names.map(name => name.replaceAll(' ', '[^\\p{L}\\p{N}]*')).join('|')})`, 'giu');
+const namesPattern = names => new RegExp(`(?:(?<![\\p{L}\\p{N}])|(?<=\\\\[nrt]|%[0-9a-f]{2}))(?:${names.map(name => name.replaceAll(' ', '[^\\p{L}\\p{N}]*')).join('|')})`, 'giu');
 
 const trackedPictures = paths => paths.filter(path => path.startsWith('design/compare/'));
 function places(tree, pattern, keep) {
@@ -85,10 +85,10 @@ test('each of the three finds its fault in a made-up tree, and says the place an
  ]);
  assert.deepEqual(arabicOutside(tree), ['README.md:2', 'design-reference/app.js:1', 'lib/whats-new/1.json:2', 'lib/whats-new.json:1']);
  const named = new Map([
-  ['ROADMAP.md', 'First.\nFor Z&Q Bakery.\nAt zqbakery.example.\nzq-bakery\nZ.Q.\nBakery'], ['PRODUCT.md', "'a\\nQuuxCo'"],
+  ['ROADMAP.md', 'First.\nFor Z&Q Bakery.\nAt zqbakery.example.\nzq-bakery\nZ.Q.\nBakery'], ['PRODUCT.md', "'a\\nQuuxCo'"], ['SECURITY.md', 'example.com/a%20quuxco'],
   ['README.md', 'Jazz q bakery, aquuxco.'], ['lib/whats-new/2.json', 'Quuxco'], ['tests/a.test.mjs', 'Quuxco'],
  ]);
- assert.deepEqual(namesOutside(named, names), ['ROADMAP.md:2', 'ROADMAP.md:3', 'ROADMAP.md:4', 'ROADMAP.md:5', 'PRODUCT.md:1', 'lib/whats-new/2.json:1']);
+ assert.deepEqual(namesOutside(named, names), ['ROADMAP.md:2', 'ROADMAP.md:3', 'ROADMAP.md:4', 'ROADMAP.md:5', 'PRODUCT.md:1', 'SECURITY.md:1', 'lib/whats-new/2.json:1']);
  // The names themselves: four, each read back whole.
  assert.deepEqual(namesOutside(new Map(businessNames.map((name, index) => [`${index}.md`, name.toUpperCase()]))), ['0.md:1', '1.md:1', '2.md:1', '3.md:1']);
  for (const found of [arabicOutside(tree), namesOutside(named, names)]) {

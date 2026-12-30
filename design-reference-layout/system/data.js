@@ -139,7 +139,7 @@
         { id: 'a4', kind: 'link', n: 'Course page · Year-end accounting', url: 'https://pqlearn.example/courses/year-end', meta: 'pqlearn.example', when: 'Dec 16' }
       ],
       fields: { channel: 'reels', length: '60 seconds', budget: '', approved: false, publish: '' },
-      location: { n: 'PQ Learning studio', a: 'Abbas El Akkad St, Nasr City, Cairo', x: 58, y: 44 },
+      location: { n: 'PQ Learning studio', a: 'Palm Garden St, Nasr City, Cairo', x: 58, y: 44 },
       votes: 2, voters: ['mona', 'karim'],
       stickers: [],
       buttons: ['Send to Review', 'Due next Friday'],
@@ -201,7 +201,7 @@
 
   /* place search (Map Power-Up): real places in Cairo */
   GW.places = [
-    { n: 'PQ Learning studio', a: 'Abbas El Akkad St, Nasr City, Cairo', x: 58, y: 44 },
+    { n: 'PQ Learning studio', a: 'Palm Garden St, Nasr City, Cairo', x: 58, y: 44 },
     { n: 'City Stars', a: 'Omar Ibn El Khattab St, Nasr City, Cairo', x: 64, y: 34 },
     { n: 'Cairo Festival City Mall', a: 'Ring Road, New Cairo', x: 82, y: 66 },
     { n: 'Cairo University', a: 'Giza', x: 18, y: 58 },
