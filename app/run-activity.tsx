@@ -16,7 +16,8 @@ import type { StepDetail } from '@/lib/step-detail.mjs';
 import { anyAgent, takeFileTags } from '@/lib/media-tags.mjs';
 import { AgentBubble, ReplyTurn } from '@/app/agent-reply';
 import { TurnWork, type Folds } from '@/app/turn-work';
-import type { Thought } from '@/lib/conversations';
+import { withoutQuestions } from '@/lib/conversation-stretches.mjs';
+import type { RunStep, Thought } from '@/lib/conversations';
 
 // The Run's view while the place it works in waits on it, null while there is none to draw: nothing works, or no Run has
 // reached the Engine yet, which the line reads as "Thinking" (#756). A view stays drawn once its Run's events end
@@ -116,9 +117,10 @@ export function liveReply({view,agent,face,standing=true,folds,reply,thoughts,th
  const written=wordsOf(reply);
  // The call made now, drawn running at the end of the list where its view names it (#1475).
  const running=details&&view?.now?.call?view.now:null;
+ const made=withoutQuestions<RunStep>(running?[...view?.steps??[],{...running,state:'started'}]:view?.steps??[],thoughts);
  return <ReplyTurn className="turn turn--agent msg" data-live
   sender={<><LiveFace face={face}/><bdi>{agent}</bdi></>}
-  work={(!!view?.steps.length||!!running||!!thoughts?.length)&&<TurnWork thoughts={thoughts} thinking={thinking} standing={standing} folds={folds} steps={{list:running?[...view?.steps??[],{...running,state:'started'}]:view?.steps??[],seconds:null}} c={c} cb={cb}
+  work={(!!made.steps.length||!!made.thoughts.length)&&<TurnWork thoughts={made.thoughts} thinking={thinking} standing={standing} folds={folds} steps={{list:made.steps,seconds:null}} c={c} cb={cb}
    opening={details?{live:step=>step.call?details.get(step.call):undefined,since:running?.since,until:view?.until}:undefined}/>}
   // Drawn as Markdown as it is written (#1474), whole (#4169).
   words={!!written&&<AgentBubble text={written} c={c} writing before={before}/>} boards={boards}>{children}</ReplyTurn>;

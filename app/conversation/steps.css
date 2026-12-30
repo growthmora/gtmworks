@@ -4,8 +4,8 @@
    danger colour, its dot filled, with the first line of its error under it (#1640). */
 .gw .steps { display: flex; flex-direction: column; align-items: flex-start; max-width: 100%; min-width: 0; }
 /* A Turn's thinking and Steps in the order they happened (#5523, app/turn-work.tsx): each line keeps the turn's own gap. */
-.gw .work, .gw .work__round { display: contents; }
-.gw .work__round[hidden] { display: none; }
+.gw :is(.work, .work__stretch) { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 100%; min-width: 0; }
+.gw .work__stretch[hidden] { display: none; }
 .gw :is(.steps__toggle, .steps__more) {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--gw-r-full);
   font-size: var(--gw-fs-xs); line-height: 18px; color: var(--gw-text-3);

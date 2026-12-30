@@ -99,6 +99,17 @@ function Step({step,index,opening,used,c,cb}:{step:RunStep,index:number,opening?
  </li>;
 }
 
+// A stored Step names no call, so each keeps the name it had in the live Turn it takes the place of, by its place (#5124). The live
+// one may have told fewer: it stops at the most a read tells (`mostLiveSteps`), so those it told keep their names when they are the
+// first of the stored ones.
+export function useCallNames(steps:readonly RunStep[]):(at:number)=>string|undefined {
+ const [told,setTold]=useState<{call:string,tool:string}[]>([]);
+ const named=steps.flatMap(({call,tool})=>call?[{call,tool}]:[]);
+ if(named.length&&(named.length!==told.length||named.some((one,at)=>one.call!==told[at].call))) setTold(named);
+ const same=told.length===steps.length||told.length<steps.length&&told.every((one,at)=>one.tool===steps[at].tool);
+ return at=>steps[at]?.call??(same?told[at]?.call:undefined);
+}
+
 // `opened`: as the person left it in the live Turn, when they did (#646); `toggled` hears each press on it, and the first Step
 // opened in it, which holds it open. `standing` (#5523): it stands open by itself, the newest group of a Turn at work, on its
 // newest Steps alone, with a line that shows the ones before them, so a Turn of a hundred calls never grows the page by a line each.
@@ -112,11 +123,7 @@ export function StepsList({steps,c,cb,opened,standing=false,toggled,opening,know
  const open=left?.open??opened??standing;
  const from=left?.from??(standing&&opened===undefined?Math.max(0,steps.list.length-standingSteps):0);
  const leave=(open:boolean,from:number)=>{ setLeft({open,from}); toggled?.(open); };
- // A stored Step names no call, so each keeps the name it had in the live list it takes the place of, by its place (#5124).
- const [calls,setCalls]=useState<string[]>([]);
- const named=steps.list.flatMap(step=>step.call??[]);
- if(named.length&&named.join('\n')!==calls.join('\n')) setCalls(named);
- const held=calls.length===steps.list.length?calls:[];
+ const nameOf=useCallNames(steps.list);
  // A live Turn's call running now is drawn at the list's end (#1475) but is not yet used: the count is of those that ended,
  // and a list of only that call reads Running.
  const count=steps.list.filter(step=>!(opening?.live&&step.state==='started')).length;
@@ -131,6 +138,6 @@ export function StepsList({steps,c,cb,opened,standing=false,toggled,opening,know
    <span>{took?c('stepsUsedTook',used,took):used}</span><ShellIcon name="chevronDown" className="chev"/>
   </button>
   <ol className={`steps__list${open&&openedAt!==null?' is-just':''}`} id={list} hidden={!open}>{knowledge&&<li className="steps__note"><ShellIcon name="book"/><span>{knowledge}</span></li>}{from>0&&<li className="steps__note"><button type="button" className="steps__more" onClick={()=>leave(true,0)}>{c('stepsShowEarlier',from)}</button></li>}{steps.list.map((step,index)=>index<from?null:
-   <Step key={step.call??held[index]??index} step={step} index={index} opening={opening} used={()=>{ if(!left?.open) leave(true,from); }} c={c} cb={cb}/>)}</ol>
+   <Step key={nameOf(index)??index} step={step} index={index} opening={opening} used={()=>{ if(!left?.open) leave(true,from); }} c={c} cb={cb}/>)}</ol>
  </div>;
 }

@@ -47,6 +47,11 @@ test('the thinking and the Steps are in the order they happened while the Agent 
  expect([...turn().querySelectorAll('.think .steps__toggle')].map(each => each.textContent)).toEqual(['Thought for 4s', 'Thought for 6s']);
 });
 
+test('a group whose calls answered at once says no time, never "0 sec"', async () => {
+ await render(stored(many(4, false), twoThoughts, [0, 12]));
+ await expect.poll(shown).toEqual(['thinking', 'Used 2 tools', 'thinking', 'Used 2 tools · 12 sec', 'words']);
+});
+
 test('while the Agent works the newest group stands open and the ones before it fold; once the reply is in every group is folded', async () => {
  const screen = await render(page(working, { view: view(many(2)), thoughts: twoThoughts.slice(0, 1), working: true }));
  await expect.poll(() => [...turn().querySelectorAll('.work .steps > .steps__toggle')].map(each => each.getAttribute('aria-expanded'))).toEqual(['true']);
@@ -94,7 +99,7 @@ test('a press on the live Turn still lands when the stored reply takes its place
  expect(buttons.map(each => each.isConnected), 'every button pressed before is the one there now').toEqual(buttons.map(() => true));
 });
 
-test('a Turn of 120 model calls shows its newest rounds, the rest behind one line that opens to them, live and once the reply is in', async () => {
+test('a Turn of 120 model calls shows its newest stretches, the rest behind one line that opens to them, live and once the reply is in', async () => {
  const steps = many(120); const thoughts = steps.map((_, n): Thought => ({ text: `Thought ${n}`, after: n }));
  const height = () => turn().getBoundingClientRect().height;
  const screen = await render(page(working, { view: view(steps.slice(0, 10)), thoughts: thoughts.slice(0, 10), working: true }));
@@ -111,16 +116,16 @@ test('a Turn of 120 model calls shows its newest rounds, the rest behind one lin
  await expect.element(earlier).toHaveAttribute('aria-expanded', 'false');
  await earlier.click();
  await expect.element(earlier).toHaveAttribute('aria-expanded', 'true');
- expect(shown().length, 'every round is there').toBe(1 + 240 + 1);
+ expect(shown().length, 'every stretch is there').toBe(1 + 240 + 1);
  await earlier.click();
  expect(shown().length).toBe(8);
 });
 
-test('a round the person opened something in is not put behind the line as newer ones come', async () => {
+test('a stretch the person opened something in is not put behind the line as newer ones come', async () => {
  const thoughts = many(8).map((_, n): Thought => ({ text: `Thought ${n}`, after: n * 2 }));
  const screen = await render(page(working, { view: view(many(4)), thoughts: thoughts.slice(0, 2), working: true }));
  await expect.poll(shown).toEqual(['thinking', 'Used 2 tools', 'thinking', 'Used 2 tools']);
- const first = turn().querySelector<HTMLButtonElement>('.work__round .steps > .steps__toggle[aria-expanded=false]:not(.think *)')!;
+ const first = turn().querySelector<HTMLButtonElement>('.work__stretch .steps > .steps__toggle[aria-expanded=false]:not(.think *)')!;
  first.click();
  await expect.poll(() => first.getAttribute('aria-expanded')).toBe('true');
  await screen.rerender(page(working, { view: view(many(16)), thoughts, working: true }));
@@ -136,4 +141,27 @@ test('one group of a hundred calls with no thinking between them stands open on 
  await screen.getByRole('button', { name: 'Show 95 earlier', exact: true }).click();
  await expect.poll(() => names().length).toBe(100);
  await expect.element(screen.getByRole('button', { name: 'Show 95 earlier', exact: true })).not.toBeInTheDocument();
+});
+
+test('a question the Agent asked in the Turn is no Step of it live either, so the groups the person opened stay when the reply lands', async () => {
+ const question: Made = { call: 'call_q', tool: 'clarify', preview: null, state: 'done' };
+ const thoughts: Thought[] = [{ text: 'Look first.', after: 0 }, { text: 'Now the totals.', after: 3 }];
+ const screen = await render(page(working, { view: view([made(0), question, made(1), made(2)]), thoughts, working: true }));
+ await expect.poll(shown).toEqual(['thinking', 'Used 2 tools', 'thinking', 'Used 1 tool']);
+ const first = group('Used 2 tools'); first.click();
+ await expect.poll(() => first.getAttribute('aria-expanded')).toBe('true');
+ await screen.rerender(stored(many(3, false), [thoughts[0], { ...thoughts[1], after: 2 }], [5, 12]));
+ await expect.poll(shown).toEqual(['thinking', 'Used 2 tools · 5 sec', 'thinking', 'Used 1 tool · 12 sec', 'words']);
+ expect([first.isConnected, first.getAttribute('aria-expanded')]).toEqual([true, 'true']);
+});
+
+test('a Turn of more calls than its live read tells keeps the groups the person opened when the reply lands', async () => {
+ const thoughts: Thought[] = [{ text: 'Look first.', after: 0 }, { text: 'Now the totals.', after: 2 }];
+ const screen = await render(page(working, { view: view(many(200)), thoughts, working: true }));
+ await expect.poll(shown).toEqual(['thinking', 'Used 2 tools', 'thinking', 'Used 198 tools']);
+ const first = group('Used 2 tools'); first.click();
+ await expect.poll(() => first.getAttribute('aria-expanded')).toBe('true');
+ await screen.rerender(stored(many(230, false), thoughts, [5, 12]));
+ await expect.poll(shown).toEqual(['thinking', 'Used 2 tools · 5 sec', 'thinking', 'Used 228 tools · 12 sec', 'words']);
+ expect([first.isConnected, first.getAttribute('aria-expanded')]).toEqual([true, 'true']);
 });

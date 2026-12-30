@@ -32,6 +32,7 @@ import { useSubagentRelay } from '@/app/turn-cards';
 import { ModelLine } from '@/app/model-line';
 import { modelOutcome, refusalCause } from '@/lib/model-causes';
 import type { ConversationRecord } from '@/lib/conversation-frame';
+import { withoutQuestions } from '@/lib/conversation-stretches.mjs';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import { shownName, useAgentRenames } from '@/app/agent-renames';
 import { useZone } from '@/app/agent-made';
@@ -201,7 +202,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const landedSteers=engineLive.steers?.filter(steer=>steer.state==='landed')??[];
  const waitingSteers=engineLive.steers?.filter(steer=>steer.state==='waiting')??[];
  const liveParts=viewParts(live,engineLive.thoughts??[],landedSteers);
- const standing=liveParts.findLastIndex(({view})=>!!view&&(view.steps.length>0||!!view.now));
+ const standing=liveParts.findLastIndex(({view})=>!!view&&withoutQuestions([...view.steps,...view.now?[view.now]:[]]).steps.length>0);
  const steerIn=(steer:ShownSteer)=><SteerIn key={`steer${steer.id}`} steer={steer} slug={slug} href={fileHrefOf(slug,'conversation',conversation.id)}/>;
  const liveTurns=liveParts.flatMap((part,at)=>{
   const last=at===liveParts.length-1;

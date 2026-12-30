@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { existsSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { foldedRounds, turnRounds } from '../lib/conversation-rounds.mjs';
+import { foldedStretches, turnStretches, withoutQuestions } from '../lib/conversation-stretches.mjs';
 import { withThought } from '../lib/live-steps.mjs';
 
 // #5523: a Turn's thinking and Steps are drawn in the order they happened. The Engine keeps each stretch of reasoning on the row of
@@ -30,7 +30,7 @@ const words=(s,text,more={})=>({s,role:'assistant',content:text,finish_reason:'s
 const conversation=(rows,times)=>pageMessages(session(rows),[],[],'Ads',{profile:'co-test'},true,times?()=>times:undefined).findLast(message=>message.author==='agent');
 const teamChat=rows=>drawn({messages:session(rows),context:session(rows),from:0,newest:true,names:new Map(),agentName:'Ads',agents:new Map(),waits:new Map(),files:teamFiles('co-test')}).findLast(message=>message.author==='agent');
 /** What a person sees of the reply from top to bottom. */
-const sequence=reply=>[...turnRounds(reply.steps?.list??[],reply.thoughts).flatMap(round=>[...(round.thought?[round.thought.text]:[]),...(round.steps.length?[round.steps.map(step=>step.tool)]:[])]),reply.body];
+const sequence=reply=>[...turnStretches(reply.steps?.list??[],reply.thoughts).flatMap(stretch=>[...(stretch.thought?[stretch.thought.text]:[]),...(stretch.steps.length?[stretch.steps.map(step=>step.tool)]:[])]),reply.body];
 
 const turn=[person(0,'Plan the campaign'),
  calls(4,['web_search'],{reasoning:'Look for it first.'}),answer(6,'web_search',4),
@@ -75,10 +75,19 @@ test('live words of thought go on in one piece until a call comes between, each 
  assert.deepEqual(withThought(held,{thought:' More.'}).map(each=>[each.text,each.after]),[['Look first.',0],['Now the totals. More.',2]]);
 });
 
-test('a Turn shows its newest rounds, and one of a hundred model calls folds the rest behind one line',()=>{
- assert.deepEqual([0,1,4,5,120].map(foldedRounds),[0,0,0,2,117]);
+test('a Turn shows its newest stretches, and one of a hundred model calls folds the rest behind one line',()=>{
+ assert.deepEqual([0,1,4,5,120].map(foldedStretches),[0,0,0,2,117]);
  const steps=Array.from({length:120},(_,n)=>n); const thoughts=steps.map(n=>({text:`t${n}`,after:n}));
- assert.equal(turnRounds(steps,thoughts).length,120);
- assert.deepEqual(turnRounds(steps,thoughts).flatMap(round=>round.steps),steps,'no call is lost or drawn twice');
- assert.deepEqual(turnRounds([1],[{text:'ahead',after:5}]).map(round=>[round.thought?.text??null,round.steps]),[[null,[1]],['ahead',[]]],'a piece told before its calls are read waits at the end');
+ assert.equal(turnStretches(steps,thoughts).length,120);
+ assert.deepEqual(turnStretches(steps,thoughts).flatMap(stretch=>stretch.steps),steps,'no call is lost or drawn twice');
+ assert.deepEqual(turnStretches([1],[{text:'ahead',after:5}]).map(stretch=>[stretch.thought?.text??null,stretch.steps]),[[null,[1]],['ahead',[]]],'a piece told before its calls are read waits at the end');
+});
+
+test('a live Turn that asked a question shows the sequence its stored reply does: the question is its card and no Step',()=>{
+ const live=withoutQuestions([{tool:'clarify'},{tool:'web_search'}],[{text:'Which plan?',after:0,ms:1000},{text:'\n\nPlan A then.',after:1,ms:2000}]);
+ const stored=conversation([person(0,'Go'),calls(1,['clarify'],{reasoning:'Which plan?'}),answer(3,'clarify',1,{responses:[{question:'Which?',status:'answered',user_response:'A'}]}),
+  calls(5,['web_search'],{reasoning:'Plan A then.'}),answer(6,'web_search',5),words(8,'Done.')],[1000,2000]);
+ const read=(steps,thoughts)=>turnStretches(steps,thoughts).map(stretch=>[stretch.thought?.text,stretch.thought?.ms,stretch.steps.map(step=>step.tool)]);
+ assert.deepEqual(read(live.steps,live.thoughts),[['Which plan?\n\nPlan A then.',3000,['web_search']]]);
+ assert.deepEqual(read(stored.steps.list,stored.thoughts),read(live.steps,live.thoughts));
 });

@@ -839,11 +839,10 @@ test('the Agent\'s thinking shows live, folds to how long it took, opens with a 
 // #5523: each piece of thinking stands before the calls it led to.
 test('the Agent\'s thinking and Steps are drawn in the order they happened live, after a reload mid-Turn and once the reply is in',async({page})=>{
  test.setTimeout(120000);
- fake.settings.chat.tools.set('web_search',{run:()=>({results:[]})}); fake.settings.chat.tools.set('read_file',{run:()=>({content:'words'})});
  const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
- await send(page,'THINK Look for it first.\nCALL web_search {"query":"leads"}\nCALL read_file {"path":"leads.csv"}\nTHINK Now the totals.\nCALL web_search {"query":"totals"}\nHOLD\nREPLY The plan is ready.');
+ await send(page,'THINK Look for it first.\nCALL skills_list {"category":"leads"}\nCALL skills_list {}\nTHINK Now the totals.\nCALL skills_list {"category":"totals"}\nHOLD\nREPLY The plan is ready.');
  const working=['thinking','Used 2 tools','thinking','Used 1 tool'];
  await expect.poll(()=>turnOrder(page),{timeout:20000}).toEqual(working);
  await page.reload();
@@ -855,7 +854,7 @@ test('the Agent\'s thinking and Steps are drawn in the order they happened live,
  await page.reload();
  await expect.poll(()=>turnOrder(page),{timeout:20000}).toEqual([...working,'words']);
  // A Step of the second group opens to its own call.
- const second=page.locator('.work__round').nth(1);
+ const second=page.locator('.work__stretch').nth(1);
  await second.locator('.steps > .steps__toggle').last().click();
  await second.locator('.step__open').click();
  await expect(second.locator('.sdet')).toContainText('totals',{timeout:20000});
