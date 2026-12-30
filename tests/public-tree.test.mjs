@@ -10,11 +10,8 @@ import { owner } from '../lib/repository.mjs';
 // Patterns naming private places are assembled from pieces so this file does not match itself.
 const piece = (...parts) => parts.join('');
 
-// The approved design reference is frozen byte for byte (its SHA256SUMS, which the comparison tool checks before each
-// capture) and was read when it was approved, so it is never edited here and no CI test reads it (#271).
-const outsideReference = path => !path.startsWith('design-reference/');
 const tracked = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' })
- .split('\0').filter(path => path && outsideReference(path) && existsSync(path) && statSync(path).isFile());
+ .split('\0').filter(path => path && existsSync(path) && statSync(path).isFile());
 const texts = new Map();
 for (const path of tracked) {
  const bytes = readFileSync(path);
@@ -33,6 +30,70 @@ function offenders(pattern, keep = () => true) {
 test('the scan sees the tree', () => {
  assert.ok(texts.size > 100, `only ${texts.size} text files found`);
  assert.ok(texts.has('AGENTS.md') && texts.has('tests/public-tree.test.mjs'));
+});
+
+// #5601: the tree is in English, as if any company had written it (AGENTS.md, "This repository is public"). Each check
+// takes the tree as a map of path to text, so the made-up tree below shows it failing, and answers `file:line` alone:
+// what it found is not for a public log.
+
+// The files that are about Arabic writing, each with its reason in a few words. #5602 and #5603 fill it.
+const aboutArabic = new Map([]);
+// The places still to be cleaned. #5602 and #5603 take theirs off, until this list and its uses are gone.
+const toClean = ['GLOSSARY.md', 'docs/', 'app/', 'components/', 'lib/', 'addons/', 'sandbox/', 'scripts/', 'tests/', 'supabase/'];
+const releaseNote = path => path === 'lib/whats-new.json' || path.startsWith('lib/whats-new/');
+const cleaned = path => releaseNote(path) || !toClean.some(place => path === place || (place.endsWith('/') && path.startsWith(place)));
+const arabicLetter = /\p{Script=Arabic}/gu;
+// In base64, so neither this file nor a failure says one. A space stands for anything but a letter or a digit, or for
+// nothing; a name starts a word, or follows an escape such as \n in a string or %20 in an address.
+const businessNames = ['cnMgbGVhcm5pbmc', 'cnMgYWNhZGVteQ', 'ciBzIGNvbnN1bHQ', 'YWxlZW0'].map(name => Buffer.from(name, 'base64').toString('utf8'));
+const namesPattern = names => new RegExp(`(?:(?<![\\p{L}\\p{N}])|(?<=\\\\[nrt]|%[0-9a-f]{2}))(?:${names.map(name => name.replaceAll(' ', '[^\\p{L}\\p{N}]*')).join('|')})`, 'giu');
+
+const trackedPictures = paths => paths.filter(path => path.startsWith('design/compare/'));
+function places(tree, pattern, keep) {
+ const found = new Set();
+ for (const [path, text] of tree) {
+  if (keep(path)) for (const match of text.matchAll(pattern)) found.add(`${path}:${text.slice(0, match.index).split('\n').length}`);
+ }
+ return [...found];
+}
+const arabicOutside = tree => places(tree, arabicLetter, path => cleaned(path) && !aboutArabic.has(path));
+const namesOutside = (tree, names = businessNames) => places(tree, namesPattern(names), cleaned);
+const none = (found, instead) => assert.equal(found.length, 0, `${instead}\n${found.join('\n')}`);
+
+test('no picture of a pull request is tracked', () => {
+ none(trackedPictures(execFileSync('git', ['ls-files', '-z', 'design/compare'], { encoding: 'utf8' }).split('\0')),
+  'Take these out of the head and show them in the pull request from the commit that holds them (docs/agents/pull-requests.md, "Pictures in a pull request"):');
+});
+
+test('no Arabic letter stands outside the files about Arabic writing', () => {
+ none(arabicOutside(texts), 'Write these in English. A file that is about Arabic writing goes on `aboutArabic` in this test, with its reason:');
+ for (const [path, reason] of aboutArabic) assert.ok(reason.trim(), `${path} says why it holds Arabic`);
+});
+
+test('no name of a real business', () => {
+ none(namesOutside(texts), 'These lines name a real business. Say "a Company", or give it a made-up name, such as PQ Learning:');
+});
+
+test('each of the three finds its fault in a made-up tree, and says the place and never the words', () => {
+ const arabic = String.fromCodePoint(0x628, 0x627, 0x628), names = ['z q bakery', 'quuxco'];
+ assert.deepEqual(trackedPictures(['design/README.md', 'design/compare/1/a.png']), ['design/compare/1/a.png']);
+ const tree = new Map([
+  ['README.md', `One line.\nA word: ${arabic}, and ${arabic} again.\n`],
+  ['design-reference/app.js', `// ${arabic}`],
+  ['lib/whats-new/1.json', `{\n "ar": "${arabic}"\n}`], ['lib/whats-new.json', arabic],
+  ['lib/search.mjs', arabic], ['GLOSSARY.md', arabic], ['PRODUCT.md', 'Plain English.'],
+ ]);
+ assert.deepEqual(arabicOutside(tree), ['README.md:2', 'design-reference/app.js:1', 'lib/whats-new/1.json:2', 'lib/whats-new.json:1']);
+ const named = new Map([
+  ['ROADMAP.md', 'First.\nFor Z&Q Bakery.\nAt zqbakery.example.\nzq-bakery\nZ.Q.\nBakery'], ['PRODUCT.md', "'a\\nQuuxCo'"], ['SECURITY.md', 'example.com/a%20quuxco'],
+  ['README.md', 'Jazz q bakery, aquuxco.'], ['lib/whats-new/2.json', 'Quuxco'], ['tests/a.test.mjs', 'Quuxco'],
+ ]);
+ assert.deepEqual(namesOutside(named, names), ['ROADMAP.md:2', 'ROADMAP.md:3', 'ROADMAP.md:4', 'ROADMAP.md:5', 'PRODUCT.md:1', 'SECURITY.md:1', 'lib/whats-new/2.json:1']);
+ // The names themselves: four, each read back whole.
+ assert.deepEqual(namesOutside(new Map(businessNames.map((name, index) => [`${index}.md`, name.toUpperCase()]))), ['0.md:1', '1.md:1', '2.md:1', '3.md:1']);
+ for (const found of [arabicOutside(tree), namesOutside(named, names)]) {
+  assert.throws(() => none(found, 'Fix:'), error => !new RegExp(`${arabic}|quuxco|bakery`, 'i').test(`${error.message}${error.stack}`) && error.message.includes(found[0]));
+ }
 });
 
 test('superseded decision records and every sentence about subscription tokens are gone', () => {

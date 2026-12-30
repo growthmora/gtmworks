@@ -66,6 +66,15 @@ RUN apt-get update \
       poppler-utils \
  && rm -rf /var/lib/apt/lists/*
 
+# The Python libraries Hermes tells an Agent it has, in the image's own Python, which is what an Agent's terminal and code
+# both run: the versions and the reasons are in the file. They sit in the system's site-packages, which Python reads after
+# the Agent's own (~/.local), so a version an Agent installs for itself is the one it gets. A virtual environment does not
+# see them, as before, so a command server uvx starts keeps to its own.
+COPY requirements.txt /usr/local/lib/gtmworks/requirements.txt
+RUN pip install --no-cache-dir --disable-pip-version-check --root-user-action=ignore \
+      --no-deps --only-binary=:all: --require-hashes --requirement /usr/local/lib/gtmworks/requirements.txt \
+ && pip check
+
 # What an Agent installs for itself is found by its name, in the chat it installed it in and in the next. pip puts a program
 # in ~/.local/bin, which no login had on its path until a chat began after the first; and `npm install -g` wrote in /usr/local,
 # which nothing here can (the container's root is read-only, scripts/engine-template.yml). The home is on the Company's work

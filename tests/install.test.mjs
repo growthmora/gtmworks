@@ -242,6 +242,8 @@ case "$*" in
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *alpine:3.21*) exit 0;;
+ *' ps -q --status running gateway') [ -z "\${GATEWAY_RUNS:-}" ] || echo gateway-id;;
+ *'--service-ports'*) exit "\${PORT_EXIT:-0}";;
  *'nginx -t'*) exit "\${GATEWAY_CONFIG_EXIT:-0}";;
  *'count(*) from public.companies'*) echo 1;;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
@@ -289,6 +291,18 @@ esac
  assert.equal(repeated.status,0,repeated.stderr);
  assert.ok(at(repeated.lines,check)>=0 && at(repeated.lines,check)<at(repeated.lines,migrate));
  assert.ok(at(repeated.lines,gateway)>=0 && at(repeated.lines,gateway)<at(repeated.lines,/ up -d --wait --wait-timeout 300$/));
+
+ // A port another program holds stops an install before it migrates. An update, and an install over a gateway that runs
+ // and so holds the port itself, do not ask.
+ const port=/ run --rm --no-deps --service-ports --entrypoint true gateway$/;
+ assert.ok(at(repeated.lines,port)>at(repeated.lines,check) && at(repeated.lines,port)<at(repeated.lines,migrate));
+ const taken=run([],{PORT_EXIT:'1'});
+ assert.equal(taken.status,1,taken.stderr);
+ assert.match(taken.stderr,/could not give it that port .* Free the port, then run this again\. No migration ran\./);
+ assert.equal(at(taken.lines,migrate),-1);
+ assert.doesNotMatch(taken.lines.join('\n'),/\bup\b/);
+ assert.equal(at(updated.lines,port),-1);
+ assert.equal(at(run([],{GATEWAY_RUNS:'1',PORT_EXIT:'1'}).lines,port),-1);
 });
 
 // Each Company now runs on its own Engine (ADR 0018). An install the previous release made keeps every Company on the one

@@ -3,1187 +3,1187 @@
   "issue": 1231,
   "date": "2026-12-02",
   "en": { "title": "Updates keep telling you what they bring", "body": "gtmworks now keeps each change’s note in a file of its own, so update once to this version and Update ready keeps naming what every newer version brings." },
-  "ar": { "title": "التحديثات لسه بتقولك فيها إيه", "body": "gtmworks بقى بيحفظ ملاحظة كل تغيير في ملف لوحده، فحدّث للنسخة دي مرة واحدة، و«في تحديث جاهز» هيفضل يقولك كل نسخة أحدث جايبة إيه." }
+  "ar": { "title": "Updates keep telling you what they bring", "body": "gtmworks now keeps each change’s note in a file of its own, so update once to this version and Update ready keeps naming what every newer version brings." }
  },
  {
   "issue": 1012,
   "date": "2026-12-01",
   "en": { "title": "Only an Administrator is offered a way to add an agent", "body": "A Manager or a Contributor no longer sees “Ask for an agent” in the sidebar or in Settings, or the ready-made gallery: only an Administrator adds an agent, so anyone else who wants one tells an Administrator, as the main agent’s chat says." },
-  "ar": { "title": "الأدمن بس هو اللي يلاقي طريقة يضيف بيها وكيل", "body": "المدير والمساهم مبقوش يشوفوا «اطلب وكيل» في الشريط الجانبي ولا في الإعدادات، ولا معرض الوكلاء الجاهزين: الأدمن بس هو اللي بيضيف وكيل، فأي حد تاني عايز وكيل يقول للأدمن، زي ما شات الوكيل الرئيسي بيقول." }
+  "ar": { "title": "Only an Administrator is offered a way to add an agent", "body": "A Manager or a Contributor no longer sees “Ask for an agent” in the sidebar or in Settings, or the ready-made gallery: only an Administrator adds an agent, so anyone else who wants one tells an Administrator, as the main agent’s chat says." }
  },
  {
   "issue": 1157,
   "date": "2026-12-01",
   "en": { "title": "An Administrator adds the company’s business lines", "body": "Settings has a Business lines page: an Administrator adds a line with a name and a short description, and every agent reads the company’s lines and the rule for picking a card’s line from its next job. Everyone else sees the lines, read only." },
-  "ar": { "title": "الأدمن بيضيف خطوط عمل الشركة", "body": "في الإعدادات بقى فيه صفحة خطوط العمل: الأدمن بيضيف خط عمل باسم ووصف قصير، وكل الوكلاء بيقروا خطوط عمل الشركة وطريقة اختيار خط البطاقة من الشغلانة الجاية. الباقيين بيشوفوا الخطوط قراءة بس." }
+  "ar": { "title": "An Administrator adds the company’s business lines", "body": "Settings has a Business lines page: an Administrator adds a line with a name and a short description, and every agent reads the company’s lines and the rule for picking a card’s line from its next job. Everyone else sees the lines, read only." }
  },
  {
   "issue": 1141,
   "date": "2026-12-01",
   "en": { "title": "A video your agent made opens from its Library", "body": "A video an agent generates now shows in its Library under “Generated videos”, beside its generated images, for the Owner and Managers to download, and a reply that names the video attaches it." },
-  "ar": { "title": "الفيديو اللي عمله وكيلك بيتفتح من مكتبته", "body": "الفيديو اللي الوكيل بيعمله بقى بيظهر في مكتبته تحت «الفيديوهات اللي عملها»، جنب الصور اللي عملها، والمالك والمديرين يقدروا ينزّلوه، والرد اللي بيذكر الفيديو بيجي والفيديو متشبّك فيه." }
+  "ar": { "title": "A video your agent made opens from its Library", "body": "A video an agent generates now shows in its Library under “Generated videos”, beside its generated images, for the Owner and Managers to download, and a reply that names the video attaches it." }
  },
  {
   "issue": 993,
   "date": "2026-12-01",
   "en": { "title": "An agent made from a ready-made role starts with its tested instructions", "body": "Picking a role in the ready-made gallery now sends Lead the role’s tested instructions with your company’s name in them, and Lead gives them to the new agent as its first instructions." },
-  "ar": { "title": "الوكيل اللي بيتعمل من دور جاهز بيبدأ بتعليماته المجرَّبة", "body": "لما تختار دور من الجاهزين، ليد بيوصله تعليمات الدور المجرَّبة وفيها اسم شركتك، ويديها للوكيل الجديد كأول تعليمات ليه." }
+  "ar": { "title": "An agent made from a ready-made role starts with its tested instructions", "body": "Picking a role in the ready-made gallery now sends Lead the role’s tested instructions with your company’s name in them, and Lead gives them to the new agent as its first instructions." }
  },
  {
   "issue": 1077,
   "date": "2026-12-01",
   "en": { "title": "The main agent’s reply shows after it makes an agent", "body": "When you ask the main agent for a new agent, its reply now always shows in the chat. Before, it could stay on an empty “thinking” reply until you reloaded the page." },
-  "ar": { "title": "رد الوكيل الرئيسي بيظهر بعد ما يعمل وكيل", "body": "لما تطلب من الوكيل الرئيسي وكيل جديد، رده بقى بيظهر في المحادثة على طول. قبل كده كان ممكن يفضل على رد فاضي «بيفكر» لحد ما تعمل ريلود للصفحة." }
+  "ar": { "title": "The main agent’s reply shows after it makes an agent", "body": "When you ask the main agent for a new agent, its reply now always shows in the chat. Before, it could stay on an empty “thinking” reply until you reloaded the page." }
  },
  {
   "issue": 1139,
   "date": "2026-12-01",
   "en": { "title": "An agent’s request to act shows in the conversation again", "body": "When an agent asks before doing something, like deleting files, the request now shows in the conversation, and Allow once, Always allow and Don’t allow reach the agent." },
-  "ar": { "title": "طلب الوكيل إنه يعمل حاجة بقى يظهر في المحادثة تاني", "body": "لما الوكيل يستأذن قبل ما يعمل حاجة، زي إنه يمسح ملفات، الطلب بقى يظهر في المحادثة، و«اسمح مرة» و«اسمح دايماً» و«متسمحش» بتوصل للوكيل." }
+  "ar": { "title": "An agent’s request to act shows in the conversation again", "body": "When an agent asks before doing something, like deleting files, the request now shows in the conversation, and Allow once, Always allow and Don’t allow reach the agent." }
  },
  {
   "issue": 966,
   "date": "2026-12-01",
   "en": { "title": "A person whose email invitation was ended joins with the same email", "body": "When an email invitation from before was ended and the Administrator sends that person an Invite link, they can now type the same email and a new password on the link’s page and join, instead of being told the email already has an account." },
-  "ar": { "title": "اللي دعوته بالإيميل اتنهت بينضم بنفس الإيميل", "body": "لما دعوة بالإيميل من قبل تكون اتنهت والأدمن يبعت للشخص ده لينك دعوة، يقدر دلوقتي يكتب نفس الإيميل وباسورد جديد في صفحة اللينك وينضم، بدل ما يتقاله إن الإيميل ده عليه حساب بالفعل." }
+  "ar": { "title": "A person whose email invitation was ended joins with the same email", "body": "When an email invitation from before was ended and the Administrator sends that person an Invite link, they can now type the same email and a new password on the link’s page and join, instead of being told the email already has an account." }
  },
  {
   "issue": 907,
   "date": "2026-12-01",
   "en": { "title": "An agent’s screen stays open when the engine answers late", "body": "When you watch or control an agent’s screen and the engine is slow to answer one of the card’s checks, the screen no longer closes and comes back in Watching: it stays open with your control, and if your connection then drops you’re still told control went back to the agent." },
-  "ar": { "title": "شاشة الوكيل بتفضل مفتوحة لو المحرك اتأخر في الرد", "body": "لما تكون بتتفرج على شاشة وكيل أو ماسك التحكم فيها، والمحرك يتأخر في الرد على مرة من المرات اللي بنشيّك فيها على حالة الشاشة، الشاشة مش هتتقفل وترجع تاني في وضع المشاهدة: هتفضل مفتوحة والتحكم معاك، ولو النت فصل بعدها هيتقالك برضه إن التحكم رجع للوكيل." }
+  "ar": { "title": "An agent’s screen stays open when the engine answers late", "body": "When you watch or control an agent’s screen and the engine is slow to answer one of the card’s checks, the screen no longer closes and comes back in Watching: it stays open with your control, and if your connection then drops you’re still told control went back to the agent." }
  },
  {
   "issue": 900,
   "date": "2026-12-01",
   "en": { "title": "Usage opens at once, even when agents are slow", "body": "The Usage link in the account menu now opens Settings › Usage on the last 30 days straight away, and the figures fill in when the agent engine answers; if it stops answering, the last figures stay on screen with a note that they are being read again." },
-  "ar": { "title": "صفحة الاستهلاك بتفتح على طول، حتى لو الوكلاء بطيئين", "body": "لينك الاستهلاك في قايمة الحساب بقى بيفتح الإعدادات › الاستهلاك على آخر 30 يوم على طول، والأرقام بتظهر لما محرك الوكلاء يرد؛ ولو بطّل يرد، آخر أرقام بتفضل قدامك مع ملاحظة إننا بنقراها تاني." }
+  "ar": { "title": "Usage opens at once, even when agents are slow", "body": "The Usage link in the account menu now opens Settings › Usage on the last 30 days straight away, and the figures fill in when the agent engine answers; if it stops answering, the last figures stay on screen with a note that they are being read again." }
  },
  {
   "issue": 799,
   "date": "2026-12-01",
   "en": { "title": "Every model a partly connected subscription reaches is offered", "body": "A subscription an older version left signed in on some agents only, beside an API key of the same provider, now offers every model any of those agents’ profiles lists, in the model pickers and in its Providers list, each once." },
-  "ar": { "title": "كل موديل بيوصله اشتراك متوصل جزئيًا بقى متاح", "body": "الاشتراك اللي نسخة قديمة سابته متوصل على بعض الوكلاء بس، جنب مفتاح API لنفس المزوّد، بقى بيعرض كل موديل موجود في بروفايل أي وكيل من دول، في اختيار الموديل وفي قايمة المزوّدين، كل موديل مرة واحدة." }
+  "ar": { "title": "Every model a partly connected subscription reaches is offered", "body": "A subscription an older version left signed in on some agents only, beside an API key of the same provider, now offers every model any of those agents’ profiles lists, in the model pickers and in its Providers list, each once." }
  },
  {
   "issue": 906,
   "date": "2026-12-01",
   "en": { "title": "A card its agent scheduled is no longer shown as stopped", "body": "On the board, a card an agent put off until later shows “Scheduled for later” instead of “Stopped”, and it offers no Continue, so the agent’s plan is kept. “Waiting for” now counts only the cards that are not done yet." },
-  "ar": { "title": "البطاقة اللي وكيلها أجّلها مبقتش تبان إنها واقفة", "body": "في البورد، البطاقة اللي الوكيل أجّلها لبعدين بتظهر «متأجلة لبعدين» بدل «اتوقف»، ومفيهاش «كمّل»، فخطة الوكيل بتفضل زي ما هي. و«مستنية» بقت تعدّ البطاقات اللي لسه مخلصتش بس." }
+  "ar": { "title": "A card its agent scheduled is no longer shown as stopped", "body": "On the board, a card an agent put off until later shows “Scheduled for later” instead of “Stopped”, and it offers no Continue, so the agent’s plan is kept. “Waiting for” now counts only the cards that are not done yet." }
  },
  {
   "issue": 904,
   "date": "2026-12-01",
   "en": { "title": "Running the install command again waits for the updater", "body": "Running the install command again to repair an install no longer stops with «Another install is running» when the every-minute updater happens to be checking: it waits up to a minute for that check to finish, then goes on." },
-  "ar": { "title": "أمر التثبيت لما تشغّله تاني بيستنى المحدِّث", "body": "لما تشغّل أمر التثبيت تاني عشان تصلّح التثبيت، مش هيقف بعد كده ويقولك «Another install is running» لو المحدِّث اللي بيشتغل كل دقيقة كان بيشيّك ساعتها: هيستنى لغاية دقيقة عشان الشيك يخلص، وبعدين يكمّل." }
+  "ar": { "title": "Running the install command again waits for the updater", "body": "Running the install command again to repair an install no longer stops with «Another install is running» when the every-minute updater happens to be checking: it waits up to a minute for that check to finish, then goes on." }
  },
  {
   "issue": 1135,
   "date": "2026-12-01",
   "en": { "title": "The main agent gives an agent its apps", "body": "In a private chat, an Administrator can ask the main agent to give another agent one of its apps or all of them, and an agent it makes starts with every app it has. An app connected with a key works at once; one you sign in to in a browser waits for your sign-in, which you start from the button under the reply. The Activity log has each app given under the Administrator’s name." },
-  "ar": { "title": "الوكيل الرئيسي بيدّي وكيل تاني تطبيقاته", "body": "في محادثة خاصة، الأدمن يقدر يطلب من الوكيل الرئيسي يدّي وكيل تاني تطبيق من تطبيقاته أو كلها، وأي وكيل يعمله بيبدأ بكل تطبيقاته. التطبيق المتوصل بمفتاح بيشتغل على طول، واللي بتدخل عليه من المتصفح بيستنى دخولك، وبتبدأه من الزرار اللي تحت الرد. وسجل النشاط فيه كل تطبيق اتدّى باسم الأدمن." }
+  "ar": { "title": "The main agent gives an agent its apps", "body": "In a private chat, an Administrator can ask the main agent to give another agent one of its apps or all of them, and an agent it makes starts with every app it has. An app connected with a key works at once; one you sign in to in a browser waits for your sign-in, which you start from the button under the reply. The Activity log has each app given under the Administrator’s name." }
  },
  {
   "issue": 1136,
   "date": "2026-12-01",
   "en": { "title": "The main agent removes an agent for an Administrator, after asking once", "body": "In a private chat with the main agent, an Administrator can ask it to remove another agent. It first says what goes for good, the agent’s memory, Skills, Routines, keys and every chat with it, and asks; it removes the agent only after your answer. The agent then leaves the agents list, the sidebar and your chats, as it does from Settings, and the Activity log has the removal under your name. The main agent never removes itself." },
-  "ar": { "title": "الوكيل الرئيسي بيشيل وكيل للأدمن، بعد ما يسأل مرة", "body": "في محادثة خاصة مع الوكيل الرئيسي، الأدمن يقدر يطلب منه يشيل وكيل تاني. الأول بيقول إيه اللي هيروح خالص، ذاكرة الوكيل ومهاراته وروتيناته ومفاتيحه وكل محادثة معاه، وبيسأل؛ ومش بيشيل الوكيل غير بعد ردك. بعدها الوكيل بيختفي من قايمة الوكلاء والشريط الجانبي ومحادثاتك، زي ما بيحصل من الإعدادات، وسجل النشاط فيه الشيل باسمك. الوكيل الرئيسي عمره ما بيشيل نفسه." }
+  "ar": { "title": "The main agent removes an agent for an Administrator, after asking once", "body": "In a private chat with the main agent, an Administrator can ask it to remove another agent. It first says what goes for good, the agent’s memory, Skills, Routines, keys and every chat with it, and asks; it removes the agent only after your answer. The agent then leaves the agents list, the sidebar and your chats, as it does from Settings, and the Activity log has the removal under your name. The main agent never removes itself." }
  },
  {
   "issue": 1132,
   "date": "2026-12-01",
   "en": { "title": "An Administrator gives a tool its key", "body": "Settings → Tools’ keys lists the keys the Engine’s tools can use, such as web search, images and video, with what each is for, which tools use it and where to get it. A key you enter reaches every agent, and one made later, and is never shown again." },
-  "ar": { "title": "الأدمن بيدي الأداة مفتاحها", "body": "إعدادات → مفاتيح الأدوات فيها المفاتيح اللي أدوات المحرك تقدر تستخدمها، زي البحث في النت والصور والفيديو، وكل مفتاح بيعمل إيه، وأنهي أدوات بتستخدمه، وتجيبه منين. المفتاح اللي بتحطه بيوصل لكل وكيل، وللي هيتعمل بعدين، ومش بيظهر تاني." }
+  "ar": { "title": "An Administrator gives a tool its key", "body": "Settings → Tools’ keys lists the keys the Engine’s tools can use, such as web search, images and video, with what each is for, which tools use it and where to get it. A key you enter reaches every agent, and one made later, and is never shown again." }
  },
  {
   "issue": 1134,
   "date": "2026-12-01",
   "en": { "title": "The main agent changes an agent’s settings for an Administrator", "body": "In a private chat with the main agent, an Administrator can ask it to change another agent’s model, Fallback model, thinking effort, learning mode or instructions. It says the value before and after, the agent’s settings page shows the new value, and the Activity log has the act under the Administrator’s name. Anyone else, and a Team chat, is refused and told why." },
-  "ar": { "title": "الوكيل الرئيسي بيغيّر إعدادات وكيل للأدمن", "body": "في محادثة خاصة مع الوكيل الرئيسي، الأدمن يقدر يطلب منه يغيّر موديل وكيل تاني، أو الموديل البديل، أو مجهود التفكير، أو طريقة التعلّم، أو التعليمات. بيقول القيمة قبل وبعد، وصفحة إعدادات الوكيل بتظهر القيمة الجديدة، وسجل النشاط فيه الفعلة باسم الأدمن. أي حد تاني، وشات الفريق، بيترفض وبيتقاله ليه." }
+  "ar": { "title": "The main agent changes an agent’s settings for an Administrator", "body": "In a private chat with the main agent, an Administrator can ask it to change another agent’s model, Fallback model, thinking effort, learning mode or instructions. It says the value before and after, the agent’s settings page shows the new value, and the Activity log has the act under the Administrator’s name. Anyone else, and a Team chat, is refused and told why." }
  },
  {
   "issue": 1131,
   "date": "2026-12-01",
   "en": { "title": "An agent makes images with the company’s ChatGPT sign-in", "body": "With a ChatGPT sign-in connected in Providers, every agent can make images with no new key: Settings → Models gains “Images are made with”, and an Administrator applies it to every agent at once. A company with no way to make images is told so, and what would add one." },
-  "ar": { "title": "الوكيل بيعمل صور بتسجيل دخول ChatGPT بتاع الشركة", "body": "لو فيه تسجيل دخول ChatGPT متوصّل في المزوّدين، كل وكيل يقدر يعمل صور من غير مفتاح جديد: إعدادات → المزوّدين بقى فيها «الصور بتتعمل بـ»، والأدمن بيطبّقها على كل الوكلاء مرة واحدة. والشركة اللي مفيش عندها طريقة تعمل صور بتتقالها، وإيه اللي هيضيف واحدة." }
+  "ar": { "title": "An agent makes images with the company’s ChatGPT sign-in", "body": "With a ChatGPT sign-in connected in Providers, every agent can make images with no new key: Settings → Models gains “Images are made with”, and an Administrator applies it to every agent at once. A company with no way to make images is told so, and what would add one." }
  },
  {
   "issue": 1099,
   "date": "2026-12-01",
   "en": { "title": "Deleting an agent deletes it for good", "body": "Deleting an agent now deletes it in the Engine too, with its memory, Skills, Routines, keys and every chat with it, after a confirmation that says so. If the Engine doesn’t answer, nothing is deleted and you’re told why; the activity log and cards keep its name and face." },
-  "ar": { "title": "مسح الوكيل بيمسحه نهائياً", "body": "مسح الوكيل بقى بيمسحه من المحرك كمان، بذاكرته ومهاراته ومهامه المتكررة ومفاتيحه وكل المحادثات معاه، بعد تأكيد بيقول كده. لو المحرك مردّش، مفيش حاجة بتتمسح وبيتقالك ليه؛ وسجل النشاط والبطاقات بيفضل فيهم اسمه وشكله." }
+  "ar": { "title": "Deleting an agent deletes it for good", "body": "Deleting an agent now deletes it in the Engine too, with its memory, Skills, Routines, keys and every chat with it, after a confirmation that says so. If the Engine doesn’t answer, nothing is deleted and you’re told why; the activity log and cards keep its name and face." }
  },
  {
   "issue": 1098,
   "date": "2026-12-01",
   "en": { "title": "Archiving a conversation tells you what the Engine did not take", "body": "Archiving or restoring conversations now happens in the Engine the moment you click: when you archive several and the Engine does not take some of them, the message names those, and they stay as they were; when the Engine does not answer, nothing changes and you are told." },
-  "ar": { "title": "أرشفة المحادثة بتقولك المحرك مقبلش إيه", "body": "أرشفة المحادثات ورجوعها بقت بتحصل في المحرك أول ما تدوس: لو أرشفت كذا محادثة والمحرك مقبلش شوية منهم، الرسالة بتسمّيهم وبيفضلوا زي ما هم، ولو المحرك مردّش، مفيش حاجة بتتغير وبنقولك." }
+  "ar": { "title": "Archiving a conversation tells you what the Engine did not take", "body": "Archiving or restoring conversations now happens in the Engine the moment you click: when you archive several and the Engine does not take some of them, the message names those, and they stay as they were; when the Engine does not answer, nothing changes and you are told." }
  },
  {
   "issue": 1128,
   "date": "2026-12-01",
   "en": { "title": "An agent does the job in the chat, and makes a Card only when you ask", "body": "In your private chat with the main agent, it now does the work there instead of turning every job into a Card for another agent. It makes a Card on the board only when you ask for one, or when a Card it is working needs more Cards, and in its team chat it messages the agent whose job it is." },
-  "ar": { "title": "الوكيل بيعمل الشغل في الشات، ومبيعملش بطاقة غير لما تطلب", "body": "في محادثتك الخاصة مع الوكيل الرئيسي، بقى هو اللي بيعمل الشغل هناك بدل ما يحوّل كل شغل لبطاقة لوكيل تاني. وبيعمل بطاقة على البورد بس لما تطلبها، أو لما يكون بيشتغل على بطاقة محتاجة بطاقات أكتر، وفي شات الفريق بيبعت رسالة للوكيل اللي الشغل بتاعه." }
+  "ar": { "title": "An agent does the job in the chat, and makes a Card only when you ask", "body": "In your private chat with the main agent, it now does the work there instead of turning every job into a Card for another agent. It makes a Card on the board only when you ask for one, or when a Card it is working needs more Cards, and in its team chat it messages the agent whose job it is." }
  },
  {
   "issue": 1097,
   "date": "2026-12-01",
   "en": { "title": "Job commands are gone, and /agent stays", "body": "The composer’s Commands now list /agent alone: /campaign, /report, /review and /article named an agent made from a ready-made role, and agents are no longer made from one, so an agent’s empty chat now offers the general first sentence too." },
-  "ar": { "title": "أوامر الشغل اتشالت، و/agent فاضل", "body": "الأوامر في مربع الكتابة بقت /agent بس: /campaign و/report و/review و/article كانت بتسمّي وكيل اتعمل من دور جاهز، والوكلاء مبقوش بيتعملوا من دور، فالشات الفاضي لأي وكيل بقى بيقترح الجملة العامة كمان." }
+  "ar": { "title": "Job commands are gone, and /agent stays", "body": "The composer’s Commands now list /agent alone: /campaign, /report, /review and /article named an agent made from a ready-made role, and agents are no longer made from one, so an agent’s empty chat now offers the general first sentence too." }
  },
  {
   "issue": 1108,
   "date": "2026-11-30",
   "en": { "title": "A replaced key works from the agent’s next run", "body": "A key you replace on a command server now reaches every agent that has the server on from its next run, with no restart of the Engine, and a run already using the server finishes on the key it started with." },
-  "ar": { "title": "المفتاح اللي بتغيّره بيشتغل من أول تشغيل جاي للوكيل", "body": "المفتاح اللي بتغيّره في سيرفر أمر بقى يوصل لكل وكيل السيرفر شغّال عنده من أول تشغيل جاي ليه، من غير ما المحرك يعمل ريستارت، والتشغيل اللي شغّال بالسيرفر دلوقتي بيخلص على المفتاح اللي بدأ بيه." }
+  "ar": { "title": "A replaced key works from the agent’s next run", "body": "A key you replace on a command server now reaches every agent that has the server on from its next run, with no restart of the Engine, and a run already using the server finishes on the key it started with." }
  },
  {
   "issue": 1118,
   "date": "2026-11-30",
   "en": { "title": "A message sent while an agent replies waits under that reply", "body": "A message you send while an agent is still writing its reply now waits under the reply, in the order the agent will read it, rather than above the reply until the reply is saved." },
-  "ar": { "title": "الرسالة اللي بتبعتها والوكيل بيرد بتستنى تحت رده", "body": "لو بعت رسالة والوكيل لسه بيكتب رده، رسالتك بتستنى تحت الرد بالترتيب اللي الوكيل هيقراها بيه، مش فوق الرد لحد ما يتحفظ." }
+  "ar": { "title": "A message sent while an agent replies waits under that reply", "body": "A message you send while an agent is still writing its reply now waits under the reply, in the order the agent will read it, rather than above the reply until the reply is saved." }
  },
  {
   "issue": 1092,
   "date": "2026-11-30",
   "en": { "title": "An agent’s face no longer waits on something that is gone", "body": "A face is worked out only from what exists today: a Run open in a Conversation, a Routine the agent engine lists as running, and the keys its Agent still waits for. A mention, a question or a failure a removed feature left — a Channel’s, the old board’s, a Handover’s — no longer makes a face read waiting on you or stuck, so a face agrees with the lists you can act on." },
-  "ar": { "title": "وش الوكيل مبقاش يستنى حاجة اتشالت", "body": "الوش بقى بيتحسب من اللي موجود دلوقتي بس: تشغيل مفتوح في محادثة، أو مهمة متكررة المحرك بيقول إنها شغالة، أو مفاتيح الوكيل لسه مستنيها. أي إشارة أو سؤال أو فشل سابته ميزة اتشالت — قناة، أو البورد القديم، أو خطوة اتسلّمت — مبقاش يخلّي الوش يقول «في انتظارك» ولا «واقف»، فالوش بقى متفق مع القوايم اللي تقدر تتصرف فيها." }
+  "ar": { "title": "An agent’s face no longer waits on something that is gone", "body": "A face is worked out only from what exists today: a Run open in a Conversation, a Routine the agent engine lists as running, and the keys its Agent still waits for. A mention, a question or a failure a removed feature left — a Channel’s, the old board’s, a Handover’s — no longer makes a face read waiting on you or stuck, so a face agrees with the lists you can act on." }
  },
  {
   "issue": 1095,
   "date": "2026-11-30",
   "en": { "title": "A chat runs on its agent’s model", "body": "A Conversation has no model of its own any more: every chat runs on the model set in its Agent’s settings, so there is one place to change it. A chat that had a model of its own carries on with its Agent’s from the update, and nothing is asked." },
-  "ar": { "title": "المحادثة بقت شغالة على موديل الوكيل", "body": "المحادثة مبقاش ليها موديل خاص بيها: كل محادثة بقت شغالة على الموديل اللي متظبط في إعدادات الوكيل، فبقت فيه حتة واحدة تغيّره منها. أي محادثة كان ليها موديل خاص بيها هتكمّل على موديل الوكيل من التحديث، ومفيش حاجة هتتسأل." }
+  "ar": { "title": "A chat runs on its agent’s model", "body": "A Conversation has no model of its own any more: every chat runs on the model set in its Agent’s settings, so there is one place to change it. A chat that had a model of its own carries on with its Agent’s from the update, and nothing is asked." }
  },
  {
   "issue": 1072,
   "date": "2026-11-29",
   "en": { "title": "A chat shows its messages without a loading flash", "body": "A chat you just started, or one you reload after reading it in this tab, now goes straight to its messages, with no loading placeholder in between, even on a slow device." },
-  "ar": { "title": "الشات بيظهر رسايله من غير وميض تحميل", "body": "الشات اللي لسه بادئه، أو اللي بتعمله ريلود بعد ما قريته في نفس التاب، بيروح على رسايله على طول، من غير شكل التحميل في النص، حتى على جهاز بطيء." }
+  "ar": { "title": "A chat shows its messages without a loading flash", "body": "A chat you just started, or one you reload after reading it in this tab, now goes straight to its messages, with no loading placeholder in between, even on a slow device." }
  },
  {
   "issue": 1031,
   "date": "2026-11-29",
   "en": { "title": "Agents message each other in their team chats", "body": "An Agent now asks another Agent from its team chat: both team chats show the message and the reply, with the other Agent's face and name, and the asking Agent carries on by itself once the reply arrives. From your private chat, an Agent makes a Card for another Agent instead." },
-  "ar": { "title": "الوكلاء بقوا يبعتوا لبعض في شات الفريق", "body": "الوكيل بقى يسأل وكيل تاني من شات الفريق بتاعه: شات الفريق بتاع الاتنين بيبيّن الرسالة والرد، بوش واسم الوكيل التاني، والوكيل اللي سأل بيكمّل لوحده أول ما الرد يوصل. ومن محادثتك الخاصة، الوكيل بيعمل بطاقة للوكيل التاني بدل كده." }
+  "ar": { "title": "Agents message each other in their team chats", "body": "An Agent now asks another Agent from its team chat: both team chats show the message and the reply, with the other Agent's face and name, and the asking Agent carries on by itself once the reply arrives. From your private chat, an Agent makes a Card for another Agent instead." }
  },
  {
   "issue": 1058,
   "date": "2026-11-29",
   "en": { "title": "An agent whose profile is gone is shown as missing", "body": "An agent the agent engine no longer holds is drawn as Missing on its page and in the agents list, with one line to restore the engine’s backup or remove the agent, and nothing makes it again; a conversation with it says the agent is missing and sends nothing. The old code that moved an agent off a company’s profile is gone, so an install still holding a second agent there is refused before the update and told to update to v0.3.0 first." },
-  "ar": { "title": "الوكيل اللي بروفايله راح بيبان مش موجود", "body": "الوكيل اللي محرك الوكلاء مبقاش عنده بروفايله بيبان «مش موجود» على صفحته وفي قايمة الوكلاء، ومعاه سطر واحد يقولك ترجّع نسخة الاحتياطي بتاعة المحرك أو تشيل الوكيل، ومفيش حاجة بتعمله من جديد؛ والمحادثة معاه بتقول إن الوكيل مش موجود ومبتبعتش حاجة. والكود القديم اللي كان بينقل الوكيل من بروفايل الشركة اتشال، فأي تثبيت لسه فيه وكيل تاني على بروفايل الشركة بيتوقف قبل التحديث ويتقاله يحدّث لـ v0.3.0 الأول." }
+  "ar": { "title": "An agent whose profile is gone is shown as missing", "body": "An agent the agent engine no longer holds is drawn as Missing on its page and in the agents list, with one line to restore the engine’s backup or remove the agent, and nothing makes it again; a conversation with it says the agent is missing and sends nothing. The old code that moved an agent off a company’s profile is gone, so an install still holding a second agent there is refused before the update and told to update to v0.3.0 first." }
  },
  {
   "issue": 1030,
   "date": "2026-11-29",
   "en": { "title": "Good morning arrives in the main Agent's team chat", "body": "Good morning is now one of the main Agent's recurring tasks, with its result sent to the team chat: the message arrives there each morning and the Agent answers it, no new chat is opened for each member, and you time, pause or delete it in Recurring tasks like any other. An existing Good morning keeps its time." },
-  "ar": { "title": "صباح الخير بقى بيوصل في شات الفريق بتاع الوكيل الرئيسي", "body": "صباح الخير بقى مهمة من المهام المتكررة بتاعة الوكيل الرئيسي، ونتيجتها بتتبعت لشات الفريق: الرسالة بتوصل هناك كل يوم الصبح والوكيل بيرد عليها، ومبقاش بيتفتح شات جديد لكل عضو، وبتظبط ميعادها أو توقفها أو تمسحها من المهام المتكررة زي أي مهمة تانية. صباح الخير اللي كان شغّال بيفضل على نفس ميعاده." }
+  "ar": { "title": "Good morning arrives in the main Agent's team chat", "body": "Good morning is now one of the main Agent's recurring tasks, with its result sent to the team chat: the message arrives there each morning and the Agent answers it, no new chat is opened for each member, and you time, pause or delete it in Recurring tasks like any other. An existing Good morning keeps its time." }
  },
  {
   "issue": 1029,
   "date": "2026-11-29",
   "en": { "title": "A recurring task can send its result to the team chat", "body": "Each recurring task has a switch that sends its result to its Agent's team chat, where the Agent answers it, one more reply for each run; a task that stays silent leaves nothing and one that fails says so. Every task's row also opens its last result." },
-  "ar": { "title": "المهمة المتكررة تقدر تبعت نتيجتها لشات الفريق", "body": "كل مهمة متكررة بقى ليها زرار بيبعت نتيجتها لشات الفريق بتاع الوكيل بتاعها، والوكيل بيرد عليها، يعني رد زيادة في كل مرة تشتغل فيها؛ المهمة اللي بتفضل ساكتة مبتسيبش حاجة، واللي بتفشل بتقول كده. وكل مهمة بقت بتفتح آخر نتيجة ليها من مكانها في القايمة." }
+  "ar": { "title": "A recurring task can send its result to the team chat", "body": "Each recurring task has a switch that sends its result to its Agent's team chat, where the Agent answers it, one more reply for each run; a task that stays silent leaves nothing and one that fails says so. Every task's row also opens its last result." }
  },
  {
   "issue": 1028,
   "date": "2026-11-29",
   "en": { "title": "The team chat shows when something new arrived", "body": "An Agent’s team chat in the sidebar is marked when someone wrote in it since you last opened it, and the mark goes when you open it." },
-  "ar": { "title": "شات الفريق بيقولك لما يوصل جديد", "body": "شات الفريق بتاع الوكيل في الشريط الجانبي بتظهر عليه علامة لما حد يكتب فيه من آخر مرة فتحته، والعلامة بتروح أول ما تفتحه." }
+  "ar": { "title": "The team chat shows when something new arrived", "body": "An Agent’s team chat in the sidebar is marked when someone wrote in it since you last opened it, and the mark goes when you open it." }
  },
  {
   "issue": 1019,
   "date": "2026-11-29",
   "en": { "title": "Odoo, Google Analytics and the Meta Page are ready entries of the command card", "body": "The apps sheet now offers Odoo, Google Analytics and Meta Page as command cards already filled in, each reading only with the read-only key its guide says how to make and where to paste." },
-  "ar": { "title": "Odoo وGoogle Analytics وMeta Page بقوا بطاقات جاهزة في بطاقة الأمر", "body": "شيت التطبيقات بقى بيعرض Odoo وGoogle Analytics وMeta Page كبطاقات أوامر مليانة، كل واحدة بتقرا بس بالمفتاح للقراية اللي شرحها بيقول إزاي تعمله وفين تحطه." }
+  "ar": { "title": "Odoo, Google Analytics and the Meta Page are ready entries of the command card", "body": "The apps sheet now offers Odoo, Google Analytics and Meta Page as command cards already filled in, each reading only with the read-only key its guide says how to make and where to paste." }
  },
  {
   "issue": 1023,
   "date": "2026-11-29",
   "en": { "title": "A command server’s key can be replaced", "body": "A rotated token is replaced from the server’s Keys without removing it: type only the new value and every agent that has the server on uses it from its next start, while turning the server off for one agent removes that agent’s keys only, and the Activity log names each key changed, never its value." },
-  "ar": { "title": "مفتاح سيرفر الأمر بقى ينفع يتغيّر", "body": "التوكن اللي اتجدد بيتغيّر من مفاتيح السيرفر من غير ما تشيله: اكتب القيمة الجديدة بس، وكل وكيل السيرفر شغّال عنده هيستخدمها من أول ما يبدأ تاني، ولما تقفل السيرفر لوكيل واحد بتتشال مفاتيح الوكيل ده بس، وسجل النشاط بيسمّي كل مفتاح اتغيّر من غير قيمته." }
+  "ar": { "title": "A command server’s key can be replaced", "body": "A rotated token is replaced from the server’s Keys without removing it: type only the new value and every agent that has the server on uses it from its next start, while turning the server off for one agent removes that agent’s keys only, and the Activity log names each key changed, never its value." }
  },
  {
   "issue": 1027,
   "date": "2026-11-29",
   "en": { "title": "Every Agent has a team chat", "body": "An Agent's team chat is one chat everyone who works with it reads and writes in: each message carries the sender's name, and the Agent's reply follows it. It opens from the sidebar above your own chats with that Agent, and pressing the Agent still opens your private chat, which keeps live steps and Stop." },
-  "ar": { "title": "بقى لكل وكيل شات فريق", "body": "شات الفريق بتاع الوكيل هو شات واحد كل اللي بيشتغلوا معاه بيقروه ويكتبوا فيه: كل رسالة عليها اسم اللي بعتها، ورد الوكيل بييجي بعدها. بتفتحه من الشريط الجانبي فوق محادثاتك مع الوكيل ده، ولسه لما تدوس على الوكيل بتفتح محادثتك الخاصة اللي فيها الخطوات الحية وزر الإيقاف." }
+  "ar": { "title": "Every Agent has a team chat", "body": "An Agent's team chat is one chat everyone who works with it reads and writes in: each message carries the sender's name, and the Agent's reply follows it. It opens from the sidebar above your own chats with that Agent, and pressing the Agent still opens your private chat, which keeps live steps and Stop." }
  },
  {
   "issue": 1055,
   "date": "2026-11-29",
   "en": { "title": "Every agent now has sub-agents", "body": "The sub-agents switch is gone: every agent can hand part of its work to sub-agents, which spend the subscription or key faster, and every agent keeps the tools, apps, company knowledge and rule it had." },
-  "ar": { "title": "كل وكيل بقى عنده وكلاء فرعيين", "body": "زرار الوكلاء الفرعيين اتشال: كل وكيل بقى يقدر يسلّم جزء من شغله لوكلاء فرعيين، وده بيستهلك الاشتراك أو المفتاح أسرع، وكل وكيل لسه عنده أدواته وتطبيقاته ومعرفة الشركة والقاعدة اللي كان عليها." }
+  "ar": { "title": "Every agent now has sub-agents", "body": "The sub-agents switch is gone: every agent can hand part of its work to sub-agents, which spend the subscription or key faster, and every agent keeps the tools, apps, company knowledge and rule it had." }
  },
  {
   "issue": 1022,
   "date": "2026-11-29",
   "en": { "title": "A command tool’s key can be a file", "body": "A key of a command you add as a tool can now be switched to “As a file”: the tool gets the path of a file that holds the key, kept in the work sandbox’s memory while it runs and removed when it ends (or, if that removal is cut short, when the sandbox restarts), for a tool such as Google Analytics that asks for a credentials file." },
-  "ar": { "title": "مفتاح أداة الأمر ممكن يبقى ملف", "body": "مفتاح الأمر اللي بتضيفه كأداة بقى ممكن تحوّله «كملف»: الأداة بتاخد مسار ملف فيه المفتاح، محفوظ في ذاكرة صندوق الشغل طول ما هي شغالة وبيتمسح لما تقفل (ولو المسح ده اتقطع، لما صندوق الشغل يشتغل من جديد)، لأداة زي Google Analytics بتطلب ملف بيانات الدخول." }
+  "ar": { "title": "A command tool’s key can be a file", "body": "A key of a command you add as a tool can now be switched to “As a file”: the tool gets the path of a file that holds the key, kept in the work sandbox’s memory while it runs and removed when it ends (or, if that removal is cut short, when the sandbox restarts), for a tool such as Google Analytics that asks for a credentials file." }
  },
  {
   "issue": 1042,
   "date": "2026-11-29",
   "en": { "title": "Arabic on a card reads right to left", "body": "A card's question, comments, result and run notes, and an agent's question in the chat, now read in the language most of their words are in, so an Arabic line that starts with an English word or holds an id no longer turns left to right, and each English name inside it stays in place." },
-  "ar": { "title": "العربي في البطاقة بيتقري من اليمين للشمال", "body": "سؤال البطاقة وتعليقاته ونتيجته وملاحظات الشغل، وسؤال الوكيل في الشات، بقوا بيتقروا باللغة اللي أغلب كلامهم بيها، فالسطر العربي اللي بيبدأ بكلمة إنجليزي أو فيه id مبقاش بيتقلب شمال ليمين، وكل اسم إنجليزي جواه بيفضل في مكانه." }
+  "ar": { "title": "Arabic on a card reads right to left", "body": "A card's question, comments, result and run notes, and an agent's question in the chat, now read in the language most of their words are in, so an Arabic line that starts with an English word or holds an id no longer turns left to right, and each English name inside it stays in place." }
  },
  {
   "issue": 1034,
   "date": "2026-11-29",
   "en": { "title": "The Projects page was removed", "body": "The Projects page is gone: a project is the name a Card’s work goes under, which you give when you make or change a Card, and the board, the list and the calendar still filter by it; an old link to the Projects page opens the board." },
-  "ar": { "title": "صفحة المشاريع اتشالت", "body": "صفحة المشاريع اتشالت: المشروع بقى هو الاسم اللي شغل البطاقة ماشي تحته، وبتديه لما تعمل البطاقة أو تغيّرها، واللوحة والقايمة والتقويم لسه بيفلتروا بيه؛ وأي لينك قديم لصفحة المشاريع بيفتح اللوحة." }
+  "ar": { "title": "The Projects page was removed", "body": "The Projects page is gone: a project is the name a Card’s work goes under, which you give when you make or change a Card, and the board, the list and the calendar still filter by it; an old link to the Projects page opens the board." }
  },
  {
   "issue": 1038,
   "date": "2026-11-29",
   "en": { "title": "A Card's comments read their formatting", "body": "A comment in a Card window now shows bold, italic, code, links, lists, headings, quotes and tables as the description does, instead of raw stars and backticks, each line in its own direction; a to-do line in a comment is shown but is not ticked from there." },
-  "ar": { "title": "تعليقات البطاقة بقت بتظهر بتنسيقها", "body": "التعليق في شباك البطاقة بقى بيظهر فيه البولد والمائل والكود واللينكات والقوايم والعناوين والاقتباسات والجداول زي الوصف بالظبط، بدل النجوم والعلامات اللي كانت بتظهر زي ما هي، وكل سطر في اتجاهه؛ وسطر المهمة في التعليق بيظهر بس مبيتعلّمش من هناك." }
+  "ar": { "title": "A Card's comments read their formatting", "body": "A comment in a Card window now shows bold, italic, code, links, lists, headings, quotes and tables as the description does, instead of raw stars and backticks, each line in its own direction; a to-do line in a comment is shown but is not ticked from there." }
  },
  {
   "issue": 1025,
   "date": "2026-11-29",
   "en": { "title": "An app the Engine could not test no longer asks for a new sign-in", "body": "When the Engine did not answer an app's test, its card now says it could not check and offers Try again, instead of reading Needs attention with Reconnect; only a server that answered and refused still needs attention, and the Engine's own short reason for it is kept." },
-  "ar": { "title": "تطبيق المحرك معرفش يختبره مبقاش بيطلب دخول جديد", "body": "لما المحرك ميردّش على اختبار تطبيق، بطاقة التطبيق بقت تقول إننا معرفناش نتأكد وبتقدّم «جرّب تاني»، بدل ما تقول «محتاج يتوصل تاني» مع «وصّله تاني»؛ اللي محتاج يتوصل تاني فعلاً هو السيرفر اللي ردّ ورفض، وسبب المحرك نفسه لسه بيظهر." }
+  "ar": { "title": "An app the Engine could not test no longer asks for a new sign-in", "body": "When the Engine did not answer an app's test, its card now says it could not check and offers Try again, instead of reading Needs attention with Reconnect; only a server that answered and refused still needs attention, and the Engine's own short reason for it is kept." }
  },
  {
   "issue": 1021,
   "date": "2026-11-29",
   "en": { "title": "A command server can take its key", "body": "In the command card, an Administrator adds one or more keys, each a name and a value hidden as it is typed and never shown again; Test and Add start the server with them, the card lists only their names, and removing the server removes its keys from every agent it was on." },
-  "ar": { "title": "سيرفر الأوامر بقى يقدر ياخد مفتاحه", "body": "في بطاقة الأمر، الأدمن بيضيف مفتاح أو أكتر، كل واحد اسم وقيمة مخفية وهو بيكتبها وعمرها ما بتظهر تاني؛ و«اختبر» و«ضيف» بيشغّلوا السيرفر بيهم، والبطاقة بتعرض أسمائهم بس، ولما تشيل السيرفر مفاتيحه بتتشال من كل وكيل كان عليه." } },
+  "ar": { "title": "A command server can take its key", "body": "In the command card, an Administrator adds one or more keys, each a name and a value hidden as it is typed and never shown again; Test and Add start the server with them, the card lists only their names, and removing the server removes its keys from every agent it was on." } },
  {
   "issue": 931,
   "date": "2026-11-29",
   "en": { "title": "The publishing, money figures and customer data switches were removed", "body": "The Members page no longer shows or sets whether a member may publish, see money figures or see customer data, since those switches decided nothing; you still change a member's role and remove a member there, and Administrator, Manager, Contributor and Viewer mean what they always did." },
-  "ar": { "title": "زراير النشر والأرقام المالية وبيانات العملاء اتشالت", "body": "صفحة الأعضاء مبقتش بتعرض ولا بتحدّد هل العضو يقدر ينشر أو يشوف الأرقام المالية أو بيانات العملاء، لأن الزراير دي مكانتش بتقرر حاجة؛ ولسه بتغيّر دور العضو وتشيل العضو من هناك، والأدمن والمدير والمساهم والمشاهد معناهم زي ما هو." }
+  "ar": { "title": "The publishing, money figures and customer data switches were removed", "body": "The Members page no longer shows or sets whether a member may publish, see money figures or see customer data, since those switches decided nothing; you still change a member's role and remove a member there, and Administrator, Manager, Contributor and Viewer mean what they always did." }
  },
  {
   "issue": 940,
   "date": "2026-11-29",
   "en": { "title": "A disconnected provider's name goes with it", "body": "When you disconnect a provider that holds one account, the name you gave that account goes too, as it already did when you removed one account of several; if you sign the same account in again, it reads under its kind's name until you name it again." },
-  "ar": { "title": "اسم المزوّد بيتشال معاه لما تفصله", "body": "لما تفصل مزوّد فيه حساب واحد، الاسم اللي إديته للحساب ده بيتشال معاه، زي ما كان بيحصل لما تشيل حساب من كذا حساب؛ ولو دخلت بنفس الحساب تاني، هيظهر باسم نوعه لحد ما تسميه من جديد." }
+  "ar": { "title": "A disconnected provider's name goes with it", "body": "When you disconnect a provider that holds one account, the name you gave that account goes too, as it already did when you removed one account of several; if you sign the same account in again, it reads under its kind's name until you name it again." }
  },
  {
   "issue": 930,
   "date": "2026-11-29",
   "en": { "title": "Requests for agents and change proposals were removed", "body": "Conversations no longer show a request for an agent, a request to open an agent or a proposed change to an agent's settings, Waiting on you no longer lists or counts them, also the ones left from before, and Settings no longer marks an agent with a proposal waiting. If you want a new agent, an agent opened for you or an agent's setting changed, tell an Administrator; they still choose which agents each member talks to." },
-  "ar": { "title": "طلبات الوكلاء واقتراحات التغيير اتشالت", "body": "المحادثات مبقتش بتعرض طلب وكيل أو طلب فتح وكيل أو اقتراح تغيير في إعدادات وكيل، و«مستنيك» مبقاش بيعرضهم ولا بيعدّهم، حتى اللي كانوا موجودين قبل كده، والإعدادات مبقتش بتعلّم على وكيل مستني اقتراح. لو عايز وكيل جديد، أو وكيل يتفتحلك، أو إعداد في وكيل يتغيّر، قول للأدمن؛ وهو لسه اللي بيختار كل عضو بيكلم أنهي وكلاء." }
+  "ar": { "title": "Requests for agents and change proposals were removed", "body": "Conversations no longer show a request for an agent, a request to open an agent or a proposed change to an agent's settings, Waiting on you no longer lists or counts them, also the ones left from before, and Settings no longer marks an agent with a proposal waiting. If you want a new agent, an agent opened for you or an agent's setting changed, tell an Administrator; they still choose which agents each member talks to." }
  },
  {
   "issue": 939,
   "date": "2026-11-29",
   "en": { "title": "Every model of a connected provider is listed", "body": "A model no longer has its own switch in Providers: every model a connected provider offers, while that provider is switched on, is listed when you choose a model for a Conversation, an agent or the Fallback model, including any model you had switched off before." },
-  "ar": { "title": "كل موديلات المزوّد المتوصّل بقت ظاهرة", "body": "الموديل مبقاش ليه زرار تشغيل لوحده في المزوّدين: كل موديل بيقدّمه مزوّد متوصّل، طول ما المزوّد ده شغّال، بيظهر لما تختار موديل لمحادثة أو لوكيل أو للموديل البديل، ومعاهم أي موديل كنت قافله قبل كده." }
+  "ar": { "title": "Every model of a connected provider is listed", "body": "A model no longer has its own switch in Providers: every model a connected provider offers, while that provider is switched on, is listed when you choose a model for a Conversation, an agent or the Fallback model, including any model you had switched off before." }
  },
  {
   "issue": 929,
   "date": "2026-11-28",
   "en": { "title": "Rules and lessons were removed", "body": "An agent's page no longer lists the rules it was told, Learning no longer shows rules or lessons, and Waiting on you no longer asks you to approve a lesson. To have an agent remember something, tell it in your Conversation and it keeps it in its own memory; what the whole team should follow, write in Company knowledge. The rules an agent already had stay in its instructions, where you can edit them." },
-  "ar": { "title": "القواعد والدروس اتشالت", "body": "صفحة الوكيل مبقتش بتعرض القواعد اللي اتقالتله، والتعلّم مبقاش بيعرض قواعد أو دروس، و«مستنيك» مبقاش بيطلب منك توافق على درس. عشان الوكيل يفتكر حاجة، قوله في محادثتك وهو بيحفظها في ذاكرته؛ واللي التيم كله لازم يمشي عليه، اكتبه في معرفة الشركة. والقواعد اللي كانت عند الوكيل قبل كده فاضلة في تعليماته، وتقدر تعدّلها." }
+  "ar": { "title": "Rules and lessons were removed", "body": "An agent's page no longer lists the rules it was told, Learning no longer shows rules or lessons, and Waiting on you no longer asks you to approve a lesson. To have an agent remember something, tell it in your Conversation and it keeps it in its own memory; what the whole team should follow, write in Company knowledge. The rules an agent already had stay in its instructions, where you can edit them." }
  },
  {
   "issue": 938,
   "date": "2026-11-28",
   "en": { "title": "The default model and the learning mode are applied to every agent", "body": "In Providers and in Learning you pick a default model or a learning mode and press Apply to every agent, after a confirmation that names each agent it writes over; no agent follows the company any more, so each agent's page shows the model and mode it really runs on, an agent you change on its own keeps its choice until you apply again, and a new agent starts with the main agent's." },
-  "ar": { "title": "الموديل الافتراضي وطريقة التعلّم بيتطبّقوا على كل الوكلاء", "body": "من المزوّدين ومن التعلّم بتختار موديل افتراضي أو طريقة تعلّم وتدوس «طبّق على كل الوكلاء»، بعد تأكيد بيسمّي كل وكيل هيتكتب فوق اختياره؛ ومفيش وكيل بقى ماشي على الشركة، فصفحة كل وكيل بتبيّن الموديل والطريقة اللي شغّال بيهم فعلًا، والوكيل اللي بتغيّره لوحده بيفضل على اختياره لحد ما تطبّق تاني، والوكيل الجديد بيبدأ زي الوكيل الرئيسي." }
+  "ar": { "title": "The default model and the learning mode are applied to every agent", "body": "In Providers and in Learning you pick a default model or a learning mode and press Apply to every agent, after a confirmation that names each agent it writes over; no agent follows the company any more, so each agent's page shows the model and mode it really runs on, an agent you change on its own keeps its choice until you apply again, and a new agent starts with the main agent's." }
  },
  {
   "issue": 937,
   "date": "2026-11-28",
   "en": { "title": "The fallback model is applied to every agent", "body": "In Providers you pick a fallback model and press Apply to every agent: it is written into every agent at once, after a confirmation that names each agent holding another one, and anyone it did not reach is named so you can apply again; the section says whether every agent holds the same one, each agent's page shows its own, and a new agent starts with the main agent's." },
-  "ar": { "title": "الموديل البديل بيتطبّق على كل الوكلاء", "body": "من المزوّدين بتختار موديل بديل وتدوس «طبّق على كل الوكلاء»: بيتكتب عند كل الوكلاء مرة واحدة، بعد تأكيد بيسمّي كل وكيل عنده موديل تاني، وأي وكيل موصلوش بيتسمّى عشان تطبّق تاني؛ والقسم بيقول هل كل الوكلاء عندهم نفس الموديل، وصفحة كل وكيل بتبيّن الموديل البديل بتاعه، والوكيل الجديد بيبدأ بموديل الوكيل الرئيسي." }
+  "ar": { "title": "The fallback model is applied to every agent", "body": "In Providers you pick a fallback model and press Apply to every agent: it is written into every agent at once, after a confirmation that names each agent holding another one, and anyone it did not reach is named so you can apply again; the section says whether every agent holds the same one, each agent's page shows its own, and a new agent starts with the main agent's." }
  },
  {
   "issue": 922,
   "date": "2026-11-28",
   "en": { "title": "Channels were removed", "body": "The sidebar no longer has Channels and the “+” menu no longer has New channel, and an old link to a channel opens your Conversations. Your team now talks in a Card’s comments on the board, and each person talks to the agents in their own Conversations." },
-  "ar": { "title": "القنوات اتشالت", "body": "السايدبار مبقاش فيه القنوات، وقايمة «+» مبقاش فيها «قناة جديدة»، وأي لينك قديم لقناة بيفتحلك محادثاتك. التيم دلوقتي بيتكلم في تعليقات البطاقة على اللوحة، وكل واحد بيكلم الوكلاء في محادثاته هو." }
+  "ar": { "title": "Channels were removed", "body": "The sidebar no longer has Channels and the “+” menu no longer has New channel, and an old link to a channel opens your Conversations. Your team now talks in a Card’s comments on the board, and each person talks to the agents in their own Conversations." }
  },
  {
   "issue": 887,
   "date": "2026-11-28",
   "en": { "title": "Agents send no requests or proposals any more", "body": "The main agent makes an agent only with its own tool on the agent engine, so no agent sends an Administrator a request for a new agent, a request to open an agent or a proposal to change its settings any more; you change an agent's settings yourself in Settings, and what was already waiting for you still shows in Waiting on you." },
-  "ar": { "title": "الوكلاء مبقوش يبعتوا طلبات أو اقتراحات", "body": "الوكيل الرئيسي بقى بيعمل الوكيل بأداته الخاصة على محرك الوكلاء بس، فمفيش وكيل بقى بيبعت للأدمن طلب وكيل جديد أو طلب فتح وكيل أو اقتراح يغيّر إعداداته؛ إنت بتغيّر إعدادات الوكيل بنفسك من الإعدادات، واللي كان مستنيك قبل كده لسه ظاهر في «مستنيك»." }
+  "ar": { "title": "Agents send no requests or proposals any more", "body": "The main agent makes an agent only with its own tool on the agent engine, so no agent sends an Administrator a request for a new agent, a request to open an agent or a proposal to change its settings any more; you change an agent's settings yourself in Settings, and what was already waiting for you still shows in Waiting on you." }
  },
  {
   "issue": 886,
   "date": "2026-11-28",
   "en": { "title": "Only an Administrator makes agents", "body": "When a Manager or a Contributor asks the main agent for a new agent, it makes none and says plainly that only an Administrator makes agents, with nothing left waiting on anyone; a person who stops being an Administrator is refused on their next ask, in a Conversation already open too." },
-  "ar": { "title": "الأدمن بس هو اللي بيعمل وكلاء", "body": "لما مدير أو مساهم يطلب من الوكيل الرئيسي وكيل جديد، مش بيعمل حاجة وبيقول بوضوح إن الأدمن بس هو اللي بيعمل وكلاء، ومن غير ما حاجة تستنى حد؛ واللي يبطّل يبقى أدمن بيترفض طلبه الجاي، حتى في محادثة مفتوحة." }
+  "ar": { "title": "Only an Administrator makes agents", "body": "When a Manager or a Contributor asks the main agent for a new agent, it makes none and says plainly that only an Administrator makes agents, with nothing left waiting on anyone; a person who stops being an Administrator is refused on their next ask, in a Conversation already open too." }
  },
  {
   "issue": 885,
   "date": "2026-11-28",
   "en": { "title": "The main agent makes the agent you ask for", "body": "When an Administrator asks the main agent in a Conversation for a new agent, it makes it on the agent engine with its own tool: the new agent shows in the sidebar and the agents list as soon as it is made, with its face, ready to answer, and the Activity log says who asked." },
-  "ar": { "title": "الوكيل الرئيسي بيعمل الوكيل اللي بتطلبه", "body": "لما أدمن يطلب من الوكيل الرئيسي في محادثة وكيل جديد، بيعمله على محرك الوكلاء بأداة خاصة بيه: الوكيل الجديد بيظهر في الشريط الجانبي وفي قايمة الوكلاء أول ما يتعمل، بوشه، وجاهز يرد، وسجل النشاط بيقول مين اللي طلبه." }
+  "ar": { "title": "The main agent makes the agent you ask for", "body": "When an Administrator asks the main agent in a Conversation for a new agent, it makes it on the agent engine with its own tool: the new agent shows in the sidebar and the agents list as soon as it is made, with its face, ready to answer, and the Activity log says who asked." }
  },
  {
   "issue": 883,
   "date": "2026-11-28",
   "en": { "title": "Every Conversation is kept on the agent engine", "body": "Every Conversation, a new one and one you had before, now opens from the agent engine and sends each message to it, so it opens faster on a busy server; nothing of what you and the agent wrote is copied into gtmworks, and the messages of an older Conversation that were only kept here are not shown any more." },
-  "ar": { "title": "كل المحادثات بقت محفوظة على محرك الوكلاء", "body": "كل محادثة، الجديدة واللي كانت عندك قبل كده، بقت بتتفتح من محرك الوكلاء وبتبعتله كل رسالة، فبتفتح أسرع حتى لو السيرفر عليه ضغط؛ ومفيش حاجة من اللي انت والوكيل كتبتوه بتتنسخ في gtmworks، والرسايل القديمة اللي كانت محفوظة هنا بس مش هتظهر تاني." }
+  "ar": { "title": "Every Conversation is kept on the agent engine", "body": "Every Conversation, a new one and one you had before, now opens from the agent engine and sends each message to it, so it opens faster on a busy server; nothing of what you and the agent wrote is copied into gtmworks, and the messages of an older Conversation that were only kept here are not shown any more." }
  },
  {
   "issue": 882,
   "date": "2026-11-28",
   "en": { "title": "The model, the first Conversation and the agent’s face on the engine", "body": "In a Conversation kept on the agent engine, the model you pick goes with every reply and stays picked after a reload, the main agent still opens a new company’s first Conversation with its questions, dictation sends as typing does, and the agent’s face shows it working until its reply ends, even when you left the page." },
-  "ar": { "title": "الموديل وأول محادثة ووش الوكيل على المحرك", "body": "في المحادثة اللي محفوظة على محرك الوكلاء، الموديل اللي بتختاره بيمشي مع كل رد وبيفضل مختار بعد ما تعمل ريلود، والوكيل الرئيسي لسه بيفتح أول محادثة للشركة الجديدة بأسئلته، والإملاء بالصوت بيتبعت زي الكتابة بالظبط، ووش الوكيل بيبيّن إنه شغال لحد ما رده يخلص، حتى لو قفلت الصفحة." }
+  "ar": { "title": "The model, the first Conversation and the agent’s face on the engine", "body": "In a Conversation kept on the agent engine, the model you pick goes with every reply and stays picked after a reload, the main agent still opens a new company’s first Conversation with its questions, dictation sends as typing does, and the agent’s face shows it working until its reply ends, even when you left the page." }
  },
  {
   "issue": 980,
   "date": "2026-11-28",
   "en": { "title": "Try again answers your last message, once", "body": "When a Conversation ends on your message with no reply, Try again starts the Agent again on that message, which stays once in the Conversation, instead of sending your words a second time." },
-  "ar": { "title": "«جرّب تاني» بيرد على آخر رسالة ليك، مرة واحدة", "body": "لما المحادثة تخلص على رسالتك ومفيش رد، «جرّب تاني» بيشغّل الوكيل تاني على الرسالة دي، وبتفضل مرة واحدة في المحادثة، بدل ما كلامك يتبعت تاني." }
+  "ar": { "title": "Try again answers your last message, once", "body": "When a Conversation ends on your message with no reply, Try again starts the Agent again on that message, which stays once in the Conversation, instead of sending your words a second time." }
  },
  {
   "issue": 981,
   "date": "2026-11-28",
   "en": { "title": "An update no longer stops on a busy database", "body": "When an update's database changes meet the app or the background worker reading the same tables, the database rolls them back whole and the update runs them again, five attempts at most, instead of stopping; any other failure still stops at once and leaves the version you run serving." },
-  "ar": { "title": "التحديث مبقاش بيقف على قاعدة بيانات مشغولة", "body": "لما تغييرات قاعدة البيانات في التحديث تقابل التطبيق أو الشغّال اللي في الخلفية بيقرأوا نفس الجداول، قاعدة البيانات بترجّعهم كلهم والتحديث بيشغّلهم تاني، لحد خمس محاولات، بدل ما يقف؛ وأي فشل تاني لسه بيوقف على طول وبيسيب النسخة اللي شغّالة عندك." }
+  "ar": { "title": "An update no longer stops on a busy database", "body": "When an update's database changes meet the app or the background worker reading the same tables, the database rolls them back whole and the update runs them again, five attempts at most, instead of stopping; any other failure still stops at once and leaves the version you run serving." }
  },
  {
   "issue": 880,
   "date": "2026-11-28",
   "en": { "title": "Images and an agent’s files go straight through", "body": "An image you attach reaches the agent and stays under your message, and a file the agent names in its reply opens straight from its work folder; gtmworks keeps no copy of either, and while the work sandbox is stopped the file says it can’t be read now." },
-  "ar": { "title": "الصور وملفات الوكيل بتعدّي على طول", "body": "الصورة اللي بترفقها بتوصل للوكيل وبتفضل تحت رسالتك، والملف اللي الوكيل بيذكره في رده بيتفتح على طول من فولدر شغله؛ gtmworks مش بيحتفظ بنسخة من أي واحد فيهم، ولو مساحة الشغل واقفة الملف بيقول إنه مش هينفع يتقري دلوقتي." }
+  "ar": { "title": "Images and an agent’s files go straight through", "body": "An image you attach reaches the agent and stays under your message, and a file the agent names in its reply opens straight from its work folder; gtmworks keeps no copy of either, and while the work sandbox is stopped the file says it can’t be read now." }
  },
  {
   "issue": 877,
   "date": "2026-11-28",
   "en": { "title": "A message the engine can’t take stays in your box", "body": "When the agent engine is busy, has too many messages waiting, or can’t be reached, your message stays in the box with why it wasn’t sent and Try again, and a message you send while the agent works shows that it’s waiting its turn." },
-  "ar": { "title": "الرسالة اللي المحرك مياخدهاش بتفضل في المربع", "body": "لما محرك الوكلاء يبقى مشغول، أو فيه رسايل كتير مستنية، أو مش عارف توصله، رسالتك بتفضل في المربع ومعاها سبب إنها ما اتبعتتش و«جرّب تاني»، والرسالة اللي بتبعتها والوكيل شغال بتبيّن إنها مستنية دورها." }
+  "ar": { "title": "A message the engine can’t take stays in your box", "body": "When the agent engine is busy, has too many messages waiting, or can’t be reached, your message stays in the box with why it wasn’t sent and Try again, and a message you send while the agent works shows that it’s waiting its turn." }
  },
  {
   "issue": 956,
   "date": "2026-11-28",
   "en": { "title": "No mailbox in the install; people join by Invite link", "body": "The install's local mailbox is gone and gtmworks has no email setting: an Administrator brings a Person in with an Invite link from the Team page, and a Member who forgot their password gets a password link from their Administrator or Manager." },
-  "ar": { "title": "مفيش صندوق بريد في التثبيت؛ الناس بتنضم بلينك دعوة", "body": "صندوق البريد المحلي اللي كان جوه التثبيت اتشال، ومبقى فيه أي إعداد إيميل في gtmworks: الأدمن بيجيب شخص جديد بلينك دعوة من صفحة الفريق، والعضو اللي نسي كلمة المرور بياخد لينك كلمة مرور من الأدمن أو المدير بتاعه." }
+  "ar": { "title": "No mailbox in the install; people join by Invite link", "body": "The install's local mailbox is gone and gtmworks has no email setting: an Administrator brings a Person in with an Invite link from the Team page, and a Member who forgot their password gets a password link from their Administrator or Manager." }
  },
  {
   "issue": 955,
   "date": "2026-11-28",
   "en": { "title": "A password link from the server", "body": "A Company's last Administrator who forgot their password gets a link from `gtmworks company password-link <Company> --email <address>` on the server, which names the Company and the address in its one line and refuses a Person who is not an Administrator there." },
-  "ar": { "title": "لينك كلمة مرور من السيرفر", "body": "آخر أدمن في الشركة اللي نسي كلمة المرور بياخد لينك من أمر `gtmworks company password-link <Company> --email <address>` على السيرفر، والأمر بيسمّي الشركة والإيميل في سطر واحد، وبيترفض لأي حد مش أدمن في الشركة." }
+  "ar": { "title": "A password link from the server", "body": "A Company's last Administrator who forgot their password gets a link from `gtmworks company password-link <Company> --email <address>` on the server, which names the Company and the address in its one line and refuses a Person who is not an Administrator there." }
  },
  {
   "issue": 947,
   "date": "2026-11-28",
   "en": { "title": "A tool that fails its test says why", "body": "When a tool you added does not answer the engine, its page now says so and shows the engine's own reason under the line, in the direction it was written, instead of guessing at the address or the token." },
-  "ar": { "title": "الأداة اللي اختبارها بيفشل بقت تقول السبب", "body": "لما أداة انت ضفتها مردّتش على المحرك، صفحتها بقت تقول كده وبتعرض سبب المحرك نفسه تحت السطر، في اتجاهه، بدل ما تخمّن في العنوان أو التوكن." }
+  "ar": { "title": "A tool that fails its test says why", "body": "When a tool you added does not answer the engine, its page now says so and shows the engine's own reason under the line, in the direction it was written, instead of guessing at the address or the token." }
  },
 {
   "issue": 881,
   "date": "2026-11-28",
   "en": { "title": "Rename a Conversation, and lists that never wait", "body": "The sidebar and All conversations list your Conversations from the Agent’s Engine, by their titles or, before they have one, by their first words, and keep what they last read so moving between pages never waits; rename a Conversation from its menu, and archiving or writing in it is kept on the Engine." },
-  "ar": { "title": "غيّر اسم المحادثة، والقوايم مبتستناش", "body": "الشريط الجانبي و«كل المحادثات» بيعرضوا محادثاتك من محرك الوكيل، بعناوينها أو بأول كلامها لحد ما يبقى ليها عنوان، وبيحتفظوا بآخر قراية عشان التنقل بين الصفحات ميستناش؛ وتقدر تغيّر اسم المحادثة من القايمة بتاعتها، والأرشفة أو الكتابة فيها بتتحفظ في المحرك." }
+  "ar": { "title": "Rename a Conversation, and lists that never wait", "body": "The sidebar and All conversations list your Conversations from the Agent’s Engine, by their titles or, before they have one, by their first words, and keep what they last read so moving between pages never waits; rename a Conversation from its menu, and archiving or writing in it is kept on the Engine." }
 },
 {
   "issue": 954,
   "date": "2026-11-28",
   "en": { "title": "Password links", "body": "A Member who forgot their password asks an Administrator or a Manager of their Company, who makes a password link from the Team page; it works once for 24 hours, signs them in with the new password and signs out their other devices, and the sign-in page no longer sends a reset email." },
-  "ar": { "title": "لينكات كلمة المرور", "body": "العضو اللي نسي كلمة المرور بيطلب من أدمن أو مدير في شركته، اللي بيعمله لينك كلمة مرور من صفحة الفريق؛ بيشتغل مرة واحدة لمدة 24 ساعة، وبيدخّله بكلمة المرور الجديدة ويخرّج أجهزته التانية، وصفحة الدخول مبقتش تبعت إيميل لتغيير كلمة المرور." }
+  "ar": { "title": "Password links", "body": "A Member who forgot their password asks an Administrator or a Manager of their Company, who makes a password link from the Team page; it works once for 24 hours, signs them in with the new password and signs out their other devices, and the sign-in page no longer sends a reset email." }
 },
 {
   "issue": 953,
   "date": "2026-11-28",
   "en": { "title": "Invite links everywhere; no invitation emails", "body": "Every place that invited by email now makes an Invite link: the Team page and first run’s “Who’s on your team?” step show each link once to copy. An email invitation left over from before is ended and the Team table says so, and the app sends no email." },
-  "ar": { "title": "لينكات الدعوة في كل مكان؛ ومفيش دعوات بالإيميل", "body": "كل مكان كان بيعزم بالإيميل بقى بيعمل لينك دعوة: صفحة الفريق وخطوة «مين معاك في التيم؟» في أول تشغيل بيعرضوا كل لينك مرة واحدة عشان تنسخه. وأي دعوة إيميل قديمة اتقفلت وصفحة الفريق بتقول كده، والتطبيق مبقاش يبعت إيميل." }
+  "ar": { "title": "Invite links everywhere; no invitation emails", "body": "Every place that invited by email now makes an Invite link: the Team page and first run’s “Who’s on your team?” step show each link once to copy. An email invitation left over from before is ended and the Team table says so, and the app sends no email." }
 },
 {
   "issue": 952,
   "date": "2026-11-28",
   "en": { "title": "People join with the account they have", "body": "A person who already has an account signs in on the invite link and joins with the link's Role and Agents, without making a second account; a person who is already a Member keeps their Role and Agents, and the link stays unused. From the Team page an Administrator also adds a Member of another company they administer, with a Role and Agents and no link." },
-  "ar": { "title": "الناس بتنضم بالحساب اللي عندها", "body": "اللي عنده حساب بالفعل بيدخل من لينك الدعوة وبينضم بدور اللينك والوكلاء اللي فيه، من غير ما يعمل حساب تاني؛ واللي عضو بالفعل بيفضل دوره والوكلاء اللي بيشوفهم زي ما هما واللينك بيفضل ما اتستخدموش. ومن صفحة الفريق الأدمن بيضيف كمان عضو من شركة تانية بيديرها، بدور ووكلاء ومن غير لينك." }
+  "ar": { "title": "People join with the account they have", "body": "A person who already has an account signs in on the invite link and joins with the link's Role and Agents, without making a second account; a person who is already a Member keeps their Role and Agents, and the link stays unused. From the Team page an Administrator also adds a Member of another company they administer, with a Role and Agents and no link." }
 },
 {
   "issue": 951,
   "date": "2026-11-28",
   "en": { "title": "Invite links you can see and cancel", "body": "The Team page lists every invite link still waiting for its Person, with the Role it gives, who made it and the day it ends. Cancel stops one at once, and a Person who opens a link that was used, cancelled or ended sees a clear page telling them to ask the Administrator for a new one." },
-  "ar": { "title": "لينكات الدعوة اللي تشوفها وتلغيها", "body": "صفحة الفريق بقت بتعرض كل لينك دعوة لسه مستني صاحبه، مع الدور اللي بيديه، ومين عمله، واليوم اللي بيخلص فيه. والغاء اللينك بيوقفه على طول، واللي يفتح لينك مستخدم أو ملغي أو خلص بيشوف صفحة واضحة بتقوله يطلب من الأدمن لينك جديد." }
+  "ar": { "title": "Invite links you can see and cancel", "body": "The Team page lists every invite link still waiting for its Person, with the Role it gives, who made it and the day it ends. Cancel stops one at once, and a Person who opens a link that was used, cancelled or ended sees a clear page telling them to ask the Administrator for a new one." }
 },
 {
   "issue": 875,
   "date": "2026-11-27",
   "en": { "title": "A Conversation opens on its last messages", "body": "Opening a Conversation reads its last 50 messages from the Agent’s Engine session, and the 50 before as you scroll back; your older words stay yours after the Engine compacts them, and its summary is drawn as the Engine’s." },
-  "ar": { "title": "المحادثة بتفتح على آخر رسايلها", "body": "فتح المحادثة بقى بيقرا آخر ٥٠ رسالة من جلسة الوكيل في المحرك، والـ٥٠ اللي قبلهم لما ترجع لفوق؛ وكلامك القديم بيفضل بتاعك بعد ما المحرك يضغطه، وملخصه بيظهر على إنه من المحرك." }
+  "ar": { "title": "A Conversation opens on its last messages", "body": "Opening a Conversation reads its last 50 messages from the Agent’s Engine session, and the 50 before as you scroll back; your older words stay yours after the Engine compacts them, and its summary is drawn as the Engine’s." }
 },
  {
   "issue": 950,
   "date": "2026-11-27",
   "en": { "title": "Invite links", "body": "An Administrator makes an invite link on the Team page with the person's name, their Role and the Agents they will see, and sends it any way they like; the person opens it, types their name, email and password, and lands in the Company signed in. A link works once and ends after 7 days." },
-  "ar": { "title": "لينكات الدعوة", "body": "الأدمن بيعمل لينك دعوة من صفحة الفريق باسم الشخص ودوره والوكلاء اللي هيشوفهم، ويبعته بأي طريقة تعجبه؛ والشخص يفتحه ويكتب اسمه وإيميله وكلمة السر، ويدخل الشركة على طول. اللينك بيشتغل مرة واحدة وبيخلص بعد 7 أيام." }
+  "ar": { "title": "Invite links", "body": "An Administrator makes an invite link on the Team page with the person's name, their Role and the Agents they will see, and sends it any way they like; the person opens it, types their name, email and password, and lands in the Company signed in. A link works once and ends after 7 days." }
  },
  {
   "issue": 846,
   "date": "2026-11-27",
   "en": { "title": "The old board is gone", "body": "Waiting on you is the board opened on its first column, holding the Cards that wait on you and your other rows; Home shows the Card each Agent works on now, what waits on you and the Cards made last, all from the board; an Agent's Tasks are its Cards on the board; the old Card pages, their notes, Work settings and the sidebar's Recent list are gone, and old links to a Card open the board." },
-  "ar": { "title": "اللوحة القديمة اتشالت", "body": "«مستنيك» بقت اللوحة مفتوحة على أول عمود فيها، وفيه البطاقات اللي مستنياك وباقي اللي مستنيك؛ والرئيسية بتبيّن البطاقة اللي كل وكيل شغال عليها دلوقتي، واللي مستنيك، وآخر البطاقات اللي اتعملت، كله من اللوحة؛ ومهام الوكيل بقت بطاقاته على اللوحة؛ وصفحات البطاقات القديمة وملاحظاتها وإعدادات الشغل وقايمة «آخر البطاقات» في الشريط الجانبي اتشالوا، واللينكات القديمة للبطاقة بتفتح اللوحة." }
+  "ar": { "title": "The old board is gone", "body": "Waiting on you is the board opened on its first column, holding the Cards that wait on you and your other rows; Home shows the Card each Agent works on now, what waits on you and the Cards made last, all from the board; an Agent's Tasks are its Cards on the board; the old Card pages, their notes, Work settings and the sidebar's Recent list are gone, and old links to a Card open the board." }
  },
  {
   "issue": 915,
   "date": "2026-11-27",
   "en": { "title": "Settings stay in gtmworks", "body": "Every setting is in gtmworks's own Settings; the row that opened the Engine's own dashboard is now «Engine logs and system (advanced)», for the install owner alone." },
-  "ar": { "title": "الإعدادات كلها جوه gtmworks", "body": "كل الإعدادات بقت في إعدادات gtmworks نفسها؛ والسطر اللي كان بيفتح لوحة المحرّك بقى اسمه «سجلات المحرك والنظام (متقدم)»، ولصاحب التثبيت بس." }
+  "ar": { "title": "Settings stay in gtmworks", "body": "Every setting is in gtmworks's own Settings; the row that opened the Engine's own dashboard is now «Engine logs and system (advanced)», for the install owner alone." }
  },
  {
   "issue": 911,
   "date": "2026-11-27",
   "en": { "title": "A smaller work sandbox to download", "body": "The work sandbox every Company's Agents work in no longer carries Open Design, so it is about half a gigabyte smaller and a first install or an update downloads less; Open Design is still yours to run and connect from Apps." },
-  "ar": { "title": "صندوق شغل أصغر في التنزيل", "body": "صندوق الشغل اللي وكلاء كل شركة بيشتغلوا فيه مبقاش شايل Open Design، فبقى أصغر بحوالي نص جيجا، وأول تنزيلة أو التحديث بينزّلوا أقل؛ و Open Design لسه تقدر تشغّله وتوصّله من التطبيقات." }
+  "ar": { "title": "A smaller work sandbox to download", "body": "The work sandbox every Company's Agents work in no longer carries Open Design, so it is about half a gigabyte smaller and a first install or an update downloads less; Open Design is still yours to run and connect from Apps." }
  },
  {
   "issue": 914,
   "date": "2026-11-27",
   "en": { "title": "Meta Ads connects with your install's own Meta app", "body": "Meta lets no new app sign in on its own, so Meta Ads now signs in with a Meta app the install owner adds once; until then its page says what to add and links to the steps instead of opening a window that closes at once, and a sign-in an app refuses now says why." },
-  "ar": { "title": "Meta Ads بيتوصل بتطبيق Meta الخاص بالتثبيت بتاعك", "body": "Meta مش بيسمح لأي تطبيق جديد يدخل لوحده، فـ Meta Ads بقى بيدخل بتطبيق Meta صاحب التثبيت بيضيفه مرة واحدة؛ ولحد ما يتضاف، صفحته بتقول إيه اللي يتضاف وفيها رابط للخطوات بدل ما تفتح نافذة تتقفل على طول، والدخول اللي تطبيق يرفضه بقى بيقول السبب." }
+  "ar": { "title": "Meta Ads connects with your install's own Meta app", "body": "Meta lets no new app sign in on its own, so Meta Ads now signs in with a Meta app the install owner adds once; until then its page says what to add and links to the steps instead of opening a window that closes at once, and a sign-in an app refuses now says why." }
  },
  {
   "issue": 910,
   "date": "2026-11-27",
   "en": { "title": "Connect the Open Design you run", "body": "Open Design is no longer built into gtmworks: put it in your Company's work sandbox and start it as the guide on its page says, then pick Open Design in Apps, and the command form opens with its command filled in; Test lists its tools, Add turns it on for the Agents you pick, and it draws with the model you set up inside Open Design." },
-  "ar": { "title": "وصّل Open Design اللي انت مشغّله", "body": "Open Design مبقاش جوه gtmworks: حطه في صندوق شغل شركتك وشغّله زي ما الشرح اللي في صفحته بيقول، وبعدين اختار Open Design من التطبيقات، فتتفتح صفحة الأمر وأمره متكتب جاهز؛ «اختبر» بيعرض أدواته، و«ضيف» بيشغّله للوكلاء اللي تختارهم، وبيرسم بالموديل اللي انت ظبطته جوه Open Design." }
+  "ar": { "title": "Connect the Open Design you run", "body": "Open Design is no longer built into gtmworks: put it in your Company's work sandbox and start it as the guide on its page says, then pick Open Design in Apps, and the command form opens with its command filled in; Test lists its tools, Add turns it on for the Agents you pick, and it draws with the model you set up inside Open Design." }
  },
  {
   "issue": 834,
   "date": "2026-11-27",
   "en": { "title": "The board is your Engine's own Kanban board", "body": "The board now shows the Cards your Agents work on the Company's Engine, and it updates live as they move; make a Card and give it to an Agent, a Member or nobody, open it to see everything the Engine keeps about it, comment, answer its Agent or stop its work, and Waiting on you and the bell show the Cards that wait on you; the list and the calendar show the same Cards." },
-  "ar": { "title": "اللوحة بقت لوحة كانبان بتاعة المحرّك", "body": "اللوحة دلوقتي بتبيّن البطاقات اللي وكلاءك بيشتغلوا عليها على محرّك الشركة، وبتتحدّث لوحدها وهي بتتحرّك؛ اعمل بطاقة وادّيها لوكيل أو لعضو أو لا لحد، وافتحها تشوف كل اللي المحرّك شايله عنها، وعلّق، وردّ على وكيلها أو وقّف شغله، و«مستنيك» والجرس بيبيّنوا البطاقات اللي مستنياك؛ والقائمة والتقويم بيبيّنوا نفس البطاقات." }
+  "ar": { "title": "The board is your Engine's own Kanban board", "body": "The board now shows the Cards your Agents work on the Company's Engine, and it updates live as they move; make a Card and give it to an Agent, a Member or nobody, open it to see everything the Engine keeps about it, comment, answer its Agent or stop its work, and Waiting on you and the bell show the Cards that wait on you; the list and the calendar show the same Cards." }
  },
  {
   "issue": 839,
   "date": "2026-11-27",
   "en": { "title": "Pass a Card's review or send it back", "body": "When an Agent hands in a Card for review, an Administrator or a Manager passes it, which moves it to Done, or sends it back with a reason the Agent reads on its next try; an Agent that reviews the work does the same by itself, and the Card says who passed it or sent it back." },
-  "ar": { "title": "عدّي مراجعة البطاقة أو رجّعها", "body": "لما وكيل يسلّم بطاقة للمراجعة، الأدمن أو المدير يعدّيها فتروح «خلصت»، أو يرجّعها بسبب الوكيل بيقراه في المحاولة الجاية؛ والوكيل اللي بيراجع الشغل بيعمل نفس الحاجة لوحده، والبطاقة بتقول مين عدّاها أو رجّعها." }
+  "ar": { "title": "Pass a Card's review or send it back", "body": "When an Agent hands in a Card for review, an Administrator or a Manager passes it, which moves it to Done, or sends it back with a reason the Agent reads on its next try; an Agent that reviews the work does the same by itself, and the Card says who passed it or sent it back." }
  },
  {
   "issue": 837,
   "date": "2026-11-27",
   "en": { "title": "Change a Card after it's made, and filter the board by Project", "body": "Rename a Card, edit its description, tick a to-do in place, set its date and the Card it waits for, and drag it to Ideas, Planned or Done with Undo; the board filters by Assignee and by the Project a Card was made in." },
-  "ar": { "title": "عدّل البطاقة بعد ما تتعمل، وفلتر اللوحة بالمشروع", "body": "غيّر اسم البطاقة، وعدّل وصفها، وعلّم على مهمة في مكانها، وحط ميعادها والبطاقة اللي مستنياها، واسحبها لأفكار أو متخطط أو خلص مع التراجع؛ واللوحة بتتفلتر بالمسؤول وبالمشروع اللي البطاقة اتعملت فيه." }
+  "ar": { "title": "Change a Card after it's made, and filter the board by Project", "body": "Rename a Card, edit its description, tick a to-do in place, set its date and the Card it waits for, and drag it to Ideas, Planned or Done with Undo; the board filters by Assignee and by the Project a Card was made in." }
  },
  {
   "issue": 842,
   "date": "2026-11-27",
   "en": { "title": "Archive and restore Cards", "body": "Archive a Card from its More menu, several at once in select mode, or everything in Done, with Undo; archiving a Card an Agent is working on asks once and stops the work, and the archive icon lists the archived Cards to page through, search and restore, and a restored Card that was being worked on or waiting on you comes back stopped, so nothing starts until you press Continue." },
-  "ar": { "title": "أرشفة البطاقات ورجوعها", "body": "أرشف بطاقة من قايمة «أكتر»، أو كذا بطاقة مرة واحدة من الاختيار، أو كل اللي في «خلص»، ومعاها تراجع؛ وأرشفة بطاقة وكيل شغال عليها بتسألك مرة وتوقّف الشغل، وأيقونة الأرشيف بتعرض البطاقات المؤرشفة تقلّب فيها وتدوّر وترجّعها، والبطاقة اللي ترجع وكانت شغالة أو مستنياك بترجع واقفة، فمفيش حاجة بتبدأ لحد ما تدوس «كمّل»." }
+  "ar": { "title": "Archive and restore Cards", "body": "Archive a Card from its More menu, several at once in select mode, or everything in Done, with Undo; archiving a Card an Agent is working on asks once and stops the work, and the archive icon lists the archived Cards to page through, search and restore, and a restored Card that was being worked on or waiting on you comes back stopped, so nothing starts until you press Continue." }
  },
  {
   "issue": 844,
   "date": "2026-11-26",
   "en": { "title": "Agents give each other work as Cards", "body": "Ask an Agent in a chat to give a job to another Agent, or type a job command such as /campaign, and it makes a Card on the board for that Agent; the chat shows one line naming the Card and its Agent that opens it, and the Agent that made it learns the result when the Card is done." },
-  "ar": { "title": "الوكلاء بيدّوا لبعض الشغل في بطاقات", "body": "لو طلبت من وكيل في محادثة يدّي شغلانة لوكيل تاني، أو كتبت أمر شغل زي /campaign، بيعمل بطاقة على اللوحة للوكيل ده؛ والمحادثة بتبيّن سطر واحد فيه البطاقة ووكيلها وبيفتحها، والوكيل اللي عملها بيعرف النتيجة لما البطاقة تخلص." }
+  "ar": { "title": "Agents give each other work as Cards", "body": "Ask an Agent in a chat to give a job to another Agent, or type a job command such as /campaign, and it makes a Card on the board for that Agent; the chat shows one line naming the Card and its Agent that opens it, and the Agent that made it learns the result when the Card is done." }
  },
  {
   "issue": 843,
   "date": "2026-11-26",
   "en": { "title": "Files on a Card", "body": "Add a file to a Card and the Agent working it opens it; every Member sees the Card's files and downloads them, pictures as thumbnails, and the files the Agent made for the Card are listed there too." },
-  "ar": { "title": "ملفات على البطاقة", "body": "ضيف ملف على البطاقة والوكيل اللي شغال عليها يفتحه؛ وكل عضو بيشوف ملفات البطاقة وينزّلها، والصور بتظهر مصغّرة، والملفات اللي الوكيل عملها للبطاقة بتبان هناك كمان." }
+  "ar": { "title": "Files on a Card", "body": "Add a file to a Card and the Agent working it opens it; every Member sees the Card's files and downloads them, pictures as thumbnails, and the files the Agent made for the Card are listed there too." }
  },
  {
   "issue": 902,
   "date": "2026-11-26",
   "en": { "title": "Owner is now Administrator", "body": "The Role that can do everything in a Company is called Administrator everywhere you read it, since a Company may have several; what it may do is unchanged." },
-  "ar": { "title": "المالك بقى اسمه الأدمن", "body": "الدور اللي يقدر يعمل كل حاجة في الشركة بقى اسمه أدمن في كل مكان بتقراه، لأن الشركة ممكن يكون فيها أكتر من أدمن؛ واللي يقدر يعمله زي ما هو." }
+  "ar": { "title": "Owner is now Administrator", "body": "The Role that can do everything in a Company is called Administrator everywhere you read it, since a Company may have several; what it may do is unchanged." }
  },
  {
   "issue": 898,
   "date": "2026-11-26",
   "en": { "title": "Every Settings page opens at once", "body": "Moving between Settings pages no longer waits for the agent engine: each page shows straight away, every part the engine keeps (an Agent's About, skills, voice and model, usage, learning, routines, apps) fills in on its own, and each app says it is checking until its own test answers." },
-  "ar": { "title": "كل صفحات الإعدادات بتفتح على طول", "body": "التنقل بين صفحات الإعدادات مبقاش بيستنى محرك الوكلاء: كل صفحة بتظهر على طول، وكل جزء المحرك شايله (نبذة الوكيل ومهاراته وصوته والموديل بتاعه، والاستهلاك، والتعلّم، والمهام المتكررة، والتطبيقات) بيتملي لوحده، وكل تطبيق بيقول إنه بيتأكد لحد ما الاختبار بتاعه يرد." }
+  "ar": { "title": "Every Settings page opens at once", "body": "Moving between Settings pages no longer waits for the agent engine: each page shows straight away, every part the engine keeps (an Agent's About, skills, voice and model, usage, learning, routines, apps) fills in on its own, and each app says it is checking until its own test answers." }
  },
  {
   "issue": 866,
   "date": "2026-11-26",
   "en": { "title": "The Engine's own dashboard, for Owners", "body": "As an Owner, you open the Engine's own dashboard from Settings, in gtmworks's colours and your language, with every page and setting it has (messaging platforms, plugins, webhooks, MCP, config, logs and more); showing a key, updating the Engine, importing a backup and making or removing an Agent stay in gtmworks, and only Owners can open it." },
-  "ar": { "title": "لوحة تحكم المحرك نفسه، للمالك", "body": "لو إنت المالك، بتفتح لوحة تحكم المحرك نفسه من الإعدادات، بألوان gtmworks وبلغتك، وفيها كل صفحاته وإعداداته (منصات الرسايل والإضافات والويب هوكس والـ MCP والإعدادات والسجلات وغيرهم)؛ أما إظهار المفاتيح وتحديث المحرك واستيراد نسخة احتياطية وعمل وكيل أو شيله فبيفضلوا في gtmworks، ومحدش يقدر يفتحها غير الملاك." }
+  "ar": { "title": "The Engine's own dashboard, for Owners", "body": "As an Owner, you open the Engine's own dashboard from Settings, in gtmworks's colours and your language, with every page and setting it has (messaging platforms, plugins, webhooks, MCP, config, logs and more); showing a key, updating the Engine, importing a backup and making or removing an Agent stay in gtmworks, and only Owners can open it." }
  },
  {
   "issue": 863,
   "date": "2026-11-26",
   "en": { "title": "Voice settings, once for the whole company", "body": "Settings → Voice sets how every Agent writes down what you dictate: the provider, its model, the language (Automatic detects Arabic or English), the names it should spell right and the silence trim; each Agent's page no longer has its own language." },
-  "ar": { "title": "إعدادات الصوت مرة واحدة للشركة كلها", "body": "الإعدادات ← الصوت بتظبط إزاي كل وكيل بيكتب اللي بتمليه: المزوّد والموديل بتاعه، واللغة (تلقائي بيعرف العربي من الإنجليزي)، والأسامي اللي لازم يكتبها صح، وقص السكوت؛ وصفحة كل وكيل مبقاش فيها لغة لوحدها." }
+  "ar": { "title": "Voice settings, once for the whole company", "body": "Settings → Voice sets how every Agent writes down what you dictate: the provider, its model, the language (Automatic detects Arabic or English), the names it should spell right and the silence trim; each Agent's page no longer has its own language." }
  },
  {
   "issue": 862,
   "date": "2026-11-26",
   "en": { "title": "Switching speech-to-text keeps your other keys", "body": "Choosing another speech-to-text provider no longer deletes the key you gave the last one: every provider with a saved key says so, and you switch back to it without pasting the key again." },
-  "ar": { "title": "تغيير مزوّد تحويل الكلام لنص بيسيب مفاتيحك التانية", "body": "لما تختار مزوّد تاني لتحويل الكلام لنص، مفتاح المزوّد اللي قبله مبقاش بيتمسح: كل مزوّد ليه مفتاح محفوظ بيقول كده، وترجعله من غير ما تحط المفتاح تاني." }
+  "ar": { "title": "Switching speech-to-text keeps your other keys", "body": "Choosing another speech-to-text provider no longer deletes the key you gave the last one: every provider with a saved key says so, and you switch back to it without pasting the key again." }
  },
  {
   "issue": 791,
   "date": "2026-11-26",
   "en": { "title": "Providers settings open at once", "body": "Settings → Providers shows straight away and fills in each part as the agent engine answers it; a part the engine is slow on says it is reading, and one it cannot read keeps what it last showed." },
-  "ar": { "title": "إعدادات المزوّدين بتفتح على طول", "body": "الإعدادات ← المزوّدين بقت بتظهر على طول وكل جزء بيتملي لما محرك الوكلاء يرد عليه؛ والجزء اللي المحرك بطيء فيه بيقول إنه بيتقري، واللي مقدرش يتقري بيفضل باللي كان ظاهر آخر مرة." }
+  "ar": { "title": "Providers settings open at once", "body": "Settings → Providers shows straight away and fills in each part as the agent engine answers it; a part the engine is slow on says it is reading, and one it cannot read keeps what it last showed." }
  },
  {
   "issue": 771,
   "date": "2026-11-26",
   "en": { "title": "A press opens its page at once", "body": "Pressing a link now shows the page's frame straight away, with the sidebar staying as it is, and the page fills in when it arrives; moving between pages no longer redraws the sidebar." },
-  "ar": { "title": "الضغطة بتفتح صفحتها على طول", "body": "لما تدوس على لينك، إطار الصفحة بيظهر على طول والشريط الجانبي فاضل زي ما هو، والصفحة بتكمل لما توصل؛ والتنقل بين الصفحات مبقاش بيرسم الشريط الجانبي من الأول." }
+  "ar": { "title": "A press opens its page at once", "body": "Pressing a link now shows the page's frame straight away, with the sidebar staying as it is, and the page fills in when it arrives; moving between pages no longer redraws the sidebar." }
  },
  {
   "issue": 695,
   "date": "2026-11-26",
   "en": { "title": "The four old role agents are gone", "body": "The Account manager, Writer, Designer and Critic are no longer in menus, pickers or the Members page: New card goes to one of your Company's Agents, anyone who held a role by mistake is an ordinary Contributor again, and what those agents wrote keeps their names." },
-  "ar": { "title": "الوكلاء الأربعة القدام اتشالوا", "body": "مدير الحساب والكاتب والمصمم والناقد مبقوش في القوايم ولا الاختيارات ولا صفحة الأعضاء: البطاقة الجديدة بتروح لوكيل من وكلاء شركتك، واللي كان واخد دور منهم بالغلط رجع مساهم عادي، واللي الوكلاء دول كتبوه فضل بأساميهم." }
+  "ar": { "title": "The four old role agents are gone", "body": "The Account manager, Writer, Designer and Critic are no longer in menus, pickers or the Members page: New card goes to one of your Company's Agents, anyone who held a role by mistake is an ordinary Contributor again, and what those agents wrote keeps their names." }
  },
  {
   "issue": 507,
   "date": "2026-11-25",
   "en": { "title": "Each Company has a disk of its own", "body": "A Company's Agents now work on a disk of a fixed size, 10 GB by default and changed with gtmworks company limits --disk, so a command that fills it stops there and the rest of the install keeps running." },
-  "ar": { "title": "كل شركة ليها ديسك خاص بيها", "body": "وكلاء كل شركة بقوا بيشتغلوا على ديسك بحجم ثابت، ١٠ جيجا في الأول وبيتغيّر بـ gtmworks company limits --disk، فلو أمر ملاه بيقف عنده، وباقي التثبيت بيفضل شغال." }
+  "ar": { "title": "Each Company has a disk of its own", "body": "A Company's Agents now work on a disk of a fixed size, 10 GB by default and changed with gtmworks company limits --disk, so a command that fills it stops there and the rest of the install keeps running." }
  },
  {
   "issue": 731,
   "date": "2026-11-25",
   "en": { "title": "A reply that ran out of usage names the accounts", "body": "When a reply stops because every account ran out of usage, the chat now names the accounts that ran out, by the names you gave them in Providers, beside when the usage resets." },
-  "ar": { "title": "الرد اللي الاستخدام خلص فيه بيقول على الحسابات", "body": "لما الرد يقف عشان استخدام كل الحسابات خلص، الشات بقى بيقول أنهي حسابات اللي خلصت، بالأسامي اللي إنت حاططها في المزوّدين، وجنبها إمتى الاستخدام هيتجدّد." }
+  "ar": { "title": "A reply that ran out of usage names the accounts", "body": "When a reply stops because every account ran out of usage, the chat now names the accounts that ran out, by the names you gave them in Providers, beside when the usage resets." }
  },
  {
   "issue": 770,
   "date": "2026-11-25",
   "en": { "title": "An Agent's tools show at once", "body": "An Agent's Connected tools list shows straight away, each app reading Checking… until its own test answers, and it keeps the last list it read when the agent engine is slow." },
-  "ar": { "title": "أدوات الوكيل بتظهر على طول", "body": "قايمة الأدوات المتوصلة بالوكيل بقت بتظهر على طول، وكل تطبيق مكتوب عليه «بنتأكد…» لحد ما الاختبار بتاعه يرد، وبتفضل القايمة اللي اتقرت آخر مرة لو محرك الوكلاء بطيء." }
+  "ar": { "title": "An Agent's tools show at once", "body": "An Agent's Connected tools list shows straight away, each app reading Checking… until its own test answers, and it keeps the last list it read when the agent engine is slow." }
  },
  {
   "issue": 769,
   "date": "2026-11-25",
   "en": { "title": "An Agent's details open at once", "body": "An Agent's details open straight away with its activity, tasks, files and log; its memory and permissions load on their own when shown, and a new chat reads only the Agent you opened." },
-  "ar": { "title": "تفاصيل الوكيل بتفتح على طول", "body": "تفاصيل الوكيل بقت بتفتح على طول بنشاطه ومهامه وملفاته والسجل؛ وذاكرته وصلاحياته بيتحمّلوا لوحدهم لما تفتحهم، والشات الجديد بيقرا بس الوكيل اللي فتحته." }
+  "ar": { "title": "An Agent's details open at once", "body": "An Agent's details open straight away with its activity, tasks, files and log; its memory and permissions load on their own when shown, and a new chat reads only the Agent you opened." }
  },
  {
   "issue": 768,
   "date": "2026-11-25",
   "en": { "title": "A Conversation never goes blank", "body": "If a Conversation can't be read for a moment, what you already see stays on the page and it tries again; after several tries it says so, with Try again." },
-  "ar": { "title": "المحادثة عمرها ما بتفضى", "body": "لو المحادثة ما اتقريتش للحظة، اللي قدامك بيفضل في الصفحة وبتحاول تاني؛ ولو فشلت كذا مرة بتقولك كده، ومعاها «جرّب تاني»." }
+  "ar": { "title": "A Conversation never goes blank", "body": "If a Conversation can't be read for a moment, what you already see stays on the page and it tries again; after several tries it says so, with Try again." }
  },
  {
   "issue": 767,
   "date": "2026-11-25",
   "en": { "title": "A Conversation stays still while you work", "body": "Sending a message or getting a reply no longer redraws the whole page, and a Conversation open in a background tab stops asking the server until you come back to it." },
-  "ar": { "title": "المحادثة بتفضل ثابتة وانت شغال", "body": "بعت رسالة أو وصول رد ما بقاش بيرسم الصفحة كلها من الأول، والمحادثة المفتوحة في تاب مش قدامك بتبطّل تسأل السيرفر لحد ما ترجعلها." }
+  "ar": { "title": "A Conversation stays still while you work", "body": "Sending a message or getting a reply no longer redraws the whole page, and a Conversation open in a background tab stops asking the server until you come back to it." }
  },
  {
   "issue": 766,
   "date": "2026-11-25",
   "en": { "title": "Conversations open at once", "body": "A Conversation opens with its messages straight away, even when the agent engine is busy; the tools each reply used appear under it a moment later." },
-  "ar": { "title": "المحادثات بتفتح على طول", "body": "المحادثة بقت بتفتح برسايلها على طول، حتى لو محرك الوكلاء مشغول؛ والأدوات اللي كل رد استخدمها بتظهر تحته بعدها بلحظة." }
+  "ar": { "title": "Conversations open at once", "body": "A Conversation opens with its messages straight away, even when the agent engine is busy; the tools each reply used appear under it a moment later." }
  },
  {
   "issue": 765,
   "date": "2026-11-25",
   "en": { "title": "A channel message is kept first too", "body": "A message you send in a channel or a card's chat is stored and shown at once, and the Agents it calls start after; if one can't start, the message says Not sent to that Agent, with Try again." },
-  "ar": { "title": "رسالة القناة بتتحفظ الأول هي كمان", "body": "الرسالة اللي بتبعتها في قناة أو في شات البطاقة بتتحفظ وتظهر على طول، والوكلاء اللي بتناديهم بيبدأوا بعدها؛ ولو واحد منهم ماقدرش يبدأ، الرسالة بتقول «ما اتبعتتش» للوكيل ده، ومعاها «جرّب تاني»." }
+  "ar": { "title": "A channel message is kept first too", "body": "A message you send in a channel or a card's chat is stored and shown at once, and the Agents it calls start after; if one can't start, the message says Not sent to that Agent, with Try again." }
  },
  {
   "issue": 764,
   "date": "2026-11-25",
   "en": { "title": "Your message is kept the moment you send it", "body": "A message you send is stored before the Agent is asked, so closing the page or a slow server never loses it; if the agent engine can't start on it, it stays in the Conversation marked Not sent, with Try again." },
-  "ar": { "title": "رسالتك بتتحفظ أول ما تبعتها", "body": "الرسالة اللي بتبعتها بتتحفظ قبل ما الوكيل يتسأل، فقفل الصفحة أو بطء السيرفر عمره ما يضيّعها؛ ولو محرك الوكلاء ماقدرش يبدأ عليها، بتفضل في المحادثة ومكتوب تحتها «ما اتبعتتش» ومعاها «جرّب تاني»." }
+  "ar": { "title": "Your message is kept the moment you send it", "body": "A message you send is stored before the Agent is asked, so closing the page or a slow server never loses it; if the agent engine can't start on it, it stays in the Conversation marked Not sent, with Try again." }
  },
  {
   "issue": 763,
   "date": "2026-11-25",
   "en": { "title": "The working line always says what the Agent is doing", "body": "While an Agent works on your message, the line under the conversation reads Thinking or the step it is on now, in a Conversation, a channel and a card's chat alike, and it holds until the reply is drawn, which now comes as soon as the Agent finishes." },
-  "ar": { "title": "سطر الشغل بيقولك الوكيل بيعمل إيه على طول", "body": "وانت مستني الوكيل يرد على رسالتك، السطر اللي تحت المحادثة بيقول «بيفكر» أو الخطوة اللي هو فيها دلوقتي، في المحادثة والقناة وشات البطاقة، وبيفضل لحد ما الرد يظهر، والرد بقى بيظهر أول ما الوكيل يخلّص." }
+  "ar": { "title": "The working line always says what the Agent is doing", "body": "While an Agent works on your message, the line under the conversation reads Thinking or the step it is on now, in a Conversation, a channel and a card's chat alike, and it holds until the reply is drawn, which now comes as soon as the Agent finishes." }
  },
  {
   "issue": 752,
   "date": "2026-11-25",
   "en": { "title": "Control of a Screen survives a dropped connection", "body": "When your connection drops for a moment while you have control of an Agent's Screen, the page reconnects with control still yours, and says control went back only when it really did." },
-  "ar": { "title": "الدفة بتفضل معاك لو النت فصل لحظة", "body": "لو النت فصل لحظة والدفة معاك على شاشة وكيل، الصفحة بترجع تتوصل والدفة لسه معاك، ومش بتقولك إن الدفة رجعت غير لما ترجع فعلاً." }
+  "ar": { "title": "Control of a Screen survives a dropped connection", "body": "When your connection drops for a moment while you have control of an Agent's Screen, the page reconnects with control still yours, and says control went back only when it really did." }
  },
  {
   "issue": 735,
   "date": "2026-11-25",
   "en": { "title": "A model you switch off stays off", "body": "Switching a model off on one provider now takes it out of the chat's model menu, every agent's model choice and the Fallback model, unless another provider that lists that model still has it on." },
-  "ar": { "title": "الموديل اللي بتقفله بيفضل مقفول", "body": "لما تقفل موديل في مزوّد، بقى بيختفي من قايمة الموديلات في المحادثة ومن اختيار موديل أي وكيل ومن الموديل البديل، إلا لو فيه مزوّد تاني بيعرض نفس الموديل ولسه مشغّله." }
+  "ar": { "title": "A model you switch off stays off", "body": "Switching a model off on one provider now takes it out of the chat's model menu, every agent's model choice and the Fallback model, unless another provider that lists that model still has it on." }
  },
  {
   "issue": 774,
   "date": "2026-11-25",
   "en": { "title": "Only an Owner changes an Owner", "body": "A Manager can no longer remove an Owner, change an Owner's Role or Grants, or change their own Role or Grants, and the team page no longer offers them those controls; Managers still manage Contributors, Viewers and other Managers as before." },
-  "ar": { "title": "المالك بس هو اللي يغيّر في المالك", "body": "المدير مبقاش يقدر يشيل مالك أو يغيّر دوره أو صلاحياته، ولا يغيّر دوره أو صلاحياته هو، وصفحة الفريق مبقتش بتعرضله الحاجات دي؛ والمديرين لسه بيديروا المساهمين والمشاهدين والمديرين التانيين زي الأول." }
+  "ar": { "title": "Only an Owner changes an Owner", "body": "A Manager can no longer remove an Owner, change an Owner's Role or Grants, or change their own Role or Grants, and the team page no longer offers them those controls; Managers still manage Contributors, Viewers and other Managers as before." }
  },
  {
   "issue": 720,
   "date": "2026-11-25",
   "en": { "title": "Your account's choices keep the keyboard focus", "body": "Choosing Light, Dark or System, or a language, in Your account with the keyboard now keeps the focus on that choice while it is saved, and the arrow keys still move between the choices." },
-  "ar": { "title": "اختيارات حسابك بتحافظ على مكان الكيبورد", "body": "لما تختار الشكل أو اللغة في «حسابك» بالكيبورد، التركيز بقى بيفضل على اختيارك وهو بيتحفظ، والأسهم لسه بتنقلك بين الاختيارات." }
+  "ar": { "title": "Your account's choices keep the keyboard focus", "body": "Choosing Light, Dark or System, or a language, in Your account with the keyboard now keeps the focus on that choice while it is saved, and the arrow keys still move between the choices." }
  },
  {
   "issue": 756,
   "date": "2026-11-25",
   "en": { "title": "Your message shows the moment you send it", "body": "A message you send in a Conversation or a channel is on screen as soon as you press Send, with its files, and the Agent's line reads Thinking from then, even while the server is busy; if it can't be sent, its words go back in the box." },
-  "ar": { "title": "رسالتك بتظهر أول ما تبعتها", "body": "الرسالة اللي بتبعتها في محادثة أو قناة بقت بتظهر أول ما تدوس «ابعت»، بملفاتها، وسطر الوكيل بيقول «بيفكر» من ساعتها، حتى لو السيرفر مشغول؛ ولو ما اتبعتتش، كلامها بيرجع في الخانة." }
+  "ar": { "title": "Your message shows the moment you send it", "body": "A message you send in a Conversation or a channel is on screen as soon as you press Send, with its files, and the Agent's line reads Thinking from then, even while the server is busy; if it can't be sent, its words go back in the box." }
  },
  {
   "issue": 714,
   "date": "2026-11-25",
   "en": { "title": "Finish a step an Agent hands you on its Screen", "body": "When an Agent stops at a step on its Screen for you to do, its card in the chat says Open the screen, which opens the Screen with a banner naming the step and Done it; the Screen reads Awake · waiting on you for you alone, a toast tells you when it arrives, and Done it there or on the chat card records the step once." },
-  "ar": { "title": "خلّص الخطوة اللي الوكيل سلّمهالك على شاشته", "body": "لما الوكيل يقف عند خطوة على شاشته عشان تعملها انت، بطاقته في الشات فيها «افتح الشاشة» اللي بتفتح الشاشة وعليها شريط باسم الخطوة و«عملتها»؛ والشاشة بتقول «صاحي · مستنيك» ليك انت بس، وبيجيلك تنبيه أول ما توصل، و«عملتها» من هناك أو من بطاقة الشات بتسجّل الخطوة مرة واحدة." }
+  "ar": { "title": "Finish a step an Agent hands you on its Screen", "body": "When an Agent stops at a step on its Screen for you to do, its card in the chat says Open the screen, which opens the Screen with a banner naming the step and Done it; the Screen reads Awake · waiting on you for you alone, a toast tells you when it arrives, and Done it there or on the chat card records the step once." }
  },
  {
   "issue": 713,
   "date": "2026-11-25",
   "en": { "title": "Take control of an Agent's Screen", "body": "In an Agent's large Screen view, any member who is not a viewer can take control for one session to sign in or finish a step with their own mouse and keyboard while the Agent holds still, watching it live; Done, closing the view, leaving the page or losing the connection gives it back, and anyone else watching sees who has control." },
-  "ar": { "title": "خد الدفة من شاشة الوكيل", "body": "في شاشة الوكيل الكبيرة، أي عضو مش مشاهد يقدر ياخد الدفة للجلسة دي بس عشان يسجّل دخول أو يخلّص خطوة بالماوس والكيبورد بتوعه والوكيل واقف مكانه، وبيتفرج عليها لايف؛ و«خلصت» أو قفل الشاشة أو الخروج من الصفحة أو انقطاع الاتصال بيرجّع الدفة، وأي حد تاني بيتفرج بيشوف الدفة مع مين." }
+  "ar": { "title": "Take control of an Agent's Screen", "body": "In an Agent's large Screen view, any member who is not a viewer can take control for one session to sign in or finish a step with their own mouse and keyboard while the Agent holds still, watching it live; Done, closing the view, leaving the page or losing the connection gives it back, and anyone else watching sees who has control." }
  },
  {
   "issue": 712,
   "date": "2026-11-25",
   "en": { "title": "Watch an Agent's Screen and wake it", "body": "An Agent's details now show whether its Screen is awake, asleep or waking up with a small live picture, Watch opens a large view that keeps refreshing, and any member who is not a viewer can wake it, with the reason in one line when it cannot wake, such as another Agent of the company using the screen." },
-  "ar": { "title": "اتفرج على شاشة الوكيل وصحّيها", "body": "تفاصيل الوكيل بقت بتوريك شاشته صاحية ولا نايمة ولا بتصحى بصورة صغيرة حيّة، و«اتفرج» بتفتح شاشة كبيرة بتتحدّث لوحدها، وأي عضو مش مشاهد يقدر يصحّيها، ولو مصحيتش بيقولك السبب في سطر، زي إن وكيل تاني في الشركة شغال على الشاشة." }
+  "ar": { "title": "Watch an Agent's Screen and wake it", "body": "An Agent's details now show whether its Screen is awake, asleep or waking up with a small live picture, Watch opens a large view that keeps refreshing, and any member who is not a viewer can wake it, with the reason in one line when it cannot wake, such as another Agent of the company using the screen." }
  },
  {
   "issue": 711,
   "date": "2026-11-25",
   "en": { "title": "Agents work on a Screen", "body": "An Agent now works on a desktop and browser inside its company's work sandbox: one Screen the company's Agents share, so an account signed in there is signed in for all of them; it wakes when an Agent needs it and sleeps after 30 minutes unused, an Agent publishes or spends only when a member in the conversation asks for that exact thing with its amount, and the update raises each company's sandbox memory to 2 GB so the Screen fits." },
-  "ar": { "title": "الوكلاء بقوا بيشتغلوا على شاشة", "body": "الوكيل بقى بيشتغل على سطح مكتب ومتصفح جوه صندوق الشغل بتاع الشركة: شاشة واحدة بيشاركها وكلاء الشركة، فأي حساب يتسجّل دخوله عليها بيبقى مسجّل لكلهم؛ والشاشة بتصحى لما وكيل يحتاجها وبتنام بعد ٣٠ دقيقة من غير استخدام، والوكيل مش بينشر ولا بيصرف غير لما عضو في المحادثة يطلب الحاجة دي بالظبط بمبلغها، والتحديث بيرفع ذاكرة صندوق كل شركة لـ ٢ جيجا عشان الشاشة تكفي." }
+  "ar": { "title": "Agents work on a Screen", "body": "An Agent now works on a desktop and browser inside its company's work sandbox: one Screen the company's Agents share, so an account signed in there is signed in for all of them; it wakes when an Agent needs it and sleeps after 30 minutes unused, an Agent publishes or spends only when a member in the conversation asks for that exact thing with its amount, and the update raises each company's sandbox memory to 2 GB so the Screen fits." }
  },
  {
   "issue": 746,
   "date": "2026-11-25",
   "en": { "title": "A Card's note waits for its Card", "body": "When the board can't move a Card and opens it instead, its note now stays its full time on the Card's page, however long the page takes to open." },
-  "ar": { "title": "ملاحظة البطاقة بتستنى البطاقة", "body": "لما اللوحة ما تقدرش تنقل بطاقة وتفتحها بدل كده، الملاحظة بتاعتها بقت بتفضل وقتها كله على صفحة البطاقة، مهما الصفحة اتأخرت في الفتح." }
+  "ar": { "title": "A Card's note waits for its Card", "body": "When the board can't move a Card and opens it instead, its note now stays its full time on the Card's page, however long the page takes to open." }
  },
  {
   "issue": 715,
   "date": "2026-11-25",
   "en": { "title": "An Agent's channel files in its Files tab", "body": "The Files tab in an Agent's details now also lists the files it sent in the channels you are in, named for their channel, beside the files of its cards and your chats with it." },
-  "ar": { "title": "ملفات الوكيل في القنوات في تبويب الملفات", "body": "تبويب «الملفات» في تفاصيل الوكيل بقى كمان بيعرض الملفات اللي بعتها في القنوات اللي إنت فيها، وجنب كل ملف اسم قناته، مع ملفات بطاقاته ومحادثاته." }
+  "ar": { "title": "An Agent's channel files in its Files tab", "body": "The Files tab in an Agent's details now also lists the files it sent in the channels you are in, named for their channel, beside the files of its cards and your chats with it." }
  },
  {
   "issue": 580,
   "date": "2026-11-25",
   "en": { "title": "DeepWiki shows its own logo", "body": "In Connect apps and Settings, Apps, DeepWiki now shows its official logo instead of the letter D, so every app there carries its company's logo." },
-  "ar": { "title": "DeepWiki بقى بلوجو شركته", "body": "في «ربط التطبيقات» وفي الإعدادات، التطبيقات، DeepWiki بقى بيظهر باللوجو الرسمي بتاعه بدل حرف D، وكده كل تطبيق هناك بقى بلوجو شركته." }
+  "ar": { "title": "DeepWiki shows its own logo", "body": "In Connect apps and Settings, Apps, DeepWiki now shows its official logo instead of the letter D, so every app there carries its company's logo." }
  },
  {
   "issue": 694,
   "date": "2026-11-25",
   "en": { "title": "Every Agent has a face of its own", "body": "Each Agent is now a living orb in its own colour, shape and temperament that breathes, blinks, looks toward your pointer and shows when it is thinking, working, done, waiting on you, stuck or asleep, the sidebar following within seconds; it listens while you write to it, perks up when you name it, greets you and is born once for whoever asked for it; the same face shows everywhere, kept in old conversations, channels, cards and the log after the Agent is removed, and it stays still with reduced motion; the Owner changes any Agent's shape, colour and temperament in a small window opened from its face, its card or its settings." },
-  "ar": { "title": "كل وكيل بقى ليه وش بتاعه", "body": "كل وكيل بقى كورة حيّة بلونه وشكله وطبعه، بتتنفس وبترمش وبتبص ناحية الماوس، وبتوريك إمتى بيفكر أو شغال أو خلص أو مستنيك أو وقف أو نايم، والقايمة الجانبية بتتابعه في ثواني؛ وبيسمعك وإنت بتكتبله، وبينتبه لما تنادي اسمه، وبيسلّم عليك، وبيتولد مرة واحدة قدام اللي طلبه؛ ونفس الوش في كل حتة، وبيفضل في المحادثات والقنوات والبطاقات والسجل القديمة حتى لو الوكيل اتشال، ومبتتحركش لو مختار حركة أقل؛ والمالك يقدر يغيّر شكل أي وكيل ولونه وطبعه من شباك صغير بيتفتح من وشه أو بطاقته أو إعداداته." }
+  "ar": { "title": "Every Agent has a face of its own", "body": "Each Agent is now a living orb in its own colour, shape and temperament that breathes, blinks, looks toward your pointer and shows when it is thinking, working, done, waiting on you, stuck or asleep, the sidebar following within seconds; it listens while you write to it, perks up when you name it, greets you and is born once for whoever asked for it; the same face shows everywhere, kept in old conversations, channels, cards and the log after the Agent is removed, and it stays still with reduced motion; the Owner changes any Agent's shape, colour and temperament in a small window opened from its face, its card or its settings." }
  },
  {
   "issue": 708,
   "date": "2026-11-24",
   "en": { "title": "Agents send you files in the chat", "body": "When an Agent makes a PDF, a spreadsheet, an image or any other file in its work folder, it sends it in its reply as a file you open and download, with images shown as thumbnails, and a file it cannot send says so instead of showing a path." },
-  "ar": { "title": "الوكلاء بيبعتولك ملفات في الشات", "body": "لما الوكيل يعمل PDF أو شيت أو صورة أو أي ملف تاني في فولدر شغله، بيبعتهولك في رده كملف تفتحه وتنزّله، والصور بتظهر مصغّرة، ولو في ملف مقدرش يبعته بيقولك كده بدل ما يظهر مسار." }
+  "ar": { "title": "Agents send you files in the chat", "body": "When an Agent makes a PDF, a spreadsheet, an image or any other file in its work folder, it sends it in its reply as a file you open and download, with images shown as thumbnails, and a file it cannot send says so instead of showing a path." }
  },
  {
   "issue": 705,
   "date": "2026-11-24",
   "en": { "title": "Find any archived card", "body": "The board's archived list now shows fifty cards at a time, newest archived first, with Show more for the rest, and a search that finds an archived card by its title however long ago it was archived." },
-  "ar": { "title": "لاقي أي بطاقة مؤرشفة", "body": "قايمة البطاقات المؤرشفة في البورد بقت بتعرض خمسين بطاقة في المرة، الأحدث أرشفة الأول، و«اعرض أكتر» للباقي، وفيها بحث بيلاقي البطاقة المؤرشفة بعنوانها مهما كانت اتأرشفت من زمان." }
+  "ar": { "title": "Find any archived card", "body": "The board's archived list now shows fifty cards at a time, newest archived first, with Show more for the rest, and a search that finds an archived card by its title however long ago it was archived." }
  },
  {
   "issue": 583,
   "date": "2026-11-24",
   "en": { "title": "Back up right after a failed update", "body": "When an update stops because an agent engine or work sandbox does not start, the version you run is recorded again, so a backup or a restore with that version's own files works without running the failed update first." },
-  "ar": { "title": "اعمل نسخة احتياطية على طول بعد تحديث فشل", "body": "لما التحديث يقف عشان محرك وكيل أو صندوق شغل ماشتغلش، النسخة اللي شغّالة عندك بتتسجّل تاني، فالنسخة الاحتياطية أو الاسترجاع بملفات النسخة دي نفسها بيشتغلوا من غير ما تشغّل التحديث اللي فشل الأول." }
+  "ar": { "title": "Back up right after a failed update", "body": "When an update stops because an agent engine or work sandbox does not start, the version you run is recorded again, so a backup or a restore with that version's own files works without running the failed update first." }
  },
  {
   "issue": 663,
   "date": "2026-11-24",
   "en": { "title": "Learning modes, the Fallback model and speech-to-text show at once", "body": "When you change the Company's or an Agent's learning mode, the Fallback model or the speech-to-text provider, your choice is marked straight away with a Saving line while the agent engine takes it, a Company mode shows on every Agent it reached, and a refused change goes back with the reason." },
-  "ar": { "title": "أوضاع التعلّم والموديل الاحتياطي وتحويل الكلام لنص بيبانوا على طول", "body": "لما تغيّر وضع التعلّم للشركة أو لوكيل، أو الموديل الاحتياطي، أو مزوّد تحويل الكلام لنص، اختيارك بيتعلّم على طول وجنبه سطر «بيتحفظ…» لحد ما محرك الوكلاء ياخده، ووضع الشركة بيبان على كل وكيل وصله، ولو التغيير اترفض بيرجع للقديم ويقولك السبب." }
+  "ar": { "title": "Learning modes, the Fallback model and speech-to-text show at once", "body": "When you change the Company's or an Agent's learning mode, the Fallback model or the speech-to-text provider, your choice is marked straight away with a Saving line while the agent engine takes it, a Company mode shows on every Agent it reached, and a refused change goes back with the reason." }
  },
  {
   "issue": 644,
   "date": "2026-11-24",
   "en": { "title": "Activity shows when the Fallback model answered", "body": "When every account of an Agent's model has run out and the Company's Fallback model answers the request instead, Activity now shows it once, by gtmworks, with the model the request was meant for and the one that answered." },
-  "ar": { "title": "النشاط بيبيّن إمتى الموديل البديل ردّ", "body": "لما كل حسابات موديل الوكيل يخلص استخدامها والموديل البديل بتاع الشركة يرد على الطلب بداله، النشاط دلوقتي بيبيّن ده مرة واحدة باسم gtmworks، ومعاه الموديل اللي الطلب كان رايحله والموديل اللي ردّ." }
+  "ar": { "title": "Activity shows when the Fallback model answered", "body": "When every account of an Agent's model has run out and the Company's Fallback model answers the request instead, Activity now shows it once, by gtmworks, with the model the request was meant for and the one that answered." }
  },
  {
   "issue": 643,
   "date": "2026-11-24",
   "en": { "title": "OpenCode Go checks which models it serves you", "body": "An OpenCode Go key now lists, offers and starts on only the models OpenCode itself says it serves that key, so an older model OpenCode refuses is no longer offered; when OpenCode cannot be asked, the Engine's own list is shown as before." },
-  "ar": { "title": "OpenCode Go بيتأكد من الموديلات اللي بيقدّمهالك", "body": "مفتاح OpenCode Go دلوقتي بيعرض ويبدأ بس بالموديلات اللي OpenCode نفسه بيقول إنه بيقدّمها للمفتاح ده، فالموديلات القديمة اللي OpenCode بيرفضها مبقتش بتظهر؛ ولو OpenCode ماردّش، بتظهر قايمة المحرّك نفسه زي الأول." }
+  "ar": { "title": "OpenCode Go checks which models it serves you", "body": "An OpenCode Go key now lists, offers and starts on only the models OpenCode itself says it serves that key, so an older model OpenCode refuses is no longer offered; when OpenCode cannot be asked, the Engine's own list is shown as before." }
  },
  {
   "issue": 638,
   "date": "2026-11-24",
   "en": { "title": "Every model of a partly connected subscription has its switch", "body": "A subscription signed in on an Agent's profile now lists every model it reaches under Providers, even when the Company also holds an API key of the same provider, each with its switch." },
-  "ar": { "title": "كل موديل في الاشتراك المتوصل جزئيًا ليه زرار", "body": "الاشتراك اللي متسجل دخوله على بروفايل وكيل بقى بيعرض في المزوّدين كل الموديلات اللي بيوصلها، حتى لو الشركة عندها كمان مفتاح API لنفس المزوّد، وكل واحد ليه زراره." }
+  "ar": { "title": "Every model of a partly connected subscription has its switch", "body": "A subscription signed in on an Agent's profile now lists every model it reaches under Providers, even when the Company also holds an API key of the same provider, each with its switch." }
  },
  {
   "issue": 642,
   "date": "2026-11-24",
   "en": { "title": "A chat that ran out of usage says when it resets", "body": "When every account an Agent can use has run out of usage, the chat now says so even on the messages after the first, and tells you when the usage resets, instead of asking you to send the message again." },
-  "ar": { "title": "المحادثة اللي خلص استخدامها بتقولك إمتى هيتجدّد", "body": "لما كل الحسابات اللي الوكيل يقدر يستخدمها يخلص استخدامها، المحادثة دلوقتي بتقول كده حتى في الرسايل اللي بعد الأولى، وبتقولك الاستخدام هيتجدّد إمتى، بدل ما تطلب منك تبعت الرسالة تاني." }
+  "ar": { "title": "A chat that ran out of usage says when it resets", "body": "When every account an Agent can use has run out of usage, the chat now says so even on the messages after the first, and tells you when the usage resets, instead of asking you to send the message again." }
  },
  {
   "issue": 602,
   "date": "2026-11-24",
   "en": { "title": "A handed-over job says why it did not finish", "body": "When an Agent asked to do a job cannot reach its model (no model connected, no credit left, a refused key, a model that is not available, or every account out of usage), the Agent that asked now tells you that reason and what to fix in Providers, instead of only that the job failed." },
-  "ar": { "title": "الشغلانة اللي اتسلّمت بتقول ليه مخلصتش", "body": "لما الوكيل اللي اتطلب منه شغلانة ميقدرش يوصل للموديل بتاعه (مفيش موديل متوصّل، الرصيد خلص، المفتاح اترفض، الموديل مش موجود، أو كل الحسابات خلص استخدامها)، الوكيل اللي طلبها بقى بيقولك السبب وتصلّح إيه في المزوّدين، بدل ما يقول بس إن الشغلانة فشلت." }
+  "ar": { "title": "A handed-over job says why it did not finish", "body": "When an Agent asked to do a job cannot reach its model (no model connected, no credit left, a refused key, a model that is not available, or every account out of usage), the Agent that asked now tells you that reason and what to fix in Providers, instead of only that the job failed." }
  },
  {
   "issue": 586,
   "date": "2026-11-24",
   "en": { "title": "A Channel opens cleanly in your own time zone", "body": "Outside UTC, a Channel's message and Handover times now appear straight in your own time zone, without the page redrawing itself as it opens." },
-  "ar": { "title": "القناة بتفتح نضيف بتوقيتك انت", "body": "لو انت برا توقيت UTC، مواعيد الرسايل والتسليمات في القناة دلوقتي بتظهر على طول بتوقيتك انت، من غير ما الصفحة ترسم نفسها من الأول وهي بتفتح." }
+  "ar": { "title": "A Channel opens cleanly in your own time zone", "body": "Outside UTC, a Channel's message and Handover times now appear straight in your own time zone, without the page redrawing itself as it opens." }
  },
  {
   "issue": 667,
   "date": "2026-11-24",
   "en": { "title": "Archive cards, conversations and channels", "body": "Archive a card, several at once or everything in Done, a conversation, or a team channel, with Undo: whatever an Agent was doing there stops and nobody waits on it any more, nothing is deleted, and All conversations lists every conversation and channel with their own Archived tab to restore them from." },
-  "ar": { "title": "أرشف البطاقات والمحادثات والقنوات", "body": "أرشف بطاقة، أو كذا واحدة مرة واحدة أو كل اللي في «خلص»، أو محادثة، أو قناة فريق، ومعاها «تراجع»: أي شغل كان الوكيل بيعمله فيها بيقف ومحدش بيفضل مستنيها، ومفيش حاجة بتتمسح، وصفحة «كل المحادثات» فيها كل المحادثات والقنوات وتبويب «المؤرشفة» ترجّعها منه." }
+  "ar": { "title": "Archive cards, conversations and channels", "body": "Archive a card, several at once or everything in Done, a conversation, or a team channel, with Undo: whatever an Agent was doing there stops and nobody waits on it any more, nothing is deleted, and All conversations lists every conversation and channel with their own Archived tab to restore them from." }
  },
  {
   "issue": 660,
   "date": "2026-11-24",
   "en": { "title": "New Agents start right away", "body": "An Agent Lead makes now starts with the company's Providers as they are, so it no longer waits for an API key you already gave, and the ones that waited start on their own; one that truly has no model says so and opens Providers." },
-  "ar": { "title": "الوكلاء الجداد بيشتغلوا على طول", "body": "الوكيل اللي Lead بيعمله بقى بيبدأ بمزوّدين الشركة زي ما هم، فمبقاش يستنى مفتاح API إنت ادّيته قبل كده، واللي كانوا مستنيين بيشتغلوا لوحدهم؛ واللي فعلاً مفيش موديل يشتغل عليه بيقول كده ويفتحلك المزوّدين." }
+  "ar": { "title": "New Agents start right away", "body": "An Agent Lead makes now starts with the company's Providers as they are, so it no longer waits for an API key you already gave, and the ones that waited start on their own; one that truly has no model says so and opens Providers." }
  },
  {
   "issue": 661,
   "date": "2026-11-23",
   "en": { "title": "A model choice shows at once", "body": "When you choose a model for an Agent or the Company, or turn an Agent's sub-agents on or off, your choice is marked straight away with a Saving line on its row while the agent engine takes it, and goes back to the old one with the reason if the engine refuses it." },
-  "ar": { "title": "اختيار الموديل بيبان على طول", "body": "لما تختار موديل لوكيل أو للشركة، أو تشغّل أو توقّف الوكلاء الفرعيين لوكيل، اختيارك بيتعلّم على طول وجنبه سطر «بيتحفظ…» لحد ما محرك الوكلاء ياخده، ولو المحرك رفضه بيرجع للقديم ويقولك السبب." }
+  "ar": { "title": "A model choice shows at once", "body": "When you choose a model for an Agent or the Company, or turn an Agent's sub-agents on or off, your choice is marked straight away with a Saving line on its row while the agent engine takes it, and goes back to the old one with the reason if the engine refuses it." }
  },
  {
   "issue": 646,
   "date": "2026-11-23",
   "en": { "title": "See each step while an Agent works", "body": "While an Agent works on a reply, the line under the chat now shows the tool it is using right now, and the steps it finished fill in above the reply as they happen, in a Conversation and in a channel." },
-  "ar": { "title": "شوف كل خطوة والوكيل شغّال", "body": "والوكيل بيشتغل على الرد، السطر اللي تحت الشات بقى بيوريك الأداة اللي بيستخدمها دلوقتي، والخطوات اللي خلّصها بتظهر فوق الرد أول بأول، في المحادثة وفي القناة." }
+  "ar": { "title": "See each step while an Agent works", "body": "While an Agent works on a reply, the line under the chat now shows the tool it is using right now, and the steps it finished fill in above the reply as they happen, in a Conversation and in a channel." }
  },
  {
   "issue": 651,
   "date": "2026-11-23",
   "en": { "title": "Pick several answers in a channel", "body": "When an Agent in a channel asks a question where several choices fit, the team now sees every choice: pick one or more and press Send picks." },
-  "ar": { "title": "اختار أكتر من إجابة في القناة", "body": "لما وكيل في قناة يسأل سؤال ينفع تختار فيه أكتر من حاجة، الفريق بقى يشوف كل الاختيارات: اختار واحدة أو أكتر ودوس ابعت اختياراتك." }
+  "ar": { "title": "Pick several answers in a channel", "body": "When an Agent in a channel asks a question where several choices fit, the team now sees every choice: pick one or more and press Send picks." }
  },
  {
   "issue": 648,
   "date": "2026-11-22",
   "en": { "title": "Pick several answers to a question", "body": "When an Agent asks a question where several choices fit, its card now shows every choice: pick one or more and press Send, or write your answer in the message as before." },
-  "ar": { "title": "اختار أكتر من إجابة للسؤال", "body": "لما وكيل يسأل سؤال ينفع تختار فيه أكتر من حاجة، السؤال بقى بيعرض كل الاختيارات: اختار واحدة أو أكتر ودوس ابعت، أو اكتب ردك في الرسالة زي الأول." }
+  "ar": { "title": "Pick several answers to a question", "body": "When an Agent asks a question where several choices fit, its card now shows every choice: pick one or more and press Send, or write your answer in the message as before." }
  },
  {
   "issue": 630,
   "date": "2026-11-22",
   "en": { "title": "Company knowledge no longer breaks Settings", "body": "When the Engine does not answer, Company knowledge now says it can’t be read right now, with no editor, and the rest of Settings stays open instead of the whole page failing." },
-  "ar": { "title": "معرفة الشركة مابقتش بتوقّع الإعدادات", "body": "لما المحرك مايردّش، معرفة الشركة بقت بتقول إننا مش قادرين نقراها دلوقتي، من غير محرّر، وباقي الإعدادات بيفضل مفتوح بدل ما الصفحة كلها توقع." }
+  "ar": { "title": "Company knowledge no longer breaks Settings", "body": "When the Engine does not answer, Company knowledge now says it can’t be read right now, with no editor, and the rest of Settings stays open instead of the whole page failing." }
  },
  {
   "issue": 647,
   "date": "2026-11-22",
   "en": { "title": "What an Agent writes before it asks stays in the chat", "body": "When an Agent writes its answer and asks you about it in the same breath, its words now show above the question or the request to allow, in a Conversation and in a Channel (in a Channel, when the question has a card), and the reply after your answer does not repeat them." },
-  "ar": { "title": "كلام الوكيل قبل ما يسأل بيفضل في الشات", "body": "لما الوكيل يكتب رده ويسألك عليه في نفس الرسالة، كلامه بقى بيظهر فوق السؤال أو طلب السماح، في المحادثة وفي القناة (في القناة، لما السؤال يبقى ليه بطاقة)، والرد اللي بعد إجابتك مش بيكرره." }
+  "ar": { "title": "What an Agent writes before it asks stays in the chat", "body": "When an Agent writes its answer and asks you about it in the same breath, its words now show above the question or the request to allow, in a Conversation and in a Channel (in a Channel, when the question has a card), and the reply after your answer does not repeat them." }
  },
  {
   "issue": 622,
   "date": "2026-11-22",
   "en": { "title": "Choose a fallback model", "body": "In Settings you can now pick a fallback model: when every account for an agent’s model has run out, the request goes on with it instead. It is None until you pick one, and while it is None agents never move to another kind of provider; when nothing is left, the chat says so once." },
-  "ar": { "title": "اختار موديل بديل", "body": "من الإعدادات بقيت تقدر تختار موديل بديل: لما كل حسابات موديل الوكيل يخلص استخدامها، الطلب بيكمّل عليه بداله. هو «ولا حاجة» لحد ما تختار، وطول ما هو «ولا حاجة» الوكلاء عمرهم ما بيروحوا لنوع مزوّد تاني؛ ولما مايفضلش حاجة، الشات بيقول كده مرة واحدة." }
+  "ar": { "title": "Choose a fallback model", "body": "In Settings you can now pick a fallback model: when every account for an agent’s model has run out, the request goes on with it instead. It is None until you pick one, and while it is None agents never move to another kind of provider; when nothing is left, the chat says so once." }
  },
  {
   "issue": 621,
   "date": "2026-11-22",
   "en": { "title": "A request goes on when a subscription runs out", "body": "When one ChatGPT or Claude subscription has no quota left, the same request now goes on with the next one of its kind in your providers order, skipping any you switched off; the Activity log notes the move and Settings shows which ran out." },
-  "ar": { "title": "الطلب بيكمّل لما اشتراك يخلص", "body": "لما اشتراك ChatGPT أو Claude يخلص رصيده، نفس الطلب بقى بيكمّل على اللي بعده من نفس النوع حسب ترتيب المزوّدين بتاعك، ومن غير اللي إنت قافله؛ سجل النشاط بيكتب إنه نقل، والإعدادات بتوضح أنهي واحد خلص." }
+  "ar": { "title": "A request goes on when a subscription runs out", "body": "When one ChatGPT or Claude subscription has no quota left, the same request now goes on with the next one of its kind in your providers order, skipping any you switched off; the Activity log notes the move and Settings shows which ran out." }
  },
  {
   "issue": 619,
   "date": "2026-11-22",
   "en": { "title": "Put your providers in order", "body": "In Settings you can now move each subscription and key up or down the providers list and switch one off without disconnecting it: its models are no longer offered, and switching it back on needs no new sign-in." },
-  "ar": { "title": "رتّب المزوّدين بتوعك", "body": "من الإعدادات بقيت تقدر تطلّع أو تنزّل أي اشتراك أو مفتاح في ليستة المزوّدين، وتقفل واحد من غير ما تفصله: موديلاته مش بتظهر، ولما تشغّله تاني مش محتاج تسجّل دخول من جديد." }
+  "ar": { "title": "Put your providers in order", "body": "In Settings you can now move each subscription and key up or down the providers list and switch one off without disconnecting it: its models are no longer offered, and switching it back on needs no new sign-in." }
  },
  {
   "issue": 618,
   "date": "2026-11-22",
   "en": { "title": "A second subscription keeps the first", "body": "Signing in to a second ChatGPT or Claude now adds it beside the one you have instead of replacing it, and you can give each subscription and key its own name in Settings." },
-  "ar": { "title": "الاشتراك التاني مش بيشيل الأول", "body": "لما تسجّل دخول في ChatGPT أو Claude تاني بقى بيتضاف جنب اللي عندك بدل ما يشيله، وتقدر تدي كل اشتراك وكل مفتاح اسم خاص بيه من الإعدادات." }
+  "ar": { "title": "A second subscription keeps the first", "body": "Signing in to a second ChatGPT or Claude now adds it beside the one you have instead of replacing it, and you can give each subscription and key its own name in Settings." }
  },
  {
   "issue": 620,
   "date": "2026-11-22",
   "en": { "title": "Choose which models each provider offers", "body": "Each provider in Settings now lists its models with a switch, and the chat's model menu and every agent's model choice offer a model only while a provider has it on, once even when several do." },
-  "ar": { "title": "اختار الموديلات اللي كل مزوّد بيقدّمها", "body": "كل مزوّد في الإعدادات بقى بيعرض موديلاته وجنب كل واحد مفتاح، وقايمة الموديلات في المحادثة واختيار موديل أي وكيل بيعرضوا الموديل بس طول ما فيه مزوّد مشغّله، ومرة واحدة حتى لو أكتر من مزوّد مشغّله." }
+  "ar": { "title": "Choose which models each provider offers", "body": "Each provider in Settings now lists its models with a switch, and the chat's model menu and every agent's model choice offer a model only while a provider has it on, once even when several do." }
  },
  {
   "issue": 614,
   "date": "2026-11-22",
   "en": { "title": "Settings help when you want it", "body": "Settings pages now show each setting's name and control without paragraphs above them; the longer explanation opens from the small “i” beside a name, by hovering, tabbing to it or tapping it, and Escape or a tap elsewhere closes it." },
-  "ar": { "title": "شرح الإعدادات لما تحتاجه", "body": "صفحات الإعدادات بقت بتعرض اسم كل إعداد والزرار بتاعه من غير فقرات فوقه؛ والشرح الأطول بيفتح من علامة «i» الصغيرة جنب الاسم، لما توقّف الماوس عليها أو توصلها بـ Tab أو تدوس عليها، وEscape أو دوسة في حتة تانية بتقفله." }
+  "ar": { "title": "Settings help when you want it", "body": "Settings pages now show each setting's name and control without paragraphs above them; the longer explanation opens from the small “i” beside a name, by hovering, tabbing to it or tapping it, and Escape or a tap elsewhere closes it." }
  },
  {
   "issue": 613,
   "date": "2026-11-22",
   "en": { "title": "Find a setting by its name", "body": "In Settings, press / or use the search above the sections to type a setting's name as your interface language shows it, and open it with Enter; you only ever see the sections your role can open." },
-  "ar": { "title": "دوّر على أي إعداد باسمه", "body": "في الإعدادات، دوس / أو استخدم البحث اللي فوق الأقسام واكتب اسم الإعداد زي ما هو مكتوب بلغة الواجهة، وافتحه بـ Enter؛ وهتشوف بس الأقسام اللي دورك يقدر يفتحها." }
+  "ar": { "title": "Find a setting by its name", "body": "In Settings, press / or use the search above the sections to type a setting's name as your interface language shows it, and open it with Enter; you only ever see the sections your role can open." }
  },
  {
   "issue": 530,
   "date": "2026-11-22",
   "en": { "title": "Channels and Card notes say why an agent could not reply", "body": "When an agent called in a channel, asked by another agent, or called in a Card's note cannot reply because the company has no model, its key ran out of credit or was refused, or its model is missing, it now says so there, with the way to fix it in Providers, instead of only that it could not reply." },
-  "ar": { "title": "القنوات وملاحظات البطاقات بتقول الوكيل مقدرش يرد ليه", "body": "لما وكيل اتنادى في قناة، أو طلب منه وكيل تاني، أو اتنادى في ملاحظة على بطاقة، مايقدرش يرد علشان الشركة مفيهاش موديل، أو مفتاحها خلص رصيده أو اترفض، أو الموديل بتاعه مش موجود، بقى بيقول كده في مكانه، ومعاه طريقة الحل من المزوّدين، بدل ما يقول بس إنه مقدرش يرد." }
+  "ar": { "title": "Channels and Card notes say why an agent could not reply", "body": "When an agent called in a channel, asked by another agent, or called in a Card's note cannot reply because the company has no model, its key ran out of credit or was refused, or its model is missing, it now says so there, with the way to fix it in Providers, instead of only that it could not reply." }
  },
  {
   "issue": 612,
   "date": "2026-11-22",
   "en": { "title": "Settings open over your work", "body": "Settings now open as a window over the page you were on, with their pages grouped under Company, Agents and Engine, Members on a page of their own and a trail at the top saying where you are; closing puts you back exactly where you left off." },
-  "ar": { "title": "الإعدادات بتفتح فوق شغلك", "body": "الإعدادات دلوقتي بتفتح كشبّاك فوق الصفحة اللي كنت فيها، وصفحاتها متقسّمة تحت الشركة والوكلاء والمحرك، والأعضاء ليهم صفحة لوحدهم، وفوق فيه مسار بيقولك انت فين؛ ولما تقفلها بترجع بالظبط مكان ما سبت." }
+  "ar": { "title": "Settings open over your work", "body": "Settings now open as a window over the page you were on, with their pages grouped under Company, Agents and Engine, Members on a page of their own and a trail at the top saying where you are; closing puts you back exactly where you left off." }
  },
  {
   "issue": 561,
   "date": "2026-11-22",
   "en": { "title": "Confirmations get their full time on screen", "body": "A confirmation such as the one after you decide an agent's suggested rule now stays its full time from the moment it appears, even when the page is slow to show what changed." },
-  "ar": { "title": "رسايل التأكيد بتاخد وقتها كله على الشاشة", "body": "رسالة التأكيد، زي اللي بتظهر بعد ما تقرر في قاعدة اقترحها وكيل، بقت تفضل وقتها كله من لحظة ما تظهر، حتى لو الصفحة اتأخرت في إنها توريك اللي اتغير." }
+  "ar": { "title": "Confirmations get their full time on screen", "body": "A confirmation such as the one after you decide an agent's suggested rule now stays its full time from the moment it appears, even when the page is slow to show what changed." }
  },
  {
   "issue": 616,
   "date": "2026-11-22",
   "en": { "title": "Pick System and find About in Settings", "body": "Your account now offers Light, Dark or System, which follows your device, and the new About page shows the installed version, what's new and the licenses." },
-  "ar": { "title": "اختار حسب الجهاز ولاقي عن gtmworks في الإعدادات", "body": "حسابك دلوقتي فيه فاتح أو غامق أو حسب الجهاز اللي بيمشي مع جهازك، وصفحة عن gtmworks الجديدة بتوريك النسخة المتسطّبة والجديد والتراخيص." }
+  "ar": { "title": "Pick System and find About in Settings", "body": "Your account now offers Light, Dark or System, which follows your device, and the new About page shows the installed version, what's new and the licenses." }
  },
  {
   "issue": 514,
   "date": "2026-11-22",
   "en": { "title": "Waiting messages and handed-over jobs wait for a stopped engine", "body": "When the agent engine is not running, a message that waited its turn, or a job one agent handed to another, now waits for the engine to come back instead of failing at once: a waiting message for up to ten minutes." },
-  "ar": { "title": "الرسايل المستنية والشغل المتسلّم بيستنوا المحرك الواقف", "body": "لما محرك الوكلاء مايكونش شغال، الرسالة اللي كانت مستنية دورها، أو الشغلانة اللي وكيل سلّمها لوكيل تاني، دلوقتي بتستنى المحرك يرجع بدل ما تفشل على طول: الرسالة المستنية لحد عشر دقايق." }
+  "ar": { "title": "Waiting messages and handed-over jobs wait for a stopped engine", "body": "When the agent engine is not running, a message that waited its turn, or a job one agent handed to another, now waits for the engine to come back instead of failing at once: a waiting message for up to ten minutes." }
  },
  {
   "issue": 615,
   "date": "2026-11-22",
   "en": { "title": "An agent's settings in five groups", "body": "An agent's page in Settings now reads in five groups, Identity, How it works, Thinking, Voice, and Tools and skills, with Good morning as one row with its switch and time, and the voice's speed, Pause and Delete under Advanced." },
-  "ar": { "title": "إعدادات الوكيل في خمس مجموعات", "body": "صفحة الوكيل في الإعدادات بقت متقسمة خمس مجموعات: الهوية، وطريقة الشغل، والتفكير، والصوت، والأدوات والمهارات، وصباح الخير بقى سطر واحد فيه المفتاح والميعاد، وسرعة الصوت والإيقاف المؤقت والمسح تحت «متقدم»." }
+  "ar": { "title": "An agent's settings in five groups", "body": "An agent's page in Settings now reads in five groups, Identity, How it works, Thinking, Voice, and Tools and skills, with Good morning as one row with its switch and time, and the voice's speed, Pause and Delete under Advanced." }
  },
  {
   "issue": 465,
   "date": "2026-11-22",
   "en": { "title": "A waiting message with images reaches the agent", "body": "A message with images that waits while the agent is busy now starts with its images once the agent is free, and sending it again no longer removes or replaces them. An image that was already gone is not brought back." },
-  "ar": { "title": "الرسالة اللي فيها صور وبتستنى بتوصل للوكيل", "body": "الرسالة اللي فيها صور وبتستنى لحد ما الوكيل يفضى، دلوقتي بتبدأ بصورها أول ما يفضى، ولو بعتها تاني صورها مش بتتشال ولا بتتغير. الصورة اللي كانت ضاعت قبل كده مش بترجع." }
+  "ar": { "title": "A waiting message with images reaches the agent", "body": "A message with images that waits while the agent is busy now starts with its images once the agent is free, and sending it again no longer removes or replaces them. An image that was already gone is not brought back." }
  },
  {
   "issue": 535,
   "date": "2026-11-22",
   "en": { "title": "Ran overnight no longer misses runs", "body": "Each routine result is now kept as soon as its run ends, so the morning card lists what ran overnight, up to 200 results, even for a routine that runs every 15 minutes." },
-  "ar": { "title": "«اشتغل بالليل» مبقاش بيفوّت تشغيلات", "body": "كل نتيجة روتين بقت بتتحفظ أول ما تشغيلتها تخلص، فبطاقة الصبح بتعرض اللي اشتغل بالليل لحد 200 نتيجة، حتى لو الروتين بيشتغل كل ربع ساعة." }
+  "ar": { "title": "Ran overnight no longer misses runs", "body": "Each routine result is now kept as soon as its run ends, so the morning card lists what ran overnight, up to 200 results, even for a routine that runs every 15 minutes." }
  },
  {
   "issue": 529,
   "date": "2026-11-22",
   "en": { "title": "An agent's face hops on a page that opens slowly", "body": "When you press an agent's tile, its face on the page that opens now hops however long that page takes to appear, not only when it appears at once." },
-  "ar": { "title": "وش الوكيل بينط في الصفحة اللي بتفتح ببطء", "body": "لما تدوس على مربع وكيل، وشه في الصفحة اللي بتفتح بقى بينط مهما الصفحة تاخد وقت عشان تظهر، مش بس لما تظهر على طول." }
+  "ar": { "title": "An agent's face hops on a page that opens slowly", "body": "When you press an agent's tile, its face on the page that opens now hops however long that page takes to appear, not only when it appears at once." }
  },
  {
   "issue": 556,
   "date": "2026-11-22",
   "en": { "title": "A card dropped far away stays in view", "body": "When you carry a card across the Marketing board and drop it in a column far from where it was, the board now stays where you dropped it instead of jumping back to the card's old place first." },
-  "ar": { "title": "البطاقة اللي تسيبها بعيد بتفضل قدامك", "body": "لما تشيل بطاقة على لوحة التسويق وتسيبها في عمود بعيد عن مكانها، اللوحة دلوقتي بتفضل مكان ما سبتها بدل ما تنطّ الأول لمكان البطاقة القديم." }
+  "ar": { "title": "A card dropped far away stays in view", "body": "When you carry a card across the Marketing board and drop it in a column far from where it was, the board now stays where you dropped it instead of jumping back to the card's old place first." }
  },
  {
   "issue": 577,
   "date": "2026-11-22",
   "en": { "title": "Every app shows its own logo", "body": "In Connect apps and Settings, Apps, every app now shows its company's official logo instead of letters, in the same tile and clear in the light and the dark theme." },
-  "ar": { "title": "كل تطبيق بقى بلوجو شركته", "body": "في «وصّل التطبيقات» وفي الإعدادات، التطبيقات، كل تطبيق بقى بيظهر باللوجو الرسمي بتاع شركته بدل الحروف، في نفس المربع، وواضح في الوضع الفاتح والغامق." }
+  "ar": { "title": "Every app shows its own logo", "body": "In Connect apps and Settings, Apps, every app now shows its company's official logo instead of letters, in the same tile and clear in the light and the dark theme." }
  },
  {
   "issue": 554,
   "date": "2026-11-22",
   "en": { "title": "A failed update leaves your engine's files as they were", "body": "When an update stops before its agent engines start, for example because a database change fails, the engine files of the version you run are put back, so adding a company, a restore or the next update use that version's own engine again." },
-  "ar": { "title": "التحديث اللي يفشل بيسيب ملفات المحرك زي ما كانت", "body": "لما التحديث يقف قبل ما محركات الوكلاء تشتغل، مثلاً عشان تغيير في قاعدة البيانات فشل، ملفات المحرك بتاعة النسخة اللي شغّالة عندك بترجع مكانها، فإضافة شركة أو الاسترجاع أو التحديث الجاي بيستخدموا محرك النسخة دي نفسها تاني." }
+  "ar": { "title": "A failed update leaves your engine's files as they were", "body": "When an update stops before its agent engines start, for example because a database change fails, the engine files of the version you run are put back, so adding a company, a restore or the next update use that version's own engine again." }
  },
  {
   "issue": 617,
   "date": "2026-11-22",
   "en": { "title": "Your Providers in one list", "body": "Settings now lists every subscription and API key your company is connected with, each with its own logo, type and status; choose one to see its details, or connect another from the list." },
-  "ar": { "title": "المزوّدين بتوعك في قايمة واحدة", "body": "الإعدادات دلوقتي بتعرض كل اشتراك ومفتاح API الشركة متوصلة بيه، كل واحد بشعاره ونوعه وحالته؛ اختار واحد تشوف تفاصيله، أو وصّل مزوّد تاني من القايمة." }
+  "ar": { "title": "Your Providers in one list", "body": "Settings now lists every subscription and API key your company is connected with, each with its own logo, type and status; choose one to see its details, or connect another from the list." }
  },
  {
   "issue": 544,
   "date": "2026-11-22",
   "en": { "title": "Open Design is a ready-made app", "body": "Turn Open Design on for an agent in Apps, and the agent makes designs from a conversation in your company’s work folder, drawn with your company’s own model, a subscription sign-in or an API key alike." },
-  "ar": { "title": "Open Design بقى تطبيق جاهز", "body": "فعّل Open Design لوكيل من التطبيقات، والوكيل هيعمل تصميمات من المحادثة في فولدر شغل شركتك، بموديل شركتك نفسه، سواء تسجيل دخول باشتراك أو مفتاح API." }
+  "ar": { "title": "Open Design is a ready-made app", "body": "Turn Open Design on for an agent in Apps, and the agent makes designs from a conversation in your company’s work folder, drawn with your company’s own model, a subscription sign-in or an API key alike." }
  },
  {
   "issue": 520,
   "date": "2026-11-21",
   "en": { "title": "A Conversation opens cleanly in your own time zone", "body": "Outside UTC, a Conversation's message times now appear straight in your own time zone, without the page redrawing itself as it opens." },
-  "ar": { "title": "المحادثة بتفتح نضيف بتوقيتك انت", "body": "لو انت برا توقيت UTC، مواعيد الرسايل في المحادثة دلوقتي بتظهر على طول بتوقيتك انت، من غير ما الصفحة ترسم نفسها من الأول وهي بتفتح." }
+  "ar": { "title": "A Conversation opens cleanly in your own time zone", "body": "Outside UTC, a Conversation's message times now appear straight in your own time zone, without the page redrawing itself as it opens." }
  },
  {
   "issue": 478,
   "date": "2026-11-21",
   "en": { "title": "Stop ends the whole chain", "body": "Stop in a chat, or on a channel message an agent is working on, now also stops every job the agents handed each other from it, each shown as stopped, and nothing more starts after it." },
-  "ar": { "title": "وقّف بيوقّف السلسلة كلها", "body": "زرار وقّف في المحادثة، أو على رسالة في القناة وكيل شغال عليها، بقى يوقّف كمان كل شغل الوكلا سلّموه لبعض منها، وكل خطوة بتبان إنها اتوقّفت، ومفيش حاجة تانية بتبدأ بعدها." }
+  "ar": { "title": "Stop ends the whole chain", "body": "Stop in a chat, or on a channel message an agent is working on, now also stops every job the agents handed each other from it, each shown as stopped, and nothing more starts after it." }
  },
  {
   "issue": 502,
   "date": "2026-11-21",
   "en": { "title": "An update that cannot start keeps your old engine", "body": "When an update from an older install cannot start the new agent engine, your install now goes back to the engine it had, with all your agents' memory, so your company keeps working until you run the update again." },
-  "ar": { "title": "التحديث اللي مايقدرش يشتغل بيسيبلك المحرك القديم", "body": "لما تحديث من نسخة قديمة مايقدرش يشغّل محرك الوكلاء الجديد، النسخة بتاعتك دلوقتي بترجع للمحرك اللي كان عندها بكل ذاكرة وكلائك، فشركتك تفضل شغالة لحد ما تشغّل التحديث تاني." }
+  "ar": { "title": "An update that cannot start keeps your old engine", "body": "When an update from an older install cannot start the new agent engine, your install now goes back to the engine it had, with all your agents' memory, so your company keeps working until you run the update again." }
  },
  {
   "issue": 572,
   "date": "2026-11-21",
   "en": { "title": "The board fades at its edge again", "body": "When more columns wait past the edge of the Marketing board or Waiting on you, the board fades there again after its bars grow in, so you can see there is more to scroll to." },
-  "ar": { "title": "اللوحة بتبهت عند طرفها تاني", "body": "لما يكون فيه أعمدة تانية بعد طرف لوحة التسويق أو «مستنيك»، اللوحة بقت بتبهت عندها تاني بعد ما الشرايط تكبر، فتعرف إن فيه حاجة تانية تسكرول لها." }
+  "ar": { "title": "The board fades at its edge again", "body": "When more columns wait past the edge of the Marketing board or Waiting on you, the board fades there again after its bars grow in, so you can see there is more to scroll to." }
  },
  {
   "issue": 477,
   "date": "2026-11-21",
   "en": { "title": "An asked agent can ask another", "body": "An agent you asked for a job can now ask any other agent of your company in turn, as far as the job needs: each step shows in the chat or channel with its answer, and the agent you talk to replies once every answer came back." },
-  "ar": { "title": "الوكيل اللي اتطلب منه يقدر يطلب من غيره", "body": "الوكيل اللي طلبت منه شغل بقى يقدر هو كمان يطلب من أي وكيل تاني في شركتك، على قد ما الشغل محتاج: كل خطوة بتظهر في المحادثة أو القناة بردها، والوكيل اللي بتكلمه بيرد بعد ما كل الردود ترجع." }
+  "ar": { "title": "An asked agent can ask another", "body": "An agent you asked for a job can now ask any other agent of your company in turn, as far as the job needs: each step shows in the chat or channel with its answer, and the agent you talk to replies once every answer came back." }
  },
  {
   "issue": 183,
   "date": "2026-11-21",
   "en": { "title": "Your morning message", "body": "Each morning the main agent opens a new chat with its greeting and a card of what is waiting on you and what ran overnight, read fresh each time you open it, and only when there is something for you." },
-  "ar": { "title": "رسالة الصبح بتاعتك", "body": "كل يوم الصبح الوكيل الرئيسي بيفتحلك محادثة جديدة فيها تحيته وبطاقة باللي مستنيك واللي اشتغل بالليل، بيتقري جديد كل ما تفتحه، وبس لو فيه حاجة ليك." }
+  "ar": { "title": "Your morning message", "body": "Each morning the main agent opens a new chat with its greeting and a card of what is waiting on you and what ran overnight, read fresh each time you open it, and only when there is something for you." }
  },
  {
   "issue": 476,
   "date": "2026-11-21",
   "en": { "title": "Agents ask the team in channels too", "body": "In a channel, any agent of it can now ask any agent of your company for a job, even one that isn’t in the channel: everyone in the channel sees who asked whom and the answer under that agent’s name." },
-  "ar": { "title": "الوكلاء بيطلبوا من الفريق في القنوات كمان", "body": "في القناة، أي وكيل فيها بقى يقدر يطلب شغل من أي وكيل في شركتك، حتى لو مش في القناة: كل اللي في القناة بيشوفوا مين طلب من مين، والرد باسم الوكيل ده." }
+  "ar": { "title": "Agents ask the team in channels too", "body": "In a channel, any agent of it can now ask any agent of your company for a job, even one that isn’t in the channel: everyone in the channel sees who asked whom and the answer under that agent’s name." }
  },
  {
   "issue": 182,
   "date": "2026-11-21",
   "en": { "title": "Good morning can be switched on", "body": "On the main agent’s page, the Owner and Managers can switch on a morning summary every day and pick its time; it stays quiet when there is nothing new and moves with the main agent." },
-  "ar": { "title": "صباح الخير بقى ممكن يتفتح", "body": "في صفحة الوكيل الرئيسي، المالك والمديرين يقدروا يفتحوا ملخص الصبح كل يوم ويختاروا ميعاده؛ مش بيبعت حاجة لو مفيش جديد، وبيتنقل مع الوكيل الرئيسي." }
+  "ar": { "title": "Good morning can be switched on", "body": "On the main agent’s page, the Owner and Managers can switch on a morning summary every day and pick its time; it stays quiet when there is nothing new and moves with the main agent." }
  },
  {
   "issue": 166,
   "date": "2026-11-21",
   "en": { "title": "See and revoke what an Agent may do without asking", "body": "An Agent’s settings and the end of its Activity tab now list its standing permissions, every action someone answered with Always allow, with who allowed it and when; an Owner or a Manager can revoke one, and the Agent asks again next time." },
-  "ar": { "title": "شوف والغي اللي الوكيل يقدر يعمله من غير ما يستأذن", "body": "إعدادات الوكيل وآخر تبويب النشاط بقوا بيعرضوا صلاحياته الدايمة، كل حاجة حد رد عليها بـ«اسمح دايماً»، ومين سمح بيها وإمتى؛ والمالك أو المدير يقدر يلغي أي واحدة، والوكيل هيستأذن تاني المرة الجاية." }
+  "ar": { "title": "See and revoke what an Agent may do without asking", "body": "An Agent’s settings and the end of its Activity tab now list its standing permissions, every action someone answered with Always allow, with who allowed it and when; an Owner or a Manager can revoke one, and the Agent asks again next time." }
  },
  {
   "issue": 428,
   "date": "2026-11-21",
   "en": { "title": "Channels say when no model is connected", "body": "When an agent called in a channel, or a job Lead hands to another agent, can’t answer because the company has no AI subscription or model key yet, the channel or chat now says so, with the link to Subscription and models for the Owner, instead of only saying the reply failed." },
-  "ar": { "title": "القنوات بتقولك لو مفيش موديل متوصّل", "body": "لما وكيل ناديته في قناة، أو شغلانة Lead سلّمها لوكيل تاني، ميقدرش يرد عشان الشركة لسه مفيهاش اشتراك ذكاء اصطناعي ولا مفتاح موديل، القناة أو المحادثة بقت بتقول كده، ومعاها لينك الاشتراك والموديلات للمالك، بدل ما تقول بس إن الرد فشل." }
+  "ar": { "title": "Channels say when no model is connected", "body": "When an agent called in a channel, or a job Lead hands to another agent, can’t answer because the company has no AI subscription or model key yet, the channel or chat now says so, with the link to Subscription and models for the Owner, instead of only saying the reply failed." }
  },
  {
   "issue": 479,
   "date": "2026-11-21",
   "en": { "title": "A failed update leaves no half-made sandbox", "body": "When an update stops because a Company’s work sandbox does not start, the previous release keeps serving and every sandbox, work folder and network the update made for it is removed while what was there before stays, so running it again starts clean." },
-  "ar": { "title": "التحديث اللي يفشل مش بيسيب صندوق شغل متعمل نصه", "body": "لما التحديث يقف عشان صندوق الشغل بتاع شركة مااشتغلش، النسخة اللي قبله بتفضل شغالة، وكل صندوق شغل وفولدر شغل وشبكة التحديث عملهم بيتشالوا واللي كان موجود قبله بيفضل زي ما هو، فلما تشغّله تاني يبدأ على نضافة." }
+  "ar": { "title": "A failed update leaves no half-made sandbox", "body": "When an update stops because a Company’s work sandbox does not start, the previous release keeps serving and every sandbox, work folder and network the update made for it is removed while what was there before stays, so running it again starts clean." }
  },
  {
   "issue": 475,
   "date": "2026-11-21",
   "en": { "title": "Every agent asks the team", "body": "Any agent you talk to, not only the main one, can now ask another agent of your company for a job it needs, even one you don’t work with: the chat shows who asked whom, the answer under that agent’s name, then your agent’s reply." },
-  "ar": { "title": "كل وكيل بيطلب من الفريق", "body": "أي وكيل بتكلمه، مش الرئيسي بس، بقى يقدر يطلب من وكيل تاني في شركتك شغل محتاجه، حتى لو وكيل مش بتشتغل معاه: المحادثة بتوريك مين طلب من مين، والرد باسم الوكيل ده، وبعدين رد وكيلك." }
+  "ar": { "title": "Every agent asks the team", "body": "Any agent you talk to, not only the main one, can now ask another agent of your company for a job it needs, even one you don’t work with: the chat shows who asked whom, the answer under that agent’s name, then your agent’s reply." }
  },
  {
   "issue": 205,
   "date": "2026-11-21",
   "en": { "title": "Routines in an agent's details", "body": "An agent's details now list its routines with when each runs next; the Owner and Managers add one by writing one sentence, such as “leads summary every day at 8 in the morning”, and a sentence with no time asks for one first." },
-  "ar": { "title": "الروتينات في تفاصيل الوكيل", "body": "تفاصيل الوكيل بقت بتعرض روتيناته وإمتى كل واحد هيشتغل المرة الجاية؛ والمالك والمديرين يضيفوا روتين بجملة واحدة، زي «ملخص الليدز كل يوم 8 الصبح»، ولو الجملة مفيهاش ميعاد بيتسألوا عنه الأول." }
+  "ar": { "title": "Routines in an agent's details", "body": "An agent's details now list its routines with when each runs next; the Owner and Managers add one by writing one sentence, such as “leads summary every day at 8 in the morning”, and a sentence with no time asks for one first." }
  },
  {
   "issue": 484,
   "date": "2026-11-21",
   "en": { "title": "Edit a proposed change before you approve it", "body": "A change an agent proposes to its settings now shows what the agent has now beside what it would have, and you can edit the model, instructions or setting before you approve it; in Waiting on you it is a card that opens the whole proposal." },
-  "ar": { "title": "عدّل التغيير المقترح قبل ما توافق عليه", "body": "التغيير اللي الوكيل بيقترحه في إعداداته بقى بيوريك الوكيل عنده إيه دلوقتي جنب اللي هيبقى عنده، وتقدر تعدّل الموديل أو التعليمات أو الإعداد قبل ما توافق؛ وفي «مستنيك» بقى بطاقة بتفتح الاقتراح كله." }
+  "ar": { "title": "Edit a proposed change before you approve it", "body": "A change an agent proposes to its settings now shows what the agent has now beside what it would have, and you can edit the model, instructions or setting before you approve it; in Waiting on you it is a card that opens the whole proposal." }
  },
  {
   "issue": 446,
   "date": "2026-11-21",
   "en": { "title": "The app keeps fewer keys", "body": "The app and the background worker now get only the settings they use, so neither holds the database password or the key that signs sign-ins, and a break-in into the app cannot use them." },
-  "ar": { "title": "التطبيق بقى شايل مفاتيح أقل", "body": "التطبيق والشغّال اللي في الخلفية بقوا بياخدوا الإعدادات اللي بيستخدموها بس، فمحدش فيهم معاه باسورد قاعدة البيانات ولا المفتاح اللي بيوقّع تسجيل الدخول، ولو حد اخترق التطبيق مش هيقدر يستخدمهم." }
+  "ar": { "title": "The app keeps fewer keys", "body": "The app and the background worker now get only the settings they use, so neither holds the database password or the key that signs sign-ins, and a break-in into the app cannot use them." }
  },
  {
   "issue": 375,
   "date": "2026-11-21",
   "en": { "title": "A handed job that didn't finish says so", "body": "When Lead hands a job to another Agent and it doesn't finish, the \"Handed to\" row in the chat and in the channel now says so after the job." },
-  "ar": { "title": "الشغل اللي اتسلّم وماخلصش بيقولك", "body": "لما Lead يسلّم شغلانة لوكيل تاني وماتخلصش، السطر بتاع «سلّم الشغل لـ» في المحادثة وفي القناة بقى بيقول كده بعد الشغلانة." }
+  "ar": { "title": "A handed job that didn't finish says so", "body": "When Lead hands a job to another Agent and it doesn't finish, the \"Handed to\" row in the chat and in the channel now says so after the job." }
  },
  {
   "issue": 413,
   "date": "2026-11-21",
   "en": { "title": "A stopped Engine no longer fails a channel or note mention", "body": "When you call an Agent in a channel or a card note while its Company's Engine is not running, the Run waits up to ten minutes for the Engine and starts once it is back, instead of failing at once." },
-  "ar": { "title": "المحرك الواقف مبقاش بيفشّل المنشن في القناة أو الملاحظة", "body": "لما تنادي وكيل في قناة أو في ملاحظة على بطاقة ومحرك الشركة مش شغال، التشغيل بيستنى المحرك لحد عشر دقايق ويبدأ أول ما يرجع، بدل ما يفشل على طول." }
+  "ar": { "title": "A stopped Engine no longer fails a channel or note mention", "body": "When you call an Agent in a channel or a card note while its Company's Engine is not running, the Run waits up to ten minutes for the Engine and starts once it is back, instead of failing at once." }
  },
  {
   "issue": 135,
   "date": "2026-11-21",
   "en": { "title": "Pages fade in when they open", "body": "Every page beside the sidebar now fades in when it opens, and the sidebar row you open fades to its new fill, as in the approved design; with reduced motion on, both change at once." },
-  "ar": { "title": "الصفحات بتظهر بهدوء وهي بتفتح", "body": "كل صفحة جنب القايمة الجانبية بقت بتظهر بهدوء وهي بتفتح، والسطر اللي بتفتحه في القايمة بيتلوّن بهدوء، زي التصميم المعتمد؛ ولو مشغّل تقليل الحركة، الاتنين بيتغيّروا على طول." }
+  "ar": { "title": "Pages fade in when they open", "body": "Every page beside the sidebar now fades in when it opens, and the sidebar row you open fades to its new fill, as in the approved design; with reduced motion on, both change at once." }
  },
  {
   "issue": 131,
   "date": "2026-11-21",
   "en": { "title": "The board moves as you carry a Card", "body": "A carried Card leans with your pointer, flies back when you let it go where it was, lands with a short ring in its new column, progress bars grow in, and a Card newly waiting on you nudges its badge and the sidebar count." },
-  "ar": { "title": "البورد بيتحرّك وانت شايل البطاقة", "body": "البطاقة وانت شايلها بتميل مع حركة الماوس، ولو سبتها مكانها بترجع لوحدها، ولما تنزّلها في عمود جديد بتنزل بإطار صغير، وشرايط التقدّم بتكبر، والبطاقة اللي لسه بقت مستنياك بتهزّ علامتها وعدّاد القايمة الجانبية." }
+  "ar": { "title": "The board moves as you carry a Card", "body": "A carried Card leans with your pointer, flies back when you let it go where it was, lands with a short ring in its new column, progress bars grow in, and a Card newly waiting on you nudges its badge and the sidebar count." }
  },
  {
   "issue": 370,
   "date": "2026-11-21",
   "en": { "title": "Memory and skill changes always reach the log", "body": "When you edit, forget or reset an agent's memory, or change a skill, and the agent already holds the change, it is saved and shown as saved even if its log line is late, and the log gets exactly one line for it." },
-  "ar": { "title": "تغييرات الذاكرة والمهارات دايمًا بتوصل للسجل", "body": "لما تعدّل أو تمسح أو تصفّر ذاكرة وكيل، أو تغيّر مهارة، والوكيل خلاص شايل التغيير، بيتحفظ ويظهر إنه اتحفظ حتى لو سطره في السجل اتأخر، والسجل بياخد سطر واحد بس ليه." }
+  "ar": { "title": "Memory and skill changes always reach the log", "body": "When you edit, forget or reset an agent's memory, or change a skill, and the agent already holds the change, it is saved and shown as saved even if its log line is late, and the log gets exactly one line for it." }
  },
  {
   "issue": 167,
   "date": "2026-11-21",
   "en": { "title": "Ask for an agent you don’t have yet", "body": "When you ask the main agent for work that belongs to an agent you don’t work with, it says so without naming it and offers to ask the Manager or Owner who chooses your agents. Once they open it for you, it shows in your sidebar and your chat says so." },
-  "ar": { "title": "اطلب وكيل لسه مش متاح ليك", "body": "لما تطلب من الوكيل الرئيسي شغل عند وكيل مش بتشتغل معاه، بيقولك ده من غير ما يسمّيه، ويعرض يبعت طلب للمدير أو المالك اللي بيختار وكلاءك. أول ما يفتحهولك بيظهر في القايمة الجانبية والمحادثة بتقولك." }
+  "ar": { "title": "Ask for an agent you don’t have yet", "body": "When you ask the main agent for work that belongs to an agent you don’t work with, it says so without naming it and offers to ask the Manager or Owner who chooses your agents. Once they open it for you, it shows in your sidebar and your chat says so." }
  },
  {
   "issue": 178,
   "date": "2026-11-21",
   "en": { "title": "Settings show a waiting proposal", "body": "While an Agent’s proposed change waits for the Owner, its page in Settings says who proposed what with a link to the proposal, its row in the Agents list says Proposal waiting, and Agents carries the number waiting." },
-  "ar": { "title": "الإعدادات بتوريك الاقتراح اللي مستني", "body": "طول ما فيه تغيير اقترحه وكيل ومستني موافقة المالك، صفحته في الإعدادات بتقول مين اقترح إيه ومعاها لينك للاقتراح، وصفّه في قايمة الوكلاء بيقول «اقتراح مستنيك»، و«الوكلاء» عليها عدد الاقتراحات اللي مستنية." }
+  "ar": { "title": "Settings show a waiting proposal", "body": "While an Agent’s proposed change waits for the Owner, its page in Settings says who proposed what with a link to the proposal, its row in the Agents list says Proposal waiting, and Agents carries the number waiting." }
  },
  {
   "issue": 31,
   "date": "2026-11-21",
   "en": { "title": "Recurring tasks in Settings", "body": "Settings now lists every recurring task of every agent with when it runs next and how its last run went; the Owner and Managers can switch one off or on, run it now, change when it runs, add one or delete one, and each change is in the log." },
-  "ar": { "title": "المهام المتكررة في الإعدادات", "body": "الإعدادات بقت بتعرض كل المهام المتكررة لكل وكيل، وإمتى هتشتغل المرة الجاية وآخر مرة اشتغلت عملت إيه؛ والمالك والمديرين يقدروا يوقفوا مهمة أو يرجّعوها، يشغّلوها دلوقتي، يغيّروا ميعادها، يضيفوا مهمة أو يمسحوها، وكل تغيير بيتسجّل في السجل." }
+  "ar": { "title": "Recurring tasks in Settings", "body": "Settings now lists every recurring task of every agent with when it runs next and how its last run went; the Owner and Managers can switch one off or on, run it now, change when it runs, add one or delete one, and each change is in the log." }
  },
  {
   "issue": 399,
   "date": "2026-11-21",
   "en": { "title": "Backups keep your Agents' files", "body": "A backup now holds every Company's work folder, the files its Agents made, without the tool caches, and a restore puts them back in each Company's own work sandbox." },
-  "ar": { "title": "النسخة الاحتياطية بتحفظ ملفات وكلاءك", "body": "النسخة الاحتياطية بقت فيها فولدر الشغل بتاع كل شركة، يعني الملفات اللي وكلاءها عملوها، من غير الكاش بتاع الأدوات، والاسترجاع بيرجّعها في صندوق الشغل بتاع كل شركة." }
+  "ar": { "title": "Backups keep your Agents' files", "body": "A backup now holds every Company's work folder, the files its Agents made, without the tool caches, and a restore puts them back in each Company's own work sandbox." }
  },
  {
   "issue": 398,
   "date": "2026-11-21",
   "en": { "title": "A work sandbox that is not running says so", "body": "When a Company's work sandbox is not running, Settings says so and a reply whose command could not run says so under it, and the Agent still answers." },
-  "ar": { "title": "صندوق الشغل لو مش شغال بيقولك", "body": "لما صندوق شغل الشركة ميكونش شغال، الإعدادات بتقول كده، والرد اللي أمره ماقدرش يشتغل بيقول كده تحته، والوكيل لسه بيرد." }
+  "ar": { "title": "A work sandbox that is not running says so", "body": "When a Company's work sandbox is not running, Settings says so and a reply whose command could not run says so under it, and the Agent still answers." }
  },
  {
   "issue": 389,
   "date": "2026-11-21",
   "en": { "title": "Agents work in a work sandbox", "body": "Every Company's Agents get a terminal, files and code execution that run in the Company's own work sandbox, not on the Engine's machine. The Library shows the files each Agent made there, and every Agent of the Company can read and change them." },
-  "ar": { "title": "الوكلاء بيشتغلوا في صندوق الشغل", "body": "وكلاء كل شركة بقى ليهم أوامر وملفات وتنفيذ كود في صندوق الشغل بتاع الشركة، مش على جهاز المحرك. والمكتبة بتعرض الملفات اللي كل وكيل عملها هناك، وأي وكيل في الشركة يقدر يقراها ويغيّرها." }
+  "ar": { "title": "Agents work in a work sandbox", "body": "Every Company's Agents get a terminal, files and code execution that run in the Company's own work sandbox, not on the Engine's machine. The Library shows the files each Agent made there, and every Agent of the Company can read and change them." }
  },
  {
   "issue": 133,
   "date": "2026-11-21",
   "en": { "title": "Agent faces come alive", "body": "An Agent's face looks toward your pointer, blinks now and then, hops when you press it and lifts when you hover its tile; while the Agent works, its face in the chat's title and its details scans, three dots think beside it and its dot sends a ring, and a check shows when it is done." },
-  "ar": { "title": "وشوش الوكلاء بقت عايشة", "body": "وش الوكيل بقى بيبص ناحية الماوس، وبيرمش كل شوية، وبينط لما تدوس عليه، وبيترفع لما تقف على مربعه؛ ووقت ما الوكيل شغال، وشه في عنوان الشات وفي تفاصيله بيدوّر بعينيه، وتلات نقط بتفكر جنبه، ونقطته بتطلع دايرة، ولما يخلص بتظهر علامة صح." }
+  "ar": { "title": "Agent faces come alive", "body": "An Agent's face looks toward your pointer, blinks now and then, hops when you press it and lifts when you hover its tile; while the Agent works, its face in the chat's title and its details scans, three dots think beside it and its dot sends a ring, and a check shows when it is done." }
  },
  {
   "issue": 132,
   "date": "2026-11-21",
   "en": { "title": "The chat moves as it was designed", "body": "A message that arrives while the chat is open rises gently into place, the working line breathes while the Agent works, and the send arrow takes off when you send." },
-  "ar": { "title": "الشات بيتحرك زي ما اتصمّم", "body": "الرسالة اللي بتوصل والشات مفتوح بتطلع مكانها بهدوء، وسطر «شغال» بيتنفّس طول ما الوكيل شغال، وسهم الإرسال بيطير لما تبعت." }
+  "ar": { "title": "The chat moves as it was designed", "body": "A message that arrives while the chat is open rises gently into place, the working line breathes while the Agent works, and the send arrow takes off when you send." }
  },
  {
   "issue": 134,
   "date": "2026-11-21",
   "en": { "title": "Numbers count up, and a new Agent’s tile flashes", "body": "On Numbers each figure counts up to its value when the page opens or the period changes, and when Lead makes an Agent its new tile in the sidebar flashes once." },
-  "ar": { "title": "الأرقام بتعدّ لحد قيمتها، وخانة الوكيل الجديد بتلمع", "body": "في الأرقام كل رقم بيعدّ لحد قيمته لما الصفحة تفتح أو الفترة تتغيّر، ولما Lead يعمل وكيل خانته الجديدة في الشريط الجانبي بتلمع مرة واحدة." }
+  "ar": { "title": "Numbers count up, and a new Agent’s tile flashes", "body": "On Numbers each figure counts up to its value when the page opens or the period changes, and when Lead makes an Agent its new tile in the sidebar flashes once." }
  },
  {
   "issue": 130,
   "date": "2026-11-21",
   "en": { "title": "Dialogs fade out before they close", "body": "The ready-made gallery, Settings and first run’s question now fade out and sink a little before the page moves on, as the design does; with reduced motion they close at once." },
-  "ar": { "title": "النوافذ بتختفي بهدوء قبل ما تتقفل", "body": "معرض الوكلاء الجاهزين والإعدادات وسؤال أول تشغيل بقوا بيختفوا وينزلوا شوية قبل ما الصفحة تكمّل، زي التصميم بالظبط؛ ولو مقلّل الحركة بيتقفلوا على طول." }
+  "ar": { "title": "Dialogs fade out before they close", "body": "The ready-made gallery, Settings and first run’s question now fade out and sink a little before the page moves on, as the design does; with reduced motion they close at once." }
  },
  {
   "issue": 129,
   "date": "2026-11-21",
   "en": { "title": "The account menu rises, the switches spring", "body": "The account menu now rises gently into place as it opens and is gone at once when it closes, a switch's knob springs across, and the message box's border and the account row fade as the approved design moves." },
-  "ar": { "title": "قايمة الحساب بتطلع بنعومة، والمفاتيح بتتنطّط", "body": "قايمة الحساب بقت بتطلع بهدوء لمكانها لما تفتحها وبتختفي على طول لما تقفلها، وزرار المفتاح بيتنطّط لمكانه، وحدود خانة الرسالة وصف الحساب بيتغيّروا بهدوء زي التصميم المعتمد." }
+  "ar": { "title": "The account menu rises, the switches spring", "body": "The account menu now rises gently into place as it opens and is gone at once when it closes, a switch's knob springs across, and the message box's border and the account row fade as the approved design moves." }
  },
  {
   "issue": 19,
   "date": "2026-11-21",
   "en": { "title": "Agents propose changes to their settings", "body": "An Agent, or Lead for another Agent, can propose a new model, new core instructions, sub-agents or one of its settings, with the reason. It waits in the Owner’s Waiting on you, and nothing changes until the Owner approves it." },
-  "ar": { "title": "الوكلاء بيقترحوا تغييرات في إعداداتهم", "body": "الوكيل، أو Lead لوكيل تاني، يقدر يقترح موديل جديد أو تعليمات أساسية جديدة أو وكلاء مساعدين أو إعداد من إعداداته، ومعاه السبب. الاقتراح بيستنى في «مستنيك» عند المالك، ومفيش حاجة بتتغيّر قبل ما يوافق." }
+  "ar": { "title": "Agents propose changes to their settings", "body": "An Agent, or Lead for another Agent, can propose a new model, new core instructions, sub-agents or one of its settings, with the reason. It waits in the Owner’s Waiting on you, and nothing changes until the Owner approves it." }
  },
  {
   "issue": 468,
   "date": "2026-11-21",
   "en": { "title": "Update ready offers only what is published", "body": "On an install that follows main, Update ready now offers a version only when the published main image carries it, so Update now installs it instead of coming back unchanged; when there is nothing newer, it says you already run the newest gtmworks." },
-  "ar": { "title": "تحديث جاهز بيعرض اللي اتنشر بس", "body": "على تثبيت ماشي على main، تحديث جاهز بقى بيعرض نسخة بس لما تكون موجودة في صورة main المنشورة، فزر حدّث دلوقتي بيثبّتها بدل ما يرجع من غير حاجة؛ ولما مايكونش في أحدث، بيقولك إنك أصلاً على أحدث gtmworks." }
+  "ar": { "title": "Update ready offers only what is published", "body": "On an install that follows main, Update ready now offers a version only when the published main image carries it, so Update now installs it instead of coming back unchanged; when there is nothing newer, it says you already run the newest gtmworks." }
  },
  {
   "issue": 459,
   "date": "2026-11-21",
   "en": { "title": "Add a tool that runs as a command", "body": "Your own tool in Apps now takes a command and its arguments as well as an address: it runs in your company’s work sandbox, never in the engine, and you turn it on for the agents you choose." },
-  "ar": { "title": "ضيف أداة بتشتغل كأمر", "body": "«أداة بتاعتك» في التطبيقات بقت بتاخد أمر وخياراته كمان، مش عنوان بس: بيشتغل في صندوق الشغل بتاع شركتك، عمره ما بيشتغل في المحرك، وانت بتشغّله للوكلاء اللي تختارهم." }
+  "ar": { "title": "Add a tool that runs as a command", "body": "Your own tool in Apps now takes a command and its arguments as well as an address: it runs in your company’s work sandbox, never in the engine, and you turn it on for the agents you choose." }
  },
  {
   "issue": 358,
   "date": "2026-11-20",
   "en": { "title": "A job command hands the work over", "body": "Typing /campaign, /report, /review or /article in Lead’s chat hands the job to the Agent made for that role, in the same chat, and the reply you read comes from that Agent." },
-  "ar": { "title": "أمر الشغل بيتسلّم للوكيل بتاعه", "body": "لما تكتب /campaign أو /report أو /review أو /article في شات Lead، الشغل بيتسلّم للوكيل اللي اتعمل للدور ده في نفس الشات، والرد اللي بتقراه بييجي منه هو." }
+  "ar": { "title": "A job command hands the work over", "body": "Typing /campaign, /report, /review or /article in Lead’s chat hands the job to the Agent made for that role, in the same chat, and the reply you read comes from that Agent." }
  },
  {
   "issue": 458,
   "date": "2026-11-20",
   "en": { "title": "Any tool that speaks MCP", "body": "The apps list now has every app the engine ships and gtmworks's ready-made marketing tools, and an Owner can add any MCP server by its address with no sign-in, a token, or a sign-in. Every app gives an Agent all its tools." },
-  "ar": { "title": "أي أداة بتتكلم MCP", "body": "قايمة التطبيقات بقى فيها كل تطبيق المحرك بيجي بيه وأدوات التسويق الجاهزة من gtmworks، وصاحب الشركة يقدر يضيف أي سيرفر MCP بعنوانه، من غير دخول أو بتوكن أو بتسجيل دخول. وكل تطبيق بيدي الوكيل كل أدواته." }
+  "ar": { "title": "Any tool that speaks MCP", "body": "The apps list now has every app the engine ships and gtmworks's ready-made marketing tools, and an Owner can add any MCP server by its address with no sign-in, a token, or a sign-in. Every app gives an Agent all its tools." }
  },
  {
   "issue": 460,
   "date": "2026-11-20",
   "en": { "title": "Home shows your real Agents", "body": "Home lists the same Agents as the sidebar, Lead first, each with the Card it is working on now." },
-  "ar": { "title": "الرئيسية بتعرض وكلاءك الحقيقيين", "body": "الرئيسية بقت بتعرض نفس الوكلاء اللي في القايمة الجانبية، الوكيل الرئيسي الأول، وكل واحد معاه البطاقة اللي شغال عليها دلوقتي." }
+  "ar": { "title": "Home shows your real Agents", "body": "Home lists the same Agents as the sidebar, Lead first, each with the Card it is working on now." }
  },
  {
   "issue": 457,
   "date": "2026-11-20",
   "en": { "title": "A model error says why", "body": "When the model key has no credit, the provider refuses it, or the Agent’s model is not available, the chat says so and points to the Agent’s model settings instead of working on a reply forever." },
-  "ar": { "title": "خطأ الموديل بيقول سببه", "body": "لما مفتاح الموديل يخلص رصيده، أو المزوّد يرفضه، أو موديل الوكيل مش متاح، الشات بيقول كده وبيوصّلك لإعدادات موديل الوكيل بدل ما يفضل شغّال على رد مش جاي." }
+  "ar": { "title": "A model error says why", "body": "When the model key has no credit, the provider refuses it, or the Agent’s model is not available, the chat says so and points to the Agent’s model settings instead of working on a reply forever." }
  },
  {
   "issue": 368,
   "date": "2026-11-20",
   "en": { "title": "A message whose image is gone says so", "body": "A message sent with an image that is no longer stored is marked as not sent, and the next queued message in that conversation starts." },
-  "ar": { "title": "رسالة صورتها ضاعت بتقولك", "body": "لو رسالة اتبعتت بصورة والصورة دي مش متخزنة تاني، الرسالة بتتحسب إنها ما اتبعتتش، والرسالة اللي بعدها في نفس المحادثة بتكمّل على طول." }
+  "ar": { "title": "A message whose image is gone says so", "body": "A message sent with an image that is no longer stored is marked as not sent, and the next queued message in that conversation starts." }
  },
  {
   "issue": 453,
   "date": "2026-11-20",
   "en": { "title": "The gtmworks icon", "body": "A browser tab and an installed app show the gtmworks mark, and the Month filter with no month chosen reads All months instead of the browser's raw placeholder." },
-  "ar": { "title": "أيقونة gtmworks", "body": "تاب المتصفح والتطبيق اللي بتثبّته بقى بيبيّنوا علامة gtmworks، وفلاتر الشهر وهي فاضية بقت مكتوب فيها كل الشهور بدل حتة المتصفح الفاضية." }
+  "ar": { "title": "The gtmworks icon", "body": "A browser tab and an installed app show the gtmworks mark, and the Month filter with no month chosen reads All months instead of the browser's raw placeholder." }
  },
  {
   "issue": 452,
   "date": "2026-11-20",
   "en": { "title": "Adding an idea closes its form", "body": "An idea you add closes the form and shows its new Card, and pressing Add twice or trying again still makes one Card." },
-  "ar": { "title": "إضافة فكرة بتقفل الفورم", "body": "الفكرة اللي بتضيفها بتقفل الفورم وبتوريك البطاقة الجديدة بتاعتها، ولو دوست إضافة مرتين أو جربت تاني بتتعمل بطاقة واحدة بس." }
+  "ar": { "title": "Adding an idea closes its form", "body": "An idea you add closes the form and shows its new Card, and pressing Add twice or trying again still makes one Card." }
  },
  {
   "issue": 442,
   "date": "2026-11-20",
   "en": { "title": "Update ready", "body": "When a newer gtmworks is out, Owners see it at the foot of the sidebar with what it brings and the one command that installs it." },
-  "ar": { "title": "في تحديث جاهز", "body": "لما تنزل نسخة أحدث من gtmworks، أصحاب الشركة بيشوفوها تحت في القايمة الجانبية، باللي جاية بيه والأمر الوحيد اللي بيثبّتها." }
+  "ar": { "title": "Update ready", "body": "When a newer gtmworks is out, Owners see it at the foot of the sidebar with what it brings and the one command that installs it." }
  },
  {
   "issue": 438,
   "date": "2026-11-20",
   "en": { "title": "Your Claude subscription shows connected", "body": "A Claude subscription you signed in reads Connected, and an API key is shown as a key paid per use, never as a subscription." },
-  "ar": { "title": "اشتراك Claude بيبان متوصل", "body": "اشتراك Claude اللي سجّلت بيه بيبان متوصل، ومفتاح الـ API بيبان مفتاح بتدفع على قد استخدامك، مش اشتراك." }
+  "ar": { "title": "Your Claude subscription shows connected", "body": "A Claude subscription you signed in reads Connected, and an API key is shown as a key paid per use, never as a subscription." }
  },
  {
   "issue": 434,
   "date": "2026-11-20",
   "en": { "title": "Lead runs your team", "body": "The main Agent manages the team, hands work to the right Agent, and opens a new Company's first conversation itself." },
-  "ar": { "title": "الوكيل الرئيسي بيدير الفريق", "body": "الوكيل الرئيسي بيدير الفريق، وبيدّي كل شغلانة للوكيل المناسب، وبيبدأ هو أول محادثة في الشركة الجديدة." }
+  "ar": { "title": "Lead runs your team", "body": "The main Agent manages the team, hands work to the right Agent, and opens a new Company's first conversation itself." }
  },
  {
   "issue": 430,
   "date": "2026-11-20",
   "en": { "title": "Dictate in Egyptian Arabic", "body": "An Owner picks who turns speech into text in Settings, with Deepgram Nova-3 first for Egyptian Arabic, and every Agent listens with it." },
-  "ar": { "title": "اتكلم بالمصري والكلام يتكتب", "body": "صاحب الشركة بيختار مين يحوّل الكلام لنص من الإعدادات، وأولهم Deepgram Nova-3 للعامية المصرية، وكل الوكلاء بيسمعوا بيه." }
+  "ar": { "title": "Dictate in Egyptian Arabic", "body": "An Owner picks who turns speech into text in Settings, with Deepgram Nova-3 first for Egyptian Arabic, and every Agent listens with it." }
  },
  {
   "issue": 425,
   "date": "2026-11-20",
   "en": { "title": "Change your main Agent's settings", "body": "The main Agent's model, skills and the rest of its settings change in Settings, like every other Agent's." },
-  "ar": { "title": "غيّر إعدادات الوكيل الرئيسي", "body": "موديل الوكيل الرئيسي ومهاراته وباقي إعداداته بتتغير من الإعدادات، زي أي وكيل تاني." }
+  "ar": { "title": "Change your main Agent's settings", "body": "The main Agent's model, skills and the rest of its settings change in Settings, like every other Agent's." }
  },
  {
   "issue": 424,
   "date": "2026-11-20",
   "en": { "title": "Logos in Settings", "body": "Model providers, subscriptions and apps show their own logos, so you find the one you want at a glance." },
-  "ar": { "title": "اللوجوهات في الإعدادات", "body": "مزوّدين الموديلات والاشتراكات والتطبيقات بقى ليهم لوجوهاتهم، فتلاقي اللي عايزه من أول نظرة." }
+  "ar": { "title": "Logos in Settings", "body": "Model providers, subscriptions and apps show their own logos, so you find the one you want at a glance." }
  },
  {
   "issue": 422,
   "date": "2026-11-20",
   "en": { "title": "No model connected, said plainly", "body": "When a Company has no model connected, the conversation says so and links straight to Settings." },
-  "ar": { "title": "مفيش موديل متوصل؟ هنقولك", "body": "لما الشركة مايكونش ليها موديل متوصل، المحادثة بتقول كده وبتوديك على الإعدادات على طول." }
+  "ar": { "title": "No model connected, said plainly", "body": "When a Company has no model connected, the conversation says so and links straight to Settings." }
  }
 ]

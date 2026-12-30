@@ -58,7 +58,8 @@ test('a file and a folder are staged on the Engine and named by the reference it
  const attach=async item=>{ staged.push({...item,body:new TextDecoder().decode(item.body)}); return {state:'attached',ref:item.image?`/opt/data/profiles/p/images/${item.name}`:`@file:/opt/data/profiles/p/attachments/${item.name}`}; };
  const detach=async()=>{};
  const ready=await prepareReferences({files:files(tree),attach,detach},'@file:plans/brief.md @folder:plans @image:plans/a.png @url:https://example.com/x @tool:web read these');
- assert.deepEqual(ready,{state:'ready',text:'@file:/opt/data/profiles/p/attachments/brief.md @file:/opt/data/profiles/p/attachments/plans-folder.txt @image:plans/a.png @url:https://example.com/x @tool:web read these',images:['/opt/data/profiles/p/images/a.png']});
+ assert.deepEqual(ready,{state:'ready',text:'@file:/opt/data/profiles/p/attachments/brief.md @file:/opt/data/profiles/p/attachments/plans-folder.txt @image:plans/a.png @url:https://example.com/x @tool:web read these',images:['/opt/data/profiles/p/images/a.png'],
+  names:new Map([['@file:plans/brief.md','@file:/opt/data/profiles/p/attachments/brief.md'],['@folder:plans','@file:/opt/data/profiles/p/attachments/plans-folder.txt']])});
  assert.deepEqual(staged.map(each=>[each.name,each.image]),[['brief.md',false],['plans-folder.txt',false],['a.png',true]]);
  assert.match(staged[1].body,/The folder plans\/ of your work folder holds:\n- brief.md \(9 B\)\n- a.png/);
  // A file the folder no longer holds is not sent; nor is a path outside it, which is never read.

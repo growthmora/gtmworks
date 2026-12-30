@@ -1,0 +1,5 @@
+{
+  "issue": 5625,
+  "date": "2026-12-30",
+  "en": { "title": "An install says at once when port 3000 is taken", "body": "It now stops before it sets up the database, and says the port must be freed." }
+}

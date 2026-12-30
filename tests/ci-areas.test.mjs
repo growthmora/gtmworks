@@ -152,8 +152,8 @@ for (const path of [
 test('tests/motion-table.mjs runs the component tests and no browser suite or install on a pull request', () => {
   assert.deepEqual(areas('tests/motion-table.mjs'), light('true'));
 });
-// The frozen design reference is read only by the comparison tool (#271): a change to it runs no CI suite.
-test('design-reference/index.html runs no long suite', () => assert.deepEqual(areas('design-reference/index.html'), none));
+// The design reference is read only by the comparison tool (#271): a change to it runs no CI suite.
+test('design-reference-layout/app/index.html runs no long suite', () => assert.deepEqual(areas('design-reference-layout/app/index.html'), none));
 for (const path of ['worker/index.mjs', 'supabase/seed.sql', 'tests/frame.spec.ts', 'tests/unit.test.mjs', 'server.js']) {
   test(`${path} does not run the component tests`, () => assert.equal(areas(path).components, 'false'));
 }

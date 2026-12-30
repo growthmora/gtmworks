@@ -20,7 +20,7 @@ It replaces item 2 of [ADR 0033](0033-an-interface-and-a-gatekeeper-over-hermes.
   - a Trash zone that deletes a task for good;
   - no date on a task anywhere, and an assignee is always an Engine profile, never a person;
   - no identity on a write: a comment is recorded as "dashboard".
-- Measured on the live install on 2026-12-08: RS Academy's Engine board has never held a task; on every install together, 2 Cards carry a publishing date and 1 is given to a Member, all on the Agents Test Company.
+- Measured on the live install on 2026-12-08: the Engine board of the Company in use has never held a task; on every install together, 2 Cards carry a publishing date and 1 is given to a Member, all on the Agents Test Company.
 
 ## Decision
 
@@ -55,4 +55,4 @@ Hermes's calls in the grill, reversible:
 - A person can now delete work for good: a Task's comments, files and Runs go with it and cannot be restored.
 - People no longer have a place in gtmworks for their own work or dates until the Plan board resumes (vault decision 0146); that work is on Trello.
 - The board follows Hermes: what a new pinned Engine adds to its Kanban page is added to gtmworks's copy.
-- Done when, two weeks after the spec's last ticket merges, Omar works on RS Academy's Kanban board in gtmworks and finds nothing Hermes's page has that it lacks (each gap becomes an issue), and at least 10 Tasks are done by Agents on RS Academy's board.
+- Done when, two weeks after the spec's last ticket merges, Omar works on a Company's Kanban board in gtmworks and finds nothing Hermes's page has that it lacks (each gap becomes an issue), and at least 10 Tasks are done by Agents on that board.

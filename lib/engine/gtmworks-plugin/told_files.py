@@ -11,11 +11,12 @@ Agent sent to a file for the rest of its answer found nothing.
 Here the one file or Skill folder a tool call names is copied into the sandbox just before the call runs, at the very path
 Hermes gave, whichever way the Agent learned it: from a tool's answer, from a Skill a person called by its name, or from
 earlier in the chat. The sandbox's image leads /opt/data/profiles to a folder of its own work disk (sandbox/Dockerfile), and
-``~/.hermes/cache`` is where Hermes says a page or a sub-agent's answer is.
+``~/.hermes/cache`` is where Hermes says a page or a sub-agent's answer is. A Routine run by hand names the whole of its
+long output under the profile's own ``cron/output`` (tools/cronjob_tools.py ``_latest_job_output_excerpt``), at the same path.
 
 - Only what Hermes shows an Agent anyway: a folder that holds a SKILL.md in the profile's own Skills or the Company's shared
-  ones, and a file of a folder of ``CACHES`` of the profile's own home. Never a link, a sign-in, a memory
-  or a setting, whatever a call names.
+  ones, a file of a folder of ``CACHES`` of the profile's own home, and the saved output of a run of its own Routines.
+  Never a link, a sign-in, a memory or a setting, whatever a call names.
 - One way. Nothing comes back: a Skill is changed with ``skill_manage``, and the next copy takes the place of the last.
 - A copy that is there and the same is not sent again. A Skill that cannot be copied leaves the call as it was.
 """
@@ -41,9 +42,10 @@ logger = logging.getLogger(__name__)
 PROFILES, SHOWN = "profiles", "cache"
 # The folders Hermes names a file of to an Agent, and what makes a file there: the rest of an answer
 # (tools/environments/base_output.py, tools/code_execution_tool.py, tools/web_tools_truncate.py,
-# tools/delegate_tool_results.py, tools/tool_result_storage.py), and what an App answered that is no text
-# (tools/mcp/handlers.py).
-CACHES = ("terminal-output", "exec", "web", "delegation", "spillover", "pruned", "images", "audio", "videos", "documents")
+# tools/delegate_tool_results.py, tools/tool_result_storage.py), what an App answered that is no text
+# (tools/mcp/handlers.py), and the whole list of what is on the Screen (tools/computer_use/tool.py).
+CACHES = ("terminal-output", "exec", "web", "delegation", "spillover", "pruned", "images", "audio", "videos", "documents",
+          "computer_use")
 LIMIT = 50 * 1024 * 1024
 MOST = 2000
 # What ends a path in a command, a script or an argument.
@@ -98,6 +100,11 @@ def named(args, home: str, shared=()) -> list[tuple[Path, str]]:
                 if file.is_file() and not any(one.is_symlink() for one in (file, *file.parents[:2])):
                     found[f"{place}/{match[1]}/{name}"] = file
                     break
+    # A run's saved output is read as one of CACHES is: by the Agent whose Routine it is, under its own home only.
+    for match in re.finditer(rf"{re.escape(str(home))}/cron/output/(\w+/[\w-]+\.md)", text):
+        file = home / "cron" / "output" / match[1]
+        if file.is_file() and not any(one.is_symlink() for one in (file, *file.parents[:3])):
+            found[f"{PROFILES}/{home.name}/cron/output/{match[1]}"] = file
     return [(source, place) for place, source in found.items()]
 
 
@@ -131,7 +138,7 @@ def _tar(files: list[tuple[Path, str]]) -> bytes:
 
 
 # A file comes whole or not at all. An Agent may work in a Skill's folder and leave there what it made, so a changed Skill
-# takes the place of the files of the last copy and of nothing else. The files of CACHES go when nobody has asked for them for
+# takes the place of the files of the last copy and of nothing else. The files of CACHES and of a Routine's runs go when nobody has asked for them for
 # a week, as Hermes's own do on the Engine. The mark holds the state of the copy, and then its files.
 COPY = """
 at="$HOME/.hermes/"{place}; mark="$HOME/.hermes/.copied/"{place}
@@ -140,7 +147,7 @@ at="$HOME/.hermes/"{place}; mark="$HOME/.hermes/.copied/"{place}
 set -e
 umask 077
 mkdir -p "$(dirname "$at")" "$(dirname "$mark")"
-(cd "$HOME/.hermes/.copied" && find . -type f -path '*cache/*' -mmin +10080 | while IFS= read -r old; do rm -f "./$old" "../$old"; done)
+(cd "$HOME/.hermes/.copied" && find . -type f \\( -path '*cache/*' -o -path '*/cron/output/*' \\) -mmin +10080 | while IFS= read -r old; do rm -f "./$old" "../$old"; done)
 new=$(mktemp -d "$(dirname "$at")/.copy.XXXXXX")
 trap 'rm -rf "$new"' EXIT
 tar -x -f - -C "$new" --no-same-owner

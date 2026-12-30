@@ -309,7 +309,7 @@ Read on 2026-12-17. Read-only, nothing changed.
 **Your account** (everyone; `settings-overlay.tsx:368-385`)
 - "Your role: {0}" with its description (`:377`).
 - **Assistants with access:** outside MCP assistants, "Granted", "Last used", **Revoke** (`settings-assistants.tsx:20-34`).
-- **Appearance:** Theme (Light, Dark, System) and Interface language (English or العربية); "Chats with your agents stay in Arabic in both." (`account-choices-view.tsx:18-46`).
+- **Appearance:** Theme (Light, Dark, System) and Interface language (English or Arabic); "Chats with your agents stay in Arabic in both." (`account-choices-view.tsx:18-46`).
 - **Plan board** (while it is on):
   - Email notifications (as they happen, hourly or never), with events: Mentions, Comments, Due dates, Removed from a card, Attachments, Cards created, moved or archived (`settings-account-parts.tsx:14-80`).
   - Colour-blind friendly mode, Keyboard shortcuts, Use AI features, and the Agent your @ list offers first (`:83-88`).

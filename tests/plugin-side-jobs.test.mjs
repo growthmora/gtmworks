@@ -66,7 +66,8 @@ plugin, home = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 def stub(name, **values):
     module = types.ModuleType(name); module.__dict__.update(values); sys.modules[name] = module; return module
 def read(path): return (yaml.safe_load(pathlib.Path(path).read_text()) or {}) if pathlib.Path(path).exists() else {}
-stub('hermes_cli', profiles=stub('hermes_cli.profiles')); stub('hermes_cli.config', read_user_config_raw=read)
+stub('hermes_cli', profiles=stub('hermes_cli.profiles')); stub('hermes_cli.config', read_user_config_raw=read, DEFAULT_CONFIG={'auxiliary': {'compression': {
+    'provider': 'auto', 'model': '', 'base_url': '', 'api_key': '', 'timeout': 120}}})
 stub('hermes_constants', get_hermes_home=lambda: home); stub('utils', atomic_yaml_write=lambda path, data, **_: pathlib.Path(path).write_text(yaml.safe_dump(data)))
 spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])
 module = importlib.util.module_from_spec(spec); sys.modules['gtmworks'] = module; spec.loader.exec_module(module)

@@ -323,7 +323,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   closes it (#1223).
 - No CI job compares a screenshot with an approved image (Omar, 2026-11-25, #805, which removed the visual lane of
   #257). A screen is held to the design system: `DESIGN.md`, the tokens and the approved reference in
-  `design-reference/`. Text contrast is still measured, from the drawn styles and not from a picture
+  `design-reference-layout/`. Text contrast is still measured, from the drawn styles and not from a picture
   (`tests/contrast.spec.ts`, in the functional project).
 - The design system's values are checked as values (#808). `tests/design-values.test.mjs`, a node test in `./ci.sh
   fast`, holds `DESIGN.md`'s front matter and `app/tokens.css` to the same values in the one dark theme (ADR 0070), the Paperclip
