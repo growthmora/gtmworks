@@ -280,7 +280,7 @@ export function turnsOf(ctx) {
     const ran=await runTool(chat,call.name,call.args);
     if(chat.gone) return;
     if(ran.stopped) break;
-    stepped++; chat.calls++; answers.push(ran.answer);
+    stepped++; chat.calls++; chat.measured=true; answers.push(ran.answer);
     push(chat,{role:'tool',tool_call_id:id,tool_name:call.name,content:pythonJson(ran.answer),...(ran.diff?{display_metadata:{tool_result_metadata:{inline_diff:ran.diff}}}:{})});
     emit(chat,'tool.complete',{tool_id:id,name:call.name,args:call.args,...(labels.length?{labels}:{}),duration_s:(Date.now()-started)/1000,result:ran.answer,...(ran.diff?{inline_diff:ran.diff}:{})});
     emit(chat,'session.usage',{usage:usageOf(chat)});
@@ -304,6 +304,7 @@ export function turnsOf(ctx) {
    emit(chat,'message.complete',{text:'',usage:usageOf(chat),status:'interrupted'});
   } else {
    if(!written) write();
+   chat.measured=true;
    push(chat,thought({role:'assistant',content:reply,finish_reason:'stop'}));
    emit(chat,'message.complete',{text:reply,usage:usageOf(chat),status:'complete'});
    if(!chat.titled) { chat.titled=true; emit(chat,'session.title',{session_id:chat.stored,title:reply.slice(0,40)}); }

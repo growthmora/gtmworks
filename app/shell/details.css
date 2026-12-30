@@ -50,7 +50,7 @@
 /* An Agent's Activity › Conversations (#3707, #4042): each of the reader's Conversations with its gauge and own options. */
 .gw :is(.details, .ag-panel) .agent-convos > .set-hint { margin: 0; padding-inline: 2px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw :is(.details, .ag-panel) .agent-convos__list { gap: 0; }
-.gw :is(.details, .ag-panel) .agent-convo { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 8px; }
+.gw :is(.details, .ag-panel) .agent-convo { min-width: 0; padding: 10px 8px; }
 .gw :is(.details, .ag-panel) .agent-convo + .agent-convo { border-top: 0.5px solid var(--gw-border-2); }
 .gw :is(.details, .ag-panel) .agent-convo__t { margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); line-height: 1.5; color: var(--gw-text-1); overflow-wrap: anywhere; }
 @media (pointer: coarse) { .gw :is(.details, .ag-panel) .agent-convo__link { position: relative; } .gw :is(.details, .ag-panel) .agent-convo__link::before { content: ""; position: absolute; inset: -14px 0; } }

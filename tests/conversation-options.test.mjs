@@ -1,8 +1,9 @@
-import { test } from 'node:test';
+import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { openTurns, readOptions, sendTurn, setOption } from '../lib/engine/turns.mjs';
-import { fake, connection, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+import { contextBuild } from '../lib/engine/turns/options.mjs';
+import { fake, connection, ended, liveOf, onTheFakeEngine, restartHolder } from './conversation-turns-helpers.mjs';
 
 // A Conversation's own options and context gauge (#3707 closing slice): the live session's usage (`session.usage`), its
 // model, fast mode and reasoning display (`config.set` with the session id), and the models the Company offers. Nothing is
@@ -69,18 +70,46 @@ test('the chat reads its model, fast mode, reasoning and context count, and chan
  } finally { fake.settings.profiles.delete('codex-chat'); fake.settings.profiles.set(connection.profile, savedProfile); }
 });
 
-test('a stored Conversation opened afresh resumes on the socket to read its options and usage', async () => {
+// #5521: a session resumed afresh has no context in its usage until its next model call, so the Engine's own breakdown says it.
+const storedChat = async (/** @type {string|null} */ said) => {
  const conversation = randomUUID();
- await openTurns(connection, { conversation, session: null });
- await sendTurn({ conversation, text: 'REPLY saved' });
- await ended(conversation);
- // The holder forgets the chat, as a page opened later finds it; readOptions resumes the stored session.
- const fresh = randomUUID();
- const made = await openTurns(connection, { conversation: fresh, session: null });
- await sendTurn({ conversation: fresh, text: 'REPLY stored' });
- await ended(fresh);
- const read = await readOptions(connection, { conversation: fresh, session: made.session });
+ const made = await openTurns(connection, { conversation, session: null });
+ if (said) { await sendTurn({ conversation, text: `REPLY ${said}` }); await ended(conversation); }
+ // The Engine let the live session go, and the holder forgets the chat, as a page opened later finds it.
+ restartHolder(); fake.settings.chat.live.delete(liveOf(made.session).live);
+ fake.settings.chat.breakdowns.length = 0;
+ return { conversation, session: made.session };
+};
+const wait = contextBuild.wait;
+beforeEach(() => { contextBuild.wait = 5; fake.settings.chat.agentBuilding = 0; });
+after(() => { contextBuild.wait = wait; });
+
+test('a stored Conversation opened afresh resumes on the socket and reads its context, though it has not run since', async () => {
+ const chat = await storedChat('stored');
+ // Its agent is still being built when it is first asked, and the Engine then answers a window of 0.
+ fake.settings.chat.agentBuilding = 2;
+ const read = await readOptions(connection, chat);
  assert.equal(read.state, 'found');
- assert.ok(read.usage.context.max > 0);
- assert.equal(typeof read.usage.context.used, 'number');
+ assert.equal(read.usage.input, 0, 'the resumed session has made no model call');
+ assert.ok(read.usage.context?.used > 36000);
+ assert.deepEqual({ ...read.usage.context, used: 0 }, { used: 0, max: 200000, percent: 18, estimated: true });
+ assert.equal(fake.settings.chat.breakdowns.length, 3);
+ // Its next Turn makes a model call: the usage carries the measured count, and the breakdown is asked no more.
+ await sendTurn({ conversation: chat.conversation, text: 'CALL skills_list {}\nREPLY on' });
+ await ended(chat.conversation);
+ assert.deepEqual((await readOptions(connection, chat)).usage.context, { used: 1200, max: 200000, percent: 1 });
+ assert.equal(fake.settings.chat.breakdowns.length, 3);
+});
+
+test('a session whose agent is never built is asked a fixed number of times, and its options are still read', async () => {
+ const chat = await storedChat('stored');
+ fake.settings.chat.agentBuilding = 100;
+ const read = await readOptions(connection, chat);
+ assert.deepEqual([read.state, read.usage.context, read.options.model], ['found', undefined, 'fake-model']);
+ assert.equal(fake.settings.chat.breakdowns.length, contextBuild.asks);
+});
+
+test('a chat with no turn has no context, though the Engine counts its prompt and tools', async () => {
+ const read = await readOptions(connection, await storedChat(null));
+ assert.deepEqual([read.state, read.usage.context, fake.settings.chat.breakdowns.length], ['found', undefined, 1]);
 });

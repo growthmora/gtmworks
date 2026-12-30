@@ -45,9 +45,10 @@ export function AgentConversations({company,agent,agentName,slug,writer,asked:dr
   {conversations&&(!conversations.length
    ?<div className="panel-card"><p className="panel-empty">{t('agentConversationsEmpty',agentName)}</p></div>
    :<ul className="panel-card agent-convos__list">{conversations.map(chat=><li key={chat.id} className="agent-convo" data-conversation={chat.id}>
-     <p className="agent-convo__t"><Link className="agent-convo__link" href={`/c/${slug}/conversations/${chat.id}`}>{chat.title}</Link></p>
      <ChatOptions company={company} conversation={chat.id} writer={writer} refresh={String(asked)}
-      onPlan={writer?()=>router.push(sayHref(`/c/${slug}/conversations/${chat.id}`,'plan')):undefined}/>
+      onPlan={writer?()=>router.push(sayHref(`/c/${slug}/conversations/${chat.id}`,'plan')):undefined}>
+      <p className="agent-convo__t"><Link className="agent-convo__link" dir="auto" href={`/c/${slug}/conversations/${chat.id}`}>{chat.title}</Link></p>
+     </ChatOptions>
     </li>)}</ul>)}
  </section>;
 }
