@@ -19,6 +19,8 @@ import type { PressNow } from '@/app/conversation/page-press';
 import type { LinkedChat } from '@/app/conversation/linked-chat-row';
 import { useConversationText } from '@/app/conversation/text';
 import { useLiveHeld } from '@/app/live-voice';
+import { ChatChoice } from '@/app/conversation/chat-choice';
+import { openChoice, tellMoved } from '@/lib/chat-choice';
 import { toast } from '@/app/toast';
 import { QueuePanel } from '@/app/conversation/queue';
 import { ShelfPanel } from '@/app/conversation/shelf';
@@ -84,10 +86,13 @@ function bothRefs(own:{current:MessageBoxHandle|null},outer?:Ref<MessageBoxHandl
   if(typeof outer==='function') outer(handle); else if(outer) outer.current=handle;
  };
 }
+// Whether the reader picks this Conversation's model and thinking level (#5604): `now` for one that holds a session, `later` once its
+// first message makes one.
+export type Chooses='now'|'later';
 // The Conversation's Turns run on the Engine's socket, so the box takes any file and links (#1494, #1511).
 // `turn`: the Conversation's Turns run on the Engine's socket, and a message sent while one runs waits in the queue above
 // the box (#1500): the person's browser keeps it, and hands each message to the Engine once the Turn before it ends.
-export function ConversationComposer({company,conversation,record,writer,asked,sending,newest,box,press,usage,sent,steer,turn}:{company:string,conversation:ThreadConversation,record:ConversationRecord|null,writer:boolean,asked:(turn?:string)=>void,sending?:Send,newest?:()=>void,box?:Ref<MessageBoxHandle>,press?:Ref<PressNow|null>,usage:boolean,sent?:()=>void,steer?:Steer,turn?:QueueTurn}) {
+export function ConversationComposer({company,conversation,record,writer,chooses,asked,sending,newest,box,press,usage,sent,steer,turn}:{company:string,conversation:ThreadConversation,record:ConversationRecord|null,writer:boolean,chooses?:Chooses,asked:(turn?:string)=>void,sending?:Send,newest?:()=>void,box?:Ref<MessageBoxHandle>,press?:Ref<PressNow|null>,usage:boolean,sent?:()=>void,steer?:Steer,turn?:QueueTurn}) {
  const {t}=useI18n(); const {c}=useConversationText();
  // A Run waiting on its person's answer is not working (#138): the box keeps its send arrow, as the reference's does.
  const working=record?.asking?null:record?.working; const canStop=record?.canStop;
@@ -248,6 +253,8 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   if(!failure) asked();
   return failure;
  })}:undefined;
+ const used=usage&&(record?.usage?<p className="chat-usage" data-usage title={record.usage.cached?t('conversationUsageCached',count(record.usage.cached)):undefined}>{t(...counted('conversationUsage',record.usage.input+record.usage.output,count(record.usage.input+record.usage.output),count(record.usage.input),count(record.usage.output)))}</p>
+   :<p className="chat-usage" aria-hidden="true">{'\u00a0'}</p>);
  return <>
   {/* The Agent's work above the queue (#1508): its goal, its to-do list and its background processes, on the socket only. */}
   {turn&&<ShelfPanel company={company} conversation={conversation.id} agent={conversation.agent_name} agentId={conversation.agent_id} person={turn.person} busy={turn.busy} writer={writer}/>}
@@ -317,6 +324,8 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
     }
     const {failure,answer}=await runSlash<CommandAnswer>(commandsRoute,{company,conversation:conversation.id,...(conversation.agent_id?{agent:conversation.agent_id}:{}),text:typed,sendKey,...carryOf(carries)});
     if(failure||!answer) return failure??'conversationFailed';
+    // /model and /reasoning open the control under the box (#5604); a chat with no session yet draws none.
+    if(answer.state==='control') return openChoice(conversation.id)?null:{blocked:t(refusalKey('fresh'),answer.name),name:answer.name};
     if(answer.state==='refused') return {blocked:t(refusalKey(answer.who),answer.name),name:answer.name};
     // /undo (#1509): the session lost its last turns, so the page reads it again; the message taken back is in the box.
     if(answer.state==='prefill') {
@@ -333,6 +342,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
      return answer.state==='busy'&&/\s/.test(typed)?{fill:typed}:null;
     }
     if(answer.state==='started') {
+     tellMoved(conversation.id,answer.moved);
      // A Turn a command starts may come with the Engine's notice (/moa's model for this one Turn): a line of its own.
      if(answer.notice) noted({name:answer.name,output:answer.notice});
      // Drawn as any message sent, while its Turn works, by the words the session will hold (/moa's are without the
@@ -346,7 +356,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    // Another person's reply runs that this page has not heard of yet (#3903): the message waits as one sent once it had.
    return answered==='conversationOthersTurn'&&canWait?wait():answered;
   }}/>:<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
-  {usage&&(record?.usage?<p className="chat-usage" data-usage title={record.usage.cached?t('conversationUsageCached',count(record.usage.cached)):undefined}>{t(...counted('conversationUsage',record.usage.input+record.usage.output,count(record.usage.input+record.usage.output),count(record.usage.input),count(record.usage.output)))}</p>
-   :<p className="chat-usage" aria-hidden="true">{'\u00a0'}</p>)}
+  {chooses&&writer&&(chooses==='now'||record?.messages.some(message=>message.row!==undefined))
+   ?<div className="composer-foot"><ChatChoice key={conversation.id} company={company} conversation={conversation.id} running={!!turn?.busy&&!turn.held} held={!!turn?.held}/>{used}</div>:used}
  </>;
 }

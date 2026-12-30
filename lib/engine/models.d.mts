@@ -11,3 +11,7 @@ export function readUsage(connection:import('../engine.mjs').EngineConnection):P
 export function readLimits(connection:import('../engine.mjs').EngineConnection):Promise<Record<string,string>|null>;
 export function readAccountLimits(connection:import('../engine.mjs').EngineConnection):Promise<Record<string,string|null>|null>;
 export function readSideJobRefusals(connection:import('../engine.mjs').EngineConnection):Promise<{state:'found',refusals:Record<string,string>}|{state:'older'|'refused'|'unreachable'|'failed',refusals:null}>;
+export type OfferedModel={provider:string,providerName:string,model:string,levels:string[]};
+type ListedModel=import('../engine.mjs').AgentModels['models'][number]&{levels?:string[]};
+export type Offered=(rows:ListedModel[])=>ListedModel[]|null|Promise<ListedModel[]|null>;
+export function readOffered(connection:import('../engine.mjs').EngineConnection,offered:Offered):Promise<OfferedModel[]|null>;
