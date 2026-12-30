@@ -2,7 +2,7 @@ import { after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { openTurns, readOptions, sendTurn, setOption } from '../lib/engine/turns.mjs';
-import { contextBuild } from '../lib/engine/turns/options.mjs';
+import { agentBuild, contextBuild } from '../lib/engine/turns/options.mjs';
 import { fake, connection, ended, liveOf, onTheFakeEngine, restartHolder } from './conversation-turns-helpers.mjs';
 
 // A Conversation's own options and context gauge (#3707 closing slice): the live session's usage (`session.usage`), its
@@ -44,7 +44,8 @@ test('the chat reads its model, fast mode, reasoning and context count, and chan
  assert.equal(moved.state, 'saved');
  assert.deepEqual([moved.options.model, moved.options.provider], ['fake-model', 'openai-codex']);
  assert.equal(fake.settings.chat.modelSets.length, 1);
- assert.equal(fake.settings.chat.modelSets[0].value, 'fake-model --provider openai-codex');
+ // The chat keeps how much it thinks with its new model.
+ assert.equal(fake.settings.chat.modelSets[0].value, 'fake-model --provider openai-codex --reasoning medium');
  assert.equal(fake.settings.chat.modelSets[0].confirmed, true);
  assert.equal(liveOf(opened.session).model, 'fake-model');
  assert.deepEqual(fake.settings.profiles.get('chat'), profileBefore, 'the Agent profile is left as it was');
@@ -102,8 +103,8 @@ const storedChat = async (/** @type {string|null} */ said) => {
  return { conversation, session: made.session };
 };
 const wait = contextBuild.wait;
-beforeEach(() => { contextBuild.wait = 5; fake.settings.chat.agentBuilding = 0; });
-after(() => { contextBuild.wait = wait; });
+beforeEach(() => { contextBuild.wait = agentBuild.wait = 5; fake.settings.chat.agentBuilding = 0; });
+after(() => { contextBuild.wait = agentBuild.wait = wait; });
 
 test('a stored Conversation opened afresh resumes on the socket and reads its context, though it has not run since', async () => {
  const chat = await storedChat('stored');
@@ -128,6 +129,21 @@ test('a session whose agent is never built is asked a fixed number of times, and
  const read = await readOptions(connection, chat);
  assert.deepEqual([read.state, read.usage.context, read.options.model], ['found', undefined, 'fake-model']);
  assert.equal(fake.settings.chat.breakdowns.length, contextBuild.asks);
+});
+
+// A resumed session builds its agent behind the answer, with what its stored row holds: a choice made before would be lost.
+test('a chat just resumed takes an effort or fast mode only once its agent is built, and says so when it never is', async () => {
+ for (const [key, value] of [['effort', 'low'], ['fast', true]]) {
+  const chat = await storedChat('stored');
+  fake.settings.chat.agentBuilding = 8;
+  assert.equal((await setOption(connection, { ...chat, key, value })).state, 'saved', key);
+  assert.equal(fake.settings.chat.agentBuilding, 0, key);
+ }
+ const chat = await storedChat('stored');
+ fake.settings.chat.agentBuilding = 1000;
+ assert.deepEqual(await setOption(connection, { ...chat, key: 'effort', value: 'low' }), { state: 'unreachable' });
+ const read = await readOptions(connection, { ...chat, models: true });
+ assert.deepEqual([read.state, read.options.reasoningEffort], ['found', ''], 'no level is told as the chat\'s own');
 });
 
 test('a chat with no turn has no context, though the Engine counts its prompt and tools', async () => {
