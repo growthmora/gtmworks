@@ -57,6 +57,11 @@ services:
       # 108 bytes for a Unix socket, so the worker's first command failed (CI run 45854207378). This is the root
       # profile's own scratch, the one the gateway's Conversations already use, so only the workers move.
       TMPDIR: /opt/data/cache/scratch
+      # Hermes tells an Agent that a command may run for ten minutes before it (tools/terminal_tool.py FOREGROUND_MAX_TIMEOUT,
+      # 600), and gives up on any tool after seven (agent/tool_executor.py): a command of eight was told as "timed out after
+      # 420.0s", with nothing it had printed, while it ran on to its end unseen. This is the longest a command may take and a
+      # minute to end in. Stop ends it before, as always.
+      HERMES_CONCURRENT_TOOL_TIMEOUT_S: 660
       # Where Hermes looks for Codex's chats to import (hermes_cli/foreign_sessions.py). In their usual place, ~/.codex, its
       # files route takes nothing since v1: that folder holds Codex's sign-in too. No Codex runs in an Engine, so this one
       # holds only the chats a person gives gtmworks to import (lib/engine/turns/import.mjs), each for the moment it is read.
