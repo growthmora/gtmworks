@@ -337,6 +337,25 @@ test('a release GitHub marks prerelease is never the latest stable one, also whe
  assert.equal(oneLine.file('.gtmworks-version'),'v1.10.0\n');
 });
 
+// A fresh server is installed on the newest stable release, which may be older than the backup put on it: a restore that
+// names no release once put a later release's database and Agents' data under it.
+test('a restore with no --version refuses a backup a later release made, before anything changes', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const archive=join(m.root,'newer.tgz');
+ writeFileSync(archive,'archive');
+ m.clear();
+ const refused=m.gtmworks(['restore',archive],{extra:{ARCHIVE_MIGRATIONS:'001.sql 999_later.sql'}});
+ assert.equal(refused.status,1);
+ assert.ok(refused.stderr.includes(`${archive} holds migrations that the release ${m.dir} runs does not carry (999_later.sql): a later release made it. Nothing was changed.`),refused.stderr);
+ assert.match(refused.stderr,/gtmworks update, or gtmworks update --channel main/);
+ assert.deepEqual(m.installer(),[],'the installer is never asked to restore');
+ assert.doesNotMatch(m.docker(),/ (down|stop)( |$)|^volume rm /m);
+ // The same backup goes in once the install runs a release that carries its migrations.
+ ok(m.gtmworks(['restore',archive]));
+ assert.deepEqual(m.steps(),['restore']);
+});
+
 test('gtmworks restore --version goes back: backs up the current data, makes the install anew and restores the archive', t => {
  const m=machine(t);
  ok(m.line());

@@ -649,7 +649,10 @@ gtmworks restore backups/gtmworks-<date>-<number>.tgz
 
 Restore only accepts an empty install, and refuses any other before it stops anything: install the same release as the backup
 first, then restore the trusted archive (or, on a running install, use
-`gtmworks restore <archive> --version vX.Y.Z` as Update describes). It replaces that
+`gtmworks restore <archive> --version vX.Y.Z` as Update describes). A backup that a
+later release made is refused too, before anything changes: move the install to that
+release or a newer one first (`gtmworks update`, or `gtmworks update --channel main`
+for a backup of a main build), then restore it. It replaces that
 empty install's volumes, each Engine's key (`.engines/`) and `.env.install`, including its keys and origin settings,
 and restarts the stack, every Company's Engine included: each Company comes back on
 its own Engine, in that Engine's own container with its own network, volume and key,

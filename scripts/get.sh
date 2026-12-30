@@ -1312,8 +1312,8 @@ check_archive_settings() {
 # Plan board Add-on's own migrations are read too, as plan-board/<name> (#1790): its schema is the install's as much as
 # gtmworks's, so a go-back across one takes the archive's release.
 archive_migrations() {
-  db_image=$(sed -n '/^  db:$/,/^  [^ ]/s/^    image: //p' "$stage/docker-compose.install.yml" | head -n 1)
-  [ -n "$db_image" ] || fail "The compose file of gtmworks $version names no database image. Nothing was changed."
+  db_image=$(sed -n '/^  db:$/,/^  [^ ]/s/^    image: //p' "${1:-$stage/docker-compose.install.yml}" | head -n 1)
+  [ -n "$db_image" ] || fail "The compose file of gtmworks ${version:-$(recorded)} names no database image. Nothing was changed."
   read_out=$(docker run --rm -i --user postgres --entrypoint sh "$db_image" -ec '
     mkdir -p /tmp/check/var/lib/postgresql && cd /tmp/check
     tar -xzf - var/lib/postgresql/data
@@ -1330,6 +1330,22 @@ archive_migrations() {
   printf '%s\n' "$read_out" | grep -q '1: migrations = "' || fail "Could not read the migrations in $archive. Nothing was changed."
   printf '%s\n' "$read_out" | sed -n 's/.*1: migrations = "\([^"]*\)".*/\1/p' | head -n 1 | tr ' ' '\n' | grep . || true
   printf '%s\n' "$read_out" | sed -n 's/.*: addon = "\([^"]*\)".*/\1/p' || true
+}
+# A backup a later release made, put back by the release this install runs, would leave that release on a schema and on
+# Agents' data it was never built for: a fresh server is installed on the newest stable release, older than a backup of a
+# main build. Read before anything stops, as a restore --version reads it. An install that runs no whole release is left
+# to install.sh, which takes no restore into one.
+refuse_newer_archive() {
+  release_ref=$(cat .install-release 2> /dev/null || true)
+  [ -n "$release_ref" ] || return 0
+  new_stage
+  archived=$(archive_migrations "$dir/docker-compose.install.yml")
+  carried=$(carried_for "$archived" "$dir/docker-compose.install.yml") || fail "Could not read the migrations of $release_ref. Nothing was changed."
+  # What a switch of the pages applied before it went back to this very release (#4495), as in refuse_older.
+  [ "$(sed -n 1p "$ahead_file" 2> /dev/null)" != "$release_ref" ] || carried="$carried
+$(sed 1d "$ahead_file")"
+  missing=$(missing_from "$carried" "$archived" | tr '\n' ' ')
+  [ -z "$missing" ] || fail "$archive holds migrations that the release $dir runs does not carry (${missing% }): a later release made it. Nothing was changed. Move this install to that release or a newer one first (gtmworks update, or gtmworks update --channel main for a backup of a main build), then restore it again."
 }
 confirm() {
   [ "$yes" = no ] || return 0
@@ -1455,6 +1471,7 @@ op_restore() {
   # backup is never used again (#4451, kept_backup).
   if [ -z "$version" ]; then
     not_restoring
+    refuse_newer_archive
     rm -f "$waiting_record"
     run_installer restore "$archive"
     stamp_generation || incomplete=yes
