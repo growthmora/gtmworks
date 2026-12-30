@@ -15,7 +15,7 @@ import { readOrder } from '@/lib/read-order';
 import { snoozePresets } from '@/lib/sidebar.mjs';
 import { workDate } from '@/lib/work-date.mjs';
 
-// The questions Agents left for the reader (#5559, ADR 0102), each a card whole enough to answer with no chat opened: who asks and since
+// The questions Agents left for the reader (#5559, ADR 0103), each a card whole enough to answer with no chat opened: who asks and since
 // when, the question, its facts, the Agent's pick, what happens without an answer, then the answers. A press, or words, goes to the
 // server with the version the card showed; one that has changed since sends nothing, and the card says so over its new words. The cards
 // follow the database while the page is open, so one answered in the chat, or in another browser, leaves by itself. While nobody can tell whether an answer went, only that one can be sent again.

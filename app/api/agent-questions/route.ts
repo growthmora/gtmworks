@@ -6,7 +6,7 @@ import { routePermission } from '@/lib/route-permissions.mjs';
 import { supabase } from '@/lib/supabase';
 import { isUuid } from '@/lib/uuid.mjs';
 
-// The questions Agents left for the person signed in (#5559, ADR 0102). GET reads those that wait on them, as their Inbox shows them,
+// The questions Agents left for the person signed in (#5559, ADR 0103). GET reads those that wait on them, as their Inbox shows them,
 // or, with `ids`, those a chat draws at the end of its replies, for whoever may read that chat. POST is their own answer, sent to the
 // chat the question came from as their message, or a question put off to the next day. Whose each question is, and that a Viewer sends
 // nothing, the database says; the Agent's own route is app/api/agent-question-tool.

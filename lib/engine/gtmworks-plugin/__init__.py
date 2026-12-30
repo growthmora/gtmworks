@@ -60,7 +60,7 @@ the main Agent for an AI act on one, whose suggestion it hands with a fourth (#1
 read this card, read this board, comment on this card, each with the grant gtmworks handed the plugin for that Run's
 session, and refused in any other (plan.py).
 
-A question an Agent leaves for the person whose message it answers (#5559, ADR 0102) waits in that person's Inbox, in gtmworks's
+A question an Agent leaves for the person whose message it answers (#5559, ADR 0103) waits in that person's Inbox, in gtmworks's
 own database, until it is answered, withdrawn or its day passes; the Engine's own question ends with its Turn (questions.py).
 
 What Hermes tells an Agent to open on the Engine's own disk, a Skill's scripts or the whole of a long answer, is copied into

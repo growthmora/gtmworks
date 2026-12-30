@@ -1,5 +1,5 @@
 file: `agent-questions.spec.ts`
-promise: A question an Agent leaves stands whole in its person's Inbox and in no other Member's; a press there sends one message in their name to the chat it came from, behind a Turn that runs, once from two browsers and never for words that have changed; an answer in the chat closes it; put off, it leaves the count and comes back; and it outlives a compaction, an Engine that started again and an archived chat (#5559, ADR 0102).
+promise: A question an Agent leaves stands whole in its person's Inbox and in no other Member's; a press there sends one message in their name to the chat it came from, behind a Turn that runs, once from two browsers and never for words that have changed; an answer in the chat closes it; put off, it leaves the count and comes back; and it outlives a compaction, an Engine that started again and an archived chat (#5559, ADR 0103).
 runtime: 45 s
 also guarded by: components/question-cards.test.tsx (how the cards draw, at 390 px too)
 also guarded by, plugin-questions.test.mjs (the tool's own code)

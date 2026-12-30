@@ -1,4 +1,4 @@
--- #5559 (ADR 0102): a question an Agent leaves for one person, which waits in that person's Inbox until it is answered, withdrawn, or
+-- #5559 (ADR 0103): a question an Agent leaves for one person, which waits in that person's Inbox until it is answered, withdrawn, or
 -- its day passes. What is asked of a person, by whom, and what they answered is about people, so it is gtmworks's (ADR 0033, ADR 0039);
 -- it holds only what the Agent gave its tool, and no message of the Engine's. Nobody reads or writes the table by itself: a person
 -- goes through the functions below as themselves, an Agent through agent_question_for_agent, which the server alone may call.
@@ -37,7 +37,7 @@ create table public.agent_questions (
  constraint agent_questions_end_check check ((state = 'open') = (ended_at is null) and (state = 'answered') = (answer is not null) and (state = 'answered') = (answered_in is not null) and (state = 'withdrawn') = (why is not null)),
  constraint agent_questions_sending_check check ((sending is null) = (sending_since is null) and (sending is null) = (sending_answer is null))
 );
-comment on table public.agent_questions is 'What an Agent asked one person and left in their Inbox (#5559, ADR 0102): the question as the Agent gave it, the chat it came from (none for a Team chat), the day it closes with nothing done, and how it ended. `version` counts its wordings, so an answer is for the words that were read; `sending` is the one answer on its way to the chat.';
+comment on table public.agent_questions is 'What an Agent asked one person and left in their Inbox (#5559, ADR 0103): the question as the Agent gave it, the chat it came from (none for a Team chat), the day it closes with nothing done, and how it ended. `version` counts its wordings, so an answer is for the words that were read; `sending` is the one answer on its way to the chat.';
 create index agent_questions_person on public.agent_questions(company_id, person_id, state);
 create index agent_questions_agent on public.agent_questions(company_id, agent_id);
 create index agent_questions_people on public.agent_questions(person_id);

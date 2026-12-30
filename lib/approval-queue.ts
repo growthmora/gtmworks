@@ -37,7 +37,7 @@ const queue=cache(async(db:Awaited<ReturnType<typeof supabase>>,company:string,p
  const items=((listResult.data || []) as WaitingItem[]).filter(item=>!switchedOff(item));
  return {items,waiting:items.length,available:!listResult.error};
 });
-// The questions Agents left that wait on this person (#5559, ADR 0102), each whole, newest first: the Inbox draws them as cards, and the
+// The questions Agents left that wait on this person (#5559, ADR 0103), each whole, newest first: the Inbox draws them as cards, and the
 // list above holds a row for each, which the counts and Home read.
 export async function questionsWaiting(db:Awaited<ReturnType<typeof supabase>>,company:string):Promise<{questions:Question[],available:boolean}> {
  const {data,error}=await db.rpc('agent_questions_waiting',{c:company});

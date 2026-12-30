@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(82);
--- #5559 (ADR 0102): a question an Agent leaves for the person whose message its Turn answers waits on that person alone, until it is
+-- #5559 (ADR 0103): a question an Agent leaves for the person whose message its Turn answers waits on that person alone, until it is
 -- answered, withdrawn or its day passes; an answer is for the words that were read and goes once; nobody's Turn leaves none.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('a5559000-0000-4000-8000-000000000001','10000000-0000-0000-0000-000000000001','e5559000-0000-4000-8000-000000000001','Nora',false,'nora-asks'),

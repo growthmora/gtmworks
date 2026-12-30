@@ -8,7 +8,7 @@ import { laneHermes } from './lane-hermes';
 import { webOriginOf } from './lane.mjs';
 import { signIn } from './sign-in';
 
-// #5559 (ADR 0102): a question an Agent leaves waits in its person's Inbox until it ends, and an answer there starts the work in the
+// #5559 (ADR 0103): a question an Agent leaves waits in its person's Inbox until it ends, and an answer there starts the work in the
 // chat it came from. The fake Engine runs the tool (fake-questions.mjs) against gtmworks's own route; the tool's own code is
 // plugin-questions.test.mjs's, the database's rules supabase/tests/agent_questions.sql's, and how the cards draw, at 390 px too,
 // components/question-cards.test.tsx's.

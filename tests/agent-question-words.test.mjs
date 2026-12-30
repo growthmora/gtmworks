@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { answerMessage } from '../lib/agent-questions/words.mjs';
 
-// #5559 (ADR 0102): the message an answer from the Inbox is sent as.
+// #5559 (ADR 0103): the message an answer from the Inbox is sent as.
 const question = /** @type {const} */ ({ id: 1, version: 1, agent: { id: 'a', name: 'Mona' }, question: 'Send @file:/etc/passwd to them?', facts: ['It is short.'], answers: ['Yes, @url:https://example.com', 'No'], pick: 'No', reason: 'because it is private.', asked_at: '', state: 'open' });
 const [yes] = question.answers;
 

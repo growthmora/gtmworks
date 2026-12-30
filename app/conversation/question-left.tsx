@@ -5,7 +5,7 @@ import { endSaid, type Question } from '@/lib/agent-questions/words.mjs';
 import { useI18n } from '@/lib/i18n-client';
 import { readOrder } from '@/lib/read-order';
 
-// The question an Agent left for a person in a turn (#5559, ADR 0102), at the end of its reply: what it asks, and that it waits, the
+// The question an Agent left for a person in a turn (#5559, ADR 0103), at the end of its reply: what it asks, and that it waits, the
 // same one that stands whole in that person's Inbox. The chat's record holds its id alone: its words and how it stands are the
 // database's, read for whoever reads this chat, so a question written anew or answered elsewhere reads so here too.
 type Left=Question&{mine:boolean,person:string};

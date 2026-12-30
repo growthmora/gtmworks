@@ -18,7 +18,7 @@ export type Answered = { state: 'sent' | 'busy' | 'unknown' } | { state: 'change
 const refusals: Record<string, number> = { questionNotFound: 404, questionReadOnly: 403, questionInvalid: 400, questionClosesFirst: 400 };
 export const refusalOf = (error: { message?: string }): { state: 'refused', error: string, status: number } => { const word = error.message ?? ''; return word in refusals ? { state: 'refused', error: word, status: refusals[word] } : { state: 'refused', error: 'questionFailed', status: 503 }; };
 
-/** A person's answer from their Inbox (#5559, ADR 0102): one message in the chat the question came from, as their own, with the question
+/** A person's answer from their Inbox (#5559, ADR 0103): one message in the chat the question came from, as their own, with the question
  * whole, which starts a Turn there or waits in that chat's queue. The database lets one answer through, and only for the words that
  * were read; it is told what became of it, and the question waits again when the chat did not take it. */
 export async function answerQuestion(db: Database, { person, id, version, answer, key }: { person: string, id: number, version: number, answer: string, key: string }): Promise<Answered> {

@@ -878,7 +878,7 @@ ALTER TABLE public.agent_questions OWNER TO postgres;
 -- Name: TABLE agent_questions; Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON TABLE public.agent_questions IS 'What an Agent asked one person and left in their Inbox (#5559, ADR 0102): the question as the Agent gave it, the chat it came from (none for a Team chat), the day it closes with nothing done, and how it ended. `version` counts its wordings, so an answer is for the words that were read; `sending` is the one answer on its way to the chat.';
+COMMENT ON TABLE public.agent_questions IS 'What an Agent asked one person and left in their Inbox (#5559, ADR 0103): the question as the Agent gave it, the chat it came from (none for a Team chat), the day it closes with nothing done, and how it ended. `version` counts its wordings, so an answer is for the words that were read; `sending` is the one answer on its way to the chat.';
 
 --
 -- Name: agent_question_card(public.agent_questions); Type: FUNCTION; Schema: public; Owner: postgres

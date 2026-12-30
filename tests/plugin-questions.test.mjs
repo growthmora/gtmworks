@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentQuestionAnswer } from '../lib/agent-questions/agent.mjs';
 
-// #5559 (ADR 0102): the tool an Agent leaves a question with (lib/engine/gtmworks-plugin/questions.py), run as the Engine runs it,
+// #5559 (ADR 0103): the tool an Agent leaves a question with (lib/engine/gtmworks-plugin/questions.py), run as the Engine runs it,
 // against gtmworks's own route (lib/agent-questions/agent.mjs). The database behind it is a stand-in that knows whose message is
 // whose; the real one's rules are supabase/tests/agent_questions.sql's.
 const plugin = join(dirname(fileURLToPath(import.meta.url)), '../lib/engine/gtmworks-plugin');

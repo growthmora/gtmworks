@@ -378,7 +378,7 @@ _Avoid_: global, system-wide, default
 What waits for one person: the Tasks of the Kanban board that wait on them (a question, a Review they may decide), agents' questions and requests, and what they were mentioned in. Includes notifications and My work. Decided and not built yet (ADR 0101): a Goal, a Strategy or a Decision that an Agent asks them to agree to waits there too, and what the main Agent agreed to by itself is told there.
 
 **Left question / سؤال متساب**:
-A decision an Agent needs from one person, left with its tool so that it waits in that person's Inbox until they answer, the Agent withdraws it, or the day it named passes with nothing done (ADR 0102). It holds the question, its facts, two to four answers and the Agent's pick, and an answer from the Inbox is that person's own message in the chat it came from. The Engine's own question (`clarify`) is another thing: it is asked of a person who is in the chat, holds the Turn open and ends with it. A Task that waits on a person is a third, and is a Card's.
+A decision an Agent needs from one person, left with its tool so that it waits in that person's Inbox until they answer, the Agent withdraws it, or the day it named passes with nothing done (ADR 0103). It holds the question, its facts, two to four answers and the Agent's pick, and an answer from the Inbox is that person's own message in the chat it came from. The Engine's own question (`clarify`) is another thing: it is asked of a person who is in the chat, holds the Turn open and ends with it. A Task that waits on a person is a third, and is a Card's.
 _Avoid_: clarify, approval, request, notification
 
 **Alert / تنبيه**:
