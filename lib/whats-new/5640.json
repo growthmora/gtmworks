@@ -1,5 +1,5 @@
 {
  "issue": 5640,
  "date": "2026-12-30",
- "en": { "title": "See what fills a chat's context with /context", "body": "Type /context in a chat or a Team chat to see how much the instructions, the tools and the conversation take, or /context all for each toolset. A command's answer of several lines now keeps its lines in a Team chat too, and reads from its start on a phone." }
+ "en": { "title": "See what fills a chat's context with /context", "body": "Type /context in a chat or a Team chat to see how much the instructions, the tools and the conversation take, or /context all for each toolset. Managers and Administrators also see which model it is. A command's answer of several lines now keeps its lines in a Team chat too, and reads from its start on a phone." }
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { argumentsFor, commandRoles, commandsFor, mayRun, typedCommand } from '../lib/engine-commands.mjs';
+import { argumentsFor, commandRoles, commandsFor, mayRun, readableBy, typedCommand } from '../lib/engine-commands.mjs';
 import { writesMessage } from '../lib/skill-invocation.mjs';
 
 // The commands gate of ADR 0046 item 5 (#1490), held to the pinned Engine's own catalogue as the probe recorded it
@@ -408,4 +408,12 @@ test('/model and /reasoning stand for the control of one\'s own private Conversa
  const quick={...catalogue,quick:['/brain'],quickAliases:{'/brain':'/model'}};
  assert.deepEqual(typedCommand('manager','/brain',quick),{kind:'control',name:'/model',arg:''});
  assert.equal(typedCommand('manager','/brain big',quick).who,'control');
+});
+
+test('/context names the chat\'s model and Provider only to who may pick them (#5604)', () => {
+ const said='Conversation: 2 messages\n  user: 1, assistant: 1\nModel: some/model-1\nProvider: auto\n\nContext window: 19,924 / 128,000 tokens (16%)';
+ for(const role of ['manager','owner']) assert.equal(readableBy(role,'/context',said),said);
+ assert.equal(readableBy('contributor','/context',said),'Conversation: 2 messages\n  user: 1, assistant: 1\n\nContext window: 19,924 / 128,000 tokens (16%)');
+ // Another command's words are left as they are.
+ assert.equal(readableBy('contributor','/version',said),said);
 });

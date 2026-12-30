@@ -551,7 +551,7 @@ test('/moa as a new chat\'s first message is one message, with its notice',async
 test('a long command answer keeps its lines in a Team chat and a Conversation, read from their start at both widths',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh(contributor);
- fake.settings.chat.outputs.set('context','Conversation: 2 messages\n  user: 1, assistant: 1\n\nContext window: 19,924 / 128,000 tokens (16%)');
+ fake.settings.chat.outputs.set('context','Conversation: 2 messages\n  user: 1, assistant: 1\nModel: fake-model\nProvider: auto\n\nContext window: 19,924 / 128,000 tokens (16%)');
  await signIn(page,'reviewer@example.com',`/c/rs-learning/team/${agent}`);
  for(const path of [`/c/rs-learning/team/${agent}`,`/c/rs-learning/conversations/${conversation}`]) {
   // A full load each time: what one page loaded must not stand in for the other's.
@@ -561,6 +561,9 @@ test('a long command answer keeps its lines in a Team chat and a Conversation, r
   await run(page,'/context');
   const out=noteOf(page,'/context').locator('.turn-note__out');
   await expect(out).toContainText('Context window',{timeout:20000});
+  // A Contributor reads no chat's model or Provider (#5604).
+  await expect(out).not.toContainText('fake-model');
+  await expect(out).not.toContainText('Provider');
   for(const width of [1440,390]) {
    await page.setViewportSize({width,height:width===390?844:900});
    await expect(out,`${path} at ${width}`).toHaveCSS('white-space','pre-wrap');
