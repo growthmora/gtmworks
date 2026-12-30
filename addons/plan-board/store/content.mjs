@@ -132,6 +132,17 @@ export async function onBoardNow(db,board) {
  const answered=(/** @type {string} */ answer)=>rows.filter(row=>row.answer===answer).map(row=>({card:row.card_id,reasons:row.reasons,note:row.note,allowed:row.allowed_at!==null,by:row.answeredName,at:iso(row.answered_at)}));
  return {changes:answered('changes'),rejected:answered('rejected'),hold:rows.filter(row=>row.held_at).map(row=>({card:row.card_id,reason:row.held_reason,by:row.heldName,at:iso(row.held_at)}))};
 }
+/**
+ * Refuses a rule's run on an answer that no longer stands (#5657), read under the board's lock as the run acts: a newer
+ * submission of the card is there (`answerReplaced`), or what was answered is not what the card holds any more
+ * (`answerChanged`). @param {Connection} db @param {string} submission
+ */
+export async function answerStands(db,submission) {
+ const [found]=await db.query(`select s.changed_at is not null as changed,exists(select 1 from plan_board.content_submissions newer where newer.card_id=s.card_id and newer.version>s.version) as replaced
+  from plan_board.content_submissions s where s.id=$1`,[submission]);
+ if(!found||found.replaced) throw new Refused(409,'answerReplaced');
+ if(found.changed) throw new Refused(409,'answerChanged');
+}
 /** What a card's page and an answer to its writes read: its submissions, and what the person asking may do with them now. @param {Connection} db @param {Asker} by @param {any} card its id, board and whether it is a mirror */
 async function cardRead(db,by,card) {
  const access=await accessOf(db,by,card.board), reviewer=await reviewerOf(db,card.board), submissions=await submissionsOf(db,card.id), [newest]=submissions;

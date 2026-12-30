@@ -32,7 +32,8 @@ export const starts = { when: 'menu-panels', after: ['custom-fields'] };
 /**
  * What other areas add to the rules (#1393): buttons add their triggers and reports their action, each
  * { kind (the editor's choice), word, fresh(), draw(box, part, id), said(part), of(part) (whether a trigger or action is
- * theirs), and for a trigger nameWord (its editor's name field) and deleteWords ({sure, said}) }; and the report
+ * theirs), and for a trigger nameWord (its editor's name field), deleteWords ({sure, said}) and warns(trigger) (why it acts
+ * nowhere as it stands, #5657) }; and the report
  * templates' parts, { group, draw() }.
  * `ruleListeners` are told when the board's rules change.
  */
@@ -55,7 +56,8 @@ export const dateChoices = { later: 'ruleOnLater', today: 'ruleOnToday', tomorro
 export const cardEventWords = { added: 'automationEventAdded', created: 'automationEventCreated', moved: 'automationEventMoved', completed: 'ruleEv_completed',
   incompleted: 'ruleEv_incompleted', labelAdded: 'ruleEv_labelAdded', labelRemoved: 'ruleEv_labelRemoved', memberJoined: 'ruleEv_memberJoined', memberLeft: 'ruleEv_memberLeft',
   attachmentAdded: 'ruleEv_attachmentAdded', commentPosted: 'ruleEv_commentPosted', checklistAdded: 'ruleEv_checklistAdded', itemAdded: 'ruleEv_itemAdded',
-  itemChecked: 'ruleEv_itemChecked', itemUnchecked: 'ruleEv_itemUnchecked', fieldSet: 'ruleEv_fieldSet', fieldCleared: 'ruleEv_fieldCleared' };
+  itemChecked: 'ruleEv_itemChecked', itemUnchecked: 'ruleEv_itemUnchecked', fieldSet: 'ruleEv_fieldSet', fieldCleared: 'ruleEv_fieldCleared',
+  contentAccepted: 'ruleEv_contentAccepted', contentChanges: 'ruleEv_contentChanges', contentRejected: 'ruleEv_contentRejected' };
 /** The events about a Custom Field: offered only while the board has them on. */
 export const fieldEvents = ['fieldSet', 'fieldCleared'];
 /** What each of those that name one thing names: a label, a person or a Custom Field. */
@@ -74,7 +76,7 @@ const reasons = { cardGone: 'ruleCardGone', listGone: 'ruleListGone', notFound: 
   closeInvalid: 'ruleIncomplete', nameMissing: 'ruleIncomplete', valueInvalid: 'ruleIncomplete', listRuleActions: 'ruleNotOnList', featureOff: 'customFieldsOff',
   listInvalid: 'ruleIncomplete', labelInvalid: 'ruleIncomplete', personInvalid: 'ruleIncomplete', messageMissing: 'ruleIncomplete', daysInvalid: 'ruleIncomplete',
   dateInvalid: 'ruleIncomplete', dayInvalid: 'ruleIncomplete', timeInvalid: 'ruleIncomplete', zoneInvalid: 'ruleIncomplete', titleInvalid: 'ruleIncomplete', amountInvalid: 'ruleIncomplete', sortInvalid: 'ruleIncomplete',
-  boardInvalid: 'ruleBoardInvalid', fieldInvalid: 'ruleIncomplete', adminOnly: 'rulesAdminsOnly' };
+  answerReplaced: 'ruleAnswerReplaced', answerChanged: 'ruleAnswerChanged', boardInvalid: 'ruleBoardInvalid', fieldInvalid: 'ruleIncomplete', adminOnly: 'rulesAdminsOnly' };
 export { reasons };
 export const reasonSaid = reason => reasons[reason] ? t(reasons[reason]) : failedWith({ reason });
 export const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -372,12 +374,15 @@ const ruleList = rules => {
   const shared = sharedMaker(rules);
   return [shared && el('p', { class: 'note rules-maker', text: t('ruleMadeBy', shared.name ?? '…') }), el('ul', { class: 'rules' }, rules.map(rule => ruleItem(rule, !shared)))];
 };
+/** Why a rule or button acts nowhere on the board as it stands, though it is on (#5657), or nothing. */
+const warned = rule => moreTriggers.find(one => one.of(rule.trigger))?.warns?.(rule.trigger);
 /** One rule in the list: its name and switch, what it does, who it runs as (`said`) and when it last ran, and its controls. */
 const ruleItem = (rule, said) => el('li', { class: 'rule', 'data-rule': rule.id, 'data-state': rule.stopped ? 'stopped' : rule.enabled ? 'on' : 'off' },
     el('div', { class: 'rule-head' }, el('strong', { dir: 'auto', id: `rule-name-${rule.id}`, text: rule.name }),
       el('button', { type: 'button', role: 'switch', class: 'check', id: `rule-on-${rule.id}`, 'aria-checked': String(rule.enabled && !rule.stopped), 'aria-labelledby': `rule-name-${rule.id}`,
         disabled: !mayChange(), title: stateSaid(rule), onclick: () => turn(rule, !(rule.enabled && !rule.stopped)) })),
     rule.stopped && el('p', { class: 'note rule-stopped', text: stateSaid(rule) }),
+    !rule.stopped && warned(rule) && el('p', { class: 'note rule-stopped', 'data-warns': '', text: warned(rule) }),
     el('p', { class: 'rule-says', dir: 'auto', text: `${triggerSaid(rule.trigger)}: ${rule.actions.map(actionSaid).join(t('ruleJoiner'))}` }),
     (said || rule.lastRun) && el('p', { class: 'note', text: [said && t('ruleMadeBy', rule.maker.name ?? '…'), rule.lastRun && t('ruleLastRan', when(rule.lastRun.at))].filter(Boolean).join(' · ') }),
     mayChange() && el('div', { class: 'row' },
@@ -521,7 +526,11 @@ export function drawAutomation() {
 const headButton = el('button', { type: 'button', class: 'board-menu-button', id: 'automation-button', 'aria-haspopup': 'dialog', 'aria-controls': 'automation-panel',
   'aria-expanded': 'false', 'aria-label': t('automation'), title: t('automation') }, icon('bolt'));
 headButton.addEventListener('click', () => { held.ruleDraft = null; held.autoPicking = null; openAutomation('rules'); });
+/** The board's lists as the panel last named them: it is drawn again when one is archived, restored, moved away or renamed (#5657), but never over a rule being edited. */
+let listsNamed = null;
 heads.push(() => {
+  const named = JSON.stringify(held.board?.lists.map(list => [list.id, list.name]));
+  if (named !== listsNamed) { listsNamed = named; if (held.autoOpen && !held.ruleDraft) drawAutomation(); }
   const menu = document.getElementById('board-menu-button');
   if (menu && !headButton.isConnected) menu.before(headButton);
   if (askedView !== null && held.board) {

@@ -419,7 +419,7 @@ export function drawCard() {
     el('div', { class: 'card-sticky-wrap' }, sticky), archivedNote, badge,
     el('section', { class: 'card-header' }, doneButton(card, live), title), watchingMark, actrow, data,
     drawDescription(card, live), drawCardFields(card, live), drawCardLocation(card, live), drawAttachments(card), drawCardContent(card, live), drawCardPiece(card, live), drawChecklists(card),
-    drawCardButtons(card, live), drawCardActs(card, live));
+    drawCardButtons(card, live, list), drawCardActs(card, live));
   const side = pane ? el('aside', { class: 'card-side', 'aria-label': t('commentsActivity') }, historyBox) : null;
   const box = el('section', { class: `card-window card-back${cardSize()}${pane ? '' : ' no-pane'}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id,
     onkeydown: event => cardKeys(event, card, list, found.archived) },

@@ -3,7 +3,7 @@ import { api, boardPage, el, t } from './shared.js';
 import { boardId } from './board.js';
 import { cardWindow, closeCard, drawCard, openPopover, saveCard } from './card.js';
 import { readMyStickers } from './attachments.js';
-import { addButton, buttonOf, press } from './buttons.js';
+import { addButton, buttonOf, cardButtonsIn, press } from './buttons.js';
 import { featureOn, openDirectory } from './features.js';
 import { featureWord } from './activity-words.js';
 import { editRule, mayChange, openAutomation, triggerSaid } from './automation.js';
@@ -21,7 +21,7 @@ import { named } from '../meant.mjs';
 // - Power-Ups: the board's built-in features a card shows, each on or off for this board; one that is on takes the
 //   person to its part of the card, Stickers to its popover, and the board's Power-Ups directory is a link away. There is
 //   no outside directory (ADR 0045 item 5).
-// - Automation: the card's buttons, each run from here as on the card, and the board's rules that act on this card; the
+// - Automation: the buttons for the card's list, each run from here as on the card, and the board's rules that act on this card; the
 //   board's Automation pages are a link away. An Admin adds a button and edits a rule; anyone else reads them.
 // The bar is a Member's alone (card.js `live`): a Viewer has neither button, as they may use neither.
 Object.assign(held, { recentAttach: null, cardRules: null });
@@ -122,12 +122,12 @@ const actsOn = (rule, card, list) => rule.enabled && !rule.stopped && ((rule.tri
 /** The card's Automation popover. */
 export function drawCardAutomation(card, list, shell) {
   const all = rulesFor(card);
-  const buttons = held.buttons.filter(button => button.trigger.on === 'card');
+  const buttons = cardButtonsIn(list), others = held.buttons.some(button => button.trigger.on === 'card');
   const rules = (all ?? []).filter(rule => actsOn(rule, card, list));
   const toPages = () => { closeCard(); openAutomation('cardBtns'); };
   return shell(t('automation'),
     el('h4', { text: t('cardAutomationButtons') }),
-    buttons.length ? el('div', { class: 'card-automation-buttons' }, buttons.map(button => { const shown = buttonOf(button, () => press(button, card)); shown.removeAttribute('id'); return shown; })) : el('p', { class: 'empty', text: t('buttonsCardNone') }),
+    buttons.length ? el('div', { class: 'card-automation-buttons' }, buttons.map(button => { const shown = buttonOf(button, () => press(button, card)); shown.removeAttribute('id'); return shown; })) : el('p', { class: 'empty', text: t(others ? 'buttonsCardNoneHere' : 'buttonsCardNone') }),
     mayChange() ? el('button', { type: 'button', class: 'wide', 'data-focus': 'auto-add-button', onclick: addButton }, icon('plus'), el('span', { text: t('buttonAdd') })) : null,
     el('h4', { text: t('cardAutomationRules') }),
     all === null ? el('p', { class: 'empty', role: 'status', text: t('rulesLoading') })

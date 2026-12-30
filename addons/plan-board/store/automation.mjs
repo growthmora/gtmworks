@@ -37,11 +37,13 @@ const ruleRead=async(db,id)=>ruleOf((await db.query(`select ${ruleColumns} from 
  * A rule's trigger and actions, checked against its board as its maker sees it: each list an open list of the board
  * (or of the other board a move or copy names, one whose cards the maker changes), each label and Custom Field the board's, each person one who reads it, and each Agent one picked for the maker (ADR 0033 item 5); a
  * Guest is offered no Agent. A trigger "by me" is kept as `me`'s id (#3421), the maker's who set it. An Agent's rule
- * (#5563) names no other board, and mentions only Agents that are members of this one.
+ * (#5563) names no other board, and mentions only Agents that are members of this one. A card button's lists (#5657) are
+ * open lists of the board too, but one it already names (`had`) stays though it is gone since, so a button renamed or
+ * turned on shows where it did and never in every list.
  * @param {Connection} db @param {Asker} by the maker @param {string} board
- * @param {unknown} trigger @param {unknown} actions @returns {Promise<{trigger:Trigger,actions:Action[]}>}
+ * @param {unknown} trigger @param {unknown} actions @param {string} [me] @param {Trigger} [had] the trigger the rule has now @returns {Promise<{trigger:Trigger,actions:Action[]}>}
  */
-async function checked(db,by,board,trigger,actions,me=by.person) {
+async function checked(db,by,board,trigger,actions,me=by.person,had) {
  const did=actionsOf(actions);
  // A report is made on a schedule or a board button's press; one that only reports names no list (#1393).
  const {trigger:read}=triggerWithActions(triggerOf(trigger,{listless:onlyReports(did)}),did);
@@ -56,7 +58,8 @@ async function checked(db,by,board,trigger,actions,me=by.person) {
   try { await boardFor(db,by,other,'member'); }
   catch(error) { throw error instanceof Refused?new Refused(400,'boardInvalid'):error; }
  }
- const lists=[[board,listOfTrigger(kept)],...did.map(action=>[action.board??board,action.list])].filter(([,list])=>list);
+ const shown=kept.kind==='button'?kept.lists??[]:[], before=had?.kind==='button'?had.lists??[]:[];
+ const lists=[[board,listOfTrigger(kept)],...shown.filter((/** @type {string} */ list)=>!before.includes(list)).map((/** @type {string} */ list)=>[board,list]),...did.map(action=>[action.board??board,action.list])].filter(([,list])=>list);
  const open=new Set((await db.query(`select board_id||':'||id as list from plan_board.lists where archived_at is null and board_id=any($1::uuid[]) and id=any($2::uuid[])`,
   [[...new Set(lists.map(([on])=>on))],lists.map(([,list])=>list)])).map(row=>row.list));
  if(lists.some(([on,list])=>!open.has(`${on}:${list}`))) throw new Refused(400,'listInvalid');
@@ -152,7 +155,8 @@ export const automationStore=({inCompany})=>({
 
   /**
    * A board's automation log (spec #1365 story 81), newest first: each time a rule ran, on which card, how it went (its
-   * severity: an error when it failed, a warning when it stopped or did nothing of a title it was to remove, else info),
+   * severity: an error when it failed, a warning when it stopped, did nothing of a title it was to remove, or met an answer
+   * that no longer stands (#5657), else info),
    * what it did, whom it ran as (`maker`, null on a line from before #5563), and who pressed it when it is a button (#1393); one rule's alone when `rule` names it, only its warnings
    * and errors when `problems` asks, and 50 at a time, older than `before`.
    * No quota counts them. @param {Asker} by @param {string} boardId
@@ -162,7 +166,7 @@ export const automationStore=({inCompany})=>({
    const board=await rulesRead(db,by,boardId);
    const runs=await db.query(`select x.id,x.rule_id as rule,(select r.name from plan_board.rules r where r.id=x.rule_id) as "ruleName",x.card_id as card,
      coalesce((select c.name from plan_board.cards c where c.id=x.card_id and c.board_id=x.board_id),x.card_name) as "cardName",x.at,x.outcome,x.why,x.did,
-     case when x.outcome='failed' then 'error' when x.outcome<>'done' or x.did ? 'removeNothing' then 'warning' else 'info' end as severity,
+     case when x.outcome='failed' and coalesce(x.why,'') not in ('answerReplaced','answerChanged') then 'error' when x.outcome<>'done' or x.did ? 'removeNothing' then 'warning' else 'info' end as severity,
      case when x.pressed_by is null then null else coalesce((select p.name from plan_board.people p where p.person_id=x.pressed_by and p.company_id=x.company_id),'…') end as "pressedBy",
      case when x.maker is null then null else coalesce(${makerNamed('x.maker','x.company_id')},'…') end as maker
     from plan_board.rule_runs x where x.board_id=$1 and ($2::uuid is null or x.rule_id=$2) and ($3::bigint is null or x.id<$3)
@@ -205,8 +209,8 @@ export const automationStore=({inCompany})=>({
    const turnedOn=enabled&&(!rule.enabled||Boolean(rule.stopped));
    // Turned on, it runs as whoever turned it on: what it does is checked again as theirs (an Agent picked for them alone).
    // A rule's "by its maker" (`me`, from before #3421) stays the maker's who set it.
-   const what=body.trigger!==undefined?await checked(db,by,rule.board,body.trigger,body.actions,rule.maker)
-    :turnedOn?await checked(db,by,rule.board,rule.trigger,rule.actions,rule.maker):{trigger:rule.trigger,actions:rule.actions};
+   const what=body.trigger!==undefined?await checked(db,by,rule.board,body.trigger,body.actions,rule.maker,rule.trigger)
+    :turnedOn?await checked(db,by,rule.board,rule.trigger,rule.actions,rule.maker,rule.trigger):{trigger:rule.trigger,actions:rule.actions};
    const redone=body.trigger!==undefined&&same(what)!==same({trigger:rule.trigger,actions:rule.actions});
    if(name===rule.name&&!redone&&enabled===(rule.enabled&&!rule.stopped)) return ruleRead(db,rule.id);
    // A rule turned on again acts on what happens from then on, not on what happened while it was off.
