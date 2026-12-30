@@ -1,0 +1,8 @@
+{
+ "issue": 5155,
+ "date": "2026-12-25",
+ "en": {
+  "title": "Read what a routine made, and ask about it",
+  "body": "Opening a routine shows its last result at once, and \"Ask about it\" under a result starts a chat with that agent with the result already quoted in the box."
+ }
+}

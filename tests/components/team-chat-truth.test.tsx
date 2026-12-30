@@ -4,7 +4,9 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { ComposerPlaceProvider } from '@/app/composer-place';
 import TeamChat from '@/app/c/[slug]/team/[agent]/team-chat';
+import { ToastHost } from '@/app/toast';
 import type { ConversationMessage } from '@/lib/conversations';
+import { withMarks } from '@/lib/team-chat-marks.mjs';
 import { fakeClock, untilDrawn } from './fake-clock';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -26,7 +28,7 @@ function server({ read, send, older }: { read: (run: string | null) => Response 
  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
   if (String(url).startsWith('/api/team-chat-live')) return new Promise<Response>(() => {});
   if (!String(url).startsWith('/api/team-chat')) return Response.json({});
-  if (init?.method === 'POST') { const body = JSON.parse(String(init.body)) as Record<string, unknown>; sent.push(body); return send!(body); }
+  if (init?.method === 'POST') { const body = (init.body instanceof FormData ? Object.fromEntries(init.body) : JSON.parse(String(init.body))) as Record<string, unknown>; sent.push(body); return send!(body); }
   if (String(url).includes('offset=')) return older!();
   reads.count += 1; return read(new URL(String(url), location.origin).searchParams.get('run'));
  }));
@@ -34,7 +36,7 @@ function server({ read, send, older }: { read: (run: string | null) => Response 
 }
 const shown = (messages: ConversationMessage[], { writing = false, more = false, owner = false } = {}) => render(<div className="gw"><ComposerPlaceProvider place={{ company: 'co-1', owner, person: 'p-1' }}>
  <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={writing} more={more} nextOffset={messages.length}
-  record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>);
+  record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider><ToastHost/></div>);
 const seen = () => document.body.textContent ?? '';
 const write = async (screen: Awaited<ReturnType<typeof shown>>, words: string) => { await userEvent.fill(screen.getByRole('textbox', { name: 'Message' }), words); await userEvent.keyboard('{Enter}'); };
 const lost = () => { throw new TypeError('Failed to fetch'); };
@@ -48,6 +50,17 @@ test('a send whose answer was lost is asked again under its key, and is one mess
  expect(sent[1].sendKey).toBe(sent[0].sendKey);
  await expect.poll(() => (screen.getByRole('textbox', { name: 'Message' }).element() as HTMLTextAreaElement).value).toBe('');
  expect(screen.container.querySelector('.composer-error')).toBeNull();
+});
+
+test('a message just sent stays under its sender\'s name in a read made before the server kept who wrote it', async () => {
+ // The server keeps the writer once the Run names its delivery (lib/team-chat-writer-row.ts): the session holds the message first.
+ const unnamed = (id: number, body: string): ConversationMessage => ({ ...person(id, body), author_name: '' });
+ let held: ConversationMessage[] = [];
+ server({ read: () => page({ messages: held }), send: () => { held = [unnamed(1, 'Another Member\'s'), unnamed(2, 'Plan the launch'), agent(3, 'Planned.')]; return Response.json({ state: 'started', run: 'run-1' }, { status: 202 }); } });
+ const screen = await shown([]);
+ await write(screen, 'Plan the launch');
+ await expect.element(screen.getByText('Planned.')).toBeVisible();
+ expect([...screen.container.querySelectorAll('.sender--user')].map(one => one.textContent)).toEqual(['Member', 'Laila']);
 });
 
 test('a send no answer ever comes to says it may have been sent, and keeps its words', async () => {
@@ -111,7 +124,6 @@ test('"Load earlier messages" goes for good once the whole history is read', asy
  const { reads } = server({ read: () => page({ messages: newest, more: true }), older: () => Response.json({ messages: [person(1, 'The very first')], more: false, nextOffset: 3 }) });
  fakeClock();
  const screen = await shown(newest, { more: true });
- (screen.getByRole('button', { name: 'Load earlier messages' }).element() as HTMLButtonElement).click();
  await untilDrawn(() => seen().includes('The very first'), 'the first message');
  const before = reads.count;
  await vi.waitUntil(() => reads.count >= before + 2, { interval: 1000, timeout: 30000 });
@@ -319,3 +331,74 @@ test('the Run read as answered when the page opens again never drops the line of
  watch.disconnect();
  expect(gone).toBe(false); expect(working(again)).not.toBeNull();
 }, 20000);
+
+// #5378: what a message the Agent did not answer offers. `answers` is the message it answers, by its number.
+const again = (screen: Awaited<ReturnType<typeof shown>>) => screen.getByRole('button', { name: 'Try again' });
+const file = () => new File(['Budget'], 'brief.txt', { type: 'text/plain' });
+const attach = async (screen: Awaited<ReturnType<typeof shown>>) => userEvent.upload(screen.container.querySelector<HTMLInputElement>('input[type="file"]')!, file());
+
+test('Try again sends a message the Agent did not answer as it was sent: its file, the message it answers and its words', async () => {
+ const plan: ConversationMessage = { ...agent(1, 'Here is the plan', 5), reaction: { row: 1, mine: null, agent: null, others: [] } };
+ const mine = { ...person(2, 'Shorter, by the brief', 0), files: [{ id: 0, name: 'brief.txt', ref: '@file:brief.txt' }] };
+ let messages: ConversationMessage[] = [plan]; let runs = 0;
+ const { sent } = server({ read: run => page({ messages, ...(run === 'run-1' ? { failedMessage: 2, runEnd: { unstored: false } } : {}) }), send: () => { runs += 1; messages = runs === 1 ? [plan, mine] : [plan, mine, { ...mine, id: 3 }, agent(4, 'Shorter now', 0)]; return Response.json({ state: 'started', run: `run-${runs}`, refs: ['@file:brief.txt'] }, { status: 202 }); } });
+ const screen = await shown(messages);
+ await attach(screen);
+ await screen.getByRole('button', { name: 'Reply' }).click();
+ await write(screen, 'Shorter, by the brief');
+ await expect.poll(() => rows(screen)[1], { timeout: 8000 }).toContain('The Agent did not answer. Try again');
+ await again(screen).click();
+ await expect.poll(() => rows(screen).at(-1), { timeout: 8000 }).toContain('Shorter now');
+ expect(sent).toHaveLength(2);
+ expect(sent[1]).toMatchObject({ message: 'Shorter, by the brief', answers: '1' }); expect(sent[0]).toMatchObject({ message: 'Shorter, by the brief', answers: '1' });
+ expect(await (sent[1].files as File).text()).toBe('Budget'); expect((sent[1].files as File).name).toBe('brief.txt');
+ expect(sent[1].sendKey, 'a Run of its own').not.toBe(sent[0].sendKey);
+ expect(seen()).not.toContain('did not answer');
+}, 30000);
+
+test('Try again stands beside why the Agent did not answer, starts one Run however often its answer is lost, and says why it was refused', async () => {
+ let answer = (): Response => started('run-1'); let messages: ConversationMessage[] = [];
+ const { sent } = server({ read: run => page({ messages, runEnd: run === 'run-1' ? { unstored: true, cause: 'noCredit' } : null }), send: () => answer() });
+ const screen = await shown([]);
+ await write(screen, 'Plan the launch');
+ await expect.poll(() => rows(screen)[0], { timeout: 8000 }).toContain('has no credit left');
+ // Refused: why, and the message still marked.
+ answer = () => Response.json({ error: 'teamChatFailed' }, { status: 502 });
+ await again(screen).click();
+ await expect.element(screen.getByText('The message was not sent. Try again.')).toBeVisible();
+ await expect.poll(() => rows(screen)).toHaveLength(1);
+ await expect.poll(() => rows(screen)[0]).toContain('has no credit left');
+ // Its answer lost twice, then pressed again: the same key throughout.
+ answer = lost; await again(screen).click();
+ await expect.element(screen.getByText('Maybe sent already. Check the chat before you send it again.')).toBeVisible();
+ answer = () => { messages = [person(1, 'Plan the launch', 0), agent(2, 'Planned', 0)]; return started('run-2'); };
+ await again(screen).click();
+ await expect.poll(() => rows(screen).at(-1), { timeout: 8000 }).toContain('Planned');
+ expect(rows(screen)).toHaveLength(2);
+ expect(new Set(sent.slice(1).map(body => body.sendKey)).size).toBe(1); expect(sent[1].sendKey).not.toBe(sent[0].sendKey);
+}, 30000);
+
+test('after a reload Try again still sends the words of a message and whom it mentions, and a message whose file the tab lost is to be sent again by hand', async () => {
+ const messages = [person(1, 'Plan the launch', 0)];
+ const { sent } = server({ read: run => page({ messages, ...(run === 'run-1' ? { failedMessage: 1, runEnd: { unstored: false } } : {}) }), send: () => started(sent.length === 1 ? 'run-1' : 'run-2') });
+ const first = await shown([]);
+ await write(first, 'Plan the launch');
+ await expect.poll(() => rows(first)[0], { timeout: 8000 }).toContain('The Agent did not answer. Try again');
+ await first.unmount();
+ const second = await shown(messages);
+ await again(second).click();
+ await expect.poll(() => sent.length).toBe(2);
+ expect(sent[1]).toMatchObject({ message: 'Plan the launch' });
+ await second.unmount(); sessionStorage.clear();
+ // What a tab opened anew holds of a message sent with a file: its words and how many files there were, never the file.
+ const kept = { message: { ...person(-1, 'By the brief', 0), files: [{ id: 0, name: 'brief.txt' }] }, known: [1], run: 'run-9', end: {}, asked: { key: 'k-9', boxed: 'By the brief', files: 1 } };
+ const nour = '20000000-0000-4000-8000-000000000002'; const asks = withMarks('@Nour, is this right?', { to: null, mentions: [{ name: 'Nour', ref: nour }], told: [] });
+ const mentions = { message: { ...person(-2, '@Nour, is this right?', 0), mentions: [{ name: 'Nour' }] }, known: [1, -1], run: 'run-10', end: {}, asked: { key: 'k-10', boxed: asks } };
+ sessionStorage.setItem('gw-team-sending:p-1:co-1:ag-1', JSON.stringify([kept, mentions]));
+ const third = await shown(messages);
+ await expect.poll(() => rows(third)[1]).toContain('The Agent did not answer. Send your message again.');
+ await expect.poll(() => rows(third)[2]).toContain('The Agent did not answer. Try again');
+ await again(third).click();
+ await expect.poll(() => sent.length).toBe(3);
+ expect(sent[2]).toMatchObject({ message: '@Nour, is this right?', mentions: [nour] });
+}, 30000);

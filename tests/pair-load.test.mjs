@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { containerRow, cpuIn, databaseBetween, loadIn, loopIn, runnerReader, startSampler } from '../scripts/pair-load.mjs';
+import { containerRow, cpuIn, databaseBetween, loadIn, loopIn, runnerReader, slowRequests, startSampler } from '../scripts/pair-load.mjs';
 import { eventLoopAnswer, eventLoopSince } from '../lib/event-loop-read.mjs';
 import { ownerKey } from '../lib/open-turns-read.mjs';
+import { parseGatewayLog } from '../scripts/pair-routing.mjs';
 
 // #3755: the pair proof samples where the time goes beside each slow answer (scripts/pair-load.mjs): each container's CPU,
 // the runner's own Chromium and Node, A's event loop and the probe thread's, so a wait over the limit is laid beside the
@@ -158,4 +159,37 @@ test('the run after the fix (docs/measurements/pair-handoff-load.md) is judged a
   const host = loadIn(run.load, span);
   assert.ok(host.cpu.find(found => found.name === 'db').share < 0.5, 'the database under half a CPU');
   assert.ok(host.loops.A.busy < 0.75, `A's loop busy ${host.loops.A.busy}`);
+});
+
+test('a slow request keeps its own gateway line and its render\'s owner read, split by upstream; a quick one keeps none, a lost line is named (#5355)', () => {
+  // A line as the gateway writes it (scripts/pair-routing.mjs logFormat): ended at `end` s, having taken `took` s.
+  const line = (end, uri, upstream, request, took, render, connect, head, answered) => [end, '172.18.0.1', 'GET', uri, 'secret-marker', upstream, '200', '-', '-', '-', '-', request, '900', took, render, connect, head, answered].join('|');
+  const log = parseGatewayLog([
+    line('102.100', '/c/acme-1/home', '172.18.0.9:3000', 'slow', '2.100', '-', '0.001', '2.050', '2.080'),
+    line('101.900', '/api/open-turns', '172.18.0.5:3000', 'read', '1.700', 'slow', '0.002', '1.690', '1.695'),
+    line('101.950', '/api/open-turns', '172.18.0.5:3000', 'other', '1.700', 'quick', '0.002', '1.690', '1.695'),
+    line('103.000', '/c/acme-1/home', '172.18.0.9:3000', 'quick', '0.300', '-', '0.001', '0.250', '0.290'),
+    line('105.500', '/c/acme-1/home', '172.18.0.9:3000, 172.18.0.5:3000', 'second', '1.500', '-', '-, 0.001', '-, 0.390', '1.100, 0.400'),
+    line('107.000', '/api/health', '172.18.0.77:3000', 'stranger', '1.200', '-', '0.001', '1.190', '1.200'),
+  ].join('\n'), new Map([['172.18.0.9', 'candidate'], ['172.18.0.5', 'web']]));
+  const journeys = {
+    'member page': [
+      { at: 0, end: 2127, status: 200, identity: 'B', request: 'slow' }, { at: 900, end: 1210, status: 200, identity: 'B', request: 'quick' },
+      { at: 4000, end: 5510.04, status: 200, identity: 'A', request: 'second' }, { at: 6000, end: 7100, status: 200, identity: 'B', request: 'gone' },
+      { at: 8000, end: 9000, status: 200, identity: 'B', request: 'quick' },
+    ],
+    health: [{ at: 5000, end: 6250, status: 200, request: 'stranger' }, { at: 7000, end: 17000, error: 'TimeoutError' }, { at: 7100 }],
+  };
+  const found = slowRequests(journeys, log, { over: 1000 });
+  assert.deepEqual(found, [
+    { journey: 'member page', at: 0, waited: 2127, status: 200, build: 'B', took: 2100, gateway: 20, upstreams: [{ to: 'candidate', connect: 1, head: 2050, answered: 2080 }],
+      ownerReads: [{ after: 200, status: 200, took: 1700, gateway: 5, upstreams: [{ to: 'web', connect: 2, head: 1690, answered: 1695 }] }] },
+    // One that went on to a second upstream shows both times.
+    { journey: 'member page', at: 4000, waited: 1510, status: 200, build: 'A', took: 1500, gateway: 0, upstreams: [{ to: 'candidate', connect: null, head: null, answered: 1100 }, { to: 'web', connect: 1, head: 390, answered: 400 }], ownerReads: [] },
+    { journey: 'health', at: 5000, waited: 1250, status: 200, build: null, took: 1200, gateway: 0, upstreams: [{ to: 'unnamed', connect: 1, head: 1190, answered: 1200 }], ownerReads: [] },
+    // No line of its own, or no answer that named one: said, never left out.
+    { journey: 'member page', at: 6000, waited: 1100, status: 200, build: 'B', missing: 'no line in the gateway\'s log', ownerReads: [] },
+    { journey: 'health', at: 7000, waited: 10000, status: null, build: null, missing: 'no answer named its request', ownerReads: [] },
+  ]);
+  assert.doesNotMatch(JSON.stringify(found), /172\.|secret-marker|acme/, 'no address, marker or path is kept');
 });

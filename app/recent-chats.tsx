@@ -4,7 +4,7 @@ import { noChange, useHydrated } from '@/lib/hydrated';
 import { useI18n } from '@/lib/i18n-client';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
-import { addSavedView, applySavedView, arrangeConversations, conversationsFiltered, defaultGroup, defaultRows, groupFolded, isQuiet, projectsFiltered, quietFirst, quietMore, removeSavedView, renameSavedView, standingCounts, standingOf, toggleGroup, updateSavedView, type ConversationGroup, type SavedView, type SidebarView } from '@/lib/sidebar.mjs';
+import { addSavedView, applySavedView, arrangeConversations, conversationsFiltered, defaultGroup, defaultRows, groupFolded, isQuiet, projectsFiltered, quietFirst, quietMore, removeSavedView, renameSavedView, standingCounts, standingOf, toggleGroup, waitsOnReader, updateSavedView, type ConversationGroup, type SavedView, type SidebarView } from '@/lib/sidebar.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { dismissToast, toast } from './toast';
 import { refreshOnceReached } from './refresh-reached';
@@ -25,6 +25,7 @@ import { useProjects, useProjectsMissed, useShownProjects } from './projects';
 import { FilterOn, FoldButton, ViewMenu, agentChoices, useSectionFold, useSidebarView, useViewActs, type ViewChoice } from './sidebar-view';
 import { PersonFace, type PersonPhoto } from '@/app/person-face';
 import { useConversationAddress } from './conversation-address';
+import { leftAtWork } from './conversation/left-at';
 import { shownName, useAgentRenames } from './agent-renames';
 
 // `tasksDone` (#1508, B12): its Agent finished its whole to-do list while it was unread; the row says so in its time's place.
@@ -93,6 +94,67 @@ const isAhead=(time:string)=>Date.parse(time)>Date.now();
 // whichever clock timed that activity.
 const shownAt=(list:Chat[]|null|undefined,ids:string[])=>Object.fromEntries((list??[]).filter(chat=>ids.includes(chat.id)).map(chat=>[chat.id,chat.at]));
 const inBrowser=typeof window!=='undefined';
+// What the reader's Conversations count to (#1479, #4434): how many are unread, how many wait on them and how many
+// finished since they last read them.
+const countsOf=(chats:Chat[],person:string)=>({unread:chats.filter(chat=>chat.unread&&ownsChat(chat,person)).length,...standingCounts(chats,person)});
+// What the list last counted from its rows, the marks the reader just made drawn on them, and the read it made them over.
+// ChatCounts takes it while that read is the latest one, so a press changes the counts at once, and they stay so where
+// Inbox's panel then stands in the list's place (#5463).
+type Counted=ReturnType<typeof countsOf>&{of:string,over:Chat[]|null};
+let counted:Counted|null=null;
+const counters=new Set<()=>void>();
+function tellCounted(next:Counted) { counted=next; counters.forEach(counter=>counter()); }
+const onCounted=(counter:()=>void)=>{ counters.add(counter); return ()=>{ counters.delete(counter); }; };
+
+// The read mark the page makes by itself (#5250): through a route, whose address every build knows, so it goes on working
+// on a page left open across an update. One that fails says nothing; the next activity asks again. Answers the ones marked.
+const markReadHere=(company:string,person:string,chats:string[],shown:Record<string,string>):Promise<string[]>=>
+ fetch('/api/conversation-read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,chats,shown})})
+  .then(async response=>{ const answer=response.ok?await response.json() as {done?:string[]}:null; return answer?.done??[]; }).catch(()=>[]);
+// Tells the list, while it is drawn, that the chat just left has been read.
+const leftReads=new Set<(chat:string)=>void>();
+const onLeftRead=(reader:(chat:string)=>void)=>{ leftReads.add(reader); return ()=>{ leftReads.delete(reader); }; };
+// Opening a Conversation reads it, and leaving it reads it again: its own reply, landed while it was open, is read. One left
+// while its Turn is at work is not: this read is timed as the server gets it, and would take what the Turn ended with too.
+function useOpenedRead({company,person,read,current}:{company:string,person:string,read:Chat[]|null,current?:string}) {
+ const opened=useRef<string|undefined>(undefined);
+ // The chats as last read, for the activity times a read takes (#3028): set before the read below, in the same commit.
+ const readNow=useRef(read);
+ useEffect(()=>{ readNow.current=read; },[read]);
+ useEffect(()=>{
+  const last=opened.current; opened.current=current; const left=last&&last!==current&&leftAtWork(last)?undefined:last;
+  const ids=[...new Set([left,current].filter((id):id is string=>!!id))];
+  if(!ids.length||!company) return;
+  void markReadHere(company,person,ids,shownAt(readNow.current,ids)).then(done=>{ if(left&&left!==current&&done.includes(left)) leftReads.forEach(reader=>reader(left)); });
+ },[current,company,person]);
+ // A reply that lands in the open Conversation is read as the poll sees it.
+ // Keyed by its last activity, so each newer reply the poll sees is read again.
+ const openChat=current?read?.find(chat=>chat.id===current):undefined;
+ const openReply=openChat?.unread?openChat.at:null;
+ useEffect(()=>{ if(openReply&&current&&company) void markReadHere(company,person,[current],{[current]:openReply}); },[openReply,current,company,person]);
+}
+
+/** The counts of the reader's chats, told to the browser's tab and a phone's menu button from here alone, beside both of
+ * the side's panels (app/shell.tsx), from what those panels read (#5463). The chat opened and the chat left are read from
+ * here too, so one left for Inbox, which takes the list away, is read as one left for any other page is (#5470). */
+export function ChatCounts({company,person,chats:drawn,current:here}:{company:string,person:string,chats:Chat[]|null,current?:string}) {
+ const polled=useSidebarChats(); const read=polled!==undefined?polled:drawn;
+ const place=useShellPlace(); const current=here??place.conversation;
+ useOpenedRead({company,person,read:read??null,current});
+ const of=`${person}:${company}`;
+ if(read&&inBrowser) shownLast.set(of,read);
+ const listed=read??(inBrowser?shownLast.get(of):undefined)??[];
+ const held=useSyncExternalStore(onCounted,()=>counted,()=>null);
+ // Until the list says, or once what it said is of an older read: the same rules on the read itself. The open one is never unread.
+ const {unread,waiting,finished}=held?.of===of&&held.over===read?held
+  :countsOf(listed.map(chat=>({...chat,unread:ownsChat(chat,person)&&chat.id!==current&&chat.unread})),person);
+ useEffect(()=>{ publishUnread(unread); },[unread]);
+ // What the phone's menu button says with the list closed (#4434), whatever the list's grouping and filter.
+ useEffect(()=>{ publishStanding(waiting,finished); },[waiting,finished]);
+ // Counts no longer drawn (another Company's page) count nothing.
+ useEffect(()=>()=>{ publishUnread(0); publishStanding(0,0); },[]);
+ return null;
+}
 export default function RecentChats({slug,company,person,chats:drawnChats,current:drawn,admin=false,writer=true,people=[]}:{slug:string,company:string,person:string,chats:Chat[]|null,current?:string,admin?:boolean,writer?:boolean,people?:readonly PersonPhoto[]}) {
  const place=useShellPlace(); const current=drawn??place.conversation;
  // The Shell's list until the sidebar's poll has read them again (#789: a page move does not draw the Shell again).
@@ -108,28 +170,11 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const listed=read??(inBrowser?shownLast.get(shownKey):undefined)??null;
  const {chats,mark,change,undo,row,dialogs,moves,menuOpen}=useChatRows({slug,company,listed,read:read??null,current,person});
  const unread=chats?chats.filter(chat=>chat.unread&&ownsChat(chat,person)):[];
- useEffect(()=>{ publishUnread(unread.length); },[unread.length]);
- // What the phone's menu button says with the list closed (#4434), whatever the list's grouping and filter.
- const {waiting,finished}=standingCounts(chats??[],person);
- useEffect(()=>{ publishStanding(waiting,finished); },[waiting,finished]);
- // A list that is no longer drawn (another Company's page) counts nothing.
- useEffect(()=>()=>{ publishUnread(0); publishStanding(0,0); },[]);
- // Opening a Conversation reads it, and leaving it reads it again: its own reply, landed while it was open, is read.
- const opened=useRef<string|undefined>(undefined);
- // The list as last drawn, for the activity times a read takes (#3028): set before the read below, in the same commit.
- const readNow=useRef(read);
- useEffect(()=>{ readNow.current=read; },[read]);
- useEffect(()=>{
-  const left=opened.current; opened.current=current;
-  const ids=[...new Set([left,current].filter((id):id is string=>!!id))];
-  if(!ids.length||!company) return;
-  void markConversations(company,'read',ids,true,shownAt(readNow.current,ids)).then(answer=>{ if(left&&left!==current&&answer?.state==='done'&&answer.done.includes(left)) mark([left],{unread:false}); },()=>null);
- },[current,company,mark]);
- // A reply that lands in the open Conversation is read as the poll sees it.
- // Keyed by its last activity, so each newer reply the poll sees is read again.
- const openChat=current?read?.find(chat=>chat.id===current):undefined;
- const openReply=openChat?.unread?openChat.at:null;
- useEffect(()=>{ if(openReply&&current&&company) void markConversations(company,'read',[current],true,{[current]:openReply}).catch(()=>null); },[openReply,current,company]);
+ // What ChatCounts says while this list's read is the latest one.
+ const counts=countsOf(chats??[],person);
+ useEffect(()=>{ tellCounted({of:shownKey,over:read??null,unread:counts.unread,waiting:counts.waiting,finished:counts.finished}); },[shownKey,read,counts.unread,counts.waiting,counts.finished]);
+ // A chat ChatCounts read as it was left is drawn read at once, before the next poll says so.
+ useEffect(()=>onLeftRead(chat=>mark([chat],{unread:false})),[mark]);
  const browser=useHydrated();
  // A Conversation in a project the sidebar shows is listed under it (app/sidebar-projects.tsx), not here (#1497).
  const placed=useShownProjects();
@@ -163,7 +208,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  // Labels that could not be read hide no Conversation and name no group (#4231): the list is arranged without them until they are.
  const arrangedBy=labelsState!=='failed'?view:{...view,conversations:{...conversations,labels:[],group:conversations.group==='label'?defaultGroup:conversations.group,then:conversations.then==='label'?'none' as const:conversations.then}};
  // One in a project also stands in Waiting on you while it waits (#4434).
- const inList=!chats?[]:conversations.group==='project'?chats:chats.filter(chat=>!grouped.has(chat.id)||arrangedBy.conversations.group==='status'&&standingOf(chat,person)==='waiting');
+ const inList=!chats?[]:conversations.group==='project'?chats:chats.filter(chat=>!grouped.has(chat.id)||arrangedBy.conversations.group==='status'&&waitsOnReader(chat,person));
  const arranged=arrangeConversations(inList,arrangedBy,{now,agents,people,person,projects:placed,projectOf:(id:string)=>placed.find(project=>project.conversations.includes(id))??null,labels:allLabels});
  const {groups,onList}=usePlaces([...arranged.groups,...(arranged.snoozed.length?[{key:'snoozed',items:arranged.snoozed}]:[])],
   JSON.stringify([company,{...arrangedBy.conversations,folded:null},allLabels.map(one=>one.id),[...grouped]]),{moves,menuOpen,current});
@@ -312,7 +357,7 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
  const {rename,dialog}=useConversationRename(company);
  // One change to the reader's own marks: drawn at once, written on their rows, then the poll is asked again. Undo puts
  // back exactly the Conversations that changed.
- const undo=(ids:string[],kind:'pin'|'read',on:boolean)=>({label:t('boardUndo'),run:()=>{ void change(ids,kind,on); }});
+ const undo=(ids:string[],kind:'pin'|'read',on:boolean)=>({label:t('boardUndo'),undoes:true as const,run:()=>{ void change(ids,kind,on); }});
  // The action takes 500 at a time (markConversations), so a longer list goes in parts; a part that fails says so, and
  // the ones that changed stay changed and are what Undo puts back.
  const change=async(ids:string[],kind:'pin'|'read',on:boolean)=>{
@@ -343,7 +388,7 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
   // Its time before: the one it was snoozed to, or else its last activity, a time already past, which leaves it out of
   // Snoozed at the place and the unread mark it had, also when an earlier snooze is what had put it there.
   const was=chat.snoozedUntil??(isAhead(chat.at)?null:chat.at);
-  toast(hides?snoozedUntil(t,hides,new Date()):t('conversationUnsnoozedToast'),{icon:'clock',...(back?{}:{action:{label:t('boardUndo'),run:()=>{ dismissToast(); void setSnooze(chat,was,true); }}})});
+  toast(hides?snoozedUntil(t,hides,new Date()):t('conversationUnsnoozedToast'),{icon:'clock',...(back?{}:{action:{label:t('boardUndo'),undoes:true,run:()=>{ dismissToast(); void setSnooze(chat,was,true); }}})});
   return true;
  };
  const unsnooze=(chat:Chat)=>setSnooze(chat,null);
@@ -375,7 +420,7 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
   <ChatRowLink chat={chat} drawn={link=>{ if(link) links.current.set(chat.id,link); }} here={here} href={`/c/${slug}/conversations/${chat.id}`} two={two} doors={doors} describedBy={describedBy}>
    {!two&&<RowOwner chat={chat} place={place} person={person} size={18}/>}
    <span className="thread-item__txt"><span className="od-truncate" dir="auto">{chat.title}</span>
-    {two&&<span className="thread-item__meta"><span className="sr-only">, </span><RowWho chat={chat} agent={agentName} place={place} person={person}/>{labelMarks}<span className="sr-only">, {chat.unread&&standingOf(chat,person)!=='finished'&&<>{t('teamChatNew')}, </>}</span>{standing}</span>}</span>
+    {two&&<span className="thread-item__meta"><span className="sr-only">, </span><RowWho chat={chat} agent={agentName} place={place} person={person}/>{labelMarks}<span className="sr-only">, {chat.unread&&!['finished','unanswered'].includes(standingOf(chat,person))&&<>{t('teamChatNew')}, </>}</span>{standing}</span>}</span>
    {!two&&<>{labelMarks}{standing}{chat.unread&&<span className="sb-unread sb-unread--dot" data-new><span className="sr-only">, {t('teamChatNew')}</span></span>}</>}
   </ChatRowLink>
   <div className="thread-acts" {...doors}>

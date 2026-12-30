@@ -38,7 +38,7 @@ await main(async()=>{
  expect('delete a file',await remove(`${work}/seed.txt`),500,'Read-only file system');
  expect('delete a folder',await remove(`${work}/brief`),409,'Read-only file system');
  say('\n== 2. The work folder, through the profile\'s ssh workspace (no sandbox in this stack) ==');
- expect('write a text file (write-text)',await manage(`/api/fs/write-text?profile=${P}`,{method:'POST',body:{path:`/work/${P}/hello.txt`,content:'hello'}}),400,'Parent directory does not exist');
+ expect('write a text file (write-text)',await manage(`/api/fs/write-text?profile=${P}`,{method:'POST',body:{path:`/work/${P}/hello.txt`,content:'hello'}}),403,'outside the managed read boundary');
  expect('list it (fs/list)',await manage(`/api/fs/list?path=${encodeURIComponent(`/work/${P}`)}&profile=${P}`),403,'outside the managed read boundary');
 
  say('\n== 3. The generated images folder, on the Engine\'s own disk ==');

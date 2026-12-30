@@ -131,12 +131,14 @@ test('a read for a changed mark that fails is tried again, sooner first, until i
  const screen = await sidebar();
  await expect.element(screen.getByText('Launch')).toBeVisible();
  await polled(1, polls);
+ // The next try is set once the failed read's whole answer is in (#5020), not when it was asked: one more timer than now.
+ const idle = vi.getTimerCount(); const retrySet = () => vi.waitFor(() => expect(vi.getTimerCount()).toBeGreaterThan(idle));
  // Another Member renames it, and the first two reads for it fail; the polls keep bringing the same new mark.
  state.name = 'Spring launch'; state.mark = 'm2'; state.polled = 'm2'; failing = 2;
  await polled(1, polls);
- await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+ await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2)); await retrySet();
  await vi.advanceTimersByTimeAsync(5000);
- await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(3));
+ await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(3)); await retrySet();
  await vi.advanceTimersByTimeAsync(10000);
  await expect.element(screen.getByText('Spring launch')).toBeVisible();
  expect(reads).toHaveBeenCalledTimes(4);

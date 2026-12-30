@@ -56,3 +56,33 @@ test('a run that crosses bold words keeps its closing bracket, in a reply and in
     await one.unmount();
   }
 });
+
+// A phone's Arabic day: a number, an address or a mark written against a Latin word stays with it, and a number in groups
+// keeps its groups' order. Before, «3.2x» was cut after its point and drawn «2x.3», and a phone number last group first.
+// A number of a country code nobody has.
+const abroad = `+${999} 555 123 4567`;
+test.each([
+  ['العائد 3.2x على 1,200kg و10-15GB', ['3.2x', '1,200kg', '10-15GB']],
+  ['كود SAVE20% مع 50% off لأول 100 عميل', ['SAVE20%', '50% off']],
+  ['هاشتاج #Ramadan2026 وكتبناه بـ C++ و .NET', ['#Ramadan2026', 'C++', '.NET']],
+  [`كلمني على ${abroad} أو 0555-123-4567 أو 055 123 4567 بعد الظهر`, [abroad, '0555-123-4567', '055 123 4567']],
+  ['التسليم 2026-12-24 بميزانية 10 000 000 جنيه', ['2026-12-24', '10 000 000']],
+  ['التفاصيل هنا: https://example.com/تقرير?id=12&lang=ar.', ['https://example.com/تقرير?id=12&lang=ar']],
+  // A number of the Arabic line's own, and a range read from the right, are left to it.
+  ['عندنا 25 عميل من 1-3 أيام في 2026', []],
+] as const)('in «%s» the numbers and addresses are read as written', async (line, runs) => {
+  const one = await render(<OwnWords text={line}/>);
+  expect([...one.container.querySelectorAll('bdi')].map(run => run.textContent)).toEqual([...runs]);
+  expect(one.container.textContent).toBe(line);
+});
+
+test('a phone number in bold keeps its order in a reply', async () => {
+  const one = await render(<MarkdownBlocks blocks={parseReply(`كلم المندوب على **${abroad}** بعد الظهر`)} c={said}/>);
+  expect(one.container.querySelector('strong bdi')?.textContent).toBe(abroad);
+});
+
+test('a long number or address costs no time to read', async () => {
+  const started = performance.now();
+  for (const text of [`${'0'.repeat(20000)}س`, `${'10 000 '.repeat(4000)}س`, `https://${'a.'.repeat(8000)} س`]) await render(<OwnWords text={text}/>);
+  expect(performance.now() - started).toBeLessThan(2000);
+});

@@ -33,6 +33,8 @@ engine_network_of() { echo "net-$1"; }
 sandbox_keys() { :; }
 stash_old_profile_plugin() { :; }
 raise_sandbox_memory() { :; }
+engine_data_back() { :; }
+keep_engine_data() { :; }
 healthy_within() { :; }
 sleep() { :; }
 compose() { if [ "$1" = ps ]; then echo worker-id; else echo "$*" >> log; fi; }

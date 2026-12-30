@@ -1,11 +1,12 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { act, lazy, type ComponentType } from 'react';
-import { hydrateRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { Held } from '@/app/settings-lazy';
 import { LooksProvider, useAgentLook } from '@/lib/agent-looks-client';
 import type { CompanyLooks } from '@/lib/agent-looks';
 import type { AgentLook } from '@/lib/agent-look';
+import { later } from '@/lib/later';
 import { DrawnParts, useDrawnParts, type Drawn } from '@/app/settings-part-read';
 
 // A settings part loaded on demand (app/settings-lazy.tsx) is drawn by the server, and its code can reach the browser after
@@ -18,7 +19,7 @@ function Faced() { const look=useAgentLook('a'); const drawn=useDrawnParts(); re
 const looksOf=(colour:AgentLook['colour']):CompanyLooks=>({agents:{a:{shape:'circle',colour,temperament:'calm'}},removed:{}});
 const drawnAt=(readAt:number):Drawn=>({company:'c',reads:{part:{data:{},readAt}}});
 function DrawnPage({part,colour,readAt}:{part:ComponentType<object>,colour:AgentLook['colour'],readAt:number}) {
- return <><LooksProvider looks={looksOf(colour)} outlines={false}><DrawnParts kept={drawnAt(readAt)}><h1>{colour}</h1><Held part={part} props={noProps}/></DrawnParts></LooksProvider></>;
+ return <><LooksProvider looks={looksOf(colour)} outlines={false}><DrawnParts kept={drawnAt(readAt)}><h1>{colour}</h1><Held part={{streamed:part,opened:part}} props={noProps}/></DrawnParts></LooksProvider></>;
 }
 
 test('a part whose code arrives after the page was drawn again hydrates with the looks and kept reads the server drew, then takes the new ones', async () => {
@@ -38,4 +39,26 @@ test('a part whose code arrives after the page was drawn again hydrates with the
   expect(host.querySelectorAll('.part')).toHaveLength(1);
   expect(mismatches).toEqual([]);
  } finally { act(()=>root.unmount()); host.remove(); }
+});
+
+// A section opened from another page: React holds what replaces a boundary's fallback for 300 ms, by a timer. None runs here,
+// and React is left to its own turns: inside `act` it holds nothing.
+test('a part first drawn in the browser is drawn as its code arrives, with the looks and kept reads of that moment', async () => {
+ vi.useFakeTimers({toFake:['setTimeout']});
+ const settle=async()=>{ for(let turn=0;turn<20;turn++) await new Promise<void>(done=>{ const line=new MessageChannel(); line.port1.onmessage=()=>{ line.port1.close(); done(); }; line.port2.postMessage(null); }); };
+ const host=document.body.appendChild(document.createElement('div')); const root=createRoot(host);
+ const code=Promise.withResolvers<void>();
+ const part={streamed:lazy(()=>code.promise.then(()=>({default:Faced}))),opened:later(()=>code.promise,()=>Faced)};
+ const page=(colour:AgentLook['colour'],readAt:number)=><LooksProvider looks={looksOf(colour)} outlines={false}><DrawnParts kept={drawnAt(readAt)}><Held part={part} props={noProps}/></DrawnParts></LooksProvider>;
+ try {
+  root.render(page('indigo',1));
+  await settle();
+  expect(host.querySelector('.part')).toBeNull();
+  root.render(page('rose',2));
+  await settle();
+  code.resolve();
+  await settle();
+  expect(host.querySelector('.part')!.getAttribute('data-colour')).toBe('rose');
+  expect(host.querySelector('.part')!.getAttribute('data-read')).toBe('2');
+ } finally { vi.useRealTimers(); act(()=>root.unmount()); host.remove(); }
 });

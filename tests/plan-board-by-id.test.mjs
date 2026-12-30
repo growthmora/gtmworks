@@ -55,6 +55,27 @@ test('a title typed before the board is read again is saved on the card the boar
   await drawn();
 });
 
+test('a read that draws the card again leaves the focus in its open popover, so Escape gives it back to the button that opened it (#4455)', async () => {
+  await readAgain('Shoot');
+  card.openCard('c1', { push: false });
+  await drawn();
+  card.openPopover('members');
+  const popover = () => cardWindow.querySelector('.popover');
+  const inIt = () => page.document.activeElement.closest('.popover') === popover();
+  for (const on of ['.close', 'h3']) {
+    popover().querySelector(on).focus();
+    await readAgain('Shoot');
+    assert.ok(popover(), 'the popover is still open');
+    assert.ok(inIt(), `the focus on ${on} stays in it`);
+  }
+  // This page's events do not bubble: the key goes to the popover around the focus, whose listener it is.
+  const escape = new Event('keydown', { cancelable: true }); escape.key = 'Escape'; page.document.activeElement.closest('.popover').dispatchEvent(escape);
+  assert.ok(!popover(), 'Escape closed it');
+  assert.equal(page.document.activeElement.getAttribute('data-focus'), 'members-action');
+  card.closeCard(false);
+  await drawn();
+});
+
 test('the open card\'s due tick, pressed after a read, marks the card the board holds complete at once (#3082)', async () => {
   await readAgain('Shoot');
   card.openCard('c1', { push: false });

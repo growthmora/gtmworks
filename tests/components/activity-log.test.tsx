@@ -73,7 +73,7 @@ test('the log\'s day headings and times the server drew in UTC read in the reade
   <FeedWhen value="2025-11-12T06:05:00Z"/>
  </div></div></>;
  for (const [utc, cairo] of [
-  [['Wed, Nov 12', '10:30 PM', 'Wed, Nov 12 · 6:05 AM'], ['Thu, Nov 13', '12:30 AM', 'Wed, Nov 12 · 8:05 AM']],
+  [['Wed, Nov 12, 2025', '10:30 PM', 'Wed, Nov 12, 2025 · 6:05 AM'], ['Thu, Nov 13, 2025', '12:30 AM', 'Wed, Nov 12, 2025 · 8:05 AM']],
  ] as const) {
   await zone('UTC');
   const host = document.body.appendChild(document.createElement('div'));

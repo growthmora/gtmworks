@@ -296,10 +296,12 @@ An outside system can start an Agent's Run by sending a signed event to the addr
 that Agent's page, `https://<your address>/api/agent-events/<Agent>/<webhook>`. A proxy
 that already passes every path to `127.0.0.1:3000` needs no change. Three things to know
 if yours does more than that: it must pass the request's body and its signature headers
-as they came; it must not write an `X-Request-ID` of its own over a sender's, because
-that is how a repeated event is recognised; and a sign-in wall in front of the whole
+as they came; it must not write an `X-Request-ID` of its own over a sender's, which is
+the event's own id; and a sign-in wall in front of the whole
 address must leave this path open, since a sender has no session. An event may hold 1 MB,
-and a sender may send 60 a minute.
+and a sender may send 60 a minute. A sender that got no answer sends the same request
+again, its time and signature unchanged: signed again with a new time, it is a new event
+and starts a second Run.
 
 Run the same command again to resume an interrupted install or start it again.
 It preserves secrets and data, and applies only unrecorded migrations, in filename
@@ -414,6 +416,35 @@ Agent works, while its Engine cannot say whether one does, after a start that fa
 there is no full backup from the last 26 hours (the [nightly one](#every-night) is the way back for
 the Agents' own files). One that has waited 24 hours is also tried once a night at 04:00 with new work
 held back for up to five minutes; an Agent that still works then holds it as before.
+
+#### Pages that move while people and Agents work
+
+This is off, and it is meant for the one install its owner has chosen for it. On the main channel, with automatic updates on:
+
+```sh
+gtmworks pages-switch on      # the pages of each newer version go live at any time
+gtmworks pages-switch off     # back to waiting for a quiet hour
+gtmworks pages-switch back    # the version before serves again, while it is kept beside the new one
+```
+
+With it on, the pages do not wait for anybody. The new version starts beside the one that serves, with no
+visitor, and is checked. Then it takes over the replies being written, the requests that wait for an answer and the
+background work, and only then do people reach it. A page that was already open goes on as it is and never loads again
+by itself. Each Company's Agents follow as above, once they have finished.
+
+The version before stays beside the new one, ready to take back, for ten minutes and then until every page opened on it
+has been closed or loaded again for two minutes. Only one is kept, so a tab left open for a day holds the next version for a day; the Updates window
+says so. Going back moves the people and leaves the data: whatever was written since stays.
+
+- **The pages wait for a quiet hour, as described above, when** the release changes the database in a way the version
+  before cannot run on, or for longer than people may wait; when it pins another Engine or changes a service around the app; when
+  its pages are not proven with the version the Agents run; when the server has less than 1.5 GB of free memory or 4 GB of free disk; or
+  when any of this cannot be told. The Updates window and `gtmworks status` say which.
+- **A version that fails its checks, or stops answering, is taken back by itself.** Automatic updates do not try that build
+  again for a day. A newer one is tried after an hour.
+- **A switch that was cut off** (the server restarted) is undone within a minute of the next start.
+
+`gtmworks status` says how long after its publication the last version was live; `.gtmworks-switches` in the install folder has a line for each.
 
 Every other update takes the full backup and moves everything together, once no Agent works: one
 that applies a cutover, pins another Engine, changes a service around the app or a file it reads, or

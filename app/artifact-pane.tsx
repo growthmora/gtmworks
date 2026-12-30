@@ -4,13 +4,16 @@ import { createPortal } from 'react-dom';
 import { ShellIcon } from '@/components/shell-icon';
 import { directionOf } from '@/lib/bidi';
 import { writeClipboard } from '@/lib/clipboard';
+import { fileHtml, replyHtml } from '@/lib/reply-html.mjs';
 import type { MessageFile } from '@/lib/conversations';
 import { csvTable } from '@/lib/file-preview.mjs';
 import { spotQuote } from '@/lib/page-press.mjs';
-import { artifactKey, artifactVersions, madeFileName } from '@/lib/reply-embeds.mjs';
+import { artifactKey, artifactVersions, madeFileName, previewKind } from '@/lib/reply-embeds.mjs';
 import { parseReply } from '@/lib/reply-markdown.mjs';
-import type { Made } from '@/app/artifact-area';
+import { roomForBoth, type Made } from '@/app/artifact-area';
 import { useDetailsPlace } from '@/app/details-panel';
+import { markHolder } from '@/app/holder-mark';
+import { PanelEdge } from '@/app/panel-edge';
 import { AgentPage, usePageTalk } from '@/app/agent-made-page';
 import { SvgPicture, useDrawing, useFileText } from '@/app/reply-cards';
 import { MarkdownBlocks, replyDirection } from '@/app/reply-markdown';
@@ -23,13 +26,11 @@ import { MarkdownBlocks, replyDirection } from '@/app/reply-markdown';
 // as a quote, and they write under it what to change, in the message they send.
 
 type Text=(key:string,...values:unknown[])=>string;
-// The chat and the pane side by side need this much room; with less, the pane is over the whole screen.
-const roomForBoth=860;
 // A page or a drawing is read whole, as large as a file handed over may be; words and rows as far as a person reads them here.
 const whole=25*1024*1024; const readable=1024*1024; const rowsShown=500;
 
 /** The chat the pane opens beside, and whether there is room for both. A chat in another place has none: it is covered. */
-function useRoom(from:RefObject<HTMLElement|null>) {
+export function useRoom(from:RefObject<HTMLElement|null>) {
  const [room,setRoom]=useState<{at:HTMLElement,over:boolean}|null>(null);
  useLayoutEffect(()=>{
   const opener=from.current; const chat=opener?.closest<HTMLElement>('.convo')??null;
@@ -104,7 +105,8 @@ export default function MadePane({what,from,texts,files,close,c}:{what:Made,from
   if(file) return read?.text==null?null:{title:file.file.name,name:file.file.name,text:read.text,kind:file.kind,href:file.href};
   if(card?.kind==='diagram') return {title:c('diagramTitle'),name:madeFileName(card),text:card.text,kind:'diagram'};
   const one=versions[now-1]; if(!one) return null;
-  return {title:one.title||one.name||c(one.type==='page'?'artifactPage':one.type==='svg'?'artifactSvg':'replyBlockCode'),name:madeFileName(one),text:one.text,kind:one.type};
+  // A named block is what its name says, as a file of that name is: a `.md` is a text, not its raw signs (#5451).
+  return {title:one.title||one.name||c(one.type==='page'?'artifactPage':one.type==='svg'?'artifactSvg':'replyBlockCode'),name:madeFileName(one),text:one.text,kind:one.type==='code'?previewKind(one.name)??'code':one.type};
  })();
  const title=shown?.title??file?.file.name??'';
  const [copied,setCopied]=useState<boolean|null>(null);
@@ -117,6 +119,9 @@ export default function MadePane({what,from,texts,files,close,c}:{what:Made,from
  const markOn=!!marking&&marking.of===drawnPage?.text;
  const closeButton=useRef<HTMLButtonElement>(null); const dialog=useRef<HTMLDialogElement>(null);
  const over=room?.over; const takePlace=useDetailsPlace();
+ // The chat makes room beside itself (app/conversation/turn-cards.css), said before the effect below scrolls to the card.
+ const beside=room&&!room.over?room.at:null;
+ useLayoutEffect(()=>markHolder(beside,'.convo','data-made'),[beside]);
  useLayoutEffect(()=>{
   if(over===undefined) return;
   if(over) { if(dialog.current&&!dialog.current.open) dialog.current.showModal(); }
@@ -147,7 +152,7 @@ export default function MadePane({what,from,texts,files,close,c}:{what:Made,from
    <div className="made__acts">
     {drawnPage&&talk?.quote&&<button ref={markButton} type="button" className="circle-btn" aria-pressed={markOn} aria-label={c('pageMark')} title={c('pageMark')} onClick={()=>setMarking(markOn?null:{of:drawnPage.text,words:''})}><ShellIcon name="chat"/></button>}
     {drawnKind&&<button type="button" className="circle-btn" aria-pressed={source} aria-label={c('artifactSource')} title={c('artifactSource')} onClick={()=>setSource(!source)}><ShellIcon name="code"/></button>}
-    {shown&&<button type="button" className="circle-btn" aria-label={c(copied?'messageCopied':copied===false?'messageNotCopied':'messageCopy')} title={c('messageCopy')} onClick={()=>void writeClipboard(shown.text).then(setCopied)}><ShellIcon name={copied?'check':'copy'}/></button>}
+    {shown&&<button type="button" className="circle-btn" aria-label={c(copied?'messageCopied':copied===false?'messageNotCopied':'messageCopy')} title={c('messageCopy')} onClick={()=>void writeClipboard(shown.text,source?'':shown.kind==='markdown'?replyHtml(shown.text):fileHtml(shown.name,shown.text)).then(setCopied)}><ShellIcon name={copied?'check':'copy'}/></button>}
     {shown?.href?<a className="circle-btn" href={shown.href} download={shown.name} aria-label={c('artifactDownload')} title={c('artifactDownload')}><ShellIcon name="download"/></a>
      :downloadable&&<button type="button" className="circle-btn" aria-label={c('artifactDownload')} title={c('artifactDownload')} onClick={()=>save(shown.kind==='diagram'?drawing!:shown.text,shown.name,types[shown.kind])}><ShellIcon name="download"/></button>}
     <button ref={closeButton} type="button" className="circle-btn" aria-label={c('artifactClose')} title={c('artifactClose')} onClick={close}><ShellIcon name="x"/></button>
@@ -161,5 +166,5 @@ export default function MadePane({what,from,texts,files,close,c}:{what:Made,from
  return createPortal(over
   ?<dialog ref={dialog} className="made made--over" aria-label={title} onKeyDown={event=>{ if(event.key==='Escape') event.stopPropagation(); }}
     onCancel={event=>{ event.preventDefault(); close(); }}>{inside}</dialog>
-  :<aside className="made" aria-label={title} tabIndex={-1} onKeyDown={event=>{ if(event.key==='Escape') { event.stopPropagation(); close(); } }}>{inside}</aside>,room.at);
+  :<aside id="made" className="made" aria-label={title} tabIndex={-1} onKeyDown={event=>{ if(event.key==='Escape') { event.stopPropagation(); close(); } }}>{inside}<PanelEdge part="beside" controls="made"/></aside>,room.at);
 }

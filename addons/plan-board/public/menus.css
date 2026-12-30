@@ -6,7 +6,7 @@
 .menu-pop[hidden] { display: none; }
 .menu-head { height: var(--pb-pop-h); padding: 8px; display: grid; grid-template-columns: 32px minmax(0, 1fr) 32px; align-items: center; flex: none; }
 .menu-head h2 { grid-column: 2; margin: 0; text-align: center; font: 600 var(--pb-fs-14)/var(--pb-lh-16) var(--pb-font); color: var(--pb-pop-title);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .menu-close, .menu-back { width: 32px; height: 32px; padding: 6px; border: 0; border-radius: var(--pb-r-6); display: inline-grid; place-items: center;
   background: none; color: var(--pb-text-subtlest); font-size: 22px; line-height: 1; cursor: pointer; }
 .menu-close { grid-column: 3; }
@@ -75,3 +75,9 @@
 .menu-news-entry p.menu-sub { margin: 0; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
 .menu-person-name { font-size: var(--pb-fs-14); overflow-wrap: anywhere; }
 .menu-item[aria-current="page"] .menu-end { gap: 8px; }
+
+/* On a phone every act of these menus is a finger's height (DESIGN.md, 44 px). */
+@media (max-width: 767px) {
+  .menu-pop :is(.menu-item, .btn, .menu-link-button) { min-height: var(--pb-row-touch); }
+  .menu-pop :is(.menu-close, .menu-back) { width: var(--pb-row-touch); height: var(--pb-row-touch); margin: -6px; }
+}

@@ -63,7 +63,7 @@ spacing:
   pb-card-bottom: 80px
   # The card's actions menu (#2357), as the approved drawing's section 16-card-actions has it: a headless 232 px popover (no
   # title, no close, no side padding) 8 px under the Actions button, 12 px down to its first row; rows are 232 x 32, and the two
-  # groups (Join to Watch, then Share and Archive) are 17 px apart.
+  # groups (Join to Watch, then Share, Hand to an Agent, #5150, and Archive) are 17 px apart.
   pb-card-menu-w: 232px
   pb-card-menu-top: 12px
   pb-card-menu-row-h: 32px
@@ -144,8 +144,19 @@ components:
 
 The open card and the quick card editor of the Plan board (#2355, #2352): the card dialog's pane, chips, round tools, warning banner, mentions, cover and title, as `pb-card-*` and `pb-qe-*` tokens and `plan-board-card-*` components. A ticket on the open card edits this file, `scripts/plan-board-tokens.mjs` and the card's stylesheet. The rules and where a new token goes are in `../DESIGN.md`; the board's own card (`pb-card-bg`, `pb-card-fg`, `pb-card-hover-ring`, `pb-card-w`) is there too.
 
+## A table in a description or a comment (#5314)
+
+- Drawn after a Task's: a grid of 1 px `pb-border-1` lines, 6 px by 12 px in each cell and 72 px at least, its head on `pb-btn2` in `pb-fw-semibold`, at the size of the words around it.
+- Its box (`.table-box`, `styles/card.css`) scrolls sideways when the table is wider than the card; the card itself never does. A word is not broken to fit.
+
 ## The comment's @ list and Share's footer (#2940)
 
 - The @ list's last line, which opens the board's Share (`.mention-share`, `styles/comments.css`), is set off from the people and Agents above it: a hairline (`pb-hairline`) over it, `pb-space-xs` above that, and its words in `pb-text-subtlest` at `pb-fs-xs`, behind the share icon.
 - Share's footer (`.card-foot`, `card-popovers.css`) holds the card's number and "Added <date>" on one row that wraps, `pb-space-sm` apart, as Trello's does.
 - Share opened from the @ list sits over the open card (`.share-blanket.over-card`, `styles/share.css`), and gives the focus back to the comment when it closes.
+
+## The content submitted for review (#5555)
+
+- "Content review" (`drawCardContent`, `public/page/content.js`, `public/content.css`) is a section of the open card after its attachments, only on a board that has a content reviewer or had one.
+- The newest version is always whole: its number at `pb-fs-xs` in `pb-text-3`, what it is now in `pb-fw-semibold` (accepted in `pb-ok`, changes requested or changed since in `pb-wait`, rejected in `pb-text-danger`), who answered and when, the reasons as chips on `pb-btn2`, and the note as written. An answer that asks for changes or rejects with neither says "No reason was given". The versions before it open from one button.
+- "Submit for review" opens a window over the card (`.content-form`, 640 px at most, `pb-surface-overlay`): a box for each channel, the card's pictures and videos as square tiles that take their number in the order they are pressed, and who checked it.

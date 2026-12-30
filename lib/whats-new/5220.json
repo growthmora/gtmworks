@@ -1,0 +1,8 @@
+{
+ "issue": 5220,
+ "date": "2026-12-25",
+ "en": {
+  "title": "A conversation opens right in the middle of a long job",
+  "body": "Opening a chat while its agent works now goes straight to where the work stands, shows each message once and with the time it was sent, and an agent's thinking reads with proper headings instead of stars."
+ }
+}

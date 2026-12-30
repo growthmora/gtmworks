@@ -1,0 +1,5 @@
+file: `components/file-steps.test.tsx`
+promise: One viewer for a file wherever it stands (#5393): a reply's pictures, the images of a message a person sent, a Task's files that open here, the Library's rows as they are filtered and an Agent's files in the open folder each go from one to the next in one dialog that stays, by its buttons and the Left and Right keys, which stop at each end; a file that stands alone shows no steps; each has its Download, a table beside its Copy; what is read for one file is never drawn under another; a picture that cannot be read says so and leaves the next a press away; with Ctrl held a sent image or a Task's is left to the browser; closing gives the keyboard back to the file last shown, and in the Library Back closes the dialog after any number of steps. On a phone nothing of the dialog runs off its edge or over its name, whatever page it opens over.
+runtime: 3 s
+also guarded by: kanban-card-files.spec.ts (a Card's images from their routes, in the app), agent-file-preview.test.tsx and reply-media.test.tsx (the dialog itself)
+decision: new (#5393)

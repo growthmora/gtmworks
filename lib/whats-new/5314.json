@@ -1,0 +1,8 @@
+{
+ "issue": 5314,
+ "date": "2026-12-26",
+ "en": {
+  "title": "A table on a Plan card is drawn as a table",
+  "body": "A table in a Plan card's description or in a comment, such as one from an Agent's answer, now shows its rows and columns instead of bars and dashes."
+ }
+}

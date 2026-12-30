@@ -1,14 +1,18 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ConnectedTools, type AgentToolItem } from '@/app/connected-tools';
 import { appsChanged, readApps, retestApp, useHeldApps } from '@/app/company-apps-read';
 import { AppsContext } from '@/app/apps-sheet-open';
 import type { AppItem } from '@/app/settings-apps-client';
+import { fakeClock, nextTask, untilDrawn } from './fake-clock';
+import '@/app/tokens.css';
 import '@/app/shell.css';
 
 const { toast, signInToApp } = vi.hoisted(() => ({ toast: vi.fn(), signInToApp: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }) }));
 vi.mock('@/app/toast', () => ({ toast }));
 vi.mock('@/app/app-sign-in', () => ({ signInToApp }));
+afterEach(() => { vi.useRealTimers(); });
 
 // #204, design-reference: activityHTML's "Connected tools" and noToolsText, worded as the reference words them.
 const tools: AgentToolItem[] = [
@@ -297,18 +301,23 @@ for (const [other, state, shared] of [['ag-2', 'connected', true], ['ag-2', 'che
 });
 
 // #4513: nothing on a page reads the Company's list before it is shown, and Connect asks it both of these.
+// #4887: a part beside the row, which reads nothing itself, says when the list's answer has reached what both draw from, so
+// Connect is pressed once and only then.
 test('a row that offers Connect reads the Company\'s list itself, so its Connect knows a sign-in another Agent has', async () => {
  signInToApp.mockReset(); signInToApp.mockResolvedValue({ state: 'manual' });
  const asked: string[] = [];
  vi.stubGlobal('fetch', (url: string) => { asked.push(String(url)); return Promise.resolve(Response.json({ apps: [{ key: 'mixpanel', name: 'Mixpanel', mark: 'MP', state: 'connected',
   agents: ['ag-1', 'ag-2'].map(id => ({ id, name: id, connection: id, main: id === 'ag-1', own: true, state: id === 'ag-2' ? 'connected' : 'off' })) }] })); });
+ const HeldList = () => <span data-testid="held-list">{useHeldApps({ company: 'co-reads', person: '' })?.map(app => app.key).join() ?? 'none'}</span>;
  try {
   const reading = await drawn({ company: 'co-reads' });
   expect(asked, 'a person who cannot connect reads nothing for it').toEqual([]);
   await reading.unmount();
-  const screen = await drawn({ owner: true, company: 'co-reads' });
-  await expect.poll(() => asked.length).toBeGreaterThan(0);
-  await expect.poll(async () => { signInToApp.mockClear(); await screen.getByRole('button', { name: 'Connect' }).click(); return signInToApp.mock.calls[0]?.[0].shared; }).toBe(true);
+  const screen = await render(<><div className="gw"><div className="details is-open"><ConnectedTools company="co-reads" agent="ag-1" owner tools={tools}/></div></div><HeldList/></>);
+  await expect.element(screen.getByTestId('held-list')).toHaveTextContent('mixpanel');
+  await screen.getByRole('button', { name: 'Connect' }).click();
+  await vi.waitFor(() => expect(signInToApp).toHaveBeenCalledOnce());
+  expect(signInToApp.mock.calls[0][0]).toMatchObject({ app: 'mixpanel', shared: true });
  } finally { vi.unstubAllGlobals(); }
 });
 
@@ -378,6 +387,36 @@ for (const [width] of [[280], [340]] as const) test(`at ${width}px a waiting row
  expect(brokenWords(text), 'broken words').toEqual([]);
 });
 
+// #4843: a button at a row's end is taller than the name's line, so the name's line grows to it: the button covers neither
+// the end of the description under it nor the line above the row.
+for (const width of [280, 340, 390]) for (const [state, name] of [['waiting', 'Sign in to Canva'], ['missing', 'Connect']] as const) test(`at ${width}px the ${name} button of a row covers neither its description nor the line above it`, async () => {
+ const screen = await render(<AppsContext.Provider value={{ company: 'co-1', person: 'p-1', open: vi.fn() }}><>
+  <style>{'*, ::before, ::after { box-sizing: border-box; }'}</style>
+  <div className="gw"><div className="details is-open" style={{ width }}><div className="dp-sections"><ConnectedTools company="co-1" agent="ag-1" owner
+   tools={[tools[0], { ...tools[0], state, use: 'Create, search and manage designs, templates, folders and brand kits.' }]}/></div></div></div>
+ </></AppsContext.Provider>);
+ await expect.element(screen.getByRole('button', { name, exact: true })).toBeVisible();
+ const row = screen.container.querySelectorAll('.panel-card > .panel-row')[1];
+ const button = row.querySelector('button')!.getBoundingClientRect(); const description = row.querySelector('.panel-row__d')!;
+ const range = document.createRange(); range.selectNodeContents(description);
+ const first = range.getClientRects()[0];
+ expect(first.right, 'the description runs under the button').toBeGreaterThan(button.left);
+ expect(first.top, 'the description starts below the button').toBeGreaterThanOrEqual(button.bottom);
+ expect(button.top, 'the button starts below the row\'s top line').toBeGreaterThan(row.getBoundingClientRect().top + parseFloat(getComputedStyle(row).borderTopWidth));
+});
+
+// #4883: on the Agent's Tools tab an App's name is a link, whose side padding is not to move the name off its description's edge.
+for (const width of [280, 340, 390]) test(`at ${width}px an App's name that opens the App starts where its description starts`, async () => {
+ const screen = await render(<>
+  <style>{'*, ::before, ::after { box-sizing: border-box; }'}</style>
+  <div className="gw"><div className="details is-open" style={{ width }}><div className="dp-sections"><ConnectedTools company="co-1" agent="ag-1" owner={false} slug="acme" canOpen tools={tools}/></div></div></div>
+ </>);
+ await expect.element(screen.getByRole('link', { name: 'Canva' })).toBeVisible();
+ const left = (node: Element) => { const range = document.createRange(); range.selectNodeContents(node); return range.getClientRects()[0].left; };
+ for (const row of screen.container.querySelectorAll('.panel-card > .panel-row'))
+  expect(left(row.querySelector('.panel-row__t a bdi')!), 'the name starts off its description\'s edge').toBeCloseTo(left(row.querySelector('.panel-row__d')!), 1);
+});
+
 // #770: the list shows at once; each connected app reads "Checking…", in the row's waiting style, until its own test
 // answers, and one slow test holds no other row. The last good list stays while a new read fails, and is read again.
 test('a connected app reads Checking… until its own test answers, and the rest of the list does not wait for it', async () => {
@@ -395,6 +434,32 @@ test('a connected app reads Checking… until its own test answers, and the rest
   expect(screen.container.querySelector('.panel-row__meta--wait')?.textContent).toBe('Checking…');
   answer(Response.json({ state: 'connected' }));
   await expect.poll(() => rows(screen).map(row => row[2])).toEqual(['Connected', 'Turned off for it', 'Needs attention']);
+ } finally { fetch.mockRestore(); }
+});
+
+// #4843: a test whose own request fails is no answer to wait for: the row says Couldn’t check, and the next read of the
+// list asks the test again.
+for (const [how, company, failed] of [['is answered 500', 'co-500', async () => new Response('{}', { status: 500 })], ['gets no answer', 'co-silent', async () => { throw new TypeError('Failed to fetch'); }]] as const) test(`an App whose test's request ${how} reads Couldn’t check, and the next read of the list asks it again`, async () => {
+ let failing = true; const asked: string[] = [];
+ const listed: AgentToolItem[] = [{ ...tools[0], state: 'checking' }, tools[1], { ...tools[2], state: 'checking' }];
+ const fetch = vi.spyOn(window, 'fetch').mockImplementation(async input => {
+  const url = new URL(String(input), 'http://gtm.test');
+  const app = url.searchParams.get('test');
+  if (app) { asked.push(app); return app === 'canva' && failing ? failed() : Response.json({ state: 'connected' }); }
+  if (url.searchParams.has('agent')) return Response.json({ tools: listed });
+  // The Company's list names an App this Agent's list lacks, so the Agent's list is read again (#2697).
+  return Response.json({ apps: [{ key: 'own-docs', name: 'own-docs', mark: 'OD', state: 'connected',
+   agents: [{ id: 'ag-1', name: 'Mona', connection: 'c-1', main: true, own: true, state: 'connected' }] }] });
+ });
+ try {
+  const screen = await drawn({ tools: undefined, company });
+  await expect.poll(() => rows(screen).map(row => row[2])).toEqual(['Couldn’t check', 'Turned off for it', 'Connected']);
+  expect(screen.container.textContent).not.toContain('Checking…');
+  expect(asked, 'the failed test is not asked in a loop').toEqual(['canva', 'klaviyo']);
+  failing = false;
+  await readApps({ company, person: '' }, { tests: false });
+  await expect.poll(() => rows(screen).map(row => row[2])).toEqual(['Connected', 'Turned off for it', 'Connected']);
+  expect(asked, 'the next read asks it once more, and no App that answered').toEqual(['canva', 'klaviyo', 'canva']);
  } finally { fetch.mockRestore(); }
 });
 
@@ -431,7 +496,7 @@ test('after one good read, a read that fails keeps the last good list and is tri
  try {
   const first = await drawn({ tools: undefined, agent: 'ag-kept' });
   await expect.poll(() => rows(first).length).toBe(4);
-  first.unmount();
+  await first.unmount();
   failing = true;
   const again = await drawn({ tools: undefined, agent: 'ag-kept' });
   expect(rows(again).length, 'the last good list, at once').toBe(4);
@@ -441,3 +506,56 @@ test('after one good read, a read that fails keeps the last good list and is tri
  } finally { fetch.mockRestore(); }
 });
 
+
+// #5042: a read never answered (a phone changed network, a computer slept) left the section on its loading lines, or an App in
+// it on "Checking…", for good.
+/** Each read of the section, answered when the test says, whatever became of it. */
+const unanswered = () => {
+ const reads: { url: string, signal?: AbortSignal | null, answer: (response: Response) => void }[] = [];
+ const fetch = vi.spyOn(window, 'fetch').mockImplementation((input, init) => new Promise<Response>(answer => { reads.push({ url: String(input), signal: init?.signal, answer }); }));
+ return { reads, restore: () => fetch.mockRestore() };
+};
+
+test('a list that is never answered is given up on at its limit and asked again, and the first one\'s late answer changes nothing', async () => {
+ const { reads, restore } = unanswered(); fakeClock();
+ try {
+  const screen = await drawn({ tools: undefined, agent: 'ag-silent-list' });
+  await vi.advanceTimersByTimeAsync(10);
+  expect(reads).toHaveLength(1);
+  // A slow Engine's answer is still waited for.
+  await vi.advanceTimersByTimeAsync(55_000);
+  expect(reads[0].signal?.aborted).toBe(false);
+  expect(screen.container.textContent).not.toContain('can’t be read');
+  await vi.advanceTimersByTimeAsync(5000);
+  await untilDrawn(() => !!screen.container.textContent?.includes('The apps can’t be read right now.'), 'the list that could not be read');
+  expect(reads[0].signal?.aborted).toBe(true);
+  await vi.advanceTimersByTimeAsync(2010);
+  expect(reads).toHaveLength(2);
+  reads[1].answer(Response.json({ tools }));
+  await untilDrawn(() => rows(screen).length === 4, 'the second read\'s list');
+  reads[0].answer(Response.json({ tools: [] }));
+  for (let task = 0; task < 5; task++) await nextTask();
+  expect(rows(screen)).toHaveLength(4);
+  await screen.unmount();
+ } finally { restore(); }
+});
+
+test('an App whose test is never answered stops reading Checking… at its limit, and the other rows do not wait for it', async () => {
+ const { reads, restore } = unanswered(); fakeClock();
+ try {
+  const screen = await drawn({ tools: undefined, agent: 'ag-silent-test' });
+  const states = () => rows(screen).map(row => row[2]).join();
+  await vi.advanceTimersByTimeAsync(10);
+  reads[0].answer(Response.json({ tools: [{ ...tools[0], state: 'checking' }, { ...tools[2], state: 'checking' }] }));
+  await untilDrawn(() => reads.length === 3, 'the two tests');
+  // A slow App's answer is still taken.
+  await vi.advanceTimersByTimeAsync(55_000);
+  expect(states()).toBe('Checking…,Checking…');
+  reads.find(read => read.url.includes('&test=klaviyo'))!.answer(Response.json({ state: 'connected' }));
+  await untilDrawn(() => states() === 'Checking…,Connected', 'the App that answered');
+  await vi.advanceTimersByTimeAsync(5000);
+  await untilDrawn(() => states() === 'Couldn’t check,Connected', 'the App whose test was given up on');
+  expect(reads.find(read => read.url.includes('&test=canva'))!.signal?.aborted).toBe(true);
+  await screen.unmount();
+ } finally { restore(); }
+});

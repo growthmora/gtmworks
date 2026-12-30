@@ -3,8 +3,9 @@
    of 360 px under it at the bar's end, its head (title, Only unread), the kinds, the groups by card and the foot. */
 .gw .bell-place { position: relative; display: flex; }
 .gw .bell-btn { position: relative; }
+/* Held by its end, so "99+" grows over its own bell and never over the button beside it or past a phone's edge. */
 .gw .bell-count {
-  position: absolute; top: 2px; inset-inline-start: calc(50% + 4px); display: inline-flex; align-items: center; justify-content: center;
+  position: absolute; top: -2px; inset-inline-end: -6px; display: inline-flex; align-items: center; justify-content: center;
   min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--gw-r-full); background: var(--gw-primary); color: var(--gw-on-primary);
   font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold); line-height: 1; pointer-events: none;
 }
@@ -27,7 +28,7 @@
 .gw .bell-pop__empty { margin: 0; padding: 24px 12px; text-align: center; font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
 .gw .bell-groups, .gw .bell-notes { list-style: none; margin: 0; padding: 0; }
 .gw .bell-group__head { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 8px 2px; }
-.gw .bell-group__t { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-2); text-decoration: none; }
+.gw .bell-group__t { flex: 1 1 0; min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-2); text-decoration: none; }
 @media (hover: hover) { .gw .bell-group__t:hover { color: var(--gw-text-1); text-decoration: underline; } }
 .gw .bell-group__b { font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
 .gw .bell-note { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: var(--gw-r-sm); }
@@ -74,3 +75,16 @@
 .gw .note-choices { --s2: 8px; --s4: 16px; display: flex; flex-direction: column; gap: 8px; padding: 8px 4px 4px; }
 .gw .note-choices .panel-empty { margin: 0; padding: 10px var(--s2); font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
 .gw .note-choices .set-err { margin: 0; padding-inline: 8px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
+/* On a phone each act of the panel is a finger's 44 px. A kind is drawn 32 px high and takes the 6 px over and under it, and
+   the switch what is around it, so the panel's head stays short. */
+@media (max-width: 767px) {
+  .gw .bell-pop__head { padding-block: 4px 0; }
+  .gw .bell-icon-btn { width: 44px; height: 44px; }
+  .gw .bell-pop__close { margin-inline: 4px -8px; }
+  .gw .bell-pop__only .switch[role="switch"] { position: relative; }
+  .gw .bell-pop__only .switch[role="switch"]::before { content: ""; position: absolute; inset: -12px -6px; }
+  .gw .bell-pop__kinds { gap: 12px 6px; padding-block: 8px 12px; }
+  .gw .bell-kind { position: relative; height: 32px; padding-inline: 10px; }
+  .gw .bell-kind::before { content: ""; position: absolute; inset: -6px -3px; }
+  .gw .bell-pop__foot .btn { display: inline-flex; align-items: center; min-height: 44px; }
+}

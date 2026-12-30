@@ -77,13 +77,13 @@ const {startConversationTurn}=await import(`${process.cwd()}/lib/conversation-st
 const {agentEngine,askedTurn,chooseTurn}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
 const {chatOf}=await import(`${process.cwd()}/lib/open-turns.mjs`);
 const {findBotChat,sendBotChat}=await import(`${process.cwd()}/lib/engine/bot-chat.mjs`);
-const {companyProfile,profileConfig,noAgentGets,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule,reviewRule,connectingRule,offeringRule,pluginRule,attachedRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
+const {companyProfile,profileConfig,disabledToolsets,refusedTools,fixedToolsets,appToolset,forbiddenOf,profileSettingsDiffer,isMainAgentProfile,mainAgentToolset,publishingRule,doingWorkRule,reviewRule,decisionRule,connectingRule,signingInRule,routineSigningInRule,offeringRule,pluginRule,attachedRule}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const {everyAgentTools}=await import(`${process.cwd()}/lib/engine/plan-board-tools.mjs`);
 const {baselineSoul}=await import(`${process.cwd()}/lib/company-profiles.mjs`);
 const {provideProfile}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
 const {sharedSkillNames}=await import(`${process.cwd()}/lib/shared-skills.mjs`);
 const {writeProof,writeName,stepClock}=await import(`${process.cwd()}/lib/install-proof.mjs`);
-const {kanbanPlan,reviewRequested,passedAfterReview,handedIn}=await import(`${process.cwd()}/lib/install-kanban.mjs`);
+const {kanbanPlan,reviewRequested,passedAfterReview,handedIn,backToReady}=await import(`${process.cwd()}/lib/install-kanban.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
 // A reply is read from the Conversation's Engine session through the Engine handle, as the Conversation reads it: nothing
 // of a Conversation is stored in gtmworks (#876, #883).
@@ -154,7 +154,8 @@ const profileOf=async(person,agent)=>{ const [found]=await checked(person.from('
 // no person needed to approve each code call. No worker loop wrote its tools.
 const checkProfile=async(engine,profile)=>{
  const config=await (await manage(engine,`/api/config?profile=${encodeURIComponent(profile)}`)).json();
- for(const off of noAgentGets) assert.ok(config.agent?.disabled_toolsets?.includes(off),`${profile} disables ${off}`);
+ for(const off of disabledToolsets) assert.ok(config.agent?.disabled_toolsets?.includes(off),`${profile} disables ${off}`);
+ for(const tool of refusedTools) assert.equal(config.approvals?.tools?.[tool],'deny',`${profile} refuses ${tool}`);
  assert.equal(config.approvals?.unattended_mode,'approve',`${profile} runs code unattended`);
  assert.equal(config.bot_desktop?.auto_start,true,`${profile}'s Screen starts by itself`);
  for(const skill of sharedSkillNames) assert.ok(config.skills?.auto_load?.includes(skill),`${profile} loads ${skill}`);
@@ -384,11 +385,11 @@ try {
  // four Agents, and the fake model sees the marker in the first one's requests alone, on the other Engine never.
  const promptOf=raw=>{ try { const body=JSON.parse(raw); const system=body.messages?.find(message=>message.role==='system')?.content;
   return {body,text:typeof system==='string'?system:Array.isArray(system)?system.map(part=>part?.text||'').join('\n'):''}; } catch { return null; } };
- const rules=[publishingRule,doingWorkRule,reviewRule,connectingRule,offeringRule,pluginRule,attachedRule];
- // An App's box and an attached file are a chat's: a Routine's run, where neither can be used, holds the other rules alone, so
+ const rules=[publishingRule,doingWorkRule,reviewRule,decisionRule,connectingRule,signingInRule,offeringRule,pluginRule,attachedRule];
+ // An App's box, a person's sign-in and an attached file are a chat's: a Routine's run, where none can be used, holds the other rules alone, so
  // the room goes to the Company's Skills (#4586).
- const routineRules=[publishingRule,doingWorkRule,reviewRule];
- const heldRules=text=>rules.filter(rule=>text.includes(rule));
+ const routineRules=[publishingRule,doingWorkRule,reviewRule,routineSigningInRule];
+ const heldRules=text=>[...rules,routineSigningInRule].filter(rule=>text.includes(rule));
  const ruleIn=sent=>sent.some(raw=>{ const one=promptOf(raw); return one?.body?.tools?.length&&rules.every(rule=>one.text.includes(rule)); });
  const memory=[], runAsks=[];
  for(const entry of pair) for(const [agent,profile] of [[entry.agent,entry.profile],[entry.second,entry.secondProfile]])
@@ -1192,7 +1193,7 @@ try {
  const card=await make({title:tag.card,body:`Write a short brief for the launch. ${marker}`,assignee:worker});
  cards.a=card.id;
  assert.equal(card.status,'ready');
- assert.equal(card.created_by,'dashboard');
+ assert.equal(card.created_by,'hermes');
  assert.deepEqual((await read(card.id)).runs,[],'no Run before the tick');
  // A person's file on Card A (#843), added through the Engine's own route as gtmworks adds one: the Engine keeps it in
  // its Kanban attachments folder and names it in the worker's prompt by that path, which the sandbox holds read-only.
@@ -1275,15 +1276,20 @@ try {
   assert.ok(reviewed.runs.filter(run=>run.profile===worker).length>=2,'the answer started a second Run of the same Agent');
   clock.phase('Card A read the answer and is sent for review',{board:{card:card.id}});
   // The person returns the review with a reason: the reason is a comment (the move takes none), then a move to ready
-  // puts the Card back to the same Agent. A reviewer the Engine's own tick started meanwhile is stopped first.
+  // puts the Card back to the same Agent. A reviewer the Engine's own tick started meanwhile is stopped first, and the
+  // move is asked again when that tick came between the look and the move (#4841).
   await comment(card.id,`${tag.back}: make it shorter.`);
-  let reviewerStopped=false;
-  if((await read(card.id)).task.status==='running') {
-   await answered(await board(`/tasks/${encodeURIComponent(card.id)}/reclaim`,{method:'POST',body:JSON.stringify({reason:'A person returns the review.'})}),'stop the reviewer\'s Run');
-   reviewerStopped=(await reaches(card.id,['review','ready'],clock.within(30))).task.status;
-   clock.phase('the reviewer the Engine\'s own tick started on Card A is stopped',{board:{card:card.id,reviewer_stopped:reviewerStopped}});
-  }
-  const returned=reviewerStopped==='ready'?(await read(card.id)).task:(await move(card.id,{status:'ready'},'return Card A')).task;
+  const {task:returned,stopped:reviewerStopped}=await backToReady({
+   read:async()=>(await read(card.id)).task,
+   stop:async()=>{
+    await answered(await board(`/tasks/${encodeURIComponent(card.id)}/reclaim`,{method:'POST',body:JSON.stringify({reason:'A person returns the review.'})}),'stop the reviewer\'s Run');
+    const {task}=await reaches(card.id,['review','ready'],clock.within(30));
+    clock.phase('the reviewer the Engine\'s own tick started on Card A is stopped',{board:{card:card.id,reviewer_stopped:task.status}});
+    return task;
+   },
+   move:async()=>(await move(card.id,{status:'ready'},'return Card A')).task,
+   until:look=>until('Card A back to ready',look,clock.within(30)),
+  });
   assert.equal(returned.status,'ready','a return moves the Card to ready');
   assert.equal(returned.assignee,worker,'a return puts the Card back to the same Agent');
   clock.phase('the person returned Card A to the same Agent',{board:{card:card.id,returned_to:returned.assignee}});
@@ -1312,7 +1318,7 @@ try {
  const [a,job,ideaAfter]=await Promise.all([cardFlow,jobFlow,triage]);
  // #1056, #1128: every board session's prompt carries gtmworks's rules, the second Agent's worker and its reviewer
  // included; a worker working a Card may still make the further Cards it needs.
- const rules=[publishingRule,doingWorkRule,reviewRule,connectingRule,offeringRule,pluginRule,attachedRule];
+ const rules=[publishingRule,doingWorkRule,reviewRule,decisionRule,connectingRule,signingInRule,offeringRule,pluginRule,attachedRule];
  assert.ok(seen.prompts.length>=3,`board sessions asked the model: ${seen.prompts.length}`);
  assert.ok(seen.prompts.every(text=>rules.every(rule=>text.includes(rule))),'every rule is in every board session\'s prompt');
  writeProof({step:'kanban',marker,sandbox_host:a.host,pwd:a.pwd,profile:worker,attachment_path:attachment.stored_path,attachment_write:a.written,board:{

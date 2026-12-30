@@ -1,4 +1,6 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 import { createContext, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 
@@ -12,19 +14,23 @@ export const ChatSay=createContext<((text:string)=>void)|null>(null);
 // Who may press a box in this Company, read when the first box that waits is shown and kept for the page's life.
 export type Pressers={may:boolean,who:string[]};
 const pressers=new Map<string,Promise<Pressers|null>>();
+function pressersOf(company:string,person:string) {
+ const key=`${company}:${person}`;
+ // Shared by every box, so no box's leaving ends it; one never answered is over at its limit, and is asked again (#5068).
+ const reading=pressers.get(key)??withinLimit(null,signal=>fetch(`/api/company-apps?${new URLSearchParams({company,who:'1'})}`,{cache:'no-store',signal}).then(answer=>answer.ok?answer.json() as Promise<Pressers>:null)).catch(()=>null);
+ pressers.set(key,reading);
+ void reading.then(answer=>{ if(!answer&&pressers.get(key)===reading) pressers.delete(key); });
+ return reading;
+}
 export function usePressers(company:string,person:string) {
- const [read,setRead]=useState<Pressers|null>(null);
+ const [read,setRead]=useState<Pressers|null>(null); const [reads]=useState(readOrder);
  useEffect(()=>{
-  let gone=false,again:ReturnType<typeof setTimeout>|undefined; const key=`${company}:${person}`;
-  const ask=()=>{
-   const reading=pressers.get(key)??fetch(`/api/company-apps?${new URLSearchParams({company,who:'1'})}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<Pressers>:null).catch(()=>null);
-   pressers.set(key,reading);
-   // One that failed is asked again while the box is on the page: without it nobody could press.
-   void reading.then(answer=>{ if(!answer&&pressers.get(key)===reading) pressers.delete(key); if(gone) return; if(answer) setRead(answer); else again=setTimeout(ask,4000); });
-  };
+  let leave=()=>{},again:ReturnType<typeof setTimeout>|undefined;
+  // One that failed is asked again while the box is on the page: without it nobody could press.
+  const ask=()=>{ leave=reads.ask(()=>pressersOf(company,person),setRead,{failed:()=>{ again=setTimeout(ask,4000); }}); };
   ask();
-  return ()=>{ gone=true; clearTimeout(again); };
- },[company,person]);
+  return ()=>{ leave(); clearTimeout(again); };
+ },[company,person,reads]);
  return read;
 }
 
@@ -46,7 +52,8 @@ export function RequestBox({tile,title,use,done,closed,facts,words,pressers:read
 
 // A sign-in belongs to the page, not to the box that started it: a Turn that ends while its person is in the vendor's window
 // draws its box again from the session, and that one goes on showing the same sign-in and its end.
-export type Press={at:'connecting'|'connected'|'failed',error?:string,why?:string,stop?:()=>void,told?:boolean,read?:boolean};
+// `sheet` (#4832): the press opened the App in the apps sheet over the chat, where it is finished.
+export type Press={at:'connecting'|'sheet'|'connected'|'failed',error?:string,why?:string,stop?:()=>void,told?:boolean,read?:boolean};
 export const presses=new Map<string,Press>(); const watching=new Set<()=>void>();
 export const setPress=(key:string,press:Press|null)=>{ if(press) presses.set(key,press); else presses.delete(key); for(const one of watching) one(); };
 // One that connected is let go once its Agent knows and the list of Apps says so itself: an App taken off later is asked for anew.

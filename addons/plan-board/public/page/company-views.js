@@ -1,7 +1,11 @@
+import { compareNames } from '../folded.mjs';
+import { readOrder } from './read-order.js';
 import { api, colourOf, el, locale, notice, say, t } from './shared.js';
 import { followClock, today } from './follow-clock.js';
 import { chip, datesBadge, dueState } from './front-parts.js';
 import { hold, reading, region } from './settled.js';
+import { initials } from './faces.js';
+import { openInNewTabs } from './card-tab.js';
 
 // Company views (#1389, spec #1365 story 74): a table or a calendar of the open Plan cards across the boards a person
 // picks, among the Company's boards they read (store/company-views.mjs), read from the API and drawn here. The boards
@@ -14,13 +18,14 @@ let read = null, sort = { by: 'due', down: false }, calendar = { mode: 'month', 
 /** How many choices were made, and the boards and view last saved, which a failed save goes back to. */
 let choices = 0, confirmed = null;
 const cardHref = id => `c/${id}`, boardHref = id => `b/${id}`;
-const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
 const failed = () => body.replaceChildren(el('p', { class: 'error', role: 'alert', text: t('loadFailed') }));
+// A card's name is a link to it here, so a press asking for a new tab opens gtmworks's address, not this page's own (#5418).
+openInNewTabs(target => /^c\/(.+)$/.exec(target.closest?.('a')?.getAttribute('href') ?? '')?.[1]);
 
 // The views are busy while their cards are read, first or after a choice (#2890).
 region('company-views', () => body);
 const start = () => reading('company-views', async () => {
-  try { read = await api('GET', 'company-views'); } catch { failed(); return; }
+  try { const taken = await readOrder().take(() => api('GET', 'company-views')); read = taken.answer; } catch { failed(); return; }
   confirmed = { picked: read.picked, view: read.view, due: read.due, completed: read.completed };
   // Opened as one view from a board's Views menu (`?view=table` or `calendar`, #3702): that view is shown and kept.
   const asked = new URLSearchParams(location.search).get('view');
@@ -51,7 +56,7 @@ function drawPicker() {
   return el('div', { class: 'wv-filter-body' },
     el('fieldset', { class: 'company-boards', id: 'company-boards' },
       el('legend', { text: t('companyViewsBoards', String(picked.size), String(read.boards.length)) }),
-      read.boards.length ? el('ul', { class: 'company-board-list' }, read.boards.map(board => el('li', {}, el('label', {},
+      read.boards.length ? el('ul', { class: 'company-board-list' }, read.boards.map(board => el('li', {}, el('label', { class: 'check' },
         el('input', { type: 'checkbox', id: `pick-${board.id}`, value: board.id, checked: picked.has(board.id),
           // A board picked that the list does not offer stays picked.
           onchange: event => choose({ picked: event.target.checked ? [...read.picked.filter(id => id !== board.id), board.id] : read.picked.filter(id => id !== board.id) }) }),
@@ -82,12 +87,13 @@ function drawHead() {
     el('h1', { class: 'wv-title', id: 'company-views-title', tabindex: '-1', text: t(read.view === 'calendar' ? 'viewCalendar' : 'viewTable') }),
     el('div', { class: 'wv-tools' }, switchView, filter, close));
 }
+/** The filter put away, by its × or Escape, and the keyboard back on its button. */
+function closeFilter() { filterOpen = false; drawViews(); document.getElementById('company-views-filter')?.focus(); }
 /** Trello's filter popover: the boards whose cards the table and calendar show. */
 function drawFilterPanel() {
   return el('section', { class: 'wv-filter-panel', id: 'company-views-filter-panel', role: 'dialog', 'aria-label': t('filter') },
     el('header', { class: 'pop-h' }, el('h2', { text: t('filter') }),
-      el('button', { type: 'button', class: 'ibtn', id: 'company-views-filter-close', 'aria-label': t('close'), text: '×',
-        onclick: () => { filterOpen = false; drawViews(); document.getElementById('company-views-filter')?.focus(); } })),
+      el('button', { type: 'button', class: 'ibtn', id: 'company-views-filter-close', 'aria-label': t('close'), text: '×', onclick: closeFilter })),
     drawPicker(), drawDueFilter());
 }
 /** The Due and Show completed filters (#2458), as the reference draws them under the boards: kept with the boards picked. */
@@ -103,15 +109,14 @@ function drawDueFilter() {
 
 /** Each column of the table: its word, what it shows, and how it sorts up; a card with no due date is last either way. */
 const columns = {
-  card: ['columnCard', card => el('a', { class: 'my-card-name', href: cardHref(card.id), dir: 'auto', text: card.name }), (one, other) => collator.compare(one.name, other.name)],
-  list: ['list', card => el('bdi', { text: card.list.name }), (one, other) => collator.compare(one.list.name, other.list.name)],
-  board: ['columnBoard', card => el('a', { href: boardHref(card.board.id) }, el('bdi', { text: card.board.name })), (one, other) => collator.compare(one.board.name, other.board.name)],
+  card: ['columnCard', card => el('a', { class: 'my-card-name', href: cardHref(card.id), dir: 'auto', text: card.name }), (one, other) => compareNames(one.name, other.name)],
+  list: ['list', card => el('bdi', { text: card.list.name }), (one, other) => compareNames(one.list.name, other.list.name)],
+  board: ['columnBoard', card => el('a', { href: boardHref(card.board.id) }, el('bdi', { text: card.board.name })), (one, other) => compareNames(one.board.name, other.board.name)],
   labels: ['labels', card => card.labels.length ? el('ul', { class: 'front-labels named', 'aria-label': t('labels') }, card.labels.map(label => el('li', {}, chip(label)))) : null, null],
   members: ['members', card => card.members.length ? el('ul', { class: 'faces row-faces', 'aria-label': t('members') }, card.members.map(person => el('li', {},
     el('span', { class: 'face', role: 'img', title: person.name, 'aria-label': person.name, text: initials(person.name) })))) : null, null],
   due: ['dueDate', card => card.due ? datesBadge({ start: card.start, due: card.due, complete: card.complete }) : null, (one, other) => Date.parse(one.due) - Date.parse(other.due)],
 };
-const initials = name => [...name.trim().split(/\s+/).slice(0, 2).map(word => [...word][0] ?? '')].join('').toUpperCase() || '?';
 function sorted(cards) {
   const compare = columns[sort.by][2];
   return [...cards].sort((one, other) => {
@@ -194,6 +199,13 @@ function drawViews() {
 
 if (body) {
   start();
+  // Escape closes the filter, wherever the keyboard is on the page (#5456). Heard on the window, after every listener of
+  // the document's: what is open over the filter (the shortcuts list, a menu) takes the press first and says it did.
+  addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !filterOpen) return;
+    event.preventDefault();
+    closeFilter();
+  });
   // A due date that goes by, and today on the calendar, while the page is open (#4191).
   followClock(() => [today(), ...(read?.cards ?? []).map(dueState)].join(), () => { if (!read) return false; drawViews(); });
 }

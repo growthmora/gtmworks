@@ -3,6 +3,7 @@ import { icon } from '../card-icons.js';
 import { watchCard } from './comments.js';
 import { held } from './state.js';
 import { visiting } from './who.js';
+import { handCard, handsOver } from './hand-over.js';
 import { archiveCard, drawCard, myself, openPopover, restoreCard, setTemplate, toggleMember } from './card.js';
 
 // The open card's actions menu and its two banners (#2357), kept beside the dialog (card.js) so the dialog's file stays one
@@ -11,7 +12,7 @@ import { archiveCard, drawCard, myself, openPopover, restoreCard, setTemplate, t
 /** The menu, the archived note and the template note of `card`, drawn for the person looking at it; `live` is when they may change it. */
 export function drawCardMenu(card, found, live, cardWindow) {
   // The card's actions menu (#1379, story 53; Trello's popover of rows, #2357): move, copy, mirror, make template, merge and
-  // watch, then share and archive; an archived card says so and is sent back to the board or deleted. Opened by the band's
+  // watch, then share, hand to an Agent (#5150) and archive; an archived card says so and is sent back to the board or deleted. Opened by the band's
   // ⋯ (#2355), it stands under it as a popover, and each panel it opens has a back arrow to it.
   const row = (focus, name, text, onclick, attributes = {}, tick = null) => el('button', { type: 'button', class: 'card-action', 'data-focus': focus, ...attributes, onclick }, icon(name), el('span', { text }), tick);
   const action = (focus, name, iconName, text) => row(focus, iconName, text, () => openPopover(name, null, null, true), { 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === name) });
@@ -27,6 +28,7 @@ export function drawCardMenu(card, found, live, cardWindow) {
     !visiting && !found.archived && row('watch-action', 'eye', t('watch'), () => watchCard(card), { 'aria-pressed': String(Boolean(card.watching)) }, card.watching ? icon('check') : null)];
   const menuEnd = [
     !visitor && action('share-action', 'share', 'share', t('shareAction')),
+    handsOver && row('hand-over', 'hand', t('handOverCard'), () => { closeMenu(); handCard(card); }, { 'aria-haspopup': 'dialog' }),
     live && row('archive', 'archive', t('archiveCard'), () => archiveCard(card)),
     found.archived && canChange && row('restore-action', 'move', t('sendToBoard'), () => restoreCard(card)),
     found.archived && canChange && action('delete-action', 'delete', 'trash', t('delete')),

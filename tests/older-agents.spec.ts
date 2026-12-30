@@ -48,6 +48,8 @@ const asks=():Asked[]=>[
  {name:'campaigns',method:'GET',path:`/api/numbers/campaigns?${of()}`},{name:'charts',method:'GET',path:`/api/numbers/charts?${of({of:'spend'})}`},
  {name:'ad accounts',method:'GET',path:`/api/numbers/accounts?${of()}`},
  {name:'ad accounts picked',method:'POST',path:'/api/numbers/accounts',body:{company,accounts:['1'],was:[]}},
+ {name:'analytics properties',method:'GET',path:`/api/numbers/property?${of()}`},
+ {name:'an analytics property picked',method:'POST',path:'/api/numbers/property',body:{company,property:'1'}},
  {name:'the sales rule',method:'POST',path:'/api/numbers/sales',body:{company,sales:null,leads:null}},
  {name:'what a Routine may look at',method:'GET',path:`/api/agent-routines/looks?${of({agent,source:'odoo'})}`},
  {name:'the routines\' week',method:'GET',path:`/api/agent-routines?${of({week:'7'})}`},
@@ -56,7 +58,8 @@ const asks=():Asked[]=>[
  {name:'the Agents\' version',method:'GET',path:`/api/agents-older?${of()}`},
 ];
 const ask=async(page:Page,{method,path,body}:Asked)=>{
- const said=await page.request.fetch(path,{method,...(body?{data:body,headers:{'Content-Type':'application/json'}}:{})});
+ // What each answers is what is compared, a failure included.
+ const said=await page.request.fetch(path,{method,failOnStatusCode:false,...(body?{data:body,headers:{'Content-Type':'application/json'}}:{})});
  return {status:said.status(),body:await said.text()};
 };
 // A Role's refusal is the same answer, word for word; whatever else gave nothing (no such quick command) still gives nothing.

@@ -26,7 +26,6 @@ if [ -z "${ENGINE_CONTAINER:-}" ]; then
   node "$HERE/managed.mjs" "$PROBE_MANAGED" install additions
   export STACK_MOUNTS="$PROBE_MANAGED:/etc/hermes/config.yaml:ro
 $REPO/scripts/engine-managed.env:/etc/hermes/.env:ro
-$REPO/scripts/engine-ssh-sync-files.sh:/etc/cont-init.d/06-engine-ssh-sync-files:ro
 $PROBE_PLUGIN:/opt/hermes/plugins/gtmworks:ro"
   # As scripts/engine-template.yml: a failing cont-init hook stops the Engine, and the workers' scratch is the root's.
   export STACK_ENV="S6_BEHAVIOUR_IF_STAGE2_FAILS=2

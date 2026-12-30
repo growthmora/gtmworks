@@ -1,0 +1,8 @@
+{
+ "issue": 5451,
+ "date": "2026-12-28",
+ "en": {
+  "title": "A text an Agent hands over opens as a text",
+  "body": "When an Agent gives you a text under a name, like email.md, Open now shows it with its headings, lists and bold words, and Copy takes them along. Before, it showed the raw signs."
+ }
+}

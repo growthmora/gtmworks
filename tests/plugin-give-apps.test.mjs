@@ -82,6 +82,8 @@ def ask_in(home, names):
 module.servers.ask_in = ask_in
 module.acts.add = lambda tool, session, person, profile, name, setting, **values: recorded.append([tool, session, person, profile, name, setting, values.get('new'), values.get('old')])
 
+# Each call is in a Turn a person's own message started (ADR 0085, tests/plugin-own-turn.test.mjs).
+module.presses.started = lambda session: module.presses.PERSON
 module.marks.read = lambda session: None
 unmarked = json.loads(module.give_apps({'agent': 'Analyst', 'app': 'all'}, session_id='s'))
 untouched = yaml.safe_load((analyst / 'config.yaml').read_text())
@@ -97,7 +99,7 @@ def create_profile(name, soul=None, description=None):
     (base / name / 'config.yaml').write_text('{}', encoding='utf-8')
     return base / name
 profiles.create_profile = create_profile
-profiles.seed_profile_skills = lambda path, quiet=True: None
+profiles.seed_profile_skills = lambda path, quiet=True, problems=None: {}
 profiles.set_profile_display_name = lambda name, shown: None
 module._same_tools = lambda path, effort=None: None
 module._shared_skills = lambda path: None

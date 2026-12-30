@@ -1,4 +1,4 @@
-import { api, canChange, canvas, colourOf, el, failedWith, moveOf, notice, placedAmong, putBack, say, shortcutsOn, t, visitor } from './shared.js';
+import { addressInApp, api, boxes, canChange, canvas, colourOf, el, failedWith, fromButton, moveOf, namedLink, notice, placedAmong, putBack, say, shortcutsOn, t, typing, visitor, within } from './shared.js';
 import { boardId, current, currentList, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { archiveCard, cardOf, cardWindow, closeCard, hovered, openCard, openPopover, saveCard, toggleLabel, vote } from './card.js';
@@ -11,7 +11,10 @@ import { undoable } from './undo-kinds.js';
 import { held } from './state.js';
 import { clearFilter, filterMine, openFilter, shown } from './filter.js';
 import { focusSearch } from './search.js';
+import { copyWords } from '../copied-words.mjs';
 import { keyOf } from '../key-of.mjs';
+import { titled } from '../titled.mjs';
+import { pastedLines, pasteWords } from '../pasted-words.mjs';
 
 /** When this area starts: with the board's own parts, after the card keys, which take theirs first (../../areas.mjs pageAreas). */
 export const starts = { when: 'board', after: ['card-keys'] };
@@ -26,7 +29,8 @@ export const starts = { when: 'board', after: ['card-keys'] };
 // adds a card after it, `,` and `.` move it to the end of the list on its left or right and `<` and `>` to its top, R does
 // the person's last change again on it, and on the open card `-` adds a checklist and J and K go to the next and previous
 // card. On the board: J and K go down and up a list, N adds a card to the empty list under the pointer, B opens the
-// switcher of boards, `]` opens or closes the board menu, Z undoes the person's last change and Shift+Z makes it again.
+// switcher of boards, `]` opens or closes the board menu, Z undoes the person's last change and Shift+Z makes it again,
+// each with Ctrl (or Cmd) as well, as in any other program, and Ctrl+Y makes it again too (#5296).
 // Ctrl (or Cmd) with C or X copies or cuts the card under the pointer, and with V pastes it into the list under the
 // pointer, on this board or another; text or a link pasted there makes a card, and a link pasted on the open card is
 // attached to it. F opens the board's filter with its keyword box focused, `/` puts the focus in the search box in the
@@ -36,9 +40,6 @@ export const starts = { when: 'board', after: ['card-keys'] };
 // Undo, redo and repeat are the store's (store/undo.mjs), read from the activity record: each is a write of its own,
 // one after the page's other writes, whose change comes back on the board's socket and is put on the board like anyone's.
 // Once a change of the person's own that Z undoes comes back, a notice offers to undo it, as recorded.
-
-/** Whether the focus is where text is typed, so a key writes there and is no shortcut. */
-const typing = target => target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable]'));
 
 /**
  * A write whose change comes back on the socket as anyone's would, put on the board from there: after every write of
@@ -58,7 +59,7 @@ export function undoAct(path, body = {}) {
 
 // ---------- the notice that offers to undo ----------
 const flag = el('div', { class: 'undo-flag', role: 'status', hidden: true },
-  el('span', { text: t('pressZToUndo') }), el('button', { type: 'button', text: t('undo'), onclick: () => undoAct('undo') }));
+  el('span', { class: 'needs-keys', text: t('pressZToUndo') }), el('button', { type: 'button', text: t('undo'), onclick: () => undoAct('undo') }));
 let flagTimer = 0;
 /** The act the notice is for: its time (an act's entries share it), its first entry, and whether Z undoes it. */
 let offered = null;
@@ -160,7 +161,7 @@ export function cardShortcut(event, card, list, { open = false } = {}) {
 
 // ---------- Ctrl or Cmd with C, X and V ----------
 // The card copied or cut is kept in this browser, so it is pasted on another board's page too, and its link is what the
-// clipboard holds: pasted anywhere else, it is the card's address.
+// clipboard holds: pasted anywhere else, it is the card's name with its link, or its address where only words go.
 const clipboardKey = 'plan-board-card-clipboard';
 const keptCard = () => { try { return JSON.parse(localStorage.getItem(clipboardKey) || 'null'); } catch { return null; } };
 let hoveredList = null;
@@ -175,8 +176,9 @@ function copied(event) {
   if (!here || here.card.id.startsWith('pending-')) return;
   const cut = event.type === 'cut';
   if (cut && !canChange) return;
-  const link = new URL(`c/${here.card.id}`, document.baseURI).href;
+  const link = addressInApp(`c/${here.card.id}`);
   event.clipboardData?.setData('text/plain', link);
+  event.clipboardData?.setData('text/html', namedLink(here.card.name, link));
   event.preventDefault();
   try { localStorage.setItem(clipboardKey, JSON.stringify({ card: here.card.id, name: here.card.name, cut, link })); } catch {}
   say(t(cut ? 'cardCut' : 'cardCopied'));
@@ -219,8 +221,9 @@ function pasted(event) {
     } else asAnyone('POST', `cards/${card.card}/copy`, () => ({ name: card.name, board: boardId, ...end(), keep: ['checklists', 'labels', 'members', 'attachments', 'comments', 'stickers', 'fields'] }), t('cardPasted'));
     return;
   }
-  // Text or a link copied elsewhere: a card named by it, its lines joined, at the end of the list.
-  asAnyone('POST', `lists/${list.id}/cards`, { name: text.replace(/\s*[\r\n]+\s*/g, ' ').slice(0, 16384), at: 'end' }, t('cardPasted'));
+  // Text or a link copied elsewhere: a card named by its first line, the rest its description (#5164), at the end of the list.
+  const { name, description } = titled(pastedLines(event.clipboardData), true);
+  asAnyone('POST', `lists/${list.id}/cards`, { name: name.slice(0, 16384), at: 'end', ...description && { description } }, t('cardPasted'));
 }
 
 /** The keys of the whole board, and the card keys for the card front with focus or under the pointer. */
@@ -230,19 +233,24 @@ export function start() {
   canvas.addEventListener('pointerover', event => { hoveredList = event.target.closest?.('[data-list]')?.dataset.list ?? null; });
   canvas.addEventListener('pointerleave', () => { hoveredList = null; });
   document.addEventListener('copy', copied);
+  document.addEventListener('copy', copyWords);
   document.addEventListener('cut', copied);
   document.addEventListener('paste', pasted);
+  document.addEventListener('paste', pasteWords);
   // Right-click on a card of the selection goes to what is done with the cards selected, as E does (right-click.js).
   document.addEventListener('keydown', event => {
+    // With Ctrl or Cmd it is no single key, so it works with the shortcuts turned off too, as copying a card does.
+    const step = !event.defaultPrevented && !event.isComposing && !event.altKey && (event.ctrlKey || event.metaKey) && held.board && canChange && !typing(event.target)
+      && { z: event.shiftKey ? 'redo' : 'undo', y: event.ctrlKey && !event.shiftKey && 'redo' }[keyOf(event)];
+    if (step) { event.preventDefault(); if (!event.repeat) undoAct(step); return; }
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !held.board || typing(event.target) || !shortcutsOn()) return;
     const key = keyOf(event);
     // Z and Shift+Z, with a card open or not, and from a button that has the focus.
     if (key === 'z' && canChange) { event.preventDefault(); undoAct(event.shiftKey ? 'redo' : 'undo'); return; }
     // `]` closes the board menu from inside it too.
     if (key === ']' && !event.shiftKey && !held.opened) { event.preventDefault(); if (held.menuOpen) closeBoardMenu(); else showPanel('menu'); return; }
-    // On the board's name, where the focus is once the switcher is closed, they work too; Enter and Space press it (#4547).
-    const onName = event.target instanceof HTMLElement && event.target.closest('#switcher-button') && event.key !== 'Enter' && event.key !== ' ';
-    if (held.opened || !onName && event.target instanceof HTMLElement && event.target.closest('button, .popover, #board-menu, .switcher')) return;
+    // From a button too (#4547, #5455), where the focus is once a box closes; Enter and Space press it.
+    if (held.opened || within(event.target, boxes) || within(event.target, 'button') && !fromButton(event)) return;
     const front = event.target.closest?.('[data-card]');
     const here = cardOf(front?.dataset.card ?? hovered);
     if (here && cardShortcut(event, here.card, here.list)) { event.preventDefault(); return; }

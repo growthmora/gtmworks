@@ -16,6 +16,7 @@ import { boardChoice, boardQuery, useBoardChoice } from '@/app/board-read';
 import './board-archive.css';
 import { counted } from '@/lib/i18n.mjs';
 import { readOrder } from '@/lib/read-order';
+import { yearSaid } from '@/lib/work-date.mjs';
 
 // Archiving and restoring Cards on the Engine's board (spec #831, #842; design-reference-card: cwArchive, cwUndo,
 // cwRestore, cwConfirm, the board's archive icon, .arch-list). One Card from its window's More menu, several from select
@@ -101,7 +102,7 @@ export function useArchive({company,cards,onBoard,onChange}:{company:string,card
   if(!stops.length) setNoAnswer(unanswered.map(id=>titles.current.get(id)??''));
   if(archived.length) {
    done?.();
-   toast(archived.length>1?t('cardsArchivedToast',archived.length):t('cardArchivedToast'),{icon:'archive',action:{label:t('cardUndo'),run:()=>void restore(archived,{undo:true,board})}});
+   toast(archived.length>1?t('cardsArchivedToast',archived.length):t('cardArchivedToast'),{icon:'archive',action:{label:t('cardUndo'),undoes:true,run:()=>void restore(archived,{undo:true,board})}});
   }
  },undefined);
  const namedLine=(key:string,list:string[])=><LeftLine className="work-error bsel-left" sentence={t(key,'\u0000')} titles={list}/>;
@@ -116,15 +117,18 @@ export function useArchive({company,cards,onBoard,onChange}:{company:string,card
 /**
  * The Card window's More menu (design-reference-card: #cw-more, popHTML 'more'), for a Member who may write: "Archive
  * the card", or "Restore the card" once it is archived, and for an Administrator or a Manager "Delete the task" (#2161). Enter or a press opens it with the keyboard on its item, Escape
- * closes it back to its button without closing the Card, and the keyboard is back on the button after a choice.
+ * closes it back to its button without closing the Card, and the keyboard is back on the button after a choice. `more`
+ * are the window's own acts between them (#4908), its copies among them, which a Viewer has too: `archive` and `restore` are
+ * left out for one.
  */
-export function CardMore({archived,archive,restore,remove,removeLabel}:{archived:boolean,archive:()=>void,restore:()=>void,remove?:()=>void,removeLabel?:string}) {
+export type MoreItem={key:string,icon:import('@/components/shell-icon').ShellIconName,label:string,run:()=>void,checked?:boolean};
+export function CardMore({archived,more=[],archive,restore,remove,removeLabel}:{archived:boolean,more?:MoreItem[],archive?:()=>void,restore?:()=>void,remove?:()=>void,removeLabel?:string}) {
  const {t}=useI18n(); const menuId=useId();
  const [open,setOpen]=useState(false);
  const button=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
  useEffect(()=>{
   if(!open) return;
-  menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  menu.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
   const outside=(event:PointerEvent)=>{ if(!menu.current?.contains(event.target as Node)&&!button.current?.contains(event.target as Node)) setOpen(false); };
   document.addEventListener('pointerdown',outside);
   return ()=>document.removeEventListener('pointerdown',outside);
@@ -136,7 +140,7 @@ export function CardMore({archived,archive,restore,remove,removeLabel}:{archived
   else if(event.key==='ArrowDown'||event.key==='ArrowUp') {
    // The menu's items are walked with the arrow keys, round the ends (Archive, and Delete for an Administrator or a Manager).
    event.preventDefault();
-   const items=[...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]')??[])]; if(!items.length) return;
+   const items=[...(menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]')??[])]; if(!items.length) return;
    const at=items.indexOf(document.activeElement as HTMLElement);
    items[(at+(event.key==='ArrowDown'?1:items.length-1))%items.length].focus();
   }
@@ -145,8 +149,11 @@ export function CardMore({archived,archive,restore,remove,removeLabel}:{archived
   <button ref={button} type="button" className="circle-btn" aria-haspopup="menu" aria-expanded={open} aria-controls={open?menuId:undefined} aria-label={t('cardMore')} title={t('cardMore')}
    onClick={()=>setOpen(!open)}><ShellIcon name="dots"/></button>
   {open&&<div ref={menu} className="menu cw-pop" id={menuId} role="menu" aria-label={t('cardMore')} onKeyDown={keys}>
-   {archived?<button type="button" className="menu__item" role="menuitem" onClick={()=>choose(restore)}><ShellIcon name="restore"/><span className="menu__t">{t('cardRestore')}</span></button>
-    :<button type="button" className="menu__item" role="menuitem" onClick={()=>choose(archive)}><ShellIcon name="archive"/><span className="menu__t">{t('cardArchive')}</span></button>}
+   {archived?restore&&<button type="button" className="menu__item" role="menuitem" onClick={()=>choose(restore)}><ShellIcon name="restore"/><span className="menu__t">{t('cardRestore')}</span></button>
+    :archive&&<button type="button" className="menu__item" role="menuitem" onClick={()=>choose(archive)}><ShellIcon name="archive"/><span className="menu__t">{t('cardArchive')}</span></button>}
+   {more.length>0&&(archive||restore)&&<div className="menu__sep" role="separator"/>}
+   {more.map(item=><button key={item.key} type="button" className="menu__item" role={item.checked===undefined?'menuitem':'menuitemcheckbox'} aria-checked={item.checked} onClick={()=>choose(item.run)}><ShellIcon name={item.icon}/><span className="menu__t">{item.label}</span>{item.checked&&<ShellIcon name="check"/>}</button>)}
+   {more.length>0&&remove&&!archived&&<div className="menu__sep" role="separator"/>}
    {/* Deleting for good (#2161): an Administrator's or a Manager's, and of a Task that is not archived; its own confirmation asks first. */}
    {remove&&!archived&&<button type="button" className="menu__item" role="menuitem" onClick={()=>choose(remove)}><ShellIcon name="trash"/><span className="menu__t">{removeLabel}</span></button>}
   </div>}
@@ -184,30 +191,24 @@ export function ArchivedList({company,writer,query,version,cardHref,openCard,res
  const [order]=useState(readOrder);
  // How many are drawn or asked for, and of which search: another search begins again at fifty.
  const reach=useRef({list:'',count:firstArchived});
- async function read(count:number) {
+ function read(count:number) {
   setState('reading');
-  return await fetch(`/api/board/archive?company=${encodeURIComponent(company)}&count=${count}&q=${encodeURIComponent(query)}&${boardQuery(company)}`,{cache:'no-store'})
-   .then(async response=>response.ok?await response.json() as Page:null,()=>null);
+  return order.ask(signal=>fetch(`/api/board/archive?company=${encodeURIComponent(company)}&count=${count}&q=${encodeURIComponent(query)}&${boardQuery(company)}`,{cache:'no-store',signal})
+   .then(async response=>response.ok?await response.json() as Page:null),
+   found=>{ reach.current.count=count; setPage({...found,query}); said.current(found.total); setState('read'); },{failed:()=>setState('failed')});
  }
  useEffect(()=>{
-  let live=true;
   // A read again fences every read asked before it: a "Show more" still out would answer onto the list before, and the
   // list waits for the read again (its `reading`), so no "Show more" is asked from that list either (#2984).
   order.fence();
   const list=`${company}|${board}|${query}`; if(reach.current.list!==list) reach.current={list,count:firstArchived};
-  const timer=setTimeout(()=>{ const asked=order.next(); void read(reach.current.count).then(found=>{
-   if(!live||order.older(asked)) return;
-   if(found&&order.draw(asked)) { setPage({...found,query}); said.current(found.total); setState('read'); } else setState('failed'); }); },query?250:0);
-  return ()=>{ live=false; clearTimeout(timer); };
+  let leave=()=>{};
+  const timer=setTimeout(()=>{ leave=read(reach.current.count); },query?250:0);
+  return ()=>{ leave(); clearTimeout(timer); };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `read` is this render's; the list reads again on these
  },[company,board,query,version]);
- const more=async()=>{
-  if(!page?.next) return;
-  const asked=order.next(); const found=await read(page.next);
-  if(order.older(asked)) return;
-  if(found&&order.draw(asked)) { reach.current.count=page.next; setPage({...found,query}); setState('read'); } else setState('failed');
- };
- const made=(epoch:number|null)=>epoch==null?'':new Date(epoch*1000).toLocaleDateString(locale,{day:'numeric',month:'short'});
+ const more=()=>{ if(page?.next) read(page.next); };
+ const made=(epoch:number|null)=>epoch==null?'':new Date(epoch*1000).toLocaleDateString(locale,{day:'numeric',month:'short',...yearSaid(epoch*1000)});
  const face=(card:Archived):ReactNode=>card.agent?<span aria-hidden="true"><AgentFace agent={card.agent.id} size={24}/></span>
   :<span className="arch-none" aria-hidden="true"/>;
  const cards=page?.cards??[];
@@ -222,6 +223,6 @@ export function ArchivedList({company,writer,query,version,cardHref,openCard,res
   :state==='failed'?<p className="col-empty arch-empty" role="alert"><b>{t('boardArchivedFailed')}</b></p>
   :page?<div className="col-empty arch-empty"><b>{t(page.query?'boardArchivedNoMatch':'boardArchivedEmpty')}</b></div>:<p role="status" className="board-status">{t('boardReading')}</p>}
   {cards.length>0&&state==='failed'&&<p className="board-status" role="alert">{t('boardArchivedFailed')}</p>}
-  {page?.next!=null&&<button type="button" className="btn btn--secondary btn--sm arch-more" aria-busy={state==='reading'||undefined} disabled={state==='reading'} onClick={()=>void more()}>{t('boardArchivedMore')}</button>}
+  {page?.next!=null&&<button type="button" className="btn btn--secondary btn--sm arch-more" aria-busy={state==='reading'||undefined} disabled={state==='reading'} onClick={more}>{t('boardArchivedMore')}</button>}
  </div>;
 }

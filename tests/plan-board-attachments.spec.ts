@@ -44,8 +44,8 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
  return {status:answer.status(),body:read(await answer.text())};
 }
 /** A file sent as the page sends it: its bytes as the body, its name in the upload header, its type as the request's. */
-async function send(request:APIRequestContext,path:string,name:string,type:string,bytes:Buffer,prefix=addon) {
- const answer=await request.fetch(`${prefix}/api/${path}`,{method:'POST',headers:{'content-type':type,'x-plan-board-upload':encodeURIComponent(name)},data:bytes});
+async function send(request:APIRequestContext,path:string,name:string,type:string,bytes:Buffer,prefix=addon,failOnStatusCode?:boolean) {
+ const answer=await request.fetch(`${prefix}/api/${path}`,{failOnStatusCode,method:'POST',headers:{'content-type':type,'x-plan-board-upload':encodeURIComponent(name)},data:bytes});
  return {status:answer.status(),body:read(await answer.text())};
 }
 /** The files of a Company in the storage bucket. */
@@ -394,7 +394,7 @@ test('a file whose answer the gate gave up on is kept when the Add-on\'s transac
   holding.stdin.write(`begin;\nselect id from plan_board.boards where id='${board}' for update;\nselect 'held';\n`);
   await new Promise<void>(resolve=>holding.stdout.on('data',chunk=>{ if(String(chunk).includes('held')) resolve(); }));
   // The gate waits 30 seconds for the Add-on's answer, then answers 503: whether the file was taken is not known.
-  const answered=await send(request,`cards/${card}/attachments`,'late.png','image/png',png);
+  const answered=await send(request,`cards/${card}/attachments`,'late.png','image/png',png,addon,false);
   expect(answered.status).toBe(503);
   const [{file}]=(await laneRowsAsync(`select file from public.plan_board_file_drops where company_id='${company}' and upload`)) as {file:string}[];
   expect((await stored())).toContain(file);
@@ -494,7 +494,9 @@ test(`a Member attaches by choosing, dragging and pasting, adds a link, views an
   await expect(linkName).toHaveAttribute('rel','noopener noreferrer');
   // Renamed.
   await open.getByRole('button',{name:fill(en.editAttachment,'notes.txt')}).click();
-  await open.getByRole('dialog',{name:en.editAttachmentTitle}).getByLabel(en.attachmentName).fill('Launch notes.txt');
+  // Its name is chosen whole, so the new one is typed over it (#5218).
+  await expect(open.getByRole('dialog',{name:en.editAttachmentTitle}).getByLabel(en.attachmentName)).toBeFocused();
+  await open.getByRole('dialog',{name:en.editAttachmentTitle}).getByLabel(en.attachmentName).pressSequentially('Launch notes.txt');
   await open.getByRole('dialog',{name:en.editAttachmentTitle}).getByRole('button',{name:en.save}).click();
   await expect(open.getByRole('link',{name:fill(en.downloadAttachment,'Launch notes.txt')}).first()).toBeVisible();
 
@@ -525,7 +527,10 @@ test(`a Member attaches by choosing, dragging and pasting, adds a link, views an
   const coverPopover=open.getByRole('dialog',{name:en.cover});
   await coverPopover.getByRole('radio',{name:en.coverFull}).click();
   await expect(front).toHaveClass(/cover-full/);
+  // A picture across the whole front: the card's name reads over a shade.
+  await expect(front.locator('.card-name')).toHaveCSS('background-image',/^linear-gradient/);
   await coverPopover.getByRole('radio',{name:en.colourTeal}).click();
+  await expect(front.locator('.card-name')).toHaveCSS('background-image','none');
   await expect(front).toHaveAttribute('data-cover-colour','teal');
   await expect(front.locator('.card-cover img')).toHaveCount(0);
   await coverPopover.getByRole('button',{name:en.removeCover}).click();
@@ -679,6 +684,32 @@ test('a tall image\'s thumbnail opens the viewer, which shows it whole above its
  } finally { await context.close(); }
 });
 
+// On a phone the five tools beside a file left its name some 45px, so every file read as its first letters. A name that fits
+// the card's width is whole, with its tools under it and inside the screen, upright, small and on its side.
+test('on a phone an attachment\'s name is read whole, its tools under it',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:360,height:640});
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Ramadan'})).body.id as string;
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Launch'})).body.id as string;
+  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'Story design'})).body.id as string;
+  const name='صورة المنتج النهائية ٢.png';
+  expect((await send(page.request,`cards/${card}/attachments`,name,'image/png',png)).status).toBe(201);
+  await page.goto(`${frame}/c/${card}`);
+  const row=inside(page).getByRole('dialog',{name:'Story design'}).locator('.attachments .attachment');
+  const said=row.locator('.attachment-name');
+  await expect(said).toHaveText(name);
+  // The widths of a small phone, a phone, a phone on its side, and the card's two columns at their narrowest.
+  for(const size of [{width:360,height:640},{width:390,height:844},{width:844,height:390},{width:1000,height:700}]) {
+   await page.setViewportSize(size);
+   await expect.poll(()=>said.evaluate(one=>one.scrollWidth-one.clientWidth),`the name at ${size.width}`).toBeLessThanOrEqual(0);
+   const last=await row.locator('.act').last().boundingBox(), text=await row.locator('.attachment-text').boundingBox();
+   if(!last||!text) throw new Error('the row is not drawn');
+   expect(last.y).toBeGreaterThanOrEqual(text.y+text.height);
+   expect(last.x+last.width).toBeLessThanOrEqual(size.width);
+  }
+ } finally { await context.close(); }
+});
+
 // #3916: a board of 20 covered cards, each cover a ~1 MB PNG, opens with the small WebP front copies, under 1 MB of
 // cover bytes in all, and the browser's copy of each answers on a reload with nothing transferred.
 test('a board of 20 covered cards transfers only small WebP cover copies on open, and nothing on a reload (#3916)',async({browser})=>{
@@ -704,8 +735,8 @@ test('a board of 20 covered cards transfers only small WebP cover copies on open
   await expect(covers.first()).toBeVisible();
   await settle();
   await expect.poll(()=>covers.first().evaluate((image:HTMLImageElement)=>image.complete&&image.naturalWidth)).toBe(480);
-  expect([await covers.first().getAttribute('loading'),await covers.first().getAttribute('decoding')]).toEqual(['lazy','async']);
-  expect(await covers.first().getAttribute('src')).toMatch(/\?front$/);
+  await expect.poll(async()=>[await covers.first().getAttribute('loading'),await covers.first().getAttribute('decoding')]).toEqual(['lazy','async']);
+  await expect.poll(()=>covers.first().getAttribute('src')).toMatch(/\?front$/);
   const frontEntries=()=>inner.locator('html').evaluate(()=>performance.getEntriesByType('resource')
    .filter(entry=>new URL(entry.name).pathname.includes('/api/files/'))
    .map(entry=>({url:new URL(entry.name).pathname+new URL(entry.name).search,transfer:(entry as PerformanceResourceTiming).transferSize})));
@@ -765,13 +796,11 @@ test(`a Member attaches a recent card, board or link, opens the card's Power-Ups
   const recent=popover.locator('.recent-picks .recent-pick');
   await expect(popover.getByRole('heading',{name:en.recentAttachTitle})).toBeVisible();
   await expect(recent.first()).toBeVisible();
+  await expect.poll(()=>recent.locator('.recent-name').allTextContents()).toEqual(expect.arrayContaining([`Brief seen en`,`Recent en`,kit]));
+  await expect.poll(async()=>(await recent.locator('.recent-name').allTextContents()).filter(one=>[`Brief seen en`,kit].includes(one)),'newest first').toEqual([`Brief seen en`,kit]);
   const names=await recent.locator('.recent-name').allTextContents();
-  expect(names).toContain(`Brief seen en`);
-  expect(names).toContain(`Recent en`);
-  expect(names).toContain(kit);
   expect(names).not.toContain(`Left en`);
   expect(names).not.toContain(`Launch plan en`);
-  expect(names.indexOf(`Brief seen en`)).toBeLessThan(names.indexOf(kit));
   // The long name is cut in its own row: every field and button of the popover stays inside it.
   const sides=await popover.evaluate(node=>{ const box=node.getBoundingClientRect(); return [...node.querySelectorAll('input:not([type=file]),button')].filter(one=>one.getBoundingClientRect().width).every(one=>one.getBoundingClientRect().right<=box.right+1); });
   expect(sides).toBe(true);

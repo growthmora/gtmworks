@@ -22,7 +22,7 @@ if [ -z "${GW393_LOCKED:-}" ]; then
   GW393_LOCKED=1 exec flock "$LOCK" /bin/sh "$HERE/$(basename "$0")" "$@"
 fi
 
-ENGINE=nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+ENGINE=nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e
 IMAGE=gw393-sandbox:probe
 NAME=gw393
 INSTALL_NET=gw393-install

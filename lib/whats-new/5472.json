@@ -1,0 +1,8 @@
+{
+ "issue": 5472,
+ "date": "2026-12-28",
+ "en": {
+  "title": "A tool’s token stays in its box until the tool is added",
+  "body": "When you add your own tool with a token, you can test it and then press Add without pasting the token again. It also stays if the tool couldn’t be added, so you can fix what was wrong and try again. And when you open a folder as a project for an agent that has no folder yet, the window now says where to make one."
+ }
+}

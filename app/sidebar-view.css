@@ -56,5 +56,6 @@
 @media (max-width: 767px) {
   .gw :is(.sb-fold, .sb-viewbtn), .gw.modal.sbc-dlg .sbc-moves .ibtn { width: 44px; height: 44px; }
   .gw .sb-filtered { min-height: 44px; }
+  .gw.modal.sbc-dlg .sbc-show { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .gw .sb-fold .gw-icon { transition: none; } }

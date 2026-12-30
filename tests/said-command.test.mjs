@@ -18,11 +18,12 @@ test('the address adds the command to a chat\'s own address, and what to learn f
  assert.equal(sayHref('/c/rs/chat/a?project=p','bundles','x'),'/c/rs/chat/a?project=p&say=bundles');
 });
 
-// #3707, the Routines slice: an Agent's Routines tab opens a chat with /loop or /heartbeat started in its box, for the
+// #3707, the Routines slice: an Agent's Routines tab opens a chat with /loop, or a regular check-in, started in its box, for the
 // person to finish and send, and asks for the Engine's suggested automations with /suggestions.
-test('/loop and /heartbeat are started in the box for the person to finish, and /suggestions is written whole', () => {
+// Hermes v1 runs a check-in as /loop (#4828): /heartbeat itself runs nothing there.
+test('/loop and a regular check-in are started in the box for the person to finish, and /suggestions is written whole', () => {
  assert.equal(saidCommand('loop'),'/loop ');
- assert.equal(saidCommand('heartbeat','ignored'),'/heartbeat ');
+ assert.equal(saidCommand('heartbeat','ignored'),'/loop --later --forever ');
  assert.equal(saidCommand('suggestions'),'/suggestions');
  assert.equal(sayHref('/c/rs/chat/a','loop'),'/c/rs/chat/a?say=loop');
  assert.equal(sayHref('/c/rs/chat/a','suggestions','x'),'/c/rs/chat/a?say=suggestions');

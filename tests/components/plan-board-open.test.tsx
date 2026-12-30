@@ -2,11 +2,13 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { WorkTabs } from '@/app/work-tabs';
 import { PlanBoardFrame } from '@/app/c/[slug]/plan/[[...path]]/plan-frame';
-import { goToWork } from '@/lib/plan-board-open';
+import { lendBeside } from '@/app/beside-store';
+import { goToWork, openOnBoard, usePlanBoardShown } from '@/lib/plan-board-open';
 import { pageBeingOpened, setPageBeingOpened } from '@/lib/page-opening';
 
+const at = vi.hoisted(() => ({ path: '/c/acme/work/kanban', search: '' }));
 const router = vi.hoisted(() => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/c/acme/work/kanban' }));
+vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => at.path, useSearchParams: () => new URLSearchParams(at.search) }));
 vi.mock('@/app/shell-bell', () => ({ ShellBell: () => null }));
 
 // #4547: a press of the Plan tab, as of the rail's Work, asks which board the person viewed last as it is made, so a board
@@ -15,7 +17,7 @@ const boardA = '70000000-0000-4000-8000-00000000000a', boardB = '70000000-0000-4
 const last = vi.fn<(url: string) => Promise<Response>>();
 const says = (board: string | null) => last.mockResolvedValueOnce(Response.json({ board }));
 beforeEach(() => { vi.stubGlobal('fetch', last); });
-afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks(); setPageBeingOpened(null); });
+afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks(); setPageBeingOpened(null); at.path = '/c/acme/work/kanban'; at.search = ''; });
 
 test('each press opens the board viewed last by then, and prepares no page before it', async () => {
  const screen = await render(<WorkTabs slug="acme" plan/>);
@@ -100,4 +102,68 @@ test('with the Plan board on screen, its own page goes to the board and the rout
  await expect.poll(inside).toBe(`/c/acme/plan/addon/b/${boardA}`);
  expect(router.push).not.toHaveBeenCalled();
  expect(pageBeingOpened()).toBeNull();
+});
+
+// #5009: what the router opened last says nothing of where the page inside is now, so the frame goes there itself.
+test('a card or comment opened again goes to it wherever the page inside is, and one already shown keeps its filter', async () => {
+ const card = '/c/acme/plan/c/80000000-0000-4000-8000-00000000000a', comment = '90000000-0000-4000-8000-00000000000a';
+ await render(<PlanBoardFrame title="Plan board" frame="/c/acme/plan" addon="/c/acme/plan/addon" page={card.slice('/c/acme/plan'.length)}/>);
+ const inside = () => { const { pathname, search, hash } = document.querySelector('iframe')!.contentWindow!.location; return `${pathname}${search}${hash}`; };
+ const shown = card.replace('/plan/', '/plan/addon/');
+ await expect.poll(inside).toBe(shown);
+ // The card closed: the page inside is at its board, under a filter.
+ document.querySelector('iframe')!.contentWindow!.history.pushState(null, '', `/c/acme/plan/addon/b/${boardA}?filter=complete:yes`);
+ expect(openOnBoard(card)).toBe(true);
+ await expect.poll(inside).toBe(shown);
+ // The card shown under a filter: its comment is a place on that page, and the card asked for alone changes nothing.
+ document.querySelector('iframe')!.contentWindow!.history.replaceState(null, '', `${shown}?filter=complete:yes`);
+ expect(openOnBoard(`${card}?comment=${comment}`)).toBe(true);
+ await expect.poll(inside).toBe(`${shown}?filter=complete:yes#comment-${comment}`);
+ expect(openOnBoard(card)).toBe(true);
+ expect(inside()).toBe(`${shown}?filter=complete:yes#comment-${comment}`);
+ // Another Company's board is the router's to open.
+ expect(openOnBoard('/c/birch/plan')).toBe(false);
+ // So is an Agent's Run on a card, gtmworks's own page under the board's address (#5284).
+ expect(openOnBoard(`/c/acme/plan/runs/${comment.slice(-36)}`)).toBe(false);
+});
+
+// #5171: gone back to from another page, the router draws the board it opened last at the address the page inside had gone on to.
+test('the page inside starts at the address in the address bar, and the board it goes to is told from the press', async () => {
+ at.path = `/c/acme/plan/b/${boardB}`; at.search = 'filter=mine';
+ function Shown() { return <output>{String(usePlanBoardShown())}</output>; }
+ const screen = await render(<><Shown/><PlanBoardFrame title="Plan board" frame="/c/acme/plan" addon="/c/acme/plan/addon" page={`/b/${boardA}`}/></>);
+ const inside = () => { const { pathname, search } = document.querySelector('iframe')!.contentWindow!.location; return `${pathname}${search}`; };
+ await expect.poll(inside).toBe(`/c/acme/plan/addon/b/${boardB}?filter=mine`);
+ // The same board under a filter set since is under it still.
+ at.path = `/c/acme/plan/b/${boardA}`; await screen.rerender(<><Shown/><PlanBoardFrame key="back" title="Plan board" frame="/c/acme/plan" addon="/c/acme/plan/addon" page={`/b/${boardA}`}/></>); await expect.poll(inside).toBe(`/c/acme/plan/addon/b/${boardA}?filter=mine`);
+ expect(openOnBoard(`/c/acme/plan/b/${boardB}`)).toBe(true); await expect.element(screen.getByRole('status')).toHaveTextContent(boardB);
+ await screen.rerender(<Shown/>); await expect.element(screen.getByRole('status')).toHaveTextContent('undefined');
+});
+
+// #5284: a link out of the board is the router's to open, so the app around the board, Lead's chat with it, stays as it is.
+test('a link out of the board opens through the router, the Plan tab at the board viewed last, and one pressed with Ctrl is the browser\'s', async () => {
+ const opened = vi.fn(); const back = lendBeside(opened);
+ await render(<PlanBoardFrame title="Plan board" frame="/c/acme/plan" addon="/c/acme/plan/addon" page={`/b/${boardA}`}/>);
+ const inside = document.querySelector('iframe')!;
+ await expect.poll(() => inside.contentWindow!.location.pathname === `/c/acme/plan/addon/b/${boardA}` && inside.contentDocument!.readyState).toBe('complete');
+ const left: string[] = [];
+ // What reaches the page inside is the browser's to do; here it goes nowhere.
+ inside.contentDocument!.addEventListener('click', event => { left.push((event.target as HTMLAnchorElement).pathname); event.preventDefault(); });
+ const press = (href: string, held: MouseEventInit = {}) => {
+  const link = inside.contentDocument!.createElement('a'); link.href = href; link.target = '_top'; inside.contentDocument!.body.append(link);
+  link.dispatchEvent(new (inside.contentWindow as Window & typeof globalThis).MouseEvent('click', { bubbles: true, cancelable: true, ...held }));
+ };
+ const kanban = '/c/acme/work/kanban';
+ // Its load is told a moment after the page inside is complete: until then the browser follows its links.
+ await expect.poll(() => { if (!opened.mock.calls.length) press(kanban); return opened.mock.lastCall; }).toEqual([`${location.origin}${kanban}`]);
+ left.length = 0; opened.mockClear();
+ press(kanban, { ctrlKey: true }); press(kanban, { metaKey: true }); press(kanban, { shiftKey: true });
+ expect(left).toEqual([kanban, kanban, kanban]);
+ expect(opened).not.toHaveBeenCalled();
+ says(boardB);
+ press('/c/acme/work');
+ // The board on screen goes there itself.
+ await expect.poll(() => inside.contentWindow!.location.pathname).toBe(`/c/acme/plan/addon/b/${boardB}`);
+ expect(opened).not.toHaveBeenCalled();
+ back();
 });

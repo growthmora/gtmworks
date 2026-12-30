@@ -10,14 +10,18 @@ import { onPageOpening, pageBeingOpened } from '@/lib/page-opening';
 // Nothing runs in a hidden tab, for a face off screen, or with reduced motion, where a moment shows as still frames and
 // the expressions still change. While a page a person pressed for is on its way (lib/page-opening) the faces hold still but
 // for their moments, the pressed one's hop among them, and go on from where they were as it lands (#4417): on a page of
-// thirty faces their blinks, leans and breath took a third of the time a chat took to open on a slow computer. Its moments are Web Animations of transform and opacity, each under 1.2s.
+// thirty faces their blinks, leans and breath took a third of the time a chat took to open on a slow computer.
+// The page draws for what faces do by themselves on one beat, all of them together, and while the person's hand is at
+// work the small idle faces hold still (#5396): a frame drawn for any reason styles and lays out every moving part of
+// every face again, and with thirty of them on a slow computer a letter took three times as long to be on the screen, and
+// the pointer was followed ten times a second. All that moves a face is a Web Animation of transform and opacity, a moment under 1.2s.
 // Its state lives in the module, not in a component, so it outlives the frame a press was made in.
 // `limited`: the open chat's Run waits out the Engine's retry of a provider's usage limit (#3194, lib/live-runs).
 export type FaceState='idle'|'listening'|'thinking'|'working'|'limited'|'done'|'waiting'|'stuck'|'asleep';
-export type Moment='press'|'done'|'greet'|'perk'|'nod'|'birth';
+export type Moment='press'|'done'|'greet'|'perk'|'birth';
 
 type Keyframes=Keyframe[];
-type Face=HTMLElement&{_nb?:number,_ng?:number,_busy?:boolean,_lx?:string,_ly?:string,_tm?:number[],_gt?:number,_bt?:number,_an?:Animation[],_rig?:Rig};
+type Face=HTMLElement&{_nb?:number,_ng?:number,_lx?:string,_ly?:string,_tm?:number[],_an?:Animation[],_rig?:Rig,_breath?:Breath,_away?:boolean};
 const momentsOf:Record<Exclude<Moment,'birth'>,{dur:number,easing:string,act:Keyframes,shadow?:Keyframes,spark?:boolean,cls:[string,number,number][]}>={
  press:{dur:620,easing:'cubic-bezier(.3,0,.3,1)',
   act:[{transform:'none'},{transform:'translateY(6%) scale(1.14,.84)',offset:.16},{transform:'translateY(-16%) scale(.92,1.1)',offset:.46},{transform:'translateY(0) scale(1.08,.92)',offset:.7},{transform:'translateY(0) scale(.98,1.02)',offset:.86},{transform:'none'}],
@@ -35,9 +39,6 @@ const momentsOf:Record<Exclude<Moment,'birth'>,{dur:number,easing:string,act:Key
   act:[{transform:'none'},{transform:'translateY(-12%) scale(1.1)',offset:.3},{transform:'translateY(-2%) scale(.97,1.04)',offset:.62},{transform:'none'}],
   shadow:[{transform:'scale(1)',opacity:1},{transform:'scale(.74)',opacity:.55,offset:.3},{transform:'scale(1)',opacity:1}],
   cls:[['is-wide',0,1100],['is-look',0,1200]]},
- nod:{dur:1100,easing:'ease-in-out',
-  act:[{transform:'none'},{transform:'translateY(4%) scale(1,.98)',offset:.25},{transform:'none',offset:.5},{transform:'translateY(3%) scale(1,.985)',offset:.74},{transform:'none'}],
-  cls:[]},
 };
 // Reduced motion: the same feelings as still frames.
 const stillFramesOf:Partial<Record<Moment,[string,number,number][]>>={
@@ -64,7 +65,6 @@ function clearMoment(face:Face) {
  (face._tm||[]).forEach(timer=>window.clearTimeout(timer)); face._tm=[];
  face.classList.remove('is-wide','is-look','is-up','is-squint','is-shut','is-birth');
  (face._an||[]).forEach(animation=>animation.cancel()); face._an=[];
- if(face._rig?.nod) rest(face._rig.nod);
  delete face.dataset.moment;
 }
 function timedClass(face:Face,name:string,from:number,to:number) {
@@ -73,13 +73,13 @@ function timedClass(face:Face,name:string,from:number,to:number) {
 }
 
 /** @public The hook later moments are played from (greeting, mentioned, birth: #699 to #701). */
-// A moment on one face: press, done, greet, perk, nod or birth. Under 24px nothing; with reduced motion its still
+// A moment on one face: press, done, greet, perk or birth. Under 24px nothing; with reduced motion its still
 // frames. The face carries data-moment while it plays.
 export function playMoment(face:HTMLElement|null|undefined,kind:Moment) {
  const target=face as Face|null|undefined;
  if(!target||!isLive(target)) return;
- // A moment looks at you, so a glance that plays ends; a nod is the caring glance's own.
- if(kind!=='nod') stopGlance(target,true);
+ // A moment looks at you, so a glance that plays ends.
+ stopGlance(target,true);
  clearMoment(target);
  const frames=reduced()?(stillFramesOf[kind]||[]):null;
  let ends=0;
@@ -87,7 +87,6 @@ export function playMoment(face:HTMLElement|null|undefined,kind:Moment) {
  else {
   const animate=(element:Element|null,keyframes:Keyframes,options:KeyframeAnimationOptions)=>{ if(element) target._an!.push(element.animate(keyframes,options)); };
   if(kind==='birth') ends=birth(target,animate);
-  else if(kind==='nod') ends=nod(target);
   else {
    const moment=momentsOf[kind];
    animate(target.querySelector('.f-act'),moment.act,{duration:moment.dur,easing:moment.easing});
@@ -99,15 +98,6 @@ export function playMoment(face:HTMLElement|null|undefined,kind:Moment) {
  }
  target.dataset.moment=kind;
  target._tm!.push(window.setTimeout(()=>{ if(target.dataset.moment===kind) delete target.dataset.moment; },Math.max(ends,1)));
-}
-// The caring glance's nod comes back by itself every few seconds, so it waits on the face as a blink does (the rig).
-function nod(face:Face) {
- const rig=rigOf(face), nodding=rig&&nodOf(face,rig);
- if(!nodding) return 0;
- nodding.currentTime=0; nodding.play();
- const {dur}=momentsOf.nod;
- face._tm!.push(window.setTimeout(()=>rest(nodding),dur+50));
- return dur;
 }
 // Birth: light gathers, the orb fills out, then opens its eyes for the first time and looks at you.
 function birth(face:Face,animate:(element:Element|null,keyframes:Keyframes,options:KeyframeAnimationOptions)=>void) {
@@ -124,21 +114,30 @@ function birth(face:Face,animate:(element:Element|null,keyframes:Keyframes,optio
 // The look parts live on the eyes and the highlight only, so a look never touches the body's animations.
 const eyesOf=(face:Face)=>face.querySelector<HTMLElement>('.f-eyes');
 const leanersOf=(face:Face)=>[eyesOf(face),face.querySelector<HTMLElement>('.f-specs')].filter(Boolean) as HTMLElement[];
-// Each face keeps its blink and its glance as Web Animations that wait, paused where they change nothing, and play
-// from their start when the face blinks or glances (#697). A blink or a glance that made an animation of its own would
-// add one and take it away again, and each time the browser lays out the layers of the whole page anew: sixteen faces
-// blinking and glancing did that on most frames, which kept a CPU slowed four times under 50 frames a second
-// (tests/face-frames.spec.ts). A waiting animation lasts a minute, so a late timer never plays it twice.
-// A glance's eyes are still for most of it, so its animation plays only while they move and waits, paused, while they
-// hold: a running animation is styled again on every frame the page draws, held or not (#697). Its looks are made
-// once, one for each side the glance can start to, so a glance builds nothing as it starts.
-type Glance={side:number,start:number,moves:number};
-type Rig={blink:Animation[],look:Animation,glances:Glance[],glancing?:Glance,nod?:Animation,eyeMs:number};
-const rigMs=60000, blinkMs=150;
+// Each face keeps its blink and its glance as Web Animations that wait, paused where they change nothing, and play as the
+// face blinks or glances (#697). A blink or a glance that made an animation of its own would add one and take it away
+// again, and each time the browser lays out the layers of the whole page anew: sixteen faces blinking and glancing did
+// that on most frames, which kept a CPU slowed four times under 50 frames a second (tests/face-frames.spec.ts).
+// Each lasts a minute, so none plays twice, and each start and each end is two frames of the page: so the timer looks a
+// beat ahead, starts together what falls due in it, each waiting out its own part of the beat in the still stretch its
+// minute has before every act, and puts to rest together what has played out (#5396). A blink's minute holds one blink
+// and, half a minute on, two; a look's a glance to each side.
+type Doing={parts:Animation[],starts:number,ends:number};
+type Rig={temperament:string|undefined,blink:Animation[],blinking?:Doing,look:Animation,glances:{from:number,ms:number}[],glancing?:Doing,nod?:Animation,eyeMs:number};
+const rigMs=60000, beatMs=400, blinkMs=150, againMs=260, onceAt=beatMs, twiceAt=rigMs/2+beatMs;
 const at=(ms:number)=>ms/rigMs;
-const blinkFrames:Keyframes=[{transform:'scaleY(1)',easing:'ease-in'},{transform:'scaleY(.08)',offset:at(blinkMs*.45),easing:'ease-out'},{transform:'scaleY(1)',offset:at(blinkMs)},{transform:'scaleY(1)'}];
+const blinkFrames:Keyframes=[{transform:'scaleY(1)'},...[onceAt,twiceAt,twiceAt+againMs].flatMap(from=>[{transform:'scaleY(1)',offset:at(from),easing:'ease-in'},{transform:'scaleY(.08)',offset:at(from+blinkMs*.45),easing:'ease-out'},{transform:'scaleY(1)',offset:at(from+blinkMs)}]),{transform:'scaleY(1)'}];
+// The caring glance's nod, which plays with it.
+const nodMs=1100;
+const nodFrames:Keyframes=[{transform:'none'},...[['none',0],['translateY(4%) scale(1,.98)',.25],['none',.5],['translateY(3%) scale(1,.985)',.74],['none',1]].map(([transform,share])=>({transform:transform as string,offset:at(beatMs+nodMs*(share as number)),easing:'ease-in-out'})),{transform:'none'}];
 const waiting=(element:Element,keyframes:Keyframes)=>{ const animation=element.animate(keyframes,{duration:rigMs,iterations:Infinity}); animation.pause(); animation.currentTime=0; return animation; };
 const rest=(animation:Animation)=>{ animation.pause(); animation.currentTime=0; };
+const play=(parts:Animation[],from:number,ms:number,wait:number):Doing=>{
+ const starts=performance.now()+wait;
+ for(const part of parts) { part.currentTime=from-wait; part.play(); }
+ return {parts,starts,ends:starts+ms};
+};
+const underway=(doing:Doing|undefined)=>{ const now=performance.now(); return !!doing&&doing.starts<=now&&now<doing.ends; };
 const targetOf=(animation:Animation)=>(animation.effect as KeyframeEffect|null)?.target;
 // The theme's ease out (app/tokens.css), read once for the page: reading a style while faces move styles the page anew.
 let easeOut:string|undefined;
@@ -148,103 +147,182 @@ const glanceSteps=(style:TemperamentNumbers['glance']['style'],side:number):[num
  steady:[[side*.55,.05,1700]], dart:[[side*.8,-.15,320],[-side*.8,.1,300]], soft:[[side*.5,.3,1300]],
  up:[[side*.35,-.95,2000]], precise:[[side*.6,0,700],[-side*.6,0,700]], nod:[[0,.45,1100]],
 } as Record<string,[number,number,number][]>)[style];
-// A face's glances, one for each side it can start to, laid one after the other on its look's minute: each is its
-// moves, one after another over the eye time (to each look, then back), from the eyes at rest to the eyes at rest. The
-// eyes move by a share of the face's size (agent-orb-v2: .065 across, .06 down).
-function lookOf(face:Face,element:Element,numbers:TemperamentNumbers):{look:Animation,glances:Glance[]} {
+// A face's glances, one for each side it can start to, laid one after the other on its look's minute, as the approved
+// orb's gaze goes: each look moves the eyes over the temperament's eye time and holds them there, and the last comes back
+// the same way. The eyes move by a share of the face's size (agent-orb-v2: .065 across, .06 down).
+function lookOf(face:Face,element:Element,numbers:TemperamentNumbers):Pick<Rig,'look'|'glances'> {
  const size=parseFloat(face.style.getPropertyValue('--s'))||face.offsetWidth, eyeMs=numbers.glance.eyeMs, ease=easeOf(face);
  const sides=numbers.glance.style==='nod'?[1]:[-1,1];
- const keyframes:Keyframes=[{transform:'none',offset:0}], glances:Glance[]=[];
+ const keyframes:Keyframes=[{transform:'none',offset:0}], glances:Rig['glances']=[];
  sides.forEach((side,index)=>{
-  const start=index*rigMs/2, places=[...glanceSteps(numbers.glance.style,side).map(([x,y])=>`translate(${(x*size*.065).toFixed(2)}px, ${(y*size*.06).toFixed(2)}px)`),'none'];
-  keyframes.push({transform:'none',offset:at(start),easing:ease},...places.map((transform,move)=>({transform,offset:at(start+(move+1)*eyeMs),...(move<places.length-1?{easing:ease}:{})})));
-  glances.push({side,start,moves:places.length});
+  const start=index*rigMs/2+beatMs; let time=start, from='none';
+  const move=(transform:string,hold:number)=>{ keyframes.push({transform:from,offset:at(time),easing:ease},{transform,offset:at(time+=eyeMs)}); time+=hold; from=transform; };
+  for(const [x,y,hold] of glanceSteps(numbers.glance.style,side)) move(`translate(${(x*size*.065).toFixed(2)}px, ${(y*size*.06).toFixed(2)}px)`,hold);
+  move('none',0); glances.push({from:start,ms:time-start});
  });
  keyframes.push({transform:'none',offset:1});
  return {look:waiting(element,keyframes),glances};
 }
-function dropRig(face:Face) { const rig=face._rig; rig?.blink.forEach(animation=>animation.cancel()); rig?.look.cancel(); rig?.nod?.cancel(); face._rig=undefined; }
+const partsOf=(rig:Rig|undefined)=>rig?[...rig.blink,rig.look,...(rig.nod?[rig.nod]:[])]:[];
+function dropRig(face:Face) { partsOf(face._rig).forEach(part=>part.cancel()); face._rig=undefined; }
+
+// The breath: the temperament's own loop, from the face's own place in it (components/agent-face: --d) and at its state's
+// pace. Its keyframes come from the temperament's numbers (agent-orb-v2 fBreath and fBounce: lift, swell, sway) written
+// out, as the compositor runs none that read custom properties, nor one whose easing is the whole loop's: each would cost
+// every face a frame of the main thread (tests/face-frames.spec.ts, #697). It is no CSS animation: React listens for
+// those on every page, so each breath's end woke the page (#5396).
+type Breath={animation:Animation,temperament:string|undefined,at:Animation['currentTime']};
+const breathFrames=({lift,swell,sway}:TemperamentNumbers['breath'],bounces:boolean):Keyframes=>{
+ const up=(share:number)=>`translateY(${(-100*lift*share).toFixed(2)}%)`, turn=(degrees:number)=>sway?` rotate(${degrees}deg)`:'';
+ const frames:Keyframes=bounces
+  ?[{transform:`${up(0)} scale(1.025, .975)`},{transform:'none',offset:.14},{transform:`${up(1)} scale(.99, 1.02)`,offset:.46},{transform:'none',offset:.78},{transform:`${up(0)} scale(1.03, .97)`,offset:.88},{transform:`${up(0)} scale(1.025, .975)`}]
+  :[{transform:`${up(0)}${turn(-sway)} scale(1)`},{transform:`${up(1)}${turn(sway)} scale(${1+swell/2}, ${1+swell})`},{transform:`${up(0)}${turn(-sway)} scale(1)`}];
+ return frames.map(frame=>({...frame,easing:'ease-in-out'}));
+};
+const breathOn=(face:Face)=>face.querySelector<HTMLElement>('.f-breath');
+function dropBreath(face:Face) { face._breath?.animation.cancel(); face._breath=undefined; }
+function breathOf(face:Face):Animation|undefined {
+ const element=breathOn(face), {temperament,state}=face.dataset, kept=face._breath;
+ if(kept&&kept.temperament===temperament&&targetOf(kept.animation)===element) return kept.animation;
+ dropBreath(face);
+ if(!element) return undefined;
+ const {breath}=numbersOf(face);
+ const animation=element.animate(breathFrames(breath,temperament==='energetic'),{duration:breath.seconds*1000,iterations:Infinity});
+ animation.pause(); animation.playbackRate=rates[state as FaceState]??1; animation.currentTime=-1000*(parseFloat(face.style.getPropertyValue('--d'))||0);
+ face._breath={animation,temperament,at:null};
+ return animation;
+}
+// A face breathes while it is on screen, but not while a pressed page opens or while it holds still for the hand at work.
+function breathe(face:Face) {
+ if(reduced()||!visible.has(face)) return;
+ if(holdsStill(face)&&face._away) return;
+ if(!holdsStill(face)) comeBack(face);
+ const breath=breathOf(face);
+ if(pageOpens()||holdsStill(face)) breath?.pause(); else if(breath?.playState==='paused') breath.play();
+}
+// Each part of a face an animation holds, played or paused, is a layer of its own, and the browser goes through every
+// layer for each frame it draws: thirty faces made a hundred. So a face that holds still or is off screen puts its
+// animations away, standing in the `pose` its breath had, and takes them up where they were as it moves again.
+function putAway(face:Face,pose='') {
+ if(face._away||(!face._rig&&!face._breath)) return;
+ stopGlance(face); stopBlink(face);
+ const element=breathOn(face), breath=face._breath;
+ if(breath) { breath.at=breath.animation.currentTime; breath.animation.cancel(); }
+ partsOf(face._rig).forEach(part=>part.cancel());
+ if(element) element.style.transform=pose;
+ face._away=true;
+}
+function comeBack(face:Face) {
+ if(!face._away) return;
+ face._away=false;
+ partsOf(face._rig).forEach(rest);
+ const element=breathOn(face), breath=face._breath;
+ if(breath) { breath.animation.pause(); breath.animation.currentTime=breath.at; }
+ if(element) element.style.transform='';
+}
+// The held faces whose blink, glance and moment have played out. Every pose is read before the first is written.
+function putHeldAway() {
+ const still=[...visible].filter(face=>holdsStill(face)&&!face._away&&!underway(face._rig?.blinking)&&!underway(face._rig?.glancing)&&!face.dataset.moment);
+ const poses=still.map(face=>{ const element=breathOn(face); return element?getComputedStyle(element).transform:''; });
+ still.forEach((face,index)=>putAway(face,poses[index]));
+}
 function rigOf(face:Face):Rig|null {
+ comeBack(face);
  const eyes=[...face.querySelectorAll('.f-eye')], element=face.querySelector('.f-look'), kept=face._rig;
- if(kept&&targetOf(kept.look)===element&&kept.blink.length===eyes.length&&kept.blink.every((animation,index)=>targetOf(animation)===eyes[index])) return kept;
+ if(kept&&kept.temperament===face.dataset.temperament&&targetOf(kept.look)===element&&kept.blink.length===eyes.length&&kept.blink.every((animation,index)=>targetOf(animation)===eyes[index])) return kept;
  dropRig(face);
  if(!element) return null;
- const numbers=numbersOf(face);
- const rig:Rig={blink:eyes.map(eye=>waiting(eye,blinkFrames)),...lookOf(face,element,numbers),eyeMs:numbers.glance.eyeMs};
- if(numbers.glance.style==='nod') nodOf(face,rig);
+ const numbers=numbersOf(face), act=numbers.glance.style==='nod'?face.querySelector('.f-act'):null;
+ const rig:Rig={temperament:face.dataset.temperament,blink:eyes.map(eye=>waiting(eye,blinkFrames)),...lookOf(face,element,numbers),nod:act?waiting(act,nodFrames):undefined,eyeMs:numbers.glance.eyeMs};
  face._rig=rig;
  return rig;
 }
-function nodOf(face:Face,rig:Rig) {
- const act=face.querySelector('.f-act'), {act:frames,dur,easing}=momentsOf.nod;
- if(rig.nod&&targetOf(rig.nod)!==act) { rig.nod.cancel(); rig.nod=undefined; }
- if(act) rig.nod??=waiting(act,[...frames.map((frame,index)=>({...frame,offset:at((frame.offset??(index?1:0))*dur),easing})),{transform:'none'}]);
- return rig.nod;
+function blink(face:Face,wait=0,twice=false) {
+ const rig=rigOf(face); if(rig) rig.blinking=play(rig.blink,twice?twiceAt:onceAt,twice?againMs+blinkMs:blinkMs,wait);
 }
-function blink(face:Face) {
- const rig=rigOf(face); if(!rig) return;
- rig.blink.forEach(animation=>{ animation.currentTime=0; animation.play(); });
- window.clearTimeout(face._bt); face._bt=window.setTimeout(()=>rig.blink.forEach(rest),blinkMs+50);
-}
+function stopBlink(face:Face) { const rig=face._rig; if(rig?.blinking) { rig.blinking=undefined; rig.blink.forEach(rest); } }
 const blinkGap=(numbers:TemperamentNumbers)=>numbers.glance.style==='precise'?4000:numbers.glance.style==='dart'?rand(1600,3400):numbers.glance.style==='steady'?rand(4200,7000):rand(2600,5600);
-// A glance: each look moves the eyes over the temperament's eye time, holds, and the last comes back the same way, as
-// the approved orb's gaze does. The eyes move by a share of the face's size (agent-orb-v2: .065 across, .06 down).
-function glance(face:Face,numbers:TemperamentNumbers) {
- if(numbers.glance.style==='nod') playMoment(face,'nod');
+function glance(face:Face,wait=0) {
  const rig=(face.dataset.state||'idle')==='idle'?rigOf(face):null; if(!rig) return;
- stopGlance(face);
- const glancing=rig.glances[rig.glances.length>1&&Math.random()>=.5?1:0], {look,eyeMs}=rig;
- const holds=glanceSteps(numbers.glance.style,glancing.side).map(([,,hold])=>hold);
- rig.glancing=glancing; face._busy=true;
- // Move `index` plays over the eye time and stops where it ends, so a late timer never starts the next one early.
- const move=(index:number)=>{
-  if(rig.glancing!==glancing) return;
-  look.currentTime=glancing.start+index*eyeMs; look.play();
-  face._gt=window.setTimeout(()=>{
-   if(rig.glancing!==glancing) return;
-   look.pause(); look.currentTime=glancing.start+(index+1)*eyeMs;
-   if(index+1<glancing.moves) face._gt=window.setTimeout(()=>move(index+1),holds[index]);
-   else stopGlance(face);
-  },eyeMs);
- };
- move(0);
+ const {from,ms}=rig.glances[rig.glances.length>1&&Math.random()>=.5?1:0];
+ rig.glancing=play([rig.look,...(rig.nod?[rig.nod]:[])],from,Math.max(ms,rig.nod?nodMs:0),wait);
 }
 // A glance ends, played out or stopped (the face's state changed, a moment that looks at you, reduced motion turned
 // on, the face gone): its looks to come never do. `back` brings the eyes back over the eye time from where they are.
 function stopGlance(face:Face,back=false) {
- window.clearTimeout(face._gt); face._busy=false;
- const rig=face._rig, glancing=rig?.glancing; if(!rig||!glancing) return;
- rig.glancing=undefined;
- const element=targetOf(rig.look) as HTMLElement|null|undefined, time=Number(rig.look.currentTime);
- const away=back&&!reduced()&&!!element&&time>glancing.start&&time<glancing.start+glancing.moves*rig.eyeMs;
- const from=away?getComputedStyle(element!).transform:'none';
- rest(rig.look);
+ const rig=face._rig; if(!rig?.glancing) return;
+ const {parts}=rig.glancing; rig.glancing=undefined;
+ const element=targetOf(rig.look) as HTMLElement|null|undefined;
+ const from=back&&!reduced()&&element?getComputedStyle(element).transform:'none';
+ parts.forEach(rest);
  if(element&&from!=='none') element.animate([{transform:from},{transform:'none'}],{duration:rig.eyeMs,easing:easeOf(element)});
 }
 // Whether another page than the one shown is on its way, as the frame reads it (app/frame.tsx): a press on a link to the
 // page shown opens none, and holds nothing.
 const pageOpens=()=>{ const to=pageBeingOpened(); return to!==null&&to!==location.pathname; };
-function tick() {
- if(reduced()||document.hidden||pageOpens()) return;
+
+// The person's hand at work: a key, the pointer moving, a press, a wheel or a finger's scroll (never the page's own, which
+// follows an answer as it is written). From the first of them until most of a second after the last, a small face with nothing to say holds still where it is, and follows the pointer only from near by;
+// a face of 48px and more, and one that listens, thinks, works, waits or is stuck, lives on; under a wheel's or a finger's scroll
+// the idle large one holds still too, as whatever moves makes a layer of all that is drawn after it, at each frame (#5441).
+// As the hand rests all go on, their eyes on where the pointer is (#5396).
+const restMs=700, nearPx=120;
+let handAt=-Infinity, scrolledAt=-Infinity, held=false;
+const small=(face:Face)=>!face.classList.contains('face--big');
+const holdsStill=(face:Face)=>held&&(small(face)||performance.now()-scrolledAt<restMs)&&(face.dataset.state||'idle')==='idle';
+function handAtWork({type}:Event) {
+ handAt=performance.now(); if(type==='wheel'||type==='touchmove') scrolledAt=handAt;
+ if(!held&&!reduced()) { held=true; visible.forEach(breathe); }
+}
+function handAtRest() {
+ held=false;
+ // What fell due meanwhile is counted again, or every face would blink at once.
  const now=performance.now();
+ for(const face of visible) { if((face._nb||0)<=now) face._nb=0; if((face._ng||0)<=now) face._ng=0; breathe(face); }
+ untilBeat=0; queueLook();
+}
+
+// Looked at five times a second, the hand's rest above all; what faces do by themselves starts and ends on every second
+// look: an act that waits or has played out is styled with each frame the page draws, and a longer beat holds more of them.
+const tickMs=200;
+let untilBeat=0;
+function tick() {
+ for(const face of visible) if(!face.isConnected) visible.delete(face);
+ if(held) { if(performance.now()-handAt>=restMs) handAtRest(); else putHeldAway(); }
+ if(reduced()||document.hidden||pageOpens()) { callOff(); return; }
+ if(untilBeat-->0) return;
+ untilBeat=beatMs/tickMs-1;
+ const now=performance.now(), due=(time:number)=>time<now+beatMs;
  for(const face of visible) {
-  if(!face.isConnected) { visible.delete(face); continue; }
   const numbers=numbersOf(face), state=face.dataset.state||'idle';
+  breathe(face);
+  if(holdsStill(face)) continue;
   // Its rig is made as it first shows, with the other faces shown with it: one change of the page's layers for them all.
-  if(!face._rig) rigOf(face);
+  const rig=rigOf(face); if(!rig) continue;
+  if(rig.blinking&&now>=rig.blinking.ends) stopBlink(face);
+  if(rig.glancing&&now>=rig.glancing.ends) stopGlance(face);
   face._nb||=now+rand(600,4000);
   face._ng||=now+rand(1200,numbers.glance.seconds*1000);
-  if(blinks.has(state)&&now>=face._nb) {
-   blink(face); face._nb=now+blinkGap(numbers);
+  if(blinks.has(state)&&!rig.blinking&&due(face._nb)) {
+   const time=Math.max(now,face._nb);
    // Warm: now and then a friendly double blink.
-   if(numbers.glance.style==='soft'&&Math.random()<.3) (face._tm??=[]).push(window.setTimeout(()=>{ if(!reduced()) blink(face); },260));
+   blink(face,time-now,numbers.glance.style==='soft'&&Math.random()<.3); face._nb=time+blinkGap(numbers);
   }
-  if(state==='idle'&&!face._busy&&now>=face._ng) { glance(face,numbers); face._ng=now+numbers.glance.seconds*1000*rand(.7,1.4); }
+  if(state==='idle'&&!rig.glancing&&due(face._ng)) { const time=Math.max(now,face._ng); glance(face,time-now); face._ng=time+numbers.glance.seconds*1000*rand(.7,1.4); }
+ }
+}
+// What waits to begin does not, in a tab gone out of sight and while a pressed page opens; what has begun plays out.
+function callOff() {
+ for(const face of visible) {
+  const rig=face._rig, now=performance.now();
+  if(rig?.blinking&&rig.blinking.starts>now) stopBlink(face);
+  if(rig?.glancing&&rig.glancing.starts>now) stopGlance(face);
  }
 }
 
-// The pointer: the eyes and the highlight of every face on screen lean toward it. Every place is read first, then every
-// lean written, about sixteen times a second (the eyes ease over 110 to 950ms anyway).
+// The pointer: the eyes and the highlight of every face on screen lean toward it, a small one's far from it only once it
+// rests. Every place is read first, then every lean written, about sixteen times a second (the eyes ease over 110 to
+// 950ms anyway).
 let pointer:{x:number,y:number}|null=null, looking=0;
 function lookFrame() {
  looking=0;
@@ -255,6 +333,7 @@ function lookFrame() {
  faces.forEach((face,index)=>{
   const box=boxes[index]; if(!box.width) return;
   const dx=at.x-(box.left+box.width/2), dy=at.y-(box.top+box.height/2), distance=Math.hypot(dx,dy)||1, k=Math.min(1,distance/240);
+  if(held&&small(face)&&distance>nearPx) return;
   const lx=(dx/distance*k).toFixed(2), ly=(dy/distance*k).toFixed(2);
   if(face._lx===lx&&face._ly===ly) return;
   face._lx=lx; face._ly=ly;
@@ -319,18 +398,19 @@ function setUp() {
  observer=new IntersectionObserver(entries=>entries.forEach(entry=>{
   const face=entry.target as Face;
   face.classList.toggle('is-vis',entry.isIntersecting);
-  if(entry.isIntersecting) visible.add(face); else visible.delete(face);
+  if(entry.isIntersecting) { visible.add(face); breathe(face); untilBeat=0; } else { visible.delete(face); putAway(face); }
  }),{rootMargin:'80px'});
- window.setInterval(tick,200);
- onPageOpening(()=>{ document.documentElement.toggleAttribute('data-opening',pageOpens()); if(!pageOpens()) queueLook(); });
- window.addEventListener('pointermove',event=>{ if(reduced()||event.pointerType==='touch') return; pointer={x:event.clientX,y:event.clientY}; queueLook(); },{passive:true});
+ window.setInterval(tick,tickMs);
+ onPageOpening(()=>{ visible.forEach(breathe); if(pageOpens()) callOff(); if(!pageOpens()) queueLook(); });
+ for(const act of ['pointerdown','keydown','wheel','touchmove']) window.addEventListener(act,handAtWork,{passive:true,capture:true});
+ window.addEventListener('pointermove',event=>{ if(reduced()||event.pointerType==='touch') return; if(pointer?.x===event.clientX&&pointer.y===event.clientY) return; handAtWork(event); pointer={x:event.clientX,y:event.clientY}; queueLook(); },{passive:true});
  document.documentElement.addEventListener('pointerleave',()=>{ pointer=null; queueLook(); });
  window.addEventListener('blur',()=>{ pointer=null; queueLook(); });
  window.addEventListener('scroll',()=>{ if(pointer) queueLook(); },{passive:true,capture:true});
  window.addEventListener('click',press,true);
  // Back in view, the next blink and glance are counted again; turning reduced motion on stops what plays.
  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) visible.forEach(face=>{ face._nb=0; face._ng=0; }); });
- window.matchMedia(reducedQuery).addEventListener('change',query=>{ if(!query.matches) return; document.querySelectorAll<Face>('.face--live').forEach(face=>{ clearMoment(face); stopGlance(face); window.clearTimeout(face._bt); dropRig(face); }); queueLook(); });
+ window.matchMedia(reducedQuery).addEventListener('change',query=>{ if(!query.matches) return; document.querySelectorAll<Face>('.face--live').forEach(face=>{ clearMoment(face); stopGlance(face); putAway(face); dropRig(face); dropBreath(face); }); queueLook(); });
  return observer;
 }
 
@@ -339,26 +419,24 @@ export function watchFace(face:HTMLElement) {
  const watching=setUp();
  watching.observe(face);
  if(hop) queueMicrotask(again);
- return ()=>{ const gone=face as Face; watching.unobserve(gone); visible.delete(gone); clearMoment(gone); stopGlance(gone); window.clearTimeout(gone._bt); dropRig(gone); };
+ return ()=>{ const gone=face as Face; watching.unobserve(gone); visible.delete(gone); clearMoment(gone); stopGlance(gone); dropRig(gone); dropBreath(gone); };
 }
 
 // A temperament felt before it is picked (design-reference-orb/agent-look.html: sample): the face blinks and glances as
 // that temperament does, unless it is busy, still or nothing may move.
 export function sampleFace(face:HTMLElement|null|undefined) {
  const target=face as Face|null|undefined;
- if(!target||!isLive(target)||reduced()||target._busy) return;
+ if(!target||!isLive(target)||reduced()||underway(target._rig?.glancing)) return;
  const numbers=numbersOf(target);
- blink(target); glance(target,numbers); target._ng=performance.now()+numbers.glance.seconds*1000;
+ breathe(target); blink(target); glance(target); target._ng=performance.now()+numbers.glance.seconds*1000;
 }
 
 // A face's state changed: its paces follow, its eyes come back from a glance, and a face that is done hops and sparkles.
 export function faceStateChanged(face:HTMLElement,state:FaceState,from:FaceState|undefined) {
  const target=face as Face;
- const rate=rates[state]??rates.idle;
- for(const animation of target.getAnimations({subtree:true})) {
-  const element=(animation.effect as KeyframeEffect|null)?.target as Element|null;
-  if(element?.classList.contains('f-breath')&&animation.playbackRate!==rate) animation.updatePlaybackRate(rate);
- }
+ breathe(target);
+ const breath=target._breath?.animation, rate=rates[state]??rates.idle;
+ if(breath&&breath.playbackRate!==rate) breath.updatePlaybackRate(rate);
  if(state!=='idle') stopGlance(target,true);
  if(state==='done'&&from&&from!=='done') playMoment(target,'done');
 }

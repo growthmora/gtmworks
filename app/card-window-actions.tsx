@@ -6,6 +6,7 @@ import en from '@/lib/messages/card-window.en.json';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import { changeCard, type ChangeAnswer } from './card-move';
 import { undoTarget } from '@/lib/board-columns.mjs';
+import { saveKey } from '@/lib/save-key';
 import { toast } from './toast';
 import type { BoardAnswer } from './card-window';
 import { boardChoice, boardQuery } from './board-read';
@@ -51,8 +52,8 @@ export async function runTriage(company:string,card:string,action:'specify'|'dec
  return {body,changed:false,gone,say:{ok:false,text:body?.error==='cardNotTriage'?c('cwTriageNotTriage'):c('cwActionFailed')}};
 }
 
-/** Which of the Task window's status acts Hermes leaves enabled for a Task in `column`: the window's buttons and the board's right-click menu read the one rule. */
-export const statusActs=(column:string)=>({
+/** Which of the Task window's status acts Hermes leaves enabled for a Task in `column`: Unblock by hand is Ready. */
+const statusActs=(column:string)=>({
  triage:column!=='triage',ready:column!=='ready',block:['running','ready'].includes(column),unblock:column==='blocked',complete:['running','ready','blocked'].includes(column),
 });
 
@@ -66,7 +67,7 @@ async function readNow(company:string,board:string,card:string):Promise<CompanyC
 export function StatusActions({company,board=boardChoice(company),card,c,columnName,onDone,onArchive}:{company:string;board?:string;card:CompanyCard;c:Say;columnName:(column:string)=>string;onDone:Done;onArchive?:()=>void}) {
  const {t}=useI18n();
  // Undo (#3705): runs `back` only while the Task is still as the act left it (`still`), and says how it went.
- const offerUndo=(said:string,still:(now:CompanyCard)=>boolean,back:(now:CompanyCard)=>Promise<boolean>)=>toast(said,{action:{label:t('boardUndo'),run:()=>void (async()=>{
+ const offerUndo=(said:string,still:(now:CompanyCard)=>boolean,back:(now:CompanyCard)=>Promise<boolean>)=>toast(said,{action:{label:t('boardUndo'),undoes:true,run:()=>void (async()=>{
   const now=await readNow(company,board,card.id);
   if(!now||!still(now)) { toast(c('cwUndoChanged'),{icon:'x'}); return; }
   const ok=await back(now);
@@ -137,7 +138,7 @@ export function StatusActions({company,board=boardChoice(company),card,c,columnN
   </div>
   {completing&&column!=='review'&&<div className="cw-complete">
    <label className="sr-only" htmlFor="cw-complete">{c('cwCompleteSummary')}</label>
-   <textarea className="set-input set-textarea" id="cw-complete" rows={3} dir="auto" value={summary} maxLength={20000} placeholder={c('cwCompleteHint')} onChange={event=>setSummary(event.target.value)}/>
+   <textarea className="set-input set-textarea" id="cw-complete" data-pasted="markdown" rows={3} dir="auto" value={summary} maxLength={20000} placeholder={c('cwCompleteHint')} onChange={event=>setSummary(event.target.value)} onKeyDown={event=>saveKey(event,()=>{ if(!busy) complete(); })}/>
    <div className="cw-edit-row">
     <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setCompleting(false); setSummary(''); }}>{c('cwCancel')}</button>
     <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={complete}>{c('cwCompleteSend')}</button>

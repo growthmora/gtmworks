@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
-import { eventToolsets, everyAgentGets, noAgentGets, managedPlatforms, managedSettings, managedToolsets, fixedToolsets, profileConfig, profileSettingsDiffer, appToolset, forbiddenOf, companyProfile, isAgentProfile, isMainAgentProfile, mainAgentToolset, workFolder } from '../lib/agent-toolsets.mjs';
+import { disabledToolsets, eventToolsets, everyAgentGets, noAgentGets, refusedTools, managedPlatforms, managedSettings, managedToolsets, fixedToolsets, profileConfig, profileSettingsDiffer, appToolset, forbiddenOf, companyProfile, isAgentProfile, isMainAgentProfile, mainAgentToolset, workFolder } from '../lib/agent-toolsets.mjs';
 
-// The 36 toolsets the pinned release names for a session (toolsets.py, TOOLSETS keys of v0.23.0, without the `hermes-*`
+// The 33 toolsets the pinned release names for a session (tools/toolsets.py, TOOLSETS keys of v1.1.0, without the `hermes-*`
 // entries, which are whole Hermes surfaces rather than a session's toolset), so a misspelt name fails here instead of
 // being ignored by Hermes, and a new one of the pin cannot go unnamed in ADR 0042.
 const pinnedToolsets=['web','search','x_search','vision','video','image_gen','video_gen','computer_use','terminal','skills','browser','cronjob','file','tts','todo','memory','context_engine',
  'session_search','connections','project','bot_room','desktop_ui','onboarding','catalog','clarify','code_execution','delegation','kanban','debugging','safe','coding',
- 'discord','discord_admin','yuanbao','feishu_doc','feishu_drive'];
+ 'discord','discord_admin'];
 
 test('every Agent gets the terminal, files, code and sub-agents in the work sandbox, its own Screen, the board and its App sign-ins', () => {
   // ADR 0018: web, vision, image generation, skills, the task list, memory, session search, the question tool,
@@ -43,7 +43,12 @@ test('the install\'s managed configuration is this module\'s list, for the Run A
   assert.deepEqual(managed.known_plugin_toolsets,{webhook:[mainAgentToolset]});
   assert.deepEqual([...managedPlatforms,'webhook'],Object.keys(managed.platform_toolsets),'the module names every platform the file holds');
   assert.deepEqual(managedToolsets,[...everyAgentGets,mainAgentToolset]);
-  assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets]);
+  assert.deepEqual(managed.agent.disabled_toolsets,[...disabledToolsets]);
+  // #5402: `browser` is not disabled as a whole, which would take the plugin's browser_vault away too: it is in no list, and its
+  // other tools are refused by name.
+  assert.deepEqual(noAgentGets.filter(name=>!disabledToolsets.includes(name)),['browser']);
+  assert.deepEqual(managed.approvals.tools,Object.fromEntries(refusedTools.map(tool=>[tool,'deny'])));
+  assert.ok(Object.values(managed.platform_toolsets).every(list=>!list.includes('browser')));
   assert.equal(managed.approvals.unattended_mode,'approve','code runs unattended');
   assert.equal(managed.approvals.single_query_mode,'approve','a board worker\'s dangerous command runs');
   assert.equal(managed.bot_desktop.auto_start,true,'the Screen starts by itself');
@@ -110,8 +115,8 @@ test('no Agent gets a switch for browser, speech, project, desktop, catalog or o
 });
 
 test('every toolset of the pinned Engine has its state, its reason and its way back in ADR 0042', () => {
- // #1120, ADR 0042: the record is the table, the module holds the two lists, and neither may drift. The 36 are the
- // pinned Engine's static toolsets (toolsets.py of v0.23.0) without the hermes-* bundles, which are whole Hermes surfaces.
+ // #1120, ADR 0042: the record is the table, the module holds the two lists, and neither may drift. The 33 are the
+ // pinned Engine's static toolsets (tools/toolsets.py of v1.1.0) without the hermes-* bundles, which are whole Hermes surfaces.
  const record=readFileSync('docs/adr/0042-every-toolset-has-its-state-and-its-reason-written.md','utf8');
  const rows=[...record.matchAll(/^\| `([a-z_]+)` \| (on|off|not offered) \| (.+?) \| (.+?) \|$/gm)]
   .map(([,name,state,why,would])=>({name,state,why,would}));

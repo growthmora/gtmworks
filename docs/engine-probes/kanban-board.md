@@ -91,6 +91,32 @@ done. Title: … Assignee: @delta … Result: <summary>`. It also woke on `crash
 - A reviewer Run on a profile made with `no_skills` exited before the model (`Kanban owner refused: Kanban execution
   unknown`) in the hand run. Every Agent profile gtmworks makes keeps the bundled Skills, and on the real Engine the
   review ran on one: Card B's reviewer, on the second Agent's profile, passed it (section 8, "The first green run").
+  That exit is the one of the next section.
+
+### A review whose Agent fails (#5018)
+
+Measured on the pinned v1.1.0 (`failed-review/probe.mjs`), with two Agents alike but for one Skill.
+
+- **Why it exits 1.** The Engine loads its bundled Skill `sdlc-review` into every reviewing Agent. On a profile where that
+  Skill is switched off, or is gone, the worker ends before its model is asked, with an empty `last_output`:
+  `gateway/session_kanban.py` `_run_task_turns` raises `kanban_skills_unavailable`, which only the profile's
+  `logs/managed-worker.log` names. The same Agent's own work runs, as it loads no such Skill. gtmworks's Skills screen could
+  switch it off; it no longer can, and an Agent file brings no such switch with it. One already off is switched on there.
+- **A profile made without it (#5072).** The Engine makes a profile and seeds its Skills in a second step, and
+  `POST /api/profiles` answers `ok: true` when that one failed, the reason in `warnings`. Its hub install route gives a Skill
+  the Engine ships from the Engine's own disk (`tools/skills_sync_bundled_ops.py`, `bundled_skill_for_install`): about 4 s
+  for one, and about half a minute for all 39, four at a time (`seeded-skills/probe.mjs`). gtmworks finishes such a
+  profile that way, at its next make and at the worker's start.
+- **What the Task is after.** Two such Runs (`crashed`, `retry_status: review`) and a `gave_up` whose payload says
+  `retry_status: review`: the Task is `blocked`, `latest_summary` is still the handoff's, and its Runs end
+  `review_requested`, `crashed`, `crashed`.
+- **The files.** `review_requested` keeps the paths of `kanban_request_review(artifacts=[…])`. One outside the Task's own
+  scratch folder stays a path, and `attachments` is empty.
+- **A pass** is one step: `PATCH status: done` from `blocked` answers 200.
+- **A return** is two: `PATCH status: ready` lands in `review` (`unblocked`, `resume_status: review`), and a second one in
+  `ready` on the Agent that did the work (`review_reopened`).
+- **The news** joins every failure since the last one: `gave up (retries exhausted), crashed (worker exited); dispatcher
+  will retry`. No retry follows a giving up, so gtmworks draws that alone and tells the Agent so.
 
 ## 7. The settings the install writes
 
@@ -134,8 +160,23 @@ its 12 minutes on the same run, and the second Agent takes about one more.
 
 A person's return while the Engine's own tick has started a reviewing Agent on the Card: `PATCH status: ready` from
 `running` keeps the Card in review (`_set_status_direct` resumes a reviewer's Run to `review`), so the check first stops
-the reviewer's Run (`POST /tasks/{id}/reclaim`) and prints what the Card was after it (`reviewer_stopped`). A pass
-(`PATCH status: done`) is forced over an open Run and needs no stop.
+the reviewer's Run (`POST /tasks/{id}/reclaim`) and prints what the Card was after it (`reviewer_stopped`). The
+tick can also come between the check's look at the Card and its move, which then answers `review`, so the check looks,
+stops and moves again until the Card is `ready` (`backToReady`, `lib/install-kanban.mjs`, #4841). A pass (`PATCH status:
+done`) is forced over an open Run and needs no stop.
+
+That move answers 200 with `task.status: review`, so the answer's status, not the HTTP one, says whether the Card went back.
+Read on the pinned image (2026-12-24, its own `plugin_api.py` router and `kanban_db`, #4852), a reviewer claimed just before
+the move and another just after it: `claimed` (`source_status: review`), `commented`, `status` (`{status: review,
+requested_status: ready}`), `claimed`, `reclaimed`, then the second move's `review_reopened`, `ready` on the implementer.
+So gtmworks's return (`lib/company-card-review.mjs` sendBackCard) reads that status, stops a reviewer it finds and moves
+again, up to three times. When all three are turned back, a plain `ready` after them leaves the same events and one more
+`status` than a return that went through can, so it names no one (#4863).
+
+A pass meets the same moment another way (read on the pinned image, 2026-12-24, #4863): with a reviewer claimed just before
+it, `PATCH status: done` (`complete_task`, `force=True`) answers 200 and ends the reviewer's own Run `completed` with the
+summary sent, so the line naming the person stands on a Run a claim names. gtmworks's pass (passCard) then writes that line
+as a comment under the person's name, which no Agent can, and the line on that Run is read as the person's only with it.
 
 ### A worker's first command
 
@@ -373,7 +414,7 @@ Read in the pinned image (`plugins/kanban/dashboard/plugin_api.py`, `hermes_cli/
 | `GET /boards` | `{boards:[{slug,name,total,is_current,…}], current}`: the default board first, then every board under `<root>/kanban/boards/<slug>/` holding a `board.json`, archived ones left out; `total` counts the Tasks that are not archived |
 | `POST /boards` | `{slug,name?,…}`; idempotent under an existing slug; `switch` in the body would set the Engine's current board — gtmworks never sends it, and never calls `/boards/{slug}/switch` |
 | `PATCH /boards/{slug}` | the display metadata, its name among it; the slug never changes |
-| `DELETE /boards/{slug}` | `?delete=true` removes the board and everything on it; without it the board is archived. `default` cannot be removed |
+| `DELETE /boards/{slug}` | `?delete=true` removes the board and everything on it; without it the board is archived (section 14), which is all gtmworks asks since #4908. `default` cannot be removed |
 | `POST /boards/{slug}/export` | `{output?,attachments?,logs?}`; writes a `tar.gz` and answers `{board,archive,size,counts}`. A path is exchanged, not bytes: the archive is read back through the Engine's managed files route (`GET /api/files/download?path=`) |
 | `POST /boards/import` | `{archive,slug?,switch?}`; a new board from an archive on the Engine's disk, its slug suffixed when taken; answers `{board,requested_board,name,counts,…}` |
 
@@ -382,3 +423,34 @@ Every other board route takes `?board=<slug>` (absent: the Engine's current boar
 person's choice stays in their browser. A board archive is put on the Engine through `POST /api/files/upload-stream`
 (`path`, `file`, `overwrite`), which is also path-based and capped at 100 MB (`web_server.py _MANAGED_FILE_MAX_BYTES`); gtmworks's
 own 40 MiB cap stays under the install's gateway (51m) and middleware limits (`lib/board-archive-limit.mjs`).
+
+## 14. What the board first asked for in #4908
+
+Read in the pinned image (`plugins/kanban/dashboard/plugin_api.py`, `hermes_cli/kanban.py`, `hermes_cli/kanban_db_boards.py`,
+`hermes_cli/kanban_db_dispatch.py`, `hermes_cli/kanban_transfer.py`, `hermes_cli/kanban_diagnostics.py`), unmodified.
+Read again on `v1.1.0` (2026-12-24): every route and field below is as it was, and making, editing, archiving, exporting and importing a
+board, a Task with a model and a thinking level, and a comment were run with `lib/engine/board.mjs` against that image. Two things moved,
+and neither changes what gtmworks shows: a Task made with the Engine's key has the server's account as `created_by`, no longer `dashboard`, and a board's
+Project can name the Agent it belongs to (`project_profile`).
+
+| Route or field | What it does |
+| --- | --- |
+| `DELETE /boards/{slug}` with no `delete` | archives: the board's folder is moved to `boards/_archived/<slug>-<time>/`, and an `archived` tombstone with its name, description, icon and folder stays at the slug. No route brings it back. The tombstone holds the slug: `POST /boards` under it makes a new empty board that keeps every field the request does not name, so gtmworks names them all, and an import under it lands on `<slug>-2` |
+| `POST` and `PATCH /boards` | take `name`, `description`, `icon`, `color`, `default_workdir` and `project_id`. A folder is an absolute path that exists on the server, else 400. A Project's `primary_path` becomes the folder unless one is named. In a PATCH `""` clears a field and an absent one is left |
+| `GET /boards` | each board also carries `description`, `icon`, `default_workdir`, `project_id`, `project_name` and `db_path` (never sent on) |
+| `GET /projects` | the Engine's live Projects, `{id,slug,name,primary_path,icon,color}`; they are the whole Engine's |
+| `GET /config` | `{default_tenant,lane_by_profile,include_archived_by_default,render_markdown}` from `dashboard.kanban`; the whole Engine's, with no board |
+| `POST /tasks` | answers `{task,warning?}`. `warning` comes only for a `ready` Task with an Agent when no dispatcher runs for this home, and names a path and a command, so gtmworks says a sentence of its own |
+| `POST /estimate`, `POST /tasks/{id}/estimate` | one call to the `kanban_estimator` model, up to 60 seconds: `{ok:true,est_tokens,complexity:'S'\|'M'\|'L'\|null,rationale,model}`, or 200 with `{ok:false,reason}` |
+| `POST /boards/import` | also `renamed` by comparing `board` with `requested_board`, and `warnings`: files the archive lacked (`N attachment record(s) dropped`) and Tasks put in Triage because their folder was on the other machine (`N task(s) moved to triage`) |
+| `GET /tasks/{id}/log` | `size_bytes` is the whole log's, `truncated` whether `tail` cut it, and `path` is never sent on. The log rotates at 2 MiB |
+| `task.current_run_started_at`, `last_heartbeat_at` | when the Run now open began, and the worker's last sign. Hermes Desktop calls a Run quiet after 120 seconds without one |
+| `task.block_kind`, `block_recurrences`, `consecutive_failures` | what holds a blocked Task (`needs_input`, `capability`, `transient`, `dependency`, or null), how often it was blocked, and its failures in a row |
+| `GET /orchestration` | `auto_decompose` and `default_assignee`: the dispatcher gives a `ready` Task with no Agent to `default_assignee` when one is set, on every board |
+| A Run's `error` | `elapsed Ns > limit Ms` (out of time), `pid N exited with code C`, `killed by signal`, `not alive`, `no heartbeat` (the worker stopped, with the last of its output), `protocol violation` (the Agent ended without finishing), and what the model provider refused (`stopped-work.md`). `lib/run-cause.mjs` reads a cause from it and the text stays on the server |
+| A diagnostic | `{kind,severity,title,detail,actions,data,count}`: `title`, `detail` and `data` can hold a process and a provider's answer, so only the kind, the count and the acts are read |
+
+A task's end is one of the events `completed`, `blocked`, `block_loop_detected` and `gave_up`; `crashed` and `timed_out` are
+followed by a retry until the limit, which `gave_up` ends, and `gave_up` comes at the first try when the provider refuses the key or
+the model (`stopped-work.md`). The board says the same without the events: the Task is `done`,
+`blocked`, or in `triage` after a repeated block, and one the Engine retries is `ready` (`lib/task-news.ts`).

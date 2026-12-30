@@ -1,4 +1,6 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
@@ -10,35 +12,45 @@ import { RunHistory } from '@/app/routine-runs';
 import { AgentBubble } from '@/app/agent-reply';
 import { MadeArea } from '@/app/artifact-area';
 import { ReplyFiles } from '@/app/reply-files';
+import { RoutineAsk } from '@/app/routine-ask';
+import { fullTimeOf } from '@/lib/routine-schedule.mjs';
+import type { ModelCause } from '@/lib/run-cause.mjs';
+import { CauseFix, causeKey } from '@/app/run-cause';
 
 // One run of a Routine as its page draws it (#1825): what the Routine asked, the steps the Agent took, drawn by the
 // Conversation's own steps list, and the words it ended with, drawn as a reply is, with the files they hand over. A run still going says "Running…" and reads again every
 // five seconds until it ends, as its row's last result does (app/settings-routines.tsx).
 export type RoutineRunData={agent:string,agentName:string,routine:string,routineName:string,routineTimezone?:string|null,
- outcome:'text'|'silent'|'empty'|'failed'|'running',prompt:string|null,steps:RunSteps|null,text:string|null,files?:MessageFile[],missed?:string[]};
+ outcome:'text'|'silent'|'empty'|'failed'|'running',cause?:ModelCause,prompt:string|null,steps:RunSteps|null,text:string|null,files?:MessageFile[],missed?:string[]};
 
-export function RoutineRun({initial,company,agent,routine,session,earlier,now}:{initial:RoutineRunData,company:string,agent:string,routine:string,session:string,earlier?:{runs:RoutineRunSummary[],next:number|null}|null,now?:string}) {
- const {t}=useI18n(); const {c,cb}=useConversationText();
+// How long one read may be out before it counts as failed and is asked again (#5016). A long run is read from the Engine a
+// page after another, each up to five seconds and eleven pages at most (lib/engine/sessions.mjs), after its Routine and its
+// runs: about 75 seconds when every one is slow. A shorter limit would drop that answer each time and never draw it.
+const answerWithin=90_000;
+
+export function RoutineRun({initial,company,agent,routine,session,earlier,now,canWrite=false}:{initial:RoutineRunData,company:string,agent:string,routine:string,session:string,earlier?:{runs:RoutineRunSummary[],next:number|null}|null,now?:string,canWrite?:boolean}) {
+ const {t,locale}=useI18n(); const {c,cb}=useConversationText();
  const {slug}=useParams<{slug:string}>();
  const [run,setRun]=useState(initial);
  const [at]=useState(()=>now??new Date().toISOString());
- const read=useCallback(async()=>{
-  const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine)}&run=${encodeURIComponent(session)}`,{cache:'no-store'}).catch(()=>null);
-  const body=await response?.json().catch(()=>null) as {run?:RoutineRunData}|null;
-  return response?.ok&&body?.run?body.run:null;
- },[company,agent,routine,session]);
+ const [reads]=useState(readOrder);
+ const read=useCallback((until:AbortSignal)=>reads.take(asked=>withinLimit(asked,async signal=>{
+  const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine)}&run=${encodeURIComponent(session)}`,{cache:'no-store',signal});
+  const body=await response.json() as {run?:RoutineRunData}|null;
+  return response.ok&&body?.run?body.run:null;
+ },answerWithin),until),[company,agent,routine,session,reads]);
  useEffect(()=>{
   if(run.outcome!=='running') return;
-  let live=true; let timer:ReturnType<typeof setTimeout>|undefined;
+  const left=new AbortController(); let timer:ReturnType<typeof setTimeout>|undefined;
   const look=async()=>{
-   const next=await read();
-   if(!live) return;
+   const next=(await read(left.signal))?.answer;
+   if(left.signal.aborted) return;
    if(next) setRun(next);
    // A read that did not answer is tried again while the run is known to be going; one that ended stops it.
-   if(live&&(!next||next.outcome==='running')) timer=setTimeout(()=>void look(),5000);
+   if(!next||next.outcome==='running') timer=setTimeout(()=>void look(),5000);
   };
   timer=setTimeout(()=>void look(),5000);
-  return ()=>{ live=false; clearTimeout(timer); };
+  return ()=>{ left.abort(); clearTimeout(timer); };
  },[run.outcome,read]);
  const fileHref=(file:MessageFile)=>`/c/${slug}/files/routine/${agent}/${encodeURIComponent(session)}/${file.key}?routine=${encodeURIComponent(routine)}`;
  const said={silent:'routineLastResultSilent',empty:'routineLastResultEmpty',failed:'routineLastResultFailed'} as const;
@@ -52,6 +64,9 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now}:{
   {run.text||run.files?.length||run.missed?.length?<MadeArea chat={session} texts={[run.text??'']} files={run.files??[]} c={c}><div className="plan-run-reply">
    {(!!run.text||!!run.files?.length)&&<AgentBubble text={run.text??''} c={c} files={run.files} href={fileHref} agent={run.agentName}/>}
    <ReplyFiles files={run.files} missed={run.missed} href={fileHref}/></div></MadeArea>:theEnd&&<p className="plan-run-note">{theEnd}</p>}
+  {run.cause&&<p className="plan-run-note">{t(causeKey[run.cause])}<CauseFix cause={run.cause}/></p>}
+  {canWrite&&run.outcome!=='running'&&run.text&&<p className="plan-run-note"><RoutineAsk slug={slug} agent={agent} routine={run.routineName} text={run.text}
+   when={fullTimeOf(locale,earlier?.runs.find(each=>each.session===session)?.at,run.routineTimezone??null)}/></p>}
   {earlier!==undefined&&<section className="plan-run-earlier" aria-labelledby="run-earlier-h">
    <h2 className="plan-run-who" id="run-earlier-h">{t('routineEarlierRuns')}</h2>
    {earlier===null?<p className="plan-run-note" role="alert">{t('routineEarlierRunsUnread')}</p>

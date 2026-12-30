@@ -23,23 +23,18 @@ It leans on private names of the Engine, which docs/engine-probes/routine-look/r
 """
 from __future__ import annotations
 
-import hmac
 import json
 import logging
-import os
-import re
-import secrets
 import threading
 import time
 from pathlib import Path
 
-from . import look_store, odoo_records
-from .app_read import Refused, Unread
+from . import after_store, look_store, odoo_records, routine_gate
+from .app_read import Refused, Unread, app_call
+from .routine_gate import ASLEEP, NAME, PROFILE
 
 # What a Routine may look at, in the order the person's list shows. Each is a module with the functions of odoo_records.py.
 SOURCES = {odoo_records.APP: odoo_records}
-NAME = "gtmworks"
-PROFILE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 # One look's whole time, and how much of it an App not connected yet is waited for: the gateway connects a profile's Apps
 # on a pass of its own, up to two minutes after it started (docs/engine-probes/app-read.md). look_script.py waits longer.
 SECONDS = 240.0
@@ -53,16 +48,7 @@ WORKERS = 4
 SWEEP_AFTER = 20.0
 # Where the listener answers, in the Engine's own data folder; look_script.py reads it.
 ADDRESS = Path("plugin-data") / NAME / "look.address"
-ASLEEP = '{"wakeAgent": false}'
-STUB = '''"""Written by gtmworks for the Routine this file is named by; its choice "Only when something is new" writes and removes it."""
-import runpy
-import sys
-
-sys.exit(runpy.run_path({script!r})["main"](__file__))
-'''
-
 logger = logging.getLogger(__name__)
-_begun: set[str] = set()
 
 
 class Look:
@@ -108,6 +94,9 @@ class Look:
         found = self.engine.job(job)
         if found is None:
             return {"state": "missing"}
+        # One that starts after other Agents' Routines has its own gate, and Hermes runs one a Routine (routine_after.py).
+        if found.get("script") == after_store.script_name(job):
+            return {"state": "starts_after"}
         # A job made in Hermes itself may run a script of its own, which is never replaced.
         if found.get("no_agent") or found.get("script") not in (None, "", look_store.script_name(job)):
             return {"state": "own_script"}
@@ -119,8 +108,7 @@ class Look:
         look = source.describe(self._ask, asked)
         seen = source.since_now(self._ask, look)
         self._sweep_files()
-        self._key(make=True)
-        self._file(job).write_text(STUB.format(script=str(Path(__file__).with_name("look_script.py"))), encoding="utf-8")
+        routine_gate.write(self.home, look_store.script_name(job))
         look_store.keep(job, name, look, seen)
         if found.get("script") != look_store.script_name(job) and not self.engine.set_script(job, look_store.script_name(job)):
             self._forget(job)
@@ -138,9 +126,7 @@ class Look:
 
     def look(self, job: str, key: str) -> dict:
         """One look, for the script: ``{say}``, what it prints for Hermes, or ``{failed, say}``."""
-        held = self._key()
-        if not held or not hmac.compare_digest(held.encode(), key.encode()):
-            raise PermissionError("key")
+        routine_gate.check(self.home, key)
         row = look_store.get(job)
         if row is None:
             return {"failed": True, "say": "The check for something new could not be made: this Routine has none set."}
@@ -167,22 +153,9 @@ class Look:
         look_store.looked(row, "nothing")
         return {"say": ASLEEP}
 
-    def _file(self, job: str) -> Path:
-        folder = self.home / "scripts"
-        folder.mkdir(exist_ok=True)
-        return folder / look_store.script_name(job)
-
-    def _key(self, make: bool = False) -> str:
-        path = self.home / "plugin-data" / NAME / "look.key"
-        if make and not path.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="ascii") as out:
-                out.write(secrets.token_hex(32))
-        return path.read_text(encoding="ascii") if path.exists() else ""
-
     def _forget(self, job: str) -> None:
         look_store.forget(job)
-        self._file(job).unlink(missing_ok=True)
+        routine_gate.remove(self.home, look_store.script_name(job))
 
     def _sweep_files(self) -> None:
         """What was kept for a Routine deleted since."""
@@ -254,36 +227,25 @@ class _Engine:
 
     def refuses(self, text: str) -> bool:
         """Whether Hermes would stop a Run told this (cron/scheduler_prompt.py ``_scan_assembled_cron_prompt``)."""
-        from tools.cronjob_prompt_scan import _scan_cron_skill_assembled
+        from cron.prompt_scan import _scan_cron_skill_assembled
         return bool(_scan_cron_skill_assembled(text)[1])
 
     def sweep(self, job: str) -> None:
         """The empty sessions Hermes made for this Routine's looks that woke nobody, taken off with Hermes's own delete of
         an empty session: it makes one for every fire, before the script is asked."""
-        import hermes_state_registry
+        from . import session_store
         from cron.executions import get_execution
-        db = hermes_state_registry.acquire(self.home / "state.db")
+        db = session_store.acquire(self.home)
         try:
-            for row in db.list_cron_job_runs(job, limit=50):
+            for row in db.job_runs(job, 50):
                 if row.get("message_count"):
                     continue
                 with self._store():
                     run = get_execution(str(row.get("cron_execution_id") or ""))
                 if run and run.get("status") == "completed":
-                    db.delete_session_if_empty(row["id"])
+                    db.drop_empty(row["id"])
         finally:
-            hermes_state_registry.release(db)
-
-
-def began(ctx) -> None:
-    """The first answer of a Routine's Run: what its look saw is seen, unless the Run does not finish."""
-    run = ctx.current_cron_execution()
-    if run is None or run.execution_id in _begun:
-        return
-    if len(_begun) > 1000:
-        _begun.clear()
-    _begun.add(run.execution_id)
-    look_store.began(run.job_id, run.execution_id)
+            session_store.release(db)
 
 
 ACTS = ("kinds", "fields", "on", "off")
@@ -326,7 +288,7 @@ def register(ctx) -> None:
         if not home.is_dir():
             raise ValueError("profile")
         with _profile_runtime_scope(home):
-            yield Look(home, ctx.call_mcp, lambda: apps.held(home), _Engine(home), seconds)
+            yield Look(home, app_call(ctx), lambda: apps.held(home), _Engine(home), seconds)
 
     def swept(profile: str, job: str) -> None:
         try:
@@ -338,11 +300,15 @@ def register(ctx) -> None:
 
     # Hermes wires a plugin's factories once each by their qualified name, so this one's is its own (app_read.py `serve`).
     def wire_looks(app, adapter) -> None:
-        import asyncio
         from concurrent.futures import ThreadPoolExecutor
-        from aiohttp import web
 
         workers = ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="gtmworks-look")
+
+        def tidy(body, said) -> None:
+            if said.get("say") == ASLEEP:
+                timer = threading.Timer(SWEEP_AFTER, swept, (body["profile"], body["job"]))
+                timer.daemon = True
+                timer.start()
 
         def route(act: str):
             async def handle(request):
@@ -350,18 +316,7 @@ def register(ctx) -> None:
                 refused = None if act == "look" else adapter._check_auth(request)
                 if refused is not None:
                     return refused
-                try:
-                    body = await request.json()
-                    said = await asyncio.get_running_loop().run_in_executor(workers, answer, body, act, look_of)
-                except PermissionError:
-                    return web.json_response({"detail": "key"}, status=401)
-                except ValueError as error:
-                    return web.json_response({"detail": str(error)}, status=422)
-                if said.get("say") == ASLEEP:
-                    timer = threading.Timer(SWEEP_AFTER, swept, (body["profile"], body["job"]))
-                    timer.daemon = True
-                    timer.start()
-                return web.json_response(said)
+                return await routine_gate.respond(request, workers, lambda body: answer(body, act, look_of), tidy)
             return handle
 
         from gateway.platforms.shared_ingress import listener_base_url
@@ -374,7 +329,7 @@ def register(ctx) -> None:
             app.router.add_post(f"/gtmworks/routine-looks/{act}", route(act))
 
     ctx.register_platform_handler("api_server", wire_looks)
-    ctx.register_hook("post_api_request", lambda **_kwargs: began(ctx))
+    ctx.register_hook("post_api_request", lambda **_kwargs: routine_gate.began(ctx, look_store.began))
 
 
 # Hermes's own scheduling tool, which every Agent has, takes a script, a folder of the Engine's and a job that is a script
@@ -385,6 +340,10 @@ NO_SCRIPT = ("A Routine cannot run a script or a command, or work in a folder of
              "new in an app, a person turns on \"Only when something is new\" in its settings.")
 NOT_YOURS = ("This Routine runs only when something is new in an app, which a person turned on. Leave out script and monitor: a "
              "person changes that in the Routine's settings.")
+
+
+NOT_YOURS_AFTER = ("This Routine starts after other Agents' Routines, which an Administrator chose. Leave out script and monitor: an "
+                   "Administrator changes that in its settings, or asks the Company's main Agent to.")
 
 
 def refusal(args, resolve=None) -> str | None:
@@ -408,4 +367,6 @@ def refusal(args, resolve=None) -> str | None:
         job = resolve(str(args.get("job_id") or ""))
         if job and job.get("script") == look_store.script_name(str(job.get("id"))):
             return NOT_YOURS
+        if job and job.get("script") == after_store.script_name(str(job.get("id"))):
+            return NOT_YOURS_AFTER
     return None

@@ -287,3 +287,44 @@ test('a toast shows over the modal window, not in a Task open beside the board u
  expect(document.querySelector('.toast')!.closest('dialog')?.getAttribute('aria-label')).toBe('Boards');
  expect(onTop()).toBe(true);
 });
+
+// #5296: Ctrl+Z takes back the last thing done, as in any other program, so it is the Undo a toast offers.
+const undoKey = (target: EventTarget, more: KeyboardEventInit = {}) => { const event = new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true, cancelable: true, ...more }); target.dispatchEvent(event); return event.defaultPrevented; };
+
+test('Ctrl+Z presses the Undo a toast offers, once, from the page or from a field nothing was written in since', async () => {
+ const undo = vi.fn();
+ const screen = await show(<textarea aria-label="Message" defaultValue="Half a thought"/>);
+ toast('Archived', { action: { label: 'Undo', undoes: true, run: undo } }); await onPage();
+ await expect.element(screen.getByRole('button', { name: 'Undo' })).toHaveAttribute('aria-keyshortcuts', 'Control+Z Meta+Z');
+ const field = screen.getByRole('textbox', { name: 'Message' }).element();
+ // With Shift it is a redo, and alone a letter.
+ expect([undoKey(field, { shiftKey: true }), undoKey(field, { ctrlKey: false })]).toEqual([false, false]);
+ expect(undo).not.toHaveBeenCalled();
+ expect(undoKey(field)).toBe(true);
+ expect(undo).toHaveBeenCalledTimes(1);
+ // Pressed again it is the field's own.
+ expect(undoKey(field)).toBe(false);
+ expect(undo).toHaveBeenCalledTimes(1);
+ // The next toast has it anew, from the page too, with ⌘, and on a keyboard that writes another letter there.
+ toast('Done', { action: { label: 'Undo', undoes: true, run: undo } }); await expect.element(screen.getByRole('status')).toMatchTextContent(/Done/);
+ expect(undoKey(document.body, { key: 'ئ', ctrlKey: false, metaKey: true })).toBe(true);
+ expect(undo).toHaveBeenCalledTimes(2);
+});
+
+test('Ctrl+Z stays with a field written in since the toast came, with an open whiteboard, and with a toast whose button undoes nothing', async () => {
+ const run = vi.fn();
+ const screen = await show(<><textarea aria-label="Message"/><button type="button">Elsewhere</button><div className="wb-beside"><button type="button">Node</button></div></>);
+ toast('Archived', { action: { label: 'Undo', undoes: true, run } }); await onPage();
+ const node = screen.getByRole('button', { name: 'Node' }).element();
+ expect(undoKey(node)).toBe(false);
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ await userEvent.type(field, 'New words');
+ expect(undoKey(field.element())).toBe(false);
+ expect(run).not.toHaveBeenCalled();
+ // Out of the field it is the toast's still.
+ expect(undoKey(screen.getByRole('button', { name: 'Elsewhere' }).element())).toBe(true);
+ expect(run).toHaveBeenCalledTimes(1);
+ toast('The Task is done', { action: { label: 'Open', run } }); await expect.element(screen.getByRole('status')).toMatchTextContent(/The Task is done/);
+ expect(undoKey(document.body)).toBe(false);
+ expect(run).toHaveBeenCalledTimes(1);
+});

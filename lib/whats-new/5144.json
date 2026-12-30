@@ -1,0 +1,5 @@
+{
+ "issue": 5144,
+ "date": "2026-12-25",
+ "en": { "title": "A permission request shows the whole action", "body": "When an agent asks before it uses an app, the card now names the app and the action and shows every detail of it, so you can see exactly what you are allowing, however long it is." }
+}

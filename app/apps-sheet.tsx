@@ -11,7 +11,7 @@ import en from '@/lib/messages/apps.en.json';
 import './sheet.css';
 import './settings.css';
 import './apps.css';
-import { AppsContext, useAppsCompany, useAppsReader, useAppsSheet, type Apps } from './apps-sheet-open';
+import { AppsContext, AppsSheetShown, useAppsCompany, useAppsReader, useAppsSheet, type Apps } from './apps-sheet-open';
 
 // Connect apps (#201; design-reference: openApps, renderApps, renderAppsBtn, the open-apps, apps-close, app-open and
 // apps-back cases, closeDlg): the apps Settings, Apps holds, drawn by the same components in a sheet docked at the
@@ -67,9 +67,9 @@ export function AppsSheetProvider({company,slug,person,owner,children}:{company:
  useEffect(()=>()=>stopLeaving.current(),[]);
  const item=sheet.phase!=='closed'&&sheet.view?items?.find(entry=>entry.key===sheet.view):undefined;
  const opening=useRef(show); useLayoutEffect(()=>{ opening.current=show; });
- const value=useMemo<Apps>(()=>({company,person,open:(opener,app,agent,after)=>opening.current(opener,app,agent,after)}),[company,person]);
+ const value=useMemo<Apps>(()=>({company,person,slug,owner,open:(opener,app,agent,after)=>opening.current(opener,app,agent,after)}),[company,person,slug,owner]);
  return <AppsContext.Provider value={value}>
-  {children}
+  <AppsSheetShown.Provider value={sheet.phase!=='closed'}>{children}</AppsSheetShown.Provider>
   {/* Drawn only while open or leaving, so a page with the sheet closed holds no dialog. It sits beside the frame, as the
    reference's dialog#apps does, so it carries the shell's tokens (.gw) itself. */}
   {sheet.phase!=='closed'&&<div className="gw" style={{display:'contents'}}><AppsRead company={company} person={person}/><dialog ref={box} className={`sheet apps-sheet${sheet.phase==='closing'?' is-closing':''}`} id="apps" aria-labelledby="apps-title"

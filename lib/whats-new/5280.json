@@ -1,0 +1,5 @@
+{
+ "issue": 5280,
+ "date": "2026-12-26",
+ "en": { "title": "A stopped reply keeps saying who stopped it", "body": "When you stop an Agent’s reply and the connection to the Engine drops for a moment, the chat still shows that it was stopped, and in a Team chat who stopped it, instead of only saying the request was not processed." }
+}

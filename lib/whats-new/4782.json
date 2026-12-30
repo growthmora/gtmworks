@@ -1,0 +1,5 @@
+{
+ "issue": 4782,
+ "date": "2026-12-24",
+ "en": { "title": "Agents hear your voice notes", "body": "Attach a voice note, a recorded call or a video to a message, in a private chat or a team chat, and the agent hears what is said in it. It uses the speech-to-text provider chosen in Settings › Voice." }
+}

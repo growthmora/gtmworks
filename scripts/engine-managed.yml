@@ -15,13 +15,14 @@ terminal:
   ssh_key: /opt/data/ssh/id_ed25519
   # No file sync at all between the Engine and the sandbox (#393): the pinned Engine copies a profile's Skills and caches
   # into the sandbox and, at a session's teardown, copies what the Agent changed there back onto the Engine's own disk.
-  # The switch is `SSHEnvironment(sync_files=False)`, which the pinned release has no config key for; the cont-init hook
-  # scripts/engine-ssh-sync-files.sh adds `terminal.ssh_sync_files` and passes it there (default true, so an install that
-  # sets nothing behaves as the release does). With it false nothing is copied in and nothing back; an Agent sees /work.
+  # With it false nothing is copied in and nothing back; an Agent sees /work.
   # What is copied, the plugin copies, one way and by name: the image or video an Agent generates, after the tool call, into
   # its own folder of the work folder (#2396, lib/engine/gtmworks-plugin/generated.py), and the Skill or the saved answer
   # Hermes told an Agent to open, before the tool call that names it (told_files.py). Nothing else of the Engine's disk is.
   ssh_sync_files: false
+  # Nor does a value of an Agent's own `.env` go with a command (ADR 0018): since v1 Hermes sends the ones a Skill says it
+  # needs into an ssh sandbox, where every Agent of the Company works and which holds no key.
+  ssh_passthrough_env: false
 # The tools every Agent gets, held once (ADR 0040): the Run API's platform, `cli`, the platform a board worker and a team
 # chat turn use, and `cron`, a Routine's run (#1355), name the same fixed list (lib/agent-toolsets.mjs, managedPlatforms
 # and everyAgentGets), sub-agents included, with gtmworks's own plugin's toolset beside it. The plugin registers its tool on the main Agent's profile only, so naming its
@@ -40,6 +41,8 @@ platform_toolsets:
   # A Run an outside system's event started (#4203, ADR 0078) reads and answers, and no more: anyone who can send the
   # sender something writes part of its prompt. Hermes's own default for `webhook` adds every App of the Agent's and this
   # plugin's toolset to these, so `no_mcp` keeps the Apps out and `known_plugin_toolsets` the plugin.
+  # An Administrator may give one webhook more (#5330): its route then holds the `cron` list above as its own `toolsets`,
+  # less what Hermes takes out of a Routine's run, and this list does not hold for it (gtmworks-plugin/webhooks.py).
   webhook: [web, vision, clarify, no_mcp]
 known_plugin_toolsets:
   webhook: [gtmworks]
@@ -48,18 +51,25 @@ known_plugin_toolsets:
 # (tools/approval_detection.py) with no person present to approve it, unless this says approve
 # (docs/engine-probes/kanban-board.md, section 3). The command runs in the Company's work sandbox, which holds no key.
 # `unattended_mode` lets an Agent's `execute_code` and terminal run on the Run API's surface with no person present (probe,
-# question 2); without it every Agent's code is refused. The dispatcher and the review dispatch are not named here: they
-# stay as Hermes ships them, on.
+# question 2); without it every Agent's code is refused. Since v1.1.0 the plugin gives a watched Run's code the same
+# (gtmworks-plugin/granted.py). The dispatcher and the review dispatch are not named here: they stay as Hermes ships them, on.
 approvals:
   unattended_mode: approve
   single_query_mode: approve
+  # Hermes's own browser tools, whose code runs in the Engine's container, refused by name whoever calls them (ADR 0042): of
+  # their toolset an Agent has `browser_vault` alone, which gtmworks's plugin points at its Screen (#5402, ADR 0098).
+  tools:
+    browser_exec: deny
+    browser_cdp: deny
+    browser_dialog: deny
 # The Screen (#711) starts by itself when the Agent needs it. It sleeps after the Engine's own idle stop
 # (`bot_desktop.idle_stop_minutes`, 30 by default), which gtmworks does not write.
 bot_desktop:
   auto_start: true
 # What an Agent is told of its reader's screen (Omar, 2026-12-23). Hermes says it by platform, and calls a private
-# Conversation (`tui`) and a Team chat (`cli`) a terminal, where Markdown does not render and a file is
-# delivered by stating its path; the Run API's (`api_server`) says less than is true. The plugin's own section says what
+# Conversation (`tui`) and a Team chat made before Hermes v1 (`cli`) a terminal, where Markdown does not render and a file is
+# delivered by stating its path, and one made since (`desktop`) its own app; the Run API's (`api_server`) says less than is
+# true. The plugin's own section says what
 # gtmworks shows in each (gtmworks-plugin/surface.py), and these words send the Agent to it. A Routine's own hint (`cron`)
 # is true and stays (docs/engine-probes/chat-surface.md).
 platform_hints:
@@ -68,6 +78,7 @@ platform_hints:
       You are in gtmworks, not in a terminal. The section "Where you are" says what people see here and how a file
       reaches them.
   cli: *here
+  desktop: *here
   api_server: *here
 # The Company's locked shared Skills (lib/shared-skills.mjs lockedSkills): the Company knowledge (#344), the Business
 # lines (#1155, spec #1050) and the rule that a draft has one copy, its Task's description (#2959), load in every session
@@ -83,7 +94,7 @@ skills:
   inline_shell: false
   # Every Agent saves its Skills by itself (#1483, ADR 0062): the Engine's write approval stays off for every profile, so
   # no Skill write waits in a profile's `pending/` folder, which no management route lists or approves
-  # (tools/write_approval.py; hermes_cli/config.py load_config applies this file after the profile's own). A write held
+  # (approval/write_approval.py; hermes_cli/config.py load_config applies this file after the profile's own). A write held
   # before this stays in that folder as it was: nothing here applies or deletes it.
   write_approval: false
 # Every Agent saves its notes by itself, as its Skills (#1483, ADR 0062).
@@ -95,14 +106,71 @@ memory:
 # reaction is kept and shown, and the Agent never hears of it.
 display:
   message_reactions: true
+  # What a person might type next, guessed by one more request to the model after each of their Turns (Hermes v1.1). No page of
+  # gtmworks shows it.
+  prompt_suggestions: false
+# A private Conversation runs in the management process, whose socket gtmworks holds (ADR 0046). Since v1 Hermes hands that
+# socket on to its gateway unless this says otherwise (hermes_cli/web_server_session_relay.py).
+dashboard:
+  sessions: legacy
+# How far work runs with nobody watching stays what it was before v1.1.0, which raised a goal's turns from 20 to 250 and took
+# a sub-agent's limit of steps away: both are the Company's money.
+goals:
+  max_turns: 20
+delegation:
+  max_iterations: 250
+# How a long conversation is made shorter (#5221). Hermes writes the summary itself: the way v1.1.0 turned on keeps a ChatGPT
+# account's history at OpenAI in a form no one can read, where gtmworks reads the summary's own rows
+# (lib/compaction-carrier.mjs). It writes it in the background, from within 12% of the trigger, so the Turn goes on meanwhile, and
+# a compaction that comes first waits for that one: written only when needed, 18 summaries of one main Agent held its Turns
+# about 140 minutes in 20 hours.
+# The limit on that wait is 600 seconds (#5310). Hermes hands the model the summary before and asks it to keep all of it, with no cap
+# on the length, so each is longer than the last: one main Agent's took 352, 555 and 796 seconds, at 49 tokens a second, and the
+# next two were cut at the 900 allowed then, two Turns held 15 minutes each before Hermes's fixed text stood in and the length began
+# again. Dropping old tool results (`proactive_prune_tokens`) does not keep the length down: at best compactions are rarer, at
+# the price of the prompt cache. So a summary that has outgrown the wait is given up sooner: one of the longest prompt Hermes sends
+# (about 230,000 characters) needs more than 600 seconds, and is lost unless its start in the background covers the rest
+# (docs/engine-probes/prepared-summary.md).
+# The limit bounds the wait and does not stop the growth. Hermes's own fix for the growth is NousResearch/hermes-agent issue 169875,
+# pull request 171783, open on 2026-12-26: when the pinned Engine contains it, measure the limit again with
+# docs/engine-probes/prepared-summary/growing.sh (docs/agents/checks.md says what to change in it first).
+compression:
+  codex_responses_native: false
+  prepare_ahead: true
+  context_total_ceiling_seconds: 600
+# The web backend of an Agent that has chosen none is Parallel, which searches and reads pages and needs no key (#5504). Unnamed,
+# Hermes picks one itself, and for an Agent with no web key that is DuckDuckGo, whose package the image ships and which only
+# searches: every `web_extract` was refused. This is Hermes's shared choice, and a profile's own `web.search_backend` or
+# `web.extract_backend` wins over it, so neither is held here: Settings' Web search choice writes the first
+# (lib/engine/web-search.mjs), and an Agent that reads pages through its own Tavily keeps doing so by the second. A key alone no
+# longer picks a backend: the choice does.
+web:
+  backend: parallel
+# Hermes does not propose scheduled work of its own (v1.1): its card for that is one no chat of gtmworks draws, and an Agent
+# makes a Routine when a person asks. Its card for each Routine an Agent makes, and the few tools it gives one made with none
+# named, are no setting: the plugin answers the first (gtmworks-plugin/granted.py) and gives the Routine the tools it had
+# (made_routines.py).
+cron:
+  proactive: false
+# Hermes puts nothing in an Engine by itself. Since v1 it downloads the plugins its catalogue marks as everyone's into each
+# profile and switches them on, at an Engine's start and as an Agent is made: the connector of its phone apps, which sends
+# what an Agent says to an outside relay, QQ, WeChat, and Google's own models, which were built in before and now run only
+# inside the Engine's process, where `plugins.isolation` lets no catalogue plugin run. An Agent's plugins are the ones an
+# Administrator put on it (ADR 0087).
+security:
+  allow_lazy_installs: false
 # The tools no Agent gets (ADR 0018, lib/agent-toolsets.mjs noAgentGets), pinned so a write from the Owner's Hermes
 # dashboard (#871) cannot turn one on: the dashboard's toolset switch takes a toolset it turns on out of the profile's
 # disabled list (hermes_cli/tools_config.py _save_platform_tools), and its config pages write any key. This list is
 # applied after everything else (tools_config.py _get_platform_tools), and a managed key is never saved into a profile,
 # so it is every profile's whole list.
 # The board's tools (kanban) and Hermes's connections tool are not here: every Agent gets them (spec #831, #1133).
+# Nor is `browser`: Hermes takes a disabled toolset's tools away one by one, the plugin's `browser_vault` with them (#5402). No
+# platform's list above names it, the plugin registers its other tools as never there, and `approvals.tools` refuses each.
 agent:
-  disabled_toolsets: [browser, tts, project, desktop_ui, catalog, onboarding]
+  disabled_toolsets: [tts, project, desktop_ui, catalog, onboarding]
+  # A question waits an hour for its person, as it did before Hermes v1 made it a minute and a half.
+  clarify_timeout: 3600
 # gtmworks's plugin for every Agent (#1056, spec #1054): it is mounted read-only where the Engine scans its bundled
 # plugins (scripts/engine-template.yml). Its own plugin.yaml says it is a `backend`, a kind Hermes loads for every profile
 # without a list naming it, and `disabled` pinned empty keeps a profile's own list from switching it off, so nothing in a
@@ -115,12 +183,16 @@ plugins:
   # or the management process's (#4564, ADR 0087): one that crashes, hangs or ends its process takes no Agent with it.
   # Hermes's own plugins and gtmworks's are bundled, and stay where they are.
   isolation: host
-  # The Apps the plugin itself may call, with no Agent and no model: the Numbers page reads the ad spend (#4198) and the
-  # leads and sales (#4199) from them, and a Routine that runs only when something is new looks in Odoo (#4204). The
-  # Engine's list names Apps, not tools; the tools it may call are the plugin's own (gtmworks-plugin/app_read.py READS).
+  # A plugin stays at the commit its Administrator was shown and pressed (ADR 0087): since v1 Hermes moves it by itself.
+  auto_apply: false
+  # The Apps the plugin itself may call, with no Agent and no model: the Numbers page reads the ad spend (#4198), the
+  # leads and sales (#4199) and the campaigns' visits (#5160) from them, and a Routine that runs only when something is new
+  # looks in Odoo (#4204). Vercel is the one it writes to, a webhook's secret an Administrator asked the main Agent to put
+  # there (#5331). The Engine's list names Apps, not tools; the tools it may call are the plugin's own
+  # (gtmworks-plugin/app_read.py READS, vercel_env.py TOOLS).
   entries:
     gtmworks:
-      mcp_allowlist: [meta-ads, odoo]
+      mcp_allowlist: [meta-ads, odoo, google-analytics, vercel]
 # The Engine's webhook listener (#4203, ADR 0078): on for every Engine, since a profile's own switch starts none (only the
 # root profile's does), and bound to the install network's address alone, as the two other listeners are
 # (engine-listener-address.sh): Hermes's own default is every address, the work sandbox's network included. The app's

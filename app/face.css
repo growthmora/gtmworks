@@ -21,27 +21,7 @@
 .gw .face .l, .gw .face i { position: absolute; display: block; pointer-events: none; }
 .gw .f-act, .gw .f-pose, .gw .f-breath { position: absolute; inset: 0; }
 .gw .f-pose { transform-origin: 50% 90%; transition: transform 360ms var(--gw-ease-out); }
-.gw .f-breath { transform-origin: 50% 92%; animation: gw-face-breath var(--br, 5s) ease-in-out var(--d, 0s) infinite; }
-/* Each temperament's breath (agent-orb-v2 fBreath and fBounce with its numbers: lift, swell, sway), written out, as
-   keyframes that read custom properties are not run by the compositor and cost every face a frame of the main thread
-   (tests/face-frames.spec.ts, #697). */
-.gw .face[data-temperament="energetic"] .f-breath { animation-name: gw-face-bounce; }
-.gw .face[data-temperament="warm"] .f-breath { animation-name: gw-face-sway; }
-.gw .face[data-temperament="dreamy"] .f-breath { animation-name: gw-face-drift; }
-.gw .face[data-temperament="neat"] .f-breath { animation-name: gw-face-tick; }
-.gw .face[data-temperament="caring"] .f-breath { animation-name: gw-face-settle; }
-@keyframes gw-face-breath { 0%, 100% { transform: none; } 50% { transform: translateY(-1.2%) scale(1.009, 1.018); } }
-@keyframes gw-face-sway { 0%, 100% { transform: rotate(-3.5deg); } 50% { transform: translateY(-1.6%) rotate(3.5deg) scale(1.012, 1.024); } }
-@keyframes gw-face-drift { 0%, 100% { transform: rotate(-1.5deg); } 50% { transform: translateY(-2.2%) rotate(1.5deg) scale(1.01, 1.02); } }
-@keyframes gw-face-tick { 0%, 100% { transform: none; } 50% { transform: translateY(-.6%) scale(1.005, 1.01); } }
-@keyframes gw-face-settle { 0%, 100% { transform: none; } 50% { transform: translateY(-1.2%) scale(1.01, 1.02); } }
-@keyframes gw-face-bounce {
-  0%, 100% { transform: translateY(0) scale(1.025, .975); }
-  14% { transform: none; }
-  46% { transform: translateY(-4.5%) scale(.99, 1.02); }
-  78% { transform: none; }
-  88% { transform: translateY(0) scale(1.03, .97); }
-}
+.gw .f-breath { transform-origin: 50% 92%; } /* its loop: components/face-life */
 /* the floor: a dark contact shadow on light, a coloured pool of light on dark */
 .gw .f-shadow { left: 17%; right: 17%; top: 97%; height: 15%; }
 .gw .f-shadow::before, .gw .f-shadow::after { content: ""; position: absolute; border-radius: 50%; }
@@ -152,7 +132,6 @@
 .gw .face--still, .gw .face--still * { animation: none !important; }
 .gw .face--still .f-eyes { transition: none; }
 .gw .face--live:not(.is-vis) * { animation-play-state: paused !important; }
-html[data-opening] .gw .face--live .f-breath { animation-play-state: paused; }
 
 /* The state dot (gtmworks 6.2), one look per state; its ring is the colour behind the face (--ring). */
 .gw .dot { position: relative; display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--gw-idle-dot); }

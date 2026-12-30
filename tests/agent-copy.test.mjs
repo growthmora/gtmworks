@@ -373,10 +373,10 @@ test('the copy archives idle Conversations as its new Company chose, never as th
 }));
 
 test('a Skill switched off on the Agent stays off on the copy', () => copied({
- about: { config: { skills: { disabled: ['old-tone', 'company-knowledge'], external_dirs: ['/opt/data/profiles/cs-company/skills'] } } },
+ about: { config: { skills: { disabled: ['old-tone', 'company-knowledge', 'sdlc-review'], external_dirs: ['/opt/data/profiles/cs-company/skills'] } } },
  files: [['skills/old-tone/SKILL.md', 'Off.'], ['skills/new-tone/SKILL.md', 'On.']],
 }, ({ exported, held, files }) => {
- assert.deepEqual(JSON.parse(filesOf(exported.body).get('gtmworks.json').toString()).skillsOff, ['old-tone'], 'a shared Skill is the Company\'s own');
+ assert.deepEqual(JSON.parse(filesOf(exported.body).get('gtmworks.json').toString()).skillsOff, ['old-tone'], 'a shared Skill is the Company\'s own, and the one the Engine\'s reviews need stays on (#5018)');
  assert.ok(files.has('skills/old-tone/SKILL.md'));
  assert.deepEqual(held.config.skills, { disabled: ['old-tone'], external_dirs: [`/opt/data/profiles/cs-${companyB.replaceAll('-', '')}/skills`] });
 }));
@@ -422,6 +422,17 @@ test('a key inside any file of a Skill is masked in the file and the rest of tha
   assert.equal(Buffer.from(files.get('SOUL.md')).toString(), 'Post with ***.');
   assert.equal(Buffer.from(files.get('skills/kit/publish.rb')).toString(), 'TOKEN = "***"\nputs "نشر"\n');
   assert.deepEqual([...files.get('skills/kit/logo.png')], [0x89, 0x50, 0xff, 0x00, 0xfe], 'a picture is left as it is');
+ });
+});
+
+test('a file of a Skill that is there to hold keys is left out by its name, and its example and every other file travel', () => {
+ const kept = ['SKILL.md', '.env.example', 'environment.md', 'deck.key', 'ca.pem', 'scripts/send.rb'];
+ const left = ['.env.local', '.env.production', 'smtp.env', 'scripts/.npmrc', '.netrc', '.pgpass', 'sign.p12', 'store.JKS'];
+ return copied({ files: [...kept, ...left].map(name => /** @type {[string, string]} */ ([`skills/kit/${name}`, `of ${name}`])) }, ({ exported, files }) => {
+  assert.equal(exported.state, 'exported');
+  assert.deepEqual([...files.keys()].filter(path => path.startsWith('skills/kit/')).sort(), kept.map(name => `skills/kit/${name}`).sort());
+  const sent = filesOf(exported.body);
+  for (const name of left) assert.equal(contains(sent, `of ${name}`), false, name);
  });
 });
 

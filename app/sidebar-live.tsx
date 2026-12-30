@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import { useSettingsRedraw } from '@/app/settings-redraw';
 import { noChange } from '@/lib/hydrated';
@@ -12,8 +13,13 @@ import { sessionWatch, writesAre } from '@/app/session-lost';
 import { pageDrafts } from '@/lib/unsent-draft';
 import { useShellPlace } from '@/app/shell-place';
 import type { SidebarChat } from '@/lib/sidebar-chats';
+import { besideNow, tellGuest } from '@/app/beside-store';
+import { inSideFrame, sideHost } from '@/lib/side-frame';
 
 const pollEvery=5000;
+// How long one read may be out before it is let go (#5014): the timer's reads, one every `pollEvery`, are then four at most
+// when none is answered, under the six connections a browser opens to one server.
+const answerWithin=20000;
 // How soon a read is asked again when it still answers working for an Agent whose watched Run just ended (#3558).
 const againSoon=1000;
 const busyStates=new Set<string>(['working','thinking']);
@@ -27,12 +33,24 @@ const redrawEvery=12;
 // read failed: the marks shown stay).
 // `projects`: a mark of each Agent's projects as the server last read them (#1692, lib/project-marks.mjs); an Agent not
 // read yet has none. The projects themselves are read by app/projects.tsx when a mark changes.
-export type SidebarNow={agents:Record<string,AgentFaceState>,chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null,projects?:Record<string,string>,hidden?:boolean,role?:string};
+export type SidebarNow={agents:Record<string,AgentFaceState>,chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null,projects?:Record<string,string>,hidden?:boolean,hiddenBeside?:boolean,role?:string,tabs?:Record<string,SidebarChat|null>,boards?:Record<string,string|null>};
 type Live=SidebarNow;
+// The Conversations open as tabs (#5035, app/chat-tabs.tsx) go with the poll and come back in its answer's `tabs`, so a tab outside the
+// recent chats has its title too, with no request of its own; null is one the reader may no longer open, or archived.
+// The boards open as tabs (#5171) go with it too, by their tabs' own addresses, and come back in `boards`, each by its name: null is one the
+// reader may no longer open, archived or closed, and one left out could not be read, so what was last said of it stands.
+let tabbed:string[]=[], tabbedBoards:string[]=[];
+// A page drawn beside another (#5172, app/beside.tsx) asks for nothing itself: the open window's one poll answers for both, with
+// `beside`, the Agent whose chat is there, in it and `hiddenBeside` for it, and tells the page beside each answer.
+let told:((answer:SidebarNow)=>void)|null=null;
+export const sidebarTold=(answer:SidebarNow)=>told?.(answer);
+export const askForTabs=(conversations:string[],boards:string[])=>{ tabbed=conversations; tabbedBoards=boards; };
+export const useSidebarTabs=()=>useLive(live=>live.tabs,undefined);
+export const useSidebarBoards=()=>useLive(live=>live.boards,undefined);
 // What the sidebar reads is a store, not a context value: a context whose value changes while a page still streams in
 // (a poll answer landing during the first load) makes React draw that page's part in the browser beside its streamed
 // copy (#172, #789). A store reaches only the parts that read it, once they are on the page.
-// `busy` is whether a poll is out (#2752): the sidebar's regions hold `aria-busy` until its answer is drawn, so it is set by the
+// `busy` is whether a poll it waits for is out (#2752): the sidebar's regions hold `aria-busy` until its answer is drawn, so it is set by the
 // same layout effect that sets the answer, and they settle in one draw with it.
 // `first` is what the page was drawn with on the server (#2856): a part that streams in late is put together in the browser
 // after the store may have moved, and must match the server's copy before it follows the store.
@@ -71,10 +89,14 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
  // The page is this person's from its first drawing: what it writes says so, and the browser's unsent drafts are theirs.
  useLayoutEffect(()=>{ pageDrafts(person); return writesAre(person); },[person]);
  const [polled,setPolled]=useState<{basis:SidebarNow,now:SidebarNow}|null>(null);
- // The polls out, counted for the regions' `aria-busy` (#2752).
- const [asking,setAsking]=useState(0);
- const basis=useMemo(()=>({agents:states}),[states]);
- const now=polled?.basis===basis?polled.now:basis;
+ // The number of the poll the regions wait for with `aria-busy` (#2752), 0 for none: until its answer or a newer one is drawn.
+ // The timer's next poll does not take its place while it is out, so a slow server's answers settle them too (#5014).
+ const [waited,setWaited]=useState(0); const polls=useRef(0);
+ // A page drawn again says nothing of the tabs, so what was last said of them stands, for the same reader in the same Company alone.
+ const [reader,setReader]=useState({company,person}); if(reader.company!==company||reader.person!==person) { setReader({company,person}); setPolled(null); }
+ const said=polled?.now; const tabs=said?.tabs, boards=said?.boards;
+ const basis=useMemo(()=>({agents:states}),[states]); const redrawnNow=useMemo(()=>({...basis,tabs,boards}),[basis,tabs,boards]);
+ const now=polled?.basis===basis?polled.now:redrawnNow;
  const ask=useRef<()=>void>(()=>{});
  const redraws=useSettingsRedraw(); const routed=useRef(redraws);
  useLayoutEffect(()=>{ routed.current=redraws; },[redraws]);
@@ -92,7 +114,8 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
   let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
   // Only the newest poll's answer is drawn: one asked before a change the reader just made (a pin, a read mark) would
   // draw the list from before it, after the refresh the change asked for began.
-  let asked=0; let soon=false;
+  // The timer's poll and one asked at once are often out together (lib/read-order.ts).
+  const reads=readOrder();
   // An Agent whose watched Run ended (lib/live-runs): a read that says it is no longer working lets the chat forget the
   // end; one that still answers it working was read before the server heard of the end, and is asked again soon.
   const settle=(answer:SidebarNow)=>{
@@ -115,36 +138,51 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
    if(listed===redrawn.current?.listed&&++redrawn.current.answers<redrawEvery) return;
    redrawn.current={listed,answers:0}; routed.current.inPlace();
   };
-  const poll=async()=>{
-   const mine=++asked;
-   clearTimeout(timer);
+  const take=(answer:SidebarNow,watching:string|null)=>{
+   if(watching&&answer.agents&&!Object.hasOwn(answer.agents,watching)&&answer.hidden===true) hiddenOpen.current.add(watching);
+   else if(watching&&answer.agents&&Object.hasOwn(answer.agents,watching)) hiddenOpen.current.delete(watching);
+   setPolled(was=>kept(was,basis,answer)); redraw(answer); return settle(answer);
+  };
+  if(inSideFrame()) {
+   const heard=(answer:SidebarNow)=>{ if(take({...answer,hidden:answer.hiddenBeside},openRef.current)) { clearTimeout(timer); timer=setTimeout(()=>ask.current(),againSoon); } };
+   told=heard; ask.current=()=>sideHost()?.refresh();
+   const over=onWatchedRunEnded(()=>ask.current());
+   return ()=>{ if(told===heard) told=null; clearTimeout(timer); ask.current=()=>{}; over(); };
+  }
+  const poll=async(atOnce=false)=>{
+   const mine=++polls.current; let soon=false; let answered=false;
+   // The next read is timed as this one is asked, and again from its answer: one never answered (a phone changed network, a
+   // computer slept) does not hold the sidebar as it was until a reload (#5014).
+   clearTimeout(timer); timer=setTimeout(()=>void poll(),pollEvery);
    if(document.visibilityState==='visible') {
-    setAsking(count=>count+1);
+    setWaited(out=>atOnce||!out?mine:out);
     try {
      // The poll names the reader it draws for: after another tab signed in as someone else, the route answers nothing.
-     const watching=openRef.current;
-     const response=await fetch(`/api/sidebar?company=${company}&person=${person}${watching?`&watch=${encodeURIComponent(watching)}`:''}`,{cache:'no-store'});
-     if(!stopped&&mine===asked) session(response.status,words.current);
-     // Read to its end whoever it is for: a body left unread keeps its request open for as long as the page lives.
-     if(response.ok) { const answer=await response.json() as SidebarNow; if(!stopped&&mine===asked) {
-      if(watching&&answer.agents&&!Object.hasOwn(answer.agents,watching)&&answer.hidden===true) hiddenOpen.current.add(watching);
-      else if(watching&&answer.agents&&Object.hasOwn(answer.agents,watching)) hiddenOpen.current.delete(watching);
-      setPolled(was=>kept(was,basis,answer)); redraw(answer); soon=settle(answer);
-     } }
-    } catch {} finally { setAsking(count=>count-1); }
+     const watching=openRef.current, beside=besideNow().guest?.agent;
+     const taken=await reads.take(async()=>{
+      const response=await fetch(`/api/sidebar?company=${company}&person=${person}${watching?`&watch=${encodeURIComponent(watching)}`:''}${beside?`&beside=${encodeURIComponent(beside)}`:''}${tabbed.length?`&tabs=${tabbed.join(',')}`:''}${tabbedBoards.length?`&boards=${encodeURIComponent(tabbedBoards.join(','))}`:''}`,{cache:'no-store',signal:AbortSignal.timeout(answerWithin)});
+      return {status:response.status,now:response.ok?await response.json() as SidebarNow:null};
+     });
+     if(taken?.answer) session(taken.answer.status,words.current);
+     const answer=taken?.answer?.now;
+     if(answer) {
+      answered=true; soon=take(answer,watching); tellGuest(answer);
+     }
+    } finally { setWaited(out=>out===mine||answered&&out<mine?0:out); }
+    // Only the newest one's end moves the next: older ones ending at their limit would put it off again and again.
+    if(!stopped&&mine===polls.current) { clearTimeout(timer); timer=setTimeout(()=>void poll(),soon?againSoon:pollEvery); }
    }
-   if(!stopped) { clearTimeout(timer); timer=setTimeout(poll,soon?againSoon:pollEvery); soon=false; }
   };
-  ask.current=()=>{ void poll(); };
-  timer=setTimeout(poll,pollEvery);
+  ask.current=()=>{ void poll(true); };
+  timer=setTimeout(()=>void poll(),pollEvery);
   // A Run the open chat watched ended (lib/live-runs): its Agent's state is read again at once, so a failure or a
   // question shows its own state without waiting for the next poll.
   const ended=onWatchedRunEnded(()=>ask.current());
-  return ()=>{stopped=true;clearTimeout(timer);ask.current=()=>{};ended();};
+  return ()=>{stopped=true;reads.fence();clearTimeout(timer);ask.current=()=>{};ended();};
  },[company,person,basis,drawn,role,session]);
  const refresh=useCallback(()=>ask.current(),[]);
  const [store]=useState(()=>liveStore(now));
- useLayoutEffect(()=>{ store.set(now,asking>0); },[store,now,asking]);
+ useLayoutEffect(()=>{ store.set(now,waited>0); },[store,now,waited]);
  const value=useMemo(()=>({store,refresh}),[store,refresh]);
  return <Now value={value}>{children}</Now>;
 }
@@ -157,15 +195,17 @@ const standingKey=(agents:string[],role='')=>[role,...[...agents].sort()].join('
 // on a slow CPU (tests/face-frames.spec.ts, #697).
 const same=(a:unknown,b:unknown)=>a===b||JSON.stringify(a)===JSON.stringify(b);
 function kept(was:{basis:SidebarNow,now:SidebarNow}|null,basis:SidebarNow,answer:SidebarNow) {
- const prior=was?.basis===basis?was.now:basis;
+ const prior=was?.basis===basis?was.now:{...basis,tabs:was?.now.tabs,boards:was?.now.boards};
  // A chats read that failed (null) keeps the list shown.
  const chats=Array.isArray(answer.chats)?answer.chats:prior.chats;
  const approvals=typeof answer.approvals==='number'?answer.approvals:prior.approvals;
  const team=answer.team&&typeof answer.team==='object'?answer.team:prior.team;
  const projects=answer.projects&&typeof answer.projects==='object'?answer.projects:prior.projects;
+ const tabs=answer.tabs&&typeof answer.tabs==='object'?answer.tabs:prior.tabs;
+ const boards=answer.boards&&typeof answer.boards==='object'?Object.fromEntries(Object.entries({...prior.boards,...answer.boards}).filter(([tab])=>tabbedBoards.includes(tab))):prior.boards;
  const now={agents:same(prior.agents,answer.agents)?prior.agents:answer.agents,chats:same(prior.chats,chats)?prior.chats:chats,approvals,team:same(prior.team,team)?prior.team:team,
-  projects:same(prior.projects,projects)?prior.projects:projects};
- if(now.agents===prior.agents&&now.chats===prior.chats&&now.approvals===prior.approvals&&now.team===prior.team&&now.projects===prior.projects) return was?.basis===basis?was:{basis,now:prior};
+  projects:same(prior.projects,projects)?prior.projects:projects,tabs:same(prior.tabs,tabs)?prior.tabs:tabs,boards:same(prior.boards,boards)?prior.boards:boards};
+ if(now.agents===prior.agents&&now.chats===prior.chats&&now.approvals===prior.approvals&&now.team===prior.team&&now.projects===prior.projects&&now.tabs===prior.tabs&&now.boards===prior.boards) return was?.basis===basis?was:{basis,now:prior};
  return {basis,now};
 }
 
@@ -222,7 +262,7 @@ export function AgentTile({agent,href,current:drawn,named,title,children}:{agent
  // The tile of the Agent whose Team chat or private Conversation is open is the current one (app/shell-place).
  const place=useShellPlace(); const current=drawn??((place.chat||place.section==='team')&&place.agent===agent);
  const {t}=useI18n(); const state=useAgentState(agent); const shown=useShownState(agent);
- return <Link className="agent-tile" data-agent={agent} data-birth href={href} aria-current={current?'true':undefined} aria-label={[...named,t(faceStateWords[shown])].join(' · ')} title={`${title} · ${t(faceStateWords[shown])}`}>
+ return <Link className="agent-tile" data-agent={agent} data-beside={`team/${agent}`} data-birth href={href} aria-current={current?'true':undefined} aria-label={[...named,t(faceStateWords[shown])].join(' · ')} title={`${title} · ${t(faceStateWords[shown])}`}>
   <AgentFace agent={agent} size={24} state={state} dot live/><span className="agent-tile__text">{children}</span>
  </Link>;
 }

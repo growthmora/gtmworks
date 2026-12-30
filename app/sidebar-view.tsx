@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { createContext, Fragment, useContext, useId, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
@@ -44,7 +45,7 @@ export function SidebarViewProvider({company,person,initial,agents,drawn,admin=f
  const [customizing,setCustomizing]=useState(false); const back=useRef<HTMLElement|null>(null);
  // Saves go one at a time, each the newest view: a later change never lands before an earlier one, and a run of quick
  // changes sends only the last. `undefined` is nothing to send; null is Reset view, said done only once it is kept.
- const next=useRef<SidebarView|null|undefined>(undefined); const sending=useRef(false);
+ const next=useRef<SidebarView|null|undefined>(undefined); const sending=useRef(false); const [reads]=useState(readOrder);
  // The revision of the view kept for the person that this sidebar builds on, which each save names (#3489), and the
  // changes made since it, not yet kept. A save over an older revision is answered the view another browser of theirs
  // kept since: the changes held are made again on it and sent, so neither browser puts back the other's older choices.
@@ -62,7 +63,7 @@ export function SidebarViewProvider({company,person,initial,agents,drawn,admin=f
   if(sending.current) return; sending.current=true;
   if(!known.current) {
    // A body that cannot be read is a failed read too: the lock is let go either way.
-   const kept=await fetch(`/api/sidebar/view?company=${company}&person=${person}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<Kept>:null).catch(()=>null);
+   const kept=(await reads.take(()=>fetch(`/api/sidebar/view?company=${company}&person=${person}`,{cache:'no-store'}).then(answer=>answer.ok?answer.json() as Promise<Kept>:null)))?.answer;
    if(!kept) { sending.current=false; toast(t('sbViewNotSaved'),{icon:'x'}); return; }
    rebased(kept);
    // A Reset view held stays a Reset view; any other change is sent as the view it is now made on.

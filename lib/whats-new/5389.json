@@ -1,0 +1,8 @@
+{
+ "issue": 5389,
+ "date": "2026-12-27",
+ "en": {
+  "title": "What you write after Stop goes at once",
+  "body": "Stop an Agent while messages of yours wait in the queue, and what you write next goes straight to it. The messages from before the Stop stay paused until you press Resume. Before, the new one joined them at the end of the queue and was never sent."
+ }
+}

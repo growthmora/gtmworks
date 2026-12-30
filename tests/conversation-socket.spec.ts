@@ -1,10 +1,10 @@
-import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
+import { readLaneClock } from './lane.mjs';
 import { signIn } from './sign-in';
+import { turnOrder } from './turn-order';
 import { readFileSync } from 'node:fs';
 import {openedMember} from './opened-row';
 
@@ -17,7 +17,6 @@ import {openedMember} from './opened-row';
 // approval holds the Turn mid-way until the test settles it, so no step here waits a fixed time.
 // Every read and write runs without blocking the worker's process, where the fake Engine answers: a Supabase CLI call
 // through execFileSync held its answers for seconds on a loaded shard (#1229, #1752, #1643).
-const query=(sql:string)=>promisify(execFile)('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const list=(sql:string)=>laneRowsAsync<Record<string,unknown>>(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
@@ -35,8 +34,8 @@ test.beforeAll(async({},testInfo)=>{
  // The fake model a Turn may be set to is offered by a switched-on provider (#2103).
  fake.settings.defaultCredentials['openai-codex']='codex-token-playwright-socket-0123';
  fake.settings.subscriptionModels['openai-codex']=['fake-model'];
- await query(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
- await query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -55,10 +54,12 @@ const storedOf=async(conversation:string)=>String((await (await list(`select her
 // The approval the Turn waits on, allowed as the person would allow it once.
 const allow=(stored:string)=>{ for(const pending of [...liveOf(stored).pending.values()]) pending.settle({choice:'once'},'resolved'); };
 // A new Conversation of `person`, whose first Turn this is: it holds no session yet, and its first send names one that
-// the Engine does not hold, so the Engine makes it.
+// the Engine does not hold, so the Engine makes it. It is made now on the lane server's clock, which a spec before this one
+// may have moved on (tests/server-time.ts): the server dates every Turn on it, so a row made on the database's own clock
+// would be listed below older Conversations, past the few the sidebar shows (#5269).
 const fresh=async(person:string=omar,{id=agent as string,name='Ads'}:{id?:string,name?:string}={})=>{
- const conversation=randomUUID();
- await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${id}','${name}',null)`);
+ const conversation=randomUUID(); const now=`now()+interval '${await readLaneClock()} milliseconds'`;
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at,read_at) values ('${conversation}','${company}','${person}','${id}','${name}',null,${now},${now})`);
  return conversation;
 };
 const open=async(page:Page,conversation:string)=>{
@@ -80,7 +81,8 @@ test('a message is a Turn on the socket: its Steps and its reply show live, then
  // The first Step ended and the second is the call made now, while the Turn waits on it.
  const live=page.locator('li[data-live]');
  await expect(live.locator('.steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
- await expect(page.locator('[data-live] .activity__t')).toContainText('web_search');
+ await expect(page.locator('li[data-live] .step--run')).toContainText('web_search');
+ await expect(page.locator('[data-live] .activity__t')).toHaveText('Waiting for your answer');
  // The row keeps the session the Engine made for the Conversation, by the Engine's own stored id.
  const stored=(await storedOf(conversation));
  expect(stored).not.toMatch(/^gtmworks-/);
@@ -113,7 +115,8 @@ test('the page is closed mid-Turn: the Turn goes on, and a page opened again and
  for(const tab of [again,second]) {
   await open(tab,conversation);
   await expect(tab.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
-  await expect(tab.locator('[data-live] .activity__t')).toContainText('web_search');
+  await expect(tab.locator('li[data-live] .step--run')).toContainText('web_search');
+  await expect(tab.locator('[data-live] .activity__t')).toHaveText('Waiting for your answer');
  }
  allow(stored);
  for(const tab of [again,second,before]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/The plan is ready\./,{timeout:20000});
@@ -257,7 +260,7 @@ test('a page names a Conversation and an act, and another Member\'s request for 
 // The Company's main Agent, on the same profile, made once for the tests that talk to it.
 let leadId:string='';
 const leadOf=async()=>{
- if(!leadId) { leadId=randomUUID(); await query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${leadId}','${company}','${randomUUID()}','Lead',true,'${profile}')`); }
+ if(!leadId) { leadId=randomUUID(); await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${leadId}','${company}','${randomUUID()}','Lead',true,'${profile}')`); }
  return leadId;
 };
 
@@ -303,9 +306,8 @@ test('Stop ends the Turn with the Engine\'s own stop, and Try again sends its wo
 });
 
 // #4183: the Engine takes a message before its Agent is ready, and a Turn that ends in that time sends no start.
-test('Stop pressed before the Agent has started stops the Turn at once, nothing of it runs, and its words can be tried again',async({page,clientErrors})=>{
+test('Stop pressed before the Agent has started stops the Turn at once, nothing of it runs, and its words can be tried again',async({page})=>{
  test.setTimeout(120000);
- clientErrors.expect({source:'server-action',message:'Failed to fetch'}); // the open chat marking itself read, when the reload cuts it off
  const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
@@ -391,6 +393,41 @@ test('Cancel lets the retry at a rate limit\'s reset go: nothing is sent, and th
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY never retried'})).toHaveCount(1);
 });
 
+// #4665: the sidebar is read while the retry waits, and its answer comes on a slow server after the Cancel's end: it still names
+// the retry as a Turn at work, so the page looks for one again. None is open, and the line keeps its reason and Try again.
+test('a sidebar read that lands after the Cancel leaves the rate limit\'s line and its Try again',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ const gate=()=>{ let open=()=>{}; const passed=new Promise<void>(resolve=>{ open=resolve; }); return {open,passed}; };
+ const waits=gate(),read=gate(),ended=gate();
+ // The answer kept is the first that names this Conversation's Turn. The sidebar draws only its newest read, so each read asked
+ // until this one is drawn gets it.
+ let late:Awaited<ReturnType<Page['request']['get']>>|null=null;
+ await page.route('**/api/sidebar?**',async route=>{
+  await waits.passed; const answer=late??await route.fetch();
+  if(!late&&(await answer.json() as {chats:{id:string,turn?:string}[]}).chats.find(chat=>chat.id===conversation)?.turn) { late=answer; read.open(); }
+  if(late) await ended.passed;
+  await route.fulfill({response:late??answer});
+ });
+ await send(page,'LIMIT 600\nREPLY never retried');
+ const retry=page.locator('[data-outcome="retry-at"]');
+ await expect(retry).toBeVisible({timeout:20000});
+ waits.open(); await read.passed;
+ await retry.getByRole('button',{name:'Cancel'}).click();
+ const again=page.locator('[data-outcome="rate-limit"]').getByRole('button',{name:'Try again'});
+ await expect(again).toBeVisible();
+ // Settled once that answer is drawn; the read after it, 5 seconds later, names no Turn, and by then the page has looked.
+ const sidebar=page.locator('.sidebar section[aria-busy]').first();
+ await expect(sidebar).toHaveAttribute('aria-busy','true');
+ ended.open(); await expect(sidebar).toHaveAttribute('aria-busy','false'); late=null;
+ await page.waitForResponse(answer=>answer.url().includes('/api/sidebar?'));
+ await expect(again).toBeVisible();
+ await expect(retry).toHaveCount(0);
+ await page.unrouteAll({behavior:'ignoreErrors'});
+});
+
 // #1486: the Engine restarts mid-Turn. Its live session goes with its process; the Turn it ran did not finish, and the
 // Conversation says why, keeps the person's message and the Step the Turn made, and the next message runs. With the
 // Engine's own auto-continue off, nothing runs it again.
@@ -464,7 +501,7 @@ test('archiving a Conversation while its Turn runs names that work in the one co
 test('with no socket to hold, the Conversation still opens on its last messages',async({page})=>{
  test.setTimeout(120000);
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
- await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads','${session}')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar, the plan is below.',timestamp:2}]});
  fake.settings.chatRefused=true;
  for(const socket of fake.settings.chat.sockets) socket.terminate();
@@ -503,6 +540,29 @@ test('a question of one part is answered from its card or the message box, and t
  const tools=fake.settings.sessions.get(await storedOf(conversation))!.messages.filter((row:{role:string})=>row.role==='tool').map((row:{content:string})=>JSON.parse(row.content).responses[0].user_response);
  expect(tools).toEqual(['Giza','Accounting 101']);
  await expect(page.getByRole('group',{name:'What is the course called?: Answered'})).toContainText('Accounting 101');
+});
+
+test('words sent at the moment a question is drawn answer it, never queued behind the Turn that waits for them (#4455)',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ const box=page.getByLabel('Message',{exact:true});
+ await expect(box).toBeVisible({timeout:20000});
+ // Enter is pressed as the card enters the page, before the browser draws another frame.
+ await box.evaluate(field=>new MutationObserver((_,watch)=>{
+  if(!document.querySelector('[role=group][aria-label="What is the course called?"]')) return;
+  watch.disconnect(); field.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true,cancelable:true}));
+ }).observe(document.body,{childList:true,subtree:true,attributes:true}));
+ await send(page,'DELAY 30\nCALL clarify {"question":"What is the course called?"}\nREPLY Name noted.');
+ await expect(page.getByRole('button',{name:'Stop Ads'})).toBeVisible({timeout:20000});
+ await expect(box).toHaveValue('');
+ await box.fill('Accounting 101');
+ const stored=await storedOf(conversation);
+ await expect.poll(()=>fake.settings.chat.held.has(liveOf(stored)?.live),{timeout:20000}).toBe(true);
+ fake.settings.chat.release(liveOf(stored).live);
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Name noted\./,{timeout:20000});
+ await expect(page.getByRole('group',{name:'What is the course called?: Answered'})).toContainText('Accounting 101');
+ await expect(page.getByRole('region',{name:'Queued messages'})).toHaveCount(0);
 });
 
 test('words an Agent writes with its question show above the card while it waits, and stay after the answer, the Turn and a reload',async({page})=>{
@@ -579,6 +639,27 @@ test('a file a question names stays drawn while the Turn waits on it',async({pag
  await expect(tab.locator('.file-chip').filter({hasText:'brief.pdf'})).toHaveCount(1);
 });
 
+test('words sent from the message box answer the parts of a question still open, beside what its card already holds (#5251)',async({page})=>{
+ test.setTimeout(120000);
+ const other=await fresh(); const conversation=await fresh();
+ await page.setViewportSize({width:1440,height:900}); await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ const box=page.getByLabel('Message',{exact:true}); await expect(box).toBeVisible({timeout:20000});
+ await send(page,'CALL clarify {"questions":[{"question":"Which offer leads?","choices":["Free delivery","A tasting box"]},{"question":"Who is it for?","choices":["Subscribers","Everyone"]},{"question":"Which days?","choices":["Monday","Friday"],"multi_select":true}]}\nREPLY Written for them.');
+ const card=page.locator('.reply-card--parts'); await expect(card.getByRole('status')).toHaveText('0 of 3 answered',{timeout:20000});
+ await card.getByRole('group',{name:'Which offer leads?'}).getByRole('button',{name:'A tasting box'}).click();
+ // A look at another chat leaves the choice on the card.
+ await page.locator('.sidebar').locator(`a[href$="/conversations/${other}"]`).first().click(); await page.waitForURL(`**/conversations/${other}`); await expect(card).toHaveCount(0);
+ await page.locator('.sidebar').locator(`a[href$="/conversations/${conversation}"]`).first().click();
+ await expect(card.getByRole('status')).toHaveText('1 of 3 answered',{timeout:20000});
+ await expect(card.getByRole('button',{name:'A tasting box'})).toHaveAttribute('aria-pressed','true');
+ await send(page,'Subscribers first, on Friday');
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Written for them\./,{timeout:20000});
+ await expect(page.getByText('1 queued')).toHaveCount(0);
+ const tool=fake.settings.sessions.get(await storedOf(conversation))!.messages.find((row:{role:string})=>row.role==='tool') as {content:string};
+ expect(JSON.parse(tool.content).responses.map((each:{status:string,user_response:unknown})=>[each.status,each.user_response]))
+  .toEqual([['answered','A tasting box'],['answered','Subscribers first, on Friday'],['answered',['Subscribers first, on Friday']]]);
+});
+
 test('a question of three parts shows its progress, takes words in place of a choice, lets one be skipped, is confirmed once, and stays answered',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
@@ -647,7 +728,7 @@ test('a Permission request offers three choices; for the rest of this Conversati
 test('a Manager is offered Always allow, and it lands on the Agent\'s own profile as today',async({page})=>{
  test.setTimeout(120000);
  const key=publishing();
- await query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}') on conflict do nothing`);
+ await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}') on conflict do nothing`);
  const conversation=await fresh(manager);
  await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
@@ -755,6 +836,30 @@ test('the Agent\'s thinking shows live, folds to how long it took, opens with a 
  expect((await list(`select count(*)::int as kept from public.conversations c where row_to_json(c)::text like '%week-2 plan%'`))[0].kept).toBe(0);
 });
 
+// #5523: each piece of thinking stands before the calls it led to.
+test('the Agent\'s thinking and Steps are drawn in the order they happened live, after a reload mid-Turn and once the reply is in',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'THINK Look for it first.\nCALL skills_list {"category":"leads"}\nCALL skills_list {}\nTHINK Now the totals.\nCALL skills_list {"category":"totals"}\nHOLD\nREPLY The plan is ready.');
+ const working=['thinking','Used 2 tools','thinking','Used 1 tool'];
+ await expect.poll(()=>turnOrder(page),{timeout:20000}).toEqual(working);
+ await page.reload();
+ await expect(page.locator('li[data-live]')).toHaveCount(1,{timeout:20000});
+ await expect.poll(()=>turnOrder(page),{timeout:20000}).toEqual(working);
+ await released(conversation);
+ await expect(page.locator('.msg[data-author=agent]')).toHaveText(/The plan is ready\./,{timeout:20000});
+ expect(await turnOrder(page)).toEqual([...working,'words']);
+ await page.reload();
+ await expect.poll(()=>turnOrder(page),{timeout:20000}).toEqual([...working,'words']);
+ // A Step of the second group opens to its own call.
+ const second=page.locator('.work__stretch').nth(1);
+ await second.locator('.steps > .steps__toggle').last().click();
+ await second.locator('.step__open').click();
+ await expect(second.locator('.sdet')).toContainText('totals',{timeout:20000});
+});
+
 test('thinking the Engine did not keep shows live, and no empty block is left after the Turn or a reload',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
@@ -836,7 +941,7 @@ test('a Conversation whose session the Engine already holds takes its next Turn 
  // the history that Run left.
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Write the plan',timestamp:1},{role:'assistant',content:'Reply to: Write the plan',finish_reason:'stop',timestamp:2}]});
- await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads','${session}')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads','${session}')`);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText([/Reply to: Write the plan/],{timeout:20000});
  const runs=fake.settings.runs.length;
@@ -880,7 +985,7 @@ test('an Administrator\'s socket Conversation with the main Agent makes an Agent
   await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Only an Administrator of this Company can make an Agent\. Ask an Administrator to make it\./,{timeout:20000});
   expect(fake.settings.agentsMade.length,'nothing more was made').toBe(made+1);
   expect(fake.settings.ownerSessions.get(profile)?.has(await storedOf(theirs)),'a Manager\'s session is never marked').toBe(false);
- } finally { await query(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`); }
+ } finally { await laneRunAsync(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`); }
 });
 
 test('an Administrator who stops being one loses the mark, and their next ask in the same socket Conversation is refused',async({page,browser})=>{
@@ -888,7 +993,7 @@ test('an Administrator who stops being one loses the mark, and their next ask in
  const lead=await leadOf();
  fake.settings.pluginsLoaded.set(profile,'gtmworks plugin.');
  fake.settings.chat.replyFrom=(reply,answers)=>answers.map(answer=>answer?.success?`I made ${answer.name}.`:String(answer?.error??'')).join(' ')||reply;
- await query(`update public.members set role='owner' where company_id='${company}' and person_id='${manager}'`);
+ await laneRunAsync(`update public.members set role='owner' where company_id='${company}' and person_id='${manager}'`);
  try {
   const conversation=await fresh(manager,{id:lead,name:'Lead'});
   await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${conversation}`);
@@ -912,7 +1017,7 @@ test('an Administrator who stops being one loses the mark, and their next ask in
   await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Only an Administrator of this Company can make an Agent\./,{timeout:20000});
   expect(fake.settings.agentsMade.length,'nothing was made').toBe(made);
   expect(fake.settings.ownerSessions.get(profile)?.has(stored),'no new mark').toBe(false);
- } finally { await query(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`); }
+ } finally { await laneRunAsync(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`); }
 });
 
 test('a Turn the Fallback model answered is one line in the Activity log, though two tabs read it',async({page,context})=>{

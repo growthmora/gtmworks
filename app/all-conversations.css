@@ -23,9 +23,9 @@
 .gw .all-convos .cv-open > .od-field { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
 .gw .all-convos .cv-face { display: inline-flex; flex: none; }
 .gw .all-convos .cv-owner { flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 180px; font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
-.gw .all-convos .cv-owner__n { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw .all-convos .cv-owner__n { overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
 @media (max-width: 767px) { .gw .all-convos .cv-owner { max-width: 96px; } }
-.gw .all-convos .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw .all-convos .od-truncate { display: block; max-width: 100%; overflow: clip visible; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
 .gw .all-convos .cv-t { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 1.5; }
 .gw .all-convos .cv-d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
 .gw .all-convos .cv-time { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
@@ -175,6 +175,6 @@
   .gw .all-convos .cv-open > :is(.cv-owner, .od-field + .cv-time) { margin-inline-start: 40px; }
   .gw .all-convos .cv-open > .cv-owner ~ .cv-time { margin-inline-start: 0; }
   /* A title has two lines before it is cut: one line held about twelve letters beside Archive and ⋯. */
-  .gw .all-convos .cv-t.od-truncate { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; text-align: start; }
+  .gw .all-convos .cv-t.od-truncate { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.6; text-align: start; }
   .gw .all-convos .cv-search input { height: 44px; }
 }

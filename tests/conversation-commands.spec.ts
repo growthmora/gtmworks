@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -11,7 +10,6 @@ import { signIn } from './sign-in';
 // comes back with the line that says who can run it; a command's words are one quiet line of the thread; and a command
 // cannot go with an attachment. The fake Engine answers as the pinned one did (docs/engine-probes/conversation-socket.md,
 // 5.6 to 5.13). Every wait is for something drawn or recorded, never a fixed time.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const contributor='20000000-0000-0000-0000-000000000003';
@@ -26,8 +24,8 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.skills.set(profile,new Map([['launch-report',skill('launch-report','Write the launch report','REPLY The launch report is written.')]]));
- query(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -36,9 +34,9 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake.close(); });
 
-const fresh=(person:string)=>{
+const fresh=async(person:string)=>{
  const conversation=randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${agent}','Ads',null)`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${agent}','Ads',null)`);
  return conversation;
 };
 const box=(page:Page)=>page.getByLabel('Message',{exact:true});
@@ -47,7 +45,7 @@ const ran=()=>(fake.settings.chat.ran as {method:string,name:string,arg:string}[
 
 test('a Contributor gets only what their Role allows, picks a Skill from "/" and it runs; a Skill added shows with no restart',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh(contributor);
+ const conversation=await fresh(contributor);
  await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await box(page).fill('/');
@@ -89,6 +87,13 @@ test('a Contributor gets only what their Role allows, picks a Skill from "/" and
  fake.settings.skills.get(profile)!.set('brand-voice-check',skill('brand-voice-check','Check copy against the brand voice','REPLY Checked.'));
  await box(page).fill('/');
  await expect(shown.getByRole('option',{name:/\/brand-voice-check/})).toBeVisible({timeout:20000});
+ // The Engine may answer the catalogue from before a Skill was added (#5068): the open list gets it all the same.
+ await box(page).fill('');
+ fake.settings.skills.get(profile)!.set('weekly-digest',skill('weekly-digest','Write the weekly digest','REPLY Written.'));
+ fake.settings.chat.oldCatalog=['launch-report','brand-voice-check'];
+ await box(page).fill('/');
+ await expect(shown.getByRole('option',{name:/\/weekly-digest/})).toBeVisible({timeout:20000});
+ expect(fake.settings.chat.oldCatalog,'the older catalogue was the one that opened it').toBeNull();
  // The Skill just run is the most used, by the Engine's own count of its use, first while nothing is typed after "/".
  await expect(shown.locator('.menu__label').first()).toHaveText('Most used');
  // Nothing starts with the letters: the list says so, and Enter sends the words as they are.
@@ -96,9 +101,25 @@ test('a Contributor gets only what their Role allows, picks a Skill from "/" and
  await expect(shown.getByText('No command or Skill starts with “/zzz”')).toBeVisible();
 });
 
+// #5068: the Engine writes the message /plan sends (agent/plan_prompt.py); the thread shows the words typed.
+test('/plan reads as the person typed it, before and after a reload, never as the Engine\'s prompt',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh(contributor);
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await run(page,'/plan the launch week');
+ const mine=page.locator('.msg[data-author=person] .bubble');
+ await expect(mine).toHaveText(['/plan the launch week'],{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveCount(1,{timeout:20000});
+ await page.reload();
+ await expect(mine).toHaveText(['/plan the launch week'],{timeout:20000});
+ // Nor is the chat named by it, in the list, its tab or its header: only the fake's own reply repeats those words.
+ await expect(page.locator(':text("plan mode"):not(.msg *)')).toHaveCount(0);
+});
+
 test('a command typed by hand that the Role does not allow says who can run it, and Send stays off until it is removed',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh(contributor); const before=ran().length;
+ const conversation=await fresh(contributor); const before=ran().length;
  await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await box(page).fill('/cron list');
@@ -119,7 +140,7 @@ test('a command typed by hand that the Role does not allow says who can run it, 
 
 test('an Administrator runs a command: its words are one quiet line of the thread; and a command cannot go with an attachment',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh(omar);
+ const conversation=await fresh(omar);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  // Refused for everyone is refused for an Administrator too.
@@ -128,14 +149,14 @@ test('an Administrator runs a command: its words are one quiet line of the threa
  await box(page).press('Enter');
  await expect(page.getByText('/update is not run from gtmworks.')).toBeVisible({timeout:20000});
  await page.getByRole('button',{name:'Remove /update'}).click();
- fake.settings.chat.outputs.set('version','Hermes Agent v0.23.0');
+ fake.settings.chat.outputs.set('version','Hermes Agent v1.1.0');
  await box(page).fill('/version');
  await expect(list(page).getByRole('option',{name:/\/version$/})).toBeVisible({timeout:20000});
  await box(page).press('Enter');
  await expect(box(page)).toHaveValue('/version ');
  await box(page).press('Enter');
  const line=page.locator('li.turn--note[data-command="/version"]');
- await expect(line).toContainText('Hermes Agent v0.23.0',{timeout:20000});
+ await expect(line).toContainText('Hermes Agent v1.1.0',{timeout:20000});
  await expect(page.locator('.msg[data-author=person]')).toHaveCount(0);
  await page.locator('.composer__file-input').setInputFiles({name:'brief.png',mimeType:'image/png',buffer:Buffer.from('89504e470d0a1a0a','hex')});
  await box(page).fill('/version');
@@ -156,7 +177,7 @@ const commandsReady=async(page:Page)=>{ await expect(box(page)).toBeVisible({tim
 
 test('a Contributor runs Hermes\'s own commands: each shows its result in the Conversation; /pause and /skills are not theirs',async({page})=>{
  test.setTimeout(180000);
- const conversation=fresh(contributor);
+ const conversation=await fresh(contributor);
  await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
  await commandsReady(page);
  // /whoami is gtmworks's own answer: the person's Role, never the Engine's local terminal.
@@ -199,7 +220,7 @@ test('a Contributor runs Hermes\'s own commands: each shows its result in the Co
  await run(page,'/moa REPLY The second headline.');
  await expect(noteOf(page,'/moa')).toContainText('MoA one-shot queued with preset default',{timeout:20000});
  await expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText('The second headline.',{timeout:20000});
- // /pause is the Engine's gateway's, run on no socket: hidden. /skills approve is a Manager's.
+ // /pause runs on the Engine's socket and waits for the design of a stop (#5535): hidden. /skills approve is a Manager's.
  await run(page,'/pause');
  await expect(page.getByText('/pause is not open in gtmworks yet.')).toBeVisible({timeout:20000});
  await page.getByRole('button',{name:'Remove /pause'}).click();
@@ -214,8 +235,7 @@ test('a Contributor runs Hermes\'s own commands: each shows its result in the Co
  await expect(bg).toContainText('Running in the background as a new Conversation of yours.',{timeout:20000});
  const href=await bg.getByRole('link',{name:'Open it'}).getAttribute('href');
  const made=String(href).split('/').at(-1);
- const out=JSON.parse(query(`select person_id,agent_id from public.conversations where id='${made}'`));
- const [row]=Array.isArray(out)?out:out.rows;
+ const [row]=await laneRowsAsync(`select person_id,agent_id from public.conversations where id='${made}'`);
  expect(row).toMatchObject({person_id:contributor,agent_id:agent});
  await expect(page.locator(`a[href="${href}"]`).nth(1)).toBeVisible({timeout:20000});
  await bg.getByRole('link',{name:'Open it'}).click();
@@ -253,9 +273,9 @@ test('a Contributor runs Hermes\'s own commands: each shows its result in the Co
 
 test('a Manager reviews a held Skill with /skills and approves it: the Agent has it; /memory pending answers',async({page})=>{
  test.setTimeout(120000);
- query(`update public.people set language='en' where id='${manager}'`);
- query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}') on conflict do nothing`);
- const conversation=fresh(manager);
+ await laneRunAsync(`update public.people set language='en' where id='${manager}'`);
+ await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}') on conflict do nothing`);
+ const conversation=await fresh(manager);
  const content=skill('weekly-recap','Write the weekly recap','REPLY The recap is written.');
  fake.settings.chat.pendingSkills.set('9f8e7d6c',{profile,name:'weekly-recap',content,summary:`create 'weekly-recap' — Write the weekly recap (${content.length} chars)`});
  await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${conversation}`);
@@ -281,4 +301,220 @@ test('a Manager reviews a held Skill with /skills and approves it: the Agent has
  await box(page).fill('');
  await run(page,'/memory pending');
  await expect(noteOf(page,'/memory')).toContainText('No pending memory writes.',{timeout:20000});
+});
+
+// #4828: an Agent's new chat lists and runs the same, and its first message may be one.
+const newChat=async(page:Page,email:string)=>{ await signIn(page,email,`/c/rs-learning/chat/${agent}`); await expect(box(page)).toBeVisible({timeout:20000}); };
+const conversationsOf=async(person:string)=>(await laneRowsAsync(`select id from public.conversations where person_id='${person}' and agent_id='${agent}' order by id`)).map(row=>row.id as string);
+
+test('in an Agent\'s new chat a Contributor sees its Skills and their Role\'s commands, and a Skill sent first starts the Conversation',async({page})=>{
+ test.setTimeout(120000);
+ await newChat(page,'reviewer@example.com');
+ await box(page).fill('/');
+ const shown=list(page);
+ await expect(shown.getByRole('option',{name:/\/launch-report/})).toBeVisible({timeout:20000});
+ await expect(shown.getByRole('option',{name:/\/plan$/})).toBeVisible();
+ // None above their Role, and none with nothing to act on in a chat with no message.
+ for(const name of ['/cron','/loop','/config','/model','/undo','/retry','/title']) await expect(shown.getByRole('option',{name:new RegExp(`${name}$`)})).toHaveCount(0);
+ // A Skill added to the Agent is in it the next time it opens, with no restart.
+ fake.settings.skills.get(profile)!.set('press-kit',skill('press-kit','Write the press kit','REPLY The press kit is written.'));
+ await box(page).fill('');
+ await box(page).fill('/press');
+ await expect(shown.getByRole('option',{name:/\/press-kit/})).toBeVisible({timeout:20000});
+ await box(page).press('Enter');
+ await expect(page.locator('.boxchips .rchip')).toHaveText('/press-kit');
+ await box(page).fill('for March');
+ await box(page).press('Enter');
+ await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveText(/The press kit is written\./,{timeout:20000});
+ await expect(page.locator('.msg[data-author=person] .bubble')).toHaveText(['/press-kit for March']);
+ // Run once, as the Skill, never sent as plain words.
+ expect(ran().filter(each=>each.includes('press-kit'))).toEqual(['command.dispatch press-kit for March']);
+});
+
+test('/bundles opened from the Learning tab\'s link says its answer in the new chat and leaves no Conversation; a refused one keeps its words',async({page})=>{
+ test.setTimeout(120000);
+ fake.settings.chat.outputs.set('bundles','No skill bundles installed.');
+ const before=await conversationsOf(contributor);
+ // Signed in first: the way back from sign-in keeps no `say`.
+ await newChat(page,'reviewer@example.com');
+ await page.goto(`/c/rs-learning/chat/${agent}?say=bundles`);
+ await expect(box(page)).toHaveValue('/bundles',{timeout:20000});
+ await box(page).press('Escape');
+ await box(page).press('Enter');
+ await expect(noteOf(page,'/bundles')).toContainText('No skill bundles installed.',{timeout:20000});
+ await expect(noteOf(page,'/bundles')).toBeInViewport();
+ await expect(page).toHaveURL(new RegExp(`/chat/${agent}$`));
+ expect(ran().at(-1)).toBe('slash.exec bundles');
+ expect(await conversationsOf(contributor)).toEqual(before);
+ await run(page,'/cron list');
+ await expect(page.getByText('Only Managers and Administrators can run /cron.')).toBeVisible({timeout:20000});
+ await expect(box(page)).toHaveValue('/cron list');
+ await run(page,'/undo');
+ await expect(page.getByText('/undo has nothing to act on yet. Send a first message, then use it.')).toBeVisible({timeout:20000});
+ expect(ran().at(-1),'nothing refused reached the Engine').toBe('slash.exec bundles');
+ // The chat goes on: its first message starts the one Conversation, with the answer still above it.
+ await run(page,'REPLY Started.');
+ await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveText(/Started\./,{timeout:20000});
+ await expect(noteOf(page,'/bundles')).toBeVisible();
+ expect(await conversationsOf(contributor)).toHaveLength(before.length+1);
+});
+
+test('the Routines tab\'s check-in, sent from the new chat, sets the loop on a Conversation of its own, which opens with what it answered',async({page})=>{
+ test.setTimeout(120000);
+ const before=await conversationsOf(manager);
+ await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}') on conflict do nothing`);
+ await newChat(page,'manager@example.com');
+ await page.goto(`/c/rs-learning/chat/${agent}?say=heartbeat`);
+ await expect(box(page)).toHaveValue('/loop --later --forever ',{timeout:20000});
+ await run(page,'/loop --later --forever 1h check the inbox');
+ await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
+ await expect(noteOf(page,'/loop')).toContainText('Loop set',{timeout:20000});
+ // The Engine has begun no Turn there: the chat is empty, not one that could not be read.
+ await expect(page.locator('.convo-status')).toHaveCount(0);
+ expect(await conversationsOf(manager)).toHaveLength(before.length+1);
+ await page.reload();
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await expect(page.locator('.convo-status')).toHaveCount(0);
+ await run(page,'/loop status');
+ await expect(noteOf(page,'/loop')).toContainText('check the inbox',{timeout:20000});
+});
+
+// #5390: the side question's answer comes while the reply is written, and stands where the person looks.
+test('the answer to a side question asked while a long reply is written stands under it, in sight, and stays under it once it is stored',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh(omar);
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await commandsReady(page);
+ const long=Array.from({length:60},(_,at)=>`Day ${at+1}: open at nine, set three roasts on the table and greet each guest by name.`).join(' ');
+ await box(page).fill(`Plan the month.\nPARTIAL ${long}\nHOLD\nREPLY ${long}`); await box(page).press('Enter');
+ const live=page.locator('li[data-live]');
+ await expect(live).toContainText('Day 60',{timeout:30000});
+ // No Escape before Enter, as `run` presses: with no list open it stops the reply that is being written.
+ await box(page).fill('/btw How many guests came last year?'); await box(page).press('Enter');
+ const note=noteOf(page,'/btw');
+ await expect(note).toContainText('How many guests came last year?',{timeout:20000});
+ await expect(note).toBeInViewport();
+ const under=async(turn:typeof live)=>(await note.boundingBox())!.y>=(await turn.boundingBox())!.y+(await turn.boundingBox())!.height-1;
+ expect(await under(live)).toBe(true);
+ const chat=[...fake.settings.chat.live.values()].find((each:{running?:boolean})=>each.running) as {live:string};
+ fake.settings.chat.release(chat.live);
+ await expect(live).toHaveCount(0,{timeout:20000});
+ const reply=page.locator('.msg[data-author=agent]').filter({hasText:'Day 60'});
+ await expect(reply).toHaveCount(1);
+ await expect.poll(()=>under(reply)).toBe(true);
+ await expect(note).toBeInViewport();
+});
+
+// #5571: /moa writes the bare words as the message, so the page draws those: one message, never the typed line beside the
+// Engine's row of it.
+const people=(page:Page)=>page.locator('.msg[data-author=person] .bubble');
+const release=()=>{ const chat=[...fake.settings.chat.live.values()].find((each:{running?:boolean})=>each.running) as {live:string}; expect(fake.settings.chat.release(chat.live)).toBe(true); };
+
+test('a command sent while the Agent works is drawn once: as it waits, once its Turn begins and after a reload',async({page,context})=>{
+ test.setTimeout(240000);
+ await signIn(page,'reviewer@example.com','/c/rs-learning');
+ for(const [typed,drawn] of [['/plan the spring sale','/plan the spring sale'],['/learn how we greet a guest','/learn how we greet a guest'],['/blueprint morning-brief','/blueprint morning-brief'],['/launch-report for April','/launch-report for April']]) {
+  await test.step(typed,async()=>{
+   const conversation=await fresh(contributor);
+   await page.goto(`/c/rs-learning/conversations/${conversation}`);
+   await commandsReady(page);
+   await box(page).fill('Write the copy.\nPARTIAL The copy\nHOLD\nREPLY The copy.'); await box(page).press('Enter');
+   await expect(page.locator('li[data-live]')).toContainText('The copy',{timeout:30000});
+   const other=await context.newPage(); await other.goto(`/c/rs-learning/conversations/${conversation}`);
+   await expect(other.locator('li[data-live]')).toContainText('The copy',{timeout:30000});
+   // No Escape before Enter, as `run` presses: with no list open it stops the reply that is being written.
+   await box(page).fill(typed); await box(page).press('Enter');
+   for(const on of [page,other]) {
+    await expect(on.locator('.msg.is-queued')).toContainText('It’ll read this after the current reply',{timeout:20000});
+    await expect(people(on)).toHaveText([/^Write the copy\./,drawn]);
+   }
+   // The session's own read, which holds the waiting row, draws the same.
+   await page.reload();
+   await expect(page.locator('.msg.is-queued')).toHaveCount(1,{timeout:20000});
+   await expect(people(page)).toHaveText([/^Write the copy\./,drawn]);
+   await other.close();
+   release();
+   await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveCount(2,{timeout:30000});
+   await expect(people(page)).toHaveText([/^Write the copy\./,drawn]);
+   await page.reload();
+   await expect(people(page)).toHaveText([/^Write the copy\./,drawn],{timeout:20000});
+  });
+ }
+});
+
+test('/moa sent while the Agent is idle is one message with its notice, through its Turn and after it, and the same words sent twice are two',async({page})=>{
+ test.setTimeout(180000);
+ const conversation=await fresh(contributor);
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await commandsReady(page);
+ const typed='/moa Pick one.\nPARTIAL The second\nHOLD\nREPLY The second.';
+ for(const count of [1,2]) {
+  const mine=Array.from({length:count},()=>/^Pick one\./);
+  await run(page,typed);
+  await expect(page.locator('li[data-live]')).toContainText('The second',{timeout:30000});
+  await expect(noteOf(page,'/moa')).toHaveCount(count);
+  await expect(people(page)).toHaveText(mine);
+  release();
+  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveCount(count,{timeout:30000});
+  await expect(people(page)).toHaveText(mine);
+ }
+ await page.reload();
+ await expect(people(page)).toHaveText([/^Pick one\./,/^Pick one\./],{timeout:20000});
+});
+
+// #5574: the Engine would spend /moa's model on the reply being written, so it is not sent then.
+test('/moa sent while the Agent works says to stop the reply first, sends nothing and leaves its words in the box, and goes once the reply ended',async({page})=>{
+ test.setTimeout(180000);
+ const conversation=await fresh(contributor);
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await commandsReady(page);
+ await box(page).fill('Write the copy.\nPARTIAL The copy\nHOLD\nREPLY The copy.'); await box(page).press('Enter');
+ await expect(page.locator('li[data-live]')).toContainText('The copy',{timeout:30000});
+ const typed='/moa Pick one.\nREPLY The second.'; const before=ran().length;
+ await box(page).fill(typed); await box(page).press('Enter');
+ await expect(noteOf(page,'/moa')).toContainText('Stop the reply first, then run /moa again.',{timeout:20000});
+ await expect(box(page)).toHaveValue(typed);
+ await expect(people(page)).toHaveText([/^Write the copy\./]);
+ expect(ran().length,'the Engine was asked nothing').toBe(before);
+ release();
+ await expect(page.locator('li[data-live]')).toHaveCount(0,{timeout:30000});
+ await box(page).press('Enter');
+ await expect(noteOf(page,'/moa').last()).toContainText('MoA one-shot queued with preset default',{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText('The second.',{timeout:30000});
+ await expect(people(page)).toHaveText([/^Write the copy\./,/^Pick one\./]);
+});
+
+test('the same command waiting twice behind a reply is two messages, with no reload',async({page})=>{
+ test.setTimeout(180000);
+ const conversation=await fresh(contributor);
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await commandsReady(page);
+ await box(page).fill('Write the copy.\nPARTIAL The copy\nHOLD\nREPLY The copy.'); await box(page).press('Enter');
+ await expect(page.locator('li[data-live]')).toContainText('The copy',{timeout:30000});
+ const mine=people(page).filter({hasText:/^\/plan the spring sale$/});
+ for(const count of [1,2]) {
+  await box(page).fill('/plan the spring sale'); await box(page).press('Enter');
+  await expect(mine).toHaveCount(count,{timeout:20000});
+  await expect(page.locator('.msg.is-queued')).toHaveCount(count);
+ }
+ // The Engine runs what waits as one Turn (docs/engine-probes/conversation-socket.md 24.9).
+ release();
+ await expect(page.locator('.msg.is-queued')).toHaveCount(0,{timeout:30000});
+});
+
+test('/moa as a new chat\'s first message is one message, with its notice',async({page})=>{
+ test.setTimeout(120000);
+ await newChat(page,'reviewer@example.com');
+ await run(page,'/moa Pick one.\nPARTIAL The second\nHOLD\nREPLY The second.');
+ await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
+ await expect(page.locator('li[data-live]')).toContainText('The second',{timeout:30000});
+ await expect(people(page)).toHaveText([/^Pick one\./]);
+ await expect(noteOf(page,'/moa')).toContainText('MoA one-shot queued with preset default');
+ release();
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveText(/The second\./,{timeout:30000});
+ await expect(people(page)).toHaveText([/^Pick one\./]);
+ await page.reload();
+ await expect(people(page)).toHaveText([/^Pick one\./],{timeout:20000});
 });

@@ -88,12 +88,12 @@ const oauthStep=async url=>{
  const answer=new URL(location); return {code:answer.searchParams.get('code'),state:answer.searchParams.get('state')};
 };
 
-// A catalogue app: installed, turned on with its way back, and no tool filter (ADR 0020).
+// A ready-made app: added, turned on with its way back, and no tool filter (ADR 0020).
 const listed=await readApps(target);
 assert.equal(listed.state,'found');
-assert.equal(listed.apps.filter(app=>app.source==='engine').length,66,'every entry of the pinned Engine catalogue is offered');
-assert.ok(listed.apps.some(app=>app.key==='klaviyo'),'a catalogue app is offered');
-assert.equal(await prepareApp(target,'klaviyo',back('klaviyo')),null,'klaviyo installed and turned on');
+assert.ok(listed.apps.filter(app=>app.source==='remote').length>66,'every ready-made app is offered, though the pinned Engine has no catalogue');
+assert.ok(listed.apps.some(app=>app.key==='klaviyo'),'a ready-made app is offered');
+assert.equal(await prepareApp(target,'klaviyo',back('klaviyo')),null,'klaviyo added and turned on');
 const catalogue=await servers();
 assert.equal('tools' in catalogue.klaviyo,false,'connecting writes no tools.include');
 assert.equal(catalogue.klaviyo.oauth?.redirect_uri,back('klaviyo'),'the sign-in comes back through gtmworks');

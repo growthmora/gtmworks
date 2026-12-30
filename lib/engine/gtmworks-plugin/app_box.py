@@ -41,18 +41,28 @@ CARD = "card"
 EVERY = 1.0
 OPENS_WITHIN = 45.0
 PROBE_SECONDS = 30.0
+# How long a turn waits for a press nobody begins (#4665). Hermes holds it ten minutes, and in a Team chat everybody's next
+# message waits behind it; once a sign-in or a key begins, those ten minutes are the person's again.
+BEGUN_WITHIN = 90.0
 
 NO_CHAT = ("An App is connected in a chat, where a person can press its box, and nobody reads this run as it goes. Do what "
            "you can without it, and say in your answer that {names} still has to be connected.")
 UNKNOWN = ("gtmworks has no App called {name}. The Apps it can connect: {apps}. An Administrator can add any other "
            "service that has an MCP server, by its address, on the Apps screen. If none of them does what was asked, say "
            "so and do it another way.")
+# Said before UNKNOWN: a server the Company added by its address is in no catalogue, and the Agent may have its name nearly
+# right. The Agent picks: a near name opens no box by itself (#4860).
+ALREADY_HAS = "This Agent already has: {names}; use one of these names if it is the one meant. "
 NONE_NAMED = ("Name the App to connect: action \"enable\" with connectors [{{\"name\": \"<app>\", \"mcp\": true}}]. This "
               "Agent has {names}.")
 CARRY_ON = " Now carry on with what the person asked for, in this same reply."
-STILL_OPEN = ("{names} is not connected yet, and the box stays in your reply: an Administrator can press it later, and a "
-              "message here will say so. Do not open another box for it unless the person asks. Do the part that does not "
-              "need it now, and say in one sentence what waits for it.")
+STILL_OPEN = ("Nobody pressed it: {names} is not connected yet, and the box stays in your reply, where an Administrator can "
+              "press it later, and a message here will say so. Do not open another box for it unless the person asks. Do the "
+              "part that does not need it now, and say in one sentence what waits for it.")
+# "Not now" is a person's answer, not a box nobody saw (#4665).
+NOT_NOW = ("The person chose Not now for {names}. That is their answer: carry on without it, by another way or with the part "
+           "that does not need it, and say in a few words what is left out. Do not say that it waits for anyone, do not ask "
+           "anyone to press it, and do not open its box again unless they ask.")
 
 _catalogue: dict[str, str] | None = None
 
@@ -99,10 +109,10 @@ def _surface() -> str:
 def _write(home: Path, change) -> None:
     """The profile's Apps changed under the Engine's own lock for them, as its own route changes them."""
     from hermes_cli.config import read_user_config_raw
-    from hermes_cli.web_routers._common import _CONFIG_MUTATION_LOCK
+    from hermes_cli.config_backend import CONFIG_MUTATION_LOCK
     from utils import atomic_yaml_write
     path = home / "config.yaml"
-    with _CONFIG_MUTATION_LOCK:
+    with CONFIG_MUTATION_LOCK:
         config = read_user_config_raw(path)
         servers = config.get("mcp_servers")
         servers = dict(servers) if isinstance(servers, dict) else {}
@@ -173,10 +183,26 @@ def _saved(home: Path, name: str) -> tuple | None:
     return tuple(marks)
 
 
+def _touched(home: Path, name: str) -> tuple:
+    """What a sign-in or a key changes of an App in the profile, from its first moment: its entry, its sign-in's own files
+    (the client it registers, then its token) and nothing else. A press links them to the Company's shared sign-in before
+    there is one (app_sign_ins.py ``_link``): the link's own time says that it began, its file's that it finished (#4927)."""
+    from . import apps
+
+    def when(look) -> int | None:
+        try:
+            return look().st_mtime_ns
+        except FileNotFoundError:
+            return None
+    entry = apps._servers(apps._read_config(home)).get(name)
+    files = sorted((one.name, when(one.lstat), when(one.stat)) for one in (home / "mcp-tokens").glob(f"{name}.*"))
+    return (None if entry == PLACE else json.dumps(entry, sort_keys=True, default=str), tuple(files))
+
+
 def _answers(name: str, home: Path) -> bool:
     """Whether the App's server answers with what the profile has saved, opening no browser sign-in."""
     from hermes_cli.mcp_config import _probe_single_server
-    from tools.mcp_oauth import suppress_interactive_oauth
+    from tools.mcp.auth.flows import suppress_interactive_oauth
     from . import apps
     entry = apps._servers(apps._read_config(home)).get(name)
     try:
@@ -186,6 +212,18 @@ def _answers(name: str, home: Path) -> bool:
     except Exception as exc:  # noqa: BLE001 - an App that does not answer still waits for its press
         logger.info("gtmworks: %s is saved and does not answer yet (%s)", name, type(exc).__name__)
         return False
+
+
+def _read_secrets(home: Path) -> None:
+    """The key just saved, known to the turn that waits. A turn holds the profile's secrets as they were when it began, and
+    Hermes v1.1.0 turns the App on with those: an App whose key it cannot fill in is to it another connection, whose tools it
+    takes away, and the Agent has none of them until its next message (tools/mcp/handlers.py
+    ``_register_connected_into_current_scope``; #4864)."""
+    try:
+        from agent.secret_scope import refresh_installed_secret_scope
+        refresh_installed_secret_scope(home)
+    except Exception:  # noqa: BLE001 - the App is connected all the same, and its tools are there on the next message
+        logger.warning("gtmworks: the turn that waits did not read the key just saved", exc_info=True)
 
 
 # A call whose tool has answered: its watch ends, however soon the card was closed. By session and call.
@@ -216,7 +254,14 @@ def _watch(home: Path, session_key: str, call_id: str, names: list[str], placed:
         return
     from tools.connectors.run import respond
     tried: dict[str, tuple] = {}
+    # What a sign-in has written is looked at first: one that begins as the time is cut is then seen to have begun.
+    before = {name: _touched(home, name) for name in names}
+    # The Engine's own wait ends the card at this time, and reads it again at each look.
+    whole = operation.deadline_at
+    operation.deadline_at = min(whole, time.time() + BEGUN_WITHIN)
     while not operation.settled and not over.is_set():
+        if operation.deadline_at < whole and any(_touched(home, name) != before[name] for name in names):
+            operation.deadline_at = whole
         for name in names:
             target = operation.target(name)
             if target is None or target.state.value != "pending":
@@ -226,6 +271,7 @@ def _watch(home: Path, session_key: str, call_id: str, names: list[str], placed:
                 continue
             tried[name] = saved
             if _answers(name, home) and not operation.settled:
+                _read_secrets(home)
                 respond(operation, json.dumps({"targets": [{"name": name, "status": "approved"}]}))
         over.wait(EVERY)
 
@@ -255,7 +301,8 @@ def opened(args, home: str, *, session_id: str = "", tool_call_id: str = "") -> 
     for one in said:
         key = key_of(one, own)
         if key is None:
-            return {"message": UNKNOWN.format(name=str(one)[:80], apps=", ".join(catalogue().values()))}
+            has = ALREADY_HAS.format(names=", ".join(own)) if own else ""
+            return {"message": has + UNKNOWN.format(name=str(one)[:80], apps=", ".join(catalogue().values()))}
         if key not in names:
             names.append(key)
     if _surface() != CARD:
@@ -285,5 +332,9 @@ def told(result) -> str | None:
     if not isinstance(targets, list) or not targets or not answer.get("settled_by"):
         return None
     open_ = [shown(str(one.get("name"))) for one in targets if isinstance(one, dict) and one.get("state") != "connected"]
-    answer["note"] = STILL_OPEN.format(names=", ".join(open_)) if open_ else str(answer.get("note") or "") + CARRY_ON
+    if open_:
+        left = NOT_NOW if answer["settled_by"] == "continue" else STILL_OPEN
+        answer["note"] = left.format(names=", ".join(open_))
+    else:
+        answer["note"] = str(answer.get("note") or "") + CARRY_ON
     return json.dumps(answer, ensure_ascii=False)

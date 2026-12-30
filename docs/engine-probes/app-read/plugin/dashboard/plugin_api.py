@@ -8,5 +8,5 @@ router = APIRouter()
 @router.post("/call")
 async def call(body: dict):
     from hermes_cli.web_routers._common import scoped_to_thread
-    from tools.mcp_tool_handlers import _make_tool_handler
+    from tools.mcp.handlers import _make_tool_handler
     return {"raw": await scoped_to_thread(body["profile"], lambda: _make_tool_handler(body["server"], body["tool"], 10)({}))}

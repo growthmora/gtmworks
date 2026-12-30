@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { skillInvocationText } from '../lib/skill-invocation.mjs';
+import { commandInvocationText, skillInvocationText } from '../lib/skill-invocation.mjs';
+import { learnMessage, planMessage, skillMessage } from './fake-hermes-socket/words.mjs';
 
 // A Skill run from "/" (#1490) is stored by the Engine as the Skill's whole expanded message (the probe's line 5.9); its
 // socket's history and Hermes Desktop show the invocation the person typed instead (5.10, apps/shared/src/skill-scaffold.ts).
@@ -37,4 +38,15 @@ test('the probe\'s recorded row starts with the header this reads',()=>{
  const probe=readFileSync('docs/engine-probes/conversation-socket.md','utf8');
  assert.match(probe,/^5\.9 .*starts \[IMPORTANT: The user has invoked the "probe-socket-skill" sk/m);
  assert.match(probe,/^5\.10 .*text \/probe-socket-skill on this request/m);
+});
+
+// #4476: a command that writes the Agent a message of instructions is drawn as what its writer typed, as a Skill is.
+test('a command that writes a message is what the person typed, with its lines kept',()=>{
+ assert.equal(commandInvocationText(planMessage('the launch week:\n\n- posts\n- budget')),'/plan the launch week:\n\n- posts\n- budget');
+ assert.equal(commandInvocationText(planMessage('')),'/plan');
+ assert.equal(commandInvocationText(learnMessage('how we write a caption')),'/learn how we write a caption');
+ assert.equal(commandInvocationText(learnMessage('')),'/learn');
+ assert.equal(commandInvocationText("Set up the 'Morning brief' automation for me (automation blueprint 'morning-brief'). A brief.\n\nAsk me for each"),'/blueprint morning-brief');
+ assert.equal(commandInvocationText(skillMessage('launch-report','Write it.','for March')),'/launch-report for March');
+ for(const text of ['/plan the week','hello','Set up the automation for me','[/plan] do it']) assert.equal(commandInvocationText(text),null,text);
 });

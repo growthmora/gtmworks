@@ -1,0 +1,8 @@
+{
+ "issue": 5370,
+ "date": "2026-12-27",
+ "en": {
+  "title": "The search box keeps your words for the next result",
+  "body": "Opened a result and it was not the one? Open the search box again within two minutes: your words and what they found are still there, and one arrow takes you to the next. Start typing to search for something else."
+ }
+}

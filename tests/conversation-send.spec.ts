@@ -101,6 +101,58 @@ test('a double press sends one message',async({page})=>{
  expect(turnsOf('Only once')).toBe(1);
 });
 
+test('a chat opened by a press, and one just sent in, has the cursor in its box: what is typed next is there whole (#5236)',async({page})=>{
+ const conversation=randomUUID(), session=`gtmworks-${randomUUID()}`;
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
+ fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Stockists this week',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
+ await page.setViewportSize({width:1440,height:900}); await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`); await settled(page.locator('.transcript:not(.sk-hold):not(.transcript--first)'),'the Conversation');
+ const box=page.getByRole('textbox',{name:'Message',exact:true}), row=(name:string)=>page.locator('.sidebar').getByRole('link',{name:new RegExp(`^${name}`)});
+ // Typed at once after the press, while the page is still opening: the "n" is the message's.
+ await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Lead'}).click(); await page.keyboard.type('new plan for week two');
+ await expect(box).toHaveValue('new plan for week two'); await expect(page).toHaveURL(new RegExp(`/chat/${lead}$`));
+ await page.getByRole('button',{name:'Send',exact:true}).click(); await page.keyboard.type('and now ');
+ await page.waitForURL(/\/conversations\/[0-9a-f-]+$/); await expect(box).toBeFocused(); await page.keyboard.type('shorter');
+ await expect(box).toHaveValue('and now shorter'); await expect(page.locator('.msg[data-author=person]')).toHaveCount(1);
+ // A chat of the list, then back to the words left in this one.
+ const first=page.url(); await row('Stockists').click(); await page.waitForURL(`**/conversations/${conversation}`); await expect(box).toBeFocused(); await page.keyboard.type('no');
+ await expect(box).toHaveValue('no'); await expect(page).toHaveURL(new RegExp(`${conversation}$`));
+ await row('new plan for week two').click(); await page.waitForURL(first); await expect(box).toBeFocused(); await page.keyboard.type('!');
+ await expect(box).toHaveValue('and now shorter!');
+ // The keyboard keeps its row, for the next one.
+ await row('Stockists').focus(); await page.keyboard.press('Enter'); await page.waitForURL(`**/conversations/${conversation}`); await expect(box).toHaveValue('no');
+ await expect(row('Stockists')).toBeFocused();
+});
+
+test('a press that takes its own button away leaves the cursor in the message box: a permission, an answer, a reply tried again, a Turn stopped (#5254)',async({page})=>{
+ const conversation=randomUUID(), session=`gtmworks-${randomUUID()}`;
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
+ fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
+ fake.settings.chat.tools.set('publish',{approval:()=>({command:'publish the post',description:'Publish to the page',pattern_key:`publish:${randomUUID()}`}),run:()=>({published:true})});
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`); await settled(page.locator('.transcript:not(.sk-hold):not(.transcript--first)'),'the Conversation');
+ const box=page.getByRole('textbox',{name:'Message',exact:true}), reply=page.locator('.msg[data-author=agent]').last();
+ // What is typed after the press, "n" among it, is the next message's; the next `send` writes over it.
+ const goesOn=async()=>{ await expect(box).toBeFocused(); await page.keyboard.type('new line'); await expect(box).toHaveValue('new line'); };
+ await send(page,'CALL publish {}\nREPLY Published.'); await page.getByRole('button',{name:'Allow once'}).click(); await goesOn(); await expect(reply).toContainText('Published.');
+ await send(page,'CALL clarify {"question":"Which plan?","choices":["Starter","Team"]}\nREPLY Noted.'); await page.getByRole('group',{name:'Which plan?'}).getByRole('button',{name:/Team/}).click(); await goesOn(); await expect(reply).toContainText('Noted.');
+ await box.fill(''); await reply.hover(); await reply.getByRole('button',{name:'Regenerate'}).click(); await page.getByRole('group',{name:'Which plan?'}).getByRole('button',{name:/Starter/}).click(); await goesOn(); await expect(reply).toContainText('Noted.');
+ await send(page,'A long one\nDELAY 60'); await page.getByRole('button',{name:'Stop Lead'}).click(); await goesOn();
+});
+
+test('in a chat, what is typed or pasted after the page is loaded, a press on a reply or a copy is the message\'s (#5263)',async({page})=>{
+ await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+ const conversation=randomUUID(), session=`gtmworks-${randomUUID()}`, at=`/c/rs-learning/conversations/${conversation}`;
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
+ fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
+ await signIn(page,'omar@example.com',at); await settled(page.locator('.transcript:not(.sk-hold):not(.transcript--first)'),'the Conversation');
+ const box=page.getByRole('textbox',{name:'Message',exact:true}), reply=page.locator('.msg[data-author=agent]').last();
+ await page.keyboard.type('now shorter'); await expect(box).toHaveValue('now shorter'); await expect(page).toHaveURL(at);
+ await reply.getByText('Hi Omar.').click(); await page.keyboard.type(', please'); await expect(box).toHaveValue('now shorter, please');
+ await box.fill(''); await reply.hover(); await reply.getByRole('button',{name:'Copy'}).click(); await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe('Hi Omar.');
+ await page.keyboard.press('Control+v'); await expect(box).toHaveValue('Hi Omar.'); await expect(box).toBeFocused();
+ await page.evaluate(async()=>{ const canvas=document.createElement('canvas'); canvas.width=canvas.height=8; const blob=await new Promise<Blob>(done=>canvas.toBlob(made=>done(made!))); await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]); });
+ await reply.getByText('Hi Omar.').click(); await page.keyboard.press('Control+v'); await expect(page.locator('.composer').getByText('Pasted image')).toBeVisible();
+});
+
 test('a Conversation whose last message is the person\'s, with no Turn open, says no reply, and Try again runs it again, holding the words once',async({page})=>{
  test.setTimeout(180000);
  await openConversation(page,[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2},{role:'user',content:'Plan the week',timestamp:3}]);
@@ -195,6 +247,12 @@ test('a Try again whose Turn fails at once for want of credit says so again, by 
   await expect.poll(()=>turnsOf('Plan the offer'),{timeout:20000}).toBe(1);
   await expect(page.locator('[data-outcome=no-credit]')).toBeVisible({timeout:20000});
   await expect(page.locator('[data-outcome=no-reply]')).toHaveCount(0);
+  // Once somebody put the account right, the same line runs it again in the chat left open, the message drawn once (#5378).
+  fake.settings.chat.failWith=null;
+  await page.locator('[data-outcome=no-credit]').getByRole('button',{name:'Try again'}).click();
+  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Plan the offer/,{timeout:30000});
+  await expect(page.locator('.turn--user').filter({hasText:'Plan the offer'})).toHaveCount(1);
+  await expect(page.locator('[data-outcome=no-credit]')).toHaveCount(0);
  } finally { fake.settings.chat.failWith=null; }
 });
 

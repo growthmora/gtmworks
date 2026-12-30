@@ -1,0 +1,8 @@
+{
+ "issue": 5185,
+ "date": "2026-12-25",
+ "en": {
+  "title": "A task opens wherever you press it",
+  "body": "On the Kanban board and in Inbox, a press on a task's age, comments, links or priority now opens it, as a press on its title does."
+ }
+}

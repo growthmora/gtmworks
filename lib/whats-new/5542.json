@@ -1,0 +1,5 @@
+{
+ "issue": 5542,
+ "date": "2026-12-30",
+ "en": { "title": "A very long piece of work shows every step as it happens", "body": "When your agent makes more than 200 calls in one answer, you keep seeing its newest steps and thinking while it works, in a chat and in a Team chat." }
+}

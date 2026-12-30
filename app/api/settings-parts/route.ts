@@ -14,9 +14,11 @@ import { settingsPartReadLine } from '@/lib/diagnostics.mjs';
 import { readCompanyKeysOut, readCompanySignIns } from '@/lib/company-sign-in.mjs';
 import { readCompanyModels } from '@/lib/engine-settings.mjs';
 import { readCompanyImages } from '@/lib/image-provider.mjs';
-import { readCompanyKeys } from '@/lib/provider-keys.mjs';
+import { companyHasModel, readCompanyKeys } from '@/lib/provider-keys.mjs';
+import { readCompanyProviderLimits } from '@/lib/provider-limit';
 import { readProviderModels } from '@/lib/provider-models.mjs';
 import { readCompanySpeech } from '@/lib/company-speech.mjs';
+import { readSavedSignIns } from '@/lib/saved-sign-ins.mjs';
 import { readToolKeys } from '@/lib/tool-keys.mjs';
 import { readCompanyWebSearch } from '@/lib/web-search.mjs';
 import { readCompanyVideo } from '@/lib/video-provider.mjs';
@@ -46,7 +48,7 @@ import { asOneRequest } from '@/lib/one-request.mjs';
 
 // One part a screen draws from the Engine (#791, #898, ADR 0030), read by the browser after its page is drawn, so no
 // screen waits on the Engine: Models' sign-ins, model choices, provider keys, each Provider's models and
-// speech-to-text; the tools' keys and backends; the work sandbox, usage, learning, a learned Skill's page, Routines, the Company knowledge text and the Business lines; and
+// speech-to-text; a new chat's two lines above its box; the tools' keys and backends; the work sandbox, usage, learning, a learned Skill's page, Routines, the Company knowledge text and the Business lines; and
 // on an Agent's page its About, Skills, How it works, voice, standing permissions, model choices. The Agents' presence and
 // About are read on any screen that shows the Shell. Each
 // part is its own request, so one the Engine is slow to answer holds up no other, and the browser sends at most four at
@@ -88,10 +90,15 @@ const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:As
  keys:{read:({db,company})=>readCompanyKeys(db,service(),{company})},
  providers:{read:({db,company})=>readProviderModels(db,{company})},
  speech:{read:({db,company})=>readCompanySpeech(db,{company})},
+ // The two lines a new chat says above its box (#4909), the first in an empty Conversation too (#4942): whether the Company has any model (#422; `failed` when no read could
+ // tell), and each provider whose every account is at its limit (#3997). Only who may write there reads them, as the section says.
+ hasModel:{read:async({db,company})=>{ const has=await companyHasModel(db,{company}).catch(()=>null); return has===null?{state:'failed'}:{state:'found',has}; }},
+ providerLimits:{read:async({db,company})=>{ const limits=await readCompanyProviderLimits(db,{company}).catch(()=>null); return limits===null?{state:'failed'}:{state:'found',limits}; }},
  // Settings › Tools (#1132, #3707): the keys the Engine's tools use and whether each is set, and what every Agent searches
  // the web and makes videos with. Each was a route of its own that kept nothing and asked the Engine once an Agent (#4405);
  // the changes stay on those routes. `readAt` is the picker's own, for what it applied since. A video backend is its row's
  // own name, which is also its key in the picker.
+ savedSignIns:{role:'owner',read:({db,company})=>readSavedSignIns(db,{company})},
  toolKeys:{role:'owner',read:({db,company})=>readToolKeys(db,service(),{company})},
  webSearch:{role:'owner',read:async({db,company})=>{ const readAt=Date.now(); return {...await readCompanyWebSearch(db,{company}),readAt}; }},
  videoBackend:{role:'owner',read:async({db,company})=>{ const readAt=Date.now(); const read=await readCompanyVideo(db,{company});
@@ -111,11 +118,14 @@ const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:As
  // One Agent's own usage for its page (#3996): the Agent must be one the reader sees (agentEngine), any Role that sees it.
  agentUsage:{agent:true,read:({db,company,agent,days})=>readAgentUsage(db,{company,agent,days})},
  // The reader's own Conversations with this Agent, for its Activity tab's Conversations section (#4042): each with a
- // session, newest first, from the same personConversations read the lists use.
+ // session, newest first, from the same personConversations read the lists use. One whose session is still being started has
+ // neither title nor options to show: it is left out, and `starting` has the section read the list again until it is there (#5502).
  agentConversations:{agent:true,read:async({db,company,agent,person})=>{
   const {t}=i18n();
   const found=await personConversations(db,company,t,{person}).catch(()=>null);
-  return found===null?{state:'unread',conversations:[]}:{state:'found',conversations:found.filter(chat=>chat.agent===agent&&chat.session).map(chat=>({id:chat.id,title:chat.title}))};
+  if(found===null) return {state:'unread',conversations:[]};
+  const chats=found.filter(chat=>chat.agent===agent&&chat.session);
+  return {state:'found',conversations:chats.filter(chat=>!chat.starting).map(chat=>({id:chat.id,title:chat.title})),...(chats.some(chat=>chat.starting)?{starting:true}:{})};
  }},
  learning:{read:({db,company})=>readCompanyLearning(db,{company}).catch(()=>({state:'failed',agents:null}))},
  skillPage:{agent:true,skill:true,read:({db,company,agent,skill,person})=>readCompanySkillPage(db,{company,agent,name:skill,person}).catch(()=>null)},

@@ -126,3 +126,22 @@ test('no file in app/ or lib/ but the one helper reads the host, origin or forwa
  assert.deepEqual(files.filter(path=>path!==helper&&forbidden.test(readFileSync(path,'utf8'))),[]);
 });
 
+
+test('a page of another site writes to no route of the app in a person\'s name, one added later included (#778)', async () => {
+ const {proxy,config}=await import('../proxy.ts');
+ const {routePermissions,outsideCompany}=await import('../lib/route-permissions.mjs');
+ const matched=new RegExp(`^${config.matcher[0]}$`);
+ // Every route a signed-in person's session answers: the rest are reached with a secret or a key of their own, or by anyone.
+ const open=new Set(outsideCompany.filter(level=>level!=='signedIn'));
+ const id='00000000-0000-4000-8000-000000000001'; let asked=0;
+ for(const [name,methods] of Object.entries(routePermissions)) for(const [method,level] of Object.entries(methods)) {
+  if(!name.startsWith('app/api/')||['GET','HEAD','OPTIONS'].includes(method)||open.has(level)) continue;
+  const path=`/${name.slice(4).replace(/\/route\.ts$/,'').replace(/\[[^\]]+\]/g,id)}`;
+  assert.match(path,matched,`${path} passes the request proxy`);
+  const write=(/** @type {Record<string,string>} */ headers)=>proxy(new NextRequest(`https://example.test${path}`,{method,headers:{host:'example.test',...headers}}),/** @type {any} */({waitUntil:()=>{}}));
+  for(const from of ['https://other.example.test','https://example.test:8443','null']) assert.equal((await write({origin:from,cookie:'sb-example-auth-token=x'})).status,403,`${method} ${path} from ${from}`);
+  for(const headers of /** @type {Record<string,string>[]} */([{origin:'https://example.test'},{}])) assert.equal((await write(headers)).status,200,`${method} ${path} from here`);
+  asked++;
+ }
+ assert.ok(asked>80,`${asked} writes were asked`);
+});

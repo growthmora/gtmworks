@@ -1,0 +1,8 @@
+{
+ "issue": 5463,
+ "date": "2026-12-28",
+ "en": {
+  "title": "See which company you are in",
+  "body": "If you are in more than one company, the browser's tab now names the one you are looking at, and so do the box that imports an Agent and a search that finds nothing. Adding someone from another company says which company they join. Inbox keeps the count of unread chats in the tab."
+ }
+}

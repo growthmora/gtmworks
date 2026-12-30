@@ -1,0 +1,8 @@
+{
+ "issue": 5489,
+ "date": "2026-12-28",
+ "en": {
+  "title": "A private key found by a search stays out of an agent's steps",
+  "body": "When an agent searches files and a private key is among the results, or reads a single line of one, the step you open in the chat now leaves the key's lines out."
+ }
+}

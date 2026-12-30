@@ -42,8 +42,8 @@ PROFILES, SHOWN = "profiles", "cache"
 # The folders Hermes names a file of to an Agent, and what makes a file there: the rest of an answer
 # (tools/environments/base_output.py, tools/code_execution_tool.py, tools/web_tools_truncate.py,
 # tools/delegate_tool_results.py, tools/tool_result_storage.py), and what an App answered that is no text
-# (tools/mcp_tool_content.py).
-CACHES = ("terminal-output", "exec", "web", "delegation", "spillover", "images", "audio", "videos", "documents")
+# (tools/mcp/handlers.py).
+CACHES = ("terminal-output", "exec", "web", "delegation", "spillover", "pruned", "images", "audio", "videos", "documents")
 LIMIT = 50 * 1024 * 1024
 MOST = 2000
 # What ends a path in a command, a script or an argument.

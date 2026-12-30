@@ -191,6 +191,39 @@ test('paused, the head says so with Resume', async () => {
  expect(paused.acts.resume).toHaveBeenCalled();
 });
 
+test('what is written, or sent next, after a Stop goes past the messages it paused, marked Next; the next Stop holds it back with them', async () => {
+ queued('one', 'two');
+ changeQueue('p1', 'c1', queueActs.pause);
+ const goes = () => nextUp(readQueue('p1', 'c1'))?.text;
+ expect(goes(), 'nothing that waited goes on its own').toBeUndefined();
+ queued('three');
+ expect(goes()).toBe('three');
+ // The closed panel says both: what is paused, and what goes next.
+ const { screen } = await panel();
+ const head = screen.container.querySelector('.queue__toggle') as HTMLElement;
+ await expect.poll(() => [...head.querySelectorAll('.tag')].map(tag => tag.textContent)).toEqual(['Paused', 'Next']);
+ expect(text(head.querySelector('.queue__next'))).toBe('three');
+ await screen.getByRole('button', { name: /3 queued/ }).click();
+ const marks = () => [...screen.container.querySelectorAll('.qrow')].map(row => text(row.querySelector('.tag')));
+ expect(marks()).toEqual(['', '', 'Next']);
+ // Send next while a Turn runs: "two" goes after it, though the queue is paused.
+ await screen.getByRole('button', { name: 'More for queued message 2' }).click();
+ await screen.getByRole('menuitem', { name: /Send next/ }).click();
+ expect([goes(), readQueue('p1', 'c1').paused]).toEqual(['two', true]);
+ // Its hand-off refused for a Turn that still runs, or its answer lost, it is still the one that goes.
+ const two = readQueue('p1', 'c1').entries[0].id;
+ changeQueue('p1', 'c1', queue => queueActs.handing(queueActs.handing(queue, two, true), two, false, { unsure: true }));
+ expect(goes()).toBe('two');
+ // A second Stop holds everything back.
+ changeQueue('p1', 'c1', queueActs.pause);
+ expect([goes(), readQueue('p1', 'c1').paused, words()]).toEqual([undefined, true, ['two', 'one', 'three']]);
+ // With only messages written since left, nothing is paused any more.
+ queued('four');
+ for (const _ of [1, 2, 3]) { void _; changeQueue('p1', 'c1', queue => queueActs.remove(queue, queue.entries[0].id)); }
+ expect(readQueue('p1', 'c1').paused).toBe(false);
+ await expect.poll(() => text(head)).toBe('1 queued');
+});
+
 test('held, it says when the messages go and marks each Held', async () => {
  queued('one');
  const held = await panel({ held: true });
@@ -231,13 +264,15 @@ test('the queue is its person\'s: another person on the same browser finds none,
 // the message box's own send, as the page wires it (app/conversation/view.tsx).
 const carryOn = 'Canva is connected. Carry on with what I asked.';
 function Press() { const say = useContext(ChatSay); return <button type="button" onClick={() => say?.(carryOn)}>The sign-in ends</button>; }
-const chat = async ({ busy = true, answer }: { busy?: boolean, answer?: (words: string) => Promise<string | null> } = {}) => {
+const chat = async (given: { busy?: boolean, answer?: (words: string) => Promise<string | null> } = {}) => (await chatWithBox(given)).screen;
+const chatWithBox = async ({ busy = true, answer }: { busy?: boolean, answer?: (words: string) => Promise<string | null> } = {}) => {
  const box: { current: MessageBoxHandle | null } = { current: null };
  const conversation = { id: 'c1', agent_id: 'a-1', agent_name: 'Ads', face: 'c-1' };
  const record = { conversation, messages: [], usage: null, pending: false, failed: false, working: null, canStop: false };
- return render(<div className="gw" style={{ paddingTop: 320 }}><><ChatSay value={words => box.current?.say(words)}><Press/>
+ const screen = await render(<div className="gw" style={{ paddingTop: 320 }}><><ChatSay value={words => box.current?.say(words)}><Press/>
   <ConversationComposer company="co-1" conversation={conversation} record={record} writer asked={() => {}} sending={() => () => false} box={box} usage={false} steer={answer ? { answer } : undefined}
    turn={{ busy, held: false, person: 'p1' }}/></ChatSay></></div>);
+ return { screen, box };
 };
 
 test('what the chat says by itself while a queued message is edited is a message of its own: the queued words and the edit stay', async () => {
@@ -266,4 +301,46 @@ test('what the chat says by itself never answers the question the Turn waits on:
  await untilDrawn(() => words().length === 1, 'the sentence queued');
  expect(words()).toEqual([carryOn]);
  expect(answer).not.toHaveBeenCalled();
+});
+
+// #5034: a message with cites is one message whole, as one with a file is: it goes now, never into the queue of words, and
+// never as the answer to the question the Turn waits on.
+test('while the Agent works a message with a cite goes at once, as one with a file does', async () => {
+ const posted: { message?: string }[] = [];
+ vi.stubGlobal('fetch', vi.fn(async (_url: string, options?: RequestInit) => {
+  if (options?.method === 'POST') { const body = options.body; posted.push(body instanceof FormData ? Object.fromEntries(body) : JSON.parse(String(body))); }
+  return Response.json({ run: 'r-1' });
+ }));
+ const { screen, box } = await chatWithBox();
+ box.current!.cite({ reply: 2, at: 0, quote: 'the words' });
+ await screen.getByRole('textbox', { name: 'Comment (optional)' }).fill('Why?');
+ await userEvent.keyboard('{Control>}{Enter}{/Control}');
+ await expect.poll(() => posted.filter(each => each.message).length).toBe(1);
+ expect(posted.find(each => each.message)!.message).toContain('> the words\n| Why?');
+ expect(words()).toEqual([]);
+});
+
+// #5400: a question that waits is answered by it, as by one with a file, and nothing is sent behind the Turn that waits.
+test('while a question waits a message with a cite answers it', async () => {
+ const answer = vi.fn(async () => null);
+ const posted: string[] = [];
+ vi.stubGlobal('fetch', vi.fn(async (_url: string, options?: RequestInit) => { if (options?.method === 'POST') posted.push(String(options.body)); return Response.json({ run: 'r-1' }); }));
+ const { screen, box } = await chatWithBox({ answer });
+ box.current!.cite({ reply: 2, at: 0, quote: 'the words' });
+ await screen.getByRole('textbox', { name: 'Comment (optional)' }).fill('Why?');
+ await userEvent.keyboard('{Control>}{Enter}{/Control}');
+ await expect.poll(() => answer.mock.calls.length).toBe(1);
+ expect(String((answer.mock.calls as unknown[][])[0][0])).toContain('> the words\n| Why?');
+ expect(words()).toEqual([]);
+ expect(posted.filter(each => each.includes('the words'))).toEqual([]);
+});
+
+// #5173: a waiting message names the board its box showed. One that may no longer be named goes from it, and the person is told; one
+// that could not be checked just now stays, so a read that fails for a moment takes no board out of a message.
+test.for([['carriedUnread', 409, true], ['carriedAgentOff', 409, false]] as const)('a queued message refused with %s: its board stays (%s, %s)', async ([error, status, stays]) => {
+ vi.stubGlobal('fetch', vi.fn(async (_at: RequestInfo | URL, sent?: RequestInit) => sent?.method === 'POST' ? Response.json({ error }, { status }) : new Response(null, { status: 404 })));
+ changeQueue('p1', 'c1', queue => queueActs.add(queue, 'Add two ideas here', undefined, undefined, undefined, [{ board: { kind: 'whiteboard', id: 'b1', name: 'Autumn map' } }]));
+ await chat({ busy: false });
+ await untilDrawn(() => readQueue('p1', 'c1').paused, 'the queue paused');
+ const [entry] = readQueue('p1', 'c1').entries; expect(entry.text).toBe('Add two ideas here'); expect(entry.carries?.length ?? 0).toBe(stays ? 1 : 0);
 });

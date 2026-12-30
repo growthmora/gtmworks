@@ -5,6 +5,7 @@ import { signIn, openNavigation, closeNavigation } from './sign-in';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { tapOverlaps } from './tap-overlaps';
+import { readAheadHeader } from '../lib/read-ahead.mjs';
 
 // Supabase CLI targets the local test database by default; never pass --remote.
 const query=(sql:string)=>laneRunAsync(sql);
@@ -36,7 +37,7 @@ test('prepared navigation (production, warm-up + 3 runs)', async ({ page }, test
   // drawn before it since the board reads the Engine (#834). So the count is read once it has come, and it is not 0.
   const waiting = page.locator('[data-place="inbox"]:visible .rail-badge');
   await expect(waiting).not.toBeEmpty();
-  expect(Number(await waiting.textContent())).toBeGreaterThan(0);
+  await expect.poll(async()=>Number(await waiting.textContent())).toBeGreaterThan(0);
   const runs: Record<string, Timing[]> = Object.fromEntries(clickPath.map(step => [step.name, []]));
   for (let run = 0; run < 4; run++) {
     await page.goto('/c/rs-learning/work/kanban');
@@ -136,6 +137,7 @@ test('links prefetch only on intent: nothing in the background, a pointed link\'
   await signIn(sessionPage, 'manager@example.com', '/c/rs-learning/work/kanban');
   const page = await sessionPage.context().newPage();
   const prepared = new Map<string, string>();
+  const marks: (string | undefined)[] = [];
   await page.route('**/c/**', async route => {
     if (route.request().headers()['rsc'] !== '1') return route.continue();
     const response = await route.fetch();
@@ -144,6 +146,7 @@ test('links prefetch only on intent: nothing in the background, a pointed link\'
       const url = new URL(route.request().url());
       url.searchParams.delete('_rsc');
       prepared.set(url.pathname + url.search, await response.text());
+      marks.push(route.request().headers()[readAheadHeader]);
     }
     await route.fulfill({ response });
   });
@@ -156,6 +159,7 @@ test('links prefetch only on intent: nothing in the background, a pointed link\'
   await expect.poll(() => prepared.has('/c/rs-learning/numbers'), { message: 'the pointed link\'s page' }).toBe(true);
   expect(prepared.get('/c/rs-learning/numbers'), 'page data, not a partial layout/loading shell').toContain('"content"');
   expect([...prepared.keys()], 'and only that one').toEqual(['/c/rs-learning/numbers']);
+  expect(marks.at(-1), 'and says it is read ahead of a press (#5459)').toBe('1');
   await closeNavigation(page);
   const requests: string[] = [];
   page.on('request', request => {
@@ -168,6 +172,12 @@ test('links prefetch only on intent: nothing in the background, a pointed link\'
   await expect(page.locator('.cw')).toHaveCount(0);
   await idle(page);
   expect(requests, 'opening a Card and returning to the board must make no company server request').toEqual([]);
+  // The press opens the page read ahead: nothing more is asked for it (#5459).
+  await openNavigation(page);
+  await numbers.click();
+  await expect(page.locator('.heading h1')).toHaveText('Numbers');
+  await idle(page);
+  expect(requests.filter(url => new URL(url).pathname === '/c/rs-learning/numbers'), 'the press asks for no page').toEqual([]);
 });
 
 test('reduced motion disables hover, veil and card animation', async ({ page }) => {
@@ -197,9 +207,9 @@ test('drawer targets are at least 44px and do not overlap', async ({ page }) => 
       await expect(page.locator('.shell-tabbar [data-place="inbox"]')).toHaveAccessibleName('Inbox');
       await expect(drawer.getByRole('button', { name: 'Choose company', exact: true })).toBeVisible();
       const targets = drawer.locator(':is(.sb-item, .switch, .circle-btn, .me, .agent-tile)');
+      await expect.poll(()=>targets.count(), `${language}: drawer has targets`).toBeGreaterThan(0);
+      await expect.poll(()=>drawer.locator('.switch').count(),`${language}: .switch is measured`).toBe(1);
       const count = await targets.count();
-      expect(count, `${language}: drawer has targets`).toBeGreaterThan(0);
-      expect(await drawer.locator('.switch').count(), `${language}: .switch is measured`).toBe(1);
       for (let index = 0; index < count; index++) {
         const box = (await targets.nth(index).boundingBox())!;
         expect.soft(box.height, `${language} target ${index}: height`).toBeGreaterThanOrEqual(44);

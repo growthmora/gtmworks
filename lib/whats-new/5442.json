@@ -1,0 +1,5 @@
+{
+ "issue": 5442,
+ "date": "2026-12-28",
+ "en": { "title": "A very long conversation takes your messages again", "body": "A conversation with an Agent that had grown to thousands of messages refused every new one with “the agent engine didn't answer”, though the engine was well. Your message is now sent and answered there, and so is a file sent in a long Team chat." }
+}

@@ -11,6 +11,8 @@ import { CallableAgentsProvider, ComposerPlaceProvider, type CallableAgent } fro
 import { AgentAboutsValue } from '@/app/agent-abouts';
 import { askComposerFocus } from '@/lib/composer-focus';
 import { agentRenamed, agentsRead } from '@/app/agent-renames';
+import { keepDraft, readDraft } from '@/lib/unsent-draft';
+import type { BoardCarried } from '@/lib/carried-boards.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 // The composer's settings link is the app's Link, which needs Next's router; a plain link stands in.
@@ -21,7 +23,7 @@ type Send = (text: string, sendKey: string, files: File[]) => Promise<string | n
 // What the Engine's profile list holds as each Agent's description, the About the list shows under a name (#2104).
 const engineAbouts = { a1: 'General', a2: 'Runs Meta ads', a3: 'الكتابة' };
 // `administrator`: the composer is in a Company whose Administrator writes, the only one offered Commands (#1202).
-const box = ({ administrator, ...props }: { send: Send, stop?: { label: string, run: () => Promise<string | null> }, ref?: Ref<MessageBoxHandle>, seen?: CallableAgent[], administrator?: boolean, mention?: ComponentProps<typeof MessageBox>['mention'] }) =>
+const box = ({ administrator, ...props }: { send: Send, attach?: boolean, anyFile?: boolean, stop?: { label: string, run: () => Promise<string | null> }, ref?: Ref<MessageBoxHandle>, seen?: CallableAgent[], administrator?: boolean, mention?: ComponentProps<typeof MessageBox>['mention'] }) =>
  render(<><AgentAboutsValue abouts={engineAbouts}><CallableAgentsProvider agents={props.seen ?? []}><ComposerPlaceProvider place={administrator === undefined ? null : { company: 'co-1', owner: administrator }}><MessageBox placeholder="Write" {...props}/></ComposerPlaceProvider></CallableAgentsProvider></AgentAboutsValue></>);
 
 // #154, the "@" and "/" suggestion list (design-reference: tokenAtCaret, updatePop, mentionMenu, the composer's keys).
@@ -70,6 +72,31 @@ test('words asked for while a failed message waits leave it and its send key as 
  await screen.getByRole('button', { name: 'Send' }).click();
  await expect.poll(() => send.mock.calls.length).toBe(2);
  expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
+});
+
+// #5155: what is brought to the box (a Routine's result) goes in as a paste of it would: words in an empty box, else a file.
+test('words brought to be pasted go in an empty box as words, and beside words or when long as a file', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const screen = await box({ send, attach: true, anyFile: true });
+ const message = screen.getByRole('textbox', { name: 'Message' });
+ act(() => askComposerFocus('', '', null, 'From your Routine:\n\n> 22 leads\n\n'));
+ await expect.element(message).toHaveValue('From your Routine:\n\n> 22 leads\n\n');
+ await expect.element(message).toHaveFocus();
+ await userEvent.keyboard('Why?{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ expect(send.mock.calls[0][0]).toBe('From your Routine:\n\n> 22 leads\n\nWhy?');
+ await expect.element(message).toHaveValue('');
+ await userEvent.type(message, 'my own words');
+ act(() => askComposerFocus('', '', null, '> 23 leads'));
+ await expect.element(screen.getByRole('button', { name: /^Preview .*Pasted content/ })).toBeVisible();
+ await expect.element(message).toHaveValue('my own words');
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(2);
+ expect(await send.mock.calls[1][2][0].text()).toBe('> 23 leads');
+ await expect.element(message).toHaveValue('');
+ act(() => askComposerFocus('', '', null, 'x'.repeat(3001)));
+ await expect.element(screen.getByRole('button', { name: /^Preview .*Pasted content/ })).toBeVisible();
+ await expect.element(message).toHaveValue('');
 });
 
 test('a new text gets a new send key', async () => {
@@ -1131,6 +1158,21 @@ test('sending a message while recording ends the recording and sends the typed t
  await expect.element(screen.getByRole('button', { name: 'Voice dictation' })).toBeVisible();
 });
 
+// #5084: a Team chat's box sends whom its words mention as the dictation leaves them, not as they were before it.
+test('words said inside a picked name let that mention go, and the one after them is sent with the message', async () => {
+ const send = vi.fn<Send>(async () => null); const readers = [{ person: '00000000-0000-4000-8000-000000000001', name: 'Laila', shown: 'Laila' }, { person: '00000000-0000-4000-8000-000000000002', name: 'Karim', shown: 'Karim' }];
+ const screen = await voiced({ send, teamAgent: 'Mona', members: { read: async () => readers } } as Parameters<typeof voiced>[0]);
+ const option = () => document.querySelectorAll('[role="option"]').length;
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), '@lai'); await expect.poll(option).toBe(1); await userEvent.keyboard('{Enter}');
+ await userEvent.keyboard('@kar'); await expect.poll(option).toBe(1); await userEvent.keyboard('{Enter}'); expect(field(screen).value).toBe('@Laila @Karim ');
+ field(screen).setSelectionRange(3, 3);
+ vi.useFakeTimers(); mic(); dictate({ text: 'check' });
+ await pointer(boxOf(screen), 'pointerdown'); await flush();
+ await screen.getByRole('button', { name: 'Stop and send' }).click(); await flush();
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ expect(send.mock.calls[0][0]).toContain('@La checkila @Karim'); expect(send.mock.calls[0][0]).toContain(readers[1].person); expect(send.mock.calls[0][0]).not.toContain(readers[0].person);
+});
+
 // #3558: Send pressed while the words of a finished dictation are still being written waits for them, and the message goes
 // once, its files and its words together (a live Member's five images once went without the brief they had dictated).
 test('Send pressed while a dictation is being written waits for its words and sends them with the attached file', async () => {
@@ -1166,6 +1208,202 @@ test('Send pressed while a dictation is being written sends nothing when the dic
  expect(send).not.toHaveBeenCalled();
  await expect.element(screen.getByText('trainer.png')).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+});
+
+// #5357: a recording made while the Engine restarts is not lost. It is kept in the page until it is text: Try again sends
+// the same one, and one the Engine never received goes again by itself for up to three minutes.
+type Answer = { text: string } | { state: string, again?: boolean, status: number };
+const away: Answer = { state: 'unreachable', again: true, status: 503 };
+// Answers each POST with the next of `answers`, the last one from then on; `held` answers when the test says.
+const answering = (...answers: (Answer | 'held')[]) => {
+ const sent: string[] = []; const waiting: ((answer: Answer) => void)[] = [];
+ const reply = (answer: Answer) => 'text' in answer ? Response.json(answer) : Response.json({ state: answer.state, again: answer.again }, { status: answer.status });
+ vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+  if (init?.method !== 'POST') return Response.json({ language: 'en' });
+  const answer = answers[Math.min(sent.length, answers.length - 1)];
+  sent.push(JSON.parse(String(init.body)).dataUrl);
+  return answer === 'held' ? new Promise<Response>(resolve => { waiting.push(one => resolve(reply(one))); }) : reply(answer);
+ }));
+ return { sent, answer: (one: Answer) => act(async () => { waiting.shift()!(one); }) };
+};
+const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const notText = 'The recording did not become text.';
+const isAway = 'The agent engine isn’t answering right now. Your recording is kept, and becomes text once it is back.';
+const noAnswer = 'The agent engine didn’t answer. Your recording is kept.';
+
+for (const [answer, line] of [[{ state: 'failed', status: 502 }, notText], [{ state: 'unreachable', again: false, status: 503 }, noAnswer]] as [Answer, string][])
+ test(`Try again after "${line}" sends the same recording, and its words join what was typed meanwhile (#5357)`, async () => {
+  vi.useFakeTimers(); const { getUserMedia } = mic(); const engine = answering(answer, { text: 'three shops' });
+  const screen = await voiced({ send: async () => null }); const message = screen.getByRole('textbox', { name: 'Message' });
+  await hold(boxOf(screen));
+  await expect.element(screen.getByRole('alert')).toMatchTextContent(line);
+  await later(200_000);
+  expect(engine.sent, 'it may have been heard, so it is not sent again by itself').toHaveLength(1);
+  await userEvent.type(message, 'Plan:');
+  // By the keyboard: the button goes as it is pressed, and the field has the focus.
+  const again = screen.getByRole('button', { name: 'Try again' }).element() as HTMLButtonElement;
+  const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }); again.dispatchEvent(down);
+  expect(down.defaultPrevented, 'a press leaves the focus in the field').toBe(true);
+  again.focus(); await userEvent.keyboard('{Enter}');
+  await expect.element(message).toHaveValue('Plan: three shops');
+  await later(10);
+  expect(document.activeElement).toBe(field(screen));
+  expect(engine.sent).toHaveLength(2);
+  expect(engine.sent[1]).toBe(engine.sent[0]);
+  expect(getUserMedia, 'no second microphone session').toHaveBeenCalledTimes(1);
+  expect(screen.container.querySelector('.composer-error')).toBeNull();
+ });
+
+test('a recording the Engine never received becomes text by itself once it is back, and a Send pressed meanwhile waits for it (#5357)', async () => {
+ const send = vi.fn<Send>(async () => null);
+ vi.useFakeTimers(); mic(); const engine = answering(away, away, { text: 'three shops' });
+ const screen = await voiced({ send });
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Plan:');
+ await hold(boxOf(screen));
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(isAway);
+ expect(screen.getByRole('button', { name: 'Try again' }).query()).toBeNull();
+ await screen.getByRole('button', { name: 'Send' }).click(); await flush();
+ await later(2000); await expect.poll(() => engine.sent.length).toBe(2);
+ await later(0); expect(send).not.toHaveBeenCalled();
+ await expect.poll(async () => { await later(1000); return send.mock.calls.length; }).toBe(1);
+ expect(send.mock.calls[0][0]).toBe('Plan: three shops');
+ expect(new Set(engine.sent).size).toBe(1);
+ expect(engine.sent).toHaveLength(3);
+});
+
+test('the tries stop after three minutes and leave Try again, and nothing is sent (#5357)', async () => {
+ const send = vi.fn<Send>(async () => null);
+ vi.useFakeTimers(); mic(); const engine = answering(away);
+ const screen = await voiced({ send });
+ await hold(boxOf(screen));
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(isAway);
+ await screen.getByRole('button', { name: 'Send' }).query()?.dispatchEvent(new MouseEvent('click', { bubbles: true })); await flush();
+ const from = Date.now();
+ await expect.poll(async () => { await later(1000); return screen.getByRole('button', { name: 'Try again' }).query() !== null; }, { timeout: 15_000, interval: 1 }).toBe(true);
+ expect(Date.now() - from).toBeLessThanOrEqual(185_000);
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(noAnswer);
+ const tries = engine.sent.length; expect(tries).toBeGreaterThan(5); expect(tries).toBeLessThan(12);
+ await later(300_000);
+ expect(engine.sent).toHaveLength(tries);
+ expect(send).not.toHaveBeenCalled();
+});
+
+test('Discard lets a kept recording go, and nothing is sent again (#5357)', async () => {
+ vi.useFakeTimers(); mic(); const engine = answering(away, { text: 'never used' });
+ const screen = await voiced({ send: async () => null });
+ await hold(boxOf(screen));
+ await screen.getByRole('button', { name: 'Discard recording' }).click();
+ await later(200_000);
+ expect(engine.sent).toHaveLength(1);
+ expect(screen.container.querySelector('.composer-error')).toBeNull();
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Write');
+});
+
+test('a new recording drops the kept one, and its late answer never enters the box (#5357)', async () => {
+ vi.useFakeTimers(); mic(); const engine = answering({ state: 'failed', status: 502 }, 'held', { text: 'said again' });
+ const screen = await voiced({ send: async () => null }); const message = screen.getByRole('textbox', { name: 'Message' });
+ await hold(boxOf(screen));
+ await screen.getByRole('button', { name: 'Try again' }).click();
+ await expect.poll(() => engine.sent.length).toBe(2);
+ await hold(boxOf(screen));
+ await expect.element(message).toHaveValue('said again');
+ await engine.answer({ text: 'too late' }); await later(200_000);
+ await expect.element(message).toHaveValue('said again');
+ expect(engine.sent).toHaveLength(3);
+});
+
+// A box at a place of its own, whose draft and kept recording wait there while another is open.
+const placed = (place: string) => <ComposerPlaceProvider key={place} place={{ company: 'co-1', owner: false, person: 'p-5357' }}><MessageBox placeholder="Write" voice={voice} draft={place} send={async () => null} /></ComposerPlaceProvider>;
+test('a kept recording is still there when the person comes back to its box, and goes nowhere meanwhile (#5357)', async () => {
+ vi.useFakeTimers(); mic(); const engine = answering({ state: 'failed', status: 502 }, away, { text: 'three shops' });
+ const screen = await render(placed('one'));
+ await hold(boxOf(screen));
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(notText);
+ await screen.rerender(placed('two'));
+ expect(screen.container.querySelector('.composer-error')).toBeNull();
+ await screen.rerender(placed('one'));
+ await screen.getByRole('button', { name: 'Try again' }).click();
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(isAway);
+ await screen.rerender(placed('two')); await later(60_000);
+ expect(engine.sent, 'nothing goes while its box is closed').toHaveLength(2);
+ await screen.rerender(placed('one'));
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('three shops');
+ expect(new Set(engine.sent).size).toBe(1);
+});
+
+test('coming back after the three minutes sends nothing by itself and leaves Try again (#5357)', async () => {
+ vi.useFakeTimers(); mic(); const engine = answering(away);
+ const screen = await render(placed('late'));
+ await hold(boxOf(screen));
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(isAway);
+ await screen.rerender(placed('two')); await later(200_000);
+ await screen.rerender(placed('late'));
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(noAnswer);
+ await expect.element(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+ await later(60_000);
+ expect(engine.sent).toHaveLength(1);
+});
+
+test('a try that fails after its box was closed and opened again shows in the open box (#5357)', async () => {
+ vi.useFakeTimers(); mic(); const engine = answering('held', { text: 'three shops' });
+ const screen = await render(placed('handed'));
+ await hold(boxOf(screen)); await expect.poll(() => engine.sent.length).toBe(1);
+ await screen.rerender(placed('two')); await screen.rerender(placed('handed'));
+ await engine.answer({ state: 'failed', status: 502 });
+ await screen.getByRole('button', { name: 'Try again' }).click();
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('three shops');
+});
+
+test('a new recording in the reopened box drops the one still on its way from the closed box (#5357)', async () => {
+ vi.useFakeTimers(); mic(); const engine = answering({ state: 'failed', status: 502 }, 'held', { text: 'said again' });
+ const screen = await render(placed('replaced')); const message = screen.getByRole('textbox', { name: 'Message' });
+ await hold(boxOf(screen));
+ await screen.getByRole('button', { name: 'Try again' }).click(); await expect.poll(() => engine.sent.length).toBe(2);
+ await screen.rerender(placed('two')); await screen.rerender(placed('replaced'));
+ await hold(boxOf(screen));
+ await expect.element(message).toHaveValue('said again');
+ await engine.answer({ state: 'unreachable', again: true, status: 503 }); await later(10);
+ expect(screen.container.querySelector('.composer-error')).toBeNull();
+ await screen.rerender(placed('two')); await screen.rerender(placed('replaced')); await later(200_000);
+ expect(screen.container.querySelector('.composer-error')).toBeNull();
+ expect(engine.sent).toHaveLength(3);
+});
+
+test('words that land after their box closed leave the Tasks put into its draft there (#5357)', async () => {
+ vi.useFakeTimers(); mic(); const engine = answering('held');
+ const screen = await render(placed('carrying'));
+ await hold(boxOf(screen)); await expect.poll(() => engine.sent.length).toBe(1);
+ await screen.rerender(placed('two'));
+ const carries = [{ board: { id: 'board-1', name: 'Launch' } }] as unknown as BoardCarried[];
+ keepDraft('p-5357', 'carrying', 'Plan:', [], undefined, undefined, [], [], undefined, carries);
+ await engine.answer({ text: 'three shops' });
+ await expect.poll(() => readDraft('p-5357', 'carrying')?.text).toBe('Plan:\nthree shops');
+ expect(readDraft('p-5357', 'carrying')?.carries).toEqual(carries);
+});
+
+test('changing the Agent drops the kept recording, and its late answer never enters the box (#5357)', async () => {
+ vi.useFakeTimers(); mic(); const engine = answering(away, 'held');
+ const drawn = (agent: string) => <><MessageBox placeholder="Write" voice={{ company: 'co-1', agent }} send={async () => null} /></>;
+ const screen = await render(drawn('ag-1')); const message = screen.getByRole('textbox', { name: 'Message' });
+ await hold(boxOf(screen));
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(isAway);
+ await later(2000); await expect.poll(() => engine.sent.length).toBe(2);
+ await screen.rerender(drawn('ag-2')); await screen.rerender(drawn('ag-1'));
+ expect(screen.container.querySelector('.composer-error')).toBeNull();
+ await engine.answer({ text: 'too late' }); await later(200_000);
+ await expect.element(message).toHaveValue('');
+ await expect.element(message).toHaveAttribute('placeholder', 'Write');
+ expect(engine.sent).toHaveLength(2);
+});
+
+test('with no speech-to-text provider there is no Try again and nothing to discard (#5357)', async () => {
+ vi.useFakeTimers(); mic(); dictate({ state: 'unavailable' });
+ const screen = await voiced({ send: async () => null });
+ await hold(boxOf(screen));
+ await expect.element(screen.getByRole('alert')).toMatchTextContent(/^Voice dictation is unavailable/);
+ expect(screen.getByRole('button', { name: 'Try again' }).query()).toBeNull();
+ expect(screen.getByRole('button', { name: 'Discard recording' }).query()).toBeNull();
 });
 
 // #3587: finishing a dictation can send it at once. Send (or Enter) while recording stops the recording, waits for the

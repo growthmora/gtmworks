@@ -1,0 +1,5 @@
+{
+ "issue": 5358,
+ "date": "2026-12-27",
+ "en": { "title": "A tap in a chat does what you tapped", "body": "On a phone, a tap right after another one in a chat, such as React under a message you just opened, could land on the message beside it and do nothing. The chat now stays still until your tap is done." }
+}

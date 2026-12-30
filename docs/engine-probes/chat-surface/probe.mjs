@@ -43,6 +43,11 @@ import json, os, sqlite3
 path = '/opt/data/state.db'
 print(json.dumps([row[0] for row in sqlite3.connect('file:' + path + '?mode=ro', uri=True).execute("SELECT content FROM messages")] if os.path.exists(path) else []))
 `;
+// How many replies of colleagues came back into the profile's chats.
+const notices=String.raw`
+import sqlite3, sys
+print(sqlite3.connect('file:/opt/data/profiles/' + sys.argv[1] + '/state.db?mode=ro', uri=True).execute("SELECT COUNT(*) FROM messages WHERE display_kind = 'process_complete'").fetchone()[0])
+`;
 const refused=answer=>/There is no Agent behind @(hermes|default)/.test(answer??'');
 const short=target=>target.replace(/([1a])\1{31}/g,'$1$1$1…');
 const TERMINAL=/plain terminal \(CLI\)|Hermes terminal UI|no attachment channel|assume plain text/;
@@ -127,6 +132,17 @@ await main(async()=>{
  record('nothing was delivered to the Engine\'s own profile',nobodys.length===0,`${nobodys.length} messages there`);
  const [sent]=await asked([['message_agent',{target:AGENT,message:'A question for a colleague.'}]]);
  record('a message to another Agent of the Company goes as before',/queued/.test(sent),sent.slice(0,90));
+ // The Engine allows an exchange between Agents four messages (gateway.bot_loop_guard.max_hops), and each reply that comes
+ // back is one more. A person's message starts a new one; a message that is no person's, as another Agent's turn, does not.
+ const back=()=>Number(JSON.parse(docker('exec',engine.container,'python3','-c',notices,MAIN)));
+ const exchange=async head=>{ const heard=back(); const from=results().length;
+  await say2(chat.session,`${head}ask your colleague ${randomUUID().slice(0,8)}.\nCALL message_agent ${JSON.stringify({target:AGENT,message:`Leads ${randomUUID().slice(0,8)}?`})}\nREPLY asked`);
+  const answer=results()[from]??''; if(/queued/.test(answer)) for(let i=0;i<240&&back()===heard;i+=1) await sleep(500);
+  await sleep(2000); return answer; };
+ const people=[]; for(let i=0;i<4;i+=1) people.push(await exchange('Message from Mona: '));
+ record('four messages of people in a row each have their Agent ask a colleague',people.every(answer=>/queued/.test(answer)),`${people.filter(answer=>/queued/.test(answer)).length} of 4 sent`);
+ const own=[]; for(let i=0;i<4;i+=1) own.push(await exchange(''));
+ record('… and an exchange no person wrote in still ends at Hermes\'s own limit',/reached its limit of 4 messages/.test(own.at(-1)),own.at(-1).slice(0,90));
  // --- 5. A file that did not arrive ----------------------------------------------------------------------------------------------
  // The work folder as the Engine reads it: one file there, and one the reply only names.
  docker('exec','-u','0',engine.container,'sh','-c',`mkdir -p /opt/data/work/${MAIN} && echo x > /opt/data/work/${MAIN}/there.pdf && chmod -R a+rX /opt/data/work`);

@@ -1,4 +1,5 @@
-import { api, boardPage, canChange, canvas, cutShort, editRefusal, el, failedWith, madeOf, notice, say, t } from './shared.js';
+import { readOrder } from './read-order.js';
+import { api, boardPage, canChange, canvas, cutShort, editRefusal, el, failedWith, madeOf, notice, say, t, writeIn } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { archiveList, closeOpenMenu } from './list-menu.js';
@@ -13,10 +14,12 @@ import { isAdmin, me, role, visiting } from './who.js';
 import { drawActivity, readActivity } from './activity.js';
 import { held } from './state.js';
 import { holds } from '../folded.mjs';
+import { named } from '../meant.mjs';
 import { labelText, settingWords, visibilityWord } from './activity-words.js';
 import { closeSwitcher, starButton, switcher, toggleStar } from './board-switcher.js';
 import { boardTitle, drawBoardTitle, renameBoard } from './board-name.js';
 import { svgIcon } from './board-menu-icons.js';
+import { drawIn } from './draw-in.js';
 
 /** When this area starts: once every panel of the board menu is in it, the menu is first drawn (../../areas.mjs pageAreas). */
 export const starts = { when: 'menu' };
@@ -58,8 +61,8 @@ Object.assign(held, { menuOpen: false, menuPanel: 'menu', menuSaid: '' });
 // The Labels panel (#1646): what its search holds, and the label being made or edited ({id, name, colour}, id null
 // for a new one), or null while the board's labels are listed.
 export let labelSearch = '', labelEditing = null;
-Object.assign(held, { activityTab: 'all', activity: null, activityMore: false, activityTurn: 0 });
-let archive = null, archiveTab = 'cards', archiveQuery = '', archiveTurn = 0, archiveSearch = 0, confirmDelete = null;
+Object.assign(held, { activityTab: 'all', activity: null, activityMore: false });
+let archive = null, archiveTab = 'cards', archiveQuery = '', archiveSearch = 0, confirmDelete = null;
 const chosen = { cards: new Set(), lists: new Set() };
 // A board whose Company editing is on is joined unasked by a Member of the Company who reads it.
 const joinButton = el('button', { type: 'button', class: 'join-button primary', id: 'join-button', text: t('joinBoard'), onclick: async () => {
@@ -89,15 +92,19 @@ const nextStep = el('p', { class: 'next-step', id: 'next-step', hidden: true });
 const drawer = el('aside', { class: 'board-menu', id: 'board-menu', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'board-menu-title', hidden: true });
 const closedBanner = el('div', { class: 'closed-banner', id: 'closed-banner', role: 'status', hidden: true });
 
+/** The next step, said unless something else says it: a closed board's banner, or the request to join already made (#5189). */
+export function drawNextStep() {
+  nextStep.hidden = canChange || closed || Boolean(people?.you.asked);
+  if (!nextStep.hidden) { nextStep.textContent = editRefusal(); if (!nextStep.isConnected) tools.after(nextStep); }
+}
+
 /** What is drawn from the board's read beside its lists: its name, star, join button, closed banner and open drawer. */
 export function drawHead() {
   if (!held.board) return;
   drawBoardTitle();
   drawFacepile();
   watchEye.hidden = !held.board.you?.watching;
-  // A closed board's banner says it already.
-  nextStep.hidden = canChange || closed;
-  if (!nextStep.hidden) { nextStep.textContent = editRefusal(); if (!nextStep.isConnected) tools.after(nextStep); }
+  drawNextStep();
   starButton.setAttribute('aria-pressed', String(Boolean(held.board.you?.starred)));
   starButton.setAttribute('aria-label', t(held.board.you?.starred ? 'unstarBoard' : 'starBoard'));
   starButton.title = t(held.board.you?.starred ? 'unstarBoard' : 'starBoard');
@@ -133,7 +140,7 @@ function openBoardMenu(panelName) {
   morePanels.find(one => one.name === panelName)?.open?.();
   drawBoardMenu();
   // A panel still loading its contents has none to focus: its Back button is, so Escape still reaches the drawer.
-  (drawer.querySelector('.panel-body input, .panel-body textarea, .panel-body .menu-item, .panel-body button') || document.getElementById('board-menu-back'))?.focus();
+  writeIn(drawer.querySelector('.panel-body input, .panel-body textarea, .panel-body .menu-item, .panel-body button') || document.getElementById('board-menu-back'));
 }
 /** The menu stands under the ⋯ that opened it, its end at the button's end, inside the window (design-reference-layout's
  * board menu, `align: 'end'`); on a phone it is the window's width (work-menus.css). */
@@ -189,7 +196,7 @@ export function drawBoardMenu() {
   const body = el('div', { class: 'panel-body' });
   (more?.draw ?? { menu: drawMenuItems, about: drawAbout, visibility: drawVisibilityPanel, settings: drawSettings, labels: drawLabels, activity: drawActivity, archived: drawArchive, copy: drawCopy, close: drawClose, delete: drawDelete }[held.menuPanel])(body);
   if (held.menuSaid) body.append(el('p', { class: 'share-said', role: 'status', text: held.menuSaid }));
-  drawer.replaceChildren(head, body);
+  drawIn(drawer, head, body);
   placeMenu();
   if (focused) { const again = document.getElementById(focused); again?.focus(); if (caret && again && typeof again.setSelectionRange === 'function') again.setSelectionRange(...caret); }
 }
@@ -277,22 +284,25 @@ function drawLabels(body) {
   }
   const search = el('input', { type: 'search', id: 'board-labels-search', value: labelSearch, placeholder: t('searchLabels'), 'aria-label': t('searchLabels'), dir: 'auto' });
   search.addEventListener('input', () => { labelSearch = search.value; drawBoardMenu(); });
-  const shown = held.board.labels.filter(label => holds(labelText(label), labelSearch));
-  const edit = label => { labelEditing = { id: label.id, name: label.name, colour: label.colour }; drawBoardMenu(); drawer.querySelector('.panel-body input')?.focus(); };
+  const shown = named(held.board.labels, labelSearch, (label, words) => holds(labelText(label), words));
+  const edit = label => { labelEditing = { id: label.id, name: label.name, colour: label.colour }; drawBoardMenu(); writeIn(drawer.querySelector('.panel-body input')); };
   body.append(...[search,
     shown.length ? el('ul', { class: 'picks labels' }, shown.map(label => el('li', {}, chip(label),
       canChange && !label.id.startsWith('pending-') ? el('button', { type: 'button', class: 'edit', id: `edit-label-${label.id}`, 'aria-label': t('editLabel', labelText(label)), text: '✎', onclick: () => edit(label) }) : null)))
       : el('p', { class: 'empty', text: held.board.labels.length ? t('noMatches') : t('noLabels') }),
     canChange ? el('button', { type: 'button', class: 'wide', id: 'create-label', text: t('createLabel'), onclick: () => {
-      labelEditing = { id: null, name: labelSearch.trim(), colour: 'green' }; drawBoardMenu(); drawer.querySelector('.panel-body input')?.focus(); } }) : null,
+      labelEditing = { id: null, name: labelSearch.trim(), colour: 'green' }; drawBoardMenu(); writeIn(drawer.querySelector('.panel-body input')); } }) : null,
     colourBlindSwitch()].filter(Boolean));
 }
 async function toggleWatch() {
   const watching = !held.board.you.watching;
   held.board.you.watching = watching;
   drawBoardMenu();
-  try { await api('PUT', `boards/${boardId}/watch`, { watching }); }
-  catch (error) { held.board.you.watching = !watching; held.menuSaid = failedWith(error); drawBoardMenu(); }
+  // A write of the board as any other, so a read of the board asked before the press never takes it back (#4455).
+  // A refusal is said in the menu.
+  if (await write('PUT', `boards/${boardId}/watch`, { watching }, { answered: error => { held.menuSaid = failedWith(error); return true; } }) || !held.board) return;
+  if (held.board.you.watching === watching) held.board.you.watching = !watching;
+  drawBoardMenu();
 }
 
 // About this board: who made it and when, its Admins, and its description, which its Members and Admins change.
@@ -305,7 +315,7 @@ function drawAbout(body) {
     admins ? el('ul', { class: 'people about-admins' }, admins.map(one => el('li', {}, el('span', { class: 'about-face', 'aria-hidden': 'true', text: initials(one.name) }), el('bdi', { text: one.name })))) : el('p', { class: 'empty', text: '…' }),
     el('h3', { text: t('description') }));
   if (!canChange) { body.append(el('p', { class: 'description', dir: 'auto', text: held.board.description || t('noDescription') })); return; }
-  const text = el('textarea', { id: 'board-description', rows: '6', maxlength: '16384', dir: 'auto', 'aria-label': t('description'), placeholder: t('boardDescriptionPlaceholder') });
+  const text = el('textarea', { id: 'board-description', 'data-pasted': 'words', rows: '6', maxlength: '16384', dir: 'auto', 'aria-label': t('description'), placeholder: t('boardDescriptionPlaceholder') });
   // What is typed and not yet saved stays while the panel is drawn again; a description changed elsewhere shows
   // only in a box not being edited.
   const typed = document.getElementById('board-description');
@@ -370,8 +380,9 @@ const archivedPath = (asked, after) => {
   const query = new URLSearchParams({ ...(asked.trim() ? { q: asked } : {}), ...(after ? { after } : {}) }).toString();
   return `boards/${boardId}/archived${query ? `?${query}` : ''}`;
 };
+const archiveReads = readOrder();
 export async function readArchived(more = false) {
-  const turn = ++archiveTurn, asked = archiveQuery, wanted = (archive?.cards.length ?? 0) + (more ? 1 : 0);
+  const mine = archiveReads.anew(), asked = archiveQuery, wanted = (archive?.cards.length ?? 0) + (more ? 1 : 0);
   try {
     const read = await api('GET', archivedPath(asked));
     while (read.next && read.cards.length < wanted) {
@@ -379,13 +390,13 @@ export async function readArchived(more = false) {
       read.cards.push(...older.cards); read.next = older.next;
     }
     // An answer to a search the person has changed meanwhile is not taken for the one they search now (#1690).
-    if (turn !== archiveTurn || asked !== archiveQuery) return;
+    if (asked !== archiveQuery || !archiveReads.draw(mine)) return;
     archive = read;
     // What was chosen and is no longer there is no longer chosen.
     const there = new Set(read.cards.map(one => one.id));
     for (const id of chosen.cards) if (!there.has(id)) chosen.cards.delete(id);
     for (const id of chosen.lists) if (!held.board?.archivedLists.some(one => one.id === id)) chosen.lists.delete(id);
-  } catch { if (turn === archiveTurn && asked === archiveQuery) held.menuSaid = t('loadFailed'); }
+  } catch { if (!archiveReads.older(mine) && asked === archiveQuery) held.menuSaid = t('loadFailed'); }
   if (held.menuPanel === 'archived') drawBoardMenu();
 }
 /** The most items one act takes (store/board-menu.mjs archivedPage): more are sent a part at a time. */
@@ -427,7 +438,7 @@ function drawArchive(body) {
   // The lists are the page's own archived lists, an archive still on its way included, so one is restored at once;
   // the cards, which the page does not hold, are the archive's read.
   const said = archiveQuery.replace(/\s+/g, ' ');
-  const items = archiveTab === 'lists' ? held.board.archivedLists.filter(list => holds(list.name, said)) : archive?.cards ?? null;
+  const items = archiveTab === 'lists' ? named(held.board.archivedLists, said, (list, words) => holds(list.name, words)) : archive?.cards ?? null;
   const picked = chosen[archiveTab];
   const panel = el('div', { id: 'archive-list', role: 'tabpanel', 'aria-labelledby': `archive-${archiveTab}` });
   if (!items) panel.append(el('p', { class: 'empty', text: '…' }));

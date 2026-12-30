@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, boardPage, cutShort, el, failedWith, t } from './shared.js';
 import { boardId } from './board.js';
 import { drawBoardMenu, morePanels, showPanel } from './board-menu.js';
@@ -18,11 +19,15 @@ const receiving = boardPage.dataset.receiving === 'true';
 let address, sending = false, changing = false;
 const adds = () => ['admin', 'member'].includes(held.board?.you?.role);
 
+const addressReads = readOrder();
 async function readAddress() {
   address = undefined;
   if (!adds()) return;
   try {
-    const [read, settings] = await Promise.all([api('GET', `boards/${boardId}/email`), api('GET', 'email').catch(() => ({ sending: false }))]);
+    // An address renewed while this read was on its way is the newer one, and stays.
+    const taken = await addressReads.take(() => Promise.all([api('GET', `boards/${boardId}/email`), api('GET', 'email').catch(() => ({ sending: false }))]));
+    if (!taken) return;
+    const [read, settings] = taken.answer;
     address = read; sending = Boolean(settings.sending);
   } catch { held.menuSaid = t('boardEmailFailed'); }
   if (held.menuPanel === 'email') drawBoardMenu();
@@ -37,7 +42,8 @@ async function change(method, path, body, said) {
     held.menuSaid = said;
     // Saved with its answer cut (#3618): the address is read back as the store holds it, the renewed one too; unread,
     // it is said saved.
-    if (cutShort(answer)) answer = await api('GET', `boards/${boardId}/email`).catch(() => { held.menuSaid = t('changeCutShort'); return {}; });
+    addressReads.fence();
+    if (cutShort(answer)) answer = (await addressReads.take(() => api('GET', `boards/${boardId}/email`)).catch(() => { held.menuSaid = t('changeCutShort'); }))?.answer ?? {};
     if (answer.address) address = answer;
   }
   catch (error) { held.menuSaid = error?.status >= 500 || !error?.status ? t('boardEmailFailed') : failedWith(error); }

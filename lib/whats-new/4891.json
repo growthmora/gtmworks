@@ -1,0 +1,8 @@
+{
+ "issue": 4891,
+ "date": "2026-12-24",
+ "en": {
+  "title": "A long label on the Plan board's Table stays inside its colour",
+  "body": "In the workspace's Table and in Your cards, a label with a long name stays on one line inside its coloured chip and ends in … where its column is too narrow, instead of breaking over the label next to it."
+ }
+}

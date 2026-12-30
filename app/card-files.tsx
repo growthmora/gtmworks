@@ -1,21 +1,24 @@
 'use client';
-import { lazy, Suspense, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
+import { later } from '@/lib/later';
 import type { CardFile } from '@/lib/company-card.mjs';
 import { boardChoice, boardQuery } from '@/app/board-read';
 import './card-files.css';
 import { counted } from '@/lib/i18n.mjs';
 import { filePreviewKind } from '@/lib/file-preview.mjs';
+import { pressedHere, stepsIn } from '@/app/preview-dialog';
 
 // A Card's files (spec #831, #843; design-reference-card: cwSideHTML's files row, cwFiles, fileChip, cwResultHTML's
 // .cw-files). The details list every file of the Card, a person's and those its Agent named, each a chip that downloads
 // it through gtmworks (/c/<slug>/files/board/<card>/<key>), under who added it; an image is a thumbnail of itself above
-// its chip, and a file the Library previews opens in that read-only preview first (#2984). An Agent's file whose work
+// its chip, and an image or a file the Library previews opens in that read-only preview first (#2984, #5393), where the
+// others of the list that open there are a press away. An Agent's file whose work
 // sandbox is stopped is listed and says it cannot be read now. A Member who may write adds files with the row's button; a file past the Engine's cap is refused here, by name and with the cap named,
 // before any byte is sent, and the route refuses it again.
 
 // The Library's read-only preview, loaded only when a file is opened in it.
-const FilePreview=lazy(()=>import('./agent-file-preview').then(found=>({default:found.FilePreview})));
+const FilePreview=later(()=>import('./file-preview'),file=>file.FilePreview);
 // The kinds that preview draws from a file's name (lib/file-preview.mjs): text, Markdown, a CSV and a workbook.
 const previews=(name:string)=>['text','table','sheet'].includes(filePreviewKind(name,''));
 
@@ -24,39 +27,43 @@ const limitMb=25;
 const limit=limitMb*1024*1024;
 type Say=(key:string,...values:unknown[])=>string;
 
-function FileChip({file,href,c,who}:{file:CardFile,href:string,c:Say,who?:string}) {
- const [previewing,setPreviewing]=useState(false);
- const chip=useRef<HTMLButtonElement>(null);
+// A file that opens here, with Download in the preview's foot; any other downloads from its chip.
+const opens=(file:CardFile)=>file.state==='ready'&&(!!file.image||previews(file.name));
+
+function FileChip({file,href,c,who,onOpen}:{file:CardFile,href:string,c:Say,who?:string,onOpen:()=>void}) {
  if(file.state!=='ready') return <span className="file-chip cw-file is-off" aria-disabled="true" title={who}><ShellIcon name="file"/><bdi dir="auto">{file.name}</bdi></span>;
- // A file the Library previews (text, Markdown, CSV, Excel) opens in its read-only preview, with Download in its foot
- // (#2984, wish #3097); any other file downloads, and an image opens on its own.
- if(previews(file.name)) {
-  const [path,query]=href.split('?');
-  return <>
-   <button ref={chip} type="button" className="file-chip cw-file" aria-label={c('cwFilePreview',file.name)} title={who} onClick={()=>setPreviewing(true)}><ShellIcon name="file"/><bdi dir="auto">{file.name}</bdi></button>
-   {previewing&&<Suspense fallback={null}><FilePreview name={file.name} read={`${path}/preview${query?`?${query}`:''}`} download={href} readOnly={c('cwFileReadOnly')}
-    sub={who?<p className="modal__sub"><bdi>{who}</bdi></p>:null} onClosed={()=>{ setPreviewing(false); requestAnimationFrame(()=>chip.current?.focus()); }}/></Suspense>}
-  </>;
- }
- return <a className="file-chip cw-file" href={href} download={file.image?undefined:file.name} target={file.image?'_blank':undefined} rel={file.image?'noopener':undefined}
-  aria-label={c('cwFileOpen',file.name)} title={who}><ShellIcon name="file"/><bdi dir="auto">{file.name}</bdi></a>;
+ if(file.image) return <a className="file-chip cw-file" href={href} target="_blank" rel="noopener" aria-label={c('cwFilePreview',file.name)} title={who} onClick={event=>openHere(event,onOpen)}><ShellIcon name="file"/><bdi dir="auto">{file.name}</bdi></a>;
+ if(opens(file)) return <button type="button" className="file-chip cw-file" aria-label={c('cwFilePreview',file.name)} title={who} onClick={onOpen}><ShellIcon name="file"/><bdi dir="auto">{file.name}</bdi></button>;
+ return <a className="file-chip cw-file" href={href} download={file.name} aria-label={c('cwFileOpen',file.name)} title={who}><ShellIcon name="file"/><bdi dir="auto">{file.name}</bdi></a>;
 }
+const openHere=(event:MouseEvent,open:()=>void)=>{ if(!pressedHere(event)) return; event.preventDefault(); open(); };
 
 // One file as the details list it: an image's thumbnail above its chip, and a line when it cannot be read now.
-function FileRow({file,href,c,who,onRemove}:{file:CardFile,href:string,c:Say,who:string,onRemove?:()=>void}) {
+function FileRow({file,href,c,who,onOpen,onRemove}:{file:CardFile,href:string,c:Say,who:string,onOpen:()=>void,onRemove?:()=>void}) {
  return <li className="cw-fl" data-file={file.key}>
-  {file.image&&file.state==='ready'&&<a className="file-thumb cw-thumb" href={href} target="_blank" rel="noopener" tabIndex={-1} aria-hidden="true"><img src={href} alt="" loading="lazy"/></a>}
-  <FileChip file={file} href={href} c={c} who={who}/>
+  {file.image&&file.state==='ready'&&<a className="file-thumb cw-thumb" href={href} target="_blank" rel="noopener" tabIndex={-1} aria-hidden="true" onClick={event=>openHere(event,onOpen)}><img src={href} alt="" loading="lazy"/></a>}
+  <FileChip file={file} href={href} c={c} who={who} onOpen={onOpen}/>
   {onRemove&&<button type="button" className="cw-chip__x" aria-label={c('cwFileRemove',file.name)} title={c('cwRemove')} onClick={onRemove}><ShellIcon name="x"/></button>}
   {file.state==='notNow'&&<span className="cw-fl__note">{c('cwFileNotNow')}</span>}
   {file.state==='unservable'&&<span className="cw-fl__note">{c('cwFileUnservable')}</span>}
  </li>;
 }
 
+// A list of files, and the preview the ones that open here open in, one after another.
+function FileList({className,files,href,c,whoOf,removes}:{className:string,files:CardFile[],href:(file:CardFile)=>string,c:Say,whoOf?:(file:CardFile)=>string,removes?:(file:CardFile)=>(()=>void)|undefined}) {
+ const [open,setOpen]=useState<string|null>(null); const list=useRef<HTMLUListElement>(null);
+ const beside=files.filter(opens); const show=(file:CardFile)=>setOpen(file.key); const shown=beside.find(file=>file.key===open);
+ const [path,query]=shown?href(shown).split('?'):[]; const who=shown?whoOf?.(shown):'';
+ // The keyboard goes back to the chip of the file last shown.
+ const closed=()=>{ setOpen(null); requestAnimationFrame(()=>list.current?.querySelector<HTMLElement>(`[data-file="${CSS.escape(open??'')}"] .cw-file`)?.focus()); };
+ return <><ul ref={list} className={className}>{files.map(file=><FileRow key={file.key} file={file} href={href(file)} c={c} who={whoOf?.(file)??''} onOpen={()=>show(file)} onRemove={removes?.(file)}/>)}</ul>
+  {shown&&<FilePreview name={shown.name} {...shown.image?{picture:href(shown)}:{read:`${path}/preview${query?`?${query}`:''}`}} download={href(shown)} saveAs={shown.name} readOnly={c('cwFileReadOnly')}
+   sub={who?<p className="modal__sub"><bdi>{who}</bdi></p>:null} steps={stepsIn(beside,beside.indexOf(shown),show)} onClosed={closed}/>}</>;
+}
+
 /** The files under an Agent's summary or comment: their chips, an image's thumbnail above its own. */
 export function CardFileChips({files,href,c}:{files:CardFile[],href:(file:CardFile)=>string,c:Say}) {
- if(!files.length) return null;
- return <ul className="cw-files">{files.map(file=><FileRow key={file.key} file={file} href={href(file)} c={c} who=""/>)}</ul>;
+ return files.length?<FileList className="cw-files" files={files} href={href} c={c}/>:null;
 }
 
 /** The details' files row, with the button that adds files for a Member who may write. */
@@ -96,7 +103,7 @@ export function CardFilesRow({company,card,files,href,writer,c,whoOf,onAdded,onR
  const addLabel=c('cwAddFiles');
  let row:ReactNode=null;
  if(files.length) row=<div className="cwp cwp--chips cw-files-row" data-label={c('cwFiles')}><span className="cwp__ic" title={c('cwFiles')} aria-hidden="true"><ShellIcon name="clip"/></span><span className="sr-only">{c('cwFiles')}:</span>
-  <ul className="cw-fls">{files.map(file=><FileRow key={file.key} file={file} href={href(file)} c={c} who={whoOf(file)} onRemove={writer&&file.from==='person'?()=>void remove(file):undefined}/>)}</ul>
+  <FileList className="cw-fls" files={files} href={href} c={c} whoOf={whoOf} removes={file=>writer&&file.from==='person'?()=>void remove(file):undefined}/>
   {writer&&<button type="button" className="ib ib--sm" aria-label={addLabel} title={addLabel} disabled={adding} onClick={()=>input.current?.click()}><ShellIcon name="plus"/></button>}</div>;
  else if(writer) row=<div className="cwp cw-files-row" data-label={c('cwFiles')}><button type="button" className="cwp__b is-empty" aria-label={addLabel} title={c('cwFiles')} disabled={adding} onClick={()=>input.current?.click()}>
   <span className="cwp__ic"><ShellIcon name="clip"/></span><span className="cwp__add">{c('cwAdd')}</span></button></div>;

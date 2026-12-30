@@ -47,6 +47,8 @@ spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py'
 module = importlib.util.module_from_spec(spec)
 sys.modules['gtmworks'] = module
 spec.loader.exec_module(module)
+# Each call is in a Turn a person's own message started (ADR 0085, tests/plugin-own-turn.test.mjs).
+module.presses.started = lambda session: module.presses.PERSON
 module.marks.read = lambda session: {'person': '20000000-0000-0000-0000-000000000001', 'until': 9e9, 'access': [], 'unread': False}
 
 asked = {}

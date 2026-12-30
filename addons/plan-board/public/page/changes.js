@@ -29,6 +29,8 @@ export const received = message => {
   inbox.push(message);
   drain();
 };
+/** A change that may be about a card's content or whether it still waits for its reviewer (#5555): content.js follows it. */
+const ofContent = /^(?:card\.(?:content_|described$|attachment_|archived$|restored$|moved$|merged$|deleted$)|list\.(?:archived|restored|moved)$)/;
 /** A rule made, changed or stopped, or a change a rule made (#1392): an open Automation panel reads its rules again. */
 const ofRules = message => Boolean(message.entry?.rule) || /^rule\./.test(message.entry?.kind ?? '');
 /**
@@ -45,6 +47,8 @@ export function drain() {
   if (!held.board || held.loading || behind || busy()) return;
   // A change put on the page from what it held, whose board is read again once it is drawn (apply's 'read').
   let changed = false, ownChanged = false, readAfter = false;
+  const content = [];
+  queueMicrotask(() => { for (const entry of content) held.contentChanged?.(entry); });
   // A change of the open card, anyone's, is in its history: read again once the changes waiting are taken (#1376).
   if (held.opened && !held.cell && inbox.some(message => message.entry?.card === held.opened)) queueMicrotask(readHistory);
   while (inbox.length) {
@@ -53,6 +57,7 @@ export function drain() {
     held.lastChange = message.id;
     // A rule made, changed or stopped, or a change a rule made, reaches an open Automation panel (#1392).
     if (ofRules(message)) held.rulesChanged?.();
+    if (ofContent.test(message.entry?.kind ?? '')) content.push(message.entry);
     // A Plan card changed is no longer old, for card aging (#1381), whoever changed it.
     const aged = message.entry?.card ? touch(message.entry.card, message.entry.at) : false;
     // This page's own change is on it already: the board is drawn again only when a card it changed looks younger.
@@ -381,6 +386,8 @@ function apply({ entry, spreadOut }) {
     // A card front counts its comments (#1378).
     case 'comment.added': case 'comment.deleted': { const found = cardOf(entry.card); if (found) found.card.comments = Math.max(0, (found.card.comments ?? 0) + (entry.kind === 'comment.added' ? 1 : -1)); break; }
     case 'comment.edited': case 'comment.reacted': case 'comment.unreacted': break;
+    // A card's content submitted, taken back, answered or allowed again (#5555) is its own section's (contentChanged, above).
+    case 'card.content_submitted': case 'card.content_withdrawn': case 'card.content_answered': case 'card.content_allowed': break;
     case 'card.watched': case 'card.unwatched': {
       const found = cardOf(entry.card);
       if (!found) return false;

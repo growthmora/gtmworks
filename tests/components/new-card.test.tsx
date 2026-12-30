@@ -4,6 +4,8 @@ import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import type {} from '@vitest/browser-playwright';
 import NewCard from '@/app/c/[slug]/[[...section]]/new-card';
+import { tellBoards } from '@/app/board-kept';
+import { ToastHost } from '@/app/toast';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -115,6 +117,55 @@ test('Add task sends every field Hermes asks once, with one key, and hands the b
  expect(sent[0]).toEqual({ company, key: expect.stringMatching(/^[0-9a-f-]{36}$/), title: 'December ad copy', assignee: 'agent:a2', priority: 3,
   skills: ['translation', 'github-code-review'], workspace_kind: 'worktree', workspace_path: '/srv/repo', parents: ['t_1a2b3c4d'], triage: false, goal_mode: true, goal_max_turns: 12 });
  expect(onMade.mock.calls[0][0]).toMatchObject({ made: 't_0000abcd' });
+});
+
+test('an answer pasted in the title puts its first line there and the rest under the description, and one short line is pasted as before (#5164)', async () => {
+ const sent = engine(); const onMade = vi.fn();
+ const screen = await open({ onMade });
+ const title = screen.getByLabelText('Title'), description = screen.getByLabelText('Description');
+ const paste = (words: string, html = '') => { const data = new DataTransfer(); data.setData('text/plain', words); if (html) data.setData('text/html', html); const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }); title.element().dispatchEvent(event); return event.defaultPrevented; };
+ expect(paste('Autumn captions'), 'one line is the browser’s own paste').toBe(false);
+ await userEvent.fill(description, 'For the shop page.');
+ expect(paste('## Three captions\r\n\r\nOne **idea** each.\n1. فنجان الخريف\n')).toBe(true);
+ await expect.element(title).toHaveValue('Three captions');
+ await expect.element(description).toHaveValue('For the shop page.\n\nOne **idea** each.\n1. فنجان الخريف');
+ // One line longer than a title may be is cut there and whole in the description.
+ await userEvent.fill(title, ''); await userEvent.fill(description, '');
+ const long = `${'word '.repeat(120)}end`;
+ expect(paste(long)).toBe(true);
+ await expect.element(title).toHaveValue(long.slice(0, 500));
+ await expect.element(description).toHaveValue(long);
+ // A paragraph is titled by its first sentence, and stands whole in the description (#5197).
+ await userEvent.fill(title, ''); await userEvent.fill(description, '');
+ const advice = 'Pause the weaker carousel and move EGP 1,500 a day into the brew-guide video, which still leads. Then wait five days before changing the budget again.';
+ expect(paste(advice)).toBe(true);
+ await expect.element(title).toHaveValue('Pause the weaker carousel and move EGP 1,500 a day into the brew-guide video, which still leads');
+ await expect.element(description).toHaveValue(advice);
+ await userEvent.fill(title, ''); await userEvent.fill(description, '');
+ // A brief copied in a document keeps its headings, lists and links; the title is its words alone (#5311).
+ expect(paste('The brief\nWhat we need\nOne email', '<h1><a href="https://example.com/brief">The brief</a></h1><h2>What we need</h2><ul><li>One <b>email</b></li></ul>')).toBe(true);
+ await expect.element(title).toHaveValue('The brief');
+ await expect.element(description).toHaveValue('# [The brief](https://example.com/brief)\n\n## What we need\n\n- One **email**');
+ await expect.element(description).toHaveAttribute('data-pasted', 'markdown');
+ await userEvent.fill(title, ''); await userEvent.fill(description, '');
+ paste('Captions\nOne idea each.');
+ await screen.getByRole('button', { name: 'Add task' }).click();
+ await expect.poll(() => onMade.mock.calls.length).toBe(1);
+ expect(sent[0]).toMatchObject({ title: 'Captions', description: 'One idea each.' });
+});
+
+test('a Task made of a whiteboard node says which node, on every press (#5425)', async () => {
+ const node = { whiteboard: 'b', id: 'n' }; const sent = engine(() => answer({ error: 'boardUnavailable' }, 502)); const screen = await open({ start: { title: 'Print', description: 'From the board', place: 'whiteboard:b:n', node } });
+ for (const presses of [1, 2]) { await screen.getByRole('button', { name: 'Add task' }).click(); await expect.poll(() => sent.length).toBe(presses); }
+ expect(sent.map(body => body.node)).toEqual([node, node]);
+});
+
+test('an answer pasted in the title of a Task made of something else fills both of its fields (#5164)', async () => {
+ engine(); const screen = await open({ start: { title: '', description: 'From the board', place: 'whiteboard:b:n' } });
+ const data = new DataTransfer(); data.setData('text/plain', 'Captions\nOne idea each.');
+ screen.getByLabelText('Title').element().dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+ await expect.element(screen.getByLabelText('Title')).toHaveValue('Captions');
+ await expect.element(screen.getByLabelText('Description')).toHaveValue('From the board\n\nOne idea each.');
 });
 
 test('a workspace with no path is refused before anything is sent, and a folder needs one', async () => {
@@ -313,6 +364,24 @@ test(`a changed retry of a Task already made says so, keeps the dialog, and open
  expect(onOpen.mock.invocationCallOrder[0]).toBeGreaterThan(onClose.mock.invocationCallOrder[0]);
 });
 
+// #4908: the key of a lost answer is kept with the draft, so it goes once the server says what it made.
+test('after a lost answer, a new Task typed in the form opened again is told of the first one once, then added under its own key', async () => {
+ let answers: (() => Response)[] = [() => { throw new TypeError('Failed to fetch'); }, () => answer({ error: 'cardAlreadyMade', made: 't_e22658c0' }, 409), () => answer({ made: 't_0000abcd' })];
+ const sent = engine(() => { const [next, ...rest] = answers; answers = rest; return next(); });
+ const first = await open({ person: 'p-lost' });
+ await userEvent.fill(first.getByLabelText('Title'), 'Eid flyer');
+ await first.getByRole('button', { name: 'Add task' }).click();
+ await expect.element(first.getByRole('alert')).toBeVisible();
+ await first.unmount();
+ const onMade = vi.fn(); const again = await open({ person: 'p-lost', onMade });
+ await userEvent.fill(again.getByLabelText('Title'), 'Price list');
+ await again.getByRole('button', { name: 'Add task' }).click();
+ await expect.element(again.getByRole('alert')).toHaveTextContent('Already added, with what you sent first. Open it to change it.');
+ await again.getByRole('button', { name: 'Add task' }).click();
+ await expect.poll(() => onMade.mock.calls.length).toBe(1);
+ expect(sent[1].key).toBe(sent[0].key); expect(sent[2].key).not.toBe(sent[0].key);
+});
+
 // #1161 (spec #1050): a Task's Business line is a choice, the Company's lines then Whole company, never a typed name. It
 // starts on the line the board is filtered by and sends that line's slug; Whole company sends none. A Company with no
 // lines sees no choice.
@@ -387,4 +456,99 @@ test('a Company with no lines sees no line choice', async () => {
  await expect.element(screen.getByRole('button', { name: 'Agent: No one yet' })).toBeVisible();
  await expect.element(screen.getByRole('button', { name: /^Business line/ })).not.toBeInTheDocument();
  expect(screen.container.ownerDocument.querySelector('.nc-dlg')?.textContent).not.toMatch(/project|line/i);
+});
+
+// #4908: a description beside the title, what each Task alone runs on under Advanced, and the words kept in the browser.
+const person = '20000000-0000-0000-0000-000000000001';
+test('a description, a model and a thinking level are sent with the Task', async () => {
+ const sent: Record<string, unknown>[] = []; const onMade = vi.fn();
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  if (init?.method === 'POST') { sent.push(JSON.parse(String(init.body))); return answer({ made: 't_0000abcd', cards: [], main: null }); }
+  return answer(url.startsWith('/api/board/card/models') ? { providers: [{ slug: 'openrouter', label: 'OpenRouter', models: ['fake-model'] }] } : choices);
+ });
+ const screen = await open({ onMade });
+ await screen.getByLabelText('Title').fill('December ad copy');
+ await screen.getByLabelText('Description').fill('Three ads, one image each');
+ await screen.getByText('Advanced').click();
+ await screen.getByLabelText('Model').selectOptions('fake-model');
+ await screen.getByLabelText('Thinking').selectOptions('High');
+ await screen.getByRole('button', { name: 'Add task' }).click();
+ await expect.poll(() => onMade.mock.calls.length).toBe(1);
+ expect(sent[0]).toMatchObject({ title: 'December ad copy', description: 'Three ads, one image each', model: 'fake-model', provider: 'openrouter', effort: 'high' });
+});
+
+test('the title and description wait in the browser until the Task is made or Cancel is pressed', async () => {
+ localStorage.clear(); engine();
+ const first = await open({ person });
+ await first.getByLabelText('Title').fill('December ad copy');
+ await first.getByLabelText('Description').fill('Three ads');
+ await userEvent.keyboard('{Escape}');
+ await first.unmount();
+ const second = await open({ person });
+ await expect.element(second.getByLabelText('Title')).toHaveValue('December ad copy');
+ await expect.element(second.getByLabelText('Description')).toHaveValue('Three ads');
+ await second.getByRole('button', { name: 'Cancel' }).click();
+ await second.unmount();
+ const third = await open({ person });
+ await expect.element(third.getByLabelText('Title')).toHaveValue('');
+ await expect.element(third.getByLabelText('Description')).toHaveValue('');
+});
+
+test('after an answer that never came, the Task added from the kept words goes with the key it was first sent with', async () => {
+ localStorage.clear();
+ const sent = engine(() => { throw new Error('offline'); });
+ const first = await open({ person });
+ await first.getByLabelText('Title').fill('December ad copy');
+ await first.getByRole('button', { name: 'Add task' }).click();
+ await expect.element(first.getByRole('alert')).toBeVisible();
+ await first.unmount();
+ const again = engine();
+ const second = await open({ person });
+ await second.getByRole('button', { name: 'Add task' }).click();
+ await expect.poll(() => again.length).toBe(1);
+ expect(again[0].key).toBe(sent[0].key);
+});
+
+test('a kept folder starts as the board\'s own, and a temporary workspace sends none', async () => {
+ localStorage.clear(); tellBoards(company, { boards: [{ slug: 'default', name: 'Default', total: 0, folder: '/work/rs-learning' }] });
+ const sent = engine();
+ const screen = await open();
+ await screen.getByLabelText('Title').fill('Platform reel');
+ await expect.element(screen.getByLabelText('Workspace')).toHaveDisplayValue('Temporary: files deleted when done');
+ await screen.getByLabelText('Workspace').selectOptions('dir');
+ await expect.element(screen.getByLabelText('Path')).toHaveValue('/work/rs-learning');
+ await screen.getByLabelText('Workspace').selectOptions('scratch');
+ await screen.getByRole('button', { name: 'Add task' }).click();
+ await expect.poll(() => sent.length).toBe(1);
+ expect(sent[0]).not.toHaveProperty('workspace_path');
+ tellBoards(company, { boards: [] });
+});
+
+test('an estimate is asked only by its button, says it is a rough guess, and a failure says so there', async () => {
+ let guess: object = { tokens: 42000, size: 'M', why: 'Three ads.' }; const asked: unknown[] = [];
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  if (url.startsWith('/api/board/card/estimate')) { asked.push(JSON.parse(String(init?.body))); return answer(guess); }
+  return answer(url.startsWith('/api/board/card/models') ? { providers: [] } : choices);
+ });
+ const screen = await open();
+ await screen.getByLabelText('Title').fill('December ad copy');
+ await screen.getByText('Advanced').click();
+ expect(asked).toEqual([]);
+ await screen.getByRole('button', { name: 'Estimate the work' }).click();
+ await expect.element(screen.getByText('Rough guess: medium, about 42K tokens')).toBeVisible();
+ expect(asked).toEqual([{ company, title: 'December ad copy', description: '' }]);
+ // The words changed: the guess was not of these.
+ await screen.getByLabelText('Description').fill('Only one ad');
+ await expect.element(screen.getByText(/Rough guess/)).not.toBeInTheDocument();
+ guess = { declined: true };
+ await screen.getByRole('button', { name: 'Estimate the work' }).click();
+ await expect.element(screen.getByText('No estimate came back. Try again.')).toBeVisible();
+});
+
+test('a Task nothing will start says so as the form closes, in gtmworks\'s words', async () => {
+ engine(() => answer({ made: 't_0000abcd', waits: true, cards: [], main: null }));
+ const screen = await render(<><ToastHost/><LooksProvider looks={{ agents: {}, removed: {} }}><NewCard company={company} tasks={tasks} onClose={() => {}} onMade={() => {}}/></LooksProvider></>);
+ await screen.getByLabelText('Title').fill('December ad copy');
+ await screen.getByRole('button', { name: 'Add task' }).click();
+ await expect.element(page.getByText('Added, but it waits: tasks aren’t being started on this server now. Whoever runs it can turn that on.')).toBeVisible();
 });

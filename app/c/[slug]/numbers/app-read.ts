@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { readOrder } from '@/lib/read-order';
+import { useCallback, useEffect, useState } from 'react';
 import { useBack } from '@/app/use-back';
 import type { Period } from '@/lib/numbers.mjs';
 import { browserZone } from '@/lib/time-zone.mjs';
@@ -19,14 +20,15 @@ export type AppRead<T>={read:T|{state:'unread'}|null,reading:boolean,again:(fres
  * what is shown, which says when it was read. */
 const keptFor=15*60000;
 export function useAppRead<T extends {state:string}>(path:string,company:string,period:Period,more='',after?:string|null):AppRead<T> {
- const [read,setRead]=useState<T|{state:'unread'}|null>(null); const [reading,setReading]=useState(true); const latest=useRef(0);
+ const [read,setRead]=useState<T|{state:'unread'}|null>(null); const [reading,setReading]=useState(true); const [reads]=useState(readOrder);
  const load=useCallback((fresh:boolean,behind=false)=>{
-  const own=++latest.current;
-  return ask<T>(`${path}?company=${encodeURIComponent(company)}&period=${period}${more}${fresh?'&fresh=1':''}&tz=${encodeURIComponent(browserZone()??'')}`)
-   .then(answer=>{ if(own===latest.current) { if(answer&&(!behind||answer.state!=='unread')) setRead(answer); else if(!behind) setRead({state:'unread'}); setReading(false); } });
- },[path,company,period,more]);
- useEffect(()=>{ if(after===null) return; void load(false); const kept=latest; return ()=>{ kept.current++; }; },[load,after]);
- useBack(()=>{ if(after===undefined) void load(false,true); },keptFor);
- const again=useCallback((fresh:boolean)=>{ setReading(true); void load(fresh); },[load]);
+  // A person's "Read again" is a new question: what was asked before it does not answer it.
+  if(!behind) reads.fence();
+  return reads.ask(()=>ask<T>(`${path}?company=${encodeURIComponent(company)}&period=${period}${more}${fresh?'&fresh=1':''}&tz=${encodeURIComponent(browserZone()??'')}`),
+   answer=>{ if(!behind||answer.state!=='unread') setRead(answer); setReading(false); },{failed:()=>{ if(!behind) setRead({state:'unread'}); setReading(false); }});
+ },[path,company,period,more,reads]);
+ useEffect(()=>{ if(after===null) return; load(false); return ()=>{ reads.fence(); }; },[load,after,reads]);
+ useBack(()=>{ if(after===undefined) load(false,true); },keptFor);
+ const again=useCallback((fresh:boolean)=>{ setReading(true); load(fresh); },[load]);
  return {read,reading,again};
 }

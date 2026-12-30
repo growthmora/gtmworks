@@ -1,4 +1,4 @@
-import { canChange, canvas, shortcutsOn } from './shared.js';
+import { boxes, canChange, canvas, fromButton, shortcutsOn, typing, within } from './shared.js';
 import { cardOf, cardWindow, closeCard, drawCard, hovered, myself, openCard, toggleMember } from './card.js';
 import { stepViewer } from './attachments.js';
 import { toggleLabelNames } from './lists.js';
@@ -40,13 +40,14 @@ export function cardKeys(event, card, list, archived = false) {
   if (held.viewing && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) { event.preventDefault(); stepViewer(card, event.key === 'ArrowRight' ? 1 : -1); return; }
   // The person's setting turns the board's single-key shortcuts off (#1841); Tab and Escape still work.
   if (!shortcutsOn()) return;
-  if (event.target.closest('input, textarea, select, .popover, .card-history')) return;
+  if (event.target.closest('input, textarea, select, .popover')) return;
   if (event.key === ' ' && canChange && !archived && !card.mirrorOf && event.target === event.currentTarget) { event.preventDefault(); toggleMember(card, myself); return; }
-  // The letters and marks that act on a card (#1391, shortcuts.js); Z and Shift+Z are the board's, with a card open too.
-  if (!archived && event.target === event.currentTarget && cardShortcut(event, card, list, { open: true })) { event.preventDefault(); return; }
+  // The letters and marks that act on a card (#1391, shortcuts.js), from the card or a button of it (#5455); Z and Shift+Z
+  // are the board's, with a card open too.
+  if (!archived && (event.target === event.currentTarget || fromButton(event, event.currentTarget)) && cardShortcut(event, card, list, { open: true })) { event.preventDefault(); return; }
   const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1 }[event.key];
-  // An archived card is out of its list: the arrows go nowhere from it.
-  if (!step || archived) return;
+  // An archived card is out of its list: the arrows go nowhere from it, nor from among its comments.
+  if (!step || archived || event.target.closest('.card-history')) return;
   // The cards the board's filter hides are passed over (#1390), the open card itself kept as the place to step from.
   const walked = list.cards.filter(one => one === card || shown(one));
   const next = walked[walked.indexOf(card) + step];
@@ -71,7 +72,8 @@ export function start() {
   // front with focus to the next or previous card of its list, and to the card at the same place in the list beside it.
   document.addEventListener('keydown', event => {
     if (held.opened || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || !shortcutsOn()) return;
-    if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable], button')) return;
+    // From a button too (#5455), but for Enter and Space; a box and a menu keep their keys.
+    if (typing(event.target) || within(event.target, boxes) || within(event.target, 'button') && !fromButton(event)) return;
     const front = event.target.closest?.('[data-card]');
     // `;` shows the labels' names on every card front, or bars alone (#1378). The key's place is read too, so an Arabic
     // keyboard, which writes another letter there, works the same.

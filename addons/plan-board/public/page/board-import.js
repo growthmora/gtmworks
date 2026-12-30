@@ -1,4 +1,6 @@
+import { readOrder } from './read-order.js';
 import { api, cutShort, el, locale, madeOf, say, t } from './shared.js';
+import { calledApart } from './faces.js';
 import { roleWord } from './activity-words.js';
 import './workspace.js';
 
@@ -41,15 +43,21 @@ function chooseFile() {
   root.replaceChildren(form, said);
 }
 
-/** The person of the Company matched to one of the export's people at first: one with the same name, or none. */
-const sameName = (person, company) => company.find(one => one.name.trim().toLocaleLowerCase() === person.name.trim().toLocaleLowerCase());
+/**
+ * The person of the Company matched to one of the export's people at first: the one with the same name, or none. Of two
+ * with that name, the one with the same username too, or none: the Administrator chooses, no one is guessed for them.
+ */
+const sameName = (person, company) => {
+  const named = company.filter(one => one.name.trim().toLocaleLowerCase() === person.name.trim().toLocaleLowerCase());
+  return named.length > 1 ? named.find(one => one.username && one.username === person.username?.toLowerCase()) : named[0];
+};
 
 /** The second step: each of the export's people matched, the key and token, the new board's name, and Import. */
 function matching(exported, preview) {
   const rows = preview.people.map(person => {
     const found = sameName(person, preview.company);
     const choice = el('select', { id: `match-${person.id}`, 'aria-label': t('importMatchLabel', person.name), 'data-person': person.id },
-      el('optgroup', { label: t('importMatchPeople') }, preview.company.map(one => el('option', { value: `person:${one.id}`, selected: found?.id === one.id, text: one.name }))),
+      el('optgroup', { label: t('importMatchPeople') }, preview.company.map(one => el('option', { value: `person:${one.id}`, selected: found?.id === one.id, text: calledApart(one) }))),
       el('option', { value: 'guest', text: t('importMatchGuest') }),
       el('option', { value: 'name', selected: !found, text: t('importMatchName') }));
     const email = el('input', { id: `guest-${person.id}`, type: 'email', dir: 'ltr', maxlength: '120', autocomplete: 'off', disabled: true });
@@ -129,16 +137,19 @@ async function bringFiles(board, files, credential, progress) {
   return last;
 }
 
+const reportReads = readOrder();
+/** The report as it is now, the newest asked. */
+const readReport = async board => { const taken = await reportReads.take(() => api('GET', `imports/${board}`)); if (!taken) throw new Error('read again meanwhile'); return taken.answer; };
 /** The last step: the board's files brought in when a key was given, then its report, read again as it is now. */
 async function report(board, guests = [], credential = null) {
   const progress = el('p', { class: 'note', id: 'import-progress', role: 'status' });
   root.replaceChildren(progress);
   let read;
   try {
-    read = await api('GET', `imports/${board}`);
+    read = await readReport(board);
     if (credential?.key && read.files.length) {
       await bringFiles(board, read.files, credential, progress);
-      read = await api('GET', `imports/${board}`);
+      read = await readReport(board);
     }
   } catch {
     // The board is in: its Guests' links, shown once, stay on the page with a way to read its report again.

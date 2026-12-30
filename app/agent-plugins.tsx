@@ -1,4 +1,6 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
+import { sendAct, withinLimit } from '@/lib/within-limit';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { AgentPlugin } from '@/lib/engine/agent-plugins.mjs';
@@ -11,37 +13,50 @@ import { SubLabel } from './settings-page-parts';
 // that does not run is switched off again by itself, and its row says so. A new one is offered by the Agent in a chat.
 type Read={state:'reading'|'found'|'failed'|'older',own:boolean,plugins:AgentPlugin[]};
 const nothing:Read={state:'reading',own:true,plugins:[]};
-async function fetchPlugins(company:string,agent:string):Promise<Read> {
+// The server waits up to a minute for the Engine's gateway (`settleTime`, lib/engine/agent-plugins.mjs), so this waits a little longer.
+const answerWithin=75_000;
+// A change is proved in both Engine processes: the switch, its two proofs and the keep have a minute each (`settleTime`), and an Engine
+// that stopped answering is waited for twice, to switch the plugin off and to be rid of it, two minutes each (`back` and a last ask).
+const changeWithin=500_000;
+async function fetchPlugins(company:string,agent:string,asked:AbortSignal):Promise<Read> {
  try {
-  const response=await fetch(`/api/agent-plugins?${new URLSearchParams({company,agent})}`,{cache:'no-store'});
-  const body=await response.json().catch(()=>({})) as {own?:boolean,plugins?:AgentPlugin[],error?:string};
-  return response.ok&&Array.isArray(body.plugins)?{state:'found',own:body.own!==false,plugins:body.plugins}:{...nothing,state:body.error===agentsOlder?'older':'failed'};
+  return await withinLimit(asked,async signal=>{
+   const response=await fetch(`/api/agent-plugins?${new URLSearchParams({company,agent})}`,{cache:'no-store',signal});
+   const body=await response.json().catch(()=>({})) as {own?:boolean,plugins?:AgentPlugin[],error?:string};
+   return response.ok&&Array.isArray(body.plugins)?{state:'found',own:body.own!==false,plugins:body.plugins}:{...nothing,state:body.error===agentsOlder?'older':'failed'};
+  },answerWithin);
  } catch { return {...nothing,state:'failed'}; }
 }
 const tiers={official:'agentPluginsOfficial',verified:'agentPluginsVerified',community:'agentPluginsCommunity'};
 
 export function AgentPlugins({company,agent,name,owner}:{company:string,agent:string,name:string,owner:boolean}) {
  const {t}=useI18n();
- const [read,setRead]=useState<Read>(nothing); const [reads,setReads]=useState(0);
+ const [read,setRead]=useState<Read>(nothing); const [asked,setAsked]=useState(0); const [reads]=useState(readOrder);
  // The one plugin being changed, the one whose Remove was pressed once, and what the last change of each came to.
  const [busy,setBusy]=useState(''); const [asking,setAsking]=useState(''); const [said,setSaid]=useState<{of:string,words:string}|null>(null);
  const title=useRef<HTMLElement>(null);
- useEffect(()=>{ let live=true; void fetchPlugins(company,agent).then(found=>{ if(live) setRead(found); }); return ()=>{ live=false; }; },[company,agent,reads]);
+ useEffect(()=>reads.ask(signal=>fetchPlugins(company,agent,signal),setRead),[company,agent,asked,reads]);
+ // Leaving the part cancels the read after a change too (#5054).
+ const left=useRef<AbortSignal>(undefined);
+ useEffect(()=>{ const leaving=new AbortController(); left.current=leaving.signal; return ()=>leaving.abort(); },[company,agent]);
  const change=async(plugin:AgentPlugin,action:'switch'|'remove')=>{
   if(busy) return;
   setBusy(plugin.name); setAsking(''); setSaid(null);
   let words=t('agentPluginsFailed');
   try {
-   const response=await fetch('/api/agent-plugins',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,plugin:plugin.name,action,...(action==='switch'?{on:!plugin.on}:{})})});
-   const body=await response.json().catch(()=>({})) as {state?:string,why?:string,said?:string,error?:string};
-   words=response.ok?body.state==='off'&&body.why?t('agentPluginsStopped',body.why):'':body.error===agentsOlder?t('agentsOlder'):body.said||words;
-  } catch { /* said below */ }
-  setRead(await fetchPlugins(company,agent)); setBusy('');
+   const {ok,body}=await sendAct<{state:string,why:string,said:string,error:string}>('/api/agent-plugins',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,plugin:plugin.name,action,...(action==='switch'?{on:!plugin.on}:{})})},changeWithin);
+   words=ok?body.state==='off'&&body.why?t('agentPluginsStopped',body.why):'':body.error===agentsOlder?t('agentsOlder'):body.said||words;
+  // No answer came: it may be done, which is said now, and the list read again says.
+  } catch { words=t('agentPluginsLost'); setSaid({of:plugin.name,words}); }
+  // The list as it is after the change: one read before it, landing late, does not switch the plugin back.
+  const after=await reads.take(signal=>fetchPlugins(company,agent,signal),left.current); if(after?.answer) setRead(after.answer);
+  setBusy('');
   setSaid(words?{of:plugin.name,words}:null);
   // The row that was removed took the focus with it.
-  if(action==='remove'&&!words) title.current?.querySelector<HTMLElement>('h5')?.focus();
+  const gone=after?.answer?.state==='found'&&!after.answer.plugins.some(one=>one.name===plugin.name);
+  if(action==='remove'&&(!words||gone)) title.current?.querySelector<HTMLElement>('h5')?.focus();
  };
- const again=()=>{ setRead(nothing); setReads(count=>count+1); };
+ const again=()=>{ setRead(nothing); setAsked(count=>count+1); };
  const line=(plugin:AgentPlugin)=>said?.of===plugin.name?said.words:plugin.why?t(plugin.on?'agentPluginsNotRunning':'agentPluginsOffSince',plugin.why):plugin.on&&plugin.missing.length?t('agentPluginsMissing',plugin.missing.join(', ')):'';
  return <section className="dp-sec" aria-labelledby="set-h-agentPlugins" ref={title}><SubLabel id="set-h-agentPlugins">{t('agentPluginsTitle')}</SubLabel>
   {read.state==='reading'?<div className="panel-card"><p className="panel-empty" role="status">{t('agentPluginsReading')}</p></div>

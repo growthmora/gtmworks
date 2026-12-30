@@ -19,5 +19,6 @@
   "agentPluginsRemoveLabel": "Remove {0}",
   "agentPluginsRemoveSure": "Remove it",
   "agentPluginsKeep": "Keep",
-  "agentPluginsFailed": "The Engine did not answer. Try again."
+  "agentPluginsFailed": "The Engine did not answer. Try again.",
+  "agentPluginsLost": "No answer came, so this may be done: check the list."
 }

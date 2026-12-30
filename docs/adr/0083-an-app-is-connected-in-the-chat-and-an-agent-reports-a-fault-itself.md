@@ -48,7 +48,8 @@ Amended by #4564 (2026-12-24): and a plugin of Hermes's own catalogue
 8. **What it writes there is checked in code before it leaves** (`gtmworks-plugin/reports.py`, `lib/agent-reports.mjs`): a
    Member's name, the Company's name, an email address, a phone number, a key or the install's own address is refused and named,
    so the Agent writes it again. `ready-for-agent` is refused too: it starts a build, and a page an Agent read must not. A check
-   that cannot be made is a refusal. No other repository is checked.
+   that cannot be made is a refusal. No other repository is checked for private details; what starts a build on one waits for an
+   Administrator's press ([ADR 0089](0089-an-agent-asks-a-person-before-it-starts-a-build.md)).
 
 9. **An Agent offers a Skill it is missing in the same box** (#4563, `gtmworks-plugin/skill_box.py`). Hermes's own request for
    one answers its Desktop alone (`docs/engine-probes/skill-box.md`, K1), so the plugin's tool opens Hermes's card instead,

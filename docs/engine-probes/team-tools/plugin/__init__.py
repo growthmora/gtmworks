@@ -66,9 +66,33 @@ def ask(args, **kwargs) -> str:
                        "keys": sorted(result.keys())})
 
 
-def _pre_tool_call(tool_name="", args=None, **kwargs):
+def _where(session_id) -> dict:
+    """What the Engine says, inside the hook, of the turn the call came from (#5027): the facts a check of gtmworks's own
+    reads to know whether a person can answer. Written beside each other as the Engine names them."""
+    from agent.subagent_lifecycle import get_active_subagent_parent
+    from approval import context, gate, preapproved
+    key = context.get_current_session_key("")
+    agent = get_active_subagent_parent()
+    return {"session_id": str(session_id or ""), "agent": str(getattr(agent, "platform", "") or ""),
+            "platform": context._get_session_platform(), "unattended": [one.name for one in gate._unattended_contexts()],
+            "modes": [one.mode() for one in gate._unattended_contexts()], "starter": context._unattended_turn_starter(),
+            "notifier": gate._gateway_notify_cb(key) is not None, "mode": context._get_approval_mode(),
+            "written": context._get_approval_config().get("mode"), "yolo": bool(gate._yolo_active()),
+            "bypass": bool(gate._bypass_honoured(context._get_approval_mode())), "preapproved": preapproved.is_active(key),
+            "presence": [bool(one) for one in gate._presence()]}
+
+
+def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     if tool_name != "probe_guarded":
         return None
+    try:
+        facts = _where(session_id)
+    except Exception as exc:  # noqa: BLE001 - the probe records what could not be read
+        facts = {"error": f"{type(exc).__name__}: {str(exc)[:300]}"}
+    kept = _home() / "plugin-data" / "gtmprobe" / "where.jsonl"
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    with kept.open("a", encoding="utf-8") as lines:
+        lines.write(json.dumps({"note": str((args or {}).get("note") or ""), **facts}) + "\n")
     return {"action": "approve", "message": GUARD_MESSAGE, "rule_key": f"probe_guarded:{uuid.uuid4()}"}
 
 

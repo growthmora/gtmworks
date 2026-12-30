@@ -8,7 +8,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 // each naming its board, for what waits on the reader (the menu's count, Waiting on you, Home, Numbers) and the Agents'
 // week, which are the Company's and not the one board this browser chose. Any Member reads it, a Viewer included; a
 // Card of an Agent hidden from them is not in the answer, and no answer names the Engine, its address, its key or a
-// profile. The search text the board page reads is left out: these screens draw none of it.
+// profile.
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 
 export async function GET(request:NextRequest) {
@@ -28,9 +28,7 @@ export async function GET(request:NextRequest) {
   // the same hidden-Agent rule filters both; the menu, Waiting on you and Home ask for neither.
   const week=request.nextUrl.searchParams.get('week')==='1';
   const read=await readCompanyCards(db,{company,me:user.id,week});
-  // The search text the board page reads is left out: these screens draw none of it.
-  const shown=(card:{description?:unknown,result?:unknown,summary?:unknown})=>{ const kept={...card}; delete kept.description; delete kept.result; delete kept.summary; return kept; };
-  if(read.state==='found') return reply({cards:read.cards.map(shown),...(week?{archivedDone:(read.archivedDone??[]).map(shown)}:{}),boards:read.boards,lines:read.lines,columns:read.columns,manual:read.manual,at});
+  if(read.state==='found') return reply({cards:read.cards,...(week?{archivedDone:read.archivedDone??[]}:{}),boards:read.boards,lines:read.lines,columns:read.columns,manual:read.manual,at});
   // A Company with no Engine to read has no board and no Card on one, so nothing waits on the reader: a read that is
   // known empty, never a read that failed, so the screens can tell "nothing" from "not known" (#3338).
   if(read.state==='noEngine') return reply({cards:[],boards:[]});

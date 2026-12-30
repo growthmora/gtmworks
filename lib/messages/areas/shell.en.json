@@ -53,5 +53,9 @@
   "askLeadKeyMac": "⌘J",
   "agentCardOpenPage": "Open its page",
   "agentCardTalk": "Talk",
-  "agentCardScreen": "Screen"
+  "agentCardScreen": "Screen",
+  "railWorkGoing": "Work: {0} running, {1} ready",
+  "panelWidthDetails": "Agent details width",
+  "panelWidthBeside": "Width beside the chat",
+  "panelWidthDock": "Dock width"
 }

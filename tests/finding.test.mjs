@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FORM, INTAKE, TICKET, areas, briefParts, closedByOpenPulls, exportsName, fileFinding, untickedFindings } from '../scripts/finding.mjs';
+import { FORM, INTAKE, TICKET, areas, briefParts, closedByOpenPulls, exportsName, fileFinding, namedIdentifiers, untickedFindings } from '../scripts/finding.mjs';
 import { AREA_LABELS, fakeGithub } from './fake-github-issues.mjs';
 
 // #2903, #3130: a wish or a call for Omar a session or a workflow files lands in its area's one open `needs-triage` issue
@@ -401,7 +401,7 @@ test('what the unticked lines of a findings ticket say is each line with the bri
   const { number } = file(gh);
   file(gh, { title: 'The list jumps', body: faultBody({ wrong: 'app/list.tsx jumps.' }) });
   file(gh, { body: faultBody({ wrong: 'app/again.tsx loses it too.' }) });
-  const comments = [...issues[number].comments, 'Seen in app/elsewhere.tsx.'].map(body => ({ body }));
+  const comments = [...issues[number].comments, 'Seen in app/elsewhere.tsx.'].map(body => ({ body, author_association: 'MEMBER', user: { login: 'someone' } }));
   const says = body => untickedFindings(body, comments).filter(text => !text.startsWith('**Home.**'));
   const [first, second] = says(issues[number].body).slice(0, 2);
   assert.match(first, /^The key field loses its focus on save[\s\S]*app\/again\.tsx/);
@@ -409,6 +409,11 @@ test('what the unticked lines of a findings ticket say is each line with the bri
   assert.doesNotMatch(first, /app\/list\.tsx/);
   assert.doesNotMatch(says(issues[number].body).join(), /elsewhere/);
   assert.doesNotMatch(says(issues[number].body.replace('- [ ] The list', '- [x] The list')).join(), /app\/list\.tsx/);
+  // The repository is public: the same words from an account with no place in it are no brief.
+  const from = (author_association, login) => untickedFindings(issues[number].body, comments.map(comment => ({ ...comment, author_association, user: { login } }))).join();
+  for (const place of ['OWNER', 'COLLABORATOR']) assert.match(from(place, 'someone'), /app\/list\.tsx/, place);
+  assert.match(from('NONE', 'github-actions[bot]'), /app\/list\.tsx/);
+  for (const place of ['NONE', 'CONTRIBUTOR', 'FIRST_TIME_CONTRIBUTOR', undefined]) assert.doesNotMatch(from(place, 'github-actions'), /app\/list\.tsx/, String(place));
 });
 
 test('a fault is never written to the triage issue, nor to a ready-for-agent ticket this script did not open, and a wish never to the ticket', () => {
@@ -891,4 +896,81 @@ test('a fault naming an export of a file main lacks names only the pull request 
     assert.doesNotMatch(error.message, /no open pull request holds it/, 'an unread head may hold it');
     return true;
   });
+});
+
+// #5494: the code a fault builds on may be named in any part of its brief, and by its name alone. #5470's **The fix** built on
+// `ChatCounts`, which only the open #5469 held, while the files it named were on `main`: its session waited about 40 minutes.
+const chats = 'app/recent-chats.tsx';
+const beside = { fix: `Do the reading beside both panels, where \`ChatCounts\` (\`${chats}\`) already stands.` };
+const listAlone = 'export function RecentChats() {}\n';
+const withCounts = `${listAlone}export function ChatCounts() {}\n`;
+const chatsPull = head => ({ body: 'Closes #5463', files: ['README.md', { filename: chats, status: 'modified' }], head: { [chats]: head } });
+const chatFault = (parts, onlyPull = withCounts, main = { [chats]: listAlone }) => {
+  const github = fakeGithub({}, { main: { ...onMain, ...main }, pulls: [chatsPull(onlyPull), { body: 'Another', files: ['README.md'] }] });
+  return { ...github, run: () => file(github.gh, { body: faultBody({ wrong: `The step stands in \`${chats}\`.`, ...parts }) }) };
+};
+
+test('a fault whose fix builds on a name only an open pull request holds is refused with exit code 2, naming it; the same brief with the name on main is filed', () => {
+  const { run, issues, calls } = chatFault(beside);
+  assert.throws(run, error => {
+    assert.equal(error.exitCode, 2);
+    assert.match(error.message, /`ChatCounts` is in no file the brief names on `main`: an open pull request holds it, #900 https:\/\/example\.test\/pull\/900\./);
+    assert.doesNotMatch(error.message, /#901/);
+    assert.match(error.message, /comment on that pull request/);
+    return true;
+  });
+  assert.deepEqual(issues, {}, 'nothing is filed');
+  assert.ok(calls.every(({ args }) => !args.includes('--method')), 'no write');
+  assert.equal(chatFault(beside, withCounts, { [chats]: withCounts }).run().action, 'opened', 'the broken twin: the name is on main');
+});
+
+test('the name is read in every part and however it is written in backticks, and one that is not exported counts', () => {
+  for (const written of ['`ChatCounts`', '`<ChatCounts />`', '`ChatCounts()`', '`ChatCounts.draw`', '`const seen = ChatCounts(chat)`', `\`${chats}:ChatCounts\``, `${chats}#ChatCounts`, '``ChatCounts``', '\n```tsx\n<PlacePanel><ChatCounts /></PlacePanel>\n```\n']) {
+    for (const part of ['wrong', 'fix', 'proof']) {
+      assert.throws(chatFault({ [part]: `In \`${chats}\`, beside ${written}.` }).run, error => error.exitCode === 2 && /`ChatCounts`.*#900/.test(error.message), `${part}: ${written}`);
+    }
+  }
+  assert.throws(chatFault(beside, `${listAlone}const ChatCounts = 1;\n`).run, error => error.exitCode === 2, 'a name the head does not export');
+});
+
+test('a fault whose fix proposes a name or a file no open pull request holds is filed', () => {
+  assert.equal(chatFault({ fix: `Add \`ChatMarks\` to \`${chats}\`, tested in \`tests/chat-marks.test.mjs\`.` }).run().action, 'opened');
+  assert.equal(chatFault(beside, `${listAlone}// ChatCounts comes later\nexport const ChatCountsOld = 1;\n`).run().action, 'opened', 'a comment or a longer name at the head is not the name');
+  assert.equal(chatFault({ fix: 'Move ChatCounts, `needs-ChatCounts`, `ChatCounts.tsx` and `https://example.test/ChatCounts`; answer `undefined`, not `a list of chats`.' }, `${withCounts}const list = undefined;\n`).run().action, 'opened', 'prose, a longer name, a file, an address, a word of the language or of a sentence is no name');
+});
+
+test('a file a fix or a proof names is refused when only an open pull request adds it', () => {
+  const pulls = [{ body: 'Adds it', files: ['tests/chat-counts.test.mjs'] }];
+  for (const part of ['fix', 'proof']) {
+    const { gh } = fakeGithub({}, { main: onMain, pulls });
+    assert.throws(() => file(gh, { body: faultBody({ [part]: 'A case more in `tests/chat-counts.test.mjs`.' }) }), error => error.exitCode === 2 && /`tests\/chat-counts\.test\.mjs` is not on `main`: an open pull request holds it, #900/.test(error.message), part);
+  }
+});
+
+test('a name main lacks beside a head that cannot be read is refused, to check by hand', () => {
+  assert.throws(chatFault(beside, new Error('gh: Bad Gateway (HTTP 502)')).run, error => error.exitCode === 2 && /`ChatCounts`.*the head of #900 .*could not be read/.test(error.message));
+});
+
+test('what a brief names in backticks leaves out a fence\'s language, a heading, a platform method and a hyphenated name, and is read at once in a long run', () => {
+  const found = text => namedIdentifiers(text).sort();
+  assert.deepEqual(found('```json\n{ }\n```'), []);
+  assert.deepEqual(found('`docs/testing.md#merge-queue`, `a/b.mjs#L12-L14`, `<button>`, `aria-label`, `npm run build`'), []);
+  assert.deepEqual(found('`Badge.draw`, `await answer.json()`, `keptText(line)`, `building`'), ['Badge', 'building', 'keptText']);
+  assert.deepEqual(found('A lone ` in one paragraph.\n\nThen `ChatCounts` in the next.'), ['ChatCounts']);
+  for (const run of [`\`${'a.'.repeat(30000)}\``, '`'.repeat(60000), '```\n'.repeat(15000), '` a\n'.repeat(15000)]) {
+    const started = performance.now();
+    found(run);
+    assert.ok(performance.now() - started < 1000, `a 60,000-character run of ${run.slice(0, 5)} is not read quadratically`);
+  }
+  assert.equal(chatFault({ fix: 'As `docs/testing.md#merge-queue` says.' }, 'merge', { [chats]: listAlone, 'docs/testing.md': '' }).run().action, 'opened', 'a heading is no name');
+});
+
+// CodeRabbit's review of #5497.
+test('a name an import or a type gives, one beside backticks in a fence, and one anywhere in the body are read; a comment on main holds no code', () => {
+  assert.deepEqual(namedIdentifiers('`import { Badge } from "./badge"`, `const mark: Mark = source`, `A List of chats`'), ['Badge', 'Mark']);
+  assert.deepEqual(namedIdentifiers('```ChatCounts```'), ['ChatCounts'], 'a span of three backticks is no fence');
+  assert.deepEqual(namedIdentifiers('```js\nconst snippet = "```";\nChatCounts();\n```\nThen `keptText`.'), ['ChatCounts', 'keptText'], 'backticks inside a line close no fence');
+  const refused = error => error.exitCode === 2 && /`ChatCounts`.*#900/.test(error.message);
+  assert.throws(chatFault({ home: 'About people: what was read.\n\n## Why\nIt stands beside `ChatCounts`.' }).run, refused, 'a part no fault needs');
+  assert.throws(chatFault(beside, withCounts, { [chats]: `${listAlone}// ChatCounts comes later\n` }).run, refused, 'only a comment on main');
 });

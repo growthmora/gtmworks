@@ -21,7 +21,7 @@ let made = 0;
 const cardOf = (id: string, comments: CompanyCard['comments'], activity: CompanyCard['activity'] = []): CompanyCard => ({
  id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, question: null, limit: null, line: null, madeBy: null,
  createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true, priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null,
- modelOverride: null, providerOverride: null, waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments, review: null, activity, runs: [], files: [],
+ modelOverride: null, providerOverride: null, effort: null, blocks: 0, failures: 0, cause: null, latest: null, steps: [], waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments, review: null, activity, runs: [], files: [],
 });
 const openCard = async (more: Partial<CompanyCard>) => {
  const id = `t_${String(++made).padStart(8, '0')}`;
@@ -119,7 +119,7 @@ test('a question callout and a sent-back reason are drawn as Markdown too', asyn
 test('a Card\'s summary and a Run\'s summary draw inline code, bold and a list, with no raw marks', async () => {
  const { screen } = await openCard({ column: 'done',
   summary: 'Shipped the **post** with `post.txt`\n\n- ready\n- approved',
-  runs: [{ id: 1, n: 1, agent: ads, state: 'done', summary: 'Wrote **draft** and named `draft.txt`\n\n- one\n- two', startedAt: null, endedAt: null }] });
+  runs: [{ id: 1, n: 1, agent: ads, state: 'done', cause: null, summary: 'Wrote **draft** and named `draft.txt`\n\n- one\n- two', startedAt: null, endedAt: null }] });
  await expect.poll(() => document.querySelector('.cw-sum')).not.toBeNull();
  const summary = document.querySelector('.cw-sum')!;
  expect(summary.querySelector('b')?.textContent).toBe('post');
@@ -146,7 +146,7 @@ test('an Arabic summary keeps its own right-to-left direction', async () => {
 });
 
 test('at 390 wide a long inline-code file name wraps inside the window with no sideways scroll', async () => {
- const sheets = await Promise.all(['app/card-window.css', 'app/card-talk.css', 'app/card-review.css'].map(async file => (await import(/* @vite-ignore */ `/${file}?inline`)).default as string));
+ const sheets = await Promise.all(['app/card-window.css', 'app/card-description.css', 'app/card-talk.css', 'app/card-review.css'].map(async file => (await import(/* @vite-ignore */ `/${file}?inline`)).default as string));
  const styles = sheets.map(css => Object.assign(document.createElement('style'), { textContent: css }));
  document.head.append(...styles);
  onTestFinished(() => styles.forEach(style => style.remove()));
@@ -231,4 +231,19 @@ test('a Card opened on another board is read and commented on that board', async
  await screen.getByLabelText('Write a comment').fill('October, the whole month.');
  await screen.getByRole('button', { name: 'Post the comment' }).click();
  await expect.poll(() => asked.some(url => url.startsWith('/api/board/card/comments?') && url.includes('board=nile'))).toBe(true);
+});
+
+// #5407: the frame and the board give way to the window by what it says on them, never by a `:has()` that looks through them.
+test('while it is open the window says so on the frame and, as a side peek, on the board, and takes it back as it goes', async () => {
+ const id = `t_${String(++made).padStart(8, '0')}`;
+ vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card: cardOf(id, []) } : {}), { status: url.startsWith('/api/board/card?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
+ const board = (open: boolean) => <LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw app-layout"><div className="board-view">{open &&
+  <CardWindow company={company} id={id} me="p1" seen={null} writer={true} cardHref={id => `/c/rs-learning/work/kanban/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>}</div></div></LooksProvider>;
+ const screen = await render(board(true));
+ const said = () => [document.querySelector('.app-layout')!.hasAttribute('data-covered'), document.querySelector('.board-view')!.hasAttribute('data-peek')];
+ expect(said()).toEqual([true, true]);
+ await screen.getByRole('button', { name: 'Open full' }).click();
+ expect(said()).toEqual([true, false]);
+ await screen.rerender(board(false));
+ expect(said()).toEqual([false, false]);
 });

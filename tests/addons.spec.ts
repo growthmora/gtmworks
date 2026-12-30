@@ -33,7 +33,13 @@ async function signedIn(browser:Browser,email:string,path:string) {
  await signIn(page,email,path);
  return {context,page};
 }
-const planEntry=(page:Page,name='Plan board')=>page.getByRole('navigation').getByRole('link',{name,exact:true});
+// The Add-on's entry in the side panel, by that panel's own name: the strip of open tabs is a navigation too, and a board's tab
+// there is called "Plan board" until the board's name is read (app/chat-tabs.tsx), so a board opened earlier matched as well (#5274).
+const chatsPanel=(page:Page)=>page.getByRole('navigation',{name:'Chats',exact:true});
+const planEntry=(page:Page,name='Plan board')=>chatsPanel(page).getByRole('link',{name,exact:true});
+// A line of the Activity log, in the page itself: its rows are streamed after its head, and for a moment the streamed copy, hidden
+// at the end of the document, stands beside the rows drawn from it (#5274).
+const logLine=(page:Page,words:string)=>page.getByRole('main').getByText(words);
 const item=(page:Page)=>page.locator('#addon-plan-board');
 // Settings are a page of the frame with no context panel (#3812), and the Add-on's entry is in that panel: it is read
 // once Settings are left by the rail, with no reload.
@@ -47,7 +53,7 @@ test('on an install that already runs it, an Administrator installs the Plan boa
  try {
   await expect(page.getByRole('heading',{name:'Add-ons',exact:true})).toBeVisible();
   // The official catalogue: the Plan board, what it does and its version, off for this Company.
-  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.11.0');
+  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.12.0');
   await expect(item(page)).toContainText('Plan board');
   await expect(item(page)).toContainText('Boards where your team organises its content and work, in lists of cards.');
   await expect(page.locator('#addon-plan-board-on')).toHaveText('Not installed for this company');
@@ -70,11 +76,16 @@ test('on an install that already runs it, an Administrator installs the Plan boa
   await expect(page).toHaveURL(/\/c\/aleem\/plan\/b\/[0-9a-f-]{36}$/);
   expect(await laneRunAsync(`select name from plan_board.boards where company_id='${aleem}'`)).toBe('Launch week');
   await page.goto('/c/aleem/log');
-  await expect(page.getByText('installed the add-on Plan board')).toBeVisible();
+  await expect(logLine(page,'installed the add-on Plan board')).toBeVisible();
  } finally { await context.close(); }
 });
 
 test('removing it turns it off for the Company and keeps every board: its entry, its page and its open socket go, and installing again shows them as they were',async({browser})=>{
+ // Its own start, so it stands alone (#5274): the Add-on on for the Company, with one board, whatever the test before left.
+ await laneRunAsync(`insert into public.company_addons(company_id,addon,turned_on,changed_by) values('${aleem}','plan-board',true,'${omar}')
+  on conflict(company_id,addon) do update set turned_on=true`);
+ await laneRunAsync(`delete from plan_board.boards where company_id='${aleem}'`);
+ await laneRunAsync(`insert into plan_board.boards(company_id,name,made_by) values('${aleem}','Launch week','${omar}')`);
  const {context,page}=await signedIn(browser,'omar@example.com','/c/aleem/plan');
  try {
   // An open board's socket closes within five seconds of the Add-on removed for the Company.
@@ -96,6 +107,7 @@ test('removing it turns it off for the Company and keeps every board: its entry,
   expect(Date.now()-removedAt).toBeLessThan(5000);
   await leaveSettings(other);
   await expect(other.locator('.sidebar').getByRole('link',{name:'New chat',exact:true})).toBeVisible();
+  await expect(chatsPanel(other)).toBeVisible();
   await expect(planEntry(other)).toHaveCount(0);
   // The page and the Add-on behind the gate are the missing page now.
   expect((await other.goto('/c/aleem/plan'))?.status()).toBe(404);
@@ -111,7 +123,7 @@ test('removing it turns it off for the Company and keeps every board: its entry,
   await other.goto('/c/aleem/plan');
   await expect(other.frameLocator('iframe').locator('ul.boards').getByRole('link',{name:'Open Launch week'})).toBeVisible();
   await other.goto('/c/aleem/log');
-  await expect(other.getByText('removed the add-on Plan board')).toBeVisible();
+  await expect(logLine(other,'removed the add-on Plan board')).toBeVisible();
  } finally { await context.close(); }
 });
 
@@ -149,7 +161,7 @@ test('deleting the Company\'s Plan board data is its own act, confirmed with the
   await laneRunAsync(`delete from plan_board.boards where company_id='${aleem}'`);
   await laneRunAsync(`delete from plan_board.person_settings where company_id='${aleem}'`);
   await page.goto('/c/aleem/log');
-  await expect(page.getByText('deleted the data of the add-on Plan board')).toBeVisible();
+  await expect(logLine(page,'deleted the data of the add-on Plan board')).toBeVisible();
   await page.goto(addonsPage);
   await page.locator('#addon-plan-board-install').click();
   // Installed once the page says so: leaving before then can leave the Plan board off (#1887).
@@ -177,11 +189,11 @@ test('the first install on a server is a request the updater carries out, and th
   await laneRunAsync(`update public.install_addons set state='working', changed_at=now()`);
   await expect(page.locator('#addon-plan-board-progress')).toHaveText('Installing on the server…');
   await page.screenshot({path:test.info().outputPath('addons-installing.png')});
-  await laneRunAsync(`update public.install_addons set state='done', version='0.11.0', changed_at=now()`);
+  await laneRunAsync(`update public.install_addons set state='done', version='0.12.0', changed_at=now()`);
   await expect(page.locator('#addon-plan-board-on')).toHaveText('On for this company');
   // No check answers here (nothing listens at the lane's update source), so the version stands alone, with no Update
   // (#4535).
-  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.11.0');
+  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.12.0');
   await expect(page.locator('#addon-plan-board-update')).toHaveCount(0);
   // A start that failed is said plainly, and the Administrator asks the updater again.
   await laneRunAsync(`update public.install_addons set state='failed', changed_at=now()`);
@@ -195,8 +207,8 @@ test('the first install on a server is a request the updater carries out, and th
   expect(await laneRunAsync(`select state from public.install_addons where addon='plan-board'`)).toBe('requested');
   // The same version runs again: that says it runs, never that it is the newest (#4535).
   await laneRunAsync(`update public.install_addons set state='current', changed_at=now()`);
-  await expect(page.locator('#addon-plan-board-progress')).toHaveText('Version 0.11.0 is installed and running.');
-  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.11.0');
+  await expect(page.locator('#addon-plan-board-progress')).toHaveText('Version 0.12.0 is installed and running.');
+  await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.12.0');
   // Installed, its entry is in the context panel once Settings are left.
   await leaveSettings(page);
   await expect(planEntry(page)).toBeVisible();
@@ -218,7 +230,7 @@ test('only an Administrator sees the Add-ons page, and the Plan board\'s entry s
  // multi@example.com is a Contributor of Aleem too, where it is off: no entry, and the page is missing.
  const {context,page}=await signedIn(browser,'multi@example.com','/c/aleem/chat');
  try {
-  await expect(page.getByRole('navigation').first()).toBeVisible();
+  await expect(chatsPanel(page)).toBeVisible();
   await expect(planEntry(page)).toHaveCount(0);
   expect((await page.goto('/c/aleem/plan'))?.status()).toBe(404);
  } finally { await context.close(); }
@@ -280,10 +292,10 @@ const published=(addon:()=>string)=>new Promise<Server>(done=>{
  server.listen(8643,updateHostOf(),()=>done(server));
 });
 test('with a newer Add-on published the row names both versions and Update opens the updates window; with none it is up to date with no Update',async({browser})=>{
- await laneRunAsync(`update public.install_addons set state='idle', version='0.11.0'; update public.company_addons set turned_on=true where company_id='${aleem}'`);
+ await laneRunAsync(`update public.install_addons set state='idle', version='0.12.0'; update public.company_addons set turned_on=true where company_id='${aleem}'`);
  // multi is an Administrator of Aleem, never the install owner.
  await laneRunAsync(`update public.members set role='owner' where company_id='${aleem}' and person_id='20000000-0000-0000-0000-000000000005'; update public.companies set work_mode='team' where id='${aleem}'`);
- let carries='0.12.0';
+ let carries='0.13.0';
  const source=await published(()=>carries);
  const {context,page}=await signedIn(browser,'omar@example.com',addonsPage);
  const version=page.locator('#addon-plan-board-version'), update=page.locator('#addon-plan-board-update');
@@ -296,7 +308,7 @@ test('with a newer Add-on published the row names both versions and Update opens
   await page.setViewportSize(size);
  };
  try {
-  await expect(version).toHaveText('Version 0.11.0 → 0.12.0');
+  await expect(version).toHaveText('Version 0.12.0 → 0.13.0');
   await pictures('addons-newer');
   await update.click();
   const window=page.getByRole('dialog',{name:'Updates'});
@@ -313,7 +325,7 @@ test('with a newer Add-on published the row names both versions and Update opens
 
   const other=await signedIn(browser,'multi@example.com',addonsPage);
   try {
-   await expect(other.page.locator('#addon-plan-board-version')).toHaveText('Version 0.11.0 → 0.12.0');
+   await expect(other.page.locator('#addon-plan-board-version')).toHaveText('Version 0.12.0 → 0.13.0');
    await expect(other.page.locator('#addon-plan-board-comes')).toHaveText('Comes with the gtmworks update, run by whoever runs your server.');
    await expect(other.page.locator('#addon-plan-board-update')).toHaveCount(0);
    expect((await other.page.request.get('/api/update')).status()).toBe(403);
@@ -322,24 +334,24 @@ test('with a newer Add-on published the row names both versions and Update opens
   } finally { await other.context.close(); }
 
   // The update brought it: the version it went to is the one that runs, and nothing is newer.
+  await laneRunAsync(`update public.install_addons set version='0.13.0' where addon='plan-board'`);
+  await page.reload();
+  await expect(version).toHaveText('Version 0.13.0 · Up to date');
+  await expect(update).toHaveCount(0);
+  await pictures('addons-current');
+  // A newer gtmworks with the same Add-on is not an update of the Add-on.
+  carries='0.12.0';
   await laneRunAsync(`update public.install_addons set version='0.12.0' where addon='plan-board'`);
   await page.reload();
   await expect(version).toHaveText('Version 0.12.0 · Up to date');
   await expect(update).toHaveCount(0);
-  await pictures('addons-current');
-  // A newer gtmworks with the same Add-on is not an update of the Add-on.
-  carries='0.11.0';
-  await laneRunAsync(`update public.install_addons set version='0.11.0' where addon='plan-board'`);
-  await page.reload();
-  await expect(version).toHaveText('Version 0.11.0 · Up to date');
-  await expect(update).toHaveCount(0);
   await laneRunAsync(`update public.install_addons set state='failed', changed_at=now() where addon='plan-board'`);
   await page.reload();
   await expect(page.getByRole('button',{name:'Try again',exact:true})).toBeVisible();
-  await expect(version).toHaveText('Version 0.11.0');
+  await expect(version).toHaveText('Version 0.12.0');
   await pictures('addons-failed');
  } finally {
-  await laneRunAsync(`update public.install_addons set state='idle', version='0.11.0' where addon='plan-board'`);
+  await laneRunAsync(`update public.install_addons set state='idle', version='0.12.0' where addon='plan-board'`);
   await context.close();
   await new Promise(resolve=>source.close(resolve));
  }

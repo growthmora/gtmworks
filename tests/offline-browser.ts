@@ -1,6 +1,9 @@
-import { test as base, expect, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
+import { test as base, expect, type APIRequestContext, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { nowhere, watchApi, watchOutside } from './offline.mjs';
+import { disorderPages } from './page-disorder';
+import { measureAtRest, measureInMotion } from './at-rest';
 import { actBeforeWired, actWhenWired } from './wired';
+import { watchWrites } from './writes';
 
 export * from '@playwright/test';
 // Every act waits until its target is wired (#3226): `expect` adds `toBeWired()` for a spec whose subject is the wiring.
@@ -15,6 +18,8 @@ let running: string[] | undefined;
 let after = 'before the first test';
 const note = (host: string) => { if (running) running.push(host); else betweenTests.push(`${host} (between tests, ${after})`); };
 const watch = (context: BrowserContext) => watchOutside(context, note);
+// Under a disorder run's seed the pages' own reads come late and in either order too (#4455, tests/page-disorder.ts).
+const disorder = (context: BrowserContext) => void disorderPages(context);
 const message = 'outside requests the browser made (tests/offline-browser.ts)';
 
 // The page reports what broke in it (#2343): the app sends it to POST /api/client-errors (a page that fell to its error
@@ -88,6 +93,11 @@ const duplicateIdsOnPage = () => {
 const withinMs = <T>(wait: Promise<T>, ms: number, otherwise: T) =>
   Promise.race([wait, new Promise<T>(done => AbortSignal.timeout(ms).addEventListener('abort', () => done(otherwise)))]);
 const openContexts = new Set<BrowserContext>();
+// A context a test opened and left open ends with it (#5377). `browser` lives as long as the worker, and Playwright gives a
+// failed test the snapshot of the oldest page still open, so a page left behind was shown as a later test's failure, and
+// went on polling the lane. Playwright reads a failed test's page after its fixtures end, so that one's wait here until the
+// next test starts.
+const leftByFailed = new Set<BrowserContext>();
 let runningTest: TestInfo | undefined;
 let runningDuplicates: Map<string, DuplicateId> | undefined;
 const alreadyFailed = () => !!runningTest?.status && runningTest.status !== 'passed';
@@ -113,9 +123,24 @@ const watchDuplicateIds = (context: BrowserContext) => {
   const close = context.close.bind(context);
   context.close = async (...args: Parameters<BrowserContext['close']>) => { await readDuplicateIds(context); return close(...args); };
 };
+
+// A call a test makes itself that the server fails to answer (a 5xx) fails the test at that call, naming it. Some 300 calls
+// that only set a test up never read their answer, so a fault of the server's (a deadlock the database ended, answered 503)
+// showed lines later as a count that did not match, passed on the retry and was taken for the test's (#4772). A test whose
+// subject is such an answer says so in the call, with Playwright's own `failOnStatusCode: false`.
+const serverFaultsAreSaid = (api: APIRequestContext) => {
+  const call = api.fetch.bind(api);
+  api.fetch = async (...args: Parameters<APIRequestContext['fetch']>) => {
+    const answer = await call(...args);
+    if (answer.status() < 500 || args[1]?.failOnStatusCode === false) return answer;
+    const body = (await answer.text().catch(() => '')).slice(0, 300);
+    throw new Error(`${args[1]?.method ?? 'GET'} ${new URL(answer.url()).pathname} answered ${answer.status()}: ${body || 'nothing'}. The server failed to answer a call the test made: its own log says why. A test that expects this answer passes failOnStatusCode: false (tests/offline-browser.ts)`);
+  };
+};
+const watchContextApi = (context: BrowserContext) => serverFaultsAreSaid(context.request);
 const duplicateNamed = ({ id, count, url }: DuplicateId) => `id "${id}" on ${count} elements at ${url}`;
 
-export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void; clientErrors: { expect: (...errors: ExpectedClientError[]) => void }; actBeforeWired: boolean; wiredActs: void }, { outsideBetweenTests: string[]; clientErrorsBetweenTests: ClientError[] }>({
+export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void; leftContexts: void; clientErrors: { expect: (...errors: ExpectedClientError[]) => void }; actBeforeWired: boolean; wiredActs: void; measureInMotion: boolean; restingMeasures: void }, { outsideBetweenTests: string[]; clientErrorsBetweenTests: ClientError[] }>({
   launchOptions: [async ({ launchOptions }, use) => use({ ...launchOptions, proxy: nowhere }), { scope: 'worker' }],
   outsideBetweenTests: [async ({}, use) => {
     await use(betweenTests);
@@ -132,11 +157,19 @@ export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void;
     browser.on('context', watchErrors);
     browser.on('context', watchDuplicateIds);
     browser.on('context', actWhenWired);
+    browser.on('context', disorder);
+    browser.on('context', measureAtRest);
+    browser.on('context', watchWrites);
+    browser.on('context', watchContextApi);
     await use(browser);
     browser.off('context', watch);
     browser.off('context', watchErrors);
     browser.off('context', watchDuplicateIds);
     browser.off('context', actWhenWired);
+    browser.off('context', disorder);
+    browser.off('context', measureAtRest);
+    browser.off('context', watchWrites);
+    browser.off('context', watchContextApi);
   }, { scope: 'worker' }],
   // Every act of a test waits until the control it acts on is wired (tests/wired.ts, #3226). A spec whose subject is a press
   // made before then, its page's scripts held on purpose, turns that off with `test.use({ actBeforeWired: true })`.
@@ -146,11 +179,31 @@ export const test = base.extend<{ outsideRequests: string[]; duplicateIds: void;
     await use();
     actBeforeWired(false);
   }, { auto: true }],
+  // Every measure of a test waits until what it measures is at rest (tests/at-rest.ts, #4772). A spec whose subject is the
+  // motion itself turns that off with `test.use({ measureInMotion: true })`.
+  measureInMotion: [false, { option: true }],
+  restingMeasures: [async ({ measureInMotion: moving }, use) => {
+    measureInMotion(moving);
+    await use();
+    measureInMotion(false);
+  }, { auto: true }],
   // The test's own API client runs in this process, where the node guard refuses an outside call; this names it.
   request: [async ({ request }, use) => {
     watchApi(request, note);
+    serverFaultsAreSaid(request);
     await use(request);
   }, { scope: 'test' }],
+  // Set up before the fixtures below, so it ends after them: a test one of them fails keeps its pages for Playwright to read.
+  // What was open before the test (a `beforeAll`'s) stays open.
+  leftContexts: [async ({}, use, testInfo) => {
+    await Promise.all([...leftByFailed].map(context => context.close()));
+    leftByFailed.clear();
+    const before = new Set(openContexts);
+    await use();
+    const left = [...openContexts].filter(context => !before.has(context));
+    if (testInfo.status === 'passed') await Promise.all(left.map(context => context.close()));
+    else for (const context of left) leftByFailed.add(context);
+  }, { auto: true }],
   outsideRequests: [async ({}, use, testInfo) => {
     const hosts: string[] = running = [];
     await use(hosts);

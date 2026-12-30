@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { filterChoices, filterCount, filterOf, filterOn, filterValue, noFilter, shownBy } from '../addons/plan-board/public/card-filter.mjs';
-import { folded, holds } from '../addons/plan-board/public/folded.mjs';
+import { folded, foundAt, holds } from '../addons/plan-board/public/folded.mjs';
+import { holdsWords } from '../lib/arabic-search.mjs';
 
 // #1390: the board's filter, as the page reads it from the board's address and applies it to each Plan card, and text
 // folded as the filter and search compare it.
@@ -31,6 +32,16 @@ test('text is folded: case, Latin accents and Arabic marks, tatweel and the hamz
  assert.ok(holds('Ahmed أحمد على',' احمد علي '));
  assert.ok(holds('أحمد',''),'nothing typed hides nothing');
  assert.ok(!holds(null,'احمد'));
+ // With its article or without, several words in any order, the digits of either keyboard, and Abd apart or joined.
+ for(const [text,typed] of [['خطة حملة رمضان','الحملة'],['خطة حملة رمضان','رمضان حملة'],['حملة 2026','٢٠٢٦'],['شيء جديد','شي'],['أحمد عبدالله','احمد عبد الله'],['أحمد عبد الله','عبدالله']]) {
+  assert.ok(holds(text,typed),`«${typed}» in «${text}»`);
+  assert.ok(holdsWords(text,typed),`«${typed}» in «${text}», elsewhere in gtmworks`);
+ }
+ assert.ok(!holds('حملة رمضان','حملة العيد'));
+ // The words found are marked as they were written, with the marks over their last letter.
+ assert.deepEqual(foundAt('مُــهمّة إعلانات','مهمه'),[0,8]);
+ assert.deepEqual(foundAt('خطة الإعلانات','الاعلانات'),[6,13]);
+ assert.equal(foundAt('خطة','عيد'),null);
 });
 
 test('no filter shows every card; each option of the reading narrows them (#1390)',()=>{

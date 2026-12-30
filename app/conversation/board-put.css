@@ -1,0 +1,7 @@
+/* "Put on a whiteboard" (#5242, board-put.tsx): the confirmation's window (archive-confirm.css) with a list, a line and what will happen. */
+.gw.modal.board-put { width: min(480px, calc(100vw - 32px)); }
+.gw.modal.board-put .modal__body { display: grid; align-content: start; gap: var(--s4); }
+.gw.modal.board-put select.set-input { text-overflow: ellipsis; }
+.board-put .board-put__note { font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
+.board-put .board-put__failed { font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-danger-text); }
+@media (max-width: 767px) { .gw.modal.board-put :is(.set-input, .btn, .circle-btn, .link-btn) { min-width: 44px; min-height: 44px; } }

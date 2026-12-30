@@ -67,23 +67,23 @@ test('a click or Enter opens a Card over the board at an address that reloads; E
  const sheet=windowOf(page);
  await cardLink(page,cards.ads).click();
  await expect(sheet).toBeVisible();
- await expect(page).toHaveURL(at(`${board}?card=${cards.ads}`));
+ await expect(page).toHaveURL(at(`${board}?card=${cards.ads}&board=default`));
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('December ad copy');
  await expect(page.locator(`#board-cols .kcard[data-card="${cards.ads}"]`)).toBeAttached();
  await page.keyboard.press('Escape');
  await expect(sheet).toHaveCount(0);
- await expect(page).toHaveURL(at(board));
+ await expect(page).toHaveURL(at(`${board}?board=default`));
  await expect(cardLink(page,cards.ads)).toBeFocused();
 
  await page.keyboard.press('Enter');
  await expect(sheet).toBeVisible();
- await expect(page).toHaveURL(at(`${board}?card=${cards.ads}`));
+ await expect(page).toHaveURL(at(`${board}?card=${cards.ads}&board=default`));
  await page.reload();
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('December ad copy');
  await expect(page.locator(`#board-cols .kcard[data-card="${cards.ads}"]`)).toBeAttached();
  await sheet.getByRole('button',{name:'Close the task',exact:true}).click();
  await expect(sheet).toHaveCount(0);
- await expect(page).toHaveURL(at(board));
+ await expect(page).toHaveURL(at(`${board}?board=default`));
  await expect(cardLink(page,cards.ads)).toBeFocused();
 });
 
@@ -125,7 +125,7 @@ test('the window opens as a side peek at the board\'s end, opens full with the d
  await pageCard.evaluate(element=>element.closest('.col')!.scrollIntoView({inline:'start',block:'nearest'}));
  expect((await pageCard.boundingBox())!.x+(await pageCard.boundingBox())!.width).toBeLessThan(peek!.x);
  await cardLink(page,cards.page).click();
- await expect(page).toHaveURL(at(`${board}?card=${cards.page}`));
+ await expect(page).toHaveURL(at(`${board}?card=${cards.page}&board=default`));
  await expect(sheet).toHaveCount(1);
  await cardLink(page,cards.ads).click();
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('December ad copy');
@@ -175,17 +175,17 @@ test('the window reads the Card from the Engine: its description with its to-dos
  const waits=details.getByRole('link',{name:'Course page copy · Running'});
  await expect(waits).toBeVisible();
  await waits.click();
- await expect(page).toHaveURL(at(`${board}?card=${cards.page}`));
+ await expect(page).toHaveURL(at(`${board}?card=${cards.page}&board=default`));
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('Course page copy');
  await expect(sheet.locator('.cw-status')).toContainText('Running');
  await expect(details.getByRole('link',{name:'December ad copy · Todo'})).toBeVisible();
  // Back returns to the Card it was opened from; Close then goes back to the board as it was.
  await page.goBack();
- await expect(page).toHaveURL(at(`${board}?card=${cards.ads}`));
+ await expect(page).toHaveURL(at(`${board}?card=${cards.ads}&board=default`));
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('December ad copy');
  await sheet.getByRole('button',{name:'Close the task',exact:true}).click();
  await expect(sheet).toHaveCount(0);
- await expect(page).toHaveURL(at(board));
+ await expect(page).toHaveURL(at(`${board}?board=default`));
  await page.goto(`${board}?card=${cards.page}`);
  // A Card with no comments, activity beyond its making, or Runs says so in each tab.
  await expect(sheet.getByRole('tabpanel')).toHaveText('No comments yet');
@@ -227,10 +227,10 @@ test('a Run the provider\'s usage limit stopped reads so in its Runs and once in
  const sheet=windowOf(page);
  const panel=sheet.getByRole('tabpanel');
  await sheet.getByRole('tab',{name:/^Activity \d+$/}).click();
- await expect(panel.locator('.lg-line')).toHaveText(['Task made','Started working','Usage limit reached: it tries again after the reset']);
+ await expect(panel.locator('.lg-line')).toHaveText(['Task made','Started working','The model provider didn’t take it: it is tried again by itself']);
  await expect(panel.locator('[data-event="rate_limited"] .lg-meta')).toContainText('Ads');
  await sheet.getByRole('tab',{name:'Runs 1'}).click();
- await expect(panel.locator('.cw-run__t')).toHaveText(['#1 · Ads · Stopped by the provider’s usage limit']);
+ await expect(panel.locator('.cw-run__t')).toHaveText(['#1 · Ads · Put back: the model provider didn’t take it']);
  await expect(sheet).not.toContainText('pid 54835');
 });
 
@@ -241,10 +241,10 @@ test('a Viewer opens the window and is offered nothing that writes; a Card of an
  await expect(sheet.getByRole('img',{name:'Read only'})).toBeVisible();
  await expect(sheet.locator('.ro-line')).toHaveText('Read only');
  await expect(sheet.getByRole('textbox')).toHaveCount(0);
- // Its only buttons widen the side peek (#3705), close the window and pick a tab; nothing else is a control.
+ // Its only buttons widen the side peek (#3705), open the copies (#4908), close the window and pick a tab; nothing else is a control.
  const names=await sheet.getByRole('button').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('aria-label')??button.textContent?.trim()));
- expect(names.slice(0,2)).toEqual(['Open full','Close the task']);
- expect(names.slice(2).every(name=>/^(Comments|Activity|Runs) \d+$/.test(name??''))).toBe(true);
+ expect(names.slice(0,3)).toEqual(['Open full','More','Close the task']);
+ expect(names.slice(3).every(name=>/^(Comments|Activity|Runs) \d+$/.test(name??''))).toBe(true);
  await expect(sheet.locator('input, textarea, select, [contenteditable="true"], form')).toHaveCount(0);
  await expect(sheet.getByRole('checkbox')).toHaveCount(0);
  // A Card given to an Agent hidden from the Viewer is not on their board, on the page or on the route.
@@ -321,13 +321,21 @@ test('a Member who may write gives an open Task to an Agent or to nobody from it
  await page.keyboard.press('Escape');
  await expect(menu).toHaveCount(0);
  await expect(sheet).toBeVisible();
- // A Task an Agent is working now keeps its Agent, and the window says why.
+ // A Task an Agent is working now asks first (#4908): Cancel keeps its Agent, and a yes stops it and gives the Task away.
  Object.assign(task,{status:'running',claim_lock:'host:1'});
+ kanban.event(task.id,'claimed',null);
+ await expect(sheet.getByRole('button',{name:'Stop Ads'}),'the open Task hears it began').toBeVisible();
  await sheet.getByRole('button',{name:'Assignee: Ads'}).click();
  await menu.getByRole('menuitemradio',{name:'No one'}).click();
- await expect(sheet.getByRole('alert')).toHaveText('An Agent is working on it. Stop it first, then reassign.');
- await expect(sheet.getByRole('button',{name:'Assignee: Ads'})).toBeVisible();
- expect(task.assignee).toBe(adsProfile);
+ const question=sheet.getByRole('group',{name:'An Agent is working on it. Stop it and leave the task to no one?'});
+ await question.getByRole('button',{name:'Cancel'}).click();
+ await expect(question).toHaveCount(0);
+ expect([task.assignee,task.status]).toEqual([adsProfile,'running']);
+ await sheet.getByRole('button',{name:'Assignee: Ads'}).click();
+ await menu.getByRole('menuitemradio',{name:'No one'}).click();
+ await question.getByRole('button',{name:'Stop and reassign'}).click();
+ await expect(sheet.getByRole('button',{name:'Assignee: No one'})).toBeVisible();
+ await expect.poll(()=>[task.assignee,task.status]).toEqual([null,'ready']);
 });
 
 test('an open Card follows the Engine live: a comment added there shows in its window, with no reload',async({page})=>{
@@ -339,8 +347,9 @@ test('an open Card follows the Engine live: a comment added there shows in its w
  const sheet=windowOf(page);
  await expect(sheet.getByRole('tabpanel')).toHaveText('No comments yet');
  await expect.poll(()=>opened.includes('/api/board/events')).toBe(true);
+ // The page asked for again, not an address the page itself wrote, which 'framenavigated' says as well.
  let reloaded=false;
- page.on('framenavigated',frame=>{ if(frame===page.mainFrame()) reloaded=true; });
+ page.on('request',request=>{ if(request.isNavigationRequest()&&request.frame()===page.mainFrame()) reloaded=true; });
  // The Agent working it comments on the Engine, and a person answers; each shows in the open window within seconds.
  kanban.comment(card,adsProfile,'Draft is ready for a look.');
  await expect(sheet.getByRole('tabpanel').locator('.lg-note')).toHaveText(['Draft is ready for a look.'],{timeout:3000});

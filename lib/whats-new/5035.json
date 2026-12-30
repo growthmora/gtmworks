@@ -1,0 +1,5 @@
+{
+ "issue": 5035,
+ "date": "2026-12-25",
+ "en": { "title": "The chats you open are tabs above the chat", "body": "On a computer, each chat you open gets its own tab, so you go back to one with a press; Alt+T opens a new chat, Alt+W closes the tab and Alt+Shift+T brings the last closed one back, with ⌘ Ctrl in place of Alt on a Mac." }
+}

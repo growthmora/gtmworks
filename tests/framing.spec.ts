@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { signIn } from './sign-in';
+import { drawnFromHere } from '../next.config.mjs';
 
 // #1954: no other site frames gtmworks or its Plan board. Every response gtmworks serves, a page, an API route, a file and
 // the Plan board Add-on's answer through the gate, says only gtmworks's own pages may frame it (lib/frame-ancestors.mjs,
@@ -11,12 +12,20 @@ import { signIn } from './sign-in';
 // sandboxed frames, are proved by their own journeys (tests/plan-board.spec.ts, the Conversation's specs), unchanged.
 const plan='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 
+// The refusal stands alone, or beside the policy gtmworks's own pages carry for what they draw (#1489, next.config.mjs): two
+// policies in one header, which a browser enforces both. Each answer's whole header is said, so neither policy is lost to the other.
+const refusal="frame-ancestors 'self'", pagePolicy=`${drawnFromHere}, ${refusal}`;
+
 test('every response gtmworks serves refuses frames from another site: a page, an API route, a file and the Plan board through its gate',async({page})=>{
  await signIn(page,'viewer@example.com',plan);
- for(const [path,status] of [[plan,200],[addon,200],[`${addon}/api/me`,200],['/api/health',200],['/icons/icon-192.png',200],['/manifest.webmanifest',200],['/sign-in',200],['/no-such-page',404],['/c/no-such-company/plan/addon',404]] as const) {
+ for(const [path,status,policy] of [
+  [plan,200,pagePolicy],[addon,200,refusal],[`${addon}/api/me`,200,refusal],['/api/health',200,refusal],
+  ['/icons/icon-192.png',200,pagePolicy],['/manifest.webmanifest',200,pagePolicy],['/sign-in',200,pagePolicy],
+  ['/no-such-page',404,pagePolicy],['/c/no-such-company/plan/addon',404,refusal],
+ ] as const) {
   const answer=await page.request.get(path,{maxRedirects:0});
   expect(answer.status(),path).toBe(status);
-  expect(answer.headers()['content-security-policy'],path).toBe("frame-ancestors 'self'");
+  expect(answer.headers()['content-security-policy'],path).toBe(policy);
   expect(answer.headers()['x-frame-options'],path).toBe('SAMEORIGIN');
  }
 });

@@ -19,7 +19,7 @@ const say = () => {
 const cardOf = (fields: Partial<CompanyCard> = {}): CompanyCard => ({
  id: 't_1', title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: { id: 'a1', name: 'Ads' },
  question: null, limit: null, line: null, madeBy: null, createdAt: null, completedAt: null, description: '', summary: null, result: null, fieldsRead: true,
- priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null, modelOverride: null, providerOverride: null,
+ priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null, modelOverride: null, providerOverride: null, effort: null, blocks: 0, failures: 0, cause: null, latest: null, steps: [],
  waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments: [], review: null, activity: [], runs: [], files: [], ...fields,
 });
 const drawn = async (children: React.ReactNode) => render(

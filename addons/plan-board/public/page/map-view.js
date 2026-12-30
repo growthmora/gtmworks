@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, canChange, canvas, el, notice, say, t } from './shared.js';
 import { write } from './board.js';
 import { draw, drawShownView, warnPast } from './lists.js';
@@ -25,6 +26,7 @@ export const mapShown = () => Boolean(held.board?.features?.map && layers);
 /** The open cards a pin is drawn for: those with a location the filter shows, each with its list. */
 const located = () => held.board.lists.flatMap(list => list.cards.filter(card => card.location && !card.mirrorOf && shown(card)).map(card => ({ card, list })));
 
+const placeReads = readOrder();
 /** A point pressed on the map: the composer opens there, and the place search names it. */
 async function pressedAt(point) {
   if (!canChange || !held.board.lists.length) { if (canChange) notice(t('addListFirst')); return; }
@@ -35,7 +37,9 @@ async function pressedAt(point) {
   draw();
   canvas.querySelector('.map-composer input')?.focus();
   try {
-    const { places } = await api('GET', `places?${new URLSearchParams({ lat: String(lat), lng: String(lng) })}`);
+    const taken = await placeReads.take(() => api('GET', `places?${new URLSearchParams({ lat: String(lat), lng: String(lng) })}`), { anew: true });
+    if (!taken) return;
+    const { places } = taken.answer;
     if (places[0]) Object.assign(adding, { name: places[0].name, address: places[0].address });
   } catch { /* named by its point */ }
   adding.naming = false;
@@ -95,7 +99,8 @@ function toggleFull() {
 /** The Map view, drawn in the board's place: its map kept from one drawing to the next, with its place and zoom. */
 export function drawMap() {
   if (!map) {
-    map = tileMap({ label: t('mapOfBoard'), onPress: canChange ? pressedAt : null, className: 'board-map' });
+    // Beside an open card a press on the bare map closes the card (card-beside.js), and adds none.
+    map = tileMap({ label: t('mapOfBoard'), onPress: canChange ? point => { if (!held.opened) pressedAt(point); } : null, className: 'board-map' });
     map.element.querySelector('.map-viewport').dataset.key = 'map-viewport';
   }
   document.body.classList.toggle('map-fullscreen', held.mapFull);

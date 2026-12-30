@@ -14,8 +14,9 @@ import { ChatView } from '@/app/conversation/chat-view';
 // part `agentConversations` and `/api/conversation-options`, so no page waits on the Engine. Beside the reader's own
 // Conversation (`ownChat`), a list without it was read before its first message made its session: it is read again once the
 // thread holds a message of that session (a `row`), and until it lists it (#4132). An empty chat asks for nothing more.
+// A list that left out a chat still being started (`starting`) is read again until it holds it, wherever it is drawn (#5502).
 type Conversation={id:string,title:string};
-type List={state:'found',conversations:Conversation[]};
+type List={state:'found',conversations:Conversation[],starting?:true};
 
 export function AgentConversations({company,agent,agentName,slug,writer,asked:drawnAt=0,ownChat}:{company:string;agent:string;agentName:string;slug:string;writer:boolean;asked?:number;ownChat?:string}) {
  const {t}=useI18n();
@@ -23,10 +24,10 @@ export function AgentConversations({company,agent,agentName,slug,writer,asked:dr
  const [saidAt,setSaidAt]=useState(0); const asked=Math.max(drawnAt,saidAt);
  const lacks=(data?:List)=>!!ownChat&&!data?.conversations?.some(chat=>chat.id===ownChat);
  const read=useSettingsPart<List>(partUrl(company,'agentConversations',{agent}),asked,data=>data?.state==='found'&&Array.isArray(data.conversations),
-  data=>saidAt>0&&lacks(data));
+  data=>data?.starting===true||saidAt>0&&lacks(data));
  const found=read.data?.state==='found'?read.data.conversations:null;
  // The reader's first chat, said in and not listed yet, is loading, never "no conversation yet" (#4134).
- const starting=saidAt>0&&found?.length===0&&lacks(read.data);
+ const starting=found?.length===0&&(read.data?.starting===true||saidAt>0&&lacks(read.data));
  const conversations=starting?null:found;
  const live=use(ChatView)?.live; const missing=!!found&&!saidAt&&lacks(read.data);
  useEffect(()=>{
@@ -44,9 +45,10 @@ export function AgentConversations({company,agent,agentName,slug,writer,asked:dr
   {conversations&&(!conversations.length
    ?<div className="panel-card"><p className="panel-empty">{t('agentConversationsEmpty',agentName)}</p></div>
    :<ul className="panel-card agent-convos__list">{conversations.map(chat=><li key={chat.id} className="agent-convo" data-conversation={chat.id}>
-     <p className="agent-convo__t"><Link className="agent-convo__link" href={`/c/${slug}/conversations/${chat.id}`}>{chat.title}</Link></p>
      <ChatOptions company={company} conversation={chat.id} writer={writer} refresh={String(asked)}
-      onPlan={writer?()=>router.push(sayHref(`/c/${slug}/conversations/${chat.id}`,'plan')):undefined}/>
+      onPlan={writer?()=>router.push(sayHref(`/c/${slug}/conversations/${chat.id}`,'plan')):undefined}>
+      <p className="agent-convo__t"><Link className="agent-convo__link" dir="auto" href={`/c/${slug}/conversations/${chat.id}`}>{chat.title}</Link></p>
+     </ChatOptions>
     </li>)}</ul>)}
  </section>;
 }

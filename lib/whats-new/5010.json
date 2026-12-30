@@ -1,0 +1,5 @@
+{
+ "issue": 5010,
+ "date": "2026-12-25",
+ "en": { "title": "A comment’s link on a public board offers sign-in", "body": "Opened when you are signed out, a comment’s link to a card on a public board now shows one line over the card: sign in to read this comment. Signing in opens the card at it." }
+}

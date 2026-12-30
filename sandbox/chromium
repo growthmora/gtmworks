@@ -1,0 +1,63 @@
+#!/bin/sh
+# Chromium for an Agent, as `chromium`: the browser the base image ships for Playwright, which is the one its Screen's own
+# Browser button opens (Dockerfile). A container cannot make Chromium's own namespace sandbox (no capability, no new
+# privilege), so it is off: the container is the sandbox.
+#
+# On the Agent's Screen (work-shell gives its commands the display) it is the same browser as that button's, with the same
+# folder of sign-ins (tools/bot_desktop/browser.py `dock_argv`): what a person signs in to there stays signed in for the
+# Agent, after the Screen has slept too. Its pages also tell Hermes's computer_use what is on them, so an Agent presses a
+# button by its name and not only by where it is in a picture. A page made with no window, or with a folder of its own
+# named, is as it was.
+#
+# That browser is the Screen's and not the command's that asked for it first (#5422): Hermes ends what a chat left running
+# when the chat ends, and the browser went with it while another chat worked in it. So it runs in a session of its own, and
+# the command is over once the browser answers, as one is that only opens a page in the browser that runs already. It ends
+# with the Screen, whose display it loses.
+#
+# A window fills the desktop's free area, over the size the browser kept in its folder (#5401: it opened at 1050 by 808 of
+# 1440 by 900), unless its caller names a size. The Browser button's own command comes here too (Dockerfile).
+set -- --no-sandbox --disable-dev-shm-usage "$@"
+case " $* " in
+  *" --headless"* | *" --window-size"*) ;;
+  *) set -- --start-maximized "$@" ;;
+esac
+screen=${XAUTHORITY%/Xauthority}
+case " $* " in
+  *" --headless"* | *" --user-data-dir"*) ;;
+  *)
+    if [ -n "${DISPLAY:-}" ] && [ -r "$screen/env" ]; then
+      DBUS_SESSION_BUS_ADDRESS=$(sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p' "$screen/env")
+      export DBUS_SESSION_BUS_ADDRESS
+      profile=$HOME/.hermes/bot-desktop/browser-profile
+      set -- --user-data-dir="$profile" --remote-debugging-port=0 --no-first-run \
+        --no-default-browser-check --test-type --disk-cache-size=268435456 --force-renderer-accessibility "$@"
+      # The browser writes down a new address each time it starts. One that ends first opened its page in the browser that
+      # runs, or did not start: its output and its status are the command's. The output goes to a file, as a pipe of the
+      # command's would be held open for as long as the browser runs.
+      address() { cat "$profile/DevToolsActivePort" 2>/dev/null; }
+      before=$(address)
+      output=$(mktemp) || exit 1
+      trap 'rm -f "$output"' EXIT
+      trap 'exit 143' TERM
+      setsid /usr/local/lib/gtmworks/chrome "$@" >"$output" 2>&1 </dev/null &
+      browser=$!
+      tries=300
+      while kill -0 "$browser" 2>/dev/null; do
+        now=$(address)
+        if [ -n "$now" ] && [ "$now" != "$before" ]; then exit 0; fi
+        if [ "$tries" -eq 0 ]; then
+          cat "$output"
+          echo 'chromium: the browser has not answered in 30 seconds and is still starting' >&2
+          exit 1
+        fi
+        sleep 0.1
+        tries=$((tries - 1))
+      done
+      wait "$browser"
+      status=$?
+      cat "$output"
+      exit "$status"
+    fi
+    ;;
+esac
+exec /usr/local/lib/gtmworks/chrome "$@"

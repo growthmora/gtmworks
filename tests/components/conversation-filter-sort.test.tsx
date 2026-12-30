@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import type { ComponentProps } from 'react';
 import AllConversations, { type ListPageReader } from '@/app/c/[slug]/conversations/all-conversations';
@@ -38,7 +38,8 @@ const pageOfRows = (rows: typeof list, asked: object): ConversationPage => {
 const pageOf = (asked: object): ConversationPage => pageOfRows(list, { me: 'p-nour', ...asked });
 // The server action the page hands in, stood in for.
 const listPage = vi.fn<ListPageReader>();
-beforeEach(() => { listPage.mockReset(); listPage.mockImplementation(async (_company, tab, asked) => pageOf({ ...asked, show: tab })); });
+// Each test opens the list anew: a history entry holding a list seen before opens it as it was.
+beforeEach(() => { window.history.replaceState(null, ''); listPage.mockReset(); listPage.mockImplementation(async (_company, tab, asked) => pageOf({ ...asked, show: tab })); });
 // Drawn as the page draws it (app/c/[slug]/conversations/page.tsx), its toolbar a row.
 const tree = (person = 'p-nour', key = 'first', tab: 'current' | 'archived' = 'current', people?: { id: string, name: string, photo: string | null }[]) => <><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations key={key} slug="saltmarsh" company={company} person={person} tab={tab} first={pageOf({ show: tab })} people={people} conversationListPage={listPage}/></main></div></>;
 const draw = (person?: string) => render(tree(person));
@@ -225,6 +226,74 @@ test('a list extended with Show more, read again after a Conversation sorts ahea
  // Read again page by page as far as the list reached, whole pages: the row moved to fourth is still shown, once.
  await vi.waitFor(() => expect(titles()).toEqual(['Ramadan teaser', 'Launch-week emails', 'Shelf photos', 'The brewing reel']), { timeout: 5000 });
  await expect.element(screen.getByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
+});
+
+// A list of 24 Conversations, eight to a page, in a page as tall as a phone's.
+const long = Array.from({ length: 24 }, (_, n) => chat(`cv-long-${n}`, `Chat ${n}`, mira, n + 1, 60, null, 'idle'));
+const eightAPage = (rows: typeof list, asked: { show?: string, reach?: number }, after: Parameters<ListPageReader>[3]): ConversationPage => {
+ const { next } = conversationViewPage(rows, asked, after, after ? 8 : Math.max(8, asked.reach ?? 0));
+ const page = pageOfRows(rows, asked), from = after ? rows.findIndex(row => row.id === after.id) + 1 : 0;
+ return { ...page, items: page.items.slice(from, next ? rows.findIndex(row => row.id === next.id) + 1 : undefined), next };
+};
+const longTree = (rows: typeof list, key = 'first') => <div className="gw" style={{ height: 400 }}><main className="board-view board-view--page all-convos" style={{ height: 400 }}><AllConversations key={key} slug="saltmarsh" company={company} person="p-nour" tab="current" first={eightAPage(rows, {}, null)} conversationListPage={listPage}/></main></div>;
+const readAll = async (screen: Awaited<ReturnType<typeof render>>) => {
+ for (const shown of [16, 24]) { await screen.getByRole('button', { name: 'Show more' }).click(); await vi.waitFor(() => expect(titles()).toHaveLength(shown)); }
+};
+
+test('the server\'s page read again (an archive refreshes it) leaves a list as far as Show more took it, and the reader where they were', async () => {
+ let rows = long;
+ listPage.mockImplementation(async (_company, tab, asked, after) => eightAPage(rows, { ...asked, show: tab }, after));
+ const screen = await render(longTree(rows));
+ await readAll(screen);
+ const box = document.querySelector('.cvp')!; box.scrollTop = 700; const top = box.scrollTop;
+ expect(top).toBeGreaterThan(500);
+ rows = long.filter(row => row.id !== 'cv-long-20'); listPage.mockClear();
+ await screen.rerender(longTree(rows));
+ await vi.waitFor(() => expect(titles()).toEqual(rows.map(row => row.title)));
+ expect(listPage).toHaveBeenCalledTimes(1);
+ expect(box.scrollTop).toBe(top);
+});
+
+/** A scroll is told at the next frame. */
+const told = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+test('Back to the list finds it as it was left, whatever one left it by; opened any other way it begins at its start', async () => {
+ listPage.mockImplementation(async (_company, tab, asked, after) => eightAPage(long, { ...asked, show: tab }, after));
+ const entry = window.history.state, address = location.href;
+ try {
+  const first = await render(longTree(long));
+  await readAll(first);
+  document.querySelector('.cvp')!.scrollTop = 700; await told(); const top = document.querySelector('.cvp')!.scrollTop;
+  // Gone with nothing in it pressed, as by a tab, the side panel or a key.
+  const left = window.history.state;
+  await first.unmount();
+  const back = await render(longTree(long, 'back'));
+  expect(titles()).toHaveLength(24);
+  expect(document.querySelector('.cvp')!.scrollTop).toBe(top);
+  await vi.waitFor(() => expect(listPage).toHaveBeenLastCalledWith(company, 'current', expect.objectContaining({ reach: 24 }), null));
+  await back.unmount();
+  window.history.replaceState(entry, '');
+  const again = await render(longTree(long, 'again'));
+  expect(titles()).toHaveLength(8);
+  expect(left).not.toEqual(entry);
+  // Two lists on two entries: Back to the first finds the first, not the one seen since.
+  await again.unmount(); window.history.replaceState(left, '');
+  const firstAgain = await render(longTree(long, 'first again'));
+  expect(titles()).toHaveLength(24);
+  // An entry whose address names another list opens that one.
+  await firstAgain.unmount(); window.history.replaceState(left, '', '?tab=archived');
+  await render(longTree(long, 'archived'));
+  expect(titles()).toHaveLength(8);
+ } finally { window.history.replaceState(entry, '', address); }
+});
+
+test('Back to the list keeps the words searched for', async () => {
+ const entry = window.history.state;
+ try {
+  const first = await draw();
+  await first.getByRole('searchbox', { name: 'Search conversations' }).fill('launch'); await expect.poll(titles).toEqual(['Launch-week emails']);
+  await first.unmount(); await draw();
+  expect(titles()).toEqual(['Launch-week emails']); await expect.element(page.getByRole('searchbox', { name: 'Search conversations' })).toHaveValue('launch');
+ } finally { window.history.replaceState(entry, ''); }
 });
 
 test('a long name keeps every count in the Filter panel, and its foot stays in sight under any number of choices', async () => {

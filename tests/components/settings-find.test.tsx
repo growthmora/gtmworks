@@ -49,7 +49,7 @@ test('/ outside a field finds a setting by name, Enter opens it, and clearing th
  await screen.getByRole('button', { name: 'Clear search' }).click();
  await expect.element(find).toHaveValue('');
  await expect.element(find).toHaveFocus();
- expect(names(screen)).toHaveLength(20);
+ expect(names(screen)).toHaveLength(21);
 });
 
 test('a name nothing is called says so, offers to clear, and Escape clears the search without closing Settings', async () => {
@@ -60,7 +60,7 @@ test('a name nothing is called says so, offers to clear, and Escape clears the s
  expect(names(screen)).toEqual([]);
  await userEvent.keyboard('{Escape}');
  await expect.element(find).toHaveValue('');
- expect(names(screen)).toHaveLength(20);
+ expect(names(screen)).toHaveLength(21);
  expect(push).not.toHaveBeenCalled();
  await expect.element(screen.getByRole('main', { name: 'Settings' })).toBeVisible();
 });
@@ -83,7 +83,7 @@ test('/ typed in a field of the page stays in that field', async () => {
  await expect.element(note).toHaveFocus();
  await expect.element(note).toHaveValue('a/b');
  await expect.element(screen.getByRole('searchbox', { name: 'Find a setting' })).toHaveValue('');
- expect(names(screen)).toHaveLength(20);
+ expect(names(screen)).toHaveLength(21);
 });
 
 test('on a phone the search sits above the column of sections, its field and Clear search each a 44px tap area', async () => {
@@ -121,4 +121,15 @@ test('/ pressed in a modal opened over Settings stays with that modal', async ()
   expect(document.activeElement).toBe(inside);
   await expect.element(screen.getByRole('searchbox', { name: 'Find a setting', includeHidden: true })).toHaveValue('');
  } finally { modal.remove(); }
+});
+
+test('the key of / finds a setting on an Arabic keyboard too, and a name typed with it on finds the section (#5334)', async () => {
+ const screen = await settings();
+ const find = screen.getByRole('searchbox', { name: 'Find a setting' });
+ await expect.element(screen.getByRole('main', { name: 'Settings' })).toBeVisible();
+ // The browser driver has no Arabic keyboard: the press is sent as one makes it.
+ document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ظ', code: 'Slash', bubbles: true, cancelable: true }));
+ await expect.element(find).toHaveFocus();
+ await userEvent.keyboard('قخعفهىثس');
+ await expect.poll(() => names(screen)).toEqual(['Routines']);
 });

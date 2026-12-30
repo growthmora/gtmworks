@@ -1,0 +1,8 @@
+{
+  "issue": 5053,
+  "date": "2026-12-25",
+  "en": {
+    "title": "Turn a whiteboard node into a Task or a Plan card",
+    "body": "Open a node’s menu, fill in the usual form, and the node shows how the work is going."
+  }
+}

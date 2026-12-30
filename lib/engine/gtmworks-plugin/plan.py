@@ -36,7 +36,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-NAME = "gtmworks"
 CARD_TOOL = "gtmworks_plan_card"
 BOARD_TOOL = "gtmworks_plan_board"
 COMMENT_TOOL = "gtmworks_plan_comment"
@@ -138,8 +137,8 @@ SUGGEST_SCHEMA = {
 
 
 def _db():
-    from plugins.plugin_storage import plugin_db
-    db = plugin_db(NAME)
+    from . import store
+    db = store.opened()
     db.execute("CREATE TABLE IF NOT EXISTS plan_grants (session_id TEXT PRIMARY KEY, grant_key TEXT NOT NULL, board TEXT NOT NULL, "
                "card TEXT NOT NULL, mention TEXT NOT NULL, given REAL NOT NULL)")
     return db
@@ -254,12 +253,12 @@ def read_board(args: dict, **kwargs) -> str:
     return _answer(True, board=read) if status == 200 and isinstance(read, dict) else _refusal(status, read)
 
 
-def _work_file(path):
+def _work_file(path, most=LARGEST_FILE):
     """A file of the Company's work folder by the path the Agent names it by (``_file_under``)."""
-    return _file_under(path, WORK, WORK_HERE)
+    return _file_under(path, WORK, WORK_HERE, most)
 
 
-def _file_under(path, named_root, root_here):
+def _file_under(path, named_root, root_here, most=LARGEST_FILE):
     """A file of the Company's work folder by the path the Agent names it by, read where the Engine reads it: its name
     and its bytes, or None for any other path, a folder, a link anywhere on its way, or a file too large. Each folder on
     the way is opened in the one before it and the file in the last, none of them through a link, and the bytes are read
@@ -283,9 +282,9 @@ def _file_under(path, named_root, root_here):
         file = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0), dir_fd=folder)
         opened.append(file)
         found = os.fstat(file)
-        if not stat.S_ISREG(found.st_mode) or found.st_size > LARGEST_FILE:
+        if not stat.S_ISREG(found.st_mode) or found.st_size > most:
             return None
-        data, left = [], LARGEST_FILE + 1
+        data, left = [], most + 1
         while left > 0:
             chunk = os.read(file, min(left, 1024 * 1024))
             if not chunk:
@@ -293,7 +292,7 @@ def _file_under(path, named_root, root_here):
             data.append(chunk)
             left -= len(chunk)
         data = b"".join(data)
-        return None if len(data) > LARGEST_FILE else (parts[-1], data)
+        return None if len(data) > most else (parts[-1], data)
     except OSError:
         return None
     finally:

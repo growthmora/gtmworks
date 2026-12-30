@@ -157,13 +157,10 @@ test('a Viewer on a phone opens More with a tap and reads every group with no co
   const advanced=view.locator('details').filter({has:page.getByRole('heading',{name:'More',exact:true})});
   await expect(advanced).not.toHaveAttribute('open');
   // Every part above More is read before the tap: a part that fills in moves More down, and a tap aimed before the move
-  // lands where More was (#1929). A component whose code arrives after its read can still move it, so a tap that missed
-  // is made again, as a person would.
+  // lands where More was (#1929).
   await expect(page.locator('.set-part-reading')).toHaveCount(0,{timeout:30000});
-  await expect(async()=>{
-   await view.getByRole('heading',{name:'More',exact:true}).tap();
-   await expect(advanced).toHaveAttribute('open','',{timeout:2000});
-  }).toPass({timeout:15000});
+  await view.getByRole('heading',{name:'More',exact:true}).tap();
+  await expect(advanced).toHaveAttribute('open','');
   await expect(view.getByText('0.85×',{exact:true})).toBeVisible();
   await expect(view.getByRole('radio')).toHaveCount(0);
   await expect(view.getByRole('button',{name:'Pause'})).toHaveCount(0);

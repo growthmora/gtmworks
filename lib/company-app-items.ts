@@ -10,6 +10,7 @@ import { serverOf } from './company-servers.mjs';
 import en from './messages/apps.en.json';
 import type { AppItem } from '@/app/settings-apps-client';
 import type { AgentToolItem } from '@/app/connected-tools';
+import { compareNames } from './arabic-search.mjs';
 
 type Text=Record<string,string>;
 const catalogues:Text[]=[en];
@@ -84,7 +85,7 @@ export type UsageRow=AgentsUsage&{company_id:string,company_name:string,company_
 type Managed={company_id:string,companies:{name:string,slug:string}|null};
 const managedCompanies=cache(async(person:string):Promise<Managed[]|null>=>{
  const {data,error}=await (await supabase()).from('members').select('company_id,companies(name,slug)').eq('person_id',person).in('role',['owner','manager']).is('removed_at',null);
- return error?null:((data||[]) as unknown as Managed[]).sort((a,b)=>(a.companies?.name||'').localeCompare(b.companies?.name||''));
+ return error?null:((data||[]) as unknown as Managed[]).sort((a,b)=>compareNames(a.companies?.name,b.companies?.name));
 });
 export const managedUsage=cache(async(person:string,days:number):Promise<UsageRow[]>=>{
  const db=await supabase();

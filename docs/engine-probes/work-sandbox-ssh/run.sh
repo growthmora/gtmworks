@@ -25,7 +25,7 @@ if [ -z "${GW390_LOCKED:-}" ]; then
   GW390_LOCKED=1 exec flock "$LOCK" /bin/sh "$HERE/$(basename "$0")" "$@"
 fi
 
-ENGINE=nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+ENGINE=nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e
 SANDBOX=nousresearch/hermes-sandbox:desktop@sha256:df6768a595eaa09a9549237533421bf0557221ec0c13a825c9c202a13ddd37bb
 IMAGE=gw390-sandbox:probe
 INSTALL_NET=gw390-install
@@ -63,7 +63,7 @@ docker build -q -t "$IMAGE" -f "$REPO/sandbox/Dockerfile" "$REPO/sandbox" >/dev/
 
 # --- what the probe needs in place before anything starts ---------------------------------------
 mkdir -p "$WORK/keys"
-ssh-keygen -q -t ed25519 -N '' -C gw390-probe -f "$WORK/keys/id_ed25519"
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$WORK/keys:/keys" --entrypoint ssh-keygen "$ENGINE" -q -t ed25519 -N '' -C gw390-probe -f /keys/id_ed25519
 cp "$WORK/keys/id_ed25519.pub" "$WORK/keys/authorized_keys"
 chmod 644 "$WORK/keys/authorized_keys"
 

@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, boardPage, el, t } from './shared.js';
 import { boardId } from './board.js';
 import { cardWindow, closeCard, drawCard, openPopover, saveCard } from './card.js';
@@ -10,6 +11,7 @@ import { held } from './state.js';
 import { placeCardPopover } from './popover-place.js';
 import { icon } from '../card-icons.js';
 import { holds } from '../folded.mjs';
+import { named } from '../meant.mjs';
 
 // The open card's floating bar's popovers, and Attachment › Recent (#2551, from #2356), each drawn as the reference's
 // open card draws it, from what the Plan board already keeps, never a copy:
@@ -36,16 +38,17 @@ function ago(iso) {
 
 // ---------- Attachment › Recent ----------
 /** What the person opened or attached lately, read when the Attachment popover opens on a card. */
+const recentReads = readOrder(), cardRuleReads = readOrder();
 function readRecent(card) {
   held.recentAttach = { for: card.id, items: null };
-  api('GET', `me/recent-to-attach?card=${card.id}`).then(items => items, () => []).then(items => {
+  recentReads.ask(() => api('GET', `me/recent-to-attach?card=${card.id}`).catch(() => []), items => {
     if (held.recentAttach?.for !== card.id) return;
     held.recentAttach.items = items;
     // Only Recent's own place is filled: redrawing the popover would drop what the person is typing in its link fields.
     // The popover is taller once Recent is filled, so it is stood again under its button, moved up if it would run past the window's foot (#2905).
     const recent = held.popover === 'attach' && held.opened === card.id && cardWindow.querySelector('.recent-attach');
     if (recent) { recent.replaceWith(drawRecentAttach(card)); placeCardPopover(cardWindow.firstElementChild); }
-  });
+  }, undefined, { anew: true });
 }
 /** Attachment › Recent: each recent card, board and link, which attaches it. An empty, hidden place while it is read, or when there is none. */
 export function drawRecentAttach(card) {
@@ -53,7 +56,7 @@ export function drawRecentAttach(card) {
   // What is typed in Attach's box narrows the list, by name or address, unless it is a link being pasted (#3703).
   const typed = (held.linkDraft?.url ?? '').trim(), searching = typed && !/^https?:\/\//i.test(typed) ? typed : '';
   const all = held.recentAttach.items;
-  const items = all?.filter(one => holds(`${one.name ?? ''} ${one.url ?? ''}`, searching));
+  const items = all && named(all, searching, (one, words) => holds(`${one.name ?? ''} ${one.url ?? ''}`, words));
   if (all?.length && searching && !items.length) return el('section', { class: 'recent-attach' }, el('p', { class: 'muted', role: 'status', text: t('recentNoMatch', typed) }));
   if (!items?.length) return el('section', { class: 'recent-attach', hidden: true });
   const attach = one => {
@@ -108,11 +111,11 @@ const rulesFor = card => {
 /** The board's rules, read when the popover opens: the ones that act on this card are drawn. */
 function readCardRules(card) {
   held.cardRules = { for: card.id, rules: null };
-  api('GET', `boards/${boardId}/rules`).then(read => read.rules, () => []).then(rules => {
+  cardRuleReads.ask(() => api('GET', `boards/${boardId}/rules`).then(read => read.rules, () => []), rules => {
     if (held.cardRules?.for !== card.id) return;
     held.cardRules.rules = rules;
     if (held.popover === 'cardAutomation' && held.opened === card.id) drawCard();
-  });
+  }, undefined, { anew: true });
 }
 /** Whether a rule acts on the card: one on, for a card's change on any list or the card's own, or for its due date. */
 const actsOn = (rule, card, list) => rule.enabled && !rule.stopped && ((rule.trigger.kind === 'card' && (!rule.trigger.list || rule.trigger.list === list?.id)) || (rule.trigger.kind === 'due' && Boolean(card.due)));

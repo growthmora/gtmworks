@@ -10,3 +10,4 @@ export type UsageWindow={label:string,used:number,resets:string|null,account:boo
 export function readUsage(connection:import('../engine.mjs').EngineConnection):Promise<{providers:Record<string,UsageWindow[]|'reading'>,accounts:Record<string,UsageWindow[]|null>}|null>;
 export function readLimits(connection:import('../engine.mjs').EngineConnection):Promise<Record<string,string>|null>;
 export function readAccountLimits(connection:import('../engine.mjs').EngineConnection):Promise<Record<string,string|null>|null>;
+export function readSideJobRefusals(connection:import('../engine.mjs').EngineConnection):Promise<{state:'found',refusals:Record<string,string>}|{state:'older'|'refused'|'unreachable'|'failed',refusals:null}>;

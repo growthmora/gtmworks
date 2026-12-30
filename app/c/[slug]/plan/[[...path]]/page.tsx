@@ -34,13 +34,14 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
  const {slug,path=[]}=await params;
  const query=new URLSearchParams(Object.entries(await searchParams).flatMap(([name,value])=>(Array.isArray(value)?value:value===undefined?[]:[value]).map(one=>[name,one]))).toString();
  const page=`${path.map(segment=>`/${encodeURIComponent(segment)}`).join('')}${query?`?${query}`:''}`;
+ const reader=await companyReader(slug);
  /** The frame with nothing of the Company around it: a Guest's, or a public board's read signed out. A Guest is a person
-  * with notifications, so the app's bell is drawn over their pages; a public visitor has none. */
+  * with notifications, so the app's bell is drawn over their pages; a public visitor has none. Signed out, a comment's
+  * address on a public board offers sign-in over its card (#5010). */
  const alone=async(guest?:string)=>{
   const {t}=i18n();
-  return <div className="h-dvh"><PlanBoardFrame title={t('planBoard')} frame={`/c/${slug}/plan`} addon={planBoardPrefix(slug)} page={page} alone soloBell={guest?{slug,plan:'plan',person:guest}:undefined}/></div>;
+  return <div className="h-dvh"><PlanBoardFrame title={t('planBoard')} frame={`/c/${slug}/plan`} addon={planBoardPrefix(slug)} page={page} alone signedOut={!reader} soloBell={guest?{slug,plan:'plan',person:guest}:undefined}/></div>;
  };
- const reader=await companyReader(slug);
  if(reader&&!reader.company&&planBoardRuns()) {
   const db=await supabase();
   const guestOf=await companyByAddress(db,slug);
@@ -69,7 +70,7 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
  if(!reader.company||!planBoardRuns()||!await planBoardOn(await supabase(),reader.company.id)) notFound();
  const {t}=i18n();
  // The Plan board is the Work page's first tab (#3701), beside the Kanban board.
- return <Page title={t('planBoard')} tabs={<WorkTabs slug={slug} plan/>}>
+ return <Page title={t('planBoard')} holds={{board:true,card:page.startsWith('/c/')}} tabs={<WorkTabs slug={slug} plan/>}>
   <PlanBoardFrame title={t('planBoard')} frame={`/c/${slug}/plan`} addon={planBoardPrefix(slug)} page={page} choices={{reduceMotion:reader.person?.reduceMotion===true,suggestions:reader.person?.showSuggestions!==false}}/>
  </Page>;
 }

@@ -4,8 +4,8 @@
 .recent-pick .recent-text, .card-rule { display: flex; flex-direction: column; min-width: 0; }
 /* Two lines each, so a pick is as tall as they are. */
 .card-back .popover .recent-picks button { height: auto; min-height: 44px; padding-block: 4px; }
-.recent-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.recent-name, .card-rule-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pb-fs-14); }
+.recent-sub { overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+.recent-name, .card-rule-name { overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pb-fs-14); }
 .recent-sub, .card-rule-said { font-size: var(--pb-fs-12); color: var(--pb-text-subtlest); }
 .card-back .popover .card-power-ups .pu-row { display: flex; align-items: center; gap: var(--pb-space-sm); box-sizing: border-box; width: 100%; min-height: var(--pb-pop-row-h); padding: 0 var(--pb-pop-gap); border: 0; background: none; text-align: start; }
 @media (max-width: 749px) { .card-back .popover .card-power-ups .pu-row { min-height: var(--pb-row-touch); } }
@@ -20,3 +20,9 @@
 .card-window .popover .card-rules .card-rule { height: auto; align-items: flex-start; padding: var(--pb-space-xs); text-align: start; }
 .card-rule-name, .card-rule-said { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .card-back .popover .popover-act { display: grid; gap: var(--pb-pop-gap); }
+/* On a phone the card scrolls under its bar, so a field being written in is brought above it; while the phone's keyboard is
+   open (gtmworks's page says so, lib/phone-keyboard.tsx) the bar steps aside for the words. */
+@media (max-width: 749px) {
+  .card-window.card-back { scroll-padding-block: 56px 64px; }
+  html[data-keyboard] .card-window.card-back .card-nav { display: none; }
+}

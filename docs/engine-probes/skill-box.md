@@ -6,7 +6,7 @@ gtmworks's plugin gives the Agent the tool.** Measured on 2026-12-24 on
 `scripts/engine-template.yml` pins, with gtmworks's plugin mounted as an install mounts it and the fake model of
 `engine-stack/`.
 
-Run it again with `sh docs/engine-probes/skill-box/run.sh` (about a minute and a half). An answer other than the recorded one
+Run it again with `sh docs/engine-probes/skill-box/run.sh` (about three minutes). An answer other than the recorded one
 exits non-zero. The stack has no route out: Skills written into the Engine's own catalogue stand for the hub's.
 
 ## 1. The answers
@@ -16,15 +16,16 @@ Company in the second.
 
 | | Question | Answer |
 | --- | --- | --- |
-| K1 | Does Hermes's own request reach gtmworks, with its toolset turned on? | No (section 2). Called by its name, it does not exist in the session; through Hermes's bridge it answers that it "needs a desktop-app session" and "This session has none". No card, and nothing is installed. |
+| K1 | Does Hermes's own request reach gtmworks? | No: its toolset `catalog` is off (`agent.disabled_toolsets`, `scripts/engine-managed.yml`), so in both chats the tool does not exist by its name, and through Hermes's bridge it answers that it "needs a desktop-app session" and "This session has none". No card, and nothing is installed. Off is what keeps it so in a Team chat since v1.1.0 (section 2). |
 | K2 | What does the plugin's tool do? | It opens one card and the turn waits. The card has the Skill's name, what it does, its source and the check's result; nothing is installed. A source, a version or a place written beside the id changes nothing. |
 | K3 | And once the Skill is installed from gtmworks? | The card closes by itself (`all_resolved`), and the same turn's next call reads the Skill. |
 | K4 | A Skill that is installed already? | It answers `connected`, with no card. |
-| K5 | "Not now", and the same Skill offered again? | The turn goes on without it. The second offer opens no card, also after the Engine started again. |
+| K5 | "Not now", and the same Skill offered again? | The turn goes on without it, told that this was the person's answer. The second offer opens no card, also after the Engine started again. |
 | K6 | A Skill in which the check found something? | The card says what, with the file and the line. |
 | K7 | A Skill with a shared Skill's name? | It settles at once as `failed`, with why, and no card. |
 | K8 | A web address in place of an id? | Refused. No card. |
 | K9 | A Skill of a community source that the check blocks? | The Engine's own scan and policy say so, and the tool then answers as K7 does. |
+| K11 | Nobody presses? | The card closes by its time (`deadline`) after a minute and a half, not the Engine's ten minutes, and the turn goes on, told the box stays (#4665). |
 | K10 | A run nobody watches (the Run API)? | No card and no wait. |
 
 ## 2. Why Hermes's own tool is not used
@@ -33,7 +34,8 @@ Company in the second.
   (`toolsets.py` `CLIENT_SURFACE_TOOLSETS`). The gateway adds it to a session of Hermes's Desktop alone
   (`tui_gateway/agent_factory.py` `_gui_surface_toolsets`).
 - Its executor asks for that Desktop again (`agent/inline_tool_executors.py`, `card_surface`: the session's platform is
-  `desktop`). A private Conversation is `tui` and a Team chat `cli`.
+  `desktop`). A private Conversation is `tui`. A Team chat was `cli`, and is `desktop` itself since v1.1.0: asked with the toolset
+  turned on there (2026-12-24, #4864), the tool opened a card of its own, past the plugin's checks of the Skill's id and place.
 - A session that said it was a Desktop's would also be given its panes, its themes and its projects, which gtmworks does not draw.
 
 ## 3. What the plugin leans on

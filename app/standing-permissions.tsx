@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from '@/app/toast';
@@ -15,8 +15,9 @@ import { useSettingsRedraw } from './settings-redraw';
 // The Owner and Managers see "Revoke" (canRevoke); the server checks the Role again (/api/agent-permissions). After it the
 // row goes, the toast says the Agent will ask again, and focus moves as the reference's does: to the panel's settings
 // button in the details (`returnTo`), else to the next row's Revoke, the one before it, or the Agent's settings tab.
+// `boards` are the whiteboards its Routines may use (#5427, app/whiteboard-permissions.tsx), under the rows; the section is drawn for them too.
 // `heading` is h5 inside an Agent page's Tools and skills group in Settings (#615), h3 in the details panel.
-export function StandingPermissions({company,agent,permissions,canRevoke,returnTo,heading:Heading='h3'}:{company:string,agent:string,permissions:StandingPermission[],canRevoke:boolean,returnTo?:string,heading?:'h3'|'h5'}) {
+export function StandingPermissions({company,agent,permissions,canRevoke,returnTo,boards=null,heading:Heading='h3'}:{company:string,agent:string,permissions:StandingPermission[],canRevoke:boolean,returnTo?:string,boards?:ReactNode,heading?:'h3'|'h5'}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw();
  const [gone,setGone]=useState<string[]>([]); const [pending,setPending]=useState<string|null>(null); const [failed,setFailed]=useState<string|null>(null);
  // A row hidden on revoke stays hidden only until the server's list is drawn again: an entry allowed again comes back.
@@ -24,7 +25,7 @@ export function StandingPermissions({company,agent,permissions,canRevoke,returnT
  if(drawn!==permissions) { setDrawn(permissions); setGone([]); }
  const own=useRef<HTMLElement>(null);
  const shown=permissions.filter(permission=>!gone.includes(permission.entry));
- if(!shown.length) return null;
+ if(!shown.length&&!boards) return null;
  const revoke=async(permission:StandingPermission,button:HTMLButtonElement)=>{
   if(pending) return;
   setPending(permission.entry); setFailed(null);
@@ -39,14 +40,14 @@ export function StandingPermissions({company,agent,permissions,canRevoke,returnT
   redraw.inPlace();
  };
  return <section ref={own} className="dp-sec sp" aria-labelledby={`sp-h-${agent}`}><Heading className="dp-label" id={`sp-h-${agent}`}><span>{t('agentStandingPermissions')}</span></Heading>
-  <ul className="panel-card">{shown.map(permission=><li key={permission.entry} className="panel-row sp-row">
+  {shown.length>0&&<ul className="panel-card">{shown.map(permission=><li key={permission.entry} className="panel-row sp-row">
    <span className="panel-row__icon"><ShellIcon name="shield"/></span>
    <span className="panel-row__text"><span className="panel-row__t"><PermissionName permission={permission}/></span>
     {permission.allowedBy&&permission.allowedAt&&<AllowedBy by={permission.allowedBy} at={permission.allowedAt}/>}
     {failed===permission.entry&&<span className="set-err" role="alert">{t('agentPermissionRevokeFailed')}</span>}</span>
    {canRevoke&&<button type="button" className="link-btn sp-revoke" disabled={pending===permission.entry} aria-label={t('agentPermissionRevokeLabel',nameOf(permission))}
     onClick={event=>revoke(permission,event.currentTarget)}>{t('agentPermissionRevoke')}</button>}
-  </li>)}</ul></section>;
+  </li>)}</ul>}{boards}</section>;
 }
 
 const nameOf=(permission:StandingPermission)=>permission.app?`${permission.app.name} · ${permission.tool}`:permission.entry;

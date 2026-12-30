@@ -4,7 +4,7 @@ import { PlanBoardFrame } from '@/app/c/[slug]/plan/[[...path]]/plan-frame';
 import { drawnForHeader } from '@/lib/drawn-for.mjs';
 
 vi.mock('@/app/shell-bell', () => ({ ShellBell: () => null }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/acme/plan' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/acme/plan', useSearchParams: () => new URLSearchParams() }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
 // A Guest's Plan board has no Shell around it: the frame itself says whom the page was drawn for, so a write sent through

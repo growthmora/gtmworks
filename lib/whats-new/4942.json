@@ -1,0 +1,5 @@
+{
+ "issue": 4942,
+ "date": "2026-12-24",
+ "en": { "title": "An empty chat with your main agent opens at once", "body": "An empty chat with your main agent is ready to write in without waiting for the Engine, and says a moment later if no AI model is connected." }
+}

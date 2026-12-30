@@ -51,7 +51,7 @@ test('a team\'s sidebar has no Channels group and no New channel button, and the
   await expect(sidebar.getByRole('button',{name:'New channel'})).toHaveCount(0);
   await expect(sidebar.getByRole('link',{name:'general',exact:true})).toHaveCount(0);
   await expect(page.locator('a[href*="/channels/"]')).toHaveCount(0);
-  const plus=page.getByRole('button',{name:/^More:/});
+  const plus=page.locator('.composer').getByRole('button',{name:/^More:/});
   await expect(plus).not.toHaveAttribute('aria-label',/new channel/);
   await plus.click();
   await expect(page.getByRole('menu',{name:'More'})).toBeVisible();

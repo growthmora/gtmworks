@@ -1,11 +1,12 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useHydrated } from '@/lib/hydrated';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { counted, locale } from '@/lib/i18n.mjs';
 import { recentDay } from '@/lib/sidebar.mjs';
+import { newId } from '@/lib/new-id';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { PersonFace, type PersonPhoto } from '@/app/person-face';
@@ -14,10 +15,12 @@ import { useConversationArchive, type ArchivedChat } from '@/app/conversation-ar
 import { useConversationDelete } from '@/app/conversation-delete';
 import { MoreMenu, type MoreMenuItem } from '@/app/more-menu';
 import { useConversationAddress } from '@/app/conversation-address';
+import { keepPageNarrowed, pageNarrowed } from '@/app/narrowed';
 import { FilterChips, FilterEmpty, ListFilter, ListSort, filtersOn, noFilters, statusWords, useNumber, type ListFilters } from '@/app/conversation-list-tools';
 import { conversationSorts, type ConversationSort } from '@/lib/conversation-filter.mjs';
 import type { ConversationAsked, ConversationCursor, ConversationPage, ConversationTab, ListedChat } from '@/lib/all-conversations';
 import { shownName, useAgentRenames } from '@/app/agent-renames';
+import { yearSaid } from '@/lib/work-date.mjs';
 // A page of the list as the server action reads it (app/all-conversations-actions.ts conversationListPage), handed in by the
 // page so this module imports no server code.
 export type ListPageReader=(company:string,tab:ConversationTab,asked:ConversationAsked,after:ConversationCursor|null)=>Promise<ConversationPage|null>;
@@ -51,11 +54,12 @@ const sameWords=(title:string,line:string)=>title.trim().startsWith(line.trim().
 // order ask the server, so they read every Conversation, not only the rows shown. A Conversation of the reader's own is
 // archived from its row, or several at once by selecting them, with Undo, and restored from the Archived list (#674);
 // its row's menu exports it and deletes it (#1261). Every row is a Conversation: Channels left (#923).
-// The list from its first page on, as far as `reach` rows, each row once; null when a read fails (#1612).
+// The list from its first page on, as far as `reach` rows, each row once; null when a read fails (#1612). The server is asked
+// for all of them at once, and for a page more while it answers fewer.
 async function readThrough(read:ListPageReader,company:string,asking:Asked,reach:number):Promise<ShownPage|null> {
- let found=await read(company,asking.show,choicesOf(asking),null).catch(()=>null);
+ let found=await read(company,asking.show,{...choicesOf(asking),...(reach?{reach}:{})},null).catch(()=>null);
  if(!found) return null;
- let joined:ShownPage=found;
+ let joined:ShownPage=reach?{...found,extended:true}:found;
  while(joined.items.length<reach&&found.next) {
   found=await read(company,asking.show,choicesOf(asking),found.next).catch(()=>null);
   if(!found) return null;
@@ -64,16 +68,44 @@ async function readThrough(read:ListPageReader,company:string,asking:Asked,reach
  }
  return joined;
 }
+// The list as it was left, by a row, a tab, the side panel or a key: what was asked, the rows and how far down they were. Back
+// puts it there again; the list opened any other way begins at its start. Its id is on the list's history entry (Next.js keeps
+// its own state there, the mark is added beside it), and the rest in this tab's memory only, of the last lists seen.
+const mark='gwConversationList', listsKept=10;
+type LeftAt={id:string,person:string,company:string,asked:Asked,page:ShownPage,top:number};
+const listsSeen=new Map<string,LeftAt>();
+const markHere=()=>(window.history.state as Record<string,unknown>|null)?.[mark];
+// Only the list its address names: one list drawn on may have more than one entry.
+const cameBackTo=(person:string,company:string)=>{
+ const at=typeof window==='undefined'?undefined:listsSeen.get(String(markHere())); if(at?.person!==person||at.company!==company) return null;
+ return at.asked.show===(new URLSearchParams(window.location.search).get('tab')??'current')?at:null;
+};
+function keep(at:Omit<LeftAt,'top'>) {
+ const top=listsSeen.get(at.id)?.top??0; listsSeen.delete(at.id); listsSeen.set(at.id,{...at,top}); if(listsSeen.size>listsKept) listsSeen.delete(listsSeen.keys().next().value!);
+ if(markHere()!==at.id) window.history.replaceState({...(window.history.state as object|null),[mark]:at.id},'');
+}
+// How far down a list is, as it is scrolled; one out of sight, under the frame of the page on its way, has no height to read.
+function noteTop(id:string|undefined,box:HTMLElement|null) { const list=id&&listsSeen.get(id); if(list&&box?.clientHeight) list.top=box.scrollTop; }
+// Its search and filters outlive that memory (#5420, app/narrowed.ts): a reload reads the list again as it was narrowed.
+type Narrowed=Pick<Asked,'filters'|'q'>;
+const strings=(value:unknown)=>Array.isArray(value)?value.filter((one):one is string=>typeof one==='string'):[];
+const narrowedHere=():Narrowed|null=>{
+ const kept=pageNarrowed('conversations') as {q?:unknown,filters?:Partial<Record<keyof ListFilters,unknown>>}|null; if(!kept) return null;
+ const {statuses,agents,owners,everyone}=kept.filters??{};
+ return {q:typeof kept.q==='string'?kept.q:'',filters:{statuses:strings(statuses).filter((one):one is ListFilters['statuses'][number]=>one in statusWords),agents:strings(agents),owners:strings(owners),everyone:everyone===true}};
+};
+const sameList=(a:Asked,b:Asked)=>a.show===b.show&&JSON.stringify(choicesOf(a))===JSON.stringify(choicesOf(b));
 export default function AllConversations({slug,company,person,tab,first,people,conversationListPage}:{slug:string,company:string,person:string,tab:ConversationTab,first:ConversationPage|null,people?:People,conversationListPage:ListPageReader}) {
  const {t}=useI18n();
  const renamed=useAgentRenames();
- const [page,setPage]=useState<ShownPage|null>(first);
+ const [back]=useState(()=>cameBackTo(person,company));
+ const [page,setPage]=useState<ShownPage|null>(back?.page??first);
  const shownPage=useMemo(()=>page&&Object.keys(renamed).length?{...page,choices:{...page.choices,agents:page.choices.agents.map(agent=>({...agent,name:shownName(renamed,agent.id,agent.name)}))}}:page,[page,renamed]);
  // The toolbar's counts, from the same read as the rows: every later page carries the counts of its own read (#1636).
  const counts=page?.counts??null;
  // The last read asked failed (#4217): said over the rows it was to read again, or in their place, with Try again.
- const [failed,setFailed]=useState(!first);
- const [asked,setAsked]=useState<Asked>({show:tab,filters:noFilters,sort:'updated',q:''});
+ const [failed,setFailed]=useState(!first&&!back);
+ const [asked,setAsked]=useState<Asked>(back?.asked??{show:tab,filters:noFilters,sort:'updated',q:''});
  // What the rows shown answer (the server's first page answers nothing asked): "Show more" extends only a page of what is
  // asked now.
  const [shownFor,setShownFor]=useState<Asked>(asked);
@@ -87,7 +119,7 @@ export default function AllConversations({slug,company,person,tab,first,people,c
   const mine=++ask.current;
   window.setTimeout(async()=>{
    if(mine!==ask.current) return;
-   const found=await conversationListPage(company,next.show,choicesOf(next),null).catch(()=>null);
+   const found=await readThrough(conversationListPage,company,next,drawn.current.reach(next));
    if(mine===ask.current) land(found,next);
   },pause);
  };
@@ -95,24 +127,28 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  // rows of another list under the choices now pressed would say what is not so.
  const land=(found:ShownPage|null,next:Asked)=>{
   setFailed(!found);
-  if(found) setPage(found); else if(JSON.stringify(choicesOf(next))!==JSON.stringify(choicesOf(shownFor))||next.show!==shownFor.show) setPage(null);
+  if(found) setPage(found); else if(!sameList(next,shownFor)) setPage(null);
   setShownFor(next);
  };
- // The two as this draw has them, for what answers later.
- const drawn=useRef({land,again:()=>{}}); useEffect(()=>{ drawn.current={land,again:()=>load(asked)}; });
+ // How many rows a read of `next` goes to: as far as Show more took the list when it is the one shown, so an archive, an Undo
+ // or a change from elsewhere leaves the reader where they are; a new list begins with its first page.
+ const reach=(next:Asked)=>page?.extended&&sameList(next,shownFor)?page.items.length:0;
+ // The three as this draw has them, for what answers later.
+ const drawn=useRef({land,reach,again:()=>{}}); useEffect(()=>{ drawn.current={land,reach,again:()=>load(asked)}; });
  const search=(value:string)=>load({...asked,q:value},value.trim()?searchPause:0);
  const filter=(filters:ListFilters)=>load({...asked,filters});
  const order=(sort:ConversationSort)=>{ keepSort(person,sort); load({...asked,sort}); };
  // The list the page opened on.
  const [opened]=useState(tab);
- // The order this person chose before, in this browser, once the page is in it: drawn with its first page, unless the
- // person asked for something else meanwhile.
+ // The order this person chose before, in this browser, and what this list was narrowed by before a reload, once the page is
+ // in it: drawn with its first page, unless the person asked for something else meanwhile.
  useEffect(()=>{
-  const kept=storedSort(person); if(!kept||kept==='updated') return;
-  const mine=++ask.current; const next:Asked={show:opened,filters:noFilters,sort:kept,q:''};
+  if(back) return;
+  const kept=storedSort(person)??'updated', narrowed=narrowedHere(); if(kept==='updated'&&!narrowed) return;
+  const mine=++ask.current; const next:Asked={show:opened,filters:noFilters,q:'',...narrowed,sort:kept};
   // A read that failed leaves the server's page as it is, in Updated.
   void conversationListPage(company,next.show,choicesOf(next),null).catch(()=>null).then(found=>{ if(found&&mine===ask.current) { setAsked(next); setPage(found); setShownFor(next); } });
- },[person,company,opened,conversationListPage]);
+ },[person,company,opened,back,conversationListPage]);
  const [selected,setSelected]=useState<Set<string>|null>(null);
  // The server's page read again (an archive or a restore from the sidebar or a chat's head refreshes it): the list
  // follows it, and what is asked is asked again, so a row that changed list elsewhere leaves this one.
@@ -127,14 +163,23 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  if(served!==first) {
   const asking:Asked=asked.show===tab||left?asked:{...asked,show:tab};
   setServed(first); if(asking!==asked) { setAsked(asking); setSelected(null); }
-  if(plain(asking)) { if(first||asking.show!==shownFor.show||!plain(shownFor)) setPage(first); setFailed(!first); setShownFor(asking); } else setReread({asked:asking});
+  if(plain(asking)&&!reach(asking)) { if(first||asking.show!==shownFor.show||!plain(shownFor)) setPage(first); setFailed(!first); setShownFor(asking); } else setReread({asked:asking});
  }
  // A read asked before the server's page was taken in answers nothing now (#1601).
  const adopted=useRef(first);
  useEffect(()=>{ if(adopted.current===served) return; adopted.current=served; ++ask.current; },[served]);
  useEffect(()=>{ if(!reread) return; const mine=++ask.current; const asking=reread.asked;
-  void conversationListPage(company,asking.show,choicesOf(asking),null).catch(()=>null).then(found=>{ if(mine===ask.current) drawn.current.land(found,asking); });
+  void readThrough(conversationListPage,company,asking,drawn.current.reach(asking)).then(found=>{ if(mine===ask.current) drawn.current.land(found,asking); });
  },[reread,company,conversationListPage]);
+ // Back from a Conversation opened here: the rows as they were at once, where they were, then read again.
+ const box=useRef<HTMLDivElement>(null);
+ useLayoutEffect(()=>{ if(back&&box.current) box.current.scrollTop=back.top; },[back]);
+ useEffect(()=>{ if(back) drawn.current.again(); },[back]);
+ // Kept as it changes, once its rows answer what is asked.
+ const id=useRef(back?.id);
+ useEffect(()=>{ if(!page||shownFor!==asked) return; id.current??=newId();
+  keep({id:id.current,person,company,asked,page}); noteTop(id.current,box.current);
+  keepPageNarrowed('conversations',asked.q.trim()||filtersOn(asked.filters)?{q:asked.q,filters:asked.filters}:null); },[page,asked,shownFor,person,company]);
  // Back on its network, the browser reads what it could not.
  useEffect(()=>{ if(!failed) return; const back=()=>drawn.current.again(); window.addEventListener('online',back); return ()=>window.removeEventListener('online',back); },[failed]);
  // A page drawn while a Run it holds was not read yet is read again a moment later with the same choices, so "Waiting
@@ -195,7 +240,7 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  const count=useNumber();
  const tokens=(value:number)=>t(...counted('conversationsTokens',value,new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:1}).format(value)));
  const now=new Date();
- const time=(value:string)=>new Date(value).toLocaleString(locale,recentDay(value,now)==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'});
+ const time=(value:string)=>new Date(value).toLocaleString(locale,recentDay(value,now)==='earlier'?{day:'numeric',month:'short',...yearSaid(value,undefined,now)}:{hour:'numeric',minute:'2-digit'});
  // A count that could not be read is left out, never shown as a zero.
  // Each list by its name and count in words (#3706; design-reference-layout #/conversations: "Current · 11").
  const segment=(key:ConversationTab,label:string,n:number|null)=>{ const on=key===asked.show;
@@ -238,7 +283,7 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  const lists=t(archived?'allConversationsArchived':'allConversationsCurrent');
  // Both shows the archived ones as a part of their own at the end (the server orders them last), under "Archived".
  const current=both?items.filter(chat=>!chat.archived):items, shelved=both?items.filter(chat=>chat.archived):[];
- return <div className="cvp">
+ return <div className="cvp" ref={box} onScroll={()=>noteTop(id.current,box.current)}>
   <div className="board-tools bt2 cv-tools">
    <div className="segmented cv-seg" role="group" aria-label={t('allConversationsLists')}>{segment('current',t('allConversationsCurrent'),counts?.current??null)}{segment('archived',t('allConversationsArchived'),counts?.archived??null)}{segment('both',t('allConversationsBoth'),counts?counts.current+counts.archived:null)}</div>
    {/* The search is a field of the bar, always open (#3706; design-reference-layout #/conversations). */}

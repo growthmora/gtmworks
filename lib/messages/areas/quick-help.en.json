@@ -14,6 +14,13 @@
   "quickHelpMove": "Move in a list",
   "quickHelpPick": "Pick from a list",
   "quickHelpEsc": "Close, or stop the reply",
-  "quickHelpMac": "On a Mac, ⌘ replaces Ctrl.",
-  "quickHelpPhone": "The + button has these too."
+  "quickHelpMac": "On a Mac, ⌘ replaces Ctrl and ⌘ Ctrl replaces Alt.",
+  "quickHelpPhone": "The + button has these too.",
+  "quickHelpNewTask": "New task, outside chats",
+  "quickHelpTabNew": "New chat",
+  "quickHelpTabClose": "Close the tab",
+  "quickHelpTabReopen": "Reopen the last closed tab",
+  "quickHelpTabStep": "Next or previous tab",
+  "quickHelpBeside": "Open the chat, board or tab in focus beside the page",
+  "quickHelpTabs": "Chats and boards you open are tabs above every page. Drag one, or a row of the list, over the page to open it beside."
 }

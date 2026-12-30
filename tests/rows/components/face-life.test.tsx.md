@@ -1,5 +1,5 @@
 file: `components/face-life.test.tsx`
-promise: The life of every Agent face (#697, design-reference-orb): the eyes and the highlight of a face on screen lean toward the pointer and back when it leaves or the window loses focus, never for a touch or under 24px; a face on screen blinks and glances by itself as its temperament does, one off screen (its breath paused)
+promise: The life of every Agent face (#697, design-reference-orb): the eyes and the highlight of a face on screen lean toward the pointer and back when it leaves or the window loses focus, never for a touch or under 24px; a face on screen blinks and glances by itself as its temperament does, one off screen
 promise, one under 24px and every face in a hidden tab stay still; a pressed face hops, and the same Agent drawn within 450ms hops once too, or, when the press follows a link, on the page it opens however long that takes and on no page after it (#529)
 promise; a face that is done hops and sparkles once; with reduced motion nothing leans, blinks or hops and a press shows its still frames; turning reduced motion on stops a moment that plays, and a glance that plays: its eyes come back and its next look never comes.
 promise: While a page a person pressed for opens, no face leans, blinks or breathes, a pressed one still hops, and all go on once it lands (#4417).

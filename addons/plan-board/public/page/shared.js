@@ -22,6 +22,21 @@ export const colourWords = name => { const colour = colourOf(name); const hue = 
   return colour.shade === 'subtle' ? t('shadeSubtle', hue) : colour.shade === 'bold' ? t('shadeBold', hue) : hue; };
 // Where a list or a Plan card stands, as the Add-on's store puts it (store/positions.mjs): the first at 2^47, one at the end 16384 on.
 const origin = 2 ** 47, step = 16384;
+/**
+ * The nearest `selector` at or above what an event or the focus names, or null. Asked of the element itself, never with
+ * `instanceof`: one the page around this one was handed first is of that page's window, and no Element of this one's (#5266).
+ */
+export const within = (target, selector) => target?.closest?.(selector) ?? null;
+/** Whether the focus is where text is typed, so a key writes there and is no shortcut. */
+export const typing = target => Boolean(within(target, 'input, textarea, select, [contenteditable]'));
+/** A box or a menu of the page: a popover, a dialog, a menu, or a form written in place. It keeps every key pressed in it. */
+export const boxes = '.popover, .composer, .item-composer, .comment-editor, .description-editor, .picker[role="group"], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+/**
+ * Whether a shortcut is pressed on an ordinary button (#5455), where the keyboard stays after a box closes: no box or menu
+ * stands between the button and `home` (the open card's window, or nothing on the board). Enter and Space are the button's.
+ */
+export const fromButton = (event, home = null) => event.key !== 'Enter' && event.key !== ' ' && Boolean(within(event.target, 'button'))
+  && within(event.target, boxes) === home;
 const status = document.getElementById('status');
 let shown = 0;
 /** What just happened, for a screen reader: the screen itself shows it. Said empty, it leaves a notice on show to its time. */
@@ -78,7 +93,12 @@ export const later = tries => tries === 0 ? 200 : Math.min(1000 * 2 ** (tries - 
  * files of 10 MiB through it, which a slow line carries for minutes. Past it a dead connection is not waited on for ever.
  */
 export const writeLimit = 300_000;
-/** A write let go at `writeLimit`: it may have been saved, unlike one the store refused (#3166). */
+/**
+ * How long a read given a limit may go unanswered before it counts as failed (ms, #5156): as long as the app's own reads
+ * have (lib/within-limit.ts), the minute the install's proxy waits for the server.
+ */
+export const readLimit = 60_000;
+/** A call let go at its limit: a write so lost may have been saved, unlike one the store refused (#3166). */
 const lost = cause => Object.assign(new Error(cause?.message ?? 'lost'), { lost: true, cause });
 const cutMark = Symbol('cut');
 /**
@@ -92,6 +112,12 @@ export const cutShort = answer => Boolean(answer?.[cutMark]);
  * null: never a board guessed by its name, which another write may share (CodeRabbit on #3620).
  */
 export const madeOf = answer => answer?.[cutMark]?.made ?? null;
+/**
+ * The address of a page of the Plan board as gtmworks shows it, for a link that is copied or opened in a new tab (#5446):
+ * this page is the Add-on's own, served under it at `addon/`, and opened by itself it is the board alone.
+ * @param {string} path from the Plan board's root: `c/<card>`, `b/<board>`
+ */
+export const addressInApp = path => new URL(path, document.baseURI).href.replace('/plan/addon/', '/plan/');
 /** The Add-on's API, under the gate's address (the page's base). */
 /**
  * gtmworks's own page around this one (plan-frame.tsx), or null: a write is asked through it (#4226), so one on its way
@@ -120,23 +146,26 @@ export function requestOf(method, path, body, own, headers) {
  * a connection open for ever, and every write queued behind this one would wait as long (board.js's `write`, ADR 0064).
  * A write made for the person alone, a settings save or an import, is not cut: its answer may be the only copy of what it
  * made, and no write waits behind it.
+ * A read is let go only at the `limit` its caller gives (`readLimit`, #5156); one so let go, or whose body was cut, fails.
  */
-export async function api(method, path, body, own = false, headers = {}) {
+export async function api(method, path, body, own = false, headers = {}, limit = method !== 'GET' && own ? writeLimit : 0) {
   // A write sent and not yet answered (#3074): a page drawn by another Add-on waits for it before it reloads (upgraded.js).
   const writes = method !== 'GET';
   // The board's queue, one write after another (ADR 0064): one the API never answers must not hold the rest for ever.
-  const stop = writes && own ? new AbortController() : null;
-  const timer = stop && setTimeout(() => stop.abort(), writeLimit);
+  const stop = limit ? new AbortController() : null;
+  const timer = stop && setTimeout(() => stop.abort(), limit);
   if (writes) { writesOut++; toldOfWrites(); }
   try {
     const [url, init] = requestOf(method, path, body, own, headers);
     const asked = (writes && frame ? frame : globalThis).fetch(url, { ...init, signal: stop?.signal });
-    if (stop) sent = asked;
+    if (writes && own) sent = asked;
     const answer = await asked;
     const read = await answer.json().catch(error => {
+      // A read refused is refused by its status, however its body ends: a board no longer the person's is never kept as unknown (#5166).
+      if (!writes && !answer.ok) return {};
       // Headers answered and the body cut short, by the limit or by the network (#3613, a 201 whose JSON never ended): a
       // write of the board's queue so answered is lost all the same, as it may have been saved, and its queue reads the
-      // board again. A body read whole that is empty or no JSON is read as nothing, as before; so is a cut one of a write
+      // board again; a read given a limit fails (#5156). A body read whole that is empty or no JSON is read as nothing, as before; so is a cut one of a write
       // made outside the queue, whose caller has no read-back of its own (CodeRabbit on #3616: visibility, sharing).
       if (stop?.signal.aborted || (stop && !(error instanceof SyntaxError))) throw lost(error);
       // Outside the queue it is marked cut (#3618): a 2xx was sent once the store had saved it, so its caller reads back
@@ -146,8 +175,8 @@ export async function api(method, path, body, own = false, headers = {}) {
     if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error, answered: read });
     return read;
   } catch (error) {
-    // A write the limit let go may still have been saved, so its caller reads the board again, as after a refusal.
-    if (stop?.signal.aborted && !error?.lost) throw lost(error);
+    // A write the limit let go may still have been saved, so its caller reads the board again, as after a refusal; a read failed.
+    if (stop?.signal.aborted && !error?.lost && !error?.status) throw lost(error);
     throw error;
   } finally { clearTimeout(timer); if (writes) { writesOut--; toldOfWrites(); } }
 }
@@ -171,6 +200,27 @@ export function el(tag, attributes = {}, ...children) {
   }
   for (const child of children.flat()) if (child) made.append(child);
   return made;
+}
+/**
+ * What a copied card's link is for a place that takes one with its words, a message box, a comment or a mail: the card's name,
+ * its address under it (#5454). The words alone stay the address. @param {string} name @param {string} link
+ */
+export const namedLink = (name, link) => el('a', { href: link, text: name.trim() || link }).outerHTML;
+/** Puts a card's link on the clipboard, under its name; a browser that keeps no HTML there keeps the address. @param {string} name @param {string} link */
+export async function copyLink(name, link) {
+  const as = (type, words) => new Blob([words], { type });
+  try { await navigator.clipboard.write([new ClipboardItem({ 'text/plain': as('text/plain', link), 'text/html': as('text/html', namedLink(name, link)) })]); }
+  catch { await navigator.clipboard.writeText(link); }
+}
+/**
+ * Puts the keyboard in a field that opens with words in it: a name is chosen whole, so the new one is typed over it, and
+ * a longer text is gone on with at its end.
+ * @param {any} field an input, a textarea or a button, or nothing
+ */
+export function writeIn(field) {
+  field?.focus();
+  if (field?.type === 'text') field.select();
+  else if (field?.type === 'textarea') field.setSelectionRange(field.value.length, field.value.length);
 }
 /**
  * A sentence of the catalogue with its {0}, {1}… put in as elements (a link), each kept apart from the words around it.
@@ -283,6 +333,23 @@ export function editRefusal(doing = 'change') {
 }
 const refusedWithNext = new Set(['readOnly', 'commentRefused', 'notAMember']);
 export const failedWith = error => (refusedWithNext.has(error?.reason) ? editRefusal(error.reason === 'commentRefused' ? 'comment' : 'change') : t(failures[error?.reason] ?? 'saveFailed'));
+
+/**
+ * Calls `leave` when the person leaves a field with a list under it. A redraw that puts the same field back in the card
+ * takes its focus and gives it back in the same task, which is not the person leaving it: the list they are choosing from
+ * stays, scrolled to the line chosen as it was, and the card is not scrolled (#5482).
+ * @param {HTMLElement} field @param {HTMLElement} list @param {()=>void} leave
+ */
+export function onLeaving(field, list, leave) {
+  field.addEventListener('blur', () => queueMicrotask(() => {
+    if (document.activeElement !== field || !document.hasFocus()) { leave(); return; }
+    const chosen = list.querySelector('[aria-selected="true"]')?.getBoundingClientRect(), box = list.getBoundingClientRect();
+    if (chosen) list.scrollTop += Math.max(0, chosen.bottom - box.bottom) + Math.min(0, chosen.top - box.top);
+  }));
+}
+
+/** Brings a box's list of suggestions into view, and the one chosen in it: over a phone's keyboard it opened out of sight. @param {HTMLElement} list @param {number} chosen */
+export const showOptions = (list, chosen) => { list.scrollIntoView({ block: 'nearest' }); list.children[chosen]?.scrollIntoView({ block: 'nearest' }); };
 
 // ---------- a page's side menu ----------
 /** On a phone a side menu is a strip that scrolls sideways: the page the person is on is brought into it. */

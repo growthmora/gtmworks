@@ -1,0 +1,8 @@
+{
+ "issue": 5420,
+ "date": "2026-12-28",
+ "en": {
+  "title": "A list you narrowed is still narrowed when you come back",
+  "body": "Search or filter the Kanban board or a Plan board, look at a chat, and come back by its tab, by Back or after a reload: the same words and filters are there, and Clear filters takes them away. All conversations keeps its search through a reload, and the Library keeps its own through a reload and Back."
+ }
+}

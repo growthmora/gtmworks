@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, cutShort, el, failedWith, t } from './shared.js';
 import { boardId } from './board.js';
 import { drawBoardMenu, morePanels, showPanel } from './board-menu.js';
@@ -14,18 +15,20 @@ export const starts = { when: 'after-menu', after: ['collections'] };
 let link;
 const address = path => new URL(path, document.baseURI).href;
 
-/** Whether a change is on its way: one at a time, and a read meanwhile keeps the change's answer. */
+/** Whether a change is on its way: one at a time; its answer is newer than any read asked before it. */
 let changing = false;
+const linkReads = readOrder();
 async function readLink() {
   if (changing) return;
   link = undefined;
-  try { const read = (await api('GET', `boards/${boardId}/calendar`)).link; if (!changing) link = read; } catch { held.menuSaid = t('loadFailed'); }
+  try { const taken = await linkReads.take(() => api('GET', `boards/${boardId}/calendar`)); if (!taken) return; link = taken.answer.link; } catch { held.menuSaid = t('loadFailed'); }
   if (held.menuPanel === 'calendar') drawBoardMenu();
 }
 /** The link made (again, under a new address) or switched off. */
 async function change(method, said) {
   if (changing) return;
   changing = true;
+  linkReads.fence();
   held.menuSaid = '';
   drawBoardMenu();
   try {
@@ -33,7 +36,7 @@ async function change(method, said) {
     held.menuSaid = said;
     // Saved with its answer cut (#3618): the link is read back as the store holds it; unread, it is said saved.
     if (!cutShort(made)) link = made.link;
-    else link = await api('GET', `boards/${boardId}/calendar`).then(read => read.link, () => { held.menuSaid = t('changeCutShort'); return undefined; });
+    else link = await linkReads.take(() => api('GET', `boards/${boardId}/calendar`)).then(taken => taken?.answer.link, () => { held.menuSaid = t('changeCutShort'); return undefined; });
   } catch (error) { held.menuSaid = failedWith(error); }
   changing = false;
   drawBoardMenu();

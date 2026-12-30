@@ -14,13 +14,16 @@ export async function register() {
     // (#1486): they are found and followed from here, with no page open. Only the owner does: a page process holds no
     // state and resumes nothing (#3523, lib/web-role.mjs).
     const { holdsState } = await import('./lib/web-role.mjs');
+    const { readListsAtStart, leaveListsForTakeover } = await import('./lib/lists-at-start');
     if (holdsState()) {
       const { resumeTurnsAtStart } = await import('./lib/conversation-turns-resume.mjs');
       resumeTurnsAtStart();
-    }
-    // What every page's sidebar shows of the Agents' Conversations is read now, not by the first page someone opens (#4510).
-    const { readListsAtStart } = await import('./lib/lists-at-start');
-    readListsAtStart();
+      // And whose message in a Team chat is still to be answered, from its rows (#5132).
+      const { takeKeptRuns } = await import('./lib/team-chat-told.mjs');
+      takeKeptRuns();
+      // What every page's sidebar shows of the Agents' Conversations is read now, not by the first page someone opens (#4510).
+      readListsAtStart();
+    } else leaveListsForTakeover();
   }
 }
 

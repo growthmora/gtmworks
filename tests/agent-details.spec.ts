@@ -149,7 +149,7 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  await page.goto(`/c/rs-learning/chat/${ads}`);
  await tab(details,'Tasks').click();
  await cards.filter({hasText:'June campaign'}).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${cardIds['June campaign']}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${cardIds['June campaign']}&board=default$`));
  await expect(page.getByRole('dialog')).toContainText('June campaign');
 });
 

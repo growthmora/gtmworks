@@ -8,6 +8,9 @@ import { startTransition, useEffect, useLayoutEffect, useRef, useState, useTrans
 import { toast } from '@/app/toast';
 import { askedToOpen, pageBeingOpened, setPageBeingOpened } from './page-opening';
 import { opensHere } from './opens-here';
+import { askChatFocus } from './composer-focus';
+import { takenBeside } from '@/app/beside-store';
+import { readAheadHeader } from './read-ahead.mjs';
 
 const requests = new Set<{ path: string }>();
 const started = new EventTarget();
@@ -44,6 +47,9 @@ function trackPageRequests(noNetwork: () => void) {
     started.dispatchEvent(new Event('start'));
     try {
       const preparing = headers.has('Next-Router-Prefetch') || headers.has('Next-Router-Segment-Prefetch');
+      // A whole page read ahead of a press (`intent`, below) is asked for as an open is, but at a low priority, which Next.js
+      // gives no page a person opened: it is marked, so the server's log does not count it as one (#5459).
+      if (!preparing && init?.priority === 'low') { headers.set(readAheadHeader, '1'); init = { ...init, headers }; }
       const response = await reached(() => fetch.call(window, input, init), { up: () => init?.signal?.aborted === true, preparing }, () => { if (request.path !== location.pathname) noNetwork(); });
       // Observe the whole page arriving without consuming or delaying the router's response.
       const done = () => { requests.delete(request); };
@@ -124,7 +130,10 @@ export default function Link({ children, open, opening, ...props }: ComponentPro
     props.onClick?.(event);
     if (event.defaultPrevented || !opensHere(event, event.currentTarget)) return;
     const path = new URL(opening ?? href, location.href).pathname;
-    if (!open) return setPageBeingOpened(path);
+    // Enter on a link clicks it with no press counted.
+    if (!open) askChatFocus(href, event.detail === 0);
+    // With two pages open, the side the page belongs in may be the other one (#5172).
+    if (!open) { if (takenBeside(href)) event.preventDefault(); else setPageBeingOpened(path); return; }
     event.preventDefault();
     // A later press, of this link or another way to the same page, asks again, and its answer is the one that counts.
     const last = latest.current = askedToOpen();
@@ -132,7 +141,7 @@ export default function Link({ children, open, opening, ...props }: ComponentPro
     const wanted = () => last() && pageBeingOpened() === path;
     ask(async () => {
       const address = await open(wanted);
-      if (address && wanted()) startTransition(() => router.push(address));
+      if (address && wanted() && !takenBeside(address)) startTransition(() => router.push(address));
       else if (wanted()) setPageBeingOpened(null);
     });
   };

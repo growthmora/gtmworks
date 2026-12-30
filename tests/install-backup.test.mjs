@@ -337,7 +337,10 @@ exit $status
  const volume=path=>join(directory,'volumes',path);
  for(const [file,text] of [['notes.db','the database'],['notes.db-shm','index'],['still.db','untouched']]) writeFileSync(join(volume(firstVolume),'agents',file),text);
  spawnSync('sleep',['1.1']);
- const since=String(Math.floor(Date.now()/1000));
+ // The file system's own second, from a file written now: it stamps a file with the clock of its last tick, a few
+ // milliseconds behind Date.now(), so at the start of a second the files below carried the one before (#5377).
+ writeFileSync(join(directory,'since'),'');
+ const since=String(Math.floor(statSync(join(directory,'since')).ctimeMs/1000));
  writeFileSync(join(volume(paths[2]),'upload'),'uploaded since');
  writeFileSync(join(volume(firstVolume),'agents/notes.db-wal'),'written since');
  writeFileSync(join(volume(firstVolume),'cache/uv/later'),'rebuilt by the Engine');

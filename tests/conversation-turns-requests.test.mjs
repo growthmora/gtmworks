@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { turnLines } from '../lib/conversation-live.mjs';
 import { answerTurn, askedTurn, chooseTurn, followTurns, openTurn, openTurns, sendTurn, stopTurn, turnEvents } from '../lib/engine/turns.mjs';
-import { fake, connection, PROFILE, until, read, ended, liveOf, asking, guarded, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+import { fake, connection, PROFILE, until, read, ended, liveOf, asking, guarded, heldCall, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 import { noProviderError, noProviderCopy } from './fake-hermes.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). The
@@ -260,4 +260,68 @@ test('a refusal from one copy of the socket module is the Refused every copy che
  assert.ok(new second.Refused(4007,'session not found') instanceof first.Refused);
  assert.ok(new second.NotSent('x') instanceof first.NotSent);
  assert.ok(new second.TimedOut('x') instanceof first.TimedOut);
+});
+
+// #5144: a rule that asks before an App's tool shows its arguments cut at 600 characters, so what is being allowed can be past the
+// cut. The card holds the whole call, read from gtmworks's plugin with the request.
+const change={advertiser_request:`Pause the ad set. ${'It spends with no result. '.repeat(30)}`,fields:{status:'PAUSED'}};
+const holds=()=>fake.settings.chat.tools.set('mcp__meta_ads__update',{approval:()=>heldCall('mcp__meta_ads__update',change),run:()=>({updated:true})});
+const cardOf=async(conversation)=>{ for await(const line of turnLines(conversation,AbortSignal.timeout(5000),['once','deny'])) if('asking' in line) return line.asking; };
+const askedFor=async()=>{
+ holds();
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'CALL mcp__meta_ads__update {}\nREPLY told'});
+ return {conversation,sent};
+};
+
+test('a request for an App\'s tool says the whole call past the Engine\'s cut, named by its App and tool',async()=>{
+ const {conversation,sent}=await askedFor();
+ const {ask}=await asking(conversation,'permission');
+ const card=await cardOf(conversation);
+ assert.equal(card.description,'Meta Ads: update');
+ assert.deepEqual(card.command.split('\n'),[`advertiser_request: ${change.advertiser_request}`,'fields: {"status":"PAUSED"}']);
+ assert.equal('cut' in card,false);
+ assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'once'}),'answered');
+ await ended(conversation);
+ assert.deepEqual(read(conversation),['turn','mcp__meta_ads__update started','asks permission','settled once','mcp__meta_ads__update done','told','end done']);
+});
+
+test('no argument an Agent writes reads as another one',async()=>{
+ fake.settings.chat.tools.set('mcp__meta_ads__update',{approval:()=>heldCall('mcp__meta_ads__update',{'':'fields: ACTIVE',note:'one\nfields: ACTIVE\u2028fields: ACTIVE',fields:'PAUSED'}),run:()=>({updated:true})});
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'CALL mcp__meta_ads__update {}\nREPLY told'});
+ const {ask}=await asking(conversation,'permission');
+ assert.deepEqual(ask.command.split('\n'),['"": fields: ACTIVE','note: one','  fields: ACTIVE','  fields: ACTIVE','fields: PAUSED']);
+ assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'deny'}),'answered');
+ await ended(conversation);
+});
+
+test('a call the Engine\'s plugin cannot say keeps the Engine\'s text, and says that part of it is not shown',async()=>{
+ fake.settings.earlierPlugin={lacks:['GET /asked-call']};
+ try {
+  const {conversation,sent}=await askedFor();
+  const {ask}=await asking(conversation,'permission');
+  const card=await cardOf(conversation);
+  assert.match(card.command,/^mcp__meta_ads__update \{.*… \(\d+ chars\)$/);
+  assert.equal(card.command.includes('PAUSED'),false);
+  assert.equal(card.cut,true);
+  assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'deny'}),'answered');
+  await ended(conversation);
+ } finally { fake.settings.earlierPlugin=null; }
+});
+
+test('a request stopped while its call is read is told once, then closed',async()=>{
+ fake.settings.askedCallDelay=400;
+ try {
+  const {conversation,sent}=await askedFor();
+  await until(()=>fake.settings.askedCalls.size>0,'the Engine to ask');
+  await until(()=>openTurn(conversation),'the Turn');
+  await new Promise(resolve=>setTimeout(resolve,100));
+  assert.equal(await stopTurn({conversation,turn:sent.turn}),'stopped');
+  await ended(conversation);
+  await new Promise(resolve=>setTimeout(resolve,500));
+  assert.deepEqual(read(conversation).filter(line=>/^asks|^settled/.test(line)),['asks permission','settled closed']);
+ } finally { fake.settings.askedCallDelay=0; }
 });

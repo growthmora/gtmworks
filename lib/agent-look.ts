@@ -33,7 +33,7 @@ export const lookColours:Record<LookColour,readonly [string,string,string,string
 // A temperament is a handful of numbers (agent-orb-v2.html TEMPERS). eye: width, height and half the gap between the
 // eyes as parts of the size, the eyes' centre from the top in %, corner radius, tilt (deg), and a resting lid (dreamy) or
 // an outer droop (caring) in %, and a resting look up (dreamy). breath: its period (s), swell, lift, sway (deg);
-// energetic bounces instead (app/face.css). innerColour: how strongly the inner colour shows (the build holds it still,
+// energetic bounces instead (components/face-life). innerColour: how strongly the inner colour shows (the build holds it still,
 // #697). glance: seconds between looks, how it looks, how fast the eyes move (ms). presence: how strongly its glow and
 // inner light show.
 type Glance='steady'|'dart'|'soft'|'up'|'precise'|'nod';
@@ -65,7 +65,7 @@ export function lookStyle(look:AgentLook):Record<string,string|number> {
  return {
   '--c1':c1,'--c2':c2,'--c3':c3,'--c4':c4,
   '--eW':eye.width,'--eH':eye.height,'--eG':eye.gap,'--eR':eye.radius,'--eT':`${eye.tilt}deg`,'--eX':`${at.x}%`,'--eYp':`${eye.top+at.dy}%`,
-  '--br':`${t.breath.seconds}s`,'--ba':t.breath.swell,'--bb':t.breath.lift,'--sw':t.breath.sway,'--flk':t.innerColour,'--gd':`${t.glance.eyeMs}ms`,'--pres':t.presence,'--sy0':eye.lookUp||0,
+  '--flk':t.innerColour,'--gd':`${t.glance.eyeMs}ms`,'--pres':t.presence,'--sy0':eye.lookUp||0,
   '--clL0':`polygon(-40% ${top(true)}%, 140% ${top(false)}%, 140% 140%, -40% 140%)`,
   '--clR0':`polygon(-40% ${top(false)}%, 140% ${top(true)}%, 140% 140%, -40% 140%)`,
  };

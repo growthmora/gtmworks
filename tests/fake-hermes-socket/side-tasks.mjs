@@ -39,9 +39,13 @@ export function sideCalls(ctx) {
    }
    return true;
   }],
-  // What runs beside the session (/agents, 17.13 and 17.14).
-  [['subagent.list'],({ok,chatOf})=>{
-   const chat=chatOf(); if(!chat) return true; return ok({subagents:state.listedSubagents,delegations:[]}),true;
+  // What runs beside the session (/agents and the shelf above the box, 17.13 and section 26).
+  [['subagent.list'],({ok,fail,chatOf})=>{
+   const chat=chatOf(); if(!chat) return true;
+   return state.refuseSubagentList?fail(5000,'the list is not read'):ok(ctx.subagents.list(chat.stored)),true;
+  }],
+  [['subagent.interrupt'],({params,ok,chatOf})=>{
+   const chat=chatOf(); if(!chat) return true; return ok(ctx.subagents.interrupt(chat.stored,params.subagent_id)),true;
   }],
  ];
 }

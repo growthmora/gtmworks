@@ -1,11 +1,10 @@
+import { agentRole, gateHeaders } from '../addons/plan-board/contract.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
 import { planBoardHostOf, planBoardKey } from './lane.mjs';
 import { signIn } from './sign-in';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 // #3421 (spec #3414, ADR 0068): a board's Admin adds a Company Agent to a Plan board as a Member or an Observer, and the
 // Agent works its cards as itself with the plugin's member tools (lib/engine/gtmworks-plugin/board.py), which call
@@ -23,12 +22,8 @@ type Agent=typeof nour;
 type Entry={kind:string,card:string|null,person:{id:string,name?:string},rule:{id:string}|null,before:Record<string,unknown>|null,after:Record<string,unknown>|null};
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
-// The gate's headers, read as the Add-on's own module: a static import fails tests/spec-addon-imports.test.mjs.
-let agentRole:typeof import('../addons/plan-board/contract.mjs').agentRole;
-let gateHeaders:typeof import('../addons/plan-board/contract.mjs').gateHeaders;
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
- ({agentRole,gateHeaders}=await import(pathToFileURL(resolve('addons/plan-board/contract.mjs')).href) as typeof import('../addons/plan-board/contract.mjs'));
  fake=await laneHermes();
  for(const one of [nour,sami,tala]) fake.settings.profiles.set(one.profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  await agentsBack();
@@ -504,8 +499,8 @@ test(`the rule editor offers each member, an Agent too, and anyone except one, a
   await panel.locator(`#rule-edit-${rule.id}`).click();
   const by=panel.locator('#rule-by');
   await expect(by.locator('option:checked')).toHaveText(fill(en.ruleByAnyoneExcept,'Nour'));
-  const offered=await by.locator('option').allTextContents();
-  for(const choice of [en.ruleByAnyone,en.ruleByMe,fill(en.ruleByMember,'Nour'),fill(en.ruleByAnyoneExcept,en.ruleMe),fill(en.ruleByAnyoneExcept,'Nour')]) expect(offered).toContain(choice);
+  await expect.poll(()=>by.locator('option').allTextContents()).toEqual(expect.arrayContaining(
+   [en.ruleByAnyone,en.ruleByMe,fill(en.ruleByMember,'Nour'),fill(en.ruleByAnyoneExcept,en.ruleMe),fill(en.ruleByAnyoneExcept,'Nour')]));
   // Only Nour, then: saved and said so.
   await by.selectOption({label:fill(en.ruleByMember,'Nour')});
   await panel.locator('#rule-save').click();

@@ -1,0 +1,8 @@
+{
+ "issue": 5251,
+ "date": "2026-12-26",
+ "en": {
+  "title": "Answer several questions in one message",
+  "body": "When an Agent asks a few things at once, type your answer in the message box: it answers every part you have not picked yet. Before, it waited in the queue and the Agent waited for you."
+ }
+}

@@ -5,8 +5,10 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
 import { downloadAgentFile, listAgentFiles } from '../lib/engine/files.mjs';
 import { sendStaged } from '../lib/conversation-start.mjs';
-import { retryWriter } from '../lib/engine/turns/retry.mjs';
+import { retryOffer, retryWriter } from '../lib/engine/turns/retry.mjs';
+import { teller } from '../lib/engine/turns/told.mjs';
 import { attachReference, detachImage, forgetTurns, letRetryGo, sendTurn, subagents, turnEvents } from '../lib/engine/turns.mjs';
+import { until } from './until.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -35,16 +37,12 @@ export function onTheFakeEngine() {
   connection={address:fake.address,managementAddress:fake.managementAddress,key:KEY,profile:PROFILE};
  });
  after(()=>{ forgetTurns(); return fake.close(); });
- // These run with no database: a retry's writer may still send, and its record is moved nowhere, unless a case says
- // otherwise (#4324, #4482).
- beforeEach(()=>{ forgetTurns(); forgetListeners(); retryWriter.maySend=async()=>true; retryWriter.moved=async()=>{}; });
+ // These run with no database: nobody is told of an end (#5081), a retry's writer may still send, its record is moved nowhere, and no Provider is switched
+ // off, unless a case says otherwise (#4324, #4482, #4988).
+ beforeEach(()=>{ forgetTurns(); forgetListeners(); retryWriter.maySend=async()=>true; retryWriter.moved=async()=>{}; retryOffer.off=async()=>false; retryOffer.offered=async()=>null; teller.tell=async()=>0; });
 }
 
-// Polled, never a fixed wait.
-export async function until(check,what) {
- const ends=Date.now()+5000;
- for(;;) { const got=await check(); if(got) return got; if(Date.now()>ends) assert.fail(`waited for ${what}`); await new Promise(resolve=>setTimeout(resolve,5)); }
-}
+export { until };
 // What a reader sees of a Turn's Conversation: each of the Turn's own events in its own words, without its number. The
 // person's messages sent from another page are a line of their own (#1589), read where that is proven (the message tests
 // in tests/conversation-turns-send.test.mjs), so a Turn's reading here is its own events.
@@ -68,6 +66,7 @@ export const stagedAt=`/opt/data/profiles/${PROFILE}/attachments`;
 // The Engine's own requests of a Turn (#1484): a question and a Permission request are the Conversation's events, kept
 // with the Turn whether or not anyone reads it, and answered by the Conversation's acts.
 export const asking=(conversation,kind)=>until(()=>turnEvents(conversation,0).findLast(event=>event.kind==='asking'&&event.ask.kind===kind),`the ${kind} to be asked`);
+export { heldCall } from './held-call.mjs';
 export const guarded=(key)=>({approval:()=>({command:'publish the post',description:'Publish to the page',pattern_key:key}),run:()=>({published:true})});
 // A sub-agent a Turn hands work to (#1488, the probe's section 8, lines 16.1 to 16.5): delegate_task answers at once, and the sub-agent's
 // events come on the Conversation's session after the Turn ended; the holder keeps each one's view by its id.
@@ -76,7 +75,7 @@ export const subOf=(conversation,id)=>subagents(conversation).find(sub=>sub.id==
 // A rate limit's reset (#1493): the Engine ends a Turn whose model calls the provider refused for its rate limit with the
 // moment the limit lifts (section 15 of the probe). The holder retries it then, as Hermes Desktop's Retry does: the
 // session cut before the person's message and its words sent again, so the Conversation holds it once.
-export const rows=session=>fake.settings.sessions.get(session).messages.filter(row=>['user','assistant'].includes(row.role)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''} ${row.content.split('\n').at(-1)}`);
+export const rows=session=>fake.settings.sessions.get(session).messages.filter(row=>['user','assistant'].includes(row.role)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''} ${(row.display_content??row.content).split('\n').at(-1)}`);
 // #1486: a Turn lives on the Engine, not in gtmworks's process. forgetTurns() is that process starting again: every
 // socket is closed and nothing it held is kept, while the fake Engine runs on.
 export const restartHolder=()=>forgetTurns();

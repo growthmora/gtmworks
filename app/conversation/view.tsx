@@ -9,7 +9,9 @@ import { ChatPlaceholder } from '@/app/conversation/placeholder';
 import type { ThreadConversation } from '@/app/conversation/record';
 import { ReadAloudPlace } from '@/app/read-aloud';
 import { FirstRunToast } from '@/app/first-run-toast';
+import { useNoModel } from '@/app/no-model-hint';
 import { ChatComposer } from '@/app/conversation/chat-composer';
+import type { Selected } from '@/app/conversation/cite-words';
 import { ChatView } from '@/app/conversation/chat-view';
 import { ChatSay } from '@/app/conversation/request-box';
 import { PageTalkPlace } from '@/app/agent-made-page';
@@ -23,6 +25,7 @@ import { useAgentLost } from '@/app/sidebar-live';
 import { AgentNoAccess } from '@/app/agent-no-access';
 import { shownName, useAgentRenames } from '@/app/agent-renames';
 import { conversationTitle } from '@/lib/conversation-title.mjs';
+import { useLooking } from '@/app/chat-told';
 
 // Drawn as the reference's chat (design-reference: renderChat): a floating title pill, the Conversation's messages and
 // composer (app/conversation-thread.tsx), its usage, and the Agent's details beside it while the Agent is still
@@ -34,9 +37,10 @@ import { conversationTitle } from '@/lib/conversation-title.mjs';
 // the server once the record is read. `archived` (#674): the Conversation is archived; its head's menu restores it, and a line
 // over the composer says so, and that writing in it brings it back. `unnamed`: the page's read of the Engine held
 // nothing of the session yet, so `title` is its Agent's name (#1228). `own`: the reader owns the Conversation; another
-// person's (an Administrator's read, #3902) draws no composer and no acts. `noModel`: the Company has no model at all, read
-// for the Administrator's own empty Conversation with the main Agent, where first run lands: the box says so (app/no-model-hint.tsx).
-export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,unnamed=false,writer,own=true,person='',personName='',first,invites,archived=false,noModel=false,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,unnamed?:boolean,writer:boolean,own?:boolean,person?:string,personName?:string,first?:'alone'|'team',invites?:number,archived?:boolean,noModel?:boolean,children:ReactNode}) {
+// person's (an Administrator's read, #3902) draws no composer and no acts. `modelReadAt`: when the page
+// was drawn, for the Administrator's own empty Conversation with the main Agent, where first run lands: the browser reads whether
+// the Company has a model at all, and the box says when it has none (app/no-model-hint.tsx, #4942).
+export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,unnamed=false,writer,own=true,person='',personName='',first,invites,archived=false,modelReadAt,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,unnamed?:boolean,writer:boolean,own?:boolean,person?:string,personName?:string,first?:'alone'|'team',invites?:number,archived?:boolean,modelReadAt?:number,children:ReactNode}) {
  const renamed=useAgentRenames();
  const shownConversation=useMemo(()=>conversation.agent_id?{...conversation,agent_name:shownName(renamed,conversation.agent_id,conversation.agent_name)}:conversation,[conversation,renamed]);
  const shownAgent=useMemo(()=>agent?{...agent,name:shownName(renamed,agent.id,agent.name)}:agent,[agent,renamed]);
@@ -45,15 +49,16 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  // sidebar's menu), wins whenever it changes.
  const [served,setServed]=useState(archived);
  if(served!==archived) { setServed(archived); setArchived(archived); }
- const composer=useRef<MessageBoxHandle>(null); const [live]=useState(newLive); const [store]=useState(()=>newConversationStore(company,conversation.id)); const [chatRead]=useState(newChatRead);
+ const composer=useRef<MessageBoxHandle>(null); const pressNow=useRef<PressNow|null>(null); const [live]=useState(newLive); const [store]=useState(()=>newConversationStore(company,conversation.id)); const [chatRead]=useState(newChatRead);
  // The same object for the page's life: a new context value reaching a transcript that still streams in would make React
  // draw it again in the browser and leave the streamed copy hidden in the page (#172, #253).
- const view=useMemo(()=>({slug,agent:shownAgent,company,conversation:shownConversation,writer,person,personName,suggest:(text:string,later?:boolean)=>composer.current?.insert(text,later),live,store,chatRead}),[slug,shownAgent,company,shownConversation,writer,person,personName,live,store,chatRead]);
+ const view=useMemo(()=>({slug,agent:shownAgent,company,conversation:shownConversation,writer,person,personName,suggest:(text:string,later?:boolean,files?:readonly File[])=>composer.current?.insert(text,later,files),cite:(cite:Selected)=>composer.current?.cite(cite),live,store,chatRead,...(writer&&own?{send:(words:string)=>pressNow.current?.(words)??Promise.resolve('conversationFailed')}:{})}),[slug,shownAgent,company,shownConversation,writer,person,personName,live,store,chatRead,own]);
  const say=useCallback((text:string)=>composer.current?.say(text),[]);
  const fill=useCallback((text:string)=>composer.current?.fill(text),[]);
- const pressNow=useRef<PressNow|null>(null);
  const pageTalk=usePagePress({agent:shownConversation.agent_id,writer:writer&&own,archived:isArchived,send:pressNow,quote:view.suggest});
  const start=useCallback((command:string)=>composer.current?.start(command),[]);
+ // Said from here, not from the transcript, so it holds while the messages still load (#5081).
+ useLooking(conversation.id);
  // A chat opened from its Agent's Learning tab with /refine written in its box (#3707).
  useSaidCommand(start,writer);
  // Read aloud (#1482) works in the person's own Conversation with an Agent, for a person who may write here; the same object for the
@@ -61,13 +66,14 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  const agentId=shownConversation.agent_id; const agentName=shownConversation.agent_name; const agentFace=shownConversation.face;
  const lost=useAgentLost(agentId);
  const panel=useDetailsPanel(!lost&&details&&agent?agent.id:null);
+ const model=useNoModel(modelReadAt===undefined?null:company,modelReadAt??0);
  const reading=useMemo(()=>writer&&agentId&&person?{company,conversation:shownConversation.id,person,slug,agent:{id:agentId,name:agentName,face:agentFace}}:null,[writer,agentId,agentName,agentFace,company,shownConversation.id,person,slug]);
  const shownTitle=unnamed?conversationTitle({agent:shownConversation.agent_name}):title;
  if(lost) return <div className="convo"><AgentNoAccess name={agentName}/></div>;
- return <ReadAloudPlace where={reading}><ChatView value={view}><PageTalkPlace value={pageTalk}><ChatSay value={writer&&own?say:null}>{first&&<FirstRunToast mode={first} agent={shownConversation.agent_name} invites={invites} noModel={noModel}/>}<div className="convo"><div className="chat">
+ return <ReadAloudPlace where={reading}><ChatView value={view}><PageTalkPlace value={pageTalk}><ChatSay value={writer&&own?say:null}>{first&&!model.unknown&&<FirstRunToast mode={first} agent={shownConversation.agent_name} invites={invites} noModel={model.noModel}/>}<div className="convo"><div className="chat">
   <ChatHead panel={panel} agent={shownAgent} conversation={shownConversation} title={shownTitle} titled={titled} unnamed={unnamed} more={own?<ChatMore slug={slug} company={company} conversation={shownConversation} title={shownTitle} unnamed={unnamed} archived={isArchived} changed={setArchived}/>:undefined}/>
   <Transcript ask={heldAsk(engineKey(company,shownConversation.id))}>{children}</Transcript>
-  {own&&<ChatComposer company={company} conversation={shownConversation} writer={writer} person={person} box={composer} press={pressNow} archived={isArchived} restored={()=>setArchived(false)} noModel={noModel}/>}
+  {own&&<ChatComposer company={company} conversation={shownConversation} writer={writer} person={person} box={composer} press={pressNow} archived={isArchived} restored={()=>setArchived(false)} noModel={model.noModel}/>}
  </div>{shownAgent&&details&&<AgentDetails panel={panel} agent={shownAgent} details={details} tab={tab} slug={slug} chat={chatRead} suggest={writer?fill:undefined} pen={writer}/>}</div></ChatSay></PageTalkPlace></ChatView></ReadAloudPlace>;
 }
 

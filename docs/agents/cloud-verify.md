@@ -24,7 +24,9 @@ done, after a `Removing the stale …` line for each pid file it removed.
 In a cloud session, on a branch other than `main` with commits not on `origin/main`, it blocks the stop once while the
 branch has no open pull request, only a draft, or a ready one with neither auto-merge armed nor a merge-queue entry; the
 reason says to finish the pull request as `AGENTS.md` says, or to name the proof it waits on. It lets the stop through
-when `stop_hook_active` is true, and whenever `git` or `gh` cannot say, so it never traps a session.
+when `stop_hook_active` is true, and whenever `git` or `gh` cannot say whether the work is handed off, so it never traps a session. It blocks once for
+each state of the branch (#5098): the head commit, the pull request's state and the `check` result it blocked are kept in
+`.git/cloud-stop-hook`, and a later turn that ends in the same state passes, so a session waiting on CI just ends its turn.
 
 ## 1. Bring it up: `npm run cloud:up`
 

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import fcntl
 import logging
 import os
 import re
@@ -176,7 +177,7 @@ def _specs(manifest: dict, entry) -> list[dict]:
 
 
 def _scan(tree: Path, source: str) -> dict:
-    from tools.plugin_guard import scan_plugin, should_allow_plugin_install
+    from hermes_cli.plugins_install_scan import scan_plugin, should_allow_plugin_install
     result = scan_plugin(tree, source=source)
     allowed, _why = should_allow_plugin_install(result)
     found = [f"{one.file}{f':{one.line}' if one.line else ''}: {line(one.description, 160)}" for one in result.findings]
@@ -305,7 +306,7 @@ def why_not(manager, key: str) -> str:
 
 def _shut_server(manager, key: str) -> str:
     """Why a server of tools the plugin brings did not connect, or "" (one not asked yet included)."""
-    from tools.mcp_tool_discovery import get_mcp_status
+    from tools.mcp.manager import get_mcp_status
     mine = {name for name, owner in manager.get_portable_mcp_server_plugins().items() if owner == key}
     for one in get_mcp_status() if mine else ():
         said = str(one.get("error") or "")
@@ -414,8 +415,8 @@ def _records():
     """gtmworks's own notes on the profile's plugins, in its plugin data there. ``plugin_keys``: the names of the keys typed in
     each plugin's box, which its removal takes away; a key the Agent had before has no field in the box, so it is never among
     them, and no value is ever here. ``plugin_trials``: the plugins switched on and not proved yet, and until when."""
-    from plugins.plugin_storage import plugin_db
-    db = plugin_db("gtmworks")
+    from . import store
+    db = store.opened()
     db.execute("CREATE TABLE IF NOT EXISTS plugin_keys (plugin TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (plugin, name))")
     db.execute("CREATE TABLE IF NOT EXISTS plugin_trials (plugin TEXT PRIMARY KEY, until REAL NOT NULL)")
     return db
@@ -435,9 +436,25 @@ def _try(name: str, until: float | None) -> None:
             db.execute("INSERT INTO plugin_trials VALUES (?, ?)", (name, until))
 
 
+@contextlib.contextmanager
+def _turning():
+    """The profile's plugins turned by one caller at a time, in the gateway and the management process alike: a plugin's trial
+    and its switch in the config are two writes, and nobody else comes between them (#5258). Not to be entered twice."""
+    from hermes_constants import get_hermes_home
+    path = Path(get_hermes_home()) / "plugin-data" / "gtmworks" / "plugins.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            # Said, not left to the closing: a process forked meanwhile has this file open too, and would hold the lock on.
+            fcntl.flock(held, fcntl.LOCK_UN)
+
+
 def keep(name: str) -> dict:
     """gtmworks proved the plugin, so it stays. ``kept`` is False for one the Engine gave up first."""
-    with contextlib.closing(_records()) as db, db:
+    with _turning(), contextlib.closing(_records()) as db, db:
         return {"name": name, "kept": db.execute("DELETE FROM plugin_trials WHERE plugin = ? AND until > 0", (name,)).rowcount > 0}
 
 
@@ -446,31 +463,39 @@ def _watch() -> None:
     each runs the plugin."""
     from hermes_constants import get_hermes_home
     home = str(get_hermes_home())
-    for name, until in trials().items():
-        with _timing:
-            due, clock = _trying.get((home, name), (0.0, None))
-            if clock is not None and clock.is_alive() and due <= until:
+    # Read under the lock: a trial read before it could be over, its clock gone, by the time a clock is started for it.
+    with _timing:
+        for name, until in trials().items():
+            clock_until, clock = _trying.get((home, name), (0.0, None))
+            # One clock for one ``until``: a plugin tried again gets a new one, though its old clock is ending right now. One
+            # on record as 0 is being switched off, by its clock here or in the other process.
+            if clock is not None and clock.is_alive() and until in (clock_until, 0):
                 continue
             if clock is not None:
                 clock.cancel()
-            clock = threading.Timer(max(1.0, until - time.time()), contextvars.copy_context().run, (_lapse, home, name))
+            clock = threading.Timer(max(1.0, until - time.time()), contextvars.copy_context().run, (_lapse, home, name, until))
             clock.daemon = True
             _trying[(home, name)] = (until, clock)
             clock.start()
 
 
-def _lapse(home: str, name: str) -> None:
+def _lapse(home: str, name: str, until: float) -> None:
     """The trial of a plugin nobody proved ends: it is switched off, and this process rid of it. One proved, removed or tried
-    again meanwhile is left as it is."""
-    with _timing:
-        _trying.pop((home, name), None)
+    again meanwhile is left as it is. ``until``: the clock's own, which stays in ``_trying`` until the plugin is off, so that
+    another plugin's clock starts no second one for it (#5255)."""
     try:
-        with contextlib.closing(_records()) as db, db:
-            due = db.execute("UPDATE plugin_trials SET until = 0 WHERE plugin = ? AND until <= ?", (name, time.time())).rowcount
-        if due:
-            logger.warning("gtmworks: the plugin %s was not proved in time, so it is switched off", name)
-            switch(name, False)
-        settle()
+        try:
+            with _turning():
+                with contextlib.closing(_records()) as db, db:
+                    due = db.execute("UPDATE plugin_trials SET until = 0 WHERE plugin = ? AND until <= ?", (name, time.time())).rowcount
+                if due:
+                    logger.warning("gtmworks: the plugin %s was not proved in time, so it is switched off", name)
+                    _switch(name, False)
+            settle()
+        finally:
+            with _timing:
+                if _trying.get((home, name), (None, None))[0] == until:
+                    del _trying[(home, name)]
         _watch()
     except Exception:  # noqa: BLE001 - its trial is still on record: the next question about the plugins tries again
         logger.warning("gtmworks: a plugin's trial was not ended", exc_info=True)
@@ -480,7 +505,7 @@ def _told(manager, new: list[str], gone: list[str]) -> None:
     """The profile's open chats in this process given what the new plugins add, and rid of what the gone ones had."""
     from hermes_cli.plugins_activation import plugin_activation_summary
     from hermes_cli.plugins_activation_live import connect_plugin_mcp, live_notice, plugin_skills
-    from tools.mcp_oauth import suppress_interactive_oauth
+    from tools.mcp.auth.flows import suppress_interactive_oauth
     if not new and not gone:
         return
     home = str(manager.home_path)
@@ -488,7 +513,7 @@ def _told(manager, new: list[str], gone: list[str]) -> None:
         # A server that wants a sign-in is never waited on for one: nobody is at a browser of the Engine's.
         with suppress_interactive_oauth():
             if gone:
-                from tools.mcp_tool_discovery import reconcile_mcp_servers_with_config
+                from tools.mcp.runtime import reconcile_mcp_servers_with_config
                 reconcile_mcp_servers_with_config()
                 _refresh(home, "", "")
             for key in new:
@@ -501,7 +526,7 @@ def _told(manager, new: list[str], gone: list[str]) -> None:
 
 def _refresh(home: str, key: str, note: str) -> None:
     import sys
-    from tools.mcp_tool_agent import refresh_agent_mcp_tools
+    from agent.tool_snapshot import refresh_agent_mcp_tools
     management = sys.modules.get("tui_gateway.server")
     if management is not None:
         management.refresh_plugin_sessions(Path(home), key, note)
@@ -536,11 +561,16 @@ NOT_OUTSIDE = "A plugin's tool is not used in work an outside system's event sta
 def outside(tool: str) -> str | None:
     """Why this call is refused, for a tool one of the installed plugins added, in the Run an outside system's event started
     (ADR 0078): anyone who can send that event writes part of its prompt, so it reads and answers and no more. Hermes gives a
-    plugin's tools to every kind of Run that does not name them, and a plugin's name is known only once it is installed."""
+    plugin's tools to every kind of Run that does not name them, and a plugin's name is known only once it is installed. A Run
+    of a webhook an Administrator gave full power has them, as a Routine's has (#5330)."""
     from agent.subagent_lifecycle import get_active_subagent_parent
-    if getattr(get_active_subagent_parent(), "platform", "") != "webhook":
+    parent = get_active_subagent_parent()
+    if getattr(parent, "platform", "") != "webhook":
         return None
     try:
+        from . import webhooks
+        if webhooks.full_run(getattr(parent, "_user_id", None)):
+            return None
         from tools.registry import registry
         return NOT_OUTSIDE if registry.get_toolset_for_tool(tool) in toolsets() else None
     except Exception:  # noqa: BLE001 - whose tool it is could not be read: in such a Run it is refused
@@ -663,6 +693,15 @@ def install(name: str, sha: str, keys: dict) -> dict:
 
 def switch(name: str, on: bool) -> dict:
     """An installed plugin switched on, on trial until ``keep``, or off, in the profile's config."""
+    with _turning():
+        said = _switch(name, on)
+    if on:
+        _watch()
+    return said
+
+
+def _switch(name: str, on: bool) -> dict:
+    """``switch``, for a caller that is ``_turning`` already."""
     from hermes_cli import plugins_cmd as commands
     from hermes_cli.plugins_admission import AdmissionRefused
     from hermes_cli.plugins_cmd_catalog import refuse_if_installed_removed
@@ -681,16 +720,18 @@ def switch(name: str, on: bool) -> dict:
             refuse_if_installed_removed(key, tree)
         except commands.PluginOperationError as error:
             raise Refused(INCOMPATIBLE, line(error)) from error
-    # On trial before it is on, so that no moment has it on and unwatched.
-    _try(name, time.time() + TRIAL if on else None)
+    # On trial before it is on, and until it is off, so that no moment has it on and unwatched.
+    if on:
+        _try(name, time.time() + TRIAL)
     try:
         commands._activate_key(key, enable=on)
     except AdmissionRefused as error:
-        _try(name, None)
+        if on:
+            _try(name, None)
         # What Hermes's resolver prints is for its own log; a plugin that stands in the way of this one is named.
         raise Refused(FAILED, NO_PACKAGES if str(error).startswith("venv:") else line(error)) from error
-    if on:
-        _watch()
+    if not on:
+        _try(name, None)
     return {"name": name, "key": key}
 
 
@@ -698,15 +739,16 @@ def remove(name: str) -> dict:
     """An installed plugin's files, record and switch taken out of the profile, by Hermes's own removal, and the keys typed in
     its box with them."""
     from hermes_cli.plugins_cmd import dashboard_remove_user_plugin
-    tree = folder_of(name)
-    if tree is None:
-        raise Refused(UNKNOWN)
-    key = key_of(tree)
-    said = dashboard_remove_user_plugin(tree.name)
-    if not said.get("ok"):
-        raise Refused(FAILED, line(said.get("error")))
-    _try(name, None)
-    _drop_keys(name)
+    with _turning():
+        tree = folder_of(name)
+        if tree is None:
+            raise Refused(UNKNOWN)
+        key = key_of(tree)
+        said = dashboard_remove_user_plugin(tree.name)
+        if not said.get("ok"):
+            raise Refused(FAILED, line(said.get("error")))
+        _try(name, None)
+        _drop_keys(name)
     return {"name": name, "key": key}
 
 

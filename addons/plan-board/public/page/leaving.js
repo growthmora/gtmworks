@@ -43,7 +43,8 @@ addEventListener('pagehide', () => {
 });
 // A page the browser kept and shows again has handed its writes over: it is read afresh.
 addEventListener('pageshow', event => { if (event.persisted && handed) location.reload(); });
-// A link that opens another of gtmworks's pages in this one's place waits for what is on its way, for a moment.
+// A link that opens another of gtmworks's pages in this one's place waits for what is on its way, for a moment: a Guest's, and
+// any where gtmworks's page around this one does not open it itself (plan-frame.tsx, #5284).
 const moment = 3000;
 document.addEventListener('click', event => {
   const link = event.target.closest?.('a[target="_top"]');

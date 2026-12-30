@@ -1,0 +1,5 @@
+{
+ "issue": 5482,
+ "date": "2026-12-28",
+ "en": { "title": "The @ list stays open on a Plan card", "body": "While you choose who to mention in a comment or a description, the list no longer closes when the card updates under it." }
+}

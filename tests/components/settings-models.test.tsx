@@ -910,6 +910,26 @@ test('the side jobs the Engine describes are listed, each saying the Engine choo
   await screen.unmount();
 });
 
+// #5481: the Company chose a model for summing up long Conversations, its provider refused it and another did the work, and
+// nothing said so.
+test('a side job whose chosen model was refused says so, with the Agents it was for and the model that did the work, until another is chosen', async () => {
+  const engine = heldAnswer();
+  const compression: SideJob = { job: 'compression', name: 'Compression' };
+  const team = [...jobTeam([{ compression: opus }, { compression: opus }, { compression: null }]), agent({ id: 'job-3', name: 'Sales', sideJobs: { compression: opus } })].map((one, at): AgentModels => ({ ...one, sideJobsRefused: at === 1 ? undefined : { compression: at ? opusName : 'gpt-6.3-astra' } }));
+  const screen = await renderNode(<><ToastHost/><SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000005481" owner agents={team} jobs={[compression]} options={options}/></>);
+  const own = en.settingsSideJobsOwn.replace('{0}', '1').replace('{1}', '1');
+  expect(document.querySelector('#md-jobs-value')?.textContent).toBe(en.settingsSideJobsRefusedRow.replace('{0}', own));
+  const lines = () => [...document.querySelectorAll('#md-job-compression-refused p')].map(line => line.textContent);
+  expect(lines()).toEqual([en.settingsSideJobsRefused.replace('{0}', opusName).replace('{1}', 'Lead').replace('{2}', 'gpt-6.3-astra'),
+    en.settingsSideJobsRefusedSame.replace('{0}', opusName).replace('{1}', 'Sales')]);
+  await screen.getByRole('group', { name: en.settingsSideJob_compression }).getByRole('combobox').selectOptions('');
+  await expect.poll(() => engine.sent.length).toBe(1);
+  engine.answer(200, { value: null, savedAt: Date.now(), agents: ['Lead', 'Writer', 'Ads', 'Sales'].map((name, at) => ({ agent: `job-${at}`, name, outcome: at === 2 ? 'unchanged' : 'written' })) });
+  await expect.poll(lines).toEqual([]);
+  expect(document.querySelector('#md-jobs-value')?.textContent).toBe(en.settingsSideJobsAllOwn);
+  await screen.unmount();
+});
+
 test('a member reads every side job with no control, and a read that failed or found none says so', async () => {
   const member = await renderNode(<SideJobs readAt={Date.now()} company="20000000-0000-0000-0000-000000001263" owner={false}
     agents={jobTeam([{ vision: opus }, { vision: opus }])} jobs={jobs.slice(0, 1)} options={options}/>);

@@ -21,6 +21,8 @@ export function placeOf(segments:readonly string[]):Omit<Place,'chat'|'card'> {
  if(first==='team') return {section:'team',agent:second};
  if(first==='conversations') return second?{section:'conversations',conversation:second}:{section:'all-conversations'};
  if(first==='work'&&second==='board') return {section:'work/kanban'};
+ // An open whiteboard is the whiteboards' own place (#5050).
+ if(first==='work'&&second==='whiteboards') return {section:'work/whiteboards'};
  // An Add-on's every page is its one entry's (#1367): the Plan board at /plan and each of its boards under it.
  if(first==='plan') return {section:'plan'};
  // The Agents place (#3707): its list and every Agent's page and tab are the rail's one Agents.

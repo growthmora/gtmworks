@@ -76,6 +76,8 @@ test('an Administrator exports an Agent, after the page says what travels and wh
  await expect(importButton).toBeVisible();
  await importButton.click();
  await expect(dialog(page)).toBeVisible();
+ // This account is in several Companies, so the box says which the Agent goes to (#5463).
+ await expect(dialog(page).getByRole('heading')).toHaveText('Import an Agent into R&S Consultations');
  await expect(dialog(page).getByText(/The Agent starts with no Apps and no Routines\./)).toBeVisible();
  await noSideScroll(page);
  await page.setViewportSize({ width: 390, height: 844 });
@@ -89,8 +91,8 @@ test('an Administrator exports an Agent, after the page says what travels and wh
  const routines = dialog(page).getByRole('link', { name: 'Add its Routines' });
  await expect(tools).toBeVisible();
  await expect(routines).toBeVisible();
- expect(await tools.getAttribute('href')).toMatch(new RegExp(`^/c/rs-consultations/agents/[0-9a-f-]{36}/tools$`));
- expect(await routines.getAttribute('href')).toMatch(new RegExp(`^/c/rs-consultations/agents/[0-9a-f-]{36}/routines$`));
+ await expect.poll(() => tools.getAttribute('href')).toMatch(new RegExp(`^/c/rs-consultations/agents/[0-9a-f-]{36}/tools$`));
+ await expect.poll(() => routines.getAttribute('href')).toMatch(new RegExp(`^/c/rs-consultations/agents/[0-9a-f-]{36}/routines$`));
  const imported = await laneRowsAsync(`select id,name,profile from public.hermes_agents where company_id='${other}' and name='Writer'`);
  expect(imported).toHaveLength(1);
  const profile = imported[0].profile as string;

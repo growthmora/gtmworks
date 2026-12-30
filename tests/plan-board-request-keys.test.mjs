@@ -91,7 +91,7 @@ test('each key table is its migration\'s, keyed by Company, owner and key with i
   assert.match(made[1],new RegExp(`primary key \\(company_id,${shape.owner},${shape.key}\\)`),`${table}'s primary key`);
   assert.match(made[1],/made_at timestamptz not null default now\(\)/,`${table}'s time`);
  }
- assert.deepEqual(personKeyTables,['copy_requests','comment_requests']);
+ assert.deepEqual(personKeyTables,['copy_requests','comment_requests','card_requests']);
  for(const table of personKeyTables) assert.ok(ownTables.includes(table),`${table} is erased with a person's own rows`);
  assert.ok(!ownTables.includes('agent_requests'),'an Agent\'s keys are not a person\'s own rows');
  await assert.rejects(claimKey(fake().db,{table:'cards',company,owner:person,key}),/Not a request key table: cards/);

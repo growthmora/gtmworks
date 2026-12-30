@@ -1,0 +1,5 @@
+{
+ "issue": 5034,
+ "date": "2026-12-25",
+ "en": { "title": "Cite the words of an agent’s reply", "body": "Select words in an agent’s reply and press Cite to answer exactly those words, with a comment of your own." }
+}

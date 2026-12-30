@@ -1,8 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { rules } from './ci-classify.mjs';
 import { closedBy } from './closing-keywords.mjs';
 import { TICKET, untickedFindings } from './finding.mjs';
+import { RECORDER_LOGIN } from './flaky-ledger.mjs';
 import { alsoRecords, recordingIssue } from './flaky-record.mjs';
 import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
 import { charterWith } from './hermes-charter.mjs';
@@ -29,8 +31,12 @@ import { labelNames } from './issue-state.mjs';
 // evidence, and adds a job new to it to its checks unless a session is building it (`building`), never dropping one. A
 // job whose own ticket from before (`Full suite after merge fails: job <name>`) is still open gets its comment there.
 // A test's ticket is held back so, and so is a job of an incident whose failing tests the newest closed incident held
-// each of, by its name (#3873: a run on a commit before #3865's fix opened #3873 for the test #3865 held); a job that
-// names no test never is: its title names the job, not the fault, so a new fault of the same job is a new ticket.
+// each of, by its name (#3873: a run on a commit before #3865's fix opened #3873 for the test #3865 held). A job that
+// names no test is held back by the fault its log names (`logFault`, an install area's failed check), when the closed
+// incident held that same fault of that same job (#4902: #4898 opened for the fault #4866 held): the job's name alone is
+// not its fault, so another fault of the job, or a log that names none or cannot be read, is a new ticket. The closed
+// incident holds what its body lists and what the workflow's own comments of later runs do (#4953: #4947 named its fault
+// in a comment alone, and #4952 opened for it).
 // The fix is the commit of the ticket's last close, a completed one, and only a fix `main` holds counts; a
 // comment there that fails opens the ticket after all, so the failure is never left unrecorded (#2927).
 // A test whose file an open findings ticket names (scripts/finding.mjs), in a line not ticked yet or in that line's brief,
@@ -40,6 +46,7 @@ import { labelNames } from './issue-state.mjs';
 // failed shard of the node tests' node-tests-<shard>/, of the same shape (#4182).
 // Usage: node scripts/full-suite-tickets.mjs <jobs jsonl> <reports folder> <sha> <run url>
 //          prints one line of JSON per ticket: { title, body, comment }, and a test's { olderThanFix, onFinding, tests, files }
+//          (it reads no job's log, so it names no fault of a job)
 //        node scripts/full-suite-tickets.mjs file <jobs jsonl> <reports folder> <sha> <run url>
 //          (the `tickets` job) files each ticket: a comment on its open ticket, on the closed one whose fix the run lacks,
 //          on the findings ticket that names its file, or a new ticket; exits 1 when one could not be filed. Needs GH_TOKEN and GITHUB_REPOSITORY; calls `gh api` alone.
@@ -66,6 +73,59 @@ export function faultOf(message, next) {
   const compared = /^Error: expect\(received\)/.test(first) && /^>\s*\d+ \|\s*(\S.*)$/m.exec(text)?.[1];
   return { failure: compared ? `${first}: ${compared}` : first, shared: false };
 }
+
+/** An id or a time a run makes anew (a UUID, or eight or more hexadecimal digits with a number among them, with the fraction
+ * after them), which is no part of the fault: #4581 and #4610 were one fault on the profiles `co-744e7cac…` and
+ * `co-d54ff604…`, and #4927 and #4943 one that settled at `1798126264.586672` and at `1798126360.7430584`. */
+const RUN_VALUE = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?<![0-9a-z])(?=[a-f]*\d)[0-9a-f]{8,}(?:\.\d+)?(?![0-9a-z])/gi;
+/** The line `fail` of scripts/ci-install-lib.sh prints, by the areas' own prefixes (`fail_prefix`); a new prefix is added
+ * here, and tests/full-suite-tickets.test.mjs fails until it is. */
+const FAILED_CHECK = /^(?:[a-z-]+ )*(?:install|pages switch) check failed: (.+)$/;
+const ASSERTION = /^AssertionError \[ERR_ASSERTION\]: (.+)$/;
+// How far above the failed check's line its assertion is looked for: Node prints the assertion, its values and its stack.
+const ASSERTION_LINES = 100;
+
+/** The fault of a job whose runner was shut down (#5449): the runner prints it, and it is no check's failure. */
+export const RUNNER_SHUTDOWN = 'the runner received a shutdown signal before the job ended';
+const SHUTDOWN = rules.find(({ cause }) => cause === 'runner shutdown').pattern;
+
+/** The fault a job's log names, in one line, or undefined (#4902): in an install area's, the sentence of the last line `fail` of
+ * scripts/ci-install-lib.sh printed, whatever the area's prefix, with what stands above it: each check the pages switch
+ * missed, as its sentence only counts them, and the message of the last assertion (with its values when it has no message
+ * of its own). The ids and times a run makes anew are masked, so the same fault reads the same in every run. A log with no
+ * failed check whose runner was shut down names that (`RUNNER_SHUTDOWN`). */
+export function logFault(log) {
+  const printed = String(log ?? '').replace(ansi, '').split('\n').map(line => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z /, ''));
+  const lines = printed.map(line => line.trim());
+  const said = lines.map(line => FAILED_CHECK.exec(line)?.[1]);
+  const at = said.findLastIndex(Boolean);
+  // The runner's own line is not indented; one a failed test quotes is.
+  if (at === -1) return printed.some(line => SHUTDOWN.test(line)) ? RUNNER_SHUTDOWN : undefined;
+  const above = lines.slice(said.findLastIndex((sentence, index) => sentence && index < at) + 1, at);
+  const missed = above.map(line => /^MISSED: (.+)$/.exec(line)?.[1]);
+  const near = above.slice(-ASSERTION_LINES);
+  const thrown = near.findLastIndex(line => ASSERTION.test(line));
+  const message = ASSERTION.exec(near[thrown])?.[1];
+  const assertion = message?.endsWith(':') ? [message, near.slice(thrown + 1).find(Boolean)].join(' ') : message;
+  return [said[at], ...missed, assertion].filter(Boolean).map(text => text.replace(RUN_VALUE, '…').slice(0, 300)).join(': ');
+}
+
+/** Reads the fault a job's log names (`logFault`) through `gh api`; a log that cannot be read names none. */
+export const logFaults = ({ repository, gh, log = console.log }) => job => {
+  if (!job.id) return undefined;
+  const path = `repos/${repository}/actions/jobs/${job.id}/logs`;
+  const read = () => {
+    try { return gh(['api', path]); }
+    catch (error) {
+      // A newer gh holds back a log with colours in it, as every job's has, until it is told to print them (#4943); an
+      // older one does not know the flag. `logFault` takes the colours off.
+      if (!String(error?.stderr).includes('--allow-escape-sequences')) throw error;
+      return gh(['api', path, '--allow-escape-sequences']);
+    }
+  };
+  try { return logFault(read()); }
+  catch (error) { log(`::warning::could not read the log of ${job.name} (${firstLineOf(error)}); its fault is not named`); return undefined; }
+};
 
 // The jobs whose failure is no ticket of its own: `check` only reads the others, this ticket job and flaky-record judge
 // nothing, the image cache warm-up never fails a run, and the navigation budgets keep their own `budget-regression`
@@ -192,6 +252,9 @@ const FAULT_CHECK = '- [ ] Each fault is fixed at its cause, never by skipping, 
 /** A job's check on the incident: the words that find it again in the incident's body. */
 const jobCheck = name => `The job \`${name}\` passes again on \`main\``;
 const checkLine = (job, sha, runUrl) => `- [ ] ${jobCheck(job.name)} (${job.step ? `failed at the step \`${job.step}\`` : 'no failed step recorded'}, [job](${job.url}), at ${sha}, [run](${runUrl})).`;
+/** The line that names a job's fault from its log, under the job's own (#4902). It holds the job's name and the whole fault,
+ * so a closed incident's body that holds the line held that fault of that job. */
+const faultLines = job => job.fault ? [`  - \`${job.name}\` names its fault in its log: ${quote(job.fault)}`] : [];
 const causeOf = job => job.step ? `The step \`${job.step}\`` : 'No failed step recorded';
 const names = jobs => jobs.map(job => `\`${job.name}\``).join(', ');
 /** Each job's evidence lines, under the cause it shares with others: the step it failed at. `marked` names the jobs
@@ -202,7 +265,7 @@ function causes(jobs, { marked = new Set(), tests = true } = {}) {
   return [...groups].flatMap(([cause, group]) => [
     `### ${cause} (${group.length} ${group.length === 1 ? 'job' : 'jobs'})`,
     '',
-    ...group.flatMap(job => [`${job.line}${marked.has(job.name) ? ' New to this incident.' : ''}`, ...(tests ? job.tests : [])]),
+    ...group.flatMap(job => [`${job.line}${marked.has(job.name) ? ' New to this incident.' : ''}`, ...faultLines(job), ...(tests ? job.tests : [])]),
     '',
   ]);
 }
@@ -259,11 +322,11 @@ function incidentComments({ jobs, sha, runUrl, added = [] }) {
     .join('\n').trimEnd().split('\n'));
 }
 
-/** The incident's body with a check added for each job it lacks, before its closing checks. */
+/** The incident's body with a check added for each job it lacks, its fault under it, before its closing checks. */
 export function withChecks(body, jobs, sha, runUrl) {
   const lines = String(body ?? '').split('\n');
   const at = lines.findIndex(line => line === FAULT_CHECK);
-  const added = jobs.map(job => checkLine(job, sha, runUrl));
+  const added = jobs.flatMap(job => [checkLine(job, sha, runUrl), ...faultLines(job)]);
   if (at === -1) return [...lines, ...added].join('\n');
   return [...lines.slice(0, at), ...added, ...lines.slice(at)].join('\n');
 }
@@ -275,8 +338,9 @@ const testName = test => `  - \`${test.name}\` (`;
 
 /** The tickets a run's failures open or comment on: a failing test each, and one CI incident for every failing job whose
  * failure names no test (#3598); past the limit, the failing jobs list their tests in the incident. `nodes` holds the
- * reports of each shard of the node tests that failed, by its job's name (`node (2)`), in the fast job's shape. */
-export function tickets({ jobs, shards, fast, nodes = {}, sha, runUrl }) {
+ * reports of each shard of the node tests that failed, by its job's name (`node (2)`), in the fast job's shape. `faultIn`
+ * gives the fault the log of a job that names no test names (`logFaults`). */
+export function tickets({ jobs, shards, fast, nodes = {}, sha, runUrl, faultIn = () => undefined }) {
   const steps = { fast, ...nodes };
   const failed = jobs.map(job => ({ ...job, name: jobName(job.name) }))
     .filter(job => (job.conclusion === 'failure' || job.conclusion === 'timed_out') && !QUIET.has(job.name));
@@ -319,33 +383,40 @@ export function tickets({ jobs, shards, fast, nodes = {}, sha, runUrl }) {
     const also = own.length > 0 && unnamed?.length ? `; the steps ${names(unnamed.map(name => ({ name })))} failed naming no test` : '';
     const line = `- [${job.name}](${url}): ${job.conclusion === 'timed_out' ? 'timed out' : 'failed'}${step ? ` at the step \`${step}\`` : ''}${own.length > 0 ? `, ${own.length} tests failed${also}:` : ', and named no failing test.'}`;
     const tests = own.map(test => `${testName(test)}\`${test.where}\`): ${quote(test.failure)}`);
+    const fault = own.length === 0 ? faultIn(job) : undefined;
+    const evidence = [line, ...faultLines({ name: job.name, fault }), ...tests];
     // The comment its own ticket from before gets, while that ticket is open.
-    const { title, comment } = ticket({ title: ticketTitle(`job ${job.name}`), what: `The job \`${job.name}\``, detail: 'The job', sha, runUrl, lines: [line, ...tests] });
+    const { title, comment } = ticket({ title: ticketTitle(`job ${job.name}`), what: `The job \`${job.name}\``, detail: 'The job', sha, runUrl, lines: evidence });
     // The tests it names, as an incident's body lists them (`testName`) up to their place, which a fix may move, and its
-    // comment on a closed incident that held them all whose fix the run lacks (#3873). A job naming none is never held so,
-    // nor one with a red step its tests do not account for (the fast job's lint, say), which a closed incident never held.
-    const named = unnamed?.length === 0 ? own.map(testName) : [];
-    const olderThanFix = named.length === 0 ? undefined : [`Failed at ${sha} ([run](${runUrl})), a commit older than @FIX@, the fix that closed this incident: the run did not have the fix, and this incident held each of the job's failing tests, so it stays closed and no new one is opened (#3873).`, '', line, ...tests].join('\n');
-    incident.push({ name: job.name, url, step, line, tests, title, comment, named, olderThanFix });
+    // comment on a closed incident that held them all whose fix the run lacks (#3873). A job naming none is held so by the
+    // fault its log names (#4902), and never without one, nor is one with a red step its tests do not account for (the
+    // fast job's lint, say), which a closed incident never held. A runner's shutdown is no fault a fix can have ended (#5449).
+    let heldLines = [];
+    if (own.length === 0) heldLines = fault === RUNNER_SHUTDOWN ? [] : faultLines({ name: job.name, fault });
+    else if (unnamed?.length === 0) heldLines = own.map(testName);
+    const olderThanFix = heldLines.length === 0 ? undefined : [`Failed at ${sha} ([run](${runUrl})), a commit older than @FIX@, the fix that closed this incident: the run did not have the fix, and this incident held ${own.length === 0 ? 'the fault the job\'s log names' : 'each of the job\'s failing tests'}, so it stays closed and no new one is opened (#3873, #4902).`, '', ...evidence].join('\n');
+    incident.push({ name: job.name, url, step, line, tests, fault, title, comment, heldLines, olderThanFix });
   }
   if (incident.length > 0) out.push({ ...incidentTicket({ jobs: incident, sha, runUrl }), sha, runUrl, jobs: incident });
   return out;
 }
 
-/** The number of the newest CI incident closed as completed whose body names each of `named`, the failing tests a job
- * names (#3873), or undefined; a job that names none is held by none. */
-export function closedIncident(named, issues) {
-  if (!named?.length) return undefined;
-  return newestClosed(issues, INCIDENT_TITLE, issue => named.every(test => String(issue.body ?? '').includes(test)));
+/** The number of the newest CI incident closed as completed that holds each of `heldLines`, the failing tests a job names
+ * (#3873) or the fault its log does (#4902), or undefined; a job that names neither is held by none. Its body is looked in
+ * first, then, when that does not hold them all, what later runs wrote on it (`commentsOf`, #4953). */
+export function closedIncident(heldLines, issues, commentsOf) {
+  if (!heldLines?.length) return undefined;
+  const holds = text => heldLines.every(line => text.includes(line));
+  return newestClosed(issues, INCIDENT_TITLE, issue => holds(String(issue.body ?? '')) || holds(`${issue.body ?? ''}\n${commentsOf(issue)}`));
 }
 
 /** The number of the newest issue closed as completed that holds `title` (any issue without one), by its own title or its
- * "## Also records" list, and that `holds` says yes to; undefined when none. */
+ * "## Also records" list, and that `holds` says yes to; undefined when none. `holds` is asked newest first, and of none past the first yes. */
 function newestClosed(issues, title, holds = () => true) {
   const fixed = issues.filter(issue => issue.state === 'closed' && issue.state_reason === 'completed'
-    && (title === undefined || issue.title === title || alsoRecords(issue.body).includes(title)) && holds(issue));
+    && (title === undefined || issue.title === title || alsoRecords(issue.body).includes(title)));
   fixed.sort((a, b) => Date.parse(b.closed_at) - Date.parse(a.closed_at) || b.number - a.number);
-  return fixed[0]?.number;
+  return fixed.find(holds)?.number;
 }
 
 /** The number of the newest issue closed as completed that holds `title`, by its own title or its "## Also records"
@@ -437,6 +508,11 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
     }
     return closed;
   };
+  /** An issue's comments; none, with a warning that says what is read `instead`, when they cannot be read. */
+  const commentsOn = (number, instead) => {
+    try { return pages(gh, `repos/${repository}/issues/${number}/comments`); }
+    catch (error) { log(`::warning::could not read the comments of #${number} (${firstLineOf(error)}); ${instead}`); return []; }
+  };
   let findings;
   /** Each open findings ticket with what its unticked lines and their briefs say. The mark is text any reporter can write,
    * so its `area:` label is asked for too (#3185). What cannot be read names nothing, so its failures open their tickets. */
@@ -445,17 +521,28 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
     try {
       findings = pages(gh, `repos/${repository}/issues?state=open`)
         .filter(issue => notPullRequest(issue) && String(issue.body ?? '').includes(TICKET) && labelNames(issue).some(label => label.startsWith('area:')))
-        .map(({ number, body }) => {
-          let comments = [];
-          try { comments = pages(gh, `repos/${repository}/issues/${number}/comments`); }
-          catch (error) { log(`::warning::could not read the comments of #${number} (${firstLineOf(error)}); only its lines are read for a failing test's file`); }
-          return { number, says: untickedFindings(body, comments) };
-        });
+        .map(({ number, body }) => ({ number, says: untickedFindings(body, commentsOn(number, 'only its lines are read for a failing test\'s file')) }));
     } catch (error) {
       log(`::warning::could not read the open findings tickets (${firstLineOf(error)}); each failure is filed as if none named it`);
       findings = [];
     }
     return findings;
+  };
+  let committedAt;
+  /** When the run's commit was made; NaN, which no close is after, when it cannot be read. */
+  const runCommittedAt = () => {
+    if (committedAt !== undefined) return committedAt;
+    try { committedAt = Date.parse(JSON.parse(gh(['api', `repos/${repository}/git/commits/${sha}`])).committer.date); }
+    catch (error) { log(`::warning::could not read when ${sha} was committed (${firstLineOf(error)}); a closed incident is looked in by its body alone`); committedAt = NaN; }
+    return committedAt;
+  };
+  const runsComments = new Map();
+  /** What later runs wrote on a closed incident (#4953): the workflow's own comments alone, so nobody else's holds a failure
+   * back. One closed before the run's commit has its fix in the run, so it is not asked for, and what cannot be read holds nothing. */
+  const runsWroteOn = ({ number, closed_at }) => {
+    if (!(Date.parse(closed_at) >= runCommittedAt())) return '';
+    if (!runsComments.has(number)) runsComments.set(number, commentsOn(number, 'only its body is read for what it held').filter(comment => comment.user?.login === RECORDER_LOGIN).map(comment => comment.body ?? '').join('\n'));
+    return runsComments.get(number);
   };
   const status = path => { try { return JSON.parse(gh(['api', path])).status; } catch { return undefined; } };
   const post = (path, data) => write(gh, 'POST', path, data);
@@ -535,12 +622,13 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
       rest = rest.filter(job => !held.includes(job));
     }
     if (rest.length === 0) return;
-    // A job whose failing tests a closed incident held, on a run older than the fix that closed it, failed for the fault
-    // already fixed: it comments there, as a test's run does on its ticket (#3033, #3873). A comment that fails leaves it
-    // in the incident, so the failure is still recorded. An open incident that holds the job takes it first, above.
+    // A job whose failing tests, or whose log's fault, a closed incident held, on a run older than the fix that closed
+    // it, failed for the fault already fixed: it comments there, as a test's run does on its ticket (#3033, #3873). A
+    // comment that fails leaves it in the incident, so the failure is still recorded. An open incident that holds the
+    // job takes it first, above.
     const unheld = [];
     for (const job of rest) {
-      const heldBy = closedIncident(job.named, closedList());
+      const heldBy = closedIncident(job.heldLines, closedList(), runsWroteOn);
       const fix = heldBy === undefined ? undefined : fixOf(heldBy, INCIDENT_TITLE);
       if (!runLacksFix(fix)) { unheld.push(job); continue; }
       try { log(post(`repos/${repository}/issues/${heldBy}/comments`, { body: job.olderThanFix.replaceAll('@FIX@', fix) }).html_url); }
@@ -655,8 +743,10 @@ const readJsonLines = file => existsSync(file) ? readFileSync(file, 'utf8').spli
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const filing = process.argv[2] === 'file';
   const [jobsFile, folder, sha, runUrl] = process.argv.slice(filing ? 3 : 2);
-  const items = tickets({ jobs: readJsonLines(jobsFile), shards: readShards(folder), fast: readFast(folder), nodes: readNodes(folder), sha, runUrl });
+  const repository = process.env.GITHUB_REPOSITORY;
+  const faultIn = filing ? logFaults({ repository, gh: realGh }) : undefined;
+  const items = tickets({ jobs: readJsonLines(jobsFile), shards: readShards(folder), fast: readFast(folder), nodes: readNodes(folder), sha, runUrl, faultIn });
   if (!filing) for (const item of items) console.log(JSON.stringify(item));
   else if (items.length === 0) console.log('No failure to file.');
-  else if (fileTickets({ repository: process.env.GITHUB_REPOSITORY, sha, items, gh: realGh }).failed) process.exit(1);
+  else if (fileTickets({ repository, sha, items, gh: realGh }).failed) process.exit(1);
 }

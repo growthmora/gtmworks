@@ -10,12 +10,14 @@
    app/card-window.css. */
 .gw .board-view > .board-cols { anchor-name: --gw-task-board; }
 .gw .cw {
-  position: absolute; z-index: 30; inset: anchor(--gw-task-board top, 0px) 0 0 auto; margin: 0; width: var(--gw-peek-w); max-width: 100%; height: auto; max-height: none;
+  position: absolute; z-index: 30; inset: 0 0 0 auto; margin: 0; width: var(--gw-peek-w); max-width: 100%; height: auto; max-height: none;
   border-radius: 0; background: var(--gw-bg-raise); box-shadow: var(--gw-shadow-popover); font-size: var(--gw-fs-sm); line-height: 1.5;
 }
+/* A browser that does not know anchor() (Safari before 26) drops the whole declaration it is in, its fallback too. */
+@supports (top: anchor(--gw-task-board top, 0px)) { .gw .cw { top: anchor(--gw-task-board top, 0px); } }
 /* The board ends where the peek begins (the layout's board-wrap column), so its last columns scroll out from under it
    and it keeps its own padding. */
-@media (min-width: 768px) { .gw .board-view:has(> .cw[open]:not(.is-full)) > .board-cols { margin-inline-end: var(--gw-peek-w); } }
+@media (min-width: 768px) { .gw .board-view[data-peek] > .board-cols { margin-inline-end: var(--gw-peek-w); } }
 /* It slides in from the end edge as Lead's dock does (app/shell/frame.css), and leaves as the window always has. */
 .gw .cw[open] { animation: gw-dock-in var(--gw-dur) var(--gw-ease-out); }
 @media (prefers-reduced-motion: reduce) { .gw .cw[open], .gw .cw.is-closing { animation: none; } }
@@ -56,7 +58,7 @@
 @media (max-width: 1023px) { .gw .cw.is-full .cw-body { grid-template-columns: minmax(0, 1fr) 256px; } }
 @media (max-width: 767px) {
   .gw .cw, .gw .cw.is-full { position: fixed; inset: 0 0 calc(var(--gw-tabbar-h) + env(safe-area-inset-bottom)) 0; width: auto; max-width: none; font-size: var(--gw-fs-base); }
-  .gw:has(.board-view > .cw[open]) :is(.m-top, .frame-head) { display: none; }
+  .gw[data-covered] :is(.m-top, .frame-head) { display: none; }
   .gw .cw .cw-full { display: none; }
   .gw .cw-head { padding: 4px; }
   .gw .cw-head .circle-btn { width: 44px; height: 44px; }

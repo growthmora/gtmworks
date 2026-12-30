@@ -16,7 +16,7 @@ export async function moveServerClockOn(ms: number) {
 }
 
 /** The worker's loops that pass every ten seconds or sooner on a lane (worker/index.mjs): what a pass "a while later" means. */
-export const frequentLoops = ['Agent replies', 'Provider accounts', 'Plan board files', 'Plan board mentions', 'Plan board acts'] as const;
+export const frequentLoops = ['Provider accounts', 'Plan board files', 'Plan board mentions', 'Plan board acts'] as const;
 
 /** Every loop of the worker that has passed on this lane so far, those that pass once a minute too. */
 export const everyLoop = () => [...new Set(readFileSync(serverLogOf(), 'utf8').split('\n').filter(line => line.startsWith('worker pass: ')).map(line => line.slice('worker pass: '.length)))];

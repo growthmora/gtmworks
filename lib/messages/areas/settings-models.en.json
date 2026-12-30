@@ -140,5 +140,15 @@
   "settingsSubagentRoutingUnread": "Couldn’t read sub-agent routing.",
   "settingsSubagentBackendAvailable": "Available",
   "settingsSubagentBackendUnavailable": "Unavailable",
-  "settingsSubagentRoutingHeld": "Routing sub-tasks to another model or profile is held."
+  "settingsSubagentRoutingHeld": "Routing sub-tasks to another model or profile is held.",
+  "causeLimit": "The provider’s usage limit was reached.",
+  "causeCredit": "The company’s account with the model provider has no credit left.",
+  "causeSignIn": "The provider refused the sign-in or the key.",
+  "causeModel": "The Agent’s model is not available from the provider.",
+  "causeNoModel": "No model provider is connected for the Agent.",
+  "causeProvider": "The model provider didn’t take the work.",
+  "causeTime": "It ran out of time.",
+  "causeWorker": "Its worker stopped.",
+  "causeGaveUp": "The Agent stopped without finishing.",
+  "causeUnknown": "Cause not known. The Worker log may say."
 }

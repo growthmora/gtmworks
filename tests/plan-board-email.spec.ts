@@ -1,6 +1,9 @@
-import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
+import { test, expect, freshSeed, laneWaits, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
+import { largestFile } from '../addons/plan-board/contract.mjs';
+import { readMessage } from '../addons/plan-board/mail-in.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+import { isolated } from '../addons/plan-board/public/page/note-words.js';
 import { mailHostOf, portOf, receivingDomain, receivingSecret } from './lane.mjs';
 import { smtpCatcher } from './smtp-catcher.mjs';
 import { resolve } from 'node:path';
@@ -29,19 +32,11 @@ const allEvents=['mentions','comments','dueDates','removedFromCard','attachments
 
 test.describe.configure({mode:'serial'});
 let catcher:Awaited<ReturnType<typeof smtpCatcher>>;
-// The Add-on's reader of a message, an ES module of the Add-on's own, read as one (a static import fails
-// tests/spec-addon-imports.test.mjs).
-let readMessage:typeof import('../addons/plan-board/mail-in.mjs').readMessage;
-// The largest file a card takes, read as the Add-on's own module with readMessage (a static import fails
-// tests/spec-addon-imports.test.mjs).
-let largestFile:typeof import('../addons/plan-board/contract.mjs').largestFile;
 // The Add-on's store, read as the Add-on reads it, for the case that proves `stillDue` against the real schema (as
 // plan-board-erase.spec.ts reads the store): the running Add-on's own schema and row policies are the real ones.
 let boardStore:typeof import('../addons/plan-board/db.mjs').boardStore;
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
- ({readMessage}=await import(pathToFileURL(resolve('addons/plan-board/mail-in.mjs')).href) as typeof import('../addons/plan-board/mail-in.mjs'));
- ({largestFile}=await import(pathToFileURL(resolve('addons/plan-board/contract.mjs')).href) as typeof import('../addons/plan-board/contract.mjs'));
  ({boardStore}=await import(pathToFileURL(resolve('addons/plan-board/db.mjs')).href) as typeof import('../addons/plan-board/db.mjs'));
  catcher=await smtpCatcher({host:mailHostOf(),port:2525});
 });
@@ -120,7 +115,7 @@ test('through the gate, notifications are emailed as each person chose and only 
   expect(sent).toContain(`/c/rs-learning/plan/c/${brief}`);
   expect(sent).toContain('Draft by Friday');
   expect((await laneRowsAsync(`select kind from plan_board.notifications where person_id='${people.manager}' order by id`)).map(row=>row.kind)).toContain('cardMoved');
-  expect(sent).not.toContain(fill(en.noteCardMoved,'مراجع','Brief','Doing'));
+  expect(sent).not.toContain(fill(en.noteCardMoved,isolated('مراجع'),'Brief','Doing'));
   for(const mail of mailsTo('manager@example.com')) expect(mail.raw).toMatch(/^Content-Language: en$/m);
 
   // Only to people who may still see the card: the Observer watches the card and is told of a comment, then is taken
@@ -248,7 +243,7 @@ test('a notification left to be sent when its person turned its event off is not
   await query(`update plan_board.notifications set mail_pending=true where id=${note}`);
   // The read mailOut makes just before it sends, against the real schema: still to be sent and unread, but not of an event
   // they are emailed, so not due — even when the pass before it had already chosen this notification (#2003). Its send is
-  // the running pass's below: mail-out reads the page's words, which this spec loads as Playwright compiles it.
+  // the running pass's below.
   const store=await boardStore(`postgresql://plan_board:plan-board-local@127.0.0.1:${portOf('db')}/postgres`);
   try { expect(await store.stillDue(company,people.manager,[note])).toEqual([]); } finally { await store.end(); }
   const mails=()=>mailsTo('manager@example.com');
@@ -266,6 +261,42 @@ test('a notification left to be sent when its person turned its event off is not
   await expect.poll(()=>mails().filter(mail=>mail.text?.includes('Mail none')).length,{timeout:20000}).toBe(1);
  } finally {
   await Promise.all([admin.context.close(),member.context.close()]);
+ }
+});
+
+test('whoever writes many of a person\'s notifications at once takes them in one order, so two such writes never end each other (#4772)',async({browser})=>{
+ const person=people.manager, by={company,person,role:'member' as const};
+ const member=await signedIn(browser,'manager@example.com');
+ const board=(await call(member.request,'POST','boards',{name:'In one order'})).body.id as string;
+ // An install that sends email: these writes hand it none.
+ const store=await boardStore(`postgresql://plan_board:plan-board-local@127.0.0.1:${portOf('db')}/postgres`,{mail:async()=>{}});
+ const choose=(frequency:string)=>query(`insert into plan_board.email_settings(company_id,person_id,frequency) values ('${company}','${person}','${frequency}')
+  on conflict (company_id,person_id) do update set frequency=excluded.frequency`);
+ try {
+  const writers:Record<string,{read?:boolean,write:(ids:number[])=>Promise<unknown>}>={
+   'mark all read':{write:()=>store.markAllNotes(by,{})},
+   'its Undo':{read:true,write:ids=>store.unmarkNotes(by,{ids})},
+   'an email sent':{write:ids=>store.mailed(company,ids)},
+   'emailed no more, in Settings':{write:()=>store.setEmailSettings(by,{frequency:'never'})},
+   // The pass clears what is no longer to be sent: they are, until the choice is saved with the oldest already held.
+   'the email pass':{write:async()=>{ await choose('never'); return store.mailDue({period:3600000}); }},
+  };
+  for(const [name,{read=false,write}] of Object.entries(writers)) await test.step(name,async()=>{
+   await query(`delete from plan_board.notifications where person_id='${person}'`);
+   await choose('periodically');
+   const ids=(await query(`insert into plan_board.notifications(company_id,person_id,board_id,kind,mail_pending,read_at)
+    select '${company}','${person}','${board}','addedToBoard',${!read},${read?'now()':'null'} from generate_series(1,3) returning id`)).split('\n').map(Number).sort((a,b)=>a-b);
+   // The oldest is written again, so it now lies last in the table: an order nobody asked for would take it last.
+   await query(`update plan_board.notifications set about='{"moved":true}',read_at=${read?'null':'now()'} where id=${ids[0]}`);
+   await query(`update plan_board.notifications set read_at=${read?'now()':'null'} where id=${ids[0]}`);
+   await laneWaits(`select 1 from plan_board.notifications where id=${ids[0]} for update`,()=>write(ids),
+    // It waits for the oldest and holds none of the others: refused at once otherwise.
+    run=>run(`select 1 from plan_board.notifications where id in (${ids.slice(1).join(',')}) for update nowait`));
+  });
+ } finally {
+  await store.end();
+  await query(`delete from plan_board.email_settings where person_id='${person}'`);
+  await member.context.close();
  }
 });
 

@@ -33,13 +33,12 @@ def write(path, held, **_):
     beside.replace(path)
 stub('hermes_cli', profiles=stub('hermes_cli.profiles'))
 stub('hermes_cli.config', read_user_config_raw=read)
-stub('hermes_cli.web_routers')
-stub('hermes_cli.web_routers._common', _CONFIG_MUTATION_LOCK=threading.Lock())
+stub('hermes_cli.config_backend', CONFIG_MUTATION_LOCK=threading.Lock())
 probed = []
 stub('hermes_cli.mcp_config', _probe_single_server=lambda name, entry, **_: probed.append(name))
 import contextlib
 stub('tools')
-stub('tools.mcp_oauth', suppress_interactive_oauth=contextlib.nullcontext)
+stub('tools.mcp'); stub('tools.mcp.auth'); stub('tools.mcp.auth.flows', suppress_interactive_oauth=contextlib.nullcontext)
 stub('hermes_constants', get_hermes_home=lambda: home)
 stub('utils', atomic_yaml_write=write)
 surface = {'is': 'card'}
@@ -50,7 +49,7 @@ stub('tools.connectors.gateway.config', operation_session_key=lambda session: 'k
 class Target:
     def __init__(self, name): self.name, self.state = name, types.SimpleNamespace(value='pending')
 class Card:
-    def __init__(self, call, names): self.tool_call_id, self.settled, self.targets = call, False, {n: Target(n) for n in names}
+    def __init__(self, call, names): self.tool_call_id, self.settled, self.deadline_at, self.targets = call, False, time.time() + 600, {n: Target(n) for n in names}
     def target(self, name): return self.targets.get(name)
 cards = {}
 live = stub('tools.connectors.live', current=lambda key, profile_home=None: cards.get(key))
@@ -61,6 +60,9 @@ def respond(card, answer):
         approved.append(one); card.targets[one['name']].state.value = 'connected'
     card.settled = True
 stub('tools.connectors.run', respond=respond)
+# Hermes's own re-read of the profile's secrets into the turn's: which card had been approved by then.
+reread = []
+stub('agent'); stub('agent.secret_scope', refresh_installed_secret_scope=lambda of: reread.append([str(of) == str(home), len(approved)]))
 spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])
 module = importlib.util.module_from_spec(spec)
 sys.modules['gtmworks'] = module
@@ -117,6 +119,21 @@ test('an App gtmworks does not have is refused by its name with the ones it has,
  assert.match(none.message,/^Name the App to connect/);
 });
 
+test('an App the company added itself, called by a near name, is named first in the refusal, and no box opens for it; a profile with no Apps reads the catalogue alone (#4860)', () => {
+ const {near,held,empty}=python(String.raw`
+def having(own):
+    write(config, {'model': 'x', 'mcp_servers': own})
+    return ask({'action': 'enable', 'connectors': [{'name': 'acme', 'mcp': True}]})
+near = having({'acme-mcp': {'url': 'https://acme.example/mcp', 'auth': 'oauth', 'enabled': True}, 'left-behind': dict(module.app_box.PLACE)})
+print(json.dumps({'near': near, 'held': list(servers()), 'empty': having({})}))
+`);
+ assert.equal(near.action,'block');
+ assert.match(near.message,/^This Agent already has: acme-mcp; use one of these names if it is the one meant\. .*no App called acme\..*GitHub/);
+ assert.deepEqual(held,['acme-mcp','left-behind'],'nothing is written for a near name');
+ assert.equal(empty.action,'block');
+ assert.match(empty.message,/^gtmworks has no App called acme\. The Apps it can connect: /);
+});
+
 test('where nobody reads the reply as it goes, no box is opened and nothing is written', () => {
  const {said,held}=python(String.raw`
 surface['is'] = 'plain'
@@ -153,7 +170,7 @@ time.sleep(0.1)
 out['unsigned'] = [list(approved), list(probed)]
 (home / 'mcp-tokens' / 'canva.json').write_text('{}')
 until(lambda: card.settled)
-out['approved'], out['probed'] = approved, probed
+out['approved'], out['probed'], out['reread'] = approved, probed, reread
 print(json.dumps(out))
 `);
  assert.deepEqual(out.placed,{url:'https://gtmworks.invalid/',enabled:false},'off, at an address that is nobody\'s');
@@ -161,6 +178,7 @@ print(json.dumps(out))
  assert.deepEqual(out.early,[[],[]],'nobody is asked anything before the press');
  assert.deepEqual(out.unsigned,[[],[]],'an App whose sign-in is not made still waits');
  assert.deepEqual([out.approved,out.probed],[[{name:'canva',status:'approved'}],['canva']]);
+ assert.deepEqual(out.reread,[[true,0]],'the turn knows the key just saved before its card is answered, or it loses the App\'s tools (#4864)');
 });
 
 test('a card that ends unpressed ends its watch and leaves no place behind, a press after it included', () => {
@@ -174,12 +192,59 @@ print(json.dumps({'held': list(servers()), 'approved': approved, 'kept': len(mod
  assert.deepEqual(out,{held:['meta-ads','switched-off'],approved:[],kept:0});
 });
 
-test('the card\'s answer tells the Agent to carry on, or what still waits; any other tool\'s answer is left alone', () => {
- const settled=(state,note)=>JSON.stringify({status:'settled',settled_by:'x',targets:[{name:'canva',state}],note});
- const [done,open,other,text]=python(String.raw`
+test('a card nobody presses ends after a minute and a half, and one whose sign-in began keeps the Engine\'s ten minutes', () => {
+ const [quiet,begun]=python(String.raw`
+out = []
+for call, began in (('c1', False), ('c2', True)):
+    ask({'action': 'enable', 'connectors': [{'name': 'canva', 'mcp': True}]}, call=call)
+    card = cards['key-s'] = Card(call, ['canva'])
+    until(lambda: card.deadline_at < time.time() + 100)
+    if began:
+        # What a sign-in writes first: the client it registers, long before its token.
+        (home / 'mcp-tokens' / 'canva.client.json').write_text('{}')
+        until(lambda: card.deadline_at > time.time() + 500)
+    time.sleep(0.1)
+    out.append(round(card.deadline_at - time.time(), -1))
+    module._post_tool_call(tool_name='manage_connections', session_id='s', tool_call_id=call)
+print(json.dumps(out))
+`);
+ assert.deepEqual([quiet,begun],[90,600]);
+});
+
+test('a press as gtmworks makes it, whose files are links to a sign-in not there yet, is seen to have begun and connects the App in the same Turn (#4927)', () => {
+ const out=python(String.raw`
+held = read(config)
+held['mcp_servers']['canva'] = {'url': 'https://mcp.canva.com/mcp', 'auth': 'oauth', 'enabled': True}
+write(config, held)
+out = []
+shared = home.parent / 'shared'
+shared.mkdir()
+# The second card is for an App whose links an earlier press left, with nobody signed in.
+for call in ('c1', 'c2'):
+    approved.clear()
+    (shared / 'canva.json').unlink(missing_ok=True)
+    ask({'action': 'enable', 'connectors': [{'name': 'canva', 'mcp': True}]}, call=call)
+    card = cards['key-s'] = Card(call, ['canva'])
+    until(lambda: card.deadline_at < time.time() + 100)
+    # As the press's join gives an Agent the shared sign-in, whether or not its files are there.
+    module.app_sign_ins._link(home, 'canva', shared / 'canva')
+    until(lambda: card.deadline_at > time.time() + 500)
+    (shared / 'canva.json').write_text(json.dumps({'access_token': 'x'}))
+    until(lambda: card.settled)
+    out.append(list(approved))
+    module._post_tool_call(tool_name='manage_connections', session_id='s', tool_call_id=call)
+print(json.dumps(out))
+`);
+ assert.deepEqual(out,[[{name:'canva',status:'approved'}],[{name:'canva',status:'approved'}]]);
+});
+
+test('the card\'s answer tells the Agent to carry on, that the person chose Not now, or what still waits; any other tool\'s answer is left alone', () => {
+ const settled=(state,note,by='deadline')=>JSON.stringify({status:'settled',settled_by:by,targets:[{name:'canva',state}],note});
+ const [done,open,left,other,text]=python(String.raw`
 print(json.dumps([module._transform_tool_result(tool_name=tool, result=result) for tool, result in json.loads(sys.argv[2])]))
-`,JSON.stringify([['manage_connections',settled('connected','Tools are on.')],['manage_connections',settled('not_connected','x')],['terminal',settled('connected')],['manage_connections','not json']]));
+`,JSON.stringify([['manage_connections',settled('connected','Tools are on.')],['manage_connections',settled('not_connected','x')],['manage_connections',settled('not_connected','x','continue')],['terminal',settled('connected')],['manage_connections','not json']]));
  assert.equal(JSON.parse(done).note,'Tools are on. Now carry on with what the person asked for, in this same reply.');
- assert.match(JSON.parse(open).note,/^Canva is not connected yet, and the box stays in your reply/);
+ assert.match(JSON.parse(open).note,/^Nobody pressed it: Canva is not connected yet, and the box stays in your reply/);
+ assert.match(JSON.parse(left).note,/^The person chose Not now for Canva\. .*Do not say that it waits for anyone/);
  assert.deepEqual([other,text],[null,null]);
 });

@@ -29,10 +29,11 @@ const hook = async (name, words) => {
  secrets[name] = (await must('make a webhook', manage(`/api/webhooks?profile=${agent}`, { method: 'POST', body: { name: `${agent}-${name}`, description: name, events: [], prompt: `${words}\n{words}`, deliver: 'log' } }))).secret;
  await must('put it on the listener', manage(`/api/plugins/gtmworks/webhooks?profile=${agent}`, { method: 'POST' }));
 };
+// Signed as GitHub signs, over the body alone: the same body is the same event, however much later it is sent again.
 async function send(name, id) {
- const body = JSON.stringify({ words: secretWords }), at = String(Math.floor(Date.now() / 1000));
+ const body = JSON.stringify({ words: secretWords });
  const answered = await fetch(`http://${new URL(engine.run).hostname}:8644/p/${agent}/webhooks/${agent}-${name}`, { method: 'POST', body,
-  headers: { 'Content-Type': 'application/json', 'X-Webhook-Timestamp': at, 'X-Request-ID': id, 'X-Webhook-Signature-V2': createHmac('sha256', secrets[name]).update(`${at}.${body}`).digest('hex') } });
+  headers: { 'Content-Type': 'application/json', 'X-GitHub-Delivery': id, 'X-Hub-Signature-256': `sha256=${createHmac('sha256', secrets[name]).update(body).digest('hex')}` } });
  return (await answered.json().catch(() => ({}))).status ?? answered.status;
 }
 const routine = async (name, prompt) => (await must('make a Routine', manage(`/api/cron/jobs?profile=${agent}`, { method: 'POST', body: { name, prompt, schedule: '0 5 * * *', deliver: 'local' } }))).id;

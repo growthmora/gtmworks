@@ -118,8 +118,7 @@ jobs:
       area-specs: ${{ steps.classify.outputs.area-specs }}
       area-specs-left: ${{ steps.classify.outputs.area-specs-left }}
       flaky-repeat: ${{ steps.flaky.outputs.flaky-repeat }}
-      flaky-tests: ${{ steps.flaky.outputs.flaky-tests }}
-      flaky-marks: ${{ steps.flaky.outputs.flaky-marks }}
+      flaky-runners: ${{ steps.flaky.outputs.flaky-runners }}
       flaky-on-head: ${{ steps.flaky.outputs.flaky-on-head }}
       repeat: ${{ steps.repeat.outputs.repeat }}
       repeat-shards: ${{ steps.repeat.outputs.repeat-shards }}
@@ -127,6 +126,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -196,6 +196,8 @@ jobs:
           # known does, and the queue and main leave it to the whole suite.
           walk=false
           if [[ "$EVENT_NAME" == pull_request ]]; then walk=true; fi
+          # Whether the change was read and its browser specs were chosen from it, below.
+          read_change=false
           # Whether the app is run with the plugin of the main build before the change (#4491, scripts/ci-areas.mjs
           # `pluginBefore`): unless the change is known not to touch what that needs, or a run repeats named tests alone.
           plugin=true
@@ -252,6 +254,7 @@ jobs:
               # minutes (#3745), past which `ci.sh specs` repeats none. `specs` is the three-dot diff's answer and the list the merge commit's, so
               # either can hold a spec the other does not.
               if [[ "$EVENT_NAME" == pull_request ]]; then
+                read_change=true
                 bash scripts/pr-specs.sh "$BASE_SHA" > "$RUNNER_TEMP/repeated-specs" || : > "$RUNNER_TEMP/repeated-specs"
                 over=$(node scripts/ci-areas.mjs --over-spec-budget < "$RUNNER_TEMP/repeated-specs") || over=true
                 if [[ $(sed -n 's/^specs=//p' <<< "$areas") != true || $over != false ]]; then
@@ -266,6 +269,8 @@ jobs:
               fi
             fi
           fi
+          # A pull request whose change could not be read runs the first run and fresh install journeys (#5096): an empty list.
+          if [[ "$EVENT_NAME" == pull_request && $read_change == false ]]; then node scripts/area-specs.mjs plan < /dev/null; fi
           # The main build before this change, whose plugin the `plugin-before` job runs the app with (#4491): a pull
           # request's is its merge commit's first parent, a group's its base, a push's main's last green push.
           if [[ "$EVENT_NAME" == pull_request ]]; then echo 'plugin-base=HEAD^1' >> "$GITHUB_OUTPUT"; else echo "plugin-base=$BASE_SHA" >> "$GITHUB_OUTPUT"; fi
@@ -307,6 +312,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
         with:
           # The pull request's merge commit and its first parent, the `main` it merges into: the `stale-words` step reads
@@ -421,6 +427,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
         with:
           # The blocking-calls guard compares a pull request's changed specs with its base, which a shallow checkout
@@ -524,6 +531,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
@@ -570,6 +578,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
@@ -613,6 +622,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
@@ -709,6 +719,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
@@ -794,6 +805,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -825,6 +837,9 @@ jobs:
         env:
           PLUGIN_BASE: ${{ needs.changes.outputs.plugin-base }}
         run: ./ci.sh plugin-before
+      # Beside it, as this job has the pinned Engine's image (#4962).
+      - name: the plugin's new store takes several first openings at once
+        run: ./ci.sh plugin-store
 
   # The measured navigation budgets (#224) on a machine no other job shares, in the whole suite (`Full suite after merge`,
   # #2800) and on a manual run only.
@@ -841,6 +856,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
@@ -939,6 +955,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
@@ -999,6 +1016,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
@@ -1120,6 +1138,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
@@ -1287,6 +1306,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
         with:
           # The diff against the pull request's base commit needs it, which a shallow checkout does not hold.
@@ -1400,7 +1420,8 @@ jobs:
   # The browser specs of the app areas, Add-ons, shared components and shared shell a pull request changes, each run once
   # (#3536, #3941): `changes` maps each changed file under `app/c/[slug]/<area>/`, `app/api/<area>/`, `lib/<area>*` and
   # `addons/<name>/` to that area's specs, a shared component to the area whose specs cover it, and a shared-shell file to
-  # the cross-screen set, and adds the layout walk to a change that can alter what a screen draws (#4272)
+  # the cross-screen set, adds the layout walk to a change that can alter what a screen draws (#4272), and the first run and
+  # fresh install journeys to a change to any file the app is made of (#5096)
   # (scripts/area-specs.mjs, the one map, with the stage's time budget beside it), and passes the list here. A fault in a
   # spec the change breaks is caught on the pull request, never as a `Full suite after merge` p0. It
   # runs on a pull request only: the merge queue stays the fast gate (#2800, ADR 0055). It starts no image: the app is
@@ -1423,6 +1444,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
@@ -1521,9 +1543,12 @@ jobs:
   # no flaky issue skips this job. A closing line added later gets its verdict from the edit's own run, which repeats only
   # the tests no run on the head answers for (#4674): the name carries a mark for each test repeated (`markOf`,
   # scripts/flaky-repeat.mjs), so an edit reads from the head's check runs which tests a run repeated and how it ended.
+  # The plan shares the 50 between runners of 15 planned minutes each (#5097, `planRunners`); on one runner two slow tests
+  # took 51 minutes. The matrix's one result is red when any runner is, and a runner that fails stops no other, so each
+  # ends with its own answer.
   # It is a job of its own because `specs` already runs into its limit (#2530).
   flaky-repeat:
-    name: flaky-repeat${{ needs.changes.outputs.flaky-marks }}
+    name: flaky-repeat ${{ matrix.runner.name }}
     needs: [changes]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.flaky-repeat == 'true' }}
     runs-on: ubuntu-latest
@@ -1532,10 +1557,15 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(needs.changes.outputs.flaky-runners || '[{}]') }}
     steps:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
@@ -1597,7 +1627,7 @@ jobs:
       # The tests come from the issues' titles and bodies, so they reach the script as a file, never inside a command.
       - name: flaky-repeat
         env:
-          FLAKY_TESTS: ${{ needs.changes.outputs.flaky-tests }}
+          FLAKY_TESTS: ${{ toJSON(matrix.runner.tests) }}
           GTMWORKS_TEST_LANES: "4"
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
         run: |
@@ -1608,14 +1638,14 @@ jobs:
         if: always()
         uses: ./.github/actions/upload-playwright-report
         with:
-          name: playwright-report-flaky-repeat
+          name: playwright-report-flaky-repeat-${{ matrix.runner.shard }}
           path: playwright-report/html*/
           retention-days: 30
       - name: upload the lanes' server logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: lane-server-logs-flaky-repeat
+          name: lane-server-logs-flaky-repeat-${{ matrix.runner.shard }}
           path: playwright-report/*.log
           if-no-files-found: ignore
           retention-days: 14
@@ -1643,6 +1673,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
@@ -1681,6 +1712,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
@@ -1786,6 +1818,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
@@ -1919,8 +1952,11 @@ jobs:
       # (`curl 56 GnuTLS recv error`, `early EOF`) outlasted them, so the updater area ran nothing (#3579). A failed first
       # checkout is tried once more after a wait of a minute or more, with a random part as every area checks out in the
       # same minute, as a cut-short image download is downloaded again (#3305); the second one's failure fails the job.
+      # A checkout that hangs is no failure until a limit of its own ends it: on run 51739443079 `git fetch` was silent
+      # until the job's 30 minutes were gone, and no second try came (#5113). A checkout takes under 20 seconds.
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
         with:
           fetch-depth: ${{ env.CHECKOUT_DEPTH }}
@@ -2007,6 +2043,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
@@ -2039,8 +2076,8 @@ jobs:
   # session ran out of disk before the last areas. With `install_area`: that one area alone, as the isolated pair
   # handoff proof (`pair-handoff`, #3694), whose own builds leave a cloud session under the lane's floor. It runs on the
   # runner's emptiest disk (scripts/ci-install-room.sh). The install matrix above is neither: each area there has a
-  # machine of its own and no lane. The sample and the pair proof's evidence are kept as artifacts. `check` does not wait
-  # for it.
+  # machine of its own and no lane. The sample and the evidence of the pair and pages-switch proofs (#5322) are kept as
+  # artifacts, also when the run fails. `check` does not wait for it.
   install-lane:
     needs: [changes]
     if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (inputs.install_room || inputs.install_area) }}
@@ -2054,6 +2091,7 @@ jobs:
       # the update areas build their fixed releases from it.
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -2093,7 +2131,7 @@ jobs:
           [[ $area =~ ^[a-z-]*$ && $area != all ]] || { echo "no area of the install proof is named \"$area\": the whole proof is install_room, or no area" >&2; exit 2; }
           [[ $INSTALL_ROOM != true ]] || export INSTALL_ROOM_SAMPLES=$SAMPLES
           sudo chown -R 0:0 .
-          sudo --preserve-env=GH_TOKEN,INSTALL_ROOM_SAMPLES env "PATH=$PATH" HOME=/root ./ci.sh install $area
+          sudo --preserve-env=GH_TOKEN,INSTALL_ROOM_SAMPLES,GITHUB_STEP_SUMMARY env "PATH=$PATH" HOME=/root ./ci.sh install $area
       - name: the floor the sample certifies
         if: ${{ always() && steps.place.outcome == 'success' && inputs.install_room == true }}
         run: node scripts/install-lane-room.mjs "$RUNNER_TEMP/install-room.samples"
@@ -2105,6 +2143,7 @@ jobs:
           path: |
             ${{ runner.temp }}/install-room.samples
             ${{ steps.place.outputs.dir }}/pair-handoff-evidence.json
+            ${{ steps.place.outputs.dir }}/pages-switch-evidence.json
           if-no-files-found: ignore
           retention-days: 30
 
@@ -2132,6 +2171,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
@@ -2171,6 +2211,7 @@ jobs:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
         continue-on-error: true
+        timeout-minutes: 2
         uses: actions/checkout@v4
         with:
           fetch-depth: 2

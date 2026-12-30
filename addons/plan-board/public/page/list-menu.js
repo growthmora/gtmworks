@@ -1,4 +1,5 @@
-import { api, between, canvas, el, moveOf, notice, placedAmong, t } from './shared.js';
+import { otherBoards } from './other-boards.js';
+import { between, canvas, el, moveOf, notice, placedAmong, t } from './shared.js';
 import { actsOffered, askCardFromImage } from './acts.js';
 import { boardId, currentList, load, moving, refresh, write } from './board.js';
 import { saved } from './changes.js';
@@ -8,6 +9,9 @@ import { held } from './state.js';
 import { editRule, sortKeyFields, sortListRule } from './automation.js';
 import { isAdmin } from './who.js';
 import { closed, readArchived } from './board-menu.js';
+import { forgetPicked, namedIn, offerNames } from './card-words.js';
+import { titled } from '../titled.mjs';
+import { pastedLines } from '../pasted-words.mjs';
 
 // A list's menu (#1380, #1701), the card composer, adding a list, and archiving one.
 // Which panel of the open list menu shows (#1380): its acts, or one act's own panel.
@@ -25,8 +29,21 @@ export function closeOpenMenu() {
   canvas.querySelector('.list-menu')?.remove();
   for (const button of canvas.querySelectorAll('.list-menu-button')) button.setAttribute('aria-expanded', 'false');
 }
+/**
+ * The panel open with a form of its own (a copy's name, a move's place, a card limit): the board is drawn again under it by
+ * anyone's change or this page's own save, and a form built anew then forgot what was typed or chosen in it, so Move sent
+ * the place the list already had (#4455). `again` takes what the board now holds into it.
+ * @type {{list:string,panel:string,box:HTMLElement,again?:()=>void}|null}
+ */
+let form = null;
+/** The open menu's own element when it holds a form, to stay as the board is drawn again; null when the menu is drawn anew. */
+export function keptMenu(list) {
+  if (form?.list !== list.id || form.panel !== held.panel || form.box.parentNode !== canvas) { form = null; return null; }
+  form.again?.();
+  return form.box;
+}
 /** Another panel of the menu, its first control focused. */
-const openPanel = (list, name) => { held.panel = name; draw('.list-menu input, .list-menu select, .list-menu textarea, .list-menu .panel-body button'); };
+const openPanel = (list, name) => { form = null; held.panel = name; draw('.list-menu input, .list-menu select, .list-menu textarea, .list-menu .panel-body button'); };
 
 export function drawMenu(list) {
   const onkeydown = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(list); } };
@@ -85,12 +102,16 @@ export function drawMenu(list) {
   if (held.panel === 'copy') {
     const name = el('textarea', { id: 'copy-name', rows: '2', maxlength: '512', dir: 'auto' });
     name.value = list.name;
-    const go = () => { const named = name.value.trim(); if (!named) return name.focus(); held.menu = null; copyList(list, named); };
+    const go = () => { const named = name.value.trim(); if (!named) return name.focus(); held.menu = null; copyList(currentList(list), named); };
     name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
     body.append(el('label', { for: 'copy-name', text: t('listName') }), name, el('button', { type: 'button', class: 'primary', text: t('copyListButton'), onclick: go }));
     queueMicrotask(() => name.select());
-  } else if (held.panel === 'move') body.append(...drawMovePanel(list));
-  else if (held.panel === 'moveCards') {
+    form = { list: list.id, panel: 'copy', box };
+  } else if (held.panel === 'move') {
+    const { parts, again } = drawMovePanel(list);
+    body.append(...parts);
+    form = { list: list.id, panel: 'move', box, again };
+  } else if (held.panel === 'moveCards') {
     const others = held.board.lists.filter(one => one !== list);
     body.append(others.length
       ? el('div', { role: 'group', class: 'choices', 'aria-label': t('moveAllCardsTo') }, others.map(one => el('button', { type: 'button', class: 'mi', dir: 'auto', text: one.name, onclick: () => { held.menu = null; moveAllCards(list, one); } })))
@@ -107,13 +128,14 @@ export function drawMenu(list) {
     const go = () => {
       const value = Number(limit.value);
       if (!Number.isInteger(value) || value < 1 || value > 5000) { limit.setCustomValidity(t('cardLimitHint')); limit.reportValidity(); return; }
-      held.menu = null; setList(list, 'cardLimit', value);
+      held.menu = null; setList(currentList(list), 'cardLimit', value);
     };
+    form = { list: list.id, panel: 'limit', box };
     limit.addEventListener('input', () => limit.setCustomValidity(''));
     limit.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); go(); } });
     body.append(el('label', { for: 'card-limit', text: t('cardLimit') }), limit, el('p', { class: 'hint-line', id: 'card-limit-hint', text: t('cardLimitHint') }),
       el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('save'), onclick: go }),
-        list.cardLimit != null && el('button', { type: 'button', text: t('removeLimit'), onclick: () => { held.menu = null; setList(list, 'cardLimit', null); } })));
+        list.cardLimit != null && el('button', { type: 'button', text: t('removeLimit'), onclick: () => { held.menu = null; setList(currentList(list), 'cardLimit', null); } })));
   } else {
     const which = held.panel === 'archiveAll' ? 'all' : 'complete';
     body.append(el('p', { text: t(which === 'all' ? 'archiveAllSure' : 'archiveCompleteSure') }),
@@ -175,28 +197,34 @@ function drawMovePanel(list) {
   const boardSelect = el('select', { id: 'move-board' }, el('option', { value: held.board.id, text: t('currentBoard', held.board.name) }));
   const positionSelect = el('select', { id: 'move-position' });
   let target = { id: held.board.id, lists: held.board.lists };
+  /** The place the person chose, kept while the positions are filled again on the same board. */
+  let chosenAt = null;
+  positionSelect.addEventListener('change', () => { chosenAt = Number(positionSelect.value); });
   const fillPositions = () => {
-    const group = target.lists.filter(one => one.pinned === list.pinned);
-    const here = target.id === held.board.id ? group.indexOf(list) : -1;
+    const now = currentList(list), group = target.lists.filter(one => one.pinned === now.pinned);
+    const here = target.id === held.board.id ? group.indexOf(now) : -1;
     const count = here === -1 ? group.length + 1 : group.length;
-    positionSelect.replaceChildren(...Array.from({ length: count }, (_, index) => el('option', { value: String(index), selected: index === (here === -1 ? count - 1 : here),
-      text: index === here ? t('currentPosition', String(index + 1)) : String(index + 1) })));
+    const at = chosenAt !== null && chosenAt < count ? chosenAt : here === -1 ? count - 1 : here;
+    const said = Array.from({ length: count }, (_, index) => index === here ? t('currentPosition', String(index + 1)) : String(index + 1));
+    // The same places leave the select as it is, open under a finger or not.
+    if (positionSelect.children.length === count && [...positionSelect.children].every((option, index) => option.textContent === said[index])) return;
+    positionSelect.replaceChildren(...said.map((text, index) => el('option', { value: String(index), selected: index === at, text })));
   };
   fillPositions();
+  /** This board's lists as they are now, once the board is drawn again under the open panel. */
+  const again = () => { if (target?.id !== held.board.id) return; target.lists = held.board.lists; fillPositions(); };
   // The Company's other boards the person may change lists on (a Member or Admin of it), read when the panel opens;
   // another board's lists when it is chosen. A board they only read or observe would refuse the move (#1642).
-  api('GET', 'boards').then(boards => {
-    for (const one of boards) if (one.id !== held.board.id && (one.role === 'admin' || one.role === 'member')) boardSelect.append(el('option', { value: one.id, dir: 'auto', text: one.name }));
-  }, () => {});
+  const readBoard = otherBoards(boardSelect);
   // Until the chosen board's lists are read, there is nothing to move to: Move waits for them.
   boardSelect.addEventListener('change', async () => {
     const chosen = boardSelect.value;
-    target = null;
+    target = null; chosenAt = null;
     move.disabled = true;
     positionSelect.replaceChildren();
     if (chosen === held.board.id) target = { id: held.board.id, lists: held.board.lists };
     else {
-      try { const read = await api('GET', `boards/${chosen}`); if (boardSelect.value === chosen) target = { id: chosen, lists: read.lists }; }
+      try { const read = await readBoard(chosen); if (!read || boardSelect.value !== chosen) return; target = read; }
       catch { if (boardSelect.value === chosen) notice(t('loadFailed')); return; }
     }
     if (target?.id !== boardSelect.value) return;
@@ -207,11 +235,11 @@ function drawMovePanel(list) {
     if (target?.id !== boardSelect.value) return;
     const index = Number(positionSelect.value);
     held.menu = null;
-    if (target.id === held.board.id) placeListAt(list, index);
-    else moveListAway(list, target, index);
+    if (target.id === held.board.id) placeListAt(currentList(list), index);
+    else moveListAway(currentList(list), target, index);
   };
   const move = el('button', { type: 'button', class: 'primary', text: t('moveListButton'), onclick: go });
-  return [el('label', { for: 'move-board', text: t('boardLabel') }), boardSelect, el('label', { for: 'move-position', text: t('positionLabel') }), positionSelect, move];
+  return { again, parts: [el('label', { for: 'move-board', text: t('boardLabel') }), boardSelect, el('label', { for: 'move-position', text: t('positionLabel') }), positionSelect, move] };
 }
 
 /** A list moved on its board to a place among the lists of its group (pinned or not), saved between its new neighbours. */
@@ -322,21 +350,30 @@ export function openComposer(listId, after) {
   held.templateMenu = null;
   held.draft = '';
   held.addingList = false;
+  forgetPicked();
   draw('.composer textarea');
 }
+// What was last pasted in the composer: words still as they were pasted are an answer, and any others someone's own (#5197).
+let pastedWords = '';
 export function drawComposer(list) {
-  const text = el('textarea', { rows: '2', maxlength: '16384', dir: 'auto', 'aria-label': t('cardName'), placeholder: t('enterCardName') });
+  const text = el('textarea', { rows: '2', maxlength: '16384', dir: 'auto', 'data-pasted': 'lines', 'aria-label': t('cardName'), placeholder: t('enterCardName') });
   text.value = held.draft;
   text.addEventListener('input', () => { held.draft = text.value; });
+  text.addEventListener('paste', event => { pastedWords = pastedLines(event.clipboardData).trim(); });
+  // The people and labels its title names are on it from the start (#5153, card-words.js).
+  const names = offerNames(text);
   // The card is on the board at once, where the API will put it, and the composer stays open below it for the next.
   // Shift+Enter adds the card and opens it once it is saved (#1391).
   const add = ({ open = false } = {}) => {
-    const name = text.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
-    if (!name) return text.focus();
+    // An answer pasted here is a card with its first line for a title and the rest for a description (#5164).
+    const { name: typed, description } = titled(text.value, text.value.trim() === pastedWords);
+    if (!typed) return text.focus();
+    // A title of nothing but such words is the card's title as typed.
+    const said = namedIn(typed), { name, people, labels } = said.name ? said : { name: typed, people: [], labels: [] };
     const at = held.composer.after;
     const index = at === 'end' ? list.cards.length : at === null ? 0 : list.cards.findIndex(card => card.id === at) + 1;
     // A card has the whole shape of one the board reads (#1372), so it opens and is joined before a reload.
-    const card = { id: `pending-${++held.pending}`, list: list.id, name, start: null, due: null, complete: false, repeat: null, reminder: null, description: '', members: [], labels: [],
+    const card = { id: `pending-${++held.pending}`, list: list.id, name, start: null, due: null, complete: false, repeat: null, reminder: null, description, members: people, labels,
       checklists: [], attachments: [], cover: null, stickers: [], number: null, template: false, mirrorOf: null, voters: [] };
     list.cards.splice(index, 0, card);
     warnPast(list);
@@ -347,18 +384,21 @@ export function drawComposer(list) {
     held.draft = '';
     // Shift+Enter closes the composer at once, so nothing typed while the card is saved is lost when it opens.
     if (open) { held.composer = null; draw(); } else draw('.composer textarea');
-    write('POST', () => `lists/${list.id}/cards`, () => at === 'end' ? { name, at: 'end' } : at === null ? { name, at: 'top' } : { name, position: placed() })
+    const on = { ...people.length && { members: people }, ...labels.length && { labels }, ...description && { description } };
+    write('POST', () => `lists/${list.id}/cards`, () => ({ name, ...on, ...at === 'end' ? { at: 'end' } : at === null ? { at: 'top' } : { position: placed() } }))
       .then(made => { if (made) { saved(card, made, 'card'); if (open) openCard(made.id); } });
   };
   const close = () => { held.composer = null; held.draft = ''; draw(`[data-list="${list.id}"] .add-card`); };
   text.addEventListener('keydown', event => {
+    if (names.key(event)) return;
     if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); add({ open: event.shiftKey }); }
     else if (event.key === 'Escape') { event.preventDefault(); close(); }
   });
   // A card made from an image by the main Agent (#1385), from the composer as the REA reading places it.
   const fromImage = actsOffered && !list.id.startsWith('pending-')
     ? el('button', { type: 'button', class: 'from-image', title: t('actCardImageHint'), text: t('actCardFromImage'), onclick: () => askCardFromImage(list) }) : null;
-  return el(held.composer.after === 'end' ? 'div' : 'li', { class: 'composer' }, text,
+  // A press beside the title leaves the focus in it, so the list under it stands until the press has landed.
+  return el(held.composer.after === 'end' ? 'div' : 'li', { class: 'composer', onmousedown: event => { if (event.target !== text) event.preventDefault(); } }, text, names.list,
     el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('addCardButton'), onclick: () => add() }),
       el('button', { type: 'button', class: 'close', 'aria-label': t('cancelNewCard'), text: '×', onclick: close })), fromImage);
 }

@@ -8,6 +8,7 @@ import { listedSessions } from './conversation-list';
 import { madeIn } from './made-agents.mjs';
 import { askedRole } from './ready-roles';
 import { engineNote } from './engine-notes.mjs';
+import { queuedRow } from './queued-rows.mjs';
 import type { RoleId } from './role-templates.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -98,7 +99,7 @@ async function failedAsk(on:{sessions:{messages:(session:string)=>Promise<{state
  const messages=[...read.prefix,...read.messages];
  const last=messages.at(-1);
  if(last?.role!=='assistant'||last.display_kind!=='failed_turn') return null;
- const asked=messages.findLast(message=>message.role==='user'&&message.display_kind!=='hidden'&&!engineNote(message));
+ const asked=messages.findLast(message=>message.role==='user'&&message.display_kind!=='hidden'&&!engineNote(message)&&!queuedRow(message));
  if(typeof asked?.content!=='string'||askedRole(asked.content)!==role) return null;
  const row=typeof asked.id==='number'&&Number.isSafeInteger(asked.id)&&asked.id>0?asked.id:null;
  const ended=Number(last.timestamp);

@@ -1,0 +1,5 @@
+{
+ "issue": 4860,
+ "date": "2026-12-24",
+ "en": { "title": "An Agent that misnames an App is told the ones it already has", "body": "When an Agent gets the name of a server your Company added by its address slightly wrong, it now reads the names of the Apps it already has first, so it can use the right one without asking you for the address again." }
+}

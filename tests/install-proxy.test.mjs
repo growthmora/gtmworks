@@ -137,7 +137,7 @@ test('a gateway location that sets its own headers repeats every server-level on
  assert.ok(inherited.includes('host $http_host'));
  const own=[...conf.matchAll(/location ([^{]*)\{([^}]*)\}/g)].filter(([,,body])=>/proxy_set_header/.test(body));
  const upgraded=own.find(([,,body])=>/proxy_set_header\s+Upgrade/.test(body))?.[1]??'';
- for(const path of ['/api/display/ws','/api/board/events']) assert.match(path,new RegExp(upgraded.replace(/^\s*~\s*/,'').trim()),`${path} is passed on as an upgrade`);
+ for(const path of ['/api/display/ws','/api/board/events','/api/whiteboards/events']) assert.match(path,new RegExp(upgraded.replace(/^\s*~\s*/,'').trim()),`${path} is passed on as an upgrade`);
  for(const [,at,body] of own) for(const line of inherited) assert.ok(lines(body).includes(line),`${at.trim()} repeats ${line}`);
 });
 

@@ -1,5 +1,5 @@
-// The Plan board's request keys, one helper for all of them (#3492): a copy's (#1814), a member Agent's (#3421) and a
-// comment's (#3522), each a key a person's page, or a member Agent, sends with one write it means to make once, held in the write's own transaction, so a write whose answer was lost and is sent again, or two
+// The Plan board's request keys, one helper for all of them (#3492): a copy's (#1814), a member Agent's (#3421), a
+// whiteboard's Plan card's (#5053) and a comment's (#3522), each a key a person's page, or a member Agent, sends with one write it means to make once, held in the write's own transaction, so a write whose answer was lost and is sent again, or two
 // sends of one key at once, make one thing and answer with it, for a day. Each kind of keyed write keeps its keys in its
 // own table, under the Company, its owner (the person, or the Agent) and the key, with its time; this file is the one place
 // that claims a key, keeps what its write made, sweeps a day-old key and names the tables an erasure deletes from.
@@ -14,6 +14,7 @@ export const keyTables=Object.freeze({
  copy_requests:Object.freeze({owner:'person_id',key:'request_key'}),
  agent_requests:Object.freeze({owner:'agent_id',key:'key'}),
  comment_requests:Object.freeze({owner:'person_id',key:'request_key'}),
+ card_requests:Object.freeze({owner:'person_id',key:'request_key'}),
 });
 /** The key tables keyed on a person, which go with that person when their own rows are erased (erase.mjs ownTables). */
 export const personKeyTables=Object.freeze(Object.entries(keyTables).filter(([,shape])=>shape.owner==='person_id').map(([table])=>table));

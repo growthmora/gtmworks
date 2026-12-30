@@ -94,6 +94,7 @@ test('each journey keeps its own check, and the generation of a page by the buil
  assert.ok(journeys['cut page'].every(sample=>sample.identity==='A'&&sample.whole===false&&sample.request===null));
  assert.ok(journeys['stale cookie page'].every(sample=>!sample.ok&&sample.status===200));
  assert.ok(journeys['Add-on API'].every(sample=>sample.ok&&sample.status===200));
+ assert.ok(journeys['Add-on API'].every(sample=>!('request' in sample)),'an answer in time keeps no id but a visit\'s');
  assert.ok(journeys['viewer API'].every(sample=>!sample.ok));
  assert.ok(journeys['Plan board through the gate'].every(sample=>sample.ok&&sample.addon==='1.2.0'));
  assert.ok(journeys['missing board'].every(sample=>!sample.ok&&sample.status===404));
@@ -202,4 +203,16 @@ test('the probe thread sends as many requests of one journey at once as it is to
   };
   assert.equal(await run(8,16),8);
   assert.equal(await run(1,4),1);
+});
+
+test('an answer slower than the limit it is given keeps the gateway\'s id of its request, whatever its journey (#5355)', async t => {
+ const {origin}=await serve(t,(request,response)=>{ response.setHeader('x-pair-request','r-9'); if(request.url!=='/torn') { response.end('{}'); return; } response.setHeader('content-length','99'); response.write('{'); setTimeout(()=>response.destroy(),5); });
+ const journeys={};
+ // Every answer takes longer than a limit below zero, so nothing here rests on how fast the machine is.
+ const probes=probing(t,{origin,cadence:20,clockBase:performance.timeOrigin,journeys,builds:{A:null,B:null},slowOver:-1},[{name:'health',path:'/api/health',cookie:'',check:'ok'},{name:'torn',path:'/torn',cookie:'',check:'ok'}]);
+ await until(()=>journeys.health.length>=1&&journeys.torn.length>=1,'the probes were answered');
+ await probes.stop();
+ assert.ok(journeys.health.every(sample=>sample.ok&&sample.request==='r-9'));
+ // An answer cut after its head came still names its request, so its line is never said to be missing.
+ assert.ok(journeys.torn.every(sample=>!sample.ok&&sample.error&&sample.request==='r-9'));
 });

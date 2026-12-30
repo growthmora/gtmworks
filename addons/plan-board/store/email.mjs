@@ -1,13 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { subjectWords } from '../mail-in.mjs';
+import { cardWords } from '../public/card-words.mjs';
 import { boardFor, idOf, lockedBoard, lockedCard, notFound, readBoard, readsBoardOf } from './access.mjs';
 import { fileAttached } from './attachments.mjs';
 import { addOne, changeOne, memberOn } from './cards.mjs';
 import { commentOne } from './comments.mjs';
 import { labelOn } from './labels.mjs';
-import { emailEventKinds, emailsKind, noteColumns, noteFrom, noteOf, stillReads } from './notifications.mjs';
+import { emailEventKinds, emailsKind, inOneOrder, noteColumns, noteFrom, noteOf, stillReads } from './notifications.mjs';
 
 // The Plan board's email (#1396, spec #1365 stories 90 and 98, #1701).
 //
@@ -31,7 +31,7 @@ import { emailEventKinds, emailsKind, noteColumns, noteFrom, noteOf, stillReads 
 // A message's files (#1834) are the card's attachments, or the attachments of the card a comment is emailed into, each
 // stored by the gate in the address's Company first and attached as an upload is, as the sender, in the transaction that
 // makes the card or comment. A comment's sender who may not change the card has the comment taken without its files. A
-// card's subject names, with `@`, people of the board put on it and, with `#`, its labels (mail-in.mjs subjectWords).
+// card's subject names, with `@`, people of the board put on it and, with `#`, its labels (../public/card-words.mjs).
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {import('./frame.mjs').Note} Note */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
@@ -165,7 +165,7 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
     on conflict (company_id,person_id) do update set frequency=excluded.frequency,events=excluded.events,changed_at=now()`,[by.company,by.person,frequency,events]);
    // Those of an event no longer chosen, or every one when they are emailed none.
    const dropped=emailEvents.filter(event=>!events.includes(event)).flatMap(event=>emailEventKinds[/** @type {keyof typeof emailEventKinds} */(event)]);
-   await db.query(`update plan_board.notifications set mail_pending=false where company_id=$1 and person_id=$2 and mail_pending and ($3 or kind=any($4::text[]))`,
+   await db.query(`update plan_board.notifications set mail_pending=false where ${inOneOrder('n.company_id=$1 and n.person_id=$2 and n.mail_pending and ($3 or n.kind=any($4::text[]))')}`,
     [by.company,by.person,frequency==='never',dropped]);
    return {sending:mailing,frequency,events};
   }),
@@ -264,7 +264,7 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
     const people=await db.query(`select p.person_id as id,p.email,p.name from plan_board.people p
      where exists(select 1 from plan_board.members m where m.board_id=$1 and m.company_id=p.company_id and m.person_id=p.person_id) and ${readsBoardOf('$1')}`,[found.board]);
     const labels=await db.query('select id,name,colour from plan_board.labels where board_id=$1 order by created_at,id',[found.board]);
-    const said=subjectWords(message.subject,{people,labels});
+    const said=cardWords(message.subject,{people,labels});
     const name=cardName(said.name,message.text);
     if(!name) throw new Refused(422,'nameNeeded');
     const made=await addOne(db,by,list.id,{name,at:found.position==='top'?'top':'end'},{emailed:true});
@@ -320,9 +320,9 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
    for(const company of companies) {
     try {
      due.push(...await inCompany({company},async db=>{
-      await db.query(`update plan_board.notifications n set mail_pending=false where n.company_id=$1 and n.mail_pending
+      await db.query(`update plan_board.notifications set mail_pending=false where ${inOneOrder(`n.company_id=$1 and n.mail_pending
        and (n.read_at is not null or n.made_at<now()-interval '1 day' or not ${stillReads} or not ${emailsKind} or not ${stillToDo}
-        or not exists(select 1 from plan_board.people p where p.company_id=n.company_id and p.person_id=n.person_id and p.email is not null))`,[company]);
+        or not exists(select 1 from plan_board.people p where p.company_id=n.company_id and p.person_id=n.person_id and p.email is not null))`)}`,[company]);
       const rows=await db.query(`select ${noteColumns},p.email,p.role='guest' as guest from ${noteFrom}
        join plan_board.people p on p.company_id=n.company_id and p.person_id=n.person_id
        left join plan_board.email_settings s on s.company_id=n.company_id and s.person_id=n.person_id
@@ -357,7 +357,7 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
   stillDue:(company,person,ids)=>inCompany({company},async db=>(await db.query(`select n.id from plan_board.notifications n where n.company_id=$1
    and n.person_id=$2 and n.id=any($3::bigint[]) and n.mail_pending and n.read_at is null and public.plan_board_on(n.company_id,null) and ${stillReads} and ${emailsKind} and ${stillToDo}`,[company,person,ids])).map(row=>Number(row.id)),{fenced:false}),
   /** Notifications sent by email, or refused for good by the sending service: no longer to be sent. @param {string} company @param {number[]} ids */
-  mailed:(company,ids)=>inCompany({company},async db=>{ await db.query('update plan_board.notifications set mail_pending=false where company_id=$1 and id=any($2::bigint[])',[company,ids]); },{fenced:false}),
+  mailed:(company,ids)=>inCompany({company},async db=>{ await db.query(`update plan_board.notifications set mail_pending=false where ${inOneOrder('n.company_id=$1 and n.id=any($2::bigint[])')}`,[company,ids]); },{fenced:false}),
   /**
    * The person's own email address, to send them their board's address (Email me this address), when they read the
    * board. @param {Asker} by @param {string} boardId

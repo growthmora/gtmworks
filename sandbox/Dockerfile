@@ -13,8 +13,10 @@ FROM nousresearch/hermes-sandbox:desktop@sha256:df6768a595eaa09a9549237533421bf0
 USER root
 
 # Chromium is the browser the base image already ships for Playwright, which is the one the Engine's screen drives. One
-# browser, not two, so a page an Agent renders is the page the screen shows. A container cannot make Chromium's own
-# namespace sandbox (no capability, no new privilege), so it is off here: the container is the sandbox.
+# browser, not two, so a page an Agent renders is the page the screen shows. How an Agent's own command starts it is in the
+# file `chromium`. Hermes gives the Screen's own Browser button the first Chromium it finds under /opt/playwright
+# (bots/desktop/sandbox_host.py `_CHROMIUM_PROBE`), with its own flags and no window size, so a folder that sorts first there
+# leads the button to `chromium` too (#5401); its icon is the logo beside it.
 # Playwright names Chromium's folder for the platform: chrome-linux64 on amd64, chrome-linux-arm64 on arm64 (#572). The
 # release builds both; any other platform stops here with its name, and so does a platform whose folder is missing.
 RUN set -eux; \
@@ -26,9 +28,17 @@ RUN set -eux; \
     esac; \
     chrome=$(find /opt/playwright -maxdepth 3 -type f -path "*/$folder/chrome" | head -n 1); \
     test -n "$chrome" || { echo "no Chromium at /opt/playwright/*/$folder/chrome on $arch" >&2; exit 1; }; \
-    printf '%s\n' '#!/bin/sh' \
-      'exec '"$chrome"' --no-sandbox --disable-dev-shm-usage "$@"' > /usr/local/bin/chromium; \
-    chmod 0755 /usr/local/bin/chromium
+    mkdir -p /usr/local/lib/gtmworks; \
+    ln -s "$chrome" /usr/local/lib/gtmworks/chrome; \
+    button="/opt/playwright/chromium-0-gtmworks/$folder"; mkdir -p "$button"; \
+    ln -s "$(dirname "$chrome")/product_logo_48.png" "$button/product_logo_48.png"; \
+    printf '#!/bin/sh\nexec /usr/local/bin/chromium "$@"\n' > "$button/chrome"; chmod 0755 "$button/chrome"
+COPY --chmod=0755 chromium /usr/local/bin/chromium
+# The browser's bar "Chrome for Testing ... is only for automated testing", which --test-type no longer hides, is hidden by
+# this managed policy, which leaves every other message of the browser as it is (--disable-infobars would hide them all;
+# both measured on 159.0.8154.6, #5401).
+RUN install -d /etc/opt/chrome_for_testing/policies/managed \
+ && echo '{"CommandLineFlagSecurityWarningsEnabled": false}' > /etc/opt/chrome_for_testing/policies/managed/gtmworks.json
 
 FROM browser
 

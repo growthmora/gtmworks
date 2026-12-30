@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { findGroups, leavingSections, settingsHref, type SettingsSection, type SettingsSectionEntry } from '@/lib/settings-sections.mjs';
+import { keyOf } from '@/addons/plan-board/public/key-of.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { SettingsIcon } from './settings-icons';
 import { GuardedSectionLink } from './settings-guard-link';
@@ -29,7 +30,7 @@ export function SettingsNav({slug,role,installOwner=false,section,list=false}:{s
  if(searchedOn!==section) { setSearchedOn(section); setQuery(''); }
  useEffect(()=>{
   const keys=(event:KeyboardEvent)=>{
-   if(event.key!=='/'||event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||editable(event.target)) return;
+   if(keyOf(event)!=='/'||event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||editable(event.target)) return;
    // Only while Settings are in front: a modal opened over them (a file's preview, the first-run question, which makes
    // the page inert) gives the key back to what is in front. A phone section's list is hidden, so its search takes no key.
    const field=search.current; if(!field||!field.getClientRects().length||field.closest('[inert], [hidden]')) return;

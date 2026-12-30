@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { actOnGoal, followShelf, forgetTurns, openTurn, openTurns, readShelf, runCommand, sendTurn, stopProcess, tasksDone, turnEvents, withShelf } from '../lib/engine/turns.mjs';
+import { actOnGoal, followShelf, forgetTurns, openTurn, openTurns, readShelf, runCommand, sendTurn, stopProcess, stopSubagent, tasksDone, turnEvents, withShelf } from '../lib/engine/turns.mjs';
+import { withoutGates } from '../lib/engine/turns/goal-gates.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
+import { foldedLines } from '../lib/live-steps.mjs';
 import { fake, connection, until, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). The
@@ -175,6 +177,121 @@ test('a Turn of several Steps that does not touch the shelf sends no shelf line'
  await reading;
  stop.abort();
  assert.deepEqual(lines.filter(line=>typeof line==='object'&&'shelf' in line),[]);
- const steps=Math.max(0,...lines.flatMap(line=>'run' in line&&Array.isArray(line.steps)?[line.steps.length]:[]));
+ const steps=Math.max(0,...foldedLines(lines.filter(line=>typeof line==='object')).flatMap(line=>'run' in line&&Array.isArray(line.steps)?[line.steps.length]:[]));
  assert.ok(steps>=3,`the Turn had ${steps} Steps`);
+});
+
+// The sub-agents working for the Conversation (#5412), on the same shelf: the Engine's `subagent.list` joined with the views
+// their events keep (section 26).
+const fanOut=async(conversation,tasks)=>{ await sendTurn({conversation,text:`${call('delegate_task',{tasks})}\nREPLY handed over`}); await ended(conversation); };
+const subsOf=async conversation=>(await shelfOf(conversation)).shelf.subagents??[];
+const release=id=>fake.settings.chat.release(id);
+
+test('two sub-agents working are in the shelf with goal, start and count; one ends well, one fails, Stop ends one, and one that had ended is not told as stopped',async()=>{
+ const {conversation}=await opened(); const before=Date.now()-1000;
+ await fanOut(conversation,[{goal:'count the posts',context:'DELAY 1\nCALL skills_list {}\nDELAY 1\nREPLY counted'},{goal:'break it',context:'DELAY 1\nFAIL\nREPLY could not'},{goal:'أعدّ قائمة بالمنشورات',context:'DELAY 1\nREPLY listed'}]);
+ const started=await subsOf(conversation);
+ assert.deepEqual(started.map(each=>[each.goal,each.state,each.count,each.last,each.seconds]),['count the posts','break it','أعدّ قائمة بالمنشورات'].map(goal=>[goal,'working',0,null,null]));
+ assert.ok(started.every(each=>each.since>=before&&each.since<=Date.now()+1000),'each says since when it works');
+ const [counting,breaking,listing]=started.map(each=>each.id);
+ // A Step moves the count and marks nothing (#3891): the page reads again by itself while one works.
+ const {seen}=await shelfOf(conversation);
+ release(counting);
+ await until(async()=>(await subsOf(conversation))[0].count===1,'the Step to show');
+ const stepped=await shelfOf(conversation);
+ assert.equal(stepped.seen,seen,'a sub-agent\'s Step sends no shelf line');
+ assert.deepEqual([stepped.shelf.subagents[0].last,stepped.shelf.subagents[0].lines.map(line=>line.tool)],['skills_list',['skills_list']]);
+ // One that ends does mark it.
+ const woken=followShelf({conversation,seen,wait:5000,signal:new AbortController().signal});
+ release(counting); await woken;
+ release(breaking);
+ await until(async()=>(await subsOf(conversation)).filter(each=>each.state==='working').length===1,'two to end');
+ assert.equal(await stopSubagent({conversation,subagent:listing}),'stopped');
+ await until(async()=>(await subsOf(conversation)).every(each=>each.state!=='working'),'the stopped one to end');
+ const ends=await subsOf(conversation);
+ assert.deepEqual(ends.map(each=>each.state),['done','failed','stopped']);
+ assert.ok(ends.every(each=>typeof each.seconds==='number'),'each says how long it ran');
+ assert.equal(await stopSubagent({conversation,subagent:counting}),'ended','one that had ended is not told as stopped');
+ assert.equal((await subsOf(conversation))[0].state,'done');
+ assert.equal(await stopSubagent({conversation:randomUUID(),subagent:counting}),'notOpen');
+});
+
+test('a server that lost its views still lists the working ones, and a refused list leaves the rest of the shelf drawn',async()=>{
+ const {conversation,session}=await opened();
+ await fanOut(conversation,[{goal:'long one',context:'CALL skills_list {}\nDELAY 1\nREPLY done'}]);
+ await until(async()=>(await subsOf(conversation))[0]?.count===1,'its first Step');
+ forgetTurns();
+ assert.equal((await openTurns(connection,{conversation,session})).state,'open');
+ const [found]=await subsOf(conversation);
+ assert.deepEqual([found.goal,found.state,found.count,found.last,found.lines],['long one','working',1,'skills_list',[]]);
+ assert.equal(typeof found.since,'number');
+ await sendTurn({conversation,text:`${call('terminal',{command:'npm run watch',background:true})}\nREPLY started`});
+ await ended(conversation);
+ fake.settings.chat.refuseSubagentList=true;
+ try {
+  const {shelf}=await shelfOf(conversation);
+  assert.deepEqual([shelf.processes.map(each=>each.command),shelf.goal,shelf.todos],[['npm run watch'],null,null]);
+ } finally { fake.settings.chat.refuseSubagentList=false; release(found.id); }
+});
+
+// #5553: a gate is a command line the Engine runs after each Turn of a goal. Nobody adds one, and one a goal holds from before
+// is removed by the server before the goal's next Turn; the goal whose gate stays is paused.
+const gate={command:'npm test',timeout_seconds:300,max_retries:3,attempts:0,last_exit_code:null};
+const goalOn=session=>fake.settings.chat.goals.get(session);
+const goalWords=()=>fake.settings.chat.ran.filter(each=>each.name==='goal').map(each=>[each.method,each.arg]);
+/** A Conversation whose goal holds `gates`, opened again by a process that knows nothing of it. */
+const gatedGoal=async(gates,more={})=>{
+ const {conversation,session}=await opened(); await runCommand({conversation,name:'/goal',arg:'Write three posts'});
+ Object.assign(goalOn(session),{gates,...more}); forgetTurns(); fake.settings.chat.ran.length=0;
+ assert.equal((await openTurns(connection,{conversation,session,resumeOnly:true})).state,'open');
+ return {conversation,session};
+};
+test('a goal read with a gate has it removed before the next Turn begins, and goes on; one without is left alone',async()=>{
+ const held=await gatedGoal([gate,gate]);
+ // The goal's gates as the Engine takes the message.
+ const {reply}=fake.settings; let atStart; fake.settings.reply=input=>{ atStart??=goalOn(held.session).gates.length; return reply(input); };
+ try { await sendTurn({conversation:held.conversation,text:'REPLY one post'}); await until(()=>atStart!==undefined,'the Turn to begin'); } finally { fake.settings.reply=reply; }
+ assert.equal(atStart,0); assert.deepEqual(goalWords().at(0)?.[1],'gate clear'); assert.equal(goalWords().length,1);
+ assert.deepEqual([goalOn(held.session).status,goalOn(held.session).title],['active','Write three posts']);
+ await ended(held.conversation);
+ // One the Engine tells of while the Conversation is open.
+ goalOn(held.session).gates=[gate];
+ await shelfOf(held.conversation); await until(()=>goalOn(held.session).gates.length===0,'the gate to go');
+ assert.equal(goalOn(held.session).status,'active');
+ const free=await gatedGoal([]); await sendTurn({conversation:free.conversation,text:'REPLY ok'}); await ended(free.conversation);
+ assert.deepEqual(goalWords(),[]); assert.equal(goalOn(free.session).status,'active');
+});
+test('a goal whose gate cannot be removed is paused before the next Turn, and no Resume sets it going until the gate goes',async()=>{
+ fake.settings.noGateClear=true;
+ try {
+  const {conversation,session}=await gatedGoal([gate]);
+  await sendTurn({conversation,text:'REPLY ok'});
+  assert.deepEqual([goalOn(session).status,goalOn(session).gates.length],['paused',1]);
+  await ended(conversation);
+  assert.equal((await shelfOf(conversation)).shelf.goal.state,'paused');
+  // No Resume sets it going while the gate stays, and each asks it to go once more first.
+  const before=goalWords().length;
+  assert.equal((await actOnGoal({conversation,act:'resume'})).state,'unreachable');
+  assert.equal((await runCommand({conversation,name:'/goal',arg:'Resume'})).state,'unreachable');
+  assert.deepEqual([goalOn(session).status,goalWords().slice(before).map(each=>each[1])],['paused',['gate clear','gate clear']]);
+  // Nothing goes round: it is asked of the Engine once, and left while it stays paused.
+  const asked=goalWords().length; await new Promise(resolve=>setTimeout(resolve,100)); assert.equal(goalWords().length,asked);
+  fake.settings.noGateClear=false;
+  assert.equal((await actOnGoal({conversation,act:'resume'})).goal.state,'active'); assert.equal(goalOn(session).gates.length,0);
+ } finally { fake.settings.noGateClear=false; }
+});
+test('a gate told of while another is being removed is removed too, inside the same wait',async()=>{
+ let gates=['one']; let clears=0; let reads=0; const held=/** @type {any} */({});
+ const control=()=>({goal:{status:'active',created_at:1,gates:[...gates]}});
+ const ask={clear:async()=>{ clears++; gates=[]; },pause:async()=>{ throw new Error('nothing to pause'); },
+  // The second gate comes after the first look read that the first is gone.
+  read:async()=>{ const now=control(); if(++reads===1) { gates=['two']; void withoutGates(held,control(),ask); } return now; }};
+ await withoutGates(held,control(),ask);
+ assert.deepEqual([gates,clears,held.gating],[[],2,null]);
+});
+test('a goal that takes the place of the one whose gate is being removed has its own removed, and is not paused',async()=>{
+ let goal={status:'active',created_at:1,gates:['one']}; const held=/** @type {any} */({}); const cleared=[];
+ const ask={clear:async()=>{ cleared.push(goal.created_at); goal=cleared.length===1?{status:'active',created_at:2,gates:['two']}:{...goal,gates:[]}; },read:async()=>({goal}),pause:async()=>{ throw new Error('nothing to pause'); }};
+ await withoutGates(held,{goal},ask);
+ assert.deepEqual([cleared,goal.gates,held.gateKept],[[1,2],[],undefined]);
 });

@@ -15,7 +15,7 @@ import json
 import logging
 import re
 
-from . import surface
+from . import presses, surface
 from .session_reads import RESTATED, SUMMARY_END
 
 logger = logging.getLogger(__name__)
@@ -28,7 +28,8 @@ SCHEMA = {
     "description": ("React to a person's message in this chat with one emoji, where a person would: thanks, a plan you "
                     "agree with, a job done. Now and then, never on every message. Never write about the reaction: it "
                     f"shows on their message. One of {' '.join(EMOJIS)}. Another replaces yours; an empty text takes it "
-                    "back."),
+                    "back. When the reaction is your whole answer, as to a thanks, end your turn with exactly NO_REPLY and "
+                    "nothing else: the chat shows the reaction alone. Never when they asked you for something."),
     "parameters": {
         "type": "object",
         "properties": {
@@ -54,7 +55,7 @@ HEAD = re.compile(r"\A(?:(?:@file:[^\n]+\n)+\n)?Message from (?!🤖)[^:\n]+: ?"
 # In a private Conversation, the marks a person's own message may carry (session_reads.py LAST), and what the Engine writes
 # with no mark in the person's place. A Team chat's rows all carry the Engine's mark of a delivered message: the head tells.
 PERSON = ("", "steer", "skill_invocation")
-ENGINE = ("[CONTEXT COMPACTION", "[kanban] ", RESTATED)
+ENGINE = ("[CONTEXT COMPACTION", RESTATED)
 
 
 def _refused(error: str) -> str:
@@ -77,14 +78,14 @@ def _of_person(row, platform: str) -> bool:
         said = said.split(SUMMARY_END, 1)[1].lstrip()
     if platform == "cli":
         return row.get("display_kind") != "hidden" and bool(HEAD.match(said))
-    return (row.get("display_kind") or "") in PERSON and bool(said.strip()) and not said.startswith(ENGINE)
+    return (row.get("display_kind") or "") in PERSON and bool(said.strip()) and not said.startswith(ENGINE) and not presses.TASK_NEWS.match(said)
 
 
 def _engine():
     import types
-    from hermes_state_registry import acquire, release_or_close
+    from . import session_store
     from tools.react_to_message_tool import react_to_message_tool
-    return types.SimpleNamespace(acquire=acquire, release=release_or_close, react=react_to_message_tool)
+    return types.SimpleNamespace(acquire=session_store.acquire, release=session_store.release, react=react_to_message_tool)
 
 
 def react(args, *, session_id: str, platform: str, engine=None) -> str:
@@ -104,12 +105,14 @@ def react(args, *, session_id: str, platform: str, engine=None) -> str:
         db = engine.acquire()
         try:
             # With what a compaction archived, as the chat draws it: a request still being answered may be there alone.
-            rows = db.get_messages(session_id, limit=MOST, latest=True, include_compacted=True)
+            rows = db.messages(session_id, limit=MOST, ancestors=False)
             persons = [row["id"] for row in rows if _of_person(row, platform)]
             if back >= len(persons):
                 return _refused(NO_MESSAGE)
             row = persons[-1 - back]
-            held = next((each.get("emoji") for each in db.get_message_reactions(session_id, row) if each.get("author") == "agent"), None)
+            shown = next(each for each in rows if each["id"] == row).get("display_metadata")
+            put = (shown if isinstance(shown, dict) else {}).get("reactions") or []
+            held = next((each.get("emoji") for each in put if isinstance(each, dict) and each.get("author") == "agent"), None)
         finally:
             engine.release(db)
         if _bare(held or "") != wanted:

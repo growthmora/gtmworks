@@ -5,7 +5,9 @@
 // slow moment never reads as "can't be read". The details' Connected tools (app/connected-tools.tsx) and the Agent's
 // page in Settings (app/settings-agent-tools.tsx) both read through here, so the states are the one Connect apps computes
 // (lib/company-apps.mjs) and never a second classification.
-import { useCallback, useEffect, useState } from 'react';
+import { readOrder, type ReadOrder } from '@/lib/read-order';
+import { withinLimit } from '@/lib/within-limit';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
 import { useReadOpen } from './settled';
 import type { AgentTool } from '@/lib/company-apps.mjs';
@@ -26,6 +28,16 @@ export const toolStatesWaiting:ReadonlySet<AgentToolItem['state']>=new Set(['wai
 // asks no test, `checking` says only that the state is not known (#4835).
 export const settledState=(tool:AgentToolItem,tested:Record<string,AgentToolItem['state']>):AgentToolItem['state']=>tool.state==='checking'?tested[tool.key]??'checking':tool.state;
 
+// One App's own test (#770): the state it answers, or undefined when its request failed, was refused, or was never answered
+// (lib/within-limit.ts, #5042). The limit is past the server's own time for one test: ten seconds, the few of
+// Odoo's one read after it (#5145), and up to fifty behind one App that hangs (`appTestTimes`, lib/engine/apps.mjs), so a slow
+// App's answer is still taken; one behind more of them reads `unchecked`, as the install's proxy, which waits no longer,
+// already made it.
+const testStates:ReadonlySet<unknown>=new Set<AgentToolItem['state']>(['connected','waiting','attention','unchecked']);
+const testApp=(company:string,agent:string,key:string,asked:AbortSignal):Promise<AgentToolItem['state']|undefined>=>
+ withinLimit(asked,signal=>fetch(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&test=${encodeURIComponent(key)}`,{cache:'no-store',signal})
+  .then(response=>response.ok?response.json():null)).then(body=>testStates.has(body?.state)?body.state:undefined).catch(()=>undefined);
+
 // `given` is a list the caller already holds, which is then never read. undefined is a list still being read, null one
 // that cannot be read. `reload` reads again (an App was signed in to elsewhere).
 // `only`: the Apps whose own test is asked for; a part that shows a few of the Agent's Apps tests no others (#2517).
@@ -34,42 +46,64 @@ export const settledState=(tool:AgentToolItem,tested:Record<string,AgentToolItem
 // no "Checking…" for an App that stays `checking` (#3927, #4835).
 export function useAgentToolsRead({company,agent,given,only,tests=true}:{company:string,agent:string,given?:AgentToolItem[]|null,only?:readonly string[],tests?:boolean}) {
  // Until the read lands the list is undefined, or the last good list this browser read for the Agent in the last minute
- // (#770); a failed read keeps that list and is tried again, more slowly each time, and with none is null, still tried again.
- const [read,setRead]=useState<AgentToolItem[]|null|undefined>(()=>keptOf(`${company}:${agent}`)); const [reads,setReads]=useState(0);
+ // (#770); a failed read, one never answered included (#5042), keeps that list and is tried again, more slowly each time, and with none is null, still tried again.
+ const [read,setRead]=useState<AgentToolItem[]|null|undefined>(()=>keptOf(`${company}:${agent}`)); const [asked,setAsked]=useState(0);
+ // The list's reads in their order, and each App's own tests in one of their own (lib/read-order.ts): a list read again asks a
+ // failed App's test while the one before may still be out.
+ const [reads]=useState(readOrder); const [testOrders]=useState(()=>new Map<string,ReadOrder>());
  // Each connected app's own test (#770).
  const [tested,setTested]=useState<Record<string,AgentToolItem['state']>>({});
- // The apps whose test has answered or failed: one whose test failed stays as it was drawn, but is no longer waited for.
+ // The apps whose test's request failed (#4843): each reads `unchecked`, and the next read of the list asks its test again.
+ const failed=useRef(new Set<string>());
+ const test=useCallback(async(key:string,until:AbortSignal)=>{
+  const order=testOrders.get(key)??readOrder(); testOrders.set(key,order);
+  return order.take(asked=>testApp(company,agent,key,asked),until);
+ },[company,agent,testOrders]);
+ const settle=useCallback((key:string,state:AgentToolItem['state']|undefined)=>{
+  if(state) failed.current.delete(key); else failed.current.add(key);
+  setTested(now=>({...now,[key]:state??'unchecked'}));
+ },[]);
+ // The apps whose test has answered or failed, so none of them is waited for.
  const [answered,setAnswered]=useState<{checking:string,keys:readonly string[]}>({checking:'',keys:[]});
  // A request of the list is out, for the region's `aria-busy` (#2752): busy through a failed read's next request, settled in the pause before it.
  const [out,setOut]=useState(false);
  useEffect(()=>{
   if(given!==undefined) return;
-  let live=true; let timer:ReturnType<typeof setTimeout>|undefined; let failures=0;
-  const ask=()=>{ setOut(true); void readRoute(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`)
-   .then(response=>response.ok?response.json():null).then(body=>Array.isArray(body?.tools)?body.tools as AgentToolItem[]:null).catch(()=>null)
-   .then(tools=>{
-    if(!live) return;
+  const left=new AbortController(); let timer:ReturnType<typeof setTimeout>|undefined; let failures=0;
+  const ask=()=>{ setOut(true); void reads.take(until=>withinLimit(until,signal=>readRoute(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{signal})
+   .then(response=>response.ok?response.json():null)).then(body=>Array.isArray(body?.tools)?body.tools as AgentToolItem[]:null),left.signal)
+   .then(async taken=>{
+    if(!taken) return;
+    const tools=taken.answer;
+    if(tools) {
+     keptTools.set(`${company}:${agent}`,{tools,at:Date.now()}); setRead(tools);
+     await Promise.all(tools.filter(tool=>tool.state==='checking'&&failed.current.has(tool.key)).map(async tool=>{
+      const tested=await test(tool.key,left.signal); if(tested) settle(tool.key,tested.answer??undefined);
+     }));
+     if(!left.signal.aborted) setOut(false);
+     return;
+    }
     setOut(false);
-    if(tools) { keptTools.set(`${company}:${agent}`,{tools,at:Date.now()}); setRead(tools); return; }
     setRead(now=>now??null);
     failures++; timer=setTimeout(ask,Math.min(2000*2**(failures-1),30000));
    }); };
   ask();
-  return ()=>{ live=false; clearTimeout(timer); };
- },[given,company,agent,reads]);
+  return ()=>{ left.abort(); clearTimeout(timer); };
+ },[given,company,agent,asked,settle,reads,test]);
  // Each connected app's own test (#770), when this part asks them: its row reads "Checking…" until its answer, which no
  // other row waits for.
  const checking=tests?(read??[]).filter(tool=>tool.state==='checking'&&(!only||only.includes(tool.key))).map(tool=>tool.key).join(','):'';
  useEffect(()=>{
   if(!checking) return;
-  let live=true;
-  for(const key of checking.split(',')) void fetch(`/api/company-apps?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&test=${encodeURIComponent(key)}`,{cache:'no-store'})
-   .then(response=>response.ok?response.json():null).catch(()=>null)
-   .then(body=>{ if(live) setAnswered(now=>({checking,keys:[...(now.checking===checking?now.keys:[]),key]})); if(live&&(body?.state==='connected'||body?.state==='waiting'||body?.state==='attention'||body?.state==='unchecked')) setTested(now=>({...now,[key]:body.state})); });
-  return ()=>{ live=false; };
- },[checking,company,agent]);
+  const left=new AbortController(); failed.current.clear();
+  for(const key of checking.split(',')) void test(key,left.signal).then(tested=>{
+   if(!tested) return;
+   setAnswered(now=>({checking,keys:[...(now.checking===checking?now.keys:[]),key]})); settle(key,tested.answer??undefined);
+  });
+  return ()=>left.abort();
+ },[checking,company,agent,settle,test]);
  // The part is busy while its list is read, a request of it is out, or a test it asked for has not answered yet.
  useReadOpen(given===undefined&&(out||read===undefined||(tests&&(read??[]).some(tool=>tool.state==='checking'&&!(answered.checking===checking&&answered.keys.includes(tool.key))))));
- const reload=useCallback(()=>setReads(count=>count+1),[]);
+ const reload=useCallback(()=>setAsked(count=>count+1),[]);
  return {tools:given!==undefined?given:read,tested,reload};
 }

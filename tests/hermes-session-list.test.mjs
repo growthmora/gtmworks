@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
 import { markSession, readNamedSessions, readNewestSessions, readSessionList, storeSince, titleSession } from '../lib/engine/sessions.mjs';
+import { withoutPreviewedCopies, withWorkCopies } from '../lib/team-chat-words.mjs';
 
 // #881 on the fake Engine server, which serves a profile's sessions as the pinned release lists them
 // (hermes_cli/web_routers/sessions.py get_sessions) and takes a session's title and archived mark on the API listener
@@ -53,6 +54,15 @@ test('a session\'s preview leaves out the attachment lines its first message ope
  } finally { await fake.close(); }
 });
 
+// gtmworks tells the Agent where its copies of a message's files are, in a block after the words (#3255). A chat that began
+// with a photo carried it in its name: "شوف الصورة --- Your copies of ...".
+test('a session\'s preview leaves out gtmworks\'s own block of copies, whole or cut short, and keeps a person\'s own rule',()=>{
+ const opening=words=>{ const line=withWorkCopies(words,['/work/ag-1/attachments/صورة.jpg']).replace(/\s+/g,' ').trim(); return line.length>60?`${line.slice(0,60)}...`:line; };
+ for(const words of ['شوف الصورة','شوف التقرير ده يا Lead وقولي رأيك','A question that leaves room for the heading start x']) assert.equal(withoutPreviewedCopies(opening(words)),words);
+ assert.equal(withoutPreviewedCopies(opening('')),'');
+ for(const own of ['Two parts --- first the plan','Rules --- ...','Your copies of the attached files','A long one that the Engine cut in the middle of its own wor...']) assert.equal(withoutPreviewedCopies(own),own);
+});
+
 // #4477: a model switched before anyone wrote leaves the Engine's own note as the session's first `user` row, which the Engine
 // previews: it is no one's words, whole or cut short.
 test('a session whose first row is the Engine\'s own note is previewed by nothing, and a person\'s own words in brackets stay',async()=>{
@@ -63,6 +73,23 @@ test('a session whose first row is the Engine\'s own note is previewed by nothin
   fake.settings.sessions.set('words',{profile,messages:[user(2000,'[System: down] what now?')]});
   const read=await readSessionList(connection(fake));
   assert.deepEqual(read.state==='found'&&read.sessions.map(session=>session.preview),['','[System: down] what now?']);
+ } finally { await fake.close(); }
+});
+
+// #5068: the Engine stores the whole prompt a command or a Skill writes, and previews its opening words.
+test('a session that opened with a command is previewed by the command, never by the prompt it wrote',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  const opened=['[/plan — plan mode]\nFor this turn, you are in PLAN MODE — planning only.\n\nTask to plan:\nthe launch week',
+   '[/learn] The user wants you to learn a reusable skill from the request below.\n\nTHE REQUEST:\nour launch checklist',
+   '[IMPORTANT: The user has invoked the "launch-report" skill, indicating they want you to follow its instructions.]',
+   '[IMPORTANT: The user has invoked the "a-skill-with-a-very-long-name-indeed" skill, indicating they want you to follow it.]',
+   '[/plan b] is what I would call it'];
+  opened.forEach((words,i)=>fake.settings.sessions.set(`s${i}`,{profile,messages:[user(5000-i,words)]}));
+  const read=await readSessionList(connection(fake)); const previews=read.state==='found'?read.sessions.map(session=>session.preview):[];
+  assert.deepEqual([previews[0],previews[1],previews[2],previews[4]],['/plan','/learn','/launch-report','[/plan b] is what I would call it']);
+  assert.match(previews[3]??'',/^\/a-skill-with[\w-]*\.\.\.$/);
  } finally { await fake.close(); }
 });
 

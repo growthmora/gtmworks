@@ -6,5 +6,5 @@
 .mention.link-mention[class*="hidden-"] { font-weight: var(--pb-fw-regular); }
 .link-mark { display: inline-grid; place-items: center; flex: none; width: var(--pb-home-mention-mark); height: var(--pb-home-mention-mark); border-radius: var(--pb-radius-sm); background: var(--pb-btn-bg); color: var(--pb-btn-fg); }
 .link-stack { display: flex; flex-direction: column; min-width: 0; }
-.link-stack bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-stack bdi { overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .link-sub { font-size: var(--pb-fs-12); }

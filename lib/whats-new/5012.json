@@ -1,0 +1,5 @@
+{
+ "issue": 5012,
+ "date": "2026-12-25",
+ "en": { "title": "An open team chat keeps up after your network drops", "body": "When a phone changes network or a computer sleeps, the chat goes on reading by itself, so new messages show without a reload." }
+}

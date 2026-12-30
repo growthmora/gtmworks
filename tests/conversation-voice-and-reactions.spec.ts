@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from 
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { giveFile } from './composer-files';
 
 // #4567: an Agent answers with a voice note in its own voice and reacts to a person's message, in a private Conversation and
 // in its Team chat. gtmworks's plugin tools write both in the Engine (docs/engine-probes/voice-and-reactions.md); the fake
@@ -84,6 +85,10 @@ test('asked by voice in a private Conversation, in Arabic and in English, the Ag
  const arabic=await hears(page,'صباح الخير، تلات حاجات النهارده','rtl');
  await send(page,'And in English\nCALL tool_call {"name":"gtmworks_voice_note","arguments":{"text":"Good morning, three things today"}}\nREPLY Here it is.');
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Here it is.',{timeout:20000});
+ // Its Step reads as what was done, never as the tool's name (#4665).
+ await page.locator('.msg[data-author=agent]').last().locator('.steps__toggle').click();
+ await expect(page.locator('.msg[data-author=agent]').last().locator('.step').first()).toContainText('Recording a voice note');
+ await expect(page.locator('.step').filter({hasText:'gtmworks_'})).toHaveCount(0);
  const english=await hears(page,'Good morning, three things today','ltr');
  expect(english).not.toBe(arabic);
  expect(await statusFor(page,english)).toBe(200);
@@ -91,6 +96,31 @@ test('asked by voice in a private Conversation, in Arabic and in English, the Ag
  expect(await statusFor(other,english)).toBe(404);
  await other.close();
  const out=await browser.newPage(); expect(await statusFor(out,english)).toBe(404); await out.close();
+});
+
+test('a voice note a person attaches goes to the Agent in both kinds of chat, by the line its hearing tool takes, and the Step says it listens',async({page})=>{
+ test.setTimeout(120000);
+ const opened:string[]=[];
+ // What the plugin's tool takes: a file named by a line that opens a message of this session (recordings.py).
+ fake.settings.chat.tools.set('gtmworks_listen',{run:(_args:object,{stored}:{stored:string})=>{
+  const said=String((fake.settings.sessions.get(stored) as {messages:Row[]}).messages.findLast(each=>each.role==='user')!.content);
+  opened.push(said.split('\n')[0]); return {success:true,said:'ميعادنا الحد'};
+ }});
+ await openOwn(page);
+ const composer=page.locator('.composer');
+ await giveFile(composer,'pick',{name:'رسالة صوتية.ogg',type:'audio/ogg',body:'sound'});
+ await send(page,'بيقول إيه؟\nCALL tool_call {"name":"gtmworks_listen","arguments":{"attachment":"x"}}\nREPLY ميعادكم الحد.');
+ const reply=page.locator('.msg[data-author=agent]').last();
+ await expect(reply).toContainText('ميعادكم الحد.',{timeout:20000});
+ expect(opened).toHaveLength(1); expect(opened[0]).toMatch(/^@file:.*attachments\/.*رسالة.*\.ogg/);
+ await reply.locator('.steps__toggle').click();
+ await expect(reply.locator('.step').first()).toContainText('Listening to a recording');
+ await expect(page.locator('.msg[data-author=person]').last()).toContainText('رسالة صوتية.ogg');
+ await page.goto(`/c/rs-learning/team/${lead}`);
+ await giveFile(composer,'pick',{name:'call.m4a',type:'audio/mp4',body:'sound'});
+ await send(page,'What do they say?');
+ await expect.poll(()=>String(fake.settings.runs.at(-1)?.input)).toMatch(/^@file:\S+\/attachments\/call(-\d+)?\.m4a\n\nMessage from [^:]+: What do they say\?/);
+ await expect(page.locator('.msg[data-author=person]').last()).toContainText('call.m4a');
 });
 
 test('a voice that fails says so on its Step, and the Agent answers in writing',async({page})=>{
@@ -115,6 +145,7 @@ test('the Agent\'s reaction is on the person\'s message while it still works, ch
  await send(page,'Thanks, that worked\nCALL tool_call {"name":"gtmworks_react","arguments":{"emoji":"❤️"}}\nHOLD\nREPLY Glad to hear it.');
  const first=page.locator('.msg[data-author=person]').first();
  await expect(first.getByRole('img',{name:'Lead reacted: Love it'})).toBeVisible({timeout:20000});
+ await expect(page.locator('.msg .step').filter({hasText:'gtmworks_'})).toHaveCount(0); await expect(page.locator('main .activity')).not.toContainText('gtmworks_');
  // The Turn is still open: the reply is not in, and nothing says it was cut.
  await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Glad to hear it.'})).toHaveCount(0);
  await expect(page.locator('[data-outcome=unfinished],[data-outcome=cut]')).toHaveCount(0);
@@ -152,6 +183,66 @@ test('in a Team chat every Member hears the voice note and sees the reaction, wi
  const heard=await hears(page,'صباح الخير يا فريق','rtl');
  expect(await hears(viewer,'صباح الخير يا فريق','rtl')).toBe(heard);
  const out=await browser.newPage(); expect(await statusFor(out,heard)).toBe(404); await out.close();
+ await viewer.close();
+});
+
+// #4679: the Agent answers with the reaction alone, and ends its Turn with the Engine's own sign that it has nothing to say.
+const reactAlone='CALL tool_call {"name":"gtmworks_react","arguments":{"emoji":"👍"}}\nREPLY NO_REPLY';
+/** Keeps every text the page draws outside what a person wrote, from now on: the marker in any of it, for however short a time. */
+const watchForMarker=(page:Page)=>page.evaluate(()=>{
+ const seen:string[]=[]; (window as unknown as {markers:string[]}).markers=seen;
+ const look=()=>{ for(const each of document.querySelectorAll('main *')) if(!each.childElementCount&&!each.closest('.msg[data-author=person],textarea')&&/^\W*NO_?$|NO_?R/.test(each.textContent??'')) seen.push(each.textContent!); };
+ look(); new MutationObserver(look).observe(document.body,{subtree:true,childList:true,characterData:true});
+});
+const markers=(page:Page)=>page.evaluate(()=>(window as unknown as {markers:string[]}).markers);
+
+test('an Agent that answers with a reaction alone leaves the reaction and no reply, live and after a reload; the next reply is drawn as ever',async({page})=>{
+ test.setTimeout(120000);
+ await openOwn(page); await watchForMarker(page);
+ await send(page,`Thanks, all good\n${reactAlone}`);
+ const mine=page.locator('.msg[data-author=person]');
+ await expect(mine.first().getByRole('img',{name:'Lead reacted: Good'})).toBeVisible({timeout:20000});
+ // Answered: nothing works, no reply or empty bubble is drawn, and nothing says the message was not answered.
+ const quiet=async()=>{
+  await expect(page.locator('li[data-live]')).toHaveCount(0,{timeout:20000});
+  await expect(page.locator('.msg[data-author=agent]')).toHaveCount(0);
+  await expect(page.locator('[data-outcome]')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Try again'})).toHaveCount(0);
+ };
+ await quiet();
+ await page.reload(); await watchForMarker(page);
+ await expect(mine.first().getByRole('img',{name:'Lead reacted: Good'})).toBeVisible({timeout:20000});
+ await quiet();
+ // Words that begin as a marker might, held until they cannot be one, are all drawn once the reply ends.
+ await send(page,'Is it live?\nREPLY It is live. NO');
+ await expect(page.locator('.msg[data-author=agent]')).toHaveText([/It is live\. NO/],{timeout:20000});
+ expect(await markers(page)).toEqual([]);
+});
+
+test('in a Team chat a reaction alone is the whole answer for every Member, and nobody sees the marker or an unanswered message',async({page,browser})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const viewer=await browser.newPage(); await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${lead}`);
+ for(const each of [page,viewer]) await expect(each.locator('.msg[data-author=person]').first()).toBeVisible({timeout:20000});
+ const replies=await page.locator('.msg[data-author=agent]').count();
+ for(const each of [page,viewer]) await watchForMarker(each);
+ fake.settings.reply=()=>'NO_REPLY';
+ fake.settings.liveSteps=()=>{ const {id}=fake.settings.botChats.get(profile)!; return [{tool:'gtmworks_react',args:{emoji:'❤️'},result:JSON.stringify(react(id,'❤️'))}]; };
+ await send(page,'Thanks from all of us');
+ const quiet=async(each:Page)=>{
+  const last=each.locator('.msg[data-author=person]').last();
+  await expect(last).toContainText('Thanks from all of us',{timeout:20000});
+  await expect(last.getByRole('img',{name:'Lead reacted: Love it'})).toBeVisible({timeout:20000});
+  await expect(each.locator('li[data-live]')).toHaveCount(0,{timeout:20000});
+  await expect(each.locator('.msg[data-author=agent]')).toHaveCount(replies);
+  // An earlier message of this chat may say its file was not attached; nothing says this one was not answered.
+  await expect.poll(()=>each.locator('[data-outcome]:not([data-outcome=file-missed])').evaluateAll(all=>all.map(one=>one.outerHTML))).toEqual([]);
+ };
+ for(const each of [page,viewer]) { await quiet(each); expect(await markers(each)).toEqual([]); }
+ await page.reload(); await quiet(page);
+ fake.settings.liveSteps=()=>[]; fake.settings.reply=()=>'Here is the next one.';
+ await send(page,'And the next?');
+ for(const each of [page,viewer]) await expect(each.locator('.msg[data-author=agent]').last()).toContainText('Here is the next one.',{timeout:20000});
  await viewer.close();
 });
 

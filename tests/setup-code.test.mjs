@@ -105,7 +105,7 @@ printf '%s\\n' "$*" >> "$COMMANDS"
 all="$*"
 case "$*" in
  # The worker's first pass without an error, which the install waits for (#3079).
- *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
+ *'logs --since'*) echo 'worker: first pass finished (Plan board mentions)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *install-env.mjs*)
@@ -169,7 +169,7 @@ test('the installer ends with the setup link, prints the code nowhere else, repe
 });
 
 // The worker reaches the database through the gateway (NEXT_PUBLIC_SUPABASE_URL). Recreating the gateway once the worker
-// runs makes its loops log `Agent replies worker: fetch failed`, which the install job reads as a worker that cannot reach the
+// runs makes its loops log `Plan board mentions worker: fetch failed`, which the install job reads as a worker that cannot reach the
 // database. With the code in the fragment no request line carries it, so the gateway needs no new log rules.
 test('install and update restart no service once the worker runs', t => {
  const install=installDirectory(t);

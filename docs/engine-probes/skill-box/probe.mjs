@@ -59,7 +59,7 @@ await main(async()=>{
   console.log(`--- ${name}`);
   let from=0; const now=()=>place.events.slice(from);
   const turn=async(...lines)=>{ from=place.events.length; await place.send([...lines,'REPLY all done'].join('\n')); await until('the turn ends',()=>ends(now()),90); return told(place.session); };
-  // 1. Hermes's own tool, its toolset on, called by its name and through Hermes's bridge to tools a session is not shown.
+  // 1. Hermes's own tool, called by its name and through Hermes's bridge to tools a session is not shown.
   const wants={action:'install',items:[{kind:'skill',id:id('left-alone')}]};
   const own=await turn(`CALL manage_catalog ${JSON.stringify(wants)}`,`CALL tool_call ${JSON.stringify({name:'manage_catalog',arguments:wants})}`);
   answer('K1 Hermes\'s own request',{cards:cards(now()).length,installed:await has('left-alone'),said:/needs a desktop-app session/.test(JSON.stringify(own))},{cards:0,installed:false,said:true},own.map(one=>JSON.stringify(one).slice(0,150)).join(' | '));
@@ -84,9 +84,16 @@ await main(async()=>{
   from=place.events.length; await place.send(`${offer(id('left-alone'))}\nREPLY all done`);
   const left=await until('a card',()=>cards(now())[0]); await place.close(left.payload.op_id); await until('the turn ends',()=>ends(now()),60);
   const closed=(await told(place.session))[0];
-  answer('K5 Not now',{settled:closed?.settled_by,state:closed?.targets?.[0]?.state,installed:await has('left-alone')},{settled:'continue',state:'not_connected',installed:false});
+  answer('K5 Not now',{settled:closed?.settled_by,state:closed?.targets?.[0]?.state,note:/^The person chose Not now for /.test(closed?.note??''),installed:await has('left-alone')},{settled:'continue',state:'not_connected',note:true,installed:false});
   const twice=await turn(offer(id('left-alone')));
   answer('K5 offered again',{cards:cards(now()).length,said:/passed over, so it is not offered again/.test(JSON.stringify(twice))},{cards:0,said:true});
+  // 5b. Nobody presses (#4665).
+  if(name==='Team chat') {
+   from=place.events.length; await place.send(`${offer(id('with-care'))}\nREPLY all done`);
+   await until('a card',()=>cards(now())[0]); const shown=Date.now(); await until('the turn ends',()=>ends(now()),150);
+   const [quiet]=await told(place.session);
+   answer('K11 nobody presses',{settled:quiet?.settled_by,after:Math.round((Date.now()-shown)/10000)*10,note:/^Nobody pressed it: /.test(quiet?.note??'')},{settled:'deadline',after:90,note:true});
+  }
   // 6. What the check found, and a name a shared Skill has.
   from=place.events.length; await place.send(`${offer(id('with-care'))}\nREPLY all done`);
   const care=await until('a card',()=>cards(now())[0]); await place.close(care.payload.op_id); await until('the turn ends',()=>ends(now()),60);

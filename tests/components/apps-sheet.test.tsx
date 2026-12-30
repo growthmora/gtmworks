@@ -505,7 +505,7 @@ test('after an app is changed, each app that is on reads checking again until it
  expect(connectedHeading()).toBe('Connected');
 });
 
-test('a test that never answers leaves its app checking, not the state the last test gave', async () => {
+test('a test that never answers leaves its app unchecked once it is given up, not the state the last test gave', async () => {
  const seen = testedEngine(answer);
  const screen = await render(shell(true, 'c-unanswered'));
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
@@ -530,8 +530,8 @@ test('a test that never answers leaves its app checking, not the state the last 
  expect(askedHere().filter(app => app === 'klaviyo')).toHaveLength(7);
  expect(askedHere().filter(app => app === 'notion')).toHaveLength(7);
  expect(askedHere()).toHaveLength(14);
- await expect.poll(() => told('klaviyo'), busyBrowser).toBe(text.stateChecking);
- expect(appsButton().textContent).toBe('Connect apps');
+ await expect.poll(() => told('klaviyo'), busyBrowser).toBe(`${text.stateUnchecked} 2`);
+ expect(appsButton().textContent).toBe('Connect apps0 connected');
 });
 
 // #2752: the list holds aria-busy="true" while the apps are read and while an app's test is still waited for, and "false" once

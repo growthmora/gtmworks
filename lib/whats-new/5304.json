@@ -1,0 +1,8 @@
+{
+ "issue": 5304,
+ "date": "2026-12-26",
+ "en": {
+  "title": "Find a chat after it was marked Done",
+  "body": "The search box (Ctrl K) now finds your archived chats too, by their name and by what was said in them, and archived Plan cards by their name. They come after the rest and say that they are archived. A Plan card is also found by its name when many other cards only mention the word."
+ }
+}

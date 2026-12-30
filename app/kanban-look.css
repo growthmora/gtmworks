@@ -34,8 +34,8 @@
 @media (max-width: 767px) {
   /* A phone's Work head, under the top bar, is two rows (design-reference-layout's phone Work): the tabs, then the board's
      own tools under them. */
-  .gw .frame-head:has(.work-head-tools) { flex-wrap: wrap; row-gap: 0; }
-  .gw .frame-head:has(.work-head-tools) .contents > .heading { order: 1; }
+  .gw .frame-head[data-tools] { flex-wrap: wrap; row-gap: 0; }
+  .gw .frame-head[data-tools] .contents > .heading { order: 1; }
   .gw .frame-head .topbar__actions:has(> .work-head-tools) { order: 3; flex: 1 1 100%; border-top: 1px solid var(--gw-line-1); }
   .gw .board-view--head .bt-lead { padding-inline-start: 0; border-inline-start: 0; }
   /* A Viewer's "Read only" keeps its eye on a phone; its words are read out, and are its tooltip. */
@@ -60,7 +60,27 @@
 .gw .board-view .board-cols { gap: 8px; padding: 12px 16px 12px 12px; background: var(--gw-bg-sunken); align-items: flex-start; -webkit-mask-image: none; mask-image: none; }
 .gw .board-view .col { grid-template-rows: 36px minmax(0, 1fr); max-height: 100%; background: var(--gw-bg-list); border: 1px solid var(--gw-line-1); border-radius: var(--gw-r-sm); }
 .gw .board-view .col__head { height: 36px; gap: 6px; padding-inline: 12px 4px; }
-.gw .board-view .col__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-sm); line-height: 18px; }
+.gw .board-view .col__name { flex: 1 1 auto; min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-sm); line-height: 18px; }
+/* The column's name opens what the column means and its Collapse (#4908): the arrow shows on hover, on focus and on a touch
+   screen, and a collapsed column is a strip with its count and its name down it. */
+.gw .board-view .col__name:has(> .col__about) { overflow: visible; }
+.gw .board-view .col__about { display: inline-flex; align-items: center; gap: 4px; max-width: calc(100% + 4px); height: 24px; margin-inline-start: -4px; padding: 0 4px; border: 0; border-radius: var(--gw-r-xs); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.gw .board-view .col__about > span { min-width: 0; overflow: clip visible; text-overflow: ellipsis; }
+.gw .board-view .col__about .gw-icon { flex: none; width: 12px; height: 12px; color: var(--gw-text-3); opacity: var(--col-arrow, 0); }
+.gw .board-view .col__about:focus-visible .gw-icon { opacity: 1; }
+/* Told to the name, which the arrow reads: a rule from `:has()` to every icon styles all of a board's again at each change. */
+.gw .board-view .col__name:has(+ :popover-open) { --col-arrow: 1; }
+@media (hover: hover) { .gw .board-view .col__about:hover { background: var(--gw-bg-hover); } .gw .board-view .col__about:hover .gw-icon { opacity: 1; } }
+@media (hover: none) { .gw .board-view .col__about .gw-icon { opacity: 1; } }
+.gw .board-view .col__pop { position: fixed; inset: auto; width: 240px; margin: 0; color: var(--gw-text-1); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-regular); line-height: 1.4; white-space: normal; }
+.gw .board-view .col__pop p { margin: 0; padding: 6px 10px 8px; color: var(--gw-text-2); }
+.gw .board-view .col.is-collapsed { flex: 0 0 36px; display: block; padding: 0; }
+.gw .board-view .col.is-collapsed .col__name { height: 100%; overflow: visible; }
+.gw .board-view .col__strip { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; min-height: 160px; height: 100%; padding: 10px 0; border: 0; border-radius: inherit; background: transparent; color: var(--gw-text-1); font: inherit; cursor: pointer; }
+.gw .board-view .col__strip .gw-icon { width: 14px; height: 14px; color: var(--gw-text-3); }
+.gw .board-view .col__strip .col__count { margin: 0; }
+.gw .board-view .col__side { writing-mode: vertical-rl; }
+@media (hover: hover) { .gw .board-view .col__strip:hover { background: var(--gw-bg-hover); } }
 .gw .board-view .col__count { margin-inline: 0 2px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .board-view .col__head .col__act { width: 24px; height: 24px; min-width: 24px; padding: 0; border-radius: var(--gw-r-xs); color: var(--gw-text-3); --b-icon: 14px; }
 .gw .board-view .col__head .col__sel { width: 14px; height: 14px; margin: 0; accent-color: var(--gw-primary); }
@@ -72,6 +92,8 @@
 .gw .board-view .lane__n { color: var(--gw-text-3); font-weight: var(--gw-fw-regular); }
 .gw .board-view .board-trash { margin: 0 16px 12px 12px; height: 48px; border-radius: var(--gw-r-sm); font-size: var(--gw-fs-xs); }
 .gw .board-view .board-status { margin: 8px 16px 0; font-size: var(--gw-fs-xs); }
+/* The archived list under the board (the Engine's default, #4908) scrolls in its own part, so the columns keep theirs. */
+.gw .board-view > .board-cols ~ .arch { max-height: 30%; }
 
 /* The column gutters at the board's edges (design-reference-layout: .board-edge): from the columns' top to the board's
    end, the start's button goes back, the end's goes on and counts the columns past it; the columns and the trash leave
@@ -90,15 +112,18 @@
 .gw .board-view .board-edge__btn .gw-icon { width: 14px; height: 14px; }
 @media (hover: hover) { .gw .board-view .board-edge__btn:hover { background: var(--gw-bg-elevated-hover); } }
 .gw .board-view .board-edge__btn:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
+/* Read from the pager, which holds the edges and stands before the columns and the Trash zone, and from the view's
+   `data-peek`, which the Task's window says while it is open beside them (app/card-window.tsx): never by looking through the
+   board, which would style the page again at each change in it (#5407). */
 @media (min-width: 768px) {
-  .gw .board-view:has(.board-edge:not(.is-start)) > .board-cols { margin-inline-end: 48px; }
-  .gw .board-view:has(.board-edge:not(.is-start)) > .board-trash { margin-inline-end: 64px; }
-  .gw .board-view:has(.board-edge.is-start) > .board-cols { margin-inline-start: 48px; }
-  .gw .board-view:has(.board-edge.is-start) > .board-trash { margin-inline-start: 60px; }
-  .gw .board-view:has(> .cw[open]:not(.is-full)) .board-edge:not(.is-start) { inset-inline-end: var(--gw-peek-w); }
-  .gw .board-view:has(> .cw[open]:not(.is-full)):has(.board-edge:not(.is-start)) > .board-cols { margin-inline-end: calc(var(--gw-peek-w) + 48px); }
-  .gw .board-view:has(> .cw[open]:not(.is-full)) > .board-trash { margin-inline-end: calc(var(--gw-peek-w) + 16px); }
-  .gw .board-view:has(> .cw[open]:not(.is-full)):has(.board-edge:not(.is-start)) > .board-trash { margin-inline-end: calc(var(--gw-peek-w) + 64px); }
+  .gw .board-pager:has(.board-edge:not(.is-start)) ~ .board-cols { margin-inline-end: 48px; }
+  .gw .board-pager:has(.board-edge:not(.is-start)) ~ .board-trash { margin-inline-end: 64px; }
+  .gw .board-pager:has(.board-edge.is-start) ~ .board-cols { margin-inline-start: 48px; }
+  .gw .board-pager:has(.board-edge.is-start) ~ .board-trash { margin-inline-start: 60px; }
+  .gw .board-view[data-peek] .board-edge:not(.is-start) { inset-inline-end: var(--gw-peek-w); }
+  .gw .board-view[data-peek] > .board-pager:has(.board-edge:not(.is-start)) ~ .board-cols { margin-inline-end: calc(var(--gw-peek-w) + 48px); }
+  .gw .board-view[data-peek] > .board-trash { margin-inline-end: calc(var(--gw-peek-w) + 16px); }
+  .gw .board-view[data-peek] > .board-pager:has(.board-edge:not(.is-start)) ~ .board-trash { margin-inline-end: calc(var(--gw-peek-w) + 64px); }
 }
 @media (max-width: 767px) { .gw .board-view .board-pager { display: none; } }
 
@@ -107,6 +132,11 @@
   gap: 6px; padding: 8px 8px 8px 10px; border: 1px solid var(--gw-line-1); border-radius: var(--gw-r-sm); background: var(--gw-bg-card);
   box-shadow: none; font-size: var(--gw-fs-sm); line-height: 1.4; cursor: pointer;
 }
+/* A tile out of sight is not laid out or painted until it is scrolled to: a year's finished Tasks cost nothing at each press
+   (#5319). It keeps the height it was last drawn with, before that most tiles' (62px and its edges), and never gives any of
+   it up to the column. The tile a carried one would land above stays drawn, as its line stands outside its edge. */
+.gw .board-view .col__body .kcard { flex-shrink: 0; }
+.gw .board-view .col__body .kcard:not(.is-drop-before) { content-visibility: auto; contain-intrinsic-block-size: auto 62px; }
 @media (hover: hover) { .gw .board-view .kcard:hover { border-color: var(--gw-border-2); box-shadow: none; transform: none; } .gw .board-view .kcard:hover .kt-pick-hit { opacity: 1; } }
 /* A Task that sat too long says so in its tag ("Stale"), and one waiting on the reader in its waiting tag: no outline. */
 .gw .kcard[data-stale] { outline: none; }
@@ -124,6 +154,7 @@
 .gw .kt-who { flex: 0 1 auto; min-width: 0; color: var(--gw-text-2); overflow-wrap: anywhere; }
 .gw .kt-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--gw-r-xs); background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-medium); white-space: nowrap; }
 .gw .kt-tag--wait { background: var(--gw-wait-bg); color: var(--gw-wait-text); }
+.gw .kt-tag--quiet { background: color-mix(in srgb, var(--gw-danger-text) 12%, transparent); color: var(--gw-danger-text); }
 .gw .kt-tag--stale { background: color-mix(in srgb, var(--gw-danger-text) 12%, transparent); color: var(--gw-danger-text); }
 .gw .kt-tag--stale.is-amber { background: var(--gw-bg-tertiary); color: var(--gw-text-2); }
 .gw .kt-needs { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--gw-r-xs); background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-size: var(--gw-fs-2xs); white-space: nowrap; }
@@ -145,6 +176,9 @@
   .gw .board-view .col__head .col__sel { display: none; }
   .gw .board-view .board-cols { scroll-snap-type: x mandatory; }
   .gw .board-view .col { scroll-snap-align: start; }
+  .gw .board-view .col__about { height: 44px; }
+  .gw .board-view .col.is-collapsed { flex-basis: 44px; }
+  .gw .board-view .col__pop .menu__item { min-height: 44px; }
   .gw .kcard .kt-pick-hit { opacity: 1; width: 44px; height: 44px; inset-inline-end: 0; bottom: 0; }
   .gw .board-view .col__head .col__act { width: 44px; height: 44px; }
   .gw .board-view .kcard > :is(.kcard__foot, .kt-progress):has(+ .kt-pick-hit) { padding-inline-end: 36px; }
@@ -175,7 +209,7 @@
 .gw .board-view .bbar .btn { height: 28px; padding: 0 8px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); white-space: nowrap; background: transparent; box-shadow: none; color: var(--gw-text-1); }
 @media (hover: hover) { .gw .board-view .bbar .btn:hover { background: var(--gw-bg-hover); } }
 /* The bar floats over the column pager's corner: the pager waits under it until the choice is cleared. */
-.gw .board-view:has(.bbar) .board-pager { display: none; }
+.gw .board-view .bbar ~ .board-pager { display: none; }
 .gw .board-view .bbar__num, .gw .board-view .bbar__select { height: 28px; }
 .gw .board-view .bulk-left { margin: 8px 16px 0 12px; }
 .gw .board-view .kcard .kt-pick { width: 14px; height: 14px; }

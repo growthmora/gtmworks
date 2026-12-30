@@ -54,3 +54,29 @@ test('a message whose send is lost is offered Send again as it is drawn not sent
  await screen.rerender(lost(true, true));
  await expect.element(screen.getByRole('button', { name: 'Send again' })).toBeDisabled();
 });
+
+// A Regenerate writes the person's message on a new row of the Engine's, so a read that lands after it names it anew (#4455).
+test('an editor opened just after Regenerate keeps the words typed in it as the read names the message anew', async () => {
+ const earlier = { ...all[0], id: 7, row: 7, body: 'The same words' }, asked = { ...all[1], id: 9, row: 9, uid: 'before', body: 'The same words' };
+ const edits: [number | undefined, string][] = [];
+ const rerun = { regenerate: () => {}, edit: async (message: ConversationRecord['messages'][number], words: string) => { edits.push([message.row, words]); return true; } };
+ const thread = (messages: ConversationRecord['messages'], rerunning: boolean) => <div className="chat">
+  <ConversationTurns slug="rs-learning" company="co-1" record={record(messages)} writer asked={() => {}} rerun={rerun} rerunning={rerunning}
+   live={{ view: null, reply: '', working: false }}/>
+ </div>;
+ const screen = await render(thread([asked], true));
+ await screen.getByRole('button', { name: 'Edit', exact: true }).click();
+ const box = screen.getByRole('textbox', { name: /^Edit your .+ message$/ }), send = screen.getByRole('button', { name: 'Rerun from this prompt' });
+ await box.fill('Better words');
+ // The Regenerate is not drawn yet: the edit waits for it rather than going nowhere.
+ await expect.element(send).toBeDisabled();
+ await screen.rerender(thread([{ ...asked, id: 12, row: 12, uid: 'after' }], false));
+ await expect.element(box).toHaveValue('Better words');
+ // An earlier message with the same words, drawn above it since, is not the one being edited.
+ await screen.rerender(thread([earlier, { ...asked, id: 12, row: 12, uid: 'after' }], false));
+ await expect.poll(() => screen.container.querySelectorAll('.editbox').length).toBe(1);
+ expect(screen.container.querySelector('.editbox textarea')?.id).toBe('edit-12');
+ // The message is gone: its editor goes with it, and opens on no other.
+ await screen.rerender(thread([earlier], false));
+ await expect.poll(() => screen.container.querySelectorAll('.editbox').length).toBe(0);
+});

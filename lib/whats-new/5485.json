@@ -1,0 +1,8 @@
+{
+ "issue": 5485,
+ "date": "2026-12-28",
+ "en": {
+  "title": "See exactly what an agent changed in a file",
+  "body": "Press a file under “files changed” in a chat to see the lines the agent removed and added, right there. A file an agent wrote whole is now listed too, with what it wrote."
+ }
+}

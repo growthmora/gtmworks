@@ -60,7 +60,14 @@ home = pathlib.Path(tempfile.mkdtemp()) / sys.argv[2]
 home.mkdir()
 constants = types.ModuleType('hermes_constants')
 constants.get_hermes_home = lambda: home
+constants.get_default_hermes_root = lambda: home.parent
 sys.modules['hermes_constants'] = constants
+# What the saved sign-ins (vault.py) ask of Hermes as they register: its own tool's handler, and its list of tools.
+for name, values in {'tools': {}, 'tools.browser_vault_tool': {'_handle_vault': lambda *a, **k: ''}, 'tools.registry': {'registry': types.SimpleNamespace(get_entry=lambda name: None)},
+                     'agent': {}, 'agent.browser_page_backend': {'BrowserPageBackend': types.SimpleNamespace}}.items():
+    sys.modules[name] = types.ModuleType(name)
+    vars(sys.modules[name]).update(values)
+sys.modules['tools'].browser_vault_tool = sys.modules['tools.browser_vault_tool']
 spec = importlib.util.spec_from_file_location('gtmworks', plugin / '__init__.py', submodule_search_locations=[str(plugin)])
 module = importlib.util.module_from_spec(spec)
 sys.modules['gtmworks'] = module
@@ -69,7 +76,9 @@ tools = []
 class Context:
     def register_system_prompt_section(self, *a, **k): pass
     def register_hook(self, *a, **k): pass
+    def register_middleware(self, *a, **k): pass
     def register_platform_handler(self, *a, **k): pass
+    def register_browser_page_backend(self, *a, **k): pass
     def register_tool(self, name, toolset, **k): tools.append([name, toolset])
 module.register(Context())
 print(json.dumps(tools))
@@ -77,6 +86,9 @@ print(json.dumps(tools))
 const offeredTo=profile=>{
  const ran=spawnSync('python3',['-c',wholePlugin,plugin,profile],{encoding:'utf8',timeout:60000});
  assert.equal(ran.status,0,ran.stderr);
+ // The plugin logs a part that cannot register and goes on, so its tools would be missing here unseen (#5402). These two need
+ // Hermes itself and register no tool; any other is a fault of this test's stand-ins.
+ assert.deepEqual(ran.stderr.split('\n').filter(line=>line.startsWith('gtmworks: ')),['gtmworks: the tools of full webhooks were not refreshed','gtmworks: the plugins on trial were not read'],ran.stderr);
  const tools=JSON.parse(ran.stdout);
  assert.deepEqual(tools.filter(([,toolset])=>toolset!=='gtmworks'),[],'every tool is in the plugin\'s toolset');
  return tools.map(([name])=>name).sort();

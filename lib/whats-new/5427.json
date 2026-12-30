@@ -1,0 +1,8 @@
+{
+ "issue": 5427,
+ "date": "2026-12-27",
+ "en": {
+  "title": "Let a Routine work on a whiteboard of yours",
+  "body": "On an Agent's Tools page, under Standing permissions, an Administrator picks a whiteboard and the Routines that may use it. The Agent then reads the results of its Tasks there and writes what it found, with no message from you. You are told when it changes the board, one press undoes what it did, and Take back ends it at once."
+ }
+}

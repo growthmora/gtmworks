@@ -16,7 +16,7 @@ plugins:
     appread:
       mcp_allowlist: [standin]
     gtmworks:
-      mcp_allowlist: [meta-ads, odoo]
+      mcp_allowlist: [meta-ads, odoo, google-analytics]
 YAML
 chmod 644 "$MANAGED"
 export STACK_MOUNTS="$HERE/plugin:/opt/hermes/plugins/appread:ro
@@ -24,5 +24,6 @@ $MANAGED:/etc/hermes/config.yaml:ro
 $REPO/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro
 $HERE/server.py:/opt/probe/server.py:ro
 $HERE/meta.py:/opt/probe/meta.py:ro
-$HERE/odoo.py:/opt/probe/odoo.py:ro"
+$HERE/odoo.py:/opt/probe/odoo.py:ro
+$HERE/analytics.py:/opt/probe/analytics.py:ro"
 sh "$HERE/../engine-stack/stack.sh" run app-read node "$HERE/probe.mjs"

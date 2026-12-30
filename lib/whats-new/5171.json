@@ -1,0 +1,5 @@
+{
+ "issue": 5171,
+ "date": "2026-12-25",
+ "en": { "title": "Boards open in tabs beside your chats, on every page", "body": "On a computer, each Plan board, Kanban board and whiteboard you open gets a tab beside your chats, and the tabs stay above every page, so a chat and a board are one press apart." }
+}

@@ -1,0 +1,8 @@
+{
+ "issue": 5424,
+ "date": "2026-12-28",
+ "en": {
+  "title": "A routine can start when other agents’ routines finish",
+  "body": "Ask your main agent to start one routine after others: it begins once the last of them finishes, with their results in hand, and at its own time at the latest, when it is told what is missing and why."
+ }
+}

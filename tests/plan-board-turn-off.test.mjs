@@ -5,6 +5,7 @@ import { emailStore } from '../addons/plan-board/store/email.mjs';
 import { remindersStore } from '../addons/plan-board/store/reminders.mjs';
 import { pushOut } from '../addons/plan-board/push-out.mjs';
 import { pushKeys } from '../addons/plan-board/push.mjs';
+import { until } from './until.mjs';
 
 // The Plan board's own work stops for a Company it is off for (#1798): the reminder poll and the email pass ask
 // public.plan_board_on, as the Add-on's gate does, and visit only the Companies it is on for; the push sends nothing for
@@ -71,7 +72,7 @@ test('the push sends nothing for a Company the Plan board is off for (#1798)',as
  await new Promise(resolve=>setTimeout(resolve,50));
  assert.deepEqual({asked,sent},{asked:[],sent:[]},'nothing is read and nothing is sent for the Company it is off for');
  told(note(on));
- await new Promise(resolve=>setTimeout(resolve,50));
+ await until(()=>sent.length,'the notification to go out');
  assert.deepEqual(asked,[on]);
  assert.equal(sent.length,1,'a notification of a Company it is on for still goes to its browsers');
  stop();

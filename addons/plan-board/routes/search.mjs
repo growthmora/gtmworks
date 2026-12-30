@@ -8,8 +8,9 @@ export const searchRoutes=[
  ['GET',/^\/api\/search$/,async(store,by,_,request)=>{
   const asked=new URL(request.url??'/','http://plan-board').searchParams;
   const limit=Number(asked.get('limit'));
+  // The app's search box shows a card by its name alone (`names`), as many as `limit`.
   // The search page's own filters (store/search.mjs, pageFiltersOf), as its address holds them.
   const filters=searchFiltersOf(asked);
-  return [200,await store.search(by,asked.get('q')??'',{limit:Number.isSafeInteger(limit)&&limit>0?limit:undefined,filters})];
+  return [200,await store.search(by,asked.get('q')??'',{limit:Number.isSafeInteger(limit)&&limit>0?limit:undefined,filters,names:asked.get('names')==='1'})];
  }],
 ];

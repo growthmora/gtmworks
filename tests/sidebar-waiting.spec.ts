@@ -6,7 +6,7 @@ import { moveServerClockOn } from './server-time';
 import { openNavigation, signIn } from './sign-in';
 
 // #4434: the side panel opens on who waits. A Conversation whose Agent ended with a question stands in Waiting on you, above
-// Pinned, until it is answered, Done or snoozed; reading it leaves it there. Each other group has its place and its count,
+// Pinned, until it is answered, Done or snoozed; reading it leaves it there. So does one whose answer never came, until it is opened (#5385). Each other group has its place and its count,
 // the quiet ones start short or folded, and on a phone the closed menu's button says how many wait.
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001', mona='20000000-0000-0000-0000-000000000002';
@@ -47,14 +47,18 @@ test.beforeAll(async({},testInfo)=>{
  for(const one of [
   {title:'Three ad angles',says:'Three are ready. **Which one first?**',minutes:12,agent:cd},
   {title:'إعلانات العيد',says:'أبدأ بأنهي إعلان؟',minutes:30},
-  {title:'Budget split',says:'May I move the search budget?',minutes:41,pinned:true},
+  {title:'Budget split',says:'May I move the search budget?\n\nNO_REPLY',minutes:41,pinned:true},
   {title:'Spring plan',says:'Week 3 moved.',minutes:90,pinned:true},
   {title:'Pricing page',says:'Five headlines are ready.',minutes:8,read:false,agent:cd},
   ...Array.from({length:7},(_,n)=>({title:`Recent ${n+1}`,says:'Done.',minutes:day+n*60})),
-  {title:'Newsletter',says:'Sent.',minutes:9*day},
+  {title:'Newsletter',says:'Shall I send it?',minutes:9*day},
   {title:'Contacts',says:'Cleaned.',minutes:12*day},
   {title:'Invoice wording',says:'Should the late fee be first?',minutes:26,person:mona},
  ] as Made[]) await made(one);
+ // #4679: the Engine's sign that the Agent has nothing to say is no last word. After Budget split's question it hides none of it;
+ // Newsletter's question was answered, and the Agent only reacted.
+ const then=Math.floor(Date.now()/1000)-9*day*60;
+ said('Newsletter',{role:'user',content:'Yes, thanks',timestamp:then+1},{role:'assistant',content:'NO_REPLY',timestamp:then+2});
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
@@ -270,4 +274,36 @@ test('an opened question is found however many are newer, and neither an archive
  await expect(row(page,'Newer 1').first()).toBeVisible();
  expect(fake.settings.sessionWordAsks.flatMap(ask=>ask.sessions)).not.toContain(`session-${ids['Her old question']}`);
  await expect(row(page,'Her old question')).toHaveCount(0);
+});
+
+test('an answer that failed while its person was on another page says No reply on its row and its tab, not Finished, until it is opened',async({page})=>{
+ await laneRunAsync(`delete from public.conversations where company_id='${company}'; update public.sidebar_views set view=jsonb_set(view,'{conversations,everyone}','false'),revision=revision+1 where person_id='${omar}'`);
+ await made({title:'Launch budget',says:'Forty for search.',minutes:5}); await made({title:'Opening hours',says:'Nine to five.',minutes:50});
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${ids['Launch budget']}`);
+ const box=page.getByLabel('Message',{exact:true});
+ await box.fill('DELAY 30\nERROR billing The account has no credit left.');
+ await box.press('Enter');
+ await expect.poll(()=>rowsIn(page,'working'),{timeout:20000}).toEqual(['Launch budget']);
+ // The read made as it is left reaches the server only after the answer failed: it must not take that with it (#5387).
+ let failed=()=>{}; const once=new Promise<void>(done=>{ failed=done; });
+ await page.route('**/api/conversation-read',async route=>{ await once; await route.continue(); });
+ const read=page.waitForResponse('**/api/conversation-read');
+ await row(page,'Opening hours').getByRole('link').click();
+ await expect(page).toHaveURL(new RegExp(`/conversations/${ids['Opening hours']}$`));
+ await leave(page);
+ const live=([...fake.settings.chat.live.values()] as {live:string,stored:string}[]).find(one=>one.stored===`session-${ids['Launch budget']}`)!;
+ fake.settings.chat.release(live.live);
+ await expect.poll(()=>([...fake.settings.chat.live.values()] as {live:string,running?:boolean}[]).some(one=>one.live===live.live&&one.running)).toBe(false);
+ failed(); await read;
+ await expect.poll(()=>rowsIn(page,'waiting'),{timeout:30000}).toEqual(['Launch budget']);
+ await expect(row(page,'Launch budget').locator('.thread-end')).toHaveText('No reply');
+ const tab=page.locator('.chat-tab').filter({hasText:'Launch budget'});
+ await expect(tab.locator('.thread-end')).toHaveAttribute('title','No reply');
+ await shot(page,'no-reply');
+ // Opened, it is seen: why it failed and Try again stand in the chat itself.
+ await row(page,'Launch budget').getByRole('link').click();
+ await expect(page.getByRole('button',{name:'Try again'})).toBeVisible({timeout:20000});
+ await leave(page);
+ await expect.poll(()=>rowsIn(page,'recent'),{timeout:20000}).toEqual(['Launch budget','Opening hours']);
+ await expect(tab.locator('.thread-end')).toHaveCount(0);
 });

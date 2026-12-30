@@ -3,6 +3,7 @@ import { withActionLog, logActionFailure } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
 import { actionAllowed } from '@/lib/route-permissions.mjs';
 import { archiveIntents, type ArchiveAnswer, type ArchiveIntent } from '@/lib/archive-stops';
+import { markRead, marksAtMost } from '@/lib/conversation-read';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // What archiving would stop in these Conversations (#674), or archiving or restoring them: each the signed-in person's
@@ -85,18 +86,19 @@ export const deleteConversation=withActionLog('deleteConversation',async functio
 // A person's pin and unread mark on their own Conversations (#1479, B79, B80), kept on their rows: `pin` puts them in
 // Pinned or takes them out; `read` marks them read (opening one reads it too) or unread. Only the signed-in person's own
 // rows change (pin_conversations, read_conversations); the answer names the ones that did, so an Undo puts back exactly
-// those. Nothing is written on the Engine: both marks are about the person.
-// A read is timed by this server's clock as well as the database's (#2904): the Conversation's activity is often a time
-// this server heard, so a read now must not fall behind it when this server's clock runs ahead of the database's. It is
-// `Date.now()`, the clock that activity is timed by (the browser suite moves only it, lib/test-hooks.mjs).
-// It also takes the activity time the person was shown for each (`shown`, the sidebar's `at`, #3028): that time is the
-// Engine session's, timed by the Engine's clock, which may run ahead of both, and a read is never older than what it read.
+// those. Nothing is written on the Engine: both marks are about the person. `shown` is the activity time the person was
+// shown for each, which a read takes (lib/conversation-read.ts). The mark a page makes by itself goes through
+// app/api/conversation-read (#5250).
 export const markConversations=withActionLog('markConversations',async function markConversations(company:string,mark:'pin'|'read',chats:string[],on:boolean,shown:Record<string,string>={}):Promise<{state:'done',done:string[]}|{state:'refused'}> {
  const db=await supabase();
- const ids=(Array.isArray(chats)?chats:[]).filter(isUuid).slice(0,500);
+ const ids=(Array.isArray(chats)?chats:[]).filter(isUuid).slice(0,marksAtMost);
  if(mark!=='pin'&&mark!=='read'||typeof on!=='boolean'||!ids.length||!await actionAllowed(db,'markConversations',company)) return {state:'refused'};
- const at=(id:string)=>{ const time=shown&&typeof shown==='object'?(shown as Record<string,unknown>)[id]:undefined; return typeof time==='string'&&Number.isFinite(Date.parse(time))?new Date(time).toISOString():null; };
- const {data,error}=mark==='pin'?await db.rpc('pin_conversations',{c:company,chats:ids,pinned:on}):await db.rpc('read_conversations',{c:company,chats:ids,seen:on,server_now:new Date(Date.now()).toISOString(),shown:ids.map(at)});
+ if(mark==='read') {
+  const marked=await markRead(db,company,ids,on,shown);
+  if('error' in marked) { logActionFailure('markConversations',marked.error); return {state:'refused'}; }
+  return marked.done.length?{state:'done',done:marked.done}:{state:'refused'};
+ }
+ const {data,error}=await db.rpc('pin_conversations',{c:company,chats:ids,pinned:on});
  if(error) { logActionFailure('markConversations',error); return {state:'refused'}; }
  const done=((data||[]) as unknown[]).filter((id):id is string=>typeof id==='string');
  return done.length?{state:'done',done}:{state:'refused'};

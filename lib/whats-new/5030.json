@@ -1,0 +1,5 @@
+{
+ "issue": 5030,
+ "date": "2026-12-25",
+ "en": { "title": "Screen notes open in Firefox 120 to 123", "body": "In these versions of Firefox, Screen notes did not open; you can now pick a part of the screen and leave a note there, as in newer ones." }
+}

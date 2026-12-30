@@ -1,9 +1,13 @@
+import '@/app/tokens.css';
+import '@/app/shell.css';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { ConversationTurns } from '@/app/conversation-thread';
+import { partsGiven, stagesOf } from '@/app/conversation/staged-parts';
+import { QuestionPartsCard } from '@/app/question-parts-card';
 import { ReplyCard } from '@/app/reply-card';
 import { ShellIcon } from '@/components/shell-icon';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -420,4 +424,27 @@ test('a short chip beside a two-line chip on the same row stays 34px', async () 
  expect(tall!.getBoundingClientRect().top, 'both on one row').toBe(short!.getBoundingClientRect().top);
  expect(tall!.getBoundingClientRect().height).toBeGreaterThan(34);
  expect(short!.getBoundingClientRect().height).toBe(34);
+});
+
+test('what is chosen on a question of several parts is there again after a look elsewhere, and is let go once it is settled (#5251)', async () => {
+ const parts = [{ text: 'Which offer leads?', choices: ['Free delivery', 'A tasting box'], multiple: false }, { text: 'Who is it for?', choices: [], multiple: false }];
+ const card = (state: ComponentProps<typeof QuestionPartsCard>['state']) => <QuestionPartsCard id="req-5251" parts={parts} state={state} answer={async () => null} fresh={false}/>;
+ const screen = await render(card({ kind: 'open' }));
+ await screen.getByRole('button', { name: 'A tasting box' }).click();
+ await expect.element(screen.getByRole('status')).toHaveTextContent('1 of 2 answered');
+ expect(partsGiven(stagesOf('req-5251'), parts), 'the part still open is the message box\'s to answer').toEqual([{ choice: 1 }, null]);
+ await screen.rerender(<p>Another chat</p>);
+ await screen.rerender(card({ kind: 'open' }));
+ await expect.element(screen.getByRole('button', { name: 'A tasting box' })).toHaveAttribute('aria-pressed', 'true');
+ await expect.element(screen.getByRole('status')).toHaveTextContent('1 of 2 answered');
+ await screen.rerender(card({ kind: 'closed' }));
+ await expect.poll(() => partsGiven(stagesOf('req-5251'), parts)).toEqual([null, null]);
+});
+
+test('each part of a question has a Skip a finger can hit', async () => {
+ const parts = [{ text: 'ننشر بوست رمضان الساعة كام؟', choices: ['الساعة 5:30', 'نأجلها'], multiple: false }, { text: 'ميزانية الحملة كام؟', choices: [], multiple: false }];
+ const screen = await render(<div className="gw"><div className="chat"><QuestionPartsCard parts={parts} state={{ kind: 'open' }} answer={async () => null} fresh={false}/></div></div>);
+ const skip = screen.getByRole('button', { name: 'Skip' }).first().element().getBoundingClientRect();
+ expect(skip.height).toBeGreaterThanOrEqual(36);
+ expect(skip.width).toBeGreaterThanOrEqual(44);
 });

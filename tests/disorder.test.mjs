@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { load } from 'js-yaml';
-import { disorderSpecs, nightSeeds, disorderFindings, disorderTitle, fileDisorder, replay, SEEDS } from '../scripts/disorder.mjs';
+import { LEFT_OUT, NOT_TAKEN, disorderSpecs, nightSeeds, disorderFindings, disorderTitle, fileDisorder, replay, SEEDS } from '../scripts/disorder.mjs';
 import { fakeGithub } from './fake-github-issues.mjs';
 import { kindOf } from '../scripts/finding.mjs';
 
@@ -10,7 +10,7 @@ import { kindOf } from '../scripts/finding.mjs';
 // seeds, and each failing test is a finding naming the spec, the seed and the command that replays it, filed complete as a
 // line of `area:tests`'s `ready-for-agent` findings ticket (#2903, #3130, scripts/finding.mjs).
 
-test('the run takes every Conversation spec, every Settings › Apps spec and the Plan board\'s of a card\'s writes and reads, and nothing else', () => {
+test('the run takes every Conversation spec, every Settings › Apps spec, the Plan board\'s of a card\'s writes and reads and the screens that read their state more than once, under any seed', () => {
   const names = readdirSync('tests').filter(name => name.endsWith('.spec.ts'));
   const taken = disorderSpecs(names);
   for (const file of ['tests/conversations.spec.ts', 'tests/conversation-send.spec.ts', 'tests/conversation-queue.spec.ts', 'tests/settings-apps.spec.ts', 'tests/settings-apps-kept.spec.ts']) assert.ok(taken.includes(file), file);
@@ -18,8 +18,34 @@ test('the run takes every Conversation spec, every Settings › Apps spec and th
   // The Plan board's specs of a card's writes and reads, under the Add-on's own disorder (#3082).
   for (const file of ['card-actions', 'checklists', 'live', 'phones', 'timeline-dashboard']) assert.ok(taken.includes(`tests/plan-board-${file}.spec.ts`), file);
   assert.ok(!taken.includes('tests/plan-board-board.spec.ts'));
-  for (const file of ['tests/team-chat.spec.ts', 'tests/chat-steps.spec.ts', 'tests/message-drawn.spec.ts', 'tests/all-conversations.spec.ts', 'tests/settings-memory.spec.ts']) assert.ok(!taken.includes(file), file);
+  // The screens whose own reads the disorderly page reorders (#4455, tests/page-disorder.ts).
+  for (const file of ['team-chat', 'team-chat-team', 'board', 'kanban-boards', 'kanban-archive', 'projects', 'all-conversations', 'numbers-board', 'settings-routines', 'agent-screen']) assert.ok(taken.includes(`tests/${file}.spec.ts`), file);
+  // Not the walks at every width, nor the ones whose promise is a time.
+  for (const file of ['kanban-look', 'layout-walk', 'chat-steps', 'message-drawn', 'board-live', 'settings-engine-fanout', 'settings-memory']) assert.ok(!taken.includes(`tests/${file}.spec.ts`), file);
   assert.ok(taken.length >= 30, `${taken.length} specs`);
+});
+
+test('a night goes through every other spec once, a fifth under each seed, but the ones left out with why (#4455)', () => {
+  const names = readdirSync('tests').filter(name => name.endsWith('.spec.ts')), always = disorderSpecs(names);
+  const night = nightSeeds('20261211').map(seed => disorderSpecs(names, seed));
+  for (const files of night) assert.deepEqual(always.filter(file => !files.includes(file)), [], 'every seed takes what each does');
+  const shared = night.flatMap(files => files.filter(file => !always.includes(file)));
+  assert.equal(new Set(shared).size, shared.length, 'no spec is taken twice');
+  const left = names.filter(name => !always.includes(`tests/${name}`) && !shared.includes(`tests/${name}`));
+  assert.deepEqual(left.filter(name => !NOT_TAKEN.some(({ files }) => files.test(name))), []);
+  for (const { why, files } of NOT_TAKEN) { assert.ok(why.length > 40); assert.ok(left.some(name => files.test(name)), String(files)); }
+  for (const file of ['plan-board-board', 'agent-made-page', 'plan-board-account-apps']) assert.ok(shared.includes(`tests/${file}.spec.ts`), file);
+  assert.deepEqual(disorderSpecs(['proxy/production-shape.spec.ts', 'a-new-screen.spec.ts'], '20261211-1'), ['tests/a-new-screen.spec.ts']);
+  assert.match(readFileSync('ci.sh', 'utf8'), /scripts\/disorder\.mjs files "\$seed"/);
+});
+
+test('a test the run leaves out is one test of a file it takes, named by the opening of its title', () => {
+  for (const { file, title } of LEFT_OUT) {
+    assert.deepEqual(disorderSpecs([file]), [`tests/${file}`]);
+    assert.equal(readFileSync(`tests/${file}`, 'utf8').split(`test('${title}`).length, 2, title);
+    assert.match(title, /^[\w ]+$/, 'read as a pattern, it is itself');
+  }
+  assert.match(readFileSync('ci.sh', 'utf8'), /playwright test "\$\{files\[@\]\}" --grep-invert "\$left_out" --retries=0/);
 });
 
 test('each night runs five seeds of its own day, and a malformed day is refused', () => {

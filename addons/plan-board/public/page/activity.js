@@ -1,3 +1,4 @@
+import { readOrder } from './read-order.js';
 import { api, el, t } from './shared.js';
 import { boardId } from './board.js';
 import { drawBoardMenu } from './board-menu.js';
@@ -9,18 +10,20 @@ import { busyOf, hold, region } from './settled.js';
 // The board's Activity panel (#1381, #1376, #1701): its entries read in pages, each told as a sentence.
 // Its list is busy while a page of it is read (#2890).
 region('activity', () => document.getElementById('activity-list'));
+const activityReads = readOrder();
 export async function readActivity(more = false) {
-  const turn = ++held.activityTurn, done = hold('activity');
+  // Another tab, or the panel read anew, is a new question.
+  const mine = activityReads.anew(), done = hold('activity');
   const before = more && held.activity?.length ? held.activity[held.activity.length - 1].id : null;
   try {
     const read = await api('GET', `boards/${boardId}/activity?${held.activityTab === 'comments' ? 'only=comments&' : ''}${before ? `before=${before}` : ''}`);
-    if (turn !== held.activityTurn) return;
+    if (!activityReads.draw(mine)) return;
     // Read anew while the panel is open, as each change of the board has it read, the newest page keeps the older ones
     // already loaded below it when it still meets them, so a person reading back is not put back at the start.
     const older = more ? [] : olderThan(read);
     if (!older.length) held.activityMore = read.length === 50;
     held.activity = more ? [...(held.activity ?? []), ...read] : [...read, ...older];
-  } catch { if (turn === held.activityTurn) held.menuSaid = t('loadFailed'); }
+  } catch { if (!activityReads.older(mine)) held.menuSaid = t('loadFailed'); }
   finally { done(); }
   if (held.menuPanel === 'activity') drawBoardMenu();
 }

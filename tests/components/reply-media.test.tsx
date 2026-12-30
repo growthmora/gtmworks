@@ -15,6 +15,9 @@ const drawn = (files: MessageFile[], missed: string[] = [], link = href) => rend
 </>);
 // An image the route would serve, for a test that presses it: a one-pixel picture where the file route is not running.
 const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+// A picture of a real size, drawn in the browser: an image never takes more room than it has (#4665).
+const picture = (width: number, height: number) => { const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height; canvas.getContext('2d')!.fillRect(0, 0, width, height); return canvas.toDataURL(); };
+const sized = (root: Element) => expect.poll(() => [...root.querySelectorAll<HTMLImageElement>('img.reply-media__image')].every(one => one.complete && one.naturalWidth > 0)).toBe(true);
 
 test('an image an Agent made is drawn inline, whole, with its name under it, and is not the small thumbnail', async () => {
  const screen = await drawn([{ id: 0, name: 'ai-standards-1.png', image: true, key: 'f9-0' }]);
@@ -28,24 +31,35 @@ test('an image an Agent made is drawn inline, whole, with its name under it, and
 });
 
 test('an image is at most 480 px wide, at the reply\'s width where that is narrower, with its own aspect ratio', async () => {
- const wide = await drawn([{ id: 0, name: 'wide.png', image: true, key: 'f9-0' }]);
+ const big = picture(1200, 600);
+ const wide = await drawn([{ id: 0, name: 'wide.png', image: true, key: 'f9-0' }], [], () => big); await sized(wide.container);
  const item = wide.container.querySelector('.reply-media__item') as HTMLElement;
  expect(item.getBoundingClientRect().width).toBeLessThanOrEqual(480);
  expect(item.getBoundingClientRect().width).toBe(480);
+ const drawnAt = wide.container.querySelector('img.reply-media__image')!.getBoundingClientRect();
+ expect(drawnAt.width / drawnAt.height).toBeCloseTo(2, 1);
  await wide.unmount();
  const narrow = await render(<><div className="gw" style={{ width: 300 }}><div className="turn turn--agent">
-  <ReplyFiles files={[{ id: 0, name: 'n.png', image: true, key: 'f9-0' }]} href={href}/></div></div></>);
+  <ReplyFiles files={[{ id: 0, name: 'n.png', image: true, key: 'f9-0' }]} href={() => big}/></div></div></>); await sized(narrow.container);
  expect((narrow.container.querySelector('.reply-media__item') as HTMLElement).getBoundingClientRect().width).toBeLessThanOrEqual(300);
 });
 
+test('an image smaller than that keeps its own size', async () => {
+ const small = picture(64, 32);
+ const screen = await drawn([{ id: 0, name: 's.png', image: true, key: 'f9-0' }], [], () => small); await sized(screen.container);
+ const { width, height } = screen.container.querySelector('img.reply-media__image')!.getBoundingClientRect();
+ expect([width, height]).toEqual([64, 32]);
+});
+
 test('several images sit in a row that wraps', async () => {
- const screen = await drawn([0, 1, 2].map(n => ({ id: n, name: `s${n}.png`, image: true as const, key: `f9-${n}` })));
+ const big = picture(1200, 600);
+ const screen = await drawn([0, 1, 2].map(n => ({ id: n, name: `s${n}.png`, image: true as const, key: `f9-${n}` })), [], () => big); await sized(screen.container);
  const tops = [...screen.container.querySelectorAll('.reply-media__item')].map(item => Math.round(item.getBoundingClientRect().top));
  expect(tops).toHaveLength(3);
  // 640 px holds one 480 px image: they wrap, one under the other.
  expect(new Set(tops).size).toBe(3);
  const wide = await render(<><div className="gw" style={{ width: 1100 }}><div className="turn turn--agent">
-  <ReplyFiles files={[0, 1].map(n => ({ id: n, name: `w${n}.png`, image: true as const, key: `f8-${n}` }))} href={href}/></div></div></>);
+  <ReplyFiles files={[0, 1].map(n => ({ id: n, name: `w${n}.png`, image: true as const, key: `f8-${n}` }))} href={() => big}/></div></div></>); await sized(wide.container);
  const row = [...wide.container.querySelectorAll('.reply-media__item')].map(item => Math.round(item.getBoundingClientRect().top));
  expect(new Set(row).size).toBe(1);
 });

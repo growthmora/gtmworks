@@ -21,6 +21,7 @@ import { mirrorsOfBoard } from '../addons/plan-board/store/activity.mjs';
 import { cardRead, mirrored } from '../addons/plan-board/store/rows.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { contractHash } from '../addons/plan-board/contract-hash.mjs';
+import { until } from './until.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
@@ -308,11 +309,9 @@ test('a board\'s socket watches before it reads the board: a demotion committed 
   const asked=request({host:'127.0.0.1',port,path:`/live?board=${plan.id}`,headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64'),...gate()}});
   asked.on('error',()=>{});
   asked.end();
-  for(let wait=0;!watching.has(plan.id)&&wait<50;wait++) await new Promise(resolve=>setTimeout(resolve,20));
-  assert.ok(watching.has(plan.id),'watched while it is read');
+  await until(()=>watching.has(plan.id),'the board to be watched while it is read');
   asked.destroy();
-  for(let wait=0;watching.has(plan.id)&&wait<50;wait++) await new Promise(resolve=>setTimeout(resolve,20));
-  assert.equal(watching.size,0,'unwatched once the page went, its read still waiting');
+  await until(()=>watching.size===0,'the board to be unwatched once the page went, its read still waiting');
  } finally { answer(); store.board=read; }
 });
 
@@ -989,6 +988,8 @@ test('who may comment and who may add members follow the board\'s settings, for 
  assert.deepEqual(comments('public'),[true,true,true,true]);
  // A visitor has no person; nobody comments on a closed board or one they do not read.
  assert.equal(mayComment(board(null,{visibility:'public',settings:settings({commenting:'public'})}),visitor),false);
+ // A Company Viewer writes nothing (GLOSSARY "Viewer"), whatever the setting and their role there, by the page or by email.
+ for(const commenting of ['nobody','members','observers','company','public']) assert.deepEqual(comments(commenting,{...by,role:'viewer'}),roles.map(()=>false),commenting);
  assert.deepEqual(comments('company',by,{closed:true}),[false,false,false,false]);
  assert.deepEqual(comments('company',by,{reads:false}),[false,false,false,false]);
  // Adding members: Admins always; Members when the board says so, and only those on it; never on a closed board.

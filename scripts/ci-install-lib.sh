@@ -15,7 +15,8 @@ caddy_image='caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790
 #
 # A failure keeps the sentence and the prefix of the area that prints it: fail_prefix names the step the area ran in
 # before the move (#402).
-fail() { echo "${fail_prefix}$1" >&2; exit 1; }
+# An area that names a file in fail_log keeps there what it found wrong (pages-switch, #5322).
+fail() { echo "${fail_prefix}$1" >&2; [[ -z ${fail_log:-} ]] || echo "$1" >> "$fail_log"; exit 1; }
 # An area's `install.sh update "$INSTALL_REF"` downloads that commit's source, while the install it updates and the image
 # its checks run in come from this checkout: a source other than the checkout (a pull request's head behind its merge
 # with main) has the Engine load another plugin revision than the image expects, and the checks after it wait out their
@@ -42,6 +43,20 @@ area_setup() {
   # in the same checkout (./ci.sh install, all of them) applies it.
   remove_failing_migration
   trap 'status=$?; if [ "$status" -ne 0 ]; then bash scripts/install-diagnostics.sh || true; fi; exit "$status"' EXIT
+}
+# The updater of the install in this folder, run again while the Company of Engine folder $1 waits because an Agent works or
+# its Engine could not be read, as the timer does on an install: an Engine up for a moment may answer neither way yet
+# (#5217). It returns once that Company waits for neither, or after three minutes; what runs then is the caller's to check.
+updater_until_read() {
+  local deadline=$((SECONDS + 180)) why
+  while :; do
+    GTMWORKS_ENGINE_WAIT=120 gtmworks updater || return 1
+    why=$(awk -v engine="$1" '$1 == engine { print $5 }' .gtmworks-agents-waiting) || return 1
+    case "$why" in working|unread) ;; *) return 0;; esac
+    [ "$SECONDS" -lt "$deadline" ] || return 0
+    echo "The updater looks again: the Company of $1 waits ($why)."
+    sleep 5
+  done
 }
 # The updater's timer the line put on this machine (get.sh install_updater), stopped while an area puts an install's
 # files in place by hand and started again after (#3393): it runs every minute and would act on the files mid-way, as it
@@ -80,6 +95,17 @@ resume_updater_timer() {
         { [ -z "$table" ] || printf '%s\n' "$table"; grep -F '# gtmworks updater' "$RUNNER_TEMP/updater-crontab"; } | crontab -
       fi;;
   esac
+}
+# The nightly backup (#4493) is due at an hour of the clock, and a run of the updater that takes it looks at no update. This
+# keeps it out of an area's runs whatever hour they cross: last taken now, and due twelve hours from this one. A moment in
+# the future does not: the updater counts it as none and writes its own, so a run across 03:00 took the backup (#5262).
+# The hour is exported for the runs the area starts, and given to the user's systemd for those of the timer the line put on
+# this machine (the one-line area's, whose unit names only PATH and DOCKER_HOST). A machine with cron alone keeps 03:00 for
+# that timer.
+nightly_backup_far() {
+  export GTMWORKS_BACKUP_NIGHTLY_HOUR=$(( (10#$(date +%H) + 12) % 24 ))
+  systemctl --user set-environment "GTMWORKS_BACKUP_NIGHTLY_HOUR=$GTMWORKS_BACKUP_NIGHTLY_HOUR" 2> /dev/null || true
+  date +%s > .gtmworks-nightly-backup
 }
 # The install's own Compose project and its database (docker-compose.install.yml).
 compose() { docker compose --env-file .env.install -f docker-compose.install.yml "$@"; }
@@ -523,18 +549,57 @@ DOCKERFILE
   broken_sandbox=$(publish_sandbox 0.0.3-broken) || fail 'push the work sandbox image that does not start'
   ( cd "$root" && node scripts/release-assets.mjs "$first" release-broken-sandbox "$broken_sandbox" "$plan_board" ) || fail 'the release files whose work sandbox does not start'
 }
-# A release whose Engine does not start, as release-broken-engine files: this release with an Engine image that holds no
-# Hermes. The staged-update area updates the release before the work sandbox to it, and the update area the release
+# A release whose Engine does not start, as release-broken-engine files: this release with an Engine image whose Hermes
+# makes the data its own first, as a newer one does at its first start (#4864), and then stops. The staged-update area updates the release before the work sandbox to it, and the update area the release
 # before the Engines (#502); publish_releases runs first.
 publish_broken_engine_release() {
   docker image inspect "$alpine_image" > /dev/null 2>&1 || docker pull -q "$alpine_image" > /dev/null || fail 'pull the image the Engine that does not start is made of'
-  docker tag "$alpine_image" gtmworks-engine-broken:0.0.4 || fail 'tag an Engine image that does not start'
+  docker build -q -t gtmworks-engine-broken:0.0.4 - > /dev/null <<DOCKERFILE || fail 'build an Engine image that does not start'
+FROM $alpine_image
+RUN printf '%s\\n' '#!/bin/sh' 'for file in /opt/data/state.db /opt/data/profiles/*/state.db; do [ ! -f "\$file" ] || echo newer > "\$file"; done' 'echo newer > /opt/data/made-by-the-next-release' 'exit 1' > /usr/bin/hermes && chmod 755 /usr/bin/hermes
+DOCKERFILE
   docker build -q -t localhost:5000/gtmworks:0.0.4-broken-engine - > /dev/null <<'DOCKERFILE' || fail 'build the release whose Engine does not start'
 FROM localhost:5000/gtmworks:0.0.0-ci
 RUN sed -i '0,/^\( *image:\).*/s//\1 gtmworks-engine-broken:0.0.4/' /app/install/scripts/engine-template.yml
 DOCKERFILE
   broken_engine=$(publish 0.0.4-broken-engine) || fail 'push the release whose Engine does not start'
   ( cd "$root" && node scripts/release-assets.mjs "$broken_engine" release-broken-engine "$sandbox" "$plan_board" ) || fail 'the release files whose Engine does not start'
+}
+# A release whose Engine is the real pinned Hermes and never comes up (#4864), as release-failed-hermes files: it opens every
+# store of the Engine's data, which makes each its own release's, adds a session to it, and stops. The release-update area
+# updates the published release to it first.
+publish_failed_hermes_release() {
+  local hermes
+  hermes=$(sed -n 's/^    image: \(nousresearch[^ ]*\)$/\1/p' "$root/scripts/engine-template.yml" | head -n 1)
+  [[ -n $hermes ]] || fail 'the pinned Engine image'
+  docker image inspect "$hermes" > /dev/null 2>&1 || docker pull -q "$hermes" > /dev/null || fail 'pull the pinned Engine image'
+  local folder; folder=$(mktemp -d)
+  cat > "$folder/hermes" <<'SCRIPT'
+#!/bin/sh
+/opt/hermes/.venv/bin/python - <<'PYTHON'
+import sys
+sys.path.insert(0, "/opt/hermes")
+from pathlib import Path
+from persistence.conversation.sessions import NewSession
+from persistence_assembly import open_persistence, profile_scope
+for store in [Path("/opt/data/state.db"), *Path("/opt/data/profiles").glob("*/state.db")]:
+    if store.is_file():
+        held = open_persistence(profile_scope(home=store.parent))
+        held.sessions.create(NewSession(session_id="made-by-the-next-release", source="cli"))
+        held.close()
+        print("the next release opened", store, flush=True)
+PYTHON
+exit 1
+SCRIPT
+  printf 'FROM %s\nCOPY --chmod=755 hermes /opt/hermes/bin/hermes\n' "$hermes" > "$folder/Dockerfile"
+  docker build -q -t gtmworks-engine-failed-hermes:0.0.5 "$folder" > /dev/null || fail 'build a Hermes that opens the data and does not come up'
+  rm -rf "$folder"
+  docker build -q -t localhost:5000/gtmworks:0.0.5-failed-hermes - > /dev/null <<'DOCKERFILE' || fail 'build the release whose Hermes does not come up'
+FROM localhost:5000/gtmworks:0.0.0-ci
+RUN sed -i '0,/^\( *image:\).*/s//\1 gtmworks-engine-failed-hermes:0.0.5/' /app/install/scripts/engine-template.yml
+DOCKERFILE
+  failed_hermes=$(publish 0.0.5-failed-hermes) || fail 'push the release whose Hermes does not come up'
+  ( cd "$root" && node scripts/release-assets.mjs "$failed_hermes" release-failed-hermes "$sandbox" "$plan_board" ) || fail 'the release files whose Hermes does not come up'
 }
 # Every file of an install belongs to the user who ran it. Only a Docker whose `--user $(id -u)` is that same user can show
 # it: ./ci.sh install, whose Docker machine sits inside rootless Docker, sets INSTALL_LANE_FOREIGN_OWNER and the check is
@@ -571,8 +636,34 @@ agents_containers() {
 # What first happened to the install's worker since the time given (#4490): `create` when the app's own start made the new
 # one while the old still ran, `die` when it was stopped before that, nothing when it was left alone.
 worker_first_event() {
-  docker events --since "$1" --until "$(date +%s)" --filter type=container --filter label=com.docker.compose.project=gtmworks-install \
-    --filter label=com.docker.compose.service=worker --filter event=create --filter event=die --format '{{.Action}}' | head -n 1
+  sleep 1
+  kill "$worker_events_pid" 2> /dev/null || true
+  head -n 1 "$RUNNER_TEMP/worker-events"
+}
+# Followed as they happen: Docker keeps only its last few hundred events, and the health checks of Engines that start fill
+# them before an update ends (#4864).
+watch_worker_events() {
+  docker events --filter type=container --filter label=com.docker.compose.project=gtmworks-install \
+    --filter label=com.docker.compose.service=worker --filter event=create --filter event=die --format '{{.Action}}' > "$RUNNER_TEMP/worker-events" &
+  worker_events_pid=$!
+  sleep 1
+}
+# A published release installed from its own files in $1. Its installer is what was published and cannot be mended: one from
+# before #983 (v0.3.0) does not repeat migrations that Postgres rolled back on a deadlock with its own worker, but ends
+# saying "run the install command again" (#5445). So the proof does what that Owner is told, five runs in all as the
+# installers since do by themselves, and only then: any other failure, or a deadlock an installer that repeats them
+# could not get past, fails the install at once.
+install_published() {
+  local log="$RUNNER_TEMP/published-install.log" run status
+  for run in 1 2 3 4 5; do
+    sh "$1/install.sh" 2>&1 | tee "$log"
+    status=${PIPESTATUS[0]}
+    [[ $status != 0 ]] || return 0
+    if grep -q 'deadlock detected' "$1/install.sh" || ! grep -q 'ERROR:  deadlock detected' "$log" \
+      || ! grep -q 'cutover migrations did not apply: run the install command again' "$log"; then return "$status"; fi
+    [[ $run == 5 ]] || echo "The published installer's cutover met a deadlock: running the install command again, as it says (run $((run + 1)) of 5)."
+  done
+  return "$status"
 }
 # One Engine's Company's exit (#394), derived from the Engine's container name as its sandbox is.
 exit_of() { printf '%s' "$1" | sed 's/^gtmworks-engine-/gtmworks-exit-/'; }
@@ -600,7 +691,7 @@ sys.exit(0 if env_write_refusal("HERMES_WRITE_SAFE_ROOT", "set") else 1)' || ret
 from hermes_cli.config import load_config
 config = load_config()
 sys.exit(0 if config["terminal"]["backend"] == "ssh" and set(sys.argv[1:]) <= set(config["agent"]["disabled_toolsets"]) else 1)' \
-    browser tts project desktop_ui catalog onboarding
+    tts project desktop_ui catalog onboarding
 }
 # Every address a container has, on every network it joins, comma-separated.
 addresses_of() { docker inspect -f '{{range .NetworkSettings.Networks}}{{println .IPAddress}}{{end}}' "$1" | grep . | paste -sd, -; }

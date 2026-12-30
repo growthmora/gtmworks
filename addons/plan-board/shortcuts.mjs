@@ -35,6 +35,6 @@ export const shortcuts=Object.freeze([
  {title:'scClearFiltersTitle',keys:['X']},
  {title:'scShortcutsTitle',keys:['?']},
  {title:'scMentionTitle',keys:['@']},
- {title:'scUndoTitle',keys:['Z','Shift Z','R']},
+ {title:'scUndoTitle',said:'scUndoSaid',keys:['Z','Shift Z','R']},
  {title:'scScrollTitle',keys:['Shift','Scroll']},
 ]);

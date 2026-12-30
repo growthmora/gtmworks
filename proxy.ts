@@ -5,6 +5,7 @@ import { personAction } from './lib/person-use.mjs';
 import { tokenClaims } from './lib/session-token.mjs';
 import { drawnForHeader, drawnForAnother } from './lib/drawn-for.mjs';
 import { chatsHome, chatsHomeOf } from './lib/chats-home.mjs';
+import { crossSiteWrite } from './lib/app-origin.mjs';
 
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
   // An Outside assistant's client reads the protected resource metadata at RFC 9728's well-known path (#2134, ADR 0051).
@@ -16,6 +17,10 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     url.pathname = `/well-known/oauth-protected-resource${request.nextUrl.pathname.slice(wellKnown.length)}`;
     return NextResponse.rewrite(url);
   }
+  // A page of another site writes nothing here in the name of who is signed in: asked once for every route of `/api`, one
+  // added later included (each asks it again where it answers in words of its own). A server action is Next's to ask.
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.nextUrl.pathname.startsWith('/api/') && crossSiteWrite(request.headers))
+    return NextResponse.json({ error: 'notAllowed' }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
   let response = NextResponse.next({ request });
   // A request with no session cookie has none to refresh and no person's action to note: skip building a Supabase client.
   if (!request.cookies.getAll().some(cookie => cookie.name.startsWith('sb-') && cookie.name.includes('-auth-token'))) return response;
@@ -63,5 +68,5 @@ export const config = {
   // The manifest, like the mark, is fetched with no cookies, so it skips the session refresh (#453). /api/session reads the
   // session itself, asked again and again just after sign-in (#2438), so it is read there once, not here as well; so does
   // /api/install-use, which marks the install used itself (#2889).
-  matcher: ['/((?!api/health|api/config|api/session|api/install-use|api/client-errors|api/waits|api/plan-board-email|api/agent-events|api/plan-board/agent|api/plan-board/member|api/agent-reports|_next/static|_next/image|favicon.ico|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  matcher: ['/((?!api/health|api/config|api/session|api/install-use|api/client-errors|api/waits|api/plan-board-email|api/agent-events|api/plan-board/agent|api/plan-board/member|api/agent-reports|api/agent-recall|api/agent-whiteboards|api/agent-question-tool|_next/static|_next/image|favicon.ico|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
 };

@@ -1,0 +1,8 @@
+{
+ "issue": 5387,
+ "date": "2026-12-27",
+ "en": {
+  "title": "What an Agent answers just after you leave its chat is told",
+  "body": "Leave a private chat while its Agent is still at work, and whatever comes next is marked in the side panel and on its tab, even when it lands the moment you left. Before, it could count as read and pass unseen."
+ }
+}

@@ -1,4 +1,5 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { running, type InstallUpdateState } from '@/lib/update-progress.mjs';
@@ -35,7 +36,7 @@ export default function InstallUpdate({initial,onAsked}:{initial?:InstallUpdateS
  const [problem,setProblem]=useState<'updateRequestFailed'|'updateButtonOff'|'updateFailedRecently'|null>(null);
  // The window passes each state it follows: a later one replaces this one, save a request this button recorded that the
  // state passed has not caught up with yet, so Update now does not come back while the request waits for the host.
- const [given,setGiven]=useState(initial);
+ const [given,setGiven]=useState(initial); const [reads]=useState(readOrder);
  if(initial!==given) {
   setGiven(initial);
   const ahead=!!update&&running(update.state)&&!running(initial?.state??'idle')&&(update.attempt??0)>(initial?.attempt??0);
@@ -43,10 +44,8 @@ export default function InstallUpdate({initial,onAsked}:{initial?:InstallUpdateS
  }
  useEffect(()=>{
   if(initial!==undefined) return;
-  let live=true;
-  void readState().then(state=>{ if(live) setUpdate(state); });
-  return ()=>{ live=false; };
- },[initial]);
+  return reads.ask(()=>readState(),setUpdate,{failed:()=>setUpdate(null)});
+ },[initial,reads]);
  useEffect(()=>{
   const closed=()=>setSeen(seenNow());
   window.addEventListener(seenEvent,closed);
@@ -59,7 +58,8 @@ export default function InstallUpdate({initial,onAsked}:{initial?:InstallUpdateS
    const response=await fetch('/api/install-update',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});
    const body=await response.json().catch(()=>({})) as {state?:InstallUpdateState['state'],attempt?:number,generation?:number,error?:string};
    if(response.ok&&(body.state==='requested'||body.state==='updating')) {
-    setAsking(false); setUpdate({...update,state:body.state,attempt:body.attempt,generation:body.generation??update.generation});
+    // The request recorded is the newest state: a read asked before it does not bring Update now back.
+    reads.fence(); setAsking(false); setUpdate({...update,state:body.state,attempt:body.attempt,generation:body.generation??update.generation});
     window.dispatchEvent(new CustomEvent<AskedDetail>(askedEvent,{detail:{state:body.state,attempt:body.attempt,generation:body.generation}}));
     onAsked?.();
    } else setProblem(body.error==='updateButtonOff'||body.error==='updateFailedRecently'?body.error:'updateRequestFailed');

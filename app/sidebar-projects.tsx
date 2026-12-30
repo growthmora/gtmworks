@@ -1,6 +1,8 @@
 'use client';
+import { readOrder } from '@/lib/read-order';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { openPage } from '@/app/beside-store';
 import { useI18n } from '@/lib/i18n-client';
 import { noChange } from '@/lib/hydrated';
 import { counted } from '@/lib/i18n.mjs';
@@ -111,12 +113,12 @@ export default function SidebarProjects({slug,chats:drawn,person}:{slug:string,c
  // A new Conversation in a project makes it the Agent's active one in the Engine, as the Desktop's sidebar does.
  const startIn=(project:{agent:string,id:string})=>{
   void act({agent:project.agent,act:'active',id:project.id,on:true}).then(()=>refresh());
-  router.push(`/c/${slug}/chat/${project.agent}?project=${encodeURIComponent(project.id)}`);
+  const at=`/c/${slug}/chat/${project.agent}?project=${encodeURIComponent(project.id)}`; openPage(at,router.push);
  };
  const remove=async(project:Placed)=>{
   setDeleting(null);
   if(!await change(project,{act:'delete'})) return;
-  toast(t('projectDeleted',project.name),{icon:'trash',action:{label:t('boardUndo'),run:()=>{
+  toast(t('projectDeleted',project.name),{icon:'trash',action:{label:t('boardUndo'),undoes:true,run:()=>{
    // Made again with its name and colour, and hidden again if it was: the Engine gives it a new id.
    void act({agent:project.agent,act:'make',folder:project.folder,name:project.name,...(project.color?{color:project.color}:{})}).then(async answer=>{
     if(!answer.ok) failed(answer.error);
@@ -242,13 +244,14 @@ function DeleteProject({project,cancel,confirm}:{project:Placed,cancel:()=>void,
 type Folder={name:string,project:string|null};
 // A folder of an Agent's work folder, opened as a project (design: picker): whose work folder, where in it, its
 // folders, each a choice unless it is already a project; a folder's chevron opens it. "Open as a project" makes it one,
-// named after the folder, and opens a new Conversation in it.
+// named after the folder, and opens a new Conversation in it. An Agent with no folder at all says where one is made
+// (#5472): the Agent's page, which draws its "New folder" for an Administrator or a Manager only.
 function FolderPicker({close,opened}:{close:()=>void,opened:(name:string,made:{agent:string,id:string})=>void}) {
  const {t}=useI18n(); const projects=useProjects(); const box=useModal();
  const agents=(projects?.read?.agents??[]).filter(agent=>!agent.unreachable);
  const [agent,setAgent]=useState(agents[0]?.agent??'');
  const [at,setAt]=useState('');
- const [read,setRead]=useState<{key:string,folders?:Folder[],error?:string}|null>(null);
+ const [read,setRead]=useState<{key:string,folders?:Folder[],error?:string}|null>(null); const [reads]=useState(readOrder);
  const [made,setMade]=useState<string|null>(null);
  const [chosen,setChosen]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
@@ -261,15 +264,13 @@ function FolderPicker({close,opened}:{close:()=>void,opened:(name:string,made:{a
  const go=(nextAgent:string,nextAt:string)=>{ setAgent(nextAgent); setAt(nextAt); setChosen(null); setMade(null); };
  useEffect(()=>{
   if(!agent||!company) return;
-  let gone=false;
-  const query=new URLSearchParams({company,intent:'folders',agent,folder:at});
-  void fetch(`/api/projects?${query}`,{cache:'no-store'}).then(async answer=>{
+  const query=new URLSearchParams({company,intent:'folders',agent,folder:at}), key=`${agent} ${at}`;
+  return reads.ask(async signal=>{
+   const answer=await fetch(`/api/projects?${query}`,{cache:'no-store',signal});
    const data=await answer.json().catch(()=>null) as {folders?:Folder[],error?:string}|null;
-   if(gone) return;
-   setRead(answer.ok&&Array.isArray(data?.folders)?{key:`${agent} ${at}`,folders:data.folders}:{key:`${agent} ${at}`,error:data?.error??'projectUnavailable'});
-  }).catch(()=>{ if(!gone) setRead({key:`${agent} ${at}`,error:'projectUnavailable'}); });
-  return ()=>{ gone=true; };
- },[agent,at,company]);
+   return answer.ok&&Array.isArray(data?.folders)?{key,folders:data.folders}:{key,error:data?.error??'projectUnavailable'};
+  },setRead,{failed:()=>setRead({key,error:'projectUnavailable'})});
+ },[agent,at,company,reads]);
  const shown=read?.key===place?read:null;
  const folders=shown?.folders??null; const error=made??shown?.error??null;
  const path=(folder:string)=>at?`${at}/${folder}`:folder;
@@ -287,7 +288,7 @@ function FolderPicker({close,opened}:{close:()=>void,opened:(name:string,made:{a
  let list:ReactNode;
  if(error) list=<li className="pk-li"><p className="pk-note" role="alert">{t(error)}</p></li>;
  else if(!folders) list=<li className="pk-li"><p className="pk-note" role="status">{t('projectFoldersReading')}</p></li>;
- else if(!folders.length) list=<li className="pk-li"><p className="pk-note">{t('projectFoldersNone')}</p></li>;
+ else if(!folders.length) list=<li className="pk-li"><p className="pk-note">{t('projectFoldersNone')}{!at&&` ${t('projectFoldersMake')}`}</p></li>;
  else list=folders.map(folder=>{ const selected=chosen===folder.name; return <li key={folder.name} className="pk-li">
   <button type="button" className="pk-row" role="radio" aria-checked={selected} aria-disabled={folder.project?true:undefined} onClick={()=>{ if(!folder.project) setChosen(folder.name); }}>
    <ShellIcon name="folder"/><span className="pk-row__txt"><span className="pk-row__n"><bdi>{folder.name}</bdi></span>{folder.project&&<span className="pk-row__m">{t('projectFolderTakenBy',folder.project)}</span>}</span>

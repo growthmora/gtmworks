@@ -60,6 +60,7 @@ export async function POST(request:NextRequest) {
   // for a press once the live route's next check settles the chat (#3156).
   case 'declined': return refuse('teamChatUnsettled',409);
   case 'notFound': return refuse('teamChatNotFound',404);
+  case 'buildNotAllowed': return refuse('buildNotAllowed',403);
   case 'notAllowed': return refuse('teamChatNotAllowed',403);
   case 'invalid': return refuse('teamChatAnswerFailed',400);
   default: return refuse('teamChatAnswerFailed',answered.state==='unreachable'?503:502);

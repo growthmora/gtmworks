@@ -181,6 +181,35 @@ test('Stop pauses the queue: nothing queued runs until Resume, and "Send next" s
  await expect(panel(page)).toHaveCount(0);
 });
 
+test('what is written after a Stop goes at once, and during its Turn right after it, while the messages the Stop paused wait for Resume',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh();
+ const stored=await holding(page,conversation);
+ await send(page,'REPLY from before one');
+ await send(page,'REPLY from before two');
+ await page.getByRole('button',{name:'Stop Ads'}).click();
+ await expect(page.getByText('Ads was stopped before replying')).toBeVisible({timeout:20000});
+ await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0,{timeout:20000});
+ // Nothing runs: the message goes at once, with no press on the queue.
+ await send(page,'DELAY 60\nREPLY another way');
+ await expect.poll(()=>sentToEngine(stored).slice(1),{timeout:20000}).toEqual(['DELAY 60\nREPLY another way']);
+ await expect(page.getByRole('button',{name:'Stop Ads'})).toBeVisible({timeout:20000});
+ // One more while it works is marked Next beside the paused ones, after a reload too, and goes as the Turn ends.
+ await send(page,'REPLY and then this');
+ await expect(panel(page).locator('.queue__toggle')).toHaveText(/3 queued.*Paused.*Next.*REPLY and then this/);
+ await page.reload();
+ await expect(panel(page).locator('.queue__toggle')).toHaveText(/3 queued.*Paused.*Next.*REPLY and then this/,{timeout:20000});
+ release(stored);
+ await expect(replies(page)).toHaveText([/stopped before replying/,/another way/,/and then this/],{timeout:40000});
+ await opened(page);
+ await expect(queued(page)).toHaveText(['REPLY from before one','REPLY from before two']);
+ await expect(panel(page)).toContainText('Paused');
+ await panel(page).getByRole('button',{name:'Resume'}).click();
+ await expect(replies(page).last()).toHaveText(/from before two/,{timeout:40000});
+ expect(sentToEngine(stored).slice(2)).toEqual(['REPLY and then this','REPLY from before one','REPLY from before two']);
+ await expect(panel(page)).toHaveCount(0);
+});
+
 test('a message sent while a reply waits for its rate limit\'s reset is held, then sent once that reply ends',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
@@ -324,8 +353,9 @@ test('a queued message the Engine took whose answer was lost is asked again unde
  await page.reload();
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(replies(page)).toHaveText([/first answer/,/taken once/],{timeout:30000});
- await expect(panel(page)).toHaveCount(0);
+ // The page draws the message as queued while it asks again, so the panel is looked for after the ask: before it, none is drawn yet.
  await expect.poll(()=>asks.length,{timeout:30000}).toBeGreaterThan(0);
+ await expect(panel(page)).toHaveCount(0);
  expect(asks.map(body=>body.sendKey)).toEqual(asks.map(()=>handOffs.key));
  expect(asks.map(body=>body.again)).toEqual(asks.map(()=>true));
  expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer','REPLY taken once']);

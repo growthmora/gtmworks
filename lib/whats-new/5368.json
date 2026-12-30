@@ -1,0 +1,8 @@
+{
+ "issue": 5368,
+ "date": "2026-12-27",
+ "en": {
+  "title": "A link pressed right after first set-up opens",
+  "body": "Just after first set-up, a chat or a page you press opens at once instead of being missed while the page loads again."
+ }
+}

@@ -1,5 +1,6 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
+import zlib from 'node:zlib';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
@@ -77,7 +78,7 @@ test('an image a person attaches reaches the Agent\'s Turn and is drawn in the C
  // Drawn from the browser's own copy as it was sent (#4534), so what the reload draws below came from the Engine.
  const drawn=page.locator('.msg[data-author=person]').last().locator('.msg-files .file-thumb img');
  await expect.poll(()=>drawn.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
- expect(await drawn.getAttribute('src')).toMatch(/^blob:/);
+ await expect.poll(()=>drawn.getAttribute('src')).toMatch(/^blob:/);
  await page.reload();
  const sent=page.locator('.msg[data-author=person]').last();
  await expect(sent.locator('.bubble--user')).toHaveText('Our logo',{timeout:20000});
@@ -161,6 +162,31 @@ test('Try again on an image message with no reply sends its words as they were a
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Reply to: Look at this/,{timeout:30000});
  // Try again answers the message already drawn (#980): the Conversation holds it once, with its image.
  await expect(sent).toHaveCount(1);
+});
+
+// #5499: the retry's own row is not drawn (#980), so the page did not see that its read held the retry's reply already.
+test('Try again draws its answer once while the live words are behind the reply the session already holds',async({page})=>{
+ test.setTimeout(120000);
+ const {session}=await openConversation(page,[{role:'user',content:'Count the leads\nPARTIAL There are\nHOLD\nREPLY There are twelve leads.',timestamp:1}]);
+ const running=()=>[...fake.settings.chat.live.values()].find(chat=>chat.stored===session&&chat.running);
+ const rows=fake.settings.sessions.get(session)!.messages;
+ // The Engine has stored the reply while the last words and the end of its Turn are still on their way to the page.
+ const ahead={id:900001,role:'assistant',content:'There are twelve leads.',finish_reason:'stop',timestamp:Date.now()/1000+5};
+ const end=()=>{ const at=rows.indexOf(ahead); if(at>=0) rows.splice(at,1); const chat=running(); if(chat) fake.settings.chat.release(chat.live); };
+ try {
+  await page.locator('[data-outcome=no-reply]').getByRole('button',{name:'Try again'}).click();
+  const agent=page.locator('.msg[data-author=agent]');
+  await expect(page.locator('.msg[data-live]')).toContainText('There are',{timeout:30000});
+  rows.push(ahead);
+  await expect(agent.filter({hasText:'There are twelve leads.'})).toBeVisible({timeout:30000});
+  await expect(agent,'the stored reply alone, not the live one beside it').toHaveCount(1);
+  expect(running(),'its Turn is still open').toBeTruthy();
+  // The Turn's own end changes nothing: one answer, under the message drawn once.
+  end();
+  await expect.poll(()=>!!running()).toBe(false);
+  await expect(agent).toHaveText(/There are twelve leads\./);
+  await expect(page.locator('.msg[data-author=person]')).toHaveCount(1);
+ } finally { end(); }
 });
 
 test('a message of images alone shows each image and none of the Engine\'s own words, and one the Engine no longer keeps does not open',async({page})=>{
@@ -270,7 +296,7 @@ test('a file named alone on its line opens from the folder of the path above it,
  await expect(reply.locator('[data-outcome=file-missed]')).toHaveCount(0);
  const cover=reply.locator('.reply-media__image');
  await expect.poll(()=>cover.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
- expect(await cover.getAttribute('src')).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-1$`));
+ await expect.poll(()=>cover.getAttribute('src')).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-1$`));
 });
 
 test('with the work sandbox stopped the Agent\'s file is listed and says it cannot be read now',async({page})=>{
@@ -283,7 +309,7 @@ test('with the work sandbox stopped the Agent\'s file is listed and says it cann
   await expect(reply.locator('.msg-files--reply a')).toHaveCount(0);
   await expect(reply.locator('[data-outcome=file-not-now]').first()).toHaveText('report.pdf can’t be read now: the work sandbox is stopped.');
   const key=(await reply.locator('.msg-files--reply [data-file]').first().getAttribute('data-file'))!;
-  expect((await page.request.get(`/c/rs-learning/files/conversation/${conversation}/${key}`)).status()).toBe(503);
+  expect((await page.request.get(`/c/rs-learning/files/conversation/${conversation}/${key}`,{failOnStatusCode:false})).status()).toBe(503);
  } finally { fake.settings.sandboxDown=false; }
 });
 
@@ -331,6 +357,34 @@ test('with the work sandbox stopped a picture or video the Engine generated stil
   expect([part.status(),part.headers()['content-range']]).toEqual([206,`bytes 0-9/${webm.length}`]);
   expect(Buffer.from(await part.body())).toEqual(webm.subarray(0,10));
  } finally { fake.settings.sandboxDown=false; fake.settings.files.delete(generated); fake.settings.files.delete(videos); }
+});
+
+/** A PNG of one colour, `side` by `side`. The browser checks its checksums, and zlib's crc32 writes them. */
+function square(side:number) {
+ const chunk=(type:string,data:Buffer)=>{ const head=Buffer.alloc(4); head.writeUInt32BE(data.length); const typed=Buffer.concat([Buffer.from(type,'ascii'),data]); const tail=Buffer.alloc(4); tail.writeUInt32BE(zlib.crc32(typed)); return Buffer.concat([head,typed,tail]); };
+ const header=Buffer.alloc(13); header.writeUInt32BE(side,0); header.writeUInt32BE(side,4); header[8]=8; header[9]=2;
+ const row=Buffer.concat([Buffer.from([0]),Buffer.alloc(side*3,0x5a)]);
+ return Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),chunk('IHDR',header),chunk('IDAT',zlib.deflateSync(Buffer.concat(Array(side).fill(row)))),chunk('IEND',Buffer.alloc(0))]);
+}
+test('a picture is drawn as wide as it is, never blown up, and a large one 480 px at most, on a phone within the screen (#4665)',async({page})=>{
+ test.setTimeout(120000);
+ const work=`/opt/data/work/${profile}`; const before=fake.settings.files.get(work)!;
+ const pictures={'icon.png':64,'middle.png':400,'large.png':1200};
+ fake.settings.files.set(work,[...before,...Object.entries(pictures).map(([name,side])=>({name,size:square(side).length}))]);
+ for(const [name,side] of Object.entries(pictures)) fake.settings.fileBytes.set(`${work}/${name}`,{body:new Uint8Array(square(side)),type:'image/png'});
+ try {
+  await openConversation(page,[{role:'user',content:'Make them',timestamp:1},
+   {role:'assistant',content:`Here they are.\n${Object.keys(pictures).map(name=>`MEDIA:/work/${profile}/${name}`).join('\n')}`,finish_reason:'stop',timestamp:2}]);
+  const images=page.locator('.msg[data-author=agent] .reply-media__image');
+  await expect(images).toHaveCount(3,{timeout:20000});
+  for(const at of [0,1,2]) { await images.nth(at).scrollIntoViewIfNeeded(); await expect.poll(()=>images.nth(at).evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(Object.values(pictures)[at]); }
+  const sizes=()=>images.evaluateAll(all=>all.map(one=>{ const {width,height}=one.getBoundingClientRect(); return [Math.round(width),Math.round(height)]; }));
+  await expect.poll(sizes).toEqual([[64,64],[400,400],[480,480]]);
+  await page.setViewportSize({width:390,height:844});
+  await expect.poll(async()=>(await sizes())[0]).toEqual([64,64]);
+  const [,middle,large]=await sizes(); expect(large[0]).toBeLessThan(390); expect(middle[0]).toBeLessThanOrEqual(Math.min(400,large[0])); expect(large[0]).toBe(large[1]);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ } finally { fake.settings.files.set(work,before); }
 });
 
 // #2481: the Agent works in the Company's shared folder (`/work/cs-<company>/marketing/`), so what it makes there is its
@@ -418,13 +472,13 @@ test('the Files tab of a Conversation lists its files newest first, each opening
  await expect(section).toHaveAccessibleName('Files 4',{timeout:20000});
  const rows=section.getByRole('listitem');
  await expect(rows.locator('.panel-row__t')).toHaveText(['report.pdf','cover.png','gone.txt','image-1']);
- await expect(rows.nth(0).locator('.panel-row__d')).toHaveText(/^PDF · 14 B · \w{3}, Jan 2$/);
- await expect(rows.nth(1).locator('.panel-row__d')).toHaveText(new RegExp(`^PNG · ${png.length} B · \\w{3}, Jan 2$`));
+ await expect(rows.nth(0).locator('.panel-row__d')).toHaveText(/^PDF · 14 B · \w{3}, Jan 2, 1970$/);
+ await expect(rows.nth(1).locator('.panel-row__d')).toHaveText(new RegExp(`^PNG · ${png.length} B · \\w{3}, Jan 2, 1970$`));
  // A file the reply named that its folder no longer holds says so by its name; a tag outside the folder is never listed.
  await expect(rows.nth(2).locator('.panel-row__d')).toHaveText('gone.txt is no longer in the agent’s folder.');
  await expect(rows.nth(2).getByRole('link')).toHaveCount(0);
- await expect(rows.nth(3).locator('.panel-row__d')).toHaveText(/^Image · \w{3}, Jan 1$/);
- expect(await page.locator('.msg [data-file]').count(),'the thread came with the page, its read still held').toBe(4);
+ await expect(rows.nth(3).locator('.panel-row__d')).toHaveText(/^Image · \w{3}, Jan 1, 1970$/);
+ await expect.poll(()=>page.locator('.msg [data-file]').count(),'the thread came with the page, its read still held').toBe(4);
  releaseThread();
  expect(await section.innerHTML()).not.toMatch(/\/work\/|\/opt\/data|secrets|co-/);
  // Each row is the thread's own address for the same file, with the same bytes. The panel and the thread are read apart,

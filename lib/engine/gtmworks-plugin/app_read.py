@@ -2,16 +2,16 @@
 
 The App's connection lives in the gateway's process, so a read is a route on the gateway's own listener, added with the
 Engine's ``register_platform_handler`` and calling the App through ``ctx.call_mcp`` (docs/engine-probes/app-read.md). Each
-App's own reads are a module of their own: ad_spend.py (Meta Ads), sales.py (Odoo) and odoo_records.py (Odoo, for a
-Routine's look, #4204, whose routes are routine_looks.py's).
+App's own reads are a module of their own: ad_spend.py (Meta Ads), sales.py (Odoo), visits.py (Google Analytics, #5160) and
+odoo_records.py (Odoo, for a Routine's look, #4204, whose routes are routine_looks.py's).
 
 A request names ``company``, the Company's main profile, and ``profiles``, its Agents' profiles, both named by gtmworks,
 which alone knows whose they are and which Role may ask (app/api/numbers). It may name ``zone``, its reader's time zone, whose
 days are the Company's while its main profile has none set (#4341). What a module keeps, it keeps in the main
 profile's plugin data, so no Company reads another's; gtmworks's database holds none of it (ADR 0039).
 
-The Engine's allowlist (scripts/engine-managed.yml ``mcp_allowlist``) names servers, not tools, so the tools that may be
-called are READS below, checked before every call. What an App answers beside the figures is never read or followed.
+The Engine's allowlist (scripts/engine-managed.yml ``mcp_allowlist``) names servers, not tools, so the tools a read may
+call are READS below, checked before every call. The one App this plugin writes to is not read here: vercel_env.py (#5331). What an App answers beside the figures is never read or followed.
 
 It leans on private names of the Engine, which docs/engine-probes/app-read/run.sh runs again at each bump of the pin: the
 listener's ``_check_auth`` and ``gateway.run._profile_runtime_scope``.
@@ -27,16 +27,16 @@ import logging
 import re
 import threading
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, time as clock_time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-NAME = "gtmworks"
-# Every tool gtmworks may call with no model, by App. A tool that writes or spends is never added here.
+# Every tool a read may call, by App. A tool that writes or spends is never added here.
 READS = {
     "meta-ads": ("ads_get_ad_accounts", "ads_get_ad_entities"),
     "odoo": ("aggregate_records", "get_fields", "search_records", "list_models"),
+    "google-analytics": ("get_account_summaries", "run_report"),
 }
 DAYS = (7, 30)
 # A reading is given again for this long before the App is asked again.
@@ -69,8 +69,9 @@ class Refused(Exception):
     """A read gtmworks will not make: a tool that is not in READS, or one a module's own rules refuse."""
 
 
-def read_tool(call, server: str, tool: str, arguments: dict) -> dict:
-    """One allowed read tool's answer as an object. `call(server, tool, arguments)` is the Engine's ``call_mcp``."""
+def read_tool(call, server: str, tool: str, arguments: dict, shape: type = dict):
+    """One allowed read tool's answer, an object or, with `shape`, a list. `call(server, tool, arguments)` is the Engine's
+    ``call_mcp``."""
     if tool not in READS.get(server, ()):
         raise Refused(f"{server}/{tool}")
     try:
@@ -78,6 +79,11 @@ def read_tool(call, server: str, tool: str, arguments: dict) -> dict:
     except Exception as error:
         logger.warning("gtmworks: %s/%s could not be called: %s", server, tool, type(error).__name__)
         raise Unread("call") from error
+    return body_of(said, shape)
+
+
+def body_of(said, shape: type | tuple[type, ...] = dict):
+    """What an App answered a ``call_mcp`` with, whole and of this shape; Unread otherwise, with the App's own error in ``said``."""
     if isinstance(said, dict) and said.get("ok") is False and isinstance(said.get("error"), str):
         raise Unread("answer", said["error"])
     if isinstance(said, dict) and said.get("truncated"):
@@ -90,7 +96,7 @@ def read_tool(call, server: str, tool: str, arguments: dict) -> dict:
                 body = json.loads(body)
             except ValueError:
                 continue
-        if isinstance(body, dict):
+        if isinstance(body, shape):
             return body
     raise Unread("shape")
 
@@ -126,6 +132,14 @@ def days_in(span: dict) -> list[str]:
     return [(since + timedelta(days=after)).isoformat() for after in range((until - since).days + 1)]
 
 
+def other_days(name: str | None, here, span: dict) -> bool:
+    """Whether days cut in the time zone called `name` are not the days cut in `here`."""
+    def cut(zone) -> list[float]:
+        days = [date.fromisoformat(day) for day in days_in(span)]
+        return [datetime.combine(day, clock_time(), zone).timestamp() for day in [*days, days[-1] + timedelta(days=1)]]
+    return name is None or cut(ZoneInfo(name)) != cut(here)
+
+
 def by_day(rows: list | None, whole: bool, span: dict) -> list | None:
     """A value for each day of a period, from the rows an App gave. Apps leave a day with nothing out, so a day with no row
     is a zero, but only when the rows are the whole of the period's total: otherwise nobody knows which day is missing, and
@@ -145,8 +159,8 @@ def by_channel(rows: list | None, whole: bool) -> list | None:
 
 def plugin_data():
     """The plugin's own database in the profile whose scope is entered."""
-    from plugins.plugin_storage import plugin_db
-    db = plugin_db(NAME)
+    from . import store
+    db = store.opened()
     db.execute("CREATE TABLE IF NOT EXISTS app_readings (key TEXT PRIMARY KEY, at REAL NOT NULL, said TEXT NOT NULL)")
     return db
 
@@ -199,6 +213,15 @@ class Company:
         except Exception as error:
             raise Unread(type(error).__name__) from error
 
+    def _through_any(self, first: str, read) -> dict:
+        """`read(call, profile)` through the sign-in of `first`, then through the others, with whose it was."""
+        for profile in sorted(self.holders, key=lambda name: name != first):
+            try:
+                return {**self._through(profile, lambda call: read(call, profile)), "profile": profile}  # noqa: B023
+            except Unread as unread:
+                logger.info("gtmworks: %s could not be read through %s: %s %s", self.APP, profile, unread, unread.said or "")
+        raise Unread("app")
+
     @contextlib.contextmanager
     def _alone(self, what: str = ""):
         """Two people who open the page together ask the App once: the second is given what the first read. The charts and
@@ -219,6 +242,11 @@ class Company:
         if row and (row[0] > asked or not fresh and asked - row[0] < KEPT_FOR):
             return {**json.loads(row[1]), "at": row[0]}
         return None
+
+    def _kept_own(self, key: str, asked: float, fresh: bool = False) -> dict | None:
+        """A reading is the sign-in's that made it: with the App off for that Agent since, it is not given again."""
+        kept = self._kept(key, asked, fresh)
+        return kept if kept and kept.get("profile") in self.holders else None
 
     def _keep(self, key: str, said: dict) -> dict:
         at = self.clock()
@@ -268,6 +296,16 @@ def days_of(body: dict) -> int:
     return body["days"]
 
 
+def app_call(ctx):
+    """The Engine's ``call_mcp`` for the profile the caller is in. Hermes makes a plugin's call in the home its context was made
+    for, whichever profile's scope it is called in (hermes_cli/plugins_context.py ``call_mcp``), and the routes and looks of
+    this plugin run in the one gateway for every profile, on the context of the Engine's own."""
+    def call(*args, **kwargs):
+        from hermes_cli.plugins import get_plugin_manager
+        return type(ctx)(ctx.manifest, get_plugin_manager()).call_mcp(*args, **kwargs)
+    return call
+
+
 def serve(ctx, kind, routes: dict[str, str], answer) -> None:
     """Adds `routes` (path to act) to the gateway's listener for the App of `kind`, a Company class. `answer(body, act,
     company_of)` gives a route's answer, or raises ValueError when the request is not one it answers."""
@@ -280,7 +318,7 @@ def serve(ctx, kind, routes: dict[str, str], answer) -> None:
         if not homes[main].is_dir():
             raise ValueError("company")
         holders = [name for name, home in homes.items() if home.is_dir() and kind.APP in apps.held(home)]
-        return kind(main, holders, lambda name: _profile_runtime_scope(homes[name]), ctx.call_mcp, now=lambda: now(reader_zone),
+        return kind(main, holders, lambda name: _profile_runtime_scope(homes[name]), app_call(ctx), now=lambda: now(reader_zone),
                     seconds=until - time.monotonic())
 
     def wire(app, adapter) -> None:

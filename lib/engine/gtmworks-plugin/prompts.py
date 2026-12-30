@@ -2,11 +2,11 @@
 
 The Engine builds a session's system prompt once, the auto-loaded shared Skills in it (skills.auto_load), and replays the
 stored prompt on every later turn, so an edit of the Company knowledge never reaches a session that was open before it.
-Hermes has its own way to make continuing sessions rebuild: a profile-wide refresh epoch in the profile's own state.db
-(hermes_state_prompt_refresh.py `request_prompt_refresh`, what `hermes sessions refresh-prompts` records), which each
+Hermes has its own way to make continuing sessions rebuild: a profile-wide refresh epoch in the profile's own store
+(its storage interface's `sessions.request_prompt_refresh`, what `hermes sessions refresh-prompts` records), which each
 session whose stored prompt predates it adopts once, on its next turn (agent/prompt_refresh.py). The Engine's management
 listener has no route to it, so the plugin's route (dashboard/plugin_api.py) records it, through the Engine's own shared
-store of each profile's state.db (hermes_state_registry), in every Agent profile of the Engine: the main Agent's
+store of each profile (session_store.py), in every Agent profile of the Engine: the main Agent's
 (`co-…`) and each Agent's own (`ag-…`). A profile with no state.db yet has no session to refresh and is left as it is.
 Only the profile-wide epoch is recorded: a request that names a session, or anything else, is refused. A profile whose
 state.db cannot be written does not keep the others from theirs; the request then fails, naming it, so the person is
@@ -35,9 +35,8 @@ SEEN = "prompt-texts"
 def _engine():
     import types
     from hermes_cli import profiles
-    import hermes_state_registry
-    return types.SimpleNamespace(profiles=profiles.list_profiles, acquire=hermes_state_registry.acquire,
-                                 release=hermes_state_registry.release)
+    from . import session_store
+    return types.SimpleNamespace(profiles=profiles.list_profiles, acquire=session_store.acquire, release=session_store.release)
 
 
 def refresh(asked=None, *, engine=None) -> list[dict]:
@@ -51,13 +50,13 @@ def refresh(asked=None, *, engine=None) -> list[dict]:
         name = str(getattr(profile, "name", ""))
         if not AGENT.match(name):
             continue
-        path = pathlib.Path(getattr(profile, "path")) / "state.db"
-        if not path.is_file():
+        home = pathlib.Path(getattr(profile, "path"))
+        if not (home / "state.db").is_file():
             continue
         try:
-            db = engine.acquire(path)
+            db = engine.acquire(home)
             try:
-                epoch = db.request_prompt_refresh(None)
+                epoch = db.refresh_prompts()
             finally:
                 engine.release(db)
         except Exception:  # noqa: BLE001 - one profile's store must not keep the rest from their refresh
@@ -85,13 +84,12 @@ def renew(home, texts, *, engine=None) -> bool:
     try:
         if seen.is_file() and seen.read_text(encoding="utf-8") == digest:
             return False
-        store = home / "state.db"
-        asked = store.is_file()
+        asked = (home / "state.db").is_file()
         if asked:
             engine = engine or _engine()
-            db = engine.acquire(store)
+            db = engine.acquire(home)
             try:
-                db.request_prompt_refresh(None)
+                db.refresh_prompts()
             finally:
                 engine.release(db)
         seen.parent.mkdir(parents=True, exist_ok=True)

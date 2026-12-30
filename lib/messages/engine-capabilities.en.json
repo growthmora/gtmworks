@@ -85,7 +85,7 @@
   "cap.computerUse": "Computer use and the Agent’s screen",
   "cap.browser": "Browser toolset",
   "cap.liveChrome": "Connect a live Chrome",
-  "cap.vault": "Browser login vault and 1Password",
+  "cap.vault": "Browser login vault, without 1Password",
   "cap.subAgents": "Sub-agents: model, how many, depth, effort",
   "cap.subAgentRouting": "Sub-agent backends and routing",
   "cap.running": "Live list of running sub-agents and processes",

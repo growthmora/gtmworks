@@ -109,18 +109,18 @@ test('the Task window\'s More menu deletes the Task after one confirmation, and 
  const window=page.getByRole('dialog',{name:'Idea with no Agent'});
  await expect(window).toBeVisible();
  await window.getByRole('button',{name:'More'}).click();
- // The keyboard walks the menu: the first item has the focus, ArrowDown reaches Delete and ArrowUp goes back round to it.
+ // The keyboard walks the menu: the first item has the focus, ArrowUp goes round to Delete, the last, and ArrowDown back.
  await expect(window.getByRole('menuitem',{name:'Archive the task'})).toBeFocused();
- await page.keyboard.press('ArrowDown');
- await expect(window.getByRole('menuitem',{name:'Delete the task'})).toBeFocused();
  await page.keyboard.press('ArrowUp');
+ await expect(window.getByRole('menuitem',{name:'Delete the task'})).toBeFocused();
+ await page.keyboard.press('ArrowDown');
  await expect(window.getByRole('menuitem',{name:'Archive the task'})).toBeFocused();
  await window.getByRole('menuitem',{name:'Delete the task'}).click();
  const dialog=confirmOf(page,/^Delete this task for good\?/);
  await expect(dialog).toContainText('Idea with no Agent');
  await dialog.getByRole('button',{name:'Delete for good'}).click();
  await expect(window).toHaveCount(0);
- await expect(page).toHaveURL(/\/work\/kanban$/);
+ await expect(page).toHaveURL(/\/work\/kanban\?board=default$/);
  await expect(onBoard(page,cards.loose)).toHaveCount(0);
  expect(deleteCalls()).toEqual([cards.trashed,cards.loose]);
  expect(held(cards.loose)).toBe(false);

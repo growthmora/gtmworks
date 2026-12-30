@@ -251,7 +251,7 @@
  "alias.make": "make ميك اتمتة",
  "use.buffer": "Schedule and publish content on social.",
  "alias.buffer": "buffer بافر سوشيال نشر",
- "use.hootsuite-content": "Schedule and publish content.",
+ "use.hootsuite-content": "Prepare drafts that a person publishes in Hootsuite.",
  "alias.hootsuite-content": "hootsuite content هوت سويت نشر",
  "use.hootsuite-inbox": "The message and comment inbox.",
  "alias.hootsuite-inbox": "hootsuite inbox هوت سويت رسائل",
@@ -327,6 +327,7 @@
  "toolsListed": "Tools it lists",
  "toolsNone": "The server listed no tools.",
  "toolsFailed": "The server did not answer.",
+ "toolsUnreached": "The server lists its tools but could not read from its service.",
  "add": "Add",
  "adding": "Adding…",
  "remove": "Remove",
@@ -393,5 +394,6 @@
  "argsNote": "Anyone who talks to the agents can read these. Put keys under Keys.",
  "kept": "Kept only by the engine, never shown again.",
  "guideFirst": "First set up {0} in the work sandbox",
+ "guideKey": "Where to get the key for {0}",
  "can.app": "Reads and writes, with all its tools"
 }

@@ -144,7 +144,7 @@ mark a socket session by its stored id. Not run: the probe marked no session.
 | The list | `commands.catalog {session_id}` | `{pairs, sub, canon, commands, categories, skills, skill_count, warning, plugin_discovery_error, plugin_commands}`: 138 command pairs and the profile's 40 Skills. |
 | Completion | `complete.slash {session_id, text: "/"}` | 110 items of kind `command`, each `{text, display, meta, kind}`. |
 | Run a command | `slash.exec {session_id, command: "/help"}` | `{output}`, the list of commands as text. |
-| A Skill added while the Engine runs | `POST /api/skills?profile=chat {name, content}` on the management listener, then the same two calls | `commands.catalog` lists it (`skill_count` 41), and `complete.slash {text: "/probe-socket"}` gives `/probe-socket-skill` of kind `skill`. **No restart.** |
+| A Skill added while the Engine runs | `POST /api/skills?profile=chat {name, content}` on the management listener, then the same two calls | `complete.slash {text: "/probe-socket"}` gives `/probe-socket-skill` of kind `skill` at once. **No restart.** `commands.catalog` answers the catalogue it had, rebuilds it behind that answer (since Hermes v1.1.0, line 5.4) and, once the new one differs, tells every connected socket `skills.changed`, an event of no session with an empty payload (`tui_gateway/methods_tools.py`, `command_discovery.py`; the change watcher tells it too). The next `commands.catalog` lists the Skill (line 5.4a), so gtmworks reads an open "/" list again on that event (#5068). |
 | Run a Skill with `slash.exec` | `slash.exec {command: "/probe-socket-skill"}` | Error `4018`: "skill command: use command.dispatch for /probe-socket-skill". A Skill is sent with `command.dispatch`, which v0.23.0's Desktop calls. |
 | The whole catalogue (#1490) | `commands.catalog`, its categories but "Plugin commands" and "User commands" | 98 built-in commands in 6 categories, and 25 aliases. Kept, with each command's category and words, in `conversation-socket/commands.json`, which `tests/engine-commands.test.mjs` holds `lib/engine-commands.mjs` to: every one has a written Role. |
 | Run a Skill (#1490) | `command.dispatch {session_id, name: "probe-socket-skill", arg: "on this request …"}` | `{type: "skill", message, name, display}`. `message` is the Skill's whole text under the Engine's header (`[IMPORTANT: The user has invoked the "probe-socket-skill" skill …]`), with the request; `display` is `/probe-socket-skill on this request …`. **It runs nothing:** the client sends `message` as the turn, with `prompt.submit`, as Desktop does (`use-prompt-actions/slash.ts`). That turn ran, and the fake model was asked with the Skill's words. |
@@ -501,7 +501,8 @@ approval route to `approval.respond`.
 
 # 4. The run
 
-The lines below are the run of #1490, which added lines 5.6 to 5.13 (the whole commands catalogue and a Skill run on the
+The lines below are the run on Hermes v1.1.0, of 2026-12-24 (#4864); what the paragraphs above and beside them say of an
+older run was measured on the release of its day. Before it they were the run of #1490, which added lines 5.6 to 5.13 (the whole commands catalogue and a Skill run on the
 socket) to the probe of #1462, whose two runs printed the same answers; this run left no container, volume or network
 behind. Section 15 and line 4.10 are the run of 2026-12-05 (#1493). Section 18 (#1494) is from another run that day,
 in which sections 1 to 9 printed the same lines but 4.10. Lines 4.12 to 4.16 are the run of 2026-12-08 (#1665): a
@@ -509,13 +510,14 @@ question of three parts answered part by part, one skipped with `null`, and an a
 above give the parameters the probe sent and the shape of each answer.
 
 ```
-engine image: nousresearch/hermes-agent:v0.23.0 (nousresearch/hermes-agent@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002)
-engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+
+engine image: nousresearch/hermes-agent:v1.1.0 (nousresearch/hermes-agent@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e)
+engine nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e
 --- 1. a turn, start to end
 1.1 a socket with no token: refused
 1.1 a socket with a wrong token: refused
 1.2 gtmworks's engineSocket with the Engine key (token=) opens: yes, first frame gateway.ready
-1.3 client.capabilities {server_requests:true} answers the requests the Engine may send: approval, clarify, display.install.sudo, preview.act, preview.read, secret, setup_beat, sudo, terminal.read, theme.apply, theme.pick, tour, vault.code, vault.save_login, vault.unlock_prompt, window.read
+1.3 client.capabilities {server_requests:true} answers the requests the Engine may send: approval, clarify, device.authorize, device.cancel, device.exec, device.release, display.install.sudo, plugin.request, preview.act, preview.read, secret, setup_beat, sudo, terminal.read, theme.apply, theme.pick, tour, vault.code, vault.save_login, vault.unlock_prompt, window.read
 1.4 session.create {profile} answers: session_id, stored_session_id, message_count, messages, info; info.profile_name chat, info.model fake-model
 1.5 prompt.submit {session_id, text} answers: {"status":"streaming","user_row_id":"number"}
 1.6 the turn's own events (session_id set), by name, besides session.usage: message.complete, message.delta, message.start, session.info, session.title, thinking.delta, tool.complete, tool.generating, tool.start
@@ -542,17 +544,17 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 3.8 a new session of the profile starts on: fake-model
 3.9 config.set of model with no session answers: error 4001: config.set model requires a live session; to change the profile default run /setup, or use
 --- 4. an approval
-4.1 a turn that needs an approval is announced as: the Engine's request "approval" to the client, params allow_permanent, allow_session, choices, command, description, pattern_key, pattern_keys, request_id, session_id, timeout_s; choices once, session, always, deny; timeout_s 300
+4.1 a turn that needs an approval is announced as: the Engine's request "approval" to the client, params allow_permanent, allow_session, choices, command, description, effect, pattern_key, pattern_keys, request_id, session_id, timeout_s, why; choices once, session, always, deny; timeout_s 300
 4.2 once (the reply to the request): {"ran": true, "note": "socket", "session_id": "<id>"}
 4.2 the session id the plugin's tool was given is the stored one: true
-4.3 approval.pending while it waits answers: ["allow_permanent/allow_session/command/description/pattern_key/pattern_keys/request_id/timeout_s"]
+4.3 approval.pending while it waits answers: ["allow_permanent/allow_session/command/description/effect/pattern_key/pattern_keys/request_id/timeout_s/why"]
 4.4 deny (approval.respond {session_id, request_id, choice: deny}): {"error": "BLOCKED: Action denied by user. The user has NOT consented to this action. Do NOT retry it, do NOT rephrase it, and do NOT attemp
 4.5 allow for the rest of the session (choice: session): {"ran": true, "note": "socket", "session_id": "<id>"}
 4.6 the next call in the same session: asked again (the probe plugin's hook gives each call a new rule key)
 4.7 a socket that never sent client.capabilities: 0 requests reached it; the tool answered {"error": "BLOCKED: Action approval was withdrawn before the user answered (the attached client cannot answer approval requests (update the 
-4.8 gtmworks's rule in the socket turn's system prompt: ## Plugin Context: gtmworks-rule | ## Publishing and spending | ## Doing the work | ## Connecting an app
+4.8 gtmworks's rule in the socket turn's system prompt: ## Plugin Context: gtmworks-chat | ## Plugin Context: gtmworks-rule | ## Publishing and spending | ## Doing the work | ## Connecting an app
 4.9 the same in a Run of the same profile: the same headings
-4.10 manage_connections authorize, unmarked, on the socket: {"error": "Apps are connected on the Apps screen only, by an Administrator of this Company: this tool does not start a hosted connector or a
+4.10 manage_connections authorize, unmarked, on the socket: {"error": "gtmworks has no App called probe. The Apps it can connect: Ahrefs, Airtable, Algolia, AllTrails, Amplitude, Apollo, Asana, Atlass
 4.11 the same in a Run: the same refusal
 4.12 a question of three parts is asked as: one request "clarify", params questions, session_id; parts q0 {choices, multi_select, qid, question}, q1 {choices, multi_select, qid, question}, q2 {choices, multi_select, qid, question}
 4.13 clarify.lock per part, the second with null, answers: {"status":"ok","remaining":["q1","q2"]}, {"status":"ok","remaining":["q2"]}, {"status":"ok","remaining":[]}
@@ -560,12 +562,13 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 4.15 clarify.lock after the question settled answers: {"status":"expired"}
 4.16 an approval waiting when its Turn is stopped ends with: request.cancel {id, method, reason} reason interrupted
 --- 5. the commands list
-5.1 commands.catalog answers: pairs, sub, canon, commands, categories, skills, skill_count, warning, plugin_discovery_error, plugin_commands; 138 pairs, skill_count 40
-5.2 complete.slash {text: "/"} answers: 110 items by kind {"command":110}
+5.1 commands.catalog answers: pairs, sub, canon, commands, categories, skills, skill_count, warning, plugin_discovery_error, plugin_commands, plugin_busy_commands, retired; 125 pairs, skill_count 39
+5.2 complete.slash {text: "/"} answers: 100 items by kind {"command":100}
 5.3 slash.exec {command: /help} answers: output; the output lists the commands
-5.4 a Skill added on the management listener, with no restart: commands.catalog lists it (skill_count 41); complete.slash "/probe-socket" gives /probe-socket-skill (skill)
+5.4 a Skill added on the management listener, with no restart: commands.catalog does not list it (skill_count 39); complete.slash "/probe-socket" gives /probe-socket-skill (skill)
+5.4a behind that answer, the same socket hears: skills.changed, session_id "", payload {}, within 5 s; the next commands.catalog lists it
 5.5 slash.exec of the Skill answers: error 4018: skill command: use command.dispatch for /probe-socket-skill
-5.6 the catalogue's built-in commands, kept in commands.json: 98 in 6 categories, 25 aliases; with no Role in lib/engine-commands.mjs: none
+5.6 the catalogue's built-in commands, kept in commands.json: 86 in 6 categories, 16 aliases; with no Role in lib/engine-commands.mjs: none
 5.7 command.dispatch {name: the Skill, arg} answers: type, message, name, display; type skill; display /probe-socket-skill on this request <marker>; the message holds the Skill's words: true, the request: true
 5.8 prompt.submit of that message runs a turn: submit status, user_row_id; reply fake reply; the model was asked with the Skill's words: true
 5.9 its stored message, as GET /api/sessions/<id>/messages gives it: fields absorbed_message_uids, active, api_content, codex_message_items, codex_reasoning_items, compacted, content, display_kind, display_metadata, effect_disposition, finish_reason, id, message_uid, observed, platform_message_id, reasoning, reasoning_content, reasoning_details, role, session_id, timestamp, token_count, tool_call_id, tool_call_uid, tool_call_uids, tool_calls, tool_name; content the Skill's whole message; starts [IMPORTANT: The user has invoked the "probe-socket-skill" sk
@@ -574,9 +577,9 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 5.12 slash.exec {command: /plan a launch week} answers: type, message; type send
 5.13 slash.exec {command: /whoami} answers: output; You: cli (local terminal) User: hermes Tier: unrestricted Slash commands: all available
 --- 6. read-outs
-6.1 session.usage answers: model, input, output, reasoning, prompt, completion, total, calls, context_used, context_max, context_percent, context_source, context_estimated, compressions, avg_latency_s, avg_tps, active_subagents
-6.2 session.context_breakdown answers: categories, estimated_total, context_max, context_percent, context_used, context_source, context_estimated, model, context_files; categories system_prompt, tool_definitions, subagent_definitions, conversation; context files SOUL.md
-6.3 session.history answers: count, messages; a message has role, text, timestamp, row_id
+6.1 session.usage answers: model, input, output, reasoning, prompt, completion, total, calls, context_used, context_max, context_percent, context_source, context_estimated, compressions, avg_latency_s, avg_tps, active_subagents, nous_route
+6.2 session.context_breakdown answers: categories, estimated_total, context_max, context_percent, context_used, context_source, context_estimated, model, prompt_cache, context_files; categories system_prompt, tool_definitions, subagent_definitions, conversation; context files SOUL.md
+6.3 session.history answers: count, messages; a message has role, text, timestamp, row_id, display_metadata
 --- 7. the record gtmworks keeps
 7.1 a socket session's stored row: id is session.create's stored_session_id: true; source tui
 7.2 GET /api/sessions/<id>/messages?profile= gives its turn as: user, assistant, tool skills_list, assistant
@@ -596,24 +599,24 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 --- 9. what the pinned Engine lacks
 9.1 session.model: error -32601 unknown method: session.model — not available on this Hermes backend
 9.1 session.rewind: error -32601 unknown method: session.rewind — not available on this Hermes backend
-9.2 the socket's method table in the pinned Engine holds (read in its own table): 261 methods
+9.2 the socket's method table in the pinned Engine holds (read in its own table): 275 methods
 9.3 the methods this probe called, each answered: approval.pending, approval.respond, clarify.lock, client.capabilities, command.dispatch, commands.catalog, complete.slash, config.set, prompt.submit, session.context_breakdown, session.create, session.events.since, session.history, session.interrupt, session.resume, session.steer, session.usage, slash.exec
 --- 10. voice
-10.1 voice.toggle {action: status} answers: audio_available, available, details, enabled, record_key, stt_available, tts; enabled false, available false, audio_available false, stt_available false
+10.1 voice.toggle {action: status} answers: audio_available, available, details, enabled, record_key, stt_available, tts; enabled false, available false, audio_available true, stt_available true
 10.2 voice.record {action: start} with voice mode off: error 4015: voice mode is off — enable with /voice on
 10.3 voice.toggle {action: on} answers: enabled, record_key, stop_hint, tts; stop_hint "Say "stop" to end the voice chat."
-10.4 then voice.record {action: start}, on the Engine's own microphone: error 5025: Voice mode requires sounddevice and numpy.
+10.4 then voice.record {action: start}, on the Engine's own microphone: error 5025: Failed to open audio input stream: Error querying device -1. Check that a microphone is connected and accessible.
 10.5 voice.tts {text}, on the Engine's own speaker: {"status":"speaking"}
 10.6 voice events that reached the socket: none
 10.7 the profile's voice options as the Engine reads them: voice_chat_mode "chained", silence_duration 3, thinking_sound true, barge_in true, stop_phrases ["stop"], max_recording_seconds 120
-10.8 GET /api/audio/voice-live/status, nothing set: 200 mode chained, available false, model gpt-live-1, keys available, mode, model, ok, reason, voice
-10.9 POST /api/audio/voice-live/session with no OpenAI key: 503 GPT-Live needs an OpenAI API key (OPENAI_API_KEY or voice.gpt_live.api_key)
-10.10 the same status after voice.voice_chat_mode gpt-live, still no key: 200 mode gpt-live, available false, model gpt-live-1, keys available, mode, model, ok, reason, voice
-10.11 the same status with the profile's own OPENAI_API_KEY: 200 mode gpt-live, available true, model gpt-live-1, keys available, mode, model, ok, reason, voice
+10.8 GET /api/audio/voice-live/status, nothing set: 200 mode chained, available false, model , keys auto_candidates, available, engines, greeting, mode, model, ok, reason, selected, voice
+10.9 POST /api/audio/voice-live/session with no OpenAI key: 503 GPT-Live needs a credential: Sign in to a paid Nous account (hermes auth add nous), sign in with ChatGPT, or add an OpenAI API key (hermes a
+10.10 the same status after voice.voice_chat_mode gpt-live, still no key: 200 mode gpt-live, available false, model gpt-live-1.1, keys auth, auto_candidates, available, credentials, engines, greeting, mode, model, nous_login, ok, reason, selected, source, voice
+10.11 the same status with the profile's own OPENAI_API_KEY: 200 mode gpt-live, available true, model gpt-live-1.1, keys auth, auto_candidates, available, credentials, engines, greeting, mode, model, nous_login, ok, reason, selected, source, voice
 10.12 POST /api/audio/voice-live/session, the OpenAI address the fake model's: 502 GPT-Live session creation failed (404):
-10.13 the same status after voice.voice_chat_mode chained: 200 mode chained, available true, model gpt-live-1, keys available, mode, model, ok, reason, voice
-10.14 POST /api/audio/transcribe, no speech-to-text provider: 400 No STT provider available. Install faster-whisper for free local transcription, configure HERMES_LOCAL_STT_COMMAND or install a local whispe
-10.15 POST /api/audio/speak: 400 TTS chunk 1 failed (edge): No TTS provider available. Enable Edge TTS with: hermes pm install --extra edge-tts or run 'hermes setup tts' and
+10.13 the same status after voice.voice_chat_mode chained: 200 mode chained, available false, model , keys auto_candidates, available, engines, greeting, mode, model, ok, reason, selected, voice
+10.14 POST /api/audio/transcribe, no speech-to-text provider: 400 Local transcription failed: Unable to download faster-whisper model 'base': Got: ConnectError: [Errno -3] Temporary failure in name resoluti
+10.15 POST /api/audio/speak: 400 TTS chunk 1 failed (edge): TTS generation failed (edge): Cannot connect to host speech.platform.bing.com:443 ssl:<truststore._api.SSLContext
 --- 11. a branch
 11.1 the parent's rows, as the messages route gives them: user, assistant(no words), tool(no words), assistant, user, assistant, user, assistant
 11.2 session.branch {session_id, count, name, idempotency_key} answers: session_id, stored_session_id, title, parent, message_count, info, messages; parent is the parent's stored id: true; title "Probe · branch"; message_count 4 (count 4)
@@ -626,22 +629,25 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 11.9 session.resume of the branch's stored id on another socket, then prompt.submit: "the branch again"
 11.10 session.branch of a session with no message: error 4008: nothing to branch — send a message first
 --- 12. wake word
-12.1 wake.status {surface: gui, client_capture: true}, the launch profile as the install makes it: available false, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs."
-12.2 wake.start {surface: gui, client_capture: true, persist: true}: {"started":false,"reason":"unavailable","hint":"Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs.","capture":"client"}
-12.3 wake.status with {profile} named, the Agent's profile holding speech-to-text: available false, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs."
-12.4 wake.feed with no listener armed: {"fed":false,"reason":"not_owner"}
-12.5 wake.stop with no listener armed: {"stopped":false,"reason":"not_owner","disabled_persisted":false}
-12.6 wake.status once the launch profile holds speech-to-text, the Engine still running: available false, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs."
-12.7 wake.status after the Engine restarted: available true, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake-word input device could not be resolved: No module named 'numpy'"
-12.8 wake.start {persist: true} again, no route out for its first-use install: error 5026: venv: uv sync exited 2
+12.1 wake.status {surface: gui, client_capture: true}, the launch profile as the install makes it: available true, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake-word input device could not be resolved: Error querying device -1"
+12.2 wake.start {surface: gui, client_capture: true, persist: true}: {"started":true,"phrase":"hey hermes","provider":"openwakeword","owner_surface":"gui","capture":"client","enabled_persisted":true,"unheard":[],"sample_rate":16000,"frame_length":1280}
+12.3 wake.status with {profile} named, the Agent's profile holding speech-to-text: available true, enabled false, listening true, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint ""
+12.4 wake.feed with no listener armed: {"fed":true,"reason":null}
+12.5 wake.stop with no listener armed: {"stopped":true,"reason":null,"disabled_persisted":false}
+12.6 wake.status once the launch profile holds speech-to-text, the Engine still running: available true, enabled true, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake-word input device could not be resolved: Error querying device -1"
+12.7 wake.status after the Engine restarted: available true, enabled true, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake-word input device could not be resolved: Error querying device -1"
+12.8 wake.start {persist: true} again, no route out for its first-use install: {"started":true,"phrase":"hey hermes","provider":"openwakeword","owner_surface":"gui","capture":"client","enabled_persisted":false,"unheard":[],"sample_rate":16000,"frame_length":1280}
 12.9 the launch profile's wake_word.enabled after the gesture: true
+12.10 wake.start from a second socket while the first listens: {"started":false,"reason":"owned","owner_surface":"gui"}
+12.11 wake.feed of 80 ms of silence from the owner: {"fed":true,"reason":null}
+12.12 wake.stop from the owner: {"stopped":true,"reason":null,"disabled_persisted":false}
 --- 13. what a plugin adds around the box
 13.1 plugins.list answers: plugins; each row enabled, name, version
-13.2 plugins.manage {action: list} answers: bundled_count, plugins, user_count; each row description, has_desktop_half, install_dir, key, name, portable, servers, settings_schema, source, status, tools, version
+13.2 plugins.manage {action: list} answers: bundled_count, plugins, user_count; each row catalog_default, description, has_desktop_half, install_dir, key, name, portable, servers, settings_schema, source, status, tools, version
 13.3 GET /api/desktop-plugins/root on the management listener: 404
 --- 14. a session from another app
 14.1 session.foreign.list answers: sessions, next_offset, host, unreadable; 0 sessions on a fresh Engine
-14.2 where the dashboard looks for them: its HOME: /opt/data, ~/.claude/projects/*/*.jsonl and ~/.codex/sessions/**/rollout-*.jsonl
+14.2 where the dashboard looks for them: its HOME: /opt/data, ~/.claude/projects/*/*.jsonl and $CODEX_HOME/sessions/**/rollout-*.jsonl
 14.3 /api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url} answers: ok true; the file is under the dashboard's HOME: true
 14.4 session.foreign.list then lists it, by sha256("<source>:<path>"): id, source, label, title, cwd, mtime, turn_count, excerpt; source claude, title "Pricing page review", turn_count 2
 14.5 session.foreign.preview {id, profile} answers: messages, total, truncated, already_imported, cwd; user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
@@ -652,13 +658,13 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 14.10 the same file imported again: already_imported true, the same session: true
 14.11 the same Claude Code session (its own sessionId) from another file, into the same profile: already_imported true, the same session: true
 14.12 the same file into another profile: already_imported false, another session: true
-14.13 a Codex log under ~/.codex/sessions/<folder>/rollout-<name>.jsonl, imported: already_imported false; source codex-cli; its messages user "Draft a launch email", assistant "[ran tool: shell] Subject: We are live"
+14.13 a Codex log under $CODEX_HOME/sessions/<folder>/rollout-<name>.jsonl, imported: already_imported false; source codex-cli; its messages user "Draft a launch email", assistant "[ran tool: shell] Subject: We are live"
 14.14 files that are not a session: a Codex log put where Claude Code logs go: error -32602 This session has no readable conversation messages; plain text: error -32602 This session has no readable conversation messages; an empty file: error -32602 This session has no readable conversation messages
 14.15 a handle of no file: error -32602 Session no longer available. Refresh the list and try again
 14.16 the uploaded folder removed (DELETE /api/files {path, recursive}): 200; the imported session stays: true
 --- 15. a rate limit's reset
 15.1 a turn whose model calls are all refused 429 with a reset ahead ends with message.complete: status error; error_surface layer, code, retryable, provider, model, provider_label, resets_at; code rate_limit, retryable true; resets_at in epoch seconds, ahead of the end: true; the same for the session's first message: error rate_limit
-15.2 before it ends, the Engine itself waits and tries again: 2 waits told by status.update; the last: "❌ Rate limited after 3 retries — HTTP 429: Rate limit reached for requests (resets in <time>)"; under a minute: true
+15.2 before it ends, the Engine itself waits and tries again: 2 waits told by status.update; the last: "↻ Retry exhausted: provider retry wait (2 attempts, waited 7.2s)"; under a minute: true
 15.3 the session holds afterwards: user, assistant, user, assistant(failed_turn); session.history's failed_turn row carries display_metadata.error_surface, code rate_limit, the same resets_at: true; persisted_turn.user_row_id is the person's row: true
 15.4 after the reset, prompt.submit {text, truncate_before_row_id: the person's row, confirm_truncate: true} answers: status, survivor_user_row_ids, user_row_id, status streaming; the turn ends "after the reset"; the session holds user, assistant, user, assistant
 15.5 the same on a session whose first message it is: error 4028: truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended
@@ -680,7 +686,7 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 18.13 file.attach {session_id, name, data_url} of a large paste, as a text file answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name pasted_content.txt, ref_text "@file:<the path>", the path in the session's attachments/
 18.14 the turn whose text starts with its ref_text gives the model: its words, inlined
 18.15 the Python modules the Engine's image holds for reading such files: openpyxl,docx,pypdf
-18.16 a turn whose text starts with "@url:<link>" gives the model: @url:<link> <marker> REPLY read the link --- Context Warnings --- - @url:<link>: no content extracted
+18.16 a turn whose text starts with "@url:<link>" gives the model: @url:<link> <marker> REPLY read the link --- Context Warnings --- - @url:<link>: Blocked: URL targets a private or internal network address
 18.17 image.attach_bytes of 26 MB: error 4018: image too large (27263043 bytes; cap is 25 MB)
 18.18 the stored row of the turn that carried the image: content text "<marker>\nREPLY seen the image\n@image:/opt/data/profiles/chat/images/upload_<name>.png"
 18.19 image.detach {session_id, path} of a staged image answers: detached, count; detached true, count 0; the next turn holds 0 image part(s)
@@ -897,21 +903,22 @@ slash.ts` and `slash-desktop-commands.ts`; `tui_gateway/methods_prompt.py` `prom
 approval is written where the Engine writes one (`tools/write_approval.py` `stage_write`, the profile's own
 `pending/skills/`), since the managed configuration holds the write approvals off (ADR 0062, "Every Agent learns by
 itself"). Run on 2026-12-06, twice, with the same lines; run again on 2026-12-08 with lines 17.35 to 17.39 added, with
-the same lines. No container, volume or network was left.
+the same lines. The lines below are the run on Hermes v1.1.0, of 2026-12-30 (#5549), which added lines 17.40 to 17.43, what
+a `/pause` holds. No container, volume or network was left.
 
 | Command | How Hermes Desktop runs it, and gtmworks with it | What the person reads in gtmworks |
 | --- | --- | --- |
 | `/bg <prompt>` | `prompt.background {session_id, text}` (17.1): its own method, not `slash.exec`, whose worker prints the answer after it returned. The prompt runs in a stored session of its own, `bg_…`, of the same profile, listed with the profile's sessions (17.3 to 17.5); `background.complete` brings its answer to the asking session (17.2). A socket resumes that session and goes on in it (17.6). When the asking socket closes while the task runs, a new socket's `session.resume` keeps the same live session, and the task's `background.complete` reaches it: live when the task ends after the resume (17.35, 17.36), or in the events `session.events.since` replays when it ended while no socket was attached (17.38). So the holder can keep the follow through a reconnect. | The session is the person's own: a new Conversation of theirs with the same Agent (`branch_conversation`, the row of a session the Engine made from one of theirs), in their Conversations list, which opens as any other and holds the prompt and its reply. A line in the Conversation says so, with "Open it". |
 | `/btw <question>` | `prompt.btw {session_id, text}` (17.8): answered from a snapshot of the session, beside a running Turn, which goes on to its own reply (17.10), and with no row added (17.11). The answer is `btw.complete {task_id, question, text}` (17.9). | One line: the question and its answer, or, past three minutes, that no answer came in time and none will show there, so asking again gets a new one. |
 | `/agents` | `subagent.list` and `process.list` on the session (17.13, 17.14). `slash.exec /agents` answers the slash worker's own idle agent (17.15), not this session's. | The sub-agents, each with its state and its tool calls, and the background processes still running, worded in the person's language; or that nothing runs beside the Conversation. |
-| `/plan <task>`, `/moa <prompt>` | `slash.exec` answers `{type: "send", message}` (17.16, 17.17): the message is the next Turn. `/moa`'s comes with a notice: one Turn on the Mixture of Agents preset. | The Turn, drawn as the person typed the command; `/moa`'s notice is a line of its own. |
+| `/plan <task>`, `/moa <prompt>` | `slash.exec` answers `{type: "send", message}` (17.16, 17.17): the message is the next Turn. `/moa`'s comes with a notice: one Turn on the Mixture of Agents preset. The Engine puts the earlier model back at the end of the next Turn to end, so gtmworks does not send `/moa` while a Turn runs or waits: it would be spent on that Turn, and a Turn that was summed up would get the messages its summary replaced back (read in the image of v1.1.0, #5574). | The Turn, drawn by the words the session holds of it (#5571): `/plan`'s as the person typed the command, `/moa`'s the bare words; `/moa`'s notice is a line of its own. While a Turn runs, `/moa` answers that the reply is to be stopped first. |
 | `/bundles`, `/suggestions`, `/blueprint` | `slash.exec` answers words (17.18 to 17.20); `/blueprint <name>` answers a message to send (read in code: the worker's seed, `{type: "send"}`). | The Engine's words, one line. |
 | `/whoami` | `slash.exec` answers the socket's client: "cli (local terminal) … unrestricted … all available" (17.21). The Engine gates no command on a socket (5.13). | gtmworks's own answer: the person's Role, whose written Roles are the commands' only gate. |
-| `/pause`, `/pause off` | **Not on a socket session.** The catalogue does not list it (17.22) and `slash.exec` answers "Unknown command" (17.23, 17.24): it is the messaging gateway's (`gateway_only`, `gateway/run_busy.py`). Read in code: the emergency stop it sets (`agent/estop.py`) is read by the gateway, cron, Kanban and goal loops, never by a socket Turn (`tui_gateway/` reads none of it). | Hidden (`lib/engine-commands.mjs`, group `gateway`), and written on #1460 for Omar. |
+| `/pause`, `/pause off` | `slash.exec` answers the Engine's words (17.23, 17.24), and the catalogue lists the command (17.22). On v0.23.0 it did neither: `/pause` was the messaging gateway's. It writes the stop file `ESTOP` in the home of the Conversation's own profile (17.40), and `/pause off` removes it (17.43). A Turn on the socket never reads it: a message sent while it stands runs, in that Conversation and in another profile's (17.41, 17.42), though the help of `hermes pause` says Desktop turns are held. Read in code, not run: `agent/estop.py` looks in a process's own profile, then in the Engine's root home, and what asks it is, by kind of work, the scheduler of Routines (`cron/scheduler_tick.py`), the dispatcher of Task workers (`gateway/kanban_watchers_common.py`), heartbeats and loops (`gateway/run_goals.py`) and new messages of the messaging gateway (`gateway/run_inbound.py`). | Hidden (`lib/engine-commands.mjs`, group `stop`): "/pause is not open in gtmworks yet." Nothing in gtmworks shows that a Company's work is stopped, and which Agents' Routines and Tasks a `/pause` typed in one Conversation stops is not proved. Whether it opens is decided in #5535. |
 | `/skills pending\|approve\|reject\|diff`, `/memory pending` | `slash.exec` (17.25 to 17.34). An approved Skill is the profile's at once (17.29); a rejected one is gone (17.31). The worker's first line is its progress, "⏳ Processing skills command...". | The Engine's words, its progress line left out. Manager and up; a Contributor's is refused with who can run it. |
 
 ```
-engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+engine nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e
 17.1 prompt.background {session_id, text} answers: task_id; task_id bg_<id>
 17.2 the background.complete event on the parent session carries: task_id, text; text "done in the background"
 17.3 GET /api/sessions/<task_id>?profile= reads a stored session: 200; source tui; title "Earlier turns, summarised #2"; parent_session_id none
@@ -933,14 +940,14 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 17.19 slash.exec {command: /suggestions} answers: output "No suggested automations right now. | Try `/suggestions catalog` to see the curated starter set, or install a blueprint skill to get one."
 17.20 slash.exec {command: /blueprint} answers: output "Automation Blueprints — `/blueprint <name>` and I'll ask you what I need: | • morning-brief — Morning briefing | A short daily briefing: today's calendar, weather, and anything urgent waiting on you. | • important-mail — Important-mail moni…"
 17.21 slash.exec {command: /whoami} answers: output "| You:            cli (local terminal) | User:           hermes | Tier:           unrestricted | Slash commands: all available"
-17.22 commands.catalog lists /pause: no
-17.23 slash.exec {command: /pause} answers: output "Unknown command /pause — nothing was sent. Did you mean /paste? | Type /help for the full list."
-17.24 slash.exec {command: /pause off} answers: output "Unknown command /pause — nothing was sent. Did you mean /paste? | Type /help for the full list."
+17.22 commands.catalog lists /pause: yes
+17.23 slash.exec {command: /pause} answers: output "⏸️ Paused. New cron/kanban/gateway work is on hold; in-flight work finishes normally. Use `/pause off` to resume."
+17.24 slash.exec {command: /pause off} answers: output "▶️ Resumed — new work is accepted again."
 17.25 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | No pending skills writes."
 17.26 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | Pending skills writes (2): | <id>  create 'probe-held-skill' — A Skill the probe held for approval. (142 chars) | <id>  create 'probe-rejected-skill' — A second held Skill the probe rejects. (152 chars) | Ap…"
 17.27 slash.exec {command: /skills diff <id>} answers: output "⏳ Processing skills command... | # Pending skill write <id>: create 'probe-held-skill' — A Skill the probe held for approval. (142 chars) | --- | name: probe-held-skill | description: A Skill the probe held for approval. | --- | # probe-hel…"
 17.28 slash.exec {command: /skills approve <id>} answers: output "⏳ Processing skills command... | Approved 1 skills write(s)."
-17.29 the approved Skill afterwards: commands.catalog lists /probe-held-skill: yes; GET /api/skills lists it: yes
+17.29 the approved Skill afterwards: commands.catalog lists /probe-held-skill: no; GET /api/skills lists it: yes
 17.30 slash.exec {command: /skills reject <id>} answers: output "⏳ Processing skills command... | Rejected pending skills write '<id>'."
 17.31 the rejected Skill afterwards: GET /api/skills lists it: no
 17.32 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | No pending skills writes."
@@ -951,6 +958,10 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 17.37 the background session's stored reply after the drop: user "probe <id> | DELAY 8 | REPLY the background reply after the …", assistant "the background reply after the drop"
 17.38 a task that ended while its asking socket was away, the missed events after a resume: hold its background.complete; text "the background reply while away"
 17.39 the background session's stored reply while away: user "probe <id> | DELAY 3 | REPLY the background reply while away", assistant "the background reply while away"
+17.40 the stop file after /pause in a Conversation of the profile chat: /opt/data/profiles/chat/ESTOP
+17.41 prompt.submit in that Conversation while it stands: the Turn ends "while paused", status complete
+17.42 prompt.submit in a Conversation of another profile while it stands: the Turn ends "while paused", status complete
+17.43 after /pause off: stop file none; prompt.submit in that Conversation: the Turn ends "after the pause", status complete
 ```
 
 # 10. References with "@" (#1501)
@@ -1249,3 +1260,188 @@ So the Engine lets two processes follow one session, and lets either act on it: 
 settle (ADR 0081). A request the Engine asked while neither socket was attached to hear it is read from `open_requests`
 alone, so the process that takes over also declines there the kinds gtmworks answers for nobody
 (`lib/engine/turns/resume.mjs`). Not run: a request of a kind other than an approval and a question across the two sockets.
+
+## 24. A steer with an image or a file, and the row of a message that waits (#5168)
+
+`sh docs/engine-probes/conversation-socket/steer-files.sh` prints these, run on 2026-12-24 on the pinned image with the fake
+model. It asks how a correction that carries a picture reaches a running turn of a named profile's Agent, and what the
+session holds of a message the Engine took while a turn ran.
+
+| Asked | What the Engine answered |
+| --- | --- |
+| `session.steer` with `attachments`, the path `image.attach_bytes` or the profile's own image upload keeps | Refused, `4002` "invalid attachments" (24.1, 24.2). Only a file in the shared image cache, uploaded with no profile, is taken (24.2), and the path the steer then names is one the profile's Agent cannot open (24.3). |
+| A steer with nothing running | `status: rejected` (24.4). |
+| A steer whose words name the image, `@image:<path>` on their last line, the image staged and then detached | Taken. The row stands after the tool's answer; its `display_content` holds the words and the line, and the Agent opens the path (24.5). With no Step left it is the next turn, the same words in a plain row (24.6). |
+| A steer's stored row | `content` wraps the words in the Engine's own lines for the model; `display_content` holds them as the person wrote them (24.3, 24.5). |
+| `prompt.submit` during a turn, with an image | `status: queued`. A row of the person's is in the session **at once**, marked `display_metadata._queued_prompt`, with the words alone (24.7). |
+| Where that row stands | Before the running turn's later rows (24.8). Once its own turn begins it is gone, and an unmarked row at the end takes its place, with the `@image:` line (24.8). |
+| Two messages of words waiting | One marked row, a blank line between them, and one turn for both (24.9). |
+| `session.interrupt` with a message waiting | Its marked row stays in the session, marked, also after later messages (24.10). |
+
+```
+engine nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e
+--- 24. a steer with an image or a file, and the row of a message that waits
+24.1 image.attach_bytes keeps an image at: /opt/data/profiles/steerfiles/images/upload_<id>.png
+24.1 image.detach of it: {"detached":true,"count":0}
+24.1 session.steer with that path in attachments: error 4002 "invalid attachments"
+24.2 POST /api/chat/image-upload for the profile keeps it at: /opt/data/profiles/steerfiles/cache/images/dashboard_<id>_shot.png
+24.2 session.steer with that path in attachments: error 4002 "invalid attachments"
+24.2 the same with no profile keeps it at: /opt/data/cache/images/dashboard_<id>_shot.png
+24.2 session.steer with that path in attachments: {"status":"queued","text":"use this picture\nREPLY steered"}
+24.3 the steer row: content: "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not tool output and not a new delivery when replayed from conversation history]\n[The user attached an image with this message. It is saved at: /opt/data/cache/documents/native-inputs/<sha256>/dashboard_<id>_shot.png. Its content is not inlined here: look at it yourself with vision_analyze using image_url: /opt/data/cache/documents/native-inputs/<sha256>/dashboard_<id>_shot.png instead of asking the user to describe it.]\n\nuse this picture\nREPLY steered\n[/OUT-OF-BAND USER MESSAGE]"
+24.3 the steer row: display_content: "[The user attached an image with this message. It is saved at: /opt/data/cache/documents/native-inputs/<sha256>/dashboard_<id>_shot.png. Its content is not inlined here: look at it yourself with vision_analyze using image_url: /opt/data/cache/documents/native-inputs/<sha256>/dashboard_<id>_shot.png instead of asking the user to describe it.]\n\nuse this picture\nREPLY steered"
+24.3 vision_analyze of the path it names, by that profile's Agent: { "success": false, "error": "Error analyzing image: '/opt/data/cache/documents/native-inputs/<sha256>/dashboard_<id>_shot.png' is not reachable inside the sandbox and no active sandbox session is available to read it", "analysis": "There was a problem with th
+24.4 a steer with nothing running: {"status":"rejected","text":"too late"}
+24.5 session.steer with the path in its words: {"status":"queued","text":"look\nCALL vision_analyze {\"image_url\":\"/opt/data/profiles/steerfiles/images/upload_<id>.png\",\"question\":\"what\"}\nREPLY seen\n@image:/opt/data/profiles/steerfiles/images/upload_<id>.png"}
+24.5 the session holds: user, assistant(call), tool, user(steer), assistant(call), tool, assistant
+24.5 the steer row: display_content: "look\nCALL vision_analyze {\"image_url\":\"/opt/data/profiles/steerfiles/images/upload_<id>.png\",\"question\":\"what\"}\nREPLY seen\n@image:/opt/data/profiles/steerfiles/images/upload_<id>.png"
+24.5 vision_analyze of that path: { "success": true, "analysis": "Earlier turns, summarised." }
+24.6 a steer with an image during a turn that takes no more Steps: {"status":"queued","text":"and this one\nREPLY the next turn\n@image:/opt/data/profiles/steerfiles/images/upload_<id>.png"}
+24.6 turns ended 2; the session holds: user {"presentation":"user"} "go\nDELAY 6\nREPLY the only answer" | assistant | user {"presentation":"user"} "and this one\nREPLY the next turn\n@image:/opt/data/profiles/steerfiles/images/upload_<id>.png" | assistant
+24.7 prompt.submit with a staged image during a turn: {"status":"queued"}
+24.7 the session then holds: user {"presentation":"user"} "go\nDELAY 3\nCALL terminal {\"command\":\"true\"}\nCALL terminal {\"command\":\"date\"}\nREPLY first" | user {"_queued_prompt":true,"presentation":"user"} "look at this\nDELAY 3\nREPLY second"
+24.8 after a Step of the running turn: user {"presentation":"user"} "go\nDELAY 3\nCALL terminal {\"command\":\"true\"}\nCALL terminal {\"command\":\"date\"}\nREPLY first" | user {"_queued_prompt":true,"presentation":"user"} "look at this\nDELAY 3\nREPLY second" | assistant(call) | tool
+24.8 once its own turn began: user {"presentation":"user"} "go\nDELAY 3\nCALL terminal {\"command\":\"true\"}\nCALL terminal {\"command\":\"date\"}\nREPLY first" | assistant(call) | tool | assistant(call) | tool | assistant | user {"presentation":"user"} "look at this\nDELAY 3\nREPLY second\n@image:/opt/data/profiles/steerfiles/images/upload_<id>.png"
+24.9 two messages waiting: the session holds: user {"presentation":"user"} "go\nDELAY 3\nREPLY first" | user {"_queued_prompt":true,"presentation":"user"} "one more\n\nand another\nREPLY second"
+24.9 turns ended 2; the session holds: user {"presentation":"user"} "go\nDELAY 3\nREPLY first" | assistant | user {"presentation":"user"} "one more\n\nand another\nREPLY second" | assistant
+24.10 session.interrupt with a message waiting: {"status":"interrupted"}
+24.10 turns ended 1; the session holds: user {"presentation":"user"} "go\nDELAY 6\nREPLY first" | user {"_queued_prompt":true,"presentation":"user"} "never read\nREPLY second" | assistant(failed_turn)
+24.10 after the next message the session holds: user {"presentation":"user"} "go\nDELAY 6\nREPLY first" | user {"_queued_prompt":true,"presentation":"user"} "never read\nREPLY second" | assistant(failed_turn) | user {"presentation":"user"} "a new one\nREPLY third" | assistant
+```
+
+So gtmworks steers an image by its path in the words, and any other file by its copy in the Agent's work folder, and gives
+the Engine no `attachments` (`lib/conversation-references.mjs` `prepareAttachments`). Every read of a session puts a marked
+row after the reply in progress and never takes it for the message a turn answers (`lib/queued-rows.mjs`), and the messages
+one turn answers together end together (`lib/engine/turns/joined.mjs`).
+
+Read in code, not run: a steer that comes while the session is being compacted also answers `queued`, and is kept as a
+waiting message, its `attachments` dropped (`tui_gateway/methods_session_interrupt.py` `_queue_correction`). The Engine says
+a compaction runs with `status.update` of kind `compacting`, so a steer answered meanwhile is told as the next turn, never
+as landed (`lib/engine/turns/steer.mjs`).
+
+## 25. What a person sent, on the row that carries the Engine's line of an Agent's Screen (#5400)
+
+`sh docs/engine-probes/conversation-socket/typed-ask.sh` prints these, run on 2026-12-27 on the pinned image with the fake model.
+When an Agent's Screen started or stopped, the Engine tells the Agent with the person's next message. It asks what the session then
+holds of that message, for each thing a message can carry.
+
+| Asked | What the Engine answered |
+| --- | --- |
+| A message of words alone, the Screen up or stopped | The row holds the words alone and no `typed_ask`: the note goes to the model only (25.1, 25.11). |
+| A message with an image | The note is the row's last line, after `[Image attached at: …]` and `[screenshot]`, and `display_metadata.typed_ask` holds what was sent, its `@image:` line last (25.2, 25.10). |
+| One with the block of copies, an Outside assistant's mark, a link, a linked Conversation or a file too | `typed_ask` holds each as it was sent, and what the Engine wrote of a link or a file it read, as a row's own text does (25.3 to 25.6, 25.8). |
+| One whose person wrote a line starting "Bot Screen:" | `typed_ask` holds that line and not the Engine's (25.7). |
+| Two such messages the Engine joined into one row | One `typed_ask` for both, with both `@image:` lines (25.9). |
+| `session.history` of such a row | Its `text` holds the note, and its `display_metadata` the same `typed_ask` (25.12). |
+
+```
+25.1 words alone, the Screen up: content: "look at this"
+25.1 words alone, the Screen up: typed_ask: absent
+25.2 an image, the Screen up: content: "look at this\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is RUNNING on display :20 (you hold it). 'screen N' / ':N' / 'the bot screen' / 'your screen' means THIS screen: GUI apps you launch from the terminal already open there (their DISPLAY is routed to it), and display introspection (xrandr/xdotool/wmctrl) targets it. It is NOT the user's own display."
+25.2 an image, the Screen up: typed_ask: "look at this\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"
+25.3 an image and the block of its copies: content: "look at this\n\n--- Your copies of the attached files ---\nOpen each attached file at its path below, in your own work folder:\n- /work/typedask/attachments/shot.png\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is RUNNING on display :20 (you hold it). 'screen N' / ':N' / 'the bot screen' / 'your screen' means THIS screen: GUI apps you launch from the terminal already open there (their DISPLAY is routed to it), and display introspection (xrandr/xdotool/wmctrl) targets it. It is NOT the user's own display."
+25.3 an image and the block of its copies: typed_ask: "look at this\n\n--- Your copies of the attached files ---\nOpen each attached file at its path below, in your own work folder:\n- /work/typedask/attachments/shot.png\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"
+25.4 an image behind an Outside assistant's mark: content: "Sent by the assistant Claude through gtmworks.\n\nlook at this\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is RUNNING on display :20 (you hold it). 'screen N' / ':N' / 'the bot screen' / 'your screen' means THIS screen: GUI apps you launch from the terminal already open there (their DISPLAY is routed to it), and display introspection (xrandr/xdotool/wmctrl) targets it. It is NOT the user's own display."
+25.4 an image behind an Outside assistant's mark: typed_ask: "Sent by the assistant Claude through gtmworks.\n\nlook at this\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"
+25.5 an image and a link: content: "@url:https://example.com/page\n\nlook at this\n\n--- Context Warnings ---\n- @url:https://example.com/page: Blocked: URL targets a private or internal network address\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is RUNNING on display :20 (you hold it). 'screen N' / ':N' / 'the bot screen' / 'your screen' means THIS screen: GUI apps you launch from the terminal already open there (their DISPLAY is routed to it), and display introspection (xrandr/xdotool/wmctrl) targets it. It is NOT the user's own display."
+25.5 an image and a link: typed_ask: "@url:https://example.com/page\n\nlook at this\n\n--- Context Warnings ---\n- @url:https://example.com/page: Blocked: URL targets a private or internal network address\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"
+25.6 an image and a linked Conversation: content: "@session:typedask/<id>\n\nlook at this\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is RUNNING on display :20 (you hold it). 'screen N' / ':N' / 'the bot screen' / 'your screen' means THIS screen: GUI apps you launch from the terminal already open there (their DISPLAY is routed to it), and display introspection (xrandr/xdotool/wmctrl) targets it. It is NOT the user's own display."
+25.6 an image and a linked Conversation: typed_ask: "@session:typedask/<id>\n\nlook at this\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"
+25.7 an image, and a line of the person's own like the note's: content: "look\nBot Screen: my own line\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is RUNNING on display :20 (you hold it). 'screen N' / ':N' / 'the bot screen' / 'your screen' means THIS screen: GUI apps you launch from the terminal already open there (their DISPLAY is routed to it), and display introspection (xrandr/xdotool/wmctrl) targets it. It is NOT the user's own display."
+25.7 an image, and a line of the person's own like the note's: typed_ask: "look\nBot Screen: my own line\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"
+25.8 a file and an image: content: "@file:/opt/data/profiles/typedask/attachments/note.txt\n\nread this\n\n--- Attached Context ---\n\n📄 @file:/opt/data/profiles/typedask/attachments/note.txt (2 tokens)\n```\nthe file\n```\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is RUNNING on display :20 (you hold it). 'screen N' / ':N' / 'the bot screen' / 'your screen' means THIS screen: GUI apps you launch from the terminal already open there (their DISPLAY is routed to it), and display introspection (xrandr/xdotool/wmctrl) targets it. It is NOT the user's own display."
+25.8 a file and an image: typed_ask: "@file:/opt/data/profiles/typedask/attachments/note.txt\n\nread this\n\n--- Attached Context ---\n\n📄 @file:/opt/data/profiles/typedask/attachments/note.txt (2 tokens)\n```\nthe file\n```\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"
+25.9 two messages with an image each, that waited while the Screen stopped: the session holds: user {"presentation":"user","typed_ask":"one more\n\nand another\n@image:/opt/data/profiles/typedask/images/upload_<id>.png\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"} "one more\n\nand another\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\n[screenshot]\nBot Screen: this profile's own headless desktop is no longer running. Do not refer to 'the bot screen' or route GUI launches at it; GUI apps from the terminal open on the user's own display again."
+25.10 an image, the Screen stopped: content: "and this\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is no longer running. Do not refer to 'the bot screen' or route GUI launches at it; GUI apps from the terminal open on the user's own display again."
+25.10 an image, the Screen stopped: typed_ask: "and this\n@image:/opt/data/profiles/typedask/images/upload_<id>.png"
+25.11 words alone, the Screen stopped: content: "and this"
+25.11 words alone, the Screen stopped: typed_ask: absent
+25.12 the same message in `session.history`: text: "and this\n\n[Image attached at: /opt/data/profiles/typedask/images/upload_<id>.png]\n[screenshot]\nBot Screen: this profile's own headless desktop is no longer running. Do not refer to 'the bot screen' or route GUI launches at it; GUI apps from the terminal open on the user's own display again."
+25.12 the same message in `session.history`: its fields: display_metadata, role, row_id, text, timestamp
+```
+
+So a person's row with a `typed_ask` is read from it, wherever gtmworks draws the message or sends it again, and a row without one
+loses only a note in the Engine's exact words, under an image's line at its end (`lib/sent-ask.mjs`).
+
+Read in code, not run: the Engine drops `typed_ask` when it folds another row's text into this one, and when it takes a secret out of it.
+
+## 26. Sub-agents while they work, and one stopped (#5412)
+
+Asked by `conversation-socket/subagents.sh` (with `subagents.mjs` and `subagents-viewer.py`) on the pinned image, on the
+Engine's socket (26) and on a Bot Chat's viewer (26b), the latter also through `team_watch.py`'s own `subagents` and
+`stop_subagent`, loaded from the mounted plugin.
+
+| Asked | What the Engine answered |
+| --- | --- |
+| `subagent.list` after the Turn that sent them ended, and from a socket or viewer that came later | Every working one, with its goal, `started_at`, `tool_count` and `last_tool`; `delegations` holds only those that did not finish (26.2 to 26.4, 26.8, 26b.3). |
+| `subagent.interrupt` of a working one | `found: true`, then its `subagent.complete` with status `interrupted`; the others go on (26.6 to 26.8, 26b.6). |
+| Of one that ended, of an unknown id, or from another session | `found: false` (26.5, 26.7). |
+| On a Bot Chat, a sub-agent's events after its Turn ended | They still reach the viewer, with no `execution_generation` (26b.4, 26b.6). |
+
+```
+--- 26. sub-agents while they work, on the socket
+26.1 subagent.list {session_id} with no sub-agent: {"subagents":[],"delegations":[]}
+26.2 subagent.list with two working, after the dispatching Turn ended, holds: delegations, subagents
+26.2 its rows: {accepting_steer true; child_session_id <id>; delegation_id <id>; depth 0; goal "keep going 08eb9b2f DELAY 12 CALL skills_list {\"category\":\"none\"} REPLY first done"; last_tool null; model string; parent_id null; started_at <epoch seconds>; status "running"; subagent_id <id>; tool_count 0} {accepting_steer true; child_session_id <id>; delegation_id <id>; depth 0; goal "stop me a1c92fe6 DELAY 45 CALL skills_list {\"category\":\"none\"} REPLY second done"; last_tool null; model string; parent_id null; started_at <epoch seconds>; status "running"; subagent_id <id>; tool_count 0}
+26.3 the row once it made a Step: tool_count 1; last_tool "skills_list"; status running
+26.4 subagent.list on a socket that resumed the session names: 2 working
+26.5 subagent.interrupt of it from another session: {"found":false,"subagent_id":"<id>"}
+26.5 subagent.interrupt of an unknown id: {"found":false,"subagent_id":"<id>"}
+26.6 subagent.interrupt {session_id, subagent_id} of a working one: {"found":true,"subagent_id":"<id>"}
+26.6 the events of it that follow: subagent.complete
+26.6 its subagent.complete: status interrupted; within 10 s; holds api_calls, child_session_id, delegation_id, depth, duration_seconds, goal, input_tokens, model, output_tokens, reasoning_tokens, status, subagent_id, summary, task_count, task_index, text, tool_count, toolsets; duration_seconds number
+26.7 subagent.list after it names: 1 working: keep (running); delegations []
+26.7 subagent.interrupt of the one that ended: {"found":false,"subagent_id":"<id>"}
+26.8 the other one goes on and ends: status completed; summary "first done"
+26.8 subagent.list once every one ended: 0 working; delegations ["completed_at, delegation_id, dispatched_at, error, goal, status, task_index"]
+--- 26b. sub-agents while they work, on a Bot Chat
+26b.1 the viewer is sent subagent.start of each, its execution_generation: the Turn's
+26b.1 its payload holds: child_session_id, delegation_id, depth, goal, model, subagent_id, task_count, task_index, text, tool_count, toolsets
+26b.2 subagent.list on the viewer after the dispatching Turn ended holds: delegations, subagents; rows 2
+26b.2 its rows: {accepting_steer true; child_session_id <id>; delegation_id <id>; depth 0; goal "keep going 14d68b67 DELAY 15 CALL skills_list {\"category\":\"none\"} REPLY first done"; last_tool null; model string; parent_id null; started_at <epoch seconds>; status "running"; subagent_id <id>; tool_count 0} {accepting_steer true; child_session_id <id>; delegation_id <id>; depth 0; goal "stop me b66e80d4 DELAY 60 CALL skills_list {\"category\":\"none\"} REPLY second done"; last_tool null; model string; parent_id null; started_at <epoch seconds>; status "running"; subagent_id <id>; tool_count 0}
+26b.3 a viewer that attaches while they work (running: false), subagent.list names 2 working
+26b.3 its session.events.since from 0 holds: subagent frames: subagent.spawn_requested, subagent.start, subagent.thinking; snapshot_required false
+26b.4 a Step made after the dispatching Turn ended comes with execution_generation: none
+26b.4 that subagent.tool's payload holds: child_session_id, delegation_id, depth, goal, model, subagent_id, task_count, task_index, text, tool_count, tool_name, tool_preview, toolsets
+26b.4 the plugin route's `subagents` on that viewer: rows 2, each holding goal, last_tool, started_at, subagent_id, tool_count
+26b.4 the plugin route's `stop_subagent` of an unknown id: {"found":false}
+26b.5 subagent.interrupt of an unknown id: {"found":false,"subagent_id":"<id>"}
+26b.6 the plugin route's `stop_subagent` of a working one, by the second viewer: {"found":true}
+26b.6 the first viewer is sent its subagent.complete: status interrupted, execution_generation none
+26b.6 subagent.interrupt of it again: {"found":false,"subagent_id":"<id>"}
+26b.7 subagent.list once every one ended: 0 working
+```
+
+## 27. A session longer than one frame (#5444)
+
+gtmworks drops a frame over 4 MB, so an answer that carries a long session's whole transcript never arrives. Asked on
+2026-12-28 by `conversation-socket/long.sh` (with `long.mjs`) on the pinned image, through gtmworks's own code: an imported
+session of 240 messages whose text is longer than a frame, opened, branched, regenerated and rerun.
+
+| Asked | What the Engine answered |
+| --- | --- |
+| `session.history` | The whole transcript in one answer, too long for a frame (27.2). |
+| `session.branch_whole` with a `count` | Error `4000`: it takes no `count`, it copies the whole session (27.3). |
+| `session.branch` with a `count`, then `session.branch_whole` with the same `idempotency_key` | The first makes the branch, its answer too long to arrive; the second answers that same branch without its messages, and makes no other (27.4). |
+| `prompt.submit` cut at a row found in the stored session's pages (`session-messages`) | The Turn starts, for the newest message, one in the middle and the first (27.5, 27.7, 27.8). |
+
+The Engine compacts a session this long as a Turn of it runs, so 27.7 and 27.8 have a session of their own.
+
+```
+--- 27. a session longer than one frame
+27.1 its transcript is longer than a frame: true
+27.1 opened: open
+27.2 session.history: answer too long, frames dropped: 1
+27.3 session.branch_whole with a count: error 4000: invalid params for session.branch_whole: count: Extra inputs are not permitted
+27.4 a branch at 230 of its 240 messages, gtmworks's own: branched, count 230, frames dropped: 2
+27.4 asked again is the same session: true
+27.4 it holds: 230 messages, the last "229 a long reply"
+27.5 Regenerate of its newest message: started
+27.5 the session ends with: user "REPLY regenerated", assistant "regenerated"
+27.6 a message sent while a Turn ran is: queued; the message it is known by holds "REPLY second"
+27.7 Regenerate of a message that is not the newest: missing
+27.7 Rerun of "Message 10": started
+27.7 the person's messages are now: 11, the last "REPLY from there"
+27.8 Rerun of the first, "Message 0": started
+27.8 the person's messages are now: "REPLY from the start"
+```

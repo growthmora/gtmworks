@@ -5,6 +5,7 @@ import { routePermission } from '@/lib/route-permissions.mjs';
 import { forgetOwnerMarks, markProfiles } from '@/lib/owner-marks.mjs';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
+import { compareNames } from '@/lib/arabic-search.mjs';
 
 // A person's own account, for the Plan board's Account and Switch accounts pages (#2583): the email they signed in with and
 // the Companies they belong to (GET), and the removal of the account (DELETE). The request runs as the signed-in person, so
@@ -27,7 +28,7 @@ async function companiesOf(db: Awaited<ReturnType<typeof supabase>>, person: str
   const company = Array.isArray(row.companies) ? row.companies[0] : row.companies;
   return { id: row.company_id as string, role: row.role as string, slug: String(company?.slug ?? ''), name: String(company?.name ?? '') };
  }).filter(row => row.slug);
- return rows.sort((a, b) => a.name.localeCompare(b.name));
+ return rows.sort((a, b) => compareNames(a.name, b.name));
 }
 
 export async function GET() {
@@ -44,7 +45,7 @@ export async function GET() {
   if (guestError) return reply({ error: 'accountReadFailed' }, 500);
   const guest = (Array.isArray(guestOf) ? guestOf : []).map((row: { slug: string; name: string }) => ({ slug: String(row.slug), name: String(row.name) }));
   const seen = new Set(companies.map(row => row.slug));
-  const all = [...companies.map(({ slug, name }) => ({ slug, name })), ...guest.filter(row => !seen.has(row.slug))].sort((a, b) => a.name.localeCompare(b.name));
+  const all = [...companies.map(({ slug, name }) => ({ slug, name })), ...guest.filter(row => !seen.has(row.slug))].sort((a, b) => compareNames(a.name, b.name));
   return reply({ email: user.email ?? '', companies: all });
  } catch { return reply({ error: 'accountReadFailed' }, 500); }
 }

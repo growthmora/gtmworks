@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { readOrder } from '@/lib/read-order';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
@@ -16,7 +17,7 @@ import { typeInto } from '@/app/screen-typing';
 // it is awake, and on pointing or focus its one action: Watch while awake, Wake it while asleep. Wake it is for a Member
 // who is not a Viewer (the reference's canWrite); a Viewer sees the asleep Screen with no action. Watch opens the large
 // view, whose picture keeps refreshing, with the keyboard on its first action; the close button, Escape or a press on
-// the backdrop runs the reference's 190 ms leave and hands the keyboard back to the card.
+// the backdrop (the last two only while watching) runs the reference's 190 ms leave and hands the keyboard back to the card.
 //
 // Everything is read through gtmworks after the panel is drawn, so no page waits on the Engine: the state from
 // /api/agent-screen, the picture from /api/agent-screen/picture (ADR 0011). Waking up is this page's own state while
@@ -26,11 +27,13 @@ import { typeInto } from '@/app/screen-typing';
 //
 // While the view is open on an awake Screen its picture is the live stream (#713, app/screen-live.ts), which replaces
 // the refreshing one. A Member who is not a Viewer takes control there for this session (renderViewer, the scr-take,
-// scr-take-cancel, scr-take-go and scr-giveback cases): "Take control" asks first, with the keyboard on "Allow for this
-// session"; then the foot, the frame's outline and the card's line say they have control, and their mouse and
-// keyboard work the Screen. "Done" gives it back; closing the view, leaving the page, the Screen sleeping or going, or
-// losing the connection gives it back too, said once by the live stream (#1184): closing the view in the reference's
-// words, every other way with the same words naming no cause (#1288).
+// and scr-giveback cases): one press of "Take control" takes it (#5401; the line beside it says what that does), then the
+// foot, the frame's outline and the card's line say they have control, and their mouse and keyboard work the Screen, which
+// has the keyboard at once: Escape goes there, a press outside the view does nothing, and what they paste is pasted there.
+// F8, the key a VNC viewer keeps for itself, moves the keyboard from the Screen to "Done" and back. "Done" gives control
+// back; closing the view, leaving the page, the Screen sleeping or going, or losing the connection gives it back too, said
+// once by the live stream (#1184): closing the view in the reference's words, every other way with the same words naming no
+// cause (#1288).
 // While that connection is lost and opened again, the foot says so in place of "You have control" (#4709).
 // Anyone else watching meanwhile sees "Watching only" with who has control, and no picture of what is typed.
 // On a phone or a tablet the person in control also has "Keyboard" (#4709): it opens the device's own keyboard on a field
@@ -40,6 +43,9 @@ type Read=Screen|'unreadable'|null|undefined;
 const leaveMs=190;
 // The picture refreshes at least every two seconds; the state is read again every ten, to see the Screen wake by itself.
 const pictureEvery=1500, stateEvery=10000;
+// The keys a browser pastes with, in any keyboard layout: the letter where it is a Latin one, else the key's place.
+const pastes=(event:{key:string,code:string,ctrlKey:boolean,metaKey:boolean,altKey:boolean,shiftKey:boolean})=>event.key==='Insert'?event.shiftKey&&!event.ctrlKey:(event.ctrlKey||event.metaKey)&&!event.altKey&&(/^[a-z]$/i.test(event.key)?event.key.toLowerCase()==='v':event.code==='KeyV');
+const escapeKey=0xff1b;
 // A device worked by touch, whose keyboard opens only for a text field.
 const coarse='(pointer: coarse)';
 const onCoarse=(notify:()=>void)=>{ const media=window.matchMedia(coarse); media.addEventListener('change',notify); return ()=>media.removeEventListener('change',notify); };
@@ -61,19 +67,17 @@ export function AgentScreen({company,agent,name,canWake}:{company:string,agent:s
 
  // The state is read once the card is drawn, again every ten seconds while the page is in view, and whenever something
  // here asks (`reads`): a refused wake, a picture that says the Screen fell asleep.
- const [reads,setReads]=useState(0);
- const readState=useCallback(()=>setReads(count=>count+1),[]);
+ const [asked,setAsked]=useState(0); const [reads]=useState(readOrder);
+ const readState=useCallback(()=>setAsked(count=>count+1),[]);
  useEffect(()=>{
-  let live=true;
-  void readRoute(`/api/agent-screen?${query}`).then(response=>response.json().catch(()=>null)).catch(()=>null).then(body=>{
-   if(!live) return;
-   const screen=body?.screen as Screen|undefined;
+  const lay=(body:{screen?:Screen,error?:string}|null)=>{
+   const screen=body?.screen;
    // A read that fails after the Screen was read keeps what it said (#907): an Engine that answers one read late must
    // not take the open view, its socket and the control in it away, as an unreadable Screen has no view.
    setRead(now=>screen&&typeof screen.state==='string'?screen:body?.error==='agentScreenNotFound'?null:typeof now==='object'&&now?now:'unreadable');
-  });
-  return ()=>{ live=false; };
- },[query,reads]);
+  };
+  return reads.ask(()=>readRoute(`/api/agent-screen?${query}`).then(response=>response.json()),lay,{failed:()=>lay(null)});
+ },[query,asked,reads]);
  useEffect(()=>{
   const every=setInterval(()=>{ if(document.visibilityState==='visible') readState(); },stateEvery);
   return ()=>clearInterval(every);
@@ -83,9 +87,9 @@ export function AgentScreen({company,agent,name,canWake}:{company:string,agent:s
  // While awake, the picture is fetched again and again, each a new grab; the one before is let go once the next is drawn.
  useEffect(()=>{
   if(!awake||streaming) return;
-  let live=true; let timer:ReturnType<typeof setTimeout>|undefined;
+  const pictures=readOrder(), left=new AbortController(); let live=true; let timer:ReturnType<typeof setTimeout>|undefined;
   const grab=async()=>{
-   const response=await fetch(`/api/agent-screen/picture?${query}`,{cache:'no-store'}).catch(()=>null);
+   const response=(await pictures.take(()=>fetch(`/api/agent-screen/picture?${query}`,{cache:'no-store'}),left.signal))?.answer;
    if(!live) return;
    if(response?.ok&&response.headers.get('content-type')?.startsWith('image/')) {
     const url=URL.createObjectURL(await response.blob());
@@ -101,7 +105,7 @@ export function AgentScreen({company,agent,name,canWake}:{company:string,agent:s
    timer=setTimeout(()=>void grab(),pictureEvery);
   };
   void grab();
-  return ()=>{ live=false; clearTimeout(timer); setPicture(null); setWithheld(false); };
+  return ()=>{ live=false; left.abort(); clearTimeout(timer); setPicture(null); setWithheld(false); };
  },[awake,streaming,query,readState]);
  // Each picture is let go after the one that replaced it is drawn (and the last when the card goes): a blob still read
  // from the page's own address stays whole until then (#1723).
@@ -113,6 +117,8 @@ export function AgentScreen({company,agent,name,canWake}:{company:string,agent:s
   const response=await fetch('/api/agent-screen',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent})}).catch(()=>null);
   const body=await response?.json().catch(()=>null);
   if(response?.ok&&body?.screen==='awake') {
+   // The Screen was read asleep a moment before the wake: that answer, landing now, does not put it back to sleep.
+   reads.fence();
    setRead(now=>({...(typeof now==='object'&&now?now:{control:'agent' as const}),state:'awake',refusal:null}));
    toast(t('screenAwakeToast',name),{icon:'monitor'});
   } else {
@@ -165,7 +171,8 @@ function ScreenStatus({state,t}:{state:'asleep'|'waking'|'awake',t:T}) {
 }
 
 // The Screen drawn as the reference draws it (scrScreenHTML), at the card's size or the view's: its browser bar, and
-// the Engine's own picture while awake, or the asleep and waking frames.
+// the Engine's own picture while awake, or the asleep and waking frames. The view's awake Screen has no drawn bar: the real
+// desktop shows its own (#5401).
 // In the view, `live` is the element the live stream is drawn in, over the last picture until the stream shows.
 function ScreenFrame({state,picture,withheld,large,control=false,live,streaming=false,t}:{state:'asleep'|'waking'|'awake',picture:string|null,withheld:boolean,large:boolean,control?:boolean,live?:ReactNode,streaming?:boolean,t:T}) {
  let body;
@@ -173,8 +180,9 @@ function ScreenFrame({state,picture,withheld,large,control=false,live,streaming=
  else if(state==='waking') body=<span className="scr__off scr__off--waking"><span className="scr__wake"><i className="scr__ln" style={{'--w':'70%'} as CSSProperties}/><i className="scr__ln" style={{'--w':'48%'} as CSSProperties}/><i className="scr__ln" style={{'--w':'60%'} as CSSProperties}/></span><span>{t('screenWakingPill')}</span></span>;
  else if(withheld) body=<>{live}<span className="scr__off"><ShellIcon name="hand"/><span>{t('screenWithheld')}</span></span></>;
  else body=<>{live}{streaming?null:picture?<img className="scr__shot" src={picture} alt=""/>:<span className="scr__off"/>}</>;
- return <div className={`scr${large?' scr--lg':''}${state!=='awake'?' is-off':''}${control&&state==='awake'?' is-control':''}`} aria-hidden={live?undefined:'true'}>
-  <span className="scr__bar"><span className="scr__dots"><i/><i/><i/></span><span className="scr__url" dir="ltr"/></span>
+ const bare=large&&state==='awake';
+ return <div className={`scr${large?' scr--lg':''}${bare?' scr--bare':''}${state!=='awake'?' is-off':''}${control&&state==='awake'?' is-control':''}`} aria-hidden={live?undefined:'true'}>
+  {bare?null:<span className="scr__bar"><span className="scr__dots"><i/><i/><i/></span><span className="scr__url" dir="ltr"/></span>}
   <span className="scr__body">{body}</span>
  </div>;
 }
@@ -199,15 +207,14 @@ function ScreenField({ref,box,label,press,typing}:{ref:RefObject<HTMLTextAreaEle
 function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused,onWake,onStale,onLive,onControl,onClosed}:{company:string,agent:string,name:string,state:'asleep'|'waking'|'awake',picture:string|null,withheld:boolean,canWake:boolean,refused:ReactNode,onWake:()=>void,onStale:()=>void,onLive:(live:boolean)=>void,onControl:(mine:boolean)=>void,onClosed:()=>void}) {
  const {t}=useI18n();
  const box=useRef<HTMLDialogElement>(null); const first=useRef<HTMLButtonElement|null>(null); const closeButton=useRef<HTMLButtonElement>(null);
- const takeButton=useRef<HTMLButtonElement|null>(null); const allowButton=useRef<HTMLButtonElement>(null); const doneButton=useRef<HTMLButtonElement>(null);
+ const takeButton=useRef<HTMLButtonElement|null>(null); const doneButton=useRef<HTMLButtonElement>(null);
  const target=useRef<HTMLDivElement>(null);
  const [leaving,setLeaving]=useState(false); const stopLeaving=useRef(()=>{});
- const [asking,setAsking]=useState(false);
  const focusLater=(button:RefObject<HTMLButtonElement|null>)=>requestAnimationFrame(()=>(button.current??closeButton.current)?.focus());
- const screen=useScreenLive({company,agent,on:state==='awake',target,onStale},{
-  taken:()=>{ setAsking(false); toast(t('screenControlToast'),{icon:'hand'}); focusLater(doneButton); },
+ const screen=useScreenLive({company,agent,on:state==='awake',label:t('screenCanvas',name),target,onStale},{
+  taken:()=>toast(t('screenControlToast'),{icon:'hand'}),
   given:()=>{ toast(t('screenGaveBackToast',name),{icon:'hand'}); focusLater(takeButton); },
-  refused:reason=>{ setAsking(false); if(reason!=='held') toast(t('screenTakeFailed'),{icon:'hand'}); focusLater(takeButton); },
+  refused:reason=>{ if(reason!=='held') toast(t('screenTakeFailed'),{icon:'hand'}); focusLater(takeButton); },
   // Closing the view says so in the reference's words; a drop, sleep, a Screen not found or leaving the page names no cause.
   lost:cause=>toast(t(cause==='closed'?'screenClosedToast':'screenControlBackToast',name),{icon:'hand'}),
  });
@@ -225,6 +232,27 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
  },[]);
  // Wake it leaves the view once the Screen wakes: the keyboard moves to the close button rather than out of the view.
  useEffect(()=>{ if(state!=='asleep'&&box.current&&!box.current.contains(document.activeElement)) closeButton.current?.focus(); },[state]);
+ // The browser's own paste, by its keys or its menu, while in control: the view is modal, so it is always for the Screen.
+ const pasting=useRef<'ctrl'|'meta'|null>(null); const {paste}=screen;
+ useEffect(()=>{
+  if(!mine) return;
+  const pasted=(event:ClipboardEvent)=>{
+   const held=pasting.current; pasting.current=null; event.preventDefault();
+   const text=event.clipboardData?.getData('text/plain');
+   if(!text) toast(t('screenPasteNoText'),{icon:'hand'});
+   else if(!paste(text,held)) toast(t('screenPasteTooLong'),{icon:'hand'});
+  };
+  document.addEventListener('paste',pasted);
+  return ()=>document.removeEventListener('paste',pasted);
+ },[mine,paste,t]);
+ // In control every key is the Screen's but these: the paste keys are left to the browser, which then gives the text, and F8
+ // moves the keyboard between the Screen and Done. Escape pressed off the Screen goes to it as well.
+ // Before that, the Enter that opened the view, still held down, does not go on to take control.
+ const keys=(event:KeyboardEvent)=>{
+  if(!mine) { if(event.repeat&&event.key==='Enter') event.preventDefault(); return; }
+  if(event.key==='F8') { event.preventDefault(); event.stopPropagation(); if(document.activeElement===doneButton.current) screen.focus(); else doneButton.current?.focus(); }
+  else if(pastes(event)) { pasting.current=event.metaKey?'meta':event.ctrlKey?'ctrl':null; event.stopPropagation(); }
+ };
  // Closing while in control gives it back: the socket closes with the view, and the live stream says so as it ends.
  const close=()=>{
   const dialog=box.current; if(!dialog?.open||leaving) return;
@@ -240,27 +268,27 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
  if(!awake) foot=null;
  else if(other) foot=<div className="vw-mode"><b>{t('screenWatchingOnly')}</b><span>{screen.by?t('screenHeldBy',screen.by):t('screenHeldByOther')}</span></div>;
  else if(!canWake) foot=<div className="vw-mode"><b>{t('screenWatchingOnly')}</b><span>{t('screenFootViewer')}</span></div>;
- else if(mine) foot=<><div className={`vw-mode${screen.reconnecting?' is-lost':''}`} aria-live="polite">{screen.reconnecting?<><b>{t('screenConnectionLost')}</b><span>{t('screenReconnecting')}</span></>:<><b>{t('screenYouHaveControl')}</b><span>{t('screenFootControl',name)}</span></>}</div>
+ else if(mine) foot=<><div className={`vw-mode${screen.reconnecting?' is-lost':''}`} aria-live="polite">{screen.reconnecting?<><b>{t('screenConnectionLost')}</b><span>{t('screenReconnecting')}</span></>:<><b>{t('screenYouHaveControl')}</b><span>{t('screenFootControl',name)} {t(touch?'screenFootPaste':'screenFootKeys')}</span></>}</div>
   <span className="vw-foot__acts">{types?<button type="button" className="btn btn--secondary" onClick={openKeyboard}><ShellIcon name="keyboard"/><span>{t('screenKeyboard')}</span></button>:null}
    <button ref={doneButton} type="button" className="btn btn--primary" onClick={()=>screen.giveBack()}>{t('screenDone')}</button></span></>;
- else if(asking) foot=<><div className="vw-mode" id="vw-confirm-t"><b>{named('screenTakeAsk')}</b><span>{t('screenTakeBody')}</span></div>
-  <span className="vw-foot__acts"><button type="button" className="btn btn--secondary" onClick={()=>{ setAsking(false); focusLater(takeButton); }}>{t('cancel')}</button>
-   <button ref={allowButton} type="button" className="btn btn--primary" aria-describedby="vw-confirm-t" onClick={()=>screen.take()}>{t('screenAllow')}</button></span></>;
- else foot=<><div className="vw-mode"><b>{t('screenWatchingOnly')}</b></div>
-  <span className="vw-foot__acts"><button ref={node=>{ takeButton.current=node; first.current=node; }} type="button" className="btn btn--secondary"
-    onClick={()=>{ setAsking(true); focusLater(allowButton); }}><ShellIcon name="hand"/><span>{t('screenTake')}</span></button></span></>;
+ else foot=<><div className="vw-mode" id="vw-take-t"><b>{t('screenWatchingOnly')}</b><span>{t('screenTakeBody',name)}</span></div>
+  <span className="vw-foot__acts"><button ref={node=>{ takeButton.current=node; first.current=node; }} type="button" className="btn btn--primary" aria-describedby="vw-take-t"
+    onClick={()=>screen.take()}><ShellIcon name="hand"/><span>{t('screenTake')}</span></button></span></>;
  // The live stream's element, drawn over the picture once a stream shows; gtmworks streams nothing while another person
  // holds control, so it stays empty then, over the withheld frame.
  const live=awake?<div ref={target} className={`scr__live${screen.live?'':' is-waiting'}`} dir="ltr"/>:undefined;
  return <dialog ref={box} className={`viewer${leaving?' is-closing':''}`} aria-labelledby="viewer-title"
   // Escape closes the view and must not reach the details panel's own Escape listener, which would close it too.
-  onKeyDown={event=>{ if(event.key==='Escape') event.stopPropagation(); }}
-  onCancel={event=>{ if(event.cancelable) { event.preventDefault(); close(); } }}
+  // In control it is the Screen's key, wherever the keyboard is.
+  onKeyDownCapture={keys}
+  onKeyDown={event=>{ if(event.key!=='Escape') return; event.stopPropagation(); if(mine) { event.preventDefault(); screen.press(escapeKey); if(document.activeElement!==field.current) screen.focus(); } }}
+  onCancel={event=>{ if(event.cancelable) { event.preventDefault(); if(!mine) close(); } }}
   // A press on the view's own buttons leaves the phone's keyboard open: closing it would give the view its height back, and
   // the button would move from under the finger before the press ends (#4709).
-  onMouseDown={event=>{ if(field.current&&document.activeElement===field.current) event.preventDefault(); }}
+  // And the Screen keeps the keyboard of the person in control through a press beside it.
+  onMouseDown={event=>{ const at=document.activeElement; if(at&&(at===field.current||mine&&target.current?.contains(at)&&!target.current.contains(event.target as Node))) event.preventDefault(); }}
   onClose={()=>{ stopLeaving.current(); setLeaving(false); screen.closedByPerson(); onClosed(); }}
-  onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
+  onClick={event=>{ if(event.target===event.currentTarget&&!mine) close(); }}>
   <div className="vw">
    <header className="vw__head"><AgentFace agent={agent} size={32}/>
     <div className="vw__titles"><h2 className="vw__title" id="viewer-title">{named('screenViewerTitle')}</h2></div>

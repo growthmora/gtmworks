@@ -20,7 +20,8 @@ async function withEngine(work) {
  const main=companyProfile(company);
  try {
   for(const name of [profile,main]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
-   fake.settings.cron.set(profile,[{id:'0123456789ab',name:'Leads',prompt:'Say them.',schedule:{kind:'cron',expr:'0 9 * * *'},enabled:true,state:'scheduled',script:'gtmworks-look-0123456789ab.py'}]);
+   fake.settings.cron.set(profile,[{id:'0123456789ab',name:'Leads',prompt:'Say them.',schedule:{kind:'cron',expr:'0 9 * * *'},enabled:true,state:'scheduled',script:'gtmworks-look-0123456789ab.py'},
+    {id:'ab0123456789',name:'Plan',prompt:'Plan it.',schedule:{kind:'cron',expr:'0 10 * * *'},enabled:true,state:'scheduled',script:'gtmworks-after-ab0123456789.py'}]);
   fake.settings.hubCatalogue.set('official/one/pdf',{name:'pdf',description:'',source:'official',trust_level:'builtin',text:'',verdict:'safe',policy:'allow',version:2});
   fake.settings.hubInstalled.set(profile,new Map([['pdf',{identifier:'official/one/pdf',source:'official',trust_level:'builtin',version:1,edited:false}]]));
   fake.settings.sessions.set('s1',{profile,messages:[{id:1,role:'user',content:'Hello',timestamp:Date.now()/1000}]});
@@ -58,13 +59,17 @@ const acts=[
  ['a session\'s mark taken off','DELETE /owner-sessions',on=>on().plugin.forgetOwnerSession({session:'s1'})],
  ['a person\'s marks taken off','DELETE /owner-sessions',on=>on().plugin.forgetOwner({person:'p1'})],
  ['a Plan card\'s Run granted','POST /plan-grants',on=>on(profile).plugin.grantPlanRun({session:'s1',grant:'g',board:'b',card:'c',mention:'m'})],
+ ['a new webhook\'s secret copied','POST /webhook-secrets',on=>on(profile).plugin.webhookSecret({copy:'0'.repeat(32),person:'p1'})],
  ['a Card\'s line changed','POST /card-lines',on=>on('board').board.changeLine({card,line:'sales',person:'Mona'})],
  ['a Card\'s title edited','POST /card-edits',on=>on('board').board.editText({card,person:'Mona',was:'Old',title:'New'})],
  ['a line\'s Skill removed','DELETE /line-skills',on=>on().skills.removeLineSkill({space:`cs-${'c'.repeat(32)}`,slug:'sales'})],
  ['open Conversations refreshed','POST /prompt-refreshes',on=>on().skills.refreshPrompts()],
  ['account states read','GET /account-states',on=>on(profile).providers.accountStates()],
+ ['refused side-job models read','GET /side-job-refusals',on=>on(profile).models.sideJobRefusals()],
  ['a session\'s messages read','GET /session-messages',on=>on(profile).sessions.messages('s1')],
  ['sessions read by their ids','POST /sessions-named',on=>on(profile).sessions.named(['s1'])],
+ ['the sessions that name a file read','POST /sessions-with-files',on=>on(profile).sessions.withFiles(['s1'])],
+ ['the Cards that hold a file read','GET /cards-with-files',on=>on('board').board.withFiles()],
  ['last words read','POST /session-words',on=>on(profile).sessions.words(['s1'])],
  ['ad spend read','POST /gtmworks/ad-spend',on=>on().ads.spend(days)],
  ['campaigns\' spend read','POST /gtmworks/ad-campaigns',on=>on().ads.campaigns(days)],
@@ -75,6 +80,9 @@ const acts=[
  ['sales read','POST /gtmworks/sales',on=>on().sales.read(days)],
  ['campaigns\' sales read','POST /gtmworks/sales/campaigns',on=>on().sales.campaigns(days)],
  ['the sales rule saved','POST /gtmworks/sales/rule',on=>on().sales.rule({profiles:[profile],rule:{sales:null,leads:null}})],
+ ['campaigns\' visits read','POST /gtmworks/analytics/campaigns',on=>on().analytics.campaigns(days)],
+ ['analytics properties read','POST /gtmworks/analytics/properties',on=>on().analytics.properties({profiles:[profile]})],
+ ['an analytics property picked','POST /gtmworks/analytics/properties/pick',on=>on().analytics.pick({profiles:[profile],property:'12'})],
  ['sales charts read','POST /gtmworks/sales/charts',on=>on().sales.charts(days)],
  ['subscription accounts\' emails read','GET /subscription-accounts',async on=>{ const read=await on('default').providers.accounts({email:true}); return {state:read.state,older:read.accounts?.some(one=>one.older)}; }],
  ['a week\'s usage read','GET /usage-outcomes',on=>on(profile).sessions.usage(7)],
@@ -85,11 +93,15 @@ const acts=[
  ['reserved names logged','POST /reserved-skills/logged',on=>on(profile).skills.loggedReserved({target:profile,renamed:[{from:'task-drafts',to:'task-drafts-own'}]})],
  ['a Routine\'s runs read','GET /routine-runs/{job}',on=>on(profile).routines.runs({id:'0123456789ab'})],
  ['what Routines look at read','GET /routine-looks',async on=>{ const read=await on(profile).routines.read(); return {state:read.state,older:read.routines?.some(one=>one.look?.older)}; }],
+ ['what Routines run, as prints','GET /routine-prints',on=>on(profile).routines.prints()],
+ ['what Routines start after read','GET /routine-after',async on=>{ const read=await on(profile).routines.read(); return {state:read.state,older:read.routines?.some(one=>one.startsAfter?.older)}; }],
  ['a command App saved','POST /server-restarts',async on=>({state:await on(profile).apps.prepareCommandServer({key:'notes',command:'npx',args:['notes']})??'done'})],
  ['several Agents given one sign-in','POST /app-sign-ins/join',on=>on(profile).apps.joinSignIn({app:'notion',profiles:[profile,`co-${'c'.repeat(32)}`]})],
  ['a look\'s kinds read','POST /gtmworks/routine-looks/kinds',on=>on(profile).routines.lookKinds({source:'odoo'})],
  ['a look turned on','POST /gtmworks/routine-looks/on',on=>on(profile).routines.look({id:'0123456789ab',look})],
  ['a look turned off','POST /gtmworks/routine-looks/off',on=>on(profile).routines.look({id:'0123456789ab',look:null})],
+ ['what a Routine starts after set','POST /gtmworks/routine-after/on',on=>on(profile).routines.startAfter({id:'0123456789ab',sources:[{profile,id:'ab0123456789'}]})],
+ ['what a Routine starts after taken off','POST /gtmworks/routine-after/off',on=>on(profile).routines.startAfter({id:'0123456789ab',sources:null})],
  ['a look\'s fields read','POST /gtmworks/routine-looks/fields',on=>on(profile).routines.lookFields({source:'odoo',kind:'crm.lead'})],
 ];
 
@@ -133,18 +145,23 @@ test('every route of the plugin is one of those acts, or says here why it has no
   ['GET /abouts','the Engine\'s own list of profiles is read then (tests/roster.test.mjs)'],
   ['GET /projects','each Agent\'s projects are read by themselves then (tests/roster.test.mjs)'],
   ['GET /cards','each such Task is read by itself then (tests/board-tasks-together.test.mjs)'],
+  ['GET /waiting','nobody is told that a Team chat\'s message waits then, and its end is told all the same (tests/team-chat-told.test.mjs)'],
+  ['GET /asked-call','the card shows the Engine\'s own text of the call and says that part of it is not shown (tests/conversation-turns-requests.test.mjs)'],
+  ['GET /gtmworks/asked-call','as in a private Conversation (tests/conversation-turns-team-answers.test.mjs)'],
   ['GET /bot-chat','the Engine\'s roster names the chat then, as before (tests/team-chat-open.test.mjs)'],
   ['GET /session-marks','each Agent\'s own list says whether it was written then (tests/hermes-session-list.test.mjs)'],
   ['GET /session-list','the Engine\'s own list is read then (tests/hermes-session-list.test.mjs)'],
   ['GET /session-message','the session is read back page by page then, as before (tests/hermes-session-messages.test.mjs)'],
   ['GET /session-files','the newest 1,000 messages are read then, as before (tests/conversation-files-list.test.mjs)'],
   ['POST /session-search','the Engine\'s own search and its 100 best hits are read then, as before (tests/conversation-search.test.mjs)'],
+  ['POST /session-searches','each Agent is searched by itself then, a few at a time (tests/team-chat-search.test.mjs)'],
   ['GET /session-rows','a message is known by its row then, as before (lib/engine/turns/message-rows.mjs)'],
   ['POST /gtmworks/agent-plugins','that plugin has none of the three, and the management route says so first (tests/agent-plugins.test.mjs)'],
   ['POST /gtmworks/work-faults','nothing is told of what failed, so no alert is raised or taken down (lib/company-work-faults.mjs)'],
   ['POST /session-marks','the resume goes on, held by its own guards (tests/conversation-turns-subagents.test.mjs)'],
   ['POST /turn-stops','the Turn is stopped; only its mark in the session is missing'],
   ['GET /app-sign-ins/waiting','the App is tested then, and the Engine\'s words say it waits, as before (tests/hermes-apps.test.mjs)'],
+  ['POST /app-reach','the App\'s test stands as the Engine answered it, as before (tests/hermes-apps.test.mjs)'],
   ['POST /app-sign-ins/start','the Engine\'s own route begins it then, in the Agent\'s profile, as before (tests/hermes-apps.test.mjs)'],
   ['POST /app-sign-ins/share','each Agent keeps the sign-in it made, as that plugin has it (tests/company-apps.test.mjs)'],
   ['POST /app-sign-ins/leave','that plugin shares no sign-in, so the App is turned off or removed as before (tests/company-apps.test.mjs)'],

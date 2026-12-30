@@ -1,0 +1,8 @@
+{
+ "issue": 5415,
+ "date": "2026-12-28",
+ "en": {
+  "title": "A task follows your hand smoothly on a full board",
+  "body": "Picking up, carrying and dropping a task no longer stutters on a board with many tasks, and a column now scrolls by itself when you hold a task at its top or bottom. On a slow laptop, a task put back where it was no longer opens by itself."
+ }
+}

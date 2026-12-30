@@ -7,6 +7,7 @@ promise: (#3252) A person the server refused never keeps or later gets a list th
 promise: (#3261) A refusal is the person's in every language of the Company, so a list another language's failed read carried forward is dropped and its kept answer not drawn; and a list or an app's test answered for another person leaves the list settled, unreadable or no longer checking, never reading with nothing on its way.
 promise: (#3262) A refusal that names another person is an answer for someone else, so this reader's kept list stays; one naming this person drops it.
 promise: (#3272) A failed test's retry is sent only while its list and sign-in still wait for it: one for a list read again, or for the person before a sign-in, sends nothing and never leaves the list busy; and no case leaves a retry for a later one.
+promise: (#4455) An App a list reads as connected on one Agent and still checking on another is tested like any App that is on, so no Agent of it stays checking; and a later list keeps the last tested state only of the Agents it reads as checking.
 runtime: 2 s
 also guarded by: apps-sheet.test.tsx (the sheet and the count over the same store)
 also guarded by; settings-apps.spec.ts (the section through the server)

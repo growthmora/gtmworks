@@ -76,7 +76,7 @@ test('a turn the Engine\'s restart cut keeps its steps and the Routine it made, 
  const turn=await drawnCut(page);
  await turn.locator('.steps__toggle').click();
  await expect(turn.locator('.step')).toHaveCount(2);
- await expect(turn.locator('.step').first()).toContainText('gtmworks_make_agent');
+ await expect(turn.locator('.step').first()).toContainText('Making an Agent'); await expect(turn).not.toContainText('gtmworks_');
  // It is the Engine's session, drawn again on a reload.
  await page.reload();
  await drawnCut(page);

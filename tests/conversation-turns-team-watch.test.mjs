@@ -87,7 +87,7 @@ test('two Members on one chat read the same Steps from one watch, and it ends a 
  // reads, on a line and inside its Steps: the lines are compared without it.
  const timeless=lines=>JSON.parse(JSON.stringify(lines,(key,value)=>key==='ran'?undefined:value));
  assert.deepEqual(timeless(one),timeless(two),'the same lines for both');
- assert.ok(one.some(line=>'steps' in line&&line.steps.some(step=>step.tool==='skills_list'&&step.state==='done')),'the Steps are in the view');
+ assert.ok(one.some(line=>[...line.steps??[],line.change?.ended?.step].some(step=>step?.tool==='skills_list'&&step.state==='done')),'the Steps are told');
  assert.equal(one.at(-1).end,'ended');
  first.leave();
  await new Promise(resolve=>setTimeout(resolve,150));

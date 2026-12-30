@@ -7,12 +7,17 @@ import { i18n } from '@/lib/i18n.mjs';
 import { RoutineRun, type RoutineRunData } from '@/app/c/[slug]/routines/[agent]/runs/[session]/routine-run';
 import { fakeClock, untilDrawn } from './fake-clock';
 import { openRows } from './open-rows';
+import { takeComposerFocus, takeComposerPaste } from '@/lib/composer-focus';
 import type { Routine } from '@/lib/engine.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useParams: () => ({ slug: 'rs-learning' }) }));
+// One router for every draw, as Next gives: an effect that depends on it starts again only when the router changes (#5411).
+vi.mock('next/navigation', () => {
+ const router={ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() };
+ return { useRouter: () => router, useParams: () => ({ slug: 'rs-learning' }) };
+});
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -21,7 +26,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(
 // five seconds while it runs.
 const agent='3a000000-0000-0000-0000-000000000011';
 const routine:Routine={id:'aa000000a1',name:'Weekly report',prompt:'Write the weekly report.',schedule:{kind:'cron',expr:'0 9 * * 1',minutes:null,display:'0 9 * * 1'},timezone:null,on:true,
- state:'scheduled',nextRunAt:null,lastRunAt:'2026-12-08T09:00:00Z',lastStatus:'ok',lastError:null,toTeamChat:false,model:null,skills:[],options:{repeat:{times:null,completed:0},graceMinutes:null,catchUp:null,effort:null,toolsets:null,alsoTo:[],failuresTo:null,watchUrl:null,after:[],onEngineDisk:false}};
+ state:'scheduled',nextRunAt:null,lastRunAt:'2026-12-08T09:00:00Z',lastStatus:'ok',lastCause:null,toTeamChat:false,model:null,skills:[],options:{repeat:{times:null,completed:0},graceMinutes:null,catchUp:null,effort:null,toolsets:null,alsoTo:[],failuresTo:null,watchUrl:null,after:[],onEngineDisk:false}};
 const t=i18n().t;
 const result=(session:string|null)=>({at:'2026-12-08T09:00:00Z',session,outcome:'text',text:'Spend 806 EGP, 22 leads.'});
 
@@ -31,7 +36,6 @@ test('the last result of a Routine that ran offers Open the run, naming that run
  const screen = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now={new Date().toISOString()}/></div></>);
  await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).not.toBeInTheDocument();
  await openRows();
- await screen.getByRole('button', { name: 'Show the last result of “Weekly report”' }).click();
  await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  const open=screen.getByRole('link', { name: 'Open the run' });
  await expect.element(open).toBeVisible();
@@ -41,9 +45,46 @@ test('the last result of a Routine that ran offers Open the run, naming that run
  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({result:result(null)}),{status:200})));
  const again = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now={new Date().toISOString()}/></div></>);
  await openRows();
- await again.getByRole('button', { name: 'Show the last result of “Weekly report”' }).click();
  await expect.element(again.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  expect(again.getByRole('link', { name: 'Open the run' }).query()).toBeNull();
+});
+
+// #5155: a Routine is opened to read what it made, so its result is there with the row, and leads to a chat about it.
+test('a row that has run opens on its last result, read anew each time, and one that never ran asks the Engine for nothing', async () => {
+ let text='Spend 806 EGP, 22 leads.';
+ const reads=vi.fn(async () => new Response(JSON.stringify({result:{...result(null),text}}),{status:200}));
+ vi.stubGlobal('fetch', reads);
+ const screen = await render(<div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now={new Date().toISOString()}/>
+  <RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={{...routine,id:'aa000000a2',name:'New one',lastRunAt:null}} canManage={false} now={new Date().toISOString()}/></div>);
+ const opener=screen.getByRole('button', { name: 'Weekly report', exact: true });
+ await expect.element(opener).toBeVisible();
+ expect(reads).not.toHaveBeenCalled();
+ await opener.click();
+ await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
+ // A Viewer reads it and is offered no chat.
+ expect(screen.getByRole('link', { name: 'Ask about it' }).query()).toBeNull();
+ await opener.click();
+ text='Spend 910 EGP, 25 leads.';
+ await opener.click();
+ await expect.element(screen.getByText('Spend 910 EGP, 25 leads.')).toBeVisible();
+ expect(reads).toHaveBeenCalledTimes(2);
+ await screen.getByRole('button', { name: 'New one', exact: true }).click();
+ await expect.element(screen.getByRole('button', { name: 'Show the last result of “New one”' })).toBeVisible();
+ expect(reads).toHaveBeenCalledTimes(2);
+});
+
+test('Ask about it opens a new chat with the Agent, the result quoted for its box under the Routine and the run\'s time', async () => {
+ vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({result:{...result(null),text:'Spend 806 EGP.\n\nالحملة الأولى نزلت.'}}),{status:200})));
+ const stay=(event:Event)=>event.preventDefault(); document.addEventListener('click',stay);
+ try {
+  const screen = await inRow({canWrite:true});
+  await openRows();
+  const ask=screen.getByRole('link', { name: 'Ask about it' });
+  await expect.element(ask).toHaveAttribute('href',`/c/rs-learning/chat/${agent}`);
+  await ask.click();
+  expect(takeComposerFocus(`/c/rs-learning/chat/${agent}`)).toBe('');
+  expect(takeComposerPaste()).toMatch(/^From your Routine “Weekly report”, Dec 8, 2026, 9:00\sAM:\n\n> Spend 806 EGP\.\n>\n> الحملة الأولى نزلت\.\n\n$/);
+ } finally { document.removeEventListener('click',stay); }
 });
 
 // #4382: a run that failed may have written something first, which read as its result.
@@ -51,7 +92,6 @@ test('what a failed run wrote before it failed is never shown as its result', as
  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({result:{...result(null),outcome:'failed',text:'Reading the ads'}}),{status:200})));
  const screen = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={{...routine,lastStatus:'failed'}} canManage={false} now={new Date().toISOString()}/></div></>);
  await openRows();
- await screen.getByRole('button', { name: 'Show the last result of “Weekly report”' }).click();
  await expect.element(screen.getByText('The last run didn’t finish. This is what it wrote before that:')).toBeVisible();
  await expect.element(screen.getByText('Reading the ads')).toBeVisible();
 });
@@ -82,12 +122,12 @@ test('the earlier runs of a Routine show their time, duration, outcome and resul
  await openRows();
  await screen.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
  await expect.element(screen.getByText('The model did not answer.')).toBeVisible();
- await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
+ await expect.element(screen.getByRole('list').getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  expect([...document.querySelectorAll('.rt-runs__outcome')].map(node => node.textContent)).toEqual(['Failed', 'Finished']);
  await expect.element(screen.getByText('2 min 5 s', { exact: true })).toBeVisible();
  await expect.element(screen.getByText('40 s', { exact: true })).toBeVisible();
  expect(fetchMock.mock.calls.some(([url])=>String(url).includes(`/api/agent-routines?company=co-1&agent=${agent}&routine=${routine.id}&runs=1`))).toBe(true);
- const links=screen.getByRole('link', { name: 'Open the run' }).elements();
+ const links=screen.getByRole('list').getByRole('link', { name: 'Open the run' }).elements();
  expect(links.length).toBe(2);
  expect(links[0].getAttribute('href')).toBe(`/c/rs-learning/routines/${agent}/runs/${opened.session}?routine=${routine.id}`);
  // A history the server could not read says so, never "no earlier runs".
@@ -189,6 +229,106 @@ test('a run still going says Running with its steps so far, reads again after fi
  await expect.element(screen.getByText('exit 1', { exact: true })).toBeVisible();
 });
 
+// A read that is out until its own signal ends it, as the browser's is.
+const neverAnswered=(init?:RequestInit)=>new Promise<Response>((_answer,refuse)=>init?.signal?.addEventListener('abort',()=>refuse(init.signal!.reason)));
+
+// #5016: a read whose answer never comes (a phone changed network, a computer slept) held the page on "Running…" until a reload.
+test('a run still going is read again when a read of it is never answered, and shows what it ended with', async () => {
+ fakeClock();
+ const fetchMock=vi.fn((_url:string,init?:RequestInit)=>fetchMock.mock.calls.length>1?Promise.resolve(new Response(JSON.stringify({run:ended}),{status:200})):neverAnswered(init));
+ vi.stubGlobal('fetch', fetchMock);
+ const screen = await drawn(running);
+ await vi.advanceTimersByTimeAsync(5000);
+ expect(fetchMock).toHaveBeenCalledTimes(1);
+ // A long run on a slow Engine takes the server over a minute: its read is not given up on, and no second is asked beside it.
+ await vi.advanceTimersByTimeAsync(80_000);
+ expect(fetchMock).toHaveBeenCalledTimes(1);
+ expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(false);
+ await expect.element(screen.getByText('Running…')).toBeVisible();
+ await vi.advanceTimersByTimeAsync(15_000);
+ expect(fetchMock).toHaveBeenCalledTimes(2);
+ await untilDrawn(() => document.body.textContent?.includes('Spend 806 EGP, 22 leads.') ?? false, 'the run\'s final text');
+ expect(screen.getByText('Running…').query()).toBeNull();
+});
+
+test('leaving the page of a run still going cancels the read it has out', async () => {
+ fakeClock();
+ const fetchMock=vi.fn<typeof fetch>(()=>new Promise<Response>(()=>{}));
+ vi.stubGlobal('fetch', fetchMock);
+ const screen = await drawn(running);
+ await vi.advanceTimersByTimeAsync(5000);
+ expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(false);
+ await screen.unmount();
+ expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true);
+});
+
+// #5021: the same in a Routine's row in Settings, whose reads had no limit either.
+const row=(props:Partial<ComponentProps<typeof RoutineRow>>={}) => <div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now="2026-12-14T12:00:00Z" {...props}/></div>;
+const inRow=(props?:Partial<ComponentProps<typeof RoutineRow>>) => render(row(props));
+const said=(words:string)=>document.body.textContent?.includes(words) ?? false;
+
+test('the reads of a Routine do without `AbortSignal.any`, which the oldest browser the app is built for lacks', async () => {
+ vi.spyOn(AbortSignal, 'any').mockImplementation(()=>{ throw new TypeError('AbortSignal.any is not a function'); });
+ vi.stubGlobal('fetch', vi.fn(async (url:string) => new Response(JSON.stringify(url.includes('runs=1')?{runs:[],next:null}:{result:result(null)}),{status:200})));
+ const screen = await inRow();
+ await openRows();
+ await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
+ await screen.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
+ await expect.element(screen.getByText('No earlier runs yet.')).toBeVisible();
+});
+
+test('a run started from its row is followed past a read that is never answered, until its result ends "Running"', async () => {
+ const reads=vi.fn((init?:RequestInit)=>reads.mock.calls.length>1?Promise.resolve(new Response(JSON.stringify({result:result(null)}),{status:200})):neverAnswered(init));
+ vi.stubGlobal('fetch', vi.fn((_url:string,init?:RequestInit)=>init?.method==='POST'?Promise.resolve(new Response(JSON.stringify({routine,logged:true}),{status:200})):reads(init)));
+ const onChanged=vi.fn();
+ const screen = await inRow({canManage:true,onChanged});
+ fakeClock();
+ await screen.getByRole('button', { name: 'Run “Weekly report” now' }).click();
+ await untilDrawn(() => vi.getTimerCount()>0 && said('Running…'), 'Running');
+ await vi.advanceTimersByTimeAsync(2000);
+ expect(reads).toHaveBeenCalledTimes(1);
+ // The row drawn again while its read is out keeps that read (#5411).
+ await screen.rerender(row({canManage:true,onChanged}));
+ // The server may need twenty seconds of a slow Engine: that read is not given up on, and no second is asked beside it.
+ await vi.advanceTimersByTimeAsync(30_000);
+ expect(reads).toHaveBeenCalledTimes(1);
+ expect(reads.mock.calls[0][0]?.signal?.aborted).toBe(false);
+ expect(said('Running…')).toBe(true);
+ await vi.advanceTimersByTimeAsync(40_000);
+ expect(reads).toHaveBeenCalledTimes(2);
+ await untilDrawn(() => !said('Running…'), 'the end of the run');
+ expect(onChanged).toHaveBeenCalledTimes(1);
+});
+
+test('a last result and earlier runs whose read is never answered say they could not be read', async () => {
+ vi.stubGlobal('fetch', vi.fn((_url:string,init?:RequestInit)=>neverAnswered(init)));
+ const screen = await inRow();
+ fakeClock();
+ await screen.getByRole('button', { name: 'Weekly report', exact: true }).click();
+ await screen.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
+ await untilDrawn(() => document.querySelectorAll('.rt-result .shimmer').length===2, 'both loading lines');
+ await vi.advanceTimersByTimeAsync(65_000);
+ await untilDrawn(() => said('The earlier runs could not be read. Try again in a moment.'), 'the earlier runs unread');
+ await untilDrawn(() => document.querySelectorAll('.rt-result[role="alert"]').length===2, 'the last result unread');
+});
+
+test('older runs whose read is never answered say so, and are asked again with a press', async () => {
+ const run={at:'2026-12-08T09:00:00Z',duration:40,outcome:'finished' as const,result:'Report 1',session:null};
+ const older=vi.fn((init?:RequestInit)=>older.mock.calls.length>1?Promise.resolve(new Response(JSON.stringify({runs:[{...run,result:'Report 2'}],next:null}),{status:200})):neverAnswered(init));
+ vi.stubGlobal('fetch', vi.fn((url:string,init?:RequestInit)=>url.includes('before=')?older(init):Promise.resolve(new Response(JSON.stringify({runs:[run],next:500}),{status:200}))));
+ const screen = await inRow();
+ await openRows();
+ await screen.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
+ const more=screen.getByRole('button', { name: 'Show older runs' });
+ await expect.element(more).toBeVisible();
+ fakeClock();
+ await more.click();
+ await vi.advanceTimersByTimeAsync(65_000);
+ await untilDrawn(() => said('The earlier runs could not be read. Try again in a moment.'), 'the older runs unread');
+ await more.click();
+ await untilDrawn(() => said('Report 2'), 'the older runs');
+});
+
 test('a run that ended reads its final text, and a silent one says so', async () => {
  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"state":"unreadable"}',{status:503})));
  const screen = await drawn(ended);
@@ -243,7 +383,7 @@ test('a Routine\'s text another person changed meanwhile is not written over wit
 test('a Routine\'s row opens in place to its other actions and to what the team chat costs, and closes with an edit kept', async () => {
  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })));
  const screen = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={{...routine,lastStatus:'failed',nextRunAt:'2026-12-14T09:00:00Z'}} canManage now="2026-12-10T12:00:00Z"/></div></>);
- const inside = ['Show the last result of “Weekly report”', 'Show the earlier runs of “Weekly report”', 'Edit “Weekly report”', 'Change when “Weekly report” runs', 'How Weekly report runs'];
+ const inside = ['Hide the result', 'Show the earlier runs of “Weekly report”', 'Edit “Weekly report”', 'Change when “Weekly report” runs', 'How Weekly report runs'];
  const cost = screen.getByText('Meta Ads answers each result in the chat, one more reply for each run.');
  await expect.element(screen.getByText(/didn’t finish/)).toBeVisible();
  await expect.element(screen.getByText(/^Next run:/)).toBeVisible();

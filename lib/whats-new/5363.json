@@ -1,0 +1,8 @@
+{
+ "issue": 5363,
+ "date": "2026-12-27",
+ "en": {
+  "title": "Back takes you to where you were on a page",
+  "body": "Settings, an Agent's page, the Inbox and other long pages come back as far down as you left them. All conversations comes back with its search, its filters and the rows Show more added, whatever you left it by."
+ }
+}

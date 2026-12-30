@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { askList, listRead, readList } from '../lib/session-list-reads.ts';
+import { askList, listRead, notMadeYet, readList } from '../lib/session-list-reads.ts';
 
 // #2731: when an Agent's list of sessions in the Engine is read again (lib/conversation-list.ts). A list is fresh for 15
 // seconds; a session asked for the first time is read at once; and a session started lately that the last read drew
@@ -126,4 +126,26 @@ test('a plugin that cannot be asked by id is read its newest thousand, and nothi
  const kept = await read(nothing('old', 'gone'), on);
  assert.deepEqual([kept.sessions.get('old')?.archived, kept.missing.size, kept.complete, kept.chat?.id], [true, 0, false, 'chat']);
  assert.deepEqual(on.asked, ['newest 2', 'named old gone', 'newest 1000']);
+});
+
+// #5502: a send names the session on its Conversation's row before the Engine makes it, so a list read in between holds the row.
+test('a session the Engine answered missing and that is opened here since is read again after 2 seconds, not 15', () => {
+ const list = kept({ wanted: new Map([['s1', before]]), missing: new Set(['s1']) });
+ assert.deepEqual(listRead(list, ['s1'], new Set(['s1']), t0 + 1000, new Set(['s1'])), { read: false, wait: false }, 'not before 2 seconds');
+ assert.deepEqual(listRead(list, ['s1'], new Set(['s1']), t0 + 2000, new Set(['s1'])), { read: true, wait: true });
+ assert.deepEqual(listRead(list, ['s1'], new Set(['s1']), t0 + 2000), { read: false, wait: false }, 'one not opened here waits');
+});
+
+test('a Conversation is still starting until the list holds its session with its first words', () => {
+ const list = (sessions = [], complete = true) => ({ complete, sessions: new Map(sessions) });
+ const now = { young: true, starting: true }, young = { young: true, starting: false }, old = { young: false, starting: false };
+ assert.equal(notMadeYet(list(), 's1', now), true, 'named on the row, not made');
+ assert.equal(notMadeYet(list(), 's1', young), true, 'made since, and not in the read held now');
+ assert.equal(notMadeYet(list(), 's1', { young: false, starting: true }), true, 'a chat opened long ago, said in only now');
+ assert.equal(notMadeYet(list([['s1', { title: null, preview: '' }]]), 's1', now), true, 'made, its message not taken yet');
+ assert.equal(notMadeYet(list([['s1', said]]), 's1', now), false, 'its first words are in');
+ assert.equal(notMadeYet(list([['s1', { title: null, preview: '' }]]), 's1', young), false, 'a session that holds no words and starts nothing');
+ assert.equal(notMadeYet(list(), 's1', old), false, 'an older one the read lacks is no new chat');
+ assert.equal(notMadeYet(list([], false), 's1', now), false, 'a read that is not whole proves nothing');
+ assert.equal(notMadeYet(null, 's1', now), false, 'an Agent never read draws its chats from their rows');
 });

@@ -24,13 +24,16 @@ export function addonsShown(company:string,rows:AddonRow[]) {
  if(changed) notify();
 }
 
+/** Whether the Add-on is on for the Company now: `on` as the server read it, or as the Add-ons page told since. */
+export const useAddonOn=(company:string,addon:string,on:boolean)=>useSyncExternalStore(subscribe,()=>told.get(keyOf(company,addon))??on,()=>on);
+
 /**
  * `children` (the entry) while the Add-on is on for the Company: `on` as the server read it, or as the Add-ons page told
  * since. `drawn` marks the server's read of `on`, a new one for each, and is null when that read failed: it then has no say.
  */
 export function SidebarAddon({company,addon,on,drawn,children}:{company:string,addon:string,on:boolean,drawn:number|null,children:ReactNode}) {
  const key=keyOf(company,addon);
- const shown=useSyncExternalStore(subscribe,()=>told.get(key)??on,()=>on);
+ const shown=useAddonOn(company,addon,on);
  const read=useRef(drawn);
  useEffect(()=>{
   if(drawn===null||read.current===drawn) return;

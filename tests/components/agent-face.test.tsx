@@ -48,12 +48,13 @@ test('every Agent wears its own look, the same at every size, and one with none 
 
 test('from 24px a face breathes as its temperament does; under 24px it is still', async () => {
  await render(<Company><AgentFace agent="lead" size={24}/><AgentFace agent="ads" size={56}/><AgentFace agent="lead" size={22}/></Company>);
- const breath = (face: Element) => getComputedStyle(face.querySelector('.f-breath')!);
- expect([breath(faceOf('lead')).animationName, breath(faceOf('lead')).animationDuration]).toEqual(['gw-face-breath', '6s']);
- expect([breath(faceOf('ads')).animationName, breath(faceOf('ads')).animationDuration]).toEqual(['gw-face-bounce', '2.4s']);
+ // How long one breath takes, and how high it rises.
+ const breath = (face: Element) => face.querySelector('.f-breath')!.getAnimations().filter(one => one.playState === 'running').map(one => [one.effect!.getTiming().duration, String((one.effect as KeyframeEffect).getKeyframes().map(frame => frame.transform)).match(/-[\d.]+%/)?.[0]]);
+ await expect.poll(() => breath(faceOf('lead'))).toEqual([[6000, '-1.2%']]);
+ await expect.poll(() => breath(faceOf('ads'))).toEqual([[2400, '-4.5%']]);
  const small = faceOf('lead', 1);
  expect(small.classList.contains('face--still')).toBe(true);
- expect(breath(small).animationName).toBe('none');
+ expect(small.getAnimations({ subtree: true })).toEqual([]);
  expect(small.querySelector('.f-glow, .f-flows, .f-swirl')).toBeNull();
  expect(moving(small)).toBe(false);
 });
@@ -87,6 +88,9 @@ test('the face shows its state, and a Run open in the Conversation being read sh
  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
  await screen.rerender(<Company><Reading agent="lead" open={false}/></Company>);
  await expect.poll(shown).toEqual({ state: 'done', dot: 'dot dot--done' });
+ // Its moment is counted from the frame that shows it, so the clock below moves only after that frame. The eyes cannot
+ // tell it: with no style read before, they are closed at once, frame or none.
+ await new Promise(frame => requestAnimationFrame(frame));
  // Done closes its eyes in a smile.
  await expect.poll(() => getComputedStyle(faceOf('lead').querySelector('.e-open')!).opacity).toBe('0');
  await vi.advanceTimersByTimeAsync(1600);
@@ -131,7 +135,7 @@ test('with reduced motion nothing moves, and the expression still changes', asyn
  const screen = await render(<Company><AgentFace agent="ads" size={56} dot/></Company>);
  const face = faceOf('ads');
  await expect.poll(() => moving(face)).toBe(false);
- expect(getComputedStyle(face.querySelector('.f-breath')!).animationName).toBe('none');
+ expect(face.querySelector('.f-breath')!.getAnimations()).toEqual([]);
  await screen.rerender(<Company><AgentFace agent="ads" size={56} state="working" dot/></Company>);
  expect(face.dataset.state).toBe('working');
  expect(getComputedStyle(face.querySelector('.f-swirl')!).opacity).toBe('0.8');

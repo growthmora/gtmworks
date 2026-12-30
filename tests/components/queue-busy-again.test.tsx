@@ -69,3 +69,25 @@ test('a message the server does not take because another person\'s reply runs wa
  await untilDrawn(() => readQueue(person, conversation).entries.length === 0, 'the message taken');
  expect(sends.map(send => [send.sendKey === sends[0].sendKey, send.idle ?? false])).toEqual([[true, false], [true, true], [true, true]]);
 });
+
+// #5389: Stop holds back what waited then, not what its person writes next: with nothing running it goes at once.
+test('a message written after a Stop goes at once, and the queue the Stop paused stays as it is', async () => {
+ localStorage.setItem('gtmworks:queued', JSON.stringify({ person, queues: { [conversation]: { entries: [queued], paused: true } } }));
+ const sends: Record<string, unknown>[] = [];
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  if (String(url) === '/api/conversations' && init?.method === 'POST') { sends.push(JSON.parse(String(init.body)) as Record<string, unknown>); return Response.json({ run: `run-${sends.length}` }); }
+  return Response.json({});
+ });
+ fakeClock();
+ const record = { conversation: { id: conversation, agent_id: 'a-1', agent_name: 'Lead', face: 'c-1' }, messages: [], usage: null, pending: false, failed: false, working: null, canStop: false };
+ const page = await render(<><ConversationComposer company="co-1" conversation={record.conversation} record={record} writer asked={() => {}} sending={() => () => false} usage={false}
+  turn={{ busy: false, held: false, person }}/></>);
+ await page.getByRole('textbox').fill('Leave November out');
+ await page.getByRole('button', { name: 'Send', exact: true }).click();
+ await untilDrawn(() => sends.length === 1, 'the message sent');
+ expect(sends[0]).toMatchObject({ message: 'Leave November out' });
+ await untilDrawn(() => readQueue(person, conversation).entries.length === 1, 'the message taken');
+ await vi.advanceTimersByTimeAsync(5000);
+ expect(sends.length, 'the paused message waits for Resume').toBe(1);
+ expect(readQueue(person, conversation)).toMatchObject({ paused: true, entries: [{ text: 'Finish the list' }] });
+});

@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { apps } from '../lib/app-catalogue.mjs';
 import { workSandboxBase } from '../lib/work-sandbox-image.mjs';
 
 // The work sandbox image's own acceptance check (#392). Given a built image, it proves in a container of that image what
@@ -11,6 +12,9 @@ import { workSandboxBase } from '../lib/work-sandbox-image.mjs';
 //   - ffmpeg, Chromium, Node and Python run as the ordinary user and report a version;
 //   - a virtual environment, as uvx makes for a Python command server, imports the image's sitecustomize, which is what
 //     puts that server's own http.client HTTPS connections through the Company's exit (#2252);
+//   - a card that uvx starts runs on the image's Python, and so with that sitecustomize, once uv has downloaded a Python of
+//     its own, which it would prefer (#5145);
+//   - the program every ready App card starts is at the path the card names, on a home where nobody put anything (#4833);
 //   - a page with a line of Arabic, drawn by the image's Chromium, uses an installed Arabic font, joins its letters, has
 //     no empty box, and its width is the expected one; the page is captured as a PNG;
 //   - ffmpeg writes a short video with Arabic burned in, and its duration reads back as the expected one;
@@ -26,6 +30,8 @@ import { workSandboxBase } from '../lib/work-sandbox-image.mjs';
 //   - a Word file and a sheet with Arabic become PDFs, the sheet's formula worked out, whose text and pages are read back,
 //     and a 7z is opened: what an Agent cannot install for itself;
 //   - a program an Agent installs for itself is found by its name in the same chat, and by a command that is no login;
+//   - a browser an Agent starts from its terminal opens on the Agent's own Screen, with the folder of sign-ins the Screen's
+//     Browser button uses (sandbox/chromium), and not on another Agent's;
 //   - the Screen's browser opens with its sign-ins after the container it was left open in was replaced;
 //   - the image's size on disk is printed, for the README's Install section.
 // The install job calls this after it builds the image. Nothing of the image's is left behind, unless --keep is given.
@@ -132,6 +138,38 @@ try {
     throw new Failed(`a uv virtual environment imports ${customize.at(-2) ?? 'no sitecustomize'}, not the image's ${customize.at(-1)}/sitecustomize.py: a Python command server's HTTPS connection would still fail at the exit`);
   }
   say('python proxy', `sitecustomize imported in a uv virtual environment (${customize.at(-2)})`);
+
+  // Criterion: the program each ready App card starts, run by the very path the card names (#4833). `env` starts the first of
+  // its arguments that sets no variable.
+  const started = apps.filter(app => app.preset).map(({ name: card, preset }) => ({ card, program: preset.command === 'env' ? preset.args.find(argument => !argument.includes('=')) : preset.command }));
+  for (const { card, program } of started) {
+    const ran = inside(`'${program}' --version`, { allowFailure: true });
+    if (ran.status !== 0) throw new Failed(`the ${card} card starts ${program}, which this image does not run: ${(ran.stderr || ran.stdout).trim()}`);
+  }
+  say('app cards', started.map(({ card, program }) => `${card} (${program})`).join(', '));
+
+  // Criterion: the cards uvx starts, by the very command and arguments they fill in, once an Agent's work has made uv download
+  // a Python (#5145): uv prefers its own over the image's, and its own has no sitecustomize, so the App lists its tools and
+  // reaches nothing. In a container of its own, as uv downloads here with no exit beside it: it goes out as this check does,
+  // through the machine's proxy and certificates where it has them. `--help` ends each server before it calls anyone.
+  const proxy = process.env.HTTPS_PROXY || process.env.https_proxy || '';
+  const roots = process.env.SSL_CERT_FILE ? readFileSync(process.env.SSL_CERT_FILE) : '';
+  const byUvx = apps.filter(({ preset }) => preset && [preset.command, ...preset.args].some(word => word.endsWith('/uvx')));
+  if (!byUvx.length) throw new Failed('no ready App card starts uvx, so nothing shows which Python one runs on');
+  const quoted = words => words.map(word => `'${word.replaceAll("'", `'\\''`)}'`).join(' ');
+  const pythons = docker(['run', '--rm', '--interactive', ...(proxy ? ['--network', 'host'] : []), '--env', 'HTTP_PROXY=', '--env', 'http_proxy=',
+    '--env', `HTTPS_PROXY=${proxy}`, '--env', `https_proxy=${proxy}`, '--entrypoint', 'sh', image, '-c', [
+      'cat > /tmp/roots.pem; if [ -s /tmp/roots.pem ]; then export SSL_CERT_FILE=/tmp/roots.pem; fi',
+      'uv python install --quiet 3.11 || exit 1',
+      'echo "uv $(uv python find)"',
+      'own=$(/usr/local/bin/python3 -c "import sysconfig; print(sysconfig.get_path(\'stdlib\'))")/sitecustomize.py',
+      ...byUvx.map(({ key, preset }) => `PYTHONVERBOSE=1 ${quoted([preset.command, ...preset.args, '--help'])} > /tmp/${key}.log 2>&1 < /dev/null || { tail -n 5 /tmp/${key}.log >&2; exit 1; }
+if grep -qF "$own" /tmp/${key}.log; then echo "${key} image"; else echo "${key} $(grep -m 1 '^Python 3' /tmp/${key}.log)"; fi`),
+    ].join('\n')], { input: roots }).stdout.trim().split('\n');
+  if (!/^uv \S+\/uv\/python\//.test(pythons[0])) throw new Failed(`uv does not prefer the Python it downloaded, so this proves nothing: ${pythons[0]}`);
+  const strays = byUvx.map(({ key }) => key).filter(key => !pythons.includes(`${key} image`));
+  if (strays.length) throw new Failed(`once uv has a Python of its own, a card runs on it, without the image's sitecustomize, and cannot reach its service: ${pythons.filter(line => strays.includes(line.split(' ')[0])).join('; ')}`);
+  say('cards uvx starts', `${byUvx.map(({ name: card }) => card).join(', ')}: on the image's Python, with ${pythons[0].slice(3)} there too`);
 
   // Criterion: an Arabic line, drawn by this Chromium in an installed Arabic font, joined, with the expected width and
   // captured as an image.
@@ -355,6 +393,31 @@ $s 'check-own-npm'
   const own = inside('sh /tmp/check/own.sh', { allowFailure: true }).stdout.trim().replaceAll('\n', ' ');
   if (own !== 'npm pip npm') throw new Failed(`a program an Agent installs for itself is not found by its name: ${own}`);
   say('own programs', 'one that npm put there and one that pip would, found in the same chat and by a command that is no login');
+
+  // Criterion: an Agent's browser on its own Screen (sandbox/work-shell, sandbox/chromium). The Screen is the X server the
+  // Engine starts, in the folder it starts it in. The page's title is the window's.
+  inside('cat > /tmp/check/screen.sh', { input: `#!/bin/sh
+screen=/tmp/hermes-bot-desktop/ag-check
+s="ssh -T -i /tmp/check/id -p ${sshPort} -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR ${user}@127.0.0.1"
+mkdir -p $screen && xauth -q -f $screen/Xauthority add :20 . $(od -An -N16 -tx1 /dev/urandom | tr -d ' \\n')
+printf 'DISPLAY=:20\nXAUTHORITY=%s/Xauthority\nDBUS_SESSION_BUS_ADDRESS=none:\n' $screen > $screen/env
+Xvnc :20 -rfbport -1 -rfbunixpath $screen/rfb.sock -SecurityTypes None -auth $screen/Xauthority > /tmp/check/xvnc.log 2>&1 &
+until [ -S $screen/rfb.sock ]; do sleep 0.1; done
+start() { $s "source /tmp/hermes-snap-$1.sh 2> /dev/null; builtin cd -- /work/$2 || exit 126; chromium 'data:text/html,<title>$2</title>' < /dev/null"; }
+start aaaa ag-check; start bbbb ag-other > /tmp/check/bbbb.log 2>&1
+start aaaa ag-check | grep -c existing
+browser=$(pgrep -o -x chrome); [ "$(ps -o sid= -p "$browser" | tr -d ' ')" = "$browser" ] && echo own session
+export DISPLAY=:20 XAUTHORITY=$screen/Xauthority
+until xwininfo -root -tree | grep -q 'ag-check'; do sleep 0.2; done
+xwininfo -root -tree | grep -c -m 1 'ag-other'
+ls -d ~/.hermes/bot-desktop/browser-profile/Default
+pkill Xvnc
+tries=100; while pgrep -x chrome > /dev/null && [ $tries -gt 0 ]; do sleep 0.1; tries=$((tries - 1)); done
+pgrep -c -x chrome; pkill chrome
+` });
+  const screen = inside('timeout 60 sh /tmp/check/screen.sh', { allowFailure: true });
+  if (screen.stdout.trim() !== `1\nown session\n0\n/home/${user}/.hermes/bot-desktop/browser-profile/Default\n0`) throw new Failed(`an Agent's browser does not open on its own Screen, run in a session of its own and end with the Screen: ${screen.stdout} ${screen.stderr}`.slice(0, 600));
+  say('Screen', "a browser an Agent starts opens on its own Screen alone, with the Screen's sign-ins, runs in a session of its own and ends with the Screen");
 
   // Criterion: the Screen's browser after an update (sandbox/entrypoint.sh). The lock is the one a browser left open in the
   // container before this one keeps in the home.

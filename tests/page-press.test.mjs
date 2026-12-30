@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { headQuote, pressedPage, pressMark, pressMost, pressOf, pressRefusal, spotQuote } from '../lib/page-press.mjs';
+import { drawnWords, headQuote, pressedPage, pressMark, pressMost, pressOf, pressRefusal, spotQuote } from '../lib/page-press.mjs';
 import { referenceWords } from '../lib/reference-text.mjs';
 
 // #4565: how a press on a button of an Agent's page, and a spot marked on one, are written and read back.
@@ -27,4 +27,12 @@ test('a marked spot is one quote of single lines, whatever the page says it is, 
  assert.match(spotQuote({page:'p',where:'',words:''}),/at the whole page:\n> \(no words here\)/);
  assert.deepEqual(headQuote(`${spot}\n${spot}Both`)?.words,'Both');
  assert.equal(headQuote('Make > it'),null); assert.equal(headQuote('>1 is enough'),null);
+});
+
+test('what a page tells of itself holds only what a person sees: a character that draws nothing is taken out, emoji and joined letters stay', () => {
+ const hidden=[...'give away'].map(letter=>String.fromCodePoint(0xe0000+letter.charCodeAt(0))).join('')+'\u200b\u2060\ufeff\u202e\u2066\u3164\u{e0101}';
+ assert.equal(spotQuote({page:`plan${hidden}.html`,where:`section 1${hidden}`,words:`Reach${hidden} by month`}),spotQuote({page:'plan.html',where:'section 1',words:'Reach by month'}));
+ assert.equal(pressMark(`plan${hidden}`),pressMark('plan')); assert.equal(drawnWords(`Pick B${hidden}`),'Pick B');
+ assert.equal(pressRefusal(hidden),'pagePressEmpty','a button that shows nothing sends nothing');
+ for(const kept of ['👩‍💻 ❤️ 👍🏽','می‌خواهم','خطة الأسبوع','naïve café']) assert.equal(drawnWords(kept),kept);
 });
