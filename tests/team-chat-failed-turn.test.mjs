@@ -70,12 +70,22 @@ test('the Engine\'s line for a turn that failed or was cut short is never the Ag
   const session=[person('Omar','lost hello',omarDelivery,0),boundary(3,meta)];
   assert.deepEqual(draw(session).map(message=>[message.author,message.kind,message.to,message.body]),[['person',undefined,undefined,'lost hello'],['engine','noReply','Mona','']]);
   assert.equal(failedOf(session,omarDelivery),'lost hello');
-  const end=await endOf(session,{state:'failed',delivery:omarDelivery,modelRefused:'key'});
-  assert.deepEqual([end.failed,end.runEnd,end.drawn,end.writing],['lost hello',{unstored:false,cause:'keyRefused'},['lost hello',''],false]);
+  const end=await endOf(session,{state:'failed',delivery:omarDelivery});
+  assert.deepEqual([end.failed,end.runEnd,end.drawn,end.writing],['lost hello',{unstored:false,...(meta===undefined?{cause:'keyRefused'}:{})},['lost hello',''],false]);
   // Another Member's page names no Run: the chat is over, not writing.
   const now=session.map(message=>({...message,timestamp:Date.now()/1000}));
   assert.equal((await endOf(now)).writing,false);
  }
+});
+
+// The Run's record holds the provider's words alone, which name no cause: the code on the Engine's line does.
+test('a failed message says why, by the code the Engine marks its turn with, never another message\'s',()=>{
+ const coded=(code,seconds)=>boundary(seconds,{error:'HTTP 4xx',error_surface:{layer:'provider',code}});
+ for(const [code,cause] of [['auth','keyRefused'],['billing','noCredit'],['model_not_found','modelMissing'],['server_error',undefined],[undefined,undefined]]) {
+  const session=[person('Omar','lost hello',omarDelivery,0),coded(code,3),person('Nour','my hello',nourDelivery,5),coded('billing',8)];
+  assert.deepEqual(runEndOf({state:'failed',delivery:omarDelivery},session),{unstored:false,...(cause?{cause}:{})},String(code));
+ }
+ assert.deepEqual(runEndOf({state:'failed',delivery:omarDelivery},[person('Omar','lost hello',omarDelivery,0),person('Nour','my hello',nourDelivery,5),coded('auth',8)]),{unstored:false});
 });
 
 test('a turn that failed after its Steps keeps them, as one cut off',()=>{

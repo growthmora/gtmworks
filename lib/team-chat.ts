@@ -29,7 +29,7 @@ import { carriedFor } from './carried-check.mjs';
 import { spokenReply } from './silent-reply.mjs';
 import { leftWork, silentRow } from './silent-turn';
 import { standingTurn } from './standing-turn.mjs';
-import { isCutRow, isFailedRow, isStopRow } from './stopped-turn';
+import { failedSurface, isCutRow, isFailedRow, isStopRow } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
 import { answerWindow, namedAnswers } from './team-chat-answers.mjs';
 import { pastCards, type CardWait } from './team-chat-cards';
@@ -53,7 +53,7 @@ import { engineNote } from './engine-notes.mjs';
 import { agentRowSummary, carriedId, carriedSummary, liveRows } from './compaction-carrier.mjs';
 import type { PermissionChoice } from './engine.mjs';
 import type { StepDetail } from './step-detail.mjs';
-import { refusalCause, type NotAnswered } from './model-causes';
+import { refusalCause, type ModelCause, type NotAnswered } from './model-causes';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type AgentEngine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
@@ -366,6 +366,15 @@ export function unansweredMessageId(stored:SessionMessage[],messages:readonly Om
  return id;
 }
 
+// The causes a retry cannot fix, by the code the Engine marks a failed turn's line with: a Bot Chat Turn's Run record holds
+// the provider's own words (`HTTP 402: …`), which name none of them.
+const causeOfCode=new Map<unknown,ModelCause>([['auth','keyRefused'],['auth_permanent','keyRefused'],['billing','noCredit'],['model_not_found','modelMissing'],['model_entitlement','modelMissing']]);
+/** The cause the Engine's line names for the turn of the message at `at`, the first before the next message a `user` row holds. */
+function closingCause(stored:SessionMessage[],at:number) {
+ if(at<0) return undefined;
+ const closing=stored.slice(at+1).find(message=>message?.role==='user'||isFailedRow(message));
+ return isFailedRow(closing)?causeOfCode.get(failedSurface(closing).code):undefined;
+}
 /** The end of the Run a page names: `unstored` when it ended with no reply and the rows read hold no message it delivered, as a
  * Run that fails before its model call never stores the one it carried (#4397), with the cause when the Engine named one a
  * retry cannot fix. */
@@ -376,8 +385,9 @@ export type TeamRunEnd={unstored:boolean}&NotAnswered;
  * marked twice. */
 export function runEndOf(held:{state:string,delivery?:string,noModel?:boolean,modelRefused?:keyof typeof refusalCause,resetsAt?:string}|null,stored:SessionMessage[]):TeamRunEnd|null {
  if(!held||held.state!=='completed'&&!endedUnanswered.includes(held.state)) return null;
- const cause=held.noModel?'noModel':held.modelRefused?refusalCause[held.modelRefused]:undefined;
- return {unstored:held.state!=='completed'&&deliveredAt(stored,held.delivery)<0,
+ const at=deliveredAt(stored,held.delivery);
+ const cause=held.noModel?'noModel':held.modelRefused?refusalCause[held.modelRefused]:closingCause(stored,at);
+ return {unstored:held.state!=='completed'&&at<0,
   ...(cause?{cause}:{}),...(cause&&held.resetsAt?{resets:held.resetsAt}:{})};
 }
 
