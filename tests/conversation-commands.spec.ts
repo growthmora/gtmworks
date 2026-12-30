@@ -415,7 +415,7 @@ const release=()=>{ const chat=[...fake.settings.chat.live.values()].find((each:
 test('a command sent while the Agent works is drawn once: as it waits, once its Turn begins and after a reload',async({page,context})=>{
  test.setTimeout(240000);
  await signIn(page,'reviewer@example.com','/c/rs-learning');
- for(const [typed,drawn] of [['/moa which headline is better?','which headline is better?'],['/plan the spring sale','/plan the spring sale'],['/learn how we greet a guest','/learn how we greet a guest'],['/blueprint morning-brief','/blueprint morning-brief'],['/launch-report for April','/launch-report for April']]) {
+ for(const [typed,drawn] of [['/plan the spring sale','/plan the spring sale'],['/learn how we greet a guest','/learn how we greet a guest'],['/blueprint morning-brief','/blueprint morning-brief'],['/launch-report for April','/launch-report for April']]) {
   await test.step(typed,async()=>{
    const conversation=await fresh(contributor);
    await page.goto(`/c/rs-learning/conversations/${conversation}`);
@@ -430,7 +430,6 @@ test('a command sent while the Agent works is drawn once: as it waits, once its 
     await expect(on.locator('.msg.is-queued')).toContainText('It’ll read this after the current reply',{timeout:20000});
     await expect(people(on)).toHaveText([/^Write the copy\./,drawn]);
    }
-   if(typed.startsWith('/moa')) await expect(noteOf(page,'/moa')).toContainText('MoA one-shot queued with preset default');
    // The session's own read, which holds the waiting row, draws the same.
    await page.reload();
    await expect(page.locator('.msg.is-queued')).toHaveCount(1,{timeout:20000});
@@ -465,29 +464,45 @@ test('/moa sent while the Agent is idle is one message with its notice, through 
  await expect(people(page)).toHaveText([/^Pick one\./,/^Pick one\./],{timeout:20000});
 });
 
-test('/moa sent while its page stays open waits, begins and ends as one message; the same words waiting twice are two',async({page})=>{
+// #5574: the Engine would spend /moa's model on the reply being written, so it is not sent then.
+test('/moa sent while the Agent works says to stop the reply first, sends nothing and leaves its words in the box, and goes once the reply ended',async({page})=>{
  test.setTimeout(180000);
  const conversation=await fresh(contributor);
  await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
  await commandsReady(page);
  await box(page).fill('Write the copy.\nPARTIAL The copy\nHOLD\nREPLY The copy.'); await box(page).press('Enter');
  await expect(page.locator('li[data-live]')).toContainText('The copy',{timeout:30000});
- await box(page).fill('/moa Pick one.\nPARTIAL The second\nHOLD\nREPLY The second.'); await box(page).press('Enter');
- await expect(page.locator('.msg.is-queued')).toHaveCount(1,{timeout:20000});
- release();
- // Its own Turn runs, held: still one, waiting no more.
- await expect(page.locator('li[data-live]')).toContainText('The second',{timeout:30000});
- await expect(page.locator('.msg.is-queued')).toHaveCount(0);
- await expect(people(page)).toHaveText([/^Write the copy\./,/^Pick one\./]);
- // Sent again as its Turn runs, and once more: each is a message of its own.
- for(const count of [1,2]) {
-  await box(page).fill('/moa Yes'); await box(page).press('Enter');
-  await expect(noteOf(page,'/moa')).toHaveCount(count+1,{timeout:20000});
-  await expect(people(page).filter({hasText:/^Yes$/})).toHaveCount(count,{timeout:20000});
- }
+ const typed='/moa Pick one.\nREPLY The second.'; const before=ran().length;
+ await box(page).fill(typed); await box(page).press('Enter');
+ await expect(noteOf(page,'/moa')).toContainText('Stop the reply first, then run /moa again.',{timeout:20000});
+ await expect(box(page)).toHaveValue(typed);
+ await expect(people(page)).toHaveText([/^Write the copy\./]);
+ expect(ran().length,'the Engine was asked nothing').toBe(before);
  release();
  await expect(page.locator('li[data-live]')).toHaveCount(0,{timeout:30000});
- await expect(people(page).filter({hasText:/^Pick one\./})).toHaveCount(1);
+ await box(page).press('Enter');
+ await expect(noteOf(page,'/moa').last()).toContainText('MoA one-shot queued with preset default',{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText('The second.',{timeout:30000});
+ await expect(people(page)).toHaveText([/^Write the copy\./,/^Pick one\./]);
+});
+
+test('the same command waiting twice behind a reply is two messages, before and after their Turns, with no reload',async({page})=>{
+ test.setTimeout(180000);
+ const conversation=await fresh(contributor);
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await commandsReady(page);
+ await box(page).fill('Write the copy.\nPARTIAL The copy\nHOLD\nREPLY The copy.'); await box(page).press('Enter');
+ await expect(page.locator('li[data-live]')).toContainText('The copy',{timeout:30000});
+ const mine=people(page).filter({hasText:/^\/plan the spring sale$/});
+ for(const count of [1,2]) {
+  await box(page).fill('/plan the spring sale'); await box(page).press('Enter');
+  await expect(mine).toHaveCount(count,{timeout:20000});
+  await expect(page.locator('.msg.is-queued')).toHaveCount(count);
+ }
+ release();
+ await expect(page.locator('.msg.is-queued')).toHaveCount(0,{timeout:30000});
+ await expect(page.locator('li[data-live]')).toHaveCount(0,{timeout:30000});
+ await expect(mine).toHaveCount(2);
 });
 
 test('/moa as a new chat\'s first message is one message, with its notice',async({page})=>{

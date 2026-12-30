@@ -183,13 +183,15 @@ test('a new chat\'s open list gets a Skill the Engine\'s first answer lacked, wi
 });
 
 // #5173: what a Skill or a command writes is a message, so the board open beside the chat goes with it as with any other.
-test('the message /plan writes names the board beside the chat, one that may not be named runs nothing, and a command that writes none names none', async () => {
+test('the message /plan or /moa writes names the board beside the chat, one that may not be named runs nothing, and a command that writes none names none', async () => {
  const map={kind:'whiteboard',id:randomUUID()}; let there=true;
  await newChat(async({state,send,rows})=>{
   const conversation=randomUUID(); const plain=randomUUID();
   assert.equal((await send(plain,'/plan a launch week')).state,'started'); assert.equal((await send(conversation,'/plan a launch week',{carry:[{board:map}]})).state,'started');
   const [without,withBoard]=state.submitted.map(one=>one.text);
   assert.deepEqual(carriedOf(withBoard),{words:without,carries:[{board:{...map,name:'Autumn map'}}]}); assert.deepEqual(carriedOf(without).carries,[]);
+  assert.equal((await send(randomUUID(),'/moa which headline is better',{carry:[{board:map}]})).state,'started');
+  assert.deepEqual(carriedOf(state.submitted.at(-1).text),{words:'which headline is better',carries:[{board:{...map,name:'Autumn map'}}]});
   there=false; const ran=state.ran.length; const other=randomUUID();
   assert.deepEqual(await send(other,'/plan a launch week',{carry:[{board:map}]}),{state:'failed',error:'carriedGone',status:409});
   assert.deepEqual([state.ran.length,rows.has(other)],[ran,false],'nothing ran, and no Conversation is left');
@@ -215,5 +217,39 @@ test('the Turn a command starts answers the words the session will hold: /moa\'s
   // A command of the Agent's own that names another one answers as that one does.
   state.quick.set('best','alias → /moa'); assert.equal(await sentAs('/best which headline is better'),'which headline is better');
   assert.equal(await sentAs('/launch-report for March'),'/launch-report for March');
+ });
+});
+
+// #5574: a /moa message's "@" files are staged on the Engine as any message's are.
+test('an image named with "@" in a /moa message is staged and goes with it', async () => {
+ await newChat(async({fake,state,send,profile})=>{
+  fake.settings.files.set(`/opt/data/work/${profile}`,[{name:'shot.png',size:4,mtime:1}]); fake.settings.fileBytes.set(`${workFolder}/${profile}/shot.png`,{body:new Uint8Array(4)});
+  const sent=await send(randomUUID(),'/moa which headline is better @image:shot.png'); assert.equal(sent.state,'started',JSON.stringify(sent));
+  assert.deepEqual(state.attached.map(({kind,name})=>[kind,name]),[['image','shot.png']]);
+ });
+});
+
+// #5574: the Engine spends /moa's model on the Turn that runs, so gtmworks does not ask for it then.
+test('/moa sent while the Agent works says it is busy, and neither the command nor its message reaches the Engine', async () => {
+ await newChat(async({state,send})=>{
+  const conversation=randomUUID();
+  assert.equal((await send(conversation,'/plan a launch week\nDELAY 5')).state,'started');
+  const before=[state.ran.length,state.submitted.length];
+  assert.deepEqual(await send(conversation,'/moa which headline is better'),{state:'busy',name:'/moa'});
+  assert.deepEqual([state.ran.length,state.submitted.length],before);
+  for(const live of state.held.keys()) state.release(live);
+  while(openTurn(conversation)) await new Promise(done=>setTimeout(done,5));
+ });
+});
+
+// #5574: the Engine answers a long goal the last message already said with an instruction of its own.
+test('a /goal in the words the last message said is sent and drawn in the goal\'s own words, never the Engine\'s instruction', async () => {
+ await newChat(async({state,send})=>{
+  const conversation=randomUUID(); const words=`Write the launch week, a post a day. ${'Keep each one short and warm. '.repeat(14)}`.trim();
+  for(const time of [1,2]) {
+   const {state:went,words:drawn}=await send(conversation,`/goal ${words}`);
+   assert.deepEqual([went,drawn,state.submitted.at(-1).text],['started',words,words],`time ${time}`);
+   while(openTurn(conversation)) await new Promise(done=>setTimeout(done,5));
+  }
  });
 });
