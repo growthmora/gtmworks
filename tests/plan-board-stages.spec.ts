@@ -291,7 +291,13 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]) test(`at
   await expect(onCard).toHaveCount(0);
   await expect(popover).toContainText(en.buttonsCardNoneHere);
   await shot('button-not-here');
-  await moved(reviewer.request,card,review);
+  // One with no list, made meanwhile, shows here and in every list, as a button did before it could name any.
+  const everywhere=(await call(admin.request,'POST',`boards/${board}/rules`,{name:'Everywhere',trigger:button,actions:[{do:'join'}]})).body.id as string;
+  for(const list of [done,draft,review]) {
+   await moved(reviewer.request,card,list);
+   for(const shown of [onCard,inPopover]) await expect(shown).toHaveText(list===done?['Everywhere']:['Send on','Everywhere']);
+  }
+  expect((await call(admin.request,'DELETE',`rules/${everywhere}`)).status).toBe(200);
   await expect(inPopover).toHaveText(['Send on']);
   await expect(onCard).toHaveText(['Send on']);
   await page.keyboard.press('Escape');
@@ -318,8 +324,23 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]) test(`at
   const row=panel.locator('.rule');
   await expect(row).toHaveCount(1);
   await expect(row.locator('[data-warns]')).toHaveCount(0);
-  for(const list of [draft,review]) expect((await call(reviewer.request,'PATCH',`lists/${list}`,{archived:true})).status).toBe(200);
+  expect((await call(reviewer.request,'PATCH',`lists/${draft}`,{archived:true})).status).toBe(200);
+  // With one left it shows there still, and a copy of it names that one.
+  await expect(row.locator('.rule-says')).toContainText(fill(en.ruleCardButtonInSaid,longName));
+  await expect(row.locator('.rule-says')).not.toContainText('Draft');
+  await row.getByRole('button',{name:en.ruleCopy}).press('Enter');
+  await expect(row).toHaveCount(2);
+  const rules=async()=>(await call(admin.request,'GET',`boards/${board}/rules`)).body.rules as Rule[];
+  const copy=(await rules())[1];
+  expect(copy.trigger.lists).toEqual([review]);
+  expect((await call(admin.request,'DELETE',`rules/${copy.id}`)).status).toBe(200);
+  await expect(row).toHaveCount(1);
+  expect((await call(reviewer.request,'PATCH',`lists/${review}`,{archived:true})).status).toBe(200);
   await expect(row.locator('[data-warns]')).toHaveText(en.buttonListsGoneSaid);
+  // With none left there is nothing to copy: said, and no button for every list is made.
+  await row.getByRole('button',{name:en.ruleCopy}).press('Enter');
+  await expect(panel.locator('.au-said')).toHaveText(en.buttonListsGoneSaid);
+  expect(await rules()).toHaveLength(1);
   await shot('button-nowhere');
   // Its editor keeps them as chosen, so saving it as it is leaves it nowhere, not everywhere.
   await row.getByRole('button',{name:en.ruleEdit}).press('Enter');
@@ -338,11 +359,15 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]) test(`at
   await panel.locator('#rule-new').press('Enter');
   const event=panel.locator('#pick-trigger-event');
   await expect(event.locator('option').filter({hasText:/content/})).toHaveText([en.ruleEv_contentAccepted,en.ruleEv_contentChanges,en.ruleEv_contentRejected]);
-  await event.selectOption('contentAccepted');
-  await panel.locator('#pick-trigger-list').selectOption(review);
+  await event.press('End'); await event.press('ArrowUp'); await event.press('ArrowUp');
+  await expect(event).toHaveValue('contentAccepted');
+  const inList=panel.locator('#pick-trigger-list');
+  await inList.press('ArrowDown'); await inList.press('ArrowDown');
+  await expect(inList).toHaveValue(review);
   await panel.locator('.au-trigger .go').press('Enter');
   await panel.locator('#rule-add-action').press('Enter');
-  await panel.locator('#pick-action-0-list').selectOption(done);
+  await panel.locator('#pick-action-0-list').press('End');
+  await expect(panel.locator('#pick-action-0-list')).toHaveValue(done);
   await panel.locator('.rule-action .go').first().press('Enter');
   // The long name's select stays inside its sentence, clear of the row's own button.
   for(const select of await panel.locator('.au-sent select').all()) expect(await select.evaluate(one=>one.getBoundingClientRect().right-one.closest('.words')!.getBoundingClientRect().right)).toBeLessThanOrEqual(1);

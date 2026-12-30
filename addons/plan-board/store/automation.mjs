@@ -4,6 +4,7 @@ import { Refused } from '../refused.mjs';
 import { actionsOf, byMember, fieldActions, fieldEvents, triggerWithActions, listOfTrigger, onlyReports, otherBoards, ruleName, triggerOf } from '../rules.mjs';
 import { agentOn, boardFor, idOf, managedBoard, notFound, personReads, readBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
+import { staleAnswers } from './content.mjs';
 import { valueOf } from './custom-fields.mjs';
 import { refuseOff } from './features.mjs';
 import { iso } from './rows.mjs';
@@ -58,8 +59,8 @@ async function checked(db,by,board,trigger,actions,me=by.person,had) {
   try { await boardFor(db,by,other,'member'); }
   catch(error) { throw error instanceof Refused?new Refused(400,'boardInvalid'):error; }
  }
- const shown=kept.kind==='button'?kept.lists??[]:[], before=had?.kind==='button'?had.lists??[]:[];
- const lists=[[board,listOfTrigger(kept)],...shown.filter((/** @type {string} */ list)=>!before.includes(list)).map((/** @type {string} */ list)=>[board,list]),...did.map(action=>[action.board??board,action.list])].filter(([,list])=>list);
+ const chosen=kept.kind==='button'?kept.lists??[]:[], chosenBefore=had?.kind==='button'?had.lists??[]:[];
+ const lists=[[board,listOfTrigger(kept)],...chosen.filter(list=>!chosenBefore.includes(list)).map(list=>[board,list]),...did.map(action=>[action.board??board,action.list])].filter(([,list])=>list);
  const open=new Set((await db.query(`select board_id||':'||id as list from plan_board.lists where archived_at is null and board_id=any($1::uuid[]) and id=any($2::uuid[])`,
   [[...new Set(lists.map(([on])=>on))],lists.map(([,list])=>list)])).map(row=>row.list));
  if(lists.some(([on,list])=>!open.has(`${on}:${list}`))) throw new Refused(400,'listInvalid');
@@ -166,12 +167,12 @@ export const automationStore=({inCompany})=>({
    const board=await rulesRead(db,by,boardId);
    const runs=await db.query(`select x.id,x.rule_id as rule,(select r.name from plan_board.rules r where r.id=x.rule_id) as "ruleName",x.card_id as card,
      coalesce((select c.name from plan_board.cards c where c.id=x.card_id and c.board_id=x.board_id),x.card_name) as "cardName",x.at,x.outcome,x.why,x.did,
-     case when x.outcome='failed' and coalesce(x.why,'') not in ('answerReplaced','answerChanged') then 'error' when x.outcome<>'done' or x.did ? 'removeNothing' then 'warning' else 'info' end as severity,
+     case when x.outcome='failed' and not coalesce(x.why,'')=any($5::text[]) then 'error' when x.outcome<>'done' or x.did ? 'removeNothing' then 'warning' else 'info' end as severity,
      case when x.pressed_by is null then null else coalesce((select p.name from plan_board.people p where p.person_id=x.pressed_by and p.company_id=x.company_id),'…') end as "pressedBy",
      case when x.maker is null then null else coalesce(${makerNamed('x.maker','x.company_id')},'…') end as maker
     from plan_board.rule_runs x where x.board_id=$1 and ($2::uuid is null or x.rule_id=$2) and ($3::bigint is null or x.id<$3)
      and (not $4 or x.outcome<>'done' or x.did ? 'removeNothing') order by x.id desc limit 50`,
-   [board.id,rule?idOf(rule):null,before??null,problems]);
+   [board.id,rule?idOf(rule):null,before??null,problems,staleAnswers]);
    return runs.map(run=>({...run,at:new Date(run.at).toISOString()}));
   },{snapshot:true}),
 

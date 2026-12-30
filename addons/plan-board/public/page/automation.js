@@ -32,8 +32,8 @@ export const starts = { when: 'menu-panels', after: ['custom-fields'] };
 /**
  * What other areas add to the rules (#1393): buttons add their triggers and reports their action, each
  * { kind (the editor's choice), word, fresh(), draw(box, part, id), said(part), of(part) (whether a trigger or action is
- * theirs), and for a trigger nameWord (its editor's name field), deleteWords ({sure, said}) and warns(trigger) (why it acts
- * nowhere as it stands, #5657) }; and the report
+ * theirs), and for a trigger nameWord (its editor's name field), deleteWords ({sure, said}) warns(trigger) (why it acts
+ * nowhere as it stands, #5657) and copied(trigger) (what a copy of it asks for) }; and the report
  * templates' parts, { group, draw() }.
  * `ruleListeners` are told when the board's rules change.
  */
@@ -527,10 +527,10 @@ const headButton = el('button', { type: 'button', class: 'board-menu-button', id
   'aria-expanded': 'false', 'aria-label': t('automation'), title: t('automation') }, icon('bolt'));
 headButton.addEventListener('click', () => { held.ruleDraft = null; held.autoPicking = null; openAutomation('rules'); });
 /** The board's lists as the panel last named them: it is drawn again when one is archived, restored, moved away or renamed (#5657), but never over a rule being edited. */
-let listsNamed = null;
+let drawnLists = null;
 heads.push(() => {
   const named = JSON.stringify(held.board?.lists.map(list => [list.id, list.name]));
-  if (named !== listsNamed) { listsNamed = named; if (held.autoOpen && !held.ruleDraft) drawAutomation(); }
+  if (named !== drawnLists) { drawnLists = named; if (held.autoOpen && !held.ruleDraft) drawAutomation(); }
   const menu = document.getElementById('board-menu-button');
   if (menu && !headButton.isConnected) menu.before(headButton);
   if (askedView !== null && held.board) {

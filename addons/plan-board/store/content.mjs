@@ -132,6 +132,8 @@ export async function onBoardNow(db,board) {
  const answered=(/** @type {string} */ answer)=>rows.filter(row=>row.answer===answer).map(row=>({card:row.card_id,reasons:row.reasons,note:row.note,allowed:row.allowed_at!==null,by:row.answeredName,at:iso(row.answered_at)}));
  return {changes:answered('changes'),rejected:answered('rejected'),hold:rows.filter(row=>row.held_at).map(row=>({card:row.card_id,reason:row.held_reason,by:row.heldName,at:iso(row.held_at)}))};
 }
+/** Why an answer no longer stands for a rule (`answerStands`): nothing went wrong, so the log warns of it and calls it no error. */
+export const staleAnswers=Object.freeze(['answerReplaced','answerChanged']);
 /**
  * Refuses a rule's run on an answer that no longer stands (#5657), read under the board's lock as the run acts: a newer
  * submission of the card is there (`answerReplaced`), or what was answered is not what the card holds any more

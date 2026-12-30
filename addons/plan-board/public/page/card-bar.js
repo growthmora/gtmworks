@@ -3,7 +3,7 @@ import { api, boardPage, el, t } from './shared.js';
 import { boardId } from './board.js';
 import { cardWindow, closeCard, drawCard, openPopover, saveCard } from './card.js';
 import { readMyStickers } from './attachments.js';
-import { addButton, buttonOf, cardButtonsIn, press } from './buttons.js';
+import { addButton, buttonOf, cardButtons, cardButtonsIn, press } from './buttons.js';
 import { featureOn, openDirectory } from './features.js';
 import { featureWord } from './activity-words.js';
 import { editRule, mayChange, openAutomation, triggerSaid } from './automation.js';
@@ -122,12 +122,12 @@ const actsOn = (rule, card, list) => rule.enabled && !rule.stopped && ((rule.tri
 /** The card's Automation popover. */
 export function drawCardAutomation(card, list, shell) {
   const all = rulesFor(card);
-  const buttons = cardButtonsIn(list), others = held.buttons.some(button => button.trigger.on === 'card');
+  const buttons = cardButtonsIn(list);
   const rules = (all ?? []).filter(rule => actsOn(rule, card, list));
   const toPages = () => { closeCard(); openAutomation('cardBtns'); };
   return shell(t('automation'),
     el('h4', { text: t('cardAutomationButtons') }),
-    buttons.length ? el('div', { class: 'card-automation-buttons' }, buttons.map(button => { const shown = buttonOf(button, () => press(button, card)); shown.removeAttribute('id'); return shown; })) : el('p', { class: 'empty', text: t(others ? 'buttonsCardNoneHere' : 'buttonsCardNone') }),
+    buttons.length ? el('div', { class: 'card-automation-buttons' }, buttons.map(button => { const shown = buttonOf(button, () => press(button, card)); shown.removeAttribute('id'); return shown; })) : el('p', { class: 'empty', text: t(cardButtons().length ? 'buttonsCardNoneHere' : 'buttonsCardNone') }),
     mayChange() ? el('button', { type: 'button', class: 'wide', 'data-focus': 'auto-add-button', onclick: addButton }, icon('plus'), el('span', { text: t('buttonAdd') })) : null,
     el('h4', { text: t('cardAutomationRules') }),
     all === null ? el('p', { class: 'empty', role: 'status', text: t('rulesLoading') })
