@@ -86,3 +86,14 @@ test('a Viewer opens a node and reads all of it, is given nothing that changes i
  await node(viewer, english).locator('button.wb-node__mark').click(); const side = panel(viewer, english); await expect(side).toBeFocused(); expect(await side.evaluate(one => one.getAnimations().length), 'no slide with reduced motion').toBe(0); await expect(side.getByRole('table')).toHaveCount(1); await expect(side.getByRole('checkbox', { name: 'Write the message' })).toHaveAttribute('aria-disabled', 'true');
  for (const name of [/details$/, /link$/i, /^Make a/]) await expect(side.getByRole('button', { name })).toHaveCount(0); expect((await call(viewer, `/api/whiteboards/${at.id}`, 'PATCH', { company, acts: [{ op: 'patch', id: at.one, set: { data: { note: 'x' } } }], since: 0 })).status).toBe(403); expect(await noteOf(at.one)).toBe(longEnglish); await context.close();
 });
+
+// A node being written in breaks its lines where it is read: its box drew the words wider than the words that size the
+// node, so the last word went to a line the node had no room for and the line before it was hidden.
+test('words written in a node stand whole in the box that holds them', async ({ page }) => {
+ await page.setViewportSize({ width: 1440, height: 900 }); await signIn(page, 'omar@example.com', list);
+ const { id } = (await call(page, '/api/whiteboards', 'POST', { company })).body; await page.goto(`${list}/${id}`); await ready(page);
+ const field = page.getByRole('textbox', { name: 'Text of the node' }); await expect(field).toBeFocused();
+ const hidden = () => field.evaluate((box: HTMLTextAreaElement) => box.scrollHeight - box.clientHeight);
+ expect(await hidden(), 'its placeholder').toBeLessThanOrEqual(0);
+ for (const words of ['Launch plan', 'Weekly newsletter', 'خطة الإطلاق launch plan']) { await field.fill(words); expect(await hidden(), words).toBeLessThanOrEqual(0); }
+});
