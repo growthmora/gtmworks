@@ -88,7 +88,9 @@ async function newChat(run,boards=()=>[]) {
    if(name==='branch_conversation') { if(!rows.has(args.original)) return {data:null,error:{code:'P0002'}}; rows.set(args.conversation,args.session); }
    return {data:true,error:null}; }};
   const send=(conversation,text,more={})=>runConversationCommand(db,service,{company,person,conversation,agent,text,sendKey:randomUUID(),...more});
-  await run({fake,state,db,rows,dropped,send,profile,as:(/** @type {string} */ next)=>{ role=next; },at:conversation=>({company,person,conversation,agent})});
+  await run({fake,state,db,rows,dropped,send,profile,as:(/** @type {string} */ next)=>{ role=next; },at:conversation=>({company,person,conversation,agent})})
+   // What follows a Turn to its end would wait for ever on one left running, and the file with it, also when a case fails.
+   .finally(()=>until(()=>{ for(const live of [...state.held.keys()]) state.release(live); return [...rows.keys()].every(id=>{ const chat=chatOf(id); return !chat?.turn&&!chat?.waiting.length; }); },'every Turn to end'));
  } finally { forgetTurns(); await fake.close(); }
 }
 
@@ -242,6 +244,8 @@ test('/moa sent while the Agent works, or while a message waits for its limit\'s
   const working=randomUUID();
   assert.equal((await send(working,'/plan a launch week\nDELAY 5')).state,'started');
   await refused(working);
+  // Held only once the fake model is called: a release before that would miss it.
+  await until(()=>state.held.size,'the Turn to be held');
   for(const live of state.held.keys()) state.release(live);
   await until(()=>!openTurn(working),'the Turn to end');
   const limited=randomUUID();
