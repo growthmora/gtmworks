@@ -1,6 +1,7 @@
 'use client';
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { speechProviders } from '@/lib/speech-providers.mjs';
 import { companyEffortOf, companyEfforts, effortHintKey, effortLabelKey } from '@/lib/engine-effort.mjs';
 import { counted } from '@/lib/i18n.mjs';
 import { toast } from './toast';
@@ -62,9 +63,8 @@ function reasonKey(code:string) {
 // Every provider whose key the Engine holds says so, and the Owner switches back to it with no new key (#862); removing
 // one takes only its key, except Groq's, which its models share.
 export type SpeechData={provider:string|null,keys:string[]|null,missing:Named[]|null};
-// A shared key is also the provider's model key (Groq's), which only Model provider keys removes.
-const speechRows=[['deepgram','Deepgram Nova-3','settingsSpeechDeepgram',false],['elevenlabs','ElevenLabs','',false],['openai','OpenAI','',false],['groq','Groq','settingsSpeechGroq',true]] as const;
-const sharedKey=(id:string)=>speechRows.some(([row,,,shared])=>row===id&&shared);
+// A shared key, or one given elsewhere in Settings, is not removed here: Remove only turns such a provider off.
+const sharedKey=(id:string)=>speechProviders.some(row=>row.id===id&&(row.shared||row.keptIn));
 export function SpeechToText({company,owner,data,readAt}:{company:string,owner:boolean,data:SpeechData|null,readAt:number}) {
  const {t}=useI18n();
  // The provider in use and the Agents still waiting for it, as the save's answer read them back (#663).
@@ -100,16 +100,19 @@ export function SpeechToText({company,owner,data,readAt}:{company:string,owner:b
  const missing=!saved.saving&&current.provider&&current.missing?.length?current.missing.map(item=>item.name||t('settingsModelsAnAgent')):[];
  // Voice (#2705): a closed row whose value is the speech-to-text provider in use, or Off; replies are read aloud in each
  // Agent's own voice, which its page in Settings › Agents sets.
- const inUse=speechRows.find(([id])=>id===current.provider)?.[1];
+ const inUse=speechProviders.find(row=>row.id===current.provider)?.name;
+ // A provider whose key is given elsewhere is a row only once it has one: nothing here could give it.
+ const rows=speechProviders.filter(row=>!row.keptIn||current.keys?.includes(row.id)||current.provider===row.id);
  return <SettingRow id="md-voice" title={t('settingsVoiceRow')} value={data===null||!current.missing?t('settingsVoiceRowUnread'):inUse?t('settingsVoiceRowValue',inUse):t('settingsVoiceRowOff')}>
   <div className="md-row__sec" id="md-stt" role="group" aria-labelledby="md-h-stt"><Label id="md-h-stt" info={t('settingsSpeechHint')}>{t('settingsSpeech')}</Label>
-  {data&&current.missing?<div className="panel-card md-keys" aria-busy={saved.saving||undefined}>{speechRows.map(([id,label,note,shared])=>{ const on=current.provider===id; const held=!!current.keys?.includes(id); return <div className="md-key" key={id} id={`mdl-stt-row-${id}`}>
+  {data&&current.missing?<div className="panel-card md-keys" aria-busy={saved.saving||undefined}>{rows.map(({id,name:label,shared,keptIn})=>{ const on=current.provider===id; const held=!!current.keys?.includes(id);
+   const note=id==='deepgram'?t('settingsSpeechDeepgram'):shared?t('settingsSpeechGroq'):keptIn?t(keptIn==='tools'?'settingsSpeechFromTools':'settingsSpeechFromProviders'):''; return <div className="md-key" key={id} id={`mdl-stt-row-${id}`}>
    <div className="panel-row"><ProviderLogo provider={id} name={label} label={label}/><span className="panel-row__text"><span className="panel-row__t"><bdi>{label}</bdi></span>
     {saved.saving&&sending===id?<span className="panel-row__d is-saving" id={`mdl-stt-${id}-state`} role="status">{t('settingsSaving')}</span>
-     :<span className="panel-row__d" id={`mdl-stt-${id}-state`}>{on?t('settingsSpeechInUse'):held?t('settingsSpeechKeySaved'):note?t(note):''}</span>}</span>
+     :<span className="panel-row__d" id={`mdl-stt-${id}-state`}>{on?t('settingsSpeechInUse'):held&&!keptIn?t('settingsSpeechKeySaved'):note}</span>}</span>
     {owner&&held&&!on&&<button type="button" className="btn btn--primary btn--sm" aria-label={t('settingsSpeechUseLabel',label)} onClick={()=>act(id,'set',{useHeld:true})}>{t('settingsSpeechUse')}</button>}
-    {owner&&(on||held&&!shared)&&<button type="button" className="btn btn--secondary btn--sm" aria-label={t('settingsModelsKeyRemoveLabel',label)} onClick={()=>act(id,'remove')}>{t('settingsModelsKeyRemove')}</button>}
-    {owner&&<button type="button" className="link-btn" aria-expanded={open===id} aria-controls={`mdl-stt-${id}-form`} onClick={()=>{ setOpen(open===id?'':id); setValue(''); setInvalid(false); }}>{t(on||held?'settingsModelsKeyReplace':'settingsSpeechUse')}</button>}
+    {owner&&(on||held&&!shared&&!keptIn)&&<button type="button" className="btn btn--secondary btn--sm" aria-label={t('settingsModelsKeyRemoveLabel',label)} onClick={()=>act(id,'remove')}>{t('settingsModelsKeyRemove')}</button>}
+    {owner&&!keptIn&&<button type="button" className="link-btn" aria-expanded={open===id} aria-controls={`mdl-stt-${id}-form`} onClick={()=>{ setOpen(open===id?'':id); setValue(''); setInvalid(false); }}>{t(on||held?'settingsModelsKeyReplace':'settingsSpeechUse')}</button>}
    </div>
    {owner&&open===id&&<div className="sub-step" id={`mdl-stt-${id}-form`}>
     <label className="set-label" htmlFor={`mdl-stt-${id}-value`}>{t('settingsModelsKeyValue')}</label>

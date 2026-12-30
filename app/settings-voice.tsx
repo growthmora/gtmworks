@@ -1,5 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
+import { speechProviders } from '@/lib/speech-providers.mjs';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
 import { withinLimit } from '@/lib/within-limit';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -17,10 +18,8 @@ import { toast } from './toast';
 // drawn at once and filled by its own read (ADR 0030). Each change is saved at once to every profile of the Company;
 // the Owner changes them, a Manager reads them.
 
-// Provider names are their own brands; the order is the Providers page's (Deepgram first, for Arabic).
-const providerNames:Record<string,string>={deepgram:'Deepgram Nova-3',elevenlabs:'ElevenLabs',openai:'OpenAI',groq:'Groq'};
 type Provider=NonNullable<CompanyVoice['provider']>;
-const order=Object.keys(providerNames) as Provider[];
+const providerName=(id:string)=>speechProviders.find(row=>row.id===id)?.name??id;
 type Read={data:CompanyVoice|null,readAt:number,state:'reading'|'read'|'failed'};
 const unread:CompanyVoice={provider:null,keys:null,language:null,model:null,prompt:null,trimSilence:null,languages:null,models:null,live:null,liveReady:null,liveApart:null};
 const voiceOf=(data:Record<string,unknown>|null):CompanyVoice=>({...unread,...(data as Partial<CompanyVoice>|null)});
@@ -67,7 +66,7 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
   :value==='ar'?t(current.provider==='deepgram'?'settingsVoiceArabicEgypt':'settingsVoiceArabic')
   :value==='en'?t('settingsVoiceEnglish')
   :(()=>{ try { return new Intl.DisplayNames(['en'],{type:'language'}).of(value)||value; } catch { return value; } })();
- const keys=order.filter(id=>current.keys?.includes(id));
+ const keys=speechProviders.map(row=>row.id as Provider).filter(id=>current.keys?.includes(id));
  const words=vocabulary??current.prompt??'';
  // A save refused or not sent puts the typed words back in their box, unless more were typed meanwhile.
  const saveWords=async()=>{ if(vocabulary===null) return; const typed=vocabulary; setVocabulary(null);
@@ -85,8 +84,8 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
   {row('provider',t('settingsVoiceProvider'),t('settingsVoiceProviderD'),owner
    ?<select className="set-input vsel" id="vc-provider" value={current.provider??''} aria-labelledby="vc-provider-t" onChange={event=>choose(event.target.value as Provider)}>
      {!current.provider&&<option value="">—</option>}
-     {keys.map(id=><option key={id} value={id}>{providerNames[id]}</option>)}</select>
-   :shown(current.provider?providerNames[current.provider]:'—'))}
+     {keys.map(id=><option key={id} value={id}>{providerName(id)}</option>)}</select>
+   :shown(current.provider?providerName(current.provider):'—'))}
   {current.provider&&current.models&&current.models.length>0&&row('model',t('settingsVoiceModel'),t('settingsVoiceModelD'),owner
    ?<select className="set-input vsel" id="vc-model" dir="ltr" value={current.model??''} aria-labelledby="vc-model-t" onChange={event=>change({model:event.target.value})}>
      {current.models.map(model=><option key={model} value={model}>{model}</option>)}</select>

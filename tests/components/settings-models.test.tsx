@@ -79,6 +79,15 @@ test('the Owner picks a speech-to-text provider with its key, Deepgram first; a 
   await expect.element(page.getByText(en.settingsSpeechInUse)).toBeVisible();
 });
 
+test('a provider whose key is given elsewhere is a row only when it has one, with no key form of its own', async () => {
+  await renderNode(<SpeechToText readAt={Date.now()} company={company} owner data={{ provider: 'mistral', keys: ['mistral', 'xai'], missing: [] }}/>);
+  expect([...document.querySelectorAll('#md-stt .md-key')].map(row => row.id)).toEqual(['deepgram', 'elevenlabs', 'openai', 'groq', 'mistral', 'xai'].map(id => `mdl-stt-row-${id}`));
+  await expect.element(page.getByText(en.settingsSpeechFromProviders)).toBeVisible();
+  await expect.element(page.getByRole('button', { name: 'Use xAI with its saved key' })).toBeVisible();
+  await expect.element(page.getByRole('button', { name: 'Remove the Mistral key' })).toBeVisible();
+  expect(document.querySelector('#mdl-stt-row-mistral .link-btn, #mdl-stt-row-xai .link-btn')).toBeNull();
+});
+
 // #862: a provider whose key the Engine holds says so; the Owner switches back to it with no new key, and removing
 // one that is not in use takes only its key.
 test('a speech-to-text provider with a saved key is chosen again with no key, and removing it leaves the one in use', async () => {

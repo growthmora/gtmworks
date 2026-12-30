@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-export type SpeechProvider='deepgram'|'elevenlabs'|'openai'|'groq';
+export type SpeechProvider='deepgram'|'elevenlabs'|'openai'|'groq'|'mistral'|'xai'|'deepinfra'|'gemini';
 export const deepgramArabic:readonly string[];
 export const deepgramCommand:string;
 export type CompanySpeech={provider:SpeechProvider|null,missing:{agent:string|null,name:string|null}[]|null};
