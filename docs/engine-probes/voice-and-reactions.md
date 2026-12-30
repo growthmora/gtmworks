@@ -6,7 +6,9 @@
 with nothing else, the call "Read aloud" makes through `/api/audio/speak`. So the voice and speed are the profile's saved
 ones, or the Engine's own when none is saved (1.0 to 1.2), and Hermes writes the sound where it keeps the profile's speech,
 `cache/audio` (1.3, 1.4). The Library's managed read serves it from there (1.5). The session keeps the words in the call and
-the sound's name in the answer (1.6), which is all the chat draws a note from (`lib/reply-voice-notes.mjs`). A path, a speed or a
+the sound's name in the answer (1.6), which is all the chat draws a note from (`lib/reply-voice-notes.mjs`). The answer also names
+the file's path (`files`), so the Agent can use the sound in other work, a video's narration among it, as with Hermes's own tool:
+a command that names it gets the file in the work sandbox (`told_files.py`). A path, a speed or a
 voice from the Agent is refused before anything is spoken (2.1 to 2.4).
 
 `gtmworks_react` (`reactions.py`) puts one of the six emojis gtmworks draws on a person's message of the session it runs in,
@@ -44,14 +46,15 @@ apart (#4758): Hermes's default, `en-US-AriaNeural`, gives no audio at all for w
 saved speaks at once, with the voice #4758 gives it and Microsoft's service hearing the words. Where the Engine cannot reach
 that service the tool says the voice did not answer (1.0); a provider with no key still says no voice is set up (1.1).
 
-Run it again with `sh docs/engine-probes/voice-and-reactions/run.sh` (about a minute).
+Run it again with `sh docs/engine-probes/voice-and-reactions/run.sh` (about a minute). It was run again on 2026-12-30, on the same
+release, with the second voice note of 1.2 in English: every answer was as below.
 
 ```
 engine nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e
 --- 1. a voice note in a private Conversation
 1.0 with no voice saved and no route to the Engine's own default, "Read aloud" is refused and the tool says: 400, The voice did not answer, so the voice note was not recorded
 1.1 with no voice the Engine can use, "Read aloud" is refused and the tool says: 400, No voice is set up for you, so the voice note was not recorded
-1.2 the saved voice and speed each was spoken with, the tool twice, then "Read aloud": saved-voice|1.25|Good morning / saved-voice|1.25|صباح الخير / saved-voice|1.25|Read aloud
+1.2 the saved voice and speed each was spoken with, the tool twice, then "Read aloud": saved-voice|1.25|Good morning / saved-voice|1.25|Good evening / saved-voice|1.25|Read aloud
 1.3 the answer names the sound and no path: true, false
 1.4 the profile's cache/audio holds the two notes and nothing of "Read aloud": true
 1.5 the Library's managed read serves it: 200, true

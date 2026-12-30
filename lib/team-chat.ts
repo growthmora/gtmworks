@@ -28,7 +28,7 @@ import { carriedOf, withCarried, type CarriedRef } from './carried-boards.mjs';
 import { carriedFor } from './carried-check.mjs';
 import { spokenReply } from './silent-reply.mjs';
 import { leftWork, silentRow } from './silent-turn';
-import { standingTurn } from './standing-turn.mjs';
+import { standingTurn, producerNotice } from './standing-turn.mjs';
 import { isCutRow, isStopRow } from './stopped-turn';
 import { namedStops, stopWindow } from './team-chat-stops.mjs';
 import { answerWindow, namedAnswers } from './team-chat-answers.mjs';
@@ -200,6 +200,14 @@ function agentLines(message:SessionMessage,context:SessionMessage[],{agents,agen
  });
 }
 
+// A notice of work the Agent left running (producerNotice) holds the command's output and the Engine's instructions to the
+// Agent: the line says what happened, by the title the Engine gives the row, else by the notice's first line. Any other row's
+// words are as they are.
+function noticeLine(message:SessionMessage,raw:string) {
+ const title=producerNotice(message);
+ return title===null?raw:title||raw.replace(/^\[(?:IMPORTANT: )?/,'').split('\n',1)[0].replace(/[.\]]+$/,'');
+}
+
 // Whether a Task's news is of one given to an Agent the reader is not shown: the Engine names the profile, which no page is given.
 const hiddenAssignee=(news:string,agents:Agents,own:string)=>{ const profile=/^Assignee: @((?:ag|co)-\S+)$/m.exec(news)?.[1]; return !!profile&&profile!==own&&!agents.has(profile); };
 
@@ -269,7 +277,7 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
    // Agent the reader is not shown is left out, as the Task itself is (lib/team-chat-made.ts).
    const [notice]=kanbanNotices(raw);
    if(notice) return hiddenAssignee(raw,agents,handed.profile)?[]:[{id:idOf(message),author:'engine' as const,author_name:'',body:notice.title,created_at:atOf(message),kind:'notice' as const,notice}];
-   const body=clean(raw);
+   const body=clean(noticeLine(message,raw));
    return body?[{id:idOf(message),author:'engine' as const,author_name:'',body,created_at:atOf(message),kind:'plain' as const}]:[];
   }
   // The summary alone in a row of the Agent's (#4624) is no reply, and draws nothing here, as in a `user` row.

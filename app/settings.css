@@ -588,7 +588,7 @@
 /* A long model name wraps inside the card rather than running past it on a phone. */
 .gw :is(.sov, .ag-page) .pvs-actions .btn { max-width: 100%; height: auto; min-height: 36px; padding-block: var(--s2); white-space: normal; text-align: center; overflow-wrap: anywhere; }
 .gw :is(.sov, .ag-page) .pvs-states { display: grid; gap: var(--s3); margin: 0; padding: var(--s3) 0 0; list-style: none; border-top: 0.5px solid var(--gw-border-2); }
-.gw :is(.sov, .ag-page) .pvs-states > li { display: grid; gap: var(--s2); min-width: 0; }
+.gw :is(.sov, .ag-page) .pvs-states > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); min-width: 0; }
 .gw :is(.sov, .ag-page) .pvs-state { display: flex; align-items: center; gap: var(--s2); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
 .gw :is(.sov, .ag-page) .pvs-agents { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); margin: 0; padding: 0; list-style: none; }
 .gw :is(.sov, .ag-page) .pvs-agent { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }

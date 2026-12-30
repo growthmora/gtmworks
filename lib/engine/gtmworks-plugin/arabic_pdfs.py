@@ -29,7 +29,8 @@ MARKS = re.compile("[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 NUMBER = re.compile("\u202a( *)([^\u202c]*?)( *)\u202c")
 
 # In many fonts lam and alef are one sign, which pdftotext gives the wrong way round. At the head of a word, after the
-# article's own alef and the letters that join it, nothing else is ever written so: الإجمالي comes as اإلجمالي.
+# article's own alef and the letters that join it, nothing else is ever written so: "the total" (alef, lam, alef with a hamza
+# under it) comes with its second alef before the lam.
 ARTICLE = re.compile("(?<![\u0620-\u065f])([\u0648\u0641\u0628\u0643]?)\u0627([\u0622\u0623\u0625])\u0644")
 LAM_ALEF = re.compile("\u0644[\u0622\u0623\u0625\u0627]|[\u0622\u0623\u0625\u0627]\u0644")
 FIGURE = re.compile(r"\d(?:[\d.,/:٫٬-]*\d)?")

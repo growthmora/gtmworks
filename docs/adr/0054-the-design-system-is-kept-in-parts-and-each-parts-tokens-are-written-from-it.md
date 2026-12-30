@@ -5,7 +5,7 @@ date: 2026-12-10
 
 # The design system is kept in parts, and each part's tokens are written from it
 
-Omar's «موافق يلا اولوية قصوي» (2026-12-10, decision 0166, #2524): the files every ticket edits get a file or a line
+Omar's yes, at the highest priority (2026-12-10, decision 0166, #2524): the files every ticket edits get a file or a line
 per entry. This is the design system's share of that.
 
 ## Context

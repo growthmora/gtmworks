@@ -8,7 +8,9 @@ words and nothing else, so there is no path to refuse later: one that comes is r
 
 A chat draws the note from this tool's own answer in the session (lib/reply-voice-notes.mjs), with the words the call carried,
 so an Agent hands nothing over and no copy of either is kept. A Routine's result and a Card's summary reach their readers
-as text, so there the answer names the file for a ``MEDIA:`` line, as any other file is handed over.
+as text, so there the answer names the file for a ``MEDIA:`` line, as any other file is handed over. A chat's answer names
+the file too, apart from what the chat draws: Hermes's own tool gives its Agent the path, and without it a narration could
+not go into a video. A command that names it gets the sound in the work sandbox (told_files.py).
 """
 from __future__ import annotations
 
@@ -27,7 +29,8 @@ SCHEMA = {
     "description": ("Send a voice note: your words, spoken in your own saved voice, played in your reply. Only when a "
                     "person asks for one or your instructions say so. Give the words alone, in the language to be spoken, "
                     "as you would say them: no Markdown and no addresses. The voice and its speed are saved for you, and "
-                    "where the sound is kept is not yours to choose."),
+                    "where the sound is kept is not yours to choose. The answer names the sound's file, for other work "
+                    "of yours that needs it."),
     "parameters": {
         "type": "object",
         "properties": {"text": {"type": "string", "description": "The words to say."}},
@@ -43,7 +46,8 @@ IN_WRITING = " Tell the person so in one line, and answer in writing."
 UNAVAILABLE = "No voice is set up for you, so the voice note was not recorded. An Administrator sets one up in Settings." + IN_WRITING
 FAILED = "The voice did not answer, so the voice note was not recorded." + IN_WRITING
 NOT_HERE = "Your answer is read here as plain words and no sound can be played, so nothing was recorded. Answer in writing."
-SENT = "The voice note is in your reply, with its words under it. End with one short line: no file name, and not its words again."
+SENT = ("The voice note is in your reply, with its words under it. End with one short line: no file name, and not its words "
+        "again. To use the sound in other work, such as a video's narration, name its path from `files` in a command.")
 HAND_OVER = "Hand it over: write each of these lines alone on a line of your answer, and the words you said under them."
 
 # The kinds of session (surface.py) whose reader is given a chat's reply, and those given words that may name a file.
@@ -77,7 +81,8 @@ def send(args, *, platform: str, speak=None, folder=None) -> str:
         logger.warning("gtmworks: a voice note is not in the profile's audio folder")
         return _refused(FAILED)
     if platform in CHATS:
-        return json.dumps({"success": True, "voice_note": [one.name for one in files], "note": SENT}, ensure_ascii=False)
+        return json.dumps({"success": True, "voice_note": [one.name for one in files], "files": [str(one) for one in files],
+                           "note": SENT}, ensure_ascii=False)
     return json.dumps({"success": True, "lines": [f"MEDIA:{one}" for one in files], "note": HAND_OVER}, ensure_ascii=False)
 
 

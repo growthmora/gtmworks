@@ -3847,6 +3847,12 @@ settle_half_made
 # A broken gateway config stops here, before migrations or any container changes, while the old version still serves.
 echo 'Checking gateway configuration...'
 compose run --rm --no-deps gateway nginx -t
+# The gateway's port held by another program stops an install here: Docker would refuse it only once the database had
+# migrated and the Engines were up. A gateway that runs holds the port itself.
+if [ "$operation" = install ] && [ -z "$(compose ps -q --status running gateway)" ]; then
+  compose run --rm --no-deps --service-ports --entrypoint true gateway \
+    || { echo 'gtmworks serves on 127.0.0.1:3000 of this machine, and Docker could not give it that port (its reason is above; most often another program listens there: sudo ss -ltnp names it). Free the port, then run this again. No migration ran.' >&2; exit 1; }
+fi
 if [ "$operation" = install ]; then
   compose up -d --wait db auth rest storage
   # A repeat install starts the database first, then refuses an old-profile install before any migration, exactly as an

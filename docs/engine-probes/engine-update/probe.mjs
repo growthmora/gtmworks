@@ -52,7 +52,7 @@ await main(async()=>{
   await must('change its settings',manage(`/api/config${scope}`,{method:'PUT',body:{config:{timezone:'Africa/Cairo',agent:{reasoning_effort:'high'},display:{personality:'concise'}}}}));
   await must('its instructions',manage(`/api/profiles/${P}/soul`,{method:'PUT',body:{content:'You write for a shop in Cairo.'}}));
   docker('exec','-u','10000',engine.container,'sh','-c',`mkdir -p /opt/data/profiles/${P}/memories; echo 'The shop opens at ten.' > /opt/data/profiles/${P}/memories/MEMORY.md`);
-  const chat=(await turn(null,'REPLY the first answer, اكتب بالعربي')).stored;
+  const chat=(await turn(null,'REPLY the first answer, and write in Arabic')).stored;
   if(await run('REPLY the Run answered')!=='completed') fail('a Run completes','it did not');
   const job=(await must('a Routine',manage(`/api/cron/jobs${scope}`,{method:'POST',body:{name:'Morning',prompt:'Say good morning.',schedule:'30 8 * * *',deliver:'local'}}))).id;
   const card=(await must('a Task',manage('/api/plugins/kanban/tasks',{method:'POST',body:{title:'Write the launch post',body:'For the shop.'}}))).task.id;

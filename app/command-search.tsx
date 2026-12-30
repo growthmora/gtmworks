@@ -65,7 +65,7 @@ const kindLabel:Record<BoxGroup,string>={conversations:'searchKindConversation',
 // words still, selected, with what they found. A place gone to by its name is not.
 const lookedThrough:ReadonlySet<BoxGroup>=new Set(['conversations','messages','boards','cards','tasks']); const lookFor=2*60*1000;
 const lookedAt=(company:string,words:string,row:string)=>({company,words,row,until:Date.now()+lookFor});
-// Ctrl K by the key's place, so it also works on an Arabic keyboard (where that key types «ن»).
+// Ctrl K by the key's place, so it also works on an Arabic keyboard (where that key types noon).
 const searchKey=(event:KeyboardEvent)=>event.code==='KeyK'&&(event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&!event.isComposing;
 
 function Marked({name,words}:{name:string,words:string[]}) {

@@ -46,19 +46,67 @@ test('a steer during a Turn with no tool call is answered as the next Turn, name
  assert.deepEqual(rows(session),['user REPLY answered first','assistant answered first','user REPLY steered late','assistant steered late']);
 });
 
-test('a steer with no Step to follow runs before a message queued behind the Turn',async()=>{
+// The Engine keeps a steer it has no Step for as one more message, behind those already waiting, and runs them as one
+// Turn (v1.1.0 prompt_turn.py): a Turn named for the steer too would never begin, and the Conversation would read busy for
+// good, the next message answered under its name.
+test('a steer with no Step to follow is answered with the message queued behind the Turn, as one Turn, and none is left waiting',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
  const sent=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
  await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
- const queued=await sendTurn({conversation,text:'REPLY queued'});
+ const queued=await sendTurn({conversation,text:'DELAY 1\nREPLY queued'});
  assert.equal(queued.state,'queued');
- const steered=await steerTurn({conversation,turn:sent.turn,text:'REPLY steer'});
+ const steered=await steerTurn({conversation,turn:sent.turn,text:'and be short'});
  fake.settings.chat.release(liveOf(session).live);
- await until(()=>rows(session).filter(row=>row.startsWith('assistant')).length>=3&&!openTurn(conversation),'the three Turns to end');
- // The holder keeps the last two Turns' events: the steer's Turn, then the queued message's.
- assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='end').map(event=>event.turn),[steered.steer,queued.turn]);
- assert.deepEqual(rows(session).filter(row=>row.startsWith('assistant')),['assistant first','assistant steer','assistant queued']);
+ await until(()=>openTurn(conversation)===queued.turn,'the queued Turn to open');
+ // The page that follows it is told the steer began with the message before it, with the Engine's row, so the message it
+ // drew for it gives way to the session's own.
+ const stop=new AbortController(); const lines=[];
+ void (async()=>{ for await(const line of turnLines(conversation,stop.signal,undefined,{sends:true})) lines.push(line); })().catch(()=>{});
+ await until(()=>lines.some(line=>'sent' in line&&line.sent.turn===steered.steer&&line.sent.row!==null),'the page to be told');
+ fake.settings.chat.release(liveOf(session).live);
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===steered.steer),'the joined steer to end');
+ assert.equal(openTurn(conversation),null);
+ assert.deepEqual(rows(session),['user REPLY first','assistant first','user and be short','assistant queued']);
+ const row=fake.settings.sessions.get(session).messages.find(each=>each.content.endsWith('REPLY queued\n\nand be short')).row_id;
+ assert.ok(lines.some(line=>'sent' in line&&line.sent.turn===steered.steer&&line.sent.row===row));
+ assert.ok(turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===queued.turn&&event.row===row));
+ stop.abort();
+ // A message sent after it is a Turn of its own, under its own name.
+ const next=await sendTurn({conversation,text:'REPLY after'});
+ assert.equal(next.state,'started');
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===next.turn),'the next Turn to end');
+ assert.equal(openTurn(conversation),null);
+});
+
+test('steers sent into one Turn are one to the Engine: they land together after its Step',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'DELAY 1\nCALL skills_list {}\nREPLY never seen'});
+ await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
+ await steerTurn({conversation,turn:sent.turn,text:'be short'});
+ await steerTurn({conversation,turn:sent.turn,text:'in Arabic\nREPLY steered'});
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+ assert.deepEqual(steers(conversation),['waiting be short','waiting in Arabic\nREPLY steered','landed be short','landed in Arabic\nREPLY steered']);
+ assert.equal(openTurn(conversation),null);
+ assert.ok(fake.settings.sessions.get(session).messages.some(row=>row.display_kind==='steer'&&row.display_content==='be short\nin Arabic\nREPLY steered'));
+});
+
+test('steers with no Step to follow are one Turn, told with the words the Engine holds',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
+ const one=await steerTurn({conversation,turn:sent.turn,text:'be short'});
+ const two=await steerTurn({conversation,turn:sent.turn,text:'REPLY both'});
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+ assert.equal(openTurn(conversation),null);
+ assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='turn').map(event=>event.turn),[sent.turn,one.steer]);
+ assert.deepEqual(steers(conversation).slice(2),['merged REPLY both','next be short\nREPLY both']);
+ assert.equal(turnEvents(conversation,0).find(event=>event.kind==='steer'&&event.steer.state==='merged').steer.id,two.steer);
+ assert.ok(fake.settings.sessions.get(session).messages.some(row=>row.role==='user'&&row.content==='be short\nREPLY both'));
 });
 
 test('Steer is refused when no Turn runs, or when it names a Turn that is not the running one',async()=>{

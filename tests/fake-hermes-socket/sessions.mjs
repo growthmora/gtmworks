@@ -1,5 +1,6 @@
 import { serverRequests, autoContinueNote, usageFields, knownCommands, requestPrefix, hex } from './words.mjs';
 import { laneClock } from '../lane.mjs';
+import { effortLevels } from '../../lib/engine-effort.mjs';
 import { newVault } from './vault.mjs';
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: the live
@@ -236,7 +237,7 @@ export function sessionsOf(ctx) {
  };
  // A saved session's model and provider follow its Engine profile unless the session was moved to another one.
  const profileProvider=name=>{ const held=settings.profiles.get(name); return held&&typeof held.provider==='string'&&held.provider&&held.provider!=='auto'?held.provider:'custom'; };
- const infoOf=chat=>({model:chat.served?.model??chat.model,provider:chat.served?.provider??profileProvider(chat.profile),tools:{},skills:{},lazy:true,desktop_contract:8,profile_name:chat.profile,running:chat.running,fast:chat.fast===true,reasoning_effort:chat.reasoning??'',show_reasoning:chat.showReasoning===true});
+ const infoOf=chat=>({model:chat.served?.model??chat.model,provider:chat.served?.provider??profileProvider(chat.profile),tools:{},skills:{},lazy:true,desktop_contract:8,profile_name:chat.profile,running:chat.running,fast:chat.fast===true,reasoning_effort:chat.runs??chat.reasoning??'',show_reasoning:chat.showReasoning===true});
  // An event of a live session: numbered, kept for session.events.since, and written to the socket it is bound to, if any.
  const emit=(chat,type,payload)=>{
   if(chat.gone) return;
@@ -436,6 +437,11 @@ export function sessionCalls(ctx) {
     if(state.refuseModelSet) return fail(5001,'model switch failed'),true;
     const deferred=chat.running===true;
     state.modelSets.push({live:chat.live,value,model,confirmed:params.confirm_expensive_model===true,deferred});
+    // A new model's agent runs on the Agent's effort unless the value names one; a level the session was given before stays
+    // held, which config.get still says (model_switch.py _apply_switch_reasoning).
+    const named=/--reasoning (\S+)/.exec(value)?.[1];
+    if(named) chat.reasoning=named;
+    chat.runs=named??settings.profiles.get(chat.profile)?.config?.agent?.reasoning_effort??'medium';
     if(deferred) chat.pendingModel=model;
     else { chat.model=model; chat.served=null; const kept=store(chat); if(kept) kept.model=model; emit(chat,'session.info',infoOf(chat)); }
     return ok({key:'model',value:model,scope:'session',warning:'',confirm_required:false}),true;
@@ -451,10 +457,17 @@ export function sessionCalls(ctx) {
    if(params.key==='reasoning') {
     if(['show','on'].includes(word)) chat.showReasoning=true;
     else if(['hide','off'].includes(word)) chat.showReasoning=false;
-    else return fail(4002,`unknown reasoning display: ${params.value}`),true;
+    else if(effortLevels.includes(word)) { chat.reasoning=chat.runs=word; emit(chat,'session.info',infoOf(chat)); return ok({key:'reasoning',value:word}),true; }
+    else return fail(4002,`unknown reasoning value: ${params.value}`),true;
     return ok({key:'reasoning',value:chat.showReasoning?'show':'hide'}),true;
    }
    return fail(4002,`unknown config key: ${params.key}`),true;
+  }],
+  // The session's own effort, else the profile's, else medium (methods_config.py _cfg_get_reasoning).
+  [['config.get'],({params,ok,fail,chatOf})=>{
+   const chat=chatOf(); if(!chat) return true;
+   if(params.key!=='reasoning') return fail(4002,`unknown config key: ${params.key}`),true;
+   return ok({value:chat.reasoning||chat.runs||settings.profiles.get(chat.profile)?.config?.agent?.reasoning_effort||'medium',display:chat.showReasoning?'show':'hide'}),true;
   }],
   // The pinned Engine lacks these (line 9.1).
   [['session.model','session.rewind'],({method,fail})=>{

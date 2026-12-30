@@ -56,7 +56,8 @@ order, edited, removed, sent next, and paused by Stop until Resume.
 3. **A message with files or links, and a command, still go to the Engine at once**, which queues a message behind a
    running Turn itself. Those are drawn "It'll read this after the current reply", also after a reload and on every other
    page of the Conversation, until their Turn runs or a Stop lets them go. They are read from the Engine's own marked row
-   (below), so gtmworks keeps nothing of them.
+   (below), so gtmworks keeps nothing of them. The Engine holds that queue in memory: when it restarts they are lost and
+   their rows retired, so the page that sent one keeps it, drawn as not sent, with Send again.
 4. **Images and files can go into the running Turn with Steer** (#5168), so a correction with a picture does not have to
    wait as the messages of item 3 do. A link, a reference or a linked Conversation still goes as a message.
 

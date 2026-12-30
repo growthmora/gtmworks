@@ -25,7 +25,7 @@ Built by spec #1050 (#1157–#1165): a Card's line is its `tenant`, the lines ar
 3. What a line is (its audience, Offerings, prices and currency, rules, language, look, monthly target and measure) is one of the Company's shared Skills in the Engine. gtmworks stores no line (ADR 0033). An Administrator makes and edits a line in a Business lines section of the Company's settings, which writes that Skill; Lead may fill in its detail when asked in a Conversation. The board's filter and New card offer the lines read from those Skills, never a typed name.
 4. Lead picks a Card's line from the request and the lines' Skills when no Card hands one down, and asks one question first when it is unsure.
 5. A person may change a Card's line after it is made. The Engine has no route for it, so gtmworks's Engine plugin changes the tenant and writes a comment on the Card naming the old line, the new one and the person, so every correction is counted.
-6. Until a line's number has a definition of its own (#1304), each line's Skill names its Odoo products and the Analyst splits ad spend by campaign, writing beside each line's number that it is provisional.
+6. Until a line's number has a definition of its own (#1304), each line's Skill names its Odoo products and the Analyst splits ad spend by campaign, writing beside each line's number that it is provisional. [ADR 0112](0112-a-target-is-a-number-a-person-sets-on-a-figure-gtmworks-reads.md), decided and not built yet, ends this: a line's monthly target becomes a Target, and what is counted as the line's own is picked.
 
 ## Considered options
 
