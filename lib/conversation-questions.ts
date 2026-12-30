@@ -14,8 +14,9 @@ import { askedChoices, askedText } from './engine/handle.mjs';
 import { askedOutcome } from './approval-asked.mjs';
 import { engineNote } from './engine-notes.mjs';
 import { queuedRow } from './queued-rows.mjs';
+import { questionTool } from './step-words.mjs';
 
-export const questionTool='clarify';
+export { questionTool };
 type SessionMessage={role?:unknown,content?:unknown,tool_calls?:unknown,tool_call_id?:unknown};
 export type AskedQuestion={key:string,question:string,choices:string[],multiple:boolean}&({state:'open'|'closed'|'skipped'}|{state:'answered',answer:string|string[]});
 

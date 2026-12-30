@@ -32,6 +32,7 @@ import { useSubagentRelay } from '@/app/turn-cards';
 import { ModelLine } from '@/app/model-line';
 import { modelOutcome, refusalCause } from '@/lib/model-causes';
 import type { ConversationRecord } from '@/lib/conversation-frame';
+import { withoutQuestions } from '@/lib/conversation-stretches.mjs';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import { shownName, useAgentRenames } from '@/app/agent-renames';
 import { useZone } from '@/app/agent-made';
@@ -67,7 +68,7 @@ const replyCardIds=(messages:ConversationRecord['messages'])=>messages.flatMap(m
 // `question`: the Run whose open question waits on the person.
 // `steers` (#1499): those sent into the open Turn, landed or waiting for its current Step.
 // `noConnection` (#1588): the page cannot reach gtmworks's server, so the working line says so in place of its step.
-export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:string,thought?:Thought|null,thinking?:boolean,wait?:string,summing?:boolean,asks?:boolean,working:boolean,details?:ReadonlyMap<string,StepDetail>,noConnection?:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,unfollowed?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
+export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:string,thoughts?:readonly Thought[],thinking?:boolean,wait?:string,summing?:boolean,asks?:boolean,working:boolean,details?:ReadonlyMap<string,StepDetail>,noConnection?:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,unfollowed?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
  retrying?:{at:number,cancel?:()=>void},limit?:{resets?:string,arm?:()=>void},
  // A message not sent (#1940): its "Send again", by the drawn message's id, absent where it cannot be sent again. A Team chat's
  // message the Agent did not answer has its "Try again" here too (#5378).
@@ -125,7 +126,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const madeFiles=useMemo(()=>messages.flatMap(message=>message.author==='agent'?[...message.files??[],...message.changed??[]]:[]),[messages]);
  const {rises}=useArrivals([...drawn,...madeArrivals(messages)],{fresh:useSentIntoNewChat(conversation.id)});
  // While the Agent works, the line under the transcript and the turn's steps follow its Run live (#646). The reply that
- // lands after live steps or words were drawn takes their place without rising in again, its list open if the live one was.
+ // lands after live steps or words were drawn takes their place without rising in again.
  // A message just sent sets the Agent working at once (#756), a typed answer to the question it waits on too.
  const working=(pending&&!record.asking)||messages.some(message=>message.kind==='sending'&&!message.ended)||!!engineLive?.working;
  // The reply's wait is measured where the Run's end is seen live (lib/waits useReplyWait, #1066).
@@ -200,12 +201,13 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // the rest, which alone carries the call made now, the reply and its card; a steer still waiting comes after it all.
  const landedSteers=engineLive.steers?.filter(steer=>steer.state==='landed')??[];
  const waitingSteers=engineLive.steers?.filter(steer=>steer.state==='waiting')??[];
- const liveParts=viewParts(live,landedSteers);
+ const liveParts=viewParts(live,engineLive.thoughts??[],landedSteers);
+ const standing=liveParts.findLastIndex(({view})=>!!view&&withoutQuestions([...view.steps,...view.now?[view.now]:[]]).steps.length>0);
  const steerIn=(steer:ShownSteer)=><SteerIn key={`steer${steer.id}`} steer={steer} slug={slug} href={fileHrefOf(slug,'conversation',conversation.id)}/>;
  const liveTurns=liveParts.flatMap((part,at)=>{
   const last=at===liveParts.length-1;
-  const turn=<Turn key={last?`live${live?.run??''}`:`live${live?.run??''}:${at}`} live={{view:part,agent:conversation.agent_name,face:conversation.face,open:landing.open,toggled:landing.toggled,
-   reply:last?engineLive?.reply:undefined,thought:at===0?engineLive?.thought:undefined,thinking:at===0||last?engineLive?.thinking:undefined,before:artifacts.at(-1),details:engineLive?.details,boards:<BoardCards steps={part?.steps} company={company} slug={slug}/>,children:last?engineLive?.card:undefined}}/>;
+  const turn=<Turn key={last?`live${live?.run??''}`:`live${live?.run??''}:${at}`} live={{...part,agent:conversation.agent_name,face:conversation.face,standing:at===standing,folds:landing.folds,
+   reply:last?engineLive?.reply:undefined,thinking:last?engineLive?.thinking:undefined,before:artifacts.at(-1),details:engineLive?.details,boards:<BoardCards steps={part.view?.steps} company={company} slug={slug}/>,children:last?engineLive?.card:undefined}}/>;
   return last?[turn]:[turn,steerIn(landedSteers[at])];
  });
  const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),...liveTurns,...waitingSteers.map(steerIn),...turns.slice(liveShown)];
@@ -266,7 +268,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    const props:TurnProps={
     message,slug,company,writer,details,names,showNames,agentName:conversation.agent_name,agentId:conversation.agent_id,face:conversation.face,conversationId:conversation.id,zone,
     drawnKey:drawn[index].element,rise:rise(index),open:row.open===drawn[index].element,editing:editing===message.id,setEditing,rerunBusy:editing===message.id&&rerunning,
-    latest:message.id===readable?.id||(message.id===newest&&!working),stepsOpened:landing.opened(message.id),regenerateFrom,later:laterAfter[index],
+    latest:message.id===readable?.id||(message.id===newest&&!working),regenerateFrom,later:laterAfter[index],
     reaction:reacting.shown(message.reaction),artifactKey:message.author==='agent'?beforeKeys[index]:undefined,
     knowledge:message.id===newest?knowledgeLine:'',relay:message.subagents?.length?relay:undefined,drawnCards,
     canBranch:writer&&!!branching?.lines?.may&&branchable(message)&&!(working&&message.id===newest),
@@ -311,5 +313,3 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  {putting&&<BoardPut slug={slug} company={company} chat={{id:chat,agent:names?chat:chatAgent!,agentName:chatName,team:names}} asked={putting} send={view?.send} close={()=>setPutting(null)}/>}
  </MadeArea>;
 }
-
-// StepsList (app/run-steps.tsx).

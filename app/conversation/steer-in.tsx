@@ -13,7 +13,7 @@ import { SentCarried } from '@/app/conversation/sent-carried';
 import { SentFiles } from '@/app/conversation/sent-files';
 import { sentImage } from '@/lib/sent-images';
 import { sameSentWords } from '@/lib/reference-text.mjs';
-import type { ConversationMessage, MessageFile } from '@/lib/conversations';
+import type { ConversationMessage, MessageFile, Thought } from '@/lib/conversations';
 import { useConversationText } from '@/app/conversation/text';
 
 // The small line over a steer's bubble: waiting for its Step, or landed.
@@ -47,11 +47,13 @@ export function SteerIn({steer,slug,href}:{steer:ShownSteer,slug:string,href:(fi
 }
 
 // The open Turn's view cut where its steers landed (in the order they landed): the Steps before each, then what came after
-// the last, which alone carries the call made now. One part per landed steer and one more.
-export function viewParts(view:LiveRun|null,landed:readonly ShownSteer[]):(LiveRun|null)[] {
- if(!view||!landed.length) return [view];
- const parts:LiveRun[]=[]; let from=0;
- for(const steer of landed) { const to=Math.max(from,Math.min(steer.after??from,view.steps.length)); parts.push({...view,steps:view.steps.slice(from,to),now:null}); from=to; }
- parts.push({...view,steps:view.steps.slice(from)});
+// the last, which alone carries the call made now. One part per landed steer and one more. Each has the thinking of its own
+// Steps (#5523), its place counted among them; thinking that came as a steer landed is after it.
+export function viewParts(view:LiveRun|null,thoughts:readonly Thought[],landed:readonly ShownSteer[]):{view:LiveRun|null,thoughts:readonly Thought[]}[] {
+ if(!view||!landed.length) return [{view,thoughts}];
+ const parts:{view:LiveRun,thoughts:readonly Thought[]}[]=[]; let from=0;
+ const within=(to:number)=>thoughts.flatMap(thought=>thought.after>=from&&thought.after<to?[{...thought,after:thought.after-from}]:[]);
+ for(const steer of landed) { const to=Math.max(from,Math.min(steer.after??from,view.steps.length)); parts.push({view:{...view,steps:view.steps.slice(from,to),now:null},thoughts:within(to)}); from=to; }
+ parts.push({view:{...view,steps:view.steps.slice(from)},thoughts:within(Infinity)});
  return parts;
 }

@@ -1,0 +1,5 @@
+{
+ "issue": 5523,
+ "date": "2026-12-30",
+ "en": { "title": "An agent's thinking and steps read in the order they happened", "body": "In a chat and a Team chat you see what your agent thought, what it then did, and what it thought next, one after the other, and a Team chat reply now keeps its thinking." }
+}

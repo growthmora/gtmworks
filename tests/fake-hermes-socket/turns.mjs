@@ -235,7 +235,7 @@ export function turnsOf(ctx) {
    const row=store(chat)?.messages.find(each=>each.role==='user'&&each.row_id===chat.userRow);
    if(row&&prompt!==text) row.content=taken.length?`${prompt}\n${taken.map(path=>`@image:${path}`).join('\n')}`:prompt;
   }
-  const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],kept:true}:linkedFirst(planOf(settings.plays?.(prompt)??prompt,replyTo(prompt)),prompt);
+  const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],closing:[],kept:true}:linkedFirst(planOf(settings.plays?.(prompt)??prompt,replyTo(prompt)),prompt);
   emit(chat,'session.info',infoOf(chat));
   // The chosen model put back as the turn begins, then the fallback taken if the chosen one has run out.
   chat.served=state.fallbackFor?.(chat.profile)??null;
@@ -249,9 +249,11 @@ export function turnsOf(ctx) {
   thinks(plan.think[0]);
   // The Engine's explained provider waits (a `WAIT <line>` of the message), as its status line sends them before a held turn goes on.
   for(const line of plan.waits??[]) emit(chat,'thinking.delta',{text:line});
-  // The reasoning rides on the first assistant row the turn writes.
-  const said=plan.think.flat().join('').trimEnd();
-  let reasoning=plan.kept&&said?said:null;
+  // Each model call's reasoning rides on the assistant row it wrote: the first call's on the first row, one between two calls on the
+  // later call's (#5523).
+  let reasoning=null;
+  const keeps=lines=>{ const said=lines.join('').trimEnd(); if(plan.kept&&said) reasoning=said; };
+  keeps(plan.think.flat());
   const thought=row=>{ if(reasoning===null||row.role!=='assistant') return row; const kept={...row,reasoning}; reasoning=null; return kept; };
   if(plan.held) await new Promise(resolve=>{ state.held.set(chat.live,resolve); chat.unhold=resolve; });
   chat.unhold=null;
@@ -264,13 +266,14 @@ export function turnsOf(ctx) {
    if(walked) return failedTurn(chat,walked.surface,walked.end);
   }
   if(!chat.interrupted) thinks(plan.think[1]);
-  let reply=plan.reply; let stepped=0; const answers=[]; const callsBefore=chat.calls;
+  let reply=plan.reply; let closing=plan.closing; let stepped=0; const answers=[]; const callsBefore=chat.calls;
   if(!chat.interrupted) {
    // A `QUIET` message sends no spinner frame, so a wait before it is ended by the Turn's own progress alone.
    if(!plan.quiet) emit(chat,'thinking.delta',{text:'thinking…'});
    const calls=[...plan.calls];
    for(const call of calls) {
     const id=`call_${hex(12)}`; const started=Date.now();
+    if(call.think) { thinks(call.think); keeps(call.think); }
     // The words written in the same message as the call are streamed before it starts, as the Engine writes them (#1637).
     if(call.said) for(const word of call.said.match(/\S+\s*/g)??[call.said]) emit(chat,'message.delta',{text:word});
     emit(chat,'tool.generating',{name:call.name});
@@ -287,8 +290,9 @@ export function turnsOf(ctx) {
     const steer=chat.steers.shift();
     // The words as the model reads them, between the Engine's own lines, and as a person reads them (24.3). The model does what
     // the steer says next: the calls it names, in place of those left, and its reply.
-    if(steer!==undefined) { push(chat,{role:'user',content:`${steerOpens}\n${steer}\n${steerCloses}`,display_kind:'steer',display_content:steer}); const next=planOf(steer,replyTo(steer)); reply=next.reply; calls.splice(calls.indexOf(call)+1,calls.length,...next.calls); }
+    if(steer!==undefined) { push(chat,{role:'user',content:`${steerOpens}\n${steer}\n${steerCloses}`,display_kind:'steer',display_content:steer}); const next=planOf(steer,replyTo(steer)); reply=next.reply; closing=next.closing; calls.splice(calls.indexOf(call)+1,calls.length,...next.calls); }
    }
+   if(!chat.interrupted) { thinks(closing); keeps(closing); }
   }
   if(plan.partial&&plan.holdAfter&&!chat.interrupted) for(const word of plan.partial.match(/\S+\s*/g)??[]) emit(chat,'message.delta',{text:word});
   if(plan.holdAfter&&!chat.interrupted) await new Promise(resolve=>{ state.held.set(chat.live,resolve); chat.unhold=resolve; });

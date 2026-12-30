@@ -52,7 +52,8 @@ type RunStepApp={app:string,card:string,connected:boolean};
 // by their short ids.
 // `call` (#1475): the open Turn's own name for a live call, which what it opens to is sent under.
 export type RunStep={call?:string,tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,sandbox?:true,routine?:RunStepRoutine,webhook?:RunStepWebhook,card?:RunStepCard,whiteboard?:string,whiteboardThings?:string[],signIns?:RunStepSignIn[],apps?:RunStepApp[],skills?:SkillOffered[],plugins?:PluginOffered[],signIn?:SignInAsked};
-export type RunSteps={list:RunStep[],seconds:number|null};
+// `took` (#5523): how long each group of calls took, in order, for a Turn whose thinking parts them into several.
+export type RunSteps={list:RunStep[],seconds:number|null,took?:number[]};
 // A file a person sent with a message (#155; design-reference: filesHTML), or an Agent handed over in its reply (#708):
 // its name, the id its own route serves it by, and whether it is a raster image the page draws as a thumbnail.
 // One of a Conversation on the Engine (#880) is served by its `key` instead, read again from the Engine each time it is
@@ -110,10 +111,11 @@ export type MessageReaction={row?:number,mine:Reaction|null,agent:Reaction|null,
 // `goalTurn`, `loopTurn` (#5069): in a Team chat, a Turn the Engine began by itself for a goal, or for the run `loopRun` of a loop
 // (lib/standing-turn.mjs).
 // `carries` (#5173): the board that was open beside the chat, and the Tasks and nodes put into it (lib/carried-boards.mjs).
-export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,author_id?:string,author_photo?:string|null,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'noReply'|'replyUnread'|'compacted'|'stoppedBy'|'notice'|'limit'|'goalTurn'|'loopTurn',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,silent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,uid?:string,standsFor?:string[],subagents?:SubagentCard[],changed?:ChangedFile[],thought?:Thought,reaction?:MessageReaction,steer?:true,steered?:true,queued?:true,unanswered?:true|{cause:ModelCause,owner:boolean,resets?:string},via?:string,pressed?:string,stoppedBy?:string,answeredBy?:string,notice?:KanbanNotice,resets?:string,answers?:Answered,mentions?:{name:string,own?:true}[],carries?:BoardCarried[],loopRun?:number};
-// The Agent's thinking in a Turn (#1487): the reasoning the Engine kept with it, read from the session, never kept here, and how
-// long the Turn thought (`ms`) while the server that followed it still knows; a read without it shows none.
-export type Thought={text:string,ms?:number};
+export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,author_id?:string,author_photo?:string|null,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'noReply'|'replyUnread'|'compacted'|'stoppedBy'|'notice'|'limit'|'goalTurn'|'loopTurn',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,unsent?:true,silent?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,uid?:string,standsFor?:string[],subagents?:SubagentCard[],changed?:ChangedFile[],thoughts?:Thought[],reaction?:MessageReaction,steer?:true,steered?:true,queued?:true,unanswered?:true|{cause:ModelCause,owner:boolean,resets?:string},via?:string,pressed?:string,stoppedBy?:string,answeredBy?:string,notice?:KanbanNotice,resets?:string,answers?:Answered,mentions?:{name:string,own?:true}[],carries?:BoardCarried[],loopRun?:number};
+// One piece of the Agent's thinking in a Turn (#1487): the reasoning the Engine kept with it, read from the session, never kept
+// here, the number of the Turn's Steps it came after (`after`, #5523), and how long it took (`ms`) while the server that followed
+// the Turn still knows; a read without it shows none.
+export type Thought={text:string,after:number,ms?:number};
 // A question the Agent asked (#1328) is drawn as a turn of the thread, yet it is neither the person's message nor the
 // Agent's reply: the reply's wait, the no-reply check and Try again look past it. So are the words the Agent wrote with it,
 // or with a call that asked its person's permission (#1637), which it carries above its card, or alone.

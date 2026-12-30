@@ -4,6 +4,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { readLaneClock } from './lane.mjs';
 import { signIn } from './sign-in';
+import { turnOrder } from './turn-order';
 import { readFileSync } from 'node:fs';
 import {openedMember} from './opened-row';
 
@@ -833,6 +834,30 @@ test('the Agent\'s thinking shows live, folds to how long it took, opens with a 
  await expect(body).toBeHidden();
  // gtmworks keeps none of the thinking: no row of the Conversations holds it.
  expect((await list(`select count(*)::int as kept from public.conversations c where row_to_json(c)::text like '%week-2 plan%'`))[0].kept).toBe(0);
+});
+
+// #5523: each piece of thinking stands before the calls it led to.
+test('the Agent\'s thinking and Steps are drawn in the order they happened live, after a reload mid-Turn and once the reply is in',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'THINK Look for it first.\nCALL skills_list {"category":"leads"}\nCALL skills_list {}\nTHINK Now the totals.\nCALL skills_list {"category":"totals"}\nHOLD\nREPLY The plan is ready.');
+ const working=['thinking','Used 2 tools','thinking','Used 1 tool'];
+ await expect.poll(()=>turnOrder(page),{timeout:20000}).toEqual(working);
+ await page.reload();
+ await expect(page.locator('li[data-live]')).toHaveCount(1,{timeout:20000});
+ await expect.poll(()=>turnOrder(page),{timeout:20000}).toEqual(working);
+ await released(conversation);
+ await expect(page.locator('.msg[data-author=agent]')).toHaveText(/The plan is ready\./,{timeout:20000});
+ expect(await turnOrder(page)).toEqual([...working,'words']);
+ await page.reload();
+ await expect.poll(()=>turnOrder(page),{timeout:20000}).toEqual([...working,'words']);
+ // A Step of the second group opens to its own call.
+ const second=page.locator('.work__stretch').nth(1);
+ await second.locator('.steps > .steps__toggle').last().click();
+ await second.locator('.step__open').click();
+ await expect(second.locator('.sdet')).toContainText('totals',{timeout:20000});
 });
 
 test('thinking the Engine did not keep shows live, and no empty block is left after the Turn or a reload',async({page})=>{

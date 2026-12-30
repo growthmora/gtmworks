@@ -56,11 +56,13 @@ function labelOf(tools,name,args) {
 // private Conversation's message is a Turn (#1511).
 export function planOf(text,fallback='fake reply') {
  const lines=String(text).split('\n');
- const calls=[]; let said=[];
+ const calls=[]; let said=[]; let thought=[];
  for(const line of lines) {
   // A `SAY` line is words the model writes in the same assistant message as the call after it (#1637): streamed as
   // message.delta and kept on that call's row as its content.
   if(line.startsWith('SAY ')) { said.push(line.slice(4)); continue; }
+  // A `THINK` line after a `CALL` is the reasoning of the model call that follows that call's answer (#5523).
+  if(calls.length&&line.startsWith('THINK ')) { thought.push(`${line.slice(6)}\n`); continue; }
   if(!line.startsWith('CALL ')) continue;
   const rest=line.slice(5); const space=rest.indexOf(' ');
   const name=space<0?rest:rest.slice(0,space);
@@ -68,12 +70,15 @@ export function planOf(text,fallback='fake reply') {
   // Hermes's tool_call runs the tool it names (the probe calls its guarded tool through it); one that carries `calls[]`
   // stays the bridge's own call, whose Step events and session row name tool_call (#1329).
   const call=name==='tool_call'&&!Array.isArray(args?.calls)&&typeof args?.name==='string'?{name:args.name,args:args.arguments??{}}:{name,args};
-  calls.push(said.length?{...call,said:said.join('\n')}:call); said=[];
+  calls.push({...call,...(said.length?{said:said.join('\n')}:{}),...(thought.length?{think:thought}:{})}); said=[]; thought=[];
  }
  const delay=lines.findIndex(line=>line.startsWith('DELAY '));
- const thinkOf=(from,to)=>lines.slice(from,to).filter(line=>line.startsWith('THINK ')).map(line=>`${line.slice(6)}\n`);
+ const first=lines.findIndex(line=>line.startsWith('CALL ')); const opening=first<0?lines:lines.slice(0,first);
+ const thinkOf=(from,to)=>opening.slice(from,to).filter(line=>line.startsWith('THINK ')).map(line=>`${line.slice(6)}\n`);
  const think=delay<0?[thinkOf(0),[]]:[thinkOf(0,delay),thinkOf(delay)];
- return {held:delay>=0,holdAfter:lines.includes('HOLD'),holdWritten:lines.includes('HOLD WRITTEN'),partial:lines.find(line=>line.startsWith('PARTIAL '))?.slice(8)??'',calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||fallback,think,kept:!lines.includes('UNKEPT'),
+ // The reasoning after the last call is the reply's own.
+ const closing=thought;
+ return {held:delay>=0,holdAfter:lines.includes('HOLD'),holdWritten:lines.includes('HOLD WRITTEN'),partial:lines.find(line=>line.startsWith('PARTIAL '))?.slice(8)??'',calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||fallback,think,closing,kept:!lines.includes('UNKEPT'),
   limit:Number(lines.find(line=>line.startsWith('LIMIT '))?.slice(6))||0,waits:lines.filter(line=>line.startsWith('WAIT ')).map(line=>line.slice(5)),quiet:lines.includes('QUIET'),fail:failOf(lines.find(line=>line.startsWith('ERROR ')))};
 }
 // An `ERROR <code> <words>` line (#1511): the model call fails in a way the Engine does not retry, and the Turn ends on

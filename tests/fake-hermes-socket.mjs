@@ -36,8 +36,8 @@ export { labelsOf } from './fake-hermes-socket/model.mjs';
 // `HOLD WRITTEN` holds the turn once its whole reply is streamed, before it is stored and the turn ends (#5124).
 // Each `THINK <text>` line is the model's reasoning (#1487), read in the Engine's code: streamed before that hold, or after
 // it for a line after `DELAY`, as the pinned Engine streams a model's native reasoning (`reasoning.delta`,
-// tui_gateway/agent_callbacks.py), and kept on the
-// turn's first assistant row (`reasoning`, hermes_state.py) unless the text holds an `UNKEPT` line, as for a provider
+// tui_gateway/agent_callbacks.py), and kept on the assistant row of the model call that reasoned: the turn's first, or for a `THINK`
+// line after a `CALL` (streamed once that call has its answer, #5523) the row that follows it (`reasoning`, hermes_state.py) unless the text holds an `UNKEPT` line, as for a provider
 // whose reasoning the Engine does not keep.
 //
 // This file puts the socket together. Each family of the Engine's methods it fakes is a file of its own under

@@ -46,8 +46,8 @@ test.each([
  const button = screen.getByRole('button', { name: line, exact: true });
  await expect.element(button).toBeVisible();
  const turn = button.element().closest('li')!;
- expect(button.element().closest('.steps')?.previousElementSibling?.className, 'right after the sender line').toBe('sender');
- expect(button.element().closest('.steps')?.nextElementSibling?.className, 'and before the bubble').toContain('bubble--agent');
+ expect(button.element().closest('.work')?.previousElementSibling?.className, 'right after the sender line').toBe('sender');
+ expect(button.element().closest('.work')?.nextElementSibling?.className, 'and before the bubble').toContain('bubble--agent');
  const list = listOf(button.element());
  expect(turn.contains(list)).toBe(true);
  await expect.element(button).toHaveAttribute('aria-expanded', 'false');

@@ -89,8 +89,13 @@ Everything is made up. The Company is Saltmarsh Studio, the brand is Tidewater C
 ## Decisions
 
 ### Where each part sits in a Turn
-- Under the sender line, from top to bottom: the thinking, then the Steps, then the reply's words, then the cards the Turn left. The cards are the sub-agent, the artifact, “files changed”, previews and embeds. Last come the Engine's cards: a question or a Permission request. This follows the product's rule that Steps sit between the sender line and the bubble, and the Engine's cards follow the words.
+- Under the sender line, from top to bottom: what the Agent did in the order it happened, then the reply's words, then the cards the Turn left. The cards are the sub-agent, the artifact, “files changed”, previews and embeds. Last come the Engine's cards: a question or a Permission request. This follows the product's rule that Steps sit between the sender line and the bubble, and the Engine's cards follow the words.
 - A Turn that goes on after a question or a Permission request adds its new words and Steps below the card. The card stays where it was asked.
+
+- **The order it happened (#5523).** A line of thinking, the calls it led to, the next line of thinking, the next calls. It reads the same live, for a reader who opens the Conversation in the middle of the Turn, and in the stored reply, in a private Conversation and in a Team chat. This replaces the first rule here, all the thinking and then all the Steps, which hid what each thought led to.
+  - Calls with no thinking between them are one group with one line (“Used 3 tools”). A new group starts only where thinking came between. A question's call is its card and is no Step, live and stored, so it parts no group.
+  - One group alone says how long the Turn took, as before. Several each say their own time, from the group's first call to its last answer, and none when that is under half a second.
+- **A long Turn stays short (#5523).** A piece of thinking with the calls it led to is a stretch. A Turn shows its newest three stretches, and from five on the earlier ones stand behind one line at the top, “Used 7 tools earlier”, which opens to all of them in their order. So a Turn of 120 model calls at rest is as tall as one of ten. A stretch in which the person opened or closed something does not go behind the line: it stays where they left it.
 
 ### Thinking
 - While it streams, it reads “Thinking”, and the newest three lines roll in faint under it. The live line under the reply also says “Thinking…”.
@@ -113,7 +118,7 @@ Everything is made up. The Company is Saltmarsh Studio, the brand is Tidewater C
   4. the tool's name and how long it took, last and smallest.
   A Step with nothing but a raw call (no label) shows its arguments and raw answer directly.
 - Every field has **Copy**, which turns to “Copied” with a tick for two seconds. If the browser blocks copying, it says “Not copied” rather than claiming success.
-- The list stays open while Steps run. When the reply lands it folds to **“7 steps · 38 sec”**. The plan said “Used 5 tools”; the brief's word is Step, so the line counts Steps.
+- The newest group stands open while the Agent works, on its newest five Steps, with “Show 12 earlier” above them when there are more. It folds when newer thinking and calls come after it, and when the reply lands (#5523). A group the person opened or closed, or opened a Step in, stays as they left it, after the reply lands too. Folded, the reference's line reads **“7 steps · 38 sec”**. The plan said “Used 5 tools”; the brief's word is Step, so the line counts Steps.
 
 ### Markdown
 - Headings use the system's 17 and 15 sizes; body text stays at 15 inside the agent bubble. A Markdown bubble is 560px wide, the bubble's own limit.

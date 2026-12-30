@@ -4,6 +4,7 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { giveFile } from './composer-files';
 import { opensBeneath } from './opened-step';
+import { turnOrder } from './turn-order';
 import { creditExhaustedError, noCredentialsError } from './fake-hermes.mjs';
 import { connectOutsideAssistant, outsideAssistantTokens } from './outside-assistant';
 
@@ -144,8 +145,8 @@ test('while a Run is open the screen says the Agent is writing and draws its Ste
  // The Member's message is drawn at once, before the Engine's session holds it, and the Agent's Steps show as they happen.
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Held hello'})).toBeVisible();
  await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Used 2 tools',{timeout:20000});
- // A Step pressed here opens beneath its name, at every width (#4474).
- await page.locator('li[data-live] .steps__toggle').click();
+ // The newest group stands open by itself (#5523), and a Step pressed in it opens beneath its name, at every width (#4474).
+ await expect(page.locator('li[data-live] .steps__toggle')).toHaveAttribute('aria-expanded','true');
  await opensBeneath(page,page.locator('li[data-live] .steps__list .step').nth(1));
  // A Member who may write has Stop while the Turn runs (#2082).
  await expect(page.locator('.composer__send.is-stop')).toBeVisible();
@@ -1238,4 +1239,37 @@ test('messages sent while the Agent writes a long reply wait under it, in sight,
  await expect(said('Then the posts')).toContainText(waits);
  fake.settings.writingHold=false; await letGo('Then the budget'); await letGo('Then the posts');
  await expect.poll(async()=>(await order()).slice(-4),{timeout:20000}).toEqual(['Then the budget','reply','Then the posts','reply']);
+});
+
+// #5523: the Agent's thinking and Steps are read in the order they happened, by whoever follows the Turn, comes in its middle or
+// comes after it; the thinking stays with the reply, read from the Engine's rows.
+test('an Agent\'s thinking and Steps are drawn in the order they happened live, after a reload mid-Turn and once the reply is in',async({page,browser})=>{
+ test.setTimeout(120000);
+ fake.settings.writingHold=true;
+ fake.settings.liveSteps=()=>[{tool:'skills_list',thought:'Look at what I know first.'},{tool:'web_search',thought:'Now the prices.'}];
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await send(page,'Think in order');
+ const order=['thinking','Used 1 tool','thinking','Used 1 tool','words'];
+ await expect.poll(()=>turnOrder(page),{timeout:20000}).toEqual(order);
+ await expect(page.locator('li[data-live]')).toHaveCount(1);
+ await page.reload();
+ await expect(page.locator('li[data-live]')).toHaveCount(1,{timeout:20000});
+ await expect.poll(()=>turnOrder(page),{timeout:20000}).toEqual(order);
+ const run=runsIn().at(-1)!;
+ fake.settings.writingHold=false; fake.settings.releaseWriting(run.id); fake.settings.release(run.id);
+ await expect(page.locator('[data-live]')).toHaveCount(0,{timeout:20000});
+ expect(await turnOrder(page)).toEqual(order);
+ // Read again, and by another Member, the thinking is still there and opens to its own words, each in its place.
+ await page.reload();
+ const second=await browser.newPage(); await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ for(const each of [page,second]) {
+  await expect.poll(()=>turnOrder(each),{timeout:20000}).toEqual(order);
+  const reply=each.locator('ol.turns > li').last();
+  const folds=reply.locator('.think .steps__toggle');
+  for(const n of [0,1]) if(await folds.nth(n).getAttribute('aria-expanded')!=='true') await folds.nth(n).click();
+  await expect(reply.locator('.think__body')).toHaveText(['Look at what I know first.','Now the prices.']);
+ }
+ await second.close();
+ // gtmworks keeps none of it.
+ expect(JSON.stringify(await laneRowsAsync(`select * from public.team_chat_writers where agent_id='${lead}'`))).not.toContain('Now the prices');
 });

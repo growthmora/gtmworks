@@ -92,6 +92,7 @@ export function useReaderPlace({chat,engine,run,messages,placeholder}:{chat?:str
  // page is drawn (the oldest message drawn is another) the place stays held: a reply growing at the end, or a message
  // landing there, moves nothing above it.
  const oldest=messages[0]?.id;
+ const thought=run.thoughts.reduce((sum,each)=>sum+each.text.length,0);
  const {land,waits,went,drop}=useLeftAt(chat,{count:messages.length,newest:messages.findLast(message=>message.id>0&&!isAside(message))?.id,stands:useStands({conversation:chat}),read:engine.answered});
  useLayoutEffect(()=>{
   const view=box.current; if(!view) return;
@@ -105,7 +106,7 @@ export function useReaderPlace({chat,engine,run,messages,placeholder}:{chat?:str
   const put=land(view); if(put) stick.current=put==='end';
   if(put!=='there'&&stick.current&&(put==='end'||!held)&&!stands(view)) toEnd(view,asked,sizes);
   noted(view);
- },[messages.length,oldest,engine.page,run.reply,run.thought?.text.length,run.view?.steps.length,askingKey,holdSizes,noted,stands,land]);
+ },[messages.length,oldest,engine.page,run.reply,thought,run.view?.steps.length,askingKey,holdSizes,noted,stands,land]);
  // A newest page of only tool calls and results can be shorter than the viewport: read the older pages until the
  // transcript scrolls or the history ends, so there is no history a person cannot reach (#875).
  // A last turn stopped or cut off (#1408) whose person's message is not read yet reads on too, however long the turn

@@ -24,7 +24,7 @@ function Transcript({ box, scrolled, newest, count, open = false }: Drawn & Chat
 type Place = Parameters<typeof useReaderPlace>[0];
 const engine = { page: { messages: [{}], nextOffset: 1 }, hasMore: false, older: false, moreFailed: false, more: async () => false } as unknown as Place['engine'];
 function Private(props: Drawn) {
- const run = { reply: said(props.count).join('\n'), view: null, thought: null, asking: null } as unknown as Place['run'];
+ const run = { reply: said(props.count).join('\n'), view: null, thoughts: [], asking: null } as unknown as Place['run'];
  const { box, scrolled, newest } = useReaderPlace({ engine, run, messages: [], placeholder: false });
  return <Transcript {...props} box={box} scrolled={scrolled} newest={newest}/>;
 }
