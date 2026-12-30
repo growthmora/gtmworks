@@ -629,6 +629,31 @@ test('a lost send is offered again only after a read that landed with no row of 
  expect(posts).toBe(1);
 });
 
+// The Engine holds its queue in memory alone: a message that waited there when the Engine restarted is gone from it and,
+// with its row retired, from the session. The page that sent it keeps the words, says so and offers Send again.
+test('a message that waited in the Engine\'s queue when the Engine restarted stays, not sent, with Send again', async () => {
+ let write!: (line: object) => void; let close!: () => void;
+ const live = new ReadableStream<Uint8Array>({ start(controller) {
+  write = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`));
+  close = () => controller.close();
+ } });
+ let liveReads = 0;
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) return ++liveReads === 1 ? Promise.resolve(new Response(live)) : Promise.resolve(new Response(`${JSON.stringify({ end: 'none' })}\n`));
+  if (init?.method === 'POST') return Promise.resolve(Response.json({ conversation: 'cv-2', run: 't-queued', queued: true, engine: true }));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return Promise.resolve(found([before, hello]));
+ });
+ const screen = await conversation(talk([before, hello]));
+ await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Add the budget table');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.poll(() => liveReads).toBe(1);
+ write({ run: 't-running', steps: [], now: null });
+ write({ end: 'ended', run: 't-running', outcome: 'failed', restarted: true, dropped: ['t-queued'], unsent: ['t-queued'] }); close();
+ await expect.poll(() => document.querySelector('[data-outcome="unsent"]')?.textContent, { timeout: 10000 }).toContain('Send again');
+ expect(turnOf('Add the budget table')).toHaveLength(1);
+});
+
 // #4565: a press on a button of a page in a reply goes from the tab it was made in, and sent again after its answer was lost
 // it is a press still, so its words never go as the person's own.
 const plans = '```html title="plans.html"\n<button data-hermes-send="Pick B">B</button>\n```';
