@@ -2860,10 +2860,9 @@ backup_engines_list() {
 # disk, which nothing keeps. Each Engine's volume goes in without what the Engine rebuilds by itself (#1803, ADR 0048):
 # its uv cache (`cache/`), the dependency environments its install committed with their records (`installs/`) and its
 # isolated tool environments (`environments/`), whose venvs link into the Engine's image. A restore refuses an archive
-# with a link member, so the links an Agent makes in a work folder, and any left in an Engine's volume, stay out too:
-# each symbolic link, and every name of a file with several but its first, which keeps the file itself. A name inside
-# what is left out counts for none, so a file linked from a cache keeps its name outside it. A file is one by its device
-# and inode, as two volumes may number files alike. The database's postmaster.pid stays out too: it names the process
+# with a link member, so the symbolic links an Agent makes in a work folder, and any left in an Engine's volume, stay out
+# too, and a file with several names goes in under each as a file of its own (backup_compress): a Git copy made on the
+# same disk shares its files that way. The database's postmaster.pid stays out too: it names the process
 # that ran, which a restored database must not take for one still running.
 backup_archive() {
   mkdir -p "$1" .engines || return 1
@@ -2999,16 +2998,12 @@ backup_copy() {
       # since the held copy walks everything again and copies what the live one missed. The held copy walks a still
       # install, so a walk of it that fails stops the backup instead of leaving a part out.
       walked() { [ "$BACKUP_PASS" = live ]; }
-      find engines work -mindepth 1 \( "$@" \) -prune -o -type f -links +1 -exec stat -c "%d:%i %n" {} + > /tmp/numbered || walked
-      # Every name of a file with several but its first.
-      sort /tmp/numbered | awk "seen[\$1]++ { sub(/^[0-9]+:[0-9]+ /, \"\"); print }" > /tmp/names
       # A socket (the gateway.sock of an Engine) is the door of a running process, not data: tar copies none, and no restore needs
       # one, so it is no entry.
-      find engines work \( "$@" \) -prune -o ! -type l ! -type s -print > /tmp/found || walked
       {
         find var/lib/postgresql/data etc/postgresql-custom var/lib/storage .env.install .engines engines.list \
           ! -path var/lib/postgresql/data/postmaster.pid ! -type s || walked
-        awk "FILENAME == ARGV[1] { name[\$0] = 1; next } !(\$0 in name)" /tmp/names /tmp/found
+        find engines work \( "$@" \) -prune -o ! -type l ! -type s -print || walked
       } > /tmp/entries
       mkdir -p /staging/data
       # Each entry as it is: device and inode, size, mode, owner, links, modification and change times, then its name.
@@ -3105,9 +3100,20 @@ backup_compress() {
   case "$bc_free" in ''|*[!0-9]*) bc_room=9000000;; *) bc_room=$((bc_free - backup_spare)); [ "$bc_room" -gt 0 ] || bc_room=1;; esac
   rm -f .install-lock/uncompressed
   docker rm -f "$backup_helper" > /dev/null 2>&1 || true
-  { docker run --rm --name "$backup_helper" --log-driver none -v "$backup_staging:/staging:ro" -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_COMPRESS:-}" "$alpine_image" sh -ec '
+  { docker run --rm --name "$backup_helper" --log-driver none -v "$backup_staging:/staging" -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_COMPRESS:-}" "$alpine_image" sh -ec '
     [ -z "$BACKUP_SLOW" ] || sleep "$BACKUP_SLOW"
     cd /staging/data
+    # tar writes the second name of a file as a link to the first, and a restore refuses every link. So each name of a
+    # file with several becomes a file of its own here, where nothing is held any more: all the second names at once, then
+    # the third ones, as no tar then meets a file twice. The live copy counted the room for them (need).
+    find . -type f -links +1 -exec stat -c "%d:%i %n" {} + | sort \
+      | awk "{ again = ++seen[\$1]; sub(/^[0-9]+:[0-9]+ /, \"\"); if (again > 1) print > (\"/tmp/again.\" again) }"
+    for names in /tmp/again.*; do
+      [ -f "$names" ] || continue
+      rm -f /tmp/unread
+      { tar -cf - --no-recursion -T "$names" || : > /tmp/unread; } | tar -xpf - --numeric-owner -C /staging/data
+      [ ! -e /tmp/unread ]
+    done
     tar -czf - --no-recursion -T /staging/entries
   ' || : > .install-lock/uncompressed; } | head -c "$((bc_room * 1048576))" > .install-lock/backup.tgz || : > .install-lock/uncompressed
   if [ "$(wc -c < .install-lock/backup.tgz)" -ge "$((bc_room * 1048576))" ]; then

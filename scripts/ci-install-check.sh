@@ -1458,12 +1458,14 @@ while read -r company profile address; do
 done < engines.txt
 # Every Company's work folder is in the same backup (#399): its main Agent's folder gets a file of its own, and a large
 # file in each of the tool caches an Agent's commands leave there (`.cache`, `node_modules`), which the archive leaves out.
+# The file has a second name, as the files of a Git copy made on the same disk have: both names come back.
 work_marker="backup-work-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 while read -r company profile address; do
   slug=$(printf '%s\n' "$address" | sed -n 's#^http://gtmworks-engine-\([a-z0-9-]*\):8642$#\1#p')
   docker exec "gtmworks-sandbox-$slug" sh -ec '
     mkdir -p "/work/$1/.cache" "/work/$1/site/node_modules/pkg"
     printf "%s" "$2" > "/work/$1/$2.txt"
+    ln "/work/$1/$2.txt" "/work/$1/site/$2-again.txt"
     head -c 8388608 /dev/urandom > "/work/$1/.cache/$2-cache.bin"
     head -c 1048576 /dev/urandom > "/work/$1/site/node_modules/pkg/$2-module.js"
   ' sh "$profile" "$work_marker-${company//-/}" || fail "write in the work folder of $company"
@@ -1620,6 +1622,7 @@ while read -r company profile address; do
   slug=$(printf '%s\n' "$address" | sed -n 's#^http://gtmworks-engine-\([a-z0-9-]*\):8642$#\1#p')
   file="$work_marker-${company//-/}" ran="$restore_marker-${company//-/}"
   [[ $(docker exec "gtmworks-sandbox-$slug" cat "/work/$profile/$file.txt") == "$file" ]] || fail "the restore brings back the work folder of $company"
+  [[ $(docker exec "gtmworks-sandbox-$slug" cat "/work/$profile/site/$file-again.txt") == "$file" ]] || fail "the restore brings back the second name of a file of $company"
   [[ $(docker exec "gtmworks-sandbox-$slug" stat -c %u "/work/$profile/$file.txt") == 1000 ]] || fail "the restored work folder of $company belongs to the sandbox's user"
   if docker exec "gtmworks-sandbox-$slug" test -e "/work/$profile/.cache/$file-cache.bin"; then fail "the restore brings back no tool cache of $company"; fi
   [[ $(docker exec "gtmworks-sandbox-$slug" cat "/work/$ran.txt") == "$ran" ]] || fail "the Agent of $company runs a command in its own sandbox after the restore"

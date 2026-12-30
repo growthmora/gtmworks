@@ -584,9 +584,9 @@ is restarting, the stack stops for the second copy and starts again as it was. T
 installer of the release before it, which stops the stack while it copies; the updates
 after it keep serving.
 It leaves out the tool caches an Agent's commands leave in a work folder (folders named
-`.cache`, `node_modules` or `__pycache__`), which a command makes again, the links an
-Agent made in a work folder (a symbolic link, and the second name of a file with two,
-whose file is kept), and whatever lives only on a sandbox's own disk. Each
+`.cache`, `node_modules` or `__pycache__`), which a command makes again, the symbolic
+links an Agent made in a work folder (the file one points to is kept, and a file with two names comes back
+under both, as two files), and whatever lives only on a sandbox's own disk. Each
 Engine's data holds that Company's Agents, their profiles, rules, memory, skills and
 history, so a restore brings every Company back as it was. An
 optional directory after `backup` changes the destination.
