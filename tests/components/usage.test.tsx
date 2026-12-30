@@ -176,7 +176,7 @@ for (const width of [390, 1440] as const) test(`what the Engine left out of ever
   await expect.poll(() => said('usage-models').length).toBe(15);
 });
 
-const long = 'مساعد التسويق الرقمي والإعلانات المدفوعة وإدارة المحتوى على كل المنصات الاجتماعية';
+const long = 'Digital marketing, paid advertising and content assistant for every social platform we run';
 
 test('a long Agent name pushes neither the Per agent figures nor a head button off the screen', async () => {
   const { t } = i18n();
