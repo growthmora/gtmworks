@@ -1,0 +1,8 @@
+{
+ "issue": 5638,
+ "date": "2026-12-30",
+ "en": {
+  "title": "An update brings every Agent's settings up to date",
+  "body": "After an update, each Agent's own settings are now moved to the new engine's version, as the main one's already were."
+ }
+}
