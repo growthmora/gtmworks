@@ -329,7 +329,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
      noted(line);
      // A /bg's background session is a Conversation of the person's own: the list shows it at once.
      if(answer.state==='background') refreshList?.();
-     // One the Agent is too busy for did nothing: what was written after it is back in the box, to send again.
+     // One the Agent is too busy for did nothing: one with words of the person's comes back to the box as typed, to send again.
      return answer.state==='busy'&&/\s/.test(typed)?{fill:typed}:null;
     }
     if(answer.state==='started') {

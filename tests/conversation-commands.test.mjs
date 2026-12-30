@@ -7,8 +7,9 @@ import { companyProfile, profileConfig, workFolder } from '../lib/agent-toolsets
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { saidCommand } from '../lib/said-command.mjs';
 import { carriedOf } from '../lib/carried-boards.mjs';
-import { forgetTurns, heldSession, openTurn } from '../lib/engine/turns.mjs';
+import { forgetTurns, heldSession, openTurn, scheduledRetry } from '../lib/engine/turns.mjs';
 import { chatOf } from '../lib/engine/turns/chats.mjs';
+import { until } from './until.mjs';
 
 // A /bg whose Conversation row is not written (#1502): its task already runs on the Engine, so the same send asked again
 // writes the row of that task and starts no second task.
@@ -230,15 +231,24 @@ test('an image named with "@" in a /moa message is staged and goes with it', asy
 });
 
 // #5574: the Engine spends /moa's model on the Turn that runs, so gtmworks does not ask for it then.
-test('/moa sent while the Agent works says it is busy, and neither the command nor its message reaches the Engine', async () => {
- await newChat(async({state,send})=>{
-  const conversation=randomUUID();
-  assert.equal((await send(conversation,'/plan a launch week\nDELAY 5')).state,'started');
-  const before=[state.ran.length,state.submitted.length];
-  assert.deepEqual(await send(conversation,'/moa which headline is better'),{state:'busy',name:'/moa'});
-  assert.deepEqual([state.ran.length,state.submitted.length],before);
+test('/moa sent while the Agent works, or while a message waits for its limit\'s reset, says it is busy: the Engine gets nothing, and the waiting retry stays', async () => {
+ await newChat(async({fake,state,send,profile})=>{
+  fake.settings.files.set(`/opt/data/work/${profile}`,[{name:'shot.png',size:4,mtime:1}]); fake.settings.fileBytes.set(`${workFolder}/${profile}/shot.png`,{body:new Uint8Array(4)});
+  const refused=async conversation=>{
+   const before=[state.ran.length,state.submitted.length];
+   for(const words of ['which headline is better','which is better @image:shot.png']) assert.deepEqual(await send(conversation,`/moa ${words}`),{state:'busy',name:'/moa'});
+   assert.deepEqual([state.ran.length,state.submitted.length,state.attached.length],[...before,0]);
+  };
+  const working=randomUUID();
+  assert.equal((await send(working,'/plan a launch week\nDELAY 5')).state,'started');
+  await refused(working);
   for(const live of state.held.keys()) state.release(live);
-  while(openTurn(conversation)) await new Promise(done=>setTimeout(done,5));
+  await until(()=>!openTurn(working),'the Turn to end');
+  const limited=randomUUID();
+  assert.equal((await send(limited,'/plan a launch week\nLIMIT 60')).state,'started');
+  const retry=await until(()=>scheduledRetry(limited),'the retry to be scheduled');
+  await refused(limited);
+  assert.deepEqual(scheduledRetry(limited),retry);
  });
 });
 
@@ -249,7 +259,7 @@ test('a /goal in the words the last message said is sent and drawn in the goal\'
   for(const time of [1,2]) {
    const {state:went,words:drawn}=await send(conversation,`/goal ${words}`);
    assert.deepEqual([went,drawn,state.submitted.at(-1).text],['started',words,words],`time ${time}`);
-   while(openTurn(conversation)) await new Promise(done=>setTimeout(done,5));
+   await until(()=>!openTurn(conversation),'the Turn to end');
   }
  });
 });
