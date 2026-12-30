@@ -1125,8 +1125,7 @@ jobs:
       matrix:
         # A manual run with `repeat` (#2566) runs the shards `changes` answers: each entry's repeats split by measured time
         # so a shard fits the hour below (#2865, scripts/ci-repeat.mjs).
-        shard: [6]
-        copy: [1, 2]
+        shard: ${{ fromJSON(needs.changes.outputs.repeat-shards || '[1,2,3,4,5,6,7,8,9,10]') }}
     # Why ten shards: 10.0 min measured for the slowest of seven on run 45088411177 (#653). Spec #710's Screen tests took
     # three of seven past 12 min (run 45654432600), so the suite ran as eight. Eight
     # still reached 11.6 min (run 45664486098) and 12.3 min refreshed (run 45673930434): a shard spends about 4 min
@@ -1230,15 +1229,13 @@ jobs:
           # A group of the merge queue leaves out the tests of tests/quarantine.json (#2747); a manual run, main and a pull
           # request run every test.
           GTMWORKS_QUARANTINE: ${{ github.event_name == 'merge_group' && 'true' || 'false' }}
-        run: |
-          (while :; do echo "SAMPLE avail_mb=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo) swapfree_mb=$(awk '/SwapFree/{print int($2/1024)}' /proc/meminfo) disk_free_mb=$(df -m --output=avail / | tail -1 | tr -d ' ') load=$(cut -d' ' -f1 /proc/loadavg) procs=$(ls -d /proc/[0-9]* | wc -l)"; sleep 5; done) &
-          ./ci.sh integration --shard=${{ matrix.shard }}/10
+        run: ./ci.sh integration --shard=${{ matrix.shard }}/10
       # #4036: the delivery captures a manual run's `DELIVERY_SHOTS` specs write, under design/compare/.
       - name: upload delivery captures
         if: ${{ always() && inputs.delivery_shots }}
         uses: actions/upload-artifact@v4
         with:
-          name: delivery-captures-${{ matrix.shard }}-${{ matrix.copy }}
+          name: delivery-captures-${{ matrix.shard }}
           path: design/compare/
           if-no-files-found: ignore
           retention-days: 14
@@ -1247,7 +1244,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: journey-screenshots-${{ matrix.shard }}-${{ matrix.copy }}
+          name: journey-screenshots-${{ matrix.shard }}
           path: test-results/screenshots/
           if-no-files-found: ignore
           retention-days: 14
@@ -1257,7 +1254,7 @@ jobs:
         if: always()
         uses: ./.github/actions/upload-playwright-report
         with:
-          name: playwright-report-${{ matrix.shard }}-${{ matrix.copy }}
+          name: playwright-report-${{ matrix.shard }}
           path: playwright-report/html/
           retention-days: 30
       # The shard's Playwright JSON report: what `node scripts/browser-shards.mjs times` reads to measure the split again.
@@ -1265,7 +1262,7 @@ jobs:
         if: ${{ always() && needs.changes.outputs.repeat != 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: browser-times-${{ matrix.shard }}-${{ matrix.copy }}
+          name: browser-times-${{ matrix.shard }}
           path: playwright-report/times.json
           if-no-files-found: ignore
           retention-days: 30
@@ -1275,7 +1272,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: lane-server-logs-${{ matrix.shard }}-${{ matrix.copy }}
+          name: lane-server-logs-${{ matrix.shard }}
           path: playwright-report/*.log
           if-no-files-found: ignore
           retention-days: 14
