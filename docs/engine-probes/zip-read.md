@@ -52,9 +52,9 @@ YES 3-isolated: a ZIP of the same name in another Conversation is kept apart; th
 YES 4-agent: another Agent never reads it, even with its path in its own message
 5: ZIPs or entries in the work folder: none
 YES 5-no-copy: the tool writes no copy of the ZIP or its entries in the work folder
-6: the words give /work/ag-dddddddddddddddddddddddddddddddd/attachments/أسعار الشتاء.csv and /work/ag-dddddddddddddddddddddddddddddddd/attachments/brief.zip; the Agent's terminal answered {"output": "item,price\nlatte,55", "exit_code": 0, "error": null, "cwd": "/home/pn"} | {"output": "The launch code is <marker>.", "exit_code": 0, "error": null}
+6: the words give /work/ag-dddddddddddddddddddddddddddddddd/attachments/winter prices.csv and /work/ag-dddddddddddddddddddddddddddddddd/attachments/brief.zip; the Agent's terminal answered {"output": "item,price\nlatte,55", "exit_code": 0, "error": null, "cwd": "/home/pn"} | {"output": "The launch code is <marker>.", "exit_code": 0, "error": null}
 YES 6-changed: a sheet and a ZIP a person sent are changed and unpacked by the Agent's own tools, at the paths the message gives
-6: drawn: "change both\nCALL terminal {\"command\":\"se"…, files /work/ag-dddddddddddddddddddddddddddddddd/attachments/أسعار الشتاء.csv and /work/ag-dddddddddddddddddddddddddddddddd/attachments/brief.zip
+6: drawn: "change both\nCALL terminal {\"command\":\"se"…, files /work/ag-dddddddddddddddddddddddddddddddd/attachments/winter prices.csv and /work/ag-dddddddddddddddddddddddddddddddd/attachments/brief.zip
 YES 6-drawn: the thread draws the person's words alone, and each file keeps its path for the message sent again
 VERDICT: a ZIP a person attached is read for that Turn's Agent alone, from the pinned Engine and its ssh sandbox
 ```

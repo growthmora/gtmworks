@@ -11,7 +11,7 @@
 set -eu
 
 # The machine's shared heavy lock, so a Docker build here never runs beside another thread's.
-LOCK=${GTMWORKS_HEAVY_LOCK:-/home/t3/.cache/gtmworks-378-SbxosC/heavy.lock}
+LOCK=${GTMWORKS_HEAVY_LOCK:-${XDG_CACHE_HOME:-$HOME/.cache}/gtmworks/heavy.lock}
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=${REPO:-$(cd "$HERE/../../.." && pwd)}
 [ -f "$REPO/sandbox/Dockerfile" ] || { echo "run this from the repo: $HERE is not docs/engine-probes/work-sandbox-ssh" >&2; exit 1; }
@@ -22,6 +22,7 @@ if [ -z "${GW390_LOCKED:-}" ]; then
     echo "not enough memory available (need >= 3 GB); not starting" >&2
     exit 1
   }
+  mkdir -p "$(dirname "$LOCK")"
   GW390_LOCKED=1 exec flock "$LOCK" /bin/sh "$HERE/$(basename "$0")" "$@"
 fi
 

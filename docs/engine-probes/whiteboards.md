@@ -30,9 +30,9 @@ was handed as it was to a language model, a Claude agent told only to answer as 
 
 | The person writes | Whiteboard calls | What came of it |
 | --- | --- | --- |
-| "what did we decide about the price, and why?" / «إحنا قررنا إيه في السعر، وليه؟» | 2: `whiteboard_list`, `whiteboard_read` with `find` | The price, with the reason that stands in the details alone |
-| "Change the measure of that strategy to 40 a month" / «غيّر مقياس الاستراتيجية دي لـ 40 في الشهر» | 2: `whiteboard_read` with `id` and `since`, `whiteboard_change` with `old` and `new` | One line of eleven differs, 30 to 40, and nothing else on the board |
-| The person renames two nodes by hand, then "go on from where we stopped" / «كمّل من مكان ما وقفنا» | 1: `whiteboard_read` with `since` | It says both new names beside the old ones, and what the first does to the price |
+| "what did we decide about the price, and why?" | 2: `whiteboard_list`, `whiteboard_read` with `find` | The price, with the reason that stands in the details alone |
+| "Change the measure of that strategy to 40 a month" | 2: `whiteboard_read` with `id` and `since`, `whiteboard_change` with `old` and `new` | One line of eleven differs, 30 to 40, and nothing else on the board |
+| The person renames two nodes by hand, then "go on from where we stopped" | 1: `whiteboard_read` with `since` | It says both new names beside the old ones, and what the first does to the price |
 
 Three things were wrong in the runs before these and were changed for them: the first sentence of a tool did not say that what was decided stands on
 whiteboards; what a node stands under was told with no id; and nothing told the Agent, where it would read it, that a person changes the board

@@ -1,6 +1,6 @@
 // What a person meant by a name they typed to find something (#5334), for the page's lists, the store's search and the app's own
 // lists. Somebody who writes Arabic and Latin has two keyboards, and the one that is on is seldom the one the next name wants:
-// `@ؤخ` is `@co`, and `o'm` is «خطة». What was typed always comes first; only where it finds nothing are the same keys read
+// the keys of `@co` write waw with a hamza and khah on the Arabic one, and `o'm` is the Arabic word for a plan. What was typed always comes first; only where it finds nothing are the same keys read
 // on the other keyboard, so a name found as it was typed is found as before, and alone.
 import { folded } from './folded.mjs';
 
@@ -25,7 +25,7 @@ const read=(typed,other,each=/[^]/gu)=>typed.replace(each,letter=>other.get(lett
 export function readings(typed) {
  const words=String(typed??'').normalize('NFKC');
  if(arabic.test(words)===latin.test(words)) return [];
- // لا is one key on a PC, or two: "board" and "insights". A reading that keeps an Arabic letter is of no such keyboard.
+ // Lam and alef are one key on a PC, or two: "board" and "insights". A reading that keeps an Arabic letter is of no such keyboard.
  const found=latin.test(words)?[read(words.toLowerCase(),toPc),read(words.toLowerCase(),toMac)]
   :[read(words,onPc,/ل[اأإآ]|[^]/gu),read(words,onPc,/ل[أإآ]|[^]/gu),read(words,onMac)].filter(one=>!arabic.test(one));
  // A word that is read as nothing (the hamza alone, X's) would find everything.

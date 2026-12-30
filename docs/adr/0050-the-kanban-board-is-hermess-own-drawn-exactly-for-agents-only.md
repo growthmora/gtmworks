@@ -5,7 +5,7 @@ date: 2026-12-08
 
 # The Kanban board is Hermes's own, drawn exactly, for Agents only
 
-Omar's decision of 2026-12-08 (vault decision 0152, a grill of eleven questions in two rounds). His words: «الماركتنج بورد دي هيكون اسمها الكانبان بورد. وهتكون هي طبق الأصل من الكانبان بورد بتاعت هيرميز. وهي هتكون مخصصة للأيجنس يعني مش هكون فيها البابليش أو كده.» His aim, in the grill: «زي ما انا بشتغل عليها علي Hermes بالظبط لكن فقط بشكل gtmworks».
+Omar's decision of 2026-12-08 (vault decision 0152, a grill of eleven questions in two rounds). The marketing board is to be named the Kanban board, to be an exact copy of Hermes's Kanban board, and to be for Agents only, so it holds no publishing or the like. His aim, in the grill: to work on it exactly as he does in Hermes, only in gtmworks's look.
 
 It replaces item 2 of [ADR 0033](0033-an-interface-and-a-gatekeeper-over-hermes.md) (the board is the Engine's Kanban board, with a Member Assignee and a publishing date added) and what is left of [ADR 0013](0013-the-board-shows-six-columns-over-the-stages.md). Not built yet; a spec carries it. Until it lands, the code and its tests describe the Marketing board.
 
@@ -24,7 +24,7 @@ It replaces item 2 of [ADR 0033](0033-an-interface-and-a-gatekeeper-over-hermes.
 
 ## Decision
 
-1. **gtmworks draws an exact copy of Hermes's Kanban page**, in gtmworks's look and in both languages, behind gtmworks's gate. Every feature, column, field, control and rule of the pinned Engine's page is there, and behaves as Hermes's does, except that a Task's Business line is chosen and filtered as [ADR 0038](0038-a-cards-business-line-is-its-engine-tenant.md) requires: the New Task control and the board's filter offer the lines read from the Company's Skills, never a typed name. The words are **Kanban board** («الكانبان بورد») and **Task** («مهمة»); Card leaves the product's words.
+1. **gtmworks draws an exact copy of Hermes's Kanban page**, in gtmworks's look and in both languages, behind gtmworks's gate. Every feature, column, field, control and rule of the pinned Engine's page is there, and behaves as Hermes's does, except that a Task's Business line is chosen and filtered as [ADR 0038](0038-a-cards-business-line-is-its-engine-tenant.md) requires: the New Task control and the board's filter offer the lines read from the Company's Skills, never a typed name. The words are **Kanban board** and **Task**; Card leaves the product's words.
 2. **The columns are the Engine's eight, in its order**: Triage, Todo, Scheduled, Ready, In progress, Blocked, Review, Done. The "Waiting on you" column, Ideas, Planned and gtmworks's grouping go. The "Waiting on you" page stays: the Tasks that wait on a person's answer or Review.
 3. **Hermes's rules hold, including those gtmworks had refused**: a Task has a priority and every field Hermes has, and a Task may be deleted for good as Hermes deletes it. This reverses vault decision 0065 items 3 ("no priority") and 10 to 11 (archive only).
 4. **Nothing about publishing.** The publishing date, the Calendar and the List leave the board.
@@ -36,7 +36,7 @@ It replaces item 2 of [ADR 0033](0033-an-interface-and-a-gatekeeper-over-hermes.
    - The orchestration settings: an Administrator.
    - A Viewer reads.
    - gtmworks writes the person's name on what they write, as ADR 0033 item 2 did for a Review, and the Activity log keeps every act, a delete included.
-7. **"Recurring task / مهمة متكررة" is named "Routine / روتين" again**, so that «مهمة» means only a Task.
+7. **"Recurring task" is named "Routine" again**, so that "task" means only a Task.
 
 Hermes's calls in the grill, reversible:
 

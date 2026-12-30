@@ -2,7 +2,7 @@
 
 /**
  * The first letter of a name's first two words. Two Arabic ones are kept from joining (U+200C, which shows as nothing):
- * joined, they read as a word («لح»). @param {string} name
+ * joined, they read as a word. @param {string} name
  */
 export function initials(name) {
  const letters=name.trim().split(/\s+/).slice(0,2).map(word=>[...word][0]??'');

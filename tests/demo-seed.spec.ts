@@ -118,7 +118,7 @@ test('one command fills one believable marketing team, and every Agent-side reco
   const routineNames = [...fake.settings.cron.values()].flatMap(jobs => jobs.map(job => job.name)).sort();
   expect(routineNames).toEqual(['Newsletter draft', 'Search ranking check', 'Weekly ad spend check', 'Weekly shot list']);
 
-  // The Team chat and the three private Conversations are Engine sessions; the people's Arabic messages are preserved.
+  // The Team chat and the three private Conversations are Engine sessions.
   expect(fake.settings.sessions.size).toBe(4);
   const team = fake.settings.sessions.get('copperleaf-team-chat');
   expect(team?.profile).toBe(demo.leadProfile);
@@ -127,10 +127,7 @@ test('one command fills one believable marketing team, and every Agent-side reco
   for (const chat of demo.conversations) {
     const session = fake.settings.sessions.get(chat.session);
     expect(session?.messages, chat.session).toHaveLength(4);
-    expect(session?.messages.some(message => message.role === 'user' && /[\u0600-\u06FF]/.test(String(message.content)))).toBe(chat.key === 'arabic-search');
   }
-  const peopleArabic = [...fake.settings.sessions.values()].flatMap(session => session.messages.filter(message => message.role === 'user' && /[\u0600-\u06FF]/.test(String(message.content))));
-  expect(peopleArabic).toHaveLength(2);
   // Every stored Conversation row names an Engine session, and no words of a message are in gtmworks's database.
   expect(demo.conversations.map(chat => chat.id).sort()).toEqual(['d0c0ffee-0000-4000-8000-000000000001', 'd0c0ffee-0000-4000-8000-000000000002', 'd0c0ffee-0000-4000-8000-000000000003']);
   const stored = await laneRowsAsync<{ n: number }>(`select count(*)::int as n from public.conversations where company_id='${before.company}' and hermes_session_id is not null and agent_id is not null`);

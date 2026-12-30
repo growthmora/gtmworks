@@ -10,7 +10,7 @@ const {chromium}=createRequire(import.meta.url)('@playwright/test');
 const origin='http://127.0.0.1:3000', slug='rs-learning', company='10000000-0000-0000-0000-000000000001', MAIN=`co-${company.replaceAll('-','')}`;
 let bad=0;
 const answer=(id,got,want,detail='')=>{ const said=JSON.stringify(got), same=said===JSON.stringify(want); if(!same) bad++; console.log(`${same?'':'ANSWER CHANGED '}${id}: ${said}${same?'':` (recorded: ${JSON.stringify(want)})`}${detail?` | ${detail}`:''}`); };
-const outline='- Menu\n  - Coffee\n    - Beans\n    - Milk\n  - Bakery\n- Marketing\n  - Opening week\n    - Flyers\n    - حملة الافتتاح لطلبة الجامعة\n  - Instagram\n- Team\n  - Barista';
+const outline='- Menu\n  - Coffee\n    - Beans\n    - Milk\n  - Bakery\n- Marketing\n  - Opening week\n    - Flyers\n    - Opening campaign for university students\n  - Instagram\n- Team\n  - Barista';
 const tool=(name,args={})=>`CALL tool_call ${JSON.stringify({name,arguments:args})}`;
 const shots=process.env.PROBE_SHOTS;
 

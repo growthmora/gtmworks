@@ -51,7 +51,7 @@ engine nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb988722
 --- 1. a voice note in a private Conversation
 1.0 with no voice saved and no route to the Engine's own default, "Read aloud" is refused and the tool says: 400, The voice did not answer, so the voice note was not recorded
 1.1 with no voice the Engine can use, "Read aloud" is refused and the tool says: 400, No voice is set up for you, so the voice note was not recorded
-1.2 the saved voice and speed each was spoken with, the tool twice, then "Read aloud": saved-voice|1.25|Good morning / saved-voice|1.25|صباح الخير / saved-voice|1.25|Read aloud
+1.2 the saved voice and speed each was spoken with, the tool twice, then "Read aloud": saved-voice|1.25|Good morning / saved-voice|1.25|Good evening / saved-voice|1.25|Read aloud
 1.3 the answer names the sound and no path: true, false
 1.4 the profile's cache/audio holds the two notes and nothing of "Read aloud": true
 1.5 the Library's managed read serves it: 200, true

@@ -276,7 +276,7 @@ sh docs/engine-probes/work-sandbox-ssh/run.sh          # runs, prints, removes e
 KEEP=1 sh docs/engine-probes/work-sandbox-ssh/run.sh   # leaves the containers and the work dir for inspection
 ```
 
-The script takes the shared heavy lock (`/home/t3/.cache/gtmworks-378-SbxosC/heavy.lock`), refuses to start below 3 GB
+The script takes the shared heavy lock (`${XDG_CACHE_HOME:-$HOME/.cache}/gtmworks/heavy.lock`), refuses to start below 3 GB
 available, builds `sandbox/Dockerfile` (the work sandbox image), and removes every container, network, volume and image
 it made. It needs Docker and the two pinned images; the build is a few minutes the first time.
 
