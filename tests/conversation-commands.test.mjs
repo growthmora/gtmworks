@@ -7,7 +7,8 @@ import { companyProfile, profileConfig, workFolder } from '../lib/agent-toolsets
 import { provideProfile } from '../lib/engine/agents.mjs';
 import { saidCommand } from '../lib/said-command.mjs';
 import { carriedOf } from '../lib/carried-boards.mjs';
-import { forgetTurns, heldSession } from '../lib/engine/turns.mjs';
+import { forgetTurns, heldSession, openTurn } from '../lib/engine/turns.mjs';
+import { chatOf } from '../lib/engine/turns/chats.mjs';
 
 // A /bg whose Conversation row is not written (#1502): its task already runs on the Engine, so the same send asked again
 // writes the row of that task and starts no second task.
@@ -194,4 +195,20 @@ test('the message /plan writes names the board beside the chat, one that may not
   assert.deepEqual([state.ran.length,rows.has(other)],[ran,false],'nothing ran, and no Conversation is left');
   state.outputs.set('bundles','No Skill bundles yet.'); assert.equal((await send(conversation,'/bundles',{carry:[{board:map}]})).state,'output');
  },()=>there?[{id:map.id,title:'Autumn map',archived:false}]:[]);
+});
+
+// #5571: the page draws the words the session will hold, so the message sent and the Engine's row of it are one.
+test('the Turn a command starts answers the words the session will hold: /moa\'s without the command, /plan\'s and a Skill\'s as typed', async () => {
+ await newChat(async({fake,send,profile})=>{
+  fake.settings.skills.set(profile,new Map([['launch-report','---\nname: launch-report\ndescription: Write it\n---\n\nWrite it.\n']]));
+  const conversation=randomUUID();
+  // The live line another page of the Conversation draws holds the same words, never the prompt the command wrote.
+  const words=async text=>{ const answer=await send(conversation,text); const told=chatOf(conversation).events.findLast(event=>event.kind==='sent'); assert.deepEqual([answer.state,told?.text],['started',answer.words]);
+   while(openTurn(conversation)) await new Promise(done=>setTimeout(done,5));
+   return answer.words; };
+  assert.equal(await words('/moa which headline is better'),'which headline is better');
+  assert.equal(await words('/plan a launch week'),'/plan a launch week');
+  assert.equal(await words('/learn how we write a caption'),'/learn how we write a caption');
+  assert.equal(await words('/launch-report for March'),'/launch-report for March');
+ });
 });

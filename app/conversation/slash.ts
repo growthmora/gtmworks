@@ -69,7 +69,7 @@ const commandRefusals:Record<RefusedFor,string>={writer:'commandRefusedWriter',m
 export type CommandAnswer={state:'words'}|{state:'refused',name:string,who:RefusedFor}|{state:'output',name:string,output:string,began?:string}|{state:'prefill',name:string,text:string,turns?:number,notice?:string}
  // #1509: a command the Engine runs once the reply ends, and an /undo with nothing to take back.
  |{state:'busy'|'nothing',name:string}
- |{state:'started',name:string,run?:string,queued?:boolean,row?:number,notice?:string}
+ |{state:'started',name:string,words:string,run?:string,queued?:boolean,row?:number,notice?:string}
  // Hermes's own commands of #1502, worded in the reader's language (command-line.tsx).
  |{state:'whoami',name:string,role:string}|{state:'needsWords',name:string}|{state:'background',name:string,conversation:string}|{state:'side',name:string,asked:string,answer:string|null}
  |({state:'agents',name:string}&Omit<Extract<CommandSaid,{kind:'agents'}>,'kind'>);
