@@ -2,7 +2,7 @@
 
 Tested from 24 December 2026: the `gtmworks` command, the updater, the backup and the restore, the start of every part, and what grows or ends in a year. A real install was used, with the pinned Engine and a fake model: made by the one line, filled with work, copied, destroyed, restored, updated, cut off by power cuts and filled up.
 
-**State:** finished, 24 December, 12:15 UTC. Every pull request named here is merged. The whole suite, asked for on the last of them with all the others in it, is green, its 22 install jobs included.
+**State:** finished, 24 December, 12:15 UTC. Every pull request named here is merged. The whole suite, asked for on the last of them with all the others in it, is green, its 22 install jobs included. Updated 30 December for #5597, which had its own whole suite.
 
 ## Faults, by what they cost
 
@@ -18,7 +18,7 @@ Every fault was reproduced first, on a real install unless its pull request says
 | **After a restore every Agent was signed out of every App with a browser sign-in.** The same after an update that was put back from its full backup. | #4707 |
 | **One file named "How to link to your shop.md" or "Lead -> Sale.png" in an Agent's work made every backup fail its check**: no nightly backup from then on, updates stopped, and a failed archive left every night. | #4716 |
 | **After a power cut in the middle of an update, nights went by without a backup** and nothing said so. | #4750 |
-| **A Git copy an Agent made on the same disk is broken after a restore** ("bad object HEAD"). A backup keeps only the first name of a file that has two. | Left: question 1. Settings › Backup says it since #4821 |
+| **A Git copy an Agent made on the same disk is broken after a restore** ("bad object HEAD"). A backup keeps only the first name of a file that has two. | #5597: every name of a file is kept |
 
 ### 2. An install that stops, or that a person has to repair
 
@@ -78,12 +78,13 @@ Every fault was reproduced first, on a real install unless its pull request says
 
 ## Questions for Omar
 
-1. **Should a backup keep every name of a file?** Today it keeps the first and drops the others (ADR 0048), which breaks a Git copy an Agent made on the same disk. Keeping each as a file of its own is safe for a restore and makes the archive larger by those files. I would do it.
-2. **Who is told that the disk is nearly full?** Today only `gtmworks status` says it. I would say it in the updates window, to the install owner.
-3. **Should the app say that the updater has not run for a day?** Until it runs there is no new version and no nightly backup, and only `gtmworks status` says so. I would say it in the same place.
-4. **Should a backup hold what an Agent's screen is signed in to?** ADR 0032 leaves it out. I would leave it out: the page says it now.
-5. **With automatic updates off, an update that a power cut left half installed waits for Update now.** Should it finish by itself? I would let it: the person did ask for that update.
-6. **The bounded logs name Docker's own kind of log for every container**, over a server that chose another kind. I would keep it, unless someone sends their logs elsewhere.
+Answered on 30 December: a backup keeps every name of a file (#5597, ADR 0048 amended).
+
+1. **Who is told that the disk is nearly full?** Today only `gtmworks status` says it. I would say it in the updates window, to the install owner.
+2. **Should the app say that the updater has not run for a day?** Until it runs there is no new version and no nightly backup, and only `gtmworks status` says so. I would say it in the same place.
+3. **Should a backup hold what an Agent's screen is signed in to?** ADR 0032 leaves it out. I would leave it out: the page says it now.
+4. **With automatic updates off, an update that a power cut left half installed waits for Update now.** Should it finish by itself? I would let it: the person did ask for that update.
+5. **The bounded logs name Docker's own kind of log for every container**, over a server that chose another kind. I would keep it, unless someone sends their logs elsewhere.
 
 ## What could not be judged here
 
