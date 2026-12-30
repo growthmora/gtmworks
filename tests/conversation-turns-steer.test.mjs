@@ -12,6 +12,7 @@ import { fake, connection, until, read, ended, liveOf, rows, onTheFakeEngine } f
 
 onTheFakeEngine();
 
+const sentUnder=(conversation,turn)=>turnEvents(conversation,0).filter(event=>event.kind==='sent'&&event.turn===turn).map(event=>event.text);
 const steers=conversation=>turnEvents(conversation,0).filter(event=>event.kind==='steer').map(event=>`${event.steer.state} ${event.steer.text}`);
 
 test('a steer during a Turn that calls a tool lands after the current Step, and the Turn ends answering it',async()=>{
@@ -199,6 +200,8 @@ test('a steer the Engine refuses after its Turn ended names no Turn that never b
  assert.deepEqual(steers(conversation),['next REPLY refused']);
  assert.ok(turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===carried&&event.outcome==='failed'&&event.cause==='refused'));
  assert.equal(openTurn(conversation),null);
+ // Never told as a message sent, so no page draws one that failed (#5646).
+ assert.deepEqual(sentUnder(conversation,carried),[]);
  // A read that opens now, with no Turn open, is told it was refused (#1855): a page that drew it but read again before its
  // end was told lets its message go.
  const later=[]; for await(const line of turnLines(conversation,new AbortController().signal)) later.push(line);
@@ -208,6 +211,27 @@ test('a steer the Engine refuses after its Turn ended names no Turn that never b
  await ended(conversation);
  assert.notEqual(next.turn,carried);
  assert.ok(turnEvents(conversation,0).filter(event=>event.kind==='turn').every(event=>!event.turn.startsWith('s-')));
+});
+
+test('a steer whose answer comes after its Turn ended is told as a sent message once the Engine took it (#5646)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
+ let answer=()=>{}; fake.settings.chat.steerTakenLate=later=>{ answer=later; };
+ const steering=steerTurn({conversation,turn:sent.turn,text:'DELAY 1\nREPLY taken'});
+ await until(()=>fake.settings.chat.steerTakenLate===null,'the steer to reach the Engine');
+ fake.settings.chat.release(liveOf(session).live);
+ await until(()=>steers(conversation).some(each=>each.startsWith('next')),'the steer carried on');
+ const carried=turnEvents(conversation,0).find(event=>event.kind==='steer'&&event.steer.state==='next').steer.id;
+ assert.deepEqual(sentUnder(conversation,carried),[]);
+ answer();
+ assert.deepEqual(await steering,{state:'steered',steer:carried});
+ assert.deepEqual(sentUnder(conversation,carried),['DELAY 1\nREPLY taken']);
+ await until(()=>openTurn(conversation)===carried&&liveOf(session).running,'the steer\'s Turn to open');
+ fake.settings.chat.release(liveOf(session).live);
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===carried&&event.outcome==='done'),'the steer\'s Turn to end');
+ assert.deepEqual(sentUnder(conversation,carried),['DELAY 1\nREPLY taken']);
 });
 
 test('a read that finds no Turn open is told the steers let go with the last one (#1837)',async()=>{

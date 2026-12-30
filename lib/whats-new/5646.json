@@ -1,0 +1,5 @@
+{
+ "issue": 5646,
+ "date": "2026-12-30",
+ "en": { "title": "A steer that came too late no longer shows as a failed message", "body": "When a reply ends before your steer is taken, your words stay in the box and nothing extra is left in the chat." }
+}
