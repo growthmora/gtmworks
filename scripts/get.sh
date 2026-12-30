@@ -1484,15 +1484,16 @@ op_restore() {
   # An install whose files are not the release it last ran takes no full backup (install.sh backup), and going back is how
   # its owner gets out of that: what people wrote is saved as a copy of the database.
   copied=
-  if unfinished; then copied=yes first=' The database is copied first.'; fi
+  if unfinished; then copied=yes first=' The database is copied first, and the files written since that backup are saved.'; fi
   [ "$backup" = yes ] || first=' The current data is not backed up first (--no-backup).'
-  confirm "This replaces the data of the gtmworks install in $dir (its database, its files, and .env.install with its keys and settings) with the data in $archive, and runs gtmworks $version on it.$first The agent engine's data is kept."
+  confirm "This replaces the data of the gtmworks install in $dir (its database, its files, its Agents' memory, conversations and work folders, and .env.install with its keys and settings) with the data in $archive, and runs gtmworks $version on it.$first"
   say "Going back to gtmworks $version with the data of $archive.$first"
   archive_made=
   if [ "$backup" = yes ] && [ -n "$copied" ]; then
     copy_database || fail 'The database could not be copied, so nothing was changed. To go back all the same, and lose what was written since that backup, add --no-backup.'
     archive_made=$copy_made
     say "Copy of the current database: $archive_made"
+    save_files_since
   elif [ "$backup" = yes ]; then
     take_backup || fail 'The backup of the current data failed, so nothing was changed.'
     say "Backup of the current data: $archive_made"
@@ -1520,6 +1521,23 @@ op_restore() {
   own_data
   say "gtmworks $version is running with the data of $archive.${archive_made:+ The data from before is in $archive_made.}"
   [ -z "$incomplete" ] || return 1
+}
+# The files written since $archive was taken, saved before it is put back over an install that takes no full backup: a
+# copy of the database holds none of what the Agents and people wrote into Storage, the Engines and the work folders, and
+# the restore replaces all of it. The way back's own record says when its backup began; of another archive the moment is
+# not known, so every file is saved. The installer stops everything and leaves it stopped for the restore that follows.
+save_files_since() {
+  since=0
+  [ "$(sed -n 1p "$way_back_file" 2> /dev/null)" != "$archive" ] || since=$(sed -n 3p "$way_back_file")
+  case "$since" in ''|*[!0-9]*) since=0;; esac
+  written=$dir/backups/written-since-backup-$(date -u +%Y%m%dT%H%M%SZ)-$$
+  ( umask 077; mkdir "$written" ) && run_installer save-since "$since" "$written/files.tgz" || {
+    rmdir "$written" 2> /dev/null || true
+    fail 'The files written since that backup could not be saved, so nothing was changed. To go back all the same, and lose what was written since that backup, add --no-backup.'
+  }
+  # No file written since leaves no archive.
+  if [ -f "$written/files.tgz" ]; then say "The files written since that backup are saved in $written/files.tgz."
+  else rmdir "$written"; fi
 }
 # A restore to a release that was cut off in the middle (op_restore): the archive, the release, and whether it was the updater
 # putting back an update that did not come up. The installer keeps its own note of a plain one (.install-restoring).

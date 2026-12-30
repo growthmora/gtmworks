@@ -465,7 +465,8 @@ exact command that goes back to the release you ran before:
 when it did, `gtmworks restore <archive> --version <previous>`, with the time the backup
 was taken: what people wrote after it is lost. An update whose new version does not
 come up names it as well, and so do `gtmworks install` and `gtmworks status` until the install is whole; the
-database is then copied first in the place of a full backup. Before it changes
+database is then copied first in the place of a full backup, and the files written since that backup (in Storage, every
+Engine's volume and every work folder) are saved in `backups/written-since-backup-<date>/files.tgz`. Before it changes
 anything, that command checks the archive as restore does (only a backup's own
 entries, each of them present) and refuses an archive whose database applied a
 migration `<previous>` does not carry, or whose `.env.install` that release's own
