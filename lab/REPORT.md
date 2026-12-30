@@ -24,7 +24,7 @@ Each was reproduced before it was fixed, and each fix has a test or a check in t
 | 6 | **A Routine showed its helper's words as its result**, and not the report its Agent wrote. | Fixed, #4919 |
 | 7 | **An Arabic PDF was read with its numbers backwards**, or its letters. In 16 test files, every figure was right in 4; it is now 16. | Fixed, #4846 |
 | 8 | **After any Python code, an Agent's file tools looked in the wrong place.** They did not find its own files, and a search went through the other Agents' folders too. | Fixed, #4847 |
-| 9 | **A command of eight minutes was thrown away at seven.** Hermes says ten are allowed. The command ran on unseen, and nothing it printed came back. | #5595 |
+| 9 | **A command of eight minutes was thrown away at seven.** Hermes says ten are allowed. The command ran on unseen, and nothing it printed came back. | Fixed, #5595 |
 | 10 | **A command left in the background was forgotten when the Engine restarted.** It ran on, and nobody was told how it ended. | Fixed, #4904 |
 | 11 | **"Killed" was not true of a command in the background.** It ran on and wrote its files. | Fixed, #4856 |
 | 12 | **Stop did not stop**, and neither did a time limit. The command went on beside the Agent's next try. | Fixed, #4818 |
@@ -37,7 +37,7 @@ Each was reproduced before it was fixed, and each fix has a test or a check in t
 | 14 | **In a Team chat, "I will tell you when it is done" never came true.** The result landed in the chat, and nothing woke the Agent. | Fixed by Hermes v1.1.0 |
 | 15 | **A script that leaves a server running was waited for until its time ran out**, and told as "timed out". Each start in the background took ten seconds. | Fixed, #4897 |
 | 16 | **A site an Agent opened for its person was not on its Screen.** The browser ended at once, unseen. | Fixed, #4879 |
-| 17 | **After an update, the Screen's browser opened to a warning about "another computer"** until somebody pressed it away. | #5596 |
+| 17 | **After an update, the Screen's browser opened to a warning about "another computer"** until somebody pressed it away. | Fixed, #5596 |
 | 18 | **An Agent that found the Screen in use was told to remove the lock of the one using it**, after 45 seconds. | Fixed, #4910 |
 | 19 | **No Skill with a script could be used, and the rest of a long answer could not be opened.** Both were on a disk the Agent cannot reach. | Fixed, #4826 |
 | 20 | **An Agent on an OpenAI model could change no file by its name** with the edit form Hermes offers those models. | Fixed, #4867 |
