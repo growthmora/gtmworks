@@ -213,7 +213,7 @@ test('a run still going says Running with its steps so far, reads again after fi
  vi.stubGlobal('fetch', fetchMock);
  const screen = await drawn(running);
  await expect.element(screen.getByText('Running…')).toBeVisible();
- await expect.element(screen.getByRole('button', { name: 'Searched the web' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Searching the web' })).toBeVisible();
  await vi.advanceTimersByTimeAsync(4999);
  expect(fetchMock).not.toHaveBeenCalled();
  await vi.advanceTimersByTimeAsync(1);

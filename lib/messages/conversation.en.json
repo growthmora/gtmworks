@@ -144,7 +144,6 @@
   "stepsFailed": "{0} failed",
   "stepsShowEarlier": "Show {0} earlier",
   "stepLine": "{0} · {1}",
-  "stepRunningFor": "Running for {0}",
   "stepRunningNow": "No answer yet",
   "stepFieldQuery": "Query",
   "stepFieldCommand": "Command",

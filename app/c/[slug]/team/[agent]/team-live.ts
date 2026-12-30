@@ -116,7 +116,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
        else if('summing' in line) { setSumming(line.summing===true); if(line.summing) setWorking(true); }
        else if('detail' in line&&line.detail&&typeof line.detail==='object') { const {call,...detail}=line.detail as {call:string}&StepDetail; setDetails(now=>new Map(now).set(call,detail)); }
        else if('thought' in line&&typeof line.thought==='string') { thoughtSaid+=line.thought; thought=withThought(thought,line as LiveThought); if(caughtUp(thoughtSaid,drawn.thought)) { drawn.thought=thoughtSaid; setThoughts(thought); } if(!('over' in line)) setWriting(false); setWait(''); setSumming(false); setWorking(true); }
-       else if('delta' in line&&typeof line.delta==='string') { said+=line.delta; if(caughtUp(said,drawn.said)) { drawn.said=said; setReply(said); } setWriting(true); setWait(''); setSumming(false); setWorking(true); }
+       else if('delta' in line&&typeof line.delta==='string') { said+=line.delta; if(caughtUp(said,drawn.said)) { drawn.said=said; setReply(said); } setWriting(!('over' in line)); setWait(''); setSumming(false); setWorking(true); }
        else if('steps' in line) { const next=line as LiveView; setWait(''); setSumming(false); if(next.steps.length||next.now) setWriting(false); setView(before=>onThisClock(next,before)); setWorking(true); }
       }
      }

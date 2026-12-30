@@ -57,8 +57,10 @@ export const onThisClock=(view:LiveView,before:LiveRun|null,at=Date.now()):LiveR
  const call=view.now?.call;
  const nowSince=steady(call?same?.calls?.[call]:undefined,view.now?.ran,at);
  const calls=call&&nowSince!==undefined?{...same?.calls,[call]:nowSince}:same?.calls;
- // When the last call ended, as this page saw it (#5660): what the Agent thinks for since.
- const rested=view.now?undefined:same?.now?at:same?.rested;
+ // When the last call ended (#5660), which the Agent thinks since: the same end read again is held as a start is. A server from before
+ // tells none, and this page then knows the ones it saw.
+ const held=same&&!same.now&&same.steps.length===view.steps.length?same.rested:undefined;
+ const rested=view.now?undefined:view.idle!==undefined?steady(held,view.idle,at):held??(same&&(same.now||view.steps.length>same.steps.length)?at:undefined);
  return {...view,...(rested!==undefined?{rested}:{}),...(since!==undefined?{since}:{}),...(calls?{calls}:{}),now:view.now&&{...view.now,...(nowSince!==undefined?{since:nowSince}:{})}};
 };
 // A steer sent into the open Turn (#1499), as the page draws it: waiting for the current Step to end, or landed after the
@@ -278,7 +280,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
        else if('summing' in line) { setSumming(line.summing); if(line.summing) { seen=true; setWorking(true); } }
        else if('detail' in line) { const {call,...detail}=line.detail; setDetails(now=>new Map(now).set(call,detail)); }
        else if('thought' in line) { thoughtSaid+=line.thought; thought=withThought(thought,line); seen=true; if(caughtUp(thoughtSaid,drawn.current.thought)) { drawn.current.thought=thoughtSaid; setThoughts(thought); } if(!line.over) setWriting(false); setWait(''); setSumming(false); setWorking(true); }
-       else if('delta' in line) { said+=line.delta; seen=true; if(caughtUp(said,drawn.current.said)) { drawn.current.said=said; setReply(said); } setWriting(true); setWait(''); setSumming(false); setWorking(true); }
+       else if('delta' in line) { said+=line.delta; seen=true; if(caughtUp(said,drawn.current.said)) { drawn.current.said=said; setReply(said); } setWriting(!line.over); setWait(''); setSumming(false); setWorking(true); }
        // A message another page of the Conversation sent (#1589), drawn at once: a read again that plays it back draws it
        // once, under the id it was drawn by first.
        else if('sent' in line) {

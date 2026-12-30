@@ -32,7 +32,7 @@ function stands(lines) {
   else if('steer' in line) page.steers[line.steer.id]=line.steer;
   else if('asking' in line) page.cards[line.asking.id]=line.asking;
   else if('settled' in line) page.settled[line.settled.id]=line.settled;
-  else if('steps' in line) { const {ran:_ran,now,...view}=line; page.view={...view,now:now?{...now,ran:undefined}:now}; page.wait=''; if(line.steps.length||now) page.thinking=false; }
+  else if('steps' in line) { const {ran:_ran,idle:_idle,now,...view}=line; page.view={...view,now:now?{...now,ran:undefined}:now}; page.wait=''; if(line.steps.length||now) page.thinking=false; }
   else if('end' in line) page.end=line;
  }
  return JSON.parse(JSON.stringify(page));
@@ -112,6 +112,21 @@ test('a reader who joins in the middle is told the thinking and the calls in the
 });
 
 // #5542: a live read used to name a Turn's first 200 calls only, and to send every one of them again with each call.
+// #5660: the line over the reply says what the Agent does now, so a reader who comes later is told whether the words are the last thing it wrote.
+test('a reader who comes after a call the Agent made since its words is told they are over, and when that call ended',async()=>{
+ const conversation=randomUUID(); const {session}=await openTurns(connection,{conversation,session:null});
+ const at=Date.now();
+ await sendTurn({conversation,text:'DELAY 1\nSAY Let me check.\nCALL skills_list {}\nHOLD\nREPLY done'});
+ await until(()=>fake.settings.chat.release(liveOf(session)?.live??''),'the first hold');
+ const first=reader(conversation);
+ await until(()=>stands(first.lines).view?.steps.length===1,'the call to end');
+ const late=reader(conversation);
+ await until(()=>late.lines.some(line=>'delta' in line),'the late reader to be told the words');
+ assert.deepEqual(late.lines.filter(line=>'delta' in line),[{delta:'Let me check.',over:true}]);
+ const {idle}=late.lines.find(line=>'steps' in line); assert.ok(idle>=0&&idle<=Date.now()-at,String(idle));
+ await Promise.all([first.stop(),late.stop()]);
+});
+
 test('a Turn of 250 calls with thinking between them is told whole, in its order, to a reader from the start and to one who joins at the end',async()=>{
  const conversation=randomUUID(); const count=250;
  const {session}=await openTurns(connection,{conversation,session:null});

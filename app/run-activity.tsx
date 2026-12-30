@@ -24,8 +24,8 @@ import type { RunStep, Thought } from '@/lib/conversations';
 // (`ended`), and also when the stream is cut, refused or never answers, until the reply lands (#763).
 // On the Engine's socket (#1549) it says when its Turn began (`since`) and when the call made now started (its `since`), on
 // the page's own clock, and once its end was read, when that was (`until`), which stops the count; `calls` holds each
-// call's start by its name, so a view read again that names no call made now forgets none; `rested` (#5660) when the last call this
-// page saw running ended, while none runs since.
+// call's start by its name, so a view read again that names no call made now forgets none; `rested` (#5660) when the last call
+// ended, while none runs since.
 type OnClock={since?:number};
 export type LiveRun=Omit<LiveView,'now'>&{now:(NonNullable<LiveView['now']>&OnClock)|null,ended?:true,until?:number,calls?:Record<string,number>,rested?:number}&OnClock;
 
@@ -68,18 +68,18 @@ export function useLanding<Id>({working,live,reply,newest}:{working:boolean,live
 /** What a Turn at work does now, for the line in its reply: the call it makes since it began, else its thinking, since its last call
  * ended or, with none made yet, since the Turn began (#5660). Nothing once the reply is being written (`writing`) or the Turn ended. */
 const workingOn=(view:LiveRun|null,writing:boolean):WorkingOn|undefined=>view?.until!==undefined?undefined
- :view?.now&&view.now.tool!==questionTool?{call:view.now,since:view.now.since}:writing?undefined:{call:null,since:view?.steps.length?view.rested:view?.since};
+ :view?.now&&view.now.tool!==questionTool?{call:view.now,since:view.now.since}:writing?undefined:{call:null,since:view?.rested??(view?.steps.length?undefined:view?.since)};
 
 // The line under the transcript, for what the line in the reply cannot say; nothing is drawn when there is no such thing. A turn that
 // waits behind another person's Run says whom the Agent works for (`working`).
 // `senderAbove` (#4442): the live Turn's sender line stands just above and shows the name, so the line keeps it for a screen
 // reader alone.
-// `writing`: a Run is open and no Turn of it is drawn yet. `wait` (#2520): the Engine's own words while a provider makes the Turn wait.
+// `open`: a Run is open and no Turn of it is drawn yet. `wait` (#2520): the Engine's own words while a provider makes the Turn wait.
 // `summing` (#5481): the Engine sums up the earlier Conversation before it answers, which can take minutes, and the line says so.
 // `asks` (#4665): the Turn waits on a person for a box, a permission or an answer, and the line says so in place of a time that
 // counts nobody's work.
-export function WorkingLine({view=null,senderAbove=false,writing=false,wait='',summing=false,asks=false,working,agent,face,c}:{view?:LiveRun|null,senderAbove?:boolean,writing?:boolean,wait?:string,summing?:boolean,asks?:boolean,working?:ReactNode,agent:string,face:string,c:StepsText}) {
- const key=asks?'activityAsks':summing?'activitySumming':writing?'activityWriting':null;
+export function WorkingLine({view=null,senderAbove=false,open=false,wait='',summing=false,asks=false,working,agent,face,c}:{view?:LiveRun|null,senderAbove?:boolean,open?:boolean,wait?:string,summing?:boolean,asks?:boolean,working?:ReactNode,agent:string,face:string,c:StepsText}) {
+ const key=asks?'activityAsks':summing?'activitySumming':open?'activityWriting':null;
  const [first]=useState(key);
  if(!key&&!wait&&!working) return null;
  return <p className="activity convo-status" role="status" aria-live="polite" data-live data-asks={asks||undefined}>

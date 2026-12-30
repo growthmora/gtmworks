@@ -101,6 +101,10 @@ test('a view that arrives late does not move a running start forward, nor the st
  expect(sooner.since).toBe(89_500);
  expect([late.rested, sooner.rested], 'the call ended as this page read it').toEqual([undefined, 103_500]);
  expect(onThisClock({ run: 'run_1', steps: [], now: null, ran: 20_000, began: 1 }, sooner, 109_500).rested).toBe(103_500);
+ // The end the server tells is held as a start is, and a page that opened after it counts from it too (#5660).
+ expect(onThisClock({ run: 'run_1', steps: [], now: null, ran: 14_000, idle: 4000, began: 1 }, null, 103_500).rested).toBe(99_500);
+ const rests = onThisClock({ run: 'run_1', steps: [], now: null, ran: 14_000, idle: 4000, began: 1 }, null, 103_500);
+ expect(onThisClock({ run: 'run_1', steps: [], now: null, ran: 15_000, idle: 5000, began: 1 }, rests, 105_000).rested).toBe(99_500);
  // A read opened again names no call made now first, then the same call, late: its start is still the one held.
  const back = onThisClock({ run: 'run_1', steps: [], now: { call: 'c1', tool: 'terminal', preview: null, ran: 8000 }, ran: 16_000, began: 1 }, sooner, 106_000);
  expect([back.since, back.now?.since]).toEqual([89_500, 95_000]);

@@ -116,6 +116,11 @@ test('a card opened while the Agent works shows its newest rows, the ones before
  await screen.rerender(page(working, { view: view(many(100)), thoughts: twoThoughts.slice(0, 1), working: true }));
  await expect.poll(rows).toEqual(['Show 93 earlier', ...newest(92, 100)]);
  expect(card().getBoundingClientRect().height, 'no taller for eighty calls more').toBeCloseTo(height, 0);
+ // Closed and opened again while the reply is written, it still shows the newest alone.
+ await screen.rerender(page(working, { view: view(many(100)), thoughts: twoThoughts.slice(0, 1), writing: true, reply: 'Here', working: true }));
+ await expect.poll(saying).toBe('Used 100 tools');
+ line().click(); await expect.poll(() => card().hidden).toBe(true); line().click();
+ await expect.poll(() => rows().length).toBe(9);
  await screen.rerender(stored(many(100, false), twoThoughts.slice(0, 1)));
  await expect.poll(saying).toBe('Used 100 tools');
  expect([line().getAttribute('aria-expanded'), rows().length]).toEqual(['true', 9]);

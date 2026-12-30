@@ -59,7 +59,7 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now,ca
   <p className="plan-run-who">{t('routineRunAsked')}</p>
   {run.prompt?<p className="plan-run-text" dir="auto">{run.prompt}</p>:<p className="plan-run-note">{t('routineRunPromptUnavailable')}</p>}
   {run.outcome==='running'&&<p className="plan-run-note" role="status">{t('routineRunning')}</p>}
-  {!!run.steps?.list.length&&<TurnWork steps={run.steps.list} c={c} cb={cb}/>}
+  {!!run.steps?.list.length&&<TurnWork steps={run.steps.list} now={run.outcome==='running'?{call:run.steps.list.findLast(step=>step.state==='started')??null}:undefined} c={c} cb={cb}/>}
   {run.outcome==='failed'&&run.text&&<p className="plan-run-note">{t('routineRunOutcomeFailed')}</p>}
   {run.text||run.files?.length||run.missed?.length?<MadeArea chat={session} texts={[run.text??'']} files={run.files??[]} c={c}><div className="plan-run-reply">
    {(!!run.text||!!run.files?.length)&&<AgentBubble text={run.text??''} c={c} files={run.files} href={fileHref} agent={run.agentName}/>}

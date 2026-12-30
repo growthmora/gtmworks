@@ -64,7 +64,7 @@ function Opened({step,running,detail,id,c,cb}:{step:RunStep,running:boolean,deta
 
 // A Step's row: what was done, its subject on the same line, cut when too long, and "Failed" after it; pressing it opens it beneath
 // (#1475). A chevron only where there is more to open. `used`: told as it is opened.
-export function Step({step,index,opening,used,c,cb}:{step:RunStep,index:number,opening?:StepOpening,used:()=>void,c:StepsText,cb:StepsBidiText}) {
+export function Step({step,index,opening,working=false,used,c,cb}:{step:RunStep,index:number,opening?:StepOpening,working?:boolean,used:()=>void,c:StepsText,cb:StepsBidiText}) {
  const detail=useId(); const [open,setOpen]=useState(false);
  // What the session read gave: undefined before a read, null while one is on its way, 'failed' when it did not answer,
  // which the next press reads again.
@@ -73,8 +73,8 @@ export function Step({step,index,opening,used,c,cb}:{step:RunStep,index:number,o
  // What the live Turn told of it stays shown once the reply is stored under the same Step (#5124).
  const [told,setTold]=useState(live);
  if(live&&live!==told) setTold(live);
- // A Step of the open Turn still running (`started` in a reply once it is in is one that never ended, as today).
- const running=step.state==='started'&&!!opening?.live; const failed=step.state==='failed';
+ // `working`: the work it is of goes on. A Step of it still running (`started` in a reply once it is in is one that never ended, as today).
+ const running=step.state==='started'&&working; const failed=step.state==='failed';
  const opens=!!step.label||!!live||!!opening?.load||failed&&!!step.error;
  const press=()=>{
   setOpen(!open); if(!open) used();

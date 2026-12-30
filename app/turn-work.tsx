@@ -20,7 +20,7 @@ export type Folds={held:ReadonlyMap<number,boolean>,toggled:(part:number,open:bo
 // What a Turn at work does now: the call it makes, or none while the model thinks, and since when on the page's own clock, when that
 // is known.
 export type WorkingOn={call:{tool:string,label?:string}|null,since?:number};
-// How many rows a card opened while the Agent works shows, its newest, so a Turn of a hundred calls does not push the reply away.
+// How many rows a card opened in a live Turn shows, its newest, so a Turn of a hundred calls does not push the reply away.
 const newestRows=8;
 
 const lowered=(words:string)=>words.charAt(0).toLowerCase()+words.slice(1);
@@ -40,13 +40,13 @@ function saidDone(all:readonly RunStep[],thoughts:readonly Thought[],waiting:boo
 export function TurnWork({steps,thoughts=[],now,part,folds,opening,knowledge,c,cb}:{steps:readonly RunStep[],thoughts?:readonly Thought[],now?:WorkingOn,part?:number,folds?:Folds,opening?:StepOpening,knowledge?:ReactNode,c:StepsText,cb:StepsBidiText}) {
  const card=useId(); const line=useRef<HTMLButtonElement>(null); const nameOf=useCallNames(steps);
  // `from`: the first row shown, null while the newest ones are. `drawn`: opened once, so its rows keep what was opened in them.
- const as=(open:boolean)=>({part,open,drawn:open,from:open&&now?null:0});
+ const as=(open:boolean)=>({part,open,drawn:open,from:open&&part!==undefined?null:0});
  const [left,setLeft]=useState(()=>as(part!==undefined&&!!folds?.held.get(part)));
  if(part!==undefined&&left.part!==part) setLeft(as(!!folds?.held.get(part)));
  const rows=workRows(steps,thoughts);
  if(!rows.length&&!now) return null;
  const from=left.from??Math.max(0,rows.length-newestRows);
- const said=now?now.call?saidOf(now.call,c,false):c('activityThinking'):saidDone(steps,thoughts,!!opening?.live,c);
+ const said=now?now.call?saidOf(now.call,c,false):c('activityThinking'):saidDone(steps,thoughts,!!opening?.live,c); const running=!!opening?.live||!!now;
  const press=()=>{ const open=!left.open; setLeft(open?as(true):{...left,open}); if(part!==undefined) folds?.toggled(part,open); };
  // The rows stay where they are once the person reads one.
  const used=()=>setLeft({...left,from});
@@ -60,6 +60,6 @@ export function TurnWork({steps,thoughts=[],now,part,folds,opening,knowledge,c,c
    {knowledge&&<li className="steps__note"><ShellIcon name="book"/><span>{knowledge}</span></li>}
    {from>0&&<li className="steps__note"><button type="button" className="steps__more" onClick={()=>{ line.current?.focus(); setLeft({...left,from:0}); }}>{c('stepsShowEarlier',from)}</button></li>}
    {rows.slice(from).map(row=>row.thought?<ThoughtRow key={`thought ${row.at}`} thought={row.thought} used={used}/>
-    :<Step key={nameOf(row.at)??row.at} step={row.step} index={row.at} opening={opening} used={used} c={c} cb={cb}/>)}</>}</ol>
+    :<Step key={nameOf(row.at)??row.at} step={row.step} index={row.at} opening={opening} working={running} used={used} c={c} cb={cb}/>)}</>}</ol>
  </div>;
 }
