@@ -209,8 +209,8 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
   if(answer.state==='refused') { stay(); return {sent:{blocked:t(refusalKey(answer.who),answer.name),name:answer.name}}; }
   if(answer.state==='started') {
    if(answer.notice) addCommandNote(into,{name:answer.name,output:answer.notice,after:null});
-   draw(sendKey,typed,[],{files:[],links:[],chats:[],carries});
-   return {sent:await started(into,sendKey,typed,answer,[],after,carries)};
+   draw(sendKey,answer.words,[],{files:[],links:[],chats:[],carries});
+   return {sent:await started(into,sendKey,answer.words,answer,[],after,carries)};
   }
   const line=noteOf(answer);
   if(answer.state==='output'&&answer.began) { box.current?.took(); if(line) addCommandNote(into,{...line,after:null}); refreshList?.(); return {sent:await moveTo(into)}; }

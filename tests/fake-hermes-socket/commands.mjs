@@ -110,7 +110,7 @@ export function commandCalls(ctx) {
    state.ran.push({method,name,arg});
    if(state.dropOnCommand) { state.dropOnCommand=false; ws.terminate(); return true; }
    if(engine.skillsOf(chat.profile).includes(name)&&!state.commands.includes(name)) return fail(4018,`skill command: use command.dispatch for /${name}`),true;
-   if(Object.hasOwn(sendingCommands,name)||name==='goal') return call(ws,'command.dispatch',{session_id:params.session_id,name,arg},ok,fail);
+   if(Object.hasOwn(sendingCommands,name)&&(arg||name!=='blueprint')||name==='goal') return call(ws,'command.dispatch',{session_id:params.session_id,name,arg},ok,fail);
    if(name==='help') return ok({output:`Available Commands\n${state.commands.map(each=>`/${each}`).join('\n')}`}),true;
    if(name==='whoami') return ok({output:'You: cli (local terminal) User: hermes Tier: unrestricted Slash commands: all available'}),true;
    // /undo [N] (21.10, 21.18, 21.26 to 21.30): refused while a turn runs, or with no message of the person's; else the

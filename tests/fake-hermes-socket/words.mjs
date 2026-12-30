@@ -30,7 +30,7 @@ export const knownCommands=recordedCatalogue.commands.map(command=>command.name.
 // The built-ins that write a message the client sends as its next turn (_SLASH_BUILTINS' `send`, lines 5.12): slash.exec
 // answers them as command.dispatch does. Read in code: /queue with no prompt is refused with its usage.
 // /plan and /learn write the Engine's own prompts, the same on every session (agent/plan_prompt.py, agent/learn_prompt.py; #5068).
-export const sendingCommands={plan:arg=>planMessage(arg),queue:arg=>arg,learn:arg=>learnMessage(arg),moa:arg=>arg};
+export const sendingCommands={plan:arg=>planMessage(arg),queue:arg=>arg,learn:arg=>learnMessage(arg),moa:arg=>arg,blueprint:arg=>blueprintMessage(arg)};
 // The notice a built-in's `send` comes with (line 17.17: /moa's model for this one turn).
 export const sendingNotices={moa:'MoA one-shot queued with preset default; previous model will be restored after this turn.'};
 // The slash worker's progress line before a /skills answer (lines 17.25 to 17.34), and the write-approval review's words
@@ -45,6 +45,8 @@ export const skillMessage=(name,content,arg)=>`[IMPORTANT: The user has invoked 
 export const botChatRefuses=['history','retry','undo','bg','btw','agents','journey','queue','steer','config','reload','logs','stop','egress'];
 export const runsWhileWorking=['goal','loop','cron','version','profile','platforms','autoprune','whoami','help'];
 export const planMessage=arg=>`[/plan — plan mode]\n\nFor this turn, you are in PLAN MODE — planning only.\n\n${arg?`Task to plan:\n${arg}\n`:'No explicit task was given with /plan — infer the task from the current conversation context.\n'}\nWrite the plan for an implementer with zero context for the codebase and\nquestionable taste.`;
+// /blueprint with an automation's name (hermes_cli/blueprint_cmd.py), as commandInvocationText reads it; without one it answers words.
+export const blueprintMessage=arg=>`Set up the '${arg}' automation for me (automation blueprint '${arg.split(/\s/)[0]}'). Ask me for each detail you need.`;
 export const learnMessage=arg=>`[/learn] The user wants you to learn a reusable skill from the request below, and save it.\n\nTHE REQUEST:\n${arg||'the workflow we just went through in this conversation — review the steps taken and distill them into a reusable skill'}\n\nThe request is open-ended and may mix two kinds of content, in any order.`;
 
 // The largest image image.attach_bytes takes (line 18.17).
