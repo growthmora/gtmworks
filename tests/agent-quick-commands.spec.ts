@@ -96,7 +96,7 @@ test('an Administrator adds an alias quick command, sees it refused twice, remov
  await box.press('Escape');
  await box.press('Enter');
  await expect.poll(() => fake.settings.chat.ran.some((row: { method: string; name: string; arg: string }) => row.method === 'slash.exec' && row.name === 'goal' && row.arg === 'Write the weekly report March'), { timeout: 20000 }).toBe(true);
- await expect(page.locator('.msg[data-author=person]').last()).toContainText('/weekly March');
+ await expect(page.locator('.msg[data-author=person]').last()).toContainText('Write the weekly report March');
 });
 
 test('a Manager, a Contributor and a Viewer read the Agent\'s quick commands with no way to change them, and the route refuses them', async ({ page }) => {
