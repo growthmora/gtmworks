@@ -223,7 +223,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   install's names its own, and the browser suite's stacks are built with `GTMWORKS_LANE_GATEWAY=true`, which makes the
   lane's Auth name the lane's address as its tokens' issuer, as an install's names its own (`scripts/local-db.sh`).
   A port a server from an earlier run still holds stops that lane's stack at start (#2555): `scripts/web.sh` waits a few
-  seconds (`GTMWORKS_START_WAIT_SECONDS`, 10 by default) for the Plan board Add-on to answer and the worker to be alive, and otherwise
+  seconds (`GTMWORKS_START_WAIT_SECONDS`, 10 by default) for the Plan board Add-on to answer the gate's key with its contract and the worker to be alive, and otherwise
   exits with `the Plan board Add-on did not start on <address> (held by PID <n>)`; stop that process (`kill <n>`) and run again.
   A local run on a lane database that lacks a migration of the tree (a branch that merged `main` with new migrations)
   stops before the build and its first spec (#3459): `scripts/lane-migrations.mjs` names each missing version and the
