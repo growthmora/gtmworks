@@ -10,7 +10,7 @@ import '@/app/settings.css';
 
 // #863: Settings → Voice. Hermes's own speech-to-text options for the whole Company, read by the page after it is
 // drawn: the Owner changes each at once, a Manager reads them, and the choices are the ones Hermes offers the provider.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/settings' }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 const company = '10000000-0000-0000-0000-000000000001';
@@ -32,7 +32,7 @@ function engine(read: CompanyVoice, failed: { agent: string | null, name: string
  });
  return sent;
 }
-const voicePage = (owner = true) => render(<><VoiceSettings company={company} slug="rs-learning" owner={owner}/><ToastHost/></>);
+const voicePage = (owner = true) => render(<><VoiceSettings company={company} slug="pq-learning" owner={owner}/><ToastHost/></>);
 const optionsOf = (id: string) => [...document.querySelectorAll<HTMLOptionElement>(`#${id} option`)].map(option => [option.value, option.textContent]);
 
 // #2437: leaving Voice aborts its read, and the abort can land while the answer's body is still arriving. The page catches
@@ -103,15 +103,15 @@ test('the model is the provider\'s own list, the vocabulary is saved with its ow
 test('vocabulary whose save fails stays in its box, with Save beside it', async () => {
  engine(voice({ prompt: 'old words' }));
  const page = await voicePage();
- await page.getByRole('textbox', { name: 'Vocabulary' }).fill('ROAS, landing page, رمضان');
+ await page.getByRole('textbox', { name: 'Vocabulary' }).fill('ROAS, landing page, Ramadan');
  const answering = window.fetch; vi.stubGlobal('fetch', (url: string, init?: RequestInit) => init?.method ? Promise.reject(new TypeError('Failed to fetch')) : answering(url, init));
  await page.getByRole('button', { name: 'Save' }).click();
  await expect.element(page.getByRole('alert')).toBeVisible();
- await expect.element(page.getByRole('textbox', { name: 'Vocabulary' })).toHaveValue('ROAS, landing page, رمضان');
+ await expect.element(page.getByRole('textbox', { name: 'Vocabulary' })).toHaveValue('ROAS, landing page, Ramadan');
  vi.stubGlobal('fetch', answering);
  await page.getByRole('button', { name: 'Save' }).click();
  await expect.element(page.getByText('Voice settings saved.')).toBeVisible();
- await expect.element(page.getByRole('textbox', { name: 'Vocabulary' })).toHaveValue('ROAS, landing page, رمضان');
+ await expect.element(page.getByRole('textbox', { name: 'Vocabulary' })).toHaveValue('ROAS, landing page, Ramadan');
 });
 
 test('Transcribe with offers only the providers with a key, and a switch reads the new provider\'s models', async () => {
@@ -156,7 +156,7 @@ test('with no speech provider holding a key, the page points the Owner to Provid
  engine(voice({ provider: null, keys: [], model: null, models: [] }));
  const none = await voicePage();
  await expect.element(none.getByText('No speech-to-text provider has a key yet.')).toBeVisible();
- await expect.element(none.getByRole('link', { name: 'Add a key in Providers' })).toHaveAttribute('href', '/c/rs-learning/settings?section=models');
+ await expect.element(none.getByRole('link', { name: 'Add a key in Providers' })).toHaveAttribute('href', '/c/pq-learning/settings?section=models');
 });
 
 // #1496: the Administrator's GPT-Live switch says it is billed by the minute on the Company's own OpenAI key, is quiet

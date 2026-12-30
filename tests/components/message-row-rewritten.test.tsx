@@ -12,7 +12,7 @@ import '@/app/globals.css';
 // message is then on another row than the one the live read names, with its own uid the same: a page that opens the
 // Conversation (a reload, a second tab) draws it once, while the Turn runs and after it. #5220: the rest of what such a page draws
 // of a Turn it joins on its way: a request restated by a compaction, the page of a long Turn that holds no message, and the time.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 vi.mock('@/app/toast', () => ({ toast: vi.fn() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
@@ -39,7 +39,7 @@ async function open(id: string, messages: object[], { agent = null, hasMore = fa
   return new Promise<Response>(() => {});
  });
  const frame = { ...record, conversation: { ...record.conversation, id } };
- await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><><ConversationView slug="rs" agent={agent} details={null} company="co-1" conversation={frame.conversation} title="" writer>
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><><ConversationView slug="pq" agent={agent} details={null} company="co-1" conversation={frame.conversation} title="" writer>
   <EngineLoaded initial={frame} team={false} open/></ConversationView></></SidebarLive>);
  return { state, push: (line: object) => push(line), close: () => close() };
 }

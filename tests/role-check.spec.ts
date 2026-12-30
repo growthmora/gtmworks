@@ -23,7 +23,7 @@ import { leaks, snapshot } from './role-check';
 // backend and Mixture of Agents (#3707, the Models slice), which is refused too, the fake Engine
 // asked to change nothing. The first test plants both kinds of leak and proves
 // the oracle names each.
-const company='10000000-0000-0000-0000-000000000001', slug='rs-learning', profile=`co-${company.replaceAll('-','')}`;
+const company='10000000-0000-0000-0000-000000000001', slug='pq-learning', profile=`co-${company.replaceAll('-','')}`;
 // The main Agent: this spec's own, unless the lane already has one (the layout walk's).
 let lead='a3701000-0000-4000-8000-000000000002';
 const board='b3706000-0000-4000-8000-000000000001', list='b3706000-0000-4000-8000-000000000002', card='b3706000-0000-4000-8000-000000000003';

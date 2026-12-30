@@ -3,8 +3,8 @@ create extension if not exists pgtap with schema extensions;
 select plan(23);
 -- #3365: the Activity log's row of a change to the Kanban board's orchestration settings is the server's alone. A
 -- signed-in Owner may not write one with any setting, value or Agent: the function is granted to the service role only,
--- and the person it names is the one the server passes, never the calling session. RS Learning: person 1 Owner, 2 Manager,
--- 3 and 5 Contributors, 4 Viewer; Aleem: 1 Owner and 5 Contributor, so 2 is a Member of RS Learning alone.
+-- and the person it names is the one the server passes, never the calling session. PQ Learning: person 1 Owner, 2 Manager,
+-- 3 and 5 Contributors, 4 Viewer; Alder: 1 Owner and 5 Contributor, so 2 is a Member of PQ Learning alone.
 select ok(has_function_privilege('service_role','public.log_board_orchestration(uuid,text,uuid,text,text,uuid,uuid)','execute'),'the server writes an orchestration change');
 select ok(not has_function_privilege('authenticated','public.log_board_orchestration(uuid,text,uuid,text,text,uuid,uuid)','execute')
   and not has_function_privilege('anon','public.log_board_orchestration(uuid,text,uuid,text,text,uuid,uuid)','execute'),'no signed-in or signed-out caller does');
@@ -32,7 +32,7 @@ select lives_ok($$select public.log_board_orchestration(c=>'10000000-0000-0000-0
   agent=>null,setting=>'auto_decompose',value=>'off',change=>'33650000-0000-4000-8000-000000000003',person=>'20000000-0000-0000-0000-000000000001')$$,
   'the server writes the change the Engine did');
 select is((select concat_ws('|',actor_id::text,actor_kind,actor_name,subject,action,source) from public.company_log where source='board_orchestration'),
-  '20000000-0000-0000-0000-000000000001|person|عمر|company|orchestration_changed|board_orchestration','the row names the Owner and the act');
+  '20000000-0000-0000-0000-000000000001|person|Omar|company|orchestration_changed|board_orchestration','the row names the Owner and the act');
 select is((select details from public.company_log where source='board_orchestration'),
   jsonb_build_object('setting','auto_decompose','value','off','change','33650000-0000-4000-8000-000000000003'::uuid,'private','owners'),
   'the row names the setting and its new value, private to the Administrator');

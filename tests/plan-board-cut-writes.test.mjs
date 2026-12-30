@@ -9,7 +9,7 @@ import { drawn, pageInNode, textOf } from './plan-board-page.mjs';
 // of `undefined`, a sticker with no file). The board's page here, as an Admin of the board; the workspace's Create and the
 // import page have their own files, as each page is its own process (plan-board-cut-create, plan-board-cut-import).
 
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'owner', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false, receiving: true };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'owner', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false, receiving: true };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'admin', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }));
 const { held } = await page.module('state');
 const board = await page.module('board');
@@ -74,7 +74,7 @@ test('Calendar whose answer is cut reads its link back and draws it, never undef
   await drawn();
   only('GET', 'boards/b1/calendar').answer({ link: 'calendar/b1/abc.ics' });
   await drawn();
-  assert.equal(document.getElementById('calendar-url').value, 'http://plan.test/c/rs/plan/addon/calendar/b1/abc.ics', 'the link the store holds is drawn');
+  assert.equal(document.getElementById('calendar-url').value, 'http://plan.test/c/pq/plan/addon/calendar/b1/abc.ics', 'the link the store holds is drawn');
   assert.ok(document.getElementById('regenerate-calendar-link'), 'with its controls');
   menu.closeBoardMenu();
 });

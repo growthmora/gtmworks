@@ -34,7 +34,7 @@ const videoOf=(profile:string)=>fake.settings.profiles.get(profile)?.config?.vid
 test('an Administrator applies what every Agent makes videos with, from the backends the Engine can use now, and each Agent written is logged',async({page})=>{
  // With no key and a Nous sign-in, nothing is offered: the Nous row is the Engine's but never gtmworks's.
  fake.settings.defaultCredentials.nous='test-nous-token';
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=tools');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=tools');
  const media=page.getByRole('region',{name:'Images and video'});
  await expect(media.getByText('No video backend can run now. Give one of the video keys below.')).toBeVisible();
  await expect(page.getByRole('combobox',{name:'Videos are made with'})).toHaveCount(0);
@@ -62,7 +62,7 @@ test('an Administrator applies what every Agent makes videos with, from the back
 });
 
 test('a Manager is offered no video backend picker, and the route refuses their read and their apply',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/settings?section=tools');
+ await signIn(page,'manager@example.com','/c/pq-learning/settings?section=tools');
  await expect(page.getByRole('combobox',{name:'Videos are made with'})).toHaveCount(0);
  expect((await page.request.get(`/api/settings-parts?company=${company}&part=videoBackend`)).status()).toBe(403);
  expect((await page.request.post('/api/video-provider',{data:{company,value:'FAL'}})).status()).toBe(403);

@@ -12,14 +12,14 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003'};
 const company='10000000-0000-0000-0000-000000000001';
 const mia='a2584000-0000-4000-8000-000000000001', nour='a2584000-0000-4000-8000-000000000002', hidden='a2584000-0000-4000-8000-000000000003';
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const {en}=cataloguesOf('addons/plan-board/messages');
 const inside=(page:Page)=>page.frameLocator('iframe');
 /** gtmworks's own words for Settings › Your account (lib/messages/areas/settings-account.en.json). */
 const accountWords=JSON.parse(readFileSync('lib/messages/areas/settings-account.en.json','utf8')) as Record<string,string>;
 /** Settings › Your account, where the person's Plan board choices are made (#3420), once its Plan board part has read them. */
 async function aiSettings(page:Page) {
- await page.goto('/c/rs-learning/settings?section=account');
+ await page.goto('/c/pq-learning/settings?section=account');
  const settings=page.getByRole('main',{name:'Settings'});
  await expect(settings.getByRole('switch',{name:accountWords.accountAiActs})).toBeVisible();
  return settings;

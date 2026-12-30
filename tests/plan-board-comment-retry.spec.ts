@@ -19,8 +19,8 @@ import { exactlyOnce, refusedWithNothing } from '../scripts/comment-retry-verdic
 const people={
  omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003',
 };
-const aleem='10000000-0000-0000-0000-000000000003';
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const alder='10000000-0000-0000-0000-000000000003';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const en=cataloguesOf('addons/plan-board/messages').en;
 const fillIn=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
@@ -104,7 +104,7 @@ test('through the gate, a comment sent again with its key is written once and an
   const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Brief'})).body.id as string;
   const second=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Second'})).body.id as string;
   // The comment mentions the Admin, so writing it tells one person: its fan-out, counted with it.
-  const words=`Ready for review, [@مراجع](mention:${people.reviewer})`;
+  const words=`Ready for review, [@Rita](mention:${people.reviewer})`;
 
   // The baseline, as before #3522 and as a page older than it still sends (no key): an answer lost and the comment sent
   // again writes it twice, its history twice and its notification twice. This is the duplicate the check must catch.
@@ -200,18 +200,18 @@ test('through the gate, a comment sent again with its key is written once and an
   // Someone who does not read the private board, or reads it in another Company, is refused before the key is looked at
   // (a Company Viewer writes no comment anywhere, refused before any board is read).
   expect((await refusedAs(`${log.keyOf(key)} from a Contributor off the private board`,()=>call(outsider.request,'POST',`cards/${card}/comments`,{body:words,request:key}))).status).toBe(404);
-  await query(`insert into public.company_addons (company_id,addon,turned_on,changed_by) values ('${aleem}','plan-board',true,'${people.omar}')
+  await query(`insert into public.company_addons (company_id,addon,turned_on,changed_by) values ('${alder}','plan-board',true,'${people.omar}')
    on conflict (company_id,addon) do update set turned_on=true`);
-  const elsewhere=await signedIn(browser,'omar@example.com','/c/aleem/plan');
+  const elsewhere=await signedIn(browser,'omar@example.com','/c/alder/plan');
   try {
-   const crossed=await refusedAs(`${log.keyOf(key)} from another Company`,()=>call(elsewhere.request,'POST',`cards/${card}/comments`,{body:words,request:key},'/c/aleem/plan/addon'));
+   const crossed=await refusedAs(`${log.keyOf(key)} from another Company`,()=>call(elsewhere.request,'POST',`cards/${card}/comments`,{body:words,request:key},'/c/alder/plan/addon'));
    expect(crossed.status).toBe(404);
    expect(JSON.stringify(crossed.body)).not.toContain(first.body.id);
   } finally { await elsewhere.context.close(); }
 
   // An attempt that fails before its commit holds no key: a comment mentioning someone not on the board is refused after
   // its key was taken, and once that person is on the board the same key and words write it.
-  const early=crypto.randomUUID(), earlyWords=`Over to [@عمر](mention:${people.omar})`;
+  const early=crypto.randomUUID(), earlyWords=`Over to [@Omar](mention:${people.omar})`;
   expect(await call(member.request,'POST',`cards/${card}/comments`,{body:earlyWords,request:early})).toEqual({status:400,body:{error:'mentionInvalid'}});
   expect(await effects(card,earlyWords)).toEqual({comments:0,history:0,told:0});
   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.comment_requests where card_id='${card}' and comment_id is null`))).toEqual([{n:0}]);
@@ -224,8 +224,8 @@ test('through the gate, a comment sent again with its key is written once and an
 
   // After a restart: a fresh Add-on store process, with nothing of the first attempts in memory, answers the key with the
   // comment it wrote and writes nothing again.
-  const rs='10000000-0000-0000-0000-000000000001';
-  const restarted=await afterRestart({by:{company:rs,person:people.manager,role:'manager'},card,body:{body:words,request:key}});
+  const pq='10000000-0000-0000-0000-000000000001';
+  const restarted=await afterRestart({by:{company:pq,person:people.manager,role:'manager'},card,body:{body:words,request:key}});
   expect(restarted).toEqual({status:201,answer:{...first.body,entries:0}});
   expect(log.judged(`${log.keyOf(key)}, after a restart`,exactlyOnce({toldEach:1,attempts:[first,retried,{status:201,body:restarted.answer}].map(answered),
    durable:await effectsOf(first.body.id)}))).toBe('pass');
@@ -235,7 +235,7 @@ test('through the gate, a comment sent again with its key is written once and an
   // key's attempts race through the gate (the app's routing) and through two other Add-on store processes together; then,
   // with those gone (routed back), once more through the gate. One comment, and every attempt answered with it.
   const paired=crypto.randomUUID(), pairedWords=`${words} (two writers)`;
-  const sent={by:{company:rs,person:people.manager,role:'manager'},card,body:{body:pairedWords,request:paired}};
+  const sent={by:{company:pq,person:people.manager,role:'manager'},card,body:{body:pairedWords,request:paired}};
   const both=await Promise.all([
    ...[member,again,member].map(one=>call(one.request,'POST',`cards/${card}/comments`,sent.body)),
    ...[0,1].map(async()=>{ const replayed=await afterRestart(sent); return {status:replayed.status,body:replayed.answer??replayed.error}; }),
@@ -250,7 +250,7 @@ test('through the gate, a comment sent again with its key is written once and an
   expect((await call(admin.request,'DELETE',`boards/${board}/members/${people.manager}`)).status).toBe(200);
   expect((await refusedAs(`${log.keyOf(key)} after the Member was removed from the board`,()=>call(member.request,'POST',`cards/${card}/comments`,{body:words,request:key}))).status).toBe(404);
   expect(await effects(card,words)).toEqual({comments:2,history:2,told:2});
-  const removed=await afterRestart({by:{company:rs,person:people.manager,role:'manager'},card,body:{body:words,request:key}});
+  const removed=await afterRestart({by:{company:pq,person:people.manager,role:'manager'},card,body:{body:words,request:key}});
   expect(removed).toEqual({status:404,error:'notFound'});
   expect(await effects(card,words)).toEqual({comments:2,history:2,told:2});
 

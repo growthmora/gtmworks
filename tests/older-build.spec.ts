@@ -24,12 +24,12 @@ test('a tab of an older build reads its chat with no notice, says gtmworks was u
  test.setTimeout(120000);
  clientErrors.expect({source:'server-action',message:'A server action of an older build was refused with status 409'});
  let older=true;
- await page.route('**/c/rs-learning/**',async route=>{
+ await page.route('**/c/pq-learning/**',async route=>{
   const headers=route.request().headers();
   if(!older||!headers['next-action']) return route.fallback();
   await route.continue({headers:{...headers,'next-action':`7f${'0'.repeat(40)}`}});
  });
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  const box=page.getByLabel('Message',{exact:true}), notice=page.locator('.failure-notice');
  // A reply that lands while the chat is open is read by the page itself.
  const marks:number[]=[];

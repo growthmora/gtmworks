@@ -59,7 +59,7 @@ async function close(page:Page) {
  await page.goto('about:blank');
  for(const at of [1,2]) expect((await page.request.post(`${origin}/api/looking`,{data:{chat:randomUUID(),tab:randomUUID(),at,looking:false},headers:{Origin:origin}})).status()).toBe(204);
 }
-const account='/c/rs-learning/settings?section=account';
+const account='/c/pq-learning/settings?section=account';
 const notifications=(page:Page)=>page.locator('#account-notifications');
 const answersSwitch=(page:Page)=>notifications(page).getByRole('switch',{name:'When an Agent answers'});
 /** A person's browser with its notifications turned on in Settings. */
@@ -79,7 +79,7 @@ async function turnedOn(browser:Browser,email:string):Promise<{context:BrowserCo
 async function asked(page:Page,reply:string) {
  const conversation=randomUUID();
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Lead',null)`);
- await page.goto(`/c/rs-learning/conversations/${conversation}`);
+ await page.goto(`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,`DELAY 1\nREPLY ${reply}`);
  let live:LiveChat|undefined;
@@ -158,7 +158,7 @@ test('a Team chat\'s reply is told to the Member who wrote alone, and pressing i
  const mine=await turnedOn(browser,'omar@example.com'), theirs=await turnedOn(browser,'manager@example.com');
  await theirs.page.goto('about:blank');
  const before=tried(); fake.settings.liveHold=true;
- await mine.page.goto(`/c/rs-learning/team/${agent}`);
+ await mine.page.goto(`/c/pq-learning/team/${agent}`);
  await expect(mine.page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(mine.page,'How did June go?');
  const run=()=>fake.settings.runs.find(each=>String(each.input).includes('How did June go?'));
@@ -168,10 +168,10 @@ test('a Team chat\'s reply is told to the Member who wrote alone, and pressing i
  await expect.poll(tried,{timeout:10000}).toBe(before+1);
 
  // The push as its service would hand it to the browser, for the chat that is open in this tab with its reader further up.
- const page=mine.page; const addon='/c/rs-learning/plan/addon';
+ const page=mine.page; const addon='/c/pq-learning/plan/addon';
  fake.settings.liveHold=false;
  await page.setViewportSize({width:900,height:420});
- await page.goto(`/c/rs-learning/team/${agent}`);
+ await page.goto(`/c/pq-learning/team/${agent}`);
  await expect(page.locator('.transcript')).toContainText('How did June go?',{timeout:20000});
  await send(page,Array.from({length:40},(_,line)=>`Line ${line+1}`).join('\n'));
  await expect.poll(()=>page.locator('.transcript').evaluate(view=>view.scrollHeight>view.clientHeight+80),{timeout:20000}).toBe(true);
@@ -184,7 +184,7 @@ test('a Team chat\'s reply is told to the Member who wrote alone, and pressing i
  await expect.poll(()=>!!ours(),{timeout:10000}).toBe(true);
  const watching=await watchingShown(mine.context,addon);
  const push=(body:string)=>cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(ours()!.scopeURL).origin,registrationId:ours()!.registrationId,
-  data:JSON.stringify({title:'Lead',body,open:`/c/rs-learning/team/${agent}`,tag:`chat-${agent}`,lang:'en',for:omar,neutral:'An Agent has news for someone in gtmworks'})});
+  data:JSON.stringify({title:'Lead',body,open:`/c/pq-learning/team/${agent}`,tag:`chat-${agent}`,lang:'en',for:omar,neutral:'An Agent has news for someone in gtmworks'})});
  await push('Waits for your answer'); await watching.settled();
  await push('Answered you'); await watching.settled(1);
  // The later one of the chat is in the place of the one before it.

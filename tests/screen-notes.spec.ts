@@ -51,7 +51,7 @@ const savedCount = async (page: Page) => {
 
 test('twenty notes over three screens stay one session across reloads, are edited, deleted and sent, and wait for approval', async ({ page }) => {
  test.setTimeout(300000);
- await signIn(page, 'multi@example.com', '/c/rs-learning/log');
+ await signIn(page, 'multi@example.com', '/c/pq-learning/log');
  await layerShown(page);
  await start(page);
  // Eight notes on the Activity log.
@@ -78,12 +78,12 @@ test('twenty notes over three screens stay one session across reloads, are edite
  await oldest.locator('[data-sn="del"]').click();
  await expect(page.locator('.sn-list .sn-item')).toHaveCount(7);
  // Six more notes on Home after moving screens, then seven on Numbers: twenty over three screens in one session.
- await page.goto('/c/rs-learning/home');
+ await page.goto('/c/pq-learning/home');
  await layerShown(page);
  await start(page);
  await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveText('Send 7');
  for (let at = 1; at <= 6; at++) await pick(page, 'main .home-recent .panel', `Home note ${at}`);
- await page.goto('/c/rs-learning/numbers');
+ await page.goto('/c/pq-learning/numbers');
  await layerShown(page);
  await start(page);
  await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveText('Send 13');
@@ -122,7 +122,7 @@ test('on a heavy Plan board with one card open the box is ready to type within 2
   window.addEventListener('pointerdown', () => { if (!seen.down) seen.down = Date.now(); }, true);
   document.addEventListener('focusin', event => { if (!seen.focus && event.target instanceof HTMLTextAreaElement && event.target.closest('.sn-box')) seen.focus = Date.now(); }, true);
  });
- await signIn(page, 'omar@example.com', `/c/rs-learning/plan/c/${heavyCard}`);
+ await signIn(page, 'omar@example.com', `/c/pq-learning/plan/c/${heavyCard}`);
  await layerShown(page);
  const frame = page.frameLocator('iframe');
  await expect(frame.locator('.card-window')).toBeVisible({ timeout: 30000 });
@@ -142,7 +142,7 @@ test('on a heavy Plan board with one card open the box is ready to type within 2
 });
 test('Close stays beside Send: it puts the bar away with nothing sent, and the button opens the same notes again', async ({ page }) => {
  test.setTimeout(120000);
- await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/home');
  await layerShown(page);
  await start(page);
  await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveCount(0);
@@ -159,14 +159,14 @@ test('Close stays beside Send: it puts the bar away with nothing sent, and the b
 });
 test('the shortcut and a pick work on the Plan board however it was opened: as it begins to load, and after a move to another board in it', async ({ page }) => {
  test.setTimeout(180000);
- await signIn(page, 'omar@example.com', '/c/rs-learning/home');
- const made = async (name: string) => ((await (await page.request.post('/c/rs-learning/plan/addon/api/boards', { data: { name } })).json()) as { id: string }).id;
+ await signIn(page, 'omar@example.com', '/c/pq-learning/home');
+ const made = async (name: string) => ((await (await page.request.post('/c/pq-learning/plan/addon/api/boards', { data: { name } })).json()) as { id: string }).id;
  const first = await made('First notes board'); const second = await made('Second notes board');
  const head = page.frameLocator('iframe').locator('.board-head');
- await page.goto(`/c/rs-learning/plan/b/${first}`);
+ await page.goto(`/c/pq-learning/plan/b/${first}`);
  await layerShown(page);
  await expect(head).toContainText('First notes board');
- await page.evaluate(to => { document.querySelector('iframe')!.contentWindow!.location.href = to; }, `/c/rs-learning/plan/addon/b/${second}`);
+ await page.evaluate(to => { document.querySelector('iframe')!.contentWindow!.location.href = to; }, `/c/pq-learning/plan/addon/b/${second}`);
  await expect(head).toContainText('Second notes board');
  // The keyboard is inside the board, as after a press in it.
  await page.frameLocator('iframe').locator('body').press('Control+Period');
@@ -176,7 +176,7 @@ test('the shortcut and a pick work on the Plan board however it was opened: as i
 });
 test('the button and shortcut work over the page, the Plan board, Lead\'s dock and an open window, and picking uses nothing on the page', async ({ page }) => {
  test.setTimeout(180000);
- await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/home');
  await layerShown(page);
  // The round button is beside the bell in the top bar.
  await expect(page.locator('.shell-top .top-notes .sn-open-btn')).toBeVisible();
@@ -225,10 +225,10 @@ test('the button and shortcut work over the page, the Plan board, Lead\'s dock a
  await page.locator('.sn-box [data-sn="cancel"]').click();
 
  // The Plan board inside its own same-origin frame.
- const boardAnswer = await page.request.post('/c/rs-learning/plan/addon/api/boards', { data: { name: 'Notes board' } });
+ const boardAnswer = await page.request.post('/c/pq-learning/plan/addon/api/boards', { data: { name: 'Notes board' } });
  expect(boardAnswer.status()).toBe(201);
  const board = ((await boardAnswer.json()) as { id: string }).id;
- await page.goto(`/c/rs-learning/plan/b/${board}`);
+ await page.goto(`/c/pq-learning/plan/b/${board}`);
  await layerShown(page);
  const planFrame = page.frameLocator('iframe');
  await expect(planFrame.locator('.board-head')).toBeVisible();
@@ -243,7 +243,7 @@ test('the button and shortcut work over the page, the Plan board, Lead\'s dock a
  await expect(page.locator('.sn-box')).toBeHidden();
 
  // Lead's dock inside its own same-origin frame, with the shortcut starting and resuming there.
- await page.goto(`/c/rs-learning/chat/${lead}`);
+ await page.goto(`/c/pq-learning/chat/${lead}`);
  await layerShown(page);
  await page.keyboard.press('Control+KeyJ');
  await expect(page.locator('.lead-dock')).toBeVisible();
@@ -262,7 +262,7 @@ test('the button and shortcut work over the page, the Plan board, Lead\'s dock a
  await page.locator('.sn-box [data-sn="cancel"]').click();
 
  // An open modal window: the layer lives inside it, its bar and box can be pressed there, and it returns to the page.
- await page.goto('/c/rs-learning/work/new');
+ await page.goto('/c/pq-learning/work/new');
  await layerShown(page);
  const dialog = page.getByRole('dialog', { name: 'New task' });
  await expect(dialog).toBeVisible();
@@ -318,7 +318,7 @@ test('a new note never opens the microphone by itself, pressing it records, Stop
   await page.keyboard.press('Enter');
   await expect(page.locator('.sn-box')).toBeHidden({ timeout: 15000 });
  };
- await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/home');
  await layerShown(page);
  // A tab from before #4475 still holds that its last note was spoken: nothing reads it.
  await page.evaluate(() => sessionStorage.setItem('gw-screen-notes-voice', '1'));
@@ -352,12 +352,12 @@ test('a new note never opens the microphone by itself, pressing it records, Stop
  await start(page);
  await newNote();
  await page.locator('.sn-box [data-sn="cancel"]').click();
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  await layerShown(page);
  await start(page);
  await newNote('.lgp-body .lg-row');
  await page.locator('.sn-box [data-sn="cancel"]').click();
- await page.goto('/c/rs-learning/home');
+ await page.goto('/c/pq-learning/home');
  await layerShown(page);
  await start(page);
  // A recording that gives no words, and one the Engine fails on, say so on their notes.
@@ -392,7 +392,7 @@ test('the list shows each note with its picture, states, link, answer and reason
  const member = await browser.newContext({ viewport: { width: 1280, height: 900 } });
  const memberPage = await member.newPage();
  try {
-  await signIn(memberPage, 'multi@example.com', '/c/rs-learning/home');
+  await signIn(memberPage, 'multi@example.com', '/c/pq-learning/home');
   await layerShown(memberPage);
   await start(memberPage);
   await pick(memberPage, 'main .home-recent .panel', 'Member note waiting for an answer');
@@ -412,7 +412,7 @@ test('the list shows each note with its picture, states, link, answer and reason
   const admin = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await admin.newPage();
   try {
-   await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+   await signIn(page, 'omar@example.com', '/c/pq-learning/home');
    await layerShown(page);
    await start(page);
    // An Administrator's own note goes on when sent, with its picture.
@@ -510,7 +510,7 @@ test.describe('on a phone', () => {
  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
  test('Leave a note is in the side menu, a tap picks with the box at the bottom, and the layer joins the one overlay owner', async ({ page }) => {
   test.setTimeout(120000);
-  await signIn(page, 'multi@example.com', '/c/rs-learning/home');
+  await signIn(page, 'multi@example.com', '/c/pq-learning/home');
   await layerShown(page);
   await page.locator('.mobile-menu').click();
   await expect(page.locator('#sidebar')).toHaveClass(/is-open/);
@@ -573,7 +573,7 @@ test.describe('on a phone', () => {
  test('a tap picks the part under the finger, in the page, its top bar and the tab bar, and presses nothing', async ({ page }) => {
   test.setTimeout(180000);
   // A chat with nothing said: what it draws comes with the page, where Home's figures arrive later and move its parts.
-  await signIn(page, 'omar@example.com', `/c/rs-learning/chat/${lead}`);
+  await signIn(page, 'omar@example.com', `/c/pq-learning/chat/${lead}`);
   await layerShown(page);
   await expect(page.locator('.try-one__btn')).toBeVisible();
   await start(page);
@@ -642,7 +642,7 @@ test.describe('on a phone', () => {
   await page.setViewportSize({ width: 384, height: 798 });
   // Lead's team chat is made on its profile in the Engine.
   fake.settings.profiles.set(`co-${company.replaceAll('-', '')}`, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
-  await signIn(page, 'omar@example.com', `/c/rs-learning/team/${lead}`);
+  await signIn(page, 'omar@example.com', `/c/pq-learning/team/${lead}`);
   await layerShown(page);
   const name = 'New private conversation with Lead';
   await expect(page.getByRole('link', { name })).toBeVisible();
@@ -672,7 +672,7 @@ test.describe('on a phone', () => {
   const ofActs = (url: URL) => url.pathname.endsWith(`/api/boards/${board}/acts`);
   const acts = await pageRequests(page, ofActs);
   const asked = page.waitForRequest(request => ofActs(new URL(request.url())));
-  await signIn(page, 'omar@example.com', `/c/rs-learning/plan/b/${board}`);
+  await signIn(page, 'omar@example.com', `/c/pq-learning/plan/b/${board}`);
   await layerShown(page);
   // The board's one card.
   const card = { selector: '.card .card-name', frame: 'iframe[name="gw-plan"]' };

@@ -11,7 +11,7 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // pin it, give it a colour, collapse it and set a card limit that warns when passed; each act an activity entry. First at
 // the Add-on's HTTP interface through gtmworks's gate, then as a person sees it, in English.
 const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const en=catalogues.en;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
@@ -135,7 +135,7 @@ test('through the gate, every act of the list menu is made and is an activity en
    ['list.collapsed',{collapsed:false},{collapsed:true}],
    ['list.colourChanged',{colour:null},{colour:'teal'}],
   ]);
-  for(const entry of entries) expect(entry.person).toEqual({id:reviewer,name:'مراجع',photo:false});
+  for(const entry of entries) expect(entry.person).toEqual({id:reviewer,name:'Rita',photo:false});
   // The other board has the move too.
   expect((await activity(request,elsewhere)).map(entry=>entry.kind).slice(0,2)).toEqual(['card.moved','list.moved']);
  } finally { await context.close(); }
@@ -144,7 +144,7 @@ test('through the gate, every act of the list menu is made and is an activity en
 test('through the gate, a list menu act that cannot be made is refused and leaves no activity',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const viewer=await signedIn(browser,'viewer@example.com');
- const other=await signedIn(browser,'multi@example.com','/c/aleem/home');
+ const other=await signedIn(browser,'multi@example.com','/c/alder/home');
  try {
   const board=(await call(page.request,'POST','boards',{name:'Menu refusals'})).body.id;
   const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
@@ -182,14 +182,14 @@ test('through the gate, a list menu act that cannot be made is refused and leave
   expect(await call(viewer.page.request,'PATCH',`lists/${list}`,{colour:'teal'})).toEqual({status:403,body:{error:'readOnly'}});
   await query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
    on conflict (company_id,addon) do update set turned_on=true`);
-  const aleem='/c/aleem/plan/addon';
+  const alder='/c/alder/plan/addon';
   for(const act of ['copy','move-cards','sort','archive-cards']) {
-   expect((await call(other.page.request,'POST',`lists/${list}/${act}`,{name:'Mine',list:shut,by:'name',which:'all'},aleem)).status,act).toBe(404);
+   expect((await call(other.page.request,'POST',`lists/${list}/${act}`,{name:'Mine',list:shut,by:'name',which:'all'},alder)).status,act).toBe(404);
   }
-  expect((await call(other.page.request,'PATCH',`lists/${list}`,{pinned:true},aleem)).status).toBe(404);
-  const ownBoard=(await call(other.page.request,'POST','boards',{name:'Aleem board'},aleem)).body.id;
-  const ownList=(await call(other.page.request,'POST',`boards/${ownBoard}/lists`,{name:'Aleem list'},aleem)).body.id;
-  expect((await call(other.page.request,'PATCH',`lists/${ownList}`,{board,position:1},aleem)).body).toEqual({error:'boardInvalid'});
+  expect((await call(other.page.request,'PATCH',`lists/${list}`,{pinned:true},alder)).status).toBe(404);
+  const ownBoard=(await call(other.page.request,'POST','boards',{name:'Alder board'},alder)).body.id;
+  const ownList=(await call(other.page.request,'POST',`boards/${ownBoard}/lists`,{name:'Alder list'},alder)).body.id;
+  expect((await call(other.page.request,'PATCH',`lists/${ownList}`,{board,position:1},alder)).body).toEqual({error:'boardInvalid'});
   // Asked from a board the list is not on (it moved away while the page showed it there): refused, and the page reads again.
   for(const act of ['copy','move-cards','sort','archive-cards']) {
    expect(await call(page.request,'POST',`lists/${list}/${act}`,{name:'A',list:shut,by:'name',which:'all',board:elsewhere}),act).toEqual({status:409,body:{error:'changed'}});
@@ -199,25 +199,25 @@ test('through the gate, a list menu act that cannot be made is refused and leave
 });
 
 test('a list does not cross between a board an Administrator asked to delete and a board that stays',async({browser})=>{
- const aleemId='10000000-0000-0000-0000-000000000003', aleem='/c/aleem/plan/addon';
- await query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleemId}','plan-board',true)
+ const alderId='10000000-0000-0000-0000-000000000003', alder='/c/alder/plan/addon';
+ await query(`insert into public.company_addons(company_id,addon,turned_on) values ('${alderId}','plan-board',true)
   on conflict (company_id,addon) do update set turned_on=true`);
- const {context,page}=await signedIn(browser,'multi@example.com','/c/aleem/home');
+ const {context,page}=await signedIn(browser,'multi@example.com','/c/alder/home');
  // Held pending, then let go: the eraser takes the request and deletes the board asked for (#1738).
  let hold: Awaited<ReturnType<typeof holdErasure>>|undefined;
  try {
-  const old=(await call(page.request,'POST','boards',{name:'Going'},aleem)).body.id;
-  const oldList=(await call(page.request,'POST',`boards/${old}/lists`,{name:'Old list'},aleem)).body.id;
-  const kept=(await call(page.request,'POST','boards',{name:'Staying'},aleem)).body.id;
-  const newList=(await call(page.request,'POST',`boards/${kept}/lists`,{name:'New list'},aleem)).body.id;
+  const old=(await call(page.request,'POST','boards',{name:'Going'},alder)).body.id;
+  const oldList=(await call(page.request,'POST',`boards/${old}/lists`,{name:'Old list'},alder)).body.id;
+  const kept=(await call(page.request,'POST','boards',{name:'Staying'},alder)).body.id;
+  const newList=(await call(page.request,'POST',`boards/${kept}/lists`,{name:'New list'},alder)).body.id;
   // The request's cutoff falls between the two boards: the first goes, the second stays.
-  hold=await holdErasure(aleemId,`(select made_at-interval '1 microsecond' from plan_board.boards where id='${kept}')`);
-  expect(await call(page.request,'PATCH',`lists/${oldList}`,{board:kept,position:1},aleem)).toEqual({status:409,body:{error:'erasing'}});
-  expect(await call(page.request,'PATCH',`lists/${newList}`,{board:old,position:1},aleem)).toEqual({status:409,body:{error:'erasing'}});
+  hold=await holdErasure(alderId,`(select made_at-interval '1 microsecond' from plan_board.boards where id='${kept}')`);
+  expect(await call(page.request,'PATCH',`lists/${oldList}`,{board:kept,position:1},alder)).toEqual({status:409,body:{error:'erasing'}});
+  expect(await call(page.request,'PATCH',`lists/${newList}`,{board:old,position:1},alder)).toEqual({status:409,body:{error:'erasing'}});
   await hold.release();
   // Once let go, the Add-on deletes the board asked for, and the list made after the request stays where it was.
   await expect.poll(async ()=>(await query(`select count(*) from plan_board.boards where id='${old}'`)).trim(),{timeout:15000}).toBe('0');
-  expect((await call(page.request,'GET',`boards/${kept}`,undefined,aleem)).body.lists.map((list:List)=>list.id)).toEqual([newList]);
+  expect((await call(page.request,'GET',`boards/${kept}`,undefined,alder)).body.lists.map((list:List)=>list.id)).toEqual([newList]);
  } finally {
   await hold?.dispose();
   await context.close();

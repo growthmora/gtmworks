@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(9);
 -- #5331: a webhook's secret put into a Vercel project is one Activity log row with the Administrator who asked as its actor, written
--- once by the plugin's own id for it. RS Learning's Owner (…01) and Manager (…02).
+-- once by the plugin's own id for it. PQ Learning's Owner (…01) and Manager (…02).
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('b5331000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead',true,'co-10000000000000000000000000000001'),
  ('b5331000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Sales Desk',false,'ag-b5331000000000000000000000000001'),

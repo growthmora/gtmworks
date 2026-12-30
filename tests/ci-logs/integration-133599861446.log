@@ -25,7 +25,7 @@
 2026-11-16T20:57:48.8628545Z ##[error]  1) [functional] › tests/app.spec.ts:201:5 › agent creates and submits a card; rejection produces a signed webhook 
     Error: apiRequestContext.get: read ECONNRESET
     Call log:
-      - → GET http://127.0.0.1:3003/api/v1/companies/rs-learning/cards?next_actor=me
+      - → GET http://127.0.0.1:3003/api/v1/companies/pq-learning/cards?next_actor=me
         - user-agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.8078.4 Safari/537.36
         - accept: */*
         - accept-encoding: gzip,deflate,br
@@ -33,8 +33,8 @@
         - cookie: sb-gtmworks-auth-token=base64-eyJhY2Nlc3NfdG9rZW4iOiJleUpoYkdjaU9pSkZVekkxTmlJc0ltdHBaQ0k2SW1JNE1USTJPV1l4TFRJeFpEZ3ROR1l5WlMxaU56RTVMV015TWpRd1lUZzBNR1E1TUNJc0luUjVjQ0k2SWtwWFZDSjkuZXlKcGMzTWlPaUpvZEhSd09pOHZNVEkzTGpBdU1DNHhPalUwTmpJeEwyRjFkR2d2ZGpFaUxDSnpkV0lpT2lJeU1EQXdNREF3TUMwd01EQXdMVEF3TURBdE1EQXdNQzB3TURBd01EQXdNREF3TURFaUxDSmhkV1FpT2lKaGRYUm9aVzUwYVdOaGRHVmtJaXdpWlhod0lq
 
 
-      253 |   const agentKey=page.locator('.section-title').filter({has:page.locator('strong',{hasText:'وكيل المحتوى'})}).first();
-      254 |   await agentKey.getByRole('button',{name:'Revoke key وكيل المحتوى'}).click();
+      253 |   const agentKey=page.locator('.section-title').filter({has:page.locator('strong',{hasText:'Cora'})}).first();
+      254 |   await agentKey.getByRole('button',{name:'Revoke key Cora'}).click();
 [excerpt: lines omitted]
 2026-11-16T20:57:48.8721992Z ##[error]  1) [functional] › tests/app.spec.ts:201:5 › agent creates and submits a card; rejection produces a signed webhook 
 
@@ -45,14 +45,14 @@
     Received: 401
 
       218 |   const headers={Authorization:'***'};
-      219 |   const root='/api/v1/companies/rs-learning/cards';
+      219 |   const root='/api/v1/companies/pq-learning/cards';
     > 220 |   const initial=await page.request.get(`${root}?next_actor=me`,{headers}); expect(initial.status()).toBe(200);
           |                                                                                                     ^
       221 |   const listing=await initial.json(); expect(Array.isArray(listing.cards)).toBe(true);
 [excerpt: lines omitted]
 2026-11-16T21:07:14.2167598Z 
-2026-11-16T21:07:14.2168561Z       253 |   const agentKey=page.locator('.section-title').filter({has:page.locator('strong',{hasText:'وكيل المحتوى'})}).first();
-2026-11-16T21:07:14.2169442Z       254 |   await agentKey.getByRole('button',{name:'Revoke key وكيل المحتوى'}).click();
+2026-11-16T21:07:14.2168561Z       253 |   const agentKey=page.locator('.section-title').filter({has:page.locator('strong',{hasText:'Cora'})}).first();
+2026-11-16T21:07:14.2169442Z       254 |   await agentKey.getByRole('button',{name:'Revoke key Cora'}).click();
 2026-11-16T21:07:14.2170200Z     > 255 |   await expect.poll(async()=> (await page.request.get(`${root}?next_actor=me`,{headers})).status()).toBe(401);
 2026-11-16T21:07:14.2170793Z           |                                                   ^
 2026-11-16T21:07:14.2171239Z       256 |
@@ -71,11 +71,11 @@
 2026-11-16T21:07:14.2176950Z     Received: 401
 2026-11-16T21:07:14.2177095Z 
 2026-11-16T21:07:14.2177578Z       218 |   const headers={Authorization:'***'};
-2026-11-16T21:07:14.2178136Z       219 |   const root='/api/v1/companies/rs-learning/cards';
+2026-11-16T21:07:14.2178136Z       219 |   const root='/api/v1/companies/pq-learning/cards';
 2026-11-16T21:07:14.2178913Z     > 220 |   const initial=await page.request.get(`${root}?next_actor=me`,{headers}); expect(initial.status()).toBe(200);
 2026-11-16T21:07:14.2179631Z           |                                                                                                     ^
 2026-11-16T21:07:14.2180239Z       221 |   const listing=await initial.json(); expect(Array.isArray(listing.cards)).toBe(true);
-2026-11-16T21:07:14.2180880Z       222 |   const title=`عمل الوكيل ${Date.now()}`;
+2026-11-16T21:07:14.2180880Z       222 |   const title=`Agent work ${Date.now()}`;
 2026-11-16T21:07:14.2182572Z       223 |   const created=await page.request.post(root,{headers:{...headers,'Idempotency-Key':`create-${Date.now()}`},data:{title,stage:Number(ideaStage),evidence:'https://example.test/evidence'}}); expect(created.status()).toBe(201);
 2026-11-16T21:07:14.2183748Z         at /home/runner/work/gtmworks/gtmworks/tests/app.spec.ts:220:101
 2026-11-16T21:07:14.2184283Z 

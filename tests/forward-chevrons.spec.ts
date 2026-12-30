@@ -82,7 +82,7 @@ async function everyArrow(page:Page) {
  await expect(picker).toHaveCount(0);
 
  // The look window's "All settings", from the Look row in the Agent's Settings.
- await page.goto(`/c/rs-learning/agents/${agent}/settings`);
+ await page.goto(`/c/pq-learning/agents/${agent}/settings`);
  await page.locator('#set-look .lk-hit').click();
  const all=page.locator('.lk-all .gw-icon');
  await expect(all).toBeVisible();
@@ -91,9 +91,9 @@ async function everyArrow(page:Page) {
 
 test('every forward chevron points right, and still does for an account whose stored language was Arabic',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${agent}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${agent}`);
  await everyArrow(page);
  await query(`update public.people set language='ar' where id='${omar}'`);
- await page.goto(`/c/rs-learning/chat/${agent}`);
+ await page.goto(`/c/pq-learning/chat/${agent}`);
  await everyArrow(page);
 });

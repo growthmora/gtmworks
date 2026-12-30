@@ -57,7 +57,7 @@ const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{
 
 test('a Member opens an Agent\'s team chat: it is made, one Run carries the words under their name, and the same chat is found again',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible();
  const made=chatOf();
  expect(made?.id).toMatch(/^local-/);
@@ -98,9 +98,9 @@ test('a Member opens an Agent\'s team chat: it is made, one Run carries the word
 
 test('two Members write in one team chat and each sees both messages with the right names',async({page,browser})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const second=await browser.newPage();
- await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(second,'manager@example.com',`/c/pq-learning/team/${lead}`);
  await send(page,'From Omar');
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar');
  // The page was opened before the send: the idle read brings the other Member's message in without a reload.
@@ -121,7 +121,7 @@ test('two Members write in one team chat and each sees both messages with the ri
 
 test('a message whose writer row is gone is shown as a Member\'s, with no name',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const run=runsIn().find(one=>String(one.input).includes('From Omar'))!;
  const delivery=(run as {deliveryId?:string}).deliveryId;
  await laneRunAsync(`delete from public.team_chat_writers where delivery_id='${delivery}'`);
@@ -140,7 +140,7 @@ test('while a Run is open the screen says the Agent is writing and draws its Ste
  // The second Step's output is one line longer than the column, so its panel takes its whole reading width (#4474).
  const read='Two plans were read from the sheet, with the price of each, what it includes, who asked for it, and when it was last changed by the team that keeps it.';
  fake.settings.liveSteps=()=>[{tool:'skills_list'},{tool:'terminal',args:{command:'cat plans.txt'},result:JSON.stringify({output:read,exit_code:0,error:null})}];
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  await send(page,'Held hello');
  // The Member's message is drawn at once, before the Engine's session holds it, and the Agent's Steps show as they happen.
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Held hello'})).toBeVisible();
@@ -164,7 +164,7 @@ test('while a Run is open the screen says the Agent is writing and draws its Ste
  expect(await stepsSeen(page)).toEqual([1]);
  // They are there after a reload, for a second Member and for a Viewer, and a Step opens to what it answered.
  await page.reload();
- const [second,viewer]=await Promise.all(['manager@example.com','viewer@example.com'].map(async email=>{ const each=await browser.newPage(); await signIn(each,email,`/c/rs-learning/team/${lead}`); return each; }));
+ const [second,viewer]=await Promise.all(['manager@example.com','viewer@example.com'].map(async email=>{ const each=await browser.newPage(); await signIn(each,email,`/c/pq-learning/team/${lead}`); return each; }));
  for(const each of [page,second,viewer]) {
   await expect(kept(each)).toHaveText(/^Used 2 tools · \d+ sec/);
   await kept(each).click();
@@ -180,16 +180,16 @@ test('two Members on one team chat see the same Steps live, a Member who comes m
  test.setTimeout(120000);
  fake.settings.writingHold=true;
  fake.settings.liveSteps=()=>[{tool:'skills_list'},{tool:'web_search'}];
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const second=await browser.newPage();
- await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(second,'manager@example.com',`/c/pq-learning/team/${lead}`);
  await send(page,'Watch together');
  const steps=(each:Page)=>each.locator('li[data-live] .steps__toggle');
  await expect(steps(page)).toHaveText('Used 2 tools',{timeout:20000});
  await expect(steps(second)).toHaveText('Used 2 tools',{timeout:20000});
  // A Viewer who opens the chat now is a late joiner: it is told the Steps that happened and no control is drawn.
  const viewer=await browser.newPage();
- await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(viewer,'viewer@example.com',`/c/pq-learning/team/${lead}`);
  await expect(steps(viewer)).toHaveText('Used 2 tools',{timeout:20000});
  await expect(viewer.locator('.composer')).toHaveCount(0);
  await expect(viewer.locator('.composer__send.is-stop')).toHaveCount(0);
@@ -201,7 +201,7 @@ test('two Members on one team chat see the same Steps live, a Member who comes m
  fake.settings.writingHold=false; fake.settings.releaseWriting(run.id); fake.settings.release(run.id);
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar',{timeout:20000});
  const back=await browser.newPage();
- await signIn(back,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(back,'manager@example.com',`/c/pq-learning/team/${lead}`);
  await expect(back.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar');
  await expect(back.locator('[data-live]')).toHaveCount(0);
  await viewer.close(); await back.close();
@@ -213,9 +213,9 @@ test('two Members on one team chat see the same Steps live, a Member who comes m
 test('a Member stops a Turn whose model is slow: the reply never arrives and both Members see who stopped it',async({page,browser})=>{
  test.setTimeout(120000);
  fake.settings.liveHold=true;
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const second=await browser.newPage();
- await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(second,'manager@example.com',`/c/pq-learning/team/${lead}`);
  const replies=()=>fake.settings.sessions.get(chatOf().id)!.messages.filter(message=>message.role==='assistant'&&String(message.content).includes('Got it')).length;
  const before=replies();
  const ran=runsIn().length;
@@ -255,9 +255,9 @@ test('a Member stops a Turn whose model is slow: the reply never arrives and bot
 test('a Viewer has no Stop, and the route refuses a Stop from a Viewer',async({page,browser})=>{
  test.setTimeout(120000);
  fake.settings.liveHold=true;
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const viewer=await browser.newPage();
- await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(viewer,'viewer@example.com',`/c/pq-learning/team/${lead}`);
  await send(page,'A held one');
  await expect(page.locator('.composer__send.is-stop')).toBeVisible({timeout:20000});
  // Its Run has begun on the Engine before the test ends (#3244): Stop shows once the page sent, while the send still goes
@@ -295,11 +295,11 @@ test('an Agent\'s question and Permission request are answered in the Team chat:
  fake.settings.reply=(_input:string,answers:unknown[],choices:unknown[])=>`Plan ${answers[0]}, publish ${choices[0]}.`;
  // The Turn is held after its answers, before its reply ends, so the cards are read while it is open.
  fake.settings.writingHold=true;
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const second=await browser.newPage();
- await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(second,'manager@example.com',`/c/pq-learning/team/${lead}`);
  const viewer=await browser.newPage();
- await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(viewer,'viewer@example.com',`/c/pq-learning/team/${lead}`);
  const before=fake.settings.teamCalls.length;
  await send(page,'Pick a plan and publish it');
  // Every Member sees the question's card, the Viewer too, with no way to answer it.
@@ -349,9 +349,9 @@ test('a Member attaches, pastes and drops a file with a Team chat message: the A
  // The Agent answers with the words of the file the Engine read for its turn.
  fake.settings.reply=(input:string)=>{ const read=/--- Attached Context ---[\s\S]*?```\n([^\n]*)/.exec(input)?.[1]; return read?`Read: ${read}`:'No file.'; };
  const before=await kept();
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const second=await browser.newPage();
- await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(second,'manager@example.com',`/c/pq-learning/team/${lead}`);
  const box=page.getByLabel('Message',{exact:true});
  // The picker, a paste and a drop each go through the shared step (tests/composer-files.ts, #3924): it gives the file only
  // once the composer is free of the message before, and waits for the file's tile, so Enter never races the draw (#3883).
@@ -398,7 +398,7 @@ test('a Member attaches, pastes and drops a file with a Team chat message: the A
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Together 2084',{timeout:30000});
  // A Viewer has no box to attach with, and the route refuses a message with a file from a Viewer.
  const viewer=await browser.newPage();
- await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(viewer,'viewer@example.com',`/c/pq-learning/team/${lead}`);
  await expect(viewer.locator('.composer')).toHaveCount(0);
  const runs=runsIn().length; const staged=fake.settings.chat.staged.size; const copies=uploads();
  const refused=await viewer.request.post('/api/team-chat',{multipart:{company,agent:lead,message:'not allowed',sendKey:randomUUID(),files:{name:'v.txt',mimeType:'text/plain',buffer:Buffer.from('viewer file')}}});
@@ -421,7 +421,7 @@ test('a Member attaches, pastes and drops a file with a Team chat message: the A
 test('a turn the Agent could not answer stops saying it is writing, and says it was not answered',async({page})=>{
  test.setTimeout(120000);
  fake.settings.ending='failed';
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  await send(page,'Unanswered hello');
  await expect(page.getByText('The Agent did not answer')).toBeVisible({timeout:15000});
  await expect(page.locator('.composer__send.is-stop')).toHaveCount(0);
@@ -438,7 +438,7 @@ test('a turn the Agent could not answer stops saying it is writing, and says it 
 test('a turn a rate limit ended says so under the message, with when the limit resets and a Try again',async({page})=>{
  test.setTimeout(120000);
  fake.settings.ending='failed'; fake.settings.failureSurface={code:'rate_limit',resets_at:Math.round(Date.now()/1000)+3600};
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  await send(page,'Limited hello');
  const limit=page.locator('[data-outcome=rate-limit]');
  await expect(limit).toContainText('hit its provider’s rate limit. The limit resets at',{timeout:15000});
@@ -462,7 +462,7 @@ test('a failed turn whose live end comes after the page read it as not answered 
   held=true; await said;
   await route.fulfill({status:200,contentType:'application/x-ndjson',body:`${JSON.stringify({wait:'Thinking'})}\n${JSON.stringify({end:'ended',outcome:'failed'})}\n`});
  });
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  await send(page,'Unanswered again');
  const note=page.getByText('The Agent did not answer');
  await expect(note).toBeVisible({timeout:15000});
@@ -488,7 +488,7 @@ test('a failed turn whose live end comes after the page read it as not answered 
 test('a read sent before the send answered does not end the Run, and the failed turn still says it was not answered',async({page})=>{
  test.setTimeout(120000);
  fake.settings.ending='failed';
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  let readOut=()=>{}; const readSent=new Promise<void>(resolve=>{ readOut=resolve; });
  let sendDone=()=>{}; const sendAnswered=new Promise<void>(resolve=>{ sendDone=resolve; });
  let sending=false; let early=false;
@@ -516,9 +516,9 @@ test('a read sent before the send answered does not end the Run, and the failed 
 test('a failed turn is said under its own message, while another Member\'s newer message goes on being answered',async({page,browser})=>{
  test.setTimeout(150000);
  fake.settings.ending='failed'; fake.settings.liveHold=true;
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const second=await browser.newPage();
- await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(second,'manager@example.com',`/c/pq-learning/team/${lead}`);
  await send(page,'Omar lost hello');
  const runOf=(words:string)=>runsIn().find(run=>String(run.input).endsWith(words));
  await expect.poll(()=>runOf('Omar lost hello')?.turnStarted,{timeout:20000}).toBe(true);
@@ -558,7 +558,7 @@ test('a failed turn is said under its own message, while another Member\'s newer
 test('a read of the earlier Run answered after a newer send keeps following the newer Run, whose failure is said',async({page})=>{
  test.setTimeout(150000);
  fake.settings.liveHold=true;
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const runOf=(words:string)=>runsIn().find(run=>String(run.input).endsWith(words));
  await send(page,'First of two');
  await expect.poll(()=>runOf('First of two')?.turnStarted,{timeout:20000}).toBe(true);
@@ -607,9 +607,9 @@ const lostHello=async(page:Page,words:string)=>{
 test('a message whose Run fails before the model is called says why under it at once, and a reload keeps it',async({page})=>{
  test.setTimeout(120000);
  fake.settings.ending='failed'; fake.settings.failure=noCredentialsError;
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const {mine,line}=await lostHello(page,'Never stored hello');
- await expect(line.getByRole('link',{name:'Check the agent’s model in Providers'})).toHaveAttribute('href',/\/c\/rs-learning\/settings/);
+ await expect(line.getByRole('link',{name:'Check the agent’s model in Providers'})).toHaveAttribute('href',/\/c\/pq-learning\/settings/);
  await page.reload();
  await expect(mine).toHaveCount(1);
  await expect(line).toBeVisible();
@@ -624,13 +624,13 @@ test('a message whose Run fails before the model is called says why under it at 
 test('a Member whose message was never stored is told to ask, and another Member\'s newer message is answered with no mark',async({page,browser})=>{
  test.setTimeout(150000);
  fake.settings.ending='failed'; fake.settings.failure=noCredentialsError;
- await signIn(page,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'manager@example.com',`/c/pq-learning/team/${lead}`);
  const {line}=await lostHello(page,'Nour never stored');
  await expect(line).toContainText('Ask an Administrator of the company to check it in Settings.');
  await expect(line.getByRole('link')).toHaveCount(0);
  fake.settings.ending='completed'; fake.settings.failure=undefined; fake.settings.liveHold=true;
  const second=await browser.newPage();
- await signIn(second,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(second,'omar@example.com',`/c/pq-learning/team/${lead}`);
  await send(second,'Omar after the loss');
  const omars=page.locator('.msg[data-author=person]').filter({hasText:'Omar after the loss'});
  await expect(omars).toBeVisible({timeout:20000});
@@ -646,7 +646,7 @@ test('a Member whose message was never stored is told to ask, and another Member
 
 test('a Viewer reads the team chat and cannot write in it',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'viewer@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'viewer@example.com',`/c/pq-learning/team/${lead}`);
  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible();
  await expect(page.locator('.composer')).toHaveCount(0);
  // The chat's own line, where the composer would be: the sidebar's empty Chats panel says view-only too (#4072).
@@ -678,7 +678,7 @@ test('a Viewer reads the team chat and cannot write in it',async({page})=>{
 test('the live read of a team chat answers only for an Agent the reader is shown, of their own Company, and attaches nothing for any other',async({page})=>{
  test.setTimeout(120000);
  // Signed in on a page that opens no team chat, so no watch of this page's own is among the count.
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const open=()=>fake.settings.teamWatches.filter(watch=>watch.socket.readyState===1).length;
  // A watch an earlier case left ends a moment after its last reader went.
  await expect.poll(open,{timeout:15000}).toBe(0);
@@ -697,7 +697,7 @@ test('the live read of a team chat answers only for an Agent the reader is shown
 
 test('a message from a profile that is no Agent is a line naming it, and a turn of a kind not drawn yet is a plain line, never hidden',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  // Another profile's message, as the Engine stores it in the chat (bot_mode_dm.py): a user turn gtmworks did not write, so
  // it has no writer's row. A profile that is no Agent of the Company is named by its handle (#1031); the Engine's head is
  // never drawn. A user turn of no shape gtmworks draws is a plain line. (A Routine's result is drawn as that Routine's
@@ -713,7 +713,7 @@ test('a message from a profile that is no Agent is a line naming it, and a turn 
 
 test('a chat its Engine compacted shows one closed line for the summary, and the Member\'s message carried with it under their name',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  // #4624: the Engine folded its summary into the messages it carried forward, stored as the pinned release stores them: a
  // Member's own message behind the summary, then a request it wrote again after the compaction as it was not finished.
  const at=Date.now()/1000; const delivery=randomUUID().replaceAll('-','');
@@ -750,7 +750,7 @@ test('a chat its Engine compacted shows one closed line for the summary, and the
 
 test('a chat longer than one page opens on its newest and reads earlier messages on scrolling up',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const chat=chatOf();
  const messages=fake.settings.sessions.get(chat.id)!.messages;
  for(let n=1;n<=55;n++) messages.push({role:'user',content:`Message from 🤖 Alpha Writer (@alpha): Old line ${n}.`,timestamp:Date.now()/1000-1000+n,display_kind:'internal_notification'});
@@ -769,7 +769,7 @@ test('a starter fills the box with its words for the Agent, and sends nothing un
  test.setTimeout(120000);
  const runs=fake.settings.runs.length;
  // The long chat already has messages: its starters are gone (#3978).
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  await expect(page.locator('.turns > li').first()).toBeVisible();
  await expect(page.getByRole('group',{name:'Start from'})).toHaveCount(0);
  // A new Agent's chat has no message yet: its starters fill the box, and sending the first message hides them for good.
@@ -777,7 +777,7 @@ test('a starter fills the box with its words for the Agent, and sends nothing un
  const profile=`ag-${fresh.replaceAll('-','')}`;
  await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${fresh}','${company}','${randomUUID()}','Nada',false,'${profile}')`);
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- await page.goto(`/c/rs-learning/team/${fresh}`);
+ await page.goto(`/c/pq-learning/team/${fresh}`);
  const starters=page.getByRole('group',{name:'Start from'});
  await expect(starters.getByRole('button')).toHaveText(['Set priorities','Plan a campaign','Review a draft']);
  await starters.getByRole('button',{name:'Plan a campaign'}).click();
@@ -798,16 +798,16 @@ test('a starter fills the box with its words for the Agent, and sends nothing un
 test('the pen opens the Member\'s private Conversation with the Agent, which still has live steps and Stop',async({page})=>{
  test.setTimeout(120000);
  const runs=fake.settings.runs.length;
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  // Pressing the Agent opens its Team chat (#2080); the pen on its face opens a new private Conversation.
  await page.locator('.sidebar .agent-tile').filter({hasText:'Mona'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/team\/[0-9a-f-]{36}$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/team\/[0-9a-f-]{36}$/);
  await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Mona'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/chat\/[0-9a-f-]{36}$/);
  // The private Conversation's message is a Turn on the Engine's socket, not a Run (#1511): its own lines call a tool and
  // then hold the Turn before its reply (tests/fake-hermes-socket.mjs: CALL, HOLD), so its Step and Stop are seen live.
  await send(page,'A private hello\nCALL web_search {"query":"leads"}\nHOLD');
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
  const conversation=page.url().split('/').at(-1)!;
  const live=async ()=>{ const stored=String((await laneRowsAsync(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id);
   return ([...fake.settings.chat.live.values()] as {stored:string,live:string,running:boolean}[]).find(chat=>chat.stored===stored); };
@@ -830,8 +830,8 @@ test('a team chat whose first read fails draws itself when the next read lands, 
  let failing=true; let reads=0;
  fake.settings.messagesFail=()=>{ reads++; return failing; };
  try {
-  const loaded=page.waitForResponse(response=>response.request().resourceType()==='document'&&response.status()===200&&new URL(response.url()).pathname===`/c/rs-learning/team/${lead}`);
-  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+  const loaded=page.waitForResponse(response=>response.request().resourceType()==='document'&&response.status()===200&&new URL(response.url()).pathname===`/c/pq-learning/team/${lead}`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
   const first=await loaded;
   expect(await first.text(),'the server drew the line for its failed first read').toContain('The team chat could not be read.');
   failing=false; const before=reads;
@@ -849,7 +849,7 @@ test('a team chat whose first read failed offers Try again, which reads it at on
  let failing=true; let reads=0;
  fake.settings.messagesFail=()=>{ reads++; return failing; };
  try {
-  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
   const button=page.getByRole('button',{name:'Try again'});
   await expect(button).toBeVisible();
   await expect(page.locator('.note[data-outcome="unread"]')).toContainText('The team chat could not be read.');
@@ -868,7 +868,7 @@ test('a team chat whose first read failed offers Try again, which reads it at on
 // its own work folder, and by a name alone on its line for one in the same folder. Every reader of the chat opens them.
 test('the files an Agent names in a team chat are a chip, and an image that opens large, for every Member and a Viewer, and no path is drawn',async({page,browser})=>{
  test.setTimeout(180000);
- const html=Buffer.from('<!doctype html><title>Trial</title><h1>صفحة التجربة</h1>'); const pdf=Buffer.from('%PDF-1.4 the page\n%%EOF\n');
+ const html=Buffer.from('<!doctype html><title>Trial</title><h1>The trial page</h1>'); const pdf=Buffer.from('%PDF-1.4 the page\n%%EOF\n');
  // An image tall enough to move the chat's end when it comes in.
  await page.goto('/'); const png=await page.screenshot();
  const folder=`/opt/data/work/${mainProfile}/design`; const made={'page.html':html,'page.png':png,'page.pdf':pdf};
@@ -877,10 +877,10 @@ test('the files an Agent names in a team chat are a chip, and an image that open
  fake.settings.files.set(`/opt/data/work/${mainProfile}/attachments`,[{name:'private.png',size:png.length}]);
  for(const [name,body] of Object.entries(made)) fake.settings.fileBytes.set(`${folder}/${name}`,{body,type:'application/octet-stream'});
  fake.settings.fileBytes.set(`/opt/data/work/${mainProfile}/attachments/private.png`,{body:png,type:'image/png'});
- fake.settings.reply=()=>`الصفحة جاهزة:\n/work/${mainProfile}/design/page.html\nوفي نفس الفولدر:\n- page.png\n- page.pdf\n- draft.pdf\n/work/${mainProfile}/attachments/private.png`;
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
- await send(page,'ابعت الصفحة');
- const replyIn=(on:Page)=>on.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:'الصفحة جاهزة'});
+ fake.settings.reply=()=>`The page is ready:\n/work/${mainProfile}/design/page.html\nAnd in the same folder:\n- page.png\n- page.pdf\n- draft.pdf\n/work/${mainProfile}/attachments/private.png`;
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
+ await send(page,'Send me the page');
+ const replyIn=(on:Page)=>on.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:'The page is ready'});
  const opens=async(on:Page)=>{
   const reply=replyIn(on);
   await expect(reply).toHaveCount(1,{timeout:20000});
@@ -893,7 +893,7 @@ test('the files an Agent names in a team chat are a chip, and an image that open
   expect(await on.locator('main .turns').innerHTML()).not.toMatch(/\/work\/|\/opt\/data|co-1000/);
   for(const [name,body] of [['page.html',html],['page.pdf',pdf]] as const) {
    const href=(await reply.locator('a.file-chip',{hasText:name}).getAttribute('href'))!;
-   expect(href).toMatch(new RegExp(`^/c/rs-learning/files/team/${lead}/f\\d+-\\d+$`));
+   expect(href).toMatch(new RegExp(`^/c/pq-learning/files/team/${lead}/f\\d+-\\d+$`));
    const download=await on.request.get(href);
    expect(download.status()).toBe(200);
    // An HTML page is downloaded, never run on the app's own address.
@@ -918,7 +918,7 @@ test('the files an Agent names in a team chat are a chip, and an image that open
  for(const email of ['manager@example.com','viewer@example.com']) {
   const context=await browser.newContext({viewport:{width:390,height:844}}); const other=await context.newPage();
   try {
-   await signIn(other,email,`/c/rs-learning/team/${lead}`);
+   await signIn(other,email,`/c/pq-learning/team/${lead}`);
    expect(await opens(other)).toBe(href);
    expect(await other.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'nothing runs off the phone').toBe(true);
   } finally { await context.close(); }
@@ -927,11 +927,11 @@ test('the files an Agent names in a team chat are a chip, and an image that open
  const flow=await outsideAssistantTokens(browser,'omar@example.com','Claude');
  const client=await connectOutsideAssistant(flow.tokens.access_token);
  try {
-  const result=await client.callTool({name:'read_team_chat',arguments:{company:'rs-learning',agent:lead}});
+  const result=await client.callTool({name:'read_team_chat',arguments:{company:'pq-learning',agent:lead}});
   const text=(result.content as Array<{type:string,text?:string}>).find(part=>part.type==='text')?.text||'';
   expect(result.isError,text).toBeFalsy();
   const messages=JSON.parse(text).messages as Array<{body:string,files?:{name:string}[],missed?:string[]}>;
-  const told=messages.filter(message=>message.body.includes('الصفحة جاهزة'));
+  const told=messages.filter(message=>message.body.includes('The page is ready'));
   expect(told.map(message=>[message.files?.map(file=>file.name),message.missed])).toEqual([[['page.html','page.png','page.pdf'],['private.png']]]);
   expect(text).not.toContain('/work/');
  } finally { await client.close(); await flow.context.close(); }
@@ -962,7 +962,7 @@ test('the files an Agent names in a team chat are a chip, and an image that open
 test('a stored message whose Run failed is still not answered after a reload, with nobody writing',async({page})=>{
  test.setTimeout(120000);
  fake.settings.ending='failed'; fake.settings.failure=creditExhaustedError;
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  await send(page,'Stored and refused');
  const mine=page.locator('.msg[data-author=person]').filter({hasText:'Stored and refused'});
  const line=mine.locator('[data-outcome=no-credit]');
@@ -991,7 +991,7 @@ test('a stored message whose Run failed is still not answered after a reload, wi
 test('a message with a file the Agent did not answer goes again, its file with it, by one press',async({page})=>{
  test.setTimeout(120000);
  fake.settings.ending='failed';
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  await giveFile(page.locator('.composer'),'pick',{name:'monday.txt',type:'text/plain',body:'Launch on Monday'});
  await send(page,'When by this brief?');
  const mine=page.locator('.msg[data-author=person]').filter({hasText:'When by this brief?'});
@@ -1011,7 +1011,7 @@ test('a Turn a Member stops keeps the Steps it made before the stop, beside who 
  test.setTimeout(120000);
  fake.settings.writingHold=true;
  fake.settings.liveSteps=()=>[{tool:'skills_list'}];
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  await send(page,'Stop after a Step');
  await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
  await watchSteps(page);
@@ -1035,9 +1035,9 @@ test(`on ${screen}, an image a Member sends is drawn as they press Send, and a s
  await page.setViewportSize(size);
  // An image of the browser's own making, wider than its place.
  const shot=Buffer.from(await page.evaluate(()=>{ const canvas=Object.assign(document.createElement('canvas'),{width:640,height:400}); const paint=canvas.getContext('2d')!; paint.fillStyle='#2a8c6a'; paint.fillRect(0,0,640,400); return canvas.toDataURL('image/png').split(',')[1]; }),'base64');
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const second=await browser.newPage({viewport:size});
- await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(second,'manager@example.com',`/c/pq-learning/team/${lead}`);
  await expect(second.getByLabel('Message',{exact:true})).toBeVisible();
  await second.evaluate(()=>{ (window as unknown as {stayed:boolean}).stayed=true; });
  await giveFile(page.locator('.composer'),'pick',{name:'shop front.png',type:'image/png',body:shot});
@@ -1073,7 +1073,7 @@ test(`on ${screen}, an image a Member sends is drawn as they press Send, and a s
  expect(await second.evaluate(()=>(window as unknown as {stayed?:boolean}).stayed),'not reloaded').toBe(true);
  expect(await seen.evaluate(element=>[element.clientWidth,element.clientHeight]),'the same place on both screens').toEqual(place);
  const href=(await theirs.locator('a.file-thumb').getAttribute('href'))!;
- expect(href).toMatch(new RegExp(`^/c/rs-learning/files/team/${lead}/f\\d+-0$`));
+ expect(href).toMatch(new RegExp(`^/c/pq-learning/files/team/${lead}/f\\d+-0$`));
  expect(Buffer.from(await (await second.request.get(href)).body())).toEqual(shot);
  expect(await theirs.innerHTML()).not.toMatch(/@file:|attachments\/|\/opt\/data/);
  // Stored, the sender's own image is the one drawn at the press, in the same place, and opens the stored file.
@@ -1088,7 +1088,7 @@ test(`on ${screen}, an image a Member sends is drawn as they press Send, and a s
 // #4771: last, so the messages the tests before it count on stay on the newest page.
 test('a reference typed in a Team chat goes to the Agent as words the Engine reads nothing for, and the chat shows it as it was typed',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const typed='Read @file:brief.md and @folder:plans, then @diff';
  await send(page,typed);
  const named=()=>runsIn().find(run=>String(run.input).includes('brief.md'));
@@ -1124,9 +1124,9 @@ const typed=async(page:Page,text:string,{listed=false}={})=>{
 test('a Contributor types "/" in the Team chat, runs a Skill, and a second Member reads it under their name with the Agent\'s reply (#4476)',async({page,browser})=>{
  test.setTimeout(120000);
  await giveContributor();
- await signIn(page,'reviewer@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/team/${lead}`);
  const second=await browser.newPage();
- await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(second,'manager@example.com',`/c/pq-learning/team/${lead}`);
  const box=page.getByLabel('Message',{exact:true}); const shown=commandList(page);
  await box.fill('/');
  await expect(shown.getByRole('option',{name:/\/launch-report/})).toBeVisible({timeout:20000});
@@ -1168,9 +1168,9 @@ test('a Manager\'s command is refused to a Contributor who types or posts it by 
  test.setTimeout(120000);
  await giveContributor();
  fake.settings.chat.outputs.set('bundles','No bundles yet, say 4476.'); fake.settings.chat.outputs.set('cron','Nothing scheduled.');
- await signIn(page,'reviewer@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/team/${lead}`);
  const second=await browser.newPage();
- await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(second,'manager@example.com',`/c/pq-learning/team/${lead}`);
  const ran=()=>fake.settings.chat.ran.length; const runs=runsIn().length; const asked=ran();
  const box=page.getByLabel('Message',{exact:true});
  await expect(box).toBeVisible({timeout:20000});
@@ -1200,7 +1200,7 @@ test('a Manager\'s command is refused to a Contributor who types or posts it by 
  expect(held).toHaveLength(0);
  // A Viewer: no box, no list, and nothing run by hand.
  await second.close(); const viewer=await browser.newPage();
- await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(viewer,'viewer@example.com',`/c/pq-learning/team/${lead}`);
  await expect(viewer.locator('main .ro-line')).toBeVisible({timeout:20000});
  await expect(viewer.locator('.composer')).toHaveCount(0);
  expect((await viewer.request.get(`/api/team-chat-commands?company=${company}&agent=${lead}`)).status()).toBe(403);
@@ -1212,7 +1212,7 @@ test('a command typed while a Turn runs, or that the Engine does not take, says 
  test.setTimeout(120000);
  await giveContributor();
  fake.settings.liveHold=true;
- await signIn(page,'reviewer@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/team/${lead}`);
  await send(page,'Hold for the command');
  await expect.poll(()=>runsIn().filter(run=>run.input.endsWith(': Hold for the command')&&run.turnStarted).length,{timeout:20000}).toBe(1);
  const box=page.getByLabel('Message',{exact:true});
@@ -1244,7 +1244,7 @@ test('messages sent while the Agent writes a long reply wait under it, in sight,
  fake.settings.writingHold=true;
  const words=(name:string)=>Array.from({length:30},(_,at)=>`${name} ${at+1}: what the cafe should do that week, and why it matters.`).join('\n\n');
  fake.settings.liveSteps=()=>[{tool:'skills_list'}];
- await signIn(page,'reviewer@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/team/${lead}`);
  const turns=page.locator('ol.turns > li'); const said=(text:string)=>turns.filter({has:page.locator('.bubble--user',{hasText:text})});
  const order=async()=>turns.evaluateAll(all=>all.slice(-6).map(turn=>turn.hasAttribute('data-live')?'live':turn.getAttribute('data-author')==='person'?turn.querySelector('.bubble--user')?.textContent??'':'reply'));
  await send(page,words('Week'));
@@ -1270,7 +1270,7 @@ test('an Agent\'s thinking and Steps are drawn in the order they happened live, 
  test.setTimeout(120000);
  fake.settings.writingHold=true;
  fake.settings.liveSteps=()=>[{tool:'skills_list',thought:'Look at what I know first.'},{tool:'web_search',thought:'Now the prices.'}];
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  await send(page,'Think in order');
  const order=['thinking','Used 1 tool','thinking','Used 1 tool','words'];
  await expect.poll(()=>turnOrder(page),{timeout:20000}).toEqual(order);
@@ -1284,7 +1284,7 @@ test('an Agent\'s thinking and Steps are drawn in the order they happened live, 
  expect(await turnOrder(page)).toEqual(order);
  // Read again, and by another Member, the thinking is still there and opens to its own words, each in its place.
  await page.reload();
- const second=await browser.newPage(); await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ const second=await browser.newPage(); await signIn(second,'manager@example.com',`/c/pq-learning/team/${lead}`);
  for(const each of [page,second]) {
   await expect.poll(()=>turnOrder(each),{timeout:20000}).toEqual(order);
   const reply=each.locator('ol.turns > li').last();

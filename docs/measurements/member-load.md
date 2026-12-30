@@ -53,7 +53,7 @@ load, outside action or added infrastructure is used.
 **The workload** (`tests/member-load/workload.ts`):
 
 - **Agents.** Two, Lead (the main Agent) and Mona, each on an Engine profile of its own.
-- **Members.** Each in a browser context of their own, signed in as a seeded Member of RS Learning. Each private
+- **Members.** Each in a browser context of their own, signed in as a seeded Member of PQ Learning. Each private
   Conversation, with one of the two Agents in turn, is made the product's way and holds three earlier messages and
   replies: its Engine session is a populated one. Mona is shared with every Member of the run, as an Owner shares an
   Agent.

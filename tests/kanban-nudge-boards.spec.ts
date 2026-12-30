@@ -9,9 +9,9 @@ import { signIn } from './sign-in';
 // A late answer after a switch neither moves the Member's choice, nor draws the old board, nor asks again. Another Member's
 // choice is their own, and the Engine's own current board is never switched. A slug the Engine would not read, or a board
 // it does not have, dispatches nothing and is not told as asked.
-const rs='10000000-0000-0000-0000-000000000001';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
-const kanban='/c/rs-learning/work/kanban';
+const pq='10000000-0000-0000-0000-000000000001';
+const pqProfile=`co-${pq.replaceAll('-','')}`;
+const kanban='/c/pq-learning/work/kanban';
 const slugs=['default','launch','content'] as const;
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const waiting:Record<string,string>={};
@@ -41,12 +41,12 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  await laneRunAsync(`do $$ begin
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);
  fake.settings.kanban.makeBoard({slug:'launch',name:'Launch'});
  fake.settings.kanban.makeBoard({slug:'content',name:'Content'});
- for(const slug of slugs) waiting[slug]=board(slug).task({title:`Waiting on ${slug}`,status:'ready',assignee:rsProfile}).id;
+ for(const slug of slugs) waiting[slug]=board(slug).task({title:`Waiting on ${slug}`,status:'ready',assignee:pqProfile}).id;
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
@@ -66,7 +66,7 @@ test('each press dispatches the board chosen at that moment, and only its Task s
  expect(states()).toEqual({default:'ready',launch:'running',content:'running'});
 
  // Back to Launch, where new work waits: the second visit starts it, and still nothing on the default board.
- const again=board('launch').task({title:'More launch work',status:'ready',assignee:rsProfile}).id;
+ const again=board('launch').task({title:'More launch work',status:'ready',assignee:pqProfile}).id;
  await choose(page,'Launch');
  expect((await nudge(page)).status()).toBe(200);
  expect(statusOf('launch',again)).toBe('running');
@@ -82,8 +82,8 @@ test('each press dispatches the board chosen at that moment, and only its Task s
 
 test('a late answer after a switch keeps the new choice and its board, and asks for no second tick',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
- const late=board('launch').task({title:'Late launch work',status:'ready',assignee:rsProfile}).id;
- const content=board('content').task({title:'Content work that waits',status:'ready',assignee:rsProfile}).id;
+ const late=board('launch').task({title:'Late launch work',status:'ready',assignee:pqProfile}).id;
+ const content=board('content').task({title:'Content work that waits',status:'ready',assignee:pqProfile}).id;
  // What each board draws: a Task with no Agent, which no tick starts, named after its board.
  board('content').task({title:'Drawn on Content',status:'ready'}); board('launch').task({title:'Drawn on Launch',status:'ready'});
  await signIn(page,'omar@example.com',kanban);
@@ -116,8 +116,8 @@ test('a late answer after a switch keeps the new choice and its board, and asks 
 
 test('another Member\'s choice is their own: each press dispatches the presser\'s board',async({page,browser})=>{
  await page.setViewportSize({width:1440,height:900});
- const mine=board('launch').task({title:'Omar\'s launch work',status:'ready',assignee:rsProfile}).id;
- const theirs=board('default').task({title:'The Contributor\'s default work',status:'ready',assignee:rsProfile}).id;
+ const mine=board('launch').task({title:'Omar\'s launch work',status:'ready',assignee:pqProfile}).id;
+ const theirs=board('default').task({title:'The Contributor\'s default work',status:'ready',assignee:pqProfile}).id;
  await signIn(page,'omar@example.com',kanban);
  await choose(page,'Launch');
  const other=await browser.newContext({viewport:{width:1440,height:900}}); const contributor=await other.newPage();
@@ -138,8 +138,8 @@ test('another Member\'s choice is their own: each press dispatches the presser\'
 });
 
 test('a board the Engine would not read, or no longer has, dispatches nothing and says so; a Viewer is refused',async({page})=>{
- const left=board('content').task({title:'Content work left alone',status:'ready',assignee:rsProfile}).id;
- const home=board('default').task({title:'Default work left alone',status:'ready',assignee:rsProfile}).id;
+ const left=board('content').task({title:'Content work left alone',status:'ready',assignee:pqProfile}).id;
+ const home=board('default').task({title:'Default work left alone',status:'ready',assignee:pqProfile}).id;
  fake.settings.kanban.makeBoard({slug:'brief',name:'Brief'});
  await signIn(page,'omar@example.com',kanban);
  const before=dispatches().length;
@@ -157,11 +157,11 @@ test('a board the Engine would not read, or no longer has, dispatches nothing an
  await page.unroute('**/api/board/dispatch*');
  await expect(page.getByText('That board is gone, so nothing was started.')).toBeVisible();
  expect(dispatches().slice(before)).toEqual(['/api/plugins/kanban/dispatch?board=brief']);
- const bad=await page.request.post('/api/board/dispatch?board=Not%20a%20board!',{data:{company:rs}});
+ const bad=await page.request.post('/api/board/dispatch?board=Not%20a%20board!',{data:{company:pq}});
  expect(bad.status()).toBe(400);
  expect(await bad.json()).toEqual({error:'boardInvalid'});
  expect(dispatches().length).toBe(before+1);
- const gone=await page.request.post('/api/board/dispatch?board=nowhere',{data:{company:rs}});
+ const gone=await page.request.post('/api/board/dispatch?board=nowhere',{data:{company:pq}});
  expect(gone.status()).toBe(404);
  expect(await gone.json()).toEqual({error:'boardGone'});
  // The Engine was asked for that board alone, answered its 404, and no Task started on any board.
@@ -171,7 +171,7 @@ test('a board the Engine would not read, or no longer has, dispatches nothing an
  // A Viewer's press on a named board is refused before the Engine hears of it.
  await page.context().clearCookies();
  await signIn(page,'viewer@example.com',kanban);
- const refused=await page.request.post('/api/board/dispatch?board=content',{data:{company:rs}});
+ const refused=await page.request.post('/api/board/dispatch?board=content',{data:{company:pq}});
  expect(refused.status()).toBe(403);
  // A Company the Viewer is no Member of is the guard's own 404, a different word, so the page never calls it a board gone.
  const stranger=await page.request.post('/api/board/dispatch?board=launch',{data:{company:'10000000-0000-0000-0000-000000000003'}});

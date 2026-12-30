@@ -12,7 +12,7 @@ import { signIn } from './sign-in';
 // behind it: at three widths, in English and Arabic; for a reader who may not open the Task, on the page and through an Agent; that the
 // whiteboard's rows keep nothing of it; and what the answer for a hundred finished Tasks weighs. Which Decision and when are
 // whiteboard-came-back.test.mjs's, and every kind of answer in the panel components/whiteboard-came-back.test.tsx's.
-const company = '10000000-0000-0000-0000-000000000001'; const list = '/c/rs-learning/work/whiteboards'; const manager = '20000000-0000-0000-0000-000000000002';
+const company = '10000000-0000-0000-0000-000000000001'; const list = '/c/pq-learning/work/whiteboards'; const manager = '20000000-0000-0000-0000-000000000002';
 const profile = `co-${company.replaceAll('-', '')}`; const [mona, payroll] = [randomUUID(), randomUUID()]; const profileOf = (agent: string) => `ag-${agent.replaceAll('-', '')}`;
 let fake: Awaited<ReturnType<typeof fakeHermes>>;
 test.describe.configure({ mode: 'default' });

@@ -15,13 +15,13 @@ import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 // New task (#1161) offers the lines and Whole company as a choice, never a typed name, starting on the line the board
 // is filtered by; the server refuses a slug that is not one of the Company's lines.
 const query=(sql:string)=>laneRunAsync(sql);
-const rs='10000000-0000-0000-0000-000000000001';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
-const space=`cs-${rs.replaceAll('-','')}`;
+const pq='10000000-0000-0000-0000-000000000001';
+const pqProfile=`co-${pq.replaceAll('-','')}`;
+const space=`cs-${pq.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const omar=`(select id from auth.users where email='omar@example.com')`;
-const board='/c/rs-learning/work/kanban';
-const lines=[{slug:'rs-learning',name:'RS Learning',description:'The online platform.'},{slug:'offline-courses',name:'Offline courses',description:'Workshops in Cairo.'}];
+const board='/c/pq-learning/work/kanban';
+const lines=[{slug:'pq-learning',name:'PQ Learning',description:'The online platform.'},{slug:'offline-courses',name:'Offline courses',description:'Workshops in Cairo.'}];
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const cards:Record<string,string>={};
 const tenantOf=(title:string)=>fake.settings.kanban.tasks.find(found=>found.title===title)?.tenant??null;
@@ -31,18 +31,18 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  await query(`do $$ begin
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
-   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','20000000-0000-0000-0000-000000000004','${ads}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${pq}','Ads',false,'${adsProfile}');
+   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${pq}','20000000-0000-0000-0000-000000000004','${ads}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);
- fake.settings.profiles.set(rsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- await giveSharedSpace(fake,rs,{key:null});
+ fake.settings.profiles.set(pqProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ await giveSharedSpace(fake,pq,{key:null});
  fake.settings.skills.set(space,new Map(lockedSkills.map(({name,content})=>[name,content])));
  setLines(lines);
  const put=(name:string,fields:Record<string,unknown>)=>{ cards[name]=fake.settings.kanban.task({status:'todo',assignee:adsProfile,...fields}).id; };
- put('platform',{title:'January platform offer',tenant:'rs-learning'});
+ put('platform',{title:'January platform offer',tenant:'pq-learning'});
  put('whole',{title:'Fix the Odoo invoices'});
  put('old',{title:'Spring launch ads',tenant:'Spring launch'});
 });
@@ -61,29 +61,29 @@ test('the board offers every line, Whole company and a name that is not a line, 
  await signIn(page,'omar@example.com',board);
  await expect(cardOn(page,cards.platform)).toBeVisible();
  // Each Card shows its line on its tile: a line by its name, an old name marked as not a line.
- await expect(cardOn(page,cards.platform).locator('.card-line')).toHaveText('RS Learning');
+ await expect(cardOn(page,cards.platform).locator('.card-line')).toHaveText('PQ Learning');
  // A Task of the whole Company has no line to say on its tile (#4457); its window says it.
  await expect(cardOn(page,cards.whole).locator('.card-line')).toHaveCount(0);
  await expect(cardOn(page,cards.old).locator('.card-line')).toHaveText('Spring launchnot a line');
- await expect(page.getByRole('article',{name:/^January platform offer.*Business line: RS Learning/})).toBeVisible();
+ await expect(page.getByRole('article',{name:/^January platform offer.*Business line: PQ Learning/})).toBeVisible();
  const all=await shownCards(page).count();
  await filterButton(page).click();
- await expect(page.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio')).toHaveText(['All lines','RS Learning','Offline courses','Whole company','Spring launchnot a line']);
- await page.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio',{name:'RS Learning'}).click();
+ await expect(page.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio')).toHaveText(['All lines','PQ Learning','Offline courses','Whole company','Spring launchnot a line']);
+ await page.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio',{name:'PQ Learning'}).click();
  await expect(shownCards(page)).toHaveCount(1);
  await expect(cardOn(page,cards.platform)).toBeVisible();
- await expect(filterButton(page,'Business line: RS Learning')).toBeFocused();
+ await expect(filterButton(page,'Business line: PQ Learning')).toBeFocused();
  // A Card made while a line is chosen is made in it: its tenant is the line's slug.
  await page.getByRole('button',{name:'New task'}).click();
  const dialog=page.getByRole('dialog',{name:'New task'});
- await expect(dialog.getByRole('button',{name:'Business line: RS Learning'})).toBeVisible();
+ await expect(dialog.getByRole('button',{name:'Business line: PQ Learning'})).toBeVisible();
  await expect(dialog).not.toContainText('Project');
  await expect(dialog.locator('input[type="text"], textarea')).toHaveCount(3);
  await dialog.getByLabel('Title').fill('Platform reel');
  await dialog.getByRole('button',{name:'Add task'}).click();
  await expect(dialog).toHaveCount(0);
  await expect(shownCards(page)).toHaveCount(2);
- expect(tenantOf('Platform reel')).toBe('rs-learning');
+ expect(tenantOf('Platform reel')).toBe('pq-learning');
  await choose(page,'Whole company');
  await expect(shownCards(page)).toHaveCount(1);
  await expect(cardOn(page,cards.whole)).toBeVisible();
@@ -104,7 +104,7 @@ test('the board offers every line, Whole company and a name that is not a line, 
 
 test('Task details name the Card\'s line, Whole company, or the name marked as not a line',async({page})=>{
  await signIn(page,'omar@example.com',board);
- for(const [id,said] of [[cards.platform,'RS Learning'],[cards.whole,'Whole company'],[cards.old,'Spring launch (not a line)']]) {
+ for(const [id,said] of [[cards.platform,'PQ Learning'],[cards.whole,'Whole company'],[cards.old,'Spring launch (not a line)']]) {
   await page.goto(`${board}?card=${id}`);
   const details=page.getByRole('dialog').getByRole('complementary',{name:'Task details'});
   await expect(details.getByRole('button',{name:`Business line: ${said}`,exact:true})).toBeVisible();
@@ -116,9 +116,9 @@ test('a line made in Settings is in the board\'s filter at once',async({page})=>
  setLines(lines.slice(0,1));
  await signIn(page,'omar@example.com',board);
  await filterButton(page).click();
- await expect(page.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio')).toHaveText(['All lines','RS Learning','Whole company','Spring launchnot a line']);
+ await expect(page.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio')).toHaveText(['All lines','PQ Learning','Whole company','Spring launchnot a line']);
  await page.keyboard.press('Escape');
- await page.goto('/c/rs-learning/settings?section=lines');
+ await page.goto('/c/pq-learning/settings?section=lines');
  const overlay=page.locator('.sov');
  await overlay.locator('#bl-name').fill('Offline courses');
  await overlay.locator('#bl-description').fill('Workshops in Cairo.');
@@ -126,13 +126,13 @@ test('a line made in Settings is in the board\'s filter at once',async({page})=>
  await expect(overlay.locator('#bl-offline-courses')).toBeVisible({timeout:30000});
  await page.goto(board);
  await filterButton(page).click();
- await expect(page.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio')).toHaveText(['All lines','RS Learning','Offline courses','Whole company','Spring launchnot a line']);
+ await expect(page.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio')).toHaveText(['All lines','PQ Learning','Offline courses','Whole company','Spring launchnot a line']);
  await page.keyboard.press('Escape');
  // And in New task, where a Card is made under it.
  await page.getByRole('button',{name:'New task'}).click();
  const dialog=page.getByRole('dialog',{name:'New task'});
  await dialog.getByRole('button',{name:'Business line: Whole company'}).click();
- await expect(dialog.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio')).toHaveText(['RS Learning','Offline courses','Whole company']);
+ await expect(dialog.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio')).toHaveText(['PQ Learning','Offline courses','Whole company']);
  await dialog.getByRole('menuitemradio',{name:'Offline courses'}).click();
  await dialog.getByLabel('Title').fill('Workshop poster');
  await dialog.getByRole('button',{name:'Add task'}).click();
@@ -172,18 +172,18 @@ const commentsOf=(id:string)=>fake.settings.kanban.comments.filter(one=>one.task
 const tenantOfCard=(id:string)=>fake.settings.kanban.tasks.find(found=>found.id===id)!.tenant??null;
 
 test('a person changes a Card\'s line in its details: the board and its filter show it at once, with one counted comment and an Activity line',async({page})=>{
- const id=fake.settings.kanban.task({title:'February webinar',status:'todo',assignee:adsProfile,tenant:'rs-learning'}).id;
+ const id=fake.settings.kanban.task({title:'February webinar',status:'todo',assignee:adsProfile,tenant:'pq-learning'}).id;
  await signIn(page,'omar@example.com',`${board}?card=${id}`);
- await lineButton(page,'Business line: RS Learning').click();
+ await lineButton(page,'Business line: PQ Learning').click();
  const menu=page.getByRole('menu',{name:'Business line'});
- await expect(menu.getByRole('menuitemradio')).toHaveText(['RS Learning','Offline courses','Whole company']);
- await expect(menu.getByRole('menuitemradio',{name:'RS Learning'})).toHaveAttribute('aria-checked','true');
+ await expect(menu.getByRole('menuitemradio')).toHaveText(['PQ Learning','Offline courses','Whole company']);
+ await expect(menu.getByRole('menuitemradio',{name:'PQ Learning'})).toHaveAttribute('aria-checked','true');
  await menu.getByRole('menuitemradio',{name:'Offline courses'}).click();
  await expect(lineButton(page,'Business line: Offline courses')).toBeVisible();
  await expect.poll(()=>tenantOfCard(id)).toBe('offline-courses');
- expect(commentsOf(id)).toEqual([['gtmworks','Line changed: rs-learning -> offline-courses, by عمر']]);
+ expect(commentsOf(id)).toEqual([['gtmworks','Line changed: pq-learning -> offline-courses, by Omar']]);
  const sheet=page.getByRole('dialog');
- await expect(sheet.getByRole('tabpanel')).toContainText('Line changed: rs-learning -> offline-courses, by عمر');
+ await expect(sheet.getByRole('tabpanel')).toContainText('Line changed: pq-learning -> offline-courses, by Omar');
  await sheet.getByRole('tab',{name:/^Activity/}).click();
  await expect(sheet.getByRole('tabpanel').locator('.lg-line')).toContainText(['Edited']);
  await page.screenshot({path:'test-results/screenshots/card-line-changed.png'});
@@ -193,7 +193,7 @@ test('a person changes a Card\'s line in its details: the board and its filter s
  await expect(cardOn(page,id).locator('.card-line')).toHaveText('Offline courses');
  await choose(page,'Offline courses');
  await expect(cardOn(page,id)).toBeVisible();
- await choose(page,'RS Learning');
+ await choose(page,'PQ Learning');
  await expect(cardOn(page,id)).toHaveCount(0);
 });
 
@@ -202,53 +202,53 @@ test('a Card under a name that is not a line shows it, marked, and is moved unde
  await signIn(page,'omar@example.com',`${board}?card=${id}`);
  await lineButton(page,'Business line: Old offer (not a line)').click();
  const menu=page.getByRole('menu',{name:'Business line'});
- await expect(menu.getByRole('menuitemradio')).toHaveText(['Old offernot a line','RS Learning','Offline courses','Whole company']);
+ await expect(menu.getByRole('menuitemradio')).toHaveText(['Old offernot a line','PQ Learning','Offline courses','Whole company']);
  await expect(menu.getByRole('menuitemradio').first()).toHaveAttribute('aria-disabled','true');
- await menu.getByRole('menuitemradio',{name:'RS Learning'}).click();
- await expect(lineButton(page,'Business line: RS Learning')).toBeVisible();
- await expect.poll(()=>tenantOfCard(id)).toBe('rs-learning');
- expect(commentsOf(id)).toEqual([['gtmworks','Line changed: Old offer -> rs-learning, by عمر']]);
+ await menu.getByRole('menuitemradio',{name:'PQ Learning'}).click();
+ await expect(lineButton(page,'Business line: PQ Learning')).toBeVisible();
+ await expect.poll(()=>tenantOfCard(id)).toBe('pq-learning');
+ expect(commentsOf(id)).toEqual([['gtmworks','Line changed: Old offer -> pq-learning, by Omar']]);
 });
 
 test('a Viewer reads a Card\'s line and the server refuses them a change of it',async({page})=>{
- const id=fake.settings.kanban.task({title:'Viewer\'s look',status:'todo',assignee:adsProfile,tenant:'rs-learning'}).id;
+ const id=fake.settings.kanban.task({title:'Viewer\'s look',status:'todo',assignee:adsProfile,tenant:'pq-learning'}).id;
  await signIn(page,'viewer@example.com',`${board}?card=${id}`);
  const details=page.getByRole('dialog').getByRole('complementary',{name:'Task details'});
- await expect(details).toContainText('Business line:RS Learning');
+ await expect(details).toContainText('Business line:PQ Learning');
  await expect(details.locator('#cw-line')).toHaveCount(0);
- const answer=await page.request.patch('/api/board/card/edit',{data:{company:rs,card:id,change:{line:'offline-courses'}}});
+ const answer=await page.request.patch('/api/board/card/edit',{data:{company:pq,card:id,change:{line:'offline-courses'}}});
  expect(answer.status()).toBe(403);
- expect(tenantOfCard(id)).toBe('rs-learning');
+ expect(tenantOfCard(id)).toBe('pq-learning');
  expect(commentsOf(id)).toEqual([]);
 });
 
 test('a person moves a Card to Whole company, and the comment names no line in its fixed form',async({page})=>{
- const id=fake.settings.kanban.task({title:'March offer',status:'todo',assignee:adsProfile,tenant:'rs-learning'}).id;
+ const id=fake.settings.kanban.task({title:'March offer',status:'todo',assignee:adsProfile,tenant:'pq-learning'}).id;
  await signIn(page,'omar@example.com',`${board}?card=${id}`);
- await lineButton(page,'Business line: RS Learning').click();
+ await lineButton(page,'Business line: PQ Learning').click();
  const menu=page.getByRole('menu',{name:'Business line'});
- await expect(menu.getByRole('menuitemradio')).toHaveText(['RS Learning','Offline courses','Whole company']);
+ await expect(menu.getByRole('menuitemradio')).toHaveText(['PQ Learning','Offline courses','Whole company']);
  await menu.getByRole('menuitemradio',{name:'Whole company'}).click();
  await expect(lineButton(page,'Business line: Whole company')).toBeVisible();
  await expect.poll(()=>tenantOfCard(id)).toBe(null);
- expect(commentsOf(id)).toEqual([['gtmworks','Line changed: rs-learning -> none, by عمر']]);
+ expect(commentsOf(id)).toEqual([['gtmworks','Line changed: pq-learning -> none, by Omar']]);
 });
 
 test('a Card made straight on the server carries a line\'s slug or no tenant; a name that is not a line is refused',async({page})=>{
  await signIn(page,'omar@example.com',board);
- const make=(title:string,line?:unknown)=>page.request.post('/api/board/cards',{data:{company:rs,key:randomUUID(),title,description:'',assignee:'',...line===undefined?{}:{line}}});
+ const make=(title:string,line?:unknown)=>page.request.post('/api/board/cards',{data:{company:pq,key:randomUUID(),title,description:'',assignee:'',...line===undefined?{}:{line}}});
  expect((await make('Course ad','offline-courses')).status()).toBe(200);
  expect(tenantOf('Course ad')).toBe('offline-courses');
  expect((await make('Shared Page post')).status()).toBe(200);
  expect(tenantOf('Shared Page post')).toBeNull();
  const before=fake.settings.kanban.tasks.length;
- for(const line of ['Spring launch','RS Learning','no-such-line']) {
+ for(const line of ['Spring launch','PQ Learning','no-such-line']) {
   const refused=await make(`Typed ${line}`,line);
   expect(refused.status()).toBe(400);
   expect(await refused.json()).toEqual({error:'cardLineInvalid'});
  }
  // The old typed Project field is refused too, never made under Whole Company.
- const typed=await page.request.post('/api/board/cards',{data:{company:rs,key:randomUUID(),title:'Typed project',description:'',assignee:'',project:'Spring launch'}});
+ const typed=await page.request.post('/api/board/cards',{data:{company:pq,key:randomUUID(),title:'Typed project',description:'',assignee:'',project:'Spring launch'}});
  expect(typed.status()).toBe(400);
  expect(fake.settings.kanban.tasks.length).toBe(before);
 });

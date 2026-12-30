@@ -7,7 +7,7 @@ import { page, wordsOf } from '../addons/plan-board/pages.mjs';
 // #3704: Company-wide AI reaches the Plan board as one header, `x-gtmworks-company-ai: off`, read as `companyAi`.
 const key='ab'.repeat(32);
 const base={[gateHeaders.key]:key,[gateHeaders.person]:'11111111-1111-4111-8111-111111111111',[gateHeaders.company]:'22222222-2222-4222-8222-222222222222',
- [gateHeaders.role]:'owner',[gateHeaders.prefix]:'/c/rs/plan/addon'};
+ [gateHeaders.role]:'owner',[gateHeaders.prefix]:'/c/pq/plan/addon'};
 test('the header is named x-gtmworks-company-ai and AI is on unless it says off',()=>{
  assert.equal(gateHeaders.companyAi,'x-gtmworks-company-ai');
  assert.equal(cameThroughGate(base,key)?.companyAi,true);

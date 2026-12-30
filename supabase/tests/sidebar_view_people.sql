@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(13);
 -- #3904: the sidebar view keeps an Administrator's People filter and Group by Person, and a non-Administrator reads the
--- stored person choice dropped. RS Learning: 1 Owner, 1 Manager.
+-- stored person choice dropped. PQ Learning: 1 Owner, 1 Manager.
 
 set local role authenticated;
 select set_config('request.jwt.claims','{"aal":"aal1"}',true);

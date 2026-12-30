@@ -34,7 +34,7 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  // web_search asks the Engine's approval first, so the Turn waits on it as a step made now; read_file fails.
  fake.settings.chat.tools.set('web_search',{approval:()=>({command:'web_search',description:'search the web',pattern_key:`web_search:${randomUUID()}`}),run:()=>({results:[]})});
  fake.settings.chat.tools.set('read_file',{run:()=>({success:false,error:'not found'})});
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
  const words=`Plan the Meta campaign ${Date.now()}`;
  // Long enough to fill the reading width of the panel the running Step opens in (#4474).
  const filter='courses.filter(course => course.city === home && course.price < budget).sort((one, other) => one.price - other.price).slice(0, 20)';
@@ -43,7 +43,7 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
   'CALL read_file {"path":"campaigns.csv","context":"/opt/data/work/campaigns.csv"}','HOLD'].join('\n');
  await page.getByLabel('Message',{exact:true}).fill(text);
  await page.getByRole('button',{name:'Send',exact:true}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
  // The Turn is held working on the Conversation's Engine session (#883) until it is let go.
  type LiveChat={live:string,stored:string,profile:string,running:boolean,pending:Map<string,{settle:(answer:object,how:string)=>void}>};
  const turn=()=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.running);

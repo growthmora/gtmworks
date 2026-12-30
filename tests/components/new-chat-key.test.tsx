@@ -13,14 +13,14 @@ import { ComposerPlaceProvider } from '@/app/composer-place';
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 const push = vi.hoisted(() => vi.fn());
-const address = vi.hoisted(() => ({ pathname: '/c/rs-learning/work/kanban', search: '' }));
+const address = vi.hoisted(() => ({ pathname: '/c/pq-learning/work/kanban', search: '' }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }), usePathname: () => address.pathname, useSearchParams: () => new URLSearchParams(address.search) }));
 // The test page's own address, put back after a test that stands on the new chat.
 const start = location.href;
 // What one test asked for is not the next one's.
-afterEach(() => { takeComposerAsked(); setPageBeingOpened(null); localStorage.clear(); push.mockReset(); address.pathname = '/c/rs-learning/work/kanban'; address.search = ''; history.replaceState(history.state, '', start); });
+afterEach(() => { takeComposerAsked(); setPageBeingOpened(null); localStorage.clear(); push.mockReset(); address.pathname = '/c/pq-learning/work/kanban'; address.search = ''; history.replaceState(history.state, '', start); });
 
-const chat = '/c/rs-learning/chat';
+const chat = '/c/pq-learning/chat';
 // The "N" key by its place: on an Arabic layout it types «ى».
 const pressN = (target: Element = document.body, held: KeyboardEventInit = {}) => target.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyN', key: 'ى', bubbles: true, cancelable: true, ...held }));
 // Beside a message box "N" waits for the next key, as it may begin a word (#5263).
@@ -192,11 +192,11 @@ test('already on the new chat with words in its box, "N" focuses the box and ope
 
 // #5236: a chat is opened to write in it.
 const type = (words: string) => { for (const key of words) (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { code: key === ' ' ? 'Space' : `Key${key.toUpperCase()}`, key, bubbles: true, cancelable: true })); };
-const chatThere = '/c/rs-learning/conversations/c1';
+const chatThere = '/c/pq-learning/conversations/c1';
 const boxAt = (at: string, props: Partial<ComponentProps<typeof MessageBox>> = {}) => { address.pathname = at; return <><NewChatKey href={chat}/><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}><MessageBox key={at} placeholder="Write" draft={at} send={async () => null} {...props}/></ComposerPlaceProvider></>; };
 
 test('a chat asked for by a press takes the cursor as it is drawn, after the words left in its box, and what was typed on its way follows them', async () => {
- keepDraft('p-1', chatThere, 'محتاجين ', []);
+ keepDraft('p-1', chatThere, 'We need ', []);
  const screen = await render(<NewChatKey href={chat}/>);
  setPageBeingOpened(chatThere); askChatFocus(chatThere);
  type('new lines');
@@ -205,13 +205,13 @@ test('a chat asked for by a press takes the cursor as it is drawn, after the wor
  await screen.rerender(boxAt(chatThere));
  const message = screen.getByRole('textbox', { name: 'Message' });
  await expect.element(message).toHaveFocus();
- await expect.element(message).toHaveValue('محتاجين new lines');
+ await expect.element(message).toHaveValue('We need new lines');
  await userEvent.keyboard(' now');
- await expect.element(message).toHaveValue('محتاجين new lines now');
+ await expect.element(message).toHaveValue('We need new lines now');
 });
 
 test('a link that asked for its chat with words for the box keeps them, though every link to a chat asks for the cursor', async () => {
- askComposerFocus(chat, 'Quoted result ', '/c/rs-learning/conversations/'); askChatFocus(chat);
+ askComposerFocus(chat, 'Quoted result ', '/c/pq-learning/conversations/'); askChatFocus(chat);
  const screen = await render(boxAt(chat));
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Quoted result ');
@@ -223,7 +223,7 @@ test('a new chat asked for in another chat leaves that one\'s box alone, though 
  setPageBeingOpened(chat); askChatFocus(chat); type('new');
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).not.toHaveFocus();
  setPageBeingOpened(null);
- await screen.rerender(boxAt('/c/rs-learning/conversations/opening'));
+ await screen.rerender(boxAt('/c/pq-learning/conversations/opening'));
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('new');
 });
@@ -274,19 +274,19 @@ const blur = () => (document.activeElement as HTMLElement).blur();
 const longAfter = () => { const now = performance.now(); return vi.spyOn(performance, 'now').mockReturnValue(now + 60_000); };
 
 test('on a chat\'s page, words typed with the cursor in no field go whole in its box: pressed on nothing, on a button, after the words left there, and where the cursor was', async () => {
- keepDraft('p-1', chatThere, 'محتاجين ', []);
+ keepDraft('p-1', chatThere, 'We need ', []);
  const screen = await render(<><button type="button">Copy</button>{boxAt(chatThere)}</>);
  const message = screen.getByRole('textbox', { name: 'Message' });
- await expect.element(message).toHaveValue('محتاجين ');
+ await expect.element(message).toHaveValue('We need ');
  expect(document.activeElement).toBe(document.body);
  await userEvent.keyboard('and shorter');
- await expect.element(message).toHaveValue('محتاجين and shorter');
+ await expect.element(message).toHaveValue('We need and shorter');
  await screen.getByRole('button', { name: 'Copy' }).click();
  await userEvent.keyboard('?');
- await expect.element(message).toHaveValue('محتاجين and shorter?');
+ await expect.element(message).toHaveValue('We need and shorter?');
  (message.element() as HTMLTextAreaElement).setSelectionRange(0, 0); blur();
  await userEvent.keyboard('1');
- await expect.element(message).toHaveValue('1محتاجين and shorter?');
+ await expect.element(message).toHaveValue('1We need and shorter?');
  expect(push).not.toHaveBeenCalled();
 });
 

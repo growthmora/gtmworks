@@ -8,10 +8,10 @@ import { signIn } from './sign-in';
 // Assignee and when it was made, and Restore puts one back in its column. With more archived Cards than one page holds,
 // the list shows fifty, newest made first, "Show more" adds the rest, and its search reads every archived title, so a
 // Card past the first page is found and opened.
-const rs='10000000-0000-0000-0000-000000000001';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
+const pq='10000000-0000-0000-0000-000000000001';
+const pqProfile=`co-${pq.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
-const board='/c/rs-learning/work/kanban';
+const board='/c/pq-learning/work/kanban';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const cards:Record<string,string>={};
 
@@ -20,12 +20,12 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  await laneRunAsync(`do $$ begin
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${pq}','Ads',false,'${adsProfile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    insert into public.member_agent_access(company_id,person_id,agent_id) select m.company_id,m.person_id,a.id from public.members m join public.hermes_agents a on a.company_id=m.company_id
-    where m.company_id='${rs}' and m.removed_at is null and m.role<>'owner' on conflict do nothing;
+    where m.company_id='${pq}' and m.removed_at is null and m.role<>'owner' on conflict do nothing;
   end $$;`);
  cards.copy=fake.settings.kanban.task({title:'December ad copy',status:'todo',assignee:adsProfile}).id;
 });
@@ -64,7 +64,7 @@ test('the archive list shows fifty archived Cards, newest first, "Show more" add
  const made=[kanban.task({title:'مُــهمّة إعلانات ديسمبر',status:'archived'}).id];
  for(let n=2;n<=60;n++) made.push(kanban.task({title:`Archived plan ${String(n).padStart(2,'0')}`,status:'archived'}).id);
  // A Card with no Agent shows only where gtmworks's row beside it is (fail closed, ADR 0033): these were made from the board.
- await laneRunAsync(`insert into public.kanban_cards(company_id,task_id) values ${[...made].map(id=>`('${rs}','${id}')`).join(',')} on conflict do nothing`);
+ await laneRunAsync(`insert into public.kanban_cards(company_id,task_id) values ${[...made].map(id=>`('${pq}','${id}')`).join(',')} on conflict do nothing`);
  await signIn(page,'reviewer@example.com',board);
  await archivedToggle(page).check();
  await expect(archivedToggle(page)).toHaveAccessibleName('Show archived 60');

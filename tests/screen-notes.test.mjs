@@ -5,9 +5,9 @@ import { pictureOf, pagePathWithoutSlug, picturePath, pictureShape } from '../li
 // #4104: the helper's small rules: a page path loses its Company address, a picture is only one of the three image types
 // within 2 MB, and a stored path names the Company's and person's folders.
 test('a page path is kept without its Company slug', () => {
- assert.equal(pagePathWithoutSlug('/c/rs-learning/plan/b/1?x=2#h', 'rs-learning'), '/plan/b/1');
- assert.equal(pagePathWithoutSlug('/c/rs-learning', 'rs-learning'), '/');
- assert.equal(pagePathWithoutSlug('/sign-in', 'rs-learning'), '/sign-in');
+ assert.equal(pagePathWithoutSlug('/c/pq-learning/plan/b/1?x=2#h', 'pq-learning'), '/plan/b/1');
+ assert.equal(pagePathWithoutSlug('/c/pq-learning', 'pq-learning'), '/');
+ assert.equal(pagePathWithoutSlug('/sign-in', 'pq-learning'), '/sign-in');
 });
 test('a picture is a PNG, JPEG or WebP data URL of at most 2 MB, in its Company and person folders', () => {
  const png = `data:image/png;base64,${Buffer.from([0x89,0x50,0x4e,0x47,1,2,3,4,5]).toString('base64')}`;

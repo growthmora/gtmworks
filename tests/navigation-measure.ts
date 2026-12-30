@@ -112,7 +112,7 @@ export async function measureClick(page: Page, step: Step): Promise<Timing> {
           longest = Math.max(longest, duration);
         }
         const element = document.querySelector(step.content);
-        const ready = location.pathname === `/c/rs-learning${step.path}` && (step.search === undefined || location.search === step.search) &&
+        const ready = location.pathname === `/c/pq-learning${step.path}` && (step.search === undefined || location.search === step.search) &&
           element?.getBoundingClientRect().height && (!step.gone || !document.querySelector(step.gone));
         if (ready && !shown) {
           shown = performance.now() - start;

@@ -11,7 +11,7 @@ import { ChatPlaceholder } from '@/app/conversation-thread';
 import { NumbersPlaceholder, PeriodSwitch } from '@/app/c/[slug]/numbers/numbers-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-2', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/conversations/cv-2', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 // Links stay on the test page: a new page is the test drawing the next one.
 vi.mock('@/lib/link', () => ({ default: ({ onClick, ...props }: ComponentProps<'a'>) => <a {...props} onClick={event => { onClick?.(event); event.preventDefault(); }}/> }));
@@ -108,7 +108,7 @@ function held({ post = async () => Response.json({}), later }: { post?: (init: R
  return { arrive };
 }
 const chatPage = (initial: ConversationRecord) => <><div className="gw" style={{ height: 900 }}>
- <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="Draft the long launch plan" writer><EngineLoaded initial={initial} team={false}/></ConversationView>
+ <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="Draft the long launch plan" writer><EngineLoaded initial={initial} team={false}/></ConversationView>
 </div></>;
 const opened = (initial: ConversationRecord) => render(chatPage(initial));
 const tops = () => ['.transcript__col', '.composer-area'].map(selector => Math.round(box(document.querySelector(selector)!).top));
@@ -139,7 +139,7 @@ test('text typed while the chat loads stays in the box without taking the focus 
  const { arrive } = held();
  const initial = frame();
  const screen = await render(<><button type="button">Elsewhere</button><div className="gw" style={{ height: 900 }}>
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="Draft the long launch plan" writer><EngineLoaded initial={initial} team={false}/></ConversationView>
+  <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="Draft the long launch plan" writer><EngineLoaded initial={initial} team={false}/></ConversationView>
  </div></>);
  await screen.getByRole('textbox', { name: 'Message' }).fill('And the budget');
  const elsewhere = screen.getByRole('button', { name: 'Elsewhere' }).element() as HTMLElement;
@@ -224,19 +224,19 @@ for (const [label] of [['Loading the numbers']] as const) test(`the Numbers plac
 });
 
 test('after a period change the focus stays on the period chosen; a switch drawn without one leaves the focus where it is', async () => {
- const screen = await render(<><PeriodSwitch key="7" slug="rs-learning" period="7"/></>);
+ const screen = await render(<><PeriodSwitch key="7" slug="pq-learning" period="7"/></>);
  await screen.getByRole('link', { name: 'Last 30 days' }).click();
- await screen.rerender(<><PeriodSwitch key="30" slug="rs-learning" period="30"/></>);
+ await screen.rerender(<><PeriodSwitch key="30" slug="pq-learning" period="30"/></>);
  const chosen = screen.getByRole('link', { name: 'Last 30 days' });
  await expect.element(chosen).toHaveAttribute('aria-current', 'true');
  expect(document.activeElement).toBe(chosen.element());
  (document.activeElement as HTMLElement).blur();
- await screen.rerender(<><PeriodSwitch key="30 again" slug="rs-learning" period="30"/></>);
+ await screen.rerender(<><PeriodSwitch key="30 again" slug="pq-learning" period="30"/></>);
  expect(document.activeElement).toBe(document.body);
 });
 
 test('a period chosen while the person moves the focus elsewhere leaves the focus where they moved it', async () => {
- const drawn = (period: '7' | '30') => <><button type="button">Elsewhere</button><PeriodSwitch key={period} slug="rs-learning" period={period}/></>;
+ const drawn = (period: '7' | '30') => <><button type="button">Elsewhere</button><PeriodSwitch key={period} slug="pq-learning" period={period}/></>;
  const screen = await render(drawn('7'));
  await screen.getByRole('link', { name: 'Last 30 days' }).click();
  const elsewhere = screen.getByRole('button', { name: 'Elsewhere' }).element() as HTMLElement;

@@ -3,14 +3,14 @@ create extension if not exists pgtap with schema extensions;
 select plan(39);
 -- #5083: who reacted to which message of an Agent's Team chat is one row for a person and a message, written by gtmworks's server
 -- alone and read through team_chat_reactions_of, which names the Member, a removed one too. Each reaction on the Agent's own message is
--- told to it once, with the next message sent. RS Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; another Company's Member
+-- told to it once, with the next message sent. PQ Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; another Company's Member
 -- (b5083…) reads and writes nothing here.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('a5083000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f5083000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
  ('a5083000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f5083000-0000-0000-0000-000000000002','Nour',false,'co-10000000000000000000000000000001');
 insert into auth.users (instance_id,id,aud,role,email,email_confirmed_at,created_at,updated_at,raw_app_meta_data,raw_user_meta_data,confirmation_token,email_change,email_change_token_new,recovery_token) values
  ('00000000-0000-0000-0000-000000000000','b5083000-0000-0000-0000-000000000001','authenticated','authenticated','team-chat-reactions-other@example.com',now(),now(),now(),'{"provider":"email","providers":["email"]}','{}','','','','');
-insert into public.people(id,name) values ('b5083000-0000-0000-0000-000000000001','من شركة تانية');
+insert into public.people(id,name) values ('b5083000-0000-0000-0000-000000000001','From another Company');
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000002','b5083000-0000-0000-0000-000000000001','manager');
 insert into public.team_chat_writers(company_id,agent_id,person_id,delivery_id) values
  ('10000000-0000-0000-0000-000000000001','a5083000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a5083aaaaaaaaaaaaaaaaaaaaaaaaaaa'),

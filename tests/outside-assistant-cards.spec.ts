@@ -85,18 +85,18 @@ test('a Contributor reads the board, makes a Card with its Agent, and reads it: 
  await as('contributor', async client => {
   const names = (await client.listTools()).tools.map(tool => tool.name);
   for (const name of ['read_board', 'read_card', 'make_card', 'move_card', 'change_card', 'comment_card', 'stop_card', 'continue_card', 'pass_card', 'send_back_card']) expect(names).toContain(name);
-  const empty = await call(client, 'read_board', { company: 'rs-learning' });
+  const empty = await call(client, 'read_board', { company: 'pq-learning' });
   expect(empty.cards).toEqual([]);
   expect(empty.columns.map((column: { key: string }) => column.key)).toEqual(['triage', 'todo', 'scheduled', 'ready', 'running', 'blocked', 'review', 'done']);
   const ticks = fake.settings.kanban.ticks;
-  made = (await call(client, 'make_card', { company: 'rs-learning', title: 'Launch post for the diploma', description: 'Three headlines.', agent: nour })).card;
+  made = (await call(client, 'make_card', { company: 'pq-learning', title: 'Launch post for the diploma', description: 'Three headlines.', agent: nour })).card;
   expect(taskOf(made)).toMatchObject({ title: 'Launch post for the diploma', body: 'Three headlines.', assignee: profileOf(nour) });
   // The Agent starts within seconds: the Engine's dispatcher was asked for a tick, as the browser's New task asks.
   expect(fake.settings.kanban.ticks).toBeGreaterThan(ticks);
   expect(await read(`select made_by from public.kanban_cards where company_id='${company}' and task_id='${made}'`)).toEqual([{ made_by: contributor }]);
-  const board = await call(client, 'read_board', { company: 'rs-learning' });
+  const board = await call(client, 'read_board', { company: 'pq-learning' });
   expect(board.cards.find((card: { id: string }) => card.id === made)).toMatchObject({ title: 'Launch post for the diploma', agent: { id: nour, name: 'Nour' } });
-  const card = await call(client, 'read_card', { company: 'rs-learning', card: made });
+  const card = await call(client, 'read_card', { company: 'pq-learning', card: made });
   expect(card.card).toMatchObject({ id: made, description: 'Three headlines.', agent: { id: nour, name: 'Nour' } });
   expect(card.columns.length).toBe(8);
  });
@@ -110,28 +110,28 @@ test('a Contributor reads the board, makes a Card with its Agent, and reads it: 
 
 test('a Card is changed, commented on under the Member\'s name, stopped, let go on and moved, each one a row', async () => {
  await as('contributor', async client => {
-  expect(await call(client, 'change_card', { company: 'rs-learning', card: made, title: 'Launch post, shorter', description: 'Two headlines.' })).toEqual({ card: made, changed: ['title', 'description'] });
+  expect(await call(client, 'change_card', { company: 'pq-learning', card: made, title: 'Launch post, shorter', description: 'Two headlines.' })).toEqual({ card: made, changed: ['title', 'description'] });
   expect(taskOf(made)).toMatchObject({ title: 'Launch post, shorter', body: 'Two headlines.' });
-  expect(await refused(client, 'change_card', { company: 'rs-learning', card: made })).toContain('at least one');
-  await call(client, 'comment_card', { company: 'rs-learning', card: made, comment: 'Use the diploma\'s real price.' });
+  expect(await refused(client, 'change_card', { company: 'pq-learning', card: made })).toContain('at least one');
+  await call(client, 'comment_card', { company: 'pq-learning', card: made, comment: 'Use the diploma\'s real price.' });
   expect(commentsOf(made).map(({ author, body }) => ({ author, body }))).toEqual([{ author: await nameOf(contributor), body: 'Use the diploma\'s real price.' }]);
   // Its Agent is working it now: Stop ends the Run and holds the Card, Continue lets it go on and the Engine ticks again.
   expect(taskOf(made)?.status).toBe('running');
-  await call(client, 'stop_card', { company: 'rs-learning', card: made });
+  await call(client, 'stop_card', { company: 'pq-learning', card: made });
   expect(taskOf(made)?.status).not.toBe('running');
-  expect(await refused(client, 'stop_card', { company: 'rs-learning', card: made })).toContain('nothing to stop');
+  expect(await refused(client, 'stop_card', { company: 'pq-learning', card: made })).toContain('nothing to stop');
   const ticks = fake.settings.kanban.ticks;
-  await call(client, 'continue_card', { company: 'rs-learning', card: made });
+  await call(client, 'continue_card', { company: 'pq-learning', card: made });
   expect(fake.settings.kanban.ticks).toBeGreaterThan(ticks);
-  expect(await refused(client, 'continue_card', { company: 'rs-learning', card: made })).toContain('not stopped');
+  expect(await refused(client, 'continue_card', { company: 'pq-learning', card: made })).toContain('not stopped');
   // A move the Engine's own allow-list gives, and one it does not.
-  expect(await call(client, 'move_card', { company: 'rs-learning', card: made, column: 'todo' })).toEqual({ card: made, column: 'todo' });
+  expect(await call(client, 'move_card', { company: 'pq-learning', card: made, column: 'todo' })).toEqual({ card: made, column: 'todo' });
   expect(taskOf(made)?.status).toBe('todo');
-  expect(await refused(client, 'move_card', { company: 'rs-learning', card: made, column: 'running' })).toContain('does not take that move');
-  expect(await refused(client, 'move_card', { company: 'rs-learning', card: made, column: 'nowhere' })).toContain('not valid');
+  expect(await refused(client, 'move_card', { company: 'pq-learning', card: made, column: 'running' })).toContain('does not take that move');
+  expect(await refused(client, 'move_card', { company: 'pq-learning', card: made, column: 'nowhere' })).toContain('not valid');
   // A move to the column it is in, and a change to what it already says, are answered but are no act, so no row.
-  expect(await call(client, 'move_card', { company: 'rs-learning', card: made, column: 'todo' })).toEqual({ card: made, column: 'todo' });
-  expect(await call(client, 'change_card', { company: 'rs-learning', card: made, title: 'Launch post, shorter', description: 'Two headlines.' })).toEqual({ card: made, changed: ['title', 'description'] });
+  expect(await call(client, 'move_card', { company: 'pq-learning', card: made, column: 'todo' })).toEqual({ card: made, column: 'todo' });
+  expect(await call(client, 'change_card', { company: 'pq-learning', card: made, title: 'Launch post, shorter', description: 'Two headlines.' })).toEqual({ card: made, changed: ['title', 'description'] });
  });
  const acted = (await rows()).slice(1);
  expect(acted.map(row => row.action)).toEqual(['kanban_card_changed', 'kanban_card_commented', 'kanban_card_stopped', 'kanban_card_continued', 'kanban_card_moved']);
@@ -148,15 +148,15 @@ test('a Contributor passes a Card in review and a Manager sends another back, wi
  const returning = handedIn('Meta campaign');
  const before = (await rows()).length;
  await as('contributor', async client => {
-  await call(client, 'pass_card', { company: 'rs-learning', card: passing });
+  await call(client, 'pass_card', { company: 'pq-learning', card: passing });
   expect(taskOf(passing)?.status).toBe('done');
   const passer = await nameOf(contributor);
   expect(fake.settings.kanban.runs.some(run => run.task_id === passing && String(run.summary).includes(`Passed by ${passer}`))).toBe(true);
-  expect(await refused(client, 'pass_card', { company: 'rs-learning', card: passing })).toContain('not waiting on a review');
+  expect(await refused(client, 'pass_card', { company: 'pq-learning', card: passing })).toContain('not waiting on a review');
  });
  await as('manager', async client => {
-  expect(await refused(client, 'send_back_card', { company: 'rs-learning', card: returning, reason: '  ' })).toContain('not valid');
-  await call(client, 'send_back_card', { company: 'rs-learning', card: returning, reason: 'Use the real price.' });
+  expect(await refused(client, 'send_back_card', { company: 'pq-learning', card: returning, reason: '  ' })).toContain('not valid');
+  await call(client, 'send_back_card', { company: 'pq-learning', card: returning, reason: 'Use the real price.' });
   expect(commentsOf(returning).map(({ author, body }) => ({ author, body }))).toEqual([{ author: await nameOf(manager), body: 'Use the real price.' }]);
   expect(taskOf(returning)?.status).not.toBe('review');
  });
@@ -170,8 +170,8 @@ test('a Viewer reads but every write is refused with its reason, and an Agent no
  const before = (await rows()).length;
  const writes = fake.settings.managed.filter(request => !isEngineRead(request) && String(request.path).startsWith('/api/plugins/kanban')).length;
  await as('viewer', async client => {
-  expect((await call(client, 'read_board', { company: 'rs-learning' })).cards.some((card: { id: string }) => card.id === made)).toBe(true);
-  expect((await call(client, 'read_card', { company: 'rs-learning', card: made })).card.id).toBe(made);
+  expect((await call(client, 'read_board', { company: 'pq-learning' })).cards.some((card: { id: string }) => card.id === made)).toBe(true);
+  expect((await call(client, 'read_card', { company: 'pq-learning', card: made })).card.id).toBe(made);
   for (const [name, args] of [
    ['make_card', { title: 'A Viewer\'s Card', agent: nour }],
    ['move_card', { card: made, column: 'ready' }],
@@ -181,17 +181,17 @@ test('a Viewer reads but every write is refused with its reason, and an Agent no
    ['continue_card', { card: made }],
    ['pass_card', { card: made }],
    ['send_back_card', { card: made, reason: 'No.' }],
-  ] as const) expect(await refused(client, name, { company: 'rs-learning', ...args }), name).toContain('Viewer');
+  ] as const) expect(await refused(client, name, { company: 'pq-learning', ...args }), name).toContain('Viewer');
  });
  expect(fake.settings.managed.filter(request => !isEngineRead(request) && String(request.path).startsWith('/api/plugins/kanban')).length).toBe(writes);
  expect(taskOf(made)?.title).toBe('Launch post, shorter');
  await as('contributor', async client => {
-  expect((await call(client, 'read_board', { company: 'rs-learning' })).cards.some((card: { id: string }) => card.id === hiddenCard)).toBe(false);
-  expect(await refused(client, 'read_card', { company: 'rs-learning', card: hiddenCard })).toContain('not found');
-  expect(await refused(client, 'comment_card', { company: 'rs-learning', card: hiddenCard, comment: 'Peek.' })).toContain('not found');
-  expect(await refused(client, 'make_card', { company: 'rs-learning', title: 'For the hidden one', agent: hidden })).toContain('not picked');
+  expect((await call(client, 'read_board', { company: 'pq-learning' })).cards.some((card: { id: string }) => card.id === hiddenCard)).toBe(false);
+  expect(await refused(client, 'read_card', { company: 'pq-learning', card: hiddenCard })).toContain('not found');
+  expect(await refused(client, 'comment_card', { company: 'pq-learning', card: hiddenCard, comment: 'Peek.' })).toContain('not found');
+  expect(await refused(client, 'make_card', { company: 'pq-learning', title: 'For the hidden one', agent: hidden })).toContain('not picked');
   // A Company this Member does not belong to is not found.
-  expect(await refused(client, 'read_board', { company: 'rs-consultations' })).toContain('not a Member');
+  expect(await refused(client, 'read_board', { company: 'pq-consultations' })).toContain('not a Member');
  });
  expect(commentsOf(hiddenCard)).toEqual([]);
  expect((await rows()).length).toBe(before);
@@ -200,8 +200,8 @@ test('a Viewer reads but every write is refused with its reason, and an Agent no
 test('a make sent again with the same key is the same Card, not a second one', async () => {
  const key = randomUUID();
  await as('contributor', async client => {
-  const first = await call(client, 'make_card', { company: 'rs-learning', title: 'Retried Card', agent: nour, key });
-  const again = await call(client, 'make_card', { company: 'rs-learning', title: 'Retried Card', agent: nour, key });
+  const first = await call(client, 'make_card', { company: 'pq-learning', title: 'Retried Card', agent: nour, key });
+  const again = await call(client, 'make_card', { company: 'pq-learning', title: 'Retried Card', agent: nour, key });
   expect(again.card).toBe(first.card);
  });
  expect(fake.settings.kanban.tasks.filter(found => found.title === 'Retried Card')).toHaveLength(1);
@@ -214,10 +214,10 @@ test('a move to Done the Engine made but whose answer was lost is one move and o
  kanban.loseAnswer = (task: string, body: { status?: string }) => task === id && body.status === 'done';
  try {
   await as('contributor', async client => {
-   expect(await call(client, 'move_card', { company: 'rs-learning', card: id, column: 'done' })).toEqual({ card: id, column: 'done' });
+   expect(await call(client, 'move_card', { company: 'pq-learning', card: id, column: 'done' })).toEqual({ card: id, column: 'done' });
    expect(taskOf(id)?.status).toBe('done');
    // The assistant sends it again, as one unsure of the first would: it is already there, and nothing more is logged.
-   expect(await call(client, 'move_card', { company: 'rs-learning', card: id, column: 'done' })).toEqual({ card: id, column: 'done' });
+   expect(await call(client, 'move_card', { company: 'pq-learning', card: id, column: 'done' })).toEqual({ card: id, column: 'done' });
   });
  } finally { kanban.loseAnswer = null; }
  const added = (await rows()).slice(before);
@@ -232,39 +232,39 @@ test('the Card tools take a board: the boards a Member may see are listed, a nam
  let madeThere = '';
  await as('contributor', async client => {
   expect((await client.listTools()).tools.map(tool => tool.name)).toContain('list_boards');
-  expect(await call(client, 'list_boards', { company: 'rs-learning' })).toEqual({ boards: [{ id: 'default', name: 'Default' }, { id: 'launch', name: 'Launch plan' }] });
+  expect(await call(client, 'list_boards', { company: 'pq-learning' })).toEqual({ boards: [{ id: 'default', name: 'Default' }, { id: 'launch', name: 'Launch plan' }] });
   // Left out, `board` is the default board, so the Task of another board is not on it.
-  expect((await call(client, 'read_board', { company: 'rs-learning' })).cards.some((card: { id: string }) => card.id === there)).toBe(false);
-  expect((await call(client, 'read_board', { company: 'rs-learning', board: 'launch' })).cards.map((card: { id: string }) => card.id)).toEqual([there]);
-  expect(await refused(client, 'read_card', { company: 'rs-learning', card: there })).toContain('list_boards');
-  expect((await call(client, 'read_card', { company: 'rs-learning', card: there, board: 'launch' })).card.id).toBe(there);
-  madeThere = (await call(client, 'make_card', { company: 'rs-learning', board: 'launch', title: 'Poster for the launch', agent: nour })).card;
+  expect((await call(client, 'read_board', { company: 'pq-learning' })).cards.some((card: { id: string }) => card.id === there)).toBe(false);
+  expect((await call(client, 'read_board', { company: 'pq-learning', board: 'launch' })).cards.map((card: { id: string }) => card.id)).toEqual([there]);
+  expect(await refused(client, 'read_card', { company: 'pq-learning', card: there })).toContain('list_boards');
+  expect((await call(client, 'read_card', { company: 'pq-learning', card: there, board: 'launch' })).card.id).toBe(there);
+  madeThere = (await call(client, 'make_card', { company: 'pq-learning', board: 'launch', title: 'Poster for the launch', agent: nour })).card;
   expect(fake.settings.kanban.on('launch')!.tasks.find(found => found.id === madeThere)).toMatchObject({ title: 'Poster for the launch', assignee: profileOf(nour) });
   expect(taskOf(madeThere)).toBeUndefined();
   expect(await read(`select board from public.kanban_cards where company_id='${company}' and task_id='${madeThere}'`)).toEqual([{ board: 'launch' }]);
   // The other tools reach the Task on its own board.
-  await call(client, 'comment_card', { company: 'rs-learning', card: there, board: 'launch', comment: 'Use the new logo.' });
+  await call(client, 'comment_card', { company: 'pq-learning', card: there, board: 'launch', comment: 'Use the new logo.' });
   expect(fake.settings.kanban.on('launch')!.comments.filter(found => found.task_id === there).map(found => found.body)).toEqual(['Use the new logo.']);
-  expect(await refused(client, 'comment_card', { company: 'rs-learning', card: there, comment: 'Wrong board.' })).toContain('list_boards');
-  expect(await call(client, 'move_card', { company: 'rs-learning', card: there, board: 'launch', column: 'todo' })).toEqual({ card: there, column: 'todo' });
+  expect(await refused(client, 'comment_card', { company: 'pq-learning', card: there, comment: 'Wrong board.' })).toContain('list_boards');
+  expect(await call(client, 'move_card', { company: 'pq-learning', card: there, board: 'launch', column: 'todo' })).toEqual({ card: there, column: 'todo' });
   // A move to Done writes to the Task's own board, not the default one.
   const finishing = fake.settings.kanban.on('launch')!.task({ title: 'Finish the banner', status: 'ready', assignee: profileOf(nour) }).id;
-  expect(await call(client, 'move_card', { company: 'rs-learning', card: finishing, board: 'launch', column: 'done' })).toEqual({ card: finishing, column: 'done' });
+  expect(await call(client, 'move_card', { company: 'pq-learning', card: finishing, board: 'launch', column: 'done' })).toEqual({ card: finishing, column: 'done' });
   expect(fake.settings.kanban.on('launch')!.tasks.find(found => found.id === finishing)?.status).toBe('done');
   // A board the Engine does not list, or a slug it would not read, is missing, never revealed.
   for (const board of ['nowhere', 'Not A Slug']) {
-   expect(await refused(client, 'read_board', { company: 'rs-learning', board }), board).toContain('board was not found');
-   expect(await refused(client, 'make_card', { company: 'rs-learning', board, title: 'Nowhere' }), board).toContain('board was not found');
+   expect(await refused(client, 'read_board', { company: 'pq-learning', board }), board).toContain('board was not found');
+   expect(await refused(client, 'make_card', { company: 'pq-learning', board, title: 'Nowhere' }), board).toContain('board was not found');
   }
  });
  await as('viewer', async client => {
-  expect((await call(client, 'list_boards', { company: 'rs-learning' })).boards.map((board: { id: string }) => board.id)).toEqual(['default', 'launch']);
-  expect((await call(client, 'read_board', { company: 'rs-learning', board: 'launch' })).cards.map((card: { id: string }) => card.id)).toContain(there);
+  expect((await call(client, 'list_boards', { company: 'pq-learning' })).boards.map((board: { id: string }) => board.id)).toEqual(['default', 'launch']);
+  expect((await call(client, 'read_board', { company: 'pq-learning', board: 'launch' })).cards.map((card: { id: string }) => card.id)).toContain(there);
   const before = writes();
-  expect(await refused(client, 'make_card', { company: 'rs-learning', board: 'launch', title: 'A Viewer\'s Card', agent: nour })).toContain('Viewer');
-  expect(await refused(client, 'move_card', { company: 'rs-learning', board: 'launch', card: there, column: 'ready' })).toContain('Viewer');
+  expect(await refused(client, 'make_card', { company: 'pq-learning', board: 'launch', title: 'A Viewer\'s Card', agent: nour })).toContain('Viewer');
+  expect(await refused(client, 'move_card', { company: 'pq-learning', board: 'launch', card: there, column: 'ready' })).toContain('Viewer');
   expect(writes()).toBe(before);
  });
  // A Company this Member does not belong to has no boards to list.
- await as('contributor', async client => { expect(await refused(client, 'list_boards', { company: 'rs-consultations' })).toContain('not a Member'); });
+ await as('contributor', async client => { expect(await refused(client, 'list_boards', { company: 'pq-consultations' })).toContain('not a Member'); });
 });

@@ -10,7 +10,7 @@
       },
       {
         "file": "supabase/tests/company_log.sql",
-        "test": "a Viewer of RS Learning reads nothing of R&S Consultations"
+        "test": "a Viewer of PQ Learning reads nothing of P&Q Consultations"
       }
     ]
   },

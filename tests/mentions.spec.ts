@@ -34,7 +34,7 @@ test.beforeAll(async ({}, testInfo) => {
 test.afterAll(async()=>{ await fake?.close(); });
 
 test('a Contributor\'s "@" in a Conversation offers the Agents they see, with each line under its name, and a hidden Agent stays absent', async ({ page }) => {
- await signIn(page, 'reviewer@example.com', `/c/rs-learning/chat/${seen}`);
+ await signIn(page, 'reviewer@example.com', `/c/pq-learning/chat/${seen}`);
  const box = page.getByRole('textbox', { name: 'Message' });
  await box.fill('@');
  const list = page.locator('.composer [role="listbox"]');

@@ -10,7 +10,7 @@ const zone = process.env.TZ;
 process.env.TZ = 'Africa/Cairo';
 after(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; });
 
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }));
 const { held } = await page.module('state');
 const board = await page.module('board');

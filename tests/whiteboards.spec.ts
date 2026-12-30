@@ -6,7 +6,7 @@ import { motionEnded } from './settled';
 
 // #5050 (ADR 0091): a whiteboard whole in the browser, two people and the database for real. What each key does on the map is
 // tests/components/whiteboard-map.test.tsx's, and what the database refuses is supabase/tests/whiteboards.sql's.
-const list = '/c/rs-learning/work/whiteboards';
+const list = '/c/pq-learning/work/whiteboards';
 test.beforeAll(({}, testInfo) => { freshSeed(testInfo); });
 
 const items = (page: Page) => page.locator('[role="treeitem"]').evaluateAll(all => all.map(one => `${'·'.repeat(Number(one.ariaLevel) - 1)}${one.ariaLabel}`));
@@ -110,7 +110,7 @@ test('a board is renamed, duplicated, found, archived with Undo, restored, and d
 });
 
 test('a Viewer reads a shared board and changes nothing, and every Member has the tab', async ({ page, browser }) => {
- await signIn(page, 'omar@example.com', '/c/rs-learning/work/kanban'); const tabs = page.getByRole('navigation', { name: 'Work' }); await tabs.getByRole('link', { name: 'Whiteboards' }).click(); await expect(page).toHaveURL(new RegExp(`${list}$`)); await expect(tabs.getByRole('link', { name: 'Whiteboards' })).toHaveAttribute('aria-current', 'page');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/work/kanban'); const tabs = page.getByRole('navigation', { name: 'Work' }); await tabs.getByRole('link', { name: 'Whiteboards' }).click(); await expect(page).toHaveURL(new RegExp(`${list}$`)); await expect(tabs.getByRole('link', { name: 'Whiteboards' })).toHaveAttribute('aria-current', 'page');
  const path = await make(page); await page.keyboard.type('For all'); await page.keyboard.press('Tab'); await page.keyboard.type('One'); await page.keyboard.press('Enter');
  await page.getByRole('button', { name: 'Share' }).click(); await page.getByRole('button', { name: /^The Company/ }).click(); await saved(page);
  const viewer = await asPerson(browser, 'viewer@example.com', list); await expect(viewer.getByRole('button', { name: 'New whiteboard' })).toHaveCount(0); await expect(viewer.getByRole('button', { name: /^More for/ })).toHaveCount(0);
@@ -150,8 +150,8 @@ test('the words of a filled map and of the list keep 4.5:1 on every colour, at 1
 test('the canvas is loaded by an open whiteboard and by no other page', async ({ page }) => {
  test.setTimeout(120000);
  const heavy: string[] = []; page.on('response', async response => { if (response.request().resourceType() !== 'script') return; const text = await response.text().catch(() => ''); if (text.includes('react-flow__viewport')) heavy.push(new URL(page.url()).pathname); });
- await signIn(page, 'omar@example.com', '/c/rs-learning/chats');
- for (const path of ['/c/rs-learning/work/kanban', '/c/rs-learning/plan', list]) { await page.goto(path); await page.waitForLoadState('networkidle'); }
+ await signIn(page, 'omar@example.com', '/c/pq-learning/chats');
+ for (const path of ['/c/pq-learning/work/kanban', '/c/pq-learning/plan', list]) { await page.goto(path); await page.waitForLoadState('networkidle'); }
  expect(heavy).toEqual([]);
  await make(page); expect(heavy.length).toBeGreaterThan(0);
 });

@@ -393,11 +393,11 @@ test('a file the Agent cannot read is refused before anything is added, and the 
 test('an empty image is refused as empty, not as too large: no chip is added and the typed words stay', async () => {
  const screen = await box({ send: async () => null });
  const field = screen.getByRole('textbox', { name: 'Message' });
- await userEvent.type(field, 'دي صورة الحجوزات');
+ await userEvent.type(field, 'This is a photo of the bookings');
  await picked([new File([], 'empty.png', { type: 'image/png' })]);
  await expect.element(screen.getByRole('alert')).toHaveTextContent('A file is empty. If it is still downloading, wait, then pick it again.');
  await expect.element(screen.getByText('empty.png')).not.toBeInTheDocument();
- await expect.element(field).toHaveValue('دي صورة الحجوزات');
+ await expect.element(field).toHaveValue('This is a photo of the bookings');
 });
 
 test('"@" at the start or after a space offers the Agents this Member sees, with each face, name and the line under it, and narrows with every letter', async () => {

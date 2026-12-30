@@ -21,7 +21,7 @@ async function showView(inner:FrameLocator,t:Record<string,string>,view:string) 
 // list off the screen. The Plan board installs on the home screen as its own web app, which opens on the person's boards,
 // and its notifications reach the phone by the browser's push once the person allows them. In English.
 const people={ owner:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002' };
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const zone='Africa/Cairo';
 
 test.describe.configure({mode:'serial'});
@@ -162,7 +162,7 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
 
   // Installed: the page offers the Plan board's own web app, in English, which opens on their boards.
   const manifestLink=await page.locator('link[rel="manifest"]').getAttribute('href');
-  expect(manifestLink).toBe('/api/plan-board/manifest?company=rs-learning');
+  expect(manifestLink).toBe('/api/plan-board/manifest?company=pq-learning');
   await expect(page.locator('link[rel="manifest"]')).toHaveCount(1);
   const manifest=await (await page.request.get(manifestLink!,{headers:{cookie:''}})).json();
   expect(manifest).toMatchObject({name:gtmworks.planBoard,short_name:gtmworks.planBoard,description:gtmworks.planBoardInstalled,lang:'en',dir:'ltr',
@@ -344,7 +344,7 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
   // Allowed, this phone is the Member's from the switch in Settings.
-  await page.goto('/c/rs-learning/settings?section=account');
+  await page.goto('/c/pq-learning/settings?section=account');
   await expect(page.getByRole('main',{name:'Settings'})).toBeVisible();
   const setting=page.getByRole('main',{name:'Settings'}).getByRole('switch',{name:gtmworks.accountPushPhone});
   await expect(setting).toBeVisible();
@@ -369,7 +369,7 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
    data:JSON.stringify({title:name,body:'One',path:`c/${one}`,tag:`card-${one}`,lang:'en',for:people.manager})});
   await watching.settled();
-  expect(await page.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(location.origin + '/c/rs-learning/plan/addon/sw.js'))!.getNotifications()).map(one=>[one.title,one.body,one.dir,one.data.url])))
+  expect(await page.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(location.origin + '/c/pq-learning/plan/addon/sw.js'))!.getNotifications()).map(one=>[one.title,one.body,one.dir,one.data.url])))
    .toEqual([[name,'One','auto',new URL(`${frame}/c/${one}`,page.url()).href]]);
   // The installed app's scope holds the card's address, so the notification opens in it.
   expect(`${frame}/c/${one}`.startsWith(manifest.scope)).toBe(true);
@@ -393,7 +393,7 @@ test('on a phone every act of a menu or a window opened over a page is a finger\
   return {says:(act.getAttribute('aria-label')||act.textContent||act.getAttribute('type')||'').trim(),height:Math.round(around.content!=='none'&&around.position==='absolute'?Math.max(drawn,parseFloat(around.height)||0):drawn)};
  }).filter(act=>act.height>0&&act.height<44));
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+  await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
   await page.getByRole('button',{name:/^Notifications/}).tap();
   const bell=page.locator('.bell-pop'); await expect(bell.locator('.bell-kind').first()).toBeVisible();
   expect(await small(bell),'the notifications').toEqual([]);
@@ -401,7 +401,7 @@ test('on a phone every act of a menu or a window opened over a page is a finger\
   await page.getByRole('button',{name:'New task',exact:true}).tap();
   const task=page.locator('dialog.nc-dlg[open]'); await expect(task).toBeVisible();
   expect(await small(task),'a new Task').toEqual([]);
-  await page.goto('/c/rs-learning/numbers');
+  await page.goto('/c/pq-learning/numbers');
   await page.getByRole('button',{name:'Edit tiles'}).tap();
   const tiles=page.locator('dialog.tiles-dlg[open]'); await expect(tiles).toBeVisible();
   expect(await small(tiles),'the tiles of Numbers').toEqual([]);

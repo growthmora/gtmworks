@@ -21,7 +21,7 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.profiles.set(profile,{soul:'You are Lead.\nWrite short posts.\n',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await laneRunAsync(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -31,7 +31,7 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/agents/${lead}/settings`);
+const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/pq-learning/agents/${lead}/settings`);
 
 test('the Owner edits the standing instructions, saves them, and each save is one row of the log without them',async({page})=>{
  await agentPage('omar@example.com',page);

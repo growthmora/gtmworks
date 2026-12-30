@@ -60,27 +60,27 @@ test('a Manager makes a password link for a Viewer; a preview leaves it unused; 
  // The Viewer is signed in on another device.
  const device=await browser.newContext();
  const old=await device.newPage();
- await signIn(old,'viewer@example.com','/c/rs-learning/home');
- await expect(old).toHaveURL(/\/c\/rs-learning\/home$/);
+ await signIn(old,'viewer@example.com','/c/pq-learning/home');
+ await expect(old).toHaveURL(/\/c\/pq-learning\/home$/);
 
- await signIn(page,'manager@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'manager@example.com','/c/pq-learning/work/kanban');
  const dialog=await openTeam(page);
  // A Manager gets no password link for an Administrator, nor for themself.
- for(const name of ['مراجع','عمر','مدير','عضو','مشاهد']) await openedMember(dialog,name);
- await expect(dialog.getByRole('button',{name:'Make a password link for مراجع'})).toBeVisible();
- await expect(dialog.getByRole('button',{name:'Make a password link for عمر'})).toHaveCount(0);
- await expect(dialog.getByRole('button',{name:'Make a password link for مدير'})).toHaveCount(0);
- // One password opens every Company of a Member: the RS Learning Manager is refused one for a Contributor who is also
- // in Aleem, where the Manager is no Member.
- await dialog.getByRole('button',{name:'Make a password link for عضو'}).click();
- await expect(dialog.getByRole('row').filter({hasText:'عضو'}).getByRole('alert')).toHaveText('You can’t make this link: it opens every Company they’re in, so it takes an Administrator of each one, or a Manager where they aren’t an Administrator.');
- await dialog.getByRole('button',{name:'Make a password link for مشاهد'}).click();
- const field=dialog.getByRole('textbox',{name:'Password link for مشاهد'});
+ for(const name of ['Rita','Omar','Marta','Milo','Vera']) await openedMember(dialog,name);
+ await expect(dialog.getByRole('button',{name:'Make a password link for Rita'})).toBeVisible();
+ await expect(dialog.getByRole('button',{name:'Make a password link for Omar'})).toHaveCount(0);
+ await expect(dialog.getByRole('button',{name:'Make a password link for Marta'})).toHaveCount(0);
+ // One password opens every Company of a Member: the PQ Learning Manager is refused one for a Contributor who is also
+ // in Alder, where the Manager is no Member.
+ await dialog.getByRole('button',{name:'Make a password link for Milo'}).click();
+ await expect(dialog.getByRole('row').filter({hasText:'Milo'}).getByRole('alert')).toHaveText('You can’t make this link: it opens every Company they’re in, so it takes an Administrator of each one, or a Manager where they aren’t an Administrator.');
+ await dialog.getByRole('button',{name:'Make a password link for Vera'}).click();
+ const field=dialog.getByRole('textbox',{name:'Password link for Vera'});
  await expect(field).toHaveValue(/\/password#code=[a-f0-9]{64}$/);
  const link=await field.inputValue();
  const secret=link.split('#code=')[1];
  await dialog.getByRole('button',{name:'Copy link'}).click();
- await expect(page.getByText('Link copied. Send it to مشاهد.')).toBeVisible();
+ await expect(page.getByText('Link copied. Send it to Vera.')).toBeVisible();
  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(link);
  // Only the secret's hash is kept, and it ends after 24 hours.
  const [kept]=(await rows<{secret_hash:string,hours:number,used_at:string|null}>(`select secret_hash,(extract(epoch from ends_at-created_at)/3600)::int as hours,used_at from public.company_links where kind='password' and person_id='${viewer}'`));
@@ -96,7 +96,7 @@ test('a Manager makes a password link for a Viewer; a preview leaves it unused; 
  const person=await fresh.newPage();
  await person.goto(link);
  await expect(person.getByRole('heading',{name:'Set a new password'})).toBeVisible();
- await expect(person.getByText('For مشاهد in RS Learning')).toBeVisible();
+ await expect(person.getByText('For Vera in PQ Learning')).toBeVisible();
  expect((await rows<{used_at:string|null}>(`select used_at from public.company_links where secret_hash='${hash(secret)}'`))[0].used_at).toBeNull();
  // The usual rule: a short password is refused and the link stays unused.
  await person.getByLabel('New password').fill('too-short');
@@ -107,7 +107,7 @@ test('a Manager makes a password link for a Viewer; a preview leaves it unused; 
  await person.getByLabel('New password').fill(newPassword);
  await person.getByLabel('Confirm password').fill(newPassword);
  await person.getByRole('button',{name:'Save and sign in'}).click();
- await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
+ await expect(person).toHaveURL(/\/c\/pq-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
 
  // The other device's session ended.
  await old.reload();
@@ -123,8 +123,8 @@ test('a Manager makes a password link for a Viewer; a preview leaves it unused; 
  await person.getByLabel('Password',{exact:true}).fill(seededPassword);
  await person.getByRole('button',{name:'Sign in',exact:true}).click();
  await expect(alertWith(person,'Wrong email or password.')).toBeVisible();
- await signIn(person,'viewer@example.com','/c/rs-learning/home',newPassword);
- await expect(person).toHaveURL(/\/c\/rs-learning\/home$/);
+ await signIn(person,'viewer@example.com','/c/pq-learning/home',newPassword);
+ await expect(person).toHaveURL(/\/c\/pq-learning\/home$/);
 
  // A second use is refused with the clear page, and its submit too.
  await fresh.clearCookies();
@@ -141,16 +141,16 @@ test('a Manager makes a password link for a Viewer; a preview leaves it unused; 
 });
 
 test('an Administrator makes a password link for a Manager; an ended link and one replaced by a newer link are refused with the clear page',async({page,browser})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  const dialog=await openTeam(page);
- await openedMember(dialog,'مدير');
- await dialog.getByRole('button',{name:'Make a password link for مدير'}).click();
- const first=await dialog.getByRole('textbox',{name:'Password link for مدير'}).inputValue();
+ await openedMember(dialog,'Marta');
+ await dialog.getByRole('button',{name:'Make a password link for Marta'}).click();
+ const first=await dialog.getByRole('textbox',{name:'Password link for Marta'}).inputValue();
  await dialog.locator('#pwl-h').getByRole('button',{name:'Done'}).click();
- await expect(dialog.getByRole('textbox',{name:'Password link for مدير'})).toHaveCount(0);
- await dialog.getByRole('button',{name:'Make a password link for مدير'}).click();
- await expect(dialog.getByRole('textbox',{name:'Password link for مدير'})).not.toHaveValue(first);
- const second=await dialog.getByRole('textbox',{name:'Password link for مدير'}).inputValue();
+ await expect(dialog.getByRole('textbox',{name:'Password link for Marta'})).toHaveCount(0);
+ await dialog.getByRole('button',{name:'Make a password link for Marta'}).click();
+ await expect(dialog.getByRole('textbox',{name:'Password link for Marta'})).not.toHaveValue(first);
+ const second=await dialog.getByRole('textbox',{name:'Password link for Marta'}).inputValue();
 
  const fresh=await browser.newContext();
  const person=await fresh.newPage();
@@ -168,7 +168,7 @@ test('an Administrator makes a password link for a Manager; an ended link and on
  await fresh.close();
  // The Manager's password never changed.
  await page.context().clearCookies();
- await signIn(page,'manager@example.com','/c/rs-learning/home');
+ await signIn(page,'manager@example.com','/c/pq-learning/home');
 });
 
 // #954, Omar's decision on the review: a password link never goes around the second step. For an account with a
@@ -194,7 +194,7 @@ test('a password link for an account with a verified authenticator sets the pass
  expect((await own.auth.mfa.challengeAndVerify({factorId:factor!.id,code:totp(factor!.totp.secret)})).error).toBeNull();
  const signsIn=async(password:string)=>!(await createClient(value('API_URL'),value('ANON_KEY'),options).auth.signInWithPassword({email,password})).error;
 
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  const dialog=await openTeam(page);
  await openedMember(dialog,'Two-step Member');
  await dialog.getByRole('button',{name:'Make a password link for Two-step Member'}).click();
@@ -223,7 +223,7 @@ test('a password link for an account with a verified authenticator sets the pass
  await person.getByLabel('Confirm password').fill('new-password-954');
  await person.getByLabel('Verification code').fill(codeAfter(factor!.totp.secret,window));
  await person.getByRole('button',{name:'Save and sign in'}).click();
- await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
+ await expect(person).toHaveURL(/\/c\/pq-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
  expect(await signsIn('new-password-954')).toBe(true);
  expect(await unused()).not.toBeNull();
  await fresh.close();

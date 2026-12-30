@@ -37,13 +37,13 @@ test('an Administrator finds a Member\'s Conversation, writes in it and stops th
    if(leaving) return;
    acts.push(route.request()); await route.fallback();
   });
-  await signIn(writer,'reviewer@example.com','/c/rs-learning/home');
+  await signIn(writer,'reviewer@example.com','/c/pq-learning/home');
   await writer.locator('.sidebar').getByRole('link',{name:'New chat',exact:true}).click();
   await expect(writer.locator('.chat .empty-chat h2')).toContainText('Lead');
   const mark=`Member starts this plan ${randomUUID().slice(0,6)}`;
   await writer.getByLabel('Message',{exact:true}).fill(`${mark}\nREPLY Started.`);
   await writer.getByRole('button',{name:'Send',exact:true}).click();
-  await expect(writer).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+  await expect(writer).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
   const conversation=writer.url().split('/').pop()!;
   await expect(writer.locator('.msg[data-author=agent]')).toContainText('Started.',{timeout:20000});
   leaving=true;
@@ -56,7 +56,7 @@ test('an Administrator finds a Member\'s Conversation, writes in it and stops th
   expect(before.read_at).toBeTruthy();
 
   adminContext=await browser.newContext(); const admin=await adminContext.newPage();
-  await signIn(admin,'omar@example.com','/c/rs-learning/conversations');
+  await signIn(admin,'omar@example.com','/c/pq-learning/conversations');
   await expect(admin.locator('#sb-recent')).toBeVisible();
   await expect(admin.locator('#sb-recent')).not.toContainText(mark);
   await expect(admin.locator('#sb-recent .lhead .lcount')).toHaveCount(0);
@@ -70,7 +70,7 @@ test('an Administrator finds a Member\'s Conversation, writes in it and stops th
   await expect(row.locator('.cv-owner')).toContainText('Mona');
   await expect(row.locator('.cv-owner .me__av')).toHaveCount(1);
   await row.getByRole('link').click();
-  await expect(admin).toHaveURL(new RegExp(`/c/rs-learning/conversations/${conversation}$`));
+  await expect(admin).toHaveURL(new RegExp(`/c/pq-learning/conversations/${conversation}$`));
   await expect(admin.locator('.msg[data-author=person]')).toContainText(mark,{timeout:20000});
   // The composer and the acts are open to the Administrator (#3903).
   await expect(admin.getByLabel('Message',{exact:true})).toBeVisible();
@@ -90,7 +90,7 @@ test('an Administrator finds a Member\'s Conversation, writes in it and stops th
 
   // The Member reloads the Conversation and sees the Administrator's message under the Administrator's name and photo.
   memberContext=await browser.newContext(); const reader=await memberContext.newPage();
-  await signIn(reader,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
+  await signIn(reader,'reviewer@example.com',`/c/pq-learning/conversations/${conversation}`);
   const adminMessage=reader.locator('.msg[data-author=person]').filter({hasText:adminMark});
   await expect(adminMessage).toBeVisible({timeout:20000});
   await expect(adminMessage.locator('.sender bdi')).toHaveText('Omar');
@@ -100,7 +100,7 @@ test('an Administrator finds a Member\'s Conversation, writes in it and stops th
   await memberContext.close(); memberContext=null;
   await laneRunAsync(`update public.members set removed_at=now() where company_id='${company}' and person_id='${member}'`);
   adminContext=await browser.newContext(); const later=await adminContext.newPage();
-  await signIn(later,'omar@example.com','/c/rs-learning/conversations');
+  await signIn(later,'omar@example.com','/c/pq-learning/conversations');
   await later.getByRole('button',{name:'Filter conversations'}).click();
   await later.getByRole('dialog',{name:'Filter conversations'}).getByRole('group',{name:'Left the Company'}).getByRole('checkbox',{name:/Mona/}).click();
   const left=later.locator('.cv-list .cv-row').filter({hasText:mark});

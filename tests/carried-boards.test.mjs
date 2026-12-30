@@ -7,9 +7,9 @@ import { withoutPreviewedMarks, withoutSnippedMarks } from '../lib/team-chat-mar
 
 // #5173: what a board, a Task and a node travel as inside a message, and how everything that shows the message reads it back.
 const board='5b0c1f0e-3f5a-4f7d-9a51-0d6f0c4a1c11', other='7d1c1f0e-3f5a-4f7d-9a51-0d6f0c4a1c22';
-const white={board:{kind:'whiteboard',id:board,name:'Launch "Q1" \\ خطة الإطلاق'}};
+const white={board:{kind:'whiteboard',id:board,name:'Launch "Q1" \\ Launch plan'}};
 const task={board:{kind:'kanban',id:'default',name:'Main'},thing:{id:'t_1a2b3c4d',words:'Write the brief'}};
-const node={board:{kind:'whiteboard',id:board,name:'Launch'},thing:{id:other,words:'فكرة أولى\n\nand a second line'}};
+const node={board:{kind:'whiteboard',id:board,name:'Launch'},thing:{id:other,words:'A first idea\n\nand a second line'}};
 const plan={board:{kind:'plan',id:other,name:'Posts'}};
 
 test('what a message carries is read back whole, and its words are the person\'s own, cites with them', () => {

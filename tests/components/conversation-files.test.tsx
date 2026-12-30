@@ -4,7 +4,7 @@ import { ConversationFilesPart } from '@/app/agent-details-parts';
 import '@/app/shell.css';
 
 vi.mock('@/lib/link', () => ({ default: (props: { children?: unknown }) => <a {...props as object}/> }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams() }));
 
 // #1331, design-reference: filesTabHTML's rows. Opened from a Conversation, the Files tab reads that Conversation's files
 // from GET /c/<slug>/files/conversation/<id> once it is shown, and draws each as the Files section's row: its name, its
@@ -24,7 +24,7 @@ const answer = (files: File[] | null, status = 200) => {
 afterEach(() => { vi.unstubAllGlobals(); });
 const drawn = () => render(<>
  <div className="gw"><div className="details is-open">
-  <ConversationFilesPart slug="rs-learning" conversation={conversation} agentName="Lead"/>
+  <ConversationFilesPart slug="pq-learning" conversation={conversation} agentName="Lead"/>
  </div></div>
 </>);
 
@@ -37,18 +37,18 @@ test('the Conversation\'s files are listed newest first, each opening by the thr
  const screen = await drawn();
  const section = screen.getByRole('region', { name: 'Files 3' });
  await expect.element(section).toBeVisible();
- expect(asked).toEqual([`/c/rs-learning/files/conversation/${conversation}`]);
+ expect(asked).toEqual([`/c/pq-learning/files/conversation/${conversation}`]);
  const rows = section.getByRole('listitem');
  await expect.element(rows.nth(0)).toHaveTextContent('report.pdfPDF · 2 KB · Today');
  await expect.element(rows.nth(1)).toHaveTextContent('cover.pngPNG · 68 B · Today');
  // A person's image has no size the session's page holds.
  await expect.element(rows.nth(2)).toHaveTextContent('image-1Image · Today');
  const pdf = section.getByRole('link', { name: 'Open report.pdf' });
- await expect.element(pdf).toHaveAttribute('href', `/c/rs-learning/files/conversation/${conversation}/f2-0`);
+ await expect.element(pdf).toHaveAttribute('href', `/c/pq-learning/files/conversation/${conversation}/f2-0`);
  await expect.element(pdf).toHaveAttribute('download', 'report.pdf');
  // A picture opens in its own tab, as its thumbnail in the thread does.
  const image = section.getByRole('link', { name: 'Open image-1' });
- await expect.element(image).toHaveAttribute('href', `/c/rs-learning/files/conversation/${conversation}/i1-0`);
+ await expect.element(image).toHaveAttribute('href', `/c/pq-learning/files/conversation/${conversation}/i1-0`);
  await expect.element(image).not.toHaveAttribute('download');
  await expect.element(image).toHaveAttribute('target', '_blank');
 });

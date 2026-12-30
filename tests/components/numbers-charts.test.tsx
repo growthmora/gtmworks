@@ -21,7 +21,7 @@ const sold = (sales = 6, when = at): SalesRead => ({ state: 'read', rule: { sale
  current: { ...span, sales: { state: 'read', at: when, count: sales, revenue: [{ currency: 'EGP', value: '600' }] }, leads: { state: 'read', at: when, count: 9 } } });
 const chart = (series: Partial<Series>[], when = at): Charted => ({ state: 'read', at: when, series: series.map(one => ({ unit: null, total: (one.days ?? []).reduce((sum: number, day) => sum + (day ?? 0), 0), days: [0, 0, 0, 0, 0, 0, 0], channels: [], ...one })) });
 const spend: Partial<Series> = { unit: 'EGP', total: 1234.5, days: [1000, 0, 0, 34.5, 200, 0, 0], channels: [{ name: 'audience_network', value: 1200 }, { name: 'facebook', value: 34.5 }] };
-const leads: Partial<Series> = { days: [4, 0, null, 0, 5, null, 0], channels: [{ name: 'صفحة الحجز', value: 5 }, { name: null, value: 4 }] };
+const leads: Partial<Series> = { days: [4, 0, null, 0, 5, null, 0], channels: [{ name: 'Booking page', value: 5 }, { name: null, value: 4 }] };
 const sales: Partial<Series> = { days: [1, 0, 2, 0, 0, 3, 0], channels: [{ name: null, value: 6 }] };
 const ofSpend = (...series: Partial<Series>[]): ChartsRead => ({ state: 'read', ...span, spend: chart(series.length ? series : [spend]) });
 const ofSales = (more: Partial<Extract<ChartsRead, { state: 'read' }>> = {}): ChartsRead => ({ state: 'read', ...span, leads: chart([leads]), sales: chart([sales]), ...more });
@@ -89,7 +89,7 @@ test('each channel is written with its figure, and what has none recorded has it
  const many = Array.from({ length: 9 }, (_, n) => ({ name: `Site ${n + 1}`, value: 9 - n }));
  stub({ ofSales: [ofSales({ sales: chart([{ ...sales, channels: many }]) })] });
  const screen = await figures();
- await expect.poll(() => cells('h-channels').map(channels)).toEqual([[['Audience Network', '1,200'], ['Facebook', '34.50']], [['صفحة الحجز', '5'], ['Not recorded', '4']], many.slice(0, 6).map(one => [one.name, String(one.value)])]);
+ await expect.poll(() => cells('h-channels').map(channels)).toEqual([[['Audience Network', '1,200'], ['Facebook', '34.50']], [['Booking page', '5'], ['Not recorded', '4']], many.slice(0, 6).map(one => [one.name, String(one.value)])]);
  await screen.getByRole('button', { name: 'Show 3 more' }).click();
  await expect.poll(() => channels(cells('h-channels')[2])).toHaveLength(9);
 });

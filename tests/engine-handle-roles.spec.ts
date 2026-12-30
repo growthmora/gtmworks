@@ -40,7 +40,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 for(const role of Object.keys(people) as (keyof typeof people)[]) {
  test(`the ${role} reads the messages of a Conversation with an Agent shown to them, and an Agent hidden from them is not found`,async({page})=>{
   const talk=talks[role];
-  await signIn(page,people[role][0],'/c/rs-learning/chat');
+  await signIn(page,people[role][0],'/c/pq-learning/chat');
   const steps=()=>page.request.get(`/api/conversations?company=${company}&conversation=${talk}&intent=read`);
   const usage=()=>page.request.get(`/api/conversations?company=${company}&conversation=${talk}&intent=usage`);
   const live=()=>page.request.get(`/api/conversation-live?company=${company}&conversation=${talk}`);

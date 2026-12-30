@@ -10,7 +10,7 @@ import { seededPassword } from './sign-in';
 // account and another audience's token. Each is proved here against the real stack: a page asked with the session's
 // cookie is drawn, or sent to sign in. A Member taken off a board loses it on their next read, and one taken off the
 // Company loses its page and its page reads (public.company_page_reads, which reads as them): access stays row-level.
-const home = '/c/rs-learning/home', addon = '/c/rs-learning/plan/addon';
+const home = '/c/pq-learning/home', addon = '/c/pq-learning/plan/addon';
 const people = { manager: '20000000-0000-0000-0000-000000000002', viewer: '20000000-0000-0000-0000-000000000004' };
 // The local stack's JWT secret (supabase status, scripts/proxy-stack.sh): the spec signs tokens with it to change one
 // claim at a time. The app never holds it (#446).
@@ -122,7 +122,7 @@ test('a Member taken off a private board loses it on their next read (#3672)', a
 /** The Company's page reads as a page asks them with this token (public.company_page_reads): null for no Member's. */
 async function pageReads(token: string) {
  const config = await (await fetch(`${appOrigin}/api/config`)).json();
- const answer = await fetch(`${config.url}/rest/v1/rpc/company_page_reads`, { method: 'POST', headers: { apikey: config.anonKey, authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ s: 'rs-learning' }) });
+ const answer = await fetch(`${config.url}/rest/v1/rpc/company_page_reads`, { method: 'POST', headers: { apikey: config.anonKey, authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ s: 'pq-learning' }) });
  expect(answer.status).toBe(200);
  return await answer.json() as { company: string, person: string, members: { person_id: string }[] } | null;
 }
@@ -132,12 +132,12 @@ test('a Member taken off the Company loses its page and its page reads on their 
  expect(await pageWith(session)).toMatchObject({ status: 200, drawn: true });
  // The page reads run as the reader: theirs, for them, with every Member of the Company.
  expect(await pageReads(session.access_token)).toMatchObject({ person: people.viewer, members: expect.arrayContaining([expect.objectContaining({ person_id: people.viewer })]) });
- await query(`update public.members set removed_at=now() where person_id='${people.viewer}' and company_id=(select id from public.companies where slug='rs-learning')`);
+ await query(`update public.members set removed_at=now() where person_id='${people.viewer}' and company_id=(select id from public.companies where slug='pq-learning')`);
  try {
   expect(await pageWith(session)).toMatchObject({ drawn: false });
   expect(await pageReads(session.access_token)).toBeNull();
   // The Members left read them without the one taken off.
   expect((await pageReads(manager.access_token))?.members.map(member => member.person_id)).not.toContain(people.viewer);
- } finally { await query(`update public.members set removed_at=null where person_id='${people.viewer}' and company_id=(select id from public.companies where slug='rs-learning')`); }
+ } finally { await query(`update public.members set removed_at=null where person_id='${people.viewer}' and company_id=(select id from public.companies where slug='pq-learning')`); }
  expect(await pageWith(session)).toMatchObject({ status: 200, drawn: true });
 });

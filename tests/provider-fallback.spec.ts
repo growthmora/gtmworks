@@ -6,7 +6,7 @@ import { signIn } from './sign-in';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 import { workerPasses } from './server-time';
 
-// #622 (spec #611), on the app: RS Learning holds two ChatGPT subscriptions and a Claude one on its Engine, and Lead runs
+// #622 (spec #611), on the app: PQ Learning holds two ChatGPT subscriptions and a Claude one on its Engine, and Lead runs
 // on ChatGPT. Both ChatGPT accounts have run out. With the Fallback model at None, the default, a message to Lead asks
 // both ChatGPT accounts and never Claude, and the chat says once that Lead is out of access, with nothing left waiting.
 // #937 (spec #935): the Fallback model is applied to every Agent, and nothing is stored. The Administrator picks Claude
@@ -98,7 +98,7 @@ async function openFallback(page:Page) {
 }
 // An Agent's page shows the Fallback model its profile holds, as a fact.
 async function agentFallback(page:Page,agent:string) {
- await page.goto(`/c/rs-learning/agents/${agent}/settings`);
+ await page.goto(`/c/pq-learning/agents/${agent}/settings`);
  return page.locator('#set-fallback-val');
 }
 // The Administrator opens the row and picks a model: it is applied to every Agent at once (#2705).
@@ -115,7 +115,7 @@ async function apply(page:Page,id:string) {
 // Turn's model has read the message.
 async function send(page:Page,agent:string,text:string) {
  const before=fake.settings.chat.prompts.length;
- await page.goto(`/c/rs-learning/chat/${agent}`);
+ await page.goto(`/c/pq-learning/chat/${agent}`);
  await field(page).fill(text);
  await field(page).press('Enter');
  await page.waitForURL(/\/conversations\/[0-9a-f-]{36}$/);
@@ -152,7 +152,7 @@ async function outOfAccess(page:Page) {
 const resetsAt=async(page:Page)=>Date.parse(String(await page.locator('.convo-status[role="alert"] time').getAttribute('datetime')));
 
 test('with None, a request that ran out of every ChatGPT account asks no other kind of provider and says so once', async({page},testInfo)=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  // What the Agents hold, read from their profiles: None for all, the closed row's value.
  await expect(value(page)).toHaveText('None',{timeout:30000});
  await expect(held(page)).toHaveCount(0);
@@ -188,7 +188,7 @@ test('with None, a request that ran out of every ChatGPT account asks no other k
 });
 
 test('an Administrator\'s pick of Claude Sonnet is applied to every Agent at once, each Agent\'s page shows it and nothing is stored', async({page},testInfo)=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  await apply(page,'mdl-fb-anthropic-claude-sonnet-4-6');
  await expect(page.getByText('Fallback model applied to every agent.')).toBeVisible();
  await expect(page.getByRole('button',{name:'Undo'})).toBeVisible();
@@ -214,7 +214,7 @@ test('with Claude Sonnet applied, the same request completes on it once, for Lea
  // The Agents as the apply above leaves them, so this test also runs alone (`flaky-repeat`, #2722): when no apply ran,
  // Lead's and the Critic's profiles are given Claude Sonnet here; after it, they hold what it wrote.
  if(!chainAt(co)) for(const profile of [co,criticProfile]) fake.settings.profiles.get(profile)!.config.fallback_providers=[sonnet];
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
  const session=await send(page,lead,'Write the teaser');
  await expect(page.locator('.turn--agent').filter({hasText:'Reply to: Write the teaser'})).toHaveCount(1,{timeout:30000});
  // Only once the ChatGPT accounts had run out did the request move to Claude, through the fallback, once.
@@ -224,7 +224,7 @@ test('with Claude Sonnet applied, the same request completes on it once, for Lea
  await testInfo.attach('chat-fallback-reply',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
  // The move is one entry in Activity, by gtmworks, from Lead's own model to the one that answered; the chat says nothing of it.
  await expect.poll(()=>moves(),{timeout:30000}).toEqual([moved]);
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  const entry=page.locator('.lgp-body .lg-row').filter({hasText:'answered a request with the Fallback model'});
  await expect(entry).toHaveCount(1);
  await expect(entry).toContainText('gtmworks');
@@ -268,10 +268,10 @@ test('one Agent changed straight in the Engine stays changed, the row says it di
  await workerPasses();
  expect(chainAt(criticProfile)).toEqual([opus]);
  expect(chainAt(co)).toEqual([sonnet]);
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  await expect(held(page)).toHaveText('A different fallback model from claude-sonnet-4-6 on 1 of 3 agents.',{timeout:30000});
  await expect(await agentFallback(page,critic)).toHaveText('claude-opus-4-6',{timeout:30000});
- await page.goto('/c/rs-learning/settings?section=models');
+ await page.goto('/c/pq-learning/settings?section=models');
  await openFallback(page);
  await expect(held(page)).toBeVisible({timeout:30000});
  await testInfo.attach('fallback-one-differs',{body:await page.locator('#md-fallback').screenshot(),contentType:'image/png'});
@@ -287,7 +287,7 @@ test('one Agent changed straight in the Engine stays changed, the row says it di
 
 test('once the Fallback model runs out too, a request asks it once, never loops, and says so once', async({page})=>{
  fake.settings.outOfQuota.add('c1aude');
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
  const session=await send(page,lead,'Plan the webinar');
  // Claude was asked once and ran out too: the Turn ended on the rate limit, sent again only at its reset, and only once the
  // person presses Retry (#2520).
@@ -305,7 +305,7 @@ test('once the Fallback model runs out too, a request asks it once, never loops,
 });
 
 test('a Manager reads the Fallback model with no control, and cannot apply one', async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'manager@example.com','/c/pq-learning/settings?section=models');
  const section=page.locator('#md-fallback');
  await expect(value(page)).toHaveText('claude-sonnet-4-6',{timeout:30000});
  await openFallback(page);
@@ -317,7 +317,7 @@ test('a Manager reads the Fallback model with no control, and cannot apply one',
  expect(refused).toBe(403);
  for(const profile of [co,criticProfile,writerProfile]) expect(chainAt(profile)).toEqual([sonnet]);
  expect(await applied()).toHaveLength(logged);
- for(const at of ['/c/rs-learning/settings?section=models']) {
+ for(const at of ['/c/pq-learning/settings?section=models']) {
   await page.goto(at);
   const html=await page.content();
   for(const secret of ['codex-token-playwright','claude-token-playwright']) expect(html).not.toContain(secret);

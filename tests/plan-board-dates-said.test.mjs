@@ -8,7 +8,7 @@ import { drawn, pageInNode } from './plan-board-page.mjs';
 // told so: the card alone, quietly showing another date, reads as theirs. The popover, the Calendar and the Timeline save
 // a card's dates by the one function asked here. The board's page in node, its answers the test's.
 const { en } = cataloguesOf('addons/plan-board/messages');
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }));
 const board = await page.module('board');
 const { held } = await page.module('state');

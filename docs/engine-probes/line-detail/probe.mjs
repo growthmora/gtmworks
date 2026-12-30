@@ -18,7 +18,7 @@ import {businessLinesName,businessLinesSkill,indexLimit,lineParts,lineSkill,line
 
 const hex=c=>c.repeat(32);
 const LEAD=`co-${hex('1')}`, SPACE=`cs-${hex('1')}`;
-const LINES=[{slug:'rs-learning',name:'RS Learning',description:'The online learning platform and its subscriptions.'},
+const LINES=[{slug:'pq-learning',name:'PQ Learning',description:'The online learning platform and its subscriptions.'},
  {slug:'live-courses',name:'Live courses',description:'The offline and live courses and workshops.'}];
 const [PLATFORM,COURSES]=LINES;
 const hermes={address:engine.run,managementAddress:engine.manage,key:engine.key,profile:'default'};
@@ -79,10 +79,10 @@ await main(async()=>{
 
  // --- 2. Lead fills in a part of a line, asked in a Conversation ------------------------------------------------------
  const audience='Egyptian university students and fresh graduates who want a first job in marketing.';
- const measure='- Odoo products: RS Learning monthly and yearly subscriptions\n- Ad campaigns: the Meta campaigns named "RSL"\n- Provisional: yes, until the platform\'s own sales number is defined';
+ const measure='- Odoo products: PQ Learning monthly and yearly subscriptions\n- Ad campaigns: the Meta campaigns named "RSL"\n- Provisional: yes, until the platform\'s own sales number is defined';
  const platformBefore=await shared(lineSkillName(PLATFORM.slug)), coursesBefore=await shared(lineSkillName(COURSES.slug));
- const audienceTurn=await turn(`Fill in RS Learning's audience: ${audience}`,[fill(PLATFORM,'Audience',audience),'REPLY Written under Audience.']);
- const measureTurn=await turn(`Fill in RS Learning's measure: ${measure}`,[fill(PLATFORM,'Measure',measure),'REPLY Written under Measure.']);
+ const audienceTurn=await turn(`Fill in PQ Learning's audience: ${audience}`,[fill(PLATFORM,'Audience',audience),'REPLY Written under Audience.']);
+ const measureTurn=await turn(`Fill in PQ Learning's measure: ${measure}`,[fill(PLATFORM,'Measure',measure),'REPLY Written under Measure.']);
  const platformAfter=await shared(lineSkillName(PLATFORM.slug));
  const expected=filled(filled(platformBefore,'Audience',audience),'Measure',measure);
  say(`question 2: the audience: Run ${audienceTurn.status}, skill_manage ${verdict(audienceTurn.answers[0])}; the measure: Run ${measureTurn.status}, skill_manage ${verdict(measureTurn.answers[0])}`);
@@ -93,7 +93,7 @@ await main(async()=>{
 
  // --- 3. The business-lines Skill stays locked ---------------------------------------------------------------------
  const linesBefore=await shared(businessLinesName);
- const refused=await turn('Rename RS Learning to RS Platform in the lines list.',[call('skill_manage',{operations:[{action:'patch',name:businessLinesName,old_string:'RS Learning.',new_string:'RS Platform.'}]}),'REPLY I could not.']);
+ const refused=await turn('Rename PQ Learning to PQ Platform in the lines list.',[call('skill_manage',{operations:[{action:'patch',name:businessLinesName,old_string:'PQ Learning.',new_string:'PQ Platform.'}]}),'REPLY I could not.']);
  const linesAfter=await shared(businessLinesName);
  say(`question 3: Run ${refused.status}, skill_manage "${verdict(refused.answers[0])}"; business-lines unchanged ${linesAfter===linesBefore}`);
  record('question 3',refused.status==='completed'&&verdict(refused.answers[0]).startsWith('Refusing patch')&&linesAfter===linesBefore,

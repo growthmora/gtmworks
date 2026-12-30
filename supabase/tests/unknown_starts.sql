@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(56);
--- RS Learning: Omar (1) is Owner. A start whose answer was lost is kept as Omar's own waiting turn on its own
+-- PQ Learning: Omar (1) is Owner. A start whose answer was lost is kept as Omar's own waiting turn on its own
 -- reservation, asked again by the worker as a retry, and never abandoned to another Connection.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('e1000000-0000-0000-0000-000000000411','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000411','Nour',false,'unknown-starts');
 set local role authenticated;

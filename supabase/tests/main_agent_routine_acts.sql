@@ -3,10 +3,10 @@ create extension if not exists pgtap with schema extensions;
 select plan(11);
 -- #1352: a Routine the main Agent put on another Agent of the team becomes Settings' own routine_created row of the
 -- Activity log, with the Administrator whose session asked as the actor, written once by the plugin's own id for it.
--- RS Learning's Owner (…01) and Manager (…02).
+-- PQ Learning's Owner (…01) and Manager (…02).
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('b1352000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Weekly Reporter',false,'ag-b1352000000000000000000000000001'),
- -- An Agent of R&S Consultations, another Company: real, so the refusal below is the Company boundary, not a missing row.
+ -- An Agent of P&Q Consultations, another Company: real, so the refusal below is the Company boundary, not a missing row.
  ('b1352000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',gen_random_uuid(),'Other Reporter',false,'ag-b1352000000000000000000000000002');
 
 set local role service_role;

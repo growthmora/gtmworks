@@ -16,7 +16,7 @@ import '@/app/globals.css';
 // What a person sees of an Agent's expression in the chat they have open (#700, spec #694): the face in the chat's
 // head, the sidebar's tile and the reply being worked on carry one state at every moment; it listens while they type
 // to it, thinks until its Run's first step, works after it, and is done only when a Run they watched ended well.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -51,7 +51,7 @@ function server({ shared = { ads: 'idle' } as Record<string, AgentFaceState>, re
 
 const Sidebar = ({ children, states = { ads: 'idle' } }: { children: ReactNode, states?: Record<string, AgentFaceState> }) => <><div className="gw">
  <SidebarLive person="p-1" company="co-1" agents={Object.keys(states)} states={states}>
-  <ul>{Object.keys(states).map(agent => <li key={agent}><AgentTile agent={agent} href={`/c/rs/chat/${agent}`} named={[agent]} title={agent}><bdi>{agent}</bdi></AgentTile></li>)}</ul>
+  <ul>{Object.keys(states).map(agent => <li key={agent}><AgentTile agent={agent} href={`/c/pq/chat/${agent}`} named={[agent]} title={agent}><bdi>{agent}</bdi></AgentTile></li>)}</ul>
   {children}
  </SidebarLive>
 </div></>;
@@ -61,7 +61,7 @@ let opens = 0;
 const conversation = (record: ConversationRecord, states?: Record<string, AgentFaceState>, open = false) => {
  const frame = { ...record, conversation: { ...record.conversation, id: `cv-1-${++opens}` }, messages: [] };
  return <Sidebar states={states}>
-  <ConversationView slug="rs" agent={{ id: 'ads', connection_id: 'c-ads', name: 'Ads' } as never} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} open={open}/></ConversationView>
+  <ConversationView slug="pq" agent={{ id: 'ads', connection_id: 'c-ads', name: 'Ads' } as never} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} open={open}/></ConversationView>
  </Sidebar>;
 };
 
@@ -153,7 +153,7 @@ const big = () => document.querySelector<HTMLElement>('.empty-chat__faces .face'
 
 test('an empty chat\'s big face shows the state the sidebar does, and listens as the person types', async () => {
  server({ shared: { ads: 'asleep' } });
- await render(<Sidebar states={{ ads: 'asleep' }}><AgentChat slug="rs" company="co-1" agent={{ id: 'ads', connection_id: 'c-ads', name: 'Ads', main: false } as never} details={null} writer empty={{ state: 'known', example: null }}/></Sidebar>);
+ await render(<Sidebar states={{ ads: 'asleep' }}><AgentChat slug="pq" company="co-1" agent={{ id: 'ads', connection_id: 'c-ads', name: 'Ads', main: false } as never} details={null} writer empty={{ state: 'known', example: null }}/></Sidebar>);
  expect({ big: big(), head: head(), tile: tile() }).toEqual({ big: 'asleep', head: 'asleep', tile: 'asleep' });
  await userEvent.type(field(), 'Plan');
  await expect.poll(() => ({ big: big(), head: head(), tile: tile() })).toEqual({ big: 'listening', head: 'listening', tile: 'listening' });

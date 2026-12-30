@@ -1,8 +1,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(17);
--- One log for the Company (#11). Seed people: Omar owns every Company; 0004 is a Viewer of RS Learning only; 0005 is a
--- Contributor of RS Learning and Aleem.
+-- One log for the Company (#11). Seed people: Omar owns every Company; 0004 is a Viewer of PQ Learning only; 0005 is a
+-- Contributor of PQ Learning and Alder.
 -- The old board's part of this test left with its tables (#1296).
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
@@ -10,7 +10,7 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001'
 -- A Member change writes a row with the Member and what changed.
 update public.members set grant_money_figures=true where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000003';
 select is((select concat_ws('|',actor_id::text,subject,person_id::text,action,details->>'person_name',details->'changed'->>0) from public.company_log where source='member_audit' order by id desc limit 1),
- '20000000-0000-0000-0000-000000000001|member|20000000-0000-0000-0000-000000000003|member_changed|مراجع|grant_money_figures','a Member change writes a log row naming the Member and the setting');
+ '20000000-0000-0000-0000-000000000001|member|20000000-0000-0000-0000-000000000003|member_changed|Rita|grant_money_figures','a Member change writes a log row naming the Member and the setting');
 update public.members set role='manager' where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000003';
 select is((select concat_ws('|',details->>'old_role',details->>'new_role') from public.company_log where source='member_audit' order by id desc limit 1),'contributor|manager','a Role change keeps the Role before and after');
 
@@ -32,10 +32,10 @@ select ok((select agent_id from public.company_log where company_id='10000000-00
 
 -- Scope: a Member reads only their own Companies' rows.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
-select is((select count(*)::int from public.company_log where company_id='10000000-0000-0000-0000-000000000002'),0,'a Viewer of RS Learning reads nothing of R&S Consultations');
+select is((select count(*)::int from public.company_log where company_id='10000000-0000-0000-0000-000000000002'),0,'a Viewer of PQ Learning reads nothing of P&Q Consultations');
 select ok((select count(*)::int from public.company_log where company_id='10000000-0000-0000-0000-000000000001')>=6,'a Viewer reads the log of their own Company');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
-select is((select string_agg(distinct company_id::text,',' order by company_id::text) from public.company_log),'10000000-0000-0000-0000-000000000001,10000000-0000-0000-0000-000000000003','a Member of two Companies reads the rows of both, RS Learning and Aleem');
+select is((select string_agg(distinct company_id::text,',' order by company_id::text) from public.company_log),'10000000-0000-0000-0000-000000000001,10000000-0000-0000-0000-000000000003','a Member of two Companies reads the rows of both, PQ Learning and Alder');
 select is((select count(*)::int from public.company_log where company_id='10000000-0000-0000-0000-000000000002'),0,'and none of a Company they are not in');
 
 -- Nothing in the log is ever deleted or rewritten, not even by the Owner.

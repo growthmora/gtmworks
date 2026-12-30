@@ -10,10 +10,10 @@ import { i18n, counted } from '../lib/i18n.mjs';
 // An Administrator makes a Business line (#1157, spec #1050): gtmworks writes the business-lines Skill whole in the
 // Company's shared space and makes the line's own Skill, unlocked, over the repo's fake Engine; the database checks the
 // Role and the text and logs each line made (supabase/tests/business_lines.sql).
-const rs='10000000-0000-0000-0000-000000000001';
-const space=`cs-${rs.replaceAll('-','')}`;
-const lead=`co-${rs.replaceAll('-','')}`;
-engineRecord(rs,{address:'http://127.0.0.1:9'});
+const pq='10000000-0000-0000-0000-000000000001';
+const space=`cs-${pq.replaceAll('-','')}`;
+const lead=`co-${pq.replaceAll('-','')}`;
+engineRecord(pq,{address:'http://127.0.0.1:9'});
 const indexOf=content=>/^description: (.*)$/m.exec(content)?.[1]??'';
 const unquoted=value=>value.startsWith('"')?JSON.parse(value):value;
 
@@ -24,8 +24,8 @@ const session=(logged=[],check=args=>({data:{name:args.name.trim(),description:a
   :name==='company_engine_target'?{data:[{profile:lead,profiles:[lead]}],error:null}
   :name==='log_business_line'||name==='log_business_line_edit'||name==='log_business_line_removal'?(logged.push(args),{data:null,error:null}):{data:null,error:null}});
 const withSpace=async()=>{
- const fake=await engineServing(rs);
- assert.equal((await makeSharedSpace(await companyEngine(rs),rs)).state,'provided');
+ const fake=await engineServing(pq);
+ assert.equal((await makeSharedSpace(await companyEngine(pq),pq)).state,'provided');
  return fake;
 };
 const skillOf=(fake,name)=>fake.settings.skills.get(space)?.get(name);
@@ -40,29 +40,29 @@ const plainRead=read=>({...read,lines:plain(read.lines)});
 const plainSkill=content=>content?.replace(/,"instance":"[0-9a-f-]+"/g,'');
 
 test('a slug is made from the first name: its Latin letters and digits, or `line` when it has none', () => {
- assert.equal(slugOf('RS Learning'),'rs-learning');
+ assert.equal(slugOf('PQ Learning'),'pq-learning');
  assert.equal(slugOf('  Offline & Live — Courses!! '),'offline-live-courses');
  assert.equal(slugOf('Café Ünï'),'cafe-uni');
  assert.equal(slugOf('الكورسات الأوفلاين'),'line');
  assert.equal(slugOf('None'),'line','none is Whole Company');
  const long=slugOf('A very long business line name that keeps going on and on');
  assert.ok(long.length<=40&&slugShape.test(long),long);
- for(const name of ['RS Learning','!!','x'.repeat(80),'دورات 2027']) assert.ok(slugShape.test(slugOf(name))&&`line-${slugOf(name)}`.length<=64,name);
+ for(const name of ['PQ Learning','!!','x'.repeat(80),'دورات 2027']) assert.ok(slugShape.test(slugOf(name))&&`line-${slugOf(name)}`.length<=64,name);
 });
 
 test('a slug another line holds is numbered', () => {
- const lines=[{slug:'rs-learning'},{slug:'rs-learning-2'},{slug:'line'}];
- assert.equal(freeSlug('RS  learning',lines),'rs-learning-3');
+ const lines=[{slug:'pq-learning'},{slug:'pq-learning-2'},{slug:'line'}];
+ assert.equal(freeSlug('PQ  learning',lines),'pq-learning-3');
  assert.equal(freeSlug('الكورسات',lines),'line-2');
  assert.equal(freeSlug('Courses',lines),'courses');
 });
 
 test('the business-lines Skill holds every line and the picking rule, and reads back as the lines it was written from', () => {
- const lines=[{slug:'rs-learning',name:'RS Learning',description:'The online platform: courses on demand.'},
+ const lines=[{slug:'pq-learning',name:'PQ Learning',description:'The online platform: courses on demand.'},
   {slug:'line',name:'الكورسات الأوفلاين واللايف',description:'Workshops in Cairo --> and <live> rounds, "quoted".'}];
  const content=businessLinesSkill(lines);
  assert.deepEqual(linesOf(content),lines);
- for(const said of ['`rs-learning`: RS Learning. The online platform','tenant','ask the person one question','`line-<slug>`','weak point','whole company'])
+ for(const said of ['`pq-learning`: PQ Learning. The online platform','tenant','ask the person one question','`line-<slug>`','weak point','whole company'])
   assert.ok(content.includes(said),said);
  assert.ok(content.includes('- Before any work for a line, in a chat, a Routine or a card, read that line\'s own skill, `line-<slug>`, and follow it.\n'),'the line\'s own Skill is read before any work for it (#5473)');
  assert.deepEqual(linesOf(businessLinesSkill([])),[]);
@@ -70,7 +70,7 @@ test('the business-lines Skill holds every line and the picking rule, and reads 
 });
 
 test('the business-lines Skill says where an Administrator changes the lines, and names no command or Desktop switch', () => {
- for(const content of [businessLinesSkill([]),businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The platform.'}])]) {
+ for(const content of [businessLinesSkill([]),businessLinesSkill([{slug:'pq-learning',name:'PQ Learning',description:'The platform.'}])]) {
   assert.match(content,/An Administrator changes the company's business lines in Settings › Business lines/);
   assert.match(content,/hand them the exact text to paste in Settings › Business lines/);
   assert.doesNotMatch(content,/hermes|desktop|curator/i);
@@ -88,7 +88,7 @@ test('a business-lines Skill made before the new head takes it once, everything 
 
 // #5473: the Skill of two lines, one with its instance, as the release before wrote it, and as the one before that did,
 // which had no sentence under the head on where an Administrator changes the lines.
-const heldLines=[{slug:'rs-learning',name:'RS Learning',description:'The online platform.',instance:'a1b2'},{slug:'courses',name:'Courses',description:'Offline and live.'}];
+const heldLines=[{slug:'pq-learning',name:'PQ Learning',description:'The online platform.',instance:'a1b2'},{slug:'courses',name:'Courses',description:'Offline and live.'}];
 const headSentence='An Administrator changes the company\'s business lines in Settings › Business lines; the Skill is locked on purpose, so never tell the person to unlock it or to use a command or a switch, and never change it yourself. When someone asks you to add a line or change its name or description, hand them the exact text to paste in Settings › Business lines.\n\n';
 const releaseBefore=`---
 name: business-lines
@@ -98,8 +98,8 @@ ${headSentence}The company's work is split into the business lines below. Every 
 
 ## The lines
 
-<!-- line: {"slug":"rs-learning","name":"RS Learning","description":"The online platform.","instance":"a1b2"} -->
-- \`rs-learning\`: RS Learning. The online platform.
+<!-- line: {"slug":"pq-learning","name":"PQ Learning","description":"The online platform.","instance":"a1b2"} -->
+- \`pq-learning\`: PQ Learning. The online platform.
 <!-- line: {"slug":"courses","name":"Courses","description":"Offline and live."} -->
 - \`courses\`: Courses. Offline and live.
 
@@ -141,9 +141,9 @@ test('a business-lines Skill changed by hand is not given the new rule: what was
 });
 
 test('a line\'s own Skill names the line, and its description in the Skills index stays within the Engine\'s 60 characters', () => {
- const line={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
+ const line={slug:'pq-learning',name:'PQ Learning',description:'The online platform.'};
  const content=lineSkill(line);
- assert.match(content,/^---\nname: line-rs-learning\ndescription: "Business line: RS Learning"\n---\n# RS Learning\n\nThe online platform\.\n/);
+ assert.match(content,/^---\nname: line-pq-learning\ndescription: "Business line: PQ Learning"\n---\n# PQ Learning\n\nThe online platform\.\n/);
  assert.ok(content.includes('Read this skill before any work for this line, in a chat, a Routine or a card, and follow it.'),'said when a line is made (#5473)');
  const long=lineSkill({slug:'x',name:'ا'.repeat(40),description:'d'});
  assert.ok([...unquoted(indexOf(long))].length<=indexLimit,unquoted(indexOf(long)));
@@ -153,15 +153,15 @@ test('an Administrator makes a line: the line\'s own Skill and the business-line
  const fake=await withSpace();
  try {
   const db=session();
-  assert.deepEqual(await readBusinessLines(db,rs),{state:'found',lines:[]},'a new space holds no line');
-  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'  RS Learning ',description:' The online platform. '}),{outcome:'businessLineMade',slug:'rs-learning'});
-  const line={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
+  assert.deepEqual(await readBusinessLines(db,pq),{state:'found',lines:[]},'a new space holds no line');
+  assert.deepEqual(await makeBusinessLine(db,{company:pq,name:'  PQ Learning ',description:' The online platform. '}),{outcome:'businessLineMade',slug:'pq-learning'});
+  const line={slug:'pq-learning',name:'PQ Learning',description:'The online platform.'};
   assert.equal(plainSkill(skillOf(fake,'business-lines')),businessLinesSkill([line]));
-  assert.equal(skillOf(fake,'line-rs-learning'),lineSkill(line));
+  assert.equal(skillOf(fake,'line-pq-learning'),lineSkill(line));
   assert.ok(fake.settings.skillLocks.has(`${space}:business-lines`),'business-lines stays locked');
-  assert.ok(!fake.settings.skillLocks.has(`${space}:line-rs-learning`),'the line\'s own Skill is left unlocked for Lead');
-  assert.deepEqual(db.logged,[{c:rs,slug:'rs-learning',name:'RS Learning'}]);
-  assert.deepEqual(plainRead(await readBusinessLines(db,rs)),{state:'found',lines:[line]},'the team reads it at once');
+  assert.ok(!fake.settings.skillLocks.has(`${space}:line-pq-learning`),'the line\'s own Skill is left unlocked for Lead');
+  assert.deepEqual(db.logged,[{c:pq,slug:'pq-learning',name:'PQ Learning'}]);
+  assert.deepEqual(plainRead(await readBusinessLines(db,pq)),{state:'found',lines:[line]},'the team reads it at once');
  } finally { await fake.close(); }
 });
 
@@ -169,10 +169,10 @@ test('a name a line has is refused; a name whose slug another line holds is numb
  const fake=await withSpace();
  try {
   const db=session();
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The platform.'});
-  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'rs   LEARNING',description:'Again.'}),{outcome:'businessLineTaken'});
-  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'RS-Learning!',description:'Another one.'}),{outcome:'businessLineNumbered',slug:'rs-learning-2'});
-  assert.deepEqual((await readBusinessLines(db,rs)).lines?.map(line=>line.slug),['rs-learning','rs-learning-2']);
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The platform.'});
+  assert.deepEqual(await makeBusinessLine(db,{company:pq,name:'pq   LEARNING',description:'Again.'}),{outcome:'businessLineTaken'});
+  assert.deepEqual(await makeBusinessLine(db,{company:pq,name:'PQ-Learning!',description:'Another one.'}),{outcome:'businessLineNumbered',slug:'pq-learning-2'});
+  assert.deepEqual((await readBusinessLines(db,pq)).lines?.map(line=>line.slug),['pq-learning','pq-learning-2']);
   assert.equal(db.logged.length,2,'a refused line is not logged');
  } finally { await fake.close(); }
 });
@@ -181,10 +181,10 @@ test('two lines made at once do not overwrite each other', async () => {
  const fake=await withSpace();
  try {
   const db=session();
-  const made=await Promise.all([makeBusinessLine(db,{company:rs,name:'RS Learning',description:'Platform.'}),makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'})]);
+  const made=await Promise.all([makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'Platform.'}),makeBusinessLine(db,{company:pq,name:'Courses',description:'Offline and live.'})]);
   assert.deepEqual(made.map(answer=>answer.outcome),['businessLineMade','businessLineMade']);
-  assert.deepEqual(linesOf(skillOf(fake,'business-lines')).map(line=>line.slug),['rs-learning','courses']);
-  assert.ok(skillOf(fake,'line-rs-learning')&&skillOf(fake,'line-courses'));
+  assert.deepEqual(linesOf(skillOf(fake,'business-lines')).map(line=>line.slug),['pq-learning','courses']);
+  assert.ok(skillOf(fake,'line-pq-learning')&&skillOf(fake,'line-courses'));
  } finally { await fake.close(); }
 });
 
@@ -193,26 +193,26 @@ test('the database\'s refusal is the answer, and nothing is written', async () =
  try {
   for(const refusal of ['businessLineNotAllowed','businessLineEmpty','businessLineTooLong','businessLineInvalid','businessLineSecret']) {
    const db=session([],()=>({data:null,error:{message:refusal}}));
-   assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'Platform.'}),{outcome:refusal});
+   assert.deepEqual(await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'Platform.'}),{outcome:refusal});
    assert.notEqual(i18n().t(refusal),refusal,refusal);
   }
-  assert.deepEqual(await makeBusinessLine(session(),{company:rs,name:7,description:'x'}),{outcome:'businessLineEmpty'});
+  assert.deepEqual(await makeBusinessLine(session(),{company:pq,name:7,description:'x'}),{outcome:'businessLineEmpty'});
   assert.equal(skillOf(fake,'business-lines'),businessLinesSkill([]));
  } finally { await fake.close(); }
 });
 
 test('a Company whose shared space is not made yet has no line, and a line cannot be made there', async () => {
- const fake=await engineServing(rs);
+ const fake=await engineServing(pq);
  try {
-  assert.deepEqual(await readBusinessLines(session(),rs),{state:'none',lines:[]});
-  assert.deepEqual(await makeBusinessLine(session(),{company:rs,name:'RS Learning',description:'Platform.'}),{outcome:'businessLineNoSpace'});
+  assert.deepEqual(await readBusinessLines(session(),pq),{state:'none',lines:[]});
+  assert.deepEqual(await makeBusinessLine(session(),{company:pq,name:'PQ Learning',description:'Platform.'}),{outcome:'businessLineNoSpace'});
  } finally { await fake.close(); }
 });
 
 test('an Engine that does not answer leaves the lines unread, never empty', async () => {
  const fake=await withSpace();
  await fake.close();
- const read=await readBusinessLines(session(),rs);
+ const read=await readBusinessLines(session(),pq);
  assert.equal(read.lines,null);
  assert.notEqual(read.state,'found');
 });
@@ -224,54 +224,54 @@ test('an Administrator edits a line: business-lines is rewritten, the slug stays
  const fake=await withSpace();
  try {
   const db=session([],args=>({data:{name:args.name.trim(),description:args.description.trim()},error:null}));
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
-  await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'});
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'});
+  await makeBusinessLine(db,{company:pq,name:'Courses',description:'Offline and live.'});
   const detail='\n## Prices\n\nEvery course is 1,500 EGP. Write in Egyptian Arabic.\n';
-  fake.settings.skills.get(space).set('line-rs-learning',`${skillOf(fake,'line-rs-learning')}${detail}`);
+  fake.settings.skills.get(space).set('line-pq-learning',`${skillOf(fake,'line-pq-learning')}${detail}`);
   db.logged.length=0;
 
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:' RS Platform ',description:' Courses on demand. '}),{outcome:'businessLineEdited',slug:'rs-learning'});
-  const lines=[{slug:'rs-learning',name:'RS Platform',description:'Courses on demand.'},{slug:'courses',name:'Courses',description:'Offline and live.'}];
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Learning',description:'The online platform.'},name:' PQ Platform ',description:' Courses on demand. '}),{outcome:'businessLineEdited',slug:'pq-learning'});
+  const lines=[{slug:'pq-learning',name:'PQ Platform',description:'Courses on demand.'},{slug:'courses',name:'Courses',description:'Offline and live.'}];
   assert.equal(plainSkill(skillOf(fake,'business-lines')),businessLinesSkill(lines),'business-lines is written whole, the line in its place');
-  assert.deepEqual(plain((await readBusinessLines(db,rs)).lines),lines,'a Card under rs-learning now reads RS Platform');
-  const own=skillOf(fake,'line-rs-learning');
+  assert.deepEqual(plain((await readBusinessLines(db,pq)).lines),lines,'a Card under pq-learning now reads PQ Platform');
+  const own=skillOf(fake,'line-pq-learning');
   assert.equal(own,`${lineSkill(lines[0])}${detail}`,'only the heading changes; the detail stays');
-  assert.equal(unquoted(indexOf(own)),'Business line: RS Platform');
-  assert.ok(!own.includes('RS Learning')&&!own.includes('The online platform.'));
-  assert.ok(!fake.settings.skillLocks.has(`${space}:line-rs-learning`),'the line\'s own Skill stays unlocked');
-  assert.ok(skillOf(fake,'line-rs-platform')===undefined,'no Skill is made under a new slug');
-  assert.deepEqual(db.logged,[{c:rs,slug:'rs-learning',old_name:'RS Learning',name:'RS Platform'}]);
+  assert.equal(unquoted(indexOf(own)),'Business line: PQ Platform');
+  assert.ok(!own.includes('PQ Learning')&&!own.includes('The online platform.'));
+  assert.ok(!fake.settings.skillLocks.has(`${space}:line-pq-learning`),'the line\'s own Skill stays unlocked');
+  assert.ok(skillOf(fake,'line-pq-platform')===undefined,'no Skill is made under a new slug');
+  assert.deepEqual(db.logged,[{c:pq,slug:'pq-learning',old_name:'PQ Learning',name:'PQ Platform'}]);
  } finally { await fake.close(); }
 });
 
 test('a line\'s own Skill Lead rewrote keeps all it says: its first heading takes the new name and the description is put under it', async () => {
- const before={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
- const line={slug:'rs-learning',name:'RS Platform',description:'Courses on demand.'};
- const rewritten='---\nname: line-rs-learning\ndescription: "Business line: RS Learning"\nversion: 2\n---\n# RS Learning (the platform)\n\nAudience: working accountants.\n\nThe online platform.\n\n## Target\n\n290,000 EGP in January.\n';
+ const before={slug:'pq-learning',name:'PQ Learning',description:'The online platform.'};
+ const line={slug:'pq-learning',name:'PQ Platform',description:'Courses on demand.'};
+ const rewritten='---\nname: line-pq-learning\ndescription: "Business line: PQ Learning"\nversion: 2\n---\n# PQ Learning (the platform)\n\nAudience: working accountants.\n\nThe online platform.\n\n## Target\n\n290,000 EGP in January.\n';
  assert.equal(renamedLineSkill(rewritten,before,line),
-  '---\nname: line-rs-learning\ndescription: "Business line: RS Platform"\nversion: 2\n---\n# RS Platform\n\nAudience: working accountants.\n\nCourses on demand.\n\n## Target\n\n290,000 EGP in January.\n');
+  '---\nname: line-pq-learning\ndescription: "Business line: PQ Platform"\nversion: 2\n---\n# PQ Platform\n\nAudience: working accountants.\n\nCourses on demand.\n\n## Target\n\n290,000 EGP in January.\n');
  const headless='Audience: working accountants.\n';
- assert.equal(renamedLineSkill(headless,before,line),`${lineSkill(line).split('\n# ')[0]}\n# RS Platform\n\nCourses on demand.\n\nAudience: working accountants.\n`);
+ assert.equal(renamedLineSkill(headless,before,line),`${lineSkill(line).split('\n# ')[0]}\n# PQ Platform\n\nCourses on demand.\n\nAudience: working accountants.\n`);
 });
 
 test('an edit changing nothing writes and logs nothing; a name another line has is refused; a line that is gone is said so', async () => {
  const fake=await withSpace();
  try {
   const db=session();
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
-  await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'});
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'});
+  await makeBusinessLine(db,{company:pq,name:'Courses',description:'Offline and live.'});
   const all=skillOf(fake,'business-lines'); db.logged.length=0;
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Learning ',description:'The online platform.'}),{outcome:'businessLineUnchanged',slug:'rs-learning'});
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'COURSES',description:'x'}),{outcome:'businessLineTaken'});
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'gone',opened:{name:'Gone',description:'x'},name:'Gone',description:'x'}),{outcome:'businessLineGone'});
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'Not A Slug',opened:{name:'Gone',description:'x'},name:'Gone',description:'x'}),{outcome:'businessLineGone'});
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Learning',description:'The online platform.'},name:'PQ Learning ',description:'The online platform.'}),{outcome:'businessLineUnchanged',slug:'pq-learning'});
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Learning',description:'The online platform.'},name:'COURSES',description:'x'}),{outcome:'businessLineTaken'});
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'gone',opened:{name:'Gone',description:'x'},name:'Gone',description:'x'}),{outcome:'businessLineGone'});
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'Not A Slug',opened:{name:'Gone',description:'x'},name:'Gone',description:'x'}),{outcome:'businessLineGone'});
   assert.equal(skillOf(fake,'business-lines'),all);
   assert.deepEqual(db.logged,[]);
   // The same line's name in another case is its own, and taken.
-  assert.equal((await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS LEARNING',description:'The online platform.'})).outcome,'businessLineEdited');
+  assert.equal((await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Learning',description:'The online platform.'},name:'PQ LEARNING',description:'The online platform.'})).outcome,'businessLineEdited');
   // A line whose own Skill is gone gets it made again.
   fake.settings.skills.get(space).delete('line-courses');
-  assert.equal((await editBusinessLine(db,{company:rs,slug:'courses',opened:{name:'Courses',description:'Offline and live.'},name:'Courses',description:'Workshops.'})).outcome,'businessLineEdited');
+  assert.equal((await editBusinessLine(db,{company:pq,slug:'courses',opened:{name:'Courses',description:'Offline and live.'},name:'Courses',description:'Workshops.'})).outcome,'businessLineEdited');
   assert.equal(skillOf(fake,'line-courses'),lineSkill({slug:'courses',name:'Courses',description:'Workshops.'}));
   for(const key of ['businessLineEdited','businessLineUnchanged','businessLineGone']) assert.notEqual(i18n().t(key),key,key);
  } finally { await fake.close(); }
@@ -283,26 +283,26 @@ test('an edit over a line changed since it was opened is refused with the line a
  const fake=await withSpace();
  try {
   const db=session();
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
-  const opened={name:'RS Learning',description:'The online platform.'};
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'});
+  const opened={name:'PQ Learning',description:'The online platform.'};
   db.logged.length=0;
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened,name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineEdited',slug:'rs-learning'});
-  const all=skillOf(fake,'business-lines'); const own=skillOf(fake,'line-rs-learning');
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened,name:'RS Courses',description:'Live rounds.'}),
-   {outcome:'businessLineChanged',slug:'rs-learning',line:{slug:'rs-learning',name:'RS Platform',description:'Courses on demand.',instance:await instanceNow(db,rs,'rs-learning')}});
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened,name:'PQ Platform',description:'Courses on demand.'}),{outcome:'businessLineEdited',slug:'pq-learning'});
+  const all=skillOf(fake,'business-lines'); const own=skillOf(fake,'line-pq-learning');
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened,name:'PQ Courses',description:'Live rounds.'}),
+   {outcome:'businessLineChanged',slug:'pq-learning',line:{slug:'pq-learning',name:'PQ Platform',description:'Courses on demand.',instance:await instanceNow(db,pq,'pq-learning')}});
   assert.equal(skillOf(fake,'business-lines'),all,'the first edit stays');
-  assert.equal(skillOf(fake,'line-rs-learning'),own);
-  assert.deepEqual(db.logged,[{c:rs,slug:'rs-learning',old_name:'RS Learning',name:'RS Platform'}],'one line in the log, not two');
+  assert.equal(skillOf(fake,'line-pq-learning'),own);
+  assert.deepEqual(db.logged,[{c:pq,slug:'pq-learning',old_name:'PQ Learning',name:'PQ Platform'}],'one line in the log, not two');
   // A changed description alone is a change too.
-  assert.equal((await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Platform',description:'Old.'},name:'RS Courses',description:'Live rounds.'})).outcome,'businessLineChanged');
+  assert.equal((await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Platform',description:'Old.'},name:'PQ Courses',description:'Live rounds.'})).outcome,'businessLineChanged');
   // Sent again over the line as it is now, the edit lands.
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Platform',description:'Courses on demand.'},name:'RS Courses',description:'Live rounds.'}),{outcome:'businessLineEdited',slug:'rs-learning'});
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Platform',description:'Courses on demand.'},name:'PQ Courses',description:'Live rounds.'}),{outcome:'businessLineEdited',slug:'pq-learning'});
   // The text the line already holds is Nothing changed, even from an editor opened before it.
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened,name:'RS Courses',description:'Live rounds.'}),{outcome:'businessLineUnchanged',slug:'rs-learning'});
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened,name:'PQ Courses',description:'Live rounds.'}),{outcome:'businessLineUnchanged',slug:'pq-learning'});
   // An edit that does not say what it opened is refused and writes nothing.
   const now=skillOf(fake,'business-lines');
-  for(const bad of [undefined,'RS Courses',{name:'RS Courses'},{name:1,description:'Live rounds.'}])
-   assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:bad,name:'Other',description:'x'}),{outcome:'businessLineFailed'},String(bad));
+  for(const bad of [undefined,'PQ Courses',{name:'PQ Courses'},{name:1,description:'Live rounds.'}])
+   assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:bad,name:'Other',description:'x'}),{outcome:'businessLineFailed'},String(bad));
   assert.equal(skillOf(fake,'business-lines'),now);
   assert.notEqual(i18n().t('businessLineChanged'),'businessLineChanged');
  } finally { await fake.close(); }
@@ -312,51 +312,51 @@ test('two edits of the same line opened on the same text at once: one lands, the
  const fake=await withSpace();
  try {
   const db=session();
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
-  const opened={name:'RS Learning',description:'The online platform.'};
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'});
+  const opened={name:'PQ Learning',description:'The online platform.'};
   const answers=await Promise.all([
-   editBusinessLine(db,{company:rs,slug:'rs-learning',opened,name:'RS Platform',description:'Courses on demand.'}),
-   editBusinessLine(db,{company:rs,slug:'rs-learning',opened,name:'RS Courses',description:'Live rounds.'})]);
+   editBusinessLine(db,{company:pq,slug:'pq-learning',opened,name:'PQ Platform',description:'Courses on demand.'}),
+   editBusinessLine(db,{company:pq,slug:'pq-learning',opened,name:'PQ Courses',description:'Live rounds.'})]);
   assert.deepEqual(answers.map(answer=>answer.outcome).sort(),['businessLineChanged','businessLineEdited']);
-  const landed=answers[0].outcome==='businessLineEdited'?{name:'RS Platform',description:'Courses on demand.'}:{name:'RS Courses',description:'Live rounds.'};
-  assert.deepEqual(plain((await readBusinessLines(db,rs)).lines),[{slug:'rs-learning',...landed}]);
+  const landed=answers[0].outcome==='businessLineEdited'?{name:'PQ Platform',description:'Courses on demand.'}:{name:'PQ Courses',description:'Live rounds.'};
+  assert.deepEqual(plain((await readBusinessLines(db,pq)).lines),[{slug:'pq-learning',...landed}]);
  } finally { await fake.close(); }
 });
 
 test('an edit is refused as making a line is, and writes nothing', async () => {
  const fake=await withSpace();
  try {
-  await makeBusinessLine(session(),{company:rs,name:'RS Learning',description:'The online platform.'});
-  const all=skillOf(fake,'business-lines'); const own=skillOf(fake,'line-rs-learning');
+  await makeBusinessLine(session(),{company:pq,name:'PQ Learning',description:'The online platform.'});
+  const all=skillOf(fake,'business-lines'); const own=skillOf(fake,'line-pq-learning');
   for(const refusal of ['businessLineNotAllowed','businessLineEmpty','businessLineTooLong','businessLineInvalid','businessLineSecret']) {
    const db=session([],()=>({data:null,error:{message:refusal}}));
-   assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'x'}),{outcome:refusal});
+   assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Learning',description:'The online platform.'},name:'PQ Platform',description:'x'}),{outcome:refusal});
    assert.deepEqual(db.logged,[]);
   }
-  assert.deepEqual(await editBusinessLine(session(),{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:null,description:'x'}),{outcome:'businessLineEmpty'});
-  assert.equal(skillOf(fake,'business-lines'),all); assert.equal(skillOf(fake,'line-rs-learning'),own);
+  assert.deepEqual(await editBusinessLine(session(),{company:pq,slug:'pq-learning',opened:{name:'PQ Learning',description:'The online platform.'},name:null,description:'x'}),{outcome:'businessLineEmpty'});
+  assert.equal(skillOf(fake,'business-lines'),all); assert.equal(skillOf(fake,'line-pq-learning'),own);
  } finally { await fake.close(); }
 });
 
 test('a line\'s own Skill edited again after a half-done edit, or written with a folded description, CRLF lines or code, keeps its detail as it is', () => {
- const before={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
- const line={slug:'rs-learning',name:'RS Platform',description:'Courses on demand.'};
+ const before={slug:'pq-learning',name:'PQ Learning',description:'The online platform.'};
+ const line={slug:'pq-learning',name:'PQ Platform',description:'Courses on demand.'};
  const done=renamedLineSkill(lineSkill(before),before,line);
  assert.equal(renamedLineSkill(done,before,line),done,'an edit sent again after its own Skill was written changes nothing more');
- const folded='---\nname: line-rs-learning\ndescription: >-\n  Business line:\n  RS Learning\ntags: [line]\n---\n# RS Learning\n\nThe online platform.\n';
- assert.equal(renamedLineSkill(folded,before,line),'---\nname: line-rs-learning\ndescription: "Business line: RS Platform"\ntags: [line]\n---\n# RS Platform\n\nCourses on demand.\n');
+ const folded='---\nname: line-pq-learning\ndescription: >-\n  Business line:\n  PQ Learning\ntags: [line]\n---\n# PQ Learning\n\nThe online platform.\n';
+ assert.equal(renamedLineSkill(folded,before,line),'---\nname: line-pq-learning\ndescription: "Business line: PQ Platform"\ntags: [line]\n---\n# PQ Platform\n\nCourses on demand.\n');
  assert.equal(renamedLineSkill(lineSkill(before).replace(/\n/g,'\r\n'),before,line),lineSkill(line));
- const detailed='---\nname: line-rs-learning\ndescription: "Business line: RS Learning"\n---\n```sh\n# RS Learning\n```\n# RS Learning\n\nIntro.\n\n## Pitch\n\nThe online platform.\n';
- assert.equal(renamedLineSkill(detailed,before,line),'---\nname: line-rs-learning\ndescription: "Business line: RS Platform"\n---\n```sh\n# RS Learning\n```\n# RS Platform\n\nCourses on demand.\n\nIntro.\n\n## Pitch\n\nThe online platform.\n','code and the detail under a later heading stay as written');
+ const detailed='---\nname: line-pq-learning\ndescription: "Business line: PQ Learning"\n---\n```sh\n# PQ Learning\n```\n# PQ Learning\n\nIntro.\n\n## Pitch\n\nThe online platform.\n';
+ assert.equal(renamedLineSkill(detailed,before,line),'---\nname: line-pq-learning\ndescription: "Business line: PQ Platform"\n---\n```sh\n# PQ Learning\n```\n# PQ Platform\n\nCourses on demand.\n\nIntro.\n\n## Pitch\n\nThe online platform.\n','code and the detail under a later heading stay as written');
 });
 
 // #3485 follow-up: a description that reads as a Markdown heading (the database takes `## Courses on demand.`) sits right
 // under the title as any description does, and an edit, or a refused edit's rollback, replaces it there; Lead's own
 // headings below it stay.
 test('a description written as a heading is replaced under the title, and the headings Lead wrote below it stay', () => {
- const line={slug:'rs-learning',name:'RS Learning',description:'## Courses on demand.'};
+ const line={slug:'pq-learning',name:'PQ Learning',description:'## Courses on demand.'};
  const detail='\n## Prices\n\nEvery course is 1,500 EGP.\n';
- const back={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
+ const back={slug:'pq-learning',name:'PQ Learning',description:'The online platform.'};
  assert.equal(renamedLineSkill(`${lineSkill(line)}${detail}`,line,back),`${lineSkill(back)}${detail}`);
  assert.equal(renamedLineSkill(`${lineSkill(back)}${detail}`,back,line),`${lineSkill(line)}${detail}`);
  // A heading of Lead's further down that says the same words is Lead's, not the description: it stays as written.
@@ -365,22 +365,22 @@ test('a description written as a heading is replaced under the title, and the he
 });
 
 test('a fenced example holding the old description stays as written; the description under the heading changes', () => {
- const before={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
- const line={slug:'rs-learning',name:'RS Platform',description:'Courses on demand.'};
- const fenced='---\nname: line-rs-learning\ndescription: "Business line: RS Learning"\n---\n# RS Learning\n\n```text\nThe online platform.\n```\n\nThe online platform.\n\n## Audience\n\nStudents.\n';
- assert.equal(renamedLineSkill(fenced,before,line),'---\nname: line-rs-learning\ndescription: "Business line: RS Platform"\n---\n# RS Platform\n\n```text\nThe online platform.\n```\n\nCourses on demand.\n\n## Audience\n\nStudents.\n');
- const onlyFenced='# RS Learning\n\n~~~\nThe online platform.\n~~~\n';
- const nested='# RS Learning\n\n````md\n```\nThe online platform.\n```\n````\n\nThe online platform.\n';
- assert.equal(renamedLineSkill(nested,before,line).split('---\n')[2],'# RS Platform\n\n````md\n```\nThe online platform.\n```\n````\n\nCourses on demand.\n','a fence closes only on its own marker, as long or longer');
- assert.equal(renamedLineSkill(onlyFenced,before,line).split('---\n')[2],'# RS Platform\n\nCourses on demand.\n\n~~~\nThe online platform.\n~~~\n','a description only in code is put under the heading');
+ const before={slug:'pq-learning',name:'PQ Learning',description:'The online platform.'};
+ const line={slug:'pq-learning',name:'PQ Platform',description:'Courses on demand.'};
+ const fenced='---\nname: line-pq-learning\ndescription: "Business line: PQ Learning"\n---\n# PQ Learning\n\n```text\nThe online platform.\n```\n\nThe online platform.\n\n## Audience\n\nStudents.\n';
+ assert.equal(renamedLineSkill(fenced,before,line),'---\nname: line-pq-learning\ndescription: "Business line: PQ Platform"\n---\n# PQ Platform\n\n```text\nThe online platform.\n```\n\nCourses on demand.\n\n## Audience\n\nStudents.\n');
+ const onlyFenced='# PQ Learning\n\n~~~\nThe online platform.\n~~~\n';
+ const nested='# PQ Learning\n\n````md\n```\nThe online platform.\n```\n````\n\nThe online platform.\n';
+ assert.equal(renamedLineSkill(nested,before,line).split('---\n')[2],'# PQ Platform\n\n````md\n```\nThe online platform.\n```\n````\n\nCourses on demand.\n','a fence closes only on its own marker, as long or longer');
+ assert.equal(renamedLineSkill(onlyFenced,before,line).split('---\n')[2],'# PQ Platform\n\nCourses on demand.\n\n~~~\nThe online platform.\n~~~\n','a description only in code is put under the heading');
 });
 
 test('a folded or literal description with a blank line in it is replaced whole, and the front matter stays valid YAML', () => {
- const before={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
- const line={slug:'rs-learning',name:'RS Platform',description:'Courses on demand.'};
+ const before={slug:'pq-learning',name:'PQ Learning',description:'The online platform.'};
+ const line={slug:'pq-learning',name:'PQ Platform',description:'Courses on demand.'};
  for(const style of ['>','|-']) {
-  const folded=`---\nname: line-rs-learning\ndescription: ${style}\n  Business line:\n\n  RS Learning\n\ntags: [line]\n---\n# RS Learning\n\nThe online platform.\n`;
-  assert.equal(renamedLineSkill(folded,before,line),'---\nname: line-rs-learning\ndescription: "Business line: RS Platform"\ntags: [line]\n---\n# RS Platform\n\nCourses on demand.\n',style);
+  const folded=`---\nname: line-pq-learning\ndescription: ${style}\n  Business line:\n\n  PQ Learning\n\ntags: [line]\n---\n# PQ Learning\n\nThe online platform.\n`;
+  assert.equal(renamedLineSkill(folded,before,line),'---\nname: line-pq-learning\ndescription: "Business line: PQ Platform"\ntags: [line]\n---\n# PQ Platform\n\nCourses on demand.\n',style);
  }
 });
 
@@ -388,38 +388,38 @@ test('an edit whose business-lines write fails puts the line\'s own Skill back, 
  const fake=await withSpace();
  try {
   const db=session();
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'});
   const detail='\n## Prices\n\nEvery course is 1,500 EGP.\n';
-  fake.settings.skills.get(space).set('line-rs-learning',`${skillOf(fake,'line-rs-learning')}${detail}`);
-  const own=skillOf(fake,'line-rs-learning'); const all=skillOf(fake,'business-lines'); db.logged.length=0;
+  fake.settings.skills.get(space).set('line-pq-learning',`${skillOf(fake,'line-pq-learning')}${detail}`);
+  const own=skillOf(fake,'line-pq-learning'); const all=skillOf(fake,'business-lines'); db.logged.length=0;
 
   fake.settings.skillWriteFail.add('business-lines');
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineFailed'});
-  assert.equal(skillOf(fake,'line-rs-learning'),own,'the line\'s own Skill is as it was');
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Learning',description:'The online platform.'},name:'PQ Platform',description:'Courses on demand.'}),{outcome:'businessLineFailed'});
+  assert.equal(skillOf(fake,'line-pq-learning'),own,'the line\'s own Skill is as it was');
   assert.equal(skillOf(fake,'business-lines'),all);
   assert.deepEqual(db.logged,[]);
 
   fake.settings.skillWriteFail.delete('business-lines');
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Courses and live rounds.'}),{outcome:'businessLineEdited',slug:'rs-learning'});
-  const line={slug:'rs-learning',name:'RS Platform',description:'Courses and live rounds.'};
-  assert.equal(skillOf(fake,'line-rs-learning'),`${lineSkill(line)}${detail}`,'one description, the revised one');
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Learning',description:'The online platform.'},name:'PQ Platform',description:'Courses and live rounds.'}),{outcome:'businessLineEdited',slug:'pq-learning'});
+  const line={slug:'pq-learning',name:'PQ Platform',description:'Courses and live rounds.'};
+  assert.equal(skillOf(fake,'line-pq-learning'),`${lineSkill(line)}${detail}`,'one description, the revised one');
 
   // A line whose own Skill was gone has none again after a failed edit, and the retry makes it once.
-  fake.settings.skills.get(space).delete('line-rs-learning');
+  fake.settings.skills.get(space).delete('line-pq-learning');
   fake.settings.skillWriteFail.add('business-lines');
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Platform',description:'Courses and live rounds.'},name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineFailed'});
-  assert.equal(skillOf(fake,'line-rs-learning'),undefined);
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Platform',description:'Courses and live rounds.'},name:'PQ Platform',description:'Courses on demand.'}),{outcome:'businessLineFailed'});
+  assert.equal(skillOf(fake,'line-pq-learning'),undefined);
   fake.settings.skillWriteFail.delete('business-lines');
-  assert.equal((await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Platform',description:'Courses and live rounds.'},name:'RS Platform',description:'Live rounds.'})).outcome,'businessLineEdited');
-  assert.equal(skillOf(fake,'line-rs-learning'),lineSkill({slug:'rs-learning',name:'RS Platform',description:'Live rounds.'}));
+  assert.equal((await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Platform',description:'Courses and live rounds.'},name:'PQ Platform',description:'Live rounds.'})).outcome,'businessLineEdited');
+  assert.equal(skillOf(fake,'line-pq-learning'),lineSkill({slug:'pq-learning',name:'PQ Platform',description:'Live rounds.'}));
 
   // A business-lines write the Engine kept but answered as failed is read back as written: the edit is done, both agree.
   fake.settings.skillWriteLost.add('business-lines'); db.logged.length=0;
-  const kept={slug:'rs-learning',name:'RS Platform',description:'Workshops.'};
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Platform',description:'Live rounds.'},name:'RS Platform',description:'Workshops.'}),{outcome:'businessLineEdited',slug:'rs-learning'});
-  assert.equal(skillOf(fake,'line-rs-learning'),lineSkill(kept));
+  const kept={slug:'pq-learning',name:'PQ Platform',description:'Workshops.'};
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Platform',description:'Live rounds.'},name:'PQ Platform',description:'Workshops.'}),{outcome:'businessLineEdited',slug:'pq-learning'});
+  assert.equal(skillOf(fake,'line-pq-learning'),lineSkill(kept));
   assert.equal(plainSkill(skillOf(fake,'business-lines')),businessLinesSkill([kept]));
-  assert.deepEqual(db.logged,[{c:rs,slug:'rs-learning',old_name:'RS Platform',name:'RS Platform'}]);
+  assert.deepEqual(db.logged,[{c:pq,slug:'pq-learning',old_name:'PQ Platform',name:'PQ Platform'}]);
  } finally { await fake.close(); }
 });
 
@@ -431,27 +431,27 @@ test('a line whose business-lines write is refused leaves no own Skill of its ow
   const db=session();
   const size='SKILL.md content is 100123 characters (limit: 100,000). Consider splitting into a smaller SKILL.md with supporting files in references/ or templates.';
   fake.settings.skillTextRefusals.set('business-lines',size);
-  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'}),{outcome:'businessLineTooLongTogether'});
-  assert.equal(skillOf(fake,'line-rs-learning'),undefined);
+  assert.deepEqual(await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'}),{outcome:'businessLineTooLongTogether'});
+  assert.equal(skillOf(fake,'line-pq-learning'),undefined);
   // A space with no business-lines Skill at all reads as no line, and a refused first write leaves no own Skill either.
   const listed=skillOf(fake,'business-lines'); fake.settings.skills.get(space).delete('business-lines');
-  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'}),{outcome:'businessLineTooLongTogether'});
-  assert.equal(skillOf(fake,'line-rs-learning'),undefined);
+  assert.deepEqual(await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'}),{outcome:'businessLineTooLongTogether'});
+  assert.equal(skillOf(fake,'line-pq-learning'),undefined);
   fake.settings.skills.get(space).set('business-lines',listed);
   fake.settings.skillTextRefusals.delete('business-lines');
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'});
   const all=skillOf(fake,'business-lines'); db.logged.length=0;
   fake.settings.skillWriteFail.add('business-lines');
-  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'}),{outcome:'businessLineFailed'});
+  assert.deepEqual(await makeBusinessLine(db,{company:pq,name:'Courses',description:'Offline and live.'}),{outcome:'businessLineFailed'});
   assert.equal(skillOf(fake,'line-courses'),undefined);
   assert.equal(skillOf(fake,'business-lines'),all);
-  assert.ok(skillOf(fake,'line-rs-learning'),'another line\'s own Skill stays');
+  assert.ok(skillOf(fake,'line-pq-learning'),'another line\'s own Skill stays');
   assert.deepEqual(db.logged,[]);
   fake.settings.skillWriteFail.delete('business-lines');
   fake.settings.skillWriteLost.add('business-lines');
-  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'}),{outcome:'businessLineMade',slug:'courses'});
+  assert.deepEqual(await makeBusinessLine(db,{company:pq,name:'Courses',description:'Offline and live.'}),{outcome:'businessLineMade',slug:'courses'});
   assert.ok(skillOf(fake,'line-courses'));
-  assert.deepEqual(db.logged,[{c:rs,slug:'courses',name:'Courses'}]);
+  assert.deepEqual(db.logged,[{c:pq,slug:'courses',name:'Courses'}]);
  } finally { await fake.close(); }
 });
 
@@ -461,29 +461,29 @@ test('an edit refused by the Engine leaves what Lead wrote into the line\'s own 
  const fake=await withSpace();
  try {
   const db=session();
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'});
   const fail=fake.settings.skillWriteFail; const has=fail.has.bind(fail);
   let lead;
   // Lead saves a part between the edit's own write and its business-lines write's answer.
-  fail.has=name=>{ if(name==='business-lines'&&lead) { const set=fake.settings.skills.get(space); set.set('line-rs-learning',`${set.get('line-rs-learning')}${lead}`); lead=undefined; } return has(name); };
+  fail.has=name=>{ if(name==='business-lines'&&lead) { const set=fake.settings.skills.get(space); set.set('line-pq-learning',`${set.get('line-pq-learning')}${lead}`); lead=undefined; } return has(name); };
   fail.add('business-lines');
   lead='\n## Prices\n\nEvery course is 1,500 EGP.\n';
   const written=lead;
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineFailed'});
-  assert.ok(skillOf(fake,'line-rs-learning').endsWith(written),'Lead\'s part stays');
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Learning',description:'The online platform.'},name:'PQ Platform',description:'Courses on demand.'}),{outcome:'businessLineFailed'});
+  assert.ok(skillOf(fake,'line-pq-learning').endsWith(written),'Lead\'s part stays');
   // The edit's own part goes back: the line's name and description as the list holds them, and none of the refused one.
-  assert.equal(skillOf(fake,'line-rs-learning'),`${lineSkill({slug:'rs-learning',name:'RS Learning',description:'The online platform.'})}${written}`);
+  assert.equal(skillOf(fake,'line-pq-learning'),`${lineSkill({slug:'pq-learning',name:'PQ Learning',description:'The online platform.'})}${written}`);
   // A retry with a third description then leaves one description, with Lead's part.
   fail.delete('business-lines');
-  assert.equal((await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Live rounds.'})).outcome,'businessLineEdited');
-  assert.equal(skillOf(fake,'line-rs-learning'),`${lineSkill({slug:'rs-learning',name:'RS Platform',description:'Live rounds.'})}${written}`);
+  assert.equal((await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Learning',description:'The online platform.'},name:'PQ Platform',description:'Live rounds.'})).outcome,'businessLineEdited');
+  assert.equal(skillOf(fake,'line-pq-learning'),`${lineSkill({slug:'pq-learning',name:'PQ Platform',description:'Live rounds.'})}${written}`);
   fail.add('business-lines');
-  fake.settings.skills.get(space).set('business-lines',businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The online platform.',instance:await instanceNow(db,rs,'rs-learning')}]));
+  fake.settings.skills.get(space).set('business-lines',businessLinesSkill([{slug:'pq-learning',name:'PQ Learning',description:'The online platform.',instance:await instanceNow(db,pq,'pq-learning')}]));
   // A line whose own Skill was gone: the Skill the edit made, with Lead's part in it, is not removed.
-  fake.settings.skills.get(space).delete('line-rs-learning');
+  fake.settings.skills.get(space).delete('line-pq-learning');
   lead='\n## Audience\n\nWorking parents.\n';
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineFailed'});
-  assert.ok(skillOf(fake,'line-rs-learning')?.endsWith('\n## Audience\n\nWorking parents.\n'),'Lead\'s part stays');
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Learning',description:'The online platform.'},name:'PQ Platform',description:'Courses on demand.'}),{outcome:'businessLineFailed'});
+  assert.ok(skillOf(fake,'line-pq-learning')?.endsWith('\n## Audience\n\nWorking parents.\n'),'Lead\'s part stays');
  } finally { await fake.close(); }
 });
 
@@ -495,38 +495,38 @@ test('a Skill the Engine refuses for its size says which is too long, and nothin
  const fake=await withSpace();
  try {
   const db=session();
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
-  const line={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
-  const all=skillOf(fake,'business-lines'); const own=skillOf(fake,'line-rs-learning'); db.logged.length=0;
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'});
+  const line={slug:'pq-learning',name:'PQ Learning',description:'The online platform.'};
+  const all=skillOf(fake,'business-lines'); const own=skillOf(fake,'line-pq-learning'); db.logged.length=0;
   const size='SKILL.md content is 100123 characters (limit: 100,000). Consider splitting into a smaller SKILL.md with supporting files in references/ or templates.';
 
   // The whole list refused for its size on a line made: the list is what is too long, and it keeps its lines.
   fake.settings.skillTextRefusals.set('business-lines',size);
-  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'}),{outcome:'businessLineTooLongTogether'});
+  assert.deepEqual(await makeBusinessLine(db,{company:pq,name:'Courses',description:'Offline and live.'}),{outcome:'businessLineTooLongTogether'});
   assert.equal(skillOf(fake,'business-lines'),all);
-  assert.deepEqual(plainRead(await readBusinessLines(db,rs)),{state:'found',lines:[line]});
+  assert.deepEqual(plainRead(await readBusinessLines(db,pq)),{state:'found',lines:[line]});
   assert.deepEqual(db.logged,[]);
   // The same on an edit: the list keeps its line, the line's own Skill goes back as it was, and nothing is logged.
   const opened={name:line.name,description:line.description};
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened,name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineTooLongTogether'});
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened,name:'PQ Platform',description:'Courses on demand.'}),{outcome:'businessLineTooLongTogether'});
   assert.equal(skillOf(fake,'business-lines'),all);
-  assert.equal(skillOf(fake,'line-rs-learning'),own);
+  assert.equal(skillOf(fake,'line-pq-learning'),own);
   assert.deepEqual(db.logged,[]);
   // A line's own Skill refused for its size on an edit: its details are what is too long, and the list is not written.
   fake.settings.skillTextRefusals.delete('business-lines');
-  fake.settings.skillTextRefusals.set('line-rs-learning',size);
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened,name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineDetailsTooLong'});
-  assert.equal(skillOf(fake,'line-rs-learning'),own);
+  fake.settings.skillTextRefusals.set('line-pq-learning',size);
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened,name:'PQ Platform',description:'Courses on demand.'}),{outcome:'businessLineDetailsTooLong'});
+  assert.equal(skillOf(fake,'line-pq-learning'),own);
   assert.equal(skillOf(fake,'business-lines'),all);
   assert.deepEqual(db.logged,[]);
   // Any other failed write is still the plain failure.
-  fake.settings.skillTextRefusals.delete('line-rs-learning');
+  fake.settings.skillTextRefusals.delete('line-pq-learning');
   fake.settings.skillWriteFail.add('business-lines');
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened,name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineFailed'});
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened,name:'PQ Platform',description:'Courses on demand.'}),{outcome:'businessLineFailed'});
   fake.settings.skillWriteFail.delete('business-lines');
   // A removal whose shorter list the Engine still refuses for its size says the list is too long too, and logs nothing.
   fake.settings.skillTextRefusals.set('business-lines',size);
-  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineTooLongTogether'});
+  assert.deepEqual(await removeBusinessLine(db,{company:pq,slug:'pq-learning'}),{outcome:'businessLineTooLongTogether'});
   assert.equal(skillOf(fake,'business-lines'),all);
   assert.deepEqual(db.logged,[]);
   // Both sentences have words, and neither is the plain failure's.
@@ -538,7 +538,7 @@ test('a Skill the Engine refuses for its size says which is too long, and nothin
 });
 
 test('a line\'s own Skill starts with a heading for every part of its detail, each not written yet, and a measure that is provisional', () => {
- const content=lineSkill({slug:'rs-learning',name:'RS Learning',description:'The online platform.'});
+ const content=lineSkill({slug:'pq-learning',name:'PQ Learning',description:'The online platform.'});
  const headings=[...content.matchAll(/^## (.+)$/gm)].map(([,heading])=>heading);
  assert.deepEqual(headings,['Audience','Offerings','Prices and currency','Rules','Language','Look','Monthly target','Measure']);
  assert.deepEqual(lineParts.map(part=>part.heading),headings);
@@ -556,13 +556,13 @@ test('the Cards under a line are counted, open and archived, before it is remove
  const fake=await withSpace();
  try {
   const db=session();
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
-  assert.deepEqual(await countBusinessLineCards(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineCards',open:0,archived:0});
-  card(fake,'rs-learning'); card(fake,'rs-learning','done'); card(fake,'rs-learning','archived'); card(fake,'courses'); card(fake,null);
-  assert.deepEqual(await countBusinessLineCards(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineCards',open:2,archived:1},'a done Card is open: it is on the board');
-  assert.deepEqual(await countBusinessLineCards(db,{company:rs,slug:'Not A Slug'}),{outcome:'businessLineGone'});
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'});
+  assert.deepEqual(await countBusinessLineCards(db,{company:pq,slug:'pq-learning'}),{outcome:'businessLineCards',open:0,archived:0});
+  card(fake,'pq-learning'); card(fake,'pq-learning','done'); card(fake,'pq-learning','archived'); card(fake,'courses'); card(fake,null);
+  assert.deepEqual(await countBusinessLineCards(db,{company:pq,slug:'pq-learning'}),{outcome:'businessLineCards',open:2,archived:1},'a done Card is open: it is on the board');
+  assert.deepEqual(await countBusinessLineCards(db,{company:pq,slug:'Not A Slug'}),{outcome:'businessLineGone'});
   const refused=session([],undefined); refused.rpc=async name=>name==='check_business_line_removal'?{data:null,error:{message:'businessLineNotAllowed'}}:{data:null,error:null};
-  assert.deepEqual(await countBusinessLineCards(refused,{company:rs,slug:'rs-learning'}),{outcome:'businessLineNotAllowed'});
+  assert.deepEqual(await countBusinessLineCards(refused,{company:pq,slug:'pq-learning'}),{outcome:'businessLineNotAllowed'});
  } finally { await fake.close(); }
 });
 
@@ -570,11 +570,11 @@ test('a line an open Card carries is refused with how many, and nothing is writt
  const fake=await withSpace();
  try {
   const db=session();
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
-  card(fake,'rs-learning'); card(fake,'rs-learning','blocked'); card(fake,'rs-learning','archived');
-  const all=skillOf(fake,'business-lines'); const own=skillOf(fake,'line-rs-learning'); db.logged.length=0;
-  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineInUse',open:2});
-  assert.equal(skillOf(fake,'business-lines'),all); assert.equal(skillOf(fake,'line-rs-learning'),own);
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'});
+  card(fake,'pq-learning'); card(fake,'pq-learning','blocked'); card(fake,'pq-learning','archived');
+  const all=skillOf(fake,'business-lines'); const own=skillOf(fake,'line-pq-learning'); db.logged.length=0;
+  assert.deepEqual(await removeBusinessLine(db,{company:pq,slug:'pq-learning'}),{outcome:'businessLineInUse',open:2});
+  assert.equal(skillOf(fake,'business-lines'),all); assert.equal(skillOf(fake,'line-pq-learning'),own);
   assert.deepEqual(db.logged,[]);
   for(const base of ['businessLineInUse','linesRemoveOpen']) for(const count of [1,2]) assert.ok(i18n().t(...counted(base,count)),`${base} ${count}`);
  } finally { await fake.close(); }
@@ -584,22 +584,22 @@ test('with no open Card the line and its own Skill leave the shared space, the r
  const fake=await withSpace();
  try {
   const db=session();
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
-  await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'});
-  const kept=card(fake,'rs-learning','archived'); card(fake,'courses');
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'});
+  await makeBusinessLine(db,{company:pq,name:'Courses',description:'Offline and live.'});
+  const kept=card(fake,'pq-learning','archived'); card(fake,'courses');
   db.logged.length=0;
-  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineRemoved',slug:'rs-learning',archived:1});
-  assert.equal(skillOf(fake,'line-rs-learning'),undefined,'its own Skill is gone');
+  assert.deepEqual(await removeBusinessLine(db,{company:pq,slug:'pq-learning'}),{outcome:'businessLineRemoved',slug:'pq-learning',archived:1});
+  assert.equal(skillOf(fake,'line-pq-learning'),undefined,'its own Skill is gone');
   assert.equal(plainSkill(skillOf(fake,'business-lines')),businessLinesSkill([{slug:'courses',name:'Courses',description:'Offline and live.'}]));
-  assert.deepEqual((await readBusinessLines(db,rs)).lines.map(line=>line.slug),['courses']);
-  assert.deepEqual(db.logged,[{c:rs,slug:'rs-learning',name:'RS Learning'}]);
-  assert.equal(fake.settings.kanban.tasks.find(one=>one.id===kept.id).tenant,'rs-learning','an archived Card keeps the slug');
+  assert.deepEqual((await readBusinessLines(db,pq)).lines.map(line=>line.slug),['courses']);
+  assert.deepEqual(db.logged,[{c:pq,slug:'pq-learning',name:'PQ Learning'}]);
+  assert.equal(fake.settings.kanban.tasks.find(one=>one.id===kept.id).tenant,'pq-learning','an archived Card keeps the slug');
   // A removal sent again finds no line; the last line removed leaves business-lines with none.
-  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineGone'});
-  assert.equal((await removeBusinessLine(db,{company:rs,slug:'courses'})).outcome,'businessLineInUse');
+  assert.deepEqual(await removeBusinessLine(db,{company:pq,slug:'pq-learning'}),{outcome:'businessLineGone'});
+  assert.equal((await removeBusinessLine(db,{company:pq,slug:'courses'})).outcome,'businessLineInUse');
   fake.settings.kanban.tasks.filter(one=>one.tenant==='courses').forEach(one=>{ one.status='archived'; });
-  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'courses'}),{outcome:'businessLineRemoved',slug:'courses',archived:1});
-  assert.deepEqual(await readBusinessLines(db,rs),{state:'found',lines:[]});
+  assert.deepEqual(await removeBusinessLine(db,{company:pq,slug:'courses'}),{outcome:'businessLineRemoved',slug:'courses',archived:1});
+  assert.deepEqual(await readBusinessLines(db,pq),{state:'found',lines:[]});
   for(const key of ['businessLineRemoved','logActBusinessLineRemoved']) assert.notEqual(i18n().t(key),key,key);
  } finally { await fake.close(); }
 });
@@ -608,21 +608,21 @@ test('a removal cut short is finished when sent again, and a refusal or an unrea
  const fake=await withSpace();
  try {
   const db=session();
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'});
   const all=skillOf(fake,'business-lines');
   // The plugin cannot delete: nothing else is written.
   fake.settings.lineSkillRemoveFail=true; db.logged.length=0;
-  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineFailed'});
+  assert.deepEqual(await removeBusinessLine(db,{company:pq,slug:'pq-learning'}),{outcome:'businessLineFailed'});
   assert.equal(skillOf(fake,'business-lines'),all); assert.deepEqual(db.logged,[]);
   fake.settings.lineSkillRemoveFail=false;
   // Its own Skill already gone (a removal cut short after it): the line is still listed, and is removed.
-  fake.settings.skills.get(space).delete('line-rs-learning');
-  assert.equal((await removeBusinessLine(db,{company:rs,slug:'rs-learning'})).outcome,'businessLineRemoved');
-  assert.deepEqual((await readBusinessLines(db,rs)).lines,[]);
+  fake.settings.skills.get(space).delete('line-pq-learning');
+  assert.equal((await removeBusinessLine(db,{company:pq,slug:'pq-learning'})).outcome,'businessLineRemoved');
+  assert.deepEqual((await readBusinessLines(db,pq)).lines,[]);
   // An Administrator alone; the refusal writes nothing.
-  await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'});
+  await makeBusinessLine(db,{company:pq,name:'Courses',description:'Offline and live.'});
   const refused=session(); const rpc=refused.rpc; refused.rpc=async(name,args)=>name==='check_business_line_removal'?{data:null,error:{message:'businessLineNotAllowed'}}:rpc(name,args);
-  assert.deepEqual(await removeBusinessLine(refused,{company:rs,slug:'courses'}),{outcome:'businessLineNotAllowed'});
+  assert.deepEqual(await removeBusinessLine(refused,{company:pq,slug:'courses'}),{outcome:'businessLineNotAllowed'});
   assert.ok(skillOf(fake,'line-courses'));
   assert.deepEqual(refused.logged,[]);
  } finally { await fake.close(); }
@@ -634,27 +634,27 @@ test('a removal cut short is finished when sent again, and a refusal or an unrea
 test('a line made, edited or removed asks every Agent profile to rebuild its open Conversations\' prompt, once, after the Skill and the log', async () => {
  const fake=await withSpace();
  try {
-  const main=`co-${rs.replaceAll('-','')}`, agent=`ag-${'b'.repeat(32)}`;
+  const main=`co-${pq.replaceAll('-','')}`, agent=`ag-${'b'.repeat(32)}`;
   for(const profile of [main,agent]) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{}});
   const db=session();
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'});
   assert.equal(fake.settings.promptRefreshes.length,1);
   assert.deepEqual(fake.settings.promptRefreshes[0].sort(),[main,agent].sort(),'the main Agent and the other Agent, never the shared space');
-  await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'});
+  await makeBusinessLine(db,{company:pq,name:'Courses',description:'Offline and live.'});
   assert.equal(fake.settings.promptRefreshes.length,2);
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Learning ',description:'The online platform.'}),{outcome:'businessLineUnchanged',slug:'rs-learning'});
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Learning',description:'The online platform.'},name:'PQ Learning ',description:'The online platform.'}),{outcome:'businessLineUnchanged',slug:'pq-learning'});
   assert.equal(fake.settings.promptRefreshes.length,2,'nothing written, nothing refreshed');
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineEdited',slug:'rs-learning'});
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Learning',description:'The online platform.'},name:'PQ Platform',description:'Courses on demand.'}),{outcome:'businessLineEdited',slug:'pq-learning'});
   assert.equal(fake.settings.promptRefreshes.length,3);
-  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'courses'}),{outcome:'businessLineRemoved',slug:'courses',archived:0});
+  assert.deepEqual(await removeBusinessLine(db,{company:pq,slug:'courses'}),{outcome:'businessLineRemoved',slug:'courses',archived:0});
   assert.equal(fake.settings.promptRefreshes.length,4);
   // A refused write is not refreshed.
   const refused=session([],()=>({data:null,error:{message:'businessLineSecret'}}));
-  assert.deepEqual(await makeBusinessLine(refused,{company:rs,name:'Other',description:'x'}),{outcome:'businessLineSecret'});
+  assert.deepEqual(await makeBusinessLine(refused,{company:pq,name:'Other',description:'x'}),{outcome:'businessLineSecret'});
   assert.equal(fake.settings.promptRefreshes.length,4);
   // A write the Engine refuses is not refreshed either.
   fake.settings.skillWriteFail.add('business-lines');
-  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'Learning',description:'Courses.'}),{outcome:'businessLineFailed'});
+  assert.deepEqual(await makeBusinessLine(db,{company:pq,name:'Learning',description:'Courses.'}),{outcome:'businessLineFailed'});
   assert.equal(fake.settings.promptRefreshes.length,4);
  } finally { await fake.close(); }
 });
@@ -664,18 +664,18 @@ test('a refresh the Engine cannot record leaves the line\'s change standing and 
  try {
   const db=session();
   fake.settings.promptRefreshFail=true;
-  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'}),{outcome:'businessLineMadeOpenKept',slug:'rs-learning'});
-  assert.equal(plainSkill(skillOf(fake,'business-lines')),businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The online platform.'}]));
-  assert.deepEqual(db.logged,[{c:rs,slug:'rs-learning',name:'RS Learning'}]);
-  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'RS-Learning!',description:'Again.'}),{outcome:'businessLineNumberedOpenKept',slug:'rs-learning-2'});
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineEditedOpenKept',slug:'rs-learning'});
-  assert.deepEqual(plain((await readBusinessLines(db,rs)).lines),[{slug:'rs-learning',name:'RS Platform',description:'Courses on demand.'},{slug:'rs-learning-2',name:'RS-Learning!',description:'Again.'}]);
-  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineRemovedOpenKept',slug:'rs-learning',archived:0});
-  assert.deepEqual((await readBusinessLines(db,rs)).lines.map(line=>line.slug),['rs-learning-2']);
-  assert.deepEqual(db.logged,[{c:rs,slug:'rs-learning',name:'RS Learning'},{c:rs,slug:'rs-learning-2',name:'RS-Learning!'},{c:rs,slug:'rs-learning',old_name:'RS Learning',name:'RS Platform'},{c:rs,slug:'rs-learning',name:'RS Platform'}]);
+  assert.deepEqual(await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'}),{outcome:'businessLineMadeOpenKept',slug:'pq-learning'});
+  assert.equal(plainSkill(skillOf(fake,'business-lines')),businessLinesSkill([{slug:'pq-learning',name:'PQ Learning',description:'The online platform.'}]));
+  assert.deepEqual(db.logged,[{c:pq,slug:'pq-learning',name:'PQ Learning'}]);
+  assert.deepEqual(await makeBusinessLine(db,{company:pq,name:'PQ-Learning!',description:'Again.'}),{outcome:'businessLineNumberedOpenKept',slug:'pq-learning-2'});
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Learning',description:'The online platform.'},name:'PQ Platform',description:'Courses on demand.'}),{outcome:'businessLineEditedOpenKept',slug:'pq-learning'});
+  assert.deepEqual(plain((await readBusinessLines(db,pq)).lines),[{slug:'pq-learning',name:'PQ Platform',description:'Courses on demand.'},{slug:'pq-learning-2',name:'PQ-Learning!',description:'Again.'}]);
+  assert.deepEqual(await removeBusinessLine(db,{company:pq,slug:'pq-learning'}),{outcome:'businessLineRemovedOpenKept',slug:'pq-learning',archived:0});
+  assert.deepEqual((await readBusinessLines(db,pq)).lines.map(line=>line.slug),['pq-learning-2']);
+  assert.deepEqual(db.logged,[{c:pq,slug:'pq-learning',name:'PQ Learning'},{c:pq,slug:'pq-learning-2',name:'PQ-Learning!'},{c:pq,slug:'pq-learning',old_name:'PQ Learning',name:'PQ Platform'},{c:pq,slug:'pq-learning',name:'PQ Platform'}]);
   // An Engine whose plugin does not answer the route (an older plugin) is told the same way.
   fake.settings.promptRefreshFail=false; fake.settings.bundledPlugin=false;
-  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'}),{outcome:'businessLineMadeOpenKept',slug:'courses'});
+  assert.deepEqual(await makeBusinessLine(db,{company:pq,name:'Courses',description:'Offline and live.'}),{outcome:'businessLineMadeOpenKept',slug:'courses'});
   assert.deepEqual(fake.settings.promptRefreshes,[]);
   for(const key of ['businessLineMadeOpenKept','businessLineNumberedOpenKept','businessLineEditedOpenKept','businessLineRemovedOpenKept']) assert.notEqual(i18n().t(key),key,key);
  } finally { await fake.close(); }
@@ -688,23 +688,23 @@ test('a change whose audit log is refused still asks the refresh, so the retry l
  try {
   const db=session(); const rpc=db.rpc;
   db.rpc=async(name,args)=>name.startsWith('log_business_line')?{data:null,error:{message:'refused'}}:rpc(name,args);
-  const line={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
-  await assert.rejects(makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'}),/log_business_line refused/);
+  const line={slug:'pq-learning',name:'PQ Learning',description:'The online platform.'};
+  await assert.rejects(makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'}),/log_business_line refused/);
   assert.equal(fake.settings.promptRefreshes.length,1);
   assert.equal(plainSkill(skillOf(fake,'business-lines')),businessLinesSkill([line]));
-  assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'}),{outcome:'businessLineTaken'});
+  assert.deepEqual(await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'}),{outcome:'businessLineTaken'});
   assert.equal(fake.settings.promptRefreshes.length,1,'the retry asks nothing more: the first ask refreshed it');
 
-  await assert.rejects(editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Learning',description:'The online platform.'},name:'RS Platform',description:'Courses on demand.'}),/log_business_line_edit refused/);
+  await assert.rejects(editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Learning',description:'The online platform.'},name:'PQ Platform',description:'Courses on demand.'}),/log_business_line_edit refused/);
   assert.equal(fake.settings.promptRefreshes.length,2);
-  assert.deepEqual(plain((await readBusinessLines(db,rs)).lines),[{slug:'rs-learning',name:'RS Platform',description:'Courses on demand.'}]);
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{name:'RS Platform',description:'Courses on demand.'},name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineUnchanged',slug:'rs-learning'});
+  assert.deepEqual(plain((await readBusinessLines(db,pq)).lines),[{slug:'pq-learning',name:'PQ Platform',description:'Courses on demand.'}]);
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{name:'PQ Platform',description:'Courses on demand.'},name:'PQ Platform',description:'Courses on demand.'}),{outcome:'businessLineUnchanged',slug:'pq-learning'});
   assert.equal(fake.settings.promptRefreshes.length,2);
 
-  await assert.rejects(removeBusinessLine(db,{company:rs,slug:'rs-learning'}),/log_business_line_removal refused/);
+  await assert.rejects(removeBusinessLine(db,{company:pq,slug:'pq-learning'}),/log_business_line_removal refused/);
   assert.equal(fake.settings.promptRefreshes.length,3);
-  assert.deepEqual(await readBusinessLines(db,rs),{state:'found',lines:[]});
-  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineGone'});
+  assert.deepEqual(await readBusinessLines(db,pq),{state:'found',lines:[]});
+  assert.deepEqual(await removeBusinessLine(db,{company:pq,slug:'pq-learning'}),{outcome:'businessLineGone'});
   assert.equal(fake.settings.promptRefreshes.length,3);
  } finally { await fake.close(); }
 });
@@ -713,15 +713,15 @@ test('an archived Card of a removed line shows its old name, marked as not a lin
  const fake=await withSpace();
  try {
   const db=session();
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
-  await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'});
-  card(fake,'rs-learning','archived');
-  assert.equal((await removeBusinessLine(db,{company:rs,slug:'rs-learning'})).outcome,'businessLineRemoved');
-  const lines=(await readBusinessLines(db,rs)).lines;
-  const engine=await companyEngine(rs);
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'});
+  await makeBusinessLine(db,{company:pq,name:'Courses',description:'Offline and live.'});
+  card(fake,'pq-learning','archived');
+  assert.equal((await removeBusinessLine(db,{company:pq,slug:'pq-learning'})).outcome,'businessLineRemoved');
+  const lines=(await readBusinessLines(db,pq)).lines;
+  const engine=await companyEngine(pq);
   const archived=await engine.board.archived();
   const {cardLine}=await import('../lib/business-lines-skill.mjs');
-  assert.deepEqual(archived.cards.map(one=>cardLine(one.tenant,lines)),[{kind:'other',name:'rs-learning'}]);
+  assert.deepEqual(archived.cards.map(one=>cardLine(one.tenant,lines)),[{kind:'other',name:'pq-learning'}]);
  } finally { await fake.close(); }
 });
 
@@ -734,8 +734,8 @@ lines = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lines)
 root = pathlib.Path(sys.argv[2])
 space = 'cs-' + '0' * 31 + '1'
-(root / space / 'skills' / 'line-rs-learning').mkdir(parents=True)
-(root / space / 'skills' / 'line-rs-learning' / 'SKILL.md').write_text('# RS Learning')
+(root / space / 'skills' / 'line-pq-learning').mkdir(parents=True)
+(root / space / 'skills' / 'line-pq-learning' / 'SKILL.md').write_text('# PQ Learning')
 (root / space / 'skills' / 'business-lines').mkdir(parents=True)
 scoped, deleted, cleared = [], [], []
 here = {'home': None}
@@ -760,12 +760,12 @@ def delete(name, absorbed_into=None):
     return {'success': True}
 skills = types.SimpleNamespace(scope=scope, find=find, delete=delete, cleared=lambda: cleared.append(True))
 out = {}
-out['removed'] = lines.remove_skill(space, 'rs-learning', skills=skills)
-out['again'] = lines.remove_skill(space, 'rs-learning', skills=skills)
-for name, call in (('other_profile', lambda: lines.remove_skill('co-' + '0' * 32, 'rs-learning', skills=skills)),
+out['removed'] = lines.remove_skill(space, 'pq-learning', skills=skills)
+out['again'] = lines.remove_skill(space, 'pq-learning', skills=skills)
+for name, call in (('other_profile', lambda: lines.remove_skill('co-' + '0' * 32, 'pq-learning', skills=skills)),
                    ('bad_slug', lambda: lines.remove_skill(space, '../business-lines', skills=skills)),
                    ('none_slug', lambda: lines.remove_skill(space, 'none', skills=skills)),
-                   ('missing_space', lambda: lines.remove_skill('cs-' + 'f' * 32, 'rs-learning', skills=skills))):
+                   ('missing_space', lambda: lines.remove_skill('cs-' + 'f' * 32, 'pq-learning', skills=skills))):
     try:
         call(); out[name] = 'accepted'
     except Exception as error:
@@ -792,12 +792,12 @@ test('the plugin deletes only a line\'s own Skill of a shared space, and a Skill
   const ran=spawnSync('python3',['-c',removal,'lib/engine/gtmworks-plugin',folder],{encoding:'utf8'});
   assert.equal(ran.status,0,ran.stderr);
   const out=JSON.parse(ran.stdout);
-  assert.deepEqual(out.removed,{space:`cs-${'0'.repeat(31)}1`,slug:'rs-learning',removed:true});
-  assert.deepEqual(out.again,{space:`cs-${'0'.repeat(31)}1`,slug:'rs-learning',removed:false});
+  assert.deepEqual(out.removed,{space:`cs-${'0'.repeat(31)}1`,slug:'pq-learning',removed:true});
+  assert.deepEqual(out.again,{space:`cs-${'0'.repeat(31)}1`,slug:'pq-learning',removed:false});
   assert.deepEqual([out.other_profile,out.bad_slug,out.none_slug,out.missing_space],['ValueError','ValueError','ValueError','LookupError']);
   assert.equal(out.failed,'disk full');
   assert.deepEqual(out.left,['business-lines','line-courses'],'business-lines stays; a failed delete leaves its Skill');
-  assert.deepEqual(out.deleted,[['line-rs-learning',''],['line-courses','']]);
+  assert.deepEqual(out.deleted,[['line-pq-learning',''],['line-courses','']]);
   assert.equal(out.cleared,1,'the prompt cache is cleared after a delete only');
  } finally { rmSync(folder,{recursive:true,force:true}); }
 });
@@ -808,24 +808,24 @@ test('an edit or a removal opened on a line made again since at the same slug is
  const fake=await withSpace();
  try {
   const db=session();
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
-  const [old]=(await readBusinessLines(db,rs)).lines;
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'});
+  const [old]=(await readBusinessLines(db,pq)).lines;
   assert.match(old.instance,/^[0-9a-f-]{36}$/,'a line made has an instance of its own');
-  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning',instance:old.instance}),{outcome:'businessLineRemoved',slug:'rs-learning',archived:0});
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
-  const [fresh]=(await readBusinessLines(db,rs)).lines;
-  assert.equal(fresh.slug,'rs-learning'); assert.notEqual(fresh.instance,old.instance,'made again, it is another instance');
-  const all=skillOf(fake,'business-lines'); const own=skillOf(fake,'line-rs-learning'); db.logged.length=0;
+  assert.deepEqual(await removeBusinessLine(db,{company:pq,slug:'pq-learning',instance:old.instance}),{outcome:'businessLineRemoved',slug:'pq-learning',archived:0});
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'});
+  const [fresh]=(await readBusinessLines(db,pq)).lines;
+  assert.equal(fresh.slug,'pq-learning'); assert.notEqual(fresh.instance,old.instance,'made again, it is another instance');
+  const all=skillOf(fake,'business-lines'); const own=skillOf(fake,'line-pq-learning'); db.logged.length=0;
   const opened={instance:old.instance,name:old.name,description:old.description};
-  assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened,name:'RS Platform',description:'Courses on demand.'}),{outcome:'businessLineGone'});
-  assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning',instance:old.instance}),{outcome:'businessLineGone'});
-  for(const instance of [undefined,null,7]) assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning',instance}),{outcome:'businessLineGone'},String(instance));
-  assert.equal(skillOf(fake,'business-lines'),all,'the new line is unchanged'); assert.equal(skillOf(fake,'line-rs-learning'),own,'and so is its Skill');
+  assert.deepEqual(await editBusinessLine(db,{company:pq,slug:'pq-learning',opened,name:'PQ Platform',description:'Courses on demand.'}),{outcome:'businessLineGone'});
+  assert.deepEqual(await removeBusinessLine(db,{company:pq,slug:'pq-learning',instance:old.instance}),{outcome:'businessLineGone'});
+  for(const instance of [undefined,null,7]) assert.deepEqual(await removeBusinessLine(db,{company:pq,slug:'pq-learning',instance}),{outcome:'businessLineGone'},String(instance));
+  assert.equal(skillOf(fake,'business-lines'),all,'the new line is unchanged'); assert.equal(skillOf(fake,'line-pq-learning'),own,'and so is its Skill');
   assert.deepEqual(db.logged,[]);
   // The form opened on the new line edits and removes it.
-  assert.equal((await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:{...opened,instance:fresh.instance},name:'RS Platform',description:'Courses on demand.'})).outcome,'businessLineEdited');
-  assert.equal((await readBusinessLines(db,rs)).lines[0].instance,fresh.instance,'an edit keeps the line\'s instance');
-  assert.equal((await removeBusinessLine(db,{company:rs,slug:'rs-learning',instance:fresh.instance})).outcome,'businessLineRemoved');
+  assert.equal((await editBusinessLine(db,{company:pq,slug:'pq-learning',opened:{...opened,instance:fresh.instance},name:'PQ Platform',description:'Courses on demand.'})).outcome,'businessLineEdited');
+  assert.equal((await readBusinessLines(db,pq)).lines[0].instance,fresh.instance,'an edit keeps the line\'s instance');
+  assert.equal((await removeBusinessLine(db,{company:pq,slug:'pq-learning',instance:fresh.instance})).outcome,'businessLineRemoved');
  } finally { await fake.close(); }
 });
 
@@ -834,12 +834,12 @@ test('a line written before instances reads with none, keeps none when the list 
  try {
   const db=session();
   fake.settings.skills.get(space).set('business-lines',businessLinesSkill([{slug:'courses',name:'Courses',description:'Offline and live.'}]));
-  assert.deepEqual((await readBusinessLines(db,rs)).lines,[{slug:'courses',name:'Courses',description:'Offline and live.'}]);
-  await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'The online platform.'});
-  assert.equal((await readBusinessLines(db,rs)).lines[0].instance,undefined,'a line made beside it gives it none');
-  assert.equal((await editBusinessLine(db,{company:rs,slug:'courses',opened:{instance:'9b2f0c1e-0000-4000-8000-000000000000',name:'Courses',description:'Offline and live.'},name:'Courses',description:'x'})).outcome,'businessLineGone');
-  assert.equal((await editBusinessLine(db,{company:rs,slug:'courses',opened:{name:'Courses',description:'Offline and live.'},name:'Courses',description:'Workshops.'})).outcome,'businessLineEdited');
-  assert.equal((await removeBusinessLine(db,{company:rs,slug:'courses'})).outcome,'businessLineRemoved');
+  assert.deepEqual((await readBusinessLines(db,pq)).lines,[{slug:'courses',name:'Courses',description:'Offline and live.'}]);
+  await makeBusinessLine(db,{company:pq,name:'PQ Learning',description:'The online platform.'});
+  assert.equal((await readBusinessLines(db,pq)).lines[0].instance,undefined,'a line made beside it gives it none');
+  assert.equal((await editBusinessLine(db,{company:pq,slug:'courses',opened:{instance:'9b2f0c1e-0000-4000-8000-000000000000',name:'Courses',description:'Offline and live.'},name:'Courses',description:'x'})).outcome,'businessLineGone');
+  assert.equal((await editBusinessLine(db,{company:pq,slug:'courses',opened:{name:'Courses',description:'Offline and live.'},name:'Courses',description:'Workshops.'})).outcome,'businessLineEdited');
+  assert.equal((await removeBusinessLine(db,{company:pq,slug:'courses'})).outcome,'businessLineRemoved');
  } finally { await fake.close(); }
 });
 
@@ -849,8 +849,8 @@ test('lines whose Engine could not be looked up are unread, never none', async (
  const fake=await withSpace();
  try {
   const db=session();
-  assert.equal((await makeBusinessLine(db,{company:rs,name:'Courses',description:'The courses.'})).outcome,'businessLineMade');
+  assert.equal((await makeBusinessLine(db,{company:pq,name:'Courses',description:'The courses.'})).outcome,'businessLineMade');
   const lost={...db,rpc:async(name,args)=>name==='company_engine_target'?{data:null,error:{message:'lost'}}:db.rpc(name,args)};
-  assert.deepEqual(await readBusinessLines(lost,rs),{state:'unreachable',lines:null});
+  assert.deepEqual(await readBusinessLines(lost,pq),{state:'unreachable',lines:null});
  } finally { await fake.close(); }
 });

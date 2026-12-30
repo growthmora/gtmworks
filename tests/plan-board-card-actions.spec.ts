@@ -16,10 +16,10 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // gtmworks's gate, then as a person sees it in the browser, in English.
 const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002', viewer='20000000-0000-0000-0000-000000000004';
 const company='10000000-0000-0000-0000-000000000001';
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 // A person who only calls the Add-on's API, or opens one page later, signs in at gtmworks's home: the Plan board's page is of
 // no use to the test until it is opened, and each fresh context would load its 54 files through the gate (#2216, #2546).
-const home='/c/rs-learning/home';
+const home='/c/pq-learning/home';
 const en=catalogues.en;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
@@ -428,7 +428,7 @@ test('through the gate, a Plan card is archived, sent back and deleted from the 
   const exported=await call(viewer.page.request,'GET',`cards/${keep.id}`);
   expect(exported.status).toBe(200);
   expect(exported.body).toMatchObject({id:keep.id,name:'Keep',number:keep.number,archived:false,board:{id:board,name:'Archive'},list:{id:list,name:'Ideas'},
-   labels:[{id:green.id,name:'',colour:'green'},{id:yellow.id,name:'',colour:'yellow'}],members:[{id:reviewer,name:'مراجع'},{id:manager,name:'مدير'}]});
+   labels:[{id:green.id,name:'',colour:'green'},{id:yellow.id,name:'',colour:'yellow'}],members:[{id:reviewer,name:'Rita'},{id:manager,name:'Marta'}]});
   expect(exported.body.email).toBeUndefined();
   expect(exported.body.changes).toBeUndefined();
   expect((exported.body.activity as Entry[]).map(entry=>entry.kind)).toEqual(['card.merged','card.label_added','card.member_added','card.created']);
@@ -545,15 +545,15 @@ test('a Plan card printed from a phone is on the paper, in ink that reads on whi
  const {context,page}=await signedIn(browser,'reviewer@example.com',home,{width:390,height:844});
  try {
   const board=(await call(page.request,'POST','boards',{name:'Printed'})).body.id as string;
-  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'أفكار'})).body.id as string;
-  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'بوست إطلاق الكورس'})).body.id as string;
-  expect((await call(page.request,'POST',`boards/${board}/labels`,{name:'عاجل',colour:'red'})).status).toBe(201);
-  const label=(await contents(page.request,board)).labels.find(one=>one.name==='عاجل')!.id;
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'Course launch post'})).body.id as string;
+  expect((await call(page.request,'POST',`boards/${board}/labels`,{name:'Urgent',colour:'red'})).status).toBe(201);
+  const label=(await contents(page.request,board)).labels.find(one=>one.name==='Urgent')!.id;
   expect((await call(page.request,'POST',`cards/${card}/labels`,{label})).status).toBe(200);
   // The Add-on's page itself, as the browser prints the frame the person is in.
   await page.goto(`${addon}/c/${card}`);
-  const open=page.getByRole('dialog',{name:'بوست إطلاق الكورس'});
-  await expect(open.locator('.chip.label')).toHaveText('عاجل');
+  const open=page.getByRole('dialog',{name:'Course launch post'});
+  await expect(open.locator('.chip.label')).toHaveText('Urgent');
   // Paper: the print's styles at a sheet's width, wider than the phone. An opening fade that begins there prints nothing.
   await page.evaluate(()=>{ (window as unknown as {began:string[]}).began=[]; document.addEventListener('animationstart',event=>{ (window as unknown as {began:string[]}).began.push(event.animationName); },true); });
   await page.emulateMedia({media:'print'});
@@ -697,7 +697,7 @@ test.setTimeout(180_000);
   await expect(copiedWindow.getByRole('heading',{name:en.attachments})).toBeVisible();
   await expect(copiedWindow.getByRole('link',{name:fill(en.visitLink,'The brief')})).toBeVisible();
   await expect(copiedWindow.locator('.comment-text')).toContainText('Ready');
-  await expect(copiedWindow.getByText(fill(en.copiedCommentBy,'عضو'))).toBeVisible();
+  await expect(copiedWindow.getByText(fill(en.copiedCommentBy,'Milo'))).toBeVisible();
 
   // Mirrored on the other board: there, the reviewer sees the card, live; the manager, who cannot see this private
   // board, sees only that it is a card they cannot see.
@@ -780,7 +780,7 @@ test.setTimeout(180_000);
   await merging.getByRole('searchbox',{name:en.searchCards}).fill('dup');
   await merging.getByRole('button',{name:/Duplicate/}).click();
   await expect.poll(()=>cardNames(inner,'Ideas')).toEqual(['Brief v2','Week 1 brief','Leaving']);
-  await expect(renamed.getByRole('button',{name:fill(en.removeCardMember,'مراجع')})).toBeVisible();
+  await expect(renamed.getByRole('button',{name:fill(en.removeCardMember,'Rita')})).toBeVisible();
 
   // Leaving moved to the other board, second of its three places.
   await page.goto(`${frame}/c/${cards.Leaving}`);

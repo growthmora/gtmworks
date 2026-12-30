@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(30);
 -- The old board's part of this test left with its tables (#1296).
--- #358. RS Learning: Lead on the Company's own profile, Reach (made from the meta role) and Faye on profiles of their
+-- #358. PQ Learning: Lead on the Company's own profile, Reach (made from the meta role) and Faye on profiles of their
 -- own. The Owner and the Manager see every Agent; the Contributor (…03) sees only the ones given to them; the Viewer
 -- (…04) writes nothing.
 insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared) values
@@ -27,7 +27,7 @@ select is(public.command_handover('c3580000-0000-0000-0000-000000000001','100000
  'a3580000-0000-0000-0000-000000000011','d3580000-0000-0000-0000-000000000001','/campaign Launch the December ads','meta','Launch the December ads'),true,
  'the Owner''s command in the Lead''s chat is handed to the Agent of its role');
 select is((select author||':'||author_name||':'||body||':'||run_id from public.conversation_messages where conversation_id='c3580000-0000-0000-0000-000000000001'),
- 'person:عمر:/campaign Launch the December ads:command:'||'d3580000-0000-0000-0000-000000000001','with the person''s message kept, on the command''s own Run');
+ 'person:Omar:/campaign Launch the December ads:command:'||'d3580000-0000-0000-0000-000000000001','with the person''s message kept, on the command''s own Run');
 select is((select a.name||'>'||b.name||':'||h.goal||':'||h.answers_person||':'||h.state from public.agent_handovers h
  join public.hermes_agents a on a.id=h.from_agent join public.hermes_agents b on b.id=h.to_agent),
  'Lead>Reach:Launch the December ads:true:waiting','and a handover from the Lead to that Agent, the target answering the person');

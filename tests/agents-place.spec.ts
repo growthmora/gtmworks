@@ -34,16 +34,16 @@ test('the rail\'s Agents lists the Agents; a tile opens the Agent\'s page, whose
  // The Engine keeps the Agent's profile, so its Name can be saved.
  fake.settings.profiles.set(`ag-${scout.id.replaceAll('-','')}`,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:'Scout'});
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/chat');
+  await signIn(page,'omar@example.com','/c/pq-learning/chat');
   await page.getByRole('navigation',{name:'Navigation'}).getByRole('link',{name:'Agents',exact:true}).click();
-  await expect(page).toHaveURL('/c/rs-learning/agents');
+  await expect(page).toHaveURL('/c/pq-learning/agents');
   await expect(page.getByRole('heading',{level:1,name:'Agents'})).toBeVisible();
   const list=page.getByRole('main').getByRole('list',{name:'Agents'});
   // Each tile names its Agent, and its state only when it is not Idle (#4459); only the main Agent is marked Main.
   await expect(list.getByRole('link',{name:/^Scout/})).not.toContainText('Idle');
   await expect(list.getByRole('link',{name:/^Scout/})).not.toContainText('Main');
   await list.getByRole('link',{name:/^Scout/}).click();
-  await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}`);
+  await expect(page).toHaveURL(`/c/pq-learning/agents/${scout.id}`);
   await expect(page.getByRole('heading',{level:2,name:'Scout'})).toBeVisible();
   const tablist=page.getByRole('tablist',{name:'Scout’s page'});
   await expect(tablist.getByRole('tab')).toHaveText(tabs);
@@ -52,13 +52,13 @@ test('the rail\'s Agents lists the Agents; a tile opens the Agent\'s page, whose
   // The arrow keys, Home and End move between the tabs, each at its own address.
   await tablist.getByRole('tab',{name:'Activity'}).focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}/tasks`);
+  await expect(page).toHaveURL(`/c/pq-learning/agents/${scout.id}/tasks`);
   await expect(tablist.getByRole('tab',{name:'Tasks'})).toBeFocused();
   await page.keyboard.press('End');
-  await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}/settings`);
+  await expect(page).toHaveURL(`/c/pq-learning/agents/${scout.id}/settings`);
   await expect(page.getByRole('tabpanel',{name:'Settings'})).toContainText('Identity');
   await page.keyboard.press('Home');
-  await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}`);
+  await expect(page).toHaveURL(`/c/pq-learning/agents/${scout.id}`);
   // Tools names what is held for every Agent, and why.
   await tablist.getByRole('tab',{name:'Tools'}).click();
   const tools=page.getByRole('tabpanel',{name:'Tools'});
@@ -66,11 +66,11 @@ test('the rail\'s Agents lists the Agents; a tile opens the Agent\'s page, whose
   await expect(tools.getByText('Per-app tool filters: off. Every App gives all its tools.')).toBeVisible();
   // Log opens the activity log filtered to the Agent.
   await tablist.getByRole('tab',{name:'Log'}).click();
-  await expect(page.getByRole('tabpanel',{name:'Log'}).getByRole('link',{name:'Open the activity log'})).toHaveAttribute('href',`/c/rs-learning/log?who=t:${scout.id}`);
+  await expect(page.getByRole('tabpanel',{name:'Log'}).getByRole('link',{name:'Open the activity log'})).toHaveAttribute('href',`/c/pq-learning/log?who=t:${scout.id}`);
   // The log's closing line is on the first screen of a short log: an icon with no size once pushed it a page down (#4074).
   await expect(page.getByRole('tabpanel',{name:'Log'}).getByText('Nothing here can be deleted.')).toBeInViewport();
   // A changed Name shows the save bar; Save writes it to the Engine and the bar goes.
-  await page.goto(`/c/rs-learning/agents/${scout.id}/settings`);
+  await page.goto(`/c/pq-learning/agents/${scout.id}/settings`);
   const bar=page.getByRole('region',{name:'Save settings'});
   await expect(bar).toBeHidden();
   // What the Tools and Learning tabs and the page's own bar hold is not drawn here again (#4074).
@@ -83,16 +83,16 @@ test('the rail\'s Agents lists the Agents; a tile opens the Agent\'s page, whose
   await expect(page.getByRole('heading',{level:2,name:'Scout Two'})).toBeVisible();
   // An Administrator reaches every Engine setting of the Agent from its Settings tab.
   await page.getByRole('link',{name:'Every Engine setting of Scout Two'}).click();
-  await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}/settings?view=advanced`);
+  await expect(page).toHaveURL(`/c/pq-learning/agents/${scout.id}/settings?view=advanced`);
   // On a phone the nine tabs scroll on their own: the page itself never scrolls sideways.
   await page.setViewportSize({width:390,height:844});
-  await page.goto(`/c/rs-learning/agents/${scout.id}`);
+  await page.goto(`/c/pq-learning/agents/${scout.id}`);
   const main=page.getByRole('main');
   await expect(main.getByRole('tablist',{name:'Scout Two’s page'})).toBeVisible();
   expect(await main.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(0);
   // A tab that does not exist, or an Agent of no page, is not found.
-  expect((await page.request.get(`/c/rs-learning/agents/${scout.id}/nope`)).status()).toBe(404);
-  expect((await page.request.get(`/c/rs-learning/agents/${randomUUID()}`)).status()).toBe(404);
+  expect((await page.request.get(`/c/pq-learning/agents/${scout.id}/nope`)).status()).toBe(404);
+  expect((await page.request.get(`/c/pq-learning/agents/${randomUUID()}`)).status()).toBe(404);
  } finally { await cleanup(made); }
 });
 
@@ -105,7 +105,7 @@ test('the Agents list asks once for what every tile shows, and reads the Engine 
  try {
   const asked={kept:0,engine:0};
   page.on('request',request=>{ for(const url of readsIn(request.url())) if(url.searchParams.get('part')==='presence') asked[url.searchParams.has('kept')?'kept':'engine']++; });
-  await signIn(page,'omar@example.com','/c/rs-learning/agents');
+  await signIn(page,'omar@example.com','/c/pq-learning/agents');
   // The profiles were never made on the Engine, so the read's answer is drawn on every tile.
   await expect(page.getByRole('main').getByRole('list',{name:'Agents'}).locator('[data-missing]')).toHaveCount(3);
   expect(asked).toEqual({kept:1,engine:1});
@@ -116,21 +116,21 @@ test('old Settings addresses for an Agent open its own Settings, Memory and Adva
  const made=await agents('Scout');
  const [scout]=made;
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
-  await page.goto(`/c/rs-learning/settings?section=agents&agent=${scout.id}`);
-  await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}/settings`);
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
+  await page.goto(`/c/pq-learning/settings?section=agents&agent=${scout.id}`);
+  await expect(page).toHaveURL(`/c/pq-learning/agents/${scout.id}/settings`);
   await expect(page.locator('#agt-settings')).toHaveAttribute('aria-selected','true');
-  await page.goto(`/c/rs-learning/settings?agent=${scout.id}&tab=memory`);
-  await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}/memory`);
+  await page.goto(`/c/pq-learning/settings?agent=${scout.id}&tab=memory`);
+  await expect(page).toHaveURL(`/c/pq-learning/agents/${scout.id}/memory`);
   await expect(page.locator('#agt-memory')).toHaveAttribute('aria-selected','true');
-  await page.goto(`/c/rs-learning/settings?agent=${scout.id}&tab=advanced`);
-  await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}/settings?view=advanced`);
+  await page.goto(`/c/pq-learning/settings?agent=${scout.id}&tab=advanced`);
+  await expect(page).toHaveURL(`/c/pq-learning/agents/${scout.id}/settings?view=advanced`);
   await expect(page.locator('#adv-q')).toBeVisible();
-  await page.goto(`/c/rs-learning/settings?agent=${scout.id}#set-h-tools`);
-  await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}/tools#set-h-tools`);
+  await page.goto(`/c/pq-learning/settings?agent=${scout.id}#set-h-tools`);
+  await expect(page).toHaveURL(`/c/pq-learning/agents/${scout.id}/tools#set-h-tools`);
   await expect(page.locator('#set-h-tools')).toBeFocused();
-  await page.goto(`/c/rs-learning/settings?agent=${scout.id}#set-h-skills`);
-  await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}/learning#set-h-skills`);
+  await page.goto(`/c/pq-learning/settings?agent=${scout.id}#set-h-skills`);
+  await expect(page).toHaveURL(`/c/pq-learning/agents/${scout.id}/learning#set-h-skills`);
   await expect(page.locator('#set-h-skills')).toBeFocused();
  } finally { await cleanup(made); }
 });
@@ -140,14 +140,14 @@ test('a Viewer sees only the Agents they work with, reads their pages, and is of
  const [shown,hidden]=made;
  await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${viewer}','${shown.id}')`);
  try {
-  await signIn(page,'viewer@example.com','/c/rs-learning/agents');
+  await signIn(page,'viewer@example.com','/c/pq-learning/agents');
   const list=page.getByRole('main').getByRole('list',{name:'Agents'});
   await expect(list.getByRole('link',{name:/^Shown/})).toBeVisible();
   await expect(list.getByRole('link',{name:/^Hidden/})).toHaveCount(0);
   await expect(page.getByRole('link',{name:/for an agent/})).toHaveCount(0);
   // An Agent they don't work with has no page for them, even at its address.
-  expect((await page.request.get(`/c/rs-learning/agents/${hidden.id}`)).status()).toBe(404);
-  await page.goto(`/c/rs-learning/agents/${shown.id}/settings`);
+  expect((await page.request.get(`/c/pq-learning/agents/${hidden.id}`)).status()).toBe(404);
+  await page.goto(`/c/pq-learning/agents/${shown.id}/settings`);
   await expect(page.getByRole('link',{name:'Talk to Shown'})).toHaveCount(0);
   const settings=page.getByRole('tabpanel',{name:'Settings'});
   await expect(settings.getByText('Agent settings are changed by Administrators and Managers only.')).toBeVisible();
@@ -168,14 +168,14 @@ test('Numbers and the Activity log show a Viewer only the Agents they work with'
  await asAdmin(`insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at) values
   ${made.map((row,n)=>`('${company}','${row.id}','agent','${row.name}','agent','${row.id}','agent_changed','{"agent_name":"${row.name}"}','hermes_agent_audit',${source+n},now()-interval '1 hour')`).join(',')};`);
  try {
-  await signIn(page,'viewer@example.com','/c/rs-learning/log');
+  await signIn(page,'viewer@example.com','/c/pq-learning/log');
   const log=page.getByRole('main');
   await expect(log.getByText('Shown changed the agent “Shown”').first()).toBeVisible();
   await expect(log.getByText(/Hidden/)).toHaveCount(0);
   // Who offers the Agents they work with, not the one kept from them.
   await expect(page.getByRole('combobox',{name:'Who'}).getByRole('option',{name:/Shown/}).first()).toBeAttached();
   await expect(page.getByRole('combobox',{name:'Who'}).getByRole('option',{name:/Hidden/})).toHaveCount(0);
-  await page.goto('/c/rs-learning/numbers');
+  await page.goto('/c/pq-learning/numbers');
   const numbers=page.getByRole('main');
   await expect(numbers.getByText('Shown changed the agent “Shown”').first()).toBeVisible();
   await expect(numbers.getByText(/Hidden/)).toHaveCount(0);

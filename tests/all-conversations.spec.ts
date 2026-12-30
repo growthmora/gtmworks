@@ -59,7 +59,7 @@ test('A person reaches every Conversation of theirs from the sidebar, newest mes
  // By day the list draws every row it was given; by status Recent starts with five (#4434).
  await laneRunAsync(`insert into public.sidebar_views(person_id,company_id,view,revision) values ('${owner}','${company}','{"conversations":{"group":"day"}}',1)
   on conflict (person_id,company_id) do update set view=excluded.view,revision=sidebar_views.revision+1`);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  // The sidebar keeps its twenty, the newest message first: the oldest Conversation, answered a minute ago, leads.
  // The sidebar never waits on the Engine (ADR 0030): a draw made before its read of the sixty sessions is in shows each
  // by its Agent's name, and a later draw shows them once that read is in (#2436).
@@ -71,7 +71,7 @@ test('A person reaches every Conversation of theirs from the sidebar, newest mes
  }).toPass({timeout:30000});
  await expect(recents.nth(1)).toHaveText(/Plan number 60/);
  await page.locator('#sb-recent').getByRole('link',{name:'All conversations'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations$/);
  await expect(page.getByRole('heading',{name:'All conversations'})).toBeAttached();
  const rows=page.locator('.cv-list .cv-row');
  // A page of fifty, then the rest: the sixty, never the Manager's, and no Channel (#923).
@@ -94,9 +94,9 @@ test('A person reaches every Conversation of theirs from the sidebar, newest mes
  await expect(page.getByText('No conversation matches “nothing like this”')).toBeVisible();
  await page.getByRole('searchbox',{name:'Search conversations'}).fill('مهمه');
  await rows.first().getByRole('link').click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/c6730000-0000-0000-0000-000000000007$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/c6730000-0000-0000-0000-000000000007$/);
  // The Archived list holds nothing yet.
- await page.goto('/c/rs-learning/conversations?tab=archived');
+ await page.goto('/c/pq-learning/conversations?tab=archived');
  await expect(page.getByRole('button',{name:'Archived 0'})).toHaveAttribute('aria-pressed','true');
  await expect(page.getByText('No archived conversations')).toBeVisible();
 });
@@ -130,17 +130,17 @@ test('A person filters their Conversations by status and archived, and orders th
  type LiveChat={stored:string,running:boolean,pending:Map<string,unknown>};
  const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===stored);
  const sendIn=async(conversation:string,text:string)=>{
-  await page.goto(`/c/rs-learning/conversations/${conversation}`);
+  await page.goto(`/c/pq-learning/conversations/${conversation}`);
   const box=page.getByLabel('Message',{exact:true});
   await expect(box).toBeVisible({timeout:20000});
   await box.fill(text); await box.press('Enter');
  };
- await signIn(page,'omar@example.com','/c/rs-learning/conversations');
+ await signIn(page,'omar@example.com','/c/pq-learning/conversations');
  await sendIn(id(1),'DELAY 30\nREPLY Drafted.');
  await expect.poll(()=>liveOf(`session-${made}-${id(1)}`)?.running??false,{timeout:20000}).toBe(true);
  await sendIn(id(2),'CALL web_search {"query":"stockists"}\nREPLY Listed.');
  await expect.poll(()=>liveOf(`session-${made}-${id(2)}`)?.pending.size??0,{timeout:20000}).toBe(1);
- await page.goto('/c/rs-learning/conversations');
+ await page.goto('/c/pq-learning/conversations');
  const rows=page.locator('.cv-list .cv-row');
  const row=(words:string)=>rows.filter({hasText:words});
  // The list never waits on the Engine (ADR 0030): its sessions' archived marks are read behind it, and a later draw
@@ -218,7 +218,7 @@ async function dotsItems(page:Page,row:Locator) {
 test('a right-click on a Conversation opens its menu at the pointer, and on a selected one the acts on the selection, which keep their Undo',async({page})=>{
  test.setTimeout(120000);
  await threeConversations();
- await signIn(page,'omar@example.com','/c/rs-learning/conversations');
+ await signIn(page,'omar@example.com','/c/pq-learning/conversations');
  const rows=page.locator('.cv-list .cv-row');
  await expect(rows).toHaveCount(3,{timeout:20000});
  const menu=page.getByRole('menu');
@@ -284,7 +284,7 @@ test.describe('on a phone',()=>{
  test('a finger that rests for half a second on a row opens its menu, or the selection\'s on a selected row',async({page})=>{
   test.setTimeout(120000);
   await threeConversations();
-  await signIn(page,'omar@example.com','/c/rs-learning/conversations');
+  await signIn(page,'omar@example.com','/c/pq-learning/conversations');
   const rows=page.locator('.cv-list .cv-row');
   await expect(rows).toHaveCount(3,{timeout:20000});
   const own=await dotsItems(page,listedRow(page,'Alpha plan'));

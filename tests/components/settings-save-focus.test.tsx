@@ -27,7 +27,7 @@ import '@/app/settings.css';
 // as the Members table's do since #3485: the disabled attribute would hand the focus to the page, and the next Tab would
 // start again at the top. Each test focuses the control, presses it with the keyboard while the save is held open, sees
 // it wait (aria-disabled) with the focus on it, presses it again for nothing, and sees where the focus is once it ends.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings', useParams: () => ({ slug: 'rs-learning' }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/settings', useParams: () => ({ slug: 'pq-learning' }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const actions = vi.hoisted(() => ({ revokeOutsideAssistant: vi.fn(), revokeCompanyOutsideAssistant: vi.fn(), installAddon: vi.fn(), editBusinessLine: vi.fn(), makeBusinessLine: vi.fn() }));
 vi.mock('@/app/outside-assistant-actions', () => ({ revokeOutsideAssistant: actions.revokeOutsideAssistant, revokeCompanyOutsideAssistant: actions.revokeCompanyOutsideAssistant }));
@@ -65,7 +65,7 @@ async function pressedWhileSaving(control: Locator, key: string, sent: () => num
 test('Your account: a Plan board switch keeps the focus while its choice is saved and after', async () => {
  const board = { colourBlind: false, shortcuts: true, aiActs: false, aiAgent: null };
  const page = server((url, init) => init.method === 'PUT', url => url.endsWith('me/settings') ? board : url.endsWith('email') ? { sending: true, frequency: 'instantly', events: [] } : []);
- const screen = await render(en(<PlanBoardChoices slug="rs-learning" person="p-1"/>));
+ const screen = await render(en(<PlanBoardChoices slug="pq-learning" person="p-1"/>));
  const toggle = screen.getByRole('switch', { name: 'Colour-blind friendly mode' });
  await expect.element(toggle).toBeVisible();
  await pressedWhileSaving(toggle, ' ', () => page.saves.mock.calls.length);
@@ -205,7 +205,7 @@ test('Routines: Run now, which Running takes the place of, gives the focus to th
 test('Add-ons: Install keeps the focus while it is sent, then gives it to the row\'s Remove', async () => {
  const open = held<unknown>();
  actions.installAddon.mockImplementation(() => open.saving);
- const screen = await render(en(<AddonsSection company={company} companyName="RS Learning" initial={[]} available/>));
+ const screen = await render(en(<AddonsSection company={company} companyName="PQ Learning" initial={[]} available/>));
  const install = screen.getByRole('button', { name: 'Install' });
  await pressedWhileSaving(install, '{Enter}', () => actions.installAddon.mock.calls.length);
  open.finish({ rows: [{ addon: 'plan-board', on: true, removed: false, erasing: false, version: null, state: 'requested', changedAt: null }] });
@@ -213,7 +213,7 @@ test('Add-ons: Install keeps the focus while it is sent, then gives it to the ro
  await expect.element(screen.getByRole('button', { name: 'Remove' })).toHaveFocus();
 });
 
-const line = { slug: 'rs-learning', name: 'RS Learning', description: 'The online platform.', instance: '5f0c2b1e-0000-4000-8000-000000000001' };
+const line = { slug: 'pq-learning', name: 'PQ Learning', description: 'The online platform.', instance: '5f0c2b1e-0000-4000-8000-000000000001' };
 const lines = () => {
  vi.stubGlobal('fetch', () => Promise.resolve(json({ data: { state: 'found', lines: [line] }, readAt: Date.now() })));
  return render(en(<><PartsReader person={`p-${Math.random()}`}/><BusinessLines company={company} owner asked={Date.now()}/></>));
@@ -223,23 +223,23 @@ test('Business lines: an edit\'s Save keeps the focus while it is saved, then gi
  const open = held<unknown>();
  actions.editBusinessLine.mockImplementation(() => open.saving);
  const screen = await lines();
- await screen.getByRole('button', { name: 'Edit RS Learning' }).click();
- await screen.getByRole('listitem').getByLabelText('Name').fill('RS Courses');
+ await screen.getByRole('button', { name: 'Edit PQ Learning' }).click();
+ await screen.getByRole('listitem').getByLabelText('Name').fill('PQ Courses');
  const save = screen.getByRole('listitem').getByRole('button', { name: 'Save' });
  await pressedWhileSaving(save, '{Enter}', () => actions.editBusinessLine.mock.calls.length);
  open.finish({ outcome: 'businessLineEdited' });
  await expect.element(save).not.toBeInTheDocument();
- await expect.element(screen.getByRole('button', { name: 'Edit RS Learning' })).toHaveFocus();
+ await expect.element(screen.getByRole('button', { name: 'Edit PQ Learning' })).toHaveFocus();
 });
 
 test('Business lines: Add a line keeps the focus while it is saved and after', async () => {
  const open = held<unknown>();
  actions.makeBusinessLine.mockImplementation(() => open.saving);
  const screen = await lines();
- await screen.getByLabelText('Name').fill('RS Kids');
+ await screen.getByLabelText('Name').fill('PQ Kids');
  const add = screen.getByRole('button', { name: 'Add a line' });
  await pressedWhileSaving(add, '{Enter}', () => actions.makeBusinessLine.mock.calls.length);
- open.finish({ outcome: 'businessLineMade', slug: 'rs-kids' });
+ open.finish({ outcome: 'businessLineMade', slug: 'pq-kids' });
  await expect.element(screen.getByLabelText('Name')).toHaveValue('');
  await expect.element(add).not.toHaveAttribute('aria-disabled');
  expect(document.activeElement).toBe(add.element());
@@ -247,18 +247,18 @@ test('Business lines: Add a line keeps the focus while it is saved and after', a
 
 test('Company: the name\'s Save keeps the focus while it is saved, then gives it to the name', async () => {
  const page = server(url => url.includes('/api/company-name'));
- const screen = await render(en(<CompanyName company={company} name="RS Learning"/>));
+ const screen = await render(en(<CompanyName company={company} name="PQ Learning"/>));
  const field = screen.getByRole('textbox');
- await field.fill('RS Academy');
+ await field.fill('PQ Academy');
  const save = screen.getByRole('button', { name: 'Save' });
  await pressedWhileSaving(save, '{Enter}', () => page.saves.mock.calls.length);
- page.finish(json({ name: 'RS Academy' }));
+ page.finish(json({ name: 'PQ Academy' }));
  await expect.element(field).toHaveFocus();
 });
 
 test('Agents: Delete for good keeps the focus while it is sent, and after a refusal', async () => {
  const page = server(url => url.includes('/api/hermes-agents'));
- const screen = await render(en(<ul><DeleteAgent company={company} slug="rs-learning" agent={{ id: 'ag-1', name: 'Writer', is_default: false }}/></ul>));
+ const screen = await render(en(<ul><DeleteAgent company={company} slug="pq-learning" agent={{ id: 'ag-1', name: 'Writer', is_default: false }}/></ul>));
  await screen.getByRole('button', { name: 'Delete' }).first().click();
  await screen.getByLabelText('Type Writer to confirm').fill('Writer');
  const go = screen.getByRole('button', { name: 'Delete for good' });

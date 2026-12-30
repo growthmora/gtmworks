@@ -7,7 +7,7 @@ import { drawn, pageInNode } from './plan-board-page.mjs';
 // lost. The person's saved searches are read back, this one among them, and drawn as the store holds them: never an
 // entry with no id, which its delete would send to `saved-searches/undefined`. The search page in its own process.
 
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(mePage(at, 'search', { colourBlind: false, shortcuts: true }, { q: 'launch' }), { address: 'me/search?q=launch' });
 const { document } = page;
 const only = (method, path) => { const open = page.open(method, path); assert.equal(open.length, 1, `one ${method} ${path} open, not ${open.length}`); return open[0]; };

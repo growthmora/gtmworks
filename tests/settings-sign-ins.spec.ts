@@ -9,10 +9,10 @@ import { signIn } from './sign-in';
 // #5403 (ADR 0098): Settings › Saved sign-ins, from the page to the Engine's vault and back to an Agent's fill. The fake Engine keeps
 // one vault, as the Company's Engine does, which its `browser_vault` and Hermes's own `vault.*` calls both read
 // (tests/fake-hermes-socket/vault.mjs, docs/engine-probes/vault.md).
-const company='10000000-0000-0000-0000-000000000001'; const aleem='10000000-0000-0000-0000-000000000002';
+const company='10000000-0000-0000-0000-000000000001'; const alder='10000000-0000-0000-0000-000000000002';
 const omar='20000000-0000-0000-0000-000000000001'; const manager='20000000-0000-0000-0000-000000000002';
 const profile=`co-${company.replaceAll('-','')}`; const agent=randomUUID();
-const address='/c/rs-learning/settings?section=sign-ins'; const route='/api/saved-sign-ins';
+const address='/c/pq-learning/settings?section=sign-ins'; const route='/api/saved-sign-ins';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const vault=()=>fake.settings.chat.vault;
 const shop={handle:'vault_shop',origin:'https://shop.example',name:'ads@example.com',password:'kept-5403'};
@@ -41,7 +41,7 @@ const kept=async(words:string)=>[...(await laneRowsAsync<{table_name:string}>(`s
  ...(await readFile(serverLogOf(),'utf8')).includes(words)?['the server\'s log']:[]];
 /** One Turn of the Agent's in a new private Conversation that calls its `browser_vault`. */
 async function turn(page:Page,args:object,says:string) {
- fake.settings.reply=()=>says; await page.goto('/c/rs-learning/chat');
+ fake.settings.reply=()=>says; await page.goto('/c/pq-learning/chat');
  const words=page.getByLabel('Message',{exact:true}); await words.fill(`CALL browser_vault ${JSON.stringify(args)}\nREPLY ${says}`); await words.press('Enter');
  await expect(page.locator('.msg[data-author=agent]').getByText(says).last()).toBeVisible({timeout:20000});
 }
@@ -55,21 +55,21 @@ test('an Administrator adds, changes and removes a sign-in with the keyboard alo
  // Add: its site is cut to its origin before it is saved.
  await page.getByLabel('Site address').focus(); await page.keyboard.insertText('https://shop.example/login?next=/orders');
  await expect(page.locator('#si-new-works')).toHaveText('Works on shop.example only.');
- await press(page,'Tab'); await page.keyboard.insertText('ads@example.com'); await press(page,'Tab'); await page.keyboard.insertText('كلمة-First-5403');
+ await press(page,'Tab'); await page.keyboard.insertText('ads@example.com'); await press(page,'Tab'); await page.keyboard.insertText('hasło-First-5403');
  await expect(page.locator('#si-new-password')).toHaveAttribute('type','password');
- await press(page,'Tab'); await page.keyboard.insertText('حساب الإعلانات'); await press(page,'Enter');
- await expect(rows(page)).toHaveCount(1); await expect(rows(page)).toContainText('shop.example'); await expect(rows(page)).toContainText('ads@example.com · حساب الإعلانات'); await expect(rows(page).locator('time')).toBeVisible();
+ await press(page,'Tab'); await page.keyboard.insertText('Ads account'); await press(page,'Enter');
+ await expect(rows(page)).toHaveCount(1); await expect(rows(page)).toContainText('shop.example'); await expect(rows(page)).toContainText('ads@example.com · Ads account'); await expect(rows(page).locator('time')).toBeVisible();
  await expect(page.locator('#si-new-site')).toBeFocused(); await expect(page.locator('#si-new-password')).toHaveValue('');
- expect(vault().items.map(({origin,name,password})=>[origin,name,password])).toEqual([['https://shop.example','ads@example.com','كلمة-First-5403']]);
+ expect(vault().items.map(({origin,name,password})=>[origin,name,password])).toEqual([['https://shop.example','ads@example.com','hasło-First-5403']]);
  const {handle}=vault().items[0];
  // The Agent fills it on its Screen, and no box is put in the chat.
  vault().page='https://shop.example'; await turn(page,{action:'fill',handle},'I signed in.');
  expect(vault().filled).toEqual([handle]); await expect(page.locator('.app-box')).toHaveCount(0);
  // Change: the password alone; the fields left empty keep what is there, and the next fill is of the new one.
  await page.goto(address); const change=page.getByRole('button',{name:'Change the sign-in ads@example.com for shop.example'});
- await change.focus(); await press(page,'Enter'); await page.getByLabel('New password').focus(); await page.keyboard.insertText('كلمة-Second-5403'); await press(page,'Enter');
+ await change.focus(); await press(page,'Enter'); await page.getByLabel('New password').focus(); await page.keyboard.insertText('hasło-Second-5403'); await press(page,'Enter');
  await expect(page.getByLabel('New password')).toHaveCount(0); await expect(change).toBeFocused();
- expect(vault().items).toHaveLength(1); expect(vault().items[0]).toMatchObject({handle,name:'ads@example.com',password:'كلمة-Second-5403',label:'حساب الإعلانات'});
+ expect(vault().items).toHaveLength(1); expect(vault().items[0]).toMatchObject({handle,name:'ads@example.com',password:'hasło-Second-5403',label:'Ads account'});
  await turn(page,{action:'fill',handle},'I signed in again.'); expect(vault().filled).toEqual([handle,handle]);
  // Remove, after a question that names the site and says what it does not do.
  await page.goto(address); const remove=page.getByRole('button',{name:'Remove the sign-in ads@example.com for shop.example'});
@@ -81,7 +81,7 @@ test('an Administrator adds, changes and removes a sign-in with the keyboard alo
  // Who did what for which site, and nowhere what was typed.
  expect(await laneRowsAsync(`select actor_id,action,details->>'site' site,(select count(*)::int from jsonb_object_keys(details)) facts from public.company_log where source='sign_in' order by id`))
   .toEqual(['sign_in_added','sign_in_changed','sign_in_removed'].map(action=>({actor_id:omar,action,site:'https://shop.example',facts:2})));
- await page.goto('/c/rs-learning/log'); await expect(page.getByText(/removed a saved sign-in for/).first()).toBeVisible();
+ await page.goto('/c/pq-learning/log'); await expect(page.getByText(/removed a saved sign-in for/).first()).toBeVisible();
  expect(answers.length).toBeGreaterThan(5);
  for(const typed of ['First-5403','Second-5403']) { expect(answers.join('\n')).not.toContain(typed); expect(await kept(typed)).toEqual([]);
   expect(await page.evaluate(()=>JSON.stringify([{...localStorage},{...sessionStorage}]))).not.toContain(typed); }
@@ -90,7 +90,7 @@ test('an Administrator adds, changes and removes a sign-in with the keyboard alo
 test('a sign-in saved in a chat shows here, and two for one site are told apart, changed and removed alone',async({page})=>{
  test.setTimeout(90000);
  vault().page='https://shop.example';
- await signIn(page,'omar@example.com','/c/rs-learning/chat'); fake.settings.reply=()=>'Done.';
+ await signIn(page,'omar@example.com','/c/pq-learning/chat'); fake.settings.reply=()=>'Done.';
  const words=page.getByLabel('Message',{exact:true}); await words.fill('CALL browser_vault {"action":"save_login"}\nREPLY Done.'); await words.press('Enter');
  const box=page.locator('.app-box[data-box=sign-in]').last(); await box.getByLabel('Email or username').fill('ads@example.com'); await box.getByLabel('Password',{exact:true}).fill('kept-5403'); await box.getByRole('button',{name:'Save and sign in'}).click();
  await expect(box.getByRole('status')).toHaveText('Saved',{timeout:20000});
@@ -126,9 +126,9 @@ test('no other Role sees the list or reaches it, nor does an Administrator of an
   }
   // The same person, an Administrator of the other Company alone.
   await laneRunAsync(`update public.members set removed_at=now() where company_id='${company}' and person_id='${manager}';
-   insert into public.members(company_id,person_id,role) values ('${aleem}','${manager}','owner') on conflict (company_id,person_id) do update set role='owner',removed_at=null;`);
+   insert into public.members(company_id,person_id,role) values ('${alder}','${manager}','owner') on conflict (company_id,person_id) do update set role='owner',removed_at=null;`);
   expect((await direct(page,company)).every(status=>status===403||status===404)).toBe(true);
- } finally { await laneRunAsync(`update public.members set role='manager',removed_at=null where company_id='${company}' and person_id='${manager}'; update public.members set removed_at=now() where company_id='${aleem}' and person_id='${manager}';`); }
+ } finally { await laneRunAsync(`update public.members set role='manager',removed_at=null where company_id='${company}' and person_id='${manager}'; update public.members set removed_at=now() where company_id='${alder}' and person_id='${manager}';`); }
  const out=await browser.newContext(); expect((await out.request.post(new URL(route,page.url()).href,{data:{company,intent:'remove',id:shop.handle}})).status()).toBe(401); await out.close();
  expect(vault().items).toEqual([shop]);
 });

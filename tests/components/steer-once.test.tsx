@@ -4,7 +4,7 @@ import { userEvent } from 'vitest/browser';
 import { ConversationComposer } from '@/app/conversation/composer';
 import { readQueue } from '@/app/conversation/queue-store';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-steer', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/conversations/cv-steer', useSearchParams: () => new URLSearchParams() }));
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
 
 // #4235: a queued message steered into the running Turn stays kept until the Agent took it.

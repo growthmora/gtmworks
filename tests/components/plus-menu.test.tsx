@@ -105,7 +105,7 @@ test('the menu opens on Attach a file, Arrow Down and Up move through the entrie
 // #1603: a long name is cut on the page, not in the row's name: its accessible name and title hold it whole, and
 // choosing it types the full handle.
 test('an Agent with a long name keeps the full name in its row\'s accessible name and title, and choosing it types the full @ handle', async () => {
- const long = 'Follow-up Nudge 📌 متابعة العملاء';
+ const long = 'Follow-up Nudge 📌 client follow-up';
  const screen = await composer({ seen: [{ id: 'a3', connection_id: 'c3', name: long }] });
  const field = screen.getByRole('textbox', { name: 'Message' });
  await screen.getByRole('button', { name: 'More: attach, call someone' }).click();

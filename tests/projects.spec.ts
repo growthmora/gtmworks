@@ -70,7 +70,7 @@ async function noProject(page:Page) {
 
 test('a folder of the Agent\'s work folder becomes a project, and a Conversation started in it works in that folder',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  await noProject(page);
  await openLaunch(page);
  await expect(page).toHaveURL(new RegExp(`/chat/${agent}\\?project=`),{timeout:20000});
@@ -102,7 +102,7 @@ test('a folder of the Agent\'s work folder becomes a project, and a Conversation
  const held=new Promise<void>(done=>{ release=done; });
  await readsAlone(page);
  await page.route(/\/api\/projects\?company=/,async route=>{ await held; await route.continue(); });
- await page.goto(`/c/rs-learning/chat/${agent}?project=${project}`);
+ await page.goto(`/c/pq-learning/chat/${agent}?project=${project}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await expect(page.locator('.agent-picker')).toHaveCount(0);
  release();
@@ -112,7 +112,7 @@ test('a folder of the Agent\'s work folder becomes a project, and a Conversation
 });
 
 test('a folder outside the Agent\'s own work folder cannot be opened',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  for(const folder of ['../other','/etc','tidewater/../../x']) {
   const answer=await page.request.post('/api/projects',{data:{company,agent,act:'make',folder}});
   expect(answer.status(),folder).toBe(400);
@@ -123,7 +123,7 @@ test('a folder outside the Agent\'s own work folder cannot be opened',async({pag
 
 test('rename, colour, hide and delete act on the Engine\'s project, and deleting leaves the files and can be undone',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  await openLaunch(page);
  await expect(row(page,'launch')).toBeVisible({timeout:20000});
  await (await menu(page,'launch')).getByRole('menuitem',{name:'Rename'}).click();
@@ -157,7 +157,7 @@ test('a long name leaves every project\'s menu and every folder of the picker in
  const long='n'.repeat(120);
  fake.settings.files.set(work,[{name:'tidewater',isFolder:true},{name:long,isFolder:true}]);
  fake.settings.chat.projects.set(profile,{list:[made('launch'),made(long)],active:null});
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  for(const name of ['launch',long]) { await row(page,name).hover({timeout:20000}); await expect(page.getByRole('button',{name:`More: ${name}`,exact:true})).toBeInViewport({ratio:1}); }
  await sidebar(page).getByRole('button',{name:'Open a folder as a project'}).click();
  const picker=page.getByRole('dialog',{name:'Open a folder as a project'});
@@ -167,7 +167,7 @@ test('a long name leaves every project\'s menu and every folder of the picker in
 
 test('IDEA.md is written and read back, and Generate idea fills it',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  await openLaunch(page);
  await (await menu(page,'launch')).getByRole('menuitem',{name:/^The idea/}).click();
  const idea=page.getByRole('dialog',{name:'The idea IDEA.md'});
@@ -198,11 +198,11 @@ test('IDEA.md is written and read back, and Generate idea fills it',async({page}
 test('a project another Member makes, renames, colours, hides or deletes shows in this person\'s sidebar without a reload',async({page,browser})=>{
  test.setTimeout(300000);
  const within={timeout:40000};
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  await expect(sidebar(page)).toBeVisible();
  const other=await browser.newContext(); const theirs=await other.newPage();
  try {
-  await signIn(theirs,'manager@example.com','/c/rs-learning/chat');
+  await signIn(theirs,'manager@example.com','/c/pq-learning/chat');
   // The page is never drawn again: a mark kept on its window would be gone after a reload.
   await page.evaluate(()=>{ (window as unknown as {kept:boolean}).kept=true; });
   await openLaunch(theirs);
@@ -241,7 +241,7 @@ test('the Projects section holds its place while its read is on its way, so the 
  await readsAlone(page);
  await page.route(/\/api\/projects\?company=/,async route=>{ await held; await route.continue(); });
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/chat');
+  await signIn(page,'omar@example.com','/c/pq-learning/chat');
   const chat=page.locator('#sb-recent .thread-row').filter({has:page.getByRole('link',{name:'Hold the place'})});
   await expect(chat).toBeVisible({timeout:20000});
   await expect(sidebar(page)).toHaveAttribute('aria-busy','true');
@@ -270,7 +270,7 @@ test('a person with projects keeps the Conversations under the section in place 
  fake.settings.chat.projects.set(profile,{list:[made('launch'),made('spring-plan')],active:null});
  let release=()=>{};
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/chat');
+  await signIn(page,'omar@example.com','/c/pq-learning/chat');
   await expect(row(page,'spring-plan')).toBeVisible({timeout:20000});
   const flat=(name:string)=>page.locator('#sb-recent .thread-row').filter({has:page.getByRole('link',{name})});
   await expect(sidebar(page).getByRole('button',{name:/^launch, \d+ Conversations?$/})).toBeVisible({timeout:20000});
@@ -302,7 +302,7 @@ test('a project\'s Conversation is back in the list when the projects cannot be 
  fake.settings.chat.projects.set(profile,{list:[made('launch')],active:null});
  const flat=page.locator('#sb-recent .thread-row').filter({has:page.getByRole('link',{name:'Brief the launch'})});
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/chat');
+  await signIn(page,'omar@example.com','/c/pq-learning/chat');
   await expect(sidebar(page).getByRole('button',{name:/^launch, \d+ Conversations?$/})).toBeVisible({timeout:20000});
   await expect(flat).toHaveCount(0);
   await readsAlone(page);
@@ -323,7 +323,7 @@ test('the Projects section folded while it is read again holds only its head',as
  let release=()=>{};
  const fold=()=>sidebar(page).getByRole('button',{name:'Projects section',exact:true});
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/chat');
+  await signIn(page,'omar@example.com','/c/pq-learning/chat');
   await expect(row(page,'summer-plan')).toBeVisible({timeout:20000});
   const held=new Promise<void>(resolve=>{ release=resolve; });
   await readsAlone(page);

@@ -5,7 +5,7 @@ select plan(16);
 -- deletes, with the removal's own refusals, before the Engine is asked anything; once the Engine let it go,
 -- remove_agent_for_good removes the Agent's row and every Conversation with it in one call. The Activity log keeps its
 -- entry and the Agent's Look keeps its name. No removal keeps its profile on the switched-off record.
--- RS Learning (1): Lead, its main Agent on the Company's own profile, and Writer on its own profile. The Owner is …01,
+-- PQ Learning (1): Lead, its main Agent on the Company's own profile, and Writer on its own profile. The Owner is …01,
 -- the Manager …02.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('10990000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','10990000-0000-0000-0000-0000000000c1','Lead',true,'co-10000000000000000000000000000001'),

@@ -52,7 +52,7 @@ test('in an open Conversation a message is drawn the moment it is sent, its repl
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
  const before=await counted();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Hi Omar\./,{timeout:20000});
  await send(page,'And the budget?\nDELAY 60');
  await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/And the budget\?/,{timeout:3000});
@@ -79,7 +79,7 @@ const openConversation=async(page:Page,messages:Record<string,unknown>[]=[])=>{
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  // The session's tokens counted, so its usage line is drawn: none is drawn before the Engine counted any (#1549).
  fake.settings.sessions.set(session,{profile,messages,input_tokens:1200,output_tokens:12});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  // The box takes a message from the start, but one sent before the transcript holds the record is drawn only once the
  // transcript arrives (#1896, app/conversation/live-store.ts), not at once. The usage line under the box is drawn from
@@ -105,7 +105,7 @@ test('a chat opened by a press, and one just sent in, has the cursor in its box:
  const conversation=randomUUID(), session=`gtmworks-${randomUUID()}`;
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Stockists this week',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
- await page.setViewportSize({width:1440,height:900}); await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`); await settled(page.locator('.transcript:not(.sk-hold):not(.transcript--first)'),'the Conversation');
+ await page.setViewportSize({width:1440,height:900}); await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`); await settled(page.locator('.transcript:not(.sk-hold):not(.transcript--first)'),'the Conversation');
  const box=page.getByRole('textbox',{name:'Message',exact:true}), row=(name:string)=>page.locator('.sidebar').getByRole('link',{name:new RegExp(`^${name}`)});
  // Typed at once after the press, while the page is still opening: the "n" is the message's.
  await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Lead'}).click(); await page.keyboard.type('new plan for week two');
@@ -128,7 +128,7 @@ test('a press that takes its own button away leaves the cursor in the message bo
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
  fake.settings.chat.tools.set('publish',{approval:()=>({command:'publish the post',description:'Publish to the page',pattern_key:`publish:${randomUUID()}`}),run:()=>({published:true})});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`); await settled(page.locator('.transcript:not(.sk-hold):not(.transcript--first)'),'the Conversation');
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`); await settled(page.locator('.transcript:not(.sk-hold):not(.transcript--first)'),'the Conversation');
  const box=page.getByRole('textbox',{name:'Message',exact:true}), reply=page.locator('.msg[data-author=agent]').last();
  // What is typed after the press, "n" among it, is the next message's; the next `send` writes over it.
  const goesOn=async()=>{ await expect(box).toBeFocused(); await page.keyboard.type('new line'); await expect(box).toHaveValue('new line'); };
@@ -140,7 +140,7 @@ test('a press that takes its own button away leaves the cursor in the message bo
 
 test('in a chat, what is typed or pasted after the page is loaded, a press on a reply or a copy is the message\'s (#5263)',async({page})=>{
  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
- const conversation=randomUUID(), session=`gtmworks-${randomUUID()}`, at=`/c/rs-learning/conversations/${conversation}`;
+ const conversation=randomUUID(), session=`gtmworks-${randomUUID()}`, at=`/c/pq-learning/conversations/${conversation}`;
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
  await signIn(page,'omar@example.com',at); await settled(page.locator('.transcript:not(.sk-hold):not(.transcript--first)'),'the Conversation');
@@ -262,7 +262,7 @@ test('a Viewer, another Member\'s Conversation and an Agent the sender may not t
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  const sentBefore=fake.settings.chat.prompts.length;
  const post=(page:Page,body:object)=>page.request.post('/api/conversations',{headers:{'Content-Type':'application/json',Origin:new URL(page.url()).origin},data:{company,sendKey:randomUUID(),message:'Hello',...body}});
- const as=async(email:string)=>{ const context=await browser.newContext(); const page=await context.newPage(); await signIn(page,email,'/c/rs-learning/home'); return {page,context}; };
+ const as=async(email:string)=>{ const context=await browser.newContext(); const page=await context.newPage(); await signIn(page,email,'/c/pq-learning/home'); return {page,context}; };
  const viewer=await as('viewer@example.com');
  expect((await post(viewer.page,{conversation:randomUUID(),agent:lead})).status()).toBe(403);
  await viewer.context.close();

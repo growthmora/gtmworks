@@ -11,7 +11,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 // A computer shows the shelf open; a phone starts it folded, which its own test reads.
 beforeEach(() => page.viewport(1280, 800));
@@ -37,7 +37,7 @@ function server(act: (body: Record<string, unknown>) => Response = () => Respons
  return { acts, tell: (shelf: TeamShelf | null) => { if (say) say({ shelf }); else waiting.push({ shelf }); } };
 }
 const shown = ({ writer = true, resumes = { goal: true, loop: true }, messages = [] as ConversationMessage[] } = {}) => render(<div className="gw"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
- <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer={writer} resumes={resumes} writing={false} more={false} nextOffset={messages.length}
+ <TeamChat slug="pq-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer={writer} resumes={resumes} writing={false} more={false} nextOffset={messages.length}
   record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>);
 type Screen = Awaited<ReturnType<typeof shown>>;
 const shelf = (screen: Screen) => screen.container.querySelector<HTMLElement>('[data-shelf]');
@@ -149,7 +149,7 @@ test('a chat whose first read failed has its Resume once it is read again', asyn
  vi.mocked(fetch).mockImplementation(async (url, init) => String(url).startsWith('/api/team-chat?')
   ? Response.json({ agent: { id: 'ag-1', name: 'Mona' }, writer: true, messages: [], writing: false, more: false, nextOffset: 0 }) : drawn(url, init));
  const screen = await render(<div className="gw"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
-  <TeamChatNotRead slug="rs-learning" company="co-1" agent="ag-1" personName="Laila" resumes={{ goal: true, loop: true }}/></ComposerPlaceProvider></div>);
+  <TeamChatNotRead slug="pq-learning" company="co-1" agent="ag-1" personName="Laila" resumes={{ goal: true, loop: true }}/></ComposerPlaceProvider></div>);
  await screen.getByRole('button', { name: 'Try again' }).click();
  tell({ goal: goal({ state: 'paused' }), loop: null });
  await open(screen, 'goal'); expect(buttons(row(screen, 'goal'))).toEqual(['Resume', 'Clear']);

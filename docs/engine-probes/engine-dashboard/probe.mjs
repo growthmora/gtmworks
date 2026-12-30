@@ -14,7 +14,7 @@ const anon=process.env.SUPABASE_ANON_KEY;
 const service=process.env.SUPABASE_SERVICE_ROLE_KEY;
 const shots=process.env.PROBE_SHOTS||`${process.env.TMPDIR||'/tmp'}/engine-dashboard-shots`;
 mkdirSync(shots,{recursive:true});
-const base=`${gateway}/engine/rs-learning`;
+const base=`${gateway}/engine/pq-learning`;
 const A='10000000-0000-0000-0000-000000000001', B='10000000-0000-0000-0000-000000000002';
 const say=line=>console.log(line);
 const admin={apikey:service,Authorization:`Bearer ${service}`,'Content-Type':'application/json'};
@@ -79,7 +79,7 @@ await main(async()=>{
   for(const [label,who] of people) {
    const cookies=who?await signIn(who):[];
    jar[label]=cookies;
-   const page=await get('/engine/rs-learning/',cookies), route=await get('/engine/rs-learning/api/status',cookies);
+   const page=await get('/engine/pq-learning/',cookies), route=await get('/engine/pq-learning/api/status',cookies);
    const same=page.status===missing.status&&page.body===missing.body&&route.status===missing.status&&route.body===missing.body;
    say(`| ${label} | ${page.status} | ${route.status} | ${same?'yes':'no'} |`);
    const owner=label.startsWith('an active Owner');
@@ -110,7 +110,7 @@ await main(async()=>{
    await page.screenshot({path:`${shots}/02-second-page.png`});
    const failed=seen.statuses.filter(line=>!/^(2|3)\d\d /.test(line));
    say(`a second page (${new URL(page.url()).pathname}): ${(await page.locator('body').innerText()).slice(0,100).replace(/\s+/g,' ')}; responses through the gateway that were not 2xx/3xx: ${JSON.stringify(failed.slice(0,8))}`);
-   if(!new URL(page.url()).pathname.startsWith('/engine/rs-learning')) fail('the dashboard stays under the Company\'s path',page.url());
+   if(!new URL(page.url()).pathname.startsWith('/engine/pq-learning')) fail('the dashboard stays under the Company\'s path',page.url());
 
    // --- the live parts: the board and the chat, each in a page of its own that stays open ----------------------
    const live=async(path,label)=>{
@@ -173,7 +173,7 @@ await main(async()=>{
    await chat.tab.mouse.click(640,400);
    await chat.tab.keyboard.type('still here?');
    await sleep(5000);
-   const stillOpen=[...board.sockets,...chat.sockets].filter(one=>!one.closed).map(one=>one.path.replace('/engine/rs-learning',''));
+   const stillOpen=[...board.sockets,...chat.sockets].filter(one=>!one.closed).map(one=>one.path.replace('/engine/pq-learning',''));
    const grew=[`board +${frames(board.sockets)-boardAt}`,`pty +${frames(chat.sockets.filter(one=>one.path.endsWith('/api/pty')))-ptyAt}`];
    say(`after the change, the same browser: the first page ${afterPage?.status()}, ${JSON.stringify(afterApi)}, the ticket minted before the change on a new socket: ${stale}; sockets opened before the change still open: ${JSON.stringify(stillOpen)}; frames they got after it: ${JSON.stringify(grew)}`);
    if(afterPage?.status()!==404||Object.values(afterApi).some(status=>status!==404)||stale==='opened') fail('nothing the browser holds opens the dashboard after the Role changes',JSON.stringify({page:afterPage?.status(),afterApi,stale}));

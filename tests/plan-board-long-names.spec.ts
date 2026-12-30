@@ -6,7 +6,7 @@ import { signIn } from './sign-in';
 // every Plan board screen that lists it: the board's Table, Home's Up next, the Company's Table view, Your activity and
 // the open card's labels, at a computer's width and a phone's.
 const reviewer='20000000-0000-0000-0000-000000000003';
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const link=`https://example.com/${'autumn-campaign/'.repeat(8)}${'a'.repeat(60)}`;
 const label='Photography and retouching of every picture in the autumn campaign, before it is sent to print';
 

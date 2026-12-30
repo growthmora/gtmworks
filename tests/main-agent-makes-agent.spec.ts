@@ -28,7 +28,7 @@ const profile=`co-${hex}`;
 const lead=randomUUID();
 const faye=randomUUID();
 const fallback={provider:'anthropic',model:'claude-sonnet-4-6'};
-const asked={name:'SEO',speciality:'Writes the blog for search.',instructions:'You write RS Learning\'s blog for search.'};
+const asked={name:'SEO',speciality:'Writes the blog for search.',instructions:'You write PQ Learning\'s blog for search.'};
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const idOf=(made:string)=>made.slice(3).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5');
 
@@ -69,9 +69,9 @@ let made='', conversation='';
 
 test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents list with its Look, with no reload, and answers its first message',async({page})=>{
  test.setTimeout(180000);
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
  await send(page,make('Make me an agent for the blog',asked));
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
  // A mark on the page's own window, which a reload would take away.
  await page.evaluate(()=>{ (window as unknown as {kept?:boolean}).kept=true; });
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Make me an agent for the blog',{timeout:30000});
@@ -91,16 +91,16 @@ test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents 
  expect((await laneRowsAsync(`select row(a.name,a.requested_by,(select count(*) from public.agent_looks l where l.agent_id=a.id))::text as made from public.hermes_agents a where a.id='${agent}'`))[0]?.made)
   .toBe(`(SEO,${omar},1)`);
 
- await page.goto('/c/rs-learning/settings?section=agents');
+ await page.goto('/c/pq-learning/settings?section=agents');
  await expect(page.locator(`#sov-ag-${agent}`)).toContainText('SEO');
  // #937: it starts with the main Agent's Fallback model, which its page shows as its profile holds it, by the model's
  // own name, never the Engine's provider/model id (#2700).
  expect(fake.settings.profiles.get(made)?.config?.fallback_providers).toEqual([fallback]);
- await page.goto(`/c/rs-learning/agents/${agent}/settings`);
+ await page.goto(`/c/pq-learning/agents/${agent}/settings`);
  await expect(page.locator('#set-fallback-val')).toHaveText(fallback.model,{timeout:30000});
 
  // The new Agent answers at once.
- await page.goto(`/c/rs-learning/chat/${agent}`);
+ await page.goto(`/c/pq-learning/chat/${agent}`);
  await send(page,'Hello SEO');
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Hello SEO',{timeout:30000});
  // Its Turn ran on its own profile (#1511).
@@ -109,14 +109,14 @@ test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents 
 });
 
 test('the Activity log says the Owner made the Agent through the main Agent',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/log');
+ await signIn(page,'omar@example.com','/c/pq-learning/log');
  await expect(page.locator('.log-page')).toContainText('had the main agent make the agent');
  expect((await laneRowsAsync(`select row(actor_id,action)::text as line from public.company_log where agent_id='${idOf(made)}'`)).map(row=>row.line)).toEqual([`(${omar},agent_made_by_main)`]);
 });
 
 test('only the Owner\'s Conversation with the main Agent may make an Agent, and another Agent\'s ask makes nothing',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${faye}`);
  // Faye runs on the main Agent's profile here, so her Turn is offered the tool too, and it refuses her session: only an
  // Owner's Conversation with the main Agent is marked (#1133).
  await send(page,make('Make me an agent for the blog posts',asked));
@@ -139,8 +139,8 @@ test('the Administrator chooses a Contributor on the made card, which then count
  await expect(card.getByText('Administrators only')).toBeVisible({timeout:30000});
  const choose=card.getByRole('button',{name:'Choose who sees SEO'});
  await choose.click();
- await card.getByRole('switch',{name:'مراجع · SEO'}).click();
- await expect(card.getByRole('switch',{name:'مراجع · SEO'})).toHaveAttribute('aria-checked','true');
+ await card.getByRole('switch',{name:'Rita · SEO'}).click();
+ await expect(card.getByRole('switch',{name:'Rita · SEO'})).toHaveAttribute('aria-checked','true');
  await expect(card.getByText('Administrators and 1 Member')).toBeVisible();
  expect((await laneRowsAsync(`select count(*)::int as n from public.member_agent_access where person_id='${contributor}' and agent_id='${idOf(made)}'`))[0]?.n).toBe(1);
  expect((await laneRowsAsync(`select row(actor_id,person_id,action,after_data->>'agent_name')::text as line from public.member_audit where agent_id='${idOf(made)}'`)).map(row=>row.line))
@@ -149,14 +149,14 @@ test('the Administrator chooses a Contributor on the made card, which then count
  await page.reload();
  await expect(page.getByRole('group',{name:'Agent made: SEO'}).getByText('Administrators and 1 Member')).toBeVisible({timeout:30000});
  const other=await browser.newPage();
- await signIn(other,'reviewer@example.com','/c/rs-learning/home');
+ await signIn(other,'reviewer@example.com','/c/pq-learning/home');
  await openNavigation(other);
  await expect(tile(other,'SEO')).toBeVisible();
  await other.close();
 });
 
 test('the new Agent is shown to a Member only once it is picked for them, as any Agent is',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/home');
+ await signIn(page,'manager@example.com','/c/pq-learning/home');
  await openNavigation(page);
  await expect(tile(page,'Lead')).toBeVisible();
  await expect(tile(page,'SEO')).toHaveCount(0);
@@ -176,7 +176,7 @@ test('a Manager\'s and a Contributor\'s ask makes no Agent and waits on nobody, 
  sayTheTool();
  const before=await waiting();
  for(const email of ['manager@example.com','reviewer@example.com']) {
-  await signIn(page,email,`/c/rs-learning/chat/${lead}`);
+  await signIn(page,email,`/c/pq-learning/chat/${lead}`);
   await send(page,make('Make me an agent for the ads',ads));
   await expect(lastReply(page)).toContainText('Only an Administrator of this Company can make an Agent. Ask an Administrator to make it.',{timeout:30000});
   await page.context().clearCookies();
@@ -191,7 +191,7 @@ test('a Manager\'s and a Contributor\'s ask makes no Agent and waits on nobody, 
 test('a name already taken and an Engine that cannot make the profile are refused with their reason, and no Agent appears',async({page})=>{
  test.setTimeout(120000);
  sayTheTool();
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
  await send(page,make('Make me an agent for the blog',asked));
  await expect(lastReply(page)).toContainText('An Agent named SEO already exists. Choose another name.',{timeout:30000});
  fake.settings.agentMakeFails='OSError: No space left on device';
@@ -209,20 +209,20 @@ test('an Owner whose Role is changed is refused on their next ask in the same Co
  sayTheTool();
  await laneRunAsync(`update public.members set role='owner' where company_id='${company}' and person_id='${manager}'`);
  // The Manager, an Owner now, talks to the main Agent: the Turn's session is marked as theirs.
- await signIn(page,'manager@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'manager@example.com',`/c/pq-learning/chat/${lead}`);
  await send(page,'Hello Lead');
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
  await expect(lastReply(page)).toContainText('Reply to: Hello Lead',{timeout:30000});
  const session=String((await laneRowsAsync(`select hermes_session_id from public.conversations where id='${page.url().split('/').at(-1)}'`))[0]?.hermes_session_id);
  expect(fake.settings.ownerSessions.get(profile)?.get(session)?.person).toBe(manager);
  // Omar changes their Role in Settings, as an Owner does.
  const other=await browser.newContext(); const owner=await other.newPage();
  try {
-  await signIn(owner,'omar@example.com','/c/rs-learning/settings?section=members');
-  await openedMember(owner.getByRole('main',{name:'Settings'}),'مدير');
-  await owner.getByRole('combobox',{name:'Member role · مدير',exact:true}).selectOption('manager');
-  await owner.getByRole('button',{name:'Save · مدير'}).click();
-  await expect(owner.getByRole('main',{name:'Settings'}).getByRole('row').filter({has:owner.locator('.ta-name bdi',{hasText:/^مدير$/})}).locator('.ta-role')).toHaveText('Manager');
+  await signIn(owner,'omar@example.com','/c/pq-learning/settings?section=members');
+  await openedMember(owner.getByRole('main',{name:'Settings'}),'Marta');
+  await owner.getByRole('combobox',{name:'Member role · Marta',exact:true}).selectOption('manager');
+  await owner.getByRole('button',{name:'Save · Marta'}).click();
+  await expect(owner.getByRole('main',{name:'Settings'}).getByRole('row').filter({has:owner.locator('.ta-name bdi',{hasText:/^Marta$/})}).locator('.ta-role')).toHaveText('Manager');
  } finally { await other.close(); }
  expect(fake.settings.ownerSessions.get(profile)?.has(session),'the mark was taken off').toBe(false);
  // Their next ask, in the same Conversation, is refused.
@@ -239,9 +239,9 @@ const reach={name:'Reach',speciality:'Runs the ads.',instructions:'You run the a
 test('the card names the Apps the new Agent starts with and Undo takes one from that Agent alone, in English and Arabic',async({page})=>{
  test.setTimeout(240000);
  fake.settings.profiles.get(profile)!.config.mcp_servers={canva:installed('canva'),notion:installed('notion')};
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
  await send(page,make('Make me an agent for the ads',reach));
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
  await expect(page.getByRole('group',{name:'Agent made: Reach'})).toBeVisible({timeout:30000});
  const reached=fake.settings.agentsMade.at(-1)!;
  expect(Object.keys(fake.settings.profiles.get(reached)?.config?.mcp_servers??{}).sort(),'it starts with the main Agent\'s Apps').toEqual(['canva','notion']);
@@ -273,6 +273,6 @@ test('the card names the Apps the new Agent starts with and Undo takes one from 
  expect(Object.keys(fake.settings.profiles.get(reached)?.config?.mcp_servers??{})).toEqual([]);
  await expect.poll(async()=>(await appLines()).slice(-1)).toEqual([`(${omar},app_disconnected,canva)`]);
  // The App's page: Reach is off under Notion's "Who uses it", the Agent's own row there.
- await page.goto('/c/rs-learning/settings?section=apps&app=notion');
+ await page.goto('/c/pq-learning/settings?section=apps&app=notion');
  await expect(page.locator(`#app-ag-${idOf(reached)}`),'Reach is no longer one who uses Notion').toHaveAttribute('aria-checked','false',{timeout:30000});
 });

@@ -59,7 +59,7 @@ test('every component is drawn with DESIGN.md\'s values', async ({ page }) => {
   test.setTimeout(signInMs + Object.keys(placements).length * perComponentMs);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ colorScheme: 'light' });
-  await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+  await signIn(page, 'omar@example.com', '/c/pq-learning/home');
   const problems: string[] = [];
   for (const [name, place] of Object.entries(placements)) {
     await test.step(name, async () => {

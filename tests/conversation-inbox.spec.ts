@@ -57,7 +57,7 @@ test('A person groups the Conversations panel by status, Done archives a row wit
  const rowOf=(title:string)=>page.locator('#sb-recent .thread-row').filter({hasText:title});
  try {
   await laneRunAsync(`update public.people set language='en' where id='${owner}'`);
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await openNavigation(page);
   await expect(sidebar().getByRole('link',{name:made.quiet.title})).toBeVisible({timeout:20000});
   // By status is what the list opens on (#4434); chosen from the menu it is kept.
@@ -114,7 +114,7 @@ test('A person groups the Conversations panel by status, Done archives a row wit
 
   // A Turn begins in Live plan: it moves to Working on the panel's next read, then to Waiting on you when its question
   // arrives.
-  await page.goto(`/c/rs-learning/conversations/${made.live.id}`);
+  await page.goto(`/c/pq-learning/conversations/${made.live.id}`);
   const box=page.getByLabel('Message',{exact:true});
   await expect(box).toBeVisible({timeout:20000});
   await box.fill('DELAY 30\nCALL clarify {"question":"Which launch?","choices":["A","B"]}\nREPLY Launched.');

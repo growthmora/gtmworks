@@ -10,7 +10,7 @@ insert into auth.users(id,email) values
  ('a9550000-0000-0000-0000-000000000010','commander-955@example.test'),
  ('a9550000-0000-0000-0000-000000000011','left-955@example.test');
 insert into public.people(id,name) values ('a9550000-0000-0000-0000-000000000010','Commander'),('a9550000-0000-0000-0000-000000000011','Left');
--- A second Administrator of RS Learning, who is not the install owner.
+-- A second Administrator of PQ Learning, who is not the install owner.
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000001','a9550000-0000-0000-0000-000000000010','owner');
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000003','a9550000-0000-0000-0000-000000000010','owner');
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000001','a9550000-0000-0000-0000-000000000011','owner');
@@ -41,14 +41,14 @@ select isnt((select cancelled_at from public.company_links where secret_hash=rep
 select is((select count(*)::int from public.company_log where action='password_link_cancelled' and person_id='a9550000-0000-0000-0000-000000000010' and actor_kind='system'),1,'and the ending is in the Company log as the server');
 
 -- Sending the newer link's form spends it: the Administrator is signed in, every session of theirs ends, and the link is used once.
-select is((select slug from public.claim_password_link(repeat('b',64))),'aleem','sending the newer link signs its Administrator in through the Company');
+select is((select slug from public.claim_password_link(repeat('b',64))),'alder','sending the newer link signs its Administrator in through the Company');
 select is((select count(*)::int from auth.sessions where user_id='a9550000-0000-0000-0000-000000000010'),0,'every session of that Administrator ends');
 select throws_ok($$select * from public.claim_password_link(repeat('a',64))$$,'55000','passwordLinkCancelled','the ended link gives nothing');
 select is((select count(*)::int from public.company_log where action='password_link_used' and person_id='a9550000-0000-0000-0000-000000000010' and actor_kind='person'),1,'using it is in the Company log by its Administrator');
 
 -- The install owner's own account: the Team page may not link it, the server does, and only a server-made link is spent on it.
 select lives_ok($$select public.make_administrator_password_link('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001',repeat('d',64))$$,'the server makes a link for the install owner');
-select is((select slug from public.claim_password_link(repeat('d',64))),'rs-learning','and the install owner is signed in with it');
+select is((select slug from public.claim_password_link(repeat('d',64))),'pq-learning','and the install owner is signed in with it');
 select is((select count(*)::int from auth.sessions where user_id='20000000-0000-0000-0000-000000000001'),0,'their other sessions end too');
 insert into public.company_links(company_id,kind,secret_hash,made_by,person_id,ends_at)
  values ('10000000-0000-0000-0000-000000000001','password',repeat('e',64),'20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001',now()+interval '1 day');

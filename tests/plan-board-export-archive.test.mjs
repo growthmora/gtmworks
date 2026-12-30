@@ -30,9 +30,9 @@ test('an archive holds its JSON and each stored file the Company has, a file gon
   /** @type {string[]} */
   const read = [];
   const reading = async (from, id) => { read.push(`${from}/${id}`); const body = files[id]; return body == null ? null : new Response(body); };
-  const zip = await zipOf(archiveOf(company, { texts: [{ name: 'RS-Learning.json', text: '{"boards":[]}' }],
+  const zip = await zipOf(archiveOf(company, { texts: [{ name: 'PQ-Learning.json', text: '{"boards":[]}' }],
     files: [{ name: 'attachments/Content-Calendar/7-brief.txt', file: 'AAAAAAAA-0000-4000-8000-000000000001' }, { name: 'attachments/gone.txt', file: 'aaaaaaaa-0000-4000-8000-000000000002' }] }, { reading }));
-  assert.deepEqual([...entriesOf(zip)], [['RS-Learning.json', '{"boards":[]}'], ['attachments/Content-Calendar/7-brief.txt', 'brief text']]);
+  assert.deepEqual([...entriesOf(zip)], [['PQ-Learning.json', '{"boards":[]}'], ['attachments/Content-Calendar/7-brief.txt', 'brief text']]);
   // Read from the Company's own folder alone, by the id in lower case.
   assert.deepEqual(read, [`${company}/aaaaaaaa-0000-4000-8000-000000000001`, `${company}/aaaaaaaa-0000-4000-8000-000000000002`]);
 });

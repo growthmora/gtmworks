@@ -113,7 +113,7 @@ select results_eq($$select state,answered_by,answered_at is not null,reason from
  $$values ('made','20000000-0000-0000-0000-000000000001'::uuid,true,null::text)$$,'the request is made, answered by the Owner');
 select is((select count(*)::int from public.member_agent_access where person_id='20000000-0000-0000-0000-000000000002' and agent_id=current_setting('test.a')::uuid),1,'the Manager who asked sees the Agent');
 select results_eq($$select actor_id,action,details->>'agent_name',details->>'asked_by' from public.company_log where agent_id=current_setting('test.a')::uuid order by id$$,
- $$values ('20000000-0000-0000-0000-000000000002'::uuid,'agent_requested','WhatsApp Leads',null::text),('20000000-0000-0000-0000-000000000001'::uuid,'agent_request_made','WhatsApp Leads','مدير')$$,
+ $$values ('20000000-0000-0000-0000-000000000002'::uuid,'agent_requested','WhatsApp Leads',null::text),('20000000-0000-0000-0000-000000000001'::uuid,'agent_request_made','WhatsApp Leads','Marta')$$,
  'the log has the Manager''s request for the Agent and the Owner''s yes, once each');
 set local role service_role;
 select is(public.lead_create_agent('eb000000-0000-0000-0000-000000000003','rq-3','call-0','Blog Writer','Writes the blog.','{WordPress}')->>'state','refused',
@@ -131,7 +131,7 @@ select results_eq($$select state,answered_by,reason from public.lead_agent_reque
  $$values ('declined','20000000-0000-0000-0000-000000000001'::uuid,'Ads follows WhatsApp leads now.')$$,'the request is declined with its trimmed reason');
 select is((select count(*)::int from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001'),3,'and nothing is made');
 select results_eq($$select actor_id,agent_id,details->>'asked_for',details->>'asked_by',details->>'reason',details->>'teller' from public.company_log where action='agent_request_declined'$$,
- $$values ('20000000-0000-0000-0000-000000000001'::uuid,'ea000000-0000-0000-0000-000000000002'::uuid,'Blog Writer','مراجع','Ads follows WhatsApp leads now.','20000000-0000-0000-0000-000000000003')$$,
+ $$values ('20000000-0000-0000-0000-000000000001'::uuid,'ea000000-0000-0000-0000-000000000002'::uuid,'Blog Writer','Rita','Ads follows WhatsApp leads now.','20000000-0000-0000-0000-000000000003')$$,
  'the log has the Owner''s no once, about Lead, with the reason');
 create temporary table told(n int, sent int, declined int, made int);
 grant insert on told to authenticated;

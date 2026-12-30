@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 // Engine as it opens. How the line and its rows draw, at 390 px too, is components/chats-left.test.tsx's; what a last sentence is, and
 // that a sub-agent's session is never read as the chat's, plugin-session-reads.test.mjs's.
 const company = '10000000-0000-0000-0000-000000000001'; const omar = '20000000-0000-0000-0000-000000000001';
-const profile = `co-${company.replaceAll('-', '')}`; const lead = randomUUID(); const inbox = '/c/rs-learning/approvals'; const day = 86_400;
+const profile = `co-${company.replaceAll('-', '')}`; const lead = randomUUID(); const inbox = '/c/pq-learning/approvals'; const day = 86_400;
 let fake: Awaited<ReturnType<typeof fakeHermes>>;
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({}, testInfo) => {
@@ -30,7 +30,7 @@ const session = (reply: string, days: number, more: object = {}) => {
 async function chat(reply: string, days = 3, person = omar) {
  const conversation = randomUUID(); const id = session(reply, days);
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at,last_message_at) values ('${conversation}','${company}','${person}','${lead}','Mona','${id}',now()-interval '40 days',now()-interval '${days} days')`);
- return { conversation, session: id, path: `/c/rs-learning/conversations/${conversation}` };
+ return { conversation, session: id, path: `/c/pq-learning/conversations/${conversation}` };
 }
 const line = (page: Page) => page.locator('.chats-left button.chats-left__line'); const rows = (page: Page) => page.locator('.chats-left__row');
 const says = (page: Page) => page.locator('.chats-left__words').allTextContents();

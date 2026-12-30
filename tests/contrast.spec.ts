@@ -12,7 +12,7 @@ import { expectDarkContrast, expectQuietContrast, type QuietCheck } from './cont
 // placeholder, and Home's old charts left with the old board, #846). These checks and the screens' states
 // were the visual lane's (#257); the lane went, and contrast checks never go away (#218). First run's form is measured in
 // first-run.spec.ts, which owns the empty install.
-const rsLearning = '10000000-0000-0000-0000-000000000001';
+const pqLearning = '10000000-0000-0000-0000-000000000001';
 const omar = '20000000-0000-0000-0000-000000000001';
 
 // The states the seed does not hold, written as the database's administrator with triggers off (their rows are
@@ -20,7 +20,7 @@ const omar = '20000000-0000-0000-0000-000000000001';
 const busy = (n: number) => `69100000-0000-0000-0000-00000000000${n}`;
 const routine = (n: number) => `69300000-0000-0000-0000-00000000000${n}`;
 const ownProfile = (agent: string) => `ag-${agent.replaceAll('-', '')}`;
-const companyProfile = `co-${rsLearning.replaceAll('-', '')}`;
+const companyProfile = `co-${pqLearning.replaceAll('-', '')}`;
 // A screen's Agents are written with triggers off, so none is given its look as a made Agent is (#696): each is given it
 // here, as the trigger would, so every screen draws the Agents in their own looks, never the plain look of one with none.
 const givenLooks = `select public.give_agent_look(a.company_id,a.id,a.is_default,a.template) from public.hermes_agents a
@@ -36,33 +36,33 @@ const screenStates: Record<string, { set: string, unset: string, engine?: (fake:
   // Recurring tasks (#31): Lead's morning brief and two of Meta Ads's Routines, one switched off, on their own profiles.
   routines: {
     set: `      insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
-       ('${routine(1)}','${rsLearning}','${routine(3)}','Lead',true,'${companyProfile}'),
-       ('${routine(2)}','${rsLearning}','${routine(4)}','Meta Ads',false,'${ownProfile(routine(2))}');
-      insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${companyProfile}',true from public.companies where id='${rsLearning}'
+       ('${routine(1)}','${pqLearning}','${routine(3)}','Lead',true,'${companyProfile}'),
+       ('${routine(2)}','${pqLearning}','${routine(4)}','Meta Ads',false,'${ownProfile(routine(2))}');
+      insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${companyProfile}',true from public.companies where id='${pqLearning}'
        on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-      insert into public.company_profile_keepers(company_id,agent_id) values ('${rsLearning}','${routine(1)}') on conflict (company_id) do update set agent_id=excluded.agent_id;
-      insert into public.agent_profiles(agent_id,company_id) values ('${routine(2)}','${rsLearning}');`,
+      insert into public.company_profile_keepers(company_id,agent_id) values ('${pqLearning}','${routine(1)}') on conflict (company_id) do update set agent_id=excluded.agent_id;
+      insert into public.agent_profiles(agent_id,company_id) values ('${routine(2)}','${pqLearning}');`,
     unset: `delete from public.agent_profiles where agent_id='${routine(2)}';
       delete from public.company_profile_keepers where agent_id='${routine(1)}';
       delete from public.hermes_agents where id in ('${routine(1)}','${routine(2)}');`,
     engine: fake => {
       for (const name of [companyProfile, ownProfile(routine(2))]) fake.settings.profiles.set(name, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: profileConfig(name), credentials: {} });
-      fake.settings.cron.set(companyProfile, [routineJob('aa00000000a1', 'ملخص الصبح للفريق', '0 8 * * *', { last_run_at: day(-1, 8), last_status: 'ok' })]);
-      fake.settings.cron.set(ownProfile(routine(2)), [routineJob('bb00000000b1', 'ابعتلي ملخص الإعلانات', '0 9 * * *', { last_run_at: day(-1, 9), last_status: 'ok' }),
-        routineJob('bb00000000b2', 'وقّف أي إعلان تكلفة الليد فيه عدّت 45 ج', '0 16 * * 4', { enabled: false, state: 'paused', next_run_at: null })]);
+      fake.settings.cron.set(companyProfile, [routineJob('aa00000000a1', 'Morning summary for the team', '0 8 * * *', { last_run_at: day(-1, 8), last_status: 'ok' })]);
+      fake.settings.cron.set(ownProfile(routine(2)), [routineJob('bb00000000b1', 'Send me the ads summary', '0 9 * * *', { last_run_at: day(-1, 9), last_status: 'ok' }),
+        routineJob('bb00000000b2', 'Stop any ad whose lead costs more than 45 EGP', '0 16 * * 4', { enabled: false, state: 'paused', next_run_at: null })]);
     },
   },
   // Omar's chat with Meta Ads, the Agent Lead made for him (#21), with its details open beside it.
   'agent-details': {
     set: `      insert into public.hermes_agents(id,company_id,connection_id,name,is_default,created_at,requested_by,apps,requester_opened_at,profile) values
-       ('${busy(4)}','${rsLearning}','${busy(1)}','Lead',true,null,null,null,null,'visual-busy-lead'),
-       ('${busy(5)}','${rsLearning}','${busy(2)}','Meta Ads',false,'2026-06-10T09:01:00Z','${omar}',array['Meta Ads Manager'],'2026-06-10T09:05:00Z','visual-busy-ads');
-      insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at) values ('${busy(8)}','${rsLearning}','${omar}','${busy(4)}','Lead','2026-06-10T09:00:00Z');
+       ('${busy(4)}','${pqLearning}','${busy(1)}','Lead',true,null,null,null,null,'visual-busy-lead'),
+       ('${busy(5)}','${pqLearning}','${busy(2)}','Meta Ads',false,'2026-06-10T09:01:00Z','${omar}',array['Meta Ads Manager'],'2026-06-10T09:05:00Z','visual-busy-ads');
+      insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at) values ('${busy(8)}','${pqLearning}','${omar}','${busy(4)}','Lead','2026-06-10T09:00:00Z');
       insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at,hermes_session_id,last_message_at) values
-       ('${busy(6)}','${rsLearning}','${omar}','${busy(5)}','Meta Ads','2026-06-12T09:00:00Z','gtmworks-${busy(6)}','2026-06-15T11:55:00Z');
+       ('${busy(6)}','${pqLearning}','${omar}','${busy(5)}','Meta Ads','2026-06-12T09:00:00Z','gtmworks-${busy(6)}','2026-06-15T11:55:00Z');
       insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at) values
-       ('${rsLearning}','${omar}','person','عمر','agent','${busy(5)}','agent_added','{"agent_name":"Meta Ads"}','hermes_agent_audit',691001,'2026-06-15T11:00:00Z'),
-       ('${rsLearning}','${omar}','person','عمر','agent','${busy(5)}','agent_changed','{"agent_name":"Meta Ads"}','hermes_agent_audit',691002,'2026-06-15T10:00:00Z');`,
+       ('${pqLearning}','${omar}','person','Omar','agent','${busy(5)}','agent_added','{"agent_name":"Meta Ads"}','hermes_agent_audit',691001,'2026-06-15T11:00:00Z'),
+       ('${pqLearning}','${omar}','person','Omar','agent','${busy(5)}','agent_changed','{"agent_name":"Meta Ads"}','hermes_agent_audit',691002,'2026-06-15T10:00:00Z');`,
     unset: `delete from public.company_log where agent_id='${busy(5)}';
       delete from public.conversations where id in ('${busy(6)}','${busy(8)}');
       delete from public.hermes_agents where id in ('${busy(4)}','${busy(5)}');`,
@@ -72,12 +72,12 @@ const screenStates: Record<string, { set: string, unset: string, engine?: (fake:
   // are idle (#572, #641). The proposal that waited here left with the request queues (#930).
   'settings-standing': {
     set: `      insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
-       ('${standing(1)}','${rsLearning}','${standing(5)}','Lead',true,'visual-standing-lead'),
-       ('${standing(2)}','${rsLearning}','${standing(6)}','Meta Ads',false,'ag-${standing(2).replaceAll('-', '')}');
-      insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${standing(2)}','${rsLearning}',true);
-      insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rsLearning}','co-${rsLearning.replaceAll('-', '')}',true)
+       ('${standing(1)}','${pqLearning}','${standing(5)}','Lead',true,'visual-standing-lead'),
+       ('${standing(2)}','${pqLearning}','${standing(6)}','Meta Ads',false,'ag-${standing(2).replaceAll('-', '')}');
+      insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${standing(2)}','${pqLearning}',true);
+      insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pqLearning}','co-${pqLearning.replaceAll('-', '')}',true)
        on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-      insert into public.company_profile_keepers(company_id,agent_id) values ('${rsLearning}','${standing(1)}') on conflict (company_id) do update set agent_id=excluded.agent_id;`,
+      insert into public.company_profile_keepers(company_id,agent_id) values ('${pqLearning}','${standing(1)}') on conflict (company_id) do update set agent_id=excluded.agent_id;`,
     unset: `delete from public.agent_profiles where agent_id='${standing(2)}';
       delete from public.company_profile_keepers where agent_id='${standing(1)}';
       delete from public.hermes_agents where id in ('${standing(1)}','${standing(2)}');`,
@@ -89,16 +89,16 @@ const screenStates: Record<string, { set: string, unset: string, engine?: (fake:
 // names on its You button).
 type Screen = { name: string, path: string, ready: string, press?: string, state?: string, quiet?: QuietCheck[], phoneQuiet?: QuietCheck[] };
 const screens: Screen[] = [
-  { name: 'home', path: '/c/rs-learning/home', ready: '.home-dashboard', state: 'agent-details', quiet: [['sidebar heading', '.sidebar .sb-label']], phoneQuiet: [['account role', '.sidebar .me__role']] },
-  { name: 'board', path: '/c/rs-learning/work/kanban', ready: '.board' },
-  { name: 'chat', path: '/c/rs-learning/chat', ready: '.chat' },
-  { name: 'agents', path: '/c/rs-learning/agents', ready: '.ag-tile', state: 'routines' },
-  { name: 'agent-details', path: `/c/rs-learning/chat/${busy(5)}`, ready: '.chat', state: 'agent-details' },
-  { name: 'members', path: '/c/rs-learning/settings?section=members', ready: '.ta-member', press: '.ta-open' },
-  { name: 'numbers', path: '/c/rs-learning/numbers', ready: '.numbers-page' },
-  { name: 'approvals', path: '/c/rs-learning/approvals', ready: '.waiting-view' },
-  { name: 'routines', path: '/c/rs-learning/settings?section=routines', ready: '.rt-row', state: 'routines' },
-  { name: 'settings-standing', path: `/c/rs-learning/agents/${standing(2)}/tools`, ready: '.sp-row', state: 'settings-standing' },
+  { name: 'home', path: '/c/pq-learning/home', ready: '.home-dashboard', state: 'agent-details', quiet: [['sidebar heading', '.sidebar .sb-label']], phoneQuiet: [['account role', '.sidebar .me__role']] },
+  { name: 'board', path: '/c/pq-learning/work/kanban', ready: '.board' },
+  { name: 'chat', path: '/c/pq-learning/chat', ready: '.chat' },
+  { name: 'agents', path: '/c/pq-learning/agents', ready: '.ag-tile', state: 'routines' },
+  { name: 'agent-details', path: `/c/pq-learning/chat/${busy(5)}`, ready: '.chat', state: 'agent-details' },
+  { name: 'members', path: '/c/pq-learning/settings?section=members', ready: '.ta-member', press: '.ta-open' },
+  { name: 'numbers', path: '/c/pq-learning/numbers', ready: '.numbers-page' },
+  { name: 'approvals', path: '/c/pq-learning/approvals', ready: '.waiting-view' },
+  { name: 'routines', path: '/c/pq-learning/settings?section=routines', ready: '.rt-row', state: 'routines' },
+  { name: 'settings-standing', path: `/c/pq-learning/agents/${standing(2)}/tools`, ready: '.sp-row', state: 'settings-standing' },
 ];
 for (const screen of screens) if (screen.state && !screenStates[screen.state]) throw new Error(`${screen.name}: no state "${screen.state}"`);
 const widths = [1440, 390];
@@ -112,7 +112,7 @@ async function open(page: Page, path: string, ready: string) {
 
 test('every key screen keeps its text at 4.5:1 in the dark theme, and its quiet labels weaker than the body', async ({ page }) => {
   test.setTimeout(300000);
-  await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+  await signIn(page, 'omar@example.com', '/c/pq-learning/home');
   for (const screen of screens) {
     await test.step(screen.name, async () => {
       // A screen whose data the seed does not hold writes it first, and one whose data the Engine holds reads it from a

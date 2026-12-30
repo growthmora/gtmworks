@@ -6,7 +6,7 @@ select plan(6);
 -- (lib/agent-change-waiting.mjs: agent_change_proposals in state waiting or applying, with the proposing Agent's name),
 -- so the database alone decides who gets one: every Owner all of them; the person whose Conversation it came from theirs,
 -- while they see both Agents; nobody else any.
--- RS Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer. Ads is shown to the Manager and the Contributor; Lead is main.
+-- PQ Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer. Ads is shown to the Manager and the Contributor; Lead is main.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('ee000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','ee000000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
  ('ee000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','ee000000-0000-0000-0000-000000000003','Ads',false,'waiting-test-ads');

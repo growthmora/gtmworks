@@ -56,11 +56,11 @@ test('each file is written in the Agent\'s own attachments folder, a taken name 
 test('the copy in the work folder holds the same bytes, a binary file and a name with brackets or of another script included, under the name the Engine kept',async()=>{
  const docx=new Uint8Array([0x50,0x4b,0x03,0x04,0,255,1,2,0x80,0x81]);
  const second=new Uint8Array([0x25,0x50,0x44,0x46,0,254]);
- const sent=await attachTeamChatFiles(connection,{session:chat,files:[{name:'sample (1).docx',type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',body:docx},{name:'تقرير الحملة.pdf',type:'application/pdf',body:second}]});
+ const sent=await attachTeamChatFiles(connection,{session:chat,files:[{name:'sample (1).docx',type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',body:docx},{name:'Łódź campaign report.pdf',type:'application/pdf',body:second}]});
  assert.equal(sent.state,'attached');
- assert.deepEqual(sent.paths,[`/work/${PROFILE}/attachments/sample (1).docx`,`/work/${PROFILE}/attachments/تقرير الحملة.pdf`]);
+ assert.deepEqual(sent.paths,[`/work/${PROFILE}/attachments/sample (1).docx`,`/work/${PROFILE}/attachments/Łódź campaign report.pdf`]);
  assert.deepEqual([...copied('sample (1).docx')],[...docx],'the exact bytes, never re-encoded');
- assert.deepEqual([...copied('تقرير الحملة.pdf')],[...second]);
+ assert.deepEqual([...copied('Łódź campaign report.pdf')],[...second]);
  const uploads=fake.settings.libraryWrites.filter(write=>write.act==='upload'&&write.target===PROFILE);
  assert.ok(uploads.every(write=>write.folder==='attachments'),'only into the Agent\'s own attachments folder');
 });

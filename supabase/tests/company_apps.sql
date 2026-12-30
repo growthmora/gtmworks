@@ -20,8 +20,8 @@ insert into public.company_app_sign_ins(company_id,app,flow_id,started_by) value
 insert into public.company_app_sign_ins(company_id,app,flow_id,started_by,started_at) values
  ('10000000-0000-0000-0000-000000000001','loom','flow-observed-01','20000000-0000-0000-0000-000000000001','2026-01-01T00:00:00Z'),
  ('10000000-0000-0000-0000-000000000001','figma','flow-observed-02','20000000-0000-0000-0000-000000000001','2026-01-02T00:00:00Z');
--- RS Learning (1): Lead, its main Agent, on the Company's own profile; Writer moved to its own; Analyst not moved yet.
--- R&S Consultations (2) has its own Lead. The second Contributor (5) owns Aleem (3). Written without the guards: the
+-- PQ Learning (1): Lead, its main Agent, on the Company's own profile; Writer moved to its own; Analyst not moved yet.
+-- P&Q Consultations (2) has its own Lead. The second Contributor (5) owns Alder (3). Written without the guards: the
 -- functions read only which profile is whose.
 insert into public.agent_profiles(agent_id,company_id) values ('3a000000-0000-0000-0000-000000000021','10000000-0000-0000-0000-000000000001');
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('3a000000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','3a000000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
@@ -92,7 +92,7 @@ select throws_ok($$select public.record_app_disconnected('10000000-0000-0000-000
 select is(pg_temp.app_rows(),(select rows from before_apps),'refusals write no log row');
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select is((select jsonb_build_array(company_id,slug) from public.finish_app_sign_in('klaviyo','flow-owner-0001')),jsonb_build_array('10000000-0000-0000-0000-000000000001','rs-learning'),'the Owner finishes their sign-in in their Company');
+select is((select jsonb_build_array(company_id,slug) from public.finish_app_sign_in('klaviyo','flow-owner-0001')),jsonb_build_array('10000000-0000-0000-0000-000000000001','pq-learning'),'the Owner finishes their sign-in in their Company');
 select is((select count(*) from public.finish_app_sign_in('klaviyo','flow-owner-0001')),0::bigint,'a finished sign-in finishes nothing again');
 select lives_ok($$select public.record_app_disconnected('10000000-0000-0000-0000-000000000001','klaviyo')$$,'the Owner disconnects');
 select is((select jsonb_agg(jsonb_build_array(actor_id,actor_kind,action,details) order by id) from public.company_log
@@ -119,7 +119,7 @@ select is((select jsonb_agg(flow_id order by flow_id) from public.company_app_si
 select is(public.start_app_sign_in('10000000-0000-0000-0000-000000000001','stripe','flow-answer-0003','3a000000-0000-0000-0000-000000000011',null,null),true,'a sign-in the person can no longer see does not block the answer');
 select is((select jsonb_agg(flow_id order by flow_id) from public.company_app_sign_ins where started_by='20000000-0000-0000-0000-000000000001' and app='stripe' and finished_at is null),
  jsonb_build_array('flow-answer-0003'),'and the hidden row is replaced as the old start replaced it');
-select is((select jsonb_build_array(company_id,slug) from public.finish_app_sign_in('canva','flow-writer-0001')),jsonb_build_array('10000000-0000-0000-0000-000000000001','rs-learning'),'the Owner finishes the sign-in for one Agent');
+select is((select jsonb_build_array(company_id,slug) from public.finish_app_sign_in('canva','flow-writer-0001')),jsonb_build_array('10000000-0000-0000-0000-000000000001','pq-learning'),'the Owner finishes the sign-in for one Agent');
 select lives_ok($$select public.record_app_disconnected('10000000-0000-0000-0000-000000000001','canva','3a000000-0000-0000-0000-000000000021')$$,'the Owner disconnects it for that Agent');
 select is(pg_temp.audit_agents(),jsonb_build_array(jsonb_build_array('app_connected','canva','3a000000-0000-0000-0000-000000000021'),jsonb_build_array('app_disconnected','canva','3a000000-0000-0000-0000-000000000021')),
  'each change keeps its Agent');
