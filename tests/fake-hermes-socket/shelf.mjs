@@ -1,4 +1,5 @@
 import { goalSeenKick, hex } from './words.mjs';
+import { goalMessage } from './team-shelf.mjs';
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: what Hermes
 // Desktop's status stack above its composer shows (#1508, docs/engine-probes/conversation-socket.md section 13, lines
@@ -109,10 +110,11 @@ export function shelfOf(ctx) {
   if(verb==='clear') { const had=goals.delete(chat.stored); changed(chat); return ok({type:'exec',output:had?'✓ Goal cleared.':'No active goal.'}); }
   if(!goal) return ok({type:'exec',output:'No active goal.'});
   if(verb==='unwait') { delete goal.wait_barrier; changed(chat); return ok({type:'exec',output:'▶ Wait barrier cleared — goal loop resumes.'}); }
-  if(verb==='pause') Object.assign(goal,{status:'paused',paused_reason:'user-paused'});
-  else { goal.status='active'; delete goal.paused_reason; }
+  if(verb==='pause') { Object.assign(goal,{status:'paused',paused_reason:'user-paused'}); changed(chat); return ok({type:'exec',output:`⏸ Goal paused: ${goal.title}`}); }
+  goal.status='active'; delete goal.paused_reason;
   changed(chat);
-  return ok({type:'exec',output:verb==='pause'?`⏸ Goal paused: ${goal.title}`:`▶ Goal resumed: ${goal.title}`});
+  // A resume answers the goal's next message and its token, and begins nothing itself: the client that resumed it sends it.
+  return ok({type:'send',notice:`▶ Goal resumed: ${goal.title}`,message:goalMessage(goal),goal_resume:hex(16),display:'/goal resume'});
  }
 }
 
@@ -148,10 +150,11 @@ export function shelfCalls(ctx) {
    const action=String(params.action??'');
    if(!['goal.pause','goal.resume','goal.clear','goal.unwait'].includes(action)) return fail(4004,`unknown action: ${action}`),true;
    const chat=chatOf(); if(!chat) return true;
-   let output='';
-   ctx.goalCommand(chat,action.slice(5),answer=>{ output=answer.output; },fail);
+   let said={};
+   ctx.goalCommand(chat,action.slice(5),answer=>{ said=answer; },fail);
    const goal=state.goals.get(chat.stored)??null;
-   return ok({control:{goal,loop:null,heartbeat:null,revision:goal?'r':'',updated_at:0},dispatch:{type:'exec',output,notice:null,message:null,display:null}}),true;
+   const {type='exec',output='',notice=null,message=null,display=null,goal_resume:token}=said;
+   return ok({control:{goal,loop:null,heartbeat:null,revision:goal?'r':'',updated_at:0},dispatch:{type,output,notice,message,display},...(token?{goal_resume:token}:{})}),true;
   }],
  ];
 }
