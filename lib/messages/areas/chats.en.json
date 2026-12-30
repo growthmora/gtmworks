@@ -145,5 +145,6 @@
   "chatOptionNotOpen": "This chat has no live Engine session yet.",
   "chatOptionNotAllowed": "Only a Member who writes here changes these.",
   "chatOptionFailed": "The Engine did not answer. Try again.",
-  "chatOptionNoEngine": "This Agent’s Engine profile is not ready."
+  "chatOptionNoEngine": "This Agent’s Engine profile is not ready.",
+  "chatOptionEffort": "Thinking effort for this chat"
 }

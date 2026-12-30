@@ -5,7 +5,7 @@ date: 2026-11-20
 
 # Full power first: an Agent gets everything Hermes gives, and a limit is added only after a real problem
 
-Omar's decision of 2026-11-20 (vault decision 0053): «احنا ندي القوه الكامله الاول وبعد كده لو في مشكله ... انا هقول لك في مشكله كذا كذا ومحتاجين ان احنا نعمل لها اوبشن». An Agent in gtmworks is as strong as Hermes run by one person. A limit is not built in advance for a problem that has not happened. It supersedes, where they conflict, [ADR 0006](0006-agent-identities-company-grants-and-card-scoped-runs.md) and [ADR 0008](0008-gtmworks-connects-to-hermes-with-encrypted-profile-keys.md) (Agents never publish or spend), [ADR 0016](0016-the-engine-profile-is-the-agent.md) (sub-agents off until the Owner turns them on) and [ADR 0018](0018-an-engine-and-a-work-sandbox-per-company.md) (its "Tools per Agent" and "What an Agent may do" sections). Everything else in those records still holds.
+Omar's decision of 2026-11-20 (vault decision 0053): full power first, and a limit only after a real problem he names. An Agent in gtmworks is as strong as Hermes run by one person. A limit is not built in advance for a problem that has not happened. It supersedes, where they conflict, [ADR 0006](0006-agent-identities-company-grants-and-card-scoped-runs.md) and [ADR 0008](0008-gtmworks-connects-to-hermes-with-encrypted-profile-keys.md) (Agents never publish or spend), [ADR 0016](0016-the-engine-profile-is-the-agent.md) (sub-agents off until the Owner turns them on) and [ADR 0018](0018-an-engine-and-a-work-sandbox-per-company.md) (its "Tools per Agent" and "What an Agent may do" sections). Everything else in those records still holds.
 
 ## Context
 

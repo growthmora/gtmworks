@@ -19,4 +19,4 @@
 
 ## Figures
 - On every diff that adds or changes a number shown to a person (Settings, Numbers, Home, the Activity log), a figure's label names exactly what its source counts, and a figure whose source read failed, timed out, answered in part, or marks a row's value unknown shows «Unavailable» with its reason (#3458). Flag a sum, count or cost that turns a missing or unknown value into `0` (`?? 0`, `|| 0`, `COALESCE(..., 0)`, a skipped row), and a label whose word (Conversations, Agents, cost) differs from what the source field counts. Done when every changed figure in the diff is traced to its source field and each unknown path shows «Unavailable».
-  Safe path: carry a `null` value to the page and draw it as «Unavailable» / «غير متاح» (`common`'s `unavailable`) with its reason.
+  Safe path: carry a `null` value to the page and draw it as «Unavailable» (`common`'s `unavailable`) with its reason.

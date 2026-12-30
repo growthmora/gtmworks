@@ -67,7 +67,8 @@ MARKED = re.compile(">>>(.+?)<<<", re.S)
 
 
 # The Engine's index keeps an Arabic word as it was written, joined to its article and to what stands before it, and a
-# person writes it another way: «القهوه» was not found in «القهوة», nor «اعلانات» in «الإعلانات». So each is asked for in the
+# person writes it another way: "the coffee" ending in heh was not found in one ending in teh
+# marbuta, nor "ads" in "the ads". So each is asked for in the
 # ways it is usually written, as the interface's own searches read it (lib/arabic-search.mjs). The Engine's query takes no
 # brackets, so several words are asked for as every pairing of their ways, fewer of each the more words there are.
 ARABIC = re.compile("[\u0621-\u064a]")

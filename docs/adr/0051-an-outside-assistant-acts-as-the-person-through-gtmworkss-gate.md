@@ -5,7 +5,7 @@ date: 2026-12-08
 
 # An Outside assistant acts as the person, through gtmworks's gate
 
-Omar's decision of 2026-12-08 (vault decisions 0154 and 0155, a grill of eleven questions in two rounds). His ask: «عايزين نعمل MCP بين GTM Works وأي حاجة تانية زي مثلاً Hermes أو Claude. زي ما بيحصل بينك وبين T3 code بالضبط.» He confirmed it is a real problem in his work, so it is an exception to [ADR 0036](0036-the-move-onto-hermes-ends-at-a-count.md) item 4. It is not built yet; a spec carries it.
+Omar's decision of 2026-12-08 (vault decisions 0154 and 0155, a grill of eleven questions in two rounds). His ask: an MCP between gtmworks and anything else, such as Hermes or Claude, exactly as there is one between Hermes and T3 Code. He confirmed it is a real problem in his work, so it is an exception to [ADR 0036](0036-the-move-onto-hermes-ends-at-a-count.md) item 4. It is not built yet; a spec carries it.
 
 > Amended by [ADR 0077](0077-screen-notes-stay-in-the-install-and-an-outside-assistant-files-them.md) (2026-12-22): item 6 gains tools for Screen notes, used by an Administrator's Outside assistant. Its rights are unchanged.
 
@@ -39,7 +39,7 @@ Omar's decision of 2026-12-08 (vault decisions 0154 and 0155, a grill of eleven 
    5. the Activity log: read.
 
    There are no tools for settings. An Administrator asks the main Agent in a private Conversation, which holds the team tools ([ADR 0043](0043-the-main-agent-manages-the-team-through-the-plugins-tools.md)), and tool 2 opens that Conversation. The Plan board is left out while it is paused (vault decision 0146).
-7. **What an Outside assistant sends carries a small mark naming it** («من Claude», «من Hermes»), in a private Conversation and in a Team chat. The Activity log names the Outside assistant on every act.
+7. **What an Outside assistant sends carries a small mark naming it** ("from Claude", "from Hermes"), in a private Conversation and in a Team chat. The Activity log names the Outside assistant on every act.
 8. **The removed external-agent API stays removed.** No Company keys, Card run keys or webhooks come back; every `/api/v1` path keeps answering 404. The difference is the actor: that API acted as no person, and an Outside assistant is a person's own door.
 
 ## Expected effect

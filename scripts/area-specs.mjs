@@ -181,6 +181,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/kept_commands.py',
   'lib/engine/gtmworks-plugin/library.py',
   'lib/engine/gtmworks-plugin/lines.py',
+  'lib/engine/gtmworks-plugin/listing.py',
   'lib/engine/gtmworks-plugin/live_message.py',
   'lib/engine/gtmworks-plugin/live_reply.py',
   'lib/engine/gtmworks-plugin/look_script.py',

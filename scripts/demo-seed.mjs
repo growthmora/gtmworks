@@ -96,14 +96,14 @@ const privateConversations = [
     ], '2026-12-19T08:30:00Z'),
   },
   {
-    key: 'arabic-search', conversation: 'd0c0ffee-0000-4000-8000-000000000003',
-    session: 'copperleaf-arabic-search', title: 'Arabic brew guide keywords', agent: 'seo', person: 'owner',
+    key: 'brew-guide-search', conversation: 'd0c0ffee-0000-4000-8000-000000000003',
+    session: 'copperleaf-brew-guide-search', title: 'Brew guide keywords', agent: 'seo', person: 'owner',
     started: '2026-12-20T11:00:00Z',
     messages: sessionMessages([
-      ['user', 'ممكن تقترح كلمات بحث عربية لصفحة دليل التحضير؟'],
-      ['assistant', 'I would build the page around three searches: "طريقة تحضير القهوة المقطرة" (pour-over), "أدوات القهوة المختصة" (specialty coffee gear) and "قهوة مختصة" (specialty coffee). Each has steady monthly volume and low competition for Arabic pages.'],
+      ['user', 'Can you suggest search keywords for the brew guide page?'],
+      ['assistant', 'I would build the page around three searches: "how to make pour-over coffee", "specialty coffee gear" and "specialty coffee at home". Each has steady monthly volume and low competition.'],
       ['user', 'Perfect. Keep the title short and clear.'],
-      ['assistant', 'Then I recommend the H1 "دليل تحضير القهوة المختصة خطوة بخطوة" (specialty coffee brewing guide, step by step). It includes the main term and fits a short meta description. I would also add an FAQ block with two questions people search often.'],
+      ['assistant', 'Then I recommend the H1 "Specialty coffee brewing guide, step by step". It includes the main term and fits a short meta description. I would also add an FAQ block with two questions people search often.'],
     ], '2026-12-20T11:00:00Z'),
   },
 ];
@@ -118,7 +118,7 @@ const teamChat = {
   messages: [
     ['user', 'Message from Maya Chen: Morning Lead. We are launching the autumn roast on 2 October and I would like the whole team rowing in the same direction this week.', 'owner'],
     ['assistant', 'Morning Maya. I have pulled the plan together: Copywriter is drafting the launch email, Content Designer is working on the key visual, and Ads Analyst is watching the budget. I will keep the board moving and flag anything that needs your call.'],
-    ['user', 'Message from Layla Haddad: صباح الخير يا فريق، جاهزة أصور القهوة الجديدة بكرة.', 'contributor'],
+    ['user', 'Message from Layla Haddad: Good morning team, I am ready to photograph the new coffee tomorrow.', 'contributor'],
     ['assistant', 'Thanks Layla. I will put the shot list on the key visual task and remind Content Designer to bring the seasonal props.'],
     ['user', 'Message from Maya Chen: Perfect. Let us keep the first email warm and simple, and save the hard sell for launch week.', 'owner'],
     ['assistant', 'Agreed. I will share the draft in the board\'s Review column before the end of the day.'],

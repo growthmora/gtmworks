@@ -10,7 +10,7 @@ Omar's decisions of 2026-12-03 (vault, gtmworks decisions 0118 and 0119, #1332).
 ## Context
 
 - "Hermes first" ([ADR 0022](0022-hermes-first-then-the-smallest-change.md), [ADR 0039](0039-a-new-feature-lives-in-one-of-three-homes.md)) was read once and then trusted. Nothing in a ticket made its writer or its builder answer for it: on 2026-12-03 a ticket asked for gtmworks's own word list for an Agent's steps, which Hermes already words (#1329, since rewritten).
-- ADR 0022 item 3 ended its order with a change to Hermes's own code, carried as a small patch on the pinned Engine image. Omar: «احنا مش بنعدل الكود الاصلي في هيرمز عشان ميحصلناش مشاكل في التحديثات».
+- ADR 0022 item 3 ended its order with a change to Hermes's own code, carried as a small patch on the pinned Engine image. Omar: we do not change Hermes's own code, so that its updates give us no trouble.
 
 ## Decision
 

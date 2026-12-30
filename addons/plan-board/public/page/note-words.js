@@ -20,8 +20,8 @@ export const noteSentences = Object.freeze({
 /**
  * A name put into an English sentence: one in Arabic is kept apart in it (Unicode's own marks, which show as nothing), so a
  * sentence that starts with it is still read as English wherever it is shown. A phone's notification, a mail app and a
- * subject take their direction from the first letter: without the marks «منى moved تقرير to جاهز» was laid out from the right,
- * and read "جاهز to تقرير moved منى". @param {string} name
+ * subject take their direction from the first letter: without the marks "Mona moved Report to Ready", its three names in Arabic, was laid out from
+ * the right, and read "Ready to Report moved Mona". @param {string} name
  */
 export const isolated = name => /[\u0590-\u08ff\ufb1d-\ufefc]/.test(name) ? `\u2068${name}\u2069` : name;
 

@@ -1,5 +1,5 @@
 /* Settings, Apps (#30) and the Connect apps sheet (#201), ported from the approved reference (design-reference/index.html:
-   «ربط التطبيقات» sheet, .sheet__*, .kv, .app-off, and "the apps catalogue, placed as it is" in the settings overlay).
+   the Connect apps sheet, .sheet__*, .kv, .app-off, and "the apps catalogue, placed as it is" in the settings overlay).
    The search, the chips, the empty state, the footer and the tiles are the shell's (app/shell.css); the buttons, rows
    and notes are the overlay's (app/settings.css), in Settings and in the sheet. "Needs attention" has no approved look:
    it takes the reference's state text in the waiting colour. */
