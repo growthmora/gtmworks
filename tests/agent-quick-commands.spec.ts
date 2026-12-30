@@ -96,7 +96,13 @@ test('an Administrator adds an alias quick command, sees it refused twice, remov
  await box.press('Escape');
  await box.press('Enter');
  await expect.poll(() => fake.settings.chat.ran.some((row: { method: string; name: string; arg: string }) => row.method === 'slash.exec' && row.name === 'goal' && row.arg === 'Write the weekly report March'), { timeout: 20000 }).toBe(true);
- await expect(page.locator('.msg[data-author=person]').last()).toContainText('/weekly March');
+ // Drawn once, by the words the session holds of it (#5571): /goal's message is the goal's own words, before a reload and after it.
+ const sent = page.locator('.msg[data-author=person] .bubble');
+ await expect(sent).toHaveText(['Write the weekly report March']);
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveCount(1, { timeout: 30000 });
+ await expect(sent).toHaveText(['Write the weekly report March']);
+ await page.reload();
+ await expect(sent).toHaveText(['Write the weekly report March'], { timeout: 20000 });
 });
 
 test('a Manager, a Contributor and a Viewer read the Agent\'s quick commands with no way to change them, and the route refuses them', async ({ page }) => {
