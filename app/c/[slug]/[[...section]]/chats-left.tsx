@@ -15,7 +15,7 @@ export function ChatsLeft({company,slug,me}:{company:string,slug:string,me:strin
  const {t}=useI18n(); const [reads]=useState(readOrder);
  const [chats,setChats]=useState<ChatLeft[]|null>(null); const [unread,setUnread]=useState(false); const [open,setOpen]=useState(false);
  const [marking,setMarking]=useState<string|null>(null); const [error,setError]=useState<{chat:string,said:string}|null>(null);
- const list=useRef<HTMLUListElement>(null); const line=useRef<HTMLButtonElement>(null);
+ const list=useRef<HTMLUListElement>(null);
  const read=useCallback(()=>reads.ask(signal=>fetch(`/api/chats-left?company=${encodeURIComponent(company)}`,{cache:'no-store',signal}).then(async response=>response.ok?(await response.json() as {chats?:ChatLeft[]}).chats:null),
   got=>{ setChats(got); setUnread(false); },{failed:()=>setUnread(true)}),[reads,company]);
  useEffect(()=>{
@@ -40,7 +40,7 @@ export function ChatsLeft({company,slug,me}:{company:string,slug:string,me:strin
  if(unread) return <section className="chats-left"><p className="chats-left__line"><span className="od-fill" role="status">{t('chatsLeftUnread')}</span><button type="button" className="link-btn" onClick={()=>read()}>{t('tryAgain')}</button></p></section>;
  if(!chats?.length) return null;
  return <section className="chats-left">
-  <button ref={line} type="button" className="chats-left__line" aria-expanded={open} aria-controls={open?'chats-left-list':undefined} onClick={()=>setOpen(!open)}>
+  <button type="button" className="chats-left__line" aria-expanded={open} aria-controls={open?'chats-left-list':undefined} onClick={()=>setOpen(!open)}>
    <span className="od-fill">{t(...counted('chatsLeft',chats.length) as [string,number])}</span><span aria-hidden="true">{t(open?'chatsLeftHide':'chatsLeftShow')}</span></button>
   {open&&<ul ref={list} id="chats-left-list" className="chats-left__list">{chats.map((one,at)=><li key={one.chat} className="chats-left__row">
    <p className="chats-left__top"><b className="od-fill" dir="auto">{one.agent.name}</b><time className="num" dateTime={one.at}>{workDate(one.at,{month:'short'})}</time></p>

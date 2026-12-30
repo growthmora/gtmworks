@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import Link from '@/lib/link';
 import { ChatsLeft } from '@/app/c/[slug]/[[...section]]/chats-left';
 import type { ChatLeft } from '@/lib/chats-left';
 import '@/app/globals.css';
@@ -24,7 +25,7 @@ beforeEach(() => {
  });
 });
 afterEach(async () => { vi.unstubAllGlobals(); await page.viewport(1280, 800); });
-const show = () => render(<div className="gw"><main className="content"><div className="board-view waiting-view"><div className="waiting-list"><a href="/c/rs-learning/one">A thing that waits</a></div><ChatsLeft company={company} slug="rs-learning" me="p-1"/></div></main></div>);
+const show = () => render(<div className="gw"><main className="content"><div className="board-view waiting-view"><div className="waiting-list"><Link href="/c/rs-learning/one">A thing that waits</Link></div><ChatsLeft company={company} slug="rs-learning" me="p-1"/></div></main></div>);
 
 test('the line is closed, opens in place, and each row names its Agent and day, says the last sentence and leads to that message', async () => {
  const screen = await show(); const line = screen.getByRole('button', { name: '2 chats ended on a question nobody answered' });
