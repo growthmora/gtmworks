@@ -29,12 +29,18 @@ async function ask(page:Page,path:string,{method='GET',body}:{method?:string,bod
 
 test('opening the dashboard is one line a visit, and reading it writes nothing more',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings');
+ // The first page's own read of the status is answered only once the page has changed, as a slow Engine answers it (#5557).
+ let changed=()=>{}; const held=new Promise<void>(resolve=>{ changed=resolve; });
+ await page.route('**/hermes/api/status',async route=>{ await held; await route.fallback(); },{times:1});
  await page.goto('/c/rs-learning/hermes/');
  await expect(page.getByRole('heading',{name:'Hermes dashboard'})).toBeVisible();
  // Its own code reads its status and themes and asks a socket ticket; then a page change, reads, and a reload.
  await expect(page.locator('#engine-socket')).toHaveText('gateway.ready');
  await page.locator('#to-sessions').click();
  await expect(page.locator('#sessions-page')).toBeVisible();
+ const late=page.waitForResponse('**/hermes/api/status');
+ changed();
+ await (await late).finished();
  expect(await ask(page,'/api/status')).toBe(200);
  expect(await ask(page,'/api/env')).toBe(200);
  await page.reload();
