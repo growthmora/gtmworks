@@ -252,6 +252,26 @@ test('as an Engine starts, before any of its processes, no chat is held by one t
  assert.match(hook,/^exit 0$/m,'it fails no start');
 });
 
+// Hermes's image migrates only the root config.yaml when a new one starts; an Agent is a profile. Its migrator and the
+// drop to its user are stood in for here; which configs the hook hands it, and that one it fails on stops nothing, are not.
+test('as an Engine starts, every Agent\'s config behind the root one is handed to Hermes\'s own migrator', t => {
+ assert.ok(template.services.engine.volumes.includes('./engine-profile-configs.sh:/etc/cont-init.d/10-engine-profile-configs:ro'),'after Hermes migrates the root config (01)');
+ assert.ok(statSync('scripts/engine-profile-configs.sh').mode&0o111,'executable as s6 runs it');
+ const data=mkdtempSync(join(tmpdir(),'gtmworks-profile-configs-'));
+ t.after(()=>rmSync(data,{recursive:true,force:true}));
+ const config=(name,stamp)=>{ mkdirSync(join(data,'profiles',name),{recursive:true}); writeFileSync(join(data,'profiles',name,'config.yaml'),stamp); };
+ writeFileSync(join(data,'config.yaml'),'_config_version: 61\n');
+ config('ag-broken','_config_version: 52\n'); config('ag-current','_config_version: 61\n'); config('ag-old','model: m\n_config_version: 52\n'); config('ag-unstamped','model: m\n');
+ mkdirSync(join(data,'profiles','ag-new'));
+ writeFileSync(join(data,'migrate'),'#!/bin/sh\necho "$HERMES_HOME" >> "$DATA/asked"\ncase "$HERMES_HOME" in *broken) exit 1;; esac\n',{mode:0o755});
+ const source=readFileSync('scripts/engine-profile-configs.sh','utf8'),run='/command/s6-setuidgid hermes /usr/bin/env HERMES_HOME="${config%/config.yaml}" /opt/hermes/.venv/bin/python /opt/hermes/scripts/docker_config_migrate.py';
+ assert.ok(source.includes(run),'run as the Engine\'s user, with the image\'s own migrator');
+ const ran=spawnSync('sh',['-c',source.replace(run,'env HERMES_HOME="${config%/config.yaml}" "$DATA/migrate"').replaceAll('/opt/data',data)],{env:{PATH:'/usr/bin:/bin',DATA:data},encoding:'utf8'});
+ assert.equal(ran.status,0,ran.stderr);
+ assert.deepEqual(readFileSync(join(data,'asked'),'utf8').split('\n').filter(Boolean),['ag-broken','ag-old','ag-unstamped'].map(name=>join(data,'profiles',name)));
+ assert.match(ran.stderr,/ag-broken\/config\.yaml were not migrated, so the Engine starts with them as they are\./);
+});
+
 test('every Company\'s work sandbox is the least container its Agents\' work needs, on a network with no way out', () => {
  const sandbox=template.services.sandbox;
  // The Company's one work sandbox (#393, ADR 0018): its own image (built once, or a release's pinned digest), its own
