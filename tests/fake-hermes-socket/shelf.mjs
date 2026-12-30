@@ -1,4 +1,4 @@
-import { hex } from './words.mjs';
+import { goalSeenKick, hex } from './words.mjs';
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: what Hermes
 // Desktop's status stack above its composer shows (#1508, docs/engine-probes/conversation-socket.md section 13, lines
@@ -97,7 +97,11 @@ export function shelfOf(ctx) {
    const {title,contract}=goalOf(words);
    goals.set(chat.stored,{title,status:'active',turns_used:0,max_turns:250,contract,subgoals:[],gates:[],created_at:Date.now()/1000});
    changed(chat);
-   return ok({type:'send',notice:`⊙ Goal set (250-turn budget): ${title}`,message:title});
+   // goal_kick_prompt (hermes_cli/goals/manager.py, read in the image of v1.1.0): a goal of 400 characters or more that the
+   // last message already said is answered with an instruction in its place.
+   const last=String((settings.sessions.get(chat.stored)?.messages??[]).findLast(row=>row.role==='user')?.content??'').split(/\s+/).join(' ');
+   const seen=title.length>=400&&last.includes(title)&&title.length>=0.8*last.length;
+   return ok({type:'send',notice:`⊙ Goal set (250-turn budget): ${title}`,message:seen?goalSeenKick:title});
   },
  };
  function act(chat,verb,ok,fail) {
