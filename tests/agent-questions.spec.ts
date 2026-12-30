@@ -94,8 +94,9 @@ test('a question outlives a compaction and an Engine that started again, and an 
  // The Engine sums the chat up, which goes on as the same Conversation, and then starts again with what it keeps on its disk.
  const kept = fake.settings.sessions.get(session)!; const summed = [...kept.messages.map((row: object) => ({ ...row, compacted: 1 })), { id: 900, role: 'user', content: '[CONTEXT COMPACTION — REFERENCE ONLY] Earlier turns were compacted for this session.', timestamp: Date.now() / 1000 }];
  await page.goto(inbox); await fake.close(); fake = await laneHermes(); setProfile(); fake.settings.sessions.set(session, { ...kept, messages: summed });
- await page.reload(); await expect(card(page, question)).toContainText('Its pick: 60 / 40', { timeout: 20000 });
- const asked = kept.messages.findLast((row: { role?: string }) => row.role === 'user'); const by = askedBy({ sessions: [session], row: asked.id, uid: asked.message_uid, began: Date.now() / 1000 }); const run = { address: webOriginOf(), key: fake.settings.key, profile, turn: randomUUID(), by };
+ // A compaction gives the chat's next part a session of its own, which the plugin names with the ones it goes on from.
+ const later = `${session}-later`; await page.reload(); await expect(card(page, question)).toContainText('Its pick: 60 / 40', { timeout: 20000 });
+ const asked = kept.messages.findLast((row: { role?: string }) => row.role === 'user'); const by = askedBy({ sessions: [later, session], row: asked.id, uid: asked.message_uid, began: Date.now() / 1000 }); const run = { address: webOriginOf(), key: fake.settings.key, profile, turn: randomUUID(), by };
  expect((await questionCall('begun', {}, run)).read.open.map((one: { id: number }) => one.id), 'and the Agent is told of it as its next Turn begins').toContain(id);
  fake.settings.archivedSessions.add(`${profile}:${session}`); await page.reload(); await card(page, question).getByRole('button', { name: '60 / 40' }).click(); await expect(card(page, question)).toHaveCount(0, { timeout: 20000 });
  await expect.poll(() => sentIn(session).filter(one => one.includes(`> ${question}`)).length, { timeout: 20000 }).toBe(1); await expect.poll(() => fake.settings.archivedSessions.has(`${profile}:${session}`), { timeout: 20000 }).toBe(false); expect(await laneRowsAsync(`select archived_at from public.conversations where id='${conversation}'`)).toEqual([{ archived_at: null }]);
@@ -109,4 +110,16 @@ test('a question left in the Team chat waits on its writer, whom every reader se
  await page.goto(inbox); await card(page, question).getByRole('button', { name: 'Answer in words' }).click(); await page.getByRole('textbox', { name: 'Your answer' }).fill('الأحد الجاي'); await card(page, question).getByRole('button', { name: 'Send', exact: true }).click(); await expect(card(page, question)).toHaveCount(0, { timeout: 20000 });
  await page.goto(`/c/rs-learning/team/${lead}`); await expect(page.locator('.msg').filter({ hasText: 'الأحد الجاي' }).first()).toBeVisible({ timeout: 20000 });
  const nobody = await questionTool(words('Send it?'), { address: webOriginOf(), key: fake.settings.key, profile, turn: randomUUID(), by: askedBy({ sessions: ['cron'], began: Date.now() / 1000 }) }); expect(nobody).toMatchObject({ success: false, reason: 'questionNobody' }); expect(await laneRowsAsync(`select id from public.agent_questions where question='Send it?'`)).toEqual([]);
+});
+
+test('at 390 px the Inbox itself, with none, with fifty and with long ones in Arabic and English, does not scroll sideways and its buttons are 44 px high', async ({ page }, testInfo) => {
+ test.setTimeout(120000); await page.setViewportSize({ width: 390, height: 844 }); await laneRunAsync('delete from public.agent_questions'); await signIn(page, 'omar@example.com', inbox);
+ const wide = () => page.evaluate(() => Math.max(document.documentElement.scrollWidth, ...[...document.querySelectorAll('main')].map(one => one.scrollWidth)));
+ await expect(page.getByText('Nothing waiting on you')).toBeVisible({ timeout: 20000 }); expect(await wide()).toBeLessThanOrEqual(390);
+ const arabic = 'إزاي تحب نقسم ميزانية الإعلانات بين ميتا وجوجل الشهر الجاي بعد ما تكلفة العميل زادت في آخر أسبوعين؟'; const english = 'Which of the four landing pages should every one of the July campaigns lead to while the new one is still being written?';
+ await laneRunAsync(`insert into public.agent_questions(company_id,person_id,agent_id,key,question,facts,answers,pick,reason,asked_at) select '${company}','${omar}','${lead}','key-long-'||n,case when n%2=0 then '${arabic} ${arabic}' else '${english} ${english}' end,array['${arabic}','https://example.com/an-address-with-no-break-in-it-anywhere/that-goes-on-and-on-and-on-and-on'],case when n%2=0 then array['ميتا','جوجل'] else array['The new page, once it is written and somebody has read it through','The old one'] end,
+  case when n%2=0 then 'ميتا' else 'The old one' end,'because it is what people know.',now()-n*interval '1 hour' from generate_series(1,50) n`);
+ await expect(page.locator('.qcard')).toHaveCount(50, { timeout: 15000 }); expect(await wide()).toBeLessThanOrEqual(390);
+ const small = await page.locator('.qcard__acts > *').evaluateAll(all => all.filter(one => { const { height, left, right } = one.getBoundingClientRect(); return height < 44 || left < 0 || right > 390; }).length); expect(small).toBe(0);
+ await page.screenshot({ path: testInfo.outputPath('inbox-390.png') }); await testInfo.attach('inbox-390', { path: testInfo.outputPath('inbox-390.png'), contentType: 'image/png' });
 });

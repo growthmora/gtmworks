@@ -38,5 +38,10 @@
   "questionAlsoInbox": "also in your Inbox",
   "questionWaitsPerson": "Waiting on {0}",
   "questionAnsweredBy": "{0} answered: {1}",
-  "questionChatFailed": "This question couldn’t be read just now."
+  "questionChatFailed": "This question couldn’t be read just now.",
+  "questionHeld": "Your answer {0} may already be in the chat. Look there, or send it again: it goes in once.",
+  "questionSendAgain": "Send it again",
+  "questionClosesFirst": "It closes before tomorrow, so it can’t be put off.",
+  "questionWithdrawnBy": "{0} withdrew it",
+  "questionAnsweredElsewhere": "{0} answered it"
 }

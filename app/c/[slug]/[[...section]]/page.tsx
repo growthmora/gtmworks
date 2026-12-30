@@ -88,7 +88,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
   const plan=planBoardRuns()&&await db.rpc('addons_on',{c:company.id}).then(({data,error})=>!error&&Array.isArray(data)&&data.includes('plan-board'),()=>false);
   const planPath=catalogueAddon('plan-board')?.path??'plan';
   const view=asked.view==='done'?'done':plan&&(asked.view==='mentions'||asked.view==='updates')?asked.view:null;
-  return <Page title={title} heading={<InboxHead slug={slug} company={company.id} plan={plan} drawn={items.length} doneDrawn={done.items.length}/>} actions={<InboxMarkAll slug={slug} plan={plan}/>}><main className="content" data-kanban={view?undefined:true}>
+  return <Page title={title} heading={<InboxHead slug={slug} company={company.id} plan={plan} drawn={items.length} doneDrawn={{count:done.items.length,more:done.more}}/>} actions={<InboxMarkAll slug={slug} plan={plan}/>}><main className="content" data-kanban={view?undefined:true}>
    {view==='done'?<InboxDone items={done.items} failed={!done.available}/>:view&&plan?<InboxNotes slug={slug} plan={planPath} view={view}/>:<Waiting key={`${company.id}:waiting`} company={company.id} slug={slug} writer={canCreate} me={user.id} items={items} questions={left.questions} unread={!available||!left.available} message={message}
    people={{slug}}/>}</main></Page>;
  }

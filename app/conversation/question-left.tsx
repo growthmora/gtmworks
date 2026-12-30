@@ -38,19 +38,21 @@ function useLeft(company:string,id:number) {
  const key=`${company} ${id}`; const subscribe=useCallback((tell:()=>void)=>follow(key,tell),[key]);
  return useSyncExternalStore(subscribe,()=>told.get(key),()=>undefined);
 }
-function QuestionLeft({id,company,slug,words}:{id:number,company:string,slug:string,words?:string}) {
+function QuestionLeft({id,company,slug,times}:{id:number,company:string,slug:string,times:number}) {
  const {t}=useI18n(); const left=useLeft(company,id);
  // A Turn that wrote the question anew brings its new words at once.
- useEffect(()=>{ if(told.has(`${company} ${id}`)) void read(); },[company,id,words]);
+ useEffect(()=>{ if(told.has(`${company} ${id}`)) void read(); },[company,id,times]);
  if(!left||left==='none') return null;
  if(left==='failed') return <p className="qleft" role="status">{t('questionChatFailed')}</p>;
  const open=left.state==='open';
  const head=open?left.mine?<>{t('questionWaitsYou')} · <Link className="qleft__in" href={`/c/${slug}/approvals`}>{t('questionAlsoInbox')}</Link></>:t('questionWaitsPerson',`\u2068${left.person}\u2069`)
-  :left.state==='answered'&&!left.mine?t('questionAnsweredBy',`\u2068${left.person}\u2069`,`\u2068${left.answer}\u2069`):endSaid(left);
+  // What another person said in a chat of their own, and why it was taken back there, is not told here.
+  :left.mine||left.state==='closed'?endSaid(left):left.state==='withdrawn'?t('questionWithdrawnBy',`\u2068${left.agent.name}\u2069`)
+  :left.answer?t('questionAnsweredBy',`\u2068${left.person}\u2069`,`\u2068${left.answer}\u2069`):t('questionAnsweredElsewhere',`\u2068${left.person}\u2069`);
  return <section className={`qleft${open?' is-open':''}`} data-question={id} aria-label={left.question}><p className="qleft__head" role="status">{head}</p><p className="qleft__q" dir="auto">{left.question}</p></section>;
 }
 /** The questions the Steps of a turn left or wrote anew, one card each. */
 export function QuestionsLeft({steps,company,slug}:{steps?:{question?:number}[],company:string,slug:string}) {
- const turns=new Map<number,number>(); for(const {question} of steps??[]) if(question) turns.set(question,(turns.get(question)??0)+1);
- return turns.size?<div className="tcards">{[...turns].map(([id,times])=><QuestionLeft key={id} id={id} company={company} slug={slug} words={String(times)}/>)}</div>:null;
+ const written=new Map<number,number>(); for(const {question} of steps??[]) if(question) written.set(question,(written.get(question)??0)+1);
+ return written.size?<div className="tcards">{[...written].map(([id,times])=><QuestionLeft key={id} id={id} company={company} slug={slug} times={times}/>)}</div>:null;
 }

@@ -18,7 +18,7 @@ import { workDate } from '@/lib/work-date.mjs';
 // The questions Agents left for the reader (#5559, ADR 0102), each a card whole enough to answer with no chat opened: who asks and since
 // when, the question, its facts, the Agent's pick, what happens without an answer, then the answers. A press, or words, goes to the
 // server with the version the card showed; one that has changed since sends nothing, and the card says so over its new words. The cards
-// follow the database while the page is open, so one answered in the chat, or in another browser, leaves by itself.
+// follow the database while the page is open, so one answered in the chat, or in another browser, leaves by itself. While nobody can tell whether an answer went, only that one can be sent again.
 const readEvery=5000;
 type Said={state?:string,question?:Question,error?:string};
 
@@ -75,6 +75,7 @@ function QuestionCard({question,company,slug,me,writer,now,cards}:{question:Ques
    if(state==='sent') gone(t('questionSent'),true);
    else if(state==='over') gone(t('questionOver'));
    else if(state==='changed'&&now) { reword(now); changedNow(); }
+   else if(state==='held'&&now) reword(now);
    else setError(t(state==='busy'?'questionBusy':'questionUnknown'));
   });
  };
@@ -92,11 +93,13 @@ function QuestionCard({question,company,slug,me,writer,now,cards}:{question:Ques
     <p className="qcard__pick"><bdi className="qcard__label">{t('questionPick')}</bdi> <bdi>{pickSaid(question)}</bdi></p>
     <p className="qcard__end"><bdi><span className="qcard__label">{t('questionWithout')}</span> {withoutAnswer(question)}</bdi></p>
    </div>
-   {writing&&<div className="qcard__write"><textarea ref={field} className="set-textarea" dir="auto" rows={3} value={words} aria-label={t('questionYourAnswer')} placeholder={t('questionYourAnswer')} onChange={event=>setWords(event.target.value)}
+   {question.held&&<p className="qcard__changed"><bdi>{t('questionHeld',`\u2068${question.held}\u2069`)}</bdi></p>}
+   {writing&&!question.held&&<div className="qcard__write"><textarea ref={field} className="set-textarea" dir="auto" rows={3} value={words} aria-label={t('questionYourAnswer')} placeholder={t('questionYourAnswer')} onChange={event=>setWords(event.target.value)}
      onKeyDown={event=>{ if(event.key==='Enter'&&(event.metaKey||event.ctrlKey)) { event.preventDefault(); send(words); } }}/>
     <div className="qcard__acts"><button type="button" className="btn btn--primary btn--sm" disabled={busy||!words.trim()} onClick={()=>send(words)}>{t('send')}</button><button type="button" className="btn btn--sm qcard__quiet" disabled={busy} onClick={()=>setWriting(false)}>{t('cancel')}</button></div></div>}
    <div className="qcard__acts">
-    {writer&&!writing&&<>{answers.map((answer,at)=><button key={answer} type="button" className={`btn btn--sm ${at?'btn--secondary':'btn--primary'}`} aria-busy={sending===answer} disabled={busy} dir="auto" onClick={()=>send(answer)}>{answer}</button>)}
+    {writer&&question.held&&<button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={()=>send(question.held!)}>{t('questionSendAgain')}</button>}
+    {writer&&!question.held&&!writing&&<>{answers.map((answer,at)=><button key={answer} type="button" className={`btn btn--sm ${at?'btn--secondary':'btn--primary'}`} aria-busy={sending===answer} disabled={busy} dir="auto" onClick={()=>send(answer)}>{answer}</button>)}
      <button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={()=>setWriting(true)}>{t('questionInWords')}</button></>}
     {puttable&&<button type="button" className="btn btn--sm qcard__quiet" disabled={busy} onClick={later}>{t('questionTomorrow')}</button>}
     <Link className="btn btn--sm qcard__quiet" href={chat}>{t('questionOpenChat')}</Link>

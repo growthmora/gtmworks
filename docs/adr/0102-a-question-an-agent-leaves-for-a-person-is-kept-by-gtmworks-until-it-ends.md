@@ -30,12 +30,14 @@ Task's block (`kanban_block`) serves a Card. This records where a question for a
 5. **A yes is for the words that were read.** An answer carries the version its card showed. The Agent may write its question anew: the
    version goes up, and an answer to the earlier one is refused and shows the new words. One answer at a time is let through, under one
    key, so two browsers send one message. While it is on its way the Agent cannot change, withdraw or close the question.
-6. **An answer in the chat counts too.** The Agent closes the question in the Turn that answers that person's own message, written after the
-   question was, and in no other.
+6. **An answer in the chat counts too.** The Agent closes the question in the Turn that answers that person's own message, sent after
+   the question's words were written, and in no other. A message that waited in the queue behind the Turn that asked closes nothing.
 7. **As a Turn begins the Agent is told what waits on its person**, and once of each question whose day passed. The main Agent is told
    of every Agent's. The words of a question are told only in the chat it was left in and in that person's own private Conversation. In
    any other chat, where others may read what the Agent says, it is told how many there are
    ([ADR 0072](0072-an-administrator-reads-every-conversation-in-their-company.md)).
+8. **What is said in a private chat stays there.** A Team chat's readers see that its question was answered or withdrawn, and not what its
+   person said in another chat or why the Agent took it back. Its words are changed only by a Turn of that Team chat.
 
 ## What happens at the edges
 
@@ -45,7 +47,8 @@ Task's block (`kanban_block`) serves a Card. This records where a question for a
 | Its person left the Company, or may no longer see the Agent | It is in no Inbox and nobody can answer it; it is there again if they come back |
 | The Agent or the Conversation is deleted | The question goes with it |
 | The Conversation is archived | The question waits, and its answer brings the chat back, as any message there does |
-| gtmworks stops while an answer is being sent | The question is held for five minutes, then waits again, unless the chat holds that answer |
+| gtmworks stops while an answer is being sent | After five minutes a private chat's own record of who wrote each message says whether it went, and the question is answered if it did. Where nothing says so (a Team chat keeps no such record), the card names that answer and offers it again alone, under the same key, which starts one Turn; no other answer goes after it, and its day closes nothing |
+| The Engine does not hear what gtmworks tells it as a Turn begins | A question whose day passed is told of once, so that Agent may never be told; its person's Done has it |
 
 ## Consequences
 

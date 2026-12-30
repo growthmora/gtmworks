@@ -43,6 +43,8 @@ export async function questionsWaiting(db:Awaited<ReturnType<typeof supabase>>,c
  const {data,error}=await db.rpc('agent_questions_waiting',{c:company});
  return error||!Array.isArray(data)?{questions:[],available:false}:{questions:(data as {card:Question}[]).map(row=>row.card),available:true};
 }
+// The most ended questions the database lists (public.agent_questions_done): Done then has at least that many (`more`).
+const questionsKept=200;
 const questionDone=(question:Question):DoneItem=>({kind:'agent_question',id:question.id,title:question.question,body:'',asked_by:question.agent.name,card_id:null,conversation_id:question.conversation??null,
  created_at:question.asked_at,resolved_at:question.ended_at??question.asked_at,question});
 const newestEnded=(items:DoneItem[],questions:Question[])=>questions.length?[...items,...questions.map(questionDone)].sort((a,b)=>Date.parse(b.resolved_at)-Date.parse(a.resolved_at)):items;
@@ -52,18 +54,16 @@ export const doneQueue=(db:Awaited<ReturnType<typeof supabase>>,company:string,p
 const done=cache(async(db:Awaited<ReturnType<typeof supabase>>,company:string,person:string)=>{
  type Row=DoneItem&{agent_rule_id?:string|null,channel_message_id?:number|null,note_id?:number|null};
  const listed=(data:Row[],questions:Question[])=>({items:newestEnded(data.filter(row=>!row.agent_rule_id&&!row.channel_message_id&&!row.note_id&&!switchedOff(row))
-  .map(row=>({kind:row.kind,id:row.id,title:row.title,body:row.body,asked_by:row.asked_by,card_id:row.card_id,conversation_id:row.conversation_id,created_at:row.created_at,resolved_at:row.resolved_at})),questions),available:true});
+  .map(row=>({kind:row.kind,id:row.id,title:row.title,body:row.body,asked_by:row.asked_by,card_id:row.card_id,conversation_id:row.conversation_id,created_at:row.created_at,resolved_at:row.resolved_at})),questions),more:questions.length>=questionsKept,available:true});
  // The list comes with the Company's page reads when a page asked them (lib/company-page-reads, #3672).
  const given=await companyPageReads(db,company);
  if(given) return listed((given.done??[]) as Row[],(given.questions_done??[]) as Question[]);
  try {
-  const ended=db.rpc('agent_questions_done',{c:company});
-  const {data,error}=await db.from('waiting_items')
+  const [{data,error},questions]=await Promise.all([db.from('waiting_items')
    .select('kind,id,title,body,asked_by,card_id,conversation_id,created_at,resolved_at,agent_rule_id,channel_message_id,note_id')
    .eq('company_id',company).eq('person_id',person).not('resolved_at','is',null)
-   .order('resolved_at',{ascending:false}).order('id',{ascending:false});
-  const questions=await ended;
-  if(error||!Array.isArray(data)||questions.error) return {items:[] as DoneItem[],available:false};
+   .order('resolved_at',{ascending:false}).order('id',{ascending:false}),db.rpc('agent_questions_done',{c:company})]);
+  if(error||!Array.isArray(data)||questions.error) return {items:[] as DoneItem[],more:false,available:false};
   return listed(data as Row[],(questions.data??[]) as Question[]);
- } catch { return {items:[] as DoneItem[],available:false}; }
+ } catch { return {items:[] as DoneItem[],more:false,available:false}; }
 });

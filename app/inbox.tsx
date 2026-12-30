@@ -34,6 +34,8 @@ function useUnreadNotes(slug:string,plan:boolean) {
  const mentions=held.notes.length;
  return {mentions,more:held.more,updates:held.more?undefined:held.unread-mentions,unread:held.unread};
 }
+/** How many items Done has, or, with `more`, at least has. */
+type DoneCount={count:number,more:boolean};
 /** A count as the panel and the head show it: "50+" past a full page. */
 const shownCount=(count:number,more:boolean)=>more?`${count}+`:String(count);
 
@@ -43,7 +45,7 @@ export function PlacePanel({inbox,children}:{inbox:ReactNode,children:ReactNode}
  return inbox&&/^\/c\/[^/]+\/approvals\/?$/.test(pathname)?inbox:children;
 }
 
-export function InboxPanel({slug,company,plan,drawnCount,drawnDone}:{slug:string,company:string,plan:boolean,drawnCount?:number,drawnDone?:number}) {
+export function InboxPanel({slug,company,plan,drawnCount,drawnDone}:{slug:string,company:string,plan:boolean,drawnCount?:number,drawnDone?:DoneCount}) {
  const {t}=useI18n(); const view=viewOf(useSearchParams().get('view'),plan);
  const waiting=useWaitingCount(company,drawnCount); const notes=useUnreadNotes(slug,plan);
  const entry=(to:InboxView,name:string,count:number|string|undefined,wait=false)=><Link key={to} className="sb-item inbox-entry" href={to==='waiting'?`/c/${slug}/approvals`:`/c/${slug}/approvals?view=${to}`}
@@ -55,7 +57,7 @@ export function InboxPanel({slug,company,plan,drawnCount,drawnDone}:{slug:string
     {entry('waiting','waitingOnYou',waiting,true)}
     {plan&&entry('mentions','inboxMentions',notes?shownCount(notes.mentions,notes.more):undefined)}
     {plan&&entry('updates','inboxBoardUpdates',notes?.updates)}
-    {entry('done','inboxDone',drawnDone)}
+    {entry('done','inboxDone',drawnDone&&shownCount(drawnDone.count,drawnDone.more))}
    </div>
   </nav>
  </>;
@@ -70,11 +72,11 @@ function inboxTitle(t:(name:string,...values:string[])=>string,waiting:number,me
 
 /** `drawn`: the waiting items the page drew from the server, so the head says Waiting on you with the page's first content,
  * before the board's Tasks that wait on the person are read (ADR 0030); the count with them follows. `doneDrawn`: the
- * items the person decided the page drew. */
-export function InboxHead({slug,company,plan,drawn,doneDrawn=0}:{slug:string,company:string,plan:boolean,drawn:number,doneDrawn?:number}) {
+ * items of Done the page drew. */
+export function InboxHead({slug,company,plan,drawn,doneDrawn}:{slug:string,company:string,plan:boolean,drawn:number,doneDrawn?:DoneCount}) {
  const {t}=useI18n(); const view=viewOf(useSearchParams().get('view'),plan);
  const waiting=useWaitingCount(company,drawn)??drawn; const notes=useUnreadNotes(slug,plan);
- const doneSaid=doneDrawn?t(...counted('inboxDoneCount',doneDrawn) as [string,...string[]]):'';
+ const doneSaid=doneDrawn?.count?t(...counted('inboxDoneCount',doneDrawn.count,shownCount(doneDrawn.count,doneDrawn.more)) as [string,...string[]]):'';
  const {title,said}=view==='waiting'?inboxTitle(t,waiting,notes?.mentions??0,!!notes?.more)
   :view==='done'?{title:t('inboxDone'),said:doneSaid}:{title:t(view==='mentions'?'inboxMentions':'inboxBoardUpdates'),said:''};
  useTabName(said?`${title} · ${said}`:title);

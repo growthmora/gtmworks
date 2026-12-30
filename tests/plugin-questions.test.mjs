@@ -100,7 +100,7 @@ test('no question goes ahead by itself, nor is any left that a card cannot hold'
 test('its own question is written anew, withdrawn or closed as answered, and what refuses it is said', async () => {
  assert.equal((await uses({ ...words, do: 'change', id: 1, question: 'How do you want the 20,000 split?', changed: 'It now asks about two weeks.' })).success, true); assert.deepEqual([asked.at(-1).call, asked.at(-1).args.id, asked.at(-1).args.changed], ['change', 1, 'It now asks about two weeks.']);
  assert.equal((await uses({ do: 'withdraw', id: 1, why: 'The budget was cut.' })).state, 'withdrawn'); assert.equal((await uses({ do: 'answered', id: 1, answer: '60 / 40' })).state, 'answered');
- for (const [reason, said] of [['questionAnswering', /pressed an answer/], ['questionNotAnswered', /nobody has answered/], ['questionNotFound', /no question with that id/], ['questionNotMember', /may not write to you/]]) { refusal = reason; const answer = await uses({ do: 'answered', id: 1, answer: 'yes' }); assert.deepEqual([answer.success, answer.reason], [false, reason]); assert.match(answer.error, said); }
+ for (const [reason, said] of [['questionAnswering', /pressed an answer/], ['questionNotAnswered', /nobody has answered/], ['questionNotFound', /no question with that id/], ['questionInTeamChat', /only a Turn there changes them/], ['questionNotMember', /may not write to you/]]) { refusal = reason; const answer = await uses({ do: 'answered', id: 1, answer: 'yes' }); assert.deepEqual([answer.success, answer.reason], [false, reason]); assert.match(answer.error, said); }
  refusal = null;
 });
 
@@ -115,11 +115,11 @@ test('a Turn that is nobody\'s leaves none and is told what to do instead', asyn
 
 test('as a Turn begins the Agent is told what waits on its person, in the chat\'s later part too, and what closed unanswered', async () => {
  const one = { id: 4, agent: { name: 'Nora' }, asked_at: '2026-06-09T08:00:00Z', question: 'إزاي تحب نقسم الميزانية؟', answers: ['60 / 40', '50 / 50'], yours: true };
- waits = { open: [one, { ...one, id: 5, agent: { name: 'Ads' }, question: 'Pause the ads?', closes_on: '2026-06-14', yours: false }], elsewhere: 2, closed: [{ id: 3, question: 'Print the menus?', closes_on: '2026-06-08' }] };
+ waits = { open: [one, { ...one, id: 5, agent: { name: 'Ads' }, question: 'Pause the ads?', closes_on: '2026-06-14', yours: false }], more: 3, elsewhere: 2, closed: [{ id: 3, question: 'Print the menus?', closes_on: '2026-06-08' }] };
  const [told] = await send({ session: 'chat-2', turn: 'turn-6', history: [{ ...sent[0], _submit_row_session_id: 'chat-2' }] });
  assert.deepEqual([asked.at(-1).call, asked.at(-1).who.sessions, asked.at(-1).args.turn], ['begun', ['chat-2', 'chat-1'], 'turn-6']);
  assert.match(told, /- id 4, since 2026-06-09: "إزاي تحب نقسم الميزانية؟" Answers: \["60 \/ 40", "50 \/ 50"\]\n- id 5, asked by Ads, since 2026-06-09; it closes on 2026-06-14 with nothing done: "Pause the ads\?"/);
- assert.match(told, /Do not ask one of these again\./); assert.match(told, /^2 more of the questions you left them/m); assert.match(told, /nothing may be done as if it was:\n- id 3, closed after 2026-06-08: "Print the menus\?"/);
+ assert.match(told, /Do not ask one of these again\./); assert.match(told, /^3 more, older ones, wait there too\.\n\n2 more questions wait in their Inbox\. Their words are not told/m); assert.match(told, /nothing may be done as if it was:\n- id 3, closed after 2026-06-08: "Print the menus\?"/);
  away = true; assert.deepEqual(await send({ session: 'chat-1', turn: 'turn-7', history: sent }), [], 'a gtmworks that does not answer holds up no Turn');
  const answer = await uses(words, { in: 'turn-7' }); assert.equal(answer.success, false); assert.match(answer.error, /did not answer just now/); away = false;
 });

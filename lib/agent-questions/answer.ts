@@ -11,11 +11,11 @@ import { keepWriterAfter } from '../team-chat-writer-row';
 import { answerMessage, type Question } from './words.mjs';
 
 type Database = Awaited<ReturnType<typeof supabase>>;
-type Taken = { state: 'send', key: string, company: string, question: Question } | { state: 'changed' | 'over', question: Question } | { state: 'busy' };
-/** `sent`: the message is in the chat, or in its queue behind the Turn that runs. `unknown`: it may be there. */
-export type Answered = { state: 'sent' | 'busy' | 'unknown' } | { state: 'changed' | 'over', question: Question } | { state: 'refused', error: string, status: number };
+type Taken = { state: 'send', key: string, company: string, question: Question } | { state: 'changed' | 'over' | 'held', question: Question } | { state: 'busy' };
+/** `sent`: the message is in the chat, or in its queue behind the Turn that runs. `unknown`: it may be there; `held`: another answer may be, so this one was not sent. */
+export type Answered = { state: 'sent' | 'busy' | 'unknown' } | { state: 'changed' | 'over' | 'held', question: Question } | { state: 'refused', error: string, status: number };
 /** What the database refuses an answer with. */
-const refusals: Record<string, number> = { questionNotFound: 404, questionReadOnly: 403, questionInvalid: 400 };
+const refusals: Record<string, number> = { questionNotFound: 404, questionReadOnly: 403, questionInvalid: 400, questionClosesFirst: 400 };
 export const refusalOf = (error: { message?: string }): { state: 'refused', error: string, status: number } => { const word = error.message ?? ''; return word in refusals ? { state: 'refused', error: word, status: refusals[word] } : { state: 'refused', error: 'questionFailed', status: 503 }; };
 
 /** A person's answer from their Inbox (#5559, ADR 0102): one message in the chat the question came from, as their own, with the question

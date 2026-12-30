@@ -18,7 +18,7 @@ create table public.agent_questions (
  closes_at timestamptz,
  version integer not null default 1,
  changed text constraint agent_questions_changed_check check (char_length(btrim(changed)) between 1 and 500),
- worded_began timestamptz not null,
+ worded_at timestamptz not null default now(),
  asked_at timestamptz not null default now(),
  snoozed_until timestamptz,
  state text not null default 'open' constraint agent_questions_state_check check (state in ('open','answered','withdrawn')),
@@ -199,17 +199,27 @@ create function public.agent_question_is_theirs(q public.agent_questions, person
   and (q.conversation_id is null or public.conversation_can_act(q.company_id, q.conversation_id, person));
 $$;
 revoke all on function public.agent_question_is_theirs(public.agent_questions,uuid) from public, anon, authenticated, service_role;
--- How it stands. A question whose day passed is closed by that alone: nothing has to run for it, so nothing can miss it.
-create function public.agent_question_stands(q public.agent_questions) returns text language sql stable set search_path = '' as $$
- select case when q.state = 'open' and q.closes_at <= now() then 'closed' else q.state end;
-$$;
+-- A question as it stands now. One whose day passed is closed by that alone, and one whose answer the chat took is answered though the
+-- server stopped before it could say so (its message has a writer's row): nothing has to run for either, so nothing can miss it. While
+-- nobody can tell whether an answer went, its day closes nothing.
+create function public.agent_question_now(q public.agent_questions) returns public.agent_questions language plpgsql stable security definer set search_path = '' as $$
+begin
+ if q.state = 'open' and q.sending_since <= now() - interval '5 minutes' and exists(select 1 from public.conversation_writers w where w.conversation_id = q.conversation_id and w.send_key = q.sending) then
+  q.state := 'answered'; q.answer := q.sending_answer; q.answered_in := 'inbox'; q.ended_at := q.sending_since; q.sending := null; q.sending_answer := null; q.sending_since := null;
+ elsif q.state = 'open' and q.sending is null and q.closes_at <= now() then q.state := 'closed'; q.ended_at := q.closes_at; end if;
+ return q;
+end $$;
+revoke all on function public.agent_question_now(public.agent_questions) from public, anon, authenticated, service_role;
+create function public.agent_question_stands(q public.agent_questions) returns text language sql stable security definer set search_path = '' as $$ select (public.agent_question_now(q)).state $$;
 revoke all on function public.agent_question_stands(public.agent_questions) from public, anon, authenticated, service_role;
 -- The question as a card shows it.
-create function public.agent_question_card(q public.agent_questions) returns jsonb language sql stable security definer set search_path = '' as $$
+create function public.agent_question_card(asked public.agent_questions) returns jsonb language sql stable security definer set search_path = '' as $$
  select jsonb_strip_nulls(jsonb_build_object('id',q.id,'version',q.version,'agent',(select jsonb_build_object('id',a.id,'name',a.name) from public.hermes_agents a where a.id = q.agent_id),
   'conversation',q.conversation_id,'question',q.question,'facts',to_jsonb(q.facts),'answers',to_jsonb(q.answers),'pick',q.pick,'reason',q.reason,'closes_on',q.closes_on,'closes_at',q.closes_at,
-  'changed',q.changed,'asked_at',q.asked_at,'state',public.agent_question_stands(q),'answer',q.answer,'answered_in',q.answered_in,'why',q.why,
-  'ended_at',coalesce(q.ended_at,case when public.agent_question_stands(q) = 'closed' then q.closes_at end)));
+  'changed',q.changed,'asked_at',q.asked_at,'state',q.state,'answer',q.answer,'answered_in',q.answered_in,'why',q.why,'ended_at',q.ended_at,
+  -- An answer that may be in the chat: the server that sent it stopped before it could say.
+  'held',case when q.sending_since <= now() - interval '5 minutes' then q.sending_answer end))
+ from public.agent_question_now(asked) q;
 $$;
 revoke all on function public.agent_question_card(public.agent_questions) from public, anon, authenticated, service_role;
 
@@ -227,15 +237,18 @@ grant execute on function public.agent_questions_waiting(uuid) to authenticated;
 -- Those that ended, newest first; the last two hundred, for Done is read with every page.
 create function public.agent_questions_done(c uuid) returns jsonb language sql stable security definer set search_path = '' as $$
  select coalesce(jsonb_agg(d.card order by d.at desc, d.id desc),'[]'::jsonb) from (
-  select q.id, coalesce(q.ended_at,q.closes_at) as at, public.agent_question_card(q) as card from public.agent_questions q
+  select q.id, (public.agent_question_now(q)).ended_at as at, public.agent_question_card(q) as card from public.agent_questions q
    where q.company_id = c and q.person_id = auth.uid() and public.agent_question_stands(q) <> 'open' and public.agent_question_is_theirs(q, auth.uid())
-   order by coalesce(q.ended_at,q.closes_at) desc, q.id desc limit 200) d;
+   order by 2 desc, q.id desc limit 200) d;
 $$;
 revoke all on function public.agent_questions_done(uuid) from public, anon, service_role;
 grant execute on function public.agent_questions_done(uuid) to authenticated;
 -- The questions a chat draws at the end of its replies, for whoever may read that chat: whose each is, and how it stands.
 create function public.agent_questions_in_chat(c uuid, ids bigint[]) returns jsonb language sql stable security definer set search_path = '' as $$
- select coalesce(jsonb_agg(public.agent_question_card(q) || jsonb_build_object('mine',q.person_id = auth.uid(),'person',p.name) order by q.id),'[]'::jsonb)
+ select coalesce(jsonb_agg(case when q.person_id = auth.uid() then public.agent_question_card(q)
+   -- What its person said in another chat, and why the Agent took it back there, is not this chat's to read.
+   else public.agent_question_card(q) - '{why,held,changed}'::text[] - case when q.answered_in = 'chat' then 'answer' else '' end end
+   || jsonb_build_object('mine',q.person_id = auth.uid(),'person',p.name) order by q.id),'[]'::jsonb)
   from public.agent_questions q join public.people p on p.id = q.person_id
   where q.company_id = c and q.id = any(ids) and public.is_member(c) and public.can_see_agent(c, q.agent_id)
    and (q.conversation_id is null or public.conversation_can_act(c, q.conversation_id, auth.uid()));
@@ -245,11 +258,11 @@ grant execute on function public.agent_questions_in_chat(uuid,bigint[]) to authe
 
 -- A person's answer from the Inbox, before it is sent: only for the words they read (`read`, the version their card showed), and only
 -- one at a time. What it answers is what the page does next: `send` under the key given, `changed` with the words as they are now,
--- `busy` while an answer is on its way, `over` when the question ended.
+-- `busy` while an answer is on its way, `held` when another one may be in the chat, `over` when the question ended.
 create function public.answer_agent_question(asked bigint, read integer, said text, send uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 #variable_conflict use_variable
-declare q public.agent_questions; went boolean; key uuid := send;
+declare q public.agent_questions; key uuid := send;
 begin
  if btrim(coalesce(said,'')) = '' or read is null or send is null then raise exception 'questionInvalid' using errcode = '22023'; end if;
  select a.* into q from public.agent_questions a where a.id = asked for update;
@@ -257,12 +270,12 @@ begin
  if not public.conversation_can_write(q.company_id, auth.uid()) then raise exception 'questionReadOnly' using errcode = '42501'; end if;
  if q.sending is not null then
   if q.sending_since > now() - interval '5 minutes' then return jsonb_build_object('state','busy'); end if;
-  -- The server stopped before it could say whether that answer went. One the chat took has its writer's row.
-  select exists(select 1 from public.conversation_writers w where w.conversation_id = q.conversation_id and w.send_key = q.sending) into went;
-  if went then
-   update public.agent_questions a set state = 'answered', answer = a.sending_answer, answered_in = 'inbox', ended_at = now(), sending = null, sending_answer = null, sending_since = null where a.id = q.id returning a.* into q;
-  -- The same answer goes again under its own key, which starts one Turn however often it is sent.
-  elsif q.sending_answer = said then key := q.sending; end if;
+  -- Nobody can tell whether that answer went, so no other goes after it: the same one is sent again under its own key, which starts one
+  -- Turn however often it is sent.
+  if public.agent_question_stands(q) = 'open' then
+   if q.sending_answer <> said then return jsonb_build_object('state','held','question',public.agent_question_card(q)); end if;
+   key := q.sending;
+  end if;
  end if;
  if public.agent_question_stands(q) <> 'open' then return jsonb_build_object('state','over','question',public.agent_question_card(q)); end if;
  if q.version <> read then return jsonb_build_object('state','changed','question',public.agent_question_card(q)); end if;
@@ -288,8 +301,9 @@ declare q public.agent_questions;
 begin
  select a.* into q from public.agent_questions a where a.id = asked for update;
  if q.id is null or not public.agent_question_is_theirs(q, auth.uid()) then raise exception 'questionNotFound' using errcode = 'P0002'; end if;
- if until is null or until <= now() or until > now() + interval '2 days' or until >= q.closes_at then raise exception 'questionInvalid' using errcode = '22023'; end if;
  if public.agent_question_stands(q) <> 'open' then return false; end if;
+ if until is null or until <= now() or until > now() + interval '2 days' then raise exception 'questionInvalid' using errcode = '22023'; end if;
+ if until >= q.closes_at then raise exception 'questionClosesFirst' using errcode = '22023'; end if;
  update public.agent_questions a set snoozed_until = until where a.id = q.id;
  return true;
 end $$;
@@ -304,7 +318,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
  c uuid := (who ->> 'company')::uuid; me public.hermes_agents; chat uuid; person uuid; own boolean; q public.agent_questions; began timestamptz := (args ->> 'began')::timestamptz;
  given_facts text[] := array(select jsonb_array_elements_text(coalesce(args -> 'facts','[]'::jsonb))); given_answers text[] := array(select jsonb_array_elements_text(coalesce(args -> 'answers','[]'::jsonb)));
- day date := (args ->> 'closes_on')::date; day_ends timestamptz := (args ->> 'closes_at')::timestamptz; open jsonb; closed jsonb; elsewhere int;
+ day date := (args ->> 'closes_on')::date; day_ends timestamptz := (args ->> 'closes_at')::timestamptz; open jsonb; closed jsonb; more int; elsewhere int; sent timestamptz;
 begin
  select a.* into me from public.hermes_agents a where a.company_id = c and a.profile = who ->> 'profile';
  if me.id is null then raise exception 'questionNotAnAgent' using errcode = '42501'; end if;
@@ -320,19 +334,19 @@ begin
     where q.company_id = c and q.person_id = person and (q.agent_id = me.id or me.is_default) and public.agent_question_is_theirs(q, person) and public.agent_question_stands(q) = 'open'),
    shown as (select m.*, row_number() over (order by m.by_me desc, (m.q).asked_at desc, (m.q).id desc) as place from mine m where m.said)
   select coalesce((select jsonb_agg(public.agent_question_card(s.q) || jsonb_build_object('yours',s.by_me) order by s.place) from shown s where s.place <= 20),'[]'::jsonb),
-   (select count(*) from mine) - (select count(*) from shown s where s.place <= 20) into open, elsewhere;
+   (select count(*) from shown s where s.place > 20), (select count(*) from mine m where not m.said) into open, more, elsewhere;
   -- One whose day passed is told once, to the Agent that left it: a Turn that asks again is told again, a later one is not.
   with told as (update public.agent_questions q set told_turn = args ->> 'turn' where q.company_id = c and q.person_id = person and q.agent_id = me.id
      and public.agent_question_stands(q) = 'closed' and (own or q.conversation_id is not distinct from chat) and (q.told_turn is null or q.told_turn = args ->> 'turn') returning q.*)
   select coalesce(jsonb_agg(public.agent_question_card(t::public.agent_questions) order by t.id),'[]'::jsonb) into closed from told t;
-  return jsonb_build_object('open',open,'elsewhere',elsewhere,'closed',closed);
+  return jsonb_build_object('open',open,'more',more,'elsewhere',elsewhere,'closed',closed);
  end if;
  if not public.conversation_can_write(c, person) or not public.agent_visible_to(c, person, me.id) then raise exception 'questionNotMember' using errcode = '42501'; end if;
  if began is null then raise exception 'questionInvalid' using errcode = '22023'; end if;
  if day_ends <= now() then raise exception 'questionDayPassed' using errcode = '22023'; end if;
  if call = 'leave' then
-  insert into public.agent_questions(company_id,person_id,agent_id,conversation_id,key,question,facts,answers,pick,reason,closes_on,closes_at,worded_began)
-   values (c,person,me.id,chat,args ->> 'key',args ->> 'question',given_facts,given_answers,args ->> 'pick',args ->> 'reason',day,day_ends,began)
+  insert into public.agent_questions(company_id,person_id,agent_id,conversation_id,key,question,facts,answers,pick,reason,closes_on,closes_at)
+   values (c,person,me.id,chat,args ->> 'key',args ->> 'question',given_facts,given_answers,args ->> 'pick',args ->> 'reason',day,day_ends)
    on conflict (company_id,key) do nothing returning * into q;
   if q.id is null then select a.* into q from public.agent_questions a where a.company_id = c and a.key = args ->> 'key' and a.person_id = person and a.agent_id = me.id; end if;
   if q.id is null then raise exception 'questionInvalid' using errcode = '22023'; end if;
@@ -346,16 +360,20 @@ begin
  if q.sending_since > now() - interval '5 minutes' then raise exception 'questionAnswering' using errcode = '55000'; end if;
  case call
  when 'change' then
+  -- A Team chat's readers see its words, so they are written where the Agent answers those readers, and not from a private chat.
+  if q.conversation_id is null and chat is not null then raise exception 'questionInTeamChat' using errcode = '42501'; end if;
   -- The same words are no change: the call was sent twice.
   if (q.question,q.facts,q.answers,q.pick,q.reason,q.closes_on) is distinct from (args ->> 'question',given_facts,given_answers,args ->> 'pick',args ->> 'reason',day) then
    update public.agent_questions a set question = args ->> 'question', facts = given_facts, answers = given_answers, pick = args ->> 'pick', reason = args ->> 'reason',
-     closes_on = day, closes_at = day_ends, version = a.version + 1, changed = args ->> 'changed', worded_began = began, sending = null, sending_answer = null, sending_since = null where a.id = q.id returning a.* into q;
+     closes_on = day, closes_at = day_ends, version = a.version + 1, changed = args ->> 'changed', worded_at = now(), sending = null, sending_answer = null, sending_since = null where a.id = q.id returning a.* into q;
   end if;
  when 'withdraw' then
   update public.agent_questions a set state = 'withdrawn', why = args ->> 'why', ended_at = now(), sending = null, sending_answer = null, sending_since = null where a.id = q.id returning a.* into q;
  when 'answered' then
-  -- A yes is for the words that were read: only a message sent after they were written can answer them.
-  if began <= q.worded_began then raise exception 'questionNotAnswered' using errcode = '55000'; end if;
+  -- A yes is for the words that were read: only a message sent after they were written can answer them, and one that waited in the
+  -- queue behind another Turn was sent before its own Turn began.
+  select min(w.created_at) into sent from public.conversation_writers w where w.conversation_id = chat and w.person_id = person and (w.message_uid = who ->> 'uid' or w.message_row = (who ->> 'row')::bigint and (w.message_uid is null or who ->> 'uid' is null));
+  if least(began,sent) <= q.worded_at then raise exception 'questionNotAnswered' using errcode = '55000'; end if;
   update public.agent_questions a set state = 'answered', answer = args ->> 'answer', answered_in = 'chat', ended_at = now(), sending = null, sending_answer = null, sending_since = null where a.id = q.id returning a.* into q;
  else raise exception 'questionInvalid' using errcode = '22023';
  end case;

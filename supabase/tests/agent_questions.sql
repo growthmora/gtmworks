@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(73);
+select plan(82);
 -- #5559 (ADR 0102): a question an Agent leaves for the person whose message its Turn answers waits on that person alone, until it is
 -- answered, withdrawn or its day passes; an answer is for the words that were read and goes once; nobody's Turn leaves none.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
@@ -106,16 +106,30 @@ select pg_temp.answer(3,pg_temp.q('lost'),1,'60 / 40','55590000-0000-4000-8000-0
 update public.agent_questions set sending_since=now()-interval '6 minutes' where id=pg_temp.q('lost');
 select is(pg_temp.answer(3,pg_temp.q('lost'),1,'60 / 40')->>'key','55590000-0000-4000-8000-000000000003','the same answer goes again under its own key');
 update public.agent_questions set sending_since=now()-interval '6 minutes' where id=pg_temp.q('lost');
+select is(pg_temp.answer(3,pg_temp.q('lost'),1,'50 / 50')->>'state','held','and no other answer goes after one that may be in the chat');
+select is(pg_temp.answer(3,pg_temp.q('lost'),1,'50 / 50')->'question'->>'held','60 / 40','which the card names');
 insert into public.conversation_writers(company_id,conversation_id,send_key,person_id,message_row) values ('10000000-0000-0000-0000-000000000001','c5559000-0000-4000-8000-000000000001','55590000-0000-4000-8000-000000000003','20000000-0000-0000-0000-000000000003',90);
+select is(pg_temp.inbox(3),'{}'::bigint[],'one the chat took is answered with nobody pressing again'); select is((select d->>'answer' from jsonb_array_elements(pg_temp.done(3)) d where (d->>'id')::bigint=pg_temp.q('lost')),'60 / 40','and Done has it');
 select is(pg_temp.answer(3,pg_temp.q('lost'),1,'50 / 50')->'question'->>'answer','60 / 40','and one the chat took is not sent again');
 
 -- Answered in the chat.
 select pg_temp.keep('chat',pg_temp.leave('chat'));
 select throws_ok($$select pg_temp.agent('nora-asks','nora-3','answered',jsonb_build_object('id',pg_temp.q('chat'),'answer','60 / 40','began',now()-interval '1 minute'))$$,'55000','questionNotAnswered','the Turn that asked cannot answer it for the person');
-select throws_ok($$select pg_temp.agent('nora-asks','2','answered',jsonb_build_object('id',pg_temp.q('chat'),'answer','60 / 40','began',now()))$$,'P0002','questionNotFound','nor another person''s message');
-select throws_ok($$select pg_temp.agent('ads-asks','3','answered',jsonb_build_object('id',pg_temp.q('chat'),'answer','60 / 40','began',now()))$$,'P0002','questionNotFound','nor another Agent');
-select is(pg_temp.agent('nora-asks','nora-3-again','answered',jsonb_build_object('id',pg_temp.q('chat'),'answer','half and half','began',now()))->>'state','answered','the person''s own message closes it, in another chat with the Agent too');
+select throws_ok($$select pg_temp.agent('nora-asks','2','answered',jsonb_build_object('id',pg_temp.q('chat'),'answer','60 / 40','began',now()+interval '1 second'))$$,'P0002','questionNotFound','nor another person''s message');
+select throws_ok($$select pg_temp.agent('ads-asks','3','answered',jsonb_build_object('id',pg_temp.q('chat'),'answer','60 / 40','began',now()+interval '1 second'))$$,'P0002','questionNotFound','nor another Agent');
+select is(pg_temp.agent('nora-asks','nora-3-again','answered',jsonb_build_object('id',pg_temp.q('chat'),'answer','half and half','began',now()+interval '1 second'))->>'state','answered','the person''s own message closes it, in another chat with the Agent too');
 select is((select jsonb_build_array(d->'answer',d->'answered_in') from jsonb_array_elements(pg_temp.done(3)) d where (d->>'id')::bigint=pg_temp.q('chat')),'["half and half","chat"]'::jsonb,'and Done says it was answered in the chat');
+-- One that waited in the queue behind the Turn that asked was sent before anybody could read the question.
+select pg_temp.keep('queued',pg_temp.leave('queued'));
+insert into public.conversation_writers(company_id,conversation_id,send_key,person_id,message_row,message_uid,created_at) values ('10000000-0000-0000-0000-000000000001','c5559000-0000-4000-8000-000000000001',gen_random_uuid(),'20000000-0000-0000-0000-000000000003',95,'uid-queued',now()-interval '1 second');
+select throws_ok($$select public.agent_question_for_agent('{"company":"10000000-0000-0000-0000-000000000001","profile":"nora-asks","sessions":["nora-3"],"asked":true,"row":95,"uid":"uid-queued"}','answered',jsonb_build_object('id',pg_temp.q('queued'),'answer','yes','began',now()+interval '1 minute'))$$,'55000','questionNotAnswered','a message that was queued before the question was left answers nothing');
+select pg_temp.agent('nora-asks','nora-3','withdraw',jsonb_build_object('id',pg_temp.q('queued'),'why','x','began',now()));
+-- A Team chat's readers are told nothing of the chats its person has alone.
+select pg_temp.keep('shown',pg_temp.leave('shown','3'));
+select throws_ok($$select pg_temp.agent('nora-asks','nora-3','change',pg_temp.words('shown',jsonb_build_object('id',pg_temp.q('shown'),'question','Else?','changed','x')))$$,'42501','questionInTeamChat','a private chat''s Turn writes no words into a Team chat');
+select pg_temp.agent('nora-asks','nora-3','answered',jsonb_build_object('id',pg_temp.q('shown'),'answer','said in private','began',now()+interval '1 second'));
+create function pg_temp.seen(n int, name text) returns jsonb language plpgsql as $$ declare got jsonb; begin perform pg_temp.act_as(n); set local role authenticated; got := public.agent_questions_in_chat('10000000-0000-0000-0000-000000000001',array[pg_temp.q(name)]); reset role; return got->0; end $$;
+select is(pg_temp.seen(3,'shown')->>'answer','said in private','the person reads what they said'); select is(pg_temp.seen(2,'shown')->>'state','answered','another reader that it was answered'); select ok(not pg_temp.seen(2,'shown') ? 'answer','and not what was said in the private chat');
 select pg_temp.keep('moot',pg_temp.leave('moot'));
 select pg_temp.agent('nora-asks','nora-3','withdraw',jsonb_build_object('id',pg_temp.q('moot'),'why','The budget was cut.','began',now()));
 select is((select d->>'why' from jsonb_array_elements(pg_temp.done(3)) d where (d->>'id')::bigint=pg_temp.q('moot')),'The budget was cut.','one the Agent withdrew says why');
@@ -129,7 +143,7 @@ select is(pg_temp.inbox(3),'{}'::bigint[],'it leaves the list and its count');
 update public.agent_questions set snoozed_until=now()-interval '1 second' where id=pg_temp.q('later');
 select is(pg_temp.inbox(3),array[pg_temp.q('later')],'and is back when that day comes, with the same words');
 update public.agent_questions set closes_at=now()+interval '3 hours' where id=pg_temp.q('later');
-select throws_ok($$select pg_temp.off('20 hours')$$,'22023','questionInvalid','one that closes before then is not put off');
+select throws_ok($$select pg_temp.off('20 hours')$$,'22023','questionClosesFirst','one that closes before then is not put off');
 
 -- Its day passed.
 update public.agent_questions set closes_at=now()-interval '1 second' where id=pg_temp.q('later');

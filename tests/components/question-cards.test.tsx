@@ -71,6 +71,12 @@ test('an answer to words that have changed is not sent: the card says so over th
  const read = Date.now() + 2000; vi.spyOn(Date, 'now').mockImplementation(() => read); await screen.getByRole('button', { name: '50 / 50' }).click(); await expect.poll(() => sent.length).toBe(2); vi.restoreAllMocks(); expect(sent[1].version).toBe(2);
 });
 
+test('while nobody can tell whether an answer went, the card names it and offers that one again alone', async () => {
+ const held = question({ held: '50 / 50' }); answer = () => sent.length === 1 ? { body: { state: 'held', question: held } } : { body: { state: 'sent' } }; const screen = await show(); await screen.getByRole('button', { name: '60 / 40' }).click();
+ await expect.element(screen.getByText(/Your answer .50 \/ 50. may already be in the chat/)).toBeVisible(); expect([...document.querySelectorAll('.qcard__acts > *')].map(node => node.textContent)).toEqual(['Send it again', 'Tomorrow', 'Open the chat']);
+ waits = [held]; await screen.getByRole('button', { name: 'Send it again' }).click(); await expect.poll(() => sent.at(-1)?.answer).toBe('50 / 50');
+});
+
 test('put off, it leaves until nine tomorrow; one that closes before then cannot be', async () => {
  answer = () => { waits = []; return { body: { state: 'later' } }; }; const screen = await show(); await screen.getByRole('button', { name: 'Tomorrow' }).click();
  await expect.element(screen.getByText(/^It comes back tomorrow at 9:00/)).toBeVisible(); await expect.element(screen.getByText('Nothing waiting on you')).toBeVisible(); const until = new Date(String(sent[0].until)); const day = new Date(); day.setDate(day.getDate() + 1);
@@ -109,5 +115,7 @@ test('the reply that left it says whom it waits on, once however often the turn 
  const screen = await render(<div className="gw"><QuestionsLeft steps={[{ question: 1 }, {}, { question: 1 }, { question: 2 }, { question: 3 }, { question: 4 }]} company={company} slug="rs-learning"/></div>);
  const mine = screen.getByRole('region', { name: 'Which budget split should I use for next month?' }); await expect.element(mine.getByText('Waiting on you · also in your Inbox')).toBeVisible(); await expect.element(mine.getByRole('link', { name: 'also in your Inbox' })).toHaveAttribute('href', '/c/rs-learning/approvals');
  expect([...document.querySelectorAll('.qleft')].map(node => node.textContent?.replace(/[⁨⁩]/g, ''))).toEqual(['Waiting on you · also in your InboxWhich budget split should I use for next month?', 'Waiting on MonaPause the ads?', 'Mona answered: YesPrint the menus?']);
- inChat = [{ ...question({ state: 'answered', answered_in: 'chat', answer: '60 / 40' }), mine: true, person: 'Omar' }, inChat[1]]; document.dispatchEvent(new Event('visibilitychange')); await expect.element(mine.getByText('Answered in the chat: 60 / 40')).toBeVisible();
+ inChat = [{ ...question({ state: 'answered', answered_in: 'chat', answer: '60 / 40' }), mine: true, person: 'Omar' }, { ...question({ id: 2, question: 'Pause the ads?', state: 'answered', answered_in: 'chat' }), mine: false, person: 'Mona' }]; document.dispatchEvent(new Event('visibilitychange')); await expect.element(mine.getByText('Answered in the chat: 60 / 40')).toBeVisible();
+ // What she said in a chat of her own is hers.
+ const hers = screen.getByRole('region', { name: 'Pause the ads?' }); await expect.element(hers.getByText(/^.Mona. answered it$/)).toBeVisible();
 });
