@@ -322,14 +322,14 @@ SUMMARY_END = "--- END OF CONTEXT SUMMARY — respond to the message below, not 
 RESTATED = ("[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. "
             "Continue it; do not start over.]")
 BLANK = "' ' || CHAR(9, 10, 13)"
-LAST = f"""SELECT m.id, m.content, m.display_kind, m.display_metadata, EXISTS(
+LAST = f"""SELECT m.id, m.content, m.display_kind, m.display_metadata, m.message_uid, m.timestamp, m.tool_calls, m.finish_reason, EXISTS(
   SELECT 1 FROM messages AS later WHERE later.session_id = m.session_id AND later.id > m.id AND +later.active = 1
     AND later.role = 'user' AND COALESCE(later.display_kind, '') IN ('', 'steer', 'skill_invocation')
     AND COALESCE(later.display_metadata, '') NOT LIKE '%"compaction_inflight_task_restatement"%'
     AND (COALESCE(later.content, '') NOT LIKE '[CONTEXT COMPACTION%' OR INSTR(later.content, '{SUMMARY_END}') > 0
       AND TRIM(SUBSTR(later.content, INSTR(later.content, '{SUMMARY_END}') + {len(SUMMARY_END)}), {BLANK}) != ''
       AND LTRIM(SUBSTR(later.content, INSTR(later.content, '{SUMMARY_END}') + {len(SUMMARY_END)}), {BLANK}) NOT LIKE '{RESTATED}%')
-) FROM messages AS m WHERE m.session_id = ? AND +m.active = 1 AND m.role = 'assistant' AND COALESCE(m.content, '') != ''
+) AS answered FROM messages AS m WHERE m.session_id = ? AND +m.active = 1 AND m.role = 'assistant' AND COALESCE(m.content, '') != ''
   AND COALESCE(m.display_kind, '') != 'hidden' AND m.id < ? ORDER BY m.id DESC LIMIT 1"""
 # How many of its messages in a row that say it has nothing to say (#4679) are looked past for the Agent's last words.
 MOST_SILENT = 20
@@ -351,8 +351,12 @@ def _text(content) -> str:
     return content if isinstance(content, str) else ""
 
 
-# A file the Agent hands with its message is a line of its own (ADR 0028), drawn as the file and not as its words.
-HANDED = re.compile(r"^[ \t]*MEDIA:.*$", re.MULTILINE)
+# A file the Agent hands with its message is a line of its own (ADR 0028), drawn as the file and not as its words: its tag, or,
+# with nothing else on the line but a list's mark or bold, its path in the work folder or a link or a picture that leads to it.
+HANDED = re.compile(r"^[ \t]*(?:MEDIA:.*|(?:[-+*•][ \t]+)?[*_`]*(?:MEDIA:.*|/(?:work|opt/data)/[^\n]*\.\w{1,10}"
+                    r"|!?\[[^\]\n]*\]\((?![ \t<]*https?:)[^)\n]*\.\w{1,10}>?[ \t]*\))[*_`]*[ \t]*)$", re.MULTILINE)
+# Where one sentence ends and the next begins on a line. A small letter begins none: "e.g. this one?" is one sentence.
+SENTENCES = re.compile(r"(?<=[.!?؟…])[\"'”’»)*_]*\s+(?![a-z])")
 
 
 def _asks(text: str) -> bool:
@@ -361,6 +365,17 @@ def _asks(text: str) -> bool:
     while end and (text[end - 1].isspace() or text[end - 1] in AFTER_QUESTION):
         end -= 1
     return end > 0 and text[end - 1] in "?؟"
+
+
+def _last_sentence(text: str) -> str:
+    """The last sentence of a message, without the files it hands."""
+    return SENTENCES.split(HANDED.sub("", text).strip().rpartition("\n")[2].strip())[-1][-EXCERPT:]
+
+
+def _finished(row) -> bool:
+    """Whether a message of the Agent's is a reply it finished: not words beside a call, and not cut by its person's stop."""
+    called = row["tool_calls"] not in (None, "", "[]") and row["finish_reason"] != "stop"
+    return not called and row["finish_reason"] != "tool_calls" and not _stopped(row["display_metadata"])
 
 
 def _own(project, content) -> str:
@@ -389,7 +404,9 @@ def last_words(db, sessions, project, silence) -> dict:
     boundary) or wrote again since. `project` is the Engine's
     display read, for a message it folded a compaction's summary into (#4624). `silence` is the Engine's own rule for a reply
     that says it has nothing to say, a reaction being the whole answer (#4679, ``gateway/response_filters.py``): such a message
-    is looked past, and a marker that closes a real one is dropped, as the chat draws neither (lib/silent-reply.mjs)."""
+    is looked past, and a marker that closes a real one is dropped, as the chat draws neither (lib/silent-reply.mjs).
+    Where a reply the Agent finished is what asks, `question` is its last sentence (`words`), the number the chat draws that
+    message under (`message`) and when it was written (`at`), for the Inbox's chats that ended on a question (#5560); else None."""
     asked = _named(sessions)
     told = {}
     with db.reading() as conn:
@@ -397,19 +414,22 @@ def last_words(db, sessions, project, silence) -> dict:
             if conn.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)).fetchone() is None:
                 continue
             landed, before, text, answered, unanswered = db.landing(session_id), 2 ** 63 - 1, "", False, False
+            said = None
             for looked in range(MOST_SILENT):
                 row = conn.execute(LAST, (landed, before)).fetchone()
                 if row is None:
                     break
-                if row[2] == "failed_turn":
-                    unanswered = looked == 0 and not row[4] and not _stopped(row[3])
+                if row["display_kind"] == "failed_turn":
+                    unanswered = looked == 0 and not row["answered"] and not _stopped(row["display_metadata"])
                     break
-                own = _own(project, _stored(row[1]))
+                own = _own(project, _stored(row["content"]))
                 if not silence.is_intentional_silence_response(own):
-                    text, answered = silence.strip_trailing_silence_marker(own), row[4]
+                    text, answered, said = silence.strip_trailing_silence_marker(own), row["answered"], row
                     break
-                before = row[0]
-            told[session_id] = {"asks": _asks(text) and not answered, "words": text.strip()[:EXCERPT], "unanswered": unanswered}
+                before = row["id"]
+            asks = _asks(text) and not answered
+            told[session_id] = {"asks": asks, "words": text.strip()[:EXCERPT], "unanswered": unanswered, "question": None if not asks or not _finished(said) else {
+                "words": _last_sentence(text), "message": number(said["id"], said["message_uid"]), "at": said["timestamp"]}}
     return told
 
 
