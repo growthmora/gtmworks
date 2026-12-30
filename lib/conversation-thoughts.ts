@@ -41,6 +41,16 @@ const reasoningOf=(message:SessionMessage)=>{
  return typeof text==='string'?text.trim():detailsText(message.reasoning_details);
 };
 
+// How many pieces of thinking the holder of a Turn told apart in these rows: one for each place among its calls.
+const piecesIn=(rows:SessionMessage[])=>{ let calls=0; const places=new Set<number>(); for(const row of rows) { if(row&&reasoningOf(row)) places.add(calls); calls+=stepsOfRow(row).length; } return places.size; };
+/** The times of the pieces in `rows`, out of the whole Turn's (`times`): a steer cuts a Turn in parts, each drawn on its own, with
+ * the rows `before` and `after` this one (#1499). None when the holder heard others than the session kept. */
+export function timesOfPart(times:number[]|null,before:SessionMessage[],rows:SessionMessage[],after:SessionMessage[]):number[]|null {
+ if(!times) return null;
+ const from=piecesIn(before); const own=piecesIn(rows);
+ return times.length===from+own+piecesIn(after)?times.slice(from,from+own):null;
+}
+
 /** The thinking of a Turn's rows, a piece for each place among its Steps: `after` counts the Steps before it as the reply lists
  * them, a question's call left out. `took`: how long each group of Steps between two pieces took, from the row that made its
  * first call to its last answer, when there are several. `times`: how long each piece took, by the holder of the Turn, whose

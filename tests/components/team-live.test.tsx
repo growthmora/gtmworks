@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
+import { useEffect } from 'react';
 import { render } from 'vitest-browser-react';
 import { useTeamLive } from '@/app/c/[slug]/team/[agent]/team-live';
 
@@ -74,5 +75,23 @@ test('a line that says an Agent was made draws the page again, once, and begins 
  await vi.waitFor(() => expect(asked).toBeGreaterThanOrEqual(2), { timeout: 4000 });
  expect(refresh).toHaveBeenCalledTimes(1);
  expect(began).not.toHaveBeenCalled();
+ await screen.unmount();
+});
+
+// #5523: another process of gtmworks's server takes the chat over in the middle of a Turn and tells the Turn again from its start.
+test('a Turn told again from its start by another process loses none of the thinking drawn while it catches up', async () => {
+ const thought = (text: string, after: number) => `${JSON.stringify({ thought: text, after })}\n`;
+ let again: ReadableStreamDefaultController<Uint8Array>; const bytes = (text: string) => new TextEncoder().encode(text); let asked = 0;
+ vi.stubGlobal('fetch', vi.fn(async (_url: string) => new Response(asked++ === 0 ? `${thought('Look first.', 0)}${thought('Now the totals.', 1)}{"moved":true}\n`
+  : new ReadableStream<Uint8Array>({ start(controller) { again = controller; } }), { headers: { 'Content-Type': 'application/x-ndjson' } })));
+ const drawn: string[] = [];
+ function Told() { const live = useTeamLive({ company, agent, ended: async () => 'read' }); const said = (live.thoughts ?? []).map(each => `${each.after} ${each.text}`).join(' | '); useEffect(() => { drawn.push(said); }, [said]); return <p data-testid="said">{said}</p>; }
+ const screen = await render(<Told/>);
+ await vi.waitFor(() => expect(asked).toBe(2), { timeout: 4000 });
+ again!.enqueue(bytes(thought('Look first.', 0))); await new Promise(resolve => setTimeout(resolve, 100));
+ await expect.element(screen.getByTestId('said')).toHaveTextContent('0 Look first. | 1 Now the totals.');
+ again!.enqueue(bytes(thought('Now the totals.', 1) + thought(' Then write.', 1)));
+ await expect.element(screen.getByTestId('said')).toHaveTextContent('0 Look first. | 1 Now the totals. Then write.');
+ expect(drawn.slice(drawn.indexOf('0 Look first. | 1 Now the totals.')), 'nothing drawn went and came back').toEqual(['0 Look first. | 1 Now the totals.', '0 Look first. | 1 Now the totals. Then write.']);
  await screen.unmount();
 });

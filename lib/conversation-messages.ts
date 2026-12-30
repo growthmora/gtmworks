@@ -21,7 +21,7 @@ import { agentReaction, rowReactions } from './message-reactions.mjs';
 import { linkedChatsOf, linkedTeamChats } from './conversation-links.mjs';
 import { commandInvocationText } from './skill-invocation.mjs';
 import { leftWork, silentRow } from './silent-turn';
-import { turnThoughts } from './conversation-thoughts';
+import { timesOfPart, turnThoughts } from './conversation-thoughts';
 import type { FileChange } from './file-changes.mjs';
 import { changedFiles, compactedMessage, delegationRow, subagentCards } from './turn-cards.mjs';
 import { isKanbanNotice, kanbanNotices, taskTitle, wantsTitle } from './kanban-notice.mjs';
@@ -206,8 +206,13 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
  // What the turn did up to the message at `index`, in the order it happened (#5523): its Steps, a question's call left out as its
  // card says it, and its thinking.
  const workOf=(index:number)=>{
-  const read=stepsBetween(all,turn,index,{details:details==='steps'}); const rows=all.slice(turn,index+1); const named=namedOf(rows[0]);
-  const {took,...thoughts}=turnThoughts(rows,named.row===undefined?null:thoughtTimesOf(named));
+  const read=stepsBetween(all,turn,index,{details:details==='steps'}); const rows=all.slice(turn,index+1);
+  // The holder names a steered Turn by the message that began it and times it whole: each part between its steers takes its own.
+  let began=turn; while(steerRow(all[began])) { const before=all.slice(0,began).findLastIndex(startsTurn); if(before<0) break; began=before; }
+  const next=(from:number)=>{ const at=all.findIndex((row,at)=>at>=from&&startsTurn(row)); return at<0?all.length:at; };
+  let to=index+1; for(let at=next(to);steerRow(all[at]);at=next(at+1)) to=next(at+1);
+  const named=namedOf(all[began]);
+  const {took,...thoughts}=turnThoughts(rows,named.row===undefined?null:timesOfPart(thoughtTimesOf(named),all.slice(began,turn),rows,all.slice(index+1,to)));
   return {thoughts,steps:{list:(read?.list??[]).filter(step=>step.tool!==questionTool),seconds:read?.seconds??null,...(took?{took}:{})}};
  };
  const besideAsk=(message:SessionMessage|undefined,index:number)=>!!message&&toolTurn(message)&&agentWords(message)&&(askedAt(index).length>0||permissionAsked(all,index));

@@ -5,7 +5,7 @@ import type { LiveRun } from '@/app/run-activity';
 import type { LiveMade } from '@/lib/made-agents.mjs';
 import type { LiveBeat } from '@/lib/live-beat.mjs';
 import type { LiveMoved } from '@/lib/holding.mjs';
-import { withThought } from '@/lib/live-steps.mjs';
+import { caughtUp, withThought } from '@/lib/live-steps.mjs';
 import type { LiveDelta, LiveDetail, LiveLine, LiveReacted, LiveRetry, LiveSent, LiveSteer, LiveSumming, LiveThought, LiveView, LiveWait } from '@/lib/live-steps.mjs';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
@@ -182,7 +182,6 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   let seen=!next&&!opened;
   // The Run the read follows, as its view lines name it, and the Run a terminal line names when no view came first.
   let readRun:string|null=null; let endRun:string|null=null; let dropped:string[]=[];
-  const caughtUp=(text:string,shown:string)=>text.length>=shown.length||!shown.startsWith(text);
   // The key of the send that started the Turn each line names, as the line carries it (#2755).
   let readKey:string|undefined; let endKey:string|undefined;
   // The wait before a read is asked again, ended by `online` rather than waited out.

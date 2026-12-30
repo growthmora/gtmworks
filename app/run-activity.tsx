@@ -45,7 +45,7 @@ const wordsOf=(reply:string|undefined)=>reply?takeFileTags(reply,anyAgent).body:
 // stay under a press. A reply drawn before its live turn went keeps its own, and a Run drawn live again takes its key back.
 export function useLanding<Id>({working,live,reply,newest}:{working:boolean,live:LiveRun|null,reply?:string,newest:Id|null}) {
  const [shown,setShown]=useState<string|null>(null); const [landed,setLanded]=useState<ReadonlySet<Id>>(()=>new Set());
- const [left,setLeft]=useState<{run:string,held:ReadonlyMap<string,boolean>}|null>(null);
+ const [left,setLeft]=useState<{run:string,held:ReadonlyMap<string,boolean>,touched:ReadonlySet<string>}|null>(null);
  const [ended,setEnded]=useState<{run:string,newest:Id|null}|null>(null);
  if(live?.ended&&ended?.run!==live.run) setEnded({run:live.run,newest});
  const [seen,setSeen]=useState(newest); const [places,setPlaces]=useState<ReadonlyMap<string,Id>>(()=>new Map());
@@ -58,7 +58,10 @@ export function useLanding<Id>({working,live,reply,newest}:{working:boolean,live
  }
  else if(drawn&&shown===null&&(drawn.steps.length||wordsOf(reply))) setShown(drawn.run);
  const run=live?.run??null;
- const folds:Folds={held:left&&left.run===run?left.held:new Map(),toggled:(group,open)=>{ if(run!==null) setLeft(now=>({run,held:new Map([...(now?.run===run?now.held:[]),[group,open]])})); }};
+ const leftIn=(now:typeof left)=>now?.run===run?now:{held:new Map<string,boolean>(),touched:new Set<string>()};
+ const folds:Folds={held:leftIn(left).held,touched:leftIn(left).touched,
+  toggled:(group,open)=>{ if(run!==null) setLeft(now=>({run,touched:leftIn(now).touched,held:new Map([...leftIn(now).held,[group,open]])})); },
+  touch:stretch=>{ if(run!==null) setLeft(now=>({run,held:leftIn(now).held,touched:new Set([...leftIn(now).touched,stretch])})); }};
  return {view:over?null:live,folds,landed:(id:Id)=>landed.has(id),
   tookPlaceOf:(id:Id)=>[...places].find(([held,reply])=>reply===id&&held!==drawn?.run)?.[0]};
 }

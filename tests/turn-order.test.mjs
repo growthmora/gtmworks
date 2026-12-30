@@ -67,6 +67,14 @@ test('each stored piece says how long it took when the holder of the Turn heard 
  assert.deepEqual(conversation(turn).thoughts.map(each=>each.ms),[undefined,undefined]);
 });
 
+test('a Turn a steer landed in keeps the times of its thinking, each part its own, by the message that began it',()=>{
+ const rows=[person(0,'Go'),calls(1,['web_search'],{reasoning:'Look first.'}),answer(3,'web_search',1),{...person(4,'Totals only'),display_kind:'steer'},
+  calls(5,['read_file'],{reasoning:'Now the totals.'}),answer(6,'read_file',5),words(8,'Done.',{reasoning:'That is all.'})];
+ const times=heard=>pageMessages(session(rows),[],[],'Ads',{profile:'co-test'},true,named=>named.row===1?heard:null).filter(message=>message.author==='agent').map(message=>message.thoughts.map(each=>each.ms));
+ assert.deepEqual(times([1000,2000,3000]),[[1000],[2000,3000]]);
+ assert.deepEqual(times([1000,2000]),[[undefined],[undefined,undefined]],'none when the holder heard others');
+});
+
 test('live words of thought go on in one piece until a call comes between, each with its own part of the time',()=>{
  let held=[];
  for(const line of [{thought:'\nLook ',after:0,ms:1000},{thought:'first.',after:0,ms:3000},{thought:'Now the totals.',after:2,ms:8000}]) held=withThought(held,line);

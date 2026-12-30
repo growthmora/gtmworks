@@ -1,9 +1,11 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
+import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { ConversationTurns } from '@/app/conversation-thread';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { LiveRun } from '@/app/run-activity';
+import type { ShownSteer } from '@/app/conversation/engine-run';
 import type { Thought } from '@/lib/conversations';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -22,7 +24,7 @@ const made = (n: number, live = true): Made => ({ ...(live ? { call: `call_${n}`
 const many = (count: number, live = true) => Array.from({ length: count }, (_, n) => made(n, live));
 const landed = (steps: Made[], thoughts: Thought[], took?: number[]): ConversationRecord => ({ ...working, pending: false, canStop: false, messages: [asked,
  { id: 2, author: 'agent', author_name: 'Ads', body: 'Here is the plan.', created_at: at, thoughts, steps: { list: steps, seconds: 41, ...(took ? { took } : {}) } }] });
-const page = (record: ConversationRecord, live: { view: LiveRun | null, thoughts?: Thought[], thinking?: boolean, reply?: string, working: boolean }) => <div><div className="gw"><div className="chat">
+const page = (record: ConversationRecord, live: { view: LiveRun | null, thoughts?: Thought[], thinking?: boolean, reply?: string, steers?: ShownSteer[], working: boolean }) => <div><div className="gw"><div className="chat">
  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ reply: '', ...live }}/></div></div></div>;
 const view = (steps: Made[], now: LiveRun['now'] = null): LiveRun => ({ run: 'run_1', steps, now });
 const stored = (steps: Made[], thoughts: Thought[], took?: number[]) => page(landed(steps, thoughts, took), { view: null, working: false });
@@ -164,4 +166,25 @@ test('a Turn of more calls than its live read tells keeps the groups the person 
  await screen.rerender(stored(many(230, false), thoughts, [5, 12]));
  await expect.poll(shown).toEqual(['thinking', 'Used 2 tools · 5 sec', 'thinking', 'Used 228 tools · 12 sec', 'words']);
  expect([first.isConnected, first.getAttribute('aria-expanded')]).toEqual([true, 'true']);
+});
+
+test('a stretch the person pressed something in stays in sight when a steer cuts the Turn after it', async () => {
+ const steps = many(5); const thoughts = steps.map((_, n): Thought => ({ text: `Thought ${n}`, after: n }));
+ const screen = await render(page(working, { view: view(steps.slice(0, 2)), thoughts: thoughts.slice(0, 2), working: true }));
+ await expect.poll(shown).toEqual(['thinking', 'Used 1 tool', 'thinking', 'Used 1 tool']);
+ turn().querySelector<HTMLButtonElement>('.think .steps__toggle')!.click();
+ const inOrder = ['thinking', 'Used 1 tool', 'Used 1 tool earlier', ...Array.from({ length: 3 }, () => ['thinking', 'Used 1 tool']).flat()];
+ await screen.rerender(page(working, { view: view(steps), thoughts, working: true }));
+ await expect.poll(() => [...shown()].sort()).toEqual([...inOrder].sort());
+ await screen.rerender(page(working, { view: view(steps), thoughts, steers: [{ id: 's1', text: 'Totals only', state: 'landed', after: 5 }], working: true }));
+ await expect.poll(() => document.body.textContent).toContain('Totals only');
+ expect([...shown()].sort()).toEqual([...inOrder].sort());
+});
+
+test('showing the earlier Steps of the newest group leaves the focus on its line', async () => {
+ const screen = await render(page(working, { view: view(many(12)), thoughts: twoThoughts.slice(0, 1), working: true }));
+ const more = screen.getByRole('button', { name: 'Show 7 earlier' });
+ (more.element() as HTMLButtonElement).focus(); await userEvent.keyboard('{Enter}');
+ await expect.poll(() => turn().querySelectorAll('.step').length).toBe(12);
+ expect(document.activeElement?.textContent).toBe('Used 12 tools');
 });

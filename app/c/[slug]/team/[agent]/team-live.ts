@@ -9,7 +9,7 @@ import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation
 import type { LiveRun } from '@/app/run-activity';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { Thought } from '@/lib/conversations';
-import { withThought } from '@/lib/live-steps.mjs';
+import { caughtUp, withThought } from '@/lib/live-steps.mjs';
 import type { LiveDelta, LiveDetail, LiveLine, LiveSumming, LiveThought, LiveView, LiveWait } from '@/lib/live-steps.mjs';
 import type { LiveBeat } from '@/lib/live-beat.mjs';
 import type { TeamShelf } from '@/lib/engine/turns.mjs';
@@ -59,14 +59,16 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
 
  useEffect(()=>{
   const stopped=new AbortController();
-  const clear=()=>{ setView(null); setDetails(new Map()); setReply(''); setThoughts([]); setThinking(false); setWait(''); setSumming(false); setWorking(false); setAsking([]); };
+  // What is drawn of the open Turn's thinking and words, which a read of it from its start in another process has yet to reach.
+  let drawn={thought:'',said:''};
+  const clear=()=>{ drawn={thought:'',said:''}; setView(null); setDetails(new Map()); setReply(''); setThoughts([]); setThinking(false); setWait(''); setSumming(false); setWorking(false); setAsking([]); };
   const rest=(ms:number)=>new Promise<void>(resolve=>{ const timer=setTimeout(resolve,ms); stopped.signal.addEventListener('abort',()=>{ clearTimeout(timer); resolve(); },{once:true}); });
   const read=async()=>{
    // `moved` (#4494): another process of gtmworks's server holds the chat from here on. It is read there at once, and what is
    // drawn of the open Turn stays until that read has it.
    let open=false; let moved=false;
    for(let failures=0;!stopped.signal.aborted;) {
-    let said=''; let thought:Thought[]=[]; let got=false; let unreachable=false; const following=moved&&open; if(!moved) open=false; moved=false;
+    let said=''; let thoughtSaid=''; let thought:Thought[]=[]; let got=false; let unreachable=false; const following=moved&&open; if(!moved) open=false; moved=false;
     try {
      const response=await fetch(`/api/team-chat-live?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}${following?'&following=1':''}`,{cache:'no-store',signal:stopped.signal});
      // Not allowed, or the Agent gone: no later read can answer. Signed out is asked again, slower each time (#4225): the person
@@ -100,7 +102,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
         }
         // The Engine cannot be reached for this Agent: a read that says so is a failed read, asked again slower each time.
         if(line.end==='unreachable') unreachable=true;
-        said=''; thought=[]; clear();
+        said=''; thoughtSaid=''; thought=[]; clear();
        }
        else if('asking' in line&&line.asking&&typeof line.asking==='object') {
         const told=line.asking as LiveAsking;
@@ -113,8 +115,8 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
        else if('wait' in line&&typeof line.wait==='string') { setWait(line.wait); if(line.wait) setWorking(true); }
        else if('summing' in line) { setSumming(line.summing===true); if(line.summing) setWorking(true); }
        else if('detail' in line&&line.detail&&typeof line.detail==='object') { const {call,...detail}=line.detail as {call:string}&StepDetail; setDetails(now=>new Map(now).set(call,detail)); }
-       else if('thought' in line&&typeof line.thought==='string') { thought=withThought(thought,line as LiveThought); setThoughts(thought); setThinking(!('over' in line)); setWait(''); setSumming(false); setWorking(true); }
-       else if('delta' in line&&typeof line.delta==='string') { said+=line.delta; setReply(said); setThinking(false); setWait(''); setSumming(false); setWorking(true); }
+       else if('thought' in line&&typeof line.thought==='string') { thoughtSaid+=line.thought; thought=withThought(thought,line as LiveThought); if(caughtUp(thoughtSaid,drawn.thought)) { drawn.thought=thoughtSaid; setThoughts(thought); } setThinking(!('over' in line)); setWait(''); setSumming(false); setWorking(true); }
+       else if('delta' in line&&typeof line.delta==='string') { said+=line.delta; if(caughtUp(said,drawn.said)) { drawn.said=said; setReply(said); } setThinking(false); setWait(''); setSumming(false); setWorking(true); }
        else if('steps' in line) { const next=line as LiveView; setWait(''); setSumming(false); if(next.steps.length||next.now) setThinking(false); setView(before=>onThisClock(next,before)); setWorking(true); }
       }
      }

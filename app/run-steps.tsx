@@ -6,7 +6,7 @@
 // pressing it shows the raw detail beneath: the tool's name and the Engine's preview, the line a call with no label reads
 // as. Opened, the lines rise one after another and each check draws itself, only for a moment after opening (`is-just`).
 // Drawn by a Conversation, which supplies the words of its own catalogue; Hermes's labels are its own words, never in it.
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
 import { CopyPill } from '@/app/reply-markdown';
@@ -112,11 +112,11 @@ export function useCallNames(steps:readonly RunStep[]):(at:number)=>string|undef
 
 // `opened`: as the person left it in the live Turn, when they did (#646); `toggled` hears each press on it, and the first Step
 // opened in it, which holds it open. `standing` (#5523): it stands open by itself, the newest group of a Turn at work, on its
-// newest Steps alone, with a line that shows the ones before them, so a Turn of a hundred calls never grows the page by a line each.
+// newest Steps alone, with a line that shows the ones before them and leaves the focus on the group's own line, so a Turn of a hundred calls never grows the page by a line each.
 // `knowledge` (#2476): the Company knowledge line, drawn with its book icon as the fold's first row; it is no call, so the
 // count and the closed fold do not change.
 export function StepsList({steps,c,cb,opened,standing=false,toggled,opening,knowledge}:{steps:RunSteps,c:StepsText,cb:StepsBidiText,opened?:boolean,standing?:boolean,toggled?:(open:boolean)=>void,opening?:StepOpening,knowledge?:ReactNode}) {
- const list=useId();
+ const list=useId(); const toggle=useRef<HTMLButtonElement>(null);
  // What the person left it as, and the first Step drawn then: a list they opened shows them all.
  const [left,setLeft]=useState<{open:boolean,from:number}|null>(null); const [openedAt,setOpenedAt]=useState<number|null>(null);
  useEffect(()=>{ if(openedAt===null) return; const timer=setTimeout(()=>setOpenedAt(null),justFor); return ()=>clearTimeout(timer); },[openedAt]);
@@ -134,10 +134,10 @@ export function StepsList({steps,c,cb,opened,standing=false,toggled,opening,know
  const secondsText=c(...counted('stepsSeconds',seconds)); const minutesText=c(...counted('stepsMinutes',minutes));
  const took=steps.seconds===null?null:!minutes?secondsText:seconds?c('stepsMinutesSeconds',minutesText,secondsText):minutesText;
  return <div className="steps">
-  <button type="button" className="steps__toggle" aria-expanded={open} aria-controls={list} onClick={()=>{ leave(!open,0); setOpenedAt(open?null:Date.now()); }}>
+  <button ref={toggle} type="button" className="steps__toggle" aria-expanded={open} aria-controls={list} onClick={()=>{ leave(!open,0); setOpenedAt(open?null:Date.now()); }}>
    <span>{took?c('stepsUsedTook',used,took):used}</span><ShellIcon name="chevronDown" className="chev"/>
   </button>
-  <ol className={`steps__list${open&&openedAt!==null?' is-just':''}`} id={list} hidden={!open}>{knowledge&&<li className="steps__note"><ShellIcon name="book"/><span>{knowledge}</span></li>}{from>0&&<li className="steps__note"><button type="button" className="steps__more" onClick={()=>leave(true,0)}>{c('stepsShowEarlier',from)}</button></li>}{steps.list.map((step,index)=>index<from?null:
+  <ol className={`steps__list${open&&openedAt!==null?' is-just':''}`} id={list} hidden={!open}>{knowledge&&<li className="steps__note"><ShellIcon name="book"/><span>{knowledge}</span></li>}{from>0&&<li className="steps__note"><button type="button" className="steps__more" onClick={()=>{ toggle.current?.focus(); leave(true,0); }}>{c('stepsShowEarlier',from)}</button></li>}{steps.list.map((step,index)=>index<from?null:
    <Step key={nameOf(index)??index} step={step} index={index} opening={opening} used={()=>{ if(!left?.open) leave(true,from); }} c={c} cb={cb}/>)}</ol>
  </div>;
 }
