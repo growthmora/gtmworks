@@ -1,0 +1,5 @@
+{
+ "issue": 5637,
+ "date": "2026-12-30",
+ "en": { "title": "Your Agent no longer loses files when its sub-agents change folders", "body": "After a sub-agent moved into a folder, the Agent could be told a file it had just made was not there, and code could write its files in the wrong folder; each now works in its own." }
+}
