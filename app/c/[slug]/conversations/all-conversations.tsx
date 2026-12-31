@@ -151,12 +151,6 @@ export default function AllConversations({slug,company,person,tab,first,people,c
   void conversationListPage(company,next.show,choicesOf(next),null).catch(()=>null).then(found=>{ if(found&&mine===ask.current) { setAsked(next); setPage(found); setShownFor(next); } });
  },[person,company,opened,back,conversationListPage]);
  const [selected,setSelected]=useState<Set<string>|null>(null);
- useLayoutEffect(()=>{
-  const to=after.current; after.current=undefined;
-  if(to===undefined||document.activeElement!==document.body) return;
-  const node=to==='all'?selectAll.current:to&&box.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(to)}"] .cv-open`);
-  (node||select.current||field.current)?.focus({preventScroll:true});
- },[page,selected]);
  // The server's page read again (an archive or a restore from the sidebar or a chat's head refreshes it): the list
  // follows it, and what is asked is asked again, so a row that changed list elsewhere leaves this one.
  const [served,setServed]=useState(first);
@@ -222,6 +216,12 @@ export default function AllConversations({slug,company,person,tab,first,people,c
   if(!of||!ids.includes(of)) return;
   after.current=stay?of:[...rows.slice(at+1),...rows.slice(0,at).reverse()].find(row=>!ids.includes(row.dataset.id!))?.dataset.id??'';
  };
+ useLayoutEffect(()=>{
+  const to=after.current; after.current=undefined;
+  if(to===undefined||document.activeElement!==document.body) return;
+  const node=to==='all'?selectAll.current:to&&box.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(to)}"] .cv-open`);
+  (node||select.current||field.current)?.focus({preventScroll:true});
+ },[page,selected]);
  // Archived or restored rows leave this list at once, unless it shows both; Undo, or a change from elsewhere, reads it again.
  const {archive,restore,confirm,busy:archiving}=useConversationArchive(company,(ids,nowArchived)=>{
   setSelected(null);
