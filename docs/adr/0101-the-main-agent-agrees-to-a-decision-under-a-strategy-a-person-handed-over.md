@@ -86,11 +86,13 @@ Agent's mark.
 
 ## Consequences
 
-- A person who hands nothing over is asked for every Decision. The Inbox has to make that quick; its shape is its own decision.
+- A person who hands nothing over is asked for every Decision. The Inbox has to make that quick; its shape is
+  [ADR 0113](0113-the-inbox-is-one-page-of-what-is-asked-what-is-stuck-and-what-was-done-and-the-bell-opens-it.md), where a Strategy's
+  Decisions come in one request.
 - The main Agent judges its own Decisions. A person sees them, with what came of each, on the day of the Goal or the Strategy above.
 - "How it is undone" is words. A Decision whose undoing was not real is found when it is stopped.
 - Any change to the words of a Goal or a Strategy that was handed over, an Agent's small edit included, closes it to the Agent
   until a person agrees again.
 - When this is built, item 8 of ADR 0095 and item 8 of [ADR 0096](0096-what-came-back-is-read-live-and-marks-the-decision-over-it.md)
   change, and item 5 of ADR 0095 with them: a node may be looked after by an Agent, and a person is asked.
-- Who is asked when several people may agree, and who hands over in a Company run for someone else, are not said here.
+- Who is asked when several people may agree is ADR 0113's (item 7). Who hands over in a Company run for someone else is not said here.
