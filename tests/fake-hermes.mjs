@@ -4630,7 +4630,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     cronStore(named).push(job);
     return send(response,200,annotated(job,named));
    }
-   const cronPath=url.pathname.match(/^\/api\/cron\/jobs\/([^/]+)(?:\/(pause|resume|trigger|runs))?$/);
+   const cronPath=url.pathname.match(/^\/api\/cron\/jobs\/([^/]+)(?:\/(pause|resume|trigger|cancel|runs))?$/);
    if(cronPath) {
     const owner=cronOwner(decodeURIComponent(cronPath[1]),url.searchParams.get('profile'));
     if(!owner) return send(response,404,{detail:'Job not found'});
@@ -4695,6 +4695,13 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     }
     if(request.method==='POST'&&cronPath[2]==='pause') { Object.assign(job,{enabled:false,state:'paused',paused_at:new Date().toISOString(),next_run_at:null}); return send(response,200,annotated(job,owner)); }
     if(request.method==='POST'&&cronPath[2]==='resume') { Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,paused_reason:null,next_run_at:nextRun()}); return send(response,200,annotated(job,owner)); }
+    // Stops the run that is going (web_routers/cron.py _cancel_cron_job_sync): its session ends `cancelled`, the schedule
+    // stays; nothing going answers `cancelled: false`.
+    if(request.method==='POST'&&cronPath[2]==='cancel') {
+     const live=[...settings.sessions].find(([id,found])=>found.active&&id.startsWith(`cron_${job.id}_`))?.[1];
+     if(live) Object.assign(live,{active:false,ended_at:Math.max(Date.now()/1000,live.started_at+0.01),endedAs:'cancelled'});
+     return send(response,200,{success:true,cancelled:Boolean(live),job_id:job.id});
+    }
     // A paused job run now is resumed and claimed at once (_trigger_cron_job_sync's force).
     if(request.method==='POST'&&cronPath[2]==='trigger') {
      if(settings.silentCronTriggers>0) { settings.silentCronTriggers--; return; }
@@ -4709,6 +4716,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const end=()=>{
       if(ended) return;
       ended=true; settings.cronHeld.delete(end); clearTimeout(timer);
+      if(session.endedAs==='cancelled') { if(!response.destroyed) send(response,200,annotated(job,owner)); return; }
       Object.assign(session,{active:false,ended_at:Math.max(Date.now()/1000,started+0.01),endedAs:settings.cronOutcome==='ok'?'completed':'failed'});
       // The one tool it used before it answered (#1825): a run opens with its Steps, as a chat reply's does.
       const call=`call_${Math.round(started*1000)}`;

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withNoEngine, engineServing } from './engine-records.mjs';
-import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, setRoutineOptions, readRoutineReplies, readRoutineRun, readRoutineRuns, readRoutineWeek, readRunningRoutines, editRoutine } from '../lib/engine/routines.mjs';
+import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, setRoutineOptions, readRoutineReplies, readRoutineRun, readRoutineRuns, readRoutineWeek, readRunningRoutines, editRoutine, cancelRoutineRun } from '../lib/engine/routines.mjs';
 import { startRun } from '../lib/engine/runs.mjs';
 import { readToolsets } from '../lib/engine/agents.mjs';
 import { readCompanyRoutines, readCompanyRoutineWeek, readAgentRoutines, changeAgentRoutine, readRoutineLastResult, readRoutineRuns as readAgentRuns, readRoutineRun as readAgentRun, readRoutineRunFile, readRoutineChoices } from '../lib/agent-routines.mjs';
@@ -1051,5 +1051,25 @@ test('a Routine\'s text, model and Skills are changed as the reader, checked aga
    assert.equal((await changeAgentRoutine(contributor.db,{company,agent:ads,routine:routine.id,access,...change})).state,'notAllowed',change.action);
   assert.ok(!fake.settings.managementRequests.slice(reads).some(request=>request.method==='PUT'||String(request.path).startsWith('/api/model')||String(request.path).startsWith('/api/skills')),'nothing of what the Agent may use was read, nothing written');
   assert.deepEqual(contributor.logged,[]); assert.equal(job().name,'Weekly ads');
+ } finally { await fake.close(); }
+});
+
+// A Routine's run holds no Turn, so the Agent page's Stop cancels it with the Engine's own cancel.
+test('a Routine\'s run that is going is cancelled in its own profile, its schedule kept, and reads cancelled', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Ads summary',prompt:'Sum up',schedule:'0 9 * * *'});
+  const nextRun=fake.settings.cron.get(adsProfile)[0].next_run_at;
+  fake.settings.cronRunTakes=20000;
+  const going=triggerRoutine(at(fake,adsProfile),{id:routine.id},{watch:50,every:10});
+  await going;
+  assert.equal((await readRunningRoutines(at(fake,adsProfile))).running.length,1);
+  assert.deepEqual(await cancelRoutineRun(at(fake,adsProfile),{id:routine.id}),{state:'stopped'});
+  assert.deepEqual((await readRunningRoutines(at(fake,adsProfile))).running,[]);
+  assert.equal((await readRoutineRuns(at(fake,adsProfile),{id:routine.id})).runs[0].outcome,'cancelled');
+  assert.equal((await readRoutines(at(fake,adsProfile))).routines[0].on,true);
+  assert.equal(fake.settings.cron.get(adsProfile)[0].next_run_at,nextRun);
+  assert.deepEqual(await cancelRoutineRun(at(fake,adsProfile),{id:routine.id}),{state:'none'});
+  for(const end of [...fake.settings.cronHeld]) end();
  } finally { await fake.close(); }
 });
