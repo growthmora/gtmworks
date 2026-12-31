@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import { ToastHost, toast } from '@/app/toast';
 import { SettingsFrame } from '@/app/settings-page-frame';
@@ -327,4 +327,19 @@ test('Ctrl+Z stays with a field written in since the toast came, with an open wh
  toast('The Task is done', { action: { label: 'Open', run } }); await expect.element(screen.getByRole('status')).toMatchTextContent(/The Task is done/);
  expect(undoKey(document.body)).toBe(false);
  expect(run).toHaveBeenCalledTimes(1);
+});
+
+test('on a phone, a long line wraps beside its action and the action’s word stays whole (#4107)', async () => {
+ const { innerWidth: width, innerHeight: height } = window;
+ await page.viewport(390, 844);
+ try {
+  await show(null);
+  toast('You are no longer a member of this company.', { action: { label: 'Reload', run: () => {} } });
+  await onPage();
+  const action = document.querySelector<HTMLElement>('.toast__act')!;
+  // The word is drawn on one line, beside a line long enough to wrap: the toast is taller than the word.
+  const word = document.createRange(); word.selectNodeContents(action);
+  expect(word.getClientRects()).toHaveLength(1);
+  expect(document.querySelector('.toast')!.getBoundingClientRect().height).toBeGreaterThan(action.getBoundingClientRect().height * 1.5);
+ } finally { await page.viewport(width, height); }
 });
