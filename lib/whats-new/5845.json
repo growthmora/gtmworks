@@ -1,0 +1,8 @@
+{
+  "issue": 5845,
+  "date": "2026-12-31",
+  "en": {
+    "title": "An Agent's details say when its log can't be read",
+    "body": "Beside a chat, Latest activity and the Log tab no longer look empty when the Agent's log could not be read: they say so, with Try again."
+  }
+}

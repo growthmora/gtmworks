@@ -50,6 +50,9 @@ const ReadyMade=later(()=>import('@/app/ready-made'),file=>file.default);
 
 // An Agent's details, or their read on its way: the panel is drawn at once and takes them as they land (decision 0042).
 type Details=AgentDetailsView|Promise<AgentDetailsView>;
+// A picked Agent's details. The server action is loaded only when an Agent is picked, so the chat's own bundle and its
+// tests never load it.
+const readPicked=(company:string,agent:string,slug:string)=>import('@/app/agent-details-actions').then(({pickedAgentDetails})=>pickedAgentDetails(company,agent,slug));
 // An Agent's details while they are read.
 const reading:AgentDetailsView={status:'idle',tab:'activity',tabs:{activity:null,tasks:null,files:null,memory:null,log:null}};
 
@@ -110,16 +113,18 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  // the page's first one is, and what the read gives takes its place when it arrives. One that could not be read (`unread`)
  // leaves the chat without details, and so without the buttons that show them (#4548), until the Agent is picked again.
  const [pickedDetails,setPickedDetails]=useState<Record<string,AgentDetailsView>>({});
+ const keepPicked=useCallback((agent:string,view:AgentDetailsView)=>setPickedDetails(held=>({...held,[agent]:view})),[]);
  const [unread,setUnread]=useState<string|null>(null);
  const wanted=picked&&!agents.find(choice=>choice.agent.id===picked)?.details&&!pickedDetails[picked]?picked:null;
  useEffect(()=>{
   if(!wanted) return;
   let gone=false;
-  // The server action is loaded only when an Agent is picked, so the chat's own bundle and its tests never load it.
-  void import('@/app/agent-details-actions').then(({pickedAgentDetails})=>pickedAgentDetails(company,wanted,slug)).then(view=>{ if(gone) return; if(view) setPickedDetails(current=>({...current,[wanted]:view})); else setUnread(wanted); }).catch(()=>{ if(!gone) setUnread(wanted); });
+  void readPicked(company,wanted,slug).then(view=>{ if(gone) return; if(view) keepPicked(wanted,view); else setUnread(wanted); }).catch(()=>{ if(!gone) setUnread(wanted); });
   return ()=>{ gone=true; };
- },[wanted,company,slug]);
+ },[wanted,company,slug,keepPicked]);
  const current=shown.agent;
+ // Try again in a picked Agent's details (#5845) reads them again; one that brings none leaves what is drawn.
+ const rereadPicked=current&&!shown.details&&pickedDetails[current.id]?async()=>{ const view=await readPicked(company,current.id,slug).catch(()=>null); if(view) keepPicked(current.id,view); }:undefined;
  const shownDetails=shown.details??(current?pickedDetails[current.id]??(current.id===wanted&&wanted!==unread?reading:null):null);
  // The Agent the box's words call (#3238), as the send reads them: the first message goes to it, so the private line and
  // the box name it before Send. A project's message stays with its Agent, so it names no other there. Once a send is on
@@ -257,7 +262,7 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
     {/* The place of the usage line the Conversation draws under its box (app/conversation/composer.tsx), so the box stays where it is as a first message turns this page into one. */}
     {current&&<p className="chat-usage" aria-hidden="true">{'\u00a0'}</p>}</div>
   </div>
-  {current&&shownDetails&&<AgentDetails key={current.id} panel={panel} agent={current} details={shownDetails} tab={current.id===agent?.id?tab:undefined} slug={slug} suggest={writer?text=>box.current?.fill(text):undefined} pen={writer&&(!!projectId||newAgent)}/>}
+  {current&&shownDetails&&<AgentDetails key={current.id} panel={panel} agent={current} details={shownDetails} tab={current.id===agent?.id?tab:undefined} slug={slug} suggest={writer?text=>box.current?.fill(text):undefined} reread={rereadPicked} pen={writer&&(!!projectId||newAgent)}/>}
   {agent&&isNew&&<OpenedMark company={company} agent={agent.id}/>}
   {/* The Agent picked from the chips is this page's Agent for the Shell too: the search box's Ask names it (#1476). */}
   {picked&&<PageMarks agent={picked}/>}

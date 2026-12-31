@@ -15,7 +15,7 @@ import nextConfig from '../next.config.mjs';
 //  - a hook is a call whose name is `use` followed by a capital or a digit (#2829), so a member named otherwise that calls
 //    one (`store = {use: () => useSyncExternalStore(…)}`) is called as a plain function: `store.use()` in a render is
 //    kept from the first draw and never sees the store change. Name the hook `useStore` and export it on its own.
-const roots = ['app', 'components', 'lib'];
+const roots = ['app', 'components', 'device', 'lib'];
 const files = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
  const path = `${dir}/${entry.name}`;
  return entry.isDirectory() ? files(path) : /\.tsx?$/.test(entry.name) ? [path] : [];

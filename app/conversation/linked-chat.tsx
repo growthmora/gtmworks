@@ -112,7 +112,7 @@ const linkableHere=(id:string,listed:{id:string}[]|null|undefined)=>id.startsWit
 // "Link a conversation…" (#3706; design-reference-layout r10-homes: the + menu's picker, CRITIQUE Fix 1): the person's own
 // Conversations and the Team chats of the Agents they may talk to, never anyone else's private words. A row links it as
 // a dragged row does; Escape or Cancel closes it. The newest are offered, then every one of them by its title: the sidebar's
-// list until the Shell's read of them all is back.
+// list until the frame's read of them all is back.
 const pickedAtOnce=12;
 export function LinkChatPicker({conversation,agents,close}:{conversation:string,agents:{id:string,name:string}[],close:(focus:boolean)=>void}) {
  const {t}=useI18n(); const listed=useOwnSidebarChats(); const menu=useRef<HTMLDivElement>(null); const field=useRef<HTMLInputElement>(null);

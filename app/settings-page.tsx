@@ -35,7 +35,7 @@ import { AddonsSection } from './settings-addons';
 import { AboutSection } from './settings-about';
 import { AssistantsWithAccess, CompanyAssistants } from './settings-assistants';
 import { YourProfile } from './settings-profile';
-import { DensityChoice, DeviceNotifications, PlanBoardChoices, LeaveAccount, BehaviourChoices } from './settings-account-parts';
+import { DensityChoice, DeviceAppSwitch, DeviceNotifications, PlanBoardChoices, LeaveAccount, BehaviourChoices } from './settings-account-parts';
 import { PersonFace } from './person-face';
 
 type T=import('@/lib/i18n.mjs').I18n['t'];
@@ -163,6 +163,7 @@ function AccountSection({t,slug,userId,company,role,data:{personName,note,choice
    ?canWrite&&<section className="dp-sec" aria-labelledby="sov-assistants"><h4 className="dp-label" id="sov-assistants">{t('settingsAssistants')}</h4><div className="panel-card"><p className="panel-empty" role="alert">{t('settingsAssistantsUnread')} <SettingsReadAgain/></p></div></section>
    :<AssistantsWithAccess assistants={assistants} usesUnread={usesUnread} canSetUp={canWrite}/>}
   <DensityChoice/>
+  <DeviceAppSwitch slug={slug}/>
   <BehaviourChoices person={userId} initial={choices}/>
   {/* This browser's notifications (#4439): the Plan board's, an Administrator's alerts, and an Agent's answers (#5081) to anyone. */}
   {(planBoard||push)&&<DeviceNotifications slug={slug} alerts={administrator} person={userId} answers={push?choices?.answersTold??null:undefined}/>}

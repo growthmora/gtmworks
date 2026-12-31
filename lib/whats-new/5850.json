@@ -1,0 +1,8 @@
+{
+  "issue": 5850,
+  "date": "2026-12-31",
+  "en": {
+    "title": "A Task an update interrupted goes on",
+    "body": "A Task an Agent was working on when an update replaced its Engine stayed running for ever; it is now started again, and the Tasks earlier updates left that way are freed at this one."
+  }
+}

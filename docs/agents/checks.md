@@ -84,6 +84,10 @@ As an Engine starts, `scripts/engine-after-stop.sh` ends the leases its dead pro
 the files root took. It names two tables of the Engine's own store. The pull request that bumps the pin runs
 `sh docs/engine-probes/after-stop/run.sh` (about two minutes); it exits non-zero when an answer changed.
 
+It also releases, through Hermes's own reclaim, the Tasks a container of another host name was running (#5850). The same pull
+request runs `sh docs/engine-probes/replaced-engine/run.sh` (about two and a half minutes): a Task whose Engine's container is made again
+while its worker runs goes on. It exits non-zero when an answer changed.
+
 ## Every Engine pin bump: the whole call a request asks about
 
 Run `sh docs/engine-probes/asked-calls/run.sh` (about two minutes, #5144). gtmworks's plugin knows the call by the rule key and the queue of the Engine's own code; when either changed, a card falls back to the Engine's cut text and says so.
@@ -103,6 +107,8 @@ A standing permission holds in one Routine's own Run (#5427, ADR 0100). gtmworks
 ## Every Engine pin bump: an App reaching the open Conversations
 
 An App connected for an Agent reaches its private Conversations, its Team chat and its Runs' sessions on their next turn through three different refreshes of the Engine (#2253, #4450), each an Engine internal. The pull request that bumps the pin runs `sh docs/engine-probes/app-reload/run.sh` on the new image (about a minute and a half); it exits non-zero when an answer changed.
+
+An App the Engine left half connected at its start is connected by gtmworks's plugin at the next turn (#5851), by five Engine internals. The pull request that bumps the pin runs `sh docs/engine-probes/half-connected/run.sh` on the new image (about a minute); it exits non-zero when an answer changed, or when the Engine starts its loop another way: then read whether the plugin's part (`servers.py`, `_let_go`) can go, as `docs/engine-probes/half-connected.md` says.
 
 ## Deploying
 

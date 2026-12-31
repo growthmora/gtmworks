@@ -1,6 +1,6 @@
 // The cookies that keep the panels beside a page as the person left them on this device: the side panel folded or open
 // (#3701), one for the Work pages, folded unless the person opened it, and one for every other page, open unless they folded
-// it. The Shell reads them to draw the first frame (app/shell.tsx), so a reload moves nothing, and the frame writes them when
+// it. They are read to draw the first frame (app/c/[slug]/frame-read.ts), so a reload moves nothing, and the frame writes them when
 // the person changes one (app/frame.tsx).
 // `details` keeps the Agent's details beside a chat as the person left it (#4171), one choice for every chat, open by default;
 // app/details-panel.tsx writes it.

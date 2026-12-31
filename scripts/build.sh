@@ -7,7 +7,9 @@ cd "$(dirname "$0")/.."
 # The build's own identity (#3525, lib/build-identity.mjs): one for this build and every worker it starts, fresh unless
 # the caller names one.
 export NEXT_DEPLOYMENT_ID=${NEXT_DEPLOYMENT_ID:-$(node lib/build-identity.mjs fresh)}
-if [[ ${NEXT_SKIP_CHECKS:-} != true ]]; then npx --no-install eslint app components lib proxy.ts; fi
+if [[ ${NEXT_SKIP_CHECKS:-} != true ]]; then npx --no-install eslint app components device lib proxy.ts; fi
 npx --no-install next build
+# The Device app's files (#5783), which go out with the app's own static files, after Next has made that folder afresh.
+npx --no-install vite build --config device/vite.config.mts --logLevel warn
 # Its scripts and stylesheets, packed once here instead of for every browser that asks (#4510).
 exec node scripts/pack-files.mjs

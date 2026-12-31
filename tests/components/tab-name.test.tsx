@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import Page from '@/app/page-frame';
 import { publishUnread, TabTitle } from '@/app/unread-count';
 import { CardWindow } from '@/app/card-window';
@@ -38,26 +38,17 @@ beforeEach(() => { listed.chats = undefined; renaming.length = 0; document.title
 afterEach(() => { publishUnread(0); vi.unstubAllGlobals(); });
 const tab = () => expect.poll(() => document.title);
 
-// A Company's page as the server draws it. It awaits nothing, so it is called here as the server calls it.
-const serverPage = Page;
-function Drawn(props: ComponentProps<typeof Page>) {
- const made = serverPage(props); const key = JSON.stringify([props.title, props.tabName, props.crumbs]);
- const [drawn, setDrawn] = useState<{ key: string, page: ReactNode }>();
- useEffect(() => { void made.then(page => setDrawn(held => held?.key === key ? held : { key, page })); });
- return drawn?.page;
-}
-
 test('a page is named by its title, by its last crumb, or by what it asks; the count stays in front of each', async () => {
- const screen = await render(<><TabTitle/><Drawn title="All conversations">{null}</Drawn></>);
+ const screen = await render(<><TabTitle/><Page title="All conversations">{null}</Page></>);
  await tab().toBe('All conversations · gtmworks');
  publishUnread(2);
  await tab().toBe('(2) All conversations · gtmworks');
  // Next writes its own title on a page move: it is written over again.
  document.title = 'gtmworks';
  await tab().toBe('(2) All conversations · gtmworks');
- await screen.rerender(<><TabTitle/><Drawn title="Skills" crumbs={[{ label: 'Skills', href: '/c/acme/skills' }, { label: 'Copywriting' }]}>{null}</Drawn></>);
+ await screen.rerender(<><TabTitle/><Page title="Skills" crumbs={[{ label: 'Skills', href: '/c/acme/skills' }, { label: 'Copywriting' }]}>{null}</Page></>);
  await tab().toBe('(2) Copywriting · gtmworks');
- await screen.rerender(<><TabTitle/><Drawn title="Settings" tabName="Members">{null}</Drawn></>);
+ await screen.rerender(<><TabTitle/><Page title="Settings" tabName="Members">{null}</Page></>);
  await tab().toBe('(2) Members · gtmworks');
  // A page left says nothing, and the count stays on the app's own name.
  await screen.rerender(<TabTitle/>);
