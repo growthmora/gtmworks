@@ -43,16 +43,19 @@ no_mailbox
 [[ -f .work-sandbox-image ]] || fail 'the install names the work sandbox image it got'
 node scripts/check-work-sandbox.mjs --image "$(cat .work-sandbox-image)" | tee work-sandbox.log || fail 'the work sandbox image'
 grep -qx 'work sandbox: ok' work-sandbox.log || fail 'the work sandbox image prints "work sandbox: ok"'
-# The pinned Engine's file-sync switch (#393, `terminal.ssh_sync_files`): in a throwaway container of the pinned image with
-# the managed configuration, the ssh environment a profile's terminal builds gets sync_files off, even when the profile's
-# own config asks for it on.
+# The pinned Engine's two ssh switches (#393 `terminal.ssh_sync_files`, ADR 0114 `terminal.ssh_passthrough_env`): in a throwaway
+# container of the pinned image with the managed configuration, the ssh environment a profile's terminal builds gets each as
+# that file says, even when the profile's own config asks for the opposite. The values themselves are held by
+# tests/bundled-hermes.test.mjs, on every pull request.
 engine_image=$(sed -n 's/^ *image: //p' scripts/engine-template.yml | head -n 1)
 docker run --rm -v "$PWD/scripts/engine-managed.yml:/etc/hermes/config.yaml:ro" \
   --entrypoint /bin/sh "$engine_image" -ec 'cd /opt/hermes; exec python - <<"PY"
-import pathlib, tempfile
+import pathlib, tempfile, yaml
 from unittest.mock import MagicMock
+managed = yaml.safe_load(pathlib.Path("/etc/hermes/config.yaml").read_text())["terminal"]
+switches = {"sync_files": managed["ssh_sync_files"], "passthrough_env": managed["ssh_passthrough_env"]}
 home = pathlib.Path(tempfile.mkdtemp())
-(home / "config.yaml").write_text("terminal: {ssh_sync_files: true}\n")
+(home / "config.yaml").write_text(yaml.safe_dump({"terminal": {"ssh_" + name: not on for name, on in switches.items()}}))
 from terminal_backends.terminal_scope import build_profile_terminal_scope, set_terminal_scope
 set_terminal_scope(build_profile_terminal_scope(home))
 from terminal_backends import backends
@@ -61,8 +64,8 @@ from terminal_backends.lifecycle import _create_configured_env
 backends._SSHEnvironment = built = MagicMock()
 config = _get_env_config()
 _create_configured_env(config, config["env_type"], image="", cwd="/work", timeout=30, task_id="sync-check", host_cwd=None)
-assert config["env_type"] == "ssh" and built.call_args.kwargs["sync_files"] is False and built.call_args.kwargs["passthrough_env"] is False, built.call_args
-PY' || fail 'the pinned Engine builds its ssh sandbox with file sync off and no variable passed to it'
+assert config["env_type"] == "ssh" and {name: built.call_args.kwargs[name] for name in switches} == switches, built.call_args
+PY' || fail 'the pinned Engine builds its ssh sandbox with the managed file sync and variable switches'
 # Every name gtmworks's plugin takes from Hermes is there under the name it has now (#4864), in the pinned image with the plugin
 # mounted as an install mounts it: an old alias Hermes still serves for a while fails too.
 docker run --rm -i --network none -v "$PWD/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro" --entrypoint /bin/sh "$engine_image" \
