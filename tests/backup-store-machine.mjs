@@ -170,6 +170,8 @@ export async function machineFor(t,{empty=false,bucket=null}={}) {
 export async function bucketFor(t) {
  const folder=mkdtempSync(join(tmpdir(),'gtmworks-bucket-'));
  t.after(()=>rmSync(folder,{recursive:true,force:true}));
+ // Made here first: a hook at the hold writes it as root, and one root made could not be written by this test's own user.
+ writeFileSync(join(folder,'s3-mode'),'');
  const child=spawn(process.execPath,[join(root,'tests/s3-store.mjs'),folder],{stdio:'inherit'});
  t.after(()=>child.kill());
  await until(()=>existsSync(join(folder,'s3-port')) && readFileSync(join(folder,'s3-port'),'utf8'),'the bucket to listen');
