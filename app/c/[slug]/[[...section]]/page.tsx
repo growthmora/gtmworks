@@ -11,9 +11,10 @@ import { approvalQueue, doneQueue, questionsWaiting } from '@/lib/approval-queue
 import { canCreateCard } from '@/lib/card-permissions.mjs';
 import { pageAlert } from '@/lib/page-alert.mjs';
 import Home from './home';
-import Skills, { mayAddSkill, skillsHead } from './skills';
+import Skills, { skillsHead } from './skills';
 import Library from './library';
-import { companySkillsPage, companySkillWriters } from '@/lib/company-skill-items';
+import { libraryScreen, skillsScreen } from './screen-read';
+import { drawnFrom } from '@/lib/screen-read';
 import Board from './board';
 import { WorkTabs } from '@/app/work-tabs';
 import Waiting from './waiting';
@@ -32,6 +33,17 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  if(section==='projects') redirect(`/c/${slug}/work/kanban`);
  // The Marketing board became the Kanban board at work/kanban (#2154): an old link keeps the Task it had open.
  if(section==='work/board') { const kept=new URLSearchParams(asked.card?{card:asked.card}:{}).toString(); redirect(`/c/${slug}/work/kanban${kept?`?${kept}`:''}`); }
+ // Skills and the Library are each drawn from their screen's read (./screen-read.ts, #5787), which GET /api/screens/skills
+ // and /api/screens/library answer too.
+ if(section==='skills') {
+  const {person,data}=drawnFrom(await skillsScreen({slug,add:asked.add!==undefined})), title=t(sections.skills);
+  const head=skillsHead({slug,title,canAdd:data.canAdd,adding:data.adding});
+  return <Page title={title} crumbs={head.crumbs} actions={head.actions}><main className="content"><Skills person={person} slug={slug} read={data}/></main></Page>;
+ }
+ if(section==='library') {
+  const {data}=drawnFrom(await libraryScreen({slug}));
+  return <Page title={t(sections.library)}><main className="content"><Library key={data.company} slug={slug}/></main></Page>;
+ }
  const db=await supabase(); const reader=await companyReader(slug);
  // Signing in returns to the page asked for, with Settings' own state (section, agent, period), the Task
  // open over the board (card) and the board itself (#5171) kept, so a link to Settings, Subscription and models or to a Task opens there; other query
@@ -71,15 +83,6 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
   const plan=await db.rpc('addons_on',{c:company.id}).then(({data})=>Array.isArray(data)&&data.includes('plan-board')?`/c/${slug}/${catalogueAddon('plan-board')?.path??'plan'}`:null,()=>null);
   return <Page title={title} tabs={<WorkTabs slug={slug} plan={!!plan}/>} holds={{tools:true}} actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content" data-kanban><Board key={company.id} company={company.id} name={company.name} slug={slug} writer={canCreate} manager={manage} admin={canOwner} me={user.id} creating={section==='work/new'} plan={plan}/></main></Page>;
  }
- // The Skills page (#2039): its list, or Add a skill (`?add`) for a person who may add one, which reads no Agent's Skills.
- if(section==='skills') {
-  const writers=manage?await companySkillWriters(company.id):[];
-  const canAdd=mayAddSkill(writers,canOwner);
-  const adding=asked.add!==undefined&&canAdd;
-  const agents=adding?null:await companySkillsPage(company.id);
-  const head=await skillsHead({slug,title,canAdd,adding});
-  return <Page title={title} crumbs={head.crumbs} actions={head.actions}><main className="content"><Skills company={company.id} person={user.id} slug={slug} agents={agents} writers={writers} manage={manage} owner={canOwner} adding={adding}/></main></Page>;
- }
  const message=pageAlert(asked.message,t);
  if(section==='approvals') {
   const [{items,available},done,left]=await Promise.all([approvalQueue(db,company.id,user.id,role),doneQueue(db,company.id,user.id),questionsWaiting(db,company.id)]);
@@ -93,5 +96,5 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
    people={{slug}}/>}</main></Page>;
  }
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({waiting,available})=>available?waiting:null):null;
- return <Page title={title}><main className="content">{section==='library'?<Library key={company.id} slug={slug}/>:section==='home'?<Home slug={slug} companyId={company.id} companyName={company.name} waitingRows={waitingRows} role={role}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
+ return <Page title={title}><main className="content">{section==='home'?<Home slug={slug} companyId={company.id} companyName={company.name} waitingRows={waitingRows} role={role}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
 }

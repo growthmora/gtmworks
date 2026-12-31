@@ -37,8 +37,10 @@ export async function companyAsked() {
   companies:[{id:company,slug:'saltmarsh',name:'Saltmarsh',work_mode:null,logo:null},{id:elsewhere,slug:'elsewhere',name:'Elsewhere',work_mode:null,logo:null}],
   members:[...['owner','manager','contributor','viewer'].map(role=>member(role,company,role)),member('stranger',elsewhere,'owner')],
   people:Object.entries(people).map(([who,id])=>({id,name:names[who],photo:null,username:null,reduce_motion:false,show_suggestions:true})),
-  hermes_agents:[{id:agent,company_id:company,connection_id:randomUUID(),name:'Mira',is_default:true,requested_by:null,requester_opened_at:null}],
-  conversations:[],
+  hermes_agents:[{id:agent,company_id:company,connection_id:randomUUID(),name:'Mira',is_default:true,requested_by:null,requester_opened_at:null,created_at:null,profile,own:false}],
+  conversations:[],company_log:[],
+  // Each Agent's state for the reader, as public.agent_face_states answers it.
+  agent_faces:[],
  });
  /** The tables and functions that do not answer. @type {Set<string>} */ const down=new Set();
  /** What the database was asked, by name. @type {string[]} */ let asked=[];
@@ -47,7 +49,9 @@ export async function companyAsked() {
   const of=(/** @type {string} */ at)=>rows.members.some(row=>row.company_id===at&&row.person_id===person);
   const answers=/** @type {Record<string,(given:any)=>unknown>} */({
    session_person:()=>({id:person}),is_install_owner:()=>false,touch_member_activity:()=>null,
-   company_app_agents:({c})=>of(c)?[{agent,name:'Mira',connection:null,profile,main:true,own:false}]:[],
+   company_app_agents:({c})=>of(c)?rows.hermes_agents.filter(row=>row.company_id===c).map(row=>({agent:row.id,name:row.name,connection:null,profile:row.profile,main:row.is_default,own:row.own})):[],
+   company_engine_target:({c})=>of(c)?[{profile,profiles:rows.hermes_agents.map(row=>row.profile)}]:[],
+   agent_face_states:({c})=>of(c)?rows.agent_faces:[],
    former_member_names:({c})=>c===company&&of(c)?[{person_id:people.left,name:names.left}]:[],
    removed_company:({target_slug})=>person===people.left&&target_slug==='saltmarsh'?'Saltmarsh':null,
   });
@@ -57,11 +61,11 @@ export async function companyAsked() {
    from:(/** @type {string} */ table)=>{
     asked.push(table);
     let found=rows[table].filter(row=>table==='companies'?of(row.id):table==='people'?row.id!==people.left:of(row.company_id)), one=false;
-    const query=/** @type {any} */({select:()=>query,order:()=>query,not:()=>query,
+    const query=/** @type {any} */({select:()=>query,order:()=>query,not:()=>query,or:()=>query,limit:(/** @type {number} */ most)=>query.range(0,most-1),
      eq:(/** @type {string} */ column,/** @type {unknown} */ value)=>{ found=found.filter(row=>row[column]===value); return query; },is:(/** @type {string} */ column,/** @type {unknown} */ value)=>query.eq(column,value),
      in:(/** @type {string} */ column,/** @type {unknown[]} */ values)=>{ found=found.filter(row=>values.includes(row[column])); return query; },
      range:(/** @type {number} */ from,/** @type {number} */ to)=>{ found=found.slice(from,to+1); return query; },single:()=>{ one=true; return query; },
-     then:(/** @type {(answer:unknown)=>unknown} */ done)=>Promise.resolve(down.has(table)?failed:{data:one?found[0]??null:found,error:null,status:200}).then(done)});
+     then:(/** @type {(answer:unknown)=>unknown} */ done)=>Promise.resolve(down.has(table)?failed:{data:one?found[0]??null:found,count:found.length,error:null,status:200}).then(done)});
     return query;
    },
   };
