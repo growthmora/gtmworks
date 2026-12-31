@@ -108,6 +108,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 
 ## The page
 
+What a Conversation, a new chat and the Team chat each are around the chat (the title, the marks, the top bar) is `screen.tsx` beside its page, which the page and the Device app both draw (#5791).
 `app/c/[slug]/conversations/[id]/conversation.tsx` and `app/conversation-thread.tsx` only re-export the parts below, so the routes and the tests import what they did. Each part is a file of `app/conversation/`.
 
 | Part | Component | Stylesheet |

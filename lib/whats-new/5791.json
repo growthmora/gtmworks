@@ -1,0 +1,5 @@
+{
+ "issue": 5791,
+ "date": "2026-12-31",
+ "en": { "title": "Your chats open from your own device too", "body": "With Device app turned on in Settings › Your account, a Conversation, a new chat and the Team chat open from files your browser keeps, and moving between them asks the server for no page." }
+}
