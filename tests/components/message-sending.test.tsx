@@ -654,6 +654,118 @@ test('a message that waited in the Engine\'s queue when the Engine restarted sta
  expect(turnOf('Add the budget table')).toHaveLength(1);
 });
 
+// A message with a file waits in the Engine's queue, which a restart loses; with the page closed by then, the browser that
+// sent it is all that holds its words. Opened again in a new tab (no sessionStorage), the chat says so, and sends nothing.
+const reopened = async (session: ConversationRecord['messages']) => {
+ let posts = 0; let open = true;
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) return never();
+  if (init?.method === 'POST') { posts++; return Promise.resolve(Response.json({ conversation: 'cv-2', run: 't-queued', queued: true, engine: true })); }
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return Promise.resolve(found(open ? [before, hello] : session));
+ });
+ const chat = talk([before, hello]);
+ const page = () => <div className="gw"><ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={chat.conversation} title="" writer person="p-1" personName="Omar">
+  <EngineLoaded initial={{ ...chat, messages: [] }} team={false}/></ConversationView><ToastHost/></div>;
+ const screen = await render(page());
+ await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Add the budget table');
+ await pick([new File(['total'], 'brief.txt', { type: 'text/plain' })]);
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.poll(() => posts).toBe(1);
+ await expect.poll(() => localStorage.getItem('gtmworks:queued') ?? '').toContain('brief.txt');
+ await screen.unmount(); sessionStorage.clear(); open = false;
+ return { screen: await render(page()), posts: () => posts };
+};
+const store = () => localStorage.getItem('gtmworks:queued') ?? '';
+const unsent = () => document.querySelector('[data-outcome="unsent"]')?.textContent ?? null;
+
+test('a message with a file that the Engine lost while its page was closed is not sent when the chat opens again, until its person deletes it', async () => {
+ onTestFinished(() => localStorage.clear());
+ const { screen, posts } = await reopened([before, hello]);
+ await expect.poll(unsent, { timeout: 10000 }).toContain('Not sent');
+ expect(unsent()).toContain('brief.txt');
+ expect(turnOf('Add the budget table')).toHaveLength(1);
+ await screen.getByRole('button', { name: 'Put it in the box', exact: true }).click();
+ await expect.element(screen.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('Add the budget table');
+ await expect.poll(unsent).toBeNull();
+ expect(posts(), 'nothing is sent on its own').toBe(1);
+});
+
+test.each([
+ ['ran, merged with another message', { ...before, id: 9, row: 9, body: 'And the dates\n\nAdd the budget table' }],
+ ['still waits in the queue', { ...before, id: 9, body: 'Add the budget table', queued: true as const }],
+] as const)('a message with a file that %s is not drawn as not sent when the chat opens again', async (_, row) => {
+ onTestFinished(() => localStorage.clear());
+ await reopened([{ ...before, row: 1 }, hello, row]);
+ await expect.poll(() => turnOf('Add the budget table').length).toBe(1);
+ await new Promise(done => setTimeout(done, 500));
+ expect(unsent()).toBeNull();
+ expect(store().includes('brief.txt'), 'kept while it waits, let go once it ran').toBe(!!('queued' in row));
+});
+
+test('its Delete takes a lost message away for good', async () => {
+ onTestFinished(() => localStorage.clear());
+ const { screen } = await reopened([before, hello]);
+ await screen.getByRole('button', { name: 'Delete', exact: true }).click();
+ await expect.poll(unsent).toBeNull();
+ expect(turnOf('Add the budget table')).toHaveLength(0);
+ expect(store()).not.toContain('brief.txt');
+});
+
+test('a Stop told by the live read lets the kept message go', async () => {
+ onTestFinished(() => localStorage.clear());
+ let write!: (line: object) => void; let close!: () => void;
+ const live = new ReadableStream<Uint8Array>({ start(controller) {
+  write = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`));
+  close = () => controller.close();
+ } });
+ let liveReads = 0;
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) return ++liveReads === 1 ? Promise.resolve(new Response(live)) : Promise.resolve(new Response(`${JSON.stringify({ end: 'none' })}\n`));
+  if (init?.method === 'POST') return Promise.resolve(Response.json({ conversation: 'cv-2', run: 't-queued', queued: true, engine: true }));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return Promise.resolve(found([before, hello]));
+ });
+ const chat = talk([before, hello]);
+ const screen = await render(<div className="gw"><ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={chat.conversation} title="" writer person="p-1" personName="Omar">
+  <EngineLoaded initial={{ ...chat, messages: [] }} team={false}/></ConversationView></div>);
+ await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Add the budget table');
+ await pick([new File(['total'], 'brief.txt', { type: 'text/plain' })]);
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.poll(store).toContain('brief.txt');
+ write({ run: 't-running', steps: [], now: null });
+ write({ end: 'ended', run: 't-running', outcome: 'stopped', dropped: ['t-queued'] }); close();
+ await expect.poll(store).not.toContain('brief.txt');
+});
+
+// A link is kept whole, so Send again sends the message as it was. What another tab keeps after this page opened is that
+// tab's, and this page's older read of the session says nothing of it.
+test('a lost message with a link alone is sent again as it was, and one kept after the page opened is not judged', async () => {
+ onTestFinished(() => localStorage.clear());
+ const chat = talk([before, hello]);
+ const waiting = (key: string, text: string) => ({ key, run: `t-${key}`, text, at, after: 0, files: [], links: ['https://example.com/plan'], chats: [] });
+ localStorage.setItem('gtmworks:queued', JSON.stringify({ person: 'p-1', queues: { [chat.conversation.id]: { entries: [], paused: false, waiting: [waiting('k1', 'Read the plan')] } } }));
+ const posts: string[] = [];
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) return never();
+  if (init?.method === 'POST') { posts.push(String(init.body)); return never(); }
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return Promise.resolve(found([before, hello]));
+ });
+ const screen = await render(<div className="gw"><ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={chat.conversation} title="" writer person="p-1" personName="Omar">
+  <EngineLoaded initial={{ ...chat, messages: [] }} team={false}/></ConversationView></div>);
+ await expect.poll(unsent, { timeout: 10000 }).toContain('Not sent');
+ expect(unsent(), 'nothing to add again').not.toContain('Add these again');
+ const entry = JSON.parse(store()); entry.queues[chat.conversation.id].waiting.push(waiting('k2', 'Sent from another tab'));
+ localStorage.setItem('gtmworks:queued', JSON.stringify(entry)); window.dispatchEvent(new StorageEvent('storage', { key: 'gtmworks:queued' }));
+ await new Promise(done => setTimeout(done, 500));
+ expect(turnOf('Sent from another tab')).toHaveLength(0);
+ expect(posts, 'nothing is sent on its own').toHaveLength(0);
+ await screen.getByRole('button', { name: 'Send again', exact: true }).click();
+ await expect.poll(() => posts.length).toBe(1);
+ expect(JSON.parse(posts[0])).toMatchObject({ message: 'Read the plan', links: ['https://example.com/plan'] });
+});
+
 // #4565: a press on a button of a page in a reply goes from the tab it was made in, and sent again after its answer was lost
 // it is a press still, so its words never go as the person's own.
 const plans = '```html title="plans.html"\n<button data-hermes-send="Pick B">B</button>\n```';

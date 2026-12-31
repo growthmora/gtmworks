@@ -47,6 +47,7 @@ import { useTypedRetry } from '@/app/conversation/typed-retry';
 import { useBroughtToNewest } from '@/app/chat-told';
 import { useReaderPlace } from '@/app/conversation/scroll-place';
 import { useAskAgain } from '@/app/conversation/ask-again';
+import { keptSend, useWaitingKept } from '@/app/conversation/waiting-kept';
 import { useAtWork } from '@/app/conversation/left-at';
 
 // The transcript once its record is read, in place of the placeholder.
@@ -101,7 +102,10 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  };
  // The Turn that first message started, followed by its name (#1511).
  const [handedTurn]=useState(()=>sentTurn(conversation.id));
- const run=useEngineRun(company,conversation.id,open,engine.endRead,replyWait.runEnded,handedHere,end,claim,steerMoved,handedTurn,limited,chat.filing);
+ // What waited in the Engine's queue with files or links when this page was closed, and the chat no longer holds (./waiting-kept.ts).
+ const waited=useWaitingKept(person??'',personName??'',conversation.id,sentHereList,engine.page,engine.answered);
+ const letGo=(turn:string|null,lost?:boolean,key?:string,stopped?:boolean)=>{ if(stopped&&turn) waited.forget(turn); end(turn,lost,key); };
+ const run=useEngineRun(company,conversation.id,open,engine.endRead,replyWait.runEnded,handedHere,letGo,claim,steerMoved,handedTurn,limited,chat.filing);
  // A send a reload kept as queued behind a Turn (#1500) is the person's once no Turn is open: the Engine holds none.
  useEffect(()=>{ if(!run.following&&!run.working) settle(); },[run.following,run.working]); // eslint-disable-line react-hooks/exhaustive-deps
  // A Turn on the Engine's socket (#1473) that another tab of this person started is named by the sidebar's poll: this page,
@@ -301,7 +305,8 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
    if(card.state!=='open') return [message];
    return runFollowed?[]:[{...message,cards:[{kind:'reply' as const,card:{...card,state:'closed' as const}}]}];
   });
-  const keptEnded=sent.waiting.filter(message=>message.ended);
+  // A reload of this tab keeps a queued send as an ordinary message; one the chat lost is drawn as not sent instead.
+  const keptEnded=[...sent.waiting.filter(message=>message.ended&&!waited.lost.some(each=>each.run===message.run)),...waited.drawn];
   const activeSends=sent.waiting.filter(message=>!message.ended);
   // A turn the session holds with steps and no reply yet is the Run working now while the page follows it (#1408): its
   // live turn draws it, never as cut off. It is that Run's only while no person's message came after it, and one Try
@@ -329,7 +334,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
   const base=page?{...record,messages:[...merged,...pending],pending:false,asking:questioning?true as const:undefined,failed:!!ending,noModel:undefined,modelRefused:undefined,...ended,working:null,canStop:false,unread:undefined}:record;
   const usage=engine.usage??base.usage;
   return usage===base.usage?base:{...base,usage};
- },[record,drawnPage,queued,engine.usage,sent.waiting,elsewhere,ending,cause,owner,run.unfinished,run.asking,openRow,turnOpen,run.view?.run,run.steers,retryRuns,retriedCuts,replying]);
+ },[record,drawnPage,queued,engine.usage,sent.waiting,elsewhere,ending,cause,owner,run.unfinished,run.asking,openRow,turnOpen,run.view?.run,run.steers,retryRuns,retriedCuts,replying,waited.lost,waited.drawn]);
  // The live reply carries the Turn's words from its first. The words already drawn above an earlier question of this Turn
  // are taken out of it, so they stay above their own card once (#1637); a permission request's words stay in it, as their
  // session row has no card of its own.
@@ -467,8 +472,18 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  // The message a Run or Turn that did not finish answered: by the Run's stamp on its row, or the Engine's row number a
  // Turn on its socket names (#1473), or the message's uid (#4477).
  const answers=(message:Named|undefined,end:{run?:string,row?:number,uid?:string})=>!!message&&(message.run===end.run||end.row!==undefined&&sameMessage(message,end));
- const {asking,askAgain,resending,sendAgainOf}=useAskAgain({slug,company,conversation:conversation.id,writer,said,retried,remember:rememberRetry,
+ const {asking,askAgain,resending,sendAgainOf,resend}=useAskAgain({slug,company,conversation:conversation.id,writer,said,retried,remember:rememberRetry,
   cut:id=>setRetriedCuts(current=>new Set([...current,id])),follow:run.follow,sent:sentHereList,sending,release});
+ // Send again of a kept message: as it was where its links or linked chats are all it carried; with files, which are gone,
+ // its words go back into the box.
+ const againOf=(id:number)=>{
+  const held=keptSend(waited.lost,id);
+  if(!held) return sendAgainOf(id);
+  const {kept,send}=held;
+  if(!writer) return undefined;
+  if(kept.files.length) return ()=>{ suggest(kept.text); waited.forget(kept.key); };
+  return ()=>void resend(...send).then(sent=>{ if(sent) waited.forget(kept.key); });
+ };
  // Cancel of a retry at a rate limit's reset (#1493): the stop of the Turn it is, which the holder lets go with nothing
  // sent; its end on the live read then says the limit, under the person's message, with Try again.
  // Retry at the reset (#2520): a limit a day or more away schedules nothing on its own; the press schedules the retry for
@@ -498,7 +513,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
    card:run.asking&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,openRow)?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} agent={{id:conversation.agent_id??'',name:conversation.agent_name}} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle} drawWith={drawWith}/>:undefined}),
    ending:ending??undefined,stopped:ending&&!rateLimited&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,unfollowed:!!ending&&run.unfinished?.unfollowed===true,
    ...(run.retry?{retrying:{at:run.retry.at,cancel:()=>void cancelRetry()}}:{}),...(ending&&rateLimited?{limit:{...(run.unfinished?.resetsAt?{resets:run.unfinished.resetsAt}:{}),...(run.unfinished?.armable&&writer?{arm:()=>void armRetry()}:{})}}:{}),again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
-   retry:cutAgain&&!asking?()=>void askAgain():undefined,sendAgain:{of:sendAgainOf,busy:resending},question:run.asking?.card.kind==='question'&&!run.asking.settled&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,openRow)?run.asking.card.run:undefined}}
+   retry:cutAgain&&!asking?()=>void askAgain():undefined,sendAgain:{of:againOf,busy:resending},question:run.asking?.card.kind==='question'&&!run.asking.settled&&!sessionAheadOfLive(drawnPage?.messages??[],run.asking,openRow)?run.asking.card.run:undefined}}
    branching={{lines:branches.lines,ask:reply=>setBranchAsked(askedOf(drawnRecord.messages,reply,!engine.hasMore,branchIdOf(reply.id)))}} rerun={engine.mode==='engine'?rerunning.rerun:undefined} rerunning={!!rerunning.rerunning}/>}
   {branchAsked&&<BranchConfirm company={company} slug={slug} conversation={conversation.id} asked={branchAsked} agent={conversation.agent_name} close={()=>setBranchAsked(null)}/>}
   {noReply&&!ending&&<p className="note convo-status" role="alert" data-outcome="no-reply">{c('conversationNoReply')} <button type="button" className="link-btn" disabled={asking} onClick={()=>void askAgain()}>{c('conversationTryAgain')}</button></p>}
