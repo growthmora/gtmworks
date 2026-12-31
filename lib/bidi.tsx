@@ -91,6 +91,14 @@ export const ownDirection=(text:string):'rtl'|'ltr'|'auto'=>lineDirection(text)|
 export const named=(say:(key:string,...values:unknown[])=>string,key:string,...names:string[])=>
  <>{say(key,...names.map((_,index)=>`\u0000${index}\u0000`)).split(/\u0000(\d+)\u0000/).map((part,index)=>index%2?<bdi key={index}>{names[Number(part)]}</bdi>:part)}</>;
 
+// A page's title that is a sentence with a name in it, as its heads draw it. A head takes its direction from its own words and
+// isolates no name of its own (app/shell/widths.css), so here the sentence reads left to right and the name by its own words;
+// on a head held to one line the words after the name give way first, then the name, each at its own end (#4098).
+export const namedTitle=(say:(key:string,...values:unknown[])=>string,key:string,name:string)=>{
+ const [before,after]=say(key,'\u0000').split('\u0000');
+ return <span className="named-title">{before&&<span className="named-title__before">{before}</span>}<bdi>{name}</bdi><span className="named-title__after">{after}</span></span>;
+};
+
 // The right-to-left scripts this helper names; every other letter (`\p{L}`) is strong left to right.
 const rtlScript=/[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}\p{Script=Adlam}\p{Script=Hanifi_Rohingya}]/u;
 // The direction of a text's first strong letter, so a reply card sets `dir` once from its title (design-reference:

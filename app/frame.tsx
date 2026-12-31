@@ -255,7 +255,7 @@ export function usePageHolds({chat,board,card}:Changing) {
 // frame adds no second top bar and no page is drawn again. The page that lands fades in as any new page does.
 // `actions`: the page's own controls at the top bar's end (the Skills page's Add a skill, #2039). `back`: a phone's head
 // row Back button (Settings, #3950), hidden on a computer. `holds`: what the server knows the page holds.
-export function PageFrame({title,breadcrumb,actions,back,holds={},children}:{title:string,breadcrumb?:ReactNode,actions?:ReactNode,back?:ReactNode,holds?:PageHolds,children:ReactNode}) {
+export function PageFrame({title,breadcrumb,actions,back,holds={},children}:{title:ReactNode,breadcrumb?:ReactNode,actions?:ReactNode,back?:ReactNode,holds?:PageHolds,children:ReactNode}) {
  const {t}=useI18n();
  const {open,setOpen,covered,overlay,menu,opening}=useContext(DrawerContext);
  // The closed drawer's button says how many Conversations wait on the reader (#4434), else a dot for what finished since
