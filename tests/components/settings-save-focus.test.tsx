@@ -63,6 +63,9 @@ async function pressedWhileSaving(control: Locator, key: string, sent: () => num
  await expect.element(control).toHaveAttribute('aria-disabled', 'true');
  expect(control.element().hasAttribute('disabled')).toBe(false);
  expect(document.activeElement).toBe(control.element());
+ // The control waits from the press on; a send that comes after some steps of its own (a module read, the session) is
+ // waited for, so the second press is made of one that is out.
+ await expect.poll(sent).toBe(1);
  await userEvent.keyboard(key);
  expect(sent()).toBe(1);
 }
@@ -354,4 +357,6 @@ test('Your account: Save password keeps the focus while it is sent, and after a 
  await expect.element(screen.getByRole('alert')).toBeVisible();
  await expect.element(save).not.toHaveAttribute('aria-disabled');
  await expect.element(save).toHaveFocus();
+ // A second send would come as late as the first: none has.
+ expect(actions.updateUser).toHaveBeenCalledTimes(1);
 });
