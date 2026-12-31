@@ -38,5 +38,6 @@
   "removedFromCompany": "You’re no longer a Member of {0}.",
   "removedFromCompanyHint": "You can’t open its Agents, chats or settings. An Administrator can add you back.",
   "passwordTooLong": "Use at most 72 English letters and digits, or 36 Arabic letters.",
-  "linkNotChecked": "Couldn’t check this link. Check your connection and try again."
+  "linkNotChecked": "Couldn’t check this link. Check your connection and try again.",
+  "passwordSameAsOld": "That is already your password. Choose another one."
 }

@@ -14,7 +14,7 @@ const browserSupabase=async()=>(await import('@/lib/browser-supabase')).browserS
 // without it the form says the password was saved.
 export default function SetPasswordForm({done}:{done?:string}) {
  const {t}=useI18n();
- const [message,setMessage]=useState<{key:'passwordTooShort'|'passwordTooLong'|'passwordsDoNotMatch'|'couldNotSavePassword'|'passwordSaved'|'passwordNeedsVerificationCode'|'couldNotStartVerification'|'incorrectCodeTryAgain'|'sessionOther',saved?:boolean}|null>(null);
+ const [message,setMessage]=useState<{key:'passwordTooShort'|'passwordTooLong'|'passwordsDoNotMatch'|'couldNotSavePassword'|'passwordSameAsOld'|'passwordSaved'|'passwordNeedsVerificationCode'|'couldNotStartVerification'|'incorrectCodeTryAgain'|'sessionOther',saved?:boolean}|null>(null);
  const [pending,setPending]=useState(false);
  // Shown once the session turns out to need the second step: a verified authenticator and an aal1 session (a password
  // sign-in or a reset link). The auth service refuses the password from such a session on its own.
@@ -49,7 +49,7 @@ export default function SetPasswordForm({done}:{done?:string}) {
    if(error) {
     reportClientError('password',error,{stage:'update'});
     if(error.code==='insufficient_aal') setAskCode(true);
-    setMessage({key:error.code==='weak_password'?'passwordTooShort':error.code==='insufficient_aal'?'passwordNeedsVerificationCode':'couldNotSavePassword'});
+    setMessage({key:error.code==='weak_password'?'passwordTooShort':error.code==='insufficient_aal'?'passwordNeedsVerificationCode':error.code==='same_password'?'passwordSameAsOld':'couldNotSavePassword'});
    } else if(done) {window.location.replace(done);return;}
    else {form.reset();setMessage({key:'passwordSaved',saved:true});}
   } catch(error) { reportClientError('password',error,{stage:'update'}); setMessage({key:'couldNotSavePassword'}); }

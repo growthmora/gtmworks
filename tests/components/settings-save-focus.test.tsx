@@ -33,6 +33,8 @@ import SetPasswordForm from '@/app/set-password-form';
 import type { Routine } from '@/lib/engine.mjs';
 import { useVisitState } from '@/app/visit-state';
 import { openRows } from './open-rows';
+import { ChatOptions } from '@/app/conversation/chat-options';
+import { ConversationLabelsDialog, ConversationLabelsProvider } from '@/app/conversation-labels';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/switch.css';
@@ -720,3 +722,102 @@ test('An Agent\'s webhooks: Turn off and Turn on keep the focus on the button th
   page = server((url, init) => init.method === 'POST', () => ({ enabled: true, items }));
  }
 });
+
+test('An Agent\'s quick commands: adding one by Enter leaves the keyboard in the field it was typed in', async () => {
+ const page = server((url, init) => init.method === 'POST', () => ({ commands: [] }));
+ const screen = await render(en(<AgentQuickCommands company={company} agent="ag-1" owner/>));
+ const name = screen.getByRole('textbox').first(), target = screen.getByRole('textbox').nth(1);
+ await name.fill('weekly');
+ await target.fill('/plan week');
+ (target.element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(screen.getByRole('button', { name: 'Add' })).toHaveAttribute('aria-disabled', 'true');
+ await expect.element(target).toHaveFocus();
+ await userEvent.keyboard('{Enter}');
+ page.finish(json({ commands: [{ name: 'weekly', target: '/plan week' }] }));
+ await expect.element(screen.getByRole('button', { name: 'Remove /weekly' })).toBeVisible();
+ await expect.element(target).toHaveFocus();
+ expect(page.saves).toHaveBeenCalledTimes(1);
+});
+
+test('A chat\'s options: the model and the thinking level keep the focus while applied', async () => {
+ const options = { model: 'm-1', provider: 'p-1', reasoningEffort: 'medium', fast: false, showReasoning: false };
+ const found = { state: 'found', options, usage: {}, models: [{ provider: 'p-1', providerName: 'P', model: 'm-1' }, { provider: 'p-1', providerName: 'P', model: 'm-2' }] };
+ let page = server((url, init) => init.method === 'POST', () => found);
+ const screen = await render(en(<ChatOptions company={company} conversation="c-keyboard" writer refresh="1"/>));
+ await screen.getByRole('button', { name: 'This chat’s options' }).click();
+ for (const [at, value] of [[0, 'p-1/m-2'], [1, 'high']] as const) {
+  const select = screen.getByRole('combobox').nth(at);
+  await expect.element(select).toBeVisible();
+  const element = select.element() as HTMLSelectElement;
+  await expect.poll(() => element.options.length).toBeGreaterThan(1);
+  element.focus();
+  await select.selectOptions(element.options[[...element.options].findIndex(one => one.value !== element.value)].value);
+  await expect.element(select).toHaveAttribute('aria-disabled', 'true');
+  expect(element.hasAttribute('disabled')).toBe(false);
+  await expect.element(select).toHaveFocus();
+  page.finish(json({ state: 'saved', options: { ...options, reasoningEffort: at ? value : 'medium' } }));
+  await expect.poll(() => element.getAttribute('aria-disabled')).toBeNull();
+  await expect.element(select).toHaveFocus();
+  page = server((url, init) => init.method === 'POST', () => found);
+ }
+});
+
+test('A chat\'s labels: making, marking, renaming and deleting leave the keyboard in the window', async () => {
+ let labels = [{ id: 'l1', name: 'Client', color: 'jade' }];
+ let marks: Record<string, string[]> = {};
+ vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init: RequestInit = {}) => {
+  if (init.method === 'POST') {
+   const body = JSON.parse(String(init.body)) as { act: string; id?: string; name?: string };
+   if (body.act === 'make') labels = [...labels, { id: `l${labels.length + 1}`, name: body.name!, color: 'jade' }];
+   if (body.act === 'mark') marks = { one: [body.id!] };
+   if (body.act === 'delete') labels = labels.filter(label => label.id !== body.id);
+   // Answered a moment later, so the control is drawn waiting before its act is done.
+   await new Promise(resolve => setTimeout(resolve, 30));
+  }
+  return json({ labels, marks });
+ }));
+ const screen = await render(en(<ConversationLabelsProvider company={company} person="p-1"><ConversationLabelsDialog chat={{ id: 'one', title: 'First plan' }} close={() => {}}/></ConversationLabelsProvider>));
+ const mark = screen.getByRole('checkbox', { name: 'Client' });
+ await expect.element(mark).toBeVisible();
+ (mark.element() as HTMLElement).focus();
+ await userEvent.keyboard(' ');
+ await expect.element(mark).toBeChecked();
+ await expect.element(mark).not.toHaveAttribute('aria-disabled');
+ await expect.element(mark).toHaveFocus();
+
+ const name = screen.getByRole('textbox', { name: 'New label' });
+ await name.fill('Later');
+ (name.element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(screen.getByRole('checkbox', { name: 'Later' })).toBeVisible();
+ await expect.element(name).toHaveValue('');
+ await expect.element(name).toHaveFocus();
+ await name.fill('Soon');
+ await enter(screen.getByRole('button', { name: 'Make label' }));
+ await expect.element(name).toHaveFocus();
+
+ const pen = screen.getByRole('button', { name: 'Rename Client' });
+ await enter(pen);
+ await userEvent.keyboard('{Enter}');
+ await expect.element(pen).toHaveFocus();
+
+ const bin = screen.getByRole('button', { name: 'Delete Client' });
+ await enter(bin);
+ await expect.element(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(bin).toHaveFocus();
+ await enter(bin);
+ await enter(screen.getByRole('button', { name: 'Delete label' }));
+ await expect.element(screen.getByRole('checkbox', { name: 'Later' })).toHaveFocus();
+});
+
+test('Your account: a password already in use is said so, not "try again"', async () => {
+ actions.updateUser.mockResolvedValue({ error: { code: 'same_password' } });
+ const screen = await render(en(<SetPasswordForm/>));
+ await screen.getByLabelText('New password').fill('a-long-password');
+ await screen.getByLabelText('Confirm password').fill('a-long-password');
+ await enter(screen.getByRole('button', { name: 'Save password' }));
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('That is already your password. Choose another one.');
+});
+

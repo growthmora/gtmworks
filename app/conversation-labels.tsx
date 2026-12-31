@@ -7,6 +7,7 @@ import { noChange, readStore } from '@/lib/hydrated';
 import { lookChoices } from '@/lib/agent-look-words.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { markStyle } from './projects';
+import { focusBack, useFocusNext, whileSaving } from './while-saving';
 import { useBack } from './use-back';
 import './conversation-labels.css';
 
@@ -136,6 +137,9 @@ export function ConversationLabelsDialog({ chat, close }: { chat: { id: string; 
  const [renaming, setRenaming] = useState<string | null>(null);
  const [deleting, setDeleting] = useState<string | null>(null);
  useLayoutEffect(() => { const dialog = box.current; if (dialog && !dialog.open) dialog.showModal(); }, []);
+ // A row drawn again as a question, a field or nothing takes the pressed control with it: the keyboard goes to what is drawn instead.
+ const newName = useRef<HTMLInputElement>(null); const makeButton = useRef<HTMLButtonElement>(null);
+ const focusNext = useFocusNext(); const drawnAt = (part: 'mark' | 'pen' | 'del', label: string) => document.getElementById(`${id}-${part}-${label}`);
  const marked = marks[chat.id] ?? [];
  const run = async (body: Record<string, unknown>) => {
   if (busy) return false;
@@ -148,7 +152,9 @@ export function ConversationLabelsDialog({ chat, close }: { chat: { id: string; 
  const make = async () => {
   const clean = name.replace(/\s+/g, ' ').trim();
   if (!clean) return;
-  if (await run({ act: 'make', name: clean, color })) setName('');
+  if (!await run({ act: 'make', name: clean, color })) return;
+  // Its button has nothing to make once the name is taken from the field.
+  focusBack(newName.current, makeButton.current); setName('');
  };
  const closeDialog = () => box.current?.close();
  return <dialog ref={box} className="gw modal modal--sm cf-dlg lb-dlg" aria-labelledby={`${id}-title`} onClose={close}>
@@ -163,24 +169,25 @@ export function ConversationLabelsDialog({ chat, close }: { chat: { id: string; 
       const on = marked.includes(label.id);
       if (renaming === label.id) return <li key={label.id} className="lb-row lb-row--rename">
        <span className="lb-mark" style={markStyle(label.color)} aria-hidden="true"/>
-       <RenameLabel label={label} busy={busy} done={async next => { if (!next || next === label.name || await run({ act: 'rename', id: label.id, name: next })) { setRenaming(null); return true; } return false; }}/>
+       <RenameLabel label={label} busy={busy} done={async next => { if (!next || next === label.name || await run({ act: 'rename', id: label.id, name: next })) { focusNext(() => drawnAt('pen', label.id)); setRenaming(null); return true; } return false; }}/>
       </li>;
       if (deleting === label.id) return <li key={label.id} className="lb-row lb-row--ask">
        <span className="lb-ask" dir="auto">{t('conversationLabelsDeleteAsk', label.name)}</span>
        <span className="lb-askbtns">
-        <button type="button" className="btn btn--secondary" disabled={busy} onClick={() => setDeleting(null)}>{t('cancel')}</button>
-        <button type="button" className="btn btn--danger" disabled={busy} onClick={() => void run({ act: 'delete', id: label.id }).then(done => { if (done) setDeleting(null); })}>{t('conversationLabelsDeleteGo')}</button>
+        <button type="button" className="btn btn--secondary" autoFocus {...whileSaving(busy)} onClick={() => { if (busy) return; focusNext(() => drawnAt('del', label.id)); setDeleting(null); }}>{t('cancel')}</button>
+        <button type="button" className="btn btn--danger" {...whileSaving(busy)} onClick={() => { const at = labels.indexOf(label), other = (labels[at + 1] ?? labels[at - 1])?.id;
+         void run({ act: 'delete', id: label.id }).then(done => { if (!done) return; focusNext(() => (other ? drawnAt('mark', other) : null) ?? newName.current); setDeleting(null); }); }}>{t('conversationLabelsDeleteGo')}</button>
        </span>
       </li>;
       return <li key={label.id} className="lb-row">
        <label className="lb-check">
-        <input type="checkbox" checked={on} disabled={busy} onChange={event => void run({ act: 'mark', id: label.id, conversation: chat.id, marked: event.target.checked })}/>
+        <input type="checkbox" id={`${id}-mark-${label.id}`} checked={on} aria-disabled={busy || undefined} onChange={event => void run({ act: 'mark', id: label.id, conversation: chat.id, marked: event.target.checked })}/>
         <span className="lb-mark" style={markStyle(label.color)} aria-hidden="true"/>
         <span className="lb-name" dir="auto">{label.name}</span>
        </label>
-       <button type="button" className="ibtn lb-act" aria-label={t('conversationLabelsRename', label.name)} title={t('conversationLabelsRename', label.name)}
+       <button type="button" id={`${id}-pen-${label.id}`} className="ibtn lb-act" aria-label={t('conversationLabelsRename', label.name)} title={t('conversationLabelsRename', label.name)}
         onClick={() => { setDeleting(null); setRenaming(label.id); }}><ShellIcon name="pencil"/></button>
-       <button type="button" className="ibtn lb-act lb-del" aria-label={t('conversationLabelsDelete', label.name)} title={t('conversationLabelsDelete', label.name)}
+       <button type="button" id={`${id}-del-${label.id}`} className="ibtn lb-act lb-del" aria-label={t('conversationLabelsDelete', label.name)} title={t('conversationLabelsDelete', label.name)}
         onClick={() => { setRenaming(null); setDeleting(label.id); }}><ShellIcon name="trash"/></button>
       </li>;
      })}
@@ -189,17 +196,17 @@ export function ConversationLabelsDialog({ chat, close }: { chat: { id: string; 
      : <p className="lb-none">{t('conversationLabelsReading')}</p>}
     <div className="lb-new">
      <label className="set-label" htmlFor={`${id}-new`}>{t('conversationLabelsNew')}</label>
-     <input id={`${id}-new`} className="set-input" type="text" dir="auto" maxLength={60} placeholder={t('conversationLabelsName')} value={name} disabled={busy}
+     <input id={`${id}-new`} className="set-input" type="text" dir="auto" maxLength={60} placeholder={t('conversationLabelsName')} value={name} ref={newName} readOnly={busy}
       onChange={event => { setName(event.target.value); setError(''); }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void make(); } }}/>
      <div className="lb-colours">
       <span className="set-label" id={`${id}-colour`}>{t('lookColour')}</span>
       <div className="swatches lb-swatches" role="radiogroup" aria-labelledby={`${id}-colour`}>
        {lookChoices.colour.map(one => <button key={one} type="button" className="swatch" role="radio" aria-checked={color === one}
-        aria-label={t(colourWord(one))} title={t(colourWord(one))} style={markStyle(one)} disabled={busy}
+        aria-label={t(colourWord(one))} title={t(colourWord(one))} style={markStyle(one)} {...whileSaving(busy)}
         onClick={() => setColor(one)}>{color === one && <ShellIcon name="check"/>}</button>)}
       </div>
      </div>
-     <button type="button" className="btn btn--primary lb-make" disabled={busy || !name.trim()} onClick={() => void make()}>{t('conversationLabelsMake')}</button>
+     <button type="button" ref={makeButton} className="btn btn--primary lb-make" {...whileSaving(busy)} disabled={!name.trim()} onClick={() => void make()}>{t('conversationLabelsMake')}</button>
     </div>
     {error && <p className="set-err" role="alert">{t(error)}</p>}
    </div>

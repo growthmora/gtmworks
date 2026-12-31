@@ -39,12 +39,12 @@ test('a card name too long for a line stays inside its row, its column and its p
   await call(wide.request,'POST',`cards/${card}/labels`,{label:made});
   await call(wide.request,'PUT',`boards/${board}/view`,{view:'table'});
 
-  // The board's Table: every name is drawn inside its own row, never over the rows beside it.
+  // The board's Table: every name is drawn whole inside its own cell, never cut by it or over the rows beside it.
   for(const {page} of [wide,phone]) {
    await page.goto(`${frame}/b/${board}`);
    const names=inside(page).locator('.board-table tbody .row-name');
    await expect(names).toHaveCount(2);
-   expect(await names.evaluateAll(all=>all.map(name=>{ const own=name.getBoundingClientRect(), row=name.closest('tr')!.getBoundingClientRect(); return own.top>=row.top-.5&&own.bottom<=row.bottom+.5; }))).toEqual([true,true]);
+   expect(await names.evaluateAll(all=>all.map(name=>{ const own=name.getBoundingClientRect(), cell=name.closest('.table-cell')!.getBoundingClientRect(); return own.top>=cell.top-.5&&own.bottom<=cell.bottom+.5; }))).toEqual([true,true]);
   }
   // Home's Up next: the name ends before its due date.
   await phone.page.goto(frame);
