@@ -65,7 +65,7 @@ test('a removed Member is sent where they are told so',async()=>
  assert.deepEqual((await ask('left')).body,{kind:'go',to:'/no-company?removed=Saltmarsh'}));
 
 test('an Administrator of a new Company with a model is sent to the Conversation its main Agent opened',async()=>{
- const id=randomUUID(), written=rows.conversations.splice(0); rpcAnswers.set('open_lead_conversation',id);
+ const id=randomUUID(), written=rows.conversations.splice(0); rpcAnswers.set('open_lead_conversation',()=>id);
  const having=(/** @type {boolean} */ set,query='')=>withDriver({keys:'providers.keys',signIns:'providers.signIns'},{keys:async()=>({state:'found',keys:[{provider:'openrouter',set}]}),signIns:async()=>({state:'found',signIns:{}})},()=>ask('owner',query));
  try {
   assert.deepEqual((await having(true)).body,{kind:'go',to:`/c/saltmarsh/conversations/${id}`});

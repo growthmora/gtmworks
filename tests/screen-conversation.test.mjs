@@ -85,7 +85,7 @@ test('an Agent that left the Company leaves its Conversation, with no details',a
 
 test('an Administrator\'s empty Conversation with the main Agent is opened by it once the Company has a model',async()=>{
  const id=randomUUID(); const written=rows.conversations.splice(0); rows.conversations.push(chat(id,'owner',null));
- rpcAnswers.set('open_lead_conversation',id);
+ rpcAnswers.set('open_lead_conversation',()=>id);
  const opened=()=>rpcsAsked.filter(({name})=>name==='open_lead_conversation').length, before=opened();
  const having=(/** @type {boolean} */ set)=>withDriver({keys:'providers.keys',signIns:'providers.signIns'},{keys:async()=>({state:'found',keys:[{provider:'openrouter',set}]}),signIns:async()=>({state:'found',signIns:{}})},()=>ask('owner',at(id)));
  try {
