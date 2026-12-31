@@ -90,6 +90,17 @@ test('a link to the page Back last came to opens it at its top', async () => {
  link(`${base}/other`); await told(); link(`${base}/home`); await told(); expect(box().scrollTop).toBe(0);
 });
 
+test('a page opened by a link and left at its top comes back at its top, not where an earlier visit left it (#5859)', async () => {
+ await draw(); await down(500); link(`${base}/other`); await told();
+ link(`${base}/home`); await told(); expect(box().scrollTop).toBe(0); link(`${base}/other`); await told();
+ await step(-1); drawn(); await longer(); expect(box().scrollTop).toBe(0);
+});
+
+test('a page whose address changes and changes back under a person who stays where they are keeps their place (#5859)', async () => {
+ await draw(); await down(500); link(`${base}/home?file=plan`); await told(); link(`${base}/home`); await told(); expect(box().scrollTop).toBe(500);
+ link(`${base}/other`); await told(); expect(box().scrollTop).toBe(0); await step(-1); drawn(); await expect.poll(() => box().scrollTop).toBe(500);
+});
+
 // #5792: the Device app holds what a page is drawn from, and listens for Back before this does.
 test('a page that Back has drawn before anyone else hears of it comes back to its place', async () => {
  const at = () => flushSync(drawn); addEventListener('popstate', at);

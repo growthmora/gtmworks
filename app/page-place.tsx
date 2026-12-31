@@ -6,16 +6,19 @@ import { broughtOver, cameByLink, goesOver } from '@/lib/quiet-moment';
 // Back and Forward bring a page back as far down as it was left (#5363), as a browser does for a page that scrolls by itself:
 // these scroll inside a box of their own, which the browser's keeping does not cover. A page opened by a link stands at its
 // top. What keeps its own place is not here: a chat (app/conversation/left-at.ts), the boards (app/board-place.ts), All
-// conversations, Numbers and the Activity log. In this page's memory only, by address. A page that loads itself for a new version
-// (#5814) brings them all along, and comes back as Back does, and one that goes to the other door (#5792) brings them for Back; All conversations and the Activity log, whose place no storage of the
-// tab keeps, are then brought to theirs here too.
-const boxes=['.sov-main','.ag-page','.lib-page','.wbl','.app-content'];
+// conversations and Numbers. In this page's memory only, by address. A page that loads itself for a new version (#5814) brings them
+// all along, and comes back as Back does, and one that goes to the other door (#5792) brings them for Back; All conversations, whose
+// place no storage of the tab keeps, is then brought to its own here too.
+const boxes=['.sov-main','.ag-page','.lib-page','.wbl','.lgp','.app-content'];
 // What a page holds may arrive after it is drawn, and move as it does: it is brought to its place, and held there until nothing on
 // it is being read and it has stood there for a moment.
 const placeWait=8000, stands=300;
-const boxesAtLoad=[...boxes,'.cvp','.lgp'];
+const boxesAtLoad=[...boxes,'.cvp'];
 type Left={box:string,top:number};
 const mark='place:', left=new Map(broughtOver<Left>(mark));
+const scrolledBox=(names:string[]):Left|undefined=>{
+ for(const box of names) { const top=document.querySelector(box)?.scrollTop; if(top) return {box,top}; }
+};
 const here=()=>`${location.pathname}${location.search}`;
 // The address Back or Forward is on its way to. Heard of from the start, so before the page's router hears: the Device app holds what a
 // page is drawn from, and has it on screen again before the next one is told (#5792).
@@ -34,13 +37,17 @@ export function PagePlace() {
   };
   const loads=goesOver(over=>{
    for(const [at,place] of left) over[mark+at]=place;
-   const name=boxesAtLoad.find(each=>document.querySelector(each)?.scrollTop); over[mark+here()]=name&&{box:name,top:document.querySelector(name)!.scrollTop};
+   over[mark+here()]=scrolledBox(boxesAtLoad);
   });
   document.addEventListener('scroll',note,{capture:true,passive:true});
   return ()=>{ loads(); document.removeEventListener('scroll',note,{capture:true}); };
  },[]);
  useLayoutEffect(()=>{
-  const at=here(), place=coming===at?left.get(at):undefined; shown.current=at; coming=null;
+  const at=here(), back=coming===at; shown.current=at; coming=null;
+  // Opened by a link, it stands where it does now, and no longer where an earlier visit left it: a box at its top tells no scroll. One
+  // whose address alone changed may be down the page still.
+  if(!back) { const now=scrolledBox(boxes); if(now) left.set(at,now); else left.delete(at); return; }
+  const place=left.get(at);
   if(!place?.top) return;
   const until=performance.now()+placeWait; let frame=0, since=0; putting.current=true;
   const acts=['wheel','touchstart','keydown','pointerdown'] as const;
