@@ -693,6 +693,11 @@
 .gw :is(.sov, .ag-page) .md-key + .md-key { border-top: 0.5px solid var(--gw-border-2); }
 .gw :is(.sov, .ag-page) .md-key .sub-step { padding-inline: var(--s2); }
 .gw :is(.sov, .ag-page) .md-keys .md-key .panel-row { padding-inline: var(--s3); }
+/* On a phone, two controls (Remove key, Replace key) go under the provider's name instead of squeezing it. */
+@media (max-width: 599px) {
+  .gw :is(.sov, .ag-page) .md-keys .md-key .panel-row:has(> .btn ~ button) { flex-wrap: wrap; justify-content: flex-end; }
+  .gw :is(.sov, .ag-page) .md-keys .md-key .panel-row:has(> .btn ~ button) > .panel-row__text { flex-basis: calc(100% - 40px); }
+}
 /* Business lines (#1159): a line's edit form opens under its row. */
 .gw :is(.sov, .ag-page) .bl-line .sub-step { padding-inline: var(--s2); }
 .gw :is(.sov, .ag-page) .md-waiting { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
