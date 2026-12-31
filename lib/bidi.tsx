@@ -91,6 +91,10 @@ export const ownDirection=(text:string):'rtl'|'ltr'|'auto'=>lineDirection(text)|
 export const named=(say:(key:string,...values:unknown[])=>string,key:string,...names:string[])=>
  <>{say(key,...names.map((_,index)=>`\u0000${index}\u0000`)).split(/\u0000(\d+)\u0000/).map((part,index)=>index%2?<bdi key={index}>{names[Number(part)]}</bdi>:part)}</>;
 
+// A quoted title, its marks outside the isolate: inside it they take the title's direction, and an Arabic title turns them
+// the wrong way round in an English line (“ and ” are not mirrored).
+export const quoted=(text:string)=><>“<bdi>{text}</bdi>”</>;
+
 // A page's title that is a sentence with a name in it, as its heads draw it. A head takes its direction from its own words and
 // isolates no name of its own (app/shell/widths.css), so here the sentence reads left to right and the name by its own words;
 // on a head held to one line the words after the name give way first, then the name, each at its own end (#4098).

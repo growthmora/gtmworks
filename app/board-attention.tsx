@@ -5,6 +5,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
 import type { BoardCard } from '@/app/board-read';
 import { useWarningWords } from '@/app/board-card';
+import { quoted } from '@/lib/bidi';
 
 // The attention strip above the board's columns (spec #2118, #2156; the Engine's own page: AttentionStrip and
 // collectDiagTasks): every Task the Engine flags with a warning, the worst severity first and, among equals, the latest
@@ -65,7 +66,7 @@ export function WaitsStrip({cards,onOpen}:{cards:BoardCard[],onOpen:(id:string)=
  const first=mine[0];
  return <div className="waits-strip" role="region" aria-label={t(...counted('boardWaitsQuiet',mine.length))}>
   <span className="waits-strip__dot" aria-hidden="true"/>
-  <span className="waits-strip__t"><b>{t(...counted('boardWaitsQuiet',mine.length))}:</b> <bdi dir="auto">“{first.title}”</bdi></span>
+  <span className="waits-strip__t"><b>{t(...counted('boardWaitsQuiet',mine.length))}:</b> {quoted(first.title)}</span>
   <button type="button" className="btn btn--secondary btn--sm" aria-label={t('boardAttentionOpenTask',first.title)} onClick={()=>onOpen(first.id)}>{t('boardAttentionOpen')}</button>
   <button type="button" className="btn btn--sm waits-strip__hide" aria-expanded={true} onClick={()=>setHidden(true)}>{t('boardAttentionHide')}</button>
  </div>;
