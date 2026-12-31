@@ -4,6 +4,7 @@ import { page, userEvent } from 'vitest/browser';
 import { Frame, PageFrame, usePageHolds, useShellFrame } from '@/app/frame';
 import { continuePage } from '@/lib/page-fade';
 import { setPageBeingOpened } from '@/lib/page-opening';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/paperclip/ui/dropdown-menu';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import { ToastHost, toast } from '@/app/toast';
@@ -31,6 +32,22 @@ async function tabs(key: string) {
  for (let step = 0; step < targets + 2; step++) { await userEvent.keyboard(key); stayed.push(inside()); }
  return stayed;
 }
+
+test('in the open drawer, Escape closes a menu of the drawer alone, and the next Escape closes the drawer', async () => {
+ route.pathname = '/c/pq-learning/home'; await page.viewport(390, 844);
+ const screen = await render(<Frame sidebar={<DropdownMenu><DropdownMenuTrigger asChild><button type="button">Choose company</button></DropdownMenuTrigger>
+  <DropdownMenuContent><DropdownMenuItem>Alder</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}><PageFrame title="Home"><main className="page">Home</main></PageFrame></Frame>);
+ await screen.getByRole('button', { name: 'Open menu' }).click();
+ const choose = screen.getByRole('button', { name: 'Choose company' });
+ await choose.click();
+ await expect.element(screen.getByRole('menuitem', { name: 'Alder' })).toBeVisible();
+ await userEvent.keyboard('{Escape}');
+ await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+ await expect.element(sidebar()).toBeVisible();
+ await expect.element(choose).toHaveFocus();
+ await userEvent.keyboard('{Escape}');
+ await expect.element(sidebar()).not.toBeVisible();
+});
 
 test('on a narrow screen the sidebar waits behind the menu button, slides in over a scrim and holds the keyboard until it closes', async () => {
  const screen = await show(390);

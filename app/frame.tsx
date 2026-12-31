@@ -176,7 +176,8 @@ export function Frame({sidebar,chat,rail,top,tabbar,tabs,agentStrip,dock,drawerT
   const keys=(event:KeyboardEvent)=>{
    // An open modal dialog (the apps sheet opened from the drawer, or any other) holds the keyboard: its Escape closes it alone.
    if(document.querySelector('dialog:modal')) return;
-   if(event.key==='Escape') { setOpen(false); return; }
+   // An Escape a part of the drawer took for itself (a menu, a name being changed) closed that part alone.
+   if(event.key==='Escape') { if(!event.defaultPrevented) setOpen(false); return; }
    // Tab wraps only while the drawer covers the page; beside a wide page the sidebar lets the keyboard walk on.
    if(event.key!=='Tab'||!window.matchMedia(narrowQuery).matches) return;
    const list=targets(); if(!list.length) return;
