@@ -1,13 +1,13 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { broughtOver, goesOver } from '@/lib/quiet-moment';
+import { broughtOver, cameByLink, goesOver } from '@/lib/quiet-moment';
 
 // Back and Forward bring a page back as far down as it was left (#5363), as a browser does for a page that scrolls by itself:
 // these scroll inside a box of their own, which the browser's keeping does not cover. A page opened by a link stands at its
 // top. What keeps its own place is not here: a chat (app/conversation/left-at.ts), the boards (app/board-place.ts), All
 // conversations, Numbers and the Activity log. In this page's memory only, by address. A page that loads itself for a new version
-// (#5814) brings them all along, and comes back as Back does; All conversations and the Activity log, whose place no storage of the
+// (#5814) brings them all along, and comes back as Back does, and one that goes to the other door (#5792) brings them for Back; All conversations and the Activity log, whose place no storage of the
 // tab keeps, are then brought to theirs here too.
 const boxes=['.sov-main','.ag-page','.lib-page','.wbl','.app-content'];
 // What a page holds may arrive after it is drawn, and move as it does: it is brought to its place, and held there until nothing on
@@ -17,7 +17,7 @@ const boxesAtLoad=[...boxes,'.cvp','.lgp'];
 type Left={box:string,top:number};
 const mark='place:', left=new Map(broughtOver<Left>(mark));
 const here=()=>`${location.pathname}${location.search}`;
-let loaded=left.size?here():null;
+let loaded=left.size&&!cameByLink()?here():null;
 
 export function PagePlace() {
  const pathname=usePathname(), search=useSearchParams().toString();

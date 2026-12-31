@@ -1,4 +1,5 @@
 import { pageBeingOpened } from './page-opening';
+import { broughtOver, goesOver } from './quiet-moment';
 
 /** A field a person writes in. */
 export const writtenIn='input, textarea, select, [contenteditable]:not([contenteditable="false"])';
@@ -73,3 +74,7 @@ export function takeComposerAsked():ComposerAsked|null {
  return asked;
 }
 export const composerAsked=()=>pendingComposerFocus!==null;
+// Asked for a page of the other door (#5792), which loads in this one's place: the request goes over, with the letters typed since.
+const waits='composer:';
+for(const [,held] of broughtOver<{asked:ComposerAsked,letters:string,on:string}>(waits)) { askComposerFocus(...held.asked); typed=held.letters; askedOn=held.on; }
+goesOver(over=>{ if(pendingComposerFocus!==null) over[waits]={asked:[pendingComposerFocus,pendingWords,pendingSentOn,pendingPaste],letters:typed,on:askedOn}; });

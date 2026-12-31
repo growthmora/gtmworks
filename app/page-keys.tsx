@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
+import { cameByLink } from '@/lib/quiet-moment';
 import { unclaimed } from '@/lib/composer-focus';
 import { messageBox } from '@/lib/message-letters';
 import { prefersReducedMotion } from '@/lib/motion';
@@ -45,8 +46,8 @@ function turnChat(event:KeyboardEvent) {
 export function PageKeys() {
  const pathname=usePathname();
  // `opened`: the page has opened since the person last pressed or tabbed anywhere; `pressed`: where they last did press. A page
- // loaded from its address begins at the top of the app, as the browser has it.
- const opened=useRef(false), loaded=useRef(false), pressed=useRef<Element|null>(null);
+ // loaded from its address begins at the top of the app, as the browser has it, but for one the other door's own link opened (lib/quiet-moment.ts).
+ const opened=useRef(false), loaded=useRef(cameByLink()), pressed=useRef<Element|null>(null);
  useEffect(()=>{ opened.current=loaded.current; loaded.current=true; },[pathname]);
  useEffect(()=>{
   const press=(event:PointerEvent)=>{ opened.current=false; pressed.current=event.target as Element; };

@@ -12,7 +12,7 @@ export const throughBothDoors = [
  'sidebar-rows.spec.ts', 'sidebar-saved-views.spec.ts', 'sidebar-then.spec.ts', 'sidebar-view.spec.ts', 'sidebar-waiting.spec.ts',
  // Work and the day's screens (#5792).
  'activity-log.spec.ts', 'beside*.spec.ts', 'board*.spec.ts', 'business-lines.spec.ts', 'card-archive-list.spec.ts', 'carried-boards.spec.ts', 'drawn-now.spec.ts', 'hand-over.spec.ts',
- 'home-agents.spec.ts', 'kanban-*.spec.ts', 'landing-company.spec.ts', 'numbers*.spec.ts', 'page-fade.spec.ts', 'plan-board*.spec.ts', 'settings-routines.spec.ts', 'stored-cards-off.spec.ts',
+ 'home-agents.spec.ts', 'kanban-*.spec.ts', 'landing-company.spec.ts', 'numbers*.spec.ts', 'page-fade.spec.ts', 'page-places.spec.ts', 'plan-board*.spec.ts', 'settings-routines.spec.ts', 'stored-cards-off.spec.ts',
  'whiteboard*.spec.ts', 'work-list.spec.ts',
 ];
 /** The tests of those specs that hold of the server's page alone, each with why, by the start of its title. */
