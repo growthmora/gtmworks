@@ -1,15 +1,14 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { globSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server.js';
 import { companyAsked } from './screen-asked.mjs';
-import { exportedNames } from '../scripts/exported-names.mjs';
+import { serverDrawn } from '../scripts/server-drawn.mjs';
 
 // #5783: the Device app calls a server action by its name, at POST /api/actions/<name>, from a list. The gate is the one
-// each action has: its own line of `actionPermissions`.
+// each action has: its own line of `actionPermissions`. tests/server-drawn.test.mjs holds every other action to a list.
 const {POST}=await import('../app/api/actions/[name]/route.ts');
-const {deviceActions,formActions,leftToTheirScreens}=await import('../lib/device-actions.ts');
+const {deviceActions,formActions}=await import('../lib/device-actions.ts');
 const {actionPermissions}=await import('../lib/route-permissions.mjs');
 
 const place=await companyAsked(); const {company,agent,people,engine}=place;
@@ -43,13 +42,6 @@ const levels=/** @type {Record<string,string>} */(/** @type {unknown} */(actionP
 const ofACompany=Object.keys(deviceActions).filter(name=>roles.includes(levels[name]));
 /** What the database was asked beyond who the caller is and their Role. */
 const past=()=>{ const asked=place.asked().filter(name=>!['session_person','is_company_guest'].includes(name)), role=asked.indexOf('members'); return asked.filter((_,at)=>at!==role); };
-
-test('every server action is on the list, or named as left to the screen that uses it, and never both',()=>{
- const files=globSync('{app,lib,components}/**/*.{ts,tsx}').filter(file=>/^\s*(['"])use server\1/.test(readFileSync(file,'utf8')));
- const all=files.flatMap(file=>exportedNames(readFileSync(file,'utf8')));
- assert.ok(all.length>30,'the actions were found');
- assert.deepEqual([...Object.keys(deviceActions),...Object.keys(leftToTheirScreens)].sort(),all.sort());
-});
 
 test('each name on the list opens the action of that name',async()=>{
  for(const [name,load] of Object.entries(deviceActions)) assert.equal(typeof (/** @type {any} */(await load()))[name],'function',name);
@@ -95,7 +87,7 @@ test('a page of another site runs none of them',async()=>{
 });
 
 test('a name not on the list is "not found", one left to its screen among them, said as Next says it',async()=>{
- for(const name of ['nothingHere','toString','__proto__','constructor',...Object.keys(leftToTheirScreens)])
+ for(const name of ['nothingHere','toString','__proto__','constructor',...Object.keys(serverDrawn().actions)])
   assert.deepEqual(await call('owner',name,[]),{status:404,cache:'no-store',unknown:'1',body:{error:'actionNotFound'}},name);
 });
 
