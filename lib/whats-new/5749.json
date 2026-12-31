@@ -1,0 +1,8 @@
+{
+ "issue": 5749,
+ "date": "2026-12-31",
+ "en": {
+  "title": "“After” reads on one line on a phone",
+  "body": "In an Agent’s settings, the label for how long a conversation stays before it is archived no longer stacks one letter a line."
+ }
+}
