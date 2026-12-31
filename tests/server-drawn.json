@@ -1,0 +1,22 @@
+{
+  "pages": [
+    "app/no-company/page.tsx",
+    "app/page.tsx"
+  ],
+  "actions": {
+    "decideOutsideAssistant": "the consent page of an Outside assistant, which stays in the browser",
+    "saveMemberNote": "Settings › Members: it takes a form",
+    "saveVoicePreferences": "Settings › Voice: it takes a form",
+    "writeSkill": "Skills: it takes a form"
+  },
+  "stays": {
+    "app/auth/accept/page.tsx": "an email invitation's old link opens it, for a person who may have no account",
+    "app/first-owner/page.tsx": "the first-Administrator link opens it, before the person has an account",
+    "app/first-run/page.tsx": "the setup link opens it, before the install has a person or a Company",
+    "app/forgot-password/page.tsx": "a signed-out person opens it from the sign-in page",
+    "app/join/page.tsx": "an Invite link opens it, before the person is a Member",
+    "app/oauth/consent/page.tsx": "an Outside assistant sends the person's browser to it, and takes it back after the answer",
+    "app/password/page.tsx": "a Password link opens it, for a person who cannot sign in",
+    "app/sign-in/page.tsx": "every signed-out address leads to it, and the Device app opens only for a signed-in person"
+  }
+}

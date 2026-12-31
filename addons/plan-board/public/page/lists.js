@@ -17,6 +17,7 @@ import { held } from './state.js';
 import { offerAgain, offeredIn } from './card-words.js';
 import { chip, datesBadge } from './front-parts.js';
 import { icon } from './plan-icons.js';
+import { platformsBadge } from './content-parts.js';
 import { collapsedByFilter, matchesOf, shown } from './filter.js';
 import { filterOn } from '../card-filter.mjs';
 import { noteBoardPlace, putBackBoard } from '../board-place.mjs';
@@ -437,6 +438,9 @@ function badgesOf(card, mirror = null) {
   const completeShown = held.board.settings?.showComplete !== false;
   const dates = mirror ? (mirror.hidden ? null : datesBadge({ due: mirror.due, complete: completeShown && mirror.complete })) : datesBadge(completeShown ? card : { start: card.start, due: card.due });
   if (dates) badges.push(dates);
+  // The platforms its newest submission is for (#5837).
+  const logos = mirror ? null : platformsBadge(card);
+  if (logos) badges.push(logos);
   if (!mirror && card.description) badges.push(el('span', { class: 'badge-description', role: 'img', 'aria-label': t('hasDescription'), title: t('hasDescription') }));
   if (!mirror && card.comments > 0) badges.push(el('span', { class: 'badge-comments', role: 'img', 'aria-label': t('commentsBadge', card.comments), title: t('commentsBadge', card.comments) },
     el('span', { class: 'bubble', 'aria-hidden': 'true' }), el('span', { 'aria-hidden': 'true', text: String(card.comments) })));

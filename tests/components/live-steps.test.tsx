@@ -54,9 +54,9 @@ test('the line in the reply says what the Agent does now, its card fills in, and
  expect(liveLine()?.textContent).toBe('meta_ads');
  await screen.rerender(chat(working, run([found], null)));
  await expect.poll(words).toBe('Thinking');
- // Closed by itself; opened by the person, it is theirs.
- await expect.element(screen.getByRole('button', { name: 'Thinking' })).toHaveAttribute('aria-expanded', 'false');
- await screen.getByRole('button', { name: 'Thinking' }).click();
+ // Open by itself (#5811); closed and opened by the person, it is theirs.
+ await expect.element(screen.getByRole('button', { name: 'Thinking' })).toHaveAttribute('aria-expanded', 'true');
+ await screen.getByRole('button', { name: 'Thinking' }).click(); await screen.getByRole('button', { name: 'Thinking' }).click();
  await expect.poll(() => live()?.querySelector('.step__label')?.textContent).toBe('meta_ads campaign results August to October');
  await screen.rerender(chat(working, run([found], { tool: 'sheets', preview: null })));
  await expect.poll(words).toBe('sheets');
@@ -381,16 +381,17 @@ test('a queued turn: once the first Run\'s reply lands its live steps go at once
 test('a Run still streaming stays drawn when a reply lands meanwhile, and its card stays as the person left it across a read again', async () => {
  const screen = await render(chat(working, run([found], { tool: 'sheets', preview: null }, 'run_2')));
  await screen.getByRole('button', { name: 'sheets' }).click();
+ await expect.element(screen.getByRole('button', { name: 'sheets' })).toHaveAttribute('aria-expanded', 'false');
  // The first Run's reply reaches the page only now, after the next Run's view began.
  const later = { ...landed, pending: true, messages: [...landed.messages, { id: 3, author: 'person' as const, author_name: 'Omar', body: 'And the budget?', created_at: at }] };
  await screen.rerender(chat(later, run([found], { tool: 'sheets', preview: null }, 'run_2')));
  await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
  expect(words()).toBe('sheets');
  expect(live()).not.toBeNull();
- // The live read is cut and read again: the same Run comes back with nothing, then its steps, and its card is still open, as they left it.
+ // The live read is cut and read again: the same Run comes back with nothing, then its steps, and its card is still closed, as they left it.
  await screen.rerender(chat(later, run([], null, 'run_2')));
  await screen.rerender(chat(later, run([found], { tool: 'sheets', preview: null }, 'run_2')));
- await expect.poll(() => live()?.querySelector('.steps__toggle')?.getAttribute('aria-expanded')).toBe('true');
+ await expect.poll(() => live()?.querySelector('.steps__toggle')?.getAttribute('aria-expanded')).toBe('false');
 });
 
 test.each(['sending', 'queued'] as const)('a %s message queued behind the working Run is drawn under that Run\'s live reply, never above it (#1101, #1118)', async kind => {

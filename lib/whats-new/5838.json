@@ -1,0 +1,5 @@
+{
+ "issue": 5838,
+ "date": "2026-12-31",
+ "en": { "title": "Each board has its own reasons for an answer", "body": "A Plan board's Admin and its content reviewer can add, rename, reorder and remove the reasons offered in Review content, from the board's menu or while reviewing. Answers already given keep their words." }
+}

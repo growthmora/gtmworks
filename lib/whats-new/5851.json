@@ -1,0 +1,5 @@
+{
+ "issue": 5851,
+ "date": "2026-12-31",
+ "en": { "title": "An App that did not connect at the start connects by itself", "body": "Once in a while an Agent's Apps were missing from its new Conversations until its Engine was restarted; now its next message connects them." }
+}

@@ -11,7 +11,9 @@ import '@/app/shell.css';
 import { AgentNeeds, AgentUsagePart } from '@/app/agent-usage';
 import { AgentScreen } from '@/app/agent-screen';
 import { readsApart } from './reads-apart';
+import { givenTabs } from './given-tabs';
 
+vi.mock('@/app/agent-details-drawn', () => import('./given-tabs'));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.unstubAllGlobals(); document.cookie = 'gw-details=; max-age=0; path=/'; });
@@ -20,7 +22,7 @@ const mona = { id: 'ag-1', connection_id: 'c-1', name: 'Mona', main: true };
 const tabs = { activity: <p>Nothing yet</p>, tasks: <p>No cards</p>, files: <p>No files</p>, memory: <p>No notes</p>, log: <p>No log</p> };
 const panel = (screen: Awaited<ReturnType<typeof render>>) => screen.getByRole('complementary', { includeHidden: true, name: 'Details: Mona' });
 const chat = (width: number) => page.viewport(width, 900).then(() => render(<div className="gw"><><AgentAboutsValue abouts={{ 'ag-1': 'Marketing' }}>
- <AgentChat slug="pq-learning" company="co-1" agent={mona} details={{ status: 'idle', tab: 'activity', tabs }} writer/>
+ <AgentChat slug="pq-learning" company="co-1" agent={mona} details={givenTabs(tabs)} writer/>
 </AgentAboutsValue></></div>));
 
 test('beside the chat the details start open, named for the Agent; the title pill hides and shows them, and the panel has no Close', async () => {
@@ -124,7 +126,7 @@ test('below 1024px "N" pressed in the details over the new chat closes them and 
 });
 
 const nothingYet = () => page.viewport(1440, 900).then(() => render(<div className="gw"><><AgentAboutsValue abouts={{ 'ag-2': 'Writes the blog.' }}>
- <AgentChat slug="pq-learning" company="co-1" agent={seo} details={{ status: 'idle', tab: 'activity', tabs: detailsTabs({ t: i18n().t, slug: 'pq-learning', agent: seo.id, agentName: seo.name, logCount: 0 }) }} writer/>
+ <AgentChat slug="pq-learning" company="co-1" agent={seo} details={givenTabs(detailsTabs({ t: i18n().t, slug: 'pq-learning', agent: seo.id, agentName: seo.name, logCount: 0 }))} writer/>
 </AgentAboutsValue></></div>));
 
 test('the Activity tab starts with the Agent\'s screen, asleep: the engine shows none, and nothing on it can be pressed', async () => {

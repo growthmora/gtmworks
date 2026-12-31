@@ -19,7 +19,7 @@ registerHooks({resolve(specifier,context,next) {
  if(specifier==='next/headers') return played('export const cookies=async()=>({getAll:()=>[],get() {},set() {}}); export const headers=async()=>new Headers();');
  if(/^next\/(server|navigation)$/.test(specifier)) return next(`${specifier}.js`,context);
  const base=specifier.startsWith('@/')?new URL(specifier.slice(2),root):/^\.\.?\//.test(specifier)&&context.parentURL?.startsWith('file:')?new URL(specifier,context.parentURL):null;
- if(base) for(const extension of ['','.ts','.tsx']) { const url=new URL(base.href+extension); if(isFile(url)) return {url:url.href,shortCircuit:true}; }
+ if(base) for(const extension of ['','.ts','.tsx']) { const url=new URL(base.href+extension); if(isFile(url)) return {url:url.href,shortCircuit:true,...(url.href.endsWith('.json')?{importAttributes:{type:'json'}}:{})}; }
  return next(specifier,context);
 }});
 const {NextRequest}=await import('next/server');
@@ -51,8 +51,8 @@ export async function companyAsked() {
   companies:[{id:company,slug:'saltmarsh',name:'Saltmarsh',work_mode:null,logo:null},{id:elsewhere,slug:'elsewhere',name:'Elsewhere',work_mode:null,logo:null}],
   members:[...['owner','manager','contributor','viewer'].map(role=>member(role,company,role)),member('stranger',elsewhere,'owner')],
   people:Object.entries(people).map(([who,id])=>({id,name:names[who],photo:null,username:null,reduce_motion:false,show_suggestions:true})),
-  hermes_agents:[{id:agent,company_id:company,connection_id:randomUUID(),name:'Mira',is_default:true,requested_by:null,requester_opened_at:null}],
-   conversations:[],agent_looks:[],company_log:[],company_knowledge_edits:[],numbers_layouts:[],waiting_items:[],
+  hermes_agents:[{id:agent,company_id:company,connection_id:randomUUID(),name:'Mira',is_default:true,requested_by:null,requester_opened_at:null,created_at:'2026-01-01T09:00:00.000Z'}],
+  conversations:[],agent_looks:[],company_log:[],company_knowledge_edits:[],numbers_layouts:[],waiting_items:[],
  });
  /** The Agents the reader is shown, by their Engine profile. */ const shown=[{agent,name:'Mira',connection:null,profile,main:true,own:false}];
  /** What a database function answers the reader; one not named here is not there. @type {Record<string,(given:any,person:string|null)=>unknown>} */ const functions={};
@@ -69,6 +69,11 @@ export async function companyAsked() {
    former_member_names:({c})=>c===company&&of(c)?[{person_id:people.left,name:names.left}]:[],
    addons_on:({c})=>of(c)?addons:[],
    removed_company:({target_slug})=>person===people.left&&target_slug==='saltmarsh'?'Saltmarsh':null,
+   is_company_owner:({c})=>rows.members.some(row=>row.company_id===c&&row.person_id===person&&row.role==='owner'),
+   conversation_can_write:({c})=>rows.members.some(row=>row.company_id===c&&row.person_id===person&&row.role!=='viewer'),
+   // An Agent the reader does not see has no row, as the database answers it.
+   agent_audience:({c,agent})=>of(c)&&rows.hermes_agents.some(row=>row.id===agent&&row.company_id===c)?[{others:true,everyone:true}]:[],
+   company_engine_target:({c})=>of(c)?[{profile,profiles:[profile]}]:[],agent_face_states:()=>[],ready_role_looks:()=>[],company_key_profiles:()=>[{profile,kind:'space',agent:null,name:null}],
    ...functions,
   });
   return {

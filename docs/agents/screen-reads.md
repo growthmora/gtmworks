@@ -13,7 +13,9 @@ In this order:
    reader gets `go` to the sign-in page with the way back. `screenReader` (`lib/screen-reader.ts`) makes the checks most
    pages share.
    A page that draws its head first and the rest as it arrives keeps doing so: its read is a `ScreenInParts`, `data` for the
-   head and `rest` a promise of the rest, which its route answers as one through `wholeRead`.
+   head and `rest` a promise of the rest, which its route answers as one through `wholeRead`. One that draws more than one part
+   as each arrives is a `ScreenInPieces`, a promise in `parts` for each, and its route answers through `landedRead`
+   (`conversationScreen` in `app/c/[slug]/conversations/[id]/screen-read.ts`).
    A screen of sections has one read for its frame, which stays while a person moves between them, and one for the section
    the address opens, which asks for no other's; the page asks the two together, and each has its route.
    Example: `conversationsScreen` in `app/c/[slug]/conversations/screen-read.ts`; in parts, `logScreen` in
@@ -33,9 +35,9 @@ In this order:
    found", and gives the page the rest. The page keeps no read of its own. The server actions are given to the component in a client
    module beside the page, which both doors draw.
    Example: `app/c/[slug]/conversations/page.tsx`, and `ConversationsView` in `screen.tsx` beside it.
-5. **Add the route**, one `GET` that passes the address's values, each read with `givenOnce`, to the same function through `screenAnswer`
+5. **Add the route**, one `GET` that passes the address's values, each read with `givenOnce` (or all of them as Next gives them to a page, with `pageParams`), to the same function through `screenAnswer`
    (`lib/screen-answer.ts`, which no page loads), which answers it as one request (`lib/one-request.mjs`), never cached. The read writes
-   nothing of its own; `companyReader` notes the Member as active, as opening the page does (`lib/member-activity.mjs`). One thing is made by
+   nothing of its own but what opening the page writes (Lead's opening, `lib/lead-opening.mjs`); `companyReader` notes the Member as active, as opening the page does (`lib/member-activity.mjs`). One thing is made by
    being opened: an Agent's Team chat, on the Engine, the first time either door reads it (`teamChatScreen`, #5785).
    Example: `app/api/screens/conversations/route.ts`.
 6. **Name the route in the permission table** as `{ GET: 'public' }`: the read decides who is answered what, as the page
@@ -62,10 +64,30 @@ A screen whose read is there opens from the device with four additions (#5783), 
    Its code comes with its read (`later`), so the first load keeps to its budget (`scripts/device-size.mjs`). A read in parts
    comes in parts: the head's answer first and `rest` a promise, as the page has them. A screen its page draws with no Company's frame
    around it says so in its read (`alone`, a Guest's Plan board).
-3. **Its server actions**, in `lib/device-actions.ts`, if one is on the list of those left to their screens.
+3. **Its server actions**, in `lib/device-actions.ts`, if one is among the `actions` of `tests/server-drawn.json`: its line there is removed.
 4. **Its specs**, in `throughBothDoors` of `tests/doors.ts`: they run unchanged through both doors. The Device app's document is one
    start page at every address, so `tests/device-opened.ts` has `goto` and its like wait for what it draws, and say 404 where the
    screen's read says there is no such page.
 
 What Next answers a component (`next/navigation`, `next/link`) the Device app answers by the same names (`device/next-navigation.ts`,
 `device/next-link.tsx`). A module of Next, of Node or of the server alone that a component reaches fails the build by its name.
+
+## A new server action
+
+An exported server action is one the Device app can call (`POST /api/actions/<name>`), so it is made in this order:
+
+1. **Its gate**, as every action has it: its line in `actionPermissions` (`lib/route-permissions.mjs`), which it asks first.
+2. **Arguments and an answer JSON carries**: no form, no element, no `Date`. A part it draws is drawn by a client component from its answer.
+3. **Its name** in `deviceActions` (`lib/device-actions.ts`), and its arguments in `rest` of `tests/device-actions.test.mjs`, which proves its gate for
+   every Role. An action of the person's own (`signedIn`) is not of a Company: its case goes in that file's test of those.
+## What CI refuses
+
+`./ci.sh tree` holds what has not moved to `tests/server-drawn.json`, and its two lists only shrink (`scripts/server-drawn.mjs`, #5794):
+
+- `pages`: the pages that read for themselves. A page passes when it draws from `drawnFrom`, loads no module of the database and
+  awaits no call but Next's own and those of a `screen-read.ts` or `<screen>-read.ts`, or when it only redirects.
+- `actions`: the exported server actions the API does not answer, each with the screen that has it.
+
+A page that reads for itself and an action the API does not answer are refused outside them, and so is a line whose page or action has moved: the pull request that moves it removes
+the line. `stays` names the pages a link opens (sign-in, first run, invitations, passwords, consent), which stay drawn by the server,
+each with its reason; a page under `app/c/` is never one of them.

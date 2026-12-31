@@ -32,7 +32,7 @@ export const piecesStore=({inCompany})=>({
     await recordActivity(db,by,{...aboutCard(card),kind:'card.piece_joined',before:{piece:was},after:{piece:next,of:other.id,ofName:other.name}});
    }
    // With the other card's channels, which the board tells of a piece's cards alone.
-   return {...await cardRead(db,card.id),ofChannel:(await cardRead(db,other.id)).channel,entries:was===next?0:1};
+   return {...await cardRead(db,card.id),ofChannels:(await cardRead(db,other.id)).channels,entries:was===next?0:1};
   }),
 
   /** A card no longer a channel of its piece; the piece's other cards stay one. @param {Asker} by @param {string} cardId */

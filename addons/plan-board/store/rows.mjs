@@ -26,6 +26,8 @@ export const dateColumns='start_at,due_at,complete,repeat,repeat_zone,repeat_fro
 export const locationColumns='location_name,location_address,location_lat,location_lng';
 /** A Plan card `c`'s location as the page reads it, or null. */
 const locationRead="case when c.location_lat is null then null else json_build_object('name',c.location_name,'address',c.location_address,'lat',c.location_lat,'lng',c.location_lng) end as location";
+/** The channels of a Plan card `c`'s newest submission, each a row `x` in its place (#5556, #5837). */
+const newestContent=`(select s.channels from plan_board.content_submissions s where s.card_id=c.id order by s.version desc limit 1) n,jsonb_array_elements(n.channels) with ordinality x`;
 /**
  * A Plan card `c`'s voters in the order they voted (#1379), as its reader may see them (#2825): on a board whose Voting
  * hides the votes until a person votes (#2449, `votes_hidden`), someone who has not voted on the card reads none, so the
@@ -42,13 +44,14 @@ const votersRead=`case when (select b.votes_hidden from plan_board.boards b wher
 // is a template, the card it mirrors and who voted on it (#1379). With how many comments it has, for its front's badge
 // (#1378). With its value of each of its board's Custom
 // Fields, by the field's id (#1386): a text, a number written as text, a date, true for a ticked checkbox, or an option's id.
-// With the piece it is a channel of, and the channels it was last submitted for, or null (#5556, store/pieces.mjs).
+// With the piece it is a channel of, and the channels it was last submitted for, each its name and its platform, or null
+// (#5556, store/pieces.mjs), and the platforms of its newest submission, each once (#5837, store/content.mjs).
 // With its location, or null (#1389, store/map.mjs). Its members are those who read its board now (#1698, memberReads).
 export const cardColumns=`c.id,c.list_id as "list",c.name,c.position,c.start_at as "start",c.due_at as "due",c.complete,
  ${locationRead},
  c.repeat,c.reminder,c.description,c.number,c.template,c.mirror_of as "mirrorOf",c.piece,
- case when c.piece is null then null else (select string_agg(x.value->>'name',', ' order by x.ordinality) from (select s.channels from plan_board.content_submissions s
-  where s.card_id=c.id order by s.version desc limit 1) n,jsonb_array_elements(n.channels) with ordinality x) end as channel,
+ case when c.piece is null then null else (select json_agg(json_build_object('name',x.value->>'name','platform',x.value->>'platform') order by x.ordinality) from ${newestContent}) end as channels,
+ coalesce((select json_agg(p.platform order by p.place) from (select x.value->>'platform' as platform,min(x.ordinality) as place from ${newestContent} where x.value?'platform' group by 1) p),'[]') as platforms,
  (select count(*)::int from plan_board.comments k where k.card_id=c.id) as comments,
  ${votersRead},
  coalesce((select json_object_agg(v.field_id,coalesce(to_json(v.text_value),to_json(v.number_value::text),to_json(${isoSql('v.date_value')}),to_json(v.checked),to_json(v.option_id)))

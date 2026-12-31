@@ -71,11 +71,10 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  await expect(now).toHaveText('Waiting for your answer',{timeout:20000});
  await expect(line).not.toContainText(/web_search|\d:\d\d/);
  await expect.poll(()=>chat.pending.size,{timeout:20000}).toBe(1);
- // The Step running now opens beneath its name, as a finished one does (#4474); the card is closed until the person opens it.
+ // The Step running now opens beneath its name, as a finished one does (#4474); the card is open with no press (#5811).
  const steps=page.locator('li[data-live] .steps__toggle');
- await expect(steps).toHaveAttribute('aria-expanded','false');
+ await expect(steps).toHaveAttribute('aria-expanded','true');
  await expect(steps).toHaveText('Searching the web');
- await steps.click();
  await expect(page.locator('li[data-live] .step--run')).toContainText('Searching the web');
  await opensBeneath(page,page.locator('li[data-live] .step--run'));
  for(const pending of [...chat.pending.values()]) pending.settle({choice:'once'},'resolved');
@@ -86,10 +85,10 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  // Opened again mid-Turn: the line and the steps so far, not an empty line.
  await page.reload();
  await expect(said).toHaveText('Thinking',{timeout:20000});
- await expect(steps).toHaveAttribute('aria-expanded','false');
- // The reply lands with the steps drawn once where the live card was, still open as the reader left it.
- await steps.click();
+ await expect(steps).toHaveAttribute('aria-expanded','true');
+ await expect(live.locator('.steps__list .step').first()).toBeVisible();
  await expect(live.locator('.steps__list .step')).toHaveText(done);
+ // The reply lands with the steps drawn once where the live card was, folded to the line that says what they were, which opens to them.
  fake.settings.chat.release(chat.live);
  const reply=page.locator('.turn--agent').filter({hasText:`Reply to: ${words}`});
  await expect(reply).toBeVisible({timeout:30000});
@@ -97,7 +96,9 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  await expect(line).toHaveCount(0);
  await expect(page.locator('.steps')).toHaveCount(1);
  await expect(reply.locator('.steps__toggle')).toHaveText('Searched the web, read a file, 1 failed');
- await expect(reply.locator('.steps__toggle')).toHaveAttribute('aria-expanded','true');
+ await expect(reply.locator('.steps__toggle')).toHaveAttribute('aria-expanded','false');
+ await reply.locator('.steps__toggle').click();
+ await expect(reply.locator('.steps__list .step').first()).toBeVisible();
  await expect(reply.locator('.steps__list .step')).toHaveText(done);
  await expect(reply.locator('.steps__list')).not.toContainText('/opt/data');
  // Read again from the session, the turn's two calls are the reply's list.

@@ -17,6 +17,8 @@ function all() {
 all();
 /** What was kept for a place (`description:<card>`, `comment:<card>`), or null. @param {string} place */
 export const keptWords = place => { const words = all()[place]; return typeof words?.text === 'string' ? words : null; };
+/** Every place kept whose name begins so, with what is kept there. @param {string} start @returns {[string,any][]} */
+export const keptUnder = start => Object.entries(all()).filter(([place, words]) => place.startsWith(start) && typeof words?.text === 'string');
 /** Keeps what is written in a place, or lets it go: saved, left, or nothing written. @param {string} place @param {{text:string}|null} words */
 export function keepWords(place, words) {
   if (!person) return;

@@ -4,6 +4,7 @@ import { entryWords, type LogEntryData, type Who } from '@/lib/log-entry';
 import type { I18n } from '@/lib/i18n.mjs';
 import type { supabase } from '@/lib/supabase';
 import { formerMembers } from '@/lib/former-members';
+import { mustRead } from '@/lib/read-failed';
 import { membersToldApart } from '@/lib/same-name.mjs';
 
 // How the Company's Activity log is read, by the page (app/c/[slug]/log/page.tsx) and by the Outside assistant's tool
@@ -16,19 +17,19 @@ export type LogPeople = Awaited<ReturnType<typeof logPeople>>;
 
 // The names and faces a log line needs, read as the signed-in person: the Company's Members, removed ones too (the
 // legacy role agents' memberships among them), and its Agents. A row the old board wrote names its Card by number only;
-// the old board is switched off (#846) and its Cards are not read.
-export async function logPeople(db: Db, company: string) {
- const [{ data: members }, former, { data: agents }] = await Promise.all([
+// the old board is switched off (#846) and its Cards are not read. `former` is who left, when a caller reads them its own way.
+export async function logPeople(db: Db, company: string, former = formerMembers(db, company)) {
+ const [members, left, agents] = await Promise.all([
   db.from('members').select('person_id,removed_at,people(name,username)').eq('company_id', company),
   // A removed membership's row is hidden from its readers; its name still reads (spec #695).
-  formerMembers(db, company),
+  former,
   db.from('hermes_agents').select('id,name,connection_id,is_default').eq('company_id', company),
  ]);
- const rows = [...membersToldApart((members || []) as unknown as { person_id: string, removed_at: string | null, people: { name: string } | null }[]),
-  ...former.map(({ id, name }) => ({ person_id: id, removed_at: 'removed', people: { name } }))];
+ const rows = [...membersToldApart((mustRead(members, 'the Members of the Activity log') || []) as unknown as { person_id: string, removed_at: string | null, people: { name: string } | null }[]),
+  ...left.map(({ id, name }) => ({ person_id: id, removed_at: 'removed', people: { name } }))];
  return {
   members: rows,
-  agents: (agents || []) as { id: string, name: string, connection_id: string, is_default: boolean }[],
+  agents: (mustRead(agents, 'the Agents of the Activity log') || []) as { id: string, name: string, connection_id: string, is_default: boolean }[],
  };
 }
 

@@ -109,7 +109,6 @@ test('the same turn while its Turn still works is drawn as working, never as cut
  await opened(page,[]);
  // Its three steps are made, then the fake Engine holds the Turn (`HOLD`) with no reply until it is let go.
  await send(page,['Sort the leads','CALL web_search {"query":"leads"}','CALL read_file {"path":"leads.csv"}','CALL terminal {"command":"sort"}','HOLD'].join('\n'));
- await page.locator('li[data-live] .steps__toggle:enabled').click({timeout:20000});
  await expect(page.locator('li[data-live] .step')).toHaveCount(3,{timeout:20000});
  // The session now holds the person's message and the steps with no reply: read again while the Turn works, it is the
  // live turn, as it is in the tab that sent it.

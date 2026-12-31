@@ -2,7 +2,8 @@
 import { withActionLog } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
 import { actionAllowed } from '@/lib/route-permissions.mjs';
-import { agentDetails, type AgentDetailsView } from '@/app/agent-details-server';
+import { agentDetails } from '@/app/agent-details-server';
+import type { AgentDetailsView } from '@/app/agent-details-drawn';
 
 // The details of an Agent picked in New's picker (#769): read only when it is picked, never beside the Agent the page
 // opened with, so New waits for one Agent's details and not for every Agent's. Row-level security shows the reader only
