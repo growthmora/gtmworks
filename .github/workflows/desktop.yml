@@ -107,3 +107,15 @@ jobs:
           path: desktop/dist/gtmworks-setup-*.exe
           if-no-files-found: error
           retention-days: 30
+
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix desktop
+      - run: node desktop/node_modules/electron/install.js
+      - run: node desktop/probe/run.mjs
