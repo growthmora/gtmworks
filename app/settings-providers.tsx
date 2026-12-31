@@ -95,9 +95,13 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
   const added=entries.find(entry=>!seen.split(' ').includes(entry.id));
   if(added&&adding!==false) { setAdding(false); setFresh(added.id); }
  }
- // The dialog that held the keyboard is gone with it: the new account's first control has it (#3518).
- useEffect(()=>{ if(!fresh) return; const detail=document.getElementById(`pv-d-${fresh}`); detail?.scrollIntoView?.({block:'nearest'});
-  focusBack(detail?.querySelector<HTMLElement>('button, input, summary, a[href]')); },[fresh]);
+ useEffect(()=>{ if(fresh) document.getElementById(`pv-d-${fresh}`)?.scrollIntoView?.({block:'nearest'}); },[fresh]);
+ // The dialog that held the keyboard is gone with it: the new account's first control has it, once (#3518). The page
+ // keeps the dialog's state, so it can close a draw after the account is listed, and nothing under it takes the focus.
+ const landed=useRef<string|null>(null);
+ useEffect(()=>{ if(!fresh||adding!==false||landed.current===fresh) return; landed.current=fresh;
+  // A button, never the name's field, which would raise a phone's keyboard.
+  focusBack(document.getElementById(`pv-d-${fresh}`)?.querySelector<HTMLElement>('button:not(:disabled), a[href], summary')); },[fresh,adding]);
  const known=knownProviders(keys?.keys??null);
  // The Agents that stop answering if this account goes: those answering now that would not once it is gone. Null when that
  // cannot be known: the Agents or their models are not read now, or an Agent's state is not sure either way.

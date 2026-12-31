@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent, type Locator } from 'vitest/browser';
 import { i18n } from '@/lib/i18n.mjs';
@@ -26,6 +26,7 @@ import { agentsAnswering } from '@/lib/agents-answering.mjs';
 import MemberNote from '@/app/member-note';
 import SetPasswordForm from '@/app/set-password-form';
 import type { Routine } from '@/lib/engine.mjs';
+import { useVisitState } from '@/app/visit-state';
 import { openRows } from './open-rows';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -399,6 +400,31 @@ test('Providers: a changed key, a saved name and a removed account keep the focu
  await expect.poll(() => document.activeElement).toBe(remove.element());
  page.finish(json({}));
  await expect.poll(() => document.activeElement?.id).toBe('pv-row-add');
+});
+
+test('Providers: an account added from the dialog has the focus once the dialog is gone, its state kept above the list', async () => {
+ // As Settings draws it (#4465): the dialog's state is the page's, so it closes a draw after the new account is listed.
+ let listed!: () => void;
+ function Held() {
+  const [set, setSet] = useState(false);
+  const [adding, setAdding] = useVisitState<string | null | false>('pv-adding:993', false);
+  listed = () => setSet(true);
+  return <CompanyProviders company="10000000-0000-0000-0000-000000000993" companyName="PQ Learning" owner adding={adding} onAdding={setAdding}
+   keys={{ keys: [{ provider: 'openrouter', label: 'OpenRouter', set }], waiting: null, leftover: null, unknown: null }}
+   subscriptions={{ available: true, signIns: { 'openai-codex': { state: 'notConnected', flow: 'device_code' }, anthropic: { state: 'notConnected', flow: 'external' } }, accounts: [], keysOut: [], noEngine: false }}/>;
+ }
+ const page = server((url, init) => init.method === 'POST');
+ const screen = await render(en(<Held/>));
+ await screen.getByRole('button', { name: 'Add an account' }).click();
+ await screen.getByRole('dialog').getByRole('button', { name: /OpenRouter/ }).click();
+ await screen.getByLabelText('Paste the key').fill('sk-or-1234567890');
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => page.saves.mock.calls.length).toBe(1);
+ page.finish(json({}));
+ await expect.element(screen.getByLabelText('Paste the key')).toHaveValue('');
+ listed();
+ await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+ await expect.poll(() => !!document.activeElement?.closest('#pv-d-key-openrouter')).toBe(true);
 });
 
 test('Providers: Check now gives the focus back once the card has its button again', async () => {
