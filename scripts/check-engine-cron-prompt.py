@@ -10,9 +10,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, "/opt/hermes")
-skill = Path(os.environ["HERMES_HOME"]) / "skills" / "report-shape" / "SKILL.md"
-skill.parent.mkdir(parents=True, exist_ok=True)
-skill.write_text("---\nname: report-shape\ndescription: How a report is laid out.\n---\nTotals first.\n")
+for name in ("report-shape", "channel-check"):
+    skill = Path(os.environ["HERMES_HOME"]) / "skills" / name / "SKILL.md"
+    skill.parent.mkdir(parents=True, exist_ok=True)
+    skill.write_text(f"---\nname: {name}\ndescription: A Skill of the check.\n---\nTotals first.\n")
 
 from cron import scheduler  # noqa: E402,F401 - the builder reads it
 from cron.scheduler_prompt import _build_job_prompt  # noqa: E402
@@ -23,4 +24,5 @@ def built(prerun=None, **job):
 
 
 print(json.dumps({"plain": built(), "skill": built(skills=["report-shape"]), "gone": built(skills=["not-there"]),
-                  "script": built((True, "spend=806"), script="numbers.sh")}))
+                  "script": built((True, "spend=806"), script="numbers.sh"),
+                  "alone": built(skills=["report-shape", "channel-check"], prompt="")}))

@@ -90,6 +90,17 @@ test('a Routine\'s run shows what was asked, without the Engine\'s own instructi
  assert.ok(runs.script.endsWith(given),'nothing after the time line is touched');
 });
 
+test('a Routine\'s run with Skills and no words of its own names each Skill, as a chat draws it',()=>{
+ // As stored, and as the run page reads a message: trimmed.
+ for(const read of [text=>text,text=>text.trim()]) {
+  assert.equal(routineAskedText(read(runs.skillAlone)),'/report-shape');
+  assert.equal(routineAskedText(read(runs.twoSkillsAlone)),'/report-shape /channel-check');
+ }
+ // A header worded another way is no name read with certainty.
+ const other=runs.skillAlone.replace('The full skill content is loaded below.','Its content is below.');
+ assert.equal(routineAskedText(other),other);
+});
+
 test('any other text of a run is shown whole',()=>{
  const hint=runs.plain.slice(0,runs.plain.indexOf('[CURRENT RUN TIME'));
  const seam=`\n\nThe user has provided the following instruction alongside the skill invocation: ${hint}`;
