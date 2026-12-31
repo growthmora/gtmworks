@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { _electron, expect, type ElectronApplication, type Page } from '@playwright/test';
 
 const folder = join(import.meta.dirname, '..');
@@ -11,7 +11,7 @@ const folder = join(import.meta.dirname, '..');
 export const freshComputer = () => mkdtempSync(join(tmpdir(), 'gtmworks-desktop-'));
 
 /** The packaged program when GTMWORKS_DESKTOP_PROGRAM names it, else the folder's own source. */
-const packaged = process.env.GTMWORKS_DESKTOP_PROGRAM;
+const packaged = process.env.GTMWORKS_DESKTOP_PROGRAM && resolve(process.env.GTMWORKS_DESKTOP_PROGRAM);
 const executable = () => packaged ?? String(createRequire(import.meta.url)('../node_modules/electron'));
 /** Chromium's own sandbox cannot start as root, where a container runs its tests; anyone else runs with it. */
 const asRoot = process.platform === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : [];
