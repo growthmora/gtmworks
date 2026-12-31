@@ -1,4 +1,3 @@
-import '@/app/conversation.css';
 import { notFound, redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { headers } from 'next/headers';

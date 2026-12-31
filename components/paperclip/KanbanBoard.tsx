@@ -109,7 +109,9 @@ export function KanbanBoard<I extends Id>({label,busy,board,drawn='all',cards,co
  cards:{id:I,title:string,column:string}[],columnName:(column:string)=>string,
  onTrash?:(card:I)=>void,trash?:{label:string,hint:string,drop:string},
  /** What a dragged Card is to the message box beside the board (#5173). */ message?:(id:I)=>BoardCarried[],
- carried?:(id:I)=>ReadonlySet<I>|null,onMove:(card:I,column:string,before:I|null,from:{left:number,top:number})=>Promise<boolean>|boolean,renderOverlay:(id:I)=>ReactNode,children:ReactNode}) {
+ carried?:(id:I)=>ReadonlySet<I>|null,
+ /** `seen` is the column each Card was drawn in as the Card was picked up: the board may redraw under a Card in the hand. */
+ onMove:(card:I,column:string,before:I|null,from:{left:number,top:number},seen:ReadonlyMap<I,string>)=>Promise<boolean>|boolean,renderOverlay:(id:I)=>ReactNode,children:ReactNode}) {
  const {t}=useI18n();
  // What is in the hand and the hand itself, this board's for as long as it is drawn.
  const [parts]=useState(()=>({held:heldStore(),carry:carrier()})); const {held,carry}=parts;
@@ -124,13 +126,14 @@ export function KanbanBoard<I extends Id>({label,busy,board,drawn='all',cards,co
  // What was in the hand is let go: the copy flies back to its place where the Card stays, and is gone at once where the
  // Card moves or the person wants less motion.
  const letGo=(stays:boolean,said:string)=>{ const copy=held.get().copy; held.set({...nothingHeld,said,copy:stays&&copy&&!prefersReducedMotion()?{...copy,flying:true}:null}); };
- const picks=useRef(0);
+ const picks=useRef(0); const seen=useRef<ReadonlyMap<I,string>>(new Map());
  // The board's listeners are set once, so what the hand does is handed to them as each render draws the board.
  useLayoutEffect(()=>{ carry.draws({
   // The Card a drawn Card's data-card-id names (#837: the old board's ids are numbers, the Engine's strings). It is one of
   // `cards`, so the ids handed back below are the page's own.
   idOf:raw=>cards.find(card=>String(card.id)===String(raw))?.id??null,
   pick:(id,box)=>{
+   seen.current=new Map(cards.map(card=>[card.id,card.column]));
    held.set({...nothingHeld,copy:{key:++picks.current,id,...box,flying:false},along:carried?.(id as I)??null,said:t('dragStarted',cards.find(card=>card.id===id)?.title)});
    toBox.current=message?dragToBox(message(id as I)):null;
   },
@@ -153,7 +156,7 @@ export function KanbanBoard<I extends Id>({label,busy,board,drawn='all',cards,co
    if(trashed) onTrash(id as I);
    // The page lands the Card from where it was let go once the server took the place and the Card is drawn there: a
    // refused move stays where it is, with no motion to say it went.
-   else if(moves) void onMove(id as I,column,before as I|null,from);
+   else if(moves) void onMove(id as I,column,before as I|null,from,seen.current);
   },
   cancel:()=>{ toBox.current?.end(false); toBox.current=null; letGo(true,t('dragCancelled')); },
  }); });

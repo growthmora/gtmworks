@@ -444,6 +444,7 @@
   "messageEdit": "Edit",
   "messageEditLabel": "Edit your {0} message",
   "messageEditCancel": "Cancel",
+  "messageEditArchived": "Can’t be edited: the Agent’s Engine compacted this part of the Conversation.",
   "messageEditCancelled": "Edit cancelled.",
   "messageRerun": "Rerun from this prompt",
   "messageEditLineLater": "What came after it leaves the Conversation.",

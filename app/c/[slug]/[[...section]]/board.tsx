@@ -90,7 +90,7 @@ export type { BoardCard } from '@/app/board-read';
 const kanbanDocs='https://hermes-agent.nousresearch.com/docs/user-guide/features/kanban';
 type Agent={id:string,name:string};
 // A move asked of the board: the Tasks that go, the one carried or under the keyboard, and the column.
-type Move={ids:string[],id:string,to:string};
+type Move={ids:string[],id:string,to:string,/** The column each Task was seen in, where the move began before the board was last drawn (a drag). */seen?:ReadonlyMap<string,string>};
 const taskLink=(id:string)=>document.querySelector<HTMLElement>(`#board-cols .kcard[data-card="${CSS.escape(id)}"] a`);
 const intoView=(element?:Element|null)=>element?.scrollIntoView({block:'nearest',inline:'center'});
 
@@ -276,30 +276,30 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   finally { setTimeout(()=>{
    const kept=ids.flatMap(one=>moving.current.get(one)?.next??[]); for(const one of ids) moving.current.delete(one);
    if(carried.current===id) carried.current=[...moving.current.keys()].at(-1)??null;
-   focusTask(id); if(moved) for(const next of kept) void makeMoveNow.current(next);
+   focusTask(id); if(moved) for(const next of kept) void makeMoveNow.current({...next,seen:undefined});
   }); }
  };
  // One chosen Task carried or moved takes every chosen Task with it (#2160), each by the rule a single Task gets: the ones the
  // workflow does not allow into the column stay where they are and are named, and when none may go the refusal is the single one.
- const together=async({ids,id,to}:Move):Promise<boolean>=>{
+ const together=async({ids,id,to,seen}:Move):Promise<boolean>=>{
   const chosen=ids.map(one=>cards?.find(found=>found.id===one)).filter((one):one is BoardCard=>!!one&&one.column!==to);
   const going=chosen.filter(one=>canDrop(workflow,one.column,to)); const refused=chosen.filter(one=>!canDrop(workflow,one.column,to)).map(one=>one.id);
   if(!going.length) { const first=cards?.find(found=>found.id===id); if(first&&first.column!==to) toast(t(refusalKey(workflow,first.column,to),columnName(to)),{icon:'x'}); return false; }
   const taken=going.map(one=>one.id);
-  return whileUnanswered({ids:taken,id,to},async()=>{ const done=await bulk.move(taken,to,{refused}); if(done) letGo(done.changed); return !!done&&done.changed.length>0; });
+  return whileUnanswered({ids:taken,id,to},async()=>{ const done=await bulk.move(taken,to,{refused,seen}); if(done) letGo(done.changed); return !!done&&done.changed.length>0; });
  };
  // After an act the Tasks it changed are let go; the ones it left stay chosen, and a Task chosen meanwhile stays too.
  const letGo=(changed:string[])=>setSelected(now=>{ const next=new Set(now); for(const id of changed) next.delete(id); return next; });
  const makeMove=async(asked:Move):Promise<boolean>=>{
-  const {ids,id,to}=asked; const card=cards?.find(found=>found.id===id); if(!card||!writer) return false;
+  const {ids,id,to,seen}=asked; const card=cards?.find(found=>found.id===id); if(!card||!writer) return false;
   const unanswered=ids.map(one=>moving.current.get(one)).find(Boolean); if(unanswered) { unanswered.next=asked; return false; }
   if(ids.length>1) return together(asked);
   if(card.column===to) return false;
   if(!canDrop(workflow,card.column,to)) { toast(t(refusalKey(workflow,card.column,to),columnName(to)),{icon:'x'}); return false; }
-  return whileUnanswered(asked,()=>moveCard({company,card:id,from:card.column,to,t,columnName,workflow:read.board,onBoard:accept}));
+  return whileUnanswered(asked,()=>moveCard({company,card:id,from:seen?.get(id)??card.column,to,t,columnName,workflow:read.board,onBoard:accept}));
  };
  const makeMoveNow=useRef(makeMove); useLayoutEffect(()=>{ makeMoveNow.current=makeMove; });
- const move=(id:string,to:string)=>makeMove({ids:selected.size>1&&selected.has(id)?[...selected]:[id],id,to});
+ const move=(id:string,to:string,seen?:Move['seen'])=>makeMove({ids:selected.size>1&&selected.has(id)?[...selected]:[id],id,to,seen});
  const keys=(card:BoardCard)=>(event:KeyboardEvent<HTMLAnchorElement>)=>{
   if(!event.shiftKey||!writer||(event.key!=='ArrowLeft'&&event.key!=='ArrowRight'&&event.key!=='ArrowUp'&&event.key!=='ArrowDown')) return;
   event.preventDefault();
@@ -393,7 +393,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   {!showArchived&&writer&&<p className="sr-only" id="board-drag-hint">{t('boardDragHint')}</p>}
   {!showArchived&&<div className="board-pager"><BoardPager/></div>}
   {!showArchived&&<KanbanBoard label={t('workBoard')} busy={read.state==='reading'} board={`${company}:${board}`} drawn={!cards?'nothing':whole?'all':'first'} cards={drawn.map(card=>({id:card.id,title:card.title,column:card.column}))} columnName={columnName}
-   renderOverlay={id=>{ const card=drawn.find(found=>found.id===id); return card?cardView(card,true):null; }} onMove={(id,to)=>move(id,to)} onTrash={manager?trashed:undefined} trash={{label:dl('deleteTrash'),hint:dl('deleteTrashHint'),drop:dl('deleteDropHint')}}
+   renderOverlay={id=>{ const card=drawn.find(found=>found.id===id); return card?cardView(card,true):null; }} onMove={(id,to,_before,_at,seen)=>move(id,to,seen)} onTrash={manager?trashed:undefined} trash={{label:dl('deleteTrash'),hint:dl('deleteTrashHint'),drop:dl('deleteDropHint')}}
    carried={id=>selected.size>1&&selected.has(id)?selected:null} message={id=>drawn.filter(card=>selected.size>1&&selected.has(id)?selected.has(card.id):card.id===id).map(card=>taskCarried(company,card))}>
    {(workflow?.columns??[]).map(column=>{
     const list=drawn.filter(card=>card.column===column.key);

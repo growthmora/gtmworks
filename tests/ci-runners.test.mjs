@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { ephemeralPorts, maxLanes, portOf, proxyPort, proxyTunnelPort, stackPortRange, stackPorts } from './lane.mjs';
+import { ephemeralPorts, maxLanes, ownAddress, portOf, proxyPort, proxyTunnelPort, stackPortRange, stackPorts } from './lane.mjs';
 import { portHolders } from '../scripts/ci-runner.mjs';
 
 // Every job runs on GitHub's free standard runners (#37, decision 0038): the PC runs no gtmworks job any more (#334).
@@ -147,6 +147,8 @@ test('the proxy suite binds ports of the stacks\' range that no lane binds, neve
  // (#2939, late review of #2969).
  assert.match(stack, /^port=\$\{PROXY_PORT:\?/m);
  assert.match(stack, /^tunnel_port=\$\{PROXY_TUNNEL_PORT:\?/m);
+ // The browser's proxy address above is the tunnel's own default (#5634).
+ assert.match(stack, /^export PROXY_TUNNEL_HOST=\$\{PROXY_TUNNEL_HOST:-127\.0\.0\.1\}$/m);
 });
 
 // The stack, its Docker, Supabase and health checks stood in for, so its own steps run here (#2939): what the script
@@ -163,26 +165,21 @@ function stackStandIns({ failMirror = false } = {}) {
  stub('curl', 'exit 0');
  return bin;
 }
-const runStack = (bin, tunnelPort, env = {}) => new Promise(done => {
- const child = spawn('bash', ['scripts/proxy-stack.sh'], { env: { ...process.env, ...env, PATH: `${bin}:${process.env.PATH}`, PROXY_PORT: '24999', PROXY_TUNNEL_PORT: String(tunnelPort) } });
+// `tunnel` is the tunnel's address: one no other test file can take before it listens, unless a test names another (#5634).
+const runStack = (bin, tunnel = ownAddress(), env = {}) => new Promise(done => {
+ const child = spawn('bash', ['scripts/proxy-stack.sh'], { env: { ...process.env, ...env, PATH: `${bin}:${process.env.PATH}`, PROXY_PORT: '24999', PROXY_TUNNEL_HOST: tunnel.host, PROXY_TUNNEL_PORT: String(tunnel.port) } });
  let out = '';
  child.stdout.on('data', chunk => { out += chunk; });
  child.stderr.on('data', chunk => { out += chunk; });
  const timer = setTimeout(() => child.kill('SIGKILL'), 60_000);
  child.on('close', status => { clearTimeout(timer); done({ status, out }); });
 });
-// A port nothing holds now.
-const freePort = async () => {
- const { createServer } = await import('node:net');
- return new Promise(done => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)); }); });
-};
-
 test('the proxy stack reports ready on the tunnel\'s own ready line (#2939)', async () => {
  const bin = stackStandIns();
  try {
-  const { status, out } = await runStack(bin, await freePort());
+  const { status, out } = await runStack(bin);
   assert.equal(status, 0, out);
-  assert.match(out, /proxy tunnel: app\.gtmworks\.test:443 -> 127\.0\.0\.1:24999, on 127\.0\.0\.1:\d+\n[\s\S]*PROXY STACK READY/);
+  assert.match(out, /proxy tunnel: app\.gtmworks\.test:443 -> 127\.0\.0\.1:24999, on 127\.[\d.]+:\d+\n[\s\S]*PROXY STACK READY/);
  } finally { rmSync(bin, { recursive: true, force: true }); }
 });
 
@@ -197,7 +194,7 @@ for (const failMirror of [false, true]) {
  test(`the proxy stack's Caddy is pinned by digest and comes from ${failMirror ? 'Docker Hub when the mirror cannot answer' : 'the mirror'} (#3565)`, async () => {
   const bin = stackStandIns({ failMirror });
   try {
-   const { status, out } = await runStack(bin, await freePort());
+   const { status, out } = await runStack(bin);
    assert.equal(status, 0, out);
    const calls = readFileSync(join(bin, 'calls'), 'utf8');
    const [, caddy] = readFileSync('scripts/proxy-stack.sh', 'utf8').match(/^caddy_image='(caddy:[\d.]+@sha256:[a-f0-9]{64})'$/m) ?? [];
@@ -215,7 +212,7 @@ for (const failMirror of [false, true]) {
 test('the proxy stack pulls and runs Caddy on the selected Docker context, without its login (#3565)', async () => {
  const bin = stackStandIns();
  try {
-  const { status, out } = await runStack(bin, await freePort(), { STAND_IN_CONTEXT: 'remote' });
+  const { status, out } = await runStack(bin, undefined, { STAND_IN_CONTEXT: 'remote' });
   assert.equal(status, 0, out);
   const calls = readFileSync(join(bin, 'calls'), 'utf8');
   assert.match(calls, /^no-account \(remote\): pull -q mirror\.gcr\.io\/library\/caddy:/m);
@@ -231,7 +228,7 @@ test('the proxy stack does not report ready when another process holds the tunne
  const other = createServer(socket => socket.end());
  await new Promise(done => other.listen(0, '127.0.0.1', done));
  try {
-  const { status, out } = await runStack(bin, other.address().port);
+  const { status, out } = await runStack(bin, { host: '127.0.0.1', port: other.address().port });
   assert.doesNotMatch(out, /PROXY STACK READY/);
   assert.notEqual(status, 0, out);
   assert.match(out, /what holds a port in/);
@@ -268,13 +265,13 @@ test('the proxy tunnel carries CONNECT app.gtmworks.test:443 to its Caddy port a
  const { createServer, connect } = await import('node:net');
  const caddy = createServer(socket => socket.end('caddy answered'));
  await new Promise(done => caddy.listen(0, '127.0.0.1', done));
- const listen = await freePort();
- const tunnel = spawn(process.execPath, ['scripts/proxy-tunnel.mjs', 'app.gtmworks.test', String(listen), String(caddy.address().port)], { stdio: ['ignore', 'pipe', 'pipe'] });
+ const listen = ownAddress();
+ const tunnel = spawn(process.execPath, ['scripts/proxy-tunnel.mjs', 'app.gtmworks.test', String(listen.port), String(caddy.address().port)], { env: { ...process.env, PROXY_TUNNEL_HOST: listen.host }, stdio: ['ignore', 'pipe', 'pipe'] });
  try {
   await firstLine(tunnel);
   const ask = request => new Promise((done, fail) => {
    let text = '';
-   const socket = connect(listen, '127.0.0.1', () => socket.write(request)).on('data', chunk => { text += chunk; }).on('end', () => done(text)).on('error', fail);
+   const socket = connect(listen.port, listen.host, () => socket.write(request)).on('data', chunk => { text += chunk; }).on('end', () => done(text)).on('error', fail);
   });
   assert.match(await ask('CONNECT app.gtmworks.test:443 HTTP/1.1\r\n\r\n'), /^HTTP\/1\.1 200 Connection Established\r\n\r\ncaddy answered$/);
   assert.match(await ask('CONNECT example.org:443 HTTP/1.1\r\n\r\n'), /^HTTP\/1\.1 403/);

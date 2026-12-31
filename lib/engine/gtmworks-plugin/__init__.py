@@ -145,6 +145,7 @@ from . import live_reply
 from . import colleagues
 from . import vault
 from . import sandbox_away
+from . import steers
 
 logger = logging.getLogger(__name__)
 
@@ -1788,6 +1789,8 @@ def register(ctx) -> None:
     # The message a Turn works on is the one a summary asks for: one at the Turn's start, and one between its requests (live_message.py).
     ctx.register_hook("pre_llm_call", _message_live)
     ctx.register_hook("pre_api_request", _message_live)
+    # A steer the running Turn has read, told to the chat's client, which hears it no other way (steers.py).
+    ctx.register_hook("on_steer_drained", steers.read)
     # A file the last reply named that did not arrive is told to the Agent beside the person's next message (handed.py).
     ctx.register_hook("pre_llm_call", _handed_over)
     ctx.register_hook("pre_llm_call", _webhook_told)

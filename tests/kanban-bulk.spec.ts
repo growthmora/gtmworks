@@ -365,3 +365,60 @@ test('on a phone the bar fits the width, its checkboxes a 44px tap area',async({
  expect(edge!.x).toBeGreaterThanOrEqual(0); expect(edge!.x+edge!.width).toBeLessThanOrEqual(390);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test('a Task finished while it is carried is not reopened by the drop, and the board draws it in Done',async({page})=>{
+ await open(page);
+ const id=fake.settings.kanban.task({title:'Carried while finished',status:'ready'}).id;
+ await query(`insert into public.kanban_cards(company_id,task_id) values ('${pq}','${id}')`);
+ await page.reload(); await page.setViewportSize({width:3200,height:900});
+ await expect(inColumn(page,'ready',id)).toBeVisible();
+ const from=(await onBoard(page,id).boundingBox())!;
+ const to=(await page.locator('#board-cols .col[data-column="todo"] .col__body').boundingBox())!;
+ await page.mouse.move(from.x+from.width/2,from.y+30);
+ await page.mouse.down();
+ await page.mouse.move(from.x+from.width/2+8,from.y+30,{steps:2});
+ // The Agent finishes it while it is in the hand, and the board redraws under it.
+ expect(fake.settings.kanban.status(id,'done',{summary:'Sent.'})).toBeNull();
+ await expect(inColumn(page,'done',id)).toBeVisible();
+ await page.mouse.move(to.x+to.width/2,Math.min(Math.max(to.y+40,40),Math.min(to.y+to.height,900)-20),{steps:12});
+ await page.mouse.up();
+ await expect(toast(page)).toContainText('The task had already moved, so your move was not made.');
+ await expect(inColumn(page,'done',id)).toBeVisible();
+ expect(status(id)).toBe('done');
+});
+
+const undo=(page:Page)=>toast(page).getByRole('button',{name:'Undo'}).click();
+// A Task of this file's own in Todo, drawn on a board wide enough to carry it.
+async function ownTask(page:Page,title:string,assignee?:string) {
+ const id=fake.settings.kanban.task({title,status:'todo',assignee}).id;
+ await query(`insert into public.kanban_cards(company_id,task_id) values ('${pq}','${id}') on conflict do nothing`);
+ await open(page); await page.setViewportSize({width:3200,height:900});
+ return id;
+}
+
+test('Undo of a bulk move takes back a Task the Engine started before it answered',async({page})=>{
+ const id=await ownTask(page,'Started at once',adsProfile);
+ await box(page,id).check();
+ await bar(page).getByRole('button',{name:'→ Ready'}).click();
+ await expect(inColumn(page,'running',id)).toBeVisible();
+ await undo(page);
+ await expect(inColumn(page,'todo',id)).toBeVisible();
+ expect(status(id)).toBe('todo');
+});
+
+test('Undo of a drag takes back a Task the dispatcher started after the answer, and so does the window\'s Undo',async({page})=>{
+ test.setTimeout(120000);
+ const id=await ownTask(page,'Started a little later');
+ await carry(page,id,'ready');
+ await expect(inColumn(page,'ready',id)).toBeVisible();
+ task(id).status='running';
+ await undo(page);
+ await expect(inColumn(page,'todo',id)).toBeVisible();
+ expect(status(id)).toBe('todo');
+ await onBoard(page,id).getByRole('link').click();
+ await page.getByRole('group',{name:'Task actions'}).getByRole('button',{name:'Ready',exact:true}).click();
+ await expect(toast(page)).toContainText('Moved to Ready.');
+ task(id).status='running';
+ await undo(page);
+ await expect.poll(()=>status(id)).toBe('todo');
+});

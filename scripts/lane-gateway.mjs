@@ -22,6 +22,7 @@
 // refusal names itself instead of reading as a flaky page (scripts/gateway-refusals.mjs reads it).
 //
 // Usage (scripts/web.sh, GTMWORKS_LANE_GATEWAY=true): node scripts/lane-gateway.mjs <lane> <gateway port> <web port> <web pid>
+// GTMWORKS_LANE_GATEWAY_HOST publishes it on another loopback address than 127.0.0.1 (a test's own, #5634).
 // It starts the gateway once the web server listens, and removes it when stopped (SIGTERM, SIGINT) or when the web
 // server's process ends; a gateway left by a killed run is removed at the next start.
 import { spawn, spawnSync } from 'node:child_process';
@@ -57,15 +58,15 @@ export const forwardConf = (/** @type {number} */ webPort) => `events {}\nstream
 
 /**
  * The `docker run` arguments of a lane's two containers: the gateway with the install's own mounts, entrypoint and
- * command, published on the lane's address; `web` with the forwarding file.
- * @param {{lane:number,gatewayPort:number,image:string,forwardFile:string}} lane
+ * command, published on the lane's address (`gatewayHost`, 127.0.0.1 when not given); `web` with the forwarding file.
+ * @param {{lane:number,gatewayHost?:string,gatewayPort:number,image:string,forwardFile:string}} lane
  */
-export function runArgs({ lane, gatewayPort, image, forwardFile }) {
+export function runArgs({ lane, gatewayHost = '127.0.0.1', gatewayPort, image, forwardFile }) {
  const names = namesOf(lane);
  return {
   web: ['run', '-d', '--rm', '--name', names.web, '--network', names.network, '--network-alias', 'web', '--add-host', 'host.docker.internal:host-gateway',
    '-v', `${forwardFile}:/etc/nginx/nginx.conf:ro`, '--entrypoint', 'nginx', image, '-g', 'daemon off;'],
-  gateway: ['run', '--rm', '--name', names.gateway, '--network', names.network, '-p', `127.0.0.1:${gatewayPort}:8080`,
+  gateway: ['run', '--rm', '--name', names.gateway, '--network', names.network, '-p', `${gatewayHost}:${gatewayPort}:8080`,
    '-v', `${join(root, 'scripts/install-nginx.conf')}:/etc/nginx/conf.d/default.conf:ro`,
    '-v', `${join(root, 'scripts/install-gateway-real-ip.sh')}:/gtmworks/gateway-real-ip.sh:ro`,
    '--entrypoint', 'sh', image, '-ec', gatewayEntrypoint, 'gateway', 'nginx', '-g', 'daemon off;'],
@@ -118,7 +119,7 @@ async function main(/** @type {string[]} */ argv) {
   if (!alive(webPid)) stop(1);
   await new Promise(done => setTimeout(done, 200));
  }
- const args = runArgs({ lane, gatewayPort, image, forwardFile });
+ const args = runArgs({ lane, gatewayHost: process.env.GTMWORKS_LANE_GATEWAY_HOST || undefined, gatewayPort, image, forwardFile });
  const made = docker('network', 'create', namesOf(lane).network);
  const web = made.status === 0 ? joinSupabase(lane) ?? docker(...args.web) : made;
  if (web.status !== 0) { console.error(`the lane's gateway did not start: ${web.stderr.trim()}`); stop(1); }

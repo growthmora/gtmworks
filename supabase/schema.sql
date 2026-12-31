@@ -17963,7 +17963,7 @@ CREATE TABLE public.company_alerts (
     CONSTRAINT company_alerts_kind_check CHECK ((kind = ANY (ARRAY['ai_account'::text, 'app'::text, 'routine'::text, 'request'::text, 'permission_used'::text, 'permission_changed'::text]))),
     CONSTRAINT company_alerts_names_check CHECK ((((cardinality(names) >= 1) AND (cardinality(names) <= 64)) AND (array_position(names, NULL::text) IS NULL))),
     CONSTRAINT company_alerts_person_check CHECK (((kind = ANY (ARRAY['permission_used'::text, 'permission_changed'::text])) = (person_id IS NOT NULL))),
-    CONSTRAINT company_alerts_reason_check CHECK ((reason = ANY (ARRAY['quota'::text, 'signed_out'::text, 'key_refused'::text, 'disconnected'::text, 'failed'::text, 'used'::text, 'changed'::text]))),
+    CONSTRAINT company_alerts_reason_check CHECK ((reason = ANY (ARRAY['quota'::text, 'signed_out'::text, 'key_refused'::text, 'disconnected'::text, 'failed'::text, 'unsent'::text, 'stopped'::text, 'used'::text, 'changed'::text]))),
     CONSTRAINT company_alerts_subject_check CHECK ((((char_length(subject) >= 1) AND (char_length(subject) <= 200)) AND (subject !~ '[[:cntrl:]]'::text)))
 );
 
