@@ -883,6 +883,10 @@
 .gw .sov-page .engine-ops .panel-card > :is(.md-row__sec, .engine-actions, .st-logs, .ag-pre, .engine-sub) { margin-inline: var(--s2); }
 .gw .sov-page .engine-ops .panel-card > .engine-sub { margin-block: 8px -8px; padding-inline: 0; }
 .gw .sov-page .engine-ops .panel-card > .engine-system { margin-inline: 0; gap: 0; }
+/* A long host name goes under the system's name, never squeezing it to a letter a line. */
+.gw .sov-page .engine-ops .engine-system .panel-row { flex-wrap: wrap; }
+.gw .sov-page .engine-ops .engine-system .panel-row__text { flex: 1 1 auto; }
+.gw .sov-page .engine-ops .engine-system .panel-row__meta { flex: 0 1 auto; min-width: 0; display: block; overflow-wrap: anywhere; }
 .gw .sov-page .engine-ops .engine-open { align-self: start; margin-inline: var(--s2); }
 .gw .sov-page .engine-ops .od-row { align-items: flex-end; }
 @media (max-width: 767px) { .gw .sov-page .engine-ops .segmented button::before { inset: -9px 0; } }

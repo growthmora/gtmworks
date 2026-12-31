@@ -1,0 +1,5 @@
+{
+ "issue": 5708,
+ "date": "2026-12-31",
+ "en": { "title": "A long host name no longer breaks the Engine's system list", "body": "On a phone, a long server name now goes under the operating system's name instead of squeezing it to one letter a line." }
+}
