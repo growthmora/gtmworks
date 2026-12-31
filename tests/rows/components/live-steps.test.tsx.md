@@ -1,5 +1,5 @@
 file: `components/live-steps.test.tsx`
-promise: While an Agent works (#646), from the view of the open Run the Conversation reads live (#876): the line in its reply says "Thinking" from the start, before any view (#756), then the call made now, and nothing else says it (#5660); the steps that ended fill its card, closed until the person opens it; when the reply lands the live turn goes and the card is the session's, drawn once, still open, and not rising again.
+promise: While an Agent works (#646), from the view of the open Run the Conversation reads live (#876): the line in its reply says "Thinking" from the start, before any view (#756), then the call made now, and nothing else says it (#5660); the steps that ended fill its card, open with no press (#5811); when the reply lands the live turn goes and the card is the session's, drawn once, open or closed as the person left it, and not rising again.
 promise: A reader who opens mid-Run sees the step now and the steps so far at once.
 promise: With no view read yet the line keeps "Thinking", never "is working on a reply" (#763)
 promise, and the reply still lands; a Run whose events ended keeps the line it showed; on the page, a live read that fails, meets a network down or is cut before the Run's end says "No connection.

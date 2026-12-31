@@ -1,6 +1,6 @@
 import { i18n } from '@/lib/i18n.mjs';
 import { drawnFrom } from '@/lib/screen-read';
-import { agentDetailsView } from '@/app/agent-details-drawn';
+import { agentDetailsView } from '@/app/agent-details-server';
 import Page from '@/app/page-frame';
 import TeamChat from './team-chat';
 import TeamChatNotRead from './team-chat-not-read';
@@ -19,7 +19,7 @@ export default async function TeamChatPageView({params}:{params:Promise<{slug:st
  const {t}=i18n();
  const {company,role,personName,name,agent,isNew,chat,resumes}=data;
  // The Agent's details stream in as the Conversation page's do (#4171): the chat is drawn beside them, never behind their reads.
- const details=agent?rest.then(({details:seen})=>agentDetailsView(t,{company:company.id,companyName:company.name,agent:agent.id,name:agent.name,slug,me:person,role},seen!)):null;
+ const details=agent?rest.then(({details:seen})=>agentDetailsView({company:company.id,companyName:company.name,agent:agent.id,name:agent.name,slug,me:person,role},seen!)):null;
  details?.catch(()=>{});
  // Opening an Agent's Team chat is opening the Agent (#2080), whether or not its chat could be read: its "new" mark goes (#13)
  // and it wakes for this reader (#699), as in a private chat.

@@ -1,6 +1,6 @@
 'use client';
 // While an Agent works, its reader sees what it is doing, step by step (#646, #5660): the line in its reply (app/turn-work.tsx) says the
-// step it is on now, and opens to those it finished. They come from the open Run's tool calls as the Engine streams them, a
+// step it is on now, over those it finished. They come from the open Run's tool calls as the Engine streams them, a
 // Conversation's from its own live read (app/api/conversation-live), with the words of its own catalogue. Before the Run's first
 // view the line reads "Thinking" (#756), and it never falls back to another line (#763, vault decision 0071): a stream that ends,
 // cannot be read or no longer knows the Run keeps what the line shows until the reply is drawn. A line under the transcript
@@ -96,22 +96,22 @@ export function WorkingLine({view=null,senderAbove=false,open=false,wait='',summ
 // The Agent's turn while it works, from the moment the person sent (#694): its sender line, then the line of what it does now, over
 // its thinking so far (`thoughts`, #1487) and the steps it finished (`view`, null until the Run's live read answers) in the order they
 // happened (#5523, #5660). `works`: this is the part it works in, and no other line says what it does. `part`: which part of the Turn, cut
-// where steers landed; `folds`: how the person left each part's card. `reply` (#876): the reply's words so far, as the model writes
+// where steers landed, and `last` the one it goes on in, whose rows are open until the Turn ends (#5811); `folds`: how the person left each part's card. `reply` (#876): the reply's words so far, as the model writes
 // them, `writing` while they are the last thing it did.
 // `children`: what the Run waits on its person for, drawn under its words (#878: a question or a request to act).
 // `details` (#1475): what each call of the open Turn opens to, by its `call`, as its live read sent it; the call made now
 // (a Turn on the socket names its calls) is drawn running at the end of the rows, so it opens to its arguments and fills in its answer once it ends.
 // Called by Turn (app/conversation/turn.tsx), never drawn as a component of its own: the stored reply is the same Turn, so
 // what is pressed or open in the live one stays (#5124).
-export type LiveReply={view:LiveRun|null,agent:string,face:string,part?:number,works?:boolean,folds:Folds,reply?:string,thoughts?:readonly Thought[],writing?:boolean,before?:Map<string,number>,details?:ReadonlyMap<string,StepDetail>,boards?:ReactNode,questions?:ReactNode,children?:ReactNode};
-export function liveReply({view,agent,face,part=0,works=false,folds,reply,thoughts,writing=false,before,details,boards,questions,children}:LiveReply,c:StepsText,cb:StepsBidiText) {
+export type LiveReply={view:LiveRun|null,agent:string,face:string,part?:number,last?:boolean,works?:boolean,folds:Folds,reply?:string,thoughts?:readonly Thought[],writing?:boolean,before?:Map<string,number>,details?:ReadonlyMap<string,StepDetail>,boards?:ReactNode,questions?:ReactNode,children?:ReactNode};
+export function liveReply({view,agent,face,part=0,last=true,works=false,folds,reply,thoughts,writing=false,before,details,boards,questions,children}:LiveReply,c:StepsText,cb:StepsBidiText) {
  const written=wordsOf(reply);
  // The call made now, drawn running at the end of the rows where its view names it (#1475).
  const running=details&&view?.now?.call?view.now:null;
  const made=withoutQuestions<RunStep>(running?[...view?.steps??[],{...running,state:'started'}]:view?.steps??[],thoughts);
  return <ReplyTurn className="turn turn--agent msg" data-live
   sender={<><LiveFace face={face}/><bdi>{agent}</bdi></>}
-  work={<TurnWork steps={made.steps} thoughts={made.thoughts} now={works?workingOn(view,writing):undefined} part={part} folds={folds} c={c} cb={cb}
+  work={<TurnWork steps={made.steps} thoughts={made.thoughts} now={works?workingOn(view,writing):undefined} going={last&&view?.until===undefined} part={part} folds={folds} c={c} cb={cb}
    opening={details?{live:step=>step.call?details.get(step.call):undefined}:undefined}/>}
   // Drawn as Markdown as it is written (#1474), whole (#4169).
   words={!!written&&<AgentBubble text={written} c={c} writing before={before}/>} boards={boards} questions={questions}>{children}</ReplyTurn>;

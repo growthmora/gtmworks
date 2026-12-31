@@ -81,7 +81,7 @@ test('a message is a Turn on the socket: its Steps and its reply show live, then
  // The first Step ended and the second is the call made now, while the Turn waits on it.
  const live=page.locator('li[data-live]');
  await expect(live.locator('.steps__toggle')).toHaveText('Looked at its Skills',{timeout:20000});
- await live.locator('.steps__toggle').click();
+ await expect(page.locator('li[data-live] .step--run')).toBeVisible();
  await expect(page.locator('li[data-live] .step--run')).toContainText('Searching the web');
  await expect(page.locator('[data-live] .activity__t')).toHaveText('Waiting for your answer');
  // The row keeps the session the Engine made for the Conversation, by the Engine's own stored id.
@@ -116,7 +116,7 @@ test('the page is closed mid-Turn: the Turn goes on, and a page opened again and
  for(const tab of [again,second]) {
   await open(tab,conversation);
   await expect(tab.locator('li[data-live] .steps__toggle')).toHaveText('Looked at its Skills',{timeout:20000});
-  await tab.locator('li[data-live] .steps__toggle').click();
+  await expect(tab.locator('li[data-live] .step--run')).toBeVisible();
   await expect(tab.locator('li[data-live] .step--run')).toContainText('Searching the web');
   await expect(tab.locator('[data-live] .activity__t')).toHaveText('Waiting for your answer');
  }
@@ -804,15 +804,16 @@ test('the Agent\'s thinking shows live, folds to how long it took, opens with a 
  // While the model reasons (its next call held), the line reads "Thinking", and its card holds the thought as it is written.
  const live=page.locator('li[data-live]');
  await expect(live.locator('.steps__said')).toHaveText('Thinking',{timeout:20000});
- await live.locator('.steps__toggle:enabled').click();
+ await expect(live.locator('.think__start')).toBeVisible({timeout:20000});
  await expect(live.locator('.think__start')).toHaveText(/Then the week-2 plan\.$/,{timeout:20000});
  await released(conversation);
  const reply=page.locator('.msg[data-author=agent]');
  await expect(reply).toHaveText(/The plan is ready\./,{timeout:20000});
- // After the Turn the line says how long it thought, its card open as the person left it, the thought folded by default; it opens
- // to the text with a press.
+ // After the Turn its card folds to the line that says how long it thought (#5811); the thought in it is folded by default, and
+ // opens to the text with a press.
  const line=reply.locator('.steps__toggle'); const fold=reply.locator('.think .step__open');
- await expect(line).toHaveText('Thought briefly');
+ await expect(line).toHaveText('Thought briefly'); await expect(line).toHaveAttribute('aria-expanded','false');
+ await line.click();
  await expect(fold).toHaveAttribute('aria-expanded','false');
  const body=reply.locator('.think__body');
  await expect(body).toBeHidden();

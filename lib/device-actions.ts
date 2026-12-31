@@ -27,6 +27,7 @@ export const deviceActions=named({
  makeInviteLink:()=>import('@/app/invite-link-actions'),
  makePasswordLink:()=>import('@/app/password-link-actions'),
  markConversations:()=>import('@/app/conversation-archive-actions'),
+ pickedAgentDetails:()=>import('@/app/agent-details-actions'),
  readAgentSeers:()=>import('@/app/agent-visibility-actions'),
  readAgentSeersPage:()=>import('@/app/agent-visibility-actions'),
  removeAddon:()=>import('@/app/addons-actions'),

@@ -44,8 +44,8 @@ export function placeOf(prompts:readonly {id:number,top:number,bottom:number}[],
 export type Asked={top:number,client:number};
 // The place and size of a transcript's scroll: what a scroll event reports, and what the page last saw of it.
 export type Seen={scrollTop:number,scrollHeight:number,clientHeight:number};
-// Within this of the end a scroll leaves the reader at the end.
-const nearEnd=80;
+// Within this of the end a scroll leaves the reader at the end, and in a Team chat within this.
+export const nearEnd=80, teamNear=40;
 
 // Whether a scroll event is the person's. `was`: the place and size the page last saw; `now`: the event's. A size change
 // moves the place itself: a long answer folds as it is measured, and the browser clamps the place to the end, or to the

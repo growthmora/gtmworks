@@ -145,9 +145,8 @@ test('while a Run is open the screen says the Agent is writing and draws its Ste
  // The Member's message is drawn at once, before the Engine's session holds it, and the Agent's Steps show as they happen.
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Held hello'})).toBeVisible();
  await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Looked at its Skills, ran a command',{timeout:20000});
- // Closed until the reader opens it (#5660), and a Step pressed in its card opens beneath its name, at every width (#4474).
- await expect(page.locator('li[data-live] .steps__toggle')).toHaveAttribute('aria-expanded','false');
- await page.locator('li[data-live] .steps__toggle').click();
+ // Open with no press (#5811), and a Step pressed in its card opens beneath its name, at every width (#4474).
+ await expect(page.locator('li[data-live] .steps__toggle')).toHaveAttribute('aria-expanded','true');
  await opensBeneath(page,page.locator('li[data-live] .steps__list .step').nth(1));
  // A Member who may write has Stop while the Turn runs (#2082).
  await expect(page.locator('.composer__send.is-stop')).toBeVisible();
@@ -158,7 +157,7 @@ test('while a Run is open the screen says the Agent is writing and draws its Ste
  fake.settings.writingHold=false; fake.settings.releaseWriting(run.id); fake.settings.release(run.id);
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar',{timeout:20000});
  await expect(page.locator('[data-live]')).toHaveCount(0);
- // The Steps stay above the reply (#4530), open as the reader left them, with no moment where they are gone or drawn twice.
+ // The Steps stay above the reply (#4530), open since the reader opened one, with no moment where they are gone or drawn twice.
  const kept=(each:Page)=>each.locator('ol.turns > li').last().locator('.steps__toggle');
  await expect(kept(page)).toHaveText('Looked at its Skills, ran a command');
  await expect(kept(page)).toHaveAttribute('aria-expanded','true');

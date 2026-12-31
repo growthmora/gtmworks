@@ -27,7 +27,7 @@ const rest=/** @type {Record<string,unknown[]>} */({
  changeMember:[person,{op:'remove'}],conversationListPage:['current',{},null],conversationSessionId:[chat],countBusinessLineCards:['retail'],
  deleteAddonData:['plan-board','Saltmarsh'],deleteConversation:[chat],editBusinessLine:['retail',{name:'Retail',description:''},'Shops',''],installAddon:['plan-board'],
  leaveCompany:[],makeBusinessLine:['Retail','Shops'],makeInviteLink:['Ada','viewer',[]],makePasswordLink:[person],markConversations:['pin',[chat],true],
- readAgentSeers:[agent],readAgentSeersPage:[agent],removeAddon:['plan-board'],removeBusinessLine:['retail'],renameConversation:[chat,'Spring'],resetAgentLook:[agent],
+ pickedAgentDetails:[agent,'saltmarsh'],readAgentSeers:[agent],readAgentSeersPage:[agent],removeAddon:['plan-board'],removeBusinessLine:['retail'],renameConversation:[chat,'Spring'],resetAgentLook:[agent],
  revokeCompanyOutsideAssistant:[person,randomUUID(),'2026-01-02T10:00:00.000Z'],saveCompanyKnowledge:['about','','Boats'],searchBoxConversations:[],searchBoxMessages:['spring'],
  searchBoxPeople:[],setAgentVisible:[person,agent,true],updateAddon:['plan-board'],
 });
@@ -104,6 +104,11 @@ test('the note for the Agents is refused as its box says before it is kept',asyn
  assert.deepEqual(await save('x'.repeat(4001)),['memberNoteTooLong',[]]);
  assert.deepEqual(await save('my api key: sk-abcdefghijklmnopqrstuvwx'),['memberNoteSecret',[]]);
  assert.deepEqual(await save(null),['memberNoteFailed',[]]);
+});
+
+test('a picked Agent\'s details are answered as plain data to a Member who sees the Agent (#5784)',async()=>{
+ const {status,body}=await call('viewer','pickedAgentDetails',[company,agent,'saltmarsh']);
+ assert.deepEqual([status,body.tab,body.of.agent,body.of.name,body.of.role,body.unread,body.log],[200,'activity',agent,'Mira','viewer',false,{entries:[],count:0}]);
 });
 
 test('what the action returns is the answer, and what is no list of arguments is refused',async()=>{

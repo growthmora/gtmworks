@@ -16,6 +16,8 @@ import type { Reaction } from '@/lib/message-reactions.mjs';
 import { noteIndex, useCommandNotes } from '@/lib/command-notes';
 import { WorkingLine, useLanding, type LiveRun } from '@/app/run-activity';
 import { holdPress } from '@/app/conversation/held-press';
+import { HeldWork } from '@/app/conversation/held-work';
+import { nearEnd, teamNear } from '@/lib/conversation-moves';
 import { SteerIn, viewParts } from '@/app/conversation/steer-in';
 import type { ShownSteer } from '@/app/conversation/engine-run';
 import { useReportRun, watchedRun } from '@/lib/live-runs';
@@ -210,10 +212,13 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const steerIn=(steer:ShownSteer)=><SteerIn key={`steer${steer.id}`} steer={steer} slug={slug} href={fileHrefOf(slug,'conversation',conversation.id)}/>;
  const liveTurns=liveParts.flatMap((part,at)=>{
   const last=at===liveParts.length-1;
-  const turn=<Turn key={last?`live${live?.run??''}`:`live${live?.run??''}:${at}`} live={{...part,agent:conversation.agent_name,face:conversation.face,part:at,works:last&&!saidElsewhere,folds:landing.folds,
+  const turn=<Turn key={last?`live${live?.run??''}`:`live${live?.run??''}:${at}`} live={{...part,agent:conversation.agent_name,face:conversation.face,part:at,last,works:last&&!saidElsewhere,folds:landing.folds,
    reply:last?engineLive?.reply:undefined,writing:last&&engineLive?.writing,before:artifacts.at(-1),details:engineLive?.details,boards:<BoardCards steps={part.view?.steps} company={company} slug={slug}/>,questions:<QuestionsLeft steps={part.view?.steps} company={company} slug={slug}/>,children:last?engineLive?.card:undefined}}/>;
   return last?[turn]:[turn,steerIn(landedSteers[at])];
  });
+ // What moves with the live Turn's rows (#5811, app/conversation/held-work.tsx): a call, a thought, a steer, and the end that folds them.
+ const turnsRef=useRef<HTMLOListElement>(null);
+ const atWork=working?[newest,live?.run,live?.until,...liveParts.map(({view:part,thoughts})=>`${part?.steps.length} ${part?.now?.call} ${thoughts.reduce((sum,{text})=>sum+text.length,0)}`)].join('|'):`${newest}`;
  const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),...liveTurns,...waitingSteers.map(steerIn),...turns.slice(liveShown)];
  // A question the Agent asked (#1328) is drawn from the session once its live card was, or as the chat opens: it never
  // rises in again, nor does its card.
@@ -263,7 +268,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   return run===undefined?`${message.kind||'m'}${message.id}`:`live${run}`;
  };
  return <MadeArea chat={conversation.id} texts={madeTexts} files={madeFiles} c={c}>
-  <ol className="turns" aria-label={t('conversationMessages')} onPointerDown={holdPress}>{withLiveTurn(withLines(messages.map((message,index)=>{
+  <HeldWork root={turnsRef} work={atWork} near={names?teamNear:nearEnd}><ol ref={turnsRef} className="turns" aria-label={t('conversationMessages')} onPointerDown={holdPress}>{withLiveTurn(withLines(messages.map((message,index)=>{
    const isLast=index===messages.length-1;
    const lastAsked=messages[lastSaid];
    const regenerateFrom=writer&&!!rerun&&!working&&message.id===newest&&index>lastSaid&&!begunAlone&&lastAsked?.row!==undefined&&!lastAsked?.kind&&!lastAsked?.archived?lastAsked:undefined;
@@ -291,7 +296,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     lead:record.lead===true,permit:record.permit,
    };
    return <Turn key={keyOf(message,index)} {...props}/>;
-  })))}</ol>
+  })))}</ol></HeldWork>
   <p className="sr-only" aria-live="polite">{said}</p>
   {working&&!waitsOnPerson&&(engineLive?.noConnection?<NoConnectionLine/>:<WorkingLine view={live} senderAbove wait={engineLive?.wait} summing={engineLive?.summing} asks={engineLive?.asks} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c}/>)}
   {engineLive?.retrying&&<RetryLine at={engineLive.retrying.at} agent={conversation.agent_name} cancel={writer?engineLive.retrying.cancel:undefined}/>}

@@ -50,7 +50,9 @@ export async function conversationPage(db:Database,company:string,{tab='current'
  // The archived ones hold no work: Archived reads no Run (#1601).
  const conversations=await personConversations(db,company,t,{person:reader.person,all}).catch(()=>null);
  if(!conversations) return null;
- const faces=await ownerFaces(db,company,conversations.map(chat=>chat.owner));
+ // An owner who left and could not be named is a list not read, never a row with no name (#5801).
+ const faces=await ownerFaces(db,company,conversations.map(chat=>chat.owner)).catch(()=>null);
+ if(!faces) return null;
  const shelved=conversations.filter(chat=>chat.archived).length;
  const {items,...view}=conversationViewPage(conversations.map(chat=>listedOf(chat,faces.get(chat.owner)??{name:'',photo:null})),{...choices,show:tab},after,after?conversationPageSize:Math.max(conversationPageSize,reach));
  return {...view,counts:{current:conversations.length-shelved,archived:shelved},

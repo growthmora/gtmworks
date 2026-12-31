@@ -310,6 +310,7 @@ export const NO_BROWSER_SPECS = [
   'lib/queued-rows.mjs',
   'lib/run-cause.mjs',
   'lib/same-name.mjs',
+  'lib/shown-agents.ts',
   'lib/sent-ask.mjs',
   'lib/graceful-close.mjs',
   'lib/held-sockets.mjs',
