@@ -69,6 +69,11 @@ A screen whose read is there opens from the device with four additions (#5783), 
    start page at every address, so `tests/device-opened.ts` has `goto` and its like wait for what it draws, and say 404 where the
    screen's read says there is no such page.
 
+While some screens are still the server's, a way between the two doors loads the window anew. What only a page's memory holds goes over by
+`goesOver` and `broughtOver` (`lib/quiet-moment.ts`): the places on long pages, the page beside, a chat asked for with its words, what a toast
+says. A part that hands something to the next page through a module's own variable gives it there too. The app leaves for the server's page once
+nothing on its own is unsaved (`device/leaving.ts`).
+
 What Next answers a component (`next/navigation`, `next/link`) the Device app answers by the same names (`device/next-navigation.ts`,
 `device/next-link.tsx`). A module of Next, of Node or of the server alone that a component reaches fails the build by its name.
 

@@ -17,30 +17,30 @@ const boxesAtLoad=[...boxes,'.cvp','.lgp'];
 type Left={box:string,top:number};
 const mark='place:', left=new Map(broughtOver<Left>(mark));
 const here=()=>`${location.pathname}${location.search}`;
-let loaded=left.size&&!cameByLink()?here():null;
+// The address Back or Forward is on its way to. Heard of from the start, so before the page's router hears: the Device app holds what a
+// page is drawn from, and has it on screen again before the next one is told (#5792).
+let coming=left.size&&!cameByLink()?here():null;
+if(typeof window!=='undefined') window.addEventListener('popstate',()=>{ coming=here(); });
 
 export function PagePlace() {
  const pathname=usePathname(), search=useSearchParams().toString();
- // `coming`: the address Back or Forward is on its way to; `shown`: the one drawn, whose place is noted; `putting`: it is being
- // brought to its place, so a scroll the browser makes meanwhile says nothing.
- const coming=useRef(loaded), shown=useRef(''), putting=useRef(false);
+ // `shown`: the address drawn, whose place is noted; `putting`: it is being brought to its place, so a scroll the browser makes meanwhile says nothing.
+ const shown=useRef(''), putting=useRef(false);
  useEffect(()=>{
-  const back=()=>{ coming.current=here(); };
   const note=({target:box}:Event)=>{
    // Nor does a page out of sight, or under the frame of the one on its way.
    if(!(box instanceof HTMLElement)||putting.current||!box.clientHeight||box.closest('[data-page-opening]')) return;
    const name=boxes.find(each=>box.matches(each)); if(name) left.set(shown.current,{box:name,top:box.scrollTop});
   };
-  loaded=null;
   const loads=goesOver(over=>{
    for(const [at,place] of left) over[mark+at]=place;
    const name=boxesAtLoad.find(each=>document.querySelector(each)?.scrollTop); over[mark+here()]=name&&{box:name,top:document.querySelector(name)!.scrollTop};
   });
-  window.addEventListener('popstate',back); document.addEventListener('scroll',note,{capture:true,passive:true});
-  return ()=>{ loads(); window.removeEventListener('popstate',back); document.removeEventListener('scroll',note,{capture:true}); };
+  document.addEventListener('scroll',note,{capture:true,passive:true});
+  return ()=>{ loads(); document.removeEventListener('scroll',note,{capture:true}); };
  },[]);
  useLayoutEffect(()=>{
-  const at=here(), place=coming.current===at?left.get(at):undefined; shown.current=at; coming.current=null;
+  const at=here(), place=coming===at?left.get(at):undefined; shown.current=at; coming=null;
   if(!place?.top) return;
   const until=performance.now()+placeWait; let frame=0, since=0; putting.current=true;
   const acts=['wheel','touchstart','keydown','pointerdown'] as const;

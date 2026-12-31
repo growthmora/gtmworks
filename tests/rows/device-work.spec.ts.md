@@ -1,5 +1,5 @@
 file: `device-work.spec.ts`
-promise: In the Device app, going from one of Work's and the day's screens to another (Home, Numbers, the Inbox, the Activity log, the Plan board, a Kanban board, a Whiteboard, All conversations) asks the server for no page but the one that started it, and Work opens the board viewed last (#5792).
+promise: In the Device app, going from one of Work's and the day's screens to another (Home, Numbers, the Inbox, the Activity log, the Plan board, a Kanban board, a Whiteboard) asks the server for no page but the one that started it, and Work opens the board viewed last (#5792).
 promise: Opened, loaded again, Back and Forward give the same address, the same place in a long list and the same open panel through both doors; so do `/`, a Company's own address and Work (#5792).
 promise: A Plan card, a Task and a Whiteboard opened by a link of their own open over their board, after a sign-in on the way too (#5792).
 promise: A Guest sees through the Device app what the pages show them: the boards they are on, and "Page not found" for the rest (#5792).

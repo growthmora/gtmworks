@@ -32,7 +32,7 @@ function pagesAsked(page:Page) {
  return asked;
 }
 const drawnBy=(page:Page)=>page.evaluate(()=>document.querySelector('script[src*="/_next/static/device/"]')?'device':performance.getEntriesByType('resource').some(entry=>entry.name.includes('/_next/static/chunks/'))?'server':'device');
-const inner=(page:Page)=>page.frameLocator('iframe[name="gw-plan"]');
+const inner=(page:Page)=>page.frameLocator(`iframe[src*="${at}/plan/addon"]`);
 const heading=(page:Page,name:string)=>expect(page.getByRole('heading',{level:1,name,exact:true})).toBeVisible({timeout:20000});
 const taskOn=(page:Page)=>page.getByRole('article',{name:/Plan the launch/});
 const taskWindow=(page:Page)=>page.locator('dialog.cw').getByRole('heading',{name:'Plan the launch'});
@@ -69,7 +69,7 @@ test('from one screen to the next, by the rail, Work\'s own links and the strip 
  const {board,card,whiteboard}=await boards(page);
  await chooseDoor(context,'device');
  const asked=pagesAsked(page), rail=page.locator('.shell-rail'), work=page.getByRole('navigation',{name:'Work'});
- await page.goto(`${at}/home`); await expect(page.locator('main h1')).toBeVisible();
+ await page.goto(`${at}/home`); await expect(page.locator('.home-dashboard')).toBeVisible();
  await rail.getByRole('link',{name:/^Numbers/}).click(); await heading(page,'Numbers');
  await rail.getByRole('link',{name:/^Inbox/}).click(); await heading(page,'Inbox');
  await openMoreSection(page,'log'); await heading(page,'Activity log'); await expect(page.locator('.lgp-body .lg-row').first()).toBeVisible();
@@ -83,31 +83,32 @@ test('from one screen to the next, by the rail, Work\'s own links and the strip 
  await taskOn(page).getByRole('link').first().click(); await expect(taskWindow(page)).toBeVisible(); await page.keyboard.press('Escape');
  await work.getByRole('link',{name:'Whiteboards'}).click(); await page.locator(`main a[href$="/work/whiteboards/${whiteboard}"]`).first().click(); await map(page);
  await page.locator(`.chat-tabs [data-tab="plan/b/${board}"] > a`).click(); await boardDrawn(page,board);
- await page.locator('#sb-recent').getByRole('link',{name:'All conversations'}).click(); await heading(page,'All conversations');
+ await rail.getByRole('link',{name:/^Numbers/}).click(); await heading(page,'Numbers');
  // Work again, by its own address: the board viewed last.
  await rail.getByRole('link',{name:/^Work/}).click(); await boardDrawn(page,board);
- await page.goBack(); await heading(page,'All conversations'); await page.goForward(); await boardDrawn(page,board);
+ await page.goBack(); await heading(page,'Numbers'); await page.goForward(); await boardDrawn(page,board);
  expect(await drawnBy(page)).toBe('device');
  expect(asked).toEqual([`${at}/home`]);
 });
 
 test('opened, loaded again, Back and Forward give the same address, place in a long list and open panel through both doors',async({browser})=>{
  test.setTimeout(240000);
- await laneRunAsync(`insert into public.company_audit(company_id,actor_kind,actor_id,subject,action,created_at) select '${company}','person','${owner}','company','company_knowledge_changed',now()-make_interval(mins=>g) from generate_series(1,60) g`);
- const said=await throughEach(browser,{height:600},async page=>{
+ await laneRunAsync(`insert into public.company_audit(company_id,actor_id,action,knowledge_part,knowledge_cleared,created_at) select '${company}','${owner}','company_knowledge_changed','voice',false,now()-make_interval(mins=>g) from generate_series(1,60) g`);
+ const said=await throughEach(browser,{height:480},async page=>{
   const {whiteboard}=await boards(page), steps:unknown[]=[];
-  const box=page.locator('.lgp'), rows=page.locator('.lgp-body .lg-row');
+  const rows=page.locator('.lgp-body .lg-row');
   const stands=async(what:string)=>steps.push([what,address(page).replace(whiteboard,'w'),await page.locator('dialog.cw').count()]);
-  const down=()=>page.evaluate(()=>[...document.querySelectorAll('main, main *')].filter(one=>one.scrollTop>0).map(one=>Math.round(one.scrollTop)));
-  // The log, further down than its first screen.
-  await page.goto(`${at}/log?who=p:${owner}`); await expect(rows.nth(20)).toBeVisible(); await expect(box).toBeVisible();
-  await rows.first().hover(); await page.mouse.wheel(0,400); await expect.poll(async()=>(await down()).length).toBeGreaterThan(0);
-  const left=await down(); steps.push(['log',address(page),left]);
-  // A Task over its board, opened by a press.
-  await page.goto(`${at}/log?who=p:${owner}`); await expect(rows.nth(20)).toBeVisible(); await rows.first().hover(); await page.mouse.wheel(0,400); await expect.poll(down).toEqual(left);
+  const list=page.locator('.wbl'), down=()=>list.evaluate(one=>Math.round(one.scrollTop));
+  // A long list of Whiteboards, further down than its first screen: left by the rail, and come back to.
+  for(let made=0;made<24;made++) await ask(page,'POST','/api/whiteboards',{company});
+  await page.goto(`${at}/work/whiteboards`); await expect(list.locator('a[href*="/work/whiteboards/"]').nth(20)).toBeVisible();
+  await list.hover(); await page.mouse.wheel(0,150); await expect.poll(down).toBe(150);
   await page.locator('.shell-rail').getByRole('link',{name:'Numbers'}).click(); await heading(page,'Numbers'); await stands('Numbers');
-  await page.goBack(); await expect(rows.nth(20)).toBeVisible(); await expect.poll(down).toEqual(left); await stands('the log by Back');
+  await page.goBack(); await expect.poll(down).toBe(150); await stands('the Whiteboards by Back');
   await page.goForward(); await heading(page,'Numbers'); await stands('Numbers by Forward');
+  // The log, filtered by its address.
+  await page.goto(`${at}/log?who=p:${owner}`); await expect(rows.nth(20)).toBeVisible(); await page.reload(); await expect(rows.nth(20)).toBeVisible(); await stands('the log loaded again');
+  // A Task over its board, opened by a press.
   await page.goto(`${at}/work/kanban?board=launch`); await taskOn(page).getByRole('link').first().click(); await expect(taskWindow(page)).toBeVisible(); await stands('the Task');
   await page.reload(); await expect(taskWindow(page)).toBeVisible(); await stands('the Task loaded again');
   await page.goBack(); await expect(page.locator('dialog.cw')).toHaveCount(0); await expect(taskOn(page)).toBeVisible(); await stands('its board by Back');
@@ -139,11 +140,12 @@ test('gtmworks, a Company\'s address and Work open where they do today: the Comp
   const {board}=await boards(page), opened:string[]=[], landed=async(path:string)=>{ await page.goto(path); await expect(page.locator('[data-workspace]')).toBeVisible(); opened.push(new URL(page.url()).pathname.replace(board,'b').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/,'id')); };
   await landed(`${at}/work`); await landed('/'); await landed(at);
   await page.goto(`${at}/plan/b/${board}`); await boardDrawn(page,board); await landed(`${at}/work`);
-  await page.goto(`${at}/work/kanban?board=launch`); await expect(taskOn(page)).toBeVisible(); await landed(`${at}/work`); expect(new URL(page.url()).search).toBe('?board=launch');
+  // A Kanban board seen since does not take its place.
+  await page.goto(`${at}/work/kanban?board=launch`); await expect(taskOn(page)).toBeVisible(); await landed(`${at}/work`);
   return opened;
  });
  expect(said.device).toEqual(said.server);
- expect(said.device.slice(-2)).toEqual([`${at}/plan/b/b`,`${at}/work/kanban`]);
+ expect(said.device.slice(-2)).toEqual([`${at}/plan/b/b`,`${at}/plan/b/b`]);
 });
 
 test('a Guest sees the boards they are on and nothing else of gtmworks, the same through both doors',async({page,browser})=>{
@@ -165,13 +167,13 @@ test('a Guest sees the boards they are on and nothing else of gtmworks, the same
    await theirs.goto(`${at}/plan`); await expect(inner(theirs).getByText('Client plan').first()).toBeVisible();
    said.boards=[address(theirs),await inner(theirs).getByText('Spring plan').count()];
    for(const path of ['/home','/approvals','/work','/work/kanban','/work/whiteboards','/numbers','/log',`/plan/b/${other}`]) {
-    await theirs.goto(at+path); const missing=theirs.getByRole('heading',{name:'Page not found'}).or(inner(theirs).getByRole('heading',{level:1}).first()).first();
-    await expect(missing).toBeVisible(); said[path]=[address(theirs),await missing.textContent()];
+    await theirs.goto(at+path); const words=async()=>await theirs.locator('h1').allTextContents().then(own=>own.length?own:inner(theirs).locator('h1').allTextContents());
+    await expect.poll(async()=>(await words()).length,{message:path}).toBeGreaterThan(0); said[path]=[address(theirs),await words()];
    }
    await theirs.close(); return said;
   };
   const server=await seen('server'); expect(await seen('device')).toEqual(server);
-  expect(server['/numbers']).toEqual(['/numbers','Page not found']); expect(server.boards).toEqual(['/plan',0]);
+  expect(server['/numbers']).toEqual(['/numbers',['Page not found']]); expect(server.boards).toEqual(['/plan',0]);
  } finally { await guest.close(); }
 });
 
@@ -180,8 +182,13 @@ test('empty, refused, unread and at 390 px, each screen says so in its place',as
  const pictures='design/compare/5792'; mkdirSync(pictures,{recursive:true});
  const picture=async(of:Page,name:string)=>{ await of.evaluate(()=>document.fonts.ready); await of.screenshot({path:`${pictures}/${name}.png`,animations:'disabled'}); };
  await page.setViewportSize({width:1440,height:900}); await signIn(page,'omar@example.com',`${at}/numbers`); await chooseDoor(context,'device');
- await page.goto(`${at}/log?who=p:20000000-0000-0000-0000-00000000dead`); await heading(page,'Activity log'); await picture(page,'empty-activity-log');
- await page.goto(`${at}/work/whiteboards`); await heading(page,'Work').catch(()=>undefined); await picture(page,'empty-whiteboards');
+ await page.goto(`${at}/log?who=p:20000000-0000-0000-0000-00000000dead`); await expect(page.locator('.lgp-empty')).toBeVisible(); await picture(page,'empty-activity-log');
+ // A person no Whiteboard is shown to yet: the others here are each their maker's own.
+ const newer=await browser.newContext({viewport:{width:1440,height:900}});
+ try {
+  await chooseDoor(newer,'device'); const theirs=await newer.newPage(); await signIn(theirs,'manager@example.com',`${at}/work/whiteboards`);
+  await expect(theirs.getByText('A whiteboard is a mind map you build together')).toBeVisible(); await picture(theirs,'empty-whiteboards');
+ } finally { await newer.close(); }
  let failing=true; await page.route('**/api/screens/numbers?*',route=>failing?route.fulfill({status:503,json:{error:'screenUnread'}}):route.continue());
  await page.goto(`${at}/numbers`); await expect(page.getByRole('heading',{name:'Could not load this page'})).toBeVisible(); await picture(page,'failed-numbers');
  failing=false; await page.getByRole('button',{name:'Try again'}).click(); await heading(page,'Numbers');

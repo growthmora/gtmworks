@@ -7,7 +7,7 @@ import type { Draw, drawingOf } from './screens';
 /** `ahead`: for a page only prepared; `first`: for the page the browser just opened. */
 type How={ahead?:boolean,first?:boolean};
 /** A screen's read to draw; `rest` is on its way for a screen whose page draws its head first. */
-export type Drawn<Data>=Extract<ScreenRead<Data>,{kind:'screen'}>&{rest?:Promise<unknown>};
+type Drawn<Data>=Extract<ScreenRead<Data>,{kind:'screen'}>&{rest?:Promise<unknown>};
 type Read<Data>=Exclude<ScreenRead<Data>,{kind:'screen'}>|Drawn<Data>;
 /** What a place is drawn from, all asked at once; `screen` is null where the person is told "not found", and `frame` too where a
  * screen stands alone. `to` is where they are sent instead, and then neither answers: what is on the page stays until they are there.

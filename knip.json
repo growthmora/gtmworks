@@ -1,6 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
+    "device/{main,next-link}.tsx",
+    "device/{next-navigation,server-action}.ts",
+    "device/vite.config.mts",
     "scripts/**/*.{mjs,ts}",
     "tests/**/*.{mjs,ts,tsx}",
     "addons/*/server.mjs",
@@ -13,6 +16,7 @@
   "project": [
     "app/**/*.{ts,tsx}",
     "components/**/*.{ts,tsx}",
+    "device/**/*.{ts,tsx,mts}",
     "lib/**/*.{ts,tsx,mjs}",
     "scripts/**/*.mjs",
     "tests/**/*.{mjs,ts,tsx}",
