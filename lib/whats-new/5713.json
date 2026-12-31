@@ -1,0 +1,5 @@
+{
+ "issue": 5713,
+ "date": "2026-12-31",
+ "en": { "title": "Apply a setting to every Agent again", "body": "When some Agents did not take a model, a search tool or an archive choice, you can now send it to them again, and Mixture of Agents keeps your picks when the Engine is away." }
+}

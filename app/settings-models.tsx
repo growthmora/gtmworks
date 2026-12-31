@@ -310,7 +310,7 @@ function SideJobRow({company,owner,agents,job:listed,options:choices,readAt}:{co
  const choice=t('settingsSideJobsEngineChoice');
  // A select fires no change when its shown value is chosen again: while the Agents hold different models, or one was left
  // unwritten, it shows "choose one", so any model, the one most hold included, applies to every Agent or retries.
- const mixed=!apply.applying&&(apply.differ>0||apply.missed.length>0||apply.missing.length>0);
+ const mixed=apply.uneven;
  return <div className="md-job" id={id} role="group" aria-labelledby={`${id}-name`}>
   <p className="md-job__head"><span className="panel-row__t" id={`${id}-name`}><bdi>{job.name}</bdi></span>
    {apply.saved&&<span className="md-saved" role="status">{t('settingsSavedTick')}</span>}</p>

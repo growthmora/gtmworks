@@ -5,7 +5,7 @@ import type { CompanyArchive as ArchiveRead } from '@/lib/agent-archive.mjs';
 import { goodInShape } from '@/lib/settings-part-good.mjs';
 import { FactRow, Label } from './settings-page-parts';
 import { partUrl, useSettingsPart, firstReading, PartReading } from './settings-part-read';
-import { useCompanyApply } from './company-apply';
+import { ApplyAgain, useCompanyApply } from './company-apply';
 import { send } from './settings-saved';
 
 // The Company's auto-archive (#3912): one choice for every Agent, in the approved Company layout's field look. Every
@@ -49,6 +49,7 @@ function CompanyArchiveControl({company,owner,agents,readAt}:{company:string,own
   {apply.unread.length>0&&<p className="set-hint" id="co-archive-unread">{t('settingsCompanyArchiveUnreadAgents',apply.unread.join(', '))}</p>}
   {apply.error&&<p className="set-err" role="alert">{t(apply.error==='settingNotAllowed'?'settingsCompanyArchiveReadOnly':'settingsCompanyArchiveError')}</p>}
   {apply.missed.length>0&&<p className="set-err" role="alert" id="co-archive-missed">{t('settingsApplyNotWritten',apply.missed.join(', '))}</p>}
+  {!extra&&<ApplyAgain apply={apply}/>}
  </div></div>;
 }
 

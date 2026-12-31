@@ -3,7 +3,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { send } from './settings-saved';
 import { partUrl, useSettingsPart } from './settings-part-read';
 import { goodInShape } from '@/lib/settings-part-good.mjs';
-import { AppliedLines, useCompanyApply } from './company-apply';
+import { AppliedLines, ApplyAgain, useCompanyApply } from './company-apply';
 
 // One of the Engine's own backends, picked on Settings › Tools for every Agent at once and never stored (#3707): what the
 // Agents search the web with (lib/web-search.mjs) and what they make videos with (lib/video-provider.mjs). The part reads
@@ -53,5 +53,6 @@ function Picker({company,data,route,id,words}:{company:string,data:PickData,rout
   <AppliedLines apply={apply} id={id} owner ownerOnly="" nameOf={nameOf}
    words={{differKey:`${words}Differ`,unread:t(`${words}Unread`,'{0}'),missing:t(`${words}Missing`,'{0}'),
     error:code=>t(code===`${words}NotAllowed`?`${words}OwnerOnly`:code===`${words}NotEnabled`?`${words}NotEnabled`:`${words}Error`)}}/>
+  {options.length>0&&offered&&<ApplyAgain apply={apply}/>}
  </div>;
 }

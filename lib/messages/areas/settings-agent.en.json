@@ -43,5 +43,6 @@
   "settingsAgentToolOff": "Off",
   "settingsSkillsSearch": "Search skills",
   "settingsSkillsSortGiven": "As the agent lists them",
-  "settingsSkillsSortName": "Name"
+  "settingsSkillsSortName": "Name",
+  "settingsApplyEveryAgent": "Apply to every agent"
 }
