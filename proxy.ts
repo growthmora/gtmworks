@@ -6,6 +6,16 @@ import { tokenClaims } from './lib/session-token.mjs';
 import { drawnForHeader, drawnForAnother } from './lib/drawn-for.mjs';
 import { chatsHome, chatsHomeOf } from './lib/chats-home.mjs';
 import { crossSiteWrite } from './lib/app-origin.mjs';
+import { deviceCookie, movedScreen } from './lib/device-screens.mjs';
+
+// An address of a screen that moved, asked for on a device that turned the Device app on, is answered with the page that starts it
+// (#5783, app/device/route.ts); every other address, and every other device, as before.
+const answered = (request: NextRequest) => {
+  if (!['GET', 'HEAD'].includes(request.method) || request.cookies.get(deviceCookie)?.value !== 'on' || !movedScreen(request.nextUrl.pathname)) return NextResponse.next({ request });
+  const start = request.nextUrl.clone();
+  start.pathname = '/device';
+  return NextResponse.rewrite(start, { request });
+};
 
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
   // An Outside assistant's client reads the protected resource metadata at RFC 9728's well-known path (#2134, ADR 0051).
@@ -21,7 +31,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   // added later included (each asks it again where it answers in words of its own). A server action is Next's to ask.
   if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.nextUrl.pathname.startsWith('/api/') && crossSiteWrite(request.headers))
     return NextResponse.json({ error: 'notAllowed' }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
-  let response = NextResponse.next({ request });
+  let response = answered(request);
   // A request with no session cookie has none to refresh and no person's action to note: skip building a Supabase client.
   if (!request.cookies.getAll().some(cookie => cookie.name.startsWith('sb-') && cookie.name.includes('-auth-token'))) return response;
   const client = createServerClient(supabaseConfig.url, supabaseConfig.anonKey, {
@@ -30,7 +40,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
       getAll: () => request.cookies.getAll(),
       setAll: (cookies) => {
         cookies.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({ request });
+        response = answered(request);
         cookies.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
       },
     },

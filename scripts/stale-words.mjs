@@ -12,7 +12,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import ts from 'typescript';
 
 const CATALOGUES = ['lib/messages', 'addons/plan-board/messages'];
-const SOURCES = ['app', 'components', 'lib', 'addons'];
+const SOURCES = ['app', 'components', 'device', 'lib', 'addons'];
 const twoWords = /[\p{L}\p{N}][^\s]*\s+(?:[^\p{L}\p{N}\s]+\s+)*[^\p{L}\p{N}\s]*[\p{L}\p{N}]/u;
 
 /**

@@ -12,7 +12,7 @@ import './archive-confirm.css';
 import './sidebar-view.css';
 
 // The person's own view of the sidebar (#3426; decision 0208): how their Conversations and projects are sorted, grouped
-// and filtered, and which sections show, in which order, folded or not. The Shell reads it with the sidebar's own reads
+// and filtered, and which sections show, in which order, folded or not. The frame's read (app/c/[slug]/frame-read.ts) has it with the sidebar's own reads
 // (public.sidebar_view_kept), so the first draw is already theirs, and every change is drawn at once and kept for them on the
 // server (app/api/sidebar/view), so the same person on the laptop and the phone sees the same view. As Hermes Desktop's
 // own sidebar view, over gtmworks's lists: an Agent here is Desktop's profile.
@@ -32,7 +32,7 @@ type Kept={view:unknown,revision:number};
 // How many times running one save is answered that another browser kept a view since, before it says it was not kept.
 const rebaseMost=3;
 /**
- * `initial`: the Shell's read of the view kept for `person`, with its revision; `known` false when that read failed, and
+ * `initial`: the frame's read of the view kept for `person`, with its revision; `known` false when that read failed, and
  * the default is drawn. Every save names `person`, the one this sidebar was drawn for: after another tab signed in as
  * someone else, the route keeps nothing of this one (app/api/sidebar/view), so it never changes another person's view.
  */
@@ -49,7 +49,7 @@ export function SidebarViewProvider({company,person,initial,agents,drawn,admin=f
  // The revision of the view kept for the person that this sidebar builds on, which each save names (#3489), and the
  // changes made since it, not yet kept. A save over an older revision is answered the view another browser of theirs
  // kept since: the changes held are made again on it and sent, so neither browser puts back the other's older choices.
- // Until the view is known (the Shell's read failed), it is read first the same way, so a default drawn for a failed
+ // Until the view is known (the frame's read failed), it is read first the same way, so a default drawn for a failed
  // read never replaces the person's own choices.
  const known=useRef(initial.known); const revision=useRef(initial.revision); const held=useRef<Make[]>([]);
  // The view drawn now, for a change made from it: the next change builds on the last, not on a render's stale copy.

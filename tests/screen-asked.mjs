@@ -16,7 +16,7 @@ registerHooks({resolve(specifier,context,next) {
  if(specifier==='server-only') return played('export {};');
  // The cookie's own helpers stay the package's, which this module names by its file.
  if(specifier==='@supabase/ssr') return played(`export * from ${JSON.stringify(ssr)}; export const createServerClient=()=>globalThis.__screen.client();`);
- if(specifier==='next/headers') return played('export const cookies=async()=>({getAll:()=>[],set() {}}); export const headers=async()=>new Headers();');
+ if(specifier==='next/headers') return played('export const cookies=async()=>({getAll:()=>[],get() {},set() {}}); export const headers=async()=>new Headers();');
  if(/^next\/(server|navigation)$/.test(specifier)) return next(`${specifier}.js`,context);
  const base=specifier.startsWith('@/')?new URL(specifier.slice(2),root):/^\.\.?\//.test(specifier)&&context.parentURL?.startsWith('file:')?new URL(specifier,context.parentURL):null;
  if(base) for(const extension of ['','.ts','.tsx']) { const url=new URL(base.href+extension); if(isFile(url)) return {url:url.href,shortCircuit:true}; }
@@ -52,7 +52,7 @@ export async function companyAsked() {
   members:[...['owner','manager','contributor','viewer'].map(role=>member(role,company,role)),member('stranger',elsewhere,'owner')],
   people:Object.entries(people).map(([who,id])=>({id,name:names[who],photo:null,username:null,reduce_motion:false,show_suggestions:true})),
   hermes_agents:[{id:agent,company_id:company,connection_id:randomUUID(),name:'Mira',is_default:true,requested_by:null,requester_opened_at:null}],
-  conversations:[],company_log:[],company_knowledge_edits:[],numbers_layouts:[],waiting_items:[],
+   conversations:[],agent_looks:[],company_log:[],company_knowledge_edits:[],numbers_layouts:[],waiting_items:[],
  });
  /** The Agents the reader is shown, by their Engine profile. */ const shown=[{agent,name:'Mira',connection:null,profile,main:true,own:false}];
  /** What a database function answers the reader; one not named here is not there. @type {Record<string,(given:any,person:string|null)=>unknown>} */ const functions={};

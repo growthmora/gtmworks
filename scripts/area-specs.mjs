@@ -87,6 +87,8 @@ export const AREA_SPECS = {
   numbers: ['numbers*.spec.ts', CONTRAST_SPEC],
   board: ['board*.spec.ts', CONTRAST_SPEC],
   routines: ['routines*.spec.ts', CONTRAST_SPEC],
+  // The Device app (#5783): its own spec, and the screens its door opens, whose specs run through both (tests/doors.ts).
+  ...Object.fromEntries(['device', 'screens', 'actions'].map(area => [area, ['device-app*.spec.ts', 'all-conversations*.spec.ts', 'sidebar-doors*.spec.ts']])),
   // The pages of Work with a folder of their own are the whiteboards' (#5050).
   work: ['whiteboards*.spec.ts'],
 };
@@ -109,7 +111,10 @@ export const COMPONENT_AREAS = {
 };
 
 /** The shared shell's files (#3941): every screen draws them, so a change runs the cross-screen set. */
-const SHARED_SHELL = /^(?:app\/shell(?:\/.*|\.tsx|\.css|-[\w-]+\.tsx)|app\/(?:frame|layout|page-frame)\.tsx|app\/(?:tokens|globals)\.css|lib\/design-tokens\.mjs)$/;
+const SHARED_SHELL = /^(?:app\/shell(?:\/.*|\.tsx|\.css|-[\w-]+\.tsx)|app\/(?:frame|company-frame|window-parts|layout|page-frame)\.tsx|app\/c\/\[slug\]\/frame-read\.ts|app\/(?:tokens|globals)\.css|lib\/design-tokens\.mjs)$/;
+
+/** The Device app's files: its folder, and what the server and the pages have for it. */
+const DEVICE = /^(?:device\/|app\/device\/|lib\/(?:device-|page-read|document-marks))/;
 
 /** Tracked source files under app/, components/, addons/<name>/ and lib/ that no browser spec drives but the journeys; a new source path must
  * map to an area, share its first word with a spec file's name (specsNamed) or be listed here (tests/area-specs.test.mjs, #3941). */
@@ -452,6 +457,7 @@ export function areasOf(path, areas) {
     }
     return [];
   }
+  if (DEVICE.test(path)) return areas.includes('device') ? ['device'] : [];
   const lib = /^lib\/([^/]+)/.exec(path);
   if (lib) return areasNamed(lib[1], areas);
   if (path.startsWith('app/')) {

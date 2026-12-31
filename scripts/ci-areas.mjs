@@ -28,7 +28,7 @@ const suites = {
   // motion table's parts with the stylesheets built through PostCSS; it no longer reads the design reference (#271). The
   // offline guard (tests/offline.mjs, #266) is loaded by both test configs.
   components: { true: [
-    /^(app|components|lib)\//, /^tests\/components\//, /^vitest\.config\.mts$/,
+    /^(app|components|device|lib)\//, /^tests\/components\//, /^vitest\.config\.mts$/,
     /^tests\/(motion-table|offline)\.mjs$/, /^postcss\.config\.mjs$/, /^package(-lock)?\.json$/,
   ] },
   // The database tests: migrations replayed and verified, RLS and grants (tests/db.sh, *.verify.sql, check-rls.sql).
@@ -49,7 +49,7 @@ const suites = {
     // (route handlers and server actions, where the server checks permissions), lib/ outside the catalogues, the worker
     // and the root files the build and server read.
     true: [
-      /^app\/.+\.ts$/, /^lib\/(?!messages\/)/, /^worker\//, /^(proxy|instrumentation)\.ts$/, /^(next|postcss)\.config\.mjs$/,
+      /^app\/.+\.ts$/, /^device\//, /^lib\/(?!messages\/)/, /^worker\//, /^(proxy|instrumentation)\.ts$/, /^(next|postcss)\.config\.mjs$/,
       /^server\.js$/, /^scripts\/web-server\.mjs$/, /^tests\/(.+\/)?[^/]+\.spec\.ts$/, /^tests\/[^/]+\.ts$/,
       // tests/frame.spec.ts reads the motion table to tell a moving button from one that swaps at once (#271). The other
       // helpers the specs import, `smtp-catcher` and `ui-words` included, are placed on the specs that import them by
@@ -108,7 +108,7 @@ const isDocument = path => !path.startsWith('public/') && (path.startsWith('desi
 export const inArea = (suite, path) => Object.values(suites[suite]).some(patterns => patterns.some(pattern => pattern.test(path)));
 
 /** A file a screen or route can load. */
-const screenSource = path => !isDocument(path) && /^(app|components|lib|addons)\//.test(path);
+const screenSource = path => !isDocument(path) && /^(app|components|device|lib|addons)\//.test(path);
 
 /**
  * Whether a file is one the app is made of, so a change to it can break first run or a fresh install (#5096): what a screen or

@@ -60,6 +60,10 @@ const { holdWhole } = await import('../lib/whole-answer.mjs');
 const { drainOnClose } = await import('../lib/graceful-close.mjs');
 const { guardUpgrades, packedFiles, requestUrl, webRequests, webUpgrade } = await import('./web-requests.mjs');
 
+// Which files start the Device app (#5783, app/device/route.ts): the build's own, or built as they are asked for in development.
+const { builtStart, startsDeviceApp } = await import('../lib/device-files.mjs');
+startsDeviceApp(dev ? (await import('../lib/device-dev.mjs')).developedStart(dir) : builtStart(join(dir, '.next')));
+
 const app = next({ dev, dir, port, hostname: host ?? 'localhost' });
 await app.prepare();
 const nextHandler = dev ? app.getRequestHandler() : packedFiles(dir, app.getRequestHandler());
