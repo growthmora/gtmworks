@@ -41,8 +41,12 @@ and `providerRefuses` of `tests/task-window-fake.mjs` ends a Task's try the same
    words after `Worker's last output:`. The events are `crashed {"exit_kind":"terminal_provider","terminal_provider":true}` and
    `gave_up {"failures":1,"effective_limit":2}`, and `block_kind` is null: the count of failures does not say that the Engine
    stopped this Task, its last move `gave_up` does. A Task whose Agent asked a question ends its moves with `blocked`.
-3. **No key at all.** The worker never reaches a provider, and what it leaves says nothing of one (`Kanban owner refused: Kanban
-   execution unknown; retained by owner`), on the Run and in the log. gtmworks says of such a Task that its worker stopped.
+3. **No key at all, or no model.** The worker never reaches a provider, and what it leaves says nothing of one (`pid 782
+   exited with code 1 [managed worker lost: managed_worker_failed]`, then `Kanban owner refused: Kanban execution unknown;
+   retained by owner`), on the Run and in the log. The reason (`ProviderNotConfiguredError: Profile 'ag-…' has no model
+   provider set.`) is only in the Engine's own `managed-worker.log`. So gtmworks asks what it knows by itself: of a Run that
+   broke so, whose Agent has no model, or no account or key of its model's provider and no Fallback model, the Task says that
+   no model provider is connected for the Agent. Any other keeps saying that its worker stopped.
 
 The Engine clears `last_failure_error` when the Task is completed, unblocked or given to another Agent, and not when a later try
 hands it in for review, so the Task is held back only while its last Run is `rate_limited` too.
