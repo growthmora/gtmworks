@@ -2131,8 +2131,12 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  // A job's run history, newest first (_list_cron_job_runs_sync): one row per cron session. A session the test marks
  // `active` is a run still going: no end, listed as active (#699) and held by its scheduler; `quiet` is one that wrote
  // nothing for five minutes, which the Engine lists as active no more.
+ // A session the test marks `pruned` is one the Engine no longer keeps: the fire is left as its output document's row, whose
+ // preview is the document's head, the prompt among it (_reconcile_cron_runs, _list_cron_output_runs). The document is read
+ // by its path, unless the test marks `undocumented` too.
+ const fireStem=found=>new Date((found.started_at??0)*1000).toISOString().slice(0,19).replace('T','_').replaceAll(':','-');
  const cronRuns=(owner,id)=>[...settings.sessions].filter(([session,found])=>found.profile===owner&&session.startsWith(`cron_${id}_`))
-  .map(([session,found])=>({id:session,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true&&found.quiet!==true,scheduler_owned:found.active===true,title:found.runTitle??cronStore(owner).find(job=>job.id===id)?.name,profile:owner}))
+  .map(([session,found])=>found.pruned?{id:`cron_output:${id}:${fireStem(found)}`,source:'cron_output',started_at:found.started_at??0,ended_at:found.ended_at??found.started_at??0,is_active:false,title:'COMPLETED · # Cron Job: x',preview:'# Cron Job: x **Job ID:** x ## Prompt'}:({id:session,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true&&found.quiet!==true,scheduler_owned:found.active===true,title:found.runTitle??cronStore(owner).find(job=>job.id===id)?.name,profile:owner}))
   .sort((a,b)=>b.started_at-a.started_at);
  // The profile that holds a job: the hint when it does, else whichever profile does (web_routers/cron.py _job_owner_profile).
  const cronOwner=(id,hint)=>hint&&settings.cron.get(hint)?.some(job=>job.id===id)?hint:[...settings.cron].find(([,jobs])=>jobs.some(job=>job.id===id))?.[0]??null;
@@ -4469,6 +4473,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    if(url.pathname==='/api/files/read'&&request.method==='GET') {
     const path=url.searchParams.get('path')||'';
     if(!path.startsWith('/opt/data/')) return send(response,403,{detail:'Path outside managed files root'});
+    // A fire's output document (cron/scheduler_prompt.py): its prompt, then its answer, each framed by its length.
+    const fire=path.match(/\/cron\/output\/([0-9a-f]+)\/([0-9_-]+)\.md$/);
+    if(fire) {
+     const run=[...settings.sessions].find(([session,held])=>session.startsWith(`cron_${fire[1]}_`)&&held.pruned&&!held.undocumented&&fireStem(held)===fire[2])?.[1];
+     if(!run) return send(response,404,{detail:'File not found'});
+     const answer=run.messages.findLast(message=>message.role==='assistant')?.content||'(No response generated)';
+     const body=Buffer.from(`# Cron Job: x\n\n**Prompt Characters:** 6\n## Prompt\n\nSay it\n\n**Response Characters:** ${[...answer].length}\n## Response\n\n${answer}\n`);
+     return send(response,200,{name:`${fire[2]}.md`,path,size:body.length,mime_type:'text/markdown',data_url:`data:text/markdown;base64,${body.toString('base64')}`});
+    }
     const found=fileAt(path,path); if(!found) return;
     const type=found.file.type??mimeOf(found.entry.name); const bytes=Buffer.from(found.file.body);
     return send(response,200,{name:found.entry.name,path,size:bytes.length,mime_type:type,data_url:`data:${type};base64,${bytes.toString('base64')}`});

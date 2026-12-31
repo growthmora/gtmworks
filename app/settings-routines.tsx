@@ -187,7 +187,7 @@ function LastResult({t,id,agent,routine,title,read,timezone,now,canWrite}:{t:T,i
  if(read.state==='unread') return <span className="rt-result" id={id} role="alert">{t('routineLastResultUnread')}</span>;
  const result=read.result;
  if(!result) return <span className="rt-result" id={id} data-outcome="none">{t('routineLastResultNone')}</span>;
- const said={silent:'routineLastResultSilent',empty:'routineLastResultEmpty',failed:'routineLastResultFailed',running:'routineLastResultRunning'} as const;
+ const said={silent:'routineLastResultSilent',empty:'routineLastResultEmpty',gone:'routineResultGone',failed:'routineLastResultFailed',running:'routineLastResultRunning'} as const;
  const from=result.at?t('routineLastResultFrom',whenOf(t,locale,result.at,timezone,new Date(now))):null;
  return <span className="rt-result" id={id} data-outcome={result.outcome}>
   {from&&<span className="rt-result__at">{from}</span>}

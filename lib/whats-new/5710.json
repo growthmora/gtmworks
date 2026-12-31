@@ -1,0 +1,5 @@
+{
+ "issue": 5710,
+ "date": "2026-12-31",
+ "en": { "title": "An old routine result is no longer shown as empty", "body": "When the Engine no longer keeps the conversation of a routine run, its row shows the answer the Engine saved, or says why it cannot, instead of saying the run wrote nothing." }
+}
