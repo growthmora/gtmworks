@@ -48,7 +48,7 @@ test('a message sent today hydrates with no error on a browser already past midn
  }
 });
 
-test('the Activity log and a question left on Home hydrate the same way, their day and their age moving on after',async({page})=>{
+test('the Activity log and a question left in the Inbox hydrate the same way, their day and their age moving on after',async({page})=>{
  test.setTimeout(120000);
  await laneRunAsync(`insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,action,details,source,source_id,created_at) select company_id,actor_id,actor_kind,actor_name,subject,card_id,action,details,source,990001,now() from public.company_log where company_id='${company}' limit 1`);
  await laneRunAsync(`insert into public.agent_questions(company_id,person_id,agent_id,key,question,answers,pick,reason) values ('${company}','${omar}','${agent}','drawn-now','Which split for July?','{a,b}','a','because.')`);
@@ -62,6 +62,6 @@ test('the Activity log and a question left on Home hydrate the same way, their d
  await page.reload();
  await expect(heading).toHaveText(/\d{4}/);
  await clockAhead(page,400*day);
- await page.goto('/c/pq-learning');
+ await page.goto('/c/pq-learning/approvals');
  await expect(page.locator('.qcard__time')).toContainText(/\d{4} · 400 days/,{timeout:20000});
 });

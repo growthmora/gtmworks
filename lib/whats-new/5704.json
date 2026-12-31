@@ -1,5 +1,5 @@
 {
  "issue": 5704,
  "date": "2026-12-31",
- "en": { "title": "A page opened as the day turns is no longer drawn twice", "body": "A Conversation, the Activity log, Home or the Inbox opened around midnight, or a finished Inbox item read outside UTC, now loads once, with its days and times said right." }
+ "en": { "title": "A page opened as the day turns is no longer drawn twice", "body": "A Conversation, the Activity log or the Inbox opened around midnight, or a finished Inbox item read outside UTC, now loads once, with its days and times said right." }
 }
