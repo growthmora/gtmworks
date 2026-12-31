@@ -30,7 +30,7 @@ test('a card name too long for a line stays inside its row, its column and its p
  const phone=await signedIn(browser,{width:390,height:844});
  try {
   const board=(await call(wide.request,'POST','boards',{name:'Long names'})).id as string;
-  const list=(await call(wide.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).id as string;
+  const list=(await call(wide.request,'POST',`boards/${board}/lists`,{name:'Ideas for the autumn campaign that go on until the column of lists has to wrap them on every screen'})).id as string;
   const card=(await call(wide.request,'POST',`lists/${list}/cards`,{name:link})).id as string;
   await call(wide.request,'POST',`lists/${list}/cards`,{name:'The card under it'});
   await call(wide.request,'POST',`cards/${card}/members`,{person:reviewer});
@@ -39,12 +39,14 @@ test('a card name too long for a line stays inside its row, its column and its p
   await call(wide.request,'POST',`cards/${card}/labels`,{label:made});
   await call(wide.request,'PUT',`boards/${board}/view`,{view:'table'});
 
-  // The board's Table: every name is drawn whole inside its own cell, never cut by it or over the rows beside it.
+  // The board's Table: every name is drawn inside its own row, never over the rows beside it.
   for(const {page} of [wide,phone]) {
    await page.goto(`${frame}/b/${board}`);
    const names=inside(page).locator('.board-table tbody .row-name');
    await expect(names).toHaveCount(2);
-   expect(await names.evaluateAll(all=>all.map(name=>{ const own=name.getBoundingClientRect(), cell=name.closest('.table-cell')!.getBoundingClientRect(); return own.top>=cell.top-.5&&own.bottom<=cell.bottom+.5; }))).toEqual([true,true]);
+   expect(await names.evaluateAll(all=>all.map(name=>{ const own=name.getBoundingClientRect(), row=name.closest('tr')!.getBoundingClientRect(); return own.top>=row.top-.5&&own.bottom<=row.bottom+.5; }))).toEqual([true,true]);
+   // The list's long name is whole in its cell too, never cut at its top and bottom.
+   expect(await inside(page).locator('.board-table tbody .table-cell').evaluateAll(all=>all.filter(cell=>cell.scrollHeight>cell.clientHeight+1).map(cell=>cell.textContent))).toEqual([]);
   }
   // Home's Up next: the name ends before its due date.
   await phone.page.goto(frame);
