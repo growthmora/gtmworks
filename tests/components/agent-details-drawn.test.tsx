@@ -13,8 +13,8 @@ let asked: string[] = [];
 beforeEach(() => { asked = []; vi.stubGlobal('fetch', readsApart(url => { asked.push(url); return new Promise<Response>(() => {}); })); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-const entry: AgentDetailsView['log'][number] = { id: 1, at: '2026-12-30T10:00:00.000Z', who: { kind: 'person', id: 'p-1', name: 'Omar' }, act: ['logActAgentProvided'], obj: 'Mona', link: { kind: 'agent', id: 'ag-1' } };
-const read: AgentDetailsView = { status: 'idle', tab: 'activity', company: 'co-1', companyName: 'Harbour Courses', slug: 'pq', agent: 'ag-1', name: 'Mona', me: 'p-1', role: 'owner', conversation: null, own: false, run: null, recent: [], log: [], logCount: 0 };
+const entry: AgentDetailsView['log']['entries'][number] = { id: 1, at: '2026-12-30T10:00:00.000Z', who: { kind: 'person', id: 'p-1', name: 'Omar' }, act: ['logActAgentProvided'], obj: 'Mona', link: { kind: 'agent', id: 'ag-1' } };
+const read: AgentDetailsView = { status: 'idle', tab: 'activity', of: { company: 'co-1', companyName: 'Harbour Courses', slug: 'pq', agent: 'ag-1', name: 'Mona', me: 'p-1', role: 'owner' }, run: null, recent: [], log: { entries: [], count: 0 } };
 /** As it arrives from the route: through JSON. */
 const arrived = (over: Partial<AgentDetailsView> = {}) => JSON.parse(JSON.stringify({ ...read, ...over })) as AgentDetailsView;
 const draw = (view: AgentDetailsView, tab: AgentDetailsView['tab']) => render(<div className="gw"><AgentDetailsTab view={view} tab={tab}/></div>);
@@ -23,7 +23,7 @@ test('what the Agent did lately and its log are drawn from the entries that arri
  const lately = await draw(arrived({ recent: [entry] }), 'activity');
  await expect.poll(() => lately.container.querySelector('.panel-row__t')?.textContent).toMatch(/^Omar set up the agent .*Mona/);
  await lately.unmount();
- const log = await draw(arrived({ log: [entry], logCount: 7 }), 'log');
+ const log = await draw(arrived({ log: { entries: [entry], count: 7 } }), 'log');
  await expect.poll(() => log.container.querySelector('.lg-act')?.textContent).toBe('set up the agent');
  expect(log.container.querySelector('.lg-obj a')?.getAttribute('href')).toMatch(/^\/c\/pq\//);
  expect(log.container.querySelector('.dp-label')?.textContent).toMatch(/^Log 7/);
@@ -33,7 +33,7 @@ test('what the Agent did lately and its log are drawn from the entries that arri
 });
 
 test('the files of the Conversation it is opened from are read, and outside one there are none to read', async () => {
- const from = await draw(arrived({ conversation: 'c-1', own: true }), 'files');
+ const from = await draw(arrived({ of: { ...read.of, conversation: 'c-1', own: true } }), 'files');
  await expect.poll(() => asked.some(url => url.includes('c-1'))).toBe(true);
  await from.unmount(); asked = [];
  const outside = await draw(arrived(), 'files');
@@ -45,7 +45,7 @@ test('an Agent\'s Library is a Manager\'s and an Owner\'s to read, never a Contr
  const reads: Record<string, boolean> = {};
  for (const role of ['owner', 'manager', 'contributor', 'viewer']) {
   asked = [];
-  const screen = await draw(arrived({ role }), 'files');
+  const screen = await draw(arrived({ of: { ...read.of, role } }), 'files');
   await new Promise(done => setTimeout(done, 100));
   reads[role] = asked.some(url => url.startsWith('/api/agent-files')); await screen.unmount();
  }

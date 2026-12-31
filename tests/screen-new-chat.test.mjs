@@ -30,7 +30,7 @@ test('each Role is answered the main Agent\'s new chat, and only an Administrato
   assert.deepEqual([data.writer,data.owner,Array.isArray(data.roles)],[role!=='viewer',role==='owner',role==='owner'],role);
   // Whom to ask for an Agent is told to everyone but an Administrator.
   assert.deepEqual(data.empty,role==='owner'?{state:'main',reader:'owner',owners:[]}:{state:'main',reader:'member',owners:['Nour Adel']},role);
-  assert.deepEqual([data.details.agent,data.details.name,data.details.role,data.gallery,data.newAgent],[agent,'Mira',role,null,false],role);
+  assert.deepEqual([data.details.of.agent,data.details.of.name,data.details.of.role,data.gallery,data.newAgent],[agent,'Mira',role,null,false],role);
  }
 });
 

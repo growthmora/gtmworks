@@ -38,13 +38,13 @@ test('each Role is answered its own Conversation, with what it may do in it',asy
   // The Engine's own title and archived mark; one with no message yet goes by its Agent's name.
   assert.deepEqual([data.title,data.archived],role==='contributor'?['Mira',false]:[`Plan of the ${role}`,role==='owner'],role);
   // The details are here in the answer, and the messages are the browser's own read.
-  assert.deepEqual([data.details.agent,data.details.name,data.details.role,data.details.own,data.details.log.length,data.messages],[agent,'Mira',role,true,1,null],role);
+  assert.deepEqual([data.details.of.agent,data.details.of.name,data.details.of.role,data.details.of.own,data.details.log.entries.length,data.messages],[agent,'Mira',role,true,1,null],role);
  }
 });
 
 test('an Administrator reads another person\'s; every other Role is told "not found"',async()=>{
  const {body:{data}}=await ask('owner',at(chats.viewer));
- assert.deepEqual([data.mine,data.acts,data.writer,data.owner,data.chooses,data.details.own],[false,true,true,true,null,false]);
+ assert.deepEqual([data.mine,data.acts,data.writer,data.owner,data.chooses,data.details.of.own],[false,true,true,true,null,false]);
  for(const role of ['manager','contributor','viewer']) assert.deepEqual(await ask(role,at(chats.owner)),missing,role);
 });
 
