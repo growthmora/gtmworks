@@ -12,7 +12,8 @@ import { Head } from './settings-page-parts';
 import { SettingsIcon } from './settings-icons';
 
 // Settings › Agents: every Agent the reader sees, each a link to its own page, with its state as the section's read found it
-// (app/c/[slug]/settings/screen-read.ts, #5786).
+// (app/c/[slug]/settings/screen-read.ts, #5786). Drawn by the browser: the list that finds and orders the rows is
+// there, and the server hands it their values, never a row it drew.
 export function AgentsSection({slug,company,agents,asked,canManage,owner}:{slug:string,company:string,agents:{id:string,name:string,is_default:boolean,state:AgentFaceState}[],asked:number,canManage:boolean,owner:boolean}) {
  const {t}=useI18n();
  const main=agents.find(agent=>agent.is_default);

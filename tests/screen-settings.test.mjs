@@ -34,7 +34,7 @@ Object.assign(rows,{
 for(const person of rows.people) Object.assign(person,{bio:`Bio of ${person.name}`,answers_told:true,voice_longest_recording:60,voice_turn_end:null,voice_thinking_sound:'tick'});
 // Every row holds a secret, as some tables do: no read names that column.
 for(const table of Object.values(rows)) for(const row of table) Object.assign(row,{secret_hash:secret,key_encrypted:secret});
-grants[people.owner]=[{client:{id:'client-1',name:'Desk helper',secret},granted_at:'2026-01-01T00:00:00Z',refresh_token:secret}];
+for(const role of roles) grants[people[role]]=[{client:{id:'client-1',name:`Desk helper of the ${role}`,secret},granted_at:'2026-01-01T00:00:00Z',refresh_token:secret}];
 Object.assign(functions,{
  pending_invite_links:()=>[{id:'link-1',label:'The new writer',role:'contributor',made_by_name:'Nour Adel',ends_at:'2027-01-01T00:00:00Z',agents:['Nadir']}],
  invite_link_joins:()=>[{link:'link-2',label:'The old writer',role:'contributor',person_name:'Lina Park',used_at:'2026-01-01T00:00:00Z'}],
@@ -46,6 +46,8 @@ Object.assign(functions,{
  company_board_counts:()=>[{person_id:people.manager,boards:3}],
  agent_face_states:()=>[{agent:second,state:'stuck',working:false,waiting:false,failed_at:null,failed_conversation:null,last_work_at:null,created_at:null,woken_at:null}],
 });
+// So does every row a database function gives.
+for(const [name,rowsOf] of Object.entries(functions)) if(name!=='addons_on') functions[name]=(/** @type {any[]} */ ...given)=>{ const answer=rowsOf(...given); return Array.isArray(answer)?answer.map(row=>({...row,secret_hash:secret,key_encrypted:secret})):answer; };
 
 const query=(/** @type {Record<string,string>} */ values)=>`?${new URLSearchParams({slug:'saltmarsh',...values})}`;
 const frame=(/** @type {string|null} */ who,values={})=>place.ask(frameRoute,who,query(values));
@@ -107,7 +109,7 @@ test('each section\'s read has what the section shows',async()=>{
  assert.deepEqual(await of('profile'),{profile:{person:people.owner,name:'Nour Adel',username:null,bio:'Bio of Nour Adel',photo:null}});
  assert.deepEqual(await of('your-voice'),{preferences:{longestRecording:60,turnEnd:null,thinkingSound:'tick'}});
  assert.deepEqual(await of('account'),{personName:'Nour Adel',note:'Note of the owner',planBoard:true,push:true,choices:{reduceMotion:false,showSuggestions:true,answersTold:true},
-  assistants:[{id:'client-1',name:'Desk helper',granted_at:'2026-01-01T00:00:00Z',last_used_at:'2026-01-03T00:00:00Z'}],usesUnread:false});
+  assistants:[{id:'client-1',name:'Desk helper of the owner',granted_at:'2026-01-01T00:00:00Z',last_used_at:'2026-01-03T00:00:00Z'}],usesUnread:false});
  assert.deepEqual(await of('addons'),{rows:[{addon:'plan-board',on:true,removed:false,erasing:false,version:'v9.9.9',state:'idle',changedAt:null}],available:true,bySource:false});
  const about=await of('about'); assert.deepEqual([about.version,about.notes.length,about.notesInAll>5],['v1.2.3',5,true]);
  for(const name of ['lines','routines','sign-ins','tools','usage','voice']) assert.deepEqual(await of(name),{},name);
@@ -117,7 +119,7 @@ test('each section\'s read has what the section shows',async()=>{
  assert.deepEqual([members.access,members.ended.map((/** @type {any} */ one)=>one.email),members.audit.count,members.audit.entries[0].before_data],[[`${people.viewer}:${second}`],['asked@saltmarsh.test'],1,{role:'manager'}]);
 });
 
-test('a Company worked alone is told of its first invitation alone, and only the Owner is',async()=>{
+test('a Company worked alone is told of its first invitation alone, and only an Administrator is',async()=>{
  rows.companies[0].work_mode='alone';
  try {
   const [owner,manager]=[await opened('owner','members'),await opened('manager','members')];
@@ -133,7 +135,8 @@ test('a value a Role may not see is in none of its answers',async()=>{
  /** @type {[string,string[]][]} */
  const told=[['asked@saltmarsh.test',leads],[`${people.viewer}:${second}`,leads],['The new writer',admins],['The old writer',admins],['Ivo Lund',admins],['Phone helper',admins],['v9.9.9',admins],
   ['The first import',writers],['Boats and their sails',writers],['The studio key',writers],[(await opened('owner','apps')).engineApi,writers],['2026-01-04T00:00:00Z',writers],
-  ...roles.map(role=>/** @type {[string,string[]]} */([`Note of the ${role}`,[role]])),['Desk helper',admins],['Bio of Omid Vale',['viewer']],['v1.2.3',roles]];
+  ...roles.map(role=>/** @type {[string,string[]]} */([`Note of the ${role}`,[role]])),...rows.people.filter(person=>roles.some(role=>people[role]===person.id)).map(person=>/** @type {[string,string[]]} */([`Bio of ${person.name}`,roles.filter(role=>people[role]===person.id)])),
+  ...roles.map(role=>/** @type {[string,string[]]} */([`Desk helper of the ${role}`,[role]])),['v1.2.3',roles]];
  for(const role of roles) {
   const answers=await Promise.all([undefined,...every].map(async name=>JSON.stringify([(await frame(role,name?{section:name}:{})).body,(await section(role,name?{section:name}:{})).body])));
   for(const [value,who] of told) assert.equal(answers.some(answer=>answer.includes(value)),who.includes(role),`${role}: ${value}`);

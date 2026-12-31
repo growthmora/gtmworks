@@ -81,7 +81,7 @@ export async function settingsFrame(asked:Asked):Promise<ScreenRead<SettingsFram
 
 type Db=Awaited<ReturnType<typeof supabase>>;
 // Who asks for a section, and what their Role lets them do in it. `solo`: the Company is worked alone (#10).
-type Asker={db:Db,company:string,person:string,personName:string,role:string,owner:boolean,canManage:boolean,canWrite:boolean,solo:boolean,query:SettingsQuery};
+type SectionReader={db:Db,company:string,person:string,personName:string,role:string,owner:boolean,canManage:boolean,canWrite:boolean,solo:boolean,query:SettingsQuery};
 
 // A read that fails leaves its part of Settings empty, and says so in the server's log.
 const failed=<T,>(company:string,what:string,fallback:T)=>(failure:unknown):T=>{ console.error(`Settings: ${what} not read:`,company,(failure as {message?:string})?.message||'unknown error'); return fallback; };
@@ -94,12 +94,14 @@ const hasPlanBoard=async(db:Db,company:string)=>planBoardRuns()&&await planBoard
 
 /** How many changes the Members' change log shows. A list cut here says so, and the Activity log holds every one of them. */
 const changeLogShown=200;
-// What a line of the change log says of a Member's row (app/member-change-log.tsx), and no other column of it.
-const auditShown=(row:Record<string,unknown>|null)=>row&&Object.fromEntries(['role','agent_role','agent_name'].filter(key=>row[key]!==undefined).map(key=>[key,row[key]]));
+// A row with the values named and no other: what a database function gives is chosen here, as a select chooses columns.
+const only=<Row extends object,Key extends keyof Row>(row:Row,...keys:Key[])=>Object.fromEntries(keys.filter(key=>row[key]!==undefined).map(key=>[key,row[key]])) as Pick<Row,Key>;
+// What a line of the change log says of a Member's row (app/member-change-log.tsx).
+const auditShown=(row:Record<string,unknown>|null)=>row&&only(row,'role','agent_role','agent_name');
 
-// The Members (#612). Each part only some Roles have is null for the others: alone (#10), the Owner's first invitation is
-// all there is.
-async function membersSection({db,company,owner,canManage,canWrite,solo}:Asker) {
+// The Members (#612). Each part only some Roles have is null for the others: alone (#10), an
+// Administrator's first invitation is all there is.
+async function membersSection({db,company,owner,canManage,canWrite,solo}:SectionReader) {
  const invites=solo?owner:canManage, logs=!solo&&canWrite;
  const [memberRows,agents,access,ended,links,joined,candidates,assistants,audit,lastActive,boards]=await Promise.all([
   // The Members and Agents this page lists: a read of them that failed is the error page with Try again, never a team of
@@ -114,15 +116,15 @@ async function membersSection({db,company,owner,canManage,canWrite,solo}:Asker) 
   invites?db.from('member_invitations').select('id,email,role').eq('company_id',company).is('claimed_at',null).not('ended_at','is',null).order('created_at').then(({data})=>(data||[]) as TeamEndedInvitation[]):null,
   // Invite links still waiting for their Person (#951), read only for an Administrator: pending_invite_links checks that
   // Role again, and another Role asks for none.
-  owner?db.rpc('pending_invite_links',{c:company}).then(({data})=>(data||[]) as unknown as TeamLink[]):null,
+  owner?db.rpc('pending_invite_links',{c:company}).then(({data})=>((data||[]) as unknown as TeamLink[]).map(link=>only(link,'id','label','role','made_by_name','ends_at','agents'))):null,
   // The links this Administrator made that a Person has joined with (#3993): read for the Members table's live update,
   // to tell them who arrived without a reload. A failed read leaves none; the next poll asks again.
-  owner?db.rpc('invite_link_joins',{c:company}).then(({data})=>(data||[]) as unknown as LiveJoin[]):null,
+  owner?db.rpc('invite_link_joins',{c:company}).then(({data})=>((data||[]) as unknown as LiveJoin[]).map(join=>only(join,'link','label','role','person_name'))):null,
   // The People an Administrator may add from another Company they administer (#952), for the Team table's add section.
   owner?addablePeople(db,company).catch(failed(company,'people from other Companies',[])) as Promise<{person_id:string,name:string,company:string}[]>:null,
   // The Members' Outside assistants (#2140, ADR 0051): read by an Administrator alone through a function that checks
   // that Role again. A failed read draws the panel as unread, never as "none".
-  owner?companyOutsideAssistants(db,company).then(all=>({all})):null,
+  owner?companyOutsideAssistants(db,company).then(all=>({all:all&&all.map(one=>only(one,'person_id','person_name','client_id','assistant_name','granted_at','last_used_at'))})):null,
   // The Members' change log (#1351), the newest of it and how many there are, for a Contributor and up in a Company with a team, as row-level security
   // allows (#3995). A read that fails is null, said as unread rather than as an empty history, and logged.
   logs?db.from('member_audit').select('id,actor_id,actor_name,person_id,person_name,action,created_at,before_data,after_data',{count:'exact'}).eq('company_id',company).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(changeLogShown).then(({data,count,error})=>{
@@ -145,7 +147,7 @@ async function membersSection({db,company,owner,canManage,canWrite,solo}:Asker) 
 }
 
 // Your account (#612): the person's own rows alone.
-async function accountSection({db,company,person,personName}:Asker) {
+async function accountSection({db,company,person,personName}:SectionReader) {
  const [note,grants,uses,planBoard,choices]=await Promise.all([
   // The person's own note for the Agents in this Company (RLS: nobody else reads it). Unread is null, never an empty note
   // whose save would replace the one they wrote.
@@ -165,7 +167,7 @@ async function accountSection({db,company,person,personName}:Asker) {
 
 // The Company knowledge's chosen part as gtmworks stores it (#27): its last edit (`false` when it could not be read) and
 // the Agents the reader sees; the text is the Engine's.
-async function knowledgeSection({db,company,query}:Asker) {
+async function knowledgeSection({db,company,query}:SectionReader) {
  const part=pickPart(query.part);
  const [{data:edit,error},{data:agents}]=await Promise.all([
   db.from('company_log').select('actor_id,actor_name,created_at').eq('company_id',company).eq('action','company_knowledge_changed').eq('details->>part',part).order('id',{ascending:false}).limit(1).maybeSingle(),
@@ -188,7 +190,7 @@ const nothingStored=async()=>({});
 // Engine backs (usage, learning, Routines, the work sandbox, the voice, the apps, the models, the keys) is read by the
 // browser after the page is drawn (#898, app/settings-part-read.tsx): no section waits on the Engine.
 const sections={
- company:async({db,company,solo}:Asker)=>{
+ company:async({db,company,solo}:SectionReader)=>{
   const [count,details]=await Promise.all([
    // The team's size, for the page's way of working line; the people themselves are on Members (#612).
    solo?0:db.from('members').select('person_id',{count:'exact',head:true}).eq('company_id',company).is('removed_at',null).then(({count})=>count??0),
@@ -201,21 +203,21 @@ const sections={
  knowledge:knowledgeSection,
  lines:nothingStored,
  // The Add-ons page (#1367): the catalogue as the database reads it for this Company, null when unread.
- addons:async({db,company}:Asker)=>({rows:await db.rpc('company_addons',{c:company}).then(({data,error})=>error||!Array.isArray(data)?null:data as AddonRow[]),available:planBoardRuns(),bySource:addonsBySource(process.env.GTMWORKS_VERSION)}),
+ addons:async({db,company}:SectionReader)=>({rows:await db.rpc('company_addons',{c:company}).then(({data,error})=>error||!Array.isArray(data)?null:(data as AddonRow[]).map(row=>only(row,'addon','on','removed','erasing','version','state','changedAt'))),available:planBoardRuns(),bySource:addonsBySource(process.env.GTMWORKS_VERSION)}),
  // The Agents the page lists, each with its state for this reader, read in one call as the sidebar reads it (#699).
- agents:async({db,company}:Asker)=>{
+ agents:async({db,company}:SectionReader)=>{
   const [agents,faces]=await Promise.all([agentRows(db,company).then(read=>agentsOf(mustRead(read,'the Agents'))),headers().then(given=>agentFaceStates(db,company,undefined,renderOf(given)))]);
   return {agents:agents.map(agent=>({...agent,state:faces.of(agent.id).state}))};
  },
  // What the database holds of Learning (#28): its Agents, drawn before the Engine's learned Skills arrive (#898). A read that fails leaves the section's own unread lines.
- learning:async({db,company}:Asker)=>({stored:await readStoredLearning(db,{company}).catch(()=>({state:'failed' as const,agents:null}))}),
+ learning:async({db,company}:SectionReader)=>({stored:await readStoredLearning(db,{company}).catch(()=>({state:'failed' as const,agents:null}))}),
  routines:nothingStored,
  // The Engine's API address for the section's Editors and the API (#3707): the address alone, never its key.
- apps:async({company}:Asker)=>{ const engine=await engineOf(company).catch(()=>null); return {engineApi:engine?`${engine.address.replace(/\/$/,'')}/p/${companyProfile(company)}/v1`:null}; },
+ apps:async({company}:SectionReader)=>{ const engine=await engineOf(company).catch(()=>null); return {engineApi:engine?`${engine.address.replace(/\/$/,'')}/p/${companyProfile(company)}/v1`:null}; },
  'sign-ins':nothingStored,
  // What gtmworks stores of the Providers: their names, the Owner's order of them and which are switched off (#619, null
  // when unread), and the default thinking level for a new Agent (#3986; one unread shows the reference's Medium).
- models:async({db,company}:Asker)=>{
+ models:async({db,company}:SectionReader)=>{
   const [names,order,effort]=await Promise.all([readProviderNames(db,company),readProviderOrder(db,company),readCompanyEffort(db,company)]);
   return {names,order,defaultEffort:effort??effortDefault};
  },
@@ -223,19 +225,19 @@ const sections={
  tools:nothingStored,
  usage:nothingStored,
  // The main Agent, whose page the list of capabilities opens; every Member sees it.
- capabilities:async({db,company}:Asker)=>{ const main=agentsOf((await agentRows(db,company)).data).find(agent=>agent.is_default); return {main:main?{id:main.id,name:main.name}:null}; },
+ capabilities:async({db,company}:SectionReader)=>{ const main=agentsOf((await agentRows(db,company)).data).find(agent=>agent.is_default); return {main:main?{id:main.id,name:main.name}:null}; },
  hermes:nothingStored,
  backup:nothingStored,
  // The person's own name, username, bio and photo (#3418), their own row alone. A read that fails draws the section as
  // unread, never as an empty name a save would then send.
- profile:async({db,person}:Asker)=>({profile:await db.from('people').select('name,username,bio,photo').eq('id',person).maybeSingle().then(({data,error})=>error||!data?null:{person,name:String(data.name||''),username:data.username as string|null,bio:data.bio as string|null,photo:photoHref(person,data.photo as string|null)})}),
+ profile:async({db,person}:SectionReader)=>({profile:await db.from('people').select('name,username,bio,photo').eq('id',person).maybeSingle().then(({data,error})=>error||!data?null:{person,name:String(data.name||''),username:data.username as string|null,bio:data.bio as string|null,photo:photoHref(person,data.photo as string|null)})}),
  account:accountSection,
  // A Member's own voice preferences (#1481): their own row's three overrides, none until they choose.
  // A read that fails draws no choices: a save sends all three, so one made over values never read would clear the others.
- 'your-voice':async({db,person}:Asker)=>({preferences:voicePreferencesRead(await db.from('people').select('voice_longest_recording,voice_turn_end,voice_thinking_sound').eq('id',person).maybeSingle())}),
+ 'your-voice':async({db,person}:SectionReader)=>({preferences:voicePreferencesRead(await db.from('people').select('voice_longest_recording,voice_turn_end,voice_thinking_sound').eq('id',person).maybeSingle())}),
  // The version this image was built as, and the newest notes it ships with how many there are.
  about:async()=>{ const notes=shippedWhatsNew(); return {version:process.env.GTMWORKS_VERSION??null,notes:notes.slice(0,shownNotes),notesInAll:notes.length}; },
-} satisfies Record<SettingsSection,(asker:Asker)=>Promise<object>>;
+} satisfies Record<SettingsSection,(reader:SectionReader)=>Promise<object>>;
 
 /** What one section stores and draws, by its name. */
 export type SettingsSectionData<Name extends SettingsSection>={
@@ -258,7 +260,7 @@ export async function settingsSection(asked:Asked):Promise<ScreenRead<OpenedSect
  if(of.kind!=='reader') return of;
  const {db,company,reader:{user,person,role,installOwner,manage,canWrite}}=of; const {query}=asked;
  const section=pickSection(query.section,role,installOwner);
- const asker:Asker={db,company:company.id,person:user.id,personName:person?.name||user.email||'',role,owner:roleAtLeast(role,'owner'),canManage:manage,canWrite,solo:company.work_mode==='alone',query};
- const [kept,own]=await Promise.all([keptForPage(db,{company:company.id,person:user.id,role,section}),sections[section](asker)]);
+ const reads:SectionReader={db,company:company.id,person:user.id,personName:person?.name||user.email||'',role,owner:roleAtLeast(role,'owner'),canManage:manage,canWrite,solo:company.work_mode==='alone',query};
+ const [kept,own]=await Promise.all([keptForPage(db,{company:company.id,person:user.id,role,section}),sections[section](reads)]);
  return {kind:'screen',person:user.id,data:{section,refused:refusedSection(query.section,role,installOwner),readOnly:manage?null:readOnlyNote(section),readAt,kept,...own} as OpenedSection};
 }
