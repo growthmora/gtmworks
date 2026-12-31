@@ -28,10 +28,11 @@ const {routePermissions}=await import('../lib/route-permissions.mjs');
 
 /** @typedef {Record<string,any>} Row */
 const part=(/** @type {object} */ value)=>Buffer.from(JSON.stringify(value)).toString('base64url');
-// The columns a read names, an embedded row's among them, as the database answers no other: `*` or none is every one.
+// The columns a read names, as the database answers no other: `*` or none is every one. An embedded row is answered under
+// its alias, else its table's name, whatever relationship it names (`requester:people!a_key(name)`).
 /** @param {Row} row @param {string} [columns] @returns {Row} */
 const chosen=(row,columns)=>!columns||columns.includes('*')?row:Object.fromEntries((columns.match(/[^,(]+(?:\([^)]*\))?/g)??[]).flatMap(column=>{
- const [,name,inner]=/** @type {RegExpExecArray} */(/^\s*([a-z_]+)(?:\((.*)\))?\s*$/s.exec(column)); if(!(name in row)) return [];
+ const [,alias,table,inner]=/^\s*(?:(\w+):)?(\w+)(?:!\w+)*(?:\((.*)\))?\s*$/s.exec(column)??assert.fail(`a column this helper cannot read: ${column}`), name=alias??table; if(!(name in row)) return [];
  return [[name,inner&&row[name]?chosen(row[name],inner):row[name]]];
 }));
 /** A column's value, or a key's inside one (`details->>part`). @param {Row} row @param {string} column */
