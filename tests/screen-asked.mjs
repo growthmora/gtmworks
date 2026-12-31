@@ -42,6 +42,7 @@ export async function companyAsked() {
   // Each Agent's state for the reader, as public.agent_face_states answers it.
   agent_faces:[],
  });
+ /** The Company's Add-ons that are on. @type {string[]} */ const addons=[];
  /** The tables and functions that do not answer. @type {Set<string>} */ const down=new Set();
  /** What the database was asked, by name. @type {string[]} */ let asked=[];
  const failed={data:null,error:{code:'57014',message:'timeout'},status:500};
@@ -53,6 +54,7 @@ export async function companyAsked() {
    company_engine_target:({c})=>of(c)?[{profile,profiles:rows.hermes_agents.map(row=>row.profile)}]:[],
    agent_face_states:({c})=>of(c)?rows.agent_faces:[],
    former_member_names:({c})=>c===company&&of(c)?[{person_id:people.left,name:names.left}]:[],
+   addons_on:({c})=>of(c)?addons:[],
    removed_company:({target_slug})=>person===people.left&&target_slug==='saltmarsh'?'Saltmarsh':null,
   });
   return {
@@ -72,7 +74,7 @@ export async function companyAsked() {
  };
  /** @param {string|null} who @param {()=>Promise<any>} work */
  const as=async(who,work)=>{ asked=[]; const person=who&&people[who]; /** @type {any} */(globalThis).__screen={client:()=>client(person)}; return work(); };
- return {company,agent,profile,people,rows,down,engine,as,asked:()=>asked,
+ return {company,agent,profile,people,rows,addons,down,engine,as,asked:()=>asked,
   /** The route's answer to `who`, signed out when null. @param {(request:any)=>Promise<Response>} route @param {string|null} who @param {string} query */
   ask:(route,who,query)=>as(who,async()=>{ const answer=await route(new NextRequest(`http://app.test/api/screens/asked${query}`)); return {status:answer.status,cache:answer.headers.get('cache-control'),body:await answer.json()}; }),
  };

@@ -1026,6 +1026,27 @@ test('a Turn a Member stops keeps the Steps it made before the stop, beside who 
  await expect(last.locator('.steps__toggle')).toHaveText('Looked at its Skills');
 });
 
+// #5807: the watch's connection drops as the Stop goes out: the Engine took it, and its answer is lost.
+test('a Stop whose connection drops as it is sent still says who stopped the Turn, for every Member',async({page,browser})=>{
+ test.setTimeout(120000);
+ fake.settings.liveHold=true;
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
+ const second=await browser.newPage();
+ await signIn(second,'manager@example.com',`/c/pq-learning/team/${lead}`);
+ await send(page,'Stop as the connection drops');
+ await expect(page.locator('.composer__send.is-stop')).toBeVisible({timeout:20000});
+ await expect(second.locator('.composer__send.is-stop')).toBeVisible({timeout:20000});
+ fake.settings.teamStopDrops=['taken'];
+ await page.locator('.composer__send.is-stop').click();
+ for(const each of [page,second]) {
+  const last=each.locator('ol.turns > li').last();
+  await expect(last.locator('.note[data-outcome=stopped-by]')).toHaveText('Stopped by Omar',{timeout:20000});
+  await expect(each.locator('[data-live]')).toHaveCount(0);
+ }
+ expect(fake.settings.teamStopDrops).toEqual([]);
+ await second.close();
+});
+
 // Last in the file: a message sent earlier would push the first ones off the newest page, which tests above read.
 // #4534: the image itself, never its name: on the sender's screen from the press of Send, before the server has answered, and on
 // a second Member's open chat without a reload, read from the Engine's attachments through the chat's own route.

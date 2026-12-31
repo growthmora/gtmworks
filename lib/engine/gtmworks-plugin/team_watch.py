@@ -298,11 +298,13 @@ def event(type_: str, payload: Optional[dict] = None, **more) -> str:
 
 def state(snapshot: dict) -> dict:
     """What a caller is told of the session as it attached: whether a turn runs, its generation and the stream's last
-    sequence, and the prompts the turn waits on."""
+    sequence, the epoch of that stream (a new one once the Engine restarted, which numbers its turns afresh: what a caller asked
+    of a turn before then says nothing of a turn now, #5807), and the prompts the turn waits on."""
     prompts = snapshot.get("prompts")
     return {"running": snapshot.get("running") is True,
             "execution_generation": snapshot.get("execution_generation"),
             "last_sequence": snapshot.get("last_sequence"),
+            "replay_epoch": snapshot.get("replay_epoch"),
             "prompts": [*(prompts if isinstance(prompts, list) else []), *filter(None, map(sign_in_asked, snapshot.get("open_requests") or []))]}
 
 

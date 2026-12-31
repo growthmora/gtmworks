@@ -2,6 +2,7 @@ import { i18n } from '@/lib/i18n.mjs';
 import { notFound, redirect } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { companyReader, removedHref } from '@/lib/company-reader';
+import { drawnFrom } from '@/lib/screen-read';
 import { mustRead } from '@/lib/read-failed';
 import { sections, movedSections } from '@/lib/navigation';
 import { EmptyState } from '@/components/paperclip/EmptyState';
@@ -14,8 +15,8 @@ import Home from './home';
 import Skills, { skillsHead } from './skills';
 import Library from './library';
 import { libraryScreen, skillsScreen } from './screen-read';
-import { drawnFrom } from '@/lib/screen-read';
 import Board from './board';
+import { boardPath, boardScreen } from './board-screen-read';
 import { WorkTabs } from '@/app/work-tabs';
 import Waiting from './waiting';
 import { InboxHead, InboxMarkAll, InboxNotes, InboxDone } from '@/app/inbox';
@@ -27,12 +28,14 @@ import { planAddress } from '@/lib/plan-board-last.mjs';
 
 export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,board?:string,decided?:string,item?:string,add?:string,routine?:string,app?:string,tab?:string,view?:string}>}) { const {t}=i18n();
  const {slug,section:parts}=await params; const asked=await searchParams;
- const oldCard=parts?.[0]==='work'&&parts?.[1]==='board'&&parts.length>2; const section=oldCard?'work/board':parts?.join('/') || 'chats';
- // The Projects page is gone (#1034, #1165): where a Task's work goes is its Business line, the Engine's tenant, so an
- // old address of the page opens the board.
- if(section==='projects') redirect(`/c/${slug}/work/kanban`);
- // The Marketing board became the Kanban board at work/kanban (#2154): an old link keeps the Task it had open.
- if(section==='work/board') { const kept=new URLSearchParams(asked.card?{card:asked.card}:{}).toString(); redirect(`/c/${slug}/work/kanban${kept?`?${kept}`:''}`); }
+ const section=parts?.join('/') || 'chats';
+ // The Kanban board (spec #2118, #2154): the Company's Engine's own Kanban board at work/kanban. Its frame is drawn here
+ // from its screen's read (board-screen-read.ts, #5788), which GET /api/screens/kanban and /api/screens/new-task answer too,
+ // and the browser reads its columns and Tasks after (ADR 0030). A Task opens over it at ?card=<its id> in the Engine's Task
+ // window (#835), which the board draws and reads itself. New task (/work/new) is the board with its New task open (#836); a
+ // Viewer gets the board alone. The board's old addresses are sent on by the same read.
+ if(boardPath(section)) { const {person,data:board}=drawnFrom(await boardScreen({slug,path:section,card:asked.card,board:asked.board}));
+  return <Page title={t(board.creating?'newCard':'kanbanBoard')} tabs={<WorkTabs slug={slug} plan={!!board.plan}/>} holds={{tools:true}} actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content" data-kanban><Board key={board.company} {...board} slug={slug} me={person}/></main></Page>; }
  // Skills and the Library are each drawn from their screen's read (./screen-read.ts, #5787), which GET /api/screens/skills
  // and /api/screens/library answer too.
  if(section==='skills') {
@@ -51,7 +54,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  if(!reader) { const kept=new URLSearchParams(Object.entries({section:asked.section,agent:asked.agent,period:asked.period,card:asked.card,board:asked.board,routine:asked.routine,app:asked.app,tab:asked.tab}).filter((entry):entry is [string,string]=>typeof entry[1]==='string')).toString();
   redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/${parts?.join('/') || 'chats'}${kept?`?${kept}`:''}`)}`); }
  const {user,company,role}=reader; if(reader.removed) redirect(removedHref(reader.removed)); if(!company) notFound();
- const manage=roleAtLeast(role,'manager'); const canOwner=roleAtLeast(role,'owner');
+ const manage=roleAtLeast(role,'manager');
  // Usage is the Owner's and the Managers' (#32), checked here as the database checks each read. Its page is Settings ›
  // Usage (#900, ADR 0030): this address opens it on the last 30 days it always showed, waiting on no Engine read.
  if(section==='usage') { if(!manage) notFound(); redirect(settingsHref(slug,'usage',{period:'30'})); }
@@ -71,18 +74,6 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
   redirect(planAddress(slug,await planBoardLast(db,{slug,person:user.id}))); }
  if(!Object.hasOwn(sections,section)) notFound(); const title=t(sections[section]);
  const canCreate=canCreateCard({role:role});
- // The Kanban board (spec #2118, #2154): the Company's Engine's own Kanban board at work/kanban. Its frame is drawn here
- // from nothing the Engine keeps, and the browser reads its columns and Tasks after (ADR 0030); a person who is no Member
- // found no Company above. A Task opens over it at ?card=<its id> in the Engine's Task window (#835), which the board
- // draws and reads itself. New task (/work/new) is the board with its New task open (#836); a Viewer gets the board alone.
- // An old Task's own address (/work/board/<number>) leads to the board.
- if(oldCard) redirect(`/c/${slug}/work/kanban`);
- // With the Plan board Add-on on for the Company (public.addons_on, as the sidebar reads it), the board says that work
- // for a Member goes there, with a link (#2984).
- if(section==='work/new'||section==='work/kanban') {
-  const plan=await db.rpc('addons_on',{c:company.id}).then(({data})=>Array.isArray(data)&&data.includes('plan-board')?`/c/${slug}/${catalogueAddon('plan-board')?.path??'plan'}`:null,()=>null);
-  return <Page title={title} tabs={<WorkTabs slug={slug} plan={!!plan}/>} holds={{tools:true}} actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content" data-kanban><Board key={company.id} company={company.id} name={company.name} slug={slug} writer={canCreate} manager={manage} admin={canOwner} me={user.id} creating={section==='work/new'} plan={plan}/></main></Page>;
- }
  const message=pageAlert(asked.message,t);
  if(section==='approvals') {
   const [{items,available},done,left]=await Promise.all([approvalQueue(db,company.id,user.id,role),doneQueue(db,company.id,user.id),questionsWaiting(db,company.id)]);

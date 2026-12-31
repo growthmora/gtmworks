@@ -45,5 +45,6 @@
   "chatsLeftUnread": "The chats that ended on a question couldn’t be read just now.",
   "chatsLeftFailed": "That wasn’t saved. Try again.",
   "chatsLeftNotFound": "This chat is no longer yours to change.",
-  "chatsLeftInvalid": "That couldn’t be read. Reload the page and try again."
+  "chatsLeftInvalid": "That couldn’t be read. Reload the page and try again.",
+  "inboxOpenReview": "Open Review content"
 }
