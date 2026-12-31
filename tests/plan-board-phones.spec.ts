@@ -659,11 +659,13 @@ test('on a phone the Power-Ups directory opens without putting the keyboard in i
 const smallTargets=(root:Locator,selectors:string[])=>root.evaluate((scope,selectors)=>selectors.flatMap(selector=>{
  const found=[...scope.querySelectorAll<HTMLElement>(selector)].filter(one=>one.getClientRects().length);
  if(!found.length) return [`${selector}: none`];
+ const steps=Array.from({length:60},(_,at)=>at+1);
  return found.flatMap(one=>{
   one.scrollIntoView({block:'center',inline:'center'});
   const box=one.getBoundingClientRect(), x=box.left+box.width/2, y=box.top+box.height/2;
   const mine=(dx:number,dy:number)=>{ const at=document.elementFromPoint(x+dx,y+dy); return !!at&&(one.contains(at)||!!at.closest('label.cal-hit')?.contains(one)); };
-  const reach=(dx:number,dy:number)=>{ if(!mine(0,0)) return -1; let far=0; while(far<60&&mine(dx*(far+1),dy*(far+1))) far++; return far; };
+  // How many points that way still reach it, from its middle; its middle covered counts as none.
+  const reach=(dx:number,dy:number)=>{ if(!mine(0,0)) return -1; const miss=steps.findIndex(step=>!mine(dx*step,dy*step)); return miss<0?steps.length:miss; };
   const width=reach(-1,0)+reach(1,0)+1, height=reach(0,-1)+reach(0,1)+1;
   // A point less than 44 is the rounding of a box that does not start on a whole pixel.
   return width>=43&&height>=43?[]:[`${selector} "${one.getAttribute('aria-label')??one.textContent}": ${width}x${height}`];
