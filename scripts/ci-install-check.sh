@@ -1522,6 +1522,8 @@ done
 boundary_profile=$(sed -n 1p engines.txt | cut -d' ' -f2)
 boundary_sandbox=gtmworks-sandbox-$(sed -n 1p engines.txt | cut -d' ' -f3 | sed -n 's#^http://gtmworks-engine-\([a-z0-9-]*\):8642$#\1#p')
 db -c 'create schema ci_boundary; create table ci_boundary.writes(n integer primary key);' > /dev/null || fail 'a table to write to through the backup'
+# One of the two areas that write leaves its mark in the checkout, and the other, in a whole run, starts after it.
+rm -f boundary.stop
 # A write the hold meets (no exec reaches a paused database) is tried again with the same number once it runs.
 ( n=0; while [[ ! -e boundary.stop ]]; do db -c "insert into ci_boundary.writes values ($((n+1))) on conflict do nothing" > /dev/null 2>&1 && n=$((n+1)); sleep 0.2; done; (( n > 0 )) ) &
 db_writer=$!
@@ -1529,6 +1531,8 @@ docker exec -d "$boundary_sandbox" sh -c 'mkdir -p "/work/$1/boundary" && n=0 &&
   || fail 'write to the work folder through the backup'
 slow_prepare=20
 if [[ -n $store ]]; then
+  # The archives the areas before this one left in the checkout, in a whole run.
+  archives_before=$(find backups -name '*.tgz' 2> /dev/null | sort)
   store=http://127.0.0.1:7075/backups
   docker rm -f gtmworks-ci-bucket > /dev/null 2>&1 || true
   docker run -d --name gtmworks-ci-bucket --network host -e S3_PORT=7075 -v "$PWD/tests:/tests:ro" "$node_image" node /tests/s3-store.mjs /tmp > /dev/null || fail 'a bucket for the store'
@@ -1556,7 +1560,7 @@ summary="Backup while serving (#3079): the whole backup took ${backup_seconds} s
 echo "$summary"
 [[ -z ${GITHUB_STEP_SUMMARY:-} ]] || echo "$summary" >> "$GITHUB_STEP_SUMMARY"
 if [[ -n $store ]]; then
-  [[ -z $(find backups -name '*.tgz' 2> /dev/null) ]] || fail 'a backup into the store leaves no archive on this server'
+  [[ $(find backups -name '*.tgz' 2> /dev/null | sort) == "$archives_before" ]] || fail 'a backup into the store leaves no archive on this server'
   store_backup=$(sed -n 's/^Backup: //p' backup-serving-backup.log)
   sent() { sed -n 's/^Added to the repository: //p' "$1" | paste -sd ',' | sed 's/,/, then /'; }
   summary="Backup into a store (#5818): the first sent $(sent store-first.log); the second, through the writes, $(sent backup-serving-backup.log)."
@@ -1604,7 +1608,7 @@ sh scripts/install.sh || fail 'fresh install before the every-Engine restore'
 fresh_engines_hold_none "${codes[@]}" || fail "the fresh install's Engine holds nothing of the removed ones"
 if [[ -n $store ]]; then
   # The new server has the store's address, keys and password, and nothing else of the backup.
-  rm -f "$every_engine"
+  rm -f "$every_engine" .gtmworks-backup-store-id .gtmworks-store-backup
   printf '%s\n' "$store" "$store_keys" "$store_password" | sh scripts/install.sh store name || fail 'name the store on the new server'
   sh scripts/install.sh store fetch "$store_backup" "$every_engine" empty || fail 'the backup comes back from the store on the new server'
 fi
