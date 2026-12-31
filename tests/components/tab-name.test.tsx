@@ -4,7 +4,8 @@ import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import Page from '@/app/page-frame';
 import { publishUnread, TabTitle } from '@/app/unread-count';
 import { CardWindow } from '@/app/card-window';
-import { ChatHead } from '@/app/conversation/head';
+import { userEvent } from 'vitest/browser';
+import { ChatHead, ChatMore } from '@/app/conversation/head';
 import { InboxHead } from '@/app/inbox';
 import { PlanBoardFrame } from '@/app/c/[slug]/plan/[[...path]]/plan-frame';
 import { LooksProvider } from '@/lib/agent-looks-client';
@@ -14,6 +15,7 @@ import { ChatCounts } from '@/app/recent-chats';
 
 // #5418: each browser tab names its page, and what is open over it, with the unread count in front.
 const listed = vi.hoisted(() => ({ chats: undefined as { id: string, title: string }[] | undefined }));
+const renaming = vi.hoisted(() => [] as { title: string }[]);
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/acme/inbox', useSearchParams: () => new URLSearchParams('view=mentions') }));
 vi.mock('@/app/frame', () => ({ PageFrame: ({ children }: { children: ReactNode }) => <>{children}</>, usePageHolds: () => {} }));
@@ -22,17 +24,17 @@ vi.mock('@/app/approvals-count-pill', () => ({ useWaitingCount: () => 0 }));
 vi.mock('@/app/shell-bell', () => ({ ShellBell: () => null }));
 vi.mock('@/app/sidebar-live', async original => ({ ...await original<typeof import('@/app/sidebar-live')>(), useSidebarChats: () => listed.chats, useAgentState: () => 'idle' }));
 vi.mock('@/app/conversation/chat-view', async original => ({ ...await original<typeof import('@/app/conversation/chat-view')>(), useView: () => ({ slug: 'acme', live: { subscribe: () => () => {}, get: () => undefined }, store: { subscribe: () => () => {}, view: () => ({ title: null }), read: () => 0, titled: () => {} } }) }));
-vi.mock('@/app/agent-details', () => ({ HeadBack: () => null, HeadPill: ({ title }: { title: string }) => <h1>{title}</h1> }));
+vi.mock('@/app/agent-details', () => ({ HeadBack: () => null, HeadPill: ({ title, corner }: { title: string, corner?: ReactNode }) => <><h1>{title}</h1>{corner}</> }));
 vi.mock('@/app/projects', () => ({ ProjectHead: () => null, ProjectTitle: () => null }));
 vi.mock('@/app/wake-word', () => ({ WakeEar: () => null }));
 vi.mock('@/components/face-moments', () => ({ Greeting: () => null }));
 // The head's menu acts on the server: none of it is drawn here.
 vi.mock('@/app/conversation-archive-actions', () => ({ conversationSessionId: vi.fn() }));
 vi.mock('@/app/conversation-archive', () => ({ useConversationArchive: () => ({}) }));
-vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({}) }));
+vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({ rename: (chat: { title: string }) => { renaming.push(chat); } }) }));
 vi.mock('@/app/conversation-delete', () => ({ useConversationDelete: () => ({}) }));
 
-beforeEach(() => { listed.chats = undefined; document.title = 'gtmworks'; });
+beforeEach(() => { listed.chats = undefined; renaming.length = 0; document.title = 'gtmworks'; });
 afterEach(() => { publishUnread(0); vi.unstubAllGlobals(); });
 const tab = () => expect.poll(() => document.title);
 
@@ -86,17 +88,31 @@ test('what is open over a page keeps the tab when the page\'s own name changes u
  expect(document.title).toBe('Board B · gtmworks');
 });
 
-test('a chat is named as its row in the list is, so a rename shows at once', async () => {
- const chat = () => <><TabTitle/><TabName name="Chats"/><ChatHead panel={{} as ComponentProps<typeof ChatHead>['panel']} agent={null} conversation={{ id: 'cv-1', agent_id: 'a1', agent_name: 'Lead', face: 'a1' } as ComponentProps<typeof ChatHead>['conversation']} title="Ad copy" titled unnamed={false}/></>;
+test('a chat’s head, its menu and its tab are named as its row in the list is, so a rename made anywhere shows at once', async () => {
+ const lead = { id: 'cv-1', agent_id: 'a1', agent_name: 'Lead', face: 'a1' } as ComponentProps<typeof ChatHead>['conversation'];
+ const chat = (read = 'Ad copy') => <><TabTitle/><TabName name="Chats"/><ChatHead panel={{} as ComponentProps<typeof ChatHead>['panel']} agent={null} conversation={lead} title={read} titled unnamed={false} more={<ChatMore slug="acme" company="co" conversation={lead} title={read} unnamed={false} archived={false} changed={() => {}}/>}/></>;
  const screen = await render(chat());
- await tab().toBe('Ad copy · gtmworks');
+ const head = () => expect.poll(() => screen.container.querySelector('h1')?.textContent);
+ // What the Rename dialog opens on: an old name there would undo another tab's rename on Save.
+ const offered = async () => { await userEvent.click(screen.getByRole('button', { name: 'More: this conversation' })); await userEvent.click(screen.getByRole('menuitem', { name: 'Rename' })); return renaming.at(-1)?.title; };
+ const named = async (title: string) => { await head().toBe(title); await tab().toBe(`${title} · gtmworks`); expect(await offered()).toBe(title); };
+ await named('Ad copy');
+ // Renamed in another tab: the list's next read holds it, and the page is not drawn again.
  listed.chats = [{ id: 'cv-1', title: 'March sale' }];
  await screen.rerender(chat());
- await tab().toBe('March sale · gtmworks');
- // A row the list draws before it holds the session says its Agent's name, which is no title: the head's stays.
+ await named('March sale');
+ // A row the list draws before it holds the session says its Agent's name, which is no title: the read's stays.
  listed.chats = [{ id: 'cv-1', title: 'Lead' }];
  await screen.rerender(chat());
- await tab().toBe('Ad copy · gtmworks');
+ await named('Ad copy');
+ // A chat the list does not hold (archived, or older than its recent ones) keeps the read's.
+ listed.chats = [{ id: 'cv-2', title: 'Another chat' }];
+ await screen.rerender(chat());
+ await named('Ad copy');
+ // Renamed here: the page is drawn again with its new read, and the list's answers from before are let go.
+ listed.chats = undefined;
+ await screen.rerender(chat('April sale'));
+ await named('April sale');
 });
 
 test('Inbox is named by what its head says', async () => {
