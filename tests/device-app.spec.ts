@@ -111,8 +111,8 @@ test('a press on a page that has not moved opens the server\'s in the same windo
  await device.click();
  await expect(device).toHaveAttribute('aria-checked','false');
  expect((await context.cookies()).filter(({name})=>name===deviceCookie)).toEqual([]);
- await page.goto(home);
- await expect(rows(page)).toHaveCount(8);
+ await page.locator('.shell-rail').getByRole('link',{name:'Agents',exact:true}).click();
+ await expect(page).toHaveURL('/c/pq-learning/agents');
  expect(await drawnBy(page)).toBe('server');
 });
 

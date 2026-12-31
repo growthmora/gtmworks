@@ -6,6 +6,8 @@ import { PagePlace } from '@/app/page-place';
 
 // #5363: a page that scrolls inside a box of its own comes back on Back and Forward as far down as it was left, once it is tall enough
 // to; a page opened by a link stands at its top.
+// What the page before this one left, read as this one's parts are first used: Back came to a list that keeps its own place (#5793).
+const brought = vi.hoisted(() => { const at = '/c/nile/brought/conversations'; sessionStorage.setItem('gtmworks:over-load', JSON.stringify({ at: Date.now(), over: { [`${window.name}|place:${at}`]: { box: '.cvp', top: 900 } } })); return at; });
 const router = vi.hoisted(() => ({ at: '', told: new Set<() => void>() }));
 const useAddress = () => useSyncExternalStore(told => { router.told.add(told); return () => router.told.delete(told); }, () => router.at);
 vi.mock('next/navigation', () => ({ usePathname: () => useAddress().split('?')[0], useSearchParams: () => new URLSearchParams(useAddress().split('?')[1]) }));
@@ -26,10 +28,10 @@ let first = { height: 3000, reads: false };
 const holds = (height: number, reads = false) => { const part = document.querySelector('.sov-main > div')!; part.setAttribute('style', `height: ${height}px`); part.setAttribute('aria-busy', `${reads}`); };
 function Page() {
  const at = useAddress();
- return <div key={at.split('?')[0]} className="app-content" style={{ height: 300, overflow: 'auto' }}>{at.includes('settings') ? <div className="sov-main" key={at} style={{ height: 300, overflow: 'auto' }}><div style={{ height: first.height }} aria-busy={first.reads}/></div> : <div style={{ height: 3000 }}/>}</div>;
+ return <div key={at.split('?')[0]} className="app-content" style={{ height: 300, overflow: 'auto' }}>{/settings|conversations/.test(at) ? <div className={at.includes('settings') ? 'sov-main' : 'cvp'} key={at} style={{ height: 300, overflow: 'auto' }}><div style={{ height: first.height }} aria-busy={first.reads}/></div> : <div style={{ height: 3000 }}/>}</div>;
 }
 const draw = () => render(<><PagePlace/><Page/><button type="button">Elsewhere</button></>);
-const box = () => document.querySelector<HTMLElement>('.sov-main') ?? document.querySelector<HTMLElement>('.app-content')!;
+const box = () => document.querySelector<HTMLElement>('.sov-main,.cvp') ?? document.querySelector<HTMLElement>('.app-content')!;
 const down = async (to: number) => { box().scrollTop = to; await told(); };
 
 test('Back and Forward bring each page to where it was left, and a link opens it at its top', async () => {
@@ -107,4 +109,10 @@ test('a page that goes leaves its place for the one Back loads, and one a link o
  link(`${base}/settings?section=about`); await told(); window.dispatchEvent(new Event('pagehide'));
  const again = (await found('back_forward', 'again')).map(([address]) => address);
  expect([again.includes(at), again.includes(`${base}/settings?section=about`)]).toEqual([true, false]);
+});
+
+test('a list that keeps its own place is brought to where it was last left, not to where an earlier page left it', async () => {
+ await draw(); link(brought); await told(); link(`${base}/home`); await told(); await step(-1); drawn(); await expect.poll(() => box().scrollTop).toBe(900);
+ await longer(); await down(80); link(`${base}/home`); await told(); await step(-1); drawn();
+ await longer(); expect(box().scrollTop).toBe(80);
 });

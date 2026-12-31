@@ -30,7 +30,8 @@ export function PagePlace() {
    // Nor does a page out of sight, or under the frame of the one on its way.
    if(!(box instanceof HTMLElement)||putting.current||!box.clientHeight||box.closest('[data-page-opening]')) return;
    const name=boxesAtLoad.find(each=>box.matches(each)); if(!name) return;
-   if(boxes.includes(name)) left.set(shown.current,{box:name,top:box.scrollTop}); else own.current={at:shown.current,box:name,top:box.scrollTop};
+   // One that keeps its own place is noted beside, but where an earlier page's was brought along: that one goes on being used.
+   if(boxes.includes(name)||left.has(shown.current)) left.set(shown.current,{box:name,top:box.scrollTop}); else own.current={at:shown.current,box:name,top:box.scrollTop};
   };
   loaded=null;
   const loads=goesOver(over=>{

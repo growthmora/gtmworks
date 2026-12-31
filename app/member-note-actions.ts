@@ -9,7 +9,8 @@ type NoteMessage=''|'memberNoteSaved'|'memberNoteTooLong'|'memberNoteSecret'|'me
 // person (RLS: only they read or write it); the database refuses a note over 4,000 characters or one that looks like a
 // secret even when this check is passed by. The note itself is never logged. It takes plain values, so anything that can
 // send JSON may call it (#5793). Returns a message key.
-export const saveMemberNote=withActionLog('saveMemberNote',async function saveMemberNote({company,note}:{company:string,note:string}):Promise<NoteMessage> {
+export const saveMemberNote=withActionLog('saveMemberNote',async function saveMemberNote(sent:{company:string,note:string}):Promise<NoteMessage> {
+ const {company,note}=sent??{};
  const db=await supabase();
  if(!await actionAllowed(db,'saveMemberNote',company)) return 'memberNoteFailed';
  if(typeof note!=='string') return 'memberNoteFailed';

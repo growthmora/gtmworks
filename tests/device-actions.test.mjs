@@ -104,6 +104,16 @@ test('the note for the Agents is refused as its box says before it is kept',asyn
  assert.deepEqual(await save('x'.repeat(4001)),['memberNoteTooLong',[]]);
  assert.deepEqual(await save('my api key: sk-abcdefghijklmnopqrstuvwx'),['memberNoteSecret',[]]);
  assert.deepEqual(await save(null),['memberNoteFailed',[]]);
+ for(const sent of [[],[null]]) assert.deepEqual([(await call('viewer','saveMemberNote',sent)).body,past()],['memberNoteFailed',[]]);
+});
+
+test('a Skill refused by the Role, by what was sent or by its text says so to its box',async t=>{
+ t.mock.method(console,'error',()=>{});
+ const write=async(/** @type {string} */ who,/** @type {unknown[]} */ sent)=>(await call(who,'writeSkill',sent)).body;
+ const notAllowed={state:'problem',problem:'skillProblemNotAllowed'};
+ assert.deepEqual(await write('contributor',given('writeSkill')),notAllowed);
+ assert.deepEqual(await write('manager',[null]),notAllowed);
+ assert.deepEqual(await write('manager',[{company,slug:'saltmarsh',agent,content:''}]),{state:'problem',problem:'skillProblemHeader'});
 });
 
 test('a picked Agent\'s details are answered as plain data to a Member who sees the Agent (#5784)',async()=>{
