@@ -30,7 +30,7 @@ import { useNarrow } from './frame';
 import { MoreMenuItems, useMoreMenu, type MoreMenuItem } from './more-menu';
 import { useShellPlace } from './shell-place';
 import { useAddonOn } from './sidebar-addons';
-import { askForTabs, useAgentStates, useSidebarBoards, useSidebarChats, useSidebarRefresh, useSidebarTabs, useSidebarTeam } from './sidebar-live';
+import { askForOpenTabs, askForTabs, useAgentStates, useSidebarBoards, useSidebarChats, useSidebarOpenTabs, useSidebarRefresh, useSidebarTabs, useSidebarTeam } from './sidebar-live';
 
 // The strip of tabs above every page, on a computer (#5035, #5171): every chat the person opens is a tab, private Conversations, Team
 // chats and new chats together, and so is every Plan board, Kanban board and whiteboard, so going back to one is one press from any
@@ -87,6 +87,10 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
  useLayoutEffect(()=>{ if(!comes) store.show(own?{key:own}:null); },[store,own,comes]);
  useLayoutEffect(()=>()=>store.show(null),[store]);
  useLayoutEffect(()=>{ if(other) store.beside(other); },[store,other]);
+ // What another device did (#5795) comes with the side panel's poll.
+ const install=useSidebarOpenTabs();
+ useEffect(()=>{ askForOpenTabs(store.revision); return ()=>askForOpenTabs(null); },[store]);
+ useEffect(()=>{ if(install) store.take(install); },[store,install]);
  // The Conversations and the boards asked for with the side panel's poll: every tab's, what may be opened again, and one just opened.
  const paired=pairs.flatMap(pair=>[pair.left,pair.right]).map((key):ChatTab=>({key}));
  const every=[...waiting,...kept,...closed,...paired].filter(drawable);

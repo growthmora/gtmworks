@@ -34,12 +34,22 @@ const conversation = (n: number) => `/c/acme/conversations/${id(n)}`;
 
 // What the server says when the side panel's poll asks: the list, and of each tab asked for.
 let server: { chats: SidebarChat[], tabs: Record<string, SidebarChat | null>, asked: string[], team?: Record<string, string>, boards: Record<string, string | null> };
+// The install's list of the person's tabs (#5795), as public.keep_open_tabs keeps it, whose answer `lose` lets be lost; `down`: no connection.
+let install: { revision: string | null, tabs: string[], writes: number, down: boolean, lose: boolean };
 beforeEach(async () => {
  localStorage.clear(); await page.viewport(1440, 900); at.go('/c/acme/chat');
  server = { chats: [chat(1), chat(2), chat(3)], tabs: {}, asked: [], boards: {} };
- vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+ install = { revision: null, tabs: [], writes: 0, down: false, lose: false };
+ vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+  if (install.down) throw new TypeError('Failed to fetch');
+  if (url === '/api/open-tabs') {
+   const write = JSON.parse(String(init!.body)); if (write.was === install.revision) { install.revision = write.revision; install.tabs = write.tabs; install.writes++; }
+   if (install.lose) { install.lose = false; throw new TypeError('Failed to fetch'); }
+   return new Response(JSON.stringify({ revision: install.revision, tabs: install.tabs }));
+  }
   server.asked.push(url); const { searchParams } = new URL(url, 'http://app'), tabs = searchParams.get('tabs')?.split(',') ?? [], boards = searchParams.get('boards')?.split(',') ?? [];
-  return new Response(JSON.stringify({ agents: { [lead]: 'idle', [ads]: 'idle' }, chats: server.chats, team: server.team, ...(tabs.length ? { tabs: Object.fromEntries(tabs.map(tab => [tab, server.tabs[tab] ?? server.chats.find(one => one.id === tab) ?? null])) } : {}), ...(boards.length ? { boards: Object.fromEntries(boards.flatMap(board => board in server.boards ? [[board, server.boards[board]]] : [])) } : {}) }));
+  const had = searchParams.get('open');
+  return new Response(JSON.stringify({ ...(had !== null && (had || null) !== install.revision ? { open: { was: had || null, revision: install.revision, tabs: install.tabs } } : {}), agents: { [lead]: 'idle', [ads]: 'idle' }, chats: server.chats, team: server.team, ...(tabs.length ? { tabs: Object.fromEntries(tabs.map(tab => [tab, server.tabs[tab] ?? server.chats.find(one => one.id === tab) ?? null])) } : {}), ...(boards.length ? { boards: Object.fromEntries(boards.flatMap(board => board in server.boards ? [[board, server.boards[board]]] : [])) } : {}) }));
  }));
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); setPageBeingOpened(null); });
@@ -342,4 +352,48 @@ test('a board left by a full load before the poll told of it has its tab once th
  const { tabs } = await show({ person });
  await expect.poll(tabs).toEqual(['Summer', '*Map']);
  expect(sessionStorage[`gtmworks.chat-tabs.${person}.co-1.waiting`], 'nothing waits once it is told').toBeUndefined();
+});
+
+// #5795: the install keeps the list, so the person's other device has it; here the other device writes to the install's list itself.
+const elsewhere = (...tabs: string[]) => { install.revision = crypto.randomUUID(); install.tabs = tabs; };
+const chatKey = (n: number) => `conversations/${id(n)}`;
+
+test('what the browser holds becomes the install\'s list the first time, as addresses alone, and each change after it follows (#5795)', async () => {
+ const { tabs, getByRole } = await show(); await openAll(tabs);
+ await expect.poll(() => install.tabs).toEqual(['chat', chatKey(1), chatKey(2), chatKey(3)]);
+ await userEvent.click(getByRole('button', { name: 'Close Chat 1' })); await expect.poll(() => install.tabs).toEqual(['chat', chatKey(2), chatKey(3)]);
+ getByRole('link', { name: 'Chat 3' }).element().focus(); await userEvent.keyboard('{Alt>}{ArrowLeft}{/Alt}'); await expect.poll(() => install.tabs).toEqual(['chat', chatKey(3), chatKey(2)]);
+});
+
+test('a new device takes the install\'s tabs, and what another opens, moves and closes comes with the poll, but for the tab on screen, which stays until it is left (#5795)', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ elsewhere(chatKey(1), chatKey(2)); at.go('/c/acme/agents'); const { tabs } = await show(); await vi.advanceTimersByTimeAsync(0); await expect.poll(tabs).toEqual(['Chat 1', 'Chat 2']);
+ at.go(conversation(2)); await expect.poll(tabs).toEqual(['Chat 1', '*Chat 2']);
+ elsewhere(chatKey(3), chatKey(2), chatKey(1)); await poll(); await expect.poll(tabs).toEqual(['Chat 3', '*Chat 2', 'Chat 1']);
+ elsewhere(chatKey(3)); await poll(); await expect.poll(tabs).toEqual(['Chat 3', '*Chat 2']); expect(at.get()).toBe(conversation(2));
+ // A change made here meanwhile does not put it back.
+ at.go(conversation(1)); await expect.poll(tabs).toEqual(['Chat 3', '*Chat 1']); await expect.poll(() => install.tabs).toEqual([chatKey(3), chatKey(1)]);
+});
+
+test('a device cut off keeps what it opens and closes, and both devices\' changes are joined when the connection is back (#5795)', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const { tabs, getByRole } = await show(); at.go(conversation(1)); await expect.poll(() => install.tabs).toEqual(['chat', chatKey(1)]);
+ install.down = true; at.go(conversation(2)); await expect.poll(tabs).toEqual(['New chat', 'Chat 1', '*Chat 2']); await userEvent.click(getByRole('button', { name: 'Close New chat' }));
+ elsewhere('chat', chatKey(1), chatKey(3)); await poll(); expect(tabs()).toEqual(['Chat 1', '*Chat 2']);
+ install.down = false; await poll(); await poll(); await expect.poll(() => [...install.tabs].sort()).toEqual([1, 2, 3].map(chatKey)); await expect.poll(tabs).toHaveLength(3);
+});
+
+test('a write the install took, whose answer was lost, is known for this device\'s own: a tab closed since does not come back (#5795)', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const { tabs, getByRole } = await show(); at.go(conversation(1)); await expect.poll(() => install.tabs).toEqual(['chat', chatKey(1)]);
+ install.lose = true; at.go(conversation(2)); await expect.poll(() => install.tabs).toEqual(['chat', chatKey(1), chatKey(2)]); install.down = true;
+ at.go(conversation(1)); await userEvent.click(getByRole('button', { name: 'Close Chat 2' })); await expect.poll(tabs).toEqual(['New chat', '*Chat 1']);
+ install.down = false; await poll(); await poll(); await expect.poll(() => install.tabs).toEqual(['chat', chatKey(1)]); expect(tabs()).toEqual(['New chat', '*Chat 1']);
+ // Nothing left to send: nothing is written again.
+ const writes = install.writes; await poll(); await poll(); expect(install.writes).toBe(writes);
+});
+
+test('a board of the install\'s list that this person may no longer open is not drawn (#5795)', async () => {
+ server.boards = { [planBoard]: null, [launch]: 'Launch' }; elsewhere(planBoard, launch, `team/${id(9)}`); at.go('/c/acme/agents');
+ const { tabs } = await show(); await expect.poll(tabs).toEqual(['Launch']); await expect.poll(() => install.tabs).toEqual([launch]);
 });

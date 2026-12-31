@@ -7527,6 +7527,30 @@ end $$;
 ALTER FUNCTION public.keep_marked_handover_stopped() OWNER TO postgres;
 
 --
+-- Name: keep_open_tabs(uuid, uuid, uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.keep_open_tabs(c uuid, was uuid, made uuid, tabs text[]) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ -- Their place is held while the write lasts, so a removal at the same moment comes after it and takes the row.
+ perform 1 from public.members m where m.company_id=c and m.person_id=auth.uid() and m.removed_at is null for share;
+ if not found then return null; end if;
+ if was is null then
+  insert into public.open_tabs(company_id, person_id, tabs, revision) values (c, auth.uid(), keep_open_tabs.tabs, made)
+   on conflict (person_id, company_id) do nothing;
+ else
+  update public.open_tabs t set tabs=keep_open_tabs.tabs, revision=made, changed_at=now()
+   where t.company_id=c and t.person_id=auth.uid() and t.revision=was;
+ end if;
+ return public.open_tabs_kept(c);
+end $$;
+
+ALTER FUNCTION public.keep_open_tabs(c uuid, was uuid, made uuid, tabs text[]) OWNER TO postgres;
+
+--
 -- Name: keep_push_subscription(uuid, uuid, text, text, text, boolean, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9698,6 +9722,21 @@ end $$;
 ALTER FUNCTION public.member_ends_permissions() OWNER TO postgres;
 
 --
+-- Name: member_ends_tabs(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.member_ends_tabs() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ delete from public.open_tabs t where t.company_id=new.company_id and t.person_id=new.person_id;
+ return null;
+end $$;
+
+ALTER FUNCTION public.member_ends_tabs() OWNER TO postgres;
+
+--
 -- Name: member_turns_team(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -10056,6 +10095,20 @@ begin
 end $$;
 
 ALTER FUNCTION public.open_lead_conversation(c uuid, person uuid, conversation uuid, body text) OWNER TO postgres;
+
+--
+-- Name: open_tabs_kept(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.open_tabs_kept(c uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select coalesce((select jsonb_build_object('revision',t.revision,'tabs',to_jsonb(t.tabs)) from public.open_tabs t where t.company_id=c and t.person_id=auth.uid()),
+  '{"revision":null,"tabs":[]}'::jsonb) where auth.uid() is not null and public.is_member(c);
+$$;
+
+ALTER FUNCTION public.open_tabs_kept(c uuid) OWNER TO postgres;
 
 --
 -- Name: open_team_chat(uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
@@ -19101,6 +19154,29 @@ ALTER TABLE public.numbers_layouts OWNER TO postgres;
 COMMENT ON TABLE public.numbers_layouts IS 'How a Company lays out its Numbers page (#4202): its tiles in their order and those taken off it, with a revision each change raises.';
 
 --
+-- Name: open_tabs; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.open_tabs (
+    company_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    tabs text[] DEFAULT '{}'::text[] NOT NULL,
+    revision uuid DEFAULT gen_random_uuid() NOT NULL,
+    changed_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT open_tabs_tabs_check CHECK (((cardinality(tabs) <= 50) AND (array_position(tabs, NULL::text) IS NULL) AND (octet_length(array_to_string(tabs, '
+'::text)) <= 8192) AND (array_to_string(tabs, '
+'::text) ~* '^((((conversations|team|chat|plan/b|work/whiteboards)/[0-9a-f-]{36}|chat)([?](new=agent|project=[a-z0-9_-]{1,64}))?|work/kanban[?]board=[a-z0-9_-]{1,64})(\n|$))*$'::text)))
+);
+
+ALTER TABLE public.open_tabs OWNER TO postgres;
+
+--
+-- Name: TABLE open_tabs; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.open_tabs IS 'The tabs a person has open in a Company (#5795): the addresses of chats and boards in their order, never a title, for that person alone.';
+
+--
 -- Name: outside_assistant_door; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -20748,6 +20824,13 @@ ALTER TABLE ONLY public.numbers_layouts
     ADD CONSTRAINT numbers_layouts_pkey PRIMARY KEY (company_id);
 
 --
+-- Name: open_tabs open_tabs_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.open_tabs
+    ADD CONSTRAINT open_tabs_pkey PRIMARY KEY (person_id, company_id);
+
+--
 -- Name: outside_assistant_door outside_assistant_door_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -21545,6 +21628,12 @@ CREATE INDEX note_runs_connection ON public.note_runs USING btree (connection_id
 CREATE INDEX note_runs_open ON public.note_runs USING btree (note_id) WHERE (outcome IS NULL);
 
 --
+-- Name: open_tabs_company; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX open_tabs_company ON public.open_tabs USING btree (company_id);
+
+--
 -- Name: people_username_key; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -22059,6 +22148,12 @@ CREATE TRIGGER member_ends_links AFTER UPDATE ON public.members FOR EACH ROW EXE
 --
 
 CREATE TRIGGER member_ends_permissions AFTER DELETE OR UPDATE ON public.members FOR EACH ROW EXECUTE FUNCTION public.member_ends_permissions();
+
+--
+-- Name: members member_ends_tabs; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER member_ends_tabs AFTER UPDATE OF removed_at ON public.members FOR EACH ROW WHEN ((new.removed_at IS NOT NULL)) EXECUTE FUNCTION public.member_ends_tabs();
 
 --
 -- Name: members member_guard; Type: TRIGGER; Schema: public; Owner: postgres
@@ -23415,6 +23510,13 @@ ALTER TABLE ONLY public.members
 
 ALTER TABLE ONLY public.numbers_layouts
     ADD CONSTRAINT numbers_layouts_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: open_tabs open_tabs_company_id_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.open_tabs
+    ADD CONSTRAINT open_tabs_company_id_person_id_fkey FOREIGN KEY (company_id, person_id) REFERENCES public.members(company_id, person_id) ON DELETE CASCADE;
 
 --
 -- Name: outside_assistant_uses outside_assistant_uses_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
@@ -24881,6 +24983,12 @@ ALTER TABLE public.numbers_layouts ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY numbers_layouts_read ON public.numbers_layouts FOR SELECT TO authenticated USING (public.can_manage_company(company_id));
+
+--
+-- Name: open_tabs; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.open_tabs ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: outside_assistant_door; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -27640,6 +27748,13 @@ REVOKE ALL ON FUNCTION public.keep_conversation_newest() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.keep_marked_handover_stopped() FROM PUBLIC;
 
 --
+-- Name: FUNCTION keep_open_tabs(c uuid, was uuid, made uuid, tabs text[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.keep_open_tabs(c uuid, was uuid, made uuid, tabs text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.keep_open_tabs(c uuid, was uuid, made uuid, tabs text[]) TO authenticated;
+
+--
 -- Name: FUNCTION keep_push_subscription(c uuid, p uuid, address text, browser_key text, browser_auth text, renewing boolean, previous text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -28273,6 +28388,12 @@ REVOKE ALL ON FUNCTION public.member_ends_guest() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.member_ends_permissions() FROM PUBLIC;
 
 --
+-- Name: FUNCTION member_ends_tabs(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.member_ends_tabs() FROM PUBLIC;
+
+--
 -- Name: FUNCTION member_turns_team(); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -28395,6 +28516,13 @@ GRANT ALL ON FUNCTION public.open_hermes_agent(agent uuid) TO authenticated;
 
 REVOKE ALL ON FUNCTION public.open_lead_conversation(c uuid, person uuid, conversation uuid, body text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.open_lead_conversation(c uuid, person uuid, conversation uuid, body text) TO service_role;
+
+--
+-- Name: FUNCTION open_tabs_kept(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.open_tabs_kept(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.open_tabs_kept(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION open_team_chat(c uuid, agent uuid, seen timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
