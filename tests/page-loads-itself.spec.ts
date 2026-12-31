@@ -29,9 +29,12 @@ test.beforeAll(async ({}, testInfo) => {
 });
 test.afterAll(async () => { await second?.settle(); await second?.stop(); await fake?.close(); });
 
-/** The page's document, told apart from the one a load brings. */
-const mark = (page: Page) => page.evaluate(() => { Object.assign(window, { sameDocument: true }); Math.random = () => 0; });
+/** The page's document, told apart from the one a load brings, with how often it looked for a quiet moment: each look asks whether
+ * leaving would be asked about (lib/quiet-moment.ts). It waits no part of a minute before the first. */
+const mark = (page: Page) => page.evaluate(() => { const looks = { count: 0 }; Object.assign(window, { sameDocument: looks }); window.addEventListener('beforeunload', () => { looks.count++; }); Math.random = () => 0; });
 const same = (page: Page) => page.evaluate(() => 'sameDocument' in window);
+/** Looked, and more often than a page that finds two quiet moments in a row needs, and still the same page. */
+const stays = async (page: Page) => { await expect.poll(() => page.evaluate(() => (window as { sameDocument?: { count: number } }).sameDocument?.count ?? 'loaded'), { timeout: 20000 }).toBeGreaterThanOrEqual(4); expect(await same(page)).toBe(true); };
 /** Tells the open pages of a version newer still, as each run of the updater does. */
 let version = 0; const told = async () => { await second.serves(`gnewer${++version}`); };
 const loaded = async (page: Page) => { await expect.poll(() => same(page).catch(() => true), { timeout: 20000 }).toBe(false); };
@@ -39,48 +42,36 @@ const box = (page: Page) => page.getByLabel('Message', { exact: true });
 const ready = (page: Page) => expect(box(page)).toHaveAttribute('data-early-enter-taken', '');
 
 test('words and a file not sent yet are back in the box, the chat\'s tab too, and the page loads itself only once', async ({ page }) => {
- test.setTimeout(90000); await signIn(page, 'omar@example.com', `${at}/conversations/${chat(2)}`); await ready(page);
+ test.setTimeout(90000); let loads = 0; page.on('load', () => { loads++; });
+ await page.addInitScript(() => { Math.random = () => 0; }); await signIn(page, 'omar@example.com', `${at}/conversations/${chat(2)}`); await ready(page);
  await page.locator('.composer input[type=file]').setInputFiles({ name: 'dvořák.csv', mimeType: 'text/csv', buffer: Buffer.from('week,spend\n1,100\n') });
  await box(page).fill('Read the report'); await expect(page.locator('.att-row')).toContainText('dvořák.csv');
  const tabs = await page.locator('.chat-tabs a').count(); await mark(page); await hide(page); await told(); await loaded(page);
  await ready(page); await expect(box(page)).toHaveValue('Read the report'); await expect(page.locator('.att-row')).toContainText('dvořák.csv');
  await expect(page).toHaveURL(new RegExp(`/conversations/${chat(2)}$`)); await expect(page.locator('.chat-tabs a')).toHaveCount(tabs);
- // Still of the old build, told again of the same version as its socket opened: it stays.
- await mark(page); await hide(page); await page.waitForTimeout(5000); expect(await same(page)).toBe(true);
- await expect(page.locator('.att-row')).toContainText('dvořák.csv');
+ // Still of the old build, told again of the same version as its socket opened: it finds its two quiet moments, and stays.
+ await mark(page); await hide(page); const before = loads; await expect.poll(() => page.evaluate(() => (window as { sameDocument?: { count: number } }).sameDocument?.count ?? 'loaded'), { timeout: 20000 }).toBe(2);
+ await box(page).fill('Read the report again'); await expect(page.locator('.att-row')).toContainText('dvořák.csv'); expect([await same(page), loads]).toEqual([true, before]);
 });
 
 test('a reply that runs is never cut: the page loads once it ended, and the reply is whole', async ({ page }) => {
  test.setTimeout(90000); await signIn(page, 'omar@example.com', `${at}/conversations/${chat(3)}`); await ready(page);
  const words = 'PARTIAL All three \nHOLD\nREPLY All three posts are ready.'; await box(page).fill(words); await box(page).press('Enter');
  const reply = page.locator('.msg[data-author=agent]').last(); await expect(reply).toContainText('All three');
- await mark(page); await hide(page); await told(); await page.waitForTimeout(5000); expect(await same(page)).toBe(true);
+ await mark(page); await hide(page); await told(); await stays(page);
  const live = ([...fake.settings.chat.live.values()] as { stored: string, live: string }[]).find(one => one.stored === `session-${made}-3`)!; fake.settings.chat.release(live.live);
  await loaded(page); await expect(reply).toContainText('All three posts are ready.', { timeout: 20000 });
  await expect(page.locator('.msg[data-author=agent]').filter({ hasText: 'All three' })).toHaveCount(1);
-});
-
-test('a Team chat\'s reply holds the page while it runs, and a new chat\'s first message until its Conversation is on screen', async ({ page }) => {
- test.setTimeout(90000); await signIn(page, 'omar@example.com', `${at}/team/${lead}`); await ready(page); await expect.poll(() => holdsPage(page)).toBe(false);
- fake.settings.liveHold = true; await box(page).fill('Hold this one'); await box(page).press('Enter');
- const run = () => fake.settings.runs.find(each => String(each.input).includes('Hold this one')); await expect.poll(() => !!run()).toBe(true); await page.waitForTimeout(2000);
- expect(await holdsPage(page)).toBe(true); fake.settings.liveHold = false; fake.settings.release(run()!.id); await expect.poll(() => holdsPage(page), { timeout: 20000 }).toBe(false);
- // Taken by the server, its Conversation's page still on its way: no request of the page's writes any more.
- await page.goto(`${at}/chat/${lead}`); await ready(page); let go = () => {}; const held = new Promise<void>(resolve => { go = resolve; });
- await page.route(url => url.searchParams.has('_rsc') && /\/conversations\//.test(url.pathname), async route => { await held; await route.continue().catch(() => {}); });
- const taken = page.waitForResponse(response => new URL(response.url()).pathname === '/api/conversations' && response.request().method() === 'POST');
- await box(page).fill('REPLY Good morning.'); await box(page).press('Enter'); expect((await taken).ok()).toBe(true); await page.waitForTimeout(1500);
- expect(new URL(page.url()).pathname).toBe(`${at}/chat/${lead}`); expect(await holdsPage(page)).toBe(true); go();
- await expect(page).toHaveURL(/\/conversations\//, { timeout: 20000 }); await expect.poll(() => holdsPage(page), { timeout: 20000 }).toBe(false);
 });
 
 test('the place in a long Conversation is the same, and one read at its end opens at its end', async ({ page }) => {
  test.setTimeout(90000); await page.setViewportSize({ width: 1280, height: 700 }); await signIn(page, 'omar@example.com', `${at}/conversations/${chat(1)}`); await ready(page);
  const view = page.locator('.transcript'); await expect(view.getByText('Answer 59.')).toBeVisible({ timeout: 20000 });
  const reads = () => view.evaluate(one => { const top = one.getBoundingClientRect().top; const turn = [...one.querySelectorAll('.turns > li')].find(each => each.getBoundingClientRect().bottom > top)!; return [turn.textContent?.slice(0, 40), Math.round(turn.getBoundingClientRect().top - top)]; });
- await view.hover(); for (let n = 0; n < 8; n++) await page.mouse.wheel(0, -400); await page.waitForTimeout(500);
- const left = await reads(); await expect(view.getByText('Answer 59.')).not.toBeInViewport(); await mark(page); await hide(page); await told(); await loaded(page); await expect.poll(async () => await view.count() ? reads() : null, { timeout: 20000 }).toEqual(left);
- await page.waitForTimeout(1000); expect(await reads()).toEqual(left);
+ await view.hover(); for (let n = 0; n < 8; n++) await page.mouse.wheel(0, -400);
+ // The wheel's own way there ends: where it stands is read until it stands twice alike.
+ let left = await reads(); await expect.poll(async () => { const was = String(left); left = await reads(); return String(left) === was; }).toBe(true); await expect(view.getByText('Answer 59.')).not.toBeInViewport(); await mark(page); await hide(page); await told(); await loaded(page); await expect.poll(async () => await view.count() ? reads() : null, { timeout: 20000 }).toEqual(left);
+ await expect(view.locator('[aria-busy="true"]')).toHaveCount(0); expect(await reads()).toEqual(left);
  // The person's own reload opens it at its last message, as ever.
  await page.reload(); await expect(view.getByText('Answer 59.')).toBeInViewport({ timeout: 20000 });
 });
@@ -96,6 +87,21 @@ test('the place in All conversations is the same, with the rows Show more added'
 test('a Settings field not saved holds the page, and the page loads once it is saved', async ({ page }) => {
  test.setTimeout(90000); await signIn(page, 'omar@example.com', `${at}/agents/${lead}/settings`);
  const field = page.locator('#set-instr'); await field.fill('You are Lead. Mine.'); const save = page.getByRole('button', { name: 'Save', exact: true }); await expect(save).toBeVisible();
- await mark(page); await hide(page); await told(); await page.waitForTimeout(5000); expect(await same(page)).toBe(true);
+ await mark(page); await hide(page); await told(); await stays(page);
  await save.click(); await loaded(page); await expect(field).toHaveValue('You are Lead. Mine.', { timeout: 20000 });
+});
+
+// Last, as it makes a Conversation more.
+test('a Team chat\'s reply holds the page while it runs, and a new chat\'s first message until its Conversation is on screen', async ({ page }) => {
+ test.setTimeout(90000); await signIn(page, 'omar@example.com', `${at}/team/${lead}`); await ready(page); await expect.poll(() => holdsPage(page)).toBe(false);
+ fake.settings.liveHold = true; await box(page).fill('Hold this one'); await box(page).press('Enter');
+ const run = () => fake.settings.runs.find(each => String(each.input).includes('Hold this one')); await expect.poll(() => !!run()).toBe(true); await expect(page.getByRole('button', { name: 'Stop Lead' })).toBeVisible();
+ expect(await holdsPage(page)).toBe(true); fake.settings.liveHold = false; fake.settings.release(run()!.id); await expect.poll(() => holdsPage(page), { timeout: 20000 }).toBe(false);
+ // Taken by the server, its Conversation's page still on its way: no request of the page's writes any more.
+ await page.goto(`${at}/chat/${lead}`); await ready(page); let go = () => {}, asked = false; const held = new Promise<void>(resolve => { go = resolve; });
+ await page.route(url => url.searchParams.has('_rsc') && /\/conversations\//.test(url.pathname), async route => { asked = true; await held; await route.continue().catch(() => {}); });
+ const taken = page.waitForResponse(response => new URL(response.url()).pathname === '/api/conversations' && response.request().method() === 'POST');
+ await box(page).fill('REPLY Good morning.'); await box(page).press('Enter'); expect((await taken).ok()).toBe(true); await expect.poll(() => asked).toBe(true);
+ expect(new URL(page.url()).pathname).toBe(`${at}/chat/${lead}`); expect(await holdsPage(page)).toBe(true); go();
+ await expect(page).toHaveURL(/\/conversations\//, { timeout: 20000 }); await expect.poll(() => holdsPage(page), { timeout: 20000 }).toBe(false);
 });
