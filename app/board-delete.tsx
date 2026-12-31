@@ -49,7 +49,7 @@ const named=8;
  */
 export function useDelete({company,cards,onBoard,refresh}:{company:string,cards:BoardCardSeen[],onBoard:(answer:BoardAnswer)=>void,refresh:()=>void}) {
  const d=useDeleteText(); const {t}=useI18n();
- const [asking,setAsking]=useState<{ids:string[],board:string,stops:ArchiveStop[],done?:(deleted:string[])=>void}|null>(null);
+ const [asking,setAsking]=useState<{ids:string[],board:string,stops:ArchiveStop[],running:number,done?:(deleted:string[])=>void}|null>(null);
  const [left,setLeft]=useState<{why:Why,titles:string[]}[]>([]); const busy=useRef(false);
  // Every title and Agent the board has shown, so a Task that left it meanwhile is still named.
  const seen=useRef(new Map<string,BoardCardSeen>());
@@ -61,7 +61,10 @@ export function useDelete({company,cards,onBoard,refresh}:{company:string,cards:
   // The Tasks the confirmation names are those as the board last drew them, with the Agent each is given to. A Task window names its own
   // Task: the title it has loaded is the one it shows, newer than the board's when they differ, and it is there before the board is read.
   const stops:ArchiveStop[]=ids.slice(0,named).map(id=>{ const card=seen.current.get(id); return {about:id,kind:'run',title:known?.id===id?known.title:card?.title??'',agent:card?.agent?.name??null,agent_id:card?.agent?.id??null}; });
-  setLeft([]); setAsking({ids,board:boardChoice(company),stops,done});
+  // Hermes's delete removes the Task and its Runs and leaves the worker of a running one going (kanban_db.py delete_task), so
+  // the confirmation says so; a move to Triage is what stops it.
+  const running=ids.filter(id=>seen.current.get(id)?.column==='running').length;
+  setLeft([]); setAsking({ids,board:boardChoice(company),stops,running,done});
  };
  async function run({ids,board,done}:{ids:string[],board:string,done?:(deleted:string[])=>void}) {
   busy.current=true;
@@ -84,7 +87,7 @@ export function useDelete({company,cards,onBoard,refresh}:{company:string,cards:
  if(asking) {
   const more=asking.ids.length-asking.stops.length;
   confirm=<ArchiveConfirm stops={asking.stops} heading={d(...counted('deleteHeading',asking.ids.length))} confirmLabel={d('deleteGo')} sentence={()=>'{1}'}
-   lead={<p>{d(...counted('deleteLead',asking.ids.length))}</p>} more={more>0&&<p>{d('deleteMore',more)}</p>}
+   lead={<><p>{d(...counted('deleteLead',asking.ids.length))}</p>{asking.running>0&&<p>{asking.ids.length===1?d('deleteRunningIt'):d(asking.running===1?'deleteRunningOne':'deleteRunningSome',asking.running)}</p>}</>} more={more>0&&<p>{d('deleteMore',more)}</p>}
    confirm={()=>{ const now=asking; setAsking(null); void run(now); }} cancel={()=>setAsking(null)}/>;
  }
  return {ask,confirm,left:line||null,clearLeft:()=>setLeft([])};

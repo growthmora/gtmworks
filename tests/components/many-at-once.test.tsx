@@ -67,6 +67,21 @@ test('a move and a delete of more Tasks than one call takes reach them all', asy
  await expect.poll(() => asked).toEqual([['a', 'b'], ['c', 'd'], ['e']]);
 });
 
+const going = [{ id: 'run', title: 'Task run', column: 'running', symbol: null, agent: null }, { id: 'idle', title: 'Task idle', column: 'ready', symbol: null, agent: null }] as unknown as BoardCardSeen[];
+function RemoveGoing({ of }: { of: string[] }) { const { ask, confirm } = useDelete({ company: 'co', cards: going, onBoard: () => {}, refresh: () => {} }); return <div className="gw"><button onClick={() => ask(of)}>Go</button>{confirm}</div>; }
+
+test('deleting a Task an Agent is working on says the Agent is not stopped by it, and what stops it', async () => {
+  const one = await render(<RemoveGoing of={['run']}/>); await go();
+  await said('deleting does not stop the Agent. Move it to Triage first to stop it.');
+  await one.unmount();
+  const two = await render(<RemoveGoing of={['run', 'idle']}/>); await go();
+  await said('An Agent is working on one of them now');
+  await two.unmount();
+  await render(<RemoveGoing of={['idle']}/>); await go();
+  await said('Its comments, files and runs go too.');
+  expect(page.getByText('does not stop', { exact: false }).elements()).toHaveLength(0);
+});
+
 const chats = Array.from({ length: 230 }, (_, n) => ({ id: `c${n}`, title: `Chat ${n}` }));
 function Chats() { const { archive } = useConversationArchive('co'); return <div className="gw"><ToastHost/><button onClick={() => void archive(chats)}>Go</button></div>; }
 
