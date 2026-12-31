@@ -72,7 +72,9 @@ for(const width of [1920,390,360]) {
   const conversation=randomUUID(); const session=`session-${conversation.slice(0,8)}`;
   const sent=Date.parse('2026-12-11T10:12:00Z')/1000;
   const names=['execute_code','read_file','web_search','terminal','search_files','skills_list'];
-  const calls=Array.from({length:19},(_,n)=>call(`call_${n}`,names[n%names.length],{path:`/tmp/lines-${n}.csv`}));
+  // A command too long for any width: its row is cut in the command, never in the words for what was done.
+  const command=`python3 build_the_report.py ${'--with-every-flag '.repeat(12)}`;
+  const calls=Array.from({length:19},(_,n)=>call(`call_${n}`,names[n%names.length],names[n%names.length]==='terminal'?{command}:{path:`/tmp/lines-${n}.csv`}));
   // Every sixth call fails with the long error path; the others answer.
   const failed=(n:number)=>n%6===0;
   await query(`do $$ begin
@@ -102,6 +104,12 @@ for(const width of [1920,390,360]) {
   }),{left:edge.x,right:edge.x+edge.width});
   expect(states.map(state=>state.text)).toEqual(calls.flatMap((_,n)=>failed(n)?[words.stepFailed]:[]));
   expect(states.filter(state=>state.clipped),'a status clipped').toEqual([]);
+  // The ellipsis is paint alone, so the words are measured against the box they have.
+  const cut=await page.locator('.steps__list').first().locator('.step__said').evaluateAll(elements=>elements.filter(element=>{
+   const words=document.createRange(); words.selectNodeContents(element);
+   return words.getBoundingClientRect().width>element.getBoundingClientRect().width+0.01;
+  }).map(element=>element.textContent));
+  expect(cut,'what a step did, cut').toEqual([]);
 
   // The card keeps to the Conversation's column, and an error, once its step is opened, wraps inside it, whole.
   const column=(await page.locator('.transcript__col').boundingBox())!;
