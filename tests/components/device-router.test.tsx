@@ -16,7 +16,7 @@ beforeEach(() => {
  stop = follow(next => { waiting.push(next); });
  asked = [];
 });
-afterEach(() => { stop(); vi.unstubAllGlobals(); history.pushState(null, '', here); });
+afterEach(() => { vi.restoreAllMocks(); stop(); vi.unstubAllGlobals(); history.pushState(null, '', here); });
 
 test('a second refresh before the first is drawn is not lost: the page is drawn from the last read asked for', async () => {
  router.refresh(); router.refresh();
@@ -27,16 +27,17 @@ test('a second refresh before the first is drawn is not lost: the page is drawn 
 });
 
 test('a refresh while a page is being opened asks for that page again, and it opens as it was asked for', async () => {
- const entries = history.length;
+ // Counted as they are added: a browser keeps 50 entries, so the length of a full history says nothing.
+ const added = vi.spyOn(history, 'pushState');
  router.push(`${home}?tab=both`); router.refresh();
  drawn();
  expect(asked.at(-2)).toContain('tab=both');
  expect(location.search).toBe('?tab=both');
- expect(history.length).toBe(entries + 1);
+ expect(added).toHaveBeenCalledTimes(1);
  // Once it is open, a refresh asks for the address as it is and adds no entry.
  router.refresh(); drawn();
  expect(state.place.ask).toContain('tab=both');
- expect(history.length).toBe(entries + 1);
+ expect(added).toHaveBeenCalledTimes(1);
 });
 
 test('a component\'s own change of the address asks for nothing and does not scroll the page again', () => {
