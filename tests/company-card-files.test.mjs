@@ -432,6 +432,14 @@ test('a relative path is the Agent\'s own file first, a summary\'s and a Run\'s 
   assert.deepEqual((await card()).files.filter(file=>file.name==='one.pdf').map(file=>[file.from,!!file.again]),[['summary',false],['comment',true]]);
  },['design/one.pdf','design/tagged.pdf']));
 
+test('a file the summary names by its relative path and that was handed in too keeps its chip in the result, and is in the list once (#5772)',()=>
+ withShared(['design/two.pdf'],async({ad,id,kanban,card,read})=>{
+  const last=kanban.run(id,{profile:ad,status:'done',outcome:'completed',ended_at:5,summary:'`design/two.pdf`'});
+  kanban.event(id,'completed',{summary:'Done.',artifacts:[`/work/${space}/design/two.pdf`]},last.id);
+  assert.deepEqual((await card()).files.map(file=>[file.key,file.from,!!file.again]),[[`h${kanban.events.at(-1).id}-0`,'run',false],['s0','summary',true]]);
+  assert.equal(text((await read('s0')).body),'shared design/two.pdf');
+ }));
+
 test('a relative path names no private attachment copy, and nothing for an Agent hidden from the reader (#5772)',()=>
  withShared(['design/one.pdf'],async({ad,id,kanban,card})=>{
   kanban.comment(id,ad,'See `attachments/salaries.csv`.');

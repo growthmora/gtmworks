@@ -282,6 +282,15 @@ test('a Card\'s name alone is looked for in the folder of the nearest path befor
  assert.deepEqual(onCard(text,[one,two,three]),{body:'Check one.pdf against two.pdf, then read three.md and `four.md` in the same folder.',paths:[],at:[one,two,three,null]});
  // The folder is the one the path before it was found in, though the Agent's own has a file of that name.
  assert.deepEqual(onCard('`design/b/two.pdf` and `three.md`',[two,three,`/work/${profile}/design/b/three.md`]).at,[two,three]);
+ // Words that only look like a path from a folder leave the one before them in place, and a real folder may have a space.
+ assert.deepEqual(onCard('`design/b/two.pdf` built with `node scripts/make.mjs`; see `three.md`',[two,three]).at,[two,null,three]);
+ assert.deepEqual(onCard('`design/a/one.pdf`\nThe old one was design/b/two.pdf\n`three.md`',[one,shared('design/a/three.md')]).at,[one,null,shared('design/a/three.md')]);
+ assert.deepEqual(onCard('`design/b/two.pdf`, `price lists/one.pdf` and `three.md`',[two,three,shared('price lists/one.pdf'),shared('price lists/three.md')]).at,[two,shared('price lists/one.pdf'),shared('price lists/three.md')]);
+ // Another span in backticks before it, a tag's or a link's, does not hide the next.
+ assert.deepEqual(onCard(`MEDIA:\`${two}\` then \`design/a/one.pdf\`.`,[one]).at,[one]);
+ assert.deepEqual(onCard('See [`x.pdf`](https://x.com), ``b.pdf``, then `design/a/one.pdf`.',[one]).at,[one]);
+ // A path alone on its line may end with the sentence's full stop.
+ assert.deepEqual(onCard('Done:\ndesign/a/one.pdf.',[one]),{body:'Done:',paths:[],at:[one]});
  // A full path before it on the line, or above it, names the folder too; one after it does not.
  assert.deepEqual(onCard(`From ${two}: \`three.md\``,[three]),{body:'From two.pdf: three.md',paths:[two],at:[three]});
  assert.deepEqual(onCard(`\`design/a/one.pdf\`, \`three.md\` and ${two}\nthree.md`,[one,three]).at,[one,null,three]);
