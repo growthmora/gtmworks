@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { withNoEngine, engineServing } from './engine-records.mjs';
 import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, setRoutineOptions, readRoutineReplies, readRoutineRun, readRoutineRuns, readRoutineWeek, readRunningRoutines, editRoutine, cancelRoutineRun } from '../lib/engine/routines.mjs';
 import { startRun } from '../lib/engine/runs.mjs';
@@ -770,6 +771,11 @@ test('a Routine\'s run is found under its own job alone, and reads its prompt, s
   assert.equal(page.run.text,'Spend 806 EGP, 22 leads.');
   assert.deepEqual(page.run.steps.list.map(step=>[step.tool,step.state]),[['web_search','done']],'the run\'s one step, as a reply draws it');
   assert.equal(page.run.steps.seconds,2);
+  // The Engine stores the words behind its own instruction to the Agent and the run's time: the page shows what was asked.
+  const asked=fake.settings.sessions.get(runSession).messages.find(message=>message.role==='user'); const typed=asked.content;
+  asked.content=JSON.parse(readFileSync('tests/fixtures/routine-run-asked.json','utf8')).skill;
+  assert.equal((await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:runSession,routine:routine.id})).run.prompt,'REPLY The shaped report is ready.');
+  asked.content=typed;
   // The reader must see the Agent: one who does not is missing, and so is an Agent still on the shared profile.
   assert.equal((await readAgentRun(session({agents:[rows[1]]}).db,{company,agent:ads,session:runSession,routine:routine.id})).state,'missing');
   assert.equal((await readAgentRun(session({agents:[{...rows[0],own:false}]}).db,{company,agent:ads,session:runSession,routine:routine.id})).state,'missing');

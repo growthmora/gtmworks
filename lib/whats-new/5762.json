@@ -1,0 +1,8 @@
+{
+ "issue": 5762,
+ "date": "2026-12-31",
+ "en": {
+  "title": "A Routine's run shows what you asked",
+  "body": "On a run's page, “What it was asked” now shows the Routine's words, or its Skills' names when it has no words, and what the run was given, without the long instructions written for the Agent."
+ }
+}
