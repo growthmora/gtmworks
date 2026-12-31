@@ -355,8 +355,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
      // A lost send is not drawn as not sent yet (#1940): the read after this end decides. It is the person's, ended, and
      // offers no "Send again" until a successful read finds no row of its words (`catchUp`).
      letGoRef.current(bare,undefined,endKey??readKey);
-     // Let go by a Stop, not lost: the last word says so.
-     for(const each of dropped) letGoRef.current(each,false,undefined,!unsent.includes(each));
+     // The last word says that a Stop let it go, rather than a restart.
+     for(const each of dropped) letGoRef.current(each,false,undefined,told?.outcome==='stopped'&&!unsent.includes(each));
      // A Run that did not finish says so; one that ended well, or one the Engine no longer knows, says nothing more.
      // A lost one's message says it was not sent (#1940).
      if(end==='ended'||end==='gone') setUnfinished(told?.refused||told?.lost?null:told?.outcome==='stopped'?{...told,said:!!said.trim()}:told);
