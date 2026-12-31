@@ -1,9 +1,9 @@
 import { uuid } from '../contract.mjs';
-import { imageTypes } from '../files.mjs';
-import { platforms, platformsOf } from '../public/platforms.mjs';
+import { platformsOf } from '../public/platforms.mjs';
 import { Refused } from '../refused.mjs';
 import { accessOf, boardFor, idOf, lockedCard, notFound, readBoard, readCardFile } from './access.mjs';
 import { recordActivity } from './activity.mjs';
+import { channelOf, channelsFit, channelsNow, channelsOf, checkAttachments, lineOf, sameChannels, unsent } from './content-channels.mjs';
 import { commentsGiven, commentsPlaced, commentsRead, commentsSince, sameComments } from './content-comments.mjs';
 import { inPerson, readyWords, reasonsChosen, reasonsGiven, reasonsOf } from './content-reasons.mjs';
 import { reviewerFrom, reviewerOf, reviews } from './reviewer.mjs';
@@ -11,60 +11,19 @@ import { aboutCard, iso } from './rows.mjs';
 
 // A Plan card's finished content, answered by its board's reviewer one piece at a time (#5555). A board's Admin names one
 // of its members the reviewer. The team, a person or a member Agent, submits a card: for each channel its name, its
-// platform when it is said (#5837, ../public/platforms.mjs), the exact text and the card's pictures and videos in their order, and who checked it. The submission keeps them as submitted, and
+// platform when it is said (#5837, ../public/platforms.mjs), the exact text and the card's pictures and videos in their order, and who checked it. The team
+// writes them in the card's Content section (#5840, content-channels.mjs), before a submission too; each submission is a version of it, kept as submitted, and
 // the reviewer gives it one answer: accepted, changes asked for, or the idea rejected. The answer is about the content
 // alone: nothing here moves a card, sets a date or sends anything. A submission is changed content once the card's
-// description or one of its attachments changes, which the database marks (migrations/0046_content.sql).
+// description or one of its attachments changes, which the database marks (migrations/0046_content.sql), or its section does.
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {import('./frame.mjs').Connection} Connection */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
-/** @typedef {{name:string,platform?:string,text:string,attachments:string[]}} Channel */
+/** @typedef {import('./content-channels.mjs').Channel} Channel */
 
 const answers=Object.freeze(['accepted','changes','rejected']);
-const videoType='video/mp4';
-/** The most a submission holds: its channels, each one's attachments, and the characters of a name, a text and a note. */
-const most=Object.freeze({channels:10,attachments:20,name:60,text:16384,checkedBy:200,note:4000,held:1000,versions:20});
-
-/** Words of a body, trimmed and on one line, 1 to `longest` characters, or refused as `reason`. @param {unknown} value @param {number} longest @param {string} reason */
-function lineOf(value,longest,reason) {
- const said=typeof value==='string'?value.replace(/\s+/g,' ').trim():'';
- if(!said||[...said].length>longest||said.includes('\0')) throw new Refused(400,reason);
- return said;
-}
-/** The platform a channel is said to be on, by its key, or none; one that is not on the list is refused with the list. @param {unknown} said @param {string} channel @returns {{platform?:string}} */
-function platformOf(said,channel) {
- if(said===undefined||said===null||said==='') return {};
- const platform=typeof said==='string'?said.trim().toLowerCase():'';
- if(!Object.hasOwn(platforms,platform)) throw new Refused(400,'contentPlatformUnknown',{channel,platforms:Object.keys(platforms)});
- return {platform};
-}
-/** The channels a submission names, as its body says them; what each may not be is refused with the channel. @param {unknown} said @returns {Channel[]} */
-function channelsOf(said) {
- if(!Array.isArray(said)||!said.length) throw new Refused(400,'contentNoChannels');
- if(said.length>most.channels) throw new Refused(400,'contentTooManyChannels');
- const channels=said.map(one=>{
-  const name=lineOf(one?.name,most.name,'contentChannelName'), text=one.text;
-  if(typeof text!=='string'||!text.trim()) throw new Refused(400,'contentNoText',{channel:name});
-  if([...text].length>most.text||text.includes('\0')) throw new Refused(400,'contentTextTooLong',{channel:name});
-  const attachments=one.attachments??[];
-  if(!Array.isArray(attachments)||attachments.length>most.attachments) throw new Refused(400,'contentTooManyAttachments',{channel:name});
-  const ids=attachments.map(id=>{ if(typeof id!=='string'||!uuid.test(id)) throw new Refused(400,'contentAttachmentMissing',{channel:name,attachment:String(id).slice(0,64)}); return id.toLowerCase(); });
-  if(new Set(ids).size!==ids.length) throw new Refused(400,'contentAttachmentTwice',{channel:name});
-  return {name,...platformOf(one.platform,name),text,attachments:ids};
- });
- if(new Set(channels.map(one=>one.name.toLowerCase())).size!==channels.length) throw new Refused(400,'contentChannelTwice');
- return channels;
-}
-/** Refuses a channel that names what is no picture and no MP4 video of the card. @param {Connection} db @param {string} card @param {Channel[]} channels */
-async function checkAttachments(db,card,channels) {
- const held=new Map((await db.query('select id,name,type,url from plan_board.attachments where card_id=$1',[card])).map(row=>[row.id,row]));
- for(const channel of channels) for(const id of channel.attachments) {
-  const attachment=held.get(id), about={channel:channel.name,attachment:attachment?.name??id};
-  if(!attachment) throw new Refused(400,'contentAttachmentMissing',about);
-  if(attachment.url) throw new Refused(400,'contentAttachmentLink',about);
-  if(!imageTypes.includes(attachment.type)&&attachment.type!==videoType) throw new Refused(400,'contentAttachmentKind',about);
- }
-}
+/** The most characters of who checked a piece, of a note and of why it is on hold, and the versions an Agent's tool reads; what a channel holds is content-channels.mjs's to say. */
+const most=Object.freeze({checkedBy:200,note:4000,held:1000,versions:20});
 
 /** Refuses anyone but the board's reviewer in their own session: no Agent, and no rule of theirs. @param {Connection} db @param {Asker} by @param {string} board */
 async function reviewerAlone(db,by,board) {
@@ -103,10 +62,10 @@ export async function waitingContent(db,by,{board,reviewer}={}) {
  });
 }
 
-/** What a board's page says of its content: its reviewer, how many pieces wait for the person asking, whether any was ever submitted on it, and the list its Admin named its schedule (#5556), which the page looks for among its open lists. @param {Connection} db @param {Asker} by @param {string} board */
+/** What a board's page says of its content: its reviewer, how many pieces wait for the person asking, whether any was ever written or submitted on it, and the list its Admin named its schedule (#5556), which the page looks for among its open lists. @param {Connection} db @param {Asker} by @param {string} board */
 export async function contentOnBoard(db,by,board) {
  const reviewer=by.role==='visitor'?null:await reviewerOf(db,board);
- const [{submitted,schedule}]=await db.query('select exists(select 1 from plan_board.content_submissions s join plan_board.cards c on c.id=s.card_id where c.board_id=$1) as submitted,(select b.schedule_list from plan_board.boards b where b.id=$1) as schedule',[board]);
+ const [{submitted,schedule}]=await db.query('select (exists(select 1 from plan_board.content_submissions s join plan_board.cards c on c.id=s.card_id where c.board_id=$1) or exists(select 1 from plan_board.content_channels x join plan_board.cards c on c.id=x.card_id where c.board_id=$1)) as submitted,(select b.schedule_list from plan_board.boards b where b.id=$1) as schedule',[board]);
  return {reviewer,submitted:Boolean(submitted),schedule:schedule??null,waiting:reviewer&&reviewer.id===by.person?(await waitingContent(db,by,{board})).length:0};
 }
 
@@ -117,7 +76,7 @@ const answerOf=(db,row)=>row.answer?{answer:row.answer,reasons:reasonWords(db,ro
 /**
  * A card's submissions, the newest first, each with its version, what was submitted, and its answer or why it waits no
  * longer (`state`); `changed` says the card's content is not what that version holds any more.
- * @param {Connection} db @param {string} card @param {number} [limit]
+ * @param {Connection} db @param {string} card @param {number|null} [limit] every one with null
  */
 export async function submissionsOf(db,card,limit=most.versions) {
  const rows=await db.query(`select s.*,${nameOf('s.submitted_by')} as "submittedName",${nameOf('s.answered_by')} as "answeredName",${nameOf('s.held_by')} as "heldName",${waits} as waiting
@@ -152,25 +111,42 @@ export async function answerStands(db,submission) {
  if(!found||found.replaced) throw new Refused(409,'answerReplaced');
  if(found.changed) throw new Refused(409,'answerChanged');
 }
-/** What a card's page and an answer to its writes read: its submissions, and what the person asking may do with them now. @param {Connection} db @param {Asker} by @param {any} card its id, board and whether it is a mirror */
+/** The channels of a card's Content section now, and whether they are not what its newest submission holds (`edited`): with none, whatever is written. @param {Connection} db @param {string} card @param {{channels:Channel[]}|undefined} newest */
+async function sectionOf(db,card,newest) {
+ const channels=await channelsNow(db,card);
+ return {channels,edited:!sameChannels(channels,newest?.channels??[])};
+}
+/** What a card's page and an answer to its writes read: its section, every submission, and what the person asking may do with them now. @param {Connection} db @param {Asker} by @param {any} card its id, board and whether it is a mirror */
 async function cardRead(db,by,card) {
- const access=await accessOf(db,by,card.board), reviewer=await reviewerOf(db,card.board), submissions=await submissionsOf(db,card.id), [newest]=submissions;
+ // ponytail: every version with its texts; read an older one as it is opened once a card has hundreds.
+ const access=await accessOf(db,by,card.board), reviewer=await reviewerOf(db,card.board), submissions=await submissionsOf(db,card.id,null), [newest]=submissions, section=await sectionOf(db,card.id,newest);
  const team=!access.closed&&!card.archived_at&&!card.mirror_of&&(access.role==='admin'||access.role==='member');
  const rejected=newest?.state==='rejected'&&!newest.allowed;
- return {reviewer,submissions,may:{submit:team&&Boolean(reviewer)&&!rejected&&newest?.state!=='onHold',takeBack:team&&newest?.state==='waiting',hold:team&&newest?.state==='waiting',release:team&&newest?.state==='onHold',
+ return {reviewer,...section,submissions,may:{write:team&&Boolean(reviewer||newest||section.channels.length),submit:team&&Boolean(reviewer)&&!rejected&&newest?.state!=='onHold',takeBack:team&&newest?.state==='waiting',hold:team&&newest?.state==='waiting',release:team&&newest?.state==='onHold',
   allow:rejected&&!access.closed&&!card.archived_at&&reviewer?.id===by.person&&!by.agent}};
+}
+/**
+ * The section changed, in the write that changed it: what waits, or was answered, is not what the card holds any more, so
+ * the newest submission is changed content, as it is once the description changes. An entry says which channel and how.
+ * @param {Connection} db @param {Asker} by @param {any} card @param {string} channel @param {'added'|'changed'|'removed'} was
+ */
+async function sectionWritten(db,by,card,channel,was) {
+ const [newest]=await submissionsOf(db,card.id,1);
+ if(newest&&(await sectionOf(db,card.id,newest)).edited) await db.query('update plan_board.content_submissions set changed_at=now() where id=$1 and changed_at is null',[newest.id]);
+ await recordActivity(db,by,{...aboutCard(card),kind:'card.content_written',after:{channel,was}});
 }
 
 /** An answer as an Agent's tool says it: one that asks for changes or rejects with no reason, note or comment says so in words, so an Agent never takes it for a read that lost them. @param {any} one */
 const saidToAgent=one=>one.answer&&one.answer.answer!=='accepted'&&!one.answer.note&&!one.answer.reasons.length&&!one.answer.comments.length?{...one,answer:{...one.answer,said:'The reviewer gave no reason.'}}:one;
 /**
- * A card's content as an Agent's tool reads it: the board's reviewer, and the card's submissions with their answers, the
- * newest whole and the ones before it without their texts. Null on a card never submitted, on a board with no reviewer.
+ * A card's content as an Agent's tool reads it: the board's reviewer, the channels of its Content section now, whether
+ * they are not what was last submitted (`edited`), and the card's submissions with their answers, the
+ * newest whole and the ones before it without their texts. Null on a card with no content, on a board with no reviewer.
  * @param {Connection} db @param {string} board @param {string} card
  */
 export async function contentForAgent(db,board,card) {
- const reviewer=await reviewerOf(db,board), submissions=await submissionsOf(db,card);
- return reviewer||submissions.length?{reviewer,submissions:submissions.map(saidToAgent).map(({channels,...one},index)=>index?one:{...one,channels})}:null;
+ const reviewer=await reviewerOf(db,board), submissions=await submissionsOf(db,card), section=await sectionOf(db,card,submissions[0]);
+ return reviewer||submissions.length||section.channels.length?{reviewer,...section,submissions:submissions.map(saidToAgent).map(({channels,...one},index)=>index?one:{...one,channels})}:null;
 }
 
 /** @param {StoreFrame} frame */
@@ -216,9 +192,57 @@ export const contentStore=({inCompany})=>({
   },{snapshot:true}),
 
   /**
+   * A channel added to a card's Content section (#5840), by a Member or a member Agent, before a submission or after one:
+   * its name, and its platform, text and files when it has them. @param {Asker} by @param {string} cardId @param {Record<string,unknown>} body
+   */
+  addChannel:(by,cardId,body)=>inCompany(by,async db=>{
+   const card=await lockedCard(db,by,cardId);
+   if(card.mirror_of) throw new Refused(400,'contentMirror');
+   const now=await channelsNow(db,card.id);
+   if(!now.length&&!await reviewerOf(db,card.board)&&!(await submissionsOf(db,card.id,1)).length) throw new Refused(409,'contentNoReviewer');
+   const made=channelOf(body,{unfinished:true});
+   channelsFit([...now,made]);
+   await checkAttachments(db,card.id,[made]);
+   await db.query(`insert into plan_board.content_channels(company_id,card_id,name,platform,text,attachments,position)
+    select $1,$2,$3,$4,$5,$6,coalesce(max(position),0)+1 from plan_board.content_channels where card_id=$2`,[by.company,card.id,made.name,made.platform??null,made.text,made.attachments]);
+   await sectionWritten(db,by,card,made.name,'added');
+   return cardRead(db,by,card);
+  }),
+
+  /**
+   * One channel of a card's Content section changed: what of its name, platform, text and files the body names, or the
+   * whole channel taken away with `remove`. The write names in `opened` what its writer read, so nobody writes over
+   * words they have not seen: a channel that says otherwise by now is refused with what it says (`now`). A file taken out
+   * stays the card's, and every version that holds it keeps it.
+   * @param {Asker} by @param {string} cardId @param {string} channelId @param {Record<string,unknown>} body
+   */
+  changeChannel:(by,cardId,channelId,body)=>inCompany(by,async db=>{
+   const card=await lockedCard(db,by,cardId);
+   const now=await channelsNow(db,card.id), had=now.find(one=>one.id===idOf(channelId)), opened=/** @type {Record<string,unknown>} */(body.opened);
+   if(!opened||typeof opened!=='object') throw new Refused(400,'contentChannelInvalid');
+   if(!had) throw new Refused(409,'contentChannelGone');
+   const fields=/** @type {const} */(['name','platform','text','attachments']), as=(/** @type {unknown} */ value)=>JSON.stringify(value??null);
+   if(fields.some(field=>opened[field]!==undefined&&as(opened[field])!==as(had[field]))) throw new Refused(409,'contentChannelChanged',{channel:had.name,now:had});
+   if(body.remove===true) {
+    await db.query('delete from plan_board.content_channels where id=$1',[had.id]);
+    await sectionWritten(db,by,card,had.name,'removed');
+    return cardRead(db,by,card);
+   }
+   const made=channelOf(Object.fromEntries(fields.map(field=>[field,body[field]===undefined?had[field]:body[field]])),{unfinished:true});
+   channelsFit(now.map(one=>one===had?made:one));
+   await checkAttachments(db,card.id,[made]);
+   if(!sameChannels([made],[had])) {
+    await db.query('update plan_board.content_channels set name=$2,platform=$3,text=$4,attachments=$5 where id=$1',[had.id,made.name,made.platform??null,made.text,made.attachments]);
+    await sectionWritten(db,by,card,made.name,'changed');
+   }
+   return cardRead(db,by,card);
+  }),
+
+  /**
    * A card's content submitted to its board's reviewer, by a Member or a member Agent: `channels`, each with its name, its
    * platform when it has one, its exact text and the ids of the card's pictures and MP4 videos in their order, and `checkedBy`, who checked the piece.
-   * It takes the place of one that waits; the same content sent again while it waits is the one already there.
+   * With no `channels`, what the card's Content section holds; with them, the section says the same from then on, and one
+   * that holds words no submission has is refused, so nobody's writing is lost to a submission that never saw it (#5840). It takes the place of one that waits; the same content sent again while it waits is the one already there.
    * @param {Asker} by @param {string} cardId @param {{channels?:unknown,checkedBy?:unknown}} body
    */
   submitContent:(by,cardId,body)=>inCompany(by,async db=>{
@@ -229,10 +253,11 @@ export const contentStore=({inCompany})=>({
    if(newest?.state==='rejected'&&!newest.allowed) throw new Refused(409,'contentRejected');
    // A piece on hold is taken off it first (#5556), so no newer version sends it to the reviewer unseen.
    if(newest?.state==='onHold') throw new Refused(409,'contentOnHold');
-   const channels=channelsOf(body.channels), checkedBy=lineOf(body.checkedBy,most.checkedBy,'contentNotChecked');
+   const now=await channelsNow(db,card.id), channels=channelsOf(body.channels??now), checkedBy=lineOf(body.checkedBy,most.checkedBy,'contentNotChecked');
    await checkAttachments(db,card.id,channels);
-   const same=(/** @type {Channel[]} */ list)=>JSON.stringify(list.map(one=>[one.name,one.platform??null,one.text,one.attachments]));
-   const repeated=newest?.state==='waiting'&&newest.checkedBy===checkedBy&&same(newest.channels)===same(channels);
+   const [unseen]=await unsent(db,card.id,now,newest?.channels??[],channels);
+   if(unseen) throw new Refused(409,'contentUnsent',{channel:unseen.name});
+   const repeated=newest?.state==='waiting'&&newest.checkedBy===checkedBy&&sameChannels(newest.channels,channels);
    if(!repeated) {
     const [made]=await db.query(`insert into plan_board.content_submissions(company_id,card_id,version,channels,attachments,checked_by,submitted_by) values ($1,$2,$3,$4::jsonb,$5,$6,$7) returning id,version`,
      [by.company,card.id,(newest?.version??0)+1,JSON.stringify(channels),[...new Set(channels.flatMap(one=>one.attachments))],checkedBy,by.person]);

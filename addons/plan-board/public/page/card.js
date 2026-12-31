@@ -174,7 +174,7 @@ export function saveCard(card, path, method, body, { draw: now = true, front = f
     const badge = progressOf(card);
     // Renamed when the write sent a name: the card's name was set before it went, so the answer's alone does not tell.
     const renamed = Object.getPrototypeOf(body ?? 0) === Object.prototype && 'name' in body;
-    for (const field of ['name', 'start', 'due', 'complete', 'repeat', 'reminder', 'members', 'labels', 'checklists', 'description', 'attachments', 'cover', 'stickers', 'number', 'template', 'voters', 'comments', 'fields', 'location', 'piece', 'channels', 'platforms']) card[field] = made[field];
+    for (const field of ['name', 'start', 'due', 'complete', 'repeat', 'reminder', 'members', 'labels', 'checklists', 'description', 'attachments', 'cover', 'stickers', 'number', 'template', 'voters', 'comments', 'fields', 'location', 'piece', 'channels', 'platforms', 'contentFiles']) card[field] = made[field];
     // A link to a board comes with the board when a rename made it one (#1378). A rename that links to no board, or to
     // one not the Company's, drops the board it linked before; any other change leaves it as it is.
     if (made.linked) card.linked = made.linked; else if (renamed || roleOf(card.name)?.role !== 'board') delete card.linked;

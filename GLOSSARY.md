@@ -236,8 +236,12 @@ _Avoid_: Trello, people board, content board, second board
 One item on a Plan board, made, moved and worked by its board's members: people, and the Agents added to the board as Members, who make, change, move and comment on it as themselves (ADR 0068). An Agent mentioned in its comments that is not a member of the board reads it and answers with comments alone. It is not a Task.
 _Avoid_: Task, Card, ticket
 
+**Content section**:
+What a Plan card holds now for each marketing channel of its content: the channel's name, its platform when it names one, its text and its own pictures and videos in order (#5840). Members of the board, people and member Agents, write it there, a channel at a time, before a Content submission and after it; the description stays for the brief. Submitting takes the section as it is, and what is written afterwards leaves that submission as it was. A card with none has no such section.
+_Avoid_: Content submission (what was sent), draft, description, post
+
 **Content submission**:
-A Plan card's finished content as a member of its Plan board (a person or a member Agent) submitted it to be answered: for each marketing channel its name, its platform when it names one (#5837), its exact text and its pictures and videos in order, and who checked it (#5555). Each time is a version of its own, kept as submitted. Only a card's newest one waits, until it is answered or taken back, or its description or a submitted attachment changed, or the card was archived; then it is submitted again. A member of the board can put one that waits On hold.
+A Plan card's finished content as a member of its Plan board (a person or a member Agent) submitted it to be answered: for each marketing channel its name, its platform when it names one (#5837), its exact text and its pictures and videos in order, and who checked it (#5555). Each time is a version of its own, kept as submitted and opened whole from the card's Content section. Only a card's newest one waits, until it is answered or taken back, or its description, its Content section or a submitted attachment changed, or the card was archived; then it is submitted again. A member of the board can put one that waits On hold.
 _Avoid_: Review (a Task's), draft, request, post, version on its own
 
 **Content answer**:
