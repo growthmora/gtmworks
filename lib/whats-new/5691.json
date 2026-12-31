@@ -1,0 +1,5 @@
+{
+ "issue": 5691,
+ "date": "2026-12-31",
+ "en": { "title": "The bell says what happened to a routine", "body": "A routine whose result wasn’t sent, or that the Engine paused by itself, now says so in the bell and on your phone instead of “Routine failed”." }
+}
