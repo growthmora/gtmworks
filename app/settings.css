@@ -844,9 +844,9 @@
 .gw :is(.sov, .ag-page) .sbars i:nth-child(3) { animation-delay: -600ms; }
 @media (prefers-reduced-motion: reduce) { .gw :is(.sov, .ag-page) .sbars i { animation: none; } }
 @media (max-width: 599px) {
-  .gw :is(.sov, .ag-page) .panel-row:not(.rt-row):has(.vctl, .vc-words, select) { flex-wrap: wrap; }
+  .gw :is(.sov, .ag-page) .panel-row:not(.rt-row):has(.vctl, .vc-words, .vc-row, select) { flex-wrap: wrap; }
   .gw .sov .dp-id__role { min-height: 2lh; }
-  .gw :is(.sov, .ag-page) .panel-row:not(.rt-row):has(.vctl, .vc-words, select) > .panel-row__text { flex-basis: 100%; }
+  .gw :is(.sov, .ag-page) .panel-row:not(.rt-row):has(.vctl, .vc-words, .vc-row, select) > .panel-row__text { flex-basis: 100%; }
   .gw .sov .panel-row:not(.rt-row) > select.set-input { flex: 1 1 100%; }
   .gw :is(.sov, .ag-page) .vc-card select.set-input.vsel, .gw :is(.sov, .ag-page) .vc-words { width: 100%; flex: 1 1 100%; }
   .gw :is(.sov, .ag-page) .vctl { width: 100%; }
