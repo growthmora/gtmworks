@@ -5,7 +5,7 @@ import NewChat from './new-chat';
 import type { NewChatScreen } from './screen-read';
 
 /** A new chat drawn from its read (screen-read.ts), by its page and by the Device app (device/screens.tsx). `details`: the Agent's, still on
- * their way in the page and here in the Device app. */
+ * their way, or in place where the page is read again. */
 export function NewChatOpened({slug,data:{back,roles,first,...data},details}:{slug:string,data:NewChatScreen,details:Promise<AgentDetailsView>|AgentDetailsView|null}) {
  const {t}=i18n();
  // Another project, or none, is another new Conversation: the chat starts again, with no Agent picked from its chips and

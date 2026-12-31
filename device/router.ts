@@ -25,17 +25,28 @@ let draw:(next:(state:State)=>State)=>void=()=>{};
 /** Told by the app at each commit. */
 export const committed=(now:State)=>{ state=now; };
 
+/** The Company's frame as it was last asked for: one asked afresh is the next page's too, though the page it was asked for is left before
+ * it lands. */
+let frame:{of:string,read:Reads['frameRead']}|undefined;
+function frameOf(place:Place,read:Reads['frameRead']) {
+ const mine=frame={of:place.frame,read};
+ const lost=()=>{ if(frame===mine) frame=state&&{of:state.place.frame,read:state.reads.frameRead}; };
+ read.then(({kind})=>{ if(kind!=='screen') lost(); },lost);
+}
+
 function readsAt(place:Place,{afresh=false,ahead=false}:{afresh?:boolean,ahead?:boolean}={}):Reads {
  bring(place.screen);
  const held=kept.get(place.ask);
  if(held&&!afresh&&Date.now()-held.at<keptFor) return held.reads;
  // The Company's frame on the page stays from page to page of it; what is a page's own is asked with it.
- const frame=!afresh&&state?.place.frame===place.frame?state.reads.frame:undefined;
- const reads=readsOf(place,{frame,ahead,first:!state});
+ const frameRead=!afresh&&frame?.of===place.frame?frame.read:undefined;
+ const reads=readsOf(place,{frameRead,ahead,first:!state,again:afresh});
+ if(!frameRead) frameOf(place,reads.frameRead);
  kept.set(place.ask,{at:Date.now(),reads});
  // Only a page that can be drawn is kept: one that failed, or that sends the person elsewhere, is asked again.
  const forget=()=>{ if(kept.get(place.ask)?.reads===reads) kept.delete(place.ask); };
  reads.to.then(to=>{ if(to!==null) forget(); },forget);
+ reads.screen.then(read=>Promise.all(Object.values(read?.data??{}))).catch(forget);
  return reads;
 }
 

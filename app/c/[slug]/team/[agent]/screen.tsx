@@ -8,7 +8,7 @@ import TeamChatNotRead from './team-chat-not-read';
 import type { TeamChatScreen } from './screen-read';
 
 /** An Agent's Team chat drawn from its read (screen-read.ts), by its page and by the Device app (device/screens.tsx). `details`: the Agent's,
- * still on their way in the page and here in the Device app. */
+ * still on their way, or in place where the page is read again. */
 export function TeamChatOpened({slug,data:{id,company,personName,name,agent,isNew,chat,resumes},details}:{slug:string,data:TeamChatScreen,details:Promise<AgentDetailsView>|AgentDetailsView|null}) {
  const {t}=i18n();
  // Opening an Agent's Team chat is opening the Agent (#2080), whether or not its chat could be read: its "new" mark goes (#13)

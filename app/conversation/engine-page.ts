@@ -172,20 +172,22 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   const unsubscribe=store.onDrawn(()=>{ if(order&&store.drawnSince(order)) finish('read'); });
   void refresh({numbered:asked=>{ order=asked; }}).then(finish,()=>finish('again'));
  });
- // The last good read this browser kept shows at once, then a read asks the Engine again (and a tab that comes back
- // asks once more). A read that may answer later — the Engine slow, or an older page being read as they came back (#2208) — is
- // asked again until one lands (#5826), since nothing else asks for a person who just came. One such chain runs at a time: a
- // later one takes the earlier one's place.
+ // Asks for the newest page, and again while it may answer later (the Engine slow, or an older page being read as a person came back,
+ // #2208), until a read lands (#5826): a missed read is said nowhere at first, so it is never left at that. One such chain runs at a
+ // time: a later one takes the earlier one's place. Answers how its first read went. A Turn's end asks for itself (`endRead`).
+ const chain=useRef<{at:number,timer?:ReturnType<typeof setTimeout>}>({at:0});
+ const readUntilLanded=async(how?:Asked)=>{
+  const held=chain.current, mine=++held.at; clearTimeout(held.timer);
+  const on=(outcome:Refreshed,wait:number)=>{ if(outcome==='again'&&mine===held.at) held.timer=setTimeout(()=>void refreshRef.current().then(next=>on(next,Math.min(wait*2,15000))),wait); };
+  const first=await refreshRef.current(how); on(first,1000);
+  return first;
+ };
+ // The last good read this browser kept shows at once, then a read asks the Engine again (and a tab that comes back asks once more).
  useEffect(()=>{
   // Another Conversation owes no cut, and a read asked for the one before is not drawn here.
   store.leave();
   lastAsk.current=Date.now();
-  let chain=0; let timer:ReturnType<typeof setTimeout>|undefined;
-  const readUntilLanded=async(mine=++chain,wait=1000)=>{
-   clearTimeout(timer);
-   if(await refreshRef.current()!=='again'||mine!==chain) return;
-   timer=setTimeout(()=>void readUntilLanded(mine,Math.min(wait*2,15000)),wait);
-  };
+  const asked=chain.current;
   void readUntilLanded();
   // A tab that comes back asks once, whichever of the two events arrives first (they fire together).
   const shown=()=>{
@@ -197,7 +199,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   document.addEventListener('visibilitychange',shown);
   // A read this mount left out is dropped when it goes (#1914): a later mount's cut may have forgotten the kept page,
   // and a read asked before it must not write it back.
-  return ()=>{ chain=-1; clearTimeout(timer); store.leave(); window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
+  return ()=>{ asked.at++; clearTimeout(asked.timer); store.leave(); window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
  },[company,conversation,store]);
  const more=async()=>{
   if(!store.olderBegin()) return false;
@@ -223,7 +225,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
    return false;
   } finally { store.olderEnd(); }
  };
- return {page:view.page,busy:!began||asking>0||view.older,answered,mode:view.mode,unreadAgain:view.unreadAgain,needsNewer:view.needsNewer,failed:view.failed,older:view.older,moreFailed:view.moreFailed,more,usage,refresh:()=>refreshRef.current(),tryAgain:()=>refreshRef.current({pressed:true}),endRead,cut:()=>refreshRef.current({cut:true}),hasMore:view.hasMore};
+ return {page:view.page,busy:!began||asking>0||view.older,answered,mode:view.mode,unreadAgain:view.unreadAgain,needsNewer:view.needsNewer,failed:view.failed,older:view.older,moreFailed:view.moreFailed,more,usage,refresh:()=>readUntilLanded(),tryAgain:()=>readUntilLanded({pressed:true}),endRead,cut:()=>readUntilLanded({cut:true}),hasMore:view.hasMore};
 }
 
 // A Team chat whose first read failed (#4157) is read again on its own, a second after, then less often, up to every ten seconds,

@@ -14,7 +14,9 @@ In this order:
    pages share.
    A page that draws its head first and the rest as it arrives keeps doing so: its read is a `ScreenInParts`, `data` for the
    head and `rest` a promise of the rest, which its route answers as one through `wholeRead`. One that draws more than one part
-   as each arrives is a `ScreenInPieces`, a promise in `parts` for each, and its route answers through `landedRead`
+   as each arrives is a `ScreenInPieces`, a promise in `parts` for each, and its route gives `screenAnswer` the request too. Asked as
+   any read is, it answers all of it as one; the Device app asks for a page it opens in lines (`linesType`, `lib/page-read.mjs`), the
+   screen first and each part as it lands, so a slow part holds back nothing but itself (#5791)
    (`conversationScreen` in `app/c/[slug]/conversations/[id]/screen-read.ts`).
    A screen of sections has one read for its frame, which stays while a person moves between them, and one for the section
    the address opens, which asks for no other's; the page asks the two together, and each has its route.
@@ -67,6 +69,10 @@ A screen whose read is there opens from the device with four additions (#5783), 
 3. **Its server actions**, in `lib/device-actions.ts`, if one is among the `actions` of `tests/server-drawn.json`: its line there is removed.
 4. **Its specs**, in `throughBothDoors` of `tests/doors.ts`: they run unchanged through both doors. What only the
    server's page has (its status, its HTML before any script) is checked through that door alone (`doorOf`, `opensNotFound`).
+
+A component that hands something to the page it opens through a module's own memory (words for a message box, the page that stands beside)
+hands it on by name with `handsOn` (`lib/quiet-moment.ts`, #5791): while some pages open from the device and some from the server, the
+next page may be another document, whose memory is its own.
 
 What Next answers a component (`next/navigation`, `next/link`) the Device app answers by the same names (`device/next-navigation.ts`,
 `device/next-link.tsx`). A module of Next, of Node or of the server alone that a component reaches fails the build by its name.

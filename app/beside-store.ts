@@ -3,6 +3,7 @@ import { besideKind, nothingKept, pageAt, pairIn, pairMark, readBeside, sideFor,
 import { isTab, tabKey } from '@/lib/chat-tabs.mjs';
 import { askComposerFocus, composerAsked, takeComposerAsked, writtenIn, type ComposerAsked } from '@/lib/composer-focus';
 import { readStore } from '@/lib/hydrated';
+import { handsOn } from '@/lib/quiet-moment';
 import { sideHost, type SideGuest } from '@/lib/side-frame';
 
 // The page beside the one that is open (#5172, ADR 0094), as the open window holds it: one store, for everything that opens a page asks
@@ -93,7 +94,14 @@ if(typeof window!=='undefined'&&window.top===window.self) {
  window.history.replaceState=function(state,title,url) { replaceState.call(this,withPair(state,url),title,url); };
  window.addEventListener('popstate',back);
  // A reload: the entry still says what stood beside it.
- const kept=hostPage()===null?null:pairIn(window.history.state);
+ let kept=hostPage()===null?null:pairIn(window.history.state);
+ // A page that came in a document of its own (lib/quiet-moment.ts handsOn): what stood beside the one before stands beside it, but the page
+ // itself.
+ const handed=handsOn('beside',()=>{
+  const {guest,side,leaving}=store.get(), beside=pending??(guest&&!leaving?{page:guest.page,side}:null);
+  return beside&&{slug:slugNow(),[pairMark]:{page:beside.page,side:beside.side}};
+ });
+ if(!kept&&handed?.slug===slugNow()&&hostPage()!==null) { const pair=pairIn(handed); if(pair&&keyOf(pair.page)!==keyOf(hostPage()!)) kept=pair; }
  if(kept) { store.set({...alone,side:kept.side}); mount(kept.page); }
 }
 

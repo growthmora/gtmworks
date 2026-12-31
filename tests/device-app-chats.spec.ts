@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { chooseDoor } from './doors';
 import { laneHermes } from './lane-hermes';
+import { pageRequests } from './page-quiet';
 import { settled } from './settled';
 import { signIn } from './sign-in';
 
@@ -24,9 +25,9 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ${[row(long,owner),row(short,owner),row(seen,viewer)].join(',')};
  end $$;`);
  const now=Date.now()/1000, said=(n:number,question:string,answer:string)=>[{role:'user',content:question,timestamp:now-9000+n*2},{role:'assistant',content:answer,finish_reason:'stop',timestamp:now-8999+n*2}];
- fake.settings.sessions.set(`session-${long}`,{profile,title:'Plan of the week',messages:Array.from({length:20},(_,n)=>said(n,`Question ${n+1}`,`Answer ${n+1}\n\nIt runs on for a second line.`)).flat()});
- fake.settings.sessions.set(`session-${short}`,{profile,title:'One short word',messages:said(0,'Are we ready?','We are.')});
- fake.settings.sessions.set(`session-${seen}`,{profile,title:'Read only',messages:said(0,'What is new?','Nothing yet.')});
+ fake.settings.sessions.set(`session-${long}`,{profile,messages:Array.from({length:20},(_,n)=>said(n,`Question ${n+1}`,`Answer ${n+1}\n\nIt runs on for a second line.`)).flat()}); fake.settings.sessionTitles.set(`${profile}:session-${long}`,'Plan of the week');
+ fake.settings.sessions.set(`session-${short}`,{profile,messages:said(0,'Are we ready?','We are.')}); fake.settings.sessionTitles.set(`${profile}:session-${short}`,'One short word');
+ fake.settings.sessions.set(`session-${seen}`,{profile,messages:said(0,'What is new?','Nothing yet.')}); fake.settings.sessionTitles.set(`${profile}:session-${seen}`,'Read only');
 });
 test.afterAll(async()=>{ await fake?.close(); });
 type LiveChat={live:string,stored:string,running:boolean};
@@ -73,7 +74,7 @@ for(const door of ['server','device'] as const) test(`opened, loaded again, Back
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:600});
  await chooseDoor(context,door);
- await signIn(page,'omar@example.com',`${at}/conversations/${long}?tab=files`);
+ await signIn(page,'omar@example.com',`${at}/conversations`); await page.goto(`${at}/conversations/${long}?tab=files`);
  expect(await drawnBy(page)).toBe(door);
  const files=page.getByRole('tab',{name:'Files',exact:true});
  await settled(transcript(page),'the Conversation');
@@ -142,26 +143,40 @@ test('a new chat becomes its Conversation without loading the page again and wit
  await page.reload(); await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Reply to: Name three teas/,{timeout:20000});
 });
 
+test('words asked for on a page that has not moved are in the box of the chat that opens in the Device app',async({page,context})=>{
+ await chooseDoor(context,'device');
+ await signIn(page,'omar@example.com',`${at}/numbers`);
+ expect(await drawnBy(page)).toBe('server');
+ await page.keyboard.press('ControlOrMeta+k');
+ await page.getByRole('combobox',{name:'Search'}).fill('zebra budget');
+ await page.getByRole('dialog',{name:'Search'}).getByRole('button',{name:/^Ask Lead about/}).click();
+ await expect(page).toHaveURL(new RegExp(`${at}/chat`));
+ await expect.poll(()=>drawnBy(page)).toBe('device');
+ await expect(box(page)).toHaveValue(/zebra budget/); await expect(box(page)).toBeFocused();
+ // Theirs once: loaded again, the chat asks for nothing.
+ expect(await page.evaluate(()=>Object.keys(sessionStorage).filter(key=>key.includes('handed-on')))).toEqual([]);
+});
+
 test('empty, refused and failed, on a phone too, each says so in the Device app',async({page,context,clientErrors},info)=>{
  clientErrors.expect({source:'error-page',message:/screens\/(conversation|new-chat|team-chat) was answered with status 503/});
  test.setTimeout(150000);
  const shot=async(name:string)=>{ expect(await drawnBy(page)).toBe('device'); await info.attach(name,{body:await page.screenshot({animations:'disabled',caret:'hide'}),contentType:'image/png'}); };
  await chooseDoor(context,'device');
  // A Viewer reads their own Conversation and writes nowhere; another person's is not found.
- await signIn(page,'viewer@example.com',`${at}/team/${scout}`);
+ await signIn(page,'viewer@example.com',`${at}/team/${lead}`);
  for(const [width,height,on] of [[1440,900,''],[390,844,'-390']] as const) {
   await page.setViewportSize({width,height});
-  await page.goto(`${at}/team/${scout}`);
-  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Scout'})).toBeVisible();
+  await page.goto(`${at}/team/${lead}`);
+  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Lead'})).toBeVisible();
   await settled(transcript(page),'the Team chat').catch(()=>{});
   await shot(`empty${on}.png`);
-  await page.goto(`${at}/chat/${scout}`);
+  await page.goto(`${at}/chat/${lead}`);
   await expect(page.getByRole('note').filter({hasText:/view/i}).first()).toBeVisible();
   await shot(`refused${on}.png`);
   await page.goto(`${at}/conversations/${short}`);
   await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
   await shot(`missing${on}.png`);
-  for(const [path,read,drawn] of [[`conversations/${seen}`,'conversation',said(page,'Nothing yet.')],[`chat/${scout}`,'new-chat',page.getByRole('heading',{name:/New chat/})],[`team/${scout}`,'team-chat',page.locator('main .chat__h').filter({hasText:'Team chat with Scout'})]] as const) {
+  for(const [path,read,drawn] of [[`conversations/${seen}`,'conversation',said(page,'Nothing yet.')],[`chat/${lead}`,'new-chat',page.getByRole('heading',{name:/New chat/})],[`team/${lead}`,'team-chat',page.locator('main .chat__h').filter({hasText:'Team chat with Lead'})]] as const) {
    let failing=true;
    await page.route(`**/api/screens/${read}?*`,route=>failing?route.fulfill({status:503,json:{error:'screenUnread'}}):route.continue());
    await page.goto(`${at}/${path}`);
@@ -193,6 +208,8 @@ for(const [name,path,drawn] of looks) test(`${name} looks the same through both 
  // Still: a face blinks and a time ago moves on by themselves, and neither is a door's.
  await page.emulateMedia({reducedMotion:'reduce'});
  await signIn(page,'omar@example.com',`${at}/${path}`);
+ // A chat holds its live read open for good.
+ const {quiet}=await pageRequests(page,url=>!url.pathname.endsWith('-live'));
  for(const [width,height] of [[1440,900],[390,844]]) {
   await page.setViewportSize({width,height});
   const shots:Buffer[]=[], titles:string[]=[];
@@ -202,7 +219,8 @@ for(const [name,path,drawn] of looks) test(`${name} looks the same through both 
    await drawn(page);
    expect(await drawnBy(page)).toBe(door);
    await page.evaluate(()=>document.fonts.ready);
-   await page.waitForLoadState('networkidle');
+   if(width>=1024) await expect(page.locator('#details .agent-use__figures')).toBeVisible();
+   await quiet(`the page of the ${door}`);
    const shot=await page.screenshot({animations:'disabled',caret:'hide'}); titles.push(await page.title());
    await info.attach(`${width}-${door}.png`,{body:shot,contentType:'image/png'}); shots.push(shot);
   }

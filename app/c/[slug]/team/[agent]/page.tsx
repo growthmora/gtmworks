@@ -9,9 +9,7 @@ import { teamChatScreen } from './screen-read';
 // GET /api/screens/team-chat answers too.
 export default async function TeamChatPageView({params}:{params:Promise<{slug:string,agent:string}>}) {
  const {slug,agent}=await params;
- const {data,rest}=drawnFrom(await teamChatScreen({slug,agent}));
+ const {data,parts:{details}}=drawnFrom(await teamChatScreen({slug,agent}));
  // The Agent's details stream in as the Conversation page's do (#4171): the chat is drawn beside them, never behind their reads.
- const details=data.agent?rest.then(read=>read.details!):null;
- details?.catch(()=>{});
  return <TeamChatOpened slug={slug} data={data} details={details}/>;
 }

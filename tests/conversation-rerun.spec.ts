@@ -365,13 +365,13 @@ test('after Regenerate whose read failed, a reload draws none of the rows it cut
  await threeTurns(page,conversation);
  // The page's kept read holds the reply the cut takes; every read fails from the cut on, the reload's own included.
  await expect.poll(async()=>(await keptPage(page,conversation)).includes('Third answer.'),{timeout:20000}).toBe(true);
- await page.route(reads,async route=>{ await route.abort(); });
+ let missed=0; await page.route(reads,async route=>{ await route.abort(); missed+=1; });
  const before=(await sessionUser(conversation)).at(-1)!.row_id;
  await replies(page).nth(2).hover();
  await replies(page).nth(2).getByRole('button',{name:'Regenerate'}).click();
  await expect.poll(async()=>(await sessionUser(conversation)).at(-1)?.row_id,{timeout:20000}).not.toBe(before);
- // The cut's own read failed before the reload: the cut was asked, and its page was forgotten.
- await expect(page.locator('[data-outcome=refresh]')).toBeVisible({timeout:20000});
+ // The cut's own read failed before the reload, one miss said nowhere (#5826): the cut was asked, and its page was forgotten.
+ await expect.poll(()=>missed,{timeout:20000}).toBeGreaterThan(0);
  // The Turn the Regenerate started is over: a reload while it is open draws the message it answers, which is no row the cut took.
  await expect(page.locator('.convo-status[data-live], li[data-live]')).toHaveCount(0,{timeout:20000});
  // The reload's own reads fail too, the server's read of the session as it draws the page included (#3028).
@@ -425,8 +425,9 @@ test('a refused Regenerate still reads the session once and starts no new genera
  await replies(page).nth(2).getByRole('button',{name:'Regenerate'}).click();
  await expect(page.locator('.toast')).toContainText('this may not have run again',{timeout:20000});
  await expect.poll(()=>failed,{timeout:20000}).toBe(true);
- await expect(page.locator('[data-outcome=refresh]')).toBeVisible({timeout:20000});
  expect(asked,'a refused rerun reads the session once').toBe(1);
+ // Missed, it is asked again by the page, and said nowhere (#5826).
+ await expect.poll(()=>asked,{timeout:20000}).toBe(2);
  // The held read was asked before the refusal, which started no new generation: it still lands, and its page is drawn.
  const late=page.waitForEvent('requestfinished',request=>reads(new URL(request.url())));
  landing.release(); await late; await drawn(page);

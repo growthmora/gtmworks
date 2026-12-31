@@ -128,15 +128,8 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
    return;
   }
   if(run.following||!before||before.at===now.at) return;
-  // A failed catch-up stays pending: retry it, as the page's opening read is, until a read lands or the
-  // sidebar's activity changes again. The change is the only observation of a Turn that ended between polls.
-  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
-  const read=async(wait:number)=>{
-   if(await engine.refresh()!=='again'||stopped) return;
-   timer=setTimeout(()=>void read(Math.min(wait*2,15000)),wait);
-  };
-  void read(1000);
-  return ()=>{ stopped=true; if(timer) clearTimeout(timer); };
+  // The change is the only observation of a Turn that ended between polls; the read it asks for is asked again until one lands.
+  void engine.refresh();
  },[chatElsewhere?.turn,chatElsewhere?.at]); // eslint-disable-line react-hooks/exhaustive-deps
  // A far limit another tab's Turn ended on, as the poll reads it (#2669): offered here, and taken back once it goes.
  useLimitElsewhere(chatElsewhere?(chatElsewhere.limited??null):undefined,run.heldLimit);

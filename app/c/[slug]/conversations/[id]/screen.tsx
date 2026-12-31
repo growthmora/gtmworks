@@ -9,7 +9,7 @@ import ConversationView, { EngineLoaded } from './conversation';
 import type { ConversationScreen } from './screen-read';
 
 /** A Conversation drawn from its read (screen-read.ts), by its page and by the Device app (device/screens.tsx). `details` and `messages` are
- * what the read has in pieces: still on their way in the page, and in the Device app the details are here and the browser reads the messages.
+ * what the read has in pieces, still on their way; where the page is read again the details are in place, and its transcript has its messages.
  * `drawn` is told once all but the messages is drawn, for the page's log line. */
 export function ConversationOpened({slug,person,data,details,messages,drawn}:{slug:string,person:string,data:ConversationScreen,details:Promise<AgentDetailsView>|AgentDetailsView|null,messages?:Promise<FirstMessages>|null,drawn?:()=>void}) {
  const {t}=i18n();

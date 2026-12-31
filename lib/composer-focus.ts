@@ -1,4 +1,5 @@
 import { pageBeingOpened } from './page-opening';
+import { handsOn } from './quiet-moment';
 
 /** A field a person writes in. */
 export const writtenIn='input, textarea, select, [contenteditable]:not([contenteditable="false"])';
@@ -73,3 +74,6 @@ export function takeComposerAsked():ComposerAsked|null {
  return asked;
 }
 export const composerAsked=()=>pendingComposerFocus!==null;
+// The chat may come in a document of its own: what waits for its box goes on with the person, the letters typed meanwhile too.
+const handed=handsOn('composer',()=>pendingComposerFocus===null?null:{asked:[pendingComposerFocus,pendingWords,pendingSentOn,pendingPaste] satisfies ComposerAsked,typed,askedOn});
+if(handed) { askComposerFocus(...handed.asked); typed=handed.typed; askedOn=handed.askedOn; }

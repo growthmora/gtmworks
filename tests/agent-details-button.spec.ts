@@ -1,5 +1,6 @@
 import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
+import { chooseDoor, doorOf } from './doors';
 import { signIn } from './sign-in';
 import { faultsIn, measure } from './layout-walk';
 
@@ -140,8 +141,9 @@ test('at 1440 px the wide choice is kept across reloads and another Agent\'s cha
  await button(page,'Hide details').click();
  await expect(panel).not.toBeVisible();
  expect(await page.evaluate(()=>document.cookie)).toContain('gw-details=0');
- const closed=asideTag(await serverHtml(page));
- expect(closed,`the closed panel is hidden in the server's HTML`).toContain('hidden');
+ // The Device app has no HTML of the server's: what it draws first is the reload below.
+ const fromServer=await doorOf(page.context())==='server';
+ if(fromServer) expect(asideTag(await serverHtml(page)),`the closed panel is hidden in the server's HTML`).toContain('hidden');
  await page.reload();
  await expect(details(page),`still closed after reload`).not.toBeVisible();
  await expect(button(page,'Show details')).toBeVisible();
@@ -152,20 +154,20 @@ test('at 1440 px the wide choice is kept across reloads and another Agent\'s cha
  await button(page,'Show details').click();
  await expect(other).toBeVisible();
  expect(await page.evaluate(()=>document.cookie)).toContain('gw-details=1');
- const open=asideTag(await serverHtml(page));
- expect(open,`the open panel is not hidden in the server's HTML`).not.toContain('hidden');
+ if(fromServer) expect(asideTag(await serverHtml(page)),`the open panel is not hidden in the server's HTML`).not.toContain('hidden');
  await page.reload();
  await expect(details(page,'Nour'),`still open after reload`).toBeVisible({timeout:20000});
 });
 
-// The server draws the top bar before it knows the page under it: with no code running, what it drew is already right.
+// The server draws the top bar before it knows the page under it: with no code running, what it drew is already right. So this is
+// the server's door's alone, as the Device app is code.
 test('the first paint shows the button as the panel is, with a chat\'s head and never without one',async({page,browser,baseURL})=>{
  test.setTimeout(180000);
  await signIn(page,'omar@example.com','/c/pq-learning/home');
  const storageState=await page.context().storageState();
  for(const [width,kept] of [[1440,'1'],[1440,'0'],[900,'1'],[390,'1']] as const) {
   const context=await browser.newContext({baseURL,storageState,javaScriptEnabled:false,viewport:{width,height:900}});
-  await context.addCookies([{name:'gw-details',value:kept,url:baseURL!}]);
+  await context.addCookies([{name:'gw-details',value:kept,url:baseURL!}]); await chooseDoor(context,'server');
   const drawn=await context.newPage();
   for(const chat of chats()) {
    await drawn.goto(chat.path);
