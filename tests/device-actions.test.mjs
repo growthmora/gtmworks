@@ -98,17 +98,17 @@ test('an action asked by the files of another build is "not found", as Next\'s o
  assert.equal((await call('viewer','searchBoxPeople',[company],{'x-deployment-id':'gserving'})).status,200);
 });
 
-test('a picked Agent\'s details are answered as plain data to a Member who sees the Agent (#5784)',async()=>{
- const {status,body}=await call('viewer','pickedAgentDetails',[company,agent,'saltmarsh']);
- assert.deepEqual([status,body.tab,body.of.agent,body.of.name,body.of.role,body.unread,body.log],[200,'activity',agent,'Mira','viewer',false,{entries:[],count:0}]);
-});
-
 test('the note for the Agents is refused as its box says before it is kept',async()=>{
  const save=async(/** @type {unknown} */ note)=>{ const {body}=await call('viewer','saveMemberNote',[{company,note}]); return [body,past()]; };
  assert.deepEqual(await save('Answer in short points.'),['memberNoteSaved',['save_member_note']]);
  assert.deepEqual(await save('x'.repeat(4001)),['memberNoteTooLong',[]]);
  assert.deepEqual(await save('my api key: sk-abcdefghijklmnopqrstuvwx'),['memberNoteSecret',[]]);
  assert.deepEqual(await save(null),['memberNoteFailed',[]]);
+});
+
+test('a picked Agent\'s details are answered as plain data to a Member who sees the Agent (#5784)',async()=>{
+ const {status,body}=await call('viewer','pickedAgentDetails',[company,agent,'saltmarsh']);
+ assert.deepEqual([status,body.tab,body.of.agent,body.of.name,body.of.role,body.unread,body.log],[200,'activity',agent,'Mira','viewer',false,{entries:[],count:0}]);
 });
 
 test('what the action returns is the answer, and what is no list of arguments is refused',async()=>{
