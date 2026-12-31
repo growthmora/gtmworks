@@ -729,10 +729,11 @@ export async function stopTeamChat(db:Database,{company,agent,person}:{company:s
  if(error) return {state:'failed'};
  if(writable!==true) return {state:'notAllowed'};
  const stopped=await target.engine.teamChat.stop(agent);
- const keep=(turn:{generation:number,session:string|null})=>keptByServer(keeper(),'write_team_chat_stop',{c:company,agent,person,generation:turn.generation,session:turn.session??''});
+ const keep=(turn:{generation:number,session:string|null,at?:number})=>keptByServer(keeper(),'write_team_chat_stop',{c:company,agent,person,generation:turn.generation,session:turn.session??'',ago:turn.at===undefined?null:`${((performance.now()-turn.at)/1000).toFixed(3)} seconds`});
  if(stopped.state!=='stopped') {
   // A Stop whose connection dropped as it went out may have been taken (#5807): the Member is told it could not be sent, and
-  // named once the watch, attached again, knows that the Turn was theirs to have stopped.
+  // named once the watch, attached again, knows that the Turn was theirs to have stopped, at the moment the Stop was sent
+  // and not at this late write's, which may be nearer to another stopped Turn's line (#5828).
   if('later' in stopped) void stopped.later.then(turn=>turn?keep(turn):undefined).catch(()=>{});
   return {state:stopped.state};
  }

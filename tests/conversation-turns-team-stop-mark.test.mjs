@@ -121,7 +121,7 @@ async function stopCut({drops,restarted=false,leaves=false,rowLate=false,readSlo
   const generation=fake.settings.chat.watch.frames(chat).at(-1).execution_generation;
   let answer; const held=new Promise(resolve=>{ answer=resolve; });
   if(rowLate) { askedRowWait.ms=50; fake.settings.managedDelay=(method,url)=>method==='GET'&&url.includes(chat)&&/messages/.test(url)?held:0; }
-  const stopped=await stopTeamChatTurn(agent);
+  const pressed=performance.now(); const stopped=await stopTeamChatTurn(agent); const told=performance.now();
   answer();
   // The row's next read outlasts the time a watch is kept past its last reader.
   if(readSlow) { watchGrace.ms=30; fake.settings.managedDelay=(method,url)=>method==='GET'&&url.includes(chat)&&/messages/.test(url)?300:0; }
@@ -141,7 +141,7 @@ async function stopCut({drops,restarted=false,leaves=false,rowLate=false,readSlo
   await until(closing,'the Turn\'s closing row');
   if(later) await until(()=>closing().display_metadata,'the closing row to be marked');
   else await new Promise(resolve=>setTimeout(resolve,100));
-  return {chat,generation,later,again,closing:closing(),asked:asked()};
+  return {chat,generation,later,again,closing:closing(),asked:asked(),pressed,told};
  } finally {
   Object.assign(fake.settings,{liveHold:false,teamStopDrops:[],teamCallDelay:0,managedDelay:undefined}); askedRowWait.ms=2000; watchGrace.ms=1500;
   reader.leave();
@@ -149,9 +149,10 @@ async function stopCut({drops,restarted=false,leaves=false,rowLate=false,readSlo
 }
 
 test('a Stop the Engine took as the connection dropped marks its Turn once the watch is attached again, and names who stopped it',async()=>{
- const {chat,generation,later,closing,asked}=await stopCut({drops:['taken']});
+ const {chat,generation,later,closing,asked,pressed,told}=await stopCut({drops:['taken']});
  assert.deepEqual(closing.display_metadata,{interrupted:true});
- assert.deepEqual(later,{generation,session:chat});
+ assert.deepEqual(later,{generation,session:chat,at:later.at});
+ assert.ok(later.at>=pressed&&later.at<=told,'with the moment the Stop was sent, not when it was settled (#5828)');
  assert.deepEqual(asked,[generation],'a Turn that is over is not asked to stop again');
 });
 
@@ -162,9 +163,10 @@ test('a Turn an Engine restart may have cut stays unmarked, and names nobody',as
 });
 
 test('a Stop that never reached the Engine is asked again of the same Turn, still running, as often as the connection drops',async()=>{
- const {chat,generation,later,closing,asked}=await stopCut({drops:['missed','missed']});
+ const {chat,generation,later,closing,asked,told}=await stopCut({drops:['missed','missed']});
  assert.deepEqual(closing.display_metadata,{interrupted:true});
- assert.deepEqual(later,{generation,session:chat});
+ assert.deepEqual(later,{generation,session:chat,at:later.at});
+ assert.ok(later.at>=told,'with the moment of the ask that stopped it: the ones before it never arrived (#5828)');
  assert.deepEqual(asked,[generation,generation,generation]);
 });
 
