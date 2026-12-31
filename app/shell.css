@@ -83,5 +83,4 @@
 .gw .opt--static:hover .opt__key { box-shadow: var(--gw-border-3) 0 0 0 0.5px inset; }
 .gw .reply-card--ask1 { box-shadow: var(--gw-shadow-card); }
 .gw .reply-card .chip { box-shadow: var(--gw-border-2) 0 0 0 0.5px inset; }
-.gw .step__dot { box-shadow: 0 0 0 2px var(--gw-bg-chrome); }
 .gw .tool-tile--ink { box-shadow: none; }

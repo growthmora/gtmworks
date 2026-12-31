@@ -12,7 +12,8 @@ const resetIn=words=>{
 // A message's stored words: the `@image:` lines the Engine adds for the images sent with it (18.18).
 const steerOpens='[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not tool output and not a new delivery when replayed from conversation history]';
 const steerCloses='[/OUT-OF-BAND USER MESSAGE]';
-const withImages=(words,images)=>images.length?`${words}\n${images.map(path=>`@image:${path}`).join('\n')}`:words;
+// `seen`: the row of a Turn whose model reads images itself, which ends in one `[screenshot]` line for each too (part 18, #5653).
+const withImages=(words,images,seen=false)=>images.length?`${words}\n${[...images.map(path=>`@image:${path}`),...(seen?images.map(()=>'[screenshot]'):[])].join('\n')}`:words;
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: a turn
 // as the pinned Engine plays one, and the methods that send, steer and stop it.
@@ -254,7 +255,8 @@ export function turnsOf(ctx) {
    state.turnImages.push([...taken]);
    // The row takes what the Engine read of the references as the turn begins (_adopt_submit_user_row, set_user_message_content).
    const row=store(chat)?.messages.find(each=>each.role==='user'&&each.row_id===chat.userRow);
-   if(row&&prompt!==text) row.content=taken.length?`${prompt}\n${taken.map(path=>`@image:${path}`).join('\n')}`:prompt;
+   const seen=settings.chat.readsImages===true;
+   if(row&&(prompt!==text||seen&&taken.length)) row.content=withImages(prompt,taken,seen);
   }
   const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],closing:[],kept:true}:linkedFirst(planOf(settings.plays?.(prompt)??prompt,replyTo(prompt)),prompt);
   emit(chat,'session.info',infoOf(chat));

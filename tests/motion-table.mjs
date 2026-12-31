@@ -44,12 +44,12 @@ export const motionTable = [
   { built: '.gw .btn', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="reply-card reply-card--permission" role="group"><div class="card__actions"><button type="button" class="btn btn--primary">Allow once</button></div></div></div></div>', held: 0.96 },
   { built: '.gw .reply-card.is-just', file: 'app/shell.css', html: '<div class="gw"><div class="reply-card reply-card--permission is-resolved is-just" role="group"></div></div>' },
   { built: '.gw .reply-card.is-just .card__outcome .gw-icon path', file: 'app/shell.css', html: '<div class="gw"><div class="reply-card reply-card--permission is-resolved is-just" role="group"><div class="card__outcome"><svg class="gw-icon"><path></path></svg></div></div></div>' },
-  // A reply's steps (#141): the toggle gives under a press and its chevron turns; opened, the steps rise one after another
-  // and each check draws itself.
-  { built: '.gw .steps__toggle', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="steps"><button type="button" class="steps__toggle" aria-expanded="false">Used 4 tools</button></div></div></div>', held: 0.985 },
-  { built: '.gw .steps__toggle .chev', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="steps"><button type="button" class="steps__toggle" aria-expanded="true"><svg class="gw-icon chev"></svg></button></div></div></div>' },
-  { built: '.gw .steps__list.is-just .step', file: 'app/shell.css', html: '<div class="gw"><div class="steps"><ol class="steps__list is-just"><li class="step step--done" style="--i:2"></li></ol></div></div>' },
-  { built: '.gw .steps__list.is-just .step__ck path', file: 'app/shell.css', html: '<div class="gw"><div class="steps"><ol class="steps__list is-just"><li class="step step--done" style="--i:2"><span class="step__state"><svg class="gw-icon step__ck"><path></path></svg></span></li></ol></div></div>' },
+  // What a reply's Agent did (#141, #5660): the line gives under a press, its chevron turns, and the card it opens rises in; the mark
+  // before the line of a Turn at work breathes.
+  { built: '.gw .steps__toggle', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="steps"><button type="button" class="steps__toggle" aria-expanded="false">Ran 4 commands</button></div></div></div>', held: 0.985 },
+  { built: '.gw .steps .chev', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="steps"><button type="button" class="steps__toggle" aria-expanded="true"><svg class="gw-icon chev"></svg></button></div></div></div>' },
+  { built: '.gw .steps__list:not([hidden])', file: 'app/shell.css', html: '<div class="gw"><div class="steps"><ol class="steps__list"><li class="step step--done"></li></ol></div></div>' },
+  { built: '.gw .steps__toggle .dot', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="steps"><button type="button" class="steps__toggle"><span class="dot dot--working"></span></button></div></div></div>' },
   // The dialog (the ready-made gallery): its entrance, its leave and its search field.
   { built: '.gw.modal', file: 'app/shell.css', html: '<div role="dialog" class="gw modal" data-state="open"></div>' },
   { built: '.gw.modal[data-state="closed"]', file: 'app/shell.css', html: '<div role="dialog" class="gw modal" data-state="closed"></div>' },

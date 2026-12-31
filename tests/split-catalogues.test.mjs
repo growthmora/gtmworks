@@ -12,7 +12,7 @@ const owners = [
  ['app/member-note.tsx', 'member-note', /\bt\('([A-Za-z]+)'/g],
  ['app/member-note-actions.ts', 'member-note', /'(memberNote[A-Za-z]*)'/g],
  // The Conversation's parts (#1753): each that asks its strings directly reads the Conversation's own catalogue; a part
- // that only hands c/cb to a child (the first preview drawing StepsList, #4152) asks no key itself.
+ // that only hands c/cb to a child (the first preview drawing TurnWork, #4152) asks no key itself.
  ...readdirSync('app/conversation').filter(name => {
   if (!name.endsWith('.tsx')) return false;
   const source = readFileSync(`app/conversation/${name}`, 'utf8');

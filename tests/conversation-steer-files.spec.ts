@@ -175,7 +175,7 @@ test('a message the Engine queued waits once after the reply in progress, on eve
  await expect.poll(async()=>(await rowsOf(conversation)).length,{timeout:20000}).toBe(4);
  await drawn(page);
  await page.reload(); await drawn(page);
- await expect(page.locator('.msg[data-author=agent] .steps__toggle')).toHaveText(/1 tool/);
+ await expect(page.locator('.msg[data-author=agent] .steps__toggle:enabled')).toBeVisible();
  const other=await context.newPage();
  await other.goto(`/c/pq-learning/conversations/${conversation}`); await drawn(other);
  await letGo(conversation);

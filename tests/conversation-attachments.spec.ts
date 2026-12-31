@@ -183,6 +183,40 @@ test('a typed @image: line the Engine holds is drawn as the message and its imag
  expect((await page.request.get(file)).status()).toBe(200);
 });
 
+// #5653: a model that reads images itself leaves a placeholder line for each after the lines that name them. The person reads their
+// words and their images alone, as sent and after a reload, and Try again sends both once.
+test('a message with images on a model that reads them is its words and its images, and Try again sends them once',async({page})=>{
+ test.setTimeout(120000);
+ fake.settings.chat.readsImages=true; const failWith=fake.settings.chat.failWith;
+ try {
+  const conversation=await open(page);
+  const lines=/Your copies|\/work\/|\/opt\/data|@image:|\[screenshot|upload_/;
+  const shape=/^Two of our shelves\n\n--- Your copies of the attached files ---\n[^\n]+\n- \S+\n- \S+\n@image:\S+\n@image:\S+\n\[screenshot\]\n\[screenshot\]$/;
+  const sent=page.locator('.msg[data-author=person]').last();
+  const drawn=async()=>{
+   await expect(sent.locator('.bubble--user')).toHaveText('Two of our shelves',{timeout:20000});
+   await expect(sent.locator('.msg-files .file-thumb img')).toHaveCount(2);
+   expect(await sent.innerText()).not.toMatch(lines);
+  };
+  await page.locator('.composer input[type=file]').setInputFiles([{name:'left.png',mimeType:'image/png',buffer:png()},{name:'right.png',mimeType:'image/png',buffer:png()}]);
+  fake.settings.chat.failWith=()=>({code:'auth',error:'The key was refused.',text:'⚠️ This message wasn’t processed.'});
+  const box=page.getByLabel('Message',{exact:true});
+  await box.fill('Two of our shelves'); await box.press('Enter');
+  const again=page.getByRole('button',{name:'Try again'});
+  await expect(again).toBeVisible({timeout:30000}); await drawn();
+  expect((await personRows(conversation)).at(-1)).toMatch(shape);
+  fake.settings.chat.failWith=failWith; const turns=fake.settings.chat.turnImages.length;
+  await again.click();
+  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Two of our shelves',{timeout:30000}); await drawn();
+  // The Engine keeps the failed Turn's row and writes this one's own; the thread draws the message once.
+  expect((await personRows(conversation)).at(-1)).toMatch(shape);
+  await expect(page.locator('.msg[data-author=person]')).toHaveCount(1);
+  expect(fake.settings.chat.turnImages.slice(turns).map(images=>images.length)).toEqual([2]);
+  expect(fake.settings.chat.submitted.at(-1)!.params.text).not.toMatch(/@image:|\[screenshot/);
+  await page.reload(); await drawn();
+ } finally { fake.settings.chat.readsImages=false; fake.settings.chat.failWith=failWith; }
+});
+
 // #1632: an image in a person's row is drawn only from a marker the Engine wrote for an image staged with that message.
 // The pinned Engine keeps no record binding an image to its row beside the row's text (docs/engine-probes/
 // conversation-socket.md line 18.18), so gtmworks's send refuses words that would read back as such a marker: a path

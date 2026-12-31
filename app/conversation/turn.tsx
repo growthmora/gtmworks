@@ -19,7 +19,7 @@ import { citesOf, readableCites } from '@/lib/cites.mjs';
 import { CiteCards } from '@/app/conversation/cites';
 import { SentCarried } from '@/app/conversation/sent-carried';
 import { SentFiles } from '@/app/conversation/sent-files';
-import { isAsked, readAloudable, type ConversationMessage, type MessageReaction } from '@/lib/conversations';
+import { isAsked, readAloudable, type ConversationMessage, type MessageReaction, type RunStep } from '@/lib/conversations';
 import type { Reaction } from '@/lib/message-reactions.mjs';
 import { BoardCards } from '@/app/conversation/board-card';
 import { QuestionsLeft } from '@/app/conversation/question-left';
@@ -117,7 +117,7 @@ type SubagentViews=Parameters<typeof withRelay>[1]|undefined;
 
 // A message's file by its key: a private Conversation's by the Conversation, a Team chat's by the Agent whose chat it is (#4445).
 export const fileHrefOf=(slug:string,chat:'conversation'|'team',id:string)=>(file:{id:number,key?:string})=>`/c/${slug}/files/${chat}/${id}/${file.key??''}`;
-const noSteps={list:[],seconds:null};
+const noSteps:RunStep[]=[];
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 export { queuedBehind };
 
@@ -216,7 +216,7 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
     {/* A Routine's result in the team chat (#1029): the Agent's own output, named as that Routine's. */}
     {message.kind==='routine'&&message.to&&<span className="sender__to"><bdi dir="auto">{t('teamChatRoutineResult',message.to)}</bdi></span>}<ReaderTime at={message.created_at} clock={clock} withDay className="sender__time"/></>}
    // The Turn's thinking (#1487) and its Steps in the order they happened (#5523), as the Engine kept them.
-   work={(!!message.thoughts?.length||!!message.steps?.list.length)&&<TurnWork thoughts={message.thoughts} steps={message.steps??noSteps} c={c} cb={cb} opening={{load:stepLoader(company,names?'team':'conversation',conversationId,message.id,message.steps?.list.length??0)}}
+   work={(!!message.thoughts?.length||!!message.steps?.list.length)&&<TurnWork thoughts={message.thoughts} steps={message.steps?.list??noSteps} c={c} cb={cb} opening={{load:stepLoader(company,names?'team':'conversation',conversationId,message.id,message.steps?.list.length??0)}}
     knowledge={knowledge&&!names?cb('conversationKnowledge',agentName,knowledge):undefined}/>}
    // The reply's words as Markdown (#1474), a link the Agent says still one its person can open (#1133).
    words={(!!message.body||!!message.files?.length)&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} before={before} agent={message.author_name}/>}

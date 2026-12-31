@@ -52,8 +52,7 @@ type RunStepApp={app:string,card:string,connected:boolean};
 // by their short ids. `question` (#5559): the question a call left for a person, by its id alone.
 // `call` (#1475): the open Turn's own name for a live call, which what it opens to is sent under.
 export type RunStep={call?:string,tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,error?:string,sandbox?:true,routine?:RunStepRoutine,webhook?:RunStepWebhook,card?:RunStepCard,whiteboard?:string,whiteboardThings?:string[],question?:number,signIns?:RunStepSignIn[],apps?:RunStepApp[],skills?:SkillOffered[],plugins?:PluginOffered[],signIn?:SignInAsked};
-// `took` (#5523): how long each group of calls took, in order, for a Turn whose thinking parts them into several.
-export type RunSteps={list:RunStep[],seconds:number|null,took?:number[]};
+export type RunSteps={list:RunStep[],seconds:number|null};
 // A file a person sent with a message (#155; design-reference: filesHTML), or an Agent handed over in its reply (#708):
 // its name, the id its own route serves it by, and whether it is a raster image the page draws as a thumbnail.
 // One of a Conversation on the Engine (#880) is served by its `key` instead, read again from the Engine each time it is

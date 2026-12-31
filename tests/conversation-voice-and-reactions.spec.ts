@@ -87,7 +87,7 @@ test('asked by voice in a private Conversation, in Arabic and in English, the Ag
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Here it is.',{timeout:20000});
  // Its Step reads as what was done, never as the tool's name (#4665).
  await page.locator('.msg[data-author=agent]').last().locator('.steps__toggle').click();
- await expect(page.locator('.msg[data-author=agent]').last().locator('.step').first()).toContainText('Recording a voice note');
+ await expect(page.locator('.msg[data-author=agent]').last().locator('.step').first()).toContainText('Recorded a voice note');
  await expect(page.locator('.step').filter({hasText:'gtmworks_'})).toHaveCount(0);
  const english=await hears(page,'Good morning, three things today','ltr');
  expect(english).not.toBe(arabic);
@@ -114,7 +114,7 @@ test('a voice note a person attaches goes to the Agent in both kinds of chat, by
  await expect(reply).toContainText('ميعادكم الحد.',{timeout:20000});
  expect(opened).toHaveLength(1); expect(opened[0]).toMatch(/^@file:.*attachments\/.*رسالة.*\.ogg/);
  await reply.locator('.steps__toggle').click();
- await expect(reply.locator('.step').first()).toContainText('Listening to a recording');
+ await expect(reply.locator('.step').first()).toContainText('Listened to a recording');
  await expect(page.locator('.msg[data-author=person]').last()).toContainText('رسالة صوتية.ogg');
  await page.goto(`/c/pq-learning/team/${lead}`);
  await giveFile(composer,'pick',{name:'call.m4a',type:'audio/mp4',body:'sound'});
@@ -145,7 +145,7 @@ test('the Agent\'s reaction is on the person\'s message while it still works, ch
  await send(page,'Thanks, that worked\nCALL tool_call {"name":"gtmworks_react","arguments":{"emoji":"❤️"}}\nHOLD\nREPLY Glad to hear it.');
  const first=page.locator('.msg[data-author=person]').first();
  await expect(first.getByRole('img',{name:'Lead reacted: Love it'})).toBeVisible({timeout:20000});
- await expect(page.locator('.msg .step').filter({hasText:'gtmworks_'})).toHaveCount(0); await expect(page.locator('main .activity')).not.toContainText('gtmworks_');
+ await expect(page.locator('.msg .step').filter({hasText:'gtmworks_'})).toHaveCount(0); await expect(page.locator('li[data-live] .steps')).not.toContainText('gtmworks_');
  // The Turn is still open: the reply is not in, and nothing says it was cut.
  await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Glad to hear it.'})).toHaveCount(0);
  await expect(page.locator('[data-outcome=unfinished],[data-outcome=cut]')).toHaveCount(0);

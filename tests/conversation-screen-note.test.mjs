@@ -70,6 +70,10 @@ test('what was typed is read for each thing a message carries, and a row without
 test('a preview and a search excerpt show none of the lines the Engine wrote after the words',()=>{
  assert.equal(withoutPreviewedImages(`look at this [Image attached at: ${image}] [screens...`),'look at this');
  assert.equal(withoutPreviewedImages('look at this [Image att...'),'look at this');
+ assert.equal(withoutPreviewedImages(`look at this @image:${image} [screenshot]`),'look at this');
+ assert.equal(withoutPreviewedImages('look at this @image:/opt/da...'),'look at this');
+ assert.equal(withoutPreviewedImages('look at @image:plans/shot.png please'),'look at @image:plans/shot.png please');
+ assert.equal(withoutSnippedImages(`>>>look<<< at this\n@image:${image}\n[screenshot]`),'>>>look<<< at this');
  assert.equal(withoutPreviewedImages('look at this [draft] please'),'look at this [draft] please');
  assert.equal(withoutSnippedImages(`>>>look<<< at this\n\n[Image attached at: ${image}]\n[screenshot]\nBot Screen: this profile's own...`),'>>>look<<< at this');
  // Nobody wrote a match inside them.

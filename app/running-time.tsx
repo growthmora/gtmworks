@@ -1,7 +1,7 @@
 'use client';
 // How long a running Turn or Step has run (#1549; Hermes Desktop's TurnActivityRow and ActivityTimerText): drawn by the
-// live line (app/run-activity.tsx) and by the Step running now (app/run-steps.tsx), counted on the page's own clock from
-// the start its live read named.
+// live line in the reply (app/turn-work.tsx) and by the line of what a Turn waits on (app/run-activity.tsx), counted on the page's own
+// clock from the start its live read named.
 import { useEffect, useState } from 'react';
 
 // How long something running has run (#1549; Hermes Desktop's ActivityTimerText): whole seconds from `since` to now, counted
@@ -16,10 +16,10 @@ function useRunningTime(since?:number,until?:number) {
  },[since,until]);
  return since===undefined?null:Math.max(0,Math.floor(((until??now)-since)/1000));
 }
-// A running time as a clock reads it, the same in both languages: 0:07, 1:12, 1:02:05.
+// A running time, its two largest units: 7s, 1m 12s, 1h 2m.
 const runningClock=(seconds:number)=>{
- const hours=Math.floor(seconds/3600); const minutes=Math.floor(seconds%3600/60); const rest=String(seconds%60).padStart(2,'0');
- return hours?`${hours}:${String(minutes).padStart(2,'0')}:${rest}`:`${minutes}:${rest}`;
+ const hours=Math.floor(seconds/3600); const minutes=Math.floor(seconds%3600/60);
+ return hours?`${hours}h ${minutes}m`:minutes?`${minutes}m ${seconds%60}s`:`${seconds}s`;
 };
 // The time drawn: left to right in either direction, its digits Latin as the catalogue's numbers are, named in words on hover.
 // `quiet`: read by sight only, so a live region it sits in is not told a new number each second.

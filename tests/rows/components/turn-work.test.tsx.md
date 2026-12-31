@@ -1,9 +1,12 @@
 file: `components/turn-work.test.tsx`
-promise: A Turn draws its thinking and its groups of calls in the order they happened, live and once the reply is in (#5523).
-promise: The newest group stands open while the Agent works, the ones before it fold, and one the person opened, closed or opened a Step in stays as they left it, on the same elements (#5523).
-promise: A Turn of 120 model calls is as tall as one of ten, its earlier stretches behind one line that opens to them, and one group of a hundred calls stands open on its newest five (#5523).
-promise: What the person pressed stays in sight when a steer cuts the Turn, and showing the earlier Steps leaves the focus on the group (#5523).
-runtime: 1.2 s
-also guarded by: turn-order.test.mjs (the order read from the rows)
+promise: What an Agent did in a Turn is one line over its reply (#5660): closed at rest, it says what was done by kind and what failed, or how long the Agent thought; while the Agent works it says what it does now, told to a screen reader once, and becomes the summary in the same place, the words under it not moved.
+promise: It opens to one card, a row for each thought and call in the order they happened, "Failed" the only state said; a long thought is one line until pressed, and a failed call opens to its error (#5523, #5660).
+promise: While a provider, the summary of the earlier conversation or the person holds the Turn, the line under the transcript alone says so (#5660).
+promise: A card opened while the Agent works shows its newest rows, no taller for eighty calls more, and stays open, with what was opened in it, as calls come, when a steer cuts the Turn and once the reply lands, on the same elements (#5124, #5523, #5660).
+promise: On a phone the line and its rows are 44px to press and one line each, in both directions (#5660).
+runtime: 3 s
+also guarded by: conversation-work.test.mjs (the words and the rows)
+also guarded by; turn-order.test.mjs (the order read from the Engine's rows)
 also guarded by; team-chat.spec.ts, conversation-socket.spec.ts (live, after a reload and stored, in a real page)
 decision: new (#5523)
+decision, rewritten (#5660)

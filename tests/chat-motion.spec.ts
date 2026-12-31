@@ -87,10 +87,10 @@ test('in a Conversation the sent message and the reply rise once, the working li
   const mine=page.locator('.turn--user').filter({hasText:text});
   await expect(mine).toBeVisible();
   expect(await motionOf(mine)).toEqual(rises);
-  // While Lead works, the live line's words breathe (#646): its Turn has made no call yet.
-  await expect(page.locator('.activity .shimmer')).toHaveText('Thinking…',{timeout:20000});
-  await expect(page.locator('.activity .activity__who')).toHaveText('Lead');
-  expect(await motion(page,'.activity .shimmer')).toEqual(breathes);
+  // While Lead works, the mark before the line in its reply breathes (#646, #5660): its Turn has made no call yet.
+  await expect(page.locator('li[data-live] .steps__said')).toHaveText('Thinking',{timeout:20000});
+  await expect(page.locator('li[data-live] .sender')).toContainText('Lead');
+  expect(await motion(page,'li[data-live] .steps__toggle .dot')).toEqual(breathes);
   await expect.poll(()=>!!heldWith(text)).toBe(true);
   fake.settings.chat.release(heldWith(text)!.live);
   // The Turn is over for the page once gtmworks's server has read its end, which the Engine's frames reach after the Engine
@@ -132,16 +132,16 @@ test('in a Conversation the sent message and the reply rise once, the working li
  } finally { releaseAll(); }
 });
 
-test('with reduced motion the working line\'s words are still and fully drawn',async({browser})=>{
+test('with reduced motion the working line\'s mark is still and fully drawn',async({browser})=>{
  test.setTimeout(90000);
  const context=await browser.newContext({reducedMotion:'reduce'}); const page=await context.newPage();
  try {
   await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
   await page.getByLabel('Message',{exact:true}).fill('Plan the week\nDELAY 60');
   await page.getByRole('button',{name:'Send',exact:true}).click();
-  await expect(page.locator('.activity .shimmer')).toHaveText('Thinking…',{timeout:20000});
-  await expect(page.locator('.activity .activity__who')).toHaveText('Lead');
-  expect(await page.locator('.activity .shimmer').evaluate(element=>[getComputedStyle(element).animationName,getComputedStyle(element).opacity])).toEqual(['none','1']);
+  await expect(page.locator('li[data-live] .steps__said')).toHaveText('Thinking',{timeout:20000});
+  await expect(page.locator('li[data-live] .sender')).toContainText('Lead');
+  expect(await page.locator('li[data-live] .steps__toggle .dot').evaluate(element=>[getComputedStyle(element).animationName,getComputedStyle(element).opacity])).toEqual(['none','1']);
   expect(await page.locator('.send-fly').count()).toBe(0);
  } finally { releaseAll(); await context.close(); }
 });

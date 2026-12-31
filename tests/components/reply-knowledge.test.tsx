@@ -8,7 +8,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 
 // #2064, placed by #2476: a Conversation says the Company knowledge its Agent is given as one line, the pages that hold text
-// in the pages' order and the interface's language. It is a detail of the newest reply, the first row of its steps fold,
+// in the pages' order and the interface's language. It is a detail of the newest reply, the first row of the card its work opens to,
 // never drawn under the thread. It is current Company knowledge, read as its own Engine-backed part after the page, never
 // a claim about what a finished reply used.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
@@ -38,21 +38,21 @@ const drawn = (pages: string[] | 'refused', shown: ConversationRecord = record) 
 
 const opening = async (screen: Awaited<ReturnType<typeof drawn>>) => { await page.elementLocator(screen.container.querySelector('.steps__toggle')!).click(); };
 
-test('the Agent\'s current Company knowledge is the first row of the newest reply\'s opened steps', async () => {
+test('the Agent\'s current Company knowledge is the first row of the newest reply\'s opened card', async () => {
  const en = await drawn(['products', 'voice']);
  const line = en.getByText('Mona reads the Company knowledge: Brand voice and Products and prices');
  await expect.element(en.getByText('Here is the post.')).toBeVisible();
- await expect.element(line).not.toBeVisible();
- expect(en.getByRole('button', { name: /Used 2 tools/ }).element().textContent, 'the line is no tool: the count is unchanged').toContain('Used 2 tools');
+ await expect.element(line).not.toBeInTheDocument();
+ expect(en.container.querySelector('.steps__toggle')?.textContent, 'the line is no tool: what was done is unchanged').toBe('Searched the web, read a file');
  await opening(en);
  await expect.element(line).toBeVisible();
- expect(line.element().closest('li')?.parentElement, 'the first row of the fold').toBe(en.container.querySelector('.steps__list'));
+ expect(line.element().closest('li')?.parentElement, 'the first row of the card').toBe(en.container.querySelector('.steps__list'));
  expect(line.element().closest('li')?.previousElementSibling).toBeNull();
  expect(en.container.querySelector('.turns + .bnote, .chat > .bnote'), 'nothing under the thread').toBeNull();
  await en.unmount();
 });
 
-test('a reply with no steps fold, or an older reply, carries no knowledge line', async () => {
+test('a reply with no steps, or an older reply, carries no knowledge line', async () => {
  const bare = await drawn(['voice'], { ...record, messages: [record.messages[0], { ...record.messages[1], steps: undefined }] });
  await expect.element(bare.getByText('Here is the post.')).toBeVisible();
  await settled(1);
@@ -64,7 +64,8 @@ test('a reply with no steps fold, or an older reply, carries no knowledge line',
  const two = await drawn(['voice'], later);
  await expect.element(two.getByText('Shorter post.')).toBeVisible();
  await settled(2);
- expect(two.getByText(/Company knowledge/).elements(), 'only the newest reply\'s fold').toHaveLength(1);
+ for (const each of two.container.querySelectorAll<HTMLButtonElement>('.steps__toggle')) await page.elementLocator(each).click();
+ expect(two.getByText(/Company knowledge/).elements(), 'only the newest reply\'s card').toHaveLength(1);
  expect(two.getByText(/Company knowledge/).element().closest('[data-reply]')?.getAttribute('data-reply')).toBe('4');
 });
 
