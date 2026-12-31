@@ -94,21 +94,23 @@ for(const width of [1920,390,360]) {
   const rows=page.locator('.steps__list').first().locator('.step');
   await expect(rows).toHaveCount(19);
 
-  // Each step's status reads in full: "Done" or "Failed", cut by nothing.
+  // Each failed step says so in full, cut by nothing, and no other says a state (#5660).
   const edge=(await page.locator('.transcript__col').boundingBox())!;
   const states=await page.locator('.steps__list').first().locator('.step__state').evaluateAll((elements,edge)=>elements.map(element=>{
    const box=element.getBoundingClientRect();
    return {text:element.textContent?.trim(),clipped:element.scrollWidth>element.clientWidth||box.right>edge.right+0.5||box.left<edge.left-0.5};
   }),{left:edge.x,right:edge.x+edge.width});
-  expect(states.map(state=>state.text)).toEqual(calls.map((_,n)=>failed(n)?words.stepFailed:words.stepDone));
+  expect(states.map(state=>state.text)).toEqual(calls.flatMap((_,n)=>failed(n)?[words.stepFailed]:[]));
   expect(states.filter(state=>state.clipped),'a status clipped').toEqual([]);
 
-  // The list keeps to the Conversation's column, and an error line wraps inside it, whole.
+  // The card keeps to the Conversation's column, and an error, once its step is opened, wraps inside it, whole.
   const column=(await page.locator('.transcript__col').boundingBox())!;
   const list=(await page.locator('.steps__list').first().boundingBox())!;
   expect(list.x,'the list starts inside the column').toBeGreaterThanOrEqual(column.x-0.5);
   expect(list.x+list.width,'the list ends inside the column').toBeLessThanOrEqual(column.x+column.width+0.5);
-  const errors=await page.locator('.steps__list').first().locator('.step__error').evaluateAll(elements=>elements.map(element=>{
+  for(const row of await page.locator('.steps__list').first().locator('.step--failed .step__open').all()) await row.click();
+  await expect(page.locator('.steps__list').first().locator('.sdet__sum--fail')).toHaveCount(4,{timeout:20000});
+  const errors=await page.locator('.steps__list').first().locator('.sdet__sum--fail span').evaluateAll(elements=>elements.map(element=>{
    const box=element.getBoundingClientRect(); const style=getComputedStyle(element);
    return {text:element.textContent,left:box.left,right:box.right,clipped:element.scrollWidth>element.clientWidth,nowrap:style.whiteSpace==='nowrap'||style.textOverflow==='ellipsis'};
   }));
@@ -121,7 +123,9 @@ for(const width of [1920,390,360]) {
    expect(error.right).toBeLessThanOrEqual(column.x+column.width+0.5);
   }
 
-  // A failed Step opens beneath its name, its state and its error, at every width from the widest page (#4474).
+  for(const row of await page.locator('.steps__list').first().locator('.step--failed .step__open').all()) await row.click();
+
+  // A failed Step opens beneath its name and its state, at every width from the widest page (#4474).
   await expect(rows.first()).toHaveClass(/step--failed/);
   await opensBeneath(page,rows.first(),width===1920?undefined:[[width,900]]);
   await page.setViewportSize({width,height:900});

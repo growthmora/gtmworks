@@ -25,7 +25,7 @@ const hours = 3600_000;
 const dayOf = (at: number) => new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'short' }).format(at);
 const note = (outcome: string) => document.querySelector(`.note[data-outcome="${outcome}"]`);
 
-test('the working line says the Engine\'s wait in place of "Thinking", and goes back once it ends', async () => {
+test('the working line says the Engine\'s wait in place of "Thinking", which the reply\'s own line says again once it ends', async () => {
  const wait = 'rate limited — resets in ~3d 6h, retrying in 600s (attempt 1/3)';
  const chat = (said: string) => page(<ConversationTurns slug="pq-learning" company="co-1" record={working} writer asked={() => {}} live={{ view: null, reply: '', working: true, wait: said }}/>);
  const screen = await render(chat(wait));
@@ -33,8 +33,8 @@ test('the working line says the Engine\'s wait in place of "Thinking", and goes 
  expect(document.querySelector('.activity')?.textContent, 'no "Thinking" over a wait').not.toMatch(/Thinking/);
  expect(document.querySelector('.activity__wait')?.getAttribute('dir')).toBe('auto');
  await screen.rerender(chat(''));
- await expect.poll(() => document.querySelector('.activity')?.textContent).not.toContain(wait);
- expect(document.querySelector('.activity__wait')).toBeNull();
+ await expect.poll(() => document.querySelector('.activity')).toBeNull();
+ expect(document.querySelector('li[data-live] .steps__toggle')?.textContent).toBe('Thinking');
 });
 
 // #3194: the chat's Run waiting in the Engine's retry reports so to every live face of its Agent on the page, which then

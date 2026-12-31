@@ -373,7 +373,7 @@ test('after Regenerate whose read failed, a reload draws none of the rows it cut
  // The cut's own read failed before the reload: the cut was asked, and its page was forgotten.
  await expect(page.locator('[data-outcome=refresh]')).toBeVisible({timeout:20000});
  // The Turn the Regenerate started is over: a reload while it is open draws the message it answers, which is no row the cut took.
- await expect(page.locator('.activity[data-live]')).toHaveCount(0,{timeout:20000});
+ await expect(page.locator('.convo-status[data-live], li[data-live]')).toHaveCount(0,{timeout:20000});
  // The reload's own reads fail too, the server's read of the session as it draws the page included (#3028).
  fake.settings.messagesFail=()=>true;
  await page.reload();
@@ -429,4 +429,18 @@ test('a refused Regenerate still reads the session once and starts no new genera
  await expect(page.locator('[data-outcome=refresh]')).toHaveCount(0,{timeout:20000});
  await expect(replies(page)).toHaveCount(3);
  await page.unroute(reads);
+});
+
+// A message the Engine compacted out of its history is past every rewind: its Edit is off and says so, never a press that
+// answers as if another tab changed the message.
+test('Edit is off, with its reason, on a message the Engine compacted',async({page})=>{
+ test.setTimeout(150000);
+ const conversation=await fresh();
+ await threeTurns(page,conversation);
+ const stored=String((await list(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
+ for(const row of (fake.settings.sessions.get(stored)?.messages??[]).slice(0,2) as {compacted?:number}[]) row.compacted=1;
+ await page.reload();
+ const off=said(page).nth(0).getByRole('button',{name:'Can’t be edited: the Agent’s Engine compacted this part of the Conversation.'});
+ await expect(off).toBeDisabled({timeout:20000});
+ await expect(said(page).nth(2).getByRole('button',{name:'Edit',exact:true})).toBeEnabled();
 });

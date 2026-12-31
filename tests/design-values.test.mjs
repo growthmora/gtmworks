@@ -528,7 +528,6 @@ function rawValueExceptions() {
     ['app/shell.css', '.gw .opt__key', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset'],
     ['app/shell.css', '.gw .opt--static:hover .opt__key', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset'],
     ['app/shell.css', '.gw .reply-card .chip', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
-    ['app/shell.css', '.gw .step__dot', 'box-shadow', '0 0 0 2px var(--gw-bg-chrome)'],
   ];
 }
 

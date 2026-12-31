@@ -5,7 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import en from '@/lib/messages/card-window.en.json';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import { changeCard, type ChangeAnswer } from './card-move';
-import { undoTarget } from '@/lib/board-columns.mjs';
+import { undoSeen, undoTarget } from '@/lib/board-columns.mjs';
 import { saveKey } from '@/lib/save-key';
 import { toast } from './toast';
 import type { BoardAnswer } from './card-window';
@@ -52,6 +52,9 @@ export async function runTriage(company:string,card:string,action:'specify'|'dec
  return {body,changed:false,gone,say:{ok:false,text:body?.error==='cardNotTriage'?c('cwTriageNotTriage'):c('cwActionFailed')}};
 }
 
+/** The words for a move the Task window asked for and was not made, by the route's error. */
+export const moveSaid=(error:string|undefined)=>error==='cardMoveWaits'?'cwActionWaits':error==='cardMoveRefused'?'cwActionRefused':error==='cardChanged'?'cwActionStale':'cwActionFailed';
+
 /** Which of the Task window's status acts Hermes leaves enabled for a Task in `column`: Unblock by hand is Ready. */
 const statusActs=(column:string)=>({
  triage:column!=='triage',ready:column!=='ready',block:['running','ready'].includes(column),unblock:column==='blocked',complete:['running','ready','blocked'].includes(column),
@@ -73,24 +76,25 @@ export function StatusActions({company,board=boardChoice(company),card,c,columnN
   const ok=await back(now);
   toast(ok?c('cwUndone'):t('boardUndoRefused'),ok?undefined:{icon:'x'});
  })()}});
- const moveBack=async(to:string)=>{ const answer=await changeCard(company,card.id,{column:to,fromWindow:true},board); if(answer.ok) onDone(answer as BoardAnswer); return answer.ok; };
+ const moveBack=async(to:string,was:string|null)=>{ const answer=await changeCard(company,card.id,{column:to,...was?{was}:{},fromWindow:true},board); if(answer.ok) onDone(answer as BoardAnswer); return answer.ok; };
  const [triaging,setTriaging]=useState<'specify'|'decompose'|null>(null); const [triaged,setTriaged]=useState<{ok:boolean,text:string}|null>(null);
  const [busy,setBusy]=useState(false); const [completing,setCompleting]=useState(false); const [summary,setSummary]=useState(''); const [said,setSaid]=useState('');
  const column=card.column??''; const enabled=statusActs(column);
  const act=async(change:{column:string,summary?:string})=>{
   if(busy) return;
   setBusy(true); setSaid('');
-  const answer=await changeCard(company,card.id,{...change,fromWindow:true},board);
+  const answer=await changeCard(company,card.id,{...change,...column?{was:column}:{},fromWindow:true},board);
   setBusy(false);
   if(answer.ok) {
    setCompleting(false); setSummary(''); onDone(answer as BoardAnswer);
    const landed=landedOf(answer,card.id)??change.column;
    const back=undoTarget(answer.manual?{manual:answer.manual}:null,landed,column);
-   if(back) offerUndo(c('cwMovedTo',columnName(landed)),now=>now.column===landed,()=>moveBack(back));
+   if(back) offerUndo(c('cwMovedTo',columnName(landed)),now=>undoSeen(landed).includes(now.column??''),now=>moveBack(back,now.column));
    return;
   }
-  setSaid(c(answer.error==='cardMoveWaits'?'cwActionWaits':answer.error==='cardMoveRefused'?'cwActionRefused':'cwActionFailed'));
-  if(answer.error==='cardNotFound') onDone({});
+  setSaid(c(moveSaid(answer.error)));
+  // Gone, or moved since the window drew it: read again, so it is shown as it is.
+  if(answer.error==='cardNotFound'||answer.error==='cardChanged') onDone({});
  };
  // Specify and Decompose run the Engine's model, which can take a while: the button says so and the others wait.
  const triage=async(action:'specify'|'decompose')=>{
@@ -107,7 +111,7 @@ export function StatusActions({company,board=boardChoice(company),card,c,columnN
    if(now.title!==before.title) steps.push(changeCard(company,card.id,{title:before.title,was:now.title},board));
    if(now.description!==before.description) steps.push(changeCard(company,card.id,{description:before.description,was:now.description},board));
    const done=await Promise.all(steps);
-   const moved=now.column!=='triage'?await moveBack('triage'):true;
+   const moved=now.column!=='triage'?await moveBack('triage',now.column):true;
    if(done.length) onDone(done.at(-1) as BoardAnswer);
    return done.every(one=>one.ok)&&moved;
   });
@@ -117,7 +121,7 @@ export function StatusActions({company,board=boardChoice(company),card,c,columnN
    const landed=landedOf(body,card.id)??card.column;
    offerUndo(c('cwDecomposedShort'),now=>now.column===landed,async now=>{
     const archived=made.length?await fetch(`/api/board/archive?${boardQuery(company,board)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,cards:made,stop:true})}).then(response=>response.ok,()=>false):true;
-    const moved=now.column!=='triage'?await moveBack('triage'):true;
+    const moved=now.column!=='triage'?await moveBack('triage',now.column):true;
     return archived&&moved;
    });
   }

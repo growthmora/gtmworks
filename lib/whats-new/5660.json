@@ -1,0 +1,5 @@
+{
+ "issue": 5660,
+ "date": "2026-12-31",
+ "en": { "title": "What an Agent did is one line over its reply", "body": "While it works, the line says what it does now and for how long. Then it says what was done, such as “Ran 3 commands, read 2 files”, and opens to every thought and step in order." }
+}

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { engineServing, modelAccess } from './engine-records.mjs';
 import { chatOf } from '../lib/engine/turns/chats.mjs';
+import { choose } from '../lib/engine/turns/choice.mjs';
+import { listed } from '../lib/engine/turns/model.mjs';
 import { retryOffer } from '../lib/engine/turns/retry.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { offerOf } from '../lib/conversation-start.mjs';
@@ -198,6 +200,39 @@ test('what the Providers offer is read only for a session that is not on its Age
   assert.equal(moved.state,'started');
   assert.equal(asked,1,'read for a session its Agent\'s model has left behind');
  } finally { Object.assign(profile,kept); }
+});
+
+// #5633: a pick makes a session off its Agent's model ordinary, so its messages do not each wait for every Provider's list.
+test('a session on another served model reads the list once for its messages, and again after its time, a pick or a failed Turn; a Provider switched off meanwhile still moves it first',async()=>{
+ const at=await onPaid({lists:namesake}); const kept=listed.for;
+ try {
+  at.change({off:false});
+  let lists=0; const counted=async()=>{ const offer=await offerNow(); return {off:offer.off,offered:()=>{ lists++; return offer.offered(); }}; };
+  const engineLists=()=>at.engine.settings.managed.filter(call=>String(call.path).startsWith('/api/model/options')).length;
+  const says=async text=>{ const {turn}=await sendTurn({conversation:at.conversation,text,offer:await counted()}); return (await endOf(at.conversation,turn)).outcome; };
+  const connection={address:at.engine.address,managementAddress:at.engine.managementAddress,key:KEY,profile:companyProfile(company)};
+  const picks=async()=>assert.equal((await choose(connection,{conversation:at.conversation,session:chatOf(at.conversation).stored,key:'model',value:`${paid.provider}/${paid.model}`,offered:rows=>rows})).state,'saved');
+  await picks();
+  assert.equal(await says('REPLY one'),'done');
+  const read=engineLists();
+  assert.deepEqual([await says('REPLY two'),await says('REPLY three'),lists,engineLists()-read],['done','done',1,0]);
+  // Past its time.
+  listed.for=0; await says('REPLY four'); assert.equal(lists,2);
+  listed.for=kept; await says('REPLY five'); assert.equal(lists,2);
+  // A Turn that failed on its model.
+  const failWith=at.engine.settings.chat.failWith;
+  at.engine.settings.chat.failWith=()=>({code:'auth',error:noProviderError,text:'⚠️ This message wasn’t processed.'});
+  assert.equal(await says('REPLY six'),'failed');
+  at.engine.settings.chat.failWith=failWith;
+  await says('REPLY seven'); assert.equal(lists,3);
+  // A pick.
+  await picks();
+  await says('REPLY eight'); assert.equal(lists,4);
+  assert.deepEqual(at.engine.settings.chat.modelSets.map(set=>set.model),[paid.model,paid.model],'nothing but the picks moved it');
+  at.change();
+  assert.equal(await says('REPLY nine'),'done');
+  assert.deepEqual([at.engine.settings.chat.modelSets.at(-1).model,at.live().model],[other.model,other.model],'moved before the next message');
+ } finally { listed.for=kept; await at.engine.close(); }
 });
 
 // #4544: nobody is there at the reset to press again, so the Engine's own list, which names a switched-off provider too, does not do.

@@ -46,7 +46,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
  const [details,setDetails]=useState<ReadonlyMap<string,StepDetail>>(()=>new Map());
  const [reply,setReply]=useState('');
  const [thoughts,setThoughts]=useState<readonly Thought[]>([]);
- const [thinking,setThinking]=useState(false);
+ const [writing,setWriting]=useState(false);
  const [wait,setWait]=useState('');
  const [summing,setSumming]=useState(false);
  const [working,setWorking]=useState(false);
@@ -61,7 +61,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
   const stopped=new AbortController();
   // What is drawn of the open Turn's thinking and words, which a read of it from its start in another process has yet to reach.
   let drawn={thought:'',said:''};
-  const clear=()=>{ drawn={thought:'',said:''}; setView(null); setDetails(new Map()); setReply(''); setThoughts([]); setThinking(false); setWait(''); setSumming(false); setWorking(false); setAsking([]); };
+  const clear=()=>{ drawn={thought:'',said:''}; setView(null); setDetails(new Map()); setReply(''); setThoughts([]); setWriting(false); setWait(''); setSumming(false); setWorking(false); setAsking([]); };
   const rest=(ms:number)=>new Promise<void>(resolve=>{ const timer=setTimeout(resolve,ms); stopped.signal.addEventListener('abort',()=>{ clearTimeout(timer); resolve(); },{once:true}); });
   const read=async()=>{
    // `moved` (#4494): another process of gtmworks's server holds the chat from here on. It is read there at once, and what is
@@ -115,9 +115,9 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
        else if('wait' in line&&typeof line.wait==='string') { setWait(line.wait); if(line.wait) setWorking(true); }
        else if('summing' in line) { setSumming(line.summing===true); if(line.summing) setWorking(true); }
        else if('detail' in line&&line.detail&&typeof line.detail==='object') { const {call,...detail}=line.detail as {call:string}&StepDetail; setDetails(now=>new Map(now).set(call,detail)); }
-       else if('thought' in line&&typeof line.thought==='string') { thoughtSaid+=line.thought; thought=withThought(thought,line as LiveThought); if(caughtUp(thoughtSaid,drawn.thought)) { drawn.thought=thoughtSaid; setThoughts(thought); } setThinking(!('over' in line)); setWait(''); setSumming(false); setWorking(true); }
-       else if('delta' in line&&typeof line.delta==='string') { said+=line.delta; if(caughtUp(said,drawn.said)) { drawn.said=said; setReply(said); } setThinking(false); setWait(''); setSumming(false); setWorking(true); }
-       else if('steps' in line) { const next=line as LiveView; setWait(''); setSumming(false); if(next.steps.length||next.now) setThinking(false); setView(before=>onThisClock(next,before)); setWorking(true); }
+       else if('thought' in line&&typeof line.thought==='string') { thoughtSaid+=line.thought; thought=withThought(thought,line as LiveThought); if(caughtUp(thoughtSaid,drawn.thought)) { drawn.thought=thoughtSaid; setThoughts(thought); } if(!('over' in line)) setWriting(false); setWait(''); setSumming(false); setWorking(true); }
+       else if('delta' in line&&typeof line.delta==='string') { said+=line.delta; if(caughtUp(said,drawn.said)) { drawn.said=said; setReply(said); } setWriting(!('over' in line)); setWait(''); setSumming(false); setWorking(true); }
+       else if('steps' in line) { const next=line as LiveView; setWait(''); setSumming(false); if(next.steps.length||next.now) setWriting(false); setView(before=>onThisClock(next,before)); setWorking(true); }
       }
      }
     } catch { if(stopped.signal.aborted) return; }
@@ -135,5 +135,5 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
   return ()=>{ stopped.abort(); };
  },[company,agent]);
 
- return {view,reply,thoughts,thinking,wait,summing,working,details,asking,settle,shelf,setShelf};
+ return {view,reply,thoughts,writing,wait,summing,working,details,asking,settle,shelf,setShelf};
 }

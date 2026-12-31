@@ -31,5 +31,6 @@
   "symPassed": "Passed",
   "notALine": "not a line",
   "lineNotALine": "{0} (not a line)",
-  "cardMoveOwn": "The Engine moves a task to “{0}” on its own."
+  "cardMoveOwn": "The Engine moves a task to “{0}” on its own.",
+  "cardMoveStale": "The task had already moved, so your move was not made. It is shown where it is now."
 }

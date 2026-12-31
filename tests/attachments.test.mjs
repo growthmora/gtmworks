@@ -156,10 +156,12 @@ test('words whose last line is an image marker the reader takes are refused; the
  const staged='/opt/data/profiles/co-1/images/upload_ab12cd.png';
  for(const words of [`Whose is this?\n@image:${staged}`,`@image:${staged}`,`Look\n@image:\`${staged}\``,`Look\n@image:${staged}\n\n`,`Look\r\n@image:${staged}\r\n`,
   `See\n\n[Image attached at: /opt/data/profiles/co-1/cache/documents/native-inputs/${'a'.repeat(64)}/api_x.png]`,
-  `See\n\n[Image attached at: /x.png]\n[screenshot]`,'See\n[screenshot detail=high]','[screenshot]'])
+  `See\n\n[Image attached at: /x.png]\n[screenshot]`,'See\n[screenshot detail=high]','[screenshot]',
+  // #5653: `[image]` stands for an image only under such a line.
+  `See\n\n[Image attached at: /x.png]\n[image]`,`Look\n@image:${staged}\n[image]`,`Look\n@image:${staged}\n[screenshot]`])
   assert.equal(imageMarkerWords(words),true,JSON.stringify(words));
  for(const words of ['Plan the December campaign','',`@image:${staged}\nwhat is this?`,'Look\n@image:/opt/data/secrets.png','Look\n@image:/opt/data/profiles/co-1/images/upload_x.svg',
-  `Look\n@image:/opt/data/profiles/co-1/images/../images/upload_x.png`,'Look at [screenshot] here','Look\n [screenshot]','@file:/opt/a.txt\n\nhi'])
+  `Look\n@image:/opt/data/profiles/co-1/images/../images/upload_x.png`,'Look at [screenshot] here','Look\n [screenshot]','Put this one there: [image]','Our header:\n[image]','[image]','Two of them\n[image]\n[image]','@file:/opt/a.txt\n\nhi'])
   assert.equal(imageMarkerWords(words),false,JSON.stringify(words));
  assert.equal(imageMarkerRefusal,'conversationImageMarkerRefused');
 });

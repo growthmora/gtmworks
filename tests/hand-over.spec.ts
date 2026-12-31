@@ -176,7 +176,9 @@ test('on a phone each thing\'s visible menu opens the window, whole on the scree
   for(const one of await windowOf(page).getByRole('button').all()) expect((await one.boundingBox())!.height,name).toBeGreaterThanOrEqual(43.5);
   const path=testInfo.outputPath(`${name}.png`); await page.screenshot({path}); await testInfo.attach(name,{path,contentType:'image/png'}); await windowOf(page).getByRole('button',{name:'Close'}).tap(); await expect(windowOf(page)).toHaveCount(0); };
  await signIn(page,'omar@example.com',`/c/${slug}/work/whiteboards`); await nodeBoard(page,arabic);
- await page.locator('.wb-node').filter({hasText:arabic}).tap(); await page.getByRole('toolbar',{name:'Node tools'}).getByRole('button',{name:'Hand to an Agent'}).tap(); await opened('node');
+ // With Hand to an Agent in it, every button of the node's bar is on the screen, on the central node and on another.
+ for(const title of ['Opening',arabic]) { await page.locator('.wb-node').filter({hasText:title}).tap(); const tools=page.getByRole('toolbar',{name:'Node tools'}); await expect(tools.getByRole('button',{name:'Hand to an Agent'})).toBeVisible(); for(const one of await tools.getByRole('button').all()) { const box=(await one.boundingBox())!; expect(box.x+box.width,await one.getAttribute('aria-label')??'').toBeLessThanOrEqual(390); } }
+ await page.getByRole('toolbar',{name:'Node tools'}).getByRole('button',{name:'Hand to an Agent'}).tap(); await opened('node');
  const task=await taskMade(); const {card}=await cardMade(page); await page.goto(`/c/${slug}/work/kanban?card=${task}`); await page.locator('.cw .cw-more button').first().tap(); await page.getByRole('menuitem',{name:'Hand to an Agent'}).or(page.getByRole('button',{name:'Hand to an Agent'})).first().tap(); await opened('task');
  await page.goto(`/c/${slug}/plan/c/${card}`); const frame=page.frameLocator('iframe[src*="/plan/addon"]');
  await frame.locator('.card-tools [data-focus="actions"]').tap(); await frame.locator('[data-focus="hand-over"]').tap(); await opened('card');

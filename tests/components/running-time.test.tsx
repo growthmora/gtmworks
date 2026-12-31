@@ -10,9 +10,9 @@ import type { StepDetail } from '@/lib/step-detail.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-// #1549: while a Turn runs, the live line counts how long it has run, and the Step running now counts its own time, so a
-// person never takes a long Turn for one that stopped. The page counts from the Turn's start its live read names, so a
-// page opened mid-Turn shows the Turn's true time; the count stops at the Turn's end.
+// #1549, #5660: while a Turn runs, the line in its reply counts how long what it says now has run: the call made now, else the thinking,
+// since the Turn began or its last call ended, so a person never takes a long Turn for one that stopped. The page counts from the
+// start its live read names, so a page opened mid-Turn shows the true time; the count goes with the Turn's end.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
@@ -26,61 +26,54 @@ const landed: ConversationRecord = { ...working, pending: false, canStop: false,
 const page = (children: ReactNode) => <><div><div className="gw"><div className="chat">{children}</div></div></div></>;
 const chat = (record: ConversationRecord, view: LiveRun | null, details?: Map<string, StepDetail>) => page(
  <ConversationTurns slug="pq-learning" company="co-1" record={record} writer asked={() => {}} live={{ view, reply: '', working: record.pending, ...(details ? { details } : {}) }}/>);
-const time = () => document.querySelector('.activity .activity__time');
-const stepTime = () => document.querySelector('li[data-live] .step__time');
+const time = () => document.querySelector('li[data-live] .steps__time');
+const saying = () => document.querySelector('.steps__said')?.textContent;
 // The clock the page counts on: Date and the count's interval are the test's; the waits of `expect.poll` stay real.
 const fakeClock = () => vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date(at) });
 
-test.each([
- ['en', 'Writing the reply…', 'Working for 1:13'],
-] as const)('in the %s interface, the live line shows how long the Turn has run, grows each second and stops at its end', async (language, writing, title) => {
+test('the live line shows how long the Agent has thought, grows each second and goes at the Turn\'s end', async () => {
  fakeClock();
- const view: LiveRun = { run: 'run_1', steps: [{ tool: 'skills_list', preview: null, state: 'done' }], now: null, since: Date.now() - 72_000 };
+ const view: LiveRun = { run: 'run_1', steps: [], now: null, since: Date.now() - 72_000 };
  const screen = await render(chat(working, view));
- await expect.poll(() => time()?.textContent).toBe('1:12');
- expect(document.querySelector('.activity__t')?.textContent).toBe(writing);
+ await expect.poll(() => time()?.textContent).toBe('1m 12s');
+ expect(saying()).toBe('Thinking');
  // Left to right in both directions, and never told to the live region each second.
  expect(time()?.querySelector('bdi')?.getAttribute('dir')).toBe('ltr');
  expect(time()?.getAttribute('aria-hidden')).toBe('true');
+ expect(document.querySelector('li[data-live] [role=status]')?.textContent).toBe('Thinking');
  vi.advanceTimersByTime(1000);
- await expect.poll(() => time()?.textContent).toBe('1:13');
- expect(time()?.getAttribute('title')).toBe(title);
- vi.advanceTimersByTime(60_000);
- await expect.poll(() => time()?.textContent).toBe('2:13');
- // Its end was read: the count stops there while the reply is read.
+ await expect.poll(() => time()?.textContent).toBe('1m 13s');
+ expect(time()?.getAttribute('title')).toBe('Working for 1m 13s');
  await screen.rerender(chat(working, { ...view, until: Date.now() }));
- vi.advanceTimersByTime(5000);
- await expect.poll(() => time()?.textContent).toBe('2:13');
+ await expect.poll(time).toBeNull();
 });
 
-test('a Turn whose start is not known shows no time, and a long one counts its hours', async () => {
+test('what started at a time not known shows none, and a long one counts its hours', async () => {
  fakeClock();
  const screen = await render(chat(working, { run: 'run_1', steps: [], now: null }));
- await expect.poll(() => document.querySelector('.activity__t')?.textContent).toBe('Thinking…');
+ await expect.poll(saying).toBe('Thinking');
  expect(time()).toBeNull();
  await screen.rerender(chat(working, { run: 'run_1', steps: [], now: null, since: Date.now() - 3_725_000 }));
- await expect.poll(() => time()?.textContent).toBe('1:02:05');
+ await expect.poll(() => time()?.textContent).toBe('1h 2m');
 });
 
-test.each([
- ['en', 'Running', 'Running for 0:09'],
-] as const)('in the %s interface, the Step running now counts its own time, and the finished reply reads Used N tools and its time as before', async (language, running, title) => {
+test('the call made now counts its own time, the thinking after it since it ended, and the finished reply none', async () => {
  fakeClock();
  const now = { call: 'call_1', tool: 'terminal', preview: 'ls /work', since: Date.now() - 8000 };
  const detail: StepDetail = { fields: [], links: [], args: '{}', answer: null, error: null, seconds: null };
  const view: LiveRun = { run: 'run_1', steps: [], now, since: Date.now() - 40_000 };
  const screen = await render(chat(working, view, new Map([['call_1', detail]])));
- await expect.poll(() => stepTime()?.textContent).toBe('0:08');
- expect(time()?.textContent, 'the Turn counts its own time beside it').toBe('0:40');
- expect(stepTime()?.closest('.step__state')?.firstElementChild?.textContent).toBe(running);
+ await expect.poll(() => [saying(), time()?.textContent]).toEqual(['Running a command', '8s']);
  vi.advanceTimersByTime(1000);
- await expect.poll(() => stepTime()?.textContent).toBe('0:09');
- expect(stepTime()?.getAttribute('title')).toBe(title);
- expect(getComputedStyle(stepTime()!).animationName, 'only the number changes').toBe('none');
- // The reply landed: no count is left, and the reply's steps read as today.
+ await expect.poll(() => time()?.textContent).toBe('9s');
+ expect(getComputedStyle(time()!).animationName, 'only the number changes').toBe('none');
+ const steps = [{ call: 'call_1', tool: 'terminal', preview: 'ls /work', state: 'done' as const }];
+ await screen.rerender(chat(working, { ...view, steps, now: null, rested: Date.now() - 2000 }));
+ await expect.poll(() => [saying(), time()?.textContent]).toEqual(['Thinking', '2s']);
+ // The reply landed: no count is left, and its line says what was done.
  await screen.rerender(chat(landed, null));
- await expect.poll(() => document.querySelector('.steps__toggle')?.textContent).toBe('Used 1 tool · 1 min 46 sec');
- expect(document.querySelector('.activity__time, .step__time')).toBeNull();
+ await expect.poll(() => document.querySelector('.steps__toggle')?.textContent).toBe('Looked at its Skills');
+ expect(document.querySelector('.activity__time, .steps__time')).toBeNull();
 });
 
 // The page follows the open Turn on its live read (app/api/conversation-live): the view it reads says how long the Turn has
@@ -94,7 +87,7 @@ test('a page opened 40 seconds into a Turn shows about 40 seconds, not 0', async
  const frame: ConversationRecord = { ...working, conversation: { ...working.conversation, id: 'cv-running-time' }, messages: [], pending: false };
  const screen = await render(<><div className="gw"><ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} open/></ConversationView></div></>);
  await expect.element(screen.getByText('Make me an Agent for the ads')).toBeVisible();
- await expect.poll(() => time()?.textContent).toMatch(/^0:4[01]$/);
+ await expect.poll(() => time()?.textContent).toMatch(/^4[01]s$/);
 });
 
 // The views a Turn's live read sends arrive late by a varying delay: the start the page holds is the earliest reading of
@@ -106,6 +99,12 @@ test('a view that arrives late does not move a running start forward, nor the st
  expect([late.since, late.now?.since]).toEqual([90_000, 95_000]);
  const sooner = onThisClock({ run: 'run_1', steps: [], now: null, ran: 14_000, began: 1 }, late, 103_500);
  expect(sooner.since).toBe(89_500);
+ expect([late.rested, sooner.rested], 'the call ended as this page read it').toEqual([undefined, 103_500]);
+ expect(onThisClock({ run: 'run_1', steps: [], now: null, ran: 20_000, began: 1 }, sooner, 109_500).rested).toBe(103_500);
+ // The end the server tells is held as a start is, and a page that opened after it counts from it too (#5660).
+ expect(onThisClock({ run: 'run_1', steps: [], now: null, ran: 14_000, idle: 4000, began: 1 }, null, 103_500).rested).toBe(99_500);
+ const rests = onThisClock({ run: 'run_1', steps: [], now: null, ran: 14_000, idle: 4000, began: 1 }, null, 103_500);
+ expect(onThisClock({ run: 'run_1', steps: [], now: null, ran: 15_000, idle: 5000, began: 1 }, rests, 105_000).rested).toBe(99_500);
  // A read opened again names no call made now first, then the same call, late: its start is still the one held.
  const back = onThisClock({ run: 'run_1', steps: [], now: { call: 'c1', tool: 'terminal', preview: null, ran: 8000 }, ran: 16_000, began: 1 }, sooner, 106_000);
  expect([back.since, back.now?.since]).toEqual([89_500, 95_000]);

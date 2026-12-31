@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
+import { ownAddress } from './lane.mjs';
 
 // The work sandbox image ships sandbox/sitecustomize.py, so a Python command server whose library opens
 // http.client.HTTPSConnection itself — mcp-server-odoo's JSON-2 and XML-RPC transports do — reaches a public HTTPS host
@@ -73,11 +74,6 @@ const python = (code, env) => new Promise(resolve => {
 const clientHello = hello => /^1603(01|02|03|04)[0-9a-f]{4}01$/.test(hello);
 // CPython 3.11 writes the tunnel request as HTTP/1.0 and 3.12 as HTTP/1.1; the destination is what is asserted.
 const tunnels = heads => heads.map(head => head.replace(/ HTTP\/1\.[01]$/, ''));
-/** A port on loopback nothing listens on. */
-const freePort = () => new Promise(resolve => {
-  const server = createServer();
-  server.listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); });
-});
 
 /** A connection to a host on loopback, whose TLS the stand-in never finishes. */
 const toHost = port => [
@@ -134,26 +130,27 @@ test('NO_PROXY is read with the port: a host:port entry bypasses, and one for an
 });
 
 test('a tunnel this module opened is cleared once the connection would be made directly', async () => {
-  const exit = await standIn(), closed = await freePort();
+  // An address of this process's own, so nothing listens on it (#5634).
+  const exit = await standIn(), closed = ownAddress();
   try {
     // The first request tunnels; after a close the process adds the host to NO_PROXY, so the next one must go direct —
     // and carry no tunnel of the image's, which would send CONNECT to the origin over that direct socket.
     const { stdout } = await python([
       'import http.client, os',
-      `c = http.client.HTTPSConnection("127.0.0.1", ${closed})`,
+      `c = http.client.HTTPSConnection("${closed.host}", ${closed.port})`,
       'try:',
       '    c.request("GET", "/")',
       'except Exception:',
       '    pass',
       'c.close()',
-      'os.environ["NO_PROXY"] = os.environ["no_proxy"] = "127.0.0.1"',
+      `os.environ["NO_PROXY"] = os.environ["no_proxy"] = "${closed.host}"`,
       'try:',
       '    c.request("GET", "/")',
       'except Exception:',
       '    pass',
       'print("tunnel", c._tunnel_host)',
     ].join('\n'), environment(`http://127.0.0.1:${exit.port}`, 'localhost,::1'));
-    assert.deepEqual(tunnels(exit.heads), [`CONNECT 127.0.0.1:${closed}`], `the exit was sent ${stdout}`);
+    assert.deepEqual(tunnels(exit.heads), [`CONNECT ${closed.host}:${closed.port}`], `the exit was sent ${stdout}`);
     assert.match(stdout, /^tunnel None$/m);
   } finally { await exit.close(); }
 });

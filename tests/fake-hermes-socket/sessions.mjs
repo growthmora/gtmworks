@@ -68,6 +68,8 @@ export function sessionsOf(ctx) {
   // A person's Turn whose model call fails in a way the Engine does not retry (#1511), as an `ERROR <code> <words>` line of
   // its text does, without the words in the message: (the turn's text, the live session) → the error surface's code, the
   // Engine's error words and the text its message.complete says (the error's words when none), or null to run it.
+  // Whether the model reads images itself, so the rows of its Turns end in a placeholder line for each (part 18, #5653).
+  readsImages:false,
   failWith:/** @type {((text:string,chat:any)=>{code:string,error:string,text?:string}|null)|null} */(null),
   // How long an approval waits (approvals.timeout), and a question (clarify's timeout); a test shortens them.
   approvalTimeout:300000,clarifyTimeout:300000,
@@ -208,7 +210,7 @@ export function sessionsOf(ctx) {
   pendingSkills:/** @type {Map<string,{profile:string,name:string,content:string,summary:string}>} */(new Map()),
   sides:/** @type {{method:string,text:string,task:string}[]} */([]),
   // A steer's answer a test holds (#1837, #1847): decided when the test lets it go, or taken at once and only answered late.
-  steerLater:/** @type {null|((answer:()=>void)=>void)} */(null),steerTakenLate:/** @type {null|((answer:()=>void)=>void)} */(null),
+  steerLater:/** @type {null|((answer:()=>void)=>void)} */(null),steerTakenLate:/** @type {null|((answer:()=>void)=>void)} */(null),beforeAsking:/** @type {null|(()=>Promise<void>)} */(null),
   // Each steer asked, with every field it was sent with; and a session being compacted, from `compact(live id)` until
   // `compact(live id,false)`, as its status lines say it (kind `compacting`, then `compacted`).
   steered:/** @type {{live:string,text:string,params:any}[]} */([]),

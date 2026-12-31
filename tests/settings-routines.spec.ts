@@ -329,10 +329,8 @@ test('a Routine\'s run opens with its steps and final text, and another Agent\'s
  await expect(page.getByRole('main').getByRole('heading',{name:'“Weekly recap” · a run'})).toBeVisible();
  await expect(page.getByText('Write the weekly recap.',{exact:true})).toBeVisible();
  await expect(page.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
- await page.getByRole('button',{name:/Used 1 tool/}).click();
- await expect(page.getByText('web_search · weekly leads')).toBeVisible();
- // The run's own step: a Conversation's row in the panel has a Done button too (#3905).
- await expect(page.getByRole('main').getByText('Done',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Searched the web'}).click();
+ await expect(page.getByRole('main').locator('.step')).toHaveText('Searched the web weekly leads');
  // The run leads to a chat about it (#5155): the result is quoted in a new Conversation's box, the caret after it, unsent.
  const sent=fake.settings.runs.length;
  await page.getByRole('main').getByRole('link',{name:'Ask about it'}).click();

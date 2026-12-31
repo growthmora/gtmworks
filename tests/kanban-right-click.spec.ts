@@ -163,12 +163,12 @@ test('an act chosen from the menu does what it does from the Task window, with t
  await menuOf(page).getByRole('menuitem',{name:'Complete',exact:true}).click();
  const again=page.getByRole('dialog',{name:'Complete'});
  await again.getByRole('textbox',{name:'Completion summary'}).fill('Sent to 800 people.');
- kanban.status(cards.email,'todo');
+ kanban.status(cards.email,'todo'); await expect(inColumn(page,'todo',cards.email)).toBeVisible();
  await again.getByRole('button',{name:'Complete the task'}).click();
  await expect(toast(page)).toContainText('The Engine refused that move');
  await expect(again).toBeVisible();
  await expect(again.getByRole('textbox',{name:'Completion summary'})).toHaveValue('Sent to 800 people.');
- kanban.status(cards.email,'ready');
+ kanban.status(cards.email,'ready'); await expect(inColumn(page,'ready',cards.email)).toBeVisible();
  await again.getByRole('button',{name:'Complete the task'}).click();
  await expect(inColumn(page,'done',cards.email)).toBeVisible();
  expect(task(cards.email).result).toBe('Sent to 800 people.');
@@ -406,4 +406,24 @@ test.describe('on a phone',()=>{
   await expect(menuOf(page)).toHaveCount(0);
   fake.settings.kanban.status(cards.landing,'todo');
  });
+});
+
+test('a move picked from a board that has moved on is not made, and the Task is drawn where it is',async({page})=>{
+ await open(page);
+ await expect(inColumn(page,'ready',cards.email)).toBeVisible();
+ // Finished behind the page's back, as an Agent does while the board still draws it in Ready.
+ task(cards.email).status='done';
+ await rightClick(page,cards.email);
+ await menuOf(page).getByRole('menuitem',{name:'→ Todo'}).click();
+ await expect(toast(page)).toContainText('The task had already moved, so your move was not made.');
+ await expect(inColumn(page,'done',cards.email)).toBeVisible();
+ expect(task(cards.email).status).toBe('done');
+ // The same from the bulk bar's acts: the finished one is named and left, the other moves.
+ await box(page,cards.ramadan).check();
+ await box(page,cards.landing).check();
+ task(cards.ramadan).status='done';
+ await bar(page).getByRole('button',{name:'→ Triage'}).click();
+ await expect(page.locator('.bulk-left')).toContainText('Not moved, as they had already moved: “Ideas for Ramadan”.');
+ expect([task(cards.ramadan).status,task(cards.landing).status]).toEqual(['done','triage']);
+ task(cards.email).status='ready'; task(cards.ramadan).status='ready'; task(cards.landing).status='todo';
 });

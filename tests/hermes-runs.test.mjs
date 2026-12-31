@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { forgetListeners } from '../lib/engine/transport.mjs';
 import { fakeHermes, noProviderError, creditExhaustedError, apiKeyRefusedError, signInRefusedError, modelMissingError, failedRunText, usageLimitFirstError, usageLimitError } from './fake-hermes.mjs';
+import { ownAddress } from './lane.mjs';
 import { startRun, readRun, startNotReached, startUnknown } from '../lib/engine/runs.mjs';
 import { hermesEngine as engineFor } from '../lib/engine/contract.mjs';
 
@@ -109,7 +110,7 @@ test('a refused Hermes starts no run, and one nothing connects to is never reach
  } finally { await fake.close(); }
  // A Hermes nothing can connect to starts no run. (A request on a socket the closed fake dropped after an earlier answer
  // is unknown instead: whether it reached Hermes cannot be told.)
- const gone=await fakeHermes(); const address=gone.address; await gone.close();
+ const {address}=ownAddress();
  assert.equal(await startRun({...input,address}),startNotReached);
  // The same Hermes on a retry proves nothing: an earlier attempt may have reached it.
  assert.equal(await startRun({...input,address,retry:true}),startUnknown);

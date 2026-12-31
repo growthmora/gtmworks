@@ -167,7 +167,7 @@ test('a message on its way is drawn in place of the empty chat, and once the sen
  const drawn = screen.container.querySelector('.turn--user');
  expect(drawn?.getAttribute('data-kind')).toBe('sending');
  expect(drawn?.querySelector('.bubble--user')?.textContent).toContain('Plan next week');
- await expect.poll(() => screen.container.querySelector('.activity')?.textContent ?? '').toContain('Thinking');
+ await expect.poll(() => screen.container.querySelector('li[data-live] .steps__toggle')?.textContent).toBe('Thinking');
  expect(push, 'the page has not moved: the server has not answered').not.toHaveBeenCalled();
  answer(new Response(JSON.stringify({ error: 'conversationFailed' }), { status: 500 }));
  // Refused, the drawn message goes and its words are back in the box, with the empty chat.

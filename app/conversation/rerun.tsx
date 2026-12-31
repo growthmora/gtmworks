@@ -90,8 +90,9 @@ export function RegenerateButton({c,run}:{c:Text,run:()=>void}) {
  return <button type="button" className="mact" aria-label={c('messageRegenerate')} title={c('messageRegenerate')} data-act="regenerate" onClick={run}><ShellIcon name="regen"/></button>;
 }
 /** Edit under the person's own message. `message` names it, so the editor gives the focus back to it. */
-export function EditButton({c,message,open}:{c:Text,message:number,open:()=>void}) {
- return <button type="button" className="mact" aria-label={c('messageEdit')} title={c('messageEdit')} data-act="edit" data-edit={message} onClick={open}><ShellIcon name="pencil"/></button>;
+// `off`: why this one is not edited, said as its name, the button off.
+export function EditButton({c,message,off,open}:{c:Text,message:number,off?:string,open:()=>void}) {
+ return <button type="button" className="mact" disabled={!!off} aria-label={off??c('messageEdit')} title={off??c('messageEdit')} data-act="edit" data-edit={message} onClick={open}><ShellIcon name="pencil"/></button>;
 }
 
 /**

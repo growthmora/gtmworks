@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 //   node scripts/web-server.mjs [--dev]      PORT (default 3000) names the port.
 // In the release image the app is Next's standalone build at the folder above this file, with no next.config.mjs: the
 // build's own resolved config is read from .next/required-server-files.json, as Next's generated server.js embeds it,
-// and the server listens on HOSTNAME as that one does.
+// and the server listens on HOSTNAME as that one does. From a checkout it listens on every address, or on the one
+// GTMWORKS_WEB_HOST names (a test's own, tests/lane.mjs ownAddress, #5692).
 const dev = process.argv.includes('--dev');
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const standalone = !dev && !existsSync(join(dir, 'next.config.mjs'));
@@ -36,7 +37,7 @@ if (startsWith) process.env.GTMWORKS_WEB_ROLE = startsWith;
 const { installFetchRetry } = await import('../lib/fetch-retry.mjs');
 installFetchRetry();
 const port = Number.parseInt(process.env.PORT ?? '', 10) || 3000;
-const host = standalone ? process.env.HOSTNAME || '0.0.0.0' : undefined;
+const host = standalone ? process.env.HOSTNAME || '0.0.0.0' : process.env.GTMWORKS_WEB_HOST || undefined;
 // The browser suite's movable clock (#2753, lib/test-hooks.mjs), before anything reads the time; null on an install.
 const { testClock } = await import('../lib/test-hooks.mjs');
 const clock = testClock();

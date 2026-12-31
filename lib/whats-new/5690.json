@@ -1,0 +1,5 @@
+{
+ "issue": 5690,
+ "date": "2026-12-30",
+ "en": { "title": "Team chats and new chats keep their looks after a reload", "body": "Opened on their own, a Team chat or a new chat now draws its React sheet, Skill chips and command choices as a conversation does, and /context no longer says the provider is auto." }
+}

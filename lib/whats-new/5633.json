@@ -1,0 +1,5 @@
+{
+ "issue": 5633,
+ "date": "2026-12-31",
+ "en": { "title": "A chat on a model you picked answers without waiting on every provider", "body": "Before each message, gtmworks no longer asks every provider for its models, so one that is slow to answer does not hold up your chat." }
+}

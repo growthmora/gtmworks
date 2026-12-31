@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { fakeHermes } from './fake-hermes.mjs';
+import { ownAddress } from './lane.mjs';
 import { callLimit, engineDashboardRequest, engineRequest, EngineFailure, forgetListeners, listenerHealth } from '../lib/engine/transport.mjs';
 import { hermesEngine } from '../lib/engine/contract.mjs';
 import { startRun } from '../lib/engine/runs.mjs';
@@ -13,15 +14,16 @@ import { engineOf, enginePass } from '../lib/company-engine.mjs';
 beforeEach(()=>forgetListeners());
 const connection=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'});
 const failureOf=async call=>{ try { await call; } catch(error) { return error; } assert.fail('the call answered'); };
-// A listener of our own that can stop and start again on the same port, counting the connections it took.
+// A listener of our own that can stop and start again on the same port, counting the connections it took. The address is
+// this process's own, so no other test file takes it while the listener is stopped (#5634).
 async function listener() {
  const state={connections:0};
  const server=createServer((request,response)=>{ state.connections++; response.end('{}'); });
- await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
- const port=/** @type {any} */(server.address()).port;
- return {state,address:`http://127.0.0.1:${port}`,
+ const {host,port,address}=ownAddress();
+ await new Promise(resolve=>server.listen(port,host,()=>resolve(null)));
+ return {state,address,
   stop:()=>new Promise(resolve=>{ server.closeAllConnections(); server.close(resolve); }),
-  start:()=>new Promise(resolve=>server.listen(port,'127.0.0.1',resolve))};
+  start:()=>new Promise(resolve=>server.listen(port,host,()=>resolve(null)))};
 }
 
 test('with twenty calls started at once, one listener never has more than the limit open', async()=>{
@@ -239,10 +241,7 @@ test('a failure one copy of the transport throws keeps its cause in another copy
  const second='../lib/engine/transport.mjs?another-copy';
  const other=await import(second);
  assert.notEqual(other.engineRequest,engineRequest,'the two are copies of their own');
- const gone=createServer(); await new Promise(resolve=>gone.listen(0,'127.0.0.1',resolve));
- const address=`http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */(gone.address()).port}`;
- await new Promise(resolve=>gone.close(resolve));
- const error=await engineRequest({address,key:'k'},{path:'/x'}).then(()=>null,failure=>failure);
+ const error=await engineRequest({address:ownAddress().address,key:'k'},{path:'/x'}).then(()=>null,failure=>failure);
  assert.ok(error instanceof other.EngineFailure,'the class every copy checks');
  assert.equal(other.failureCause(error),'refused');
  assert.equal(other.withCause({state:'unreachable'},error).cause,'refused');

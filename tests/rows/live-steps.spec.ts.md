@@ -1,6 +1,6 @@
 file: `live-steps.spec.ts`
-promise: A Conversation with Lead on the lane's fake Hermes (#646): while the Turn works, the line under the transcript says "Thinking…", then the call made now, and "Writing the reply…" once its calls ended, while the live steps list fills in, a path never shown and a failed call Failed with its error under it (#1640)
-promise; a reload mid-Turn draws the line and the steps so far at once; the reply that lands carries the list in their place, once and still open, and read again from the session it holds the turn's calls.
+promise: A Conversation with Lead on the lane's fake Hermes (#646): while the Turn works, the line in its reply says "Thinking", then the call made now, and "Thinking" again once its calls ended, while its card fills in, a path on the Engine's disk never shown and a failed call Failed (#1640, #5660)
+promise; a reload mid-Turn draws the line and the steps so far at once; the reply that lands carries the card in their place, once and still open, and read again from the session it holds the turn's calls.
 promise: On the Engine since #883; a Turn on the Engine's chat socket since #1511, held by its message's own lines and a call that asks approval, on the profile of the Conversation's Agent.
 runtime: 15 s
 also guarded by: live-run-steps.test.mjs (the stream and the fold)

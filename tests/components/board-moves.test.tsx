@@ -141,16 +141,18 @@ test('a Task let go on the floor under a short column goes to its end, one that 
   document.dispatchEvent(new MouseEvent('mouseup', to)); await expect.poll(() => document.querySelector('.kcard--ghost')).toBeNull();
  };
  expect(document.elementFromPoint(under('done').clientX!, under('done').clientY!)!.id).toBe('board-cols');
- await carry(under('done'), '|is-over end|'); expect(move.mock.calls).toEqual([['t_00000001', 'done', null, expect.anything()]]);
+ // Each move says the column each Task was drawn in as this one was picked up (#5689).
+ const seen = new Map([['t_00000001', 'ready'], ['t_00000002', 'done']]);
+ await carry(under('done'), '|is-over end|'); expect(move.mock.calls).toEqual([['t_00000001', 'done', null, expect.anything(), seen]]);
  // The page says why a column does not take it, as for a drop on its own box.
- await carry(under('blocked'), '||is-blocked'); expect(move.mock.lastCall).toEqual(['t_00000001', 'blocked', null, expect.anything()]);
+ await carry(under('blocked'), '||is-blocked'); expect(move.mock.lastCall).toEqual(['t_00000001', 'blocked', null, expect.anything(), seen]);
  // Between two columns, and past the last one, it goes back.
  move.mockClear(); await carry(under('done', 1.02), '||'); await carry(under('blocked', 1.2), '||'); expect(move).not.toHaveBeenCalled();
  // A finger, which rests on the Task first, lands it the same.
  const touch = (type: string, at: MouseEventInit) => { const one = new Touch({ identifier: 1, target: tile, clientX: at.clientX!, clientY: at.clientY! }); tile.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [one], changedTouches: [one] })); };
  touch('touchstart', from); await expect.poll(() => document.querySelector('.kcard--ghost')).not.toBeNull();
  const to = under('done'); touch('touchmove', to); await expect.poll(drawn).toBe('|is-over end|'); touch('touchend', to);
- await expect.poll(() => move.mock.calls).toEqual([['t_00000001', 'done', null, expect.anything()]]);
+ await expect.poll(() => move.mock.calls).toEqual([['t_00000001', 'done', null, expect.anything(), seen]]);
 });
 
 test('Escape lets the chosen Tasks go, once no field, menu or window is there to take it', async () => {

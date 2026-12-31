@@ -230,6 +230,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/agent_plugins.py',
   'lib/engine/gtmworks-plugin/plugin_box.py',
   'lib/engine/gtmworks-plugin/skill_locks.py',
+  'lib/engine/gtmworks-plugin/steers.py',
   'lib/engine/gtmworks-plugin/stops.py',
   'lib/engine/gtmworks-plugin/store.py',
   'lib/engine/gtmworks-plugin/subscription_accounts.py',

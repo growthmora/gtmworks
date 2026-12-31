@@ -176,10 +176,10 @@ test('each reply lists the tool calls its own turn holds, with no matching by ti
  await expect(page.getByText('Let me check.')).toHaveCount(0);
  await expect(page.getByText('gtmworks-tool')).toHaveCount(0);
  await expect(page.getByText(/MEDIA:|\/work\//)).toHaveCount(0);
- await expect(replies.first().locator('.steps__toggle')).toHaveText('Used 1 tool · 2 sec');
+ await expect(replies.first().locator('.steps__toggle')).toHaveText('Searched the web');
  await expect(replies.nth(1).locator('.steps__toggle')).toHaveCount(0);
  await replies.first().locator('.steps__toggle').click();
- await expect(replies.first().locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone']);
+ await expect(replies.first().locator('.steps__list .step')).toHaveText(['Searched the web accounting courses Cairo']);
 });
 
 // #1477: Copy puts the reply's words as written on the clipboard, its Markdown source; "Copy full response" puts every
@@ -262,9 +262,9 @@ test('a Card step of an Agent hidden from the reader names no Card',async({page}
  // The Card was given to an Agent the Manager does not see: the tool step is there, its Card's title is not.
  await expect(page.getByText('Secret card')).toHaveCount(0);
  const toggle=page.locator('.msg[data-author=agent] .steps__toggle');
- await expect(toggle).toHaveText(/Used 1 tool/);
+ await expect(toggle).toHaveText('Worked on the Kanban board');
  await toggle.click();
- await expect(page.locator('.steps__list .step')).toContainText('kanban_create');
+ await expect(page.locator('.steps__list .step')).toContainText('Worked on the Kanban board');
 });
 
 test('a long Conversation left partway up opens there again by its tab, by its row and by Back, and at its end once answered since',async({page})=>{

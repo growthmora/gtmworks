@@ -100,7 +100,8 @@ test('the stored reply keeps the elements of the live turn it takes the place of
  chat.live({ run: 'a', steps: [{ ...step, call: 'c-1' }], now: null }, { detail: { call: 'c-1', fields: [{ name: 'query', text: 'the week, day by day' }], links: [] } }, { delta: plan });
  const button = () => chat.screen.container.querySelector<HTMLElement>('.turn--agent .tcard__btn');
  await expect.poll(button).not.toBeNull();
- await chat.screen.getByRole('button', { name: 'Used 1 tool' }).click();
+ await chat.screen.getByRole('button', { name: 'Searched the web' }).click();
+ await expect.poll(() => chat.screen.container.querySelector('.step__open')).not.toBeNull();
  chat.screen.container.querySelector<HTMLElement>('.step__open')!.click();
  await expect.element(chat.screen.getByText('the week, day by day')).toBeVisible();
  await expect.element(chat.screen.getByText('Which week first?')).toBeVisible();

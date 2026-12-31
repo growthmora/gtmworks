@@ -11,7 +11,7 @@ import type { StepDetail } from '@/lib/step-detail.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 // The line under the transcript (#646); the box's own status line, which says a linked chat (#1505), is another.
-const liveLine=()=>document.querySelector('.convo-status[role="status"]');
+const liveLine=()=>document.querySelector('.convo-status[role="status"], li[data-live] .steps [role="status"]');
 
 // #646: while an Agent works, the line under the transcript names the step it is on now and the turn's steps list fills
 // in. A Conversation draws them from the view of its open Run the page reads live (#876, `live`). Before any view, the line reads "Thinking" (#763), and the
@@ -33,91 +33,85 @@ const page = (children: ReactNode) => <><div><div className="gw"><div className=
 // nothing works once the reply landed.
 const chat = (record: ConversationRecord, view: LiveRun | null = null, working = record.pending) => page(
  <ConversationTurns slug="pq-learning" company="co-1" record={record} writer asked={() => {}} live={{ view, reply: '', working }}/>);
-const line = () => document.querySelector('.activity');
-const step = () => document.querySelector('.activity__t');
 const live = () => document.querySelector('li[data-live]');
+// The line of what the Agent does now, in its reply (app/turn-work.tsx, #5660); `words` its words alone.
+const line = () => live()?.querySelector<HTMLButtonElement>('.steps__toggle.is-live') ?? null;
+const words = () => live()?.querySelector('.steps__said')?.textContent;
+const waits = () => document.querySelector('.activity__t');
 const run = (steps: LiveRun['steps'], now: LiveRun['now'], id = 'run_1', ended?: true): LiveRun => ({ run: id, steps, now, ...(ended ? { ended } : {}) });
 
-test.each([
- ['en', 'Thinking…', 'meta_ads · campaign results August to October…', 'Writing the reply…', 'Used 1 tool', 'Used 2 tools · 41 sec'],
-] as const)('in the %s interface, the line names the Agent and its step now, the steps list fills in, and the reply takes its place', async (language, thinking, now, writing, one, two) => {
+test('the line in the reply says what the Agent does now, its card fills in, and the stored reply takes its place', async () => {
  const screen = await render(chat(working));
  // Before the Run's first view, the line already reads "Thinking" (#756).
- await expect.poll(()=>liveLine()?.textContent).toContain(`Ads${thinking}`);
+ await expect.poll(words).toBe('Thinking');
  await screen.rerender(chat(working, run([], null)));
- await expect.poll(() => step()?.textContent).toBe(thinking);
+ await expect.poll(words).toBe('Thinking');
  expect(line()?.querySelector('.dot--working')).not.toBeNull();
- expect(line()?.querySelector('.activity__who')?.textContent).toBe('Ads');
- expect(line()?.getAttribute('role')).toBe('status');
- expect(step()?.classList.contains('is-swap'), 'the first step does not rise in').toBe(false);
- await screen.rerender(chat(working, run([], { tool: 'meta_ads', preview: 'campaign results August to October' })));
- await expect.poll(() => step()?.textContent).toBe(now);
- expect(step()?.classList.contains('is-swap'), 'each new step rises in').toBe(true);
  expect(live()?.querySelector('.sender')?.textContent, 'the reply being worked on shows before any step').toBe('Ads');
- expect(live()?.querySelector('.steps'), 'no list before a step ended').toBeNull();
+ expect(document.querySelector('.activity'), 'no second line says it').toBeNull();
+ await screen.rerender(chat(working, run([], { tool: 'meta_ads', preview: 'campaign results August to October' })));
+ await expect.poll(words).toBe('meta_ads');
+ expect(liveLine()?.textContent).toBe('meta_ads');
  await screen.rerender(chat(working, run([found], null)));
- await expect.poll(() => step()?.textContent).toBe(writing);
- await expect.element(screen.getByRole('button', { name: one, exact: true })).toBeVisible();
- expect(live()?.querySelector('.sender')?.textContent).toBe('Ads');
- // The newest group of a Turn at work stands open by itself (#5523); closed and opened again by the person, it is theirs.
- await expect.element(screen.getByRole('button', { name: one, exact: true })).toHaveAttribute('aria-expanded', 'true');
- expect(live()?.querySelector('.step__label')?.textContent).toBe('meta_ads · campaign results August to October');
- await screen.getByRole('button', { name: one, exact: true }).click();
- await expect.element(screen.getByRole('button', { name: one, exact: true })).toHaveAttribute('aria-expanded', 'false');
- await screen.getByRole('button', { name: one, exact: true }).click();
+ await expect.poll(words).toBe('Thinking');
+ // Closed by itself; opened by the person, it is theirs.
+ await expect.element(screen.getByRole('button', { name: 'Thinking' })).toHaveAttribute('aria-expanded', 'false');
+ await screen.getByRole('button', { name: 'Thinking' }).click();
+ await expect.poll(() => live()?.querySelector('.step__label')?.textContent).toBe('meta_ads campaign results August to October');
  await screen.rerender(chat(working, run([found], { tool: 'sheets', preview: null })));
- await expect.poll(() => step()?.textContent).toBe('sheets…');
- // The reply lands: the live turn and its line go, and the reply's list is the session's, drawn once, still open, and
- // the turn does not rise in again.
+ await expect.poll(words).toBe('sheets');
+ // The reply lands: the live turn goes, and the card is the session's, drawn once, still open, and the turn does not rise in again.
  await screen.rerender(chat(landed));
- await expect.element(screen.getByRole('button', { name: two, exact: true })).toBeVisible();
- expect(live()).toBeNull();
- expect(line()).toBeNull();
+ const done = screen.getByRole('button', { name: 'Used 2 tools', exact: true });
+ await expect.element(done).toBeVisible();
+ expect([live(), line()]).toEqual([null, null]);
  expect(document.querySelectorAll('.steps').length).toBe(1);
- await expect.element(screen.getByRole('button', { name: two, exact: true })).toHaveAttribute('aria-expanded', 'true');
+ await expect.element(done).toHaveAttribute('aria-expanded', 'true');
  expect(document.querySelector('[data-author="agent"]')?.classList.contains('msg-in')).toBe(false);
 });
 
-// #4442: the live Turn's sender line names the Agent just above, so the live line keeps the name for a screen reader alone, with
-// no room or gap of its own.
-for (const [width, height] of [[390, 844], [1440, 900]] as const) for (const name of ['Ads', 'Łódź ads']) test(`while a Turn runs the Agent's name is in sight once, and the live line still says it to a screen reader (${name}, ${width} × ${height})`, async () => {
+// #4442: the live Turn's sender line names the Agent just above, so the line of what a Turn waits on keeps the name for a screen
+// reader alone, with no room or gap of its own.
+for (const [width, height] of [[390, 844], [1440, 900]] as const) for (const name of ['Ads', 'Łódź ads']) test(`while a Turn waits the Agent's name is in sight once, and the line still says it to a screen reader (${name}, ${width} × ${height})`, async () => {
  await browser.viewport(width, height);
  const record = { ...working, conversation: { ...working.conversation, agent_name: name } };
- const screen = await render(chat(record, run([found], null)));
- await expect.poll(() => step()?.textContent).toBe('Writing the reply…');
+ const screen = await render(page(<ConversationTurns slug="pq-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: run([found], null), reply: '', working: true, summing: true }}/>));
+ const said = 'Summing up the earlier conversation first…';
+ await expect.poll(() => waits()?.textContent).toBe(said);
  const names = [...document.querySelectorAll('.chat bdi')].filter(item => item.textContent === name);
  const inSight = names.filter(item => { const box = item.getBoundingClientRect(); return box.width > 1 && box.height > 1; });
  expect(inSight.map(item => item.parentElement?.className), 'only the sender line of the live Turn shows it').toEqual(['sender']);
  // A screen reader reads the line whole: the name is in its accessible text, not hidden from it.
- expect(screen.getByRole('status').filter({ hasText: 'Writing the reply…' }).element().textContent).toBe(`${name}Writing the reply…`);
- expect(names.filter(item => line()!.contains(item)).map(item => [item.closest('[aria-hidden="true"]'), getComputedStyle(item).display, getComputedStyle(item).visibility])).toEqual([[null, 'block', 'visible']]);
- // The step stands right after the small face, by the line's one gap.
- const face = line()!.querySelector('[aria-hidden="true"]:not(.dot)')!.getBoundingClientRect();
- expect(step()!.getBoundingClientRect().left - face.right).toBeCloseTo(parseFloat(getComputedStyle(line()!).columnGap), 0);
+ const activity = document.querySelector('.activity')!;
+ expect(screen.getByRole('status').filter({ hasText: said }).element().textContent).toBe(`${name}${said}`);
+ expect(names.filter(item => activity.contains(item)).map(item => [item.closest('[aria-hidden="true"]'), getComputedStyle(item).display, getComputedStyle(item).visibility])).toEqual([[null, 'block', 'visible']]);
+ // The words stand right after the small face, by the line's one gap.
+ const face = activity.querySelector('[aria-hidden="true"]:not(.dot)')!.getBoundingClientRect();
+ expect(waits()!.getBoundingClientRect().left - face.right).toBeCloseTo(parseFloat(getComputedStyle(activity).columnGap), 0);
  await browser.viewport(1440, 900);
 });
 
-// #1329: the step now reads Hermes's own label of its call when it gave one; a call with none reads its raw line.
-test('the live line reads Hermes\'s label of the call made now, and the raw line of a call it gave none', async () => {
+// #1329: the step now reads Hermes's own label of its call when it gave one; a call with none reads in the page's words.
+test('the live line reads Hermes\'s label of the call made now, and the page\'s words of a call it gave none', async () => {
  const labelled = { tool: 'connectors__gmail__send_email', preview: 'Hello Mona', label: 'Gmail · send email' };
  const screen = await render(chat(working, run([], labelled)));
- await expect.poll(() => step()?.textContent).toBe('Gmail · send email…');
+ await expect.poll(words).toBe('Gmail · send email');
  await screen.rerender(chat(working, run([{ ...labelled, state: 'done' }], { tool: 'terminal', preview: 'whoami' })));
- await expect.poll(() => step()?.textContent).toBe('terminal · whoami…');
- await expect.element(screen.getByRole('button', { name: 'Used 1 tool', exact: true })).toHaveAttribute('aria-expanded', 'true');
- expect(live()?.querySelector('.step__open')?.textContent).toBe('Gmail · send email');
+ await expect.poll(words).toBe('Running a command');
+ line()!.click();
+ await expect.poll(() => live()?.querySelector('.step__open')?.textContent).toBe('Gmail · send email Hello Mona');
 });
 
 test('a reader who opens the chat mid-Run sees the step now and the steps so far at once, not an empty line', async () => {
- const screen = await render(chat(working, run([found, { tool: 'ga4', preview: null, state: 'failed' }], { tool: 'sheets', preview: 'budget split over 30 days' })));
- await expect.poll(() => step()?.textContent).toBe('sheets · budget split over 30 days…');
- await expect.element(screen.getByRole('button', { name: 'Used 2 tools', exact: true })).toHaveAttribute('aria-expanded', 'true');
- expect([...live()!.querySelectorAll('.step')].map(item => item.className)).toEqual(['step step--done', 'step step--failed']);
+ await render(chat(working, run([found, { tool: 'ga4', preview: null, state: 'failed' }], { tool: 'web_search', preview: 'budget split over 30 days' })));
+ await expect.poll(words).toBe('Searching the web');
+ line()!.click();
+ await expect.poll(() => [...live()!.querySelectorAll('.step')].map(item => item.className)).toEqual(['step step--done', 'step step--failed']);
 });
 
 test('while no view of the Run has been read, the line reads "Thinking", never "is working on a reply" (#763), and the reply still lands', async () => {
  const screen = await render(chat({ ...working, pending: false }, null, true));
- await expect.poll(()=>liveLine()?.textContent).toContain('AdsThinking…');
+ await expect.poll(()=>liveLine()?.textContent).toBe('Thinking');
  expect(document.body.textContent).not.toContain('working on a reply');
  await screen.rerender(chat(landed));
  await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
@@ -126,9 +120,9 @@ test('while no view of the Run has been read, the line reads "Thinking", never "
 
 test('a Run whose events ended keeps the step it showed until the reply is drawn (#763)', async () => {
  const screen = await render(chat(working, run([found], null)));
- await expect.poll(() => step()?.textContent).toBe('Writing the reply…');
+ await expect.poll(words).toBe('Thinking');
  await screen.rerender(chat(working, run([found], null, 'run_1', true)));
- expect(step()?.textContent).toBe('Writing the reply…');
+ expect(words()).toBe('Thinking');
  expect(document.body.textContent).not.toContain('working on a reply');
 });
 
@@ -157,7 +151,7 @@ test.each<[string, () => Promise<Response>]>([
  await expect.element(screen.getByText('Plan the December campaign')).toBeVisible();
  await expect.element(screen.getByText('Plan the December campaign')).toBeVisible();
  await expect.poll(()=>liveLine()?.textContent).toContain('No connection. Reconnecting…');
- expect(document.querySelector('.activity'), 'not the working line').toBeNull();
+ expect(line(), 'the line in the reply rests').toBeNull();
  expect(document.querySelector('[data-outcome="no-connection"] .note__icon'), 'with the alert icon').not.toBeNull();
  expect(document.body.textContent).not.toContain('working on a reply');
  await expect.poll(() => fake.lives.mock.calls.length, { timeout: 4000 }).toBeGreaterThan(1);
@@ -170,10 +164,10 @@ test('a beat on the live read draws nothing: the working line stays, and no "No 
  const open = (...sent: unknown[]) => new Response(new ReadableStream({ start(controller) { for (const each of sent) controller.enqueue(new TextEncoder().encode(`${JSON.stringify(each)}\n`)); } }), { headers: { 'Content-Type': 'application/x-ndjson' } });
  const fake = onPage(async () => open({ beat: true }, { run: 'run_1', steps: [found], now: null }, { beat: true }), [messages([asked])]);
  await render(fake.page);
- await expect.poll(() => step()?.textContent, { message: 'the line after the beat is read' }).not.toBeUndefined();
+ await expect.poll(() => live()?.querySelector('.steps__toggle:enabled'), { message: 'the line after the beat is read' }).toBeTruthy();
  await new Promise(resolve => setTimeout(resolve, 300));
  expect(document.querySelector('[data-outcome="no-connection"]'), 'a beat is not a lost connection').toBeNull();
- expect(document.querySelector('.activity'), 'the working line stays').not.toBeNull();
+ expect(words(), 'the working line stays').toBe('Thinking');
  expect(fake.lives.mock.calls.length, 'the read stays open: it is not read again').toBe(1);
 });
 
@@ -182,7 +176,7 @@ test('a beat on the live read draws nothing: the working line stays, and no "No 
 test('an offline event says the connection is lost at once, with the alert icon', async () => {
  const fake = onPage(() => new Promise<Response>(() => {}), [messages([asked])]);
  await render(fake.page);
- await expect.poll(()=>liveLine()?.textContent).toContain('Thinking…');
+ await expect.poll(()=>liveLine()?.textContent).toBe('Thinking');
  await act(async () => { window.dispatchEvent(new Event('offline')); });
  const lost = document.querySelector('[data-outcome="no-connection"]')!;
  expect(lost.textContent, 'the line at once, not after a read fails').toBe('No connection. Reconnecting…');
@@ -238,7 +232,7 @@ test('when the Run\'s events end, the session is read at once, and the line hold
   [messages([asked]), async () => { await landing; return messages(landed.messages)(); }]);
  const screen = await render(fake.page);
  await expect.poll(() => fake.sessions.mock.calls.length, { message: 'read at once, at the Run\'s end' }).toBe(2);
- expect(step()?.textContent).toBe('Writing the reply…');
+ expect(words(), 'its work is over: the line says what was done').toBe('Used 1 tool');
  land();
  await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
  await expect.poll(()=>liveLine()).toBeNull();
@@ -323,9 +317,11 @@ test.each([['the Engine says it goes on', { summing: false }], ['the reply begin
  await render(fake.page);
  await expect.poll(() => fake.sessions.mock.calls.length).toBe(1);
  tell({ run: 'run_1', steps: [], now: null }); tell({ summing: true });
- await expect.poll(() => step()?.textContent).toBe('Summing up the earlier conversation first…');
+ await expect.poll(() => waits()?.textContent).toBe('Summing up the earlier conversation first…');
+ expect(line(), 'it alone says what happens now').toBeNull();
  tell(next);
- await expect.poll(() => step()?.textContent).toBe('Thinking…');
+ await expect.poll(waits).toBeNull();
+ if ('delta' in next) await expect.poll(() => live()?.textContent).toContain('Here'); else await expect.poll(words).toBe('Thinking');
 });
 
 // #1077: the main Agent's tool made an Agent, so the live read says `made` and the page is drawn again (router.refresh);
@@ -347,18 +343,20 @@ test('a Run that made an Agent and ended while the page is drawn again with no o
 });
 
 test('a turn waiting behind another person\'s Run says whom the Agent works for', async () => {
- const screen = await render(chat({ ...working, working: 'Mona Adel', workingFor: 'Mona Adel' }));
- await expect.poll(()=>liveLine()?.textContent).toContain('AdsThinking…Working for Mona Adel');
+ await render(chat({ ...working, working: 'Mona Adel', workingFor: 'Mona Adel' }));
+ await expect.poll(() => document.querySelector('.activity')?.textContent).toBe('AdsWorking for Mona Adel');
+ expect(words()).toBe('Thinking');
 });
 
-test('with reduced motion the step does not breathe or rise in: text only', async () => {
- await reducedMotion(true);
+test('with reduced motion the mark before the line does not breathe', async () => {
  const screen = await render(chat(working, run([], { tool: 'meta_ads', preview: null })));
- await expect.poll(() => step()?.textContent).toBe('meta_ads…');
+ await expect.poll(words).toBe('meta_ads');
+ const mark = () => getComputedStyle(line()!.querySelector('.dot')!).animationName;
+ expect(mark()).toBe('gw-breathe');
+ await reducedMotion(true);
  await screen.rerender(chat(working, run([], { tool: 'sheets', preview: null })));
- await expect.poll(() => step()?.textContent).toBe('sheets…');
- expect(step()?.classList.contains('is-swap')).toBe(true);
- expect(getComputedStyle(step()!).animationName).toBe('none');
+ await expect.poll(words).toBe('sheets');
+ expect(mark()).toBe('none');
 });
 
 test('a queued turn: once the first Run\'s reply lands its live steps go at once, and the next Run\'s are drawn when read', async () => {
@@ -371,28 +369,28 @@ test('a queued turn: once the first Run\'s reply lands its live steps go at once
  const waiting = { ...landed, pending: true, messages: [...landed.messages, next] };
  await screen.rerender(chat(waiting, run([found], null, 'run_1', true)));
  await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
- expect(live()?.querySelector('.steps'), 'no second list beside the reply: the next reply being worked on has none yet').toBeFalsy();
- expect(document.querySelectorAll('.steps').length).toBe(1);
+ expect(live()?.querySelector('.step, .steps__toggle:enabled'), 'no second card beside the reply: the next reply being worked on has none yet').toBeFalsy();
+ expect(document.querySelectorAll('.steps').length).toBe(2);
  expect(document.querySelector('[data-author="agent"]')?.classList.contains('msg-in')).toBe(false);
  // The next Run is not read yet: "Thinking", not the plain line (#756).
- await expect.poll(()=>liveLine()?.textContent).toContain('AdsThinking…');
+ await expect.poll(words).toBe('Thinking');
  await screen.rerender(chat(waiting, run([], { tool: 'sheets', preview: 'budget' }, 'run_2')));
- await expect.poll(() => step()?.textContent).toBe('sheets · budget…');
+ await expect.poll(words).toBe('sheets');
 });
 
-test('a Run still streaming stays drawn when a reply lands meanwhile, and its list stays as the person left it across a read again', async () => {
+test('a Run still streaming stays drawn when a reply lands meanwhile, and its card stays as the person left it across a read again', async () => {
  const screen = await render(chat(working, run([found], { tool: 'sheets', preview: null }, 'run_2')));
- await screen.getByRole('button', { name: 'Used 1 tool', exact: true }).click();
+ await screen.getByRole('button', { name: 'sheets' }).click();
  // The first Run's reply reaches the page only now, after the next Run's view began.
  const later = { ...landed, pending: true, messages: [...landed.messages, { id: 3, author: 'person' as const, author_name: 'Omar', body: 'And the budget?', created_at: at }] };
  await screen.rerender(chat(later, run([found], { tool: 'sheets', preview: null }, 'run_2')));
  await expect.element(screen.getByText('I read the last three campaigns.')).toBeVisible();
- expect(step()?.textContent).toBe('sheets…');
+ expect(words()).toBe('sheets');
  expect(live()).not.toBeNull();
- // The live read is cut and read again: the same Run comes back with nothing, then its steps, and its list is still closed, as they left it.
+ // The live read is cut and read again: the same Run comes back with nothing, then its steps, and its card is still open, as they left it.
  await screen.rerender(chat(later, run([], null, 'run_2')));
  await screen.rerender(chat(later, run([found], { tool: 'sheets', preview: null }, 'run_2')));
- await expect.poll(() => live()?.querySelector('.steps__toggle')?.getAttribute('aria-expanded')).toBe('false');
+ await expect.poll(() => live()?.querySelector('.steps__toggle')?.getAttribute('aria-expanded')).toBe('true');
 });
 
 test.each(['sending', 'queued'] as const)('a %s message queued behind the working Run is drawn under that Run\'s live reply, never above it (#1101, #1118)', async kind => {
@@ -460,9 +458,8 @@ test('a message sent while a Turn runs is drawn on the other page as waiting aft
 // #1475: on a Turn on the Engine's socket, whose view names each call, the call made now is drawn running at the end of
 // the list. Opened, it shows its arguments as its live read sent them and says its answer comes when it is back; once it
 // ends, the same opened Step fills in its output, with no press again.
-test.each([
- ['en', 'Running', 'No answer yet', ['Command'], ['Command', 'Output'], 'Done'],
-] as const)('in the %s interface, a running Step opens to its arguments and fills in its output when it ends', async (language, running, note, before, after, done) => {
+test('a running Step opens to its arguments and fills in its output when it ends', async () => {
+ const [note, before, after] = ['No answer yet', ['Command'], ['Command', 'Output']];
  const fetched = vi.fn(async (url: string) => String(url).includes('/api/settings-parts') ? Response.json({ data: { state: 'none', pages: [] } }) : undefined);
  vi.stubGlobal('fetch', fetched);
  const asking: StepDetail = { fields: [{ name: 'command', text: 'ls /work' }], links: [], args: '{\n  "command": "ls /work"\n}', answer: null, error: null, seconds: null };
@@ -471,21 +468,18 @@ test.each([
  const drawn = (view: LiveRun, details: Map<string, StepDetail>) => page(
   <ConversationTurns slug="pq-learning" company="co-1" record={working} writer asked={() => {}} live={{ view, reply: '', working: true, details }}/>);
  const screen = await render(drawn(run([], now), new Map([['call_1', asking]])));
- const toggle = live()!.querySelector<HTMLButtonElement>('.steps__toggle')!;
- expect(toggle.textContent, 'a call still running is not yet a tool used').toBe(running);
- await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('true');
- const button = screen.getByRole('button', { name: 'terminal · ls /work', exact: true });
- await expect.element(button).toBeVisible();
- const line = button.element().closest('.step')!;
- expect(line.classList.contains('step--run')).toBe(true);
- expect(line.querySelector('.step__state')?.textContent).toBe(running);
- await button.click();
- const panel = () => document.getElementById(button.element().getAttribute('aria-controls') ?? '');
+ await expect.poll(words).toBe('Running a command');
+ line()!.click();
+ await expect.poll(() => live()?.querySelector('.step--run .step__open')?.textContent).toBe('Running a command ls /work');
+ const button = live()!.querySelector<HTMLButtonElement>('.step__open')!;
+ const row = button.closest('.step')!;
+ button.click();
+ const panel = () => document.getElementById(button.getAttribute('aria-controls') ?? '');
  await expect.poll(() => panel()?.querySelector('.sdet__sum')?.textContent).toBe(note);
  expect([...panel()!.querySelectorAll(':scope > .fld .fld__n')].map(name => name.textContent)).toEqual(before);
  await screen.rerender(drawn(run([{ ...now, state: 'done' }], null), new Map([['call_1', answered]])));
  await expect.poll(() => [...(panel()?.querySelectorAll(':scope > .fld .fld__n') ?? [])].map(name => name.textContent)).toEqual(after);
  expect(panel()?.querySelector('.sdet__sum'), 'no longer running').toBeNull();
- expect(line.querySelector('.step__state')?.textContent).toBe(done);
+ expect([row.isConnected, row.querySelector('.step__open')?.textContent, row.querySelector('.step__state')]).toEqual([true, 'Ran a command ls /work', null]);
  expect(fetched.mock.calls.filter(([url]) => String(url).includes('/api/conversation-step')), 'the open Turn\'s Steps are its live read\'s').toEqual([]);
 });
