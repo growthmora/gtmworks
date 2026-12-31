@@ -461,4 +461,9 @@ test('what is typed to set up one long-term memory is not sent to another opened
  await screen.getByRole('button', { name: 'Test, then use it' }).click();
  await expect.poll(() => sent.mock.calls.length).toBe(1);
  expect(sent.mock.calls[0][0]).toEqual({ company: 'co-1', agent: 'ag-1', provider: 'second', values: {} });
+ // The form closes, by the use or by Cancel: the focus is on the provider it was set up for, never on the page.
+ await expect.element(screen.getByRole('radio', { name: /second/ })).toHaveFocus();
+ await screen.getByRole('radio', { name: /first/ }).click();
+ await screen.getByRole('button', { name: 'Cancel' }).click();
+ await expect.element(screen.getByRole('radio', { name: /first/ })).toHaveFocus();
 });

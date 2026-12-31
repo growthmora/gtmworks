@@ -36,8 +36,11 @@ test('the page opens on making an account, and choosing the account you have swa
  await screen.getByRole('button',{name:'I already have an account'}).click();
  await expect.element(screen.getByRole('button',{name:'Sign in and join'})).toBeVisible();
  await expect.element(screen.getByLabelText('Your name')).not.toBeInTheDocument();
+ // Each way across takes the keyboard to the first field of the form it draws: its button left with the other one.
+ await expect.element(screen.getByLabelText('Email')).toHaveFocus();
  await userEvent.click(screen.getByRole('button',{name:'Make a new account'}));
  await expect.element(screen.getByLabelText('Your name')).toBeVisible();
+ await expect.element(screen.getByLabelText('Your name')).toHaveFocus();
 });
 
 // #3993: the join page names who invited the Person and what the link gives, fills the name typed in the invite, and the

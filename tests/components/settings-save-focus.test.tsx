@@ -10,6 +10,10 @@ import { PasswordLinkButton } from '@/app/password-link-section';
 import { RoutineRow } from '@/app/settings-routines';
 import { AddonsSection } from '@/app/settings-addons';
 import { BusinessLines } from '@/app/settings-business-lines';
+import { LeaveCompany } from '@/app/settings-leave-company';
+import { AgentSafety } from '@/app/agent-safety';
+import { AgentWebhooks } from '@/app/agent-webhooks';
+import { AgentQuickCommands } from '@/app/agent-quick-commands';
 import { PartsReader } from '@/app/settings-part-read';
 import { CompanyName } from '@/app/settings-company-name';
 import { CompanyProfile } from '@/app/settings-company-profile';
@@ -39,10 +43,11 @@ import '@/app/settings.css';
 // it wait (aria-disabled) with the focus on it, presses it again for nothing, and sees where the focus is once it ends.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/settings', useParams: () => ({ slug: 'pq-learning' }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-const actions = vi.hoisted(() => ({ saveMemberNote: vi.fn(), updateUser: vi.fn(), revokeOutsideAssistant: vi.fn(), revokeCompanyOutsideAssistant: vi.fn(), installAddon: vi.fn(), editBusinessLine: vi.fn(), makeBusinessLine: vi.fn() }));
+const actions = vi.hoisted(() => ({ saveMemberNote: vi.fn(), updateUser: vi.fn(), revokeOutsideAssistant: vi.fn(), revokeCompanyOutsideAssistant: vi.fn(), installAddon: vi.fn(), editBusinessLine: vi.fn(), makeBusinessLine: vi.fn(), countBusinessLineCards: vi.fn(), removeBusinessLine: vi.fn() }));
 vi.mock('@/app/outside-assistant-actions', () => ({ revokeOutsideAssistant: actions.revokeOutsideAssistant, revokeCompanyOutsideAssistant: actions.revokeCompanyOutsideAssistant }));
 vi.mock('@/app/addons-actions', () => ({ installAddon: actions.installAddon, updateAddon: vi.fn(), removeAddon: vi.fn(), deleteAddonData: vi.fn() }));
-vi.mock('@/app/business-lines-actions', () => ({ editBusinessLine: actions.editBusinessLine, makeBusinessLine: actions.makeBusinessLine, countBusinessLineCards: vi.fn(), removeBusinessLine: vi.fn() }));
+vi.mock('@/app/business-lines-actions', () => ({ editBusinessLine: actions.editBusinessLine, makeBusinessLine: actions.makeBusinessLine, countBusinessLineCards: actions.countBusinessLineCards, removeBusinessLine: actions.removeBusinessLine }));
+vi.mock('@/app/member-actions', () => ({ leaveCompany: vi.fn() }));
 vi.mock('@/app/board-read', () => ({ rereadBoard: vi.fn() }));
 vi.mock('@/app/member-note-actions', () => ({ saveMemberNote: actions.saveMemberNote }));
 vi.mock('@/lib/browser-supabase', () => ({ browserSupabase: () => ({ auth: { getSession: async () => ({ data: { session: null } }), mfa: { getAuthenticatorAssuranceLevel: async () => ({ data: null }) }, updateUser: actions.updateUser } }) }));
@@ -536,4 +541,137 @@ test('Your account: Save password keeps the focus while it is sent, and after a 
  await expect.element(save).toHaveFocus();
  // A second send would come as late as the first: none has.
  expect(actions.updateUser).toHaveBeenCalledTimes(1);
+});
+
+/** Presses `name` with the keyboard, in the element given or the page. */
+async function enter(control: Locator) {
+ await expect.element(control).toBeVisible();
+ (control.element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+}
+
+test('Removals: Cancel on the question gives the focus back to what asked it', async () => {
+ server(() => false);
+ const account = await render(en(<LeaveAccount/>));
+ const remove = account.getByRole('button', { name: 'Delete account' });
+ await enter(remove);
+ await enter(account.getByRole('button', { name: 'Cancel' }));
+ await expect.element(remove).toHaveFocus();
+ await account.unmount();
+
+ const agent = await render(en(<ul><DeleteAgent company={company} slug="pq-learning" agent={{ id: 'ag-1', name: 'Writer', is_default: false }}/></ul>));
+ const trigger = agent.getByRole('button', { name: 'Delete' }).first();
+ await enter(trigger);
+ await enter(agent.getByRole('button', { name: 'Cancel' }));
+ await expect.element(trigger).toHaveFocus();
+ await agent.unmount();
+
+ const addons = await render(en(<AddonsSection company={company} companyName="PQ Learning" initial={[{ addon: 'plan-board', on: false, removed: true, erasing: false, version: null, state: 'done', changedAt: null }]} available/>));
+ const erase = addons.getByRole('button', { name: /^Delete/ }).first();
+ await enter(erase);
+ await enter(addons.getByRole('button', { name: 'Cancel' }));
+ await expect.element(erase).toHaveFocus();
+ await addons.unmount();
+
+ const leave = await render(en(<LeaveCompany company={company} companyName="PQ Learning" lastAdministrator={false}/>));
+ await enter(leave.getByRole('button', { name: /Leave PQ Learning/ }));
+ await expect.element(leave.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(leave.getByRole('button', { name: /Leave PQ Learning/ })).toHaveFocus();
+});
+
+test('Business lines: a removal cancelled gives the focus back to Remove, and one confirmed leaves it on the list', async () => {
+ actions.countBusinessLineCards.mockResolvedValue({ outcome: 'businessLineCards', open: 0, archived: 0 });
+ const open = held<unknown>();
+ actions.removeBusinessLine.mockImplementation(() => open.saving);
+ const screen = await lines();
+ const remove = screen.getByRole('button', { name: 'Remove PQ Learning' });
+ await enter(remove);
+ await enter(screen.getByRole('button', { name: 'Cancel' }));
+ await expect.element(remove).toHaveFocus();
+ await enter(remove);
+ await enter(screen.getByRole('button', { name: 'Remove the line' }));
+ open.finish({ outcome: 'businessLineRemoved' });
+ await expect.poll(() => document.activeElement?.id).toBe('bl-lines');
+});
+
+test('An Agent\'s webhooks: deleting one keeps the keyboard\'s place, cancelled or confirmed', async () => {
+ const hook = { name: 'new-lead', description: '', events: [], deliver: 'log', prompt: 'Add it', url: 'https://engine.test/webhooks/new-lead', enabled: true, secretSet: true };
+ let items = [hook];
+ const page = server((url, init) => init.method === 'POST', () => ({ enabled: true, items }));
+ const screen = await render(en(<AgentWebhooks company={company} agent="ag-1" owner/>));
+ const remove = screen.getByRole('button', { name: 'Delete', exact: true });
+ await enter(remove);
+ await enter(screen.getByRole('button', { name: 'Cancel' }));
+ await expect.element(remove).toHaveFocus();
+ await enter(remove);
+ const go = screen.getByRole('button', { name: 'Delete webhook' });
+ await pressedWhileSaving(go, '{Enter}', () => page.saves.mock.calls.length);
+ items = [];
+ page.finish(json({ ok: true }));
+ await expect.element(go).not.toBeInTheDocument();
+ await expect.poll(() => document.activeElement?.id).toBe('ag-webhooks');
+});
+
+test('An Agent\'s safety: cancelling the question about never asking gives the focus back to the mode it keeps', async () => {
+ server(() => false, () => ({ agents: [{ id: 'ag-1', name: 'Lead', own: true, settings: [{ key: 'approvals.mode', value: 'manual' }] }], readAt: Date.now() }));
+ const screen = await render(en(<AgentSafety company={company} agent="ag-1" name="Lead" owner/>));
+ await expect.poll(() => document.querySelector('#sa-mode-manual')?.getAttribute('aria-checked')).toBe('true');
+ document.querySelector<HTMLButtonElement>('#sa-mode-off')!.click();
+ await enter(screen.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }));
+ await expect.poll(() => document.activeElement?.id).toBe('sa-mode-manual');
+});
+
+test('Outside assistants: a revoked grant leaves the focus on the next one\'s Revoke, and the last on the section', async () => {
+ actions.revokeOutsideAssistant.mockResolvedValue('');
+ const grant = (name: string) => ({ id: name, name, granted_at: '2026-12-01T10:00:00Z', last_used_at: null });
+ const screen = await render(en(<AssistantsWithAccess assistants={[grant('Claude'), grant('Cursor')]}/>));
+ await enter(screen.getByRole('button', { name: 'Revoke Claude' }));
+ await expect.element(screen.getByRole('button', { name: 'Revoke Cursor' })).toHaveFocus();
+ await screen.unmount();
+ const last = await render(en(<AssistantsWithAccess assistants={[grant('Claude')]}/>));
+ await enter(last.getByRole('button', { name: 'Revoke Claude' }));
+ await expect.poll(() => document.activeElement?.getAttribute('aria-labelledby')).toBe('sov-assistants');
+});
+
+test('Your profile: a photo\'s Remove leaves the focus on the button that uploads one', async () => {
+ server(() => false);
+ const screen = await render(en(<YourProfile profile={{ person: 'p-1', name: 'Nour', username: null, bio: null, photo: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }}/>));
+ await enter(screen.getByRole('button', { name: 'Remove photo' }));
+ await expect.element(screen.getByRole('button', { name: 'Upload photo' })).toHaveFocus();
+});
+
+test('An Agent\'s webhooks: the form takes the focus as it opens and gives it back to Add, after Cancel, a make and Done', async () => {
+ const made = { name: 'new-lead', description: '', events: [], deliver: 'log', prompt: 'Add it', url: 'https://engine.test/webhooks/new-lead', enabled: true, secretSet: true };
+ let items: typeof made[] = [];
+ const page = server((url, init) => init.method === 'POST', () => ({ enabled: true, items }));
+ const screen = await render(en(<AgentWebhooks company={company} agent="ag-1" owner/>));
+ const add = screen.getByRole('button', { name: 'Add a webhook' });
+ const name = screen.getByRole('textbox', { name: 'Name' });
+ await enter(add);
+ await expect.element(name).toHaveFocus();
+ await enter(screen.getByRole('button', { name: 'Cancel' }));
+ await expect.element(add).toHaveFocus();
+ await enter(add);
+ await name.fill('new-lead');
+ await screen.getByRole('textbox', { name: 'What to do with the event' }).fill('Add it');
+ await enter(screen.getByRole('button', { name: 'Make the webhook' }));
+ items = [made];
+ page.finish(json({ item: made, secret: 'made-up' }));
+ await expect.poll(() => document.activeElement?.id).toBe('ag-wh-made');
+ await enter(screen.getByRole('button', { name: 'Done' }));
+ await expect.element(add).toHaveFocus();
+});
+
+test('An Agent\'s quick commands: a removed one leaves the focus on the next one\'s Remove, and the last on the name', async () => {
+ let commands = [{ name: 'recap', target: '/plan recap' }, { name: 'weekly', target: '/plan week' }];
+ vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init: RequestInit = {}) => {
+  if (init.method === 'POST') commands = commands.filter(one => one.name !== JSON.parse(String(init.body)).name);
+  return json({ commands });
+ }));
+ const screen = await render(en(<AgentQuickCommands company={company} agent="ag-1" owner/>));
+ await enter(screen.getByRole('button', { name: 'Remove /recap' }));
+ await expect.element(screen.getByRole('button', { name: 'Remove /weekly' })).toHaveFocus();
+ await enter(screen.getByRole('button', { name: 'Remove /weekly' }));
+ await expect.poll(() => document.activeElement?.id).toBe('quick-name');
 });

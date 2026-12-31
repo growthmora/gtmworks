@@ -223,10 +223,10 @@ export function LeaveAccount() {
    <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountSignOutAll')}</span></span>
     <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={signOutAll}>{t('accountSignOutAllButton')}</button></li>
    <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountDelete')}</span><span className="panel-row__d">{t('accountDeleteHint')}</span></span>
-    <button type="button" className="btn btn--secondary btn--sm" aria-expanded={asking} {...whileSaving(pending)} onClick={()=>{ if(pending) return; setAsking(open=>!open); setError(''); }}>{t('accountDelete')}</button></li>
+    <button type="button" className="btn btn--secondary btn--sm" id={`${id}-delete`} aria-expanded={asking} {...whileSaving(pending)} onClick={()=>{ if(pending) return; setAsking(open=>!open); setError(''); }}>{t('accountDelete')}</button></li>
    {asking&&<li className="danger-confirm" role="group" aria-labelledby={`${id}-ask`}>
     <p id={`${id}-ask`}><strong>{t('accountDeleteAsk')}</strong> {t('accountDeleteSure')}</p>
-    <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={()=>{ if(!pending) setAsking(false); }}>{t('cancel')}</button>
+    <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={()=>{ if(pending) return; document.getElementById(`${id}-delete`)?.focus(); setAsking(false); }}>{t('cancel')}</button>
      <button type="button" className="btn btn--primary btn--sm" {...whileSaving(pending)} onClick={remove}>{t('accountDeleteConfirm')}</button></div>
    </li>}
   </ul>

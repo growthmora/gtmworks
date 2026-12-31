@@ -1,6 +1,7 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useFocusNext } from './while-saving';
 import { useI18n } from '@/lib/i18n-client';
 import { running, type InstallUpdateState } from '@/lib/update-progress.mjs';
 
@@ -32,6 +33,8 @@ export default function InstallUpdate({initial,onAsked}:{initial?:InstallUpdateS
  const [update,setUpdate]=useState<InstallUpdateState|null|undefined>(initial);
  const [seen,setSeen]=useState<string|null>(seenNow);
  const [asking,setAsking]=useState(false);
+ // The button and the question stand in each other's place: the keyboard goes with them, to Cancel as the question opens.
+ const focusNext=useFocusNext(); const part=useRef<HTMLDivElement>(null);
  const [pending,setPending]=useState(false);
  const [problem,setProblem]=useState<'updateRequestFailed'|'updateButtonOff'|'updateFailedRecently'|null>(null);
  // The window passes each state it follows: a later one replaces this one, save a request this button recorded that the
@@ -70,12 +73,12 @@ export default function InstallUpdate({initial,onAsked}:{initial?:InstallUpdateS
  // the same offer does not come straight back. While an update runs, the window follows it and nothing is asked again.
  const canAsk=update.button&&!running(update.state)&&!(update.state==='current'&&seen!==update.changedAt);
  if(!canAsk&&!problem) return null;
- return <div className="install-update" aria-live="polite">
-  {canAsk&&!asking&&<button type="button" className="btn btn--primary" onClick={()=>setAsking(true)}>{t('updateNow')}</button>}
+ return <div className="install-update" aria-live="polite" ref={part}>
+  {canAsk&&!asking&&<button type="button" className="btn btn--primary" onClick={()=>{ focusNext(()=>part.current?.querySelector<HTMLElement>('[role="group"] button')); setAsking(true); }}>{t('updateNow')}</button>}
   {canAsk&&asking&&<div className="install-update__ask" role="group" aria-label={t('updateNow')}>
    <p className="install-update__line">{t('updateNowAsk')}</p>
    <div className="panel-form__row panel-form__row--end">
-    <button type="button" className="btn btn--secondary" disabled={pending} onClick={()=>setAsking(false)}>{t('cancel')}</button>
+    <button type="button" className="btn btn--secondary" disabled={pending} onClick={()=>{ focusNext(()=>part.current?.querySelector<HTMLElement>(':scope > button')); setAsking(false); }}>{t('cancel')}</button>
     <button type="button" className="btn btn--primary" aria-busy={pending} disabled={pending} onClick={ask}>{t('updateNow')}</button>
    </div></div>}
   {problem&&<p className="install-update__line set-err" role="alert">{t(problem)}</p>}

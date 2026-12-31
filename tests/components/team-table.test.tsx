@@ -97,6 +97,30 @@ test('a pending Invite link shows its label, Role, maker and end, and Cancel sto
  await expect.element(screen.getByText('Nour Salah')).not.toBeInTheDocument();
 });
 
+test('a cancelled link leaves the keyboard on the next waiting link\u2019s Cancel', async () => {
+ const cancelLink=vi.fn<CancelLink>(async () => ({outcome:'cancelled'}));
+ const next={...link,id:'l-2',label:'Karim Adel'};
+ const screen=await render(tableWithLinks(cancelLink,[link,next]));
+ (screen.getByRole('button', {name:'Cancel Nour Salah\u2019s invite link'}).element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(screen.getByText('The invite link for Nour Salah was cancelled.')).toBeVisible();
+ await screen.rerender(tableWithLinks(cancelLink,[next]));
+ await expect.element(screen.getByRole('button', {name:'Cancel Karim Adel\u2019s invite link'})).toHaveFocus();
+});
+
+test('the last waiting link cancelled leaves the keyboard on the button that makes one, never on a member\u2019s Password link', async () => {
+ const cancelLink=vi.fn<CancelLink>(async () => ({outcome:'cancelled'}));
+ const drawn=(links:TeamLink[])=><><ToastHost/>
+  <TeamTable company="co-1" members={[{ person_id:'p-1', role:'contributor', people:{ name:'Vera' } }]} ended={[]} links={links} agents={agents} allowed={new Set()}
+   userId="p-0" owner={true} save={save} cancelLink={cancelLink} makePasswordLink={vi.fn<MakePasswordLink>()} makeLink={vi.fn()}/></>;
+ const screen=await render(drawn([link]));
+ (screen.getByRole('button', {name:'Cancel Nour Salah\u2019s invite link'}).element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(screen.getByText('The invite link for Nour Salah was cancelled.')).toBeVisible();
+ await screen.rerender(drawn([]));
+ await expect.element(screen.getByRole('button', {name:'Make an invite link'})).toHaveFocus();
+});
+
 // #4462: what is the same on every row is said once above them; who made a link goes back on its row when they differ.
 test('links made by two Administrators each say who made them, and the heading names neither', async () => {
  const screen=await render(tableWithLinks(async () => ({outcome:'cancelled'}), [link, {...link,id:'l-2',label:'Karim Adel',made_by_name:'Mona'}]));

@@ -43,7 +43,7 @@ export function BusinessLines({company,owner,asked}:{company:string,owner:boolea
  else list=<>{bar}{none&&<div className="panel-card">{none}</div>}<ul className="panel-card" id="bl-list" hidden={!!none||undefined}>{ordered.map(line=><LineRow key={`${line.slug} ${line.instance??''}`} hidden={hides(line)} company={company} line={line} owner={owner} onChanged={()=>{ setAgain(value=>value+1); rereadBoard(company); }}/>)}</ul></>;
  return <>
   {!owner&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('linesOwnerOnly')}</span></p>}
-  <section className="dp-sec" aria-label={t('settingsLines')}>
+  <section className="dp-sec" id="bl-lines" tabIndex={-1} aria-label={t('settingsLines')}>
    {list}
    {read.state==='failed'&&lines&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
   </section>
@@ -91,7 +91,7 @@ function LineRow({company,line,owner,hidden,onChanged}:{company:string,line:Busi
    aria-label={t('linesEditLabel',line.name)} onClick={toggle}>{t('linesEdit')}</button>
    {' · '}<button type="button" className="link-btn" id={`${id}-remove`} aria-expanded={removing} aria-controls={`${id}-removal`}
    aria-label={t('linesRemoveLabel',line.name)} onClick={toggleRemove}>{t('linesRemove')}</button></span>}</div>
-  {owner&&removing&&<RemoveLine company={company} line={line} id={id} onCancel={toggleRemove} onChanged={onChanged}/>}
+  {owner&&removing&&<RemoveLine company={company} line={line} id={id} onCancel={()=>{ document.getElementById(`${id}-remove`)?.focus(); toggleRemove(); }} onChanged={onChanged}/>}
   {owner&&open&&<form className="sub-step" id={`${id}-form`} onSubmit={save} aria-busy={pending||undefined}>
    <div className="set-field"><label className="set-label" htmlFor={`${id}-name`}>{t('linesName')}</label>
     <input className="set-input" id={`${id}-name`} type="text" dir="auto" autoComplete="off" value={name} readOnly={pending}
@@ -127,7 +127,8 @@ function RemoveLine({company,line,id,onCancel,onChanged}:{company:string,line:Bu
  },[company,line.slug]);
  const remove=()=>{ if(pending) return; startTransition(async()=>{
   const answer=await removeBusinessLine(company,line.slug,line.instance).catch(()=>({outcome:'businessLineFailed'} as {outcome:string,open?:number}));
-  if(answer.outcome==='businessLineRemoved'||answer.outcome==='businessLineRemovedOpenKept'||answer.outcome==='businessLineGone') { toast(t(answer.outcome,line.name)); onChanged(); return; }
+  // The line's row leaves with its buttons: the list has the keyboard, so the next Tab goes on from it.
+  if(answer.outcome==='businessLineRemoved'||answer.outcome==='businessLineRemovedOpenKept'||answer.outcome==='businessLineGone') { focusBack(document.getElementById('bl-lines'),document.getElementById(id)); toast(t(answer.outcome,line.name)); onChanged(); return; }
   if(answer.outcome==='businessLineInUse'&&typeof answer.open==='number') { setCount(now=>({open:answer.open??0,archived:now?.archived??0})); setError('businessLineInUse'); return; }
   setError(answer.outcome);
  }); };

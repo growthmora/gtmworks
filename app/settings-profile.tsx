@@ -6,7 +6,7 @@ import { saveFormKey } from '@/lib/save-key';
 import { useSettingsRedraw } from './settings-redraw';
 import { PersonFace } from './person-face';
 import { toast } from './toast';
-import { focusBack, whileSaving } from './while-saving';
+import { focusBack, useFocusNext, whileSaving } from './while-saving';
 import { useKeptField } from './kept-text';
 
 // Settings › Your profile (#3418, GLOSSARY: Your profile): the person's own name, username, bio and photo, changed by them
@@ -47,6 +47,9 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
  const [pending,startTransition]=useTransition(); const [photoPending,startPhoto]=useTransition();
  const file=useRef<HTMLInputElement>(null); const saveButton=useRef<HTMLButtonElement>(null); const shown=useRef<HTMLCanvasElement>(null);
  const drag=useRef<{x:number,y:number,at:{x:number,y:number}}|null>(null);
+ // The crop, and Remove, take their buttons away: the keyboard goes to Upload or Change, once it can have it.
+ const focusNext=useFocusNext(); const changeButton=useRef<HTMLButtonElement>(null);
+ const change=()=>changeButton.current&&!changeButton.current.disabled?changeButton.current:null;
  useEffect(()=>{ if(crop&&shown.current) draw(shown.current,crop,shownSide); },[crop]);
  const nameChanged=name.trim()!==kept.name.trim(), aboutChanged=username.trim()!==(kept.username??'')||bio.trim()!==(kept.bio??'').trim();
 
@@ -100,7 +103,7 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
    const response=await fetch(`/api/profile/photo?person=${encodeURIComponent(profile.person)}`,{method:'PUT',headers:{'Content-Type':'image/jpeg'},body:blob});
    const answer=await response.json() as {photo?:string|null,error?:string};
    if(!response.ok) { setPhotoError(answer.error||'photoSaveFailed'); return; }
-   crop.image.close(); setCrop(null); setPhoto(answer.photo??null); setPhotoError('');
+   focusNext(change); crop.image.close(); setCrop(null); setPhoto(answer.photo??null); setPhotoError('');
    toast(t('profilePhotoSaved')); redraw.inPlace();
   } catch { setPhotoError('photoSaveFailed'); }
  });
@@ -109,7 +112,7 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
    const response=await fetch(`/api/profile/photo?person=${encodeURIComponent(profile.person)}`,{method:'DELETE'});
    const answer=await response.json() as {error?:string};
    if(!response.ok) { setPhotoError(answer.error||'photoSaveFailed'); return; }
-   setPhoto(null); setPhotoError(''); toast(t('profilePhotoRemoved')); redraw.inPlace();
+   focusNext(change); setPhoto(null); setPhotoError(''); toast(t('profilePhotoRemoved')); redraw.inPlace();
   } catch { setPhotoError('photoSaveFailed'); }
  });
 
@@ -121,7 +124,7 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
     <span className="panel-row__text"><span className="sr-only" id="pf-photo-hint">{t('profilePhotoHint')}</span></span>
     <span className="pf-photo__acts">
      <input ref={file} type="file" id="pf-photo-file" className="sr-only" accept={photoTypes.join(',')} aria-describedby="pf-photo-hint" tabIndex={-1} aria-hidden="true" onChange={event=>void chosen(event.target.files?.[0])}/>
-     <button type="button" className="btn btn--secondary btn--sm" disabled={photoPending} onClick={()=>file.current?.click()}>{t(photo?'profilePhotoChange':'profilePhotoUpload')}</button>
+     <button ref={changeButton} type="button" className="btn btn--secondary btn--sm" disabled={photoPending} onClick={()=>file.current?.click()}>{t(photo?'profilePhotoChange':'profilePhotoUpload')}</button>
      {photo&&<button type="button" className="btn btn--secondary btn--sm" disabled={photoPending} onClick={removePhoto}>{t('profilePhotoRemove')}</button>}
     </span>
    </div>
@@ -137,7 +140,7 @@ export function YourProfile({profile}:{profile:OwnProfile}) {
     <label className="pf-crop__zoom"><span className="set-label">{t('profileCropZoom')}</span><input type="range" min={1} max={4} step={0.05} value={crop.zoom} disabled={photoPending} onChange={event=>zoomTo(Number(event.target.value))}/></label>
     <div className="pf-crop__acts">
      <button type="button" className="btn btn--primary btn--sm" disabled={photoPending} onClick={sendPhoto}>{photoPending?t('profilePhotoSaving'):t('profilePhotoSave')}</button>
-     <button type="button" className="btn btn--secondary btn--sm" disabled={photoPending} onClick={()=>{ crop.image.close(); setCrop(null); }}>{t('cancel')}</button>
+     <button type="button" className="btn btn--secondary btn--sm" disabled={photoPending} onClick={()=>{ changeButton.current?.focus(); crop.image.close(); setCrop(null); }}>{t('cancel')}</button>
     </div>
    </div>}
    {photoError&&<p className="set-err pf-err" role="alert">{t(`profileError.${photoError}`)}</p>}

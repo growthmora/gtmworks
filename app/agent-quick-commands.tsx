@@ -2,6 +2,7 @@
 import { readOrder } from '@/lib/read-order';
 import { sendAct, withinLimit } from '@/lib/within-limit';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useFocusNext } from './while-saving';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentsOlder, agentsOlder } from './agents-older';
 
@@ -47,7 +48,17 @@ export function AgentQuickCommands({company,agent,owner}:{company:string;agent:s
   if(!nameOk.test(key)||!targetOk.test(value)||value.split(/\s+/)[0]===`/${key}`) { setError('quickCommandsInvalid'); return; }
   if(await act({action:'create',name:key,target:value})) { setName(''); setTarget(''); }
  };
- const remove=async(key:string)=>{ await act({action:'remove',name:key}); };
+ const focusNext=useFocusNext();
+ // Its button is disabled while it is sent, and its row leaves once it is done: the keyboard goes back to it, or on to
+ // the next row's, or the one before it, or the name field.
+ const remove=async(key:string)=>{
+  const at=read.commands.findIndex(one=>one.name===key), other=(read.commands[at+1]??read.commands[at-1])?.name;
+  focusNext(()=>{
+   const to=document.querySelector<HTMLButtonElement>(`#set-quick-${key} button`)??(other?document.querySelector<HTMLButtonElement>(`#set-quick-${other} button`):null)??document.querySelector<HTMLInputElement>('#quick-name');
+   return to&&!to.disabled?to:null;
+  });
+  await act({action:'remove',name:key});
+ };
  return <>
   {read.state==='reading'?<div className="panel-card"><p className="panel-empty" role="status">{t('quickCommandsReading')}</p></div>
   :read.state==='older'?<div className="panel-card"><p className="panel-empty"><AgentsOlder company={company} onUpdated={()=>setAsked(count=>count+1)}/></p></div>

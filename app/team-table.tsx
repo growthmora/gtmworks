@@ -17,7 +17,7 @@ import type { MemberRefusal } from '@/lib/member-refusal.mjs';
 import { useStaleRow } from './member-row-answer';
 import { useMembersList } from './settings-members-list';
 import { MemberMeta } from './member-meta';
-import { whileSaving } from './while-saving';
+import { focusBack, whileSaving } from './while-saving';
 import { RowChevron, useOpenRow } from './row-opener';
 import { named } from '@/lib/bidi';
 
@@ -103,16 +103,21 @@ function MemberControls({member,name,owner,change}:{member:TeamMember,name:strin
 function CancelInviteLink({link,label,cancelLink}:{link:string,label:string,cancelLink:CancelLink}) {
  const {t}=useI18n();
  const [pending,startTransition]=useTransition(); const [error,setError]=useState('');
- const cancel=()=>startTransition(async()=>{
+ // A cancelled link takes its row and its button with it: the keyboard goes on to the next waiting link's Cancel, or the
+ // one before it, or else the button that makes a link.
+ const cancel=(button:HTMLButtonElement)=>startTransition(async()=>{
   setError('');
+  const all=[...document.querySelectorAll<HTMLElement>('[data-cancel-link]')], at=all.indexOf(button), next=all[at+1]??all[at-1]??document.getElementById('lnk-toggle');
+  const row=button.closest('tr, li');
   const answer:CancelAnswer=await cancelLink(link).catch(()=>({error:'inviteLinkCancelFailed'}));
   if('error' in answer) { setError(answer.error); return; }
+  focusBack(next,row);
   if(answer.outcome==='used') toast(t('inviteLinkAlreadyUsed',answer.name||label),{icon:'alert'});
   else if(answer.outcome==='ended') toast(t('inviteLinkAlreadyEnded'),{icon:'alert'});
   else toast(t('inviteLinkCancelled',label),{icon:'x'});
  });
  return <span className="ta-link-act">{error&&<span className="set-err" role="alert">{t(error)}</span>}
-  <button type="button" className="link-btn" disabled={pending} aria-label={t('inviteLinkCancelLabel',label)} onClick={cancel}>{t('inviteLinkCancel')}</button></span>;
+  <button type="button" className="link-btn" data-cancel-link="" disabled={pending} aria-label={t('inviteLinkCancelLabel',label)} onClick={event=>cancel(event.currentTarget)}>{t('inviteLinkCancel')}</button></span>;
 }
 
 // Who made every one of these links, when one Person did: said once above the list, and on each row only when they differ.

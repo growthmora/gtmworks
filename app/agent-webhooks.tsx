@@ -1,4 +1,5 @@
 'use client';
+import { focusBack, useFocusNext, whileSaving } from './while-saving';
 import { readOrder } from '@/lib/read-order';
 import { sendAct, withinLimit } from '@/lib/within-limit';
 import { useEffect, useRef, useState } from 'react';
@@ -48,6 +49,8 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
  const [read,setRead]=useState<Read>({state:'reading',items:[]});
  const [error,setError]=useState('');
  const [open,setOpen]=useState(false);
+ // The form, its Cancel and the new webhook's Done each leave: the keyboard goes to what is drawn in their place.
+ const focusNext=useFocusNext(); const addButton=()=>document.getElementById('ag-wh-add');
  const [form,setForm]=useState({name:'',events:'',prompt:''});
  const [made,setMade]=useState<{item:Hook,secret:string|null}|null>(null);
  const [confirm,setConfirm]=useState<string|null>(null);
@@ -88,13 +91,15 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
   const events=form.events.split(',').map(word=>word.trim()).filter(Boolean);
   const answer=await act({action:'create',name:key,events,prompt:form.prompt.trim()});
   if(!answer?.item) return;
+  focusNext(()=>document.getElementById('ag-wh-made'));
   setMade({item:answer.item,secret:typeof answer.secret==='string'?answer.secret:null}); setOpen(false); setForm({name:'',events:'',prompt:''}); setError(''); await load();
  };
  const toggle=async(hook:Hook)=>{ if(await act({action:'toggle',name:hook.name,enabled:!hook.enabled})) await load(); };
- const remove=async(hook:Hook)=>{ if(await act({action:'remove',name:hook.name})) { setConfirm(null); await load(); } };
+ // The deleted row takes its buttons with it: the part has the keyboard, so the next Tab goes on from it.
+ const remove=async(hook:Hook)=>{ if(await act({action:'remove',name:hook.name})) { focusBack(document.getElementById('ag-webhooks'),document.getElementById(`ag-wh-${hook.name}`)); setConfirm(null); await load(); } };
  const copy=async(value:string)=>{ if(!await writeClipboard(value)) return; setCopied(value); clearTimeout(timer.current); timer.current=setTimeout(()=>setCopied(''),2000); };
  const copyButton=(value:string)=><button type="button" className="btn btn--secondary btn--sm" onClick={()=>void copy(value)}><ShellIcon name="copy"/><span aria-live="polite">{copied===value?t('webhooksCopied'):t('webhooksCopy')}</span></button>;
- return <section className="dp-sec" aria-labelledby="ag-wh-h" id="ag-webhooks">
+ return <section className="dp-sec" aria-labelledby="ag-wh-h" id="ag-webhooks" tabIndex={-1}>
   <h3 className="dp-label" id="ag-wh-h"><span>{t('webhooksTitle')}</span></h3>
   <p className="ag-note">{t('webhooksTools')}</p>
   {read.state==='reading'?<div className="panel-card"><p className="panel-empty" role="status">{t('webhooksReading')}</p></div>
@@ -107,21 +112,21 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
       <span className="panel-row__d" data-fact="prompt"><bdi>{hook.events.join(', ')||t('webhooksAny')}</bdi>{hook.prompt&&<> · <bdi>{hook.prompt}</bdi></>}</span>
       <HookFacts hook={hook}/></span>
      <span className="od-row ag-wrap">{copyButton(hook.url)}
-      {owner&&<button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={()=>void toggle(hook)}>{hook.enabled?t('webhooksDisableRow'):t('webhooksEnableRow')}</button>}
-      {owner&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>setConfirm(confirm===hook.name?null:hook.name)} aria-expanded={confirm===hook.name}>{t('webhooksDelete')}</button>}</span>
+      {owner&&<button type="button" className="btn btn--secondary btn--sm" {...whileSaving(busy)} onClick={()=>void toggle(hook)}>{hook.enabled?t('webhooksDisableRow'):t('webhooksEnableRow')}</button>}
+      {owner&&<button type="button" className="btn btn--secondary btn--sm" id={`ag-wh-${hook.name}-delete`} onClick={()=>setConfirm(confirm===hook.name?null:hook.name)} aria-expanded={confirm===hook.name}>{t('webhooksDelete')}</button>}</span>
      {confirm===hook.name&&<div className="danger-confirm" role="group" aria-label={t('webhooksDeleteAsk',hook.name)}>
-      <p>{t('webhooksDeleteAsk',hook.name)}</p><div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>setConfirm(null)}>{t('webhooksCancel')}</button>
-       <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={()=>void remove(hook)}>{t('webhooksDeleteGo')}</button></div></div>}
+      <p>{t('webhooksDeleteAsk',hook.name)}</p><div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ document.getElementById(`ag-wh-${hook.name}-delete`)?.focus(); setConfirm(null); }}>{t('webhooksCancel')}</button>
+       <button type="button" className="btn btn--primary btn--sm" {...whileSaving(busy)} onClick={()=>void remove(hook)}>{t('webhooksDeleteGo')}</button></div></div>}
     </li>)}</ul>:<p className="panel-empty">{t('webhooksNone')}</p>}
-    {made&&<div className="ag-setup" role="status"><p className="semi">{t('webhooksCreated')}</p><p className="t-12">{t('webhooksUrl')}: <code dir="ltr">{made.item.url}</code></p>
+    {made&&<div className="ag-setup" role="status" id="ag-wh-made" tabIndex={-1}><p className="semi">{t('webhooksCreated')}</p><p className="t-12">{t('webhooksUrl')}: <code dir="ltr">{made.item.url}</code></p>
      {made.secret&&<p className="t-12">{t('webhooksSecret')}: <code dir="ltr">{made.secret}</code></p>}<p className="muted t-12">{t('webhooksSecretOnce')}</p>
      <p className="muted t-12">{t('webhooksSignKnown')}</p><p className="muted t-12">{t('webhooksSign')}</p>
-     <button type="button" className="btn btn--secondary btn--sm" onClick={()=>setMade(null)}>{t('webhooksDone')}</button></div>}
+     <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ focusNext(addButton); setMade(null); }}>{t('webhooksDone')}</button></div>}
     {owner&&(open?<div className="ag-setup" id="ag-wh-form">
-     <label className="set-field"><span className="set-label">{t('webhooksName')}</span><input className="set-input" value={form.name} placeholder={t('webhooksNamePlaceholder')} onChange={event=>setForm({...form,name:event.target.value})}/></label>
+     <label className="set-field"><span className="set-label">{t('webhooksName')}</span><input className="set-input" autoFocus value={form.name} placeholder={t('webhooksNamePlaceholder')} onChange={event=>setForm({...form,name:event.target.value})}/></label>
      <label className="set-field"><span className="set-label">{t('webhooksEvents')}</span><input className="set-input" value={form.events} placeholder={t('webhooksEventsPlaceholder')} onChange={event=>setForm({...form,events:event.target.value})}/></label>
      <label className="set-field"><span className="set-label">{t('webhooksPrompt')}</span><textarea className="set-input set-textarea" rows={2} value={form.prompt} data-pasted="words" placeholder={t('webhooksPromptPlaceholder')} onChange={event=>setForm({...form,prompt:event.target.value})} onKeyDown={event=>saveKey(event,()=>{ if(!busy) void create(); })}/></label>
-     <div className="panel-form__row"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>setOpen(false)}>{t('webhooksCancel')}</button>
+     <div className="panel-form__row"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ focusNext(addButton); setOpen(false); }}>{t('webhooksCancel')}</button>
       <button type="button" className="btn btn--primary btn--sm" disabled={busy} aria-busy={busy||undefined} onClick={()=>void create()}>{t('webhooksMake')}</button></div>
     </div>:<button type="button" className="btn btn--secondary btn--sm" id="ag-wh-add" onClick={()=>setOpen(true)}><ShellIcon name="plus"/><span>{t('webhooksAdd')}</span></button>)}
     {!owner&&<p className="ag-note">{t('webhooksAdminOnly')}</p>}

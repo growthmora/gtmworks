@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { userEvent } from 'vitest/browser';
 import InstallUpdate, { askedEvent, seenKey, type AskedDetail, type InstallUpdateState } from '@/app/install-update';
 
 // Update now (#443), in Update ready: an Owner asks, is warned first, and the request is recorded with nothing in it;
@@ -83,4 +84,15 @@ test('Update now follows each state the window passes, and a request it recorded
  await expect.element(screen.getByRole('button', { name: 'Update now' })).not.toBeInTheDocument();
  await screen.rerender(shown({ initial: { ...idle, state: 'idle', attempt: 4 } }));
  await expect.element(screen.getByRole('button', { name: 'Update now' })).not.toBeInTheDocument();
+});
+
+test('the question takes the keyboard to Cancel, and Cancel gives it back to Update now', async () => {
+ vi.stubGlobal('fetch', vi.fn(async () => Response.json(idle)));
+ const screen = await render(shown({ initial: idle }));
+ const update = screen.getByRole('button', { name: 'Update now' });
+ (update.element() as HTMLElement).focus(); await userEvent.keyboard('{Enter}');
+ const cancel = screen.getByRole('button', { name: 'Cancel' });
+ await expect.element(cancel).toHaveFocus();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(update).toHaveFocus();
 });

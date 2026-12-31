@@ -7,7 +7,15 @@ import { ReaderLine } from './agent-made';
 import { revokeCompanyOutsideAssistant, revokeOutsideAssistant } from './outside-assistant-actions';
 import { useSettingsRedraw } from './settings-redraw';
 import { SettingsReadAgain } from './settings-read-again';
-import { whileSaving } from './while-saving';
+import { focusBack, whileSaving } from './while-saving';
+
+// A revoked grant takes its row and its button with it: the keyboard goes on to the next row's Revoke, or the one before
+// it, or else the section.
+function afterRevoke(button: HTMLButtonElement) {
+ const row = button.closest('.panel-row'), section = button.closest<HTMLElement>('section');
+ const next = (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector('button') ?? section;
+ return () => focusBack(next, row);
+}
 
 // The day of a grant or a last use, in the reader's own zone (#4660).
 const day = (at: string | number, zone: string | undefined) => dateFormatter(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: zone }).format(new Date(at));
@@ -27,7 +35,7 @@ export function AssistantsWithAccess({ assistants, usesUnread = false, canSetUp 
   ? <ReaderLine at={assistant.last_used_at} words={date => t('settingsAssistantLastUsed', date)} format={day}/>
   : usesUnread ? t('settingsAssistantLastUsedUnknown') : t('settingsAssistantNeverUsed');
  if (!canSetUp && assistants.length === 0) return null;
- return <section className="dp-sec" aria-labelledby="sov-assistants">
+ return <section className="dp-sec" aria-labelledby="sov-assistants" tabIndex={-1}>
   <h4 className="dp-label" id="sov-assistants">{t('settingsAssistants')}</h4>
   <div className="panel-card">
    {assistants.length === 0
@@ -38,7 +46,7 @@ export function AssistantsWithAccess({ assistants, usesUnread = false, canSetUp 
       <span className="panel-row__d"><ReaderLine at={assistant.granted_at} words={date => t('settingsAssistantGranted', date)} format={day}/> · {used(assistant)}</span>
      </span>
      <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} aria-label={t('settingsAssistantRevokeNamed', assistant.name)}
-      onClick={() => { if (!pending) startTransition(async () => { setError(''); const failure = await revokeOutsideAssistant(assistant.id).catch(() => 'settingsAssistantFailed'); if (failure) setError(failure); else redraw.inPlace(); }); }}>
+      onClick={event => { const goOn = afterRevoke(event.currentTarget); if (!pending) startTransition(async () => { setError(''); const failure = await revokeOutsideAssistant(assistant.id).catch(() => 'settingsAssistantFailed'); if (failure) setError(failure); else { goOn(); redraw.inPlace(); } }); }}>
       {t('settingsAssistantRevoke')}
      </button>
     </div>)}
@@ -61,7 +69,7 @@ export function CompanyAssistants({ company, assistants }: { company: string; as
  const used = (assistant: CompanyAssistant) => assistant.last_used_at
   ? <ReaderLine at={assistant.last_used_at} words={date => t('settingsAssistantLastUsed', date)} format={day}/>
   : t('settingsAssistantNeverUsed');
- return <section className="dp-sec" aria-labelledby="sov-company-assistants">
+ return <section className="dp-sec" aria-labelledby="sov-company-assistants" tabIndex={-1}>
   <h4 className="dp-label" id="sov-company-assistants">{t('settingsCompanyAssistants')}</h4>
   <div className="panel-card">
    {assistants === null
@@ -74,7 +82,7 @@ export function CompanyAssistants({ company, assistants }: { company: string; as
       <span className="panel-row__d">{t('settingsCompanyAssistantFor', assistant.person_name)} · <ReaderLine at={assistant.granted_at} words={date => t('settingsAssistantGranted', date)} format={day}/> · {used(assistant)}</span>
      </span>
      <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} aria-label={t('settingsCompanyAssistantRevokeNamed', assistant.assistant_name, assistant.person_name)}
-      onClick={() => { if (!pending) startTransition(async () => { setError(''); const failure = await revokeCompanyOutsideAssistant(company, assistant.person_id, assistant.client_id, assistant.granted_at).catch(() => 'settingsAssistantFailed'); if (failure) setError(failure); else redraw.inPlace(); }); }}>
+      onClick={event => { const goOn = afterRevoke(event.currentTarget); if (!pending) startTransition(async () => { setError(''); const failure = await revokeCompanyOutsideAssistant(company, assistant.person_id, assistant.client_id, assistant.granted_at).catch(() => 'settingsAssistantFailed'); if (failure) setError(failure); else { goOn(); redraw.inPlace(); } }); }}>
       {t('settingsAssistantRevoke')}
      </button>
     </div>)}

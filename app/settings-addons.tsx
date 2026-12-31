@@ -155,7 +155,7 @@ function AddonItem({company,companyName,addon,row,available,installOwner,bySourc
    <label className="set-label" htmlFor={`${id}-confirm`}>{t('addonDeleteType',companyName)}</label>
    <input className="set-input" id={`${id}-confirm`} type="text" dir="auto" autoComplete="off" value={typed} onChange={event=>setTyped(event.target.value)}/>
    <div className="panel-form__row panel-form__row--end">
-    <button type="button" className="btn btn--secondary btn--sm" onClick={()=>setDeleting(false)}>{t('cancel')}</button>
+    <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ document.getElementById(`${id}-delete`)?.focus(); setDeleting(false); }}>{t('cancel')}</button>
     <button type="button" className="btn btn--primary btn--sm" id={`${id}-delete-go`} disabled={!pending&&typed.trim()!==companyName.trim()} {...whileSaving(pending)}
      onClick={()=>act(`${id}-delete-go`,()=>deleteAddonData(company,addon.key,typed),()=>{ setDeleting(false); setTyped(''); setDeleted(true); })}>{t('addonDeleteGo')}</button>
    </div>
