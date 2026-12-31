@@ -4,13 +4,14 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rolldown } from 'rolldown';
 import { pageAreasModule } from './areas.mjs';
+import { platforms } from './public/platforms.mjs';
 import { ownStickers } from './stickers.mjs';
 
 // The Add-on's own files, read once (#1821): every file of public/, its script, the modules beside it (a card link's QR
 // code, #1379; a card's kind by its name, #1378; a description's Markdown, #1373), its stylesheets (each page links them joined as one, sheetsOf below, #2801;
 // the board's own look is one file per area under public/styles/, #2402), a module for each area of the page under page/
 // (#1701), each a name of letters and hyphens (contract.mjs), and
-// gtmworks's own stickers, drawn for it (stickers.mjs, #1375), and the service worker that shows a person's desktop
+// gtmworks's own stickers, drawn for it (stickers.mjs, #1375), the logos of the platforms a channel may name (public/platforms.mjs, #5837), and the service worker that shows a person's desktop
 // notifications (#1377), served at the Add-on's root so its scope is the whole Plan board. A new area's files are served
 // as they are added, with no line here.
 const here=dirname(fileURLToPath(import.meta.url));
@@ -20,7 +21,8 @@ const files=Object.fromEntries([
  ...readdirSync(join(here,'public')).filter(name=>/^[a-z-]+\.(?:js|mjs|css)$/.test(name)).map(name=>[`/${name}`,types[name.split('.')[1]]]),
  ...readdirSync(join(here,'public/styles')).filter(name=>/^[a-z-]+\.css$/.test(name)).map(name=>[`/styles/${name}`,types.css]),
  ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,types.js]),
- ...ownStickers.map(name=>[`/stickers/${name}.svg`,'image/svg+xml'])]
+ ...ownStickers.map(name=>[`/stickers/${name}.svg`,'image/svg+xml']),
+ ...Object.keys(platforms).map(name=>[`/platforms/${name}.svg`,'image/svg+xml'])]
  .map(([path,type])=>[path,{type,body:readFileSync(join(here,'public',path.slice(1)))}]));
 // And page/areas.js, which no file holds: a board's page areas imported in the order they start (areas.mjs, #1829). An
 // area that says its start wrongly leaves it missing, so a board's page does not start, and says why; the Add-on's

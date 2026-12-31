@@ -172,7 +172,7 @@ export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 /**
  * The Add-on's paths a visitor may be passed on for: a board's page, a Plan card's own address (its board's page with
  * the card open, #1644), the board's read, the page's own files, the images its Plan cards' descriptions show (#1373),
- * gtmworks's own stickers (#1375), and a file of a public board (an attachment, a cover or a person's sticker on it,
+ * gtmworks's own stickers (#1375), the logos of the platforms a channel of content may name (#5837), and a file of a public board (an attachment, a cover or a person's sticker on it,
  * #1375), which the Add-on serves a visitor for a public board alone. The page's own files are named by the rule app.mjs
  * serves them and pages.mjs links them by, with no list of names (#1829): any `[a-z-]+.css`, `.js` or `.mjs` at the top
  * of public/, the board's look split by area under styles/ (#2402), the modules of its areas under page/ (#1701) and the page's
@@ -183,7 +183,7 @@ export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
  * a person's calendar link to a board (#1383): a calendar asks for it with no sign-in, and the Add-on answers it only
  * when its mark is the gate key's for its id and its person still reads the board (routes/calendar.mjs).
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|api/boards/${id}/dashboard|calendar/${id}/[0-9a-f]{64}\\.ics|(?:assets/[0-9a-f]{16}/)?(?:[a-z-]+\\.(?:css|js|mjs)|styles/[a-z-]+\\.css|page/[a-z-]+\\.js|built/[a-z0-9-]+\\.js|stickers/[a-z-]+\\.svg))$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|api/boards/${id}/dashboard|calendar/${id}/[0-9a-f]{64}\\.ics|(?:assets/[0-9a-f]{16}/)?(?:[a-z-]+\\.(?:css|js|mjs)|styles/[a-z-]+\\.css|page/[a-z-]+\\.js|built/[a-z0-9-]+\\.js|(?:stickers|platforms)/[a-z-]+\\.svg))$`,'i'))(uuid.source.slice(1,-1));
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers, uploaded stickers and the
 // images of a card's description (#1719), kept in the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every

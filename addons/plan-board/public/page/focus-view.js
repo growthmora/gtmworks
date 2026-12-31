@@ -3,7 +3,7 @@ import { api, el, t } from './shared.js';
 import { boardId } from './board.js';
 import { showPanel } from './board-menu.js';
 import { cardOf, myself, openCard } from './card.js';
-import { reasons } from './content-parts.js';
+import { platformsBadge } from './content-parts.js';
 import { shown } from './filter.js';
 import { datesBadge } from './front-parts.js';
 import { when } from './activity-words.js';
@@ -45,17 +45,18 @@ export function focusChanged() {
 
 /** A person's name inside a sentence, in its own direction. */
 const named = name => `\u2068${name ?? t('noteSomeone')}\u2069`;
-/** What an answer gave: its reasons and its note as written, or that it gave none. */
+/** What an answer gave: its reasons and its note as written and how many comments on the piece, or that it gave none. */
 const answered = one => [
-  one.reasons.length ? el('ul', { class: 'content-reasons', 'aria-label': t('contentReasons') }, one.reasons.map(reason => el('li', { text: t(reasons[reason] ?? reason) }))) : null,
-  one.note ? el('p', { class: 'content-note', dir: 'auto', text: one.note }) : one.reasons.length ? null : el('p', { class: 'content-by', text: t('contentNoReason') }),
+  one.reasons.length ? el('ul', { class: 'content-reasons', 'aria-label': t('contentReasons') }, one.reasons.map(reason => el('li', { dir: 'auto', text: reason }))) : null,
+  one.note ? el('p', { class: 'content-note', dir: 'auto', text: one.note }) : one.reasons.length || one.comments ? null : el('p', { class: 'content-by', text: t('contentNoReason') }),
+  one.comments ? el('p', { class: 'content-by', text: t('contentCommentCount', String(one.comments)) }) : null,
   el('p', { class: 'content-by', text: t('contentAnsweredBy', named(one.by), when(one.at)) })];
 /** One card of a section: its name and number, which open it, the list it is in, its date, and what the section says of it. */
 const drawCard = (section, { card, list }, said = []) => el('li', { class: 'focus-card', 'data-card-id': card.id },
   el('div', { class: 'focus-card-head' },
     el('button', { type: 'button', class: 'focus-open', 'data-key': `focus-${section}-${card.id}`, onclick: () => openCard(card.id) },
       el('bdi', { text: card.name }), card.number ? el('span', { class: 'card-number', text: `#${card.number}` }) : null),
-    el('span', { class: 'focus-list' }, el('bdi', { text: list.name })), datesBadge(card)), said);
+    el('span', { class: 'focus-list' }, el('bdi', { text: list.name })), platformsBadge(card), datesBadge(card)), said);
 /**
  * A section: its title with how many cards it holds, and the cards the board's Filter shows. One that is `closed` until
  * opened is a disclosure the person opens, and stays as they left it while the page is open.
