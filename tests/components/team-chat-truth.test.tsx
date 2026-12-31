@@ -402,3 +402,15 @@ test('after a reload Try again still sends the words of a message and whom it me
  await expect.poll(() => sent.length).toBe(3);
  expect(sent[2]).toMatchObject({ message: '@Nour, is this right?', mentions: [nour] });
 }, 30000);
+
+test('a Turn a person stopped is not said to be unanswered once the line naming them is read, though the Run was told so first', async () => {
+ const asked = person(1, 'Clear the folder'); let told = false;
+ const stop: ConversationMessage = { id: 2, author: 'engine', author_name: '', body: '', created_at: at(0), kind: 'stoppedBy', stoppedBy: 'Mona' };
+ // The read that names the Run comes before the stop's line is in the session.
+ server({ read: run => { if (run) { told = true; return page({ messages: [asked], failedMessage: 1, runEnd: { unstored: false } }); } return page({ messages: told ? [asked, stop] : [] }); },
+  send: () => started('run-1') });
+ const screen = await shown([]);
+ await write(screen, 'Clear the folder');
+ await expect.poll(() => seen(), { timeout: 12000 }).toContain('Stopped by Mona');
+ await expect.poll(() => seen()).not.toContain('did not answer');
+}, 30000);

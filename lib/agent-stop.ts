@@ -2,13 +2,15 @@ import 'server-only';
 import type { supabase } from './supabase';
 import { agentEngine, stoppableTurn } from './engine/handle.mjs';
 import { openTurnsRead } from './open-turns-read.mjs';
+import { stopTeamChat } from './team-chat';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 
 // Stop what an Agent is running now (#3997): every open Turn of the Agent on the Engine's socket, private or Team, stopped
 // with the Engine's own stop. Only a Manager reaches this (the route's permission), and no Conversation id leaves here: the
 // page names only the Agent, so a Manager stops work in another person's private Conversation without learning which it is.
-export async function stopAgent(db:Database,{company,agent,render=null}:{company:string,agent:string,render?:string|null}):Promise<{stopped:boolean,state:'stopped'|'none'|'unreachable'|'failed'}> {
+// A Team chat's Turn is stopped by the chat's own Stop, which keeps who pressed it, so every Member reads it as their stop.
+export async function stopAgent(db:Database,{company,agent,person,render=null}:{company:string,agent:string,person:string,render?:string|null}):Promise<{stopped:boolean,state:'stopped'|'none'|'unreachable'|'failed'}> {
  const turns=(await openTurnsRead(company,{render})).filter(turn=>turn.agent===agent);
  if(!turns.length) return {stopped:false,state:'none'};
  const target=await agentEngine(db,{company,agent});
@@ -17,9 +19,9 @@ export async function stopAgent(db:Database,{company,agent,render=null}:{company
  for(const turn of turns) {
   try {
    if(turn.team) {
-    const result=await target.engine.teamChat.stop(agent);
+    const result=await stopTeamChat(db,{company,agent,person});
     if(result.state==='stopped'||result.state==='over') stopped=true;
-    else if(result.state==='unreachable') failed=true;
+    else if(result.state!=='none'&&result.state!=='declined') failed=true;
    } else {
     const which=stoppableTurn(turn.conversation);
     if(!which) continue;

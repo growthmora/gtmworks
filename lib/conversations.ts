@@ -127,6 +127,12 @@ export const isStandingTurn=(message:{kind?:ConversationMessage['kind']})=>messa
 /** Whether a Team chat's stored message begins another Turn than the one before it: a person's, a Routine's result or failure, or a
  * goal's or a loop's own. */
 export const beginsTurn=(message:Pick<ConversationMessage,'author'|'kind'>)=>message.author==='person'||message.kind==='routine'||message.kind==='routineFailed'||isStandingTurn(message);
+/** Whether a person's stop ended the Turn the Team chat's message at `at` began: a line naming who stopped it (#2082) stands
+ * before the next Turn. Such a message is not one the Agent did not answer. */
+export const stoppedByAfter=(messages:readonly Pick<ConversationMessage,'author'|'kind'|'stoppedBy'>[],at:number)=>{
+ for(const later of messages.slice(at+1)) { if(beginsTurn(later)) break; if(later.stoppedBy) return true; }
+ return false;
+};
 // A provider's limit drawn under the person's message (#1493, #3028) is neither too: Try again and the no-reply check look
 // past it, and past a question, to the person's message and the Turn that did not answer it.
 export const isAside=(message:{kind?:ConversationMessage['kind']})=>message.kind==='asked'||message.kind==='limit';

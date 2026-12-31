@@ -22,7 +22,7 @@ export async function POST(request:NextRequest) {
   if(!isUuid(asked)||!isUuid(of)) return refuse('agentStopFailed',400);
   const company=asked, agent=of;
   if(!await routeAllowed(db,'app/api/agent-stop/route.ts','POST',company,user.id)) return refuse('agentStopNotAllowed',403);
-  const stopped=await stopAgent(db,{company,agent,render:renderOf(request.headers)});
+  const stopped=await stopAgent(db,{company,agent,person:user.id,render:renderOf(request.headers)});
   if(stopped.state==='unreachable') return refuse('agentStopUnreachable',503);
   if(stopped.state==='failed') return refuse('agentStopFailed',502);
   return reply({stopped:stopped.stopped});
