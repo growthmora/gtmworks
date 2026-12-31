@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { onTheFakeEngine, until, fake, connection, KEY, PROFILE } from './conversation-turns-helpers.mjs';
 import { watchTeamChat, stopTeamChatTurn, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
-import { askedRowWait } from '../lib/engine/turns/asked-row.mjs';
+import { askedRowAgain, askedRowWait } from '../lib/engine/turns/asked-row.mjs';
 import { markAgain } from '../lib/engine/plugin.mjs';
 
 // #5280: a stop's mark lost on its way is asked for again. A row the Engine was slow to read (#4595) may be a later Member's
@@ -67,4 +67,37 @@ test('a Stop asked of a running chat as its watch attaches waits for the Turn\'s
   Object.assign(fake.settings,{liveHold:false,teamReplayDelay:0});
   reader?.leave();
  }
+});
+
+// #5280: with no row the mark names nothing, so the one read that tells it is asked again when it fails, as the mark is. The Turn
+// still runs meanwhile, and the Stop waits no longer than it does for a slow row.
+async function stopWithReadsFailing(fails) {
+ forgetWatches(); fake.settings.botChats.clear();
+ const agent=randomUUID(); const chat=(await post('/api/sessions',{title:'Bot Chat'})).session.id;
+ fake.settings.botChats.set(PROFILE,{id:chat,title:'Bot Chat'});
+ const rows=()=>fake.settings.sessions.get(chat).messages;
+ fake.settings.liveHold=true; askedRowAgain.ms=5;
+ const reader=watchTeamChat(connection,{agent,company:randomUUID()});
+ try {
+  await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+  await post('/v1/runs',{input:'Message from Mona: a slow one.',session_id:chat});
+  await until(()=>turnEvents(teamChatKey(agent),0).some(event=>event.kind==='turn'),'the Turn to begin');
+  let left=fails; fake.settings.messagesFail=()=>left-->0;
+  assert.equal((await stopTeamChatTurn(agent)).state,'stopped');
+  await until(()=>rows().at(-1).display_kind==='failed_turn','the Engine to close the Turn');
+  await until(()=>fake.settings.turnStops.some(call=>call.session===chat),'the mark to be asked for');
+  return rows().at(-1).display_metadata;
+ } finally {
+  Object.assign(fake.settings,{liveHold:false,messagesFail:()=>false}); askedRowAgain.ms=200;
+  reader.leave();
+ }
+}
+
+test('a Stop whose message\'s row could not be read reads it again, so the Turn is marked stopped',async()=>{
+ assert.deepEqual(await stopWithReadsFailing(1),{interrupted:true});
+ assert.deepEqual(await stopWithReadsFailing(2),{interrupted:true});
+});
+
+test('a row that is never read is given up after three reads, and the Turn is stopped all the same with no mark',async()=>{
+ assert.equal(await stopWithReadsFailing(3),undefined);
 });

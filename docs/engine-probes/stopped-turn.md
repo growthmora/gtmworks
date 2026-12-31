@@ -68,7 +68,7 @@ and only before the Turn's last word (an `assistant` row with no `tool_calls`): 
 then reads a marked boundary as a stop, and a bare one as a Turn that did not finish, with Try again. A read of the
 Conversation's session waits, at most 3 s, for a mark still on its way (`lib/engine/turns/read.mjs` `stopMarked`), so the
 read that follows the Turn's end draws it stopped. An ask with no answer, or one the
-Engine failed, is made three times in all, and one that never got through is logged (#5280). A mark the plugin could not write leaves the bare row, drawn as did
+Engine failed, is made three times in all, and one that never got through is logged (#5280). So is a Team chat Stop's read of the row the mark names. A mark the plugin could not write leaves the bare row, drawn as did
 not finish: the honest reading when gtmworks cannot prove the stop, never a guess.
 
 What it leans on, checked again at each Engine pin bump: `hermes_cli.profiles.list_profiles`,
