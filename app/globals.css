@@ -171,6 +171,7 @@ button.add-card { justify-content:flex-start; border:0; background:transparent; 
 .agent-create-form { display:flex; align-items:end; flex-wrap:wrap; gap:12px; margin-top:20px; }
 .agent-create-form label,.agent-webhook-form label { display:block; font-size:var(--gw-fs-xs); color:var(--muted-foreground); }
 .agent-create-form :is(select,.field,input[type=file]) { display:block; margin:6px 0 0; }
+.agent-create-form :where(select,input[type=file]),.agent-create-form > button { min-height:40px; }
 .agent-webhook-form { display:grid; gap:8px; margin-top:20px; }
 .agent-webhook-form button { justify-self:start; }
 .agent-notice { margin-top:16px; }
@@ -210,7 +211,7 @@ a:has(.link-pending) { background:var(--sidebar-accent)!important; color:var(--s
  .checklist label { min-height:44px; }
  .checklist input[type=checkbox] { width:44px; height:44px; flex:none; }
  .card-stage-control select { min-height:44px; }
- .skills-controls button,.skills-controls input[type=file] { min-height:44px; }
+ .skills-controls button,.skills-controls select,.skills-controls input[type=file] { min-height:44px; }
  .company-hermes-agents :is(button,input:not([type=hidden]):not([type=checkbox])) { min-height:44px; }
  .approval-row { flex-direction:column; align-items:stretch; } .approval-row-actions { padding-inline-start:60px; }
  .table { min-width:650px; }
