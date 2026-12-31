@@ -1,0 +1,8 @@
+{
+ "issue": 5758,
+ "date": "2026-12-31",
+ "en": {
+  "title": "Two settings rows read properly on a phone",
+  "body": "A speech-to-text provider’s buttons now stand under its name, and “days without activity” stays on one line."
+ }
+}
