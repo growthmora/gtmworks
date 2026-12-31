@@ -66,7 +66,7 @@ async function read(request:NextRequest) {
   // `beside`: the Agent of the chat beside the page that is open (#5172).
   const beside=request.nextUrl.searchParams.get('beside');
   const [hidden,hiddenBeside]=await Promise.all([hiddenFrom(request.nextUrl.searchParams.get('watch')),beside===null?undefined:hiddenFrom(beside)]);
-  return reply({agents:faces.states,chats:listed?.chats??null,...(tabs.length&&listed?.tabs?{tabs:listed.tabs}:{}),boards:named,approvals:waiting,team,projects,hidden,hiddenBeside,role:role??undefined} satisfies SidebarNow);
+  return reply({agents:faces.states,asks:Object.keys(faces.asks).length?faces.asks:undefined,chats:listed?.chats??null,...(tabs.length&&listed?.tabs?{tabs:listed.tabs}:{}),boards:named,approvals:waiting,team,projects,hidden,hiddenBeside,role:role??undefined} satisfies SidebarNow);
  } catch(error) {
   // A read that failed answers an error (#776): the sidebar keeps the Conversations it shows.
   if(error instanceof ReadFailed) return reply({error:'sidebarUnavailable'},503);

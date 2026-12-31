@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { agentFaceStates, seeAgentFailure, wakeAgent } from '../lib/agent-face-states.ts';
+import { forgetTeamWaits, teamWait } from '../lib/open-turns.mjs';
 import { endRoutinesRead, forgetRunningRoutines } from '../lib/running-routines.mjs';
 
 // The database's answer to one call, as the signed-in reader (supabase/tests/agent_face_states.sql proves what it says).
@@ -87,4 +88,21 @@ test('opening an Agent\'s chat wakes it for the reader', async () => {
  assert.deepEqual(db.calls, [{ name: 'wake_agent', args: { c: 'co-1', agent: 'a1' } }]);
  assert.equal(await wakeAgent(/** @type {any} */ (database({ wake_agent: { data: false, error: null } })), 'co-1', 'hidden'), false);
  assert.equal(await wakeAgent(/** @type {any} */ (database({})), 'co-1', 'a1'), false);
+});
+
+test('a Team chat that asks makes its Agent wait on who may write, and says nothing new to a Viewer (ADR 0041)', async () => {
+ const rows = { agent_face_states: { error: null, data: [row({ agent: 'a1' }), row({ agent: 'a2', state: 'stuck' })] } };
+ teamWait('a1', 'co-team', true); teamWait('hidden', 'co-team', true);
+ try {
+  const writer = await agentFaceStates(/** @type {any} */ (database({ ...rows, conversation_can_write: { data: true, error: null } })), 'co-team');
+  assert.deepEqual(writer.states, { a1: 'waiting', a2: 'stuck' }, 'an Agent the reader does not see has no state at all');
+  assert.equal(writer.of('a1').waiting, true);
+  assert.deepEqual(writer.asks, { a1: false }, 'no Turn of it is open here: there is nothing for a stop to reach');
+  const viewer = await agentFaceStates(/** @type {any} */ (database({ ...rows, conversation_can_write: { data: false, error: null } })), 'co-team');
+  assert.deepEqual(viewer.states, { a1: 'idle', a2: 'stuck' });
+  assert.deepEqual(viewer.asks, {});
+ } finally { forgetTeamWaits(); }
+ const db = database(rows);
+ assert.equal((await agentFaceStates(/** @type {any} */ (db), 'co-team')).of('a1').state, 'idle');
+ assert.deepEqual(db.calls.map(call => call.name), ['agent_face_states'], 'whether the reader may write is asked only while something waits');
 });

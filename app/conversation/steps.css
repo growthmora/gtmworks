@@ -5,8 +5,8 @@
    and the seconds after it. */
 .gw .steps { display: flex; flex-direction: column; align-items: flex-start; width: 100%; min-width: 0; }
 .gw .steps__toggle {
-  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; padding: 0; border-radius: var(--gw-r-xs);
-  font-size: var(--gw-fs-msg); line-height: 21px; color: var(--gw-text-3); text-align: start;
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: var(--gw-r-xs);
+  background: none; font-size: var(--gw-fs-msg); font-weight: inherit; line-height: 21px; color: var(--gw-text-3); text-align: start;
 }
 .gw .steps__said { min-width: 0; overflow-wrap: anywhere; }
 .gw .steps .chev { flex: none; width: 14px; height: 14px; transform: rotate(-90deg); transition: transform var(--gw-dur-fast) var(--gw-ease-out); }
@@ -26,7 +26,7 @@
 .gw .steps__list > li + li { border-block-start: 1px solid var(--gw-border-2); }
 .gw .steps__note { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; color: var(--gw-text-3); }
 .gw .steps__note > .gw-icon { flex: none; width: 14px; height: 14px; }
-.gw .steps__more { min-height: 36px; padding: 0; color: var(--gw-text-3); }
+.gw .steps__more { min-height: 36px; padding: 0; border: 0; background: none; color: var(--gw-text-3); }
 /* A row: what was done in grey, then its subject, each cut at its own end when the line is too long; "Failed" is the only state said. */
 .gw :is(.step__open, .step__line) {
   display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; min-height: 0; padding: 8px 12px; border: 0; border-radius: 0; background: none;
@@ -35,8 +35,9 @@
 .gw .step__open > .chev { margin-inline-start: auto; }
 .gw .step__label { display: flex; gap: 6px; min-width: 0; }
 .gw :is(.step__said, .step__subject, .think__start) { min-width: 0; overflow: clip visible; white-space: nowrap; text-overflow: ellipsis; }
+/* The subject takes what the words for what was done leave: a share of the shrinking, however small, cuts those words too. */
 .gw .step__said { flex: 0 1 auto; }
-.gw .step__subject { flex: 0 1000 auto; color: var(--gw-text-1); }
+.gw .step__subject { flex: 1 1 0; color: var(--gw-text-1); }
 .gw .step__subject--code { font-family: var(--gw-font-mono); font-size: var(--gw-fs-sm); }
 .gw .step__state--fail { flex: none; color: var(--gw-danger-text); }
 @media (hover: hover) { .gw :is(.step__open, .steps__more):hover { background: var(--gw-bg-hover); } .gw .steps__more:hover { background: none; color: var(--gw-text-1); } }
