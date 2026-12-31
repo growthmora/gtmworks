@@ -42,7 +42,7 @@ test('each Role is answered the chat and the Agent\'s details, with a composer a
    [['person',null,'Plan the spring launch'],['agent',null,'**Done.** The plan is ready.'],['agent','routine','All is well.'],['engine','plain','Something the Engine says']],role);
   assert.deepEqual([data.chat.writer,data.chat.more],[role!=='viewer',false],role);
   assert.deepEqual(data.resumes,{goal:role!=='viewer',loop:role==='owner'||role==='manager'},role);
-  assert.deepEqual([data.details.state,data.details.run,data.details.unread,data.details.log.count,data.details.log.entries.length],['waiting',null,false,1,1],role);
+  assert.deepEqual([data.details.status,data.details.run,data.details.unread,data.details.log.count,data.details.log.entries.length],['waiting',null,false,1,1],role);
  }
 });
 
@@ -66,7 +66,7 @@ test('a chat that could not be read is the screen\'s own to say, beside the Agen
  down.add('company_app_agents');
  try {
   const {status,body:{kind,data}}=await ask('owner');
-  assert.deepEqual([status,kind,data.chat,data.name,data.agent.name,data.details.state],[200,'screen',null,'Mira','Mira','waiting']);
+  assert.deepEqual([status,kind,data.chat,data.name,data.agent.name,data.details.status],[200,'screen',null,'Mira','Mira','waiting']);
  } finally { down.delete('company_app_agents'); }
  // Its log alone unread is told as that, beside the chat, as the page draws the chat all the same.
  down.add('company_log');

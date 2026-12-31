@@ -1,14 +1,17 @@
 import { supabase } from '@/lib/supabase';
 import type { ScreenInParts } from '@/lib/screen-read';
 import { screenReader } from '@/lib/screen-reader';
-import { agentDetailsSeen, type AgentDetailsSeen } from '@/lib/agent-details-read';
+import { agentDetails } from '@/app/agent-details-server';
+import type { AgentDetailsView } from '@/app/agent-details-drawn';
 import { madeColumns, madeOf, type Made } from '@/lib/agent-made';
 import { isNewFor } from '@/lib/sidebar.mjs';
 import { teamChatPage, type TeamChatPage } from '@/lib/team-chat';
 import { shelfResumes } from '@/lib/team-chat-shelf';
 import { isUuid } from '@/lib/uuid.mjs';
 
-type TeamChatScreen={
+export type TeamChatScreen={
+ /** The Agent its address names. */
+ id:string,
  company:{id:string,name:string},role:string,personName:string,
  /** The Agent's name; empty when no read gave it. */
  name:string,
@@ -20,7 +23,7 @@ type TeamChatScreen={
  resumes:ReturnType<typeof shelfResumes>,
 };
 /** What the Agent's details beside the chat show; null with a null `agent`, whose chat has none. */
-type TeamChatDetails={details:AgentDetailsSeen|null};
+type TeamChatDetails={details:AgentDetailsView|null};
 
 /** All that an Agent's Team chat is drawn from, with the values of its address. The Agent's details follow: the page draws the
  * chat beside them, never behind their reads (#4171). As opening the page always did, it makes the chat the first time. */
@@ -35,6 +38,6 @@ export async function teamChatScreen({slug,agent:id}:{slug:string,agent:string})
  const name=('agent' in read?read.agent.name:null)??row?.name??'';
  const agent=row&&name?{id,connection_id:row.connection_id,name,main:row.is_default,made:madeOf(row,user.id)}:null;
  return {kind:'screen',person:user.id,data:{
-  company:{id:company.id,name:company.name},role,personName:person?.name??'',name,agent,isNew:!!row&&isNewFor(row,user.id),chat,resumes:shelfResumes(role),
- },rest:agent?agentDetailsSeen(db,{company:company.id,agent:id,me:user.id}).then(details=>({details})):Promise.resolve({details:null})};
+  id,company:{id:company.id,name:company.name},role,personName:person?.name??'',name,agent,isNew:!!row&&isNewFor(row,user.id),chat,resumes:shelfResumes(role),
+ },rest:agent?agentDetails(db,{company:company.id,companyName:company.name,agent:id,name:agent.name,slug,me:user.id,role}).then(details=>({details})):Promise.resolve({details:null})};
 }

@@ -16,6 +16,7 @@ import { markOpen, startOpen } from '@/lib/chat-open-timing';
 import { openOnVisit, openingMayApply } from '@/lib/lead-opening.mjs';
 import { companyHasModel } from '@/lib/provider-keys.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
+import { pageReadAt } from '@/lib/settings-sections.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { armableRetry, openTurn } from '@/lib/engine/handle.mjs';
 import { referenceWords } from '@/lib/reference-text.mjs';
@@ -23,7 +24,7 @@ import { firstMessagesOf, type FirstMessages } from '@/lib/conversation-messages
 import { conversationReadGate } from '@/lib/conversation-access';
 import type { PageParams, ScreenInPieces } from '@/lib/screen-read';
 
-type ConversationScreen={
+export type ConversationScreen={
  company:string,team:boolean,
  /** What the chat is drawn from before its messages are read (lib/conversation-frame). */
  frame:ConversationRecord,
@@ -37,8 +38,9 @@ type ConversationScreen={
  personName:string,
  /** Where first run landed, with the invitations it sent. */
  first:'alone'|'team'|null,invites:number,
- /** The browser reads whether the Company has a model at all, and the box says when it has none (#4942). */
- asksModel:boolean,
+ /** When this was read, where the browser then reads whether the Company has a model at all, and the box says when it has none
+  * (#4942); null where it has one. */
+ modelReadAt:number|null,
  /** A Turn of it runs now, and when a limit's wait for the person's press ends (#2520). */
  open:boolean,limited:string|null,
 };
@@ -118,6 +120,6 @@ export async function conversationScreen({slug,id,asked:{tab,first,invites}}:{sl
   agent:agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null,
   tab:pickTab(tab),title,titled:!!held?.title,unnamed:!held?.title&&!held?.preview,archived:held?.archived??false,
   mine,acts,writer:!!roleRead?.canWrite&&acts,owner,chooses:mine&&roleAtLeast(role,'manager')?conversation.hermes_session_id?'now':'later':null,
-  personName,first:first==='alone'||first==='team'?first:null,invites:Number.parseInt(String(invites||'0'),10)||0,asksModel,
+  personName,first:first==='alone'||first==='team'?first:null,invites:Number.parseInt(String(invites||'0'),10)||0,modelReadAt:asksModel?pageReadAt():null,
   open:!!openTurn(conversation.id),limited:limited===null?null:new Date(limited).toISOString()},parts:{details:agent?details:null,messages}};
 }
