@@ -72,6 +72,7 @@ function fake() {
    if(sql.startsWith('insert into plan_board.card_members(')) return [];
    if(sql.startsWith('insert into plan_board.card_labels(')) return [];
    if(sql.startsWith('select id from plan_board.checklists where card_id=$1')) return [];
+   if(sql.startsWith('select id,name,platform,text,attachments from plan_board.content_channels')) return [];
    if(sql.startsWith('insert into plan_board.card_field_values')) { valueCopies.push(values); return []; }
    if(sql.startsWith('with a as (insert into plan_board.activity')) {
     activityRows++;

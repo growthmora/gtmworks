@@ -4,6 +4,7 @@ import { idOf, accessOf, lockedBoard, lockedCard, memberReads, notFound, readBoa
 import { entryColumns, recordActivity, voterShown } from './activity.mjs';
 import { withdrawActs } from './acts.mjs';
 import { copyCommentsByCopier, withdrawMentions } from './comments.mjs';
+import { copyChannels } from './content-channels.mjs';
 import { copyValues } from './custom-fields.mjs';
 import { featuresOf } from './features.mjs';
 import { copyAttachments, copyChecklists, copyFiles, copyMembers, copyStickers, labelsThere, listDropped, notErasing } from './copies.mjs';
@@ -125,6 +126,8 @@ export async function copyOne(db,by,cardId,body) {
  // copy's attachment, and a cover of a colour or a library photo (#4187) goes with the card whatever else is kept.
  const attachments=keep.includes('attachments')?await copyAttachments(db,by.company,source.id,made.id,by.person):new Map();
  if(source.cover_attachment&&attachments.has(source.cover_attachment)) await db.query('update plan_board.cards set cover_attachment=$2 where id=$1',[made.id,attachments.get(source.cover_attachment)]);
+ // What its Content section says comes with it as its description does (#5840), with the files that came.
+ await copyChannels(db,source.id,made.id,board,attachments);
  if(keep.includes('members')) await copyMembers(db,by,source.id,made.id,board);
  if(keep.includes('labels')) {
   if(board===source.board) await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)

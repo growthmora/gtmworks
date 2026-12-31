@@ -30,6 +30,7 @@ provides_tools:
   - plan_delete_checklist_item
   - plan_attach_file_to_card
   - plan_submit_content
+  - plan_write_channel
   - plan_hold_content
   - plan_join_channel
   - plan_add_list

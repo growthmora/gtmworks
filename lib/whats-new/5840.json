@@ -1,0 +1,5 @@
+{
+ "issue": 5840,
+ "date": "2027-01-01",
+ "en": { "title": "Each channel's post has its own place on the card", "body": "On a Plan board with a content reviewer, a card now holds each channel's text, pictures and videos in its Content section, where your team and your Agents write them one channel at a time. Earlier versions open whole from the same place, with their files and their answers." }
+}
