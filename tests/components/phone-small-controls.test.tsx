@@ -4,7 +4,6 @@ import { page } from 'vitest/browser';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
-import '@/app/conversation/reply.css';
 import '@/app/settings.css';
 import '@/app/skills-page.css';
 import '@/app/command-search.css';

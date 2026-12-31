@@ -203,5 +203,3 @@
   .gw .made__head:has(.made__steps) > .made__titles { flex-basis: 100%; justify-content: space-between; }
   .gw :is(.made__acts, .made__steps) .circle-btn { width: 44px; height: 44px; }
 }
-/* The Copy button's 44px was cut by the block's own edge above it: on a phone the head is as tall as the finger's. */
-@media (max-width: 767px) { .gw .mdblock__h { min-height: 44px; } }
