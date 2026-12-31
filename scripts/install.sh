@@ -3209,7 +3209,7 @@ backup_before_drop() {
   backup_engines_list || { echo "Could not read this install's Engine records, so nothing was backed up or migrated." >&2; return 1; }
   backup_archive "$PWD/backups" || { echo 'The backup could not be written, so nothing was migrated: the release you run keeps serving.' >&2; return 1; }
   # An archive that failed its check keeps a name no restore or pruning of backups/ takes for a backup (gtmworks-*.tgz).
-  if ! check_backup "$archive"; then
+  if ! check_new_archive; then
     set_aside_failed "$archive"
     echo "The backup $archive.failed-check did not pass its check (above), so this update stopped before any migration: nothing was dropped, and the release you run keeps serving. That archive cannot be restored; remove it, then run the update again." >&2
     return 1
@@ -3403,6 +3403,13 @@ check_backup() {
   return 0
 }
 
+# The check of the archive a backup just wrote, with what it cost: the wait for it is the backup's, and an update's (#5816).
+check_new_archive() {
+  checked_from=$(date +%s)
+  check_backup "$archive" || return 1
+  echo "The check of the backup took $(( $(date +%s) - checked_from )) seconds and read its $(( ($(wc -c < "$archive") + 1048575) / 1048576 )) MB once."
+}
+
 # One pass over the archive $1, in one helper that decompresses it once and hands the same bytes to three readers. It
 # leaves in $checked: `entries`, every entry's name; `listing`, every entry with its mode and member type; and the small
 # files the check and a restore read, `engines.list`, `env.install` and one `engine.<folder>` for each Engine's .env.
@@ -3411,9 +3418,13 @@ check_backup() {
 # unpacked, into an empty folder of the helper's own that goes with it, and only a regular file at one of those exact
 # paths is copied out, under a name written here: a link in the archive can neither place a file on this machine nor bring one of its files back. The
 # archive comes in on standard input, as get.sh hands it over, so it needs no second copy on the disk.
+#
+# Node hands the bytes on, in parts as large as a pipe holds: BusyBox tee moves 1 KB at a time, and reading a backup back
+# took longer than compressing it (#5816). The shell opens the readers' pipes, so a Node that cannot start ends their
+# wait too, and the backup is refused as unread. gzip and tar are still BusyBox's, as a restore's are.
 read_backup() {
   rm -rf "$checked" && mkdir "$checked" || return 1
-  docker run --rm -i -v "$PWD/$checked:/checked" "$alpine_image" sh -ec '
+  docker run --rm -i -v "$PWD/$checked:/checked" "$node_image" sh -ec '
     mkdir /tmp/members
     mkfifo /tmp/listed /tmp/unpacked
     # Each reader takes the stream to its end even where its tar gave up, so none holds the others up.
@@ -3426,7 +3437,11 @@ read_backup() {
         || { cat /tmp/failed >&2; : > /tmp/untaken; }
       cat > /dev/null
     } < /tmp/unpacked &
-    { gzip -dc || : > /tmp/unread; } | tee /tmp/listed /tmp/unpacked | { tar -tf - > /checked/entries || : > /tmp/unread; cat > /dev/null; }
+    { gzip -dc || : > /tmp/unread; } | { node -e "
+      const part = Buffer.allocUnsafe(1048576);
+      for (let size; (size = fs.readSync(0, part)) > 0;)
+        for (const reader of [1, 3, 4]) for (let sent = 0; sent < size;) sent += fs.writeSync(reader, part, sent, size - sent);
+    " 3> /tmp/listed 4> /tmp/unpacked || : > /tmp/unread; } | { tar -tf - > /checked/entries || : > /tmp/unread; cat > /dev/null; }
     wait
     [ ! -e /tmp/unread ]
     [ ! -e /tmp/untaken ] || exit 0
@@ -3514,7 +3529,7 @@ if [ "$operation" = backup ]; then
   backup_archive "$destination" || exit 1
   # Checked as a restore checks it (#378, T4), so a backup an update or a person takes is one that restores. One that
   # fails keeps a name no restore or pruning of backups/ takes for a backup (gtmworks-*.tgz).
-  if ! check_backup "$archive"; then
+  if ! check_new_archive; then
     set_aside_failed "$archive"
     echo "The backup $archive.failed-check did not pass its check (above): it cannot be restored. Nothing was changed, and gtmworks keeps serving; remove that archive, then back up again." >&2
     exit 1

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
 import { archiveReadArm } from './archive-read.mjs';
-import { alpineImage, copyRepository } from './install-files.mjs';
+import { alpineImage, copyRepository, nodeImage } from './install-files.mjs';
 
 // What a backup and a restore hold, stop, refuse and leave behind, by scripts/install.sh with Docker replaced. The rest of
 // the installer is in install.test.mjs and install-backup.test.mjs, beside this one, so they run side by side.
@@ -336,7 +336,7 @@ esac
    commands:readFileSync(commands,'utf8'),file:readFileSync(join(directory,'.env.install'),'utf8')};
  };
  const base='var/lib/postgresql/data/\netc/postgresql-custom/\nvar/lib/storage/\n.env.install';
- const read=['run --rm -i -v '+join(directory,'.install-lock/checked')+':/checked '+alpineImage+' sh -ec'];
+ const read=['run --rm -i -v '+join(directory,'.install-lock/checked')+':/checked '+nodeImage+' sh -ec'];
  // Nothing changed: the archive was read and refused, and no volume, container or setting was touched.
  // What is wrong with the archive is said first, also on an install that holds data, and nothing else was asked of Docker.
  const refusedBefore=(refused,label)=>{
