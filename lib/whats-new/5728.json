@@ -1,0 +1,5 @@
+{
+ "issue": 5728,
+ "date": "2026-12-31",
+ "en": { "title": "An Agent can answer a program that asks it something", "body": "A program an Agent left running, such as a setup tool that asks questions, took no answer. The Agent is now told how to type into it and read what it shows." }
+}
