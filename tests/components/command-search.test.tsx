@@ -666,6 +666,37 @@ test('another Company opens with an empty box', async () => {
  await screen.rerender(at('co-2')); await userEvent.keyboard('{Control>}k{/Control}'); await expect.element(screen.getByRole('combobox', { name: 'Search' })).toHaveValue('');
 });
 
+// Chrome sends a dialog's `close` at the next frame. A key pressed before it, by a quick hand or on a busy page, opens the
+// box all the same. Each way of closing and the next press are one turn of the page, so the event cannot get in between.
+const key = (target: Element, init: KeyboardEventInit) => target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+const ways: [string, string, (dialog: Element) => void][] = [
+ ['Escape', '', dialog => key(dialog.querySelector('input')!, { key: 'Escape' })],
+ ['Cancel', '', dialog => dialog.querySelector<HTMLElement>('.pal__cancel')!.click()],
+ ['Ctrl K', '', dialog => key(dialog, { code: 'KeyK', ctrlKey: true })],
+ ['a press outside', '', dialog => ['mousedown', 'mouseup'].forEach(type => dialog.dispatchEvent(new MouseEvent(type, { bubbles: true })))],
+ // What was looked at is there again, as after any closing (#5370).
+ ['Enter on a result', 'week', dialog => key(dialog.querySelector('input')!, { key: 'Enter' })],
+];
+for (const [how, words, close] of ways) test(`Ctrl K pressed right after ${how} closed the box opens it again`, async () => {
+ const screen = await drawn('contributor', true);
+ const before = screen.getByRole('button', { name: 'Before' }).element() as HTMLElement; before.focus();
+ await userEvent.keyboard('{Control>}k{/Control}week'); await expect.poll(() => names(screen)).toHaveLength(2);
+ const dialog = document.querySelector('dialog')!; let closed = false; dialog.addEventListener('close', () => { closed = true; });
+ close(dialog);
+ expect(dialog.open).toBe(false);
+ key(document.activeElement!, { code: 'KeyK', ctrlKey: true });
+ expect(closed).toBe(false);
+ // The late event has landed: the box it closes is not the one now open.
+ await expect.poll(() => closed).toBe(true);
+ await expect.element(screen.getByRole('dialog', { name: 'Search' })).toBeVisible();
+ await expect.element(screen.getByRole('combobox', { name: 'Search' })).toHaveFocus();
+ await expect.element(screen.getByRole('combobox', { name: 'Search' })).toHaveValue(words);
+ // And it gives the focus back where it was, as any opening does.
+ await userEvent.keyboard('{Escape}');
+ await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+ if (how !== 'Enter on a result') expect(document.activeElement).toBe(before);
+});
+
 // #5463: the box looks in the Company in view alone, so a person in more than one is told which found nothing.
 test('a search that finds nothing names the Company it looked in, for a person in more than one', async () => {
  const screen = await render(<CompanyHere name="P&Q الأمل"><CommandSearch slug="pq" company="co-1" person="p-several" role="contributor" writer agents={agents} conversations={conversations} messages={messages}/></CompanyHere>);

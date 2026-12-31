@@ -3,7 +3,7 @@ import { sideHost } from '@/lib/side-frame';
 import { readOrder } from '@/lib/read-order';
 import './command-search.css';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { openPage } from '@/app/beside-store';
 import { useI18n } from '@/lib/i18n-client';
@@ -108,12 +108,17 @@ export function CommandSearch(who:Who) {
  const recentKey=`gw-search-recent:${person}:${company}`;
  const looked=useRef<ReturnType<typeof lookedAt>|null>(null);
 
+ // What a closing leaves to do: done as the dialog's `close` comes in, or first by an opening that beats it. Chrome sends
+ // it at the next frame, so until then the dialog is shut while `open` still says otherwise.
+ const shut=useCallback(()=>{ setOpen(false); setQuery(''); const back=returnTo.current; returnTo.current=null; if(back?.isConnected) back.focus(); },[]);
  const show=useCallback(()=>{
-  if(open) return;
+  if(open&&box.current?.open!==false) return;
   if(anchor.current?.closest('[inert]')) return;
   // Another dialog holds the page (the Apps sheet, a Card, Paperclip's Update ready or What's new): nothing is opened
   // under it, as "N" waits for it too. The phone drawer (#sidebar) is the one the box opens over.
   if(document.querySelector('dialog:modal, [role="dialog"]:not(#sidebar), [role="alertdialog"]')) return;
+  // The box closed a moment ago is taken away first, so this is an opening like any other.
+  if(open) flushSync(shut);
   returnTo.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
   const again=looked.current?.company===company&&Date.now()<looked.current.until?looked.current:null; looked.current=null;
   setQuery(again?.words??''); setSelected(again?.row??null);
@@ -128,7 +133,7 @@ export function CommandSearch(who:Who) {
   reads.work.ask(signal=>fetch(`/api/board/every?company=${encodeURIComponent(company)}`,{cache:'no-store',signal}).then(async answer=>answer.ok?await answer.json() as {cards?:Work['tasks'],boards?:Work['kanban']}:null),
    read=>{ setWork(now=>({...now,kanban:read.boards??[],tasks:read.cards??[]})); setWorkRead(now=>({...now,board:'read'})); },{failed:()=>setWorkRead(now=>({...now,board:'failed'}))});
   if(readPeople) reads.people.ask(()=>readPeople(company),people=>{ setWork(now=>({...now,people})); setWorkRead(now=>({...now,people:'read'})); },{failed:()=>setWorkRead(now=>({...now,people:'failed'}))});
- },[company,open,recentKey,readConversations,readPeople,reads]);
+ },[company,open,shut,recentKey,readConversations,readPeople,reads]);
  const hide=useCallback(()=>{ const dialog=box.current; if(dialog?.open) dialog.close(); else setOpen(false); },[]);
 
  useEffect(()=>{
@@ -320,7 +325,7 @@ export function CommandSearch(who:Who) {
   onKeyDown={event=>{ if(event.key!=='Escape'||event.nativeEvent.isComposing) return; event.preventDefault(); event.stopPropagation(); hide(); }}
   onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}
   onMouseUp={event=>{ const outside=pressed.current&&event.target===event.currentTarget; pressed.current=false; if(outside) hide(); }}
-  onClose={()=>{ setOpen(false); setQuery(''); const back=returnTo.current; returnTo.current=null; if(back?.isConnected) back.focus(); }}>
+  onClose={shut}>
   {open&&<AppsRead company={company} person={person}/>}
   {open&&<div className="pal__in-box">
    <div className="pal__top">

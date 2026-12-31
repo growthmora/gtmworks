@@ -4,6 +4,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import Board, { type BoardCard } from '@/app/c/[slug]/[[...section]]/board';
 import { LooksProvider } from '@/lib/agent-looks-client';
+import { NewTaskKey } from '@/app/new-chat-key';
 import { Frame, PageFrame } from '@/app/frame';
 import { i18n } from '@/lib/i18n.mjs';
 import '@/app/globals.css';
@@ -149,4 +150,26 @@ test('at 1440 the board keeps one row of tools, and "New task" says its name', a
  head();
  expect(oneRow()).toBeLessThanOrEqual(2);
  await expect.element(screen.getByRole('button', { name: 'New task' })).toHaveTextContent('New task');
+});
+
+// Chrome sends a dialog's `close` at the next frame. "T" or "New task" pressed before it opens the form all the same: the
+// closing and the next press are one turn of the page, so the event cannot get in between.
+for (const [how, press] of [
+ ['"T"', () => document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyT', bubbles: true, cancelable: true }))],
+ ['the "New task" button', () => document.querySelector<HTMLElement>('.bt-new')!.click()],
+] as const) test(`${how} pressed right after New task closed opens it again`, async () => {
+ await page.viewport(1440, 900);
+ const screen = await frame(<><NewTaskKey slug="pq-learning"/><Board company={company} name="PQ Learning" slug="pq-learning" writer manager me="p-1"/></>);
+ await expect.element(screen.getByRole('article').first()).toBeVisible();
+ await screen.getByRole('button', { name: 'New task' }).click();
+ await expect.poll(() => document.querySelector('dialog.nc-dlg:modal')).not.toBeNull();
+ const first = document.querySelector<HTMLDialogElement>('dialog.nc-dlg')!; let closed = false; first.addEventListener('close', () => { closed = true; });
+ first.querySelector<HTMLElement>('[data-close]')!.click();
+ expect(first.open).toBe(false);
+ press();
+ expect(closed).toBe(false);
+ // The late event has landed: the form it closes is not the one now open.
+ await expect.poll(() => closed).toBe(true);
+ await expect.poll(() => document.querySelector('dialog.nc-dlg:modal')).not.toBeNull();
+ await expect.element(screen.getByRole('textbox', { name: i18n().t('title'), exact: true })).toHaveFocus();
 });
