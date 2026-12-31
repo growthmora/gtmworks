@@ -12,7 +12,7 @@ import '@/app/board.css';
 // made, changed and archived, what an import says it changed, and the boards pinned as tabs.
 type Sent={method:string,url:string,body:Record<string,unknown>|null};
 let sent:Sent[]=[]; let importAnswer:object={};
-let boards:{slug:string,name:string,total:number,description?:string,icon?:string,folder?:string}[]=[];
+let boards:{slug:string,name:string,total:number,running?:number,description?:string,icon?:string,folder?:string}[]=[];
 let count=0; let company='';
 beforeEach(()=>{
  company=`10000000-0000-0000-0000-0000490800${String(++count).padStart(2,'0')}`; sent=[]; importAnswer={};
@@ -64,12 +64,22 @@ test('archiving says what becomes of the board and offers its export first', asy
  await page.getByRole('button',{name:'Archive “Launch”'}).click();
  const question=page.getByRole('alertdialog');
  await expect.element(question.getByText('It leaves gtmworks with its tasks. Its files stay on the server, and only whoever runs the server can bring it back.')).toBeVisible();
+ await expect.element(question.getByText(/is working on one of its tasks/)).not.toBeInTheDocument();
  await question.getByRole('button',{name:'Export board'}).click();
  await expect.poll(()=>sent.map(one=>one.method)).toEqual(['POST']);
  await question.getByRole('button',{name:'Archive',exact:true}).click();
  await expect.element(page.getByRole('button',{name:/^Launch/})).not.toBeInTheDocument();
  expect(sent.at(-1)).toMatchObject({method:'DELETE',body:{board:'launch'}});
  expect(document.querySelector('.board-pins')).toBeNull();
+});
+
+test('archiving a board an Agent is working on says the Agent goes on and its result is not kept', async () => {
+ boards[1].running=1;
+ await openList();
+ await page.getByRole('button',{name:'Archive “Launch”'}).click();
+ await expect.element(page.getByRole('alertdialog').getByText('An Agent is working on one of its tasks now. Archiving does not stop the Agent, and that task’s result is not kept. To stop it, move the task to Triage first.')).toBeVisible();
+ await page.getByRole('alertdialog').getByRole('button',{name:'Cancel'}).click();
+ expect(sent).toEqual([]);
 });
 
 test('an import that landed under another address, or lost something, says so and waits to be read', async () => {

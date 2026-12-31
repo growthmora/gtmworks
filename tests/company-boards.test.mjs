@@ -39,6 +39,17 @@ test('the boards list is the Engine\'s own, each by its name and how many live T
  } finally { await fake.close(); }
 });
 
+test('a board an Agent works on says how many of its Tasks, so its archive question can', async () => {
+ const fake=await engineServing(company);
+ try {
+  fake.settings.kanban.makeBoard({slug:'launch',name:'Launch'});
+  fake.settings.kanban.on('launch').task({title:'Plan the launch',status:'ready',assignee:companyProfile});
+  fake.settings.kanban.on('launch').dispatch();
+  const read=await readCompanyBoards(reader(),{company});
+  assert.deepEqual(read.boards.map(board=>[board.slug,board.running]),[['default',undefined],['launch',1]]);
+ } finally { await fake.close(); }
+});
+
 test('a person reads the board they chose, and every Kanban call carries its slug while switch is never called', async () => {
  const fake=await engineServing(company);
  try {

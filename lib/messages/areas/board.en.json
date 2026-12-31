@@ -165,6 +165,8 @@
   "boardArchiveTitle": "Archive “{0}”?",
   "boardArchiveWhat": "It leaves gtmworks with its tasks. Its files stay on the server, and only whoever runs the server can bring it back.",
   "boardArchiveGo": "Archive",
+  "boardArchiveAgentOn": "An Agent is working on one of its tasks now. Archiving does not stop the Agent, and that task’s result is not kept. To stop it, move the task to Triage first.",
+  "boardArchiveAgentsOn": "Agents are working on {0} of its tasks now. Archiving does not stop them, and those tasks’ results are not kept. To stop them, move those tasks to Triage first.",
   "boardIcon": "Icon (an emoji)",
   "boardDescription": "Description",
   "boardProject": "Project",
