@@ -54,12 +54,17 @@ async function signIn(page: Page, email: string) {
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Password', { exact: true }).fill(seededPassword);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await page.waitForURL(address => !address.pathname.startsWith('/sign-in'), { timeout: 30000 });
+  // Asked of the address, never of the navigation: an install that has just started brings its Docker network with it, Chromium
+  // drops the page on its way as the network changes, and the program asks for it again.
+  await expect.poll(() => new URL(page.url()).pathname, { timeout: 30000 }).not.toMatch(/^\/sign-in/);
+  await page.waitForLoadState();
 }
 /** Opens Settings › Your account at an install, where its page names the person signed in. */
 async function shows(page: Page, origin: string, person: string) {
-  await page.goto(`${origin}/c/pq-learning/settings?section=account`);
-  await expect(page.locator('.sov .panel-row__t bdi').first()).toHaveText(person);
+  await expect(async () => {
+    await page.goto(`${origin}/c/pq-learning/settings?section=account`);
+    await expect(page.locator('.sov .panel-row__t bdi').first()).toHaveText(person);
+  }).toPass({ timeout: 40000 });
 }
 
 test('two installs keep two people apart, through a restart and one of them stopping', async () => {

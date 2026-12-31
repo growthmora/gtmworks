@@ -224,6 +224,22 @@ test('an install that stops says so in its own view, and Try again opens the pag
   await expect.poll(() => drawn(app, third.origin)).toBe(true);
 });
 
+test('a page the network changed under is asked for once more, before the install is said not to answer', async () => {
+  const { app, frame } = program;
+  let read = 0;
+  const at = await install({ '/': (_request, response) => { read++; response.setHeader('content-type', 'text/html'); response.end('<h1>Home</h1>'); } });
+  await added(at);
+  await expect.poll(() => read).toBe(1);
+  // What Chromium says as a computer moves from one network to another.
+  const moved = () => app.evaluate(({ webContents }, origin) => { webContents.getAllWebContents().find(one => one.getURL().startsWith(origin))!.emit('did-fail-load', {}, -21, 'ERR_NETWORK_CHANGED', `${origin}/`, true); }, at.origin);
+  await moved();
+  await expect.poll(() => read).toBe(2);
+  expect(await drawn(app, at.origin)).toBe(true);
+  await at.stop();
+  await moved();
+  await expect(frame.getByText('could not be opened (ERR_CONNECTION_REFUSED)')).toBeVisible();
+});
+
 test('an install is removed after a question, and nothing of it is left on the computer', async () => {
   const { app, frame } = program;
   const at = await install();

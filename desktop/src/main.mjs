@@ -13,6 +13,8 @@ import { say, words } from './words.mjs';
 // program's (src/frame/) that draws the strip and what the program itself says. No gtmworks screen is kept here.
 
 const stripWidth = 48, hungMs = 5_000;
+// Chromium's own numbers (net/base/net_error_list.h): a page left for another, and a network that changed under one.
+const aborted = -3, networkChanged = -21;
 const store = openStore(join(app.getPath('userData'), 'installs.json'));
 const { state } = store;
 /** @typedef {import('./store.mjs').Install} Install */
@@ -80,9 +82,17 @@ function openInstall(/** @type {Install} */ install, address = install.origin) {
   open.set(install.id, entry);
   guardPage(contents, install, { window: () => window, zoom, opened: one => { entry.windows.add(one); one.once('closed', () => entry.windows.delete(one)); } });
   const fell = (/** @type {string} */ address, /** @type {string} */ why) => { entry.down = { address, why, trying: false }; draw(); };
-  contents.on('did-fail-load', (_event, code, why, address, isMainFrame) => { if (isMainFrame && code !== -3) fell(address, why); });
+  // The computer changed network as the page was on its way: the install said nothing of it, so it is asked once more, as a browser does.
+  let changedNetwork = false;
+  contents.on('did-fail-load', (_event, code, why, address, isMainFrame) => {
+    if (!isMainFrame || code === aborted) return;
+    if (code !== networkChanged || changedNetwork) { fell(address, why); return; }
+    changedNetwork = true;
+    void contents.loadURL(address).catch(() => { /* said by did-fail-load */ });
+  });
   contents.on('render-process-gone', (_event, { reason }) => { if (reason !== 'clean-exit') fell(contents.getURL() || install.origin, reason); });
   contents.on('did-navigate', (_event, address, status) => {
+    changedNetwork = false;
     // The install's own front door, or one before it, answers these when gtmworks behind it does not.
     if (status >= 502) fell(address, String(status));
     else if (entry.down) { entry.down = null; draw(); }

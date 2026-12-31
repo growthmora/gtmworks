@@ -26,7 +26,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    # Measured in a cloud session: the stacks 2 minutes, the build 3, the tests 1.
+    # Run 52991087986: this job and the installer's each end well inside half an hour, which a slow runner still has.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
