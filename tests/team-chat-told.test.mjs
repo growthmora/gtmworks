@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { agentProfiles, awaited, engineServing } from './engine-records.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { enter } from '../lib/holding.mjs';
+import { openTurnsOf, teamWaitsOf } from '../lib/open-turns.mjs';
 import { followTeamRun, following, giveTeamRuns, mentionWith, takeKeptRuns, takeTeamRuns, tellWith } from '../lib/team-chat-told.mjs';
 
 // #5081: in a Team chat only the Member whose message it is is told, once, when it is answered, could not finish or waits. On the
@@ -61,6 +62,36 @@ test('a question or a Permission request is told once to the Member whose messag
   assert.deepEqual(said(),['sara waits','sara waits','sara answered','omar answered']);
   assert.ok(!/plan|publish/i.test(JSON.stringify(heard)));
  } finally { Object.assign(fake.settings,{questions,approvals}); }
+});
+
+test('an Agent whose Team chat asks is said to wait, with no page on the chat, until a read says it is answered',async()=>{
+ const {questions}=fake.settings;
+ fake.settings.questions=(/** @type {string} */ text)=>text.includes('ask me')?[{question:'Which plan?',choices:['Starter','Team']}]:[];
+ const {status}=fake.settings;
+ const waits=()=>teamWaitsOf(company);
+ let run='';
+ try {
+  run=await send('ask me',sara);
+  await until(()=>waits().length,'the wait');
+  assert.deepEqual(waits(),[agent]);
+  assert.deepEqual(teamWaitsOf(randomUUID()),[],'no other Company is told');
+  assert.deepEqual(openTurnsOf(company),[],'a wait is no Turn: nothing that stops or counts Turns sees one');
+  // The Engine does not say what waits for a moment: what it said stands.
+  fake.settings.waitingGone=true; await looks();
+  assert.equal(waits().length,1);
+  fake.settings.waitingGone=false;
+  // Nor does a Run that cannot be read: nobody has answered it.
+  fake.settings.status=503; await looks();
+  assert.equal(waits().length,1,'a Run that could not be read keeps its wait');
+  fake.settings.status=status;
+  Object.assign(runOf(run).asked[0],{settled:'answered',answer:'Team'});
+  await until(()=>!waits().length,'the wait gone');
+  await until(()=>heard.length===2,'the answer');
+ } finally {
+  Object.assign(fake.settings,{questions,status,waitingGone:false});
+  // A check that failed leaves no Turn asking in the chat the next tests send to.
+  if(run) runOf(run).cancelled=true;
+ }
 });
 
 test('a Turn stopped, or one the Engine forgot as it started again, is told to nobody; one that failed says so',async()=>{
