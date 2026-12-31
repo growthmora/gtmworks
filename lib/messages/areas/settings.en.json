@@ -56,5 +56,7 @@
   "settingsDefaultDifferFew": "A different model from {2} on {0} of {1} agents.",
   "settingsDefaultDifferMany": "A different model from {2} on {0} of {1} agents.",
   "settingsAllSections": "All settings",
-  "settingsLast90": "Last 90 days"
+  "settingsLast90": "Last 90 days",
+  "settingsModeTeamUnread": "With a team · Members: {0}",
+  "settingsModeTeamUnreadWhy": "The Members couldn’t be counted just now."
 }
