@@ -16,3 +16,16 @@ export function exportedNames(source) {
   }
   return names;
 }
+
+const isUseServer = (/** @type {ts.Statement | undefined} */ first) => !!first && ts.isExpressionStatement(first) && ts.isStringLiteral(first.expression) && first.expression.text === 'use server';
+/** The server actions a file exports: every export when its first statement is the 'use server' directive, else each exported
+ * function whose own body begins with it.
+ * @param {string} source @returns {string[]} */
+export function serverActions(source) {
+  if (!source.includes('use server')) return [];
+  const { statements } = ts.createSourceFile('f.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  if (isUseServer(statements[0])) return exportedNames(source);
+  const own = (/** @type {ts.Node | undefined} */ made) => !!made && (ts.isFunctionDeclaration(made) || ts.isArrowFunction(made) || ts.isFunctionExpression(made)) && !!made.body && ts.isBlock(made.body) && isUseServer(made.body.statements[0]);
+  return statements.flatMap(statement => own(statement) ? exportedNames(statement.getText())
+    : ts.isVariableStatement(statement) && statement.declarationList.declarations.some(({ initializer }) => own(initializer)) ? exportedNames(statement.getText()) : []);
+}

@@ -60,8 +60,28 @@ A screen whose read is there opens from the device with four additions (#5783), 
    list decides, in `proxy.ts` and in the app's own router, which door an address goes through.
 2. **What draws it**, in `device/screens.tsx`: the component the page draws, given the same read. A part only this screen needs is
    loaded with `lazy`, so the first load keeps to its budget (`scripts/device-size.mjs`).
-3. **Its server actions**, in `lib/device-actions.ts`, if one is on the list of those left to their screens.
+3. **Its server actions**, in `lib/device-actions.ts`, if one is among the `actions` of `tests/server-drawn.json`: its line there is removed.
 4. **Its specs**, in `throughBothDoors` of `tests/doors.ts`: they run unchanged through both doors.
 
 What Next answers a component (`next/navigation`, `next/link`) the Device app answers by the same names (`device/next-navigation.ts`,
 `device/next-link.tsx`). A module of Next, of Node or of the server alone that a component reaches fails the build by its name.
+
+## A new server action
+
+An exported server action is one the Device app can call (`POST /api/actions/<name>`), so it is made in this order:
+
+1. **Its gate**, as every action has it: its line in `actionPermissions` (`lib/route-permissions.mjs`), which it asks first.
+2. **Arguments and an answer JSON carries**: no form, no element, no `Date`. A part it draws is drawn by a client component from its answer.
+3. **Its name** in `deviceActions` (`lib/device-actions.ts`), and its arguments in `rest` of `tests/device-actions.test.mjs`, which proves its gate for
+   every Role. An action of the person's own (`signedIn`) is not of a Company: its case goes in that file's test of those.
+## What CI refuses
+
+`./ci.sh tree` holds what has not moved to `tests/server-drawn.json`, and its two lists only shrink (`scripts/server-drawn.mjs`, #5794):
+
+- `pages`: the pages that read for themselves. A page passes when it draws from `drawnFrom`, loads no module of the database and
+  awaits no call but Next's own and those of a `screen-read.ts` or `<screen>-read.ts`, or when it only redirects.
+- `actions`: the exported server actions the API does not answer, each with the screen that has it.
+
+A page that reads for itself and an action the API does not answer are refused outside them, and so is a line whose page or action has moved: the pull request that moves it removes
+the line. `stays` names the pages a link opens (sign-in, first run, invitations, passwords, consent), which stay drawn by the server,
+each with its reason; a page under `app/c/` is never one of them.
