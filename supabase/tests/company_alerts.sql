@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(44);
+select plan(46);
 -- #4438: an alert for a Company's Administrators. The worker raises one per fault and ends it with the fault; only an
 -- Administrator of that Company reads it, and reading one never ends it. Company 1: …01 is its Administrator, …02 a Manager,
 -- …05 a Contributor and …04 a Viewer there; a second Administrator and Company 2's own are made here.
@@ -87,6 +87,9 @@ insert into work select 'app',* from public.keep_company_alerts('10000000-0000-0
 insert into work select 'routine',* from public.keep_company_alerts('10000000-0000-0000-0000-000000000001','routine','[{"subject":"agent/job","reason":"failed","names":["Weekly report","Lead"]}]','{}');
 insert into work select 'request',* from public.keep_company_alerts('10000000-0000-0000-0000-000000000001','request','[{"subject":"agent/leads/one","reason":"failed","names":["leads","Lead"]},{"subject":"agent/leads/two","reason":"failed","names":["leads","Lead"]}]','{}');
 select is((select count(*)::int from work),4,'each raises its own');
+-- #5691: an open Routine alert takes the reason its fault has now, and is not raised again.
+select is((select count(*)::int from public.keep_company_alerts('10000000-0000-0000-0000-000000000001','routine','[{"subject":"agent/job","reason":"unsent","names":["Weekly report","Lead"]}]','{}')),0,'a result not sent is the same alert');
+select is((select count(*)::int from public.keep_company_alerts('10000000-0000-0000-0000-000000000001','routine','[{"subject":"agent/job","reason":"stopped","names":["Weekly report","Lead"]}]','{}')),0,'and so is one the Engine paused');
 select throws_ok($$select public.keep_company_alerts('10000000-0000-0000-0000-000000000001','other','[{"subject":"a","reason":"failed","names":["a"]}]','{}')$$,'23514',null,'and a kind nobody knows none');
 select throws_ok($$select public.handle_administrator_alert('10000000-0000-0000-0000-000000000001',(select id from work where kind='app'))$$,'42501',null,'the worker marks nothing handled');
 select pg_temp.person('20000000-0000-0000-0000-000000000002');
