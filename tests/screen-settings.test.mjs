@@ -95,7 +95,7 @@ test('each Role is opened its own sections, and for another\'s its first, which 
 });
 
 test('each section\'s read has what the section shows',async()=>{
- const of=async(/** @type {string} */ name,who='owner')=>{ const {readAt,kept,...own}=await opened(who,name); for(const shared of ['section','refused','readOnly']) delete own[shared]; assert.ok(Math.abs(Date.now()-readAt)<60000); assert.deepEqual(kept,name==='usage'?{company,reads:{}}:{company,reads:{},section:name},name); return own; };
+ const of=async(/** @type {string} */ name,who='owner')=>{ const {readAt,kept,query,...own}=await opened(who,name); for(const shared of ['section','refused','readOnly']) delete own[shared]; assert.ok(Math.abs(Date.now()-readAt)<60000); assert.deepEqual(query,{section:name}); assert.deepEqual(kept,name==='usage'?{company,reads:{}}:{company,reads:{},section:name},name); return own; };
  assert.deepEqual(await of('company'),{solo:false,count:4,details:{shortName:'Salt',website:'https://saltmarsh.test',description:'Boats and their sails',logo:null,ai:true}});
  assert.deepEqual(await of('agents'),{agents:[{id:agent,name:'Mira',is_default:true,state:'idle'},{id:second,name:'Nadir',is_default:false,state:'stuck'}]});
  assert.deepEqual(await of('capabilities'),{main:{id:agent,name:'Mira'}});

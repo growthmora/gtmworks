@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
+import { opensNotFound } from './doors';
 import { signIn } from './sign-in';
 import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
 
@@ -81,7 +82,7 @@ test('the Owner opens an Agent\'s Memory tab by pointer, at its own address, and
 
 test('a Viewer reads the notes with no buttons, and an Agent hidden from them is not found',async({page})=>{
  await signIn(page,'viewer@example.com','/c/pq-learning/home');
- expect((await page.goto(`/c/pq-learning/agents/${ads}/settings`))?.status()).toBe(404);
+ await opensNotFound(page,`/c/pq-learning/agents/${ads}/settings`);
  await page.goto(`/c/pq-learning/settings?agent=${lead}&tab=memory`);
  await expect(page).toHaveURL(`/c/pq-learning/agents/${lead}/memory`);
  const panel=page.locator('#agp');

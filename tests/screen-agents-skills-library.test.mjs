@@ -38,6 +38,13 @@ const data=async(/** @type {(request:any)=>Promise<Response>} */ route,/** @type
  return body.data;
 };
 
+// Each says when the server read it, which the Agents' own parts ask the Engine from.
+const read=async(/** @type {(request:any)=>Promise<Response>} */ route,/** @type {string|null} */ who,/** @type {string} */ query)=>{
+ const {readAt,...own}=await data(route,who,query);
+ assert.ok(Math.abs(Date.now()-readAt)<60000);
+ return own;
+};
+
 const slug='saltmarsh', asked={tab:'kept',app:undefined};
 provesScreen(place,{screen:'agents',GET:agentsRoute,query:'',back:'/c/saltmarsh/agents',reads:[()=>agentsScreen({slug})],unread:['hermes_agents']});
 // The Log tab: a log that could not be read is no empty one.
@@ -47,14 +54,13 @@ provesScreen(place,{screen:'skills',GET:skillsRoute,query:'&tab=kept&message=sav
 provesScreen(place,{screen:'library',GET:libraryRoute,query:'&tab=kept',back:'/c/saltmarsh/library?tab=kept',reads:[()=>libraryScreen({slug,asked})]});
 
 test('the Agents: the main one first, each with its state for the reader',async()=>{
- for(const role of roles) assert.deepEqual(await data(agentsRoute,role,'?slug=saltmarsh'),
+ for(const role of roles) assert.deepEqual(await read(agentsRoute,role,'?slug=saltmarsh'),
   {company,role,agents:[{id:agent,name:'Mira',is_default:true,state:'idle'},{id:writer,name:'Basil',is_default:false,state:'asleep'}]});
 });
 
 test('an Agent\'s page: who it is, who asked for it, and only what its open tab shows',async()=>{
  for(const role of roles) {
-  const read=await data(agentRoute,role,agentQuery('tools'));
-  assert.deepEqual(read,{company:{id:company,name:'Saltmarsh'},role,personName:rows.people.find(row=>row.id===people[role])?.name,agent:{id:writer,name:'Basil',is_default:false},state:'asleep',
+  assert.deepEqual(await read(agentRoute,role,agentQuery('tools')),{company:{id:company,name:'Saltmarsh'},role,personName:rows.people.find(row=>row.id===people[role])?.name,agent:{id:writer,name:'Basil',is_default:false},state:'asleep',
    made:{at:made,by:'Sam Reed',mine:role==='manager'},isNew:role==='manager',tab:'tools',advanced:false,activity:null,log:null,lastChat:null});
   // The person's own last chat is for whoever may write in it, and is theirs alone.
   assert.equal((await data(agentRoute,role,agentQuery('learning'))).lastChat,role==='contributor'?chat:null,role);

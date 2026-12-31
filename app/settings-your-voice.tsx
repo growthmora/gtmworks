@@ -13,7 +13,7 @@ import { playThinkingSound } from '@/lib/thinking-sound';
 // override, kept on their row in `people` and never written to the profile (Omar, 2026-12-05). "Each Agent's own" is no
 // override, so the Agent profile's value holds. The longest recording governs the person's dictation; the turn's end and
 // the thinking sound are kept for their live voice conversations. The shortcut is shown as keys; it is not a choice.
-type Save=(state:string,form:FormData)=>Promise<string>;
+type Save=(chosen:VoicePreferences)=>Promise<string>;
 const limitWords:Record<number,string>={30:'yourVoiceLimit30',60:'yourVoiceLimit60',120:'yourVoiceLimit120',300:'yourVoiceLimit300'};
 const sounds=[['none','yourVoiceSoundNone'],['tick','yourVoiceSoundTick'],['hum','yourVoiceSoundHum']] as const;
 const pauseText=(value:number)=>`${value}s`;
@@ -48,11 +48,7 @@ export default function YourVoice({preferences,save,asked}:{preferences:VoicePre
   const was=current, chosen={...current,...next};
   setCurrent(chosen); setError('');
   startTransition(async()=>{
-   const form=new FormData();
-   form.set('longestRecording',chosen.longestRecording===null?'':String(chosen.longestRecording));
-   form.set('turnEnd',chosen.turnEnd===null?'':String(chosen.turnEnd));
-   form.set('thinkingSound',chosen.thinkingSound??'');
-   const failed=await save('',form).catch(()=>t('memberNotSent'));
+   const failed=await save(chosen).catch(()=>t('memberNotSent'));
    if(failed) { setCurrent(was); setError(failed); return; }
    setUnread({was,since:asked});
    toast(said);

@@ -88,3 +88,17 @@ test('a link to the page Back last came to opens it at its top', async () => {
  await step(-1); drawn(); await expect.poll(() => box().scrollTop).toBe(500);
  link(`${base}/other`); await told(); link(`${base}/home`); await told(); expect(box().scrollTop).toBe(0);
 });
+
+// #5793: a page of the Device app and one the server draws are each a load for the other.
+test('a page that goes leaves its place for the one Back loads, and one a link or a reload loads finds none', async () => {
+ const at = `${base}/settings?section=models`;
+ await draw(); link(at); await told(); await down(900);
+ window.dispatchEvent(new Event('pagehide'));
+ /** What a page just loaded finds of its places: the module as that page's own first use of it reads it. */
+ const found = async (type: string) => {
+  const entries = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type } as PerformanceNavigationTiming]);
+  try { const loaded = `/lib/quiet-moment.ts?${type}=${n}`; return (await import(/* @vite-ignore */ loaded) as typeof import('@/lib/quiet-moment')).broughtOver('place:'); } finally { entries.mockRestore(); }
+ };
+ expect(Object.fromEntries(await found('back_forward'))).toMatchObject({ [at]: { box: '.sov-main', top: 900 } });
+ expect([await found('navigate'), await found('reload')]).toEqual([[], []]);
+});

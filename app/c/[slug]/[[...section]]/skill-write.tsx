@@ -1,5 +1,6 @@
 'use client';
 import { startTransition, useActionState, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useHydrated } from '@/lib/hydrated';
 import { saveFormKey } from '@/lib/save-key';
 import { writeSkill } from './skill-actions';
@@ -24,6 +25,7 @@ const starter='---\nname: \ndescription: \n---\n\n';
 // is never read, and its empty text is refused with the limit.
 export default function SkillWrite({company,person,slug,agents,file,words}:{company:string,person:string,slug:string,agents:{id:string,name:string}[],file:boolean,words:Record<string,string>}) {
  const s=(key:string,...values:unknown[])=>words[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? ''));
+ const router=useRouter();
  const [agent,setAgent]=useState(agents[0]?.id||''); const [round,setRound]=useState(0);
  // The text written is kept in the person's browser until it is saved (#5222).
  const {value:text,type}=useKeptField(person,`skill:${company}`,starter);
@@ -31,6 +33,8 @@ export default function SkillWrite({company,person,slug,agents,file,words}:{comp
   let sent=given;
   const send=async()=>{ if(picked) sent={...given,content:picked.size>128*1024?'':await picked.text()}; return writeSkill(sent); };
   const done:SkillAnswer=await send().catch(()=>({state:'failed'} as const));
+  // The list of Skills kept from before is read again, whatever was answered: a write that gave no word may be in the Engine.
+  router.refresh();
   if(file) setRound(now=>now+1);
   if(done?.state!=='written'&&done?.state!=='taken') return done;
   const named=agents.find(one=>one.id===sent.agent)?.name||'';

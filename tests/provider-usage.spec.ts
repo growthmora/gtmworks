@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { laneHermes } from './lane-hermes';
+import { doorOf } from './doors';
 import { signIn } from './sign-in';
 import { giveSharedSpace } from './shared-space';
 
@@ -119,7 +120,7 @@ test('a reader outside UTC never sees a time in UTC, from the first paint, and t
  await meters(page,'An Administrator',true);
  // Drawn again: the server now holds the last good reads, and draws the times into the page.
  const drawn=await page.reload();
- expect(await drawn!.text(),'the server draws the usage into the page').toContain('Last read ');
+ if(await doorOf(page.context())==='server') expect(await drawn!.text(),'the server draws the usage into the page').toContain('Last read ');
  await meters(page,'An Administrator',true);
  const session=page.locator('#pv-d-sub-openai-codex-c0dex1').getByRole('meter',{name:/^Session 93% spent, resets at /});
  await expect(session).toHaveAccessibleName(new RegExp(`${clock('Africa/Cairo',soon).replace(' ','\\s')}$`));

@@ -1,0 +1,5 @@
+{
+ "issue": 5793,
+ "date": "2026-12-31",
+ "en": { "title": "The Agents, Skills, Library and Settings open from your own device too", "body": "With Device app turned on in Settings › Your account, the Agents and each Agent's page, the Skills, the Library and Settings open from files your browser keeps, and moving between them asks the server for no page." }
+}

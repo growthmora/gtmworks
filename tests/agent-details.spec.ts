@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRunAsync, type Locator, type Page } from '
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createClient } from '@supabase/supabase-js';
+import { opensNotFound } from './doors';
 import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
 
@@ -275,5 +276,5 @@ test('the back link returns to the Agents place, and a row of Settings › Agent
 test('a Contributor cannot open the page of an Agent hidden from them',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'reviewer@example.com','/c/pq-learning/home');
- expect((await page.goto(`/c/pq-learning/agents/${seo}/settings`))?.status()).toBe(404);
+ await opensNotFound(page,`/c/pq-learning/agents/${seo}/settings`);
 });

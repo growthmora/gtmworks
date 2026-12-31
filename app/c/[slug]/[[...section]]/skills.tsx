@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { i18n } from '@/lib/i18n.mjs';
 import Link from '@/lib/link';
 import { ShellIcon } from '@/components/shell-icon';
@@ -7,9 +8,8 @@ import SkillWrite from './skill-write';
 import SkillsList from './skills-list';
 import type { SkillsScreen } from './skills-read';
 import '@/app/skills-page.css';
-import dynamic from 'next/dynamic';
 // The hub (#1259) is an Administrator's alone, so its code loads only when it is drawn (DESIGN.md: a part of one section loads on demand).
-const SkillHub=dynamic(()=>import('@/app/skill-hub').then(part=>part.SkillHub));
+const SkillHub=lazy(()=>import('@/app/skill-hub').then(part=>({default:part.SkillHub})));
 // A server component (#55): the browser gets the Skills list (skills-list.tsx) and, behind Add a skill, the write forms and
 // an Administrator's hub, loaded on demand. Its own strings live in skills.en.json (checked like the
 // main catalogues) because the main ones are bundled for the browser; the list and the forms are given the words they draw.
@@ -38,7 +38,7 @@ export default function Skills({person,slug,read:{company,manage,adding,skills}}
   <Link className="sk-back" href={`/c/${slug}/skills`}><ShellIcon name="forward"/>{s('backToSkills')}</Link>
   {adding.writers.length>0&&<section className="panel agents-panel section-title skills-controls"><h2>{s('uploadSkill')}</h2>{write(true)}</section>}
   {adding.writers.length>0&&<section className="panel agents-panel section-title skills-controls"><h2>{s('writeSkill')}</h2>{write(false)}</section>}
-  {adding.hub&&<SkillHub company={company} text={hubWords(text)}/>}
+  {adding.hub&&<Suspense><SkillHub company={company} text={hubWords(text)}/></Suspense>}
  </div>;
  return skills===null?<p className="empty">{s('skillsNotRead')}</p>:skills.agents.length===0?<p className="empty">{t('noSkillsYet')}</p>
   :<SkillsList company={company} model={skills} manage={manage} words={listWords(text)}/>;

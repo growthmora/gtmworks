@@ -46,7 +46,7 @@ beforeEach(() => {
  localStorage.clear(); saved = [];
  // A save is on its way until the test ends.
  const landed = new Promise<void>(resolve => { land = resolve; });
- const taken = <Answer,>(answer: Answer) => async (...sent: unknown[]) => { saved.push(sent.map(one => one instanceof FormData ? Object.fromEntries(one) : one)); await landed; return answer; };
+ const taken = <Answer,>(answer: Answer) => async (...sent: unknown[]) => { saved.push(sent); await landed; return answer; };
  vi.mocked(saveMemberNote).mockImplementation(taken('memberNoteSaved'));
  vi.mocked(saveCompanyKnowledge).mockImplementation(taken('companyKnowledgeSaved' as const));
  vi.mocked(writeSkill).mockImplementation(taken({ state: 'written' as const, name: 'recap' }));
