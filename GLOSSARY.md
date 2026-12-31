@@ -237,7 +237,7 @@ One item on a Plan board, made, moved and worked by its board's members: people,
 _Avoid_: Task, Card, ticket
 
 **Content section**:
-What a Plan card holds now for each marketing channel of its content: the channel's name, its platform when it names one, its text and its own pictures and videos in order (#5840). Members of the board, people and member Agents, write it there, a channel at a time, before a Content submission and after it; the description stays for the brief. Submitting takes the section as it is, and what is written afterwards leaves that submission as it was. A card with none shows only where to start one, and only on a board with a reviewer.
+What a Plan card holds now for each marketing channel of its content: its name, its platform when it names one, its text and its own pictures and videos in order (#5840). Members of the board, people and member Agents, write it there, one marketing channel at a time, before a Content submission and after it; the description stays for the brief. Submitting takes the section as it is, and what is written afterwards leaves that submission as it was. A card with none shows only where to start one, and only on a board whose Admin named the person who answers its content.
 _Avoid_: Content submission (what was sent), draft, description, post
 
 **Content submission**:
