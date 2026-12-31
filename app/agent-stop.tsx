@@ -3,18 +3,20 @@ import { useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import type { AgentFaceState } from '@/lib/agent-face-states';
-import { useAgentState, useSidebarRefresh } from './sidebar-live';
+import { useAgentState, useSidebarAsks, useSidebarRefresh } from './sidebar-live';
 import { toast } from './toast';
 
-// An Agent's page Stop (#3997): a Manager stops what the Agent runs now while its face says working. The page names the
+// An Agent's page Stop (#3997): a Manager stops what the Agent runs now while its face says working, or says its Team
+// chat waits while a Turn of it is open. The page names the
 // Agent alone; the route finds its open Turns and names no Conversation. The live state comes from the sidebar's poll, as
 // the face does, so Stop appears as soon as the Agent starts work and leaves when it ends.
 export function AgentStop({company,agent,name,state}:{company:string,agent:string,name:string,state:AgentFaceState}) {
  const {t}=useI18n();
  const live=useAgentState(agent,state);
+ const asks=useSidebarAsks();
  const refresh=useSidebarRefresh();
  const [busy,setBusy]=useState(false);
- if(live!=='working') return null;
+ if(live!=='working'&&!asks?.[agent]) return null;
  const stop=async()=>{
   if(busy) return;
   setBusy(true);

@@ -1,0 +1,5 @@
+{
+ "issue": 5699,
+ "date": "2026-12-31",
+ "en": { "title": "A Team chat that asks says so", "body": "An Agent whose Team chat waits for an answer or a permission now says Waiting on you in the sidebar, on its tab and on the phone’s menu button." }
+}

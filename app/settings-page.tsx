@@ -286,7 +286,7 @@ function MembersSection({t,company,solo,members,ended,links,joined,agents,allowe
 function AgentsSection({t,slug,company,agents,stateOf,readAt,canManage,owner}:{t:T,slug:string,company:string,agents:Agent[],stateOf:(agent:string)=>AgentFaceState,readAt:number,canManage:boolean,owner:boolean}) {
  const main=agents.find(agent=>agent.is_default);
  // Only the Owner adds an Agent; any other Member tells them (#1012).
- const add=owner&&main?<Link className="btn btn--secondary btn--sm" href={`/c/${slug}/chat?new=agent`}><SettingsIcon name="chat"/><span>{t('settingsAskLead',main.name)}</span></Link>
+ const add=owner&&main?<Link className="btn btn--secondary btn--sm" title={t('settingsAskLead',main.name)} href={`/c/${slug}/chat?new=agent`}><SettingsIcon name="chat"/><span>{t('settingsAskLead',main.name)}</span></Link>
   :owner&&<button type="button" className="btn btn--secondary btn--sm" aria-disabled="true" title={t('soon')}><SettingsIcon name="chat"/><span>{t('settingsAskAgent')}</span></button>;
  return <><Head title={t('agents')} info={t('settingsAgentsSub')} extra={add}/>
   {!canManage&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('settingsAgentsRO')}</span></p>}

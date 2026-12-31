@@ -31,9 +31,12 @@ const redrawEvery=12;
 // the last two to the Shell's props until the first poll answers.
 // `team`: the reader's team chats with something new, each Agent with its chat's last message time (#1028; null when that
 // read failed: the marks shown stay).
+// `asks`: those Agents whose Team chat waits for the reader's answer, which the phone's menu button counts with the
+// Conversations that wait (app/recent-chats.tsx ChatCounts); true for one that also has a Turn open, which an Agent's
+// page may still stop (app/agent-stop.tsx).
 // `projects`: a mark of each Agent's projects as the server last read them (#1692, lib/project-marks.mjs); an Agent not
 // read yet has none. The projects themselves are read by app/projects.tsx when a mark changes.
-export type SidebarNow={agents:Record<string,AgentFaceState>,chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null,projects?:Record<string,string>,hidden?:boolean,hiddenBeside?:boolean,role?:string,tabs?:Record<string,SidebarChat|null>,boards?:Record<string,string|null>};
+export type SidebarNow={agents:Record<string,AgentFaceState>,asks?:Record<string,boolean>,chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null,projects?:Record<string,string>,hidden?:boolean,hiddenBeside?:boolean,role?:string,tabs?:Record<string,SidebarChat|null>,boards?:Record<string,string|null>};
 type Live=SidebarNow;
 // The Conversations open as tabs (#5035, app/chat-tabs.tsx) go with the poll and come back in its answer's `tabs`, so a tab outside the
 // recent chats has its title too, with no request of its own; null is one the reader may no longer open, or archived.
@@ -203,9 +206,10 @@ function kept(was:{basis:SidebarNow,now:SidebarNow}|null,basis:SidebarNow,answer
  const projects=answer.projects&&typeof answer.projects==='object'?answer.projects:prior.projects;
  const tabs=answer.tabs&&typeof answer.tabs==='object'?answer.tabs:prior.tabs;
  const boards=answer.boards&&typeof answer.boards==='object'?Object.fromEntries(Object.entries({...prior.boards,...answer.boards}).filter(([tab])=>tabbedBoards.includes(tab))):prior.boards;
- const now={agents:same(prior.agents,answer.agents)?prior.agents:answer.agents,chats:same(prior.chats,chats)?prior.chats:chats,approvals,team:same(prior.team,team)?prior.team:team,
+ const asks=same(prior.asks,answer.asks)?prior.asks:answer.asks;
+ const now={agents:same(prior.agents,answer.agents)?prior.agents:answer.agents,asks,chats:same(prior.chats,chats)?prior.chats:chats,approvals,team:same(prior.team,team)?prior.team:team,
   projects:same(prior.projects,projects)?prior.projects:projects,tabs:same(prior.tabs,tabs)?prior.tabs:tabs,boards:same(prior.boards,boards)?prior.boards:boards};
- if(now.agents===prior.agents&&now.chats===prior.chats&&now.approvals===prior.approvals&&now.team===prior.team&&now.projects===prior.projects&&now.tabs===prior.tabs&&now.boards===prior.boards) return was?.basis===basis?was:{basis,now:prior};
+ if(now.agents===prior.agents&&now.asks===prior.asks&&now.chats===prior.chats&&now.approvals===prior.approvals&&now.team===prior.team&&now.projects===prior.projects&&now.tabs===prior.tabs&&now.boards===prior.boards) return was?.basis===basis?was:{basis,now:prior};
  return {basis,now};
 }
 
@@ -226,6 +230,7 @@ function useSidebarBusy():boolean {
 export function SidebarRegion(props:ComponentPropsWithoutRef<'section'>) {
  return <section {...props} aria-busy={useSidebarBusy()}/>;
 }
+export const useSidebarAsks=()=>useLive(live=>live.asks,undefined);
 export const useSidebarApprovals=()=>useLive(live=>live.approvals,undefined);
 // The reader's team chats with something new as the poll last read them (#1028); undefined until it has answered.
 export const useSidebarTeam=()=>useLive(live=>live.team??undefined,undefined);

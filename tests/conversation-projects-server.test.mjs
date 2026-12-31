@@ -30,7 +30,7 @@ beforeEach(()=>{
 /** The person's own session: a writer (unless `writer` is false), who sees `agent` alone, and whose own Conversations are
  * `rows`, answered as PostgREST does: by id, at most 1,000 rows a read (supabase/config.toml, max_rows), after the id
  * `gt` names; `failing` a read after some id fails. `deleting`: a row deleted once the first page is read. */
-function database({writer=true,rows=/** @type {any[]} */([]),failing=false,deleting=/** @type {string|null} */(null)}={}) {
+function database({writer=true,owner=false,rows=/** @type {any[]} */([]),failing=false,deleting=/** @type {string|null} */(null)}={}) {
  let kept=[...rows].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
  const chain=(/** @type {string} */ table)=>{
   let after='', most=Infinity;
@@ -49,6 +49,7 @@ function database({writer=true,rows=/** @type {any[]} */([]),failing=false,delet
  };
  return {from:chain,rpc:async(/** @type {string} */ name,/** @type {any} */ given)=>{
   if(name==='conversation_can_write') return {data:writer,error:null};
+  if(name==='is_company_owner') return {data:owner,error:null};
   if(name==='company_app_agents') return {data:given.c===company?[{agent,name:'Mira',profile}]:[],error:null};
   if(name==='company_engine_target') return {data:[{profile:`co-${company.replaceAll('-','')}`,profiles:[profile]}],error:null};
   return {data:null,error:{message:`unexpected ${name}`}};
@@ -188,4 +189,19 @@ test('a Viewer and an Agent the person does not see get no project',async()=>{
  assert.deepEqual(await actOnProject(database({writer:false}),{company,agent,act:'make',folder:'tidewater/launch'}),{error:'projectNotAllowed',status:403});
  assert.deepEqual(await actOnProject(database(),{company,agent:hidden,act:'make',folder:'tidewater/launch'}),{error:'projectNotFound',status:404});
  assert.deepEqual(await readIdea(database(),{company,agent:hidden,id:'p_1'}),{error:'projectNotFound',status:404});
+});
+
+test('the folder of the files people sent in private Conversations is a project\'s folder for an Administrator alone',async()=>{
+ fake.settings.files.set(work,[{name:'attachments',isFolder:true},{name:'tidewater',isFolder:true}]);
+ fake.settings.files.set(`${work}/attachments`,[{name:'IDEA.md',size:6,mtime:1763500000}]);
+ const member=database(), administrator=database({owner:true});
+ const gone={error:'projectFolderMissing',status:404};
+ assert.deepEqual(await projectFolders(member,{company,agent,folder:''}),{folders:[{name:'tidewater',project:null}]});
+ assert.deepEqual(await projectFolders(member,{company,agent,folder:'attachments'}),gone);
+ assert.deepEqual(await actOnProject(member,{company,agent,act:'make',folder:'attachments'}),gone);
+ assert.deepEqual(/** @type {any} */(await projectFolders(administrator,{company,agent,folder:''})).folders.map((/** @type {any} */ folder)=>folder.name),['attachments','tidewater']);
+ const made=/** @type {any} */(await actOnProject(administrator,{company,agent,act:'make',folder:'attachments'}));
+ assert.equal(made.done,true);
+ assert.deepEqual(await readIdea(member,{company,agent,id:made.project}),gone);
+ assert.deepEqual(await writeIdea(member,{company,agent,id:made.project,text:'mine'}),gone);
 });
