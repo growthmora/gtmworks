@@ -70,8 +70,8 @@ An exported server action is one the Device app can call (`POST /api/actions/<na
 
 1. **Its gate**, as every action has it: its line in `actionPermissions` (`lib/route-permissions.mjs`), which it asks first.
 2. **Arguments and an answer JSON carries**: no form, no element, no `Date`. A part it draws is drawn by a client component from its answer.
-3. **Its name** in `deviceActions` (`lib/device-actions.ts`), and its arguments in `rest` of `tests/device-actions.test.mjs`, which proves its gate.
-
+3. **Its name** in `deviceActions` (`lib/device-actions.ts`), and its arguments in `rest` of `tests/device-actions.test.mjs`, which proves its gate for
+   every Role. An action of the person's own (`signedIn`) is not of a Company: its case goes in that file's test of those.
 ## What CI refuses
 
 `./ci.sh tree` holds what has not moved to `tests/server-drawn.json`, and its two lists only shrink (`scripts/server-drawn.mjs`, #5794):
@@ -80,6 +80,6 @@ An exported server action is one the Device app can call (`POST /api/actions/<na
   awaits no call but Next's own and those of a `screen-read.ts` or `<screen>-read.ts`, or when it only redirects.
 - `actions`: the exported server actions the API does not answer, each with the screen that has it.
 
-A new page or action outside them is refused, and so is a line whose page or action has moved: the pull request that moves it removes
+A page that reads for itself and an action the API does not answer are refused outside them, and so is a line whose page or action has moved: the pull request that moves it removes
 the line. `stays` names the pages a link opens (sign-in, first run, invitations, passwords, consent), which stay drawn by the server,
 each with its reason; a page under `app/c/` is never one of them.

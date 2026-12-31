@@ -25,6 +25,8 @@ test('a new page that reads for itself and a new action the API does not answer 
     `${actionFile}: the API does not answer the server action sendReport, so the Device app cannot call it: docs/agents/screen-reads.md, "A new server action"`,
   ]);
   assert.deepEqual(faults({ pages: treePages([page], () => moved), actions, answered: ['sendReport', 'dropReport'] }), []);
+  // An exported function that says 'use server' itself is an action too; one that is not exported is not.
+  assert.deepEqual(treeActions(['app/x.tsx'], () => "export async function one() { 'use server'; }\nexport const two=async()=>{ 'use server'; };\nasync function three() { 'use server'; }\nexport const four=()=>'use server';").map(([name]) => name), ['one', 'two']);
   // A second action of an answered name does not pass for the first.
   assert.deepEqual(faults({ actions: [['sendReport', 'app/other-actions.ts'], ['sendReport', actionFile]], answered: ['sendReport'] }),
     [`app/other-actions.ts: ${actionFile} has a server action named sendReport too, and the API answers one of a name: give it another name`]);
@@ -61,13 +63,17 @@ test('what stays drawn by the server is no screen of a Company, stands in the tr
 });
 
 test('a page reads for itself unless it draws from a screen read alone, or only sends an old address on', () => {
-  const head = "import { drawnFrom } from '@/lib/screen-read';\nimport { headers } from 'next/headers';\nimport { frame, section } from './home-read';\nimport { extra } from '@/lib/extra';\nimport { redirect } from 'next/navigation';\n";
+  const head = "import { drawnFrom } from '@/lib/screen-read';\nimport { headers } from 'next/headers';\nimport { frame, section } from './home-read';\nimport { extra } from '@/lib/extra';\nimport { redirect } from 'next/navigation';\nimport { use } from 'react';\n";
   const reads = (/** @type {string} */ body) => readsForItself(`${head}export default async function Page({params,searchParams}) { ${body} }`);
   assert.equal(reads('const [a,b]=await Promise.all([frame().then(read=>{ extra(); return read; }),section()]); await headers(); return <p>{drawnFrom(a).data}{drawnFrom(b).data}</p>;'), false);
   assert.equal(reads('const {slug}=await params; redirect(`/c/${slug}/conversations`);'), false);
   // A read of its own beside the screen read, alone, in a list, behind a choice or in a component of the same file.
-  for (const own of ['await extra()', 'await Promise.all([frame(),extra()])', 'await (params?extra():null)', 'await (params&&extra())', 'await extra().catch(()=>null)', "await fetch('/x')", 'await (async()=>{ await extra(); })()'])
+  for (const own of ['await extra()', 'await Promise.all([frame(),extra()])', 'await (params?extra():null)', 'await (params&&extra())', 'await extra().catch(()=>null)', "await fetch('/x')", 'await (extra() as any)', 'await extra()!', 'await frame().then(()=>extra())', 'await frame().then(()=>{ return extra(); })', 'use(extra())', 'await (async()=>{ await extra(); })()'])
     assert.equal(reads(`const a=drawnFrom(await frame()); const b=${own}; return <p>{a.data}{b}</p>;`), true, own);
+  // One started first and awaited later, and one awaited as it comes.
+  for (const own of ['const p=extra(); await p;', 'const l=[extra()]; await Promise.all(l);', 'for await (const x of extra()) {}']) assert.equal(reads(`const a=drawnFrom(await frame()); ${own} return <p>{a.data}</p>;`), true, own);
+  assert.equal(reads('const later=frame(), {rest}=drawnFrom(await later); return <p>{await rest}</p>;'), false);
+  assert.equal(readsForItself(moved.replace('{ drawnFrom }', '{ drawnFrom as draw }').replace('drawnFrom(await', 'draw(await')), false);
   // The database reached with no await of its own, and a screen read named from the root.
   assert.equal(readsForItself(`import { supabase } from '@/lib/supabase';\n${moved}`), true);
   assert.equal(readsForItself(moved.replace('./screen-read', '@/app/c/[slug]/reports/screen-read')), false);

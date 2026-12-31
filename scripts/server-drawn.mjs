@@ -16,27 +16,50 @@ const ACTION_GUIDE = 'docs/agents/screen-reads.md, "A new server action"';
 
 /** @typedef {{ pages: string[], actions: Record<string, string>, stays: Record<string, string> }} ServerDrawn */
 
+/** What a callback gives back: an arrow's own expression, or each `return` of its body.
+ * @param {ts.Node} callback @returns {ts.Expression[]} */
+function givenBack(callback) {
+  if (!ts.isArrowFunction(callback) && !ts.isFunctionExpression(callback)) return [];
+  if (!ts.isBlock(callback.body)) return [callback.body];
+  /** @type {ts.Expression[]} */
+  const found = [];
+  /** @param {ts.Node} node */
+  const look = node => {
+    if (ts.isFunctionLike(node)) return;
+    if (ts.isReturnStatement(node) && node.expression) found.push(node.expression);
+    ts.forEachChild(node, look);
+  };
+  look(callback.body);
+  return found;
+}
+
 /**
- * The names a file awaits a call of, a `Promise.all` by the calls in its list and `read().then(...)` by `read`. What a callback
- * calls is not among them: it is found by its own `await`.
- * @param {ts.Expression} expression @returns {string[]}
+ * The names of the calls an awaited expression waits for: a `Promise.all` waits for the calls in its list, `read().then(next)` for
+ * `read` and what `next` gives back, and a name of this file (`locals`) for the call it was made with.
+ * @param {ts.Expression} expression @param {Map<string, ts.Expression>} locals @returns {string[]}
  */
-function awaitedCalls(expression) {
-  if (ts.isParenthesizedExpression(expression)) return awaitedCalls(expression.expression);
-  if (ts.isConditionalExpression(expression)) return [...awaitedCalls(expression.whenTrue), ...awaitedCalls(expression.whenFalse)];
-  if (ts.isBinaryExpression(expression)) return [...awaitedCalls(expression.left), ...awaitedCalls(expression.right)];
-  if (ts.isArrayLiteralExpression(expression)) return expression.elements.flatMap(awaitedCalls);
+function awaitedCalls(expression, locals) {
+  const calls = (/** @type {ts.Expression} */ one) => awaitedCalls(one, locals);
+  if (ts.isParenthesizedExpression(expression) || ts.isAsExpression(expression) || ts.isSatisfiesExpression(expression) || ts.isNonNullExpression(expression) || ts.isSpreadElement(expression)) return calls(expression.expression);
+  if (ts.isConditionalExpression(expression)) return [expression.whenTrue, expression.whenFalse].flatMap(calls);
+  if (ts.isBinaryExpression(expression)) return [expression.left, expression.right].flatMap(calls);
+  if (ts.isArrayLiteralExpression(expression)) return expression.elements.flatMap(calls);
+  if (ts.isIdentifier(expression)) {
+    const made = locals.get(expression.text);
+    // Followed once: a name made from itself ends here.
+    return made ? awaitedCalls(made, new Map([...locals].filter(([name]) => name !== expression.text))) : [];
+  }
   if (!ts.isCallExpression(expression)) return [];
   /** @type {ts.Expression} */
   let called = expression.expression;
   while (ts.isPropertyAccessExpression(called)) called = called.expression;
-  if (ts.isCallExpression(called)) return awaitedCalls(called);
+  if (ts.isCallExpression(called)) return [...calls(called), ...expression.arguments.flatMap(givenBack).flatMap(calls)];
   const name = called.getText();
-  return name === 'Promise' ? expression.arguments.flatMap(awaitedCalls) : [name];
+  return name === 'Promise' ? expression.arguments.flatMap(calls) : [name];
 }
 
-// The modules whose calls a page may await: Next's own, and a screen read's, by its path from the page or from the root.
-const awaitable = /^next\/|^(?:\.{1,2}|@\/app)\/.*-read$/;
+// The modules whose calls a page may await: Next's own, `drawnFrom`'s, and a screen read's, by its path from the page or the root.
+const awaitable = /^next\/|^@\/lib\/screen-read$|^(?:\.{1,2}|@\/app)\/.*-read$/;
 // The modules only a read uses: the database, and who the reader is in a Company.
 const dataModules = /^@supabase\/|^@\/lib\/(?:supabase|company-reader)$/;
 
@@ -48,25 +71,38 @@ const dataModules = /^@supabase\/|^@\/lib\/(?:supabase|company-reader)$/;
  */
 export function readsForItself(text) {
   const source = ts.createSourceFile('page.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  /** Each imported name with its module. @type {Map<string, string>} */
-  const imported = new Map();
+  /** Each imported name with its module, and with the name it has there. @type {Map<string, string>} */
+  const imported = new Map(), /** @type {Map<string, string>} */ original = new Map();
+  /** Each name a `const` of the file gives a value. @type {Map<string, ts.Expression>} */
+  const locals = new Map();
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
     if (statement.importClause?.isTypeOnly) continue;
     const { name, namedBindings } = statement.importClause ?? {}, from = statement.moduleSpecifier.text;
     if (name) imported.set(name.text, from);
-    if (namedBindings) for (const one of ts.isNamedImports(namedBindings) ? namedBindings.elements : [namedBindings]) imported.set(one.name.text, from);
+    if (namedBindings) for (const one of ts.isNamedImports(namedBindings) ? namedBindings.elements : [namedBindings]) {
+      imported.set(one.name.text, from);
+      original.set(one.name.text, ts.isImportSpecifier(one) && one.propertyName ? one.propertyName.text : one.name.text);
+    }
   }
   let fromScreenRead = false, hasJsx = false, sendsOn = false, ownRead = [...imported.values()].some(from => dataModules.test(from));
   /** @param {ts.Node} node */
+  const keep = node => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) locals.set(node.name.text, node.initializer);
+    ts.forEachChild(node, keep);
+  };
+  keep(source);
+  const waitsForItsOwn = (/** @type {ts.Expression} */ expression) => awaitedCalls(expression, locals).some(called => !awaitable.test(imported.get(called) ?? ''));
+  /** @param {ts.Node} node */
   const visit = node => {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
-      const { text: name } = node.expression;
-      if (name === 'drawnFrom' && imported.get(name) === '@/lib/screen-read') fromScreenRead = true;
-      if (/^(permanentR|r)edirect$/.test(name) && imported.get(name) === 'next/navigation') sendsOn = true;
+      const called = node.expression.text, from = imported.get(called), as = original.get(called) ?? '';
+      if (as === 'drawnFrom' && from === '@/lib/screen-read') fromScreenRead = true;
+      if (/^(permanentR|r)edirect$/.test(as) && from === 'next/navigation') sendsOn = true;
+      if (as === 'use' && from === 'react' && node.arguments.some(waitsForItsOwn)) ownRead = true;
     }
     if (ts.isJsxOpeningLikeElement(node) || ts.isJsxFragment(node)) hasJsx = true;
-    if (ts.isAwaitExpression(node) && awaitedCalls(node.expression).some(name => !awaitable.test(imported.get(name) ?? ''))) ownRead = true;
+    if ((ts.isAwaitExpression(node) || (ts.isForOfStatement(node) && node.awaitModifier)) && waitsForItsOwn(node.expression)) ownRead = true;
     ts.forEachChild(node, visit);
   };
   visit(source);
@@ -82,7 +118,7 @@ export const treePages = (files = sources('app/**/page.{ts,tsx,js,jsx}'), read =
 
 /** Every exported server action, each as its name and its file.
  * @param {string[]} [files] @param {(file: string) => string} [read] @returns {[string, string][]} */
-export const treeActions = (files = sources('{app,lib,components}/**/*.{ts,tsx,js,mjs}'), read = readFile) => files.flatMap(file => serverActions(read(file)).map(name => /** @type {[string, string]} */ ([name, file])));
+export const treeActions = (files = sources('{app,lib,components}/**/*.{ts,tsx,js,jsx,mjs}'), read = readFile) => files.flatMap(file => serverActions(read(file)).map(name => /** @type {[string, string]} */ ([name, file])));
 
 /** The lists as written. @returns {ServerDrawn} */
 export const serverDrawn = () => JSON.parse(readFile(SERVER_DRAWN));
