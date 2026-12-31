@@ -41,7 +41,7 @@ test('no demo figure from the reference is in the build', () => {
  const files = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? files(join(dir, entry.name)) : [join(dir, entry.name)]);
  const product = [...files('app'), ...files('lib'), ...files('components')].filter(file => /\.(tsx?|mjs|css|json)$/.test(file));
  assert.ok(product.some(file => file.endsWith(join('numbers', 'page.tsx'))), 'the Numbers page is scanned');
- const figures = ['3480', '3,480', '2150', '2,150', '5210', '50400', '50,400', '14900', '9300', '22800', '196800', '2400', '2,400', '5,630', '55,200', '29.3', 'بيانات تجريبية للنموذج', 'Sample data for this prototype', 'سعر الكورس', 'Course price'];
+ const figures = ['3480', '3,480', '2150', '2,150', '5210', '50400', '50,400', '14900', '9300', '22800', '196800', '2400', '2,400', '5,630', '55,200', '29.3', 'Sample data for this prototype', 'Course price'];
  for (const file of product) {
   const source = readFileSync(file, 'utf8');
   // A figure counts only as itself, not inside a longer number (24000 is not 2400).

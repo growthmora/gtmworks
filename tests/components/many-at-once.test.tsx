@@ -11,7 +11,7 @@ import type { BoardCardSeen } from '@/app/card-window';
 
 // An act on more Tasks or Conversations than one call takes reaches every one of them, a part at a time, and says how many it
 // did and which it did not. A call takes two Tasks here, and a hundred Conversations.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => '/c/rs' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => '/c/pq' }));
 vi.mock('@/lib/task-id.mjs', async whole => ({ ...await whole<object>(), bulkLimit: 2 }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn() }));
 afterEach(() => { vi.unstubAllGlobals(); vi.mocked(archiveConversations).mockReset(); });

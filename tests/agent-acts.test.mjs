@@ -322,12 +322,12 @@ test('what a Routine starts after, set or removed, is written once under the Adm
  const act=(seq,setting,old,value,extra={})=>({seq,id:`${String(seq).padStart(2,'0')}${'d'.repeat(30)}`,tool:startAfterTool,session:'waits',person:owner,agent_profile:main,agent_name:'Lead',
   setting,old,new:value,old_chars:null,new_chars:null,at:1764590000+seq,...extra});
  const acts=[act(1,'Daily plan','set','a1b2c3d4e5f6'),act(2,'Report','removed','0a0b0c0d0e0f',{agent_profile:agentProfile,agent_name:'SEO'}),act(3,'Daily plan','swapped','a1b2c3d4e5f6'),
-  act(4,'Daily plan','set','Nora'),act(5,' ','set','a1b2c3d4e5f6'),act(6,'Daily plan','set','a1b2c3d4e5f6',{agent_profile:`co-${'9'.repeat(32)}`}),act(7,'خطة اليوم '.repeat(30),'set','a1b2c3d4e5f6')];
+  act(4,'Daily plan','set','Nora'),act(5,' ','set','a1b2c3d4e5f6'),act(6,'Daily plan','set','a1b2c3d4e5f6',{agent_profile:`co-${'9'.repeat(32)}`}),act(7,'Daily ads '.repeat(30),'set','a1b2c3d4e5f6')];
  const on={plugin:{agentActs:async({after})=>({state:'found',acts:acts.filter(one=>one.seq>after)})}}, db=adopting();
  const read=await adoptAgentActs(db,{company,from:{on,session:'waits'}});
  const row=(seq,values)=>({c:company,act:acts[seq-1].id,actor:owner,acted_at:1764590000+seq,...values});
  assert.deepEqual(db.calls.filter(call=>call.name==='record_main_agent_routine_after').map(call=>call.args),[
   row(1,{agent:null,routine:'Daily plan',routine_id:'a1b2c3d4e5f6',did:'set'}),row(2,{agent,routine:'Report',routine_id:'0a0b0c0d0e0f',did:'removed'}),
-  row(7,{agent:null,routine:'خطة اليوم '.repeat(20),routine_id:'a1b2c3d4e5f6',did:'set'})]);
+  row(7,{agent:null,routine:'Daily ads '.repeat(20),routine_id:'a1b2c3d4e5f6',did:'set'})]);
  assert.deepEqual([read.written,read.cursor],[3,7]);
 });

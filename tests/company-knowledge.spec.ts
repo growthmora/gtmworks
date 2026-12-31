@@ -9,36 +9,36 @@ import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
 
 // The Company knowledge (#27) in the settings overlay: a Manager fills an empty part and clears it again, every edit is
 // logged, and a Contributor reads it with no way to change it, on the page or on the server. The text is the shared
-// Skill company-knowledge of RS Learning's shared space in a fake Engine (#344), which holds the approved reference's
+// Skill company-knowledge of PQ Learning's shared space in a fake Engine (#344), which holds the approved reference's
 // brand voice, last edited by the Manager.
-const rsLearning='10000000-0000-0000-0000-000000000001';
+const pqLearning='10000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
-const profile=`co-${rsLearning.replaceAll('-','')}`;
-const space=`cs-${rsLearning.replaceAll('-','')}`;
-const voice='بنكلّم خريج تجارة أو محاسب في أول طريقه زي زميل أكبر منه بسنتين، مش زي مدرّس.\n• إعلانات مصر بالعامية المصرية، وإعلانات الرياض وجدة بلهجة سعودية خفيفة.\n• المقالات بفصحى بسيطة، والعنوان فيه السنة.\n• اسم RS Learning بيتكتب بالإنجليزي دايماً، من غير ترجمة.\n• مفيش علامات تعجب ولا إيموجي في نص الإعلان.\n• نبدأ بالفايدة اللي هتوصل للطالب، وبعدها تفاصيل الكورس.';
+const profile=`co-${pqLearning.replaceAll('-','')}`;
+const space=`cs-${pqLearning.replaceAll('-','')}`;
+const voice='We talk to a graduate or a new accountant as a colleague two years ahead would, never as a teacher.\n• Ads for one city use the words of that city, and ads for another use a lighter tone.\n• Articles are in plain words, and the title holds the year.\n• The name PQ Learning is always written in full, never cut short.\n• No exclamation marks and no emoji in the words of an ad.\n• We start with what the student gains, then the details of the course.';
 // The driver reaches the management listener on port 9119 beside the Engine's address; this file's fake takes a
 // loopback address of its own on each lane.
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const skill=()=>fake.settings.skills.get(space)?.get('company-knowledge');
-const logged=async(part:string)=>(await laneRowsAsync(`select details from public.company_log where company_id='${rsLearning}' and action='company_knowledge_changed' and details->>'part'='${part}' order by created_at,id`)).map(row=>row.details);
-const lastEditor=async(part:string)=>(await laneRowsAsync(`select actor_id from public.company_log where company_id='${rsLearning}' and action='company_knowledge_changed' and details->>'part'='${part}' order by id desc limit 1`))[0]?.actor_id;
+const logged=async(part:string)=>(await laneRowsAsync(`select details from public.company_log where company_id='${pqLearning}' and action='company_knowledge_changed' and details->>'part'='${part}' order by created_at,id`)).map(row=>row.details);
+const lastEditor=async(part:string)=>(await laneRowsAsync(`select actor_id from public.company_log where company_id='${pqLearning}' and action='company_knowledge_changed' and details->>'part'='${part}' order by id desc limit 1`))[0]?.actor_id;
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- await giveSharedSpace(fake,rsLearning,{key:null});
+ await giveSharedSpace(fake,pqLearning,{key:null});
  fake.settings.skills.set(space,new Map([['company-knowledge',knowledgeSkill({voice})]]));
  const lead=randomUUID(); const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   const connection=randomUUID();
   await laneRunAsync(`do $$ begin
-   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${rsLearning}','${connection}','Lead',true,'${profile}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${rsLearning}'
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${pqLearning}','${connection}','Lead',true,'${profile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${pqLearning}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-   insert into public.company_audit(company_id,actor_id,action,knowledge_part,knowledge_cleared) values ('${rsLearning}','${manager}','company_knowledge_changed','voice',false);
+   insert into public.company_audit(company_id,actor_id,action,knowledge_part,knowledge_cleared) values ('${pqLearning}','${manager}','company_knowledge_changed','voice',false);
   end $$;`);
  } finally { await page.close(); }
 });
@@ -52,8 +52,8 @@ const tallEditor=async(part:Locator)=>expect((await part.locator('#know-edit').b
 
 test('a Manager fills an empty part, cancels and saves with the keyboard, then clears it back to its empty state; each change is logged',async({page,browser})=>{
 
- await signIn(page,'manager@example.com','/c/rs-learning/home');
- await page.goto('/c/rs-learning/settings?section=knowledge&part=audience');
+ await signIn(page,'manager@example.com','/c/pq-learning/home');
+ await page.goto('/c/pq-learning/settings?section=knowledge&part=audience');
  const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.getByRole('heading',{name:'Company knowledge',exact:true})).toBeVisible();
  // The page names itself with no paragraph under it; what the page is waits behind its "i" (#614).
@@ -79,7 +79,7 @@ test('a Manager fills an empty part, cancels and saves with the keyboard, then c
  await expect(part.locator('#know-status')).toHaveCount(0);
  await expect(part.locator('.know-body > p')).toHaveText(['Accounting graduates aged 22 to 30.']);
  await expect(part.locator('.know-ul li')).toHaveText(['Cairo, Giza and Alexandria','Riyadh and Jeddah']);
- await expect(part.locator('.know-meta')).toContainText('Last edited by مدير');
+ await expect(part.locator('.know-meta')).toContainText('Last edited by Marta');
  await expect(edit).toBeFocused();
  expect(skill()).toBe(knowledgeSkill({voice,audience:'Accounting graduates aged 22 to 30.\n• Cairo, Giza and Alexandria\n- Riyadh and Jeddah'}));
  expect(await lastEditor('audience')).toBe(manager);
@@ -120,7 +120,7 @@ test('a Manager fills an empty part, cancels and saves with the keyboard, then c
 
  // The Activity log names the part and says when it was cleared, and shows the text before and after each edit to a
  // reader who may read the knowledge (#3996).
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  const entries=page.locator('.lgp-body .lg-row');
  const edited=entries.filter({hasText:'edited “Audience” in the company knowledge'});
  const cleared=entries.filter({hasText:'cleared “Audience” in the company knowledge'});
@@ -139,7 +139,7 @@ test('a Manager fills an empty part, cancels and saves with the keyboard, then c
  await expect(older.locator('.lg-knowledge__side')).toHaveCount(0);
  const viewerContext=await browser.newContext(); const viewerPage=await viewerContext.newPage();
  try {
-  await signIn(viewerPage,'viewer@example.com','/c/rs-learning/log');
+  await signIn(viewerPage,'viewer@example.com','/c/pq-learning/log');
   const viewerEntries=viewerPage.locator('.lgp-body .lg-row');
   await expect(viewerEntries.filter({hasText:'edited “Audience” in the company knowledge'})).toHaveCount(1);
   await expect(viewerEntries.locator('.lg-knowledge')).toHaveCount(0);
@@ -151,8 +151,8 @@ test('a Manager fills an empty part, cancels and saves with the keyboard, then c
 // not as a paragraph under it.
 test('Enter after a "•" line starts the next "• " line, and the saved page holds one list of one more item',async({page})=>{
  // Signing in keeps section but not part (app/c/[slug]/[[...section]]/page.tsx), so the part is opened after the sign-in.
- await signIn(page,'manager@example.com','/c/rs-learning/home');
- await page.goto('/c/rs-learning/settings?section=knowledge&part=products');
+ await signIn(page,'manager@example.com','/c/pq-learning/home');
+ await page.goto('/c/pq-learning/settings?section=knowledge&part=products');
  const overlay=page.getByRole('main',{name:'Settings'});
  const part=overlay.locator('.know-page');
  const field=part.getByLabel('Edit “Products and prices”');
@@ -173,8 +173,8 @@ test('Enter after a "•" line starts the next "• " line, and the saved page h
 // #3142: after a move inside Settings at their own address, a save draws the page again (app/settings-redraw.ts); the
 // part stays mounted, and Edit takes the focus back.
 test('after a move inside Settings at their own address, a save puts the focus back on Edit',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/home');
- await page.goto('/c/rs-learning/settings?section=knowledge');
+ await signIn(page,'manager@example.com','/c/pq-learning/home');
+ await page.goto('/c/pq-learning/settings?section=knowledge');
  const overlay=page.getByRole('main',{name:'Settings'});
  await overlay.locator('#know-tab-decisions').click();
  await expect(page).toHaveURL(/part=decisions$/);
@@ -193,36 +193,36 @@ test('after a move inside Settings at their own address, a save puts the focus b
 // #2062, #3701: Company knowledge is an item of the rail's More, after Activity log, for every Role that may open its
 // Settings section; pressing it opens that section, and a Viewer is shown no item.
 test('the rail\'s More opens Company knowledge on its Settings section, and a Viewer has no such item',async({page})=>{
- await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+ await signIn(page,'reviewer@example.com','/c/pq-learning/home');
  await openMore(page);
  const menu=page.getByRole('menu',{name:'More sections'});
  const entry=menu.getByRole('menuitem',{name:'Company knowledge'});
  await expect(entry).toBeVisible();
  await expect(menu.getByRole('menuitem',{name:'Activity log'})).toBeVisible();
  await entry.click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=knowledge$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/settings\?section=knowledge$/);
  const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.getByRole('heading',{name:'Company knowledge',exact:true})).toBeVisible();
  // Settings are a page (#3812): Back returns to the page the item was opened from, not the chat fallback.
  await page.goBack();
  await expect(overlay).toHaveCount(0);
- await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/home$/);
  // A Viewer is not shown the Company's sections, nor the item that opens this one.
  await page.context().clearCookies();
- await signIn(page,'viewer@example.com','/c/rs-learning/home');
+ await signIn(page,'viewer@example.com','/c/pq-learning/home');
  await openMore(page);
  await expect(page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Company knowledge'})).toHaveCount(0);
 });
 
 test('a Contributor reads the knowledge with no Edit button, and the server refuses their save',async({page,browser})=>{
  const before={skill:skill(),logged:await logged('voice')};
- await signIn(page,'reviewer@example.com','/c/rs-learning/home');
- await page.goto('/c/rs-learning/settings?section=knowledge');
+ await signIn(page,'reviewer@example.com','/c/pq-learning/home');
+ await page.goto('/c/pq-learning/settings?section=knowledge');
  const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.locator('#know-tab-voice')).toHaveAttribute('aria-pressed','true');
  await expect(overlay.locator('.ro-note')).toBeVisible();
- await expect(overlay.locator('.know-body')).toContainText('بنكلّم خريج تجارة');
- await expect(overlay.locator('.know-meta')).toContainText('Last edited by مدير');
+ await expect(overlay.locator('.know-body')).toContainText('We talk to a graduate');
+ await expect(overlay.locator('.know-meta')).toContainText('Last edited by Marta');
  await expect(overlay.getByRole('button',{name:'Edit',exact:true})).toHaveCount(0);
  await overlay.locator('#know-tab-banned').click();
  await expect(page).toHaveURL(/\/settings\?section=knowledge&part=banned$/);
@@ -232,13 +232,13 @@ test('a Contributor reads the knowledge with no Edit button, and the server refu
  const other=await browser.newContext(); const managerPage=await other.newPage();
  let action:{url:string,headers:Record<string,string>};
  try {
-  await signIn(managerPage,'manager@example.com','/c/rs-learning/settings?section=knowledge');
+  await signIn(managerPage,'manager@example.com','/c/pq-learning/settings?section=knowledge');
   await openEditor(managerPage.locator('.know-page'));
   const [request]=await Promise.all([managerPage.waitForRequest(request=>!!request.headers()['next-action']),managerPage.locator('#know-save').click()]);
   action={url:request.url(),headers:sentByAnyone(request.headers())};
   await expect(managerPage.locator('.toast')).toHaveText('Nothing changed.');
  } finally { await other.close(); }
- const refused=await page.request.post(action.url,{headers:action.headers,data:JSON.stringify([rsLearning,'voice',voice,'Taken over'])});
+ const refused=await page.request.post(action.url,{headers:action.headers,data:JSON.stringify([pqLearning,'voice',voice,'Taken over'])});
  expect(await refused.text()).toContain('companyKnowledgeNotAllowed');
  expect(skill()).toBe(before.skill);
  expect(await logged('voice')).toEqual(before.logged);
@@ -251,13 +251,13 @@ test('when the Engine does not answer, the part says it cannot be read, with no 
  // drops it, and this open is then a first read with none kept.
  const owner=await browser.newContext(); const ownerPage=await owner.newPage();
  try {
-  await signIn(ownerPage,'omar@example.com','/c/rs-learning/home');
-  const [lead]=await laneRowsAsync(`select id from public.hermes_agents where company_id='${rsLearning}' and is_default`);
-  await dropKept(ownerPage,rsLearning,String(lead.id));
+  await signIn(ownerPage,'omar@example.com','/c/pq-learning/home');
+  const [lead]=await laneRowsAsync(`select id from public.hermes_agents where company_id='${pqLearning}' and is_default`);
+  await dropKept(ownerPage,pqLearning,String(lead.id));
  } finally { await owner.close(); }
  fake.settings.managementStatus=503;
  try {
-  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=knowledge');
+  await signIn(page,'manager@example.com','/c/pq-learning/settings?section=knowledge');
   const overlay=page.getByRole('main',{name:'Settings'});
   await expect(overlay.getByRole('heading',{name:'Company knowledge',exact:true})).toBeVisible();
   await expect(overlay.locator('.know-unread')).toHaveText('The Company knowledge can’t be read right now.');

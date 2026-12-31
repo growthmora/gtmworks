@@ -45,22 +45,22 @@ test('every button on the Conversation, the board and the Settings page is a lis
    }
   }
  };
- // The seed attaches no Agent, so the Conversation would show no head pill, composer or details: RS Learning gets a Lead
+ // The seed attaches no Agent, so the Conversation would show no head pill, composer or details: PQ Learning gets a Lead
  // on an Engine nobody answers at, which draws them all, and loses it again after.
  const [company,connection,lead]=['10000000-0000-0000-0000-000000000001',randomUUID(),randomUUID()];
  await laneRunAsync(`do $$ begin
     insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values (${quote(lead)},${quote(company)},${quote(connection)},'Lead',true,'co-${company.replaceAll('-','')}');
  end $$;`);
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/chat');
+  await signIn(page,'omar@example.com','/c/pq-learning/chat');
   await expect(page.locator('#btn-details')).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('.details .dp-tabs')).toBeVisible();
   await sweep('the Conversation');
-  await page.goto('/c/rs-learning/work/kanban');
+  await page.goto('/c/pq-learning/work/kanban');
   // The board itself, not its tools in the Work page's head, which carry the board's class too (#3705).
   await expect(page.locator('.work-root > .board-view')).toBeVisible();
   await sweep('the board');
-  await page.goto('/c/rs-learning/settings');
+  await page.goto('/c/pq-learning/settings');
   await expect(page.locator('.sov')).toBeVisible();
   await sweep('the Settings page');
  } finally {
@@ -70,23 +70,23 @@ test('every button on the Conversation, the board and the Settings page is a lis
 
 // The old sections the reference has no place for (#1335): the three with a newer place send an old bookmark on to it,
 // for an Administrator, a Manager and a Contributor alike, and the other seven are not found.
-const oldPlaces=[['history',/\/c\/rs-learning\/log$/],['connections',/\/c\/rs-learning\/settings\?section=apps$/],['recurring',/\/c\/rs-learning\/settings\?section=routines$/]] as const;
+const oldPlaces=[['history',/\/c\/pq-learning\/log$/],['connections',/\/c\/pq-learning\/settings\?section=apps$/],['recurring',/\/c\/pq-learning\/settings\?section=routines$/]] as const;
 const goneSections=['search','campaigns','publishing','sales','performance','strategy'];
 test('an old section\'s address leads to its newer place, or is not found, for an Administrator, a Manager and a Contributor',async({page})=>{
  test.setTimeout(120000);
  for(const email of ['omar@example.com','manager@example.com','reviewer@example.com']) {
   await page.context().clearCookies();
-  await signIn(page,email,'/c/rs-learning/home');
+  await signIn(page,email,'/c/pq-learning/home');
   for(const [path,place] of oldPlaces) {
-   await page.goto(`/c/rs-learning/${path}`);
+   await page.goto(`/c/pq-learning/${path}`);
    await expect(page,`${email} ${path}`).toHaveURL(place);
   }
   for(const path of goneSections) {
-   await page.goto(`/c/rs-learning/${path}`);
+   await page.goto(`/c/pq-learning/${path}`);
    await expect(page.getByRole('heading',{name:'Page not found'}),`${email} ${path}`).toBeVisible();
   }
   // The old Library section's address is the Library again (#2786), for every Role that works in a Company.
-  await page.goto('/c/rs-learning/library');
+  await page.goto('/c/pq-learning/library');
   await expect(page.getByRole('banner').getByRole('heading',{name:'Library'}),`${email} library`).toBeVisible();
   await expect(page.getByRole('searchbox',{name:'Search files'}),`${email} the Library's own page`).toBeVisible();
  }
@@ -95,30 +95,30 @@ test('an old section\'s address leads to its newer place, or is not found, for a
 // Skills stays at its address, an old Card's address leads to the board, a settings page's trail leads back to Settings,
 // and the old settings addresses that went with their pages are not found.
 test('an old Card\'s address leads to the board, and a settings page\'s trail leads back to Settings',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/home');
+ await signIn(page,'manager@example.com','/c/pq-learning/home');
  // Skills stays at its address, reached from the sidebar's More row (#1335, #3418 leaves it as it was).
- await page.goto('/c/rs-learning/skills');
+ await page.goto('/c/pq-learning/skills');
  await expect(page.locator('.content .empty')).toHaveText("No skills yet");
  // An old board's Card page leads to the board (#846), and its Work settings are gone with it.
- await page.goto('/c/rs-learning/work/board/1');
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban\?board=default$/);
- await page.goto('/c/rs-learning/settings/work');
+ await page.goto('/c/pq-learning/work/board/1');
+ await expect(page).toHaveURL(/\/c\/pq-learning\/work\/kanban\?board=default$/);
+ await page.goto('/c/pq-learning/settings/work');
  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
  // The old Members page is Settings › Members (#1351): its address opens there.
- await page.goto('/c/rs-learning/settings/members');
- await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=members$/);
+ await page.goto('/c/pq-learning/settings/members');
+ await expect(page).toHaveURL(/\/c\/pq-learning\/settings\?section=members$/);
  // Settings > Agents went with the pasted Hermes (#342): its address is not found.
- await page.goto('/c/rs-learning/settings/agents');
+ await page.goto('/c/pq-learning/settings/agents');
  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
 });
 
 test('Viewer has the same navigation, without New chat or new card, on every company section',async({page})=>{
  test.setTimeout(180000);
- await signIn(page,'viewer@example.com','/c/rs-learning/home');
+ await signIn(page,'viewer@example.com','/c/pq-learning/home');
  // Every section is the same frame for a Viewer as for the other Roles. The usage address is no section of its own
  // (#900): it opens Settings › Usage, and usage.spec.ts proves a Viewer's refusal.
  for(const path of Object.keys(sections)) {
-  await page.goto(`/c/rs-learning/${path}`);
+  await page.goto(`/c/pq-learning/${path}`);
   expect(await navLabels(page),path).toEqual(labels);
   // The Work page opens with its side panel folded (#3701); Inbox shows its own panel, with its views (#3706); Settings
   // are a page of the frame with no context panel (#3812); every other page shows the Chats panel, with no New chat: a Viewer cannot write in one (#4185).
@@ -133,9 +133,9 @@ test('Viewer has the same navigation, without New chat or new card, on every com
 });
 
 test('Home has three parts in order and every figure shows its number or why it has none, never zero',async({page})=>{
- await signIn(page,'multi@example.com','/c/aleem/home');
+ await signIn(page,'multi@example.com','/c/alder/home');
  expect(await page.locator('.home-dashboard > section').evaluateAll(parts=>parts.map(part=>part.getAttribute('aria-label')))).toEqual(["Agents","Work figures","Latest updates"]);
- // Home lists the Company's real Agents: Aleem has none, so its Agents section stays and is simply empty.
+ // Home lists the Company's real Agents: Alder has none, so its Agents section stays and is simply empty.
  await expect(page.locator('.home-agents article')).toHaveCount(0);
  await expect(page.locator('.stats .label')).toHaveText(["Waiting on you","Published this week","Bookings this week","Stopped tasks"]);
  // The old board's charts and log left with it (#846); its Cards are the Engine board's.
@@ -148,7 +148,7 @@ test('Home has three parts in order and every figure shows its number or why it 
  await expect(figures.nth(0)).toContainText('Nothing records published posts yet');
  await expect(figures.nth(1)).toContainText('No connected app reports bookings');
  for(const item of await missing.all()) await expect(item).not.toHaveText(/^0(?:%|\s*)$/);
- // Aleem's Engine does not answer here, so what waits on the reader is not known: its figure says so too, never a zero
+ // Alder's Engine does not answer here, so what waits on the reader is not known: its figure says so too, never a zero
  // its rows alone would claim (#3338).
  await expect(page.locator('.stats .stat').first().locator('strong')).toHaveText('Unavailable');
  await expect(page.locator('.content')).not.toContainText(/Spend|Run count/);
@@ -156,12 +156,12 @@ test('Home has three parts in order and every figure shows its number or why it 
  // the sidebar, the Inbox and Home agree on (#3338, #3377).
  const fake=await laneHermes();
  try {
-  await chooseCompany(page,'rs-learning');
-  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
-  // The seed gives RS Learning no real Agents, so Home has none.
+  await chooseCompany(page,'pq-learning');
+  await expect(page).toHaveURL(/\/c\/pq-learning\/home$/);
+  // The seed gives PQ Learning no real Agents, so Home has none.
   await expect(page.locator('.home-agents article')).toHaveCount(0);
   // The Inbox count sits on the Kanban board entry and opens the Inbox.
-  await page.goto('/c/rs-learning/approvals');
+  await page.goto('/c/pq-learning/approvals');
   await expect(page.locator('.waiting-view')).toBeVisible();
   // The rail's Inbox holds its count, shown while something waits (#3701), and says it in its name; Home counts the same.
   const badge=page.locator('[data-place="inbox"]:visible .rail-badge');
@@ -169,7 +169,7 @@ test('Home has three parts in order and every figure shows its number or why it 
   const count=Number(await badge.textContent());
   await expect(page.locator('[data-place="inbox"]:visible')).toHaveAccessibleName(count?`Inbox, ${count} waiting on you`:'Inbox');
   if(count) await expect(badge).toBeVisible(); else await expect(badge).toBeHidden();
-  await page.goto('/c/rs-learning/work/kanban');
+  await page.goto('/c/pq-learning/work/kanban');
   await page.locator('[data-place="inbox"]:visible').click();
   await expect(page).toHaveURL(/\/approvals$/);
   // Home has no sidebar entry; it opens from the sidebar's More row (#8, #3418).
@@ -185,11 +185,11 @@ test('Settings › Members offers no agent role, the Task window follows a renam
  const fake=await laneHermes();
  const card=fake.settings.kanban.task({title:'Weekly report for the team',status:'ready'}).id;
  const person=randomUUID();
- const initialName=`عضو اختبار مستقل ${person}`;
- const renamed='عضو بعد تغيير الاسم';
- const [writer]=await laneRowsAsync<{company_id:string,person_id:string}>("select m.company_id,m.person_id from public.members m join public.companies c on c.id=m.company_id join public.people p on p.id=m.person_id where c.slug='rs-learning' and p.name='وكيل المحتوى'");
+ const initialName=`A separate test person ${person}`;
+ const renamed='A person after a rename';
+ const [writer]=await laneRowsAsync<{company_id:string,person_id:string}>("select m.company_id,m.person_id from public.members m join public.companies c on c.id=m.company_id join public.people p on p.id=m.person_id where c.slug='pq-learning' and p.name='Cora'");
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+  await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
   await laneRunAsync(`do $$ begin
    insert into auth.users(id) values (${quote(person)});
    insert into public.people(id,name) values (${quote(person)},${quote(initialName)});
@@ -197,20 +197,20 @@ test('Settings › Members offers no agent role, the Task window follows a renam
    insert into public.member_audit(company_id,actor_id,actor_name,person_id,person_name,action,before_data,after_data) values (${quote(writer.company_id)},'20000000-0000-0000-0000-000000000001','Omar',${quote(person)},${quote(initialName)},'UPDATE','{"role":"contributor","agent_role":null}','{"role":"contributor","agent_role":"writer"}');
    insert into public.kanban_cards(company_id,task_id,made_by) values (${quote(writer.company_id)},${quote(card)},${quote(person)});
    end $$;`);
-  await page.goto('/c/rs-learning/settings?section=members');
+  await page.goto('/c/pq-learning/settings?section=members');
   const settings=page.getByRole('main',{name:'Settings'});
   await openedMember(settings,initialName);
   await expect(settings.getByRole('combobox',{name:`Member role · ${initialName}`,exact:true})).toHaveValue('contributor');
   await expect(settings.getByRole('combobox',{name:/Agent role/})).toHaveCount(0);
   await expect(settings.getByRole('region',{name:'Change log'}).getByRole('listitem').filter({hasText:initialName}).filter({hasText:'Agent role: — to writer'})).toHaveCount(1);
   // The Task window names who made it: a Task is given to an Agent only (#2155), so a person's name there is the maker's.
-  await page.goto(`/c/rs-learning/work/kanban?card=${card}`);
+  await page.goto(`/c/pq-learning/work/kanban?card=${card}`);
   const madeBy=page.getByRole('dialog').getByRole('complementary',{name:'Task details'}).locator('.cwp--made bdi');
   await expect(madeBy).toHaveText(initialName);
   expect(await laneRunAsync(`update public.people set name=${quote(renamed)} where id=${quote(person)} returning name;`)).toContain(renamed);
   await page.reload();
   await expect(madeBy).toHaveText(renamed);
-  await page.goto('/c/rs-learning/settings?section=members');
+  await page.goto('/c/pq-learning/settings?section=members');
   await openedMember(settings,renamed);
   await settings.getByRole('combobox',{name:`Member role · ${renamed}`,exact:true}).selectOption('viewer');
   await settings.getByRole('button',{name:`Save · ${renamed}`,exact:true}).click();
@@ -231,7 +231,7 @@ test('the company switcher lists only the person\'s companies, and the old all-c
  const fake=await laneHermes();
  try {
   // Omar is the Owner of all three seeded companies; there is no list of every company beyond them.
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await openNavigation(page);
   await page.locator('.shell-rail').getByRole('button',{name:'Choose company'}).click();
   await expect(page.locator('[data-company-slug]')).toHaveCount(3);
@@ -239,56 +239,56 @@ test('the company switcher lists only the person\'s companies, and the old all-c
   await page.keyboard.press('Escape');
   // From the Chats landing (Lead's Team chat, #3701), another Company opens on its own Chats, never at an address that
   // names this Company's Agent.
-  await page.goto('/c/rs-learning/chats');
+  await page.goto('/c/pq-learning/chats');
   // This account is in several Companies, so the browser's tab says which it is in, and follows the change (#5463).
-  await expect(page).toHaveTitle(/ · \u2068RS Learning\u2069 · gtmworks$/);
+  await expect(page).toHaveTitle(/ · \u2068PQ Learning\u2069 · gtmworks$/);
   await page.locator('.shell-rail').getByRole('button',{name:'Choose company'}).click();
-  const other=page.locator('[data-company-slug]:not([data-company-slug="rs-learning"])').first();
+  const other=page.locator('[data-company-slug]:not([data-company-slug="pq-learning"])').first();
   const slug=await other.getAttribute('data-company-slug');
   await other.click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/(?:chat|team/[0-9a-f-]{36})$`));
   await expect(page.getByRole('heading',{name:'Page not found'})).toHaveCount(0);
-  const named=({'rs-consultations':'R&S Consultations',aleem:'Aleem'} as Record<string,string>)[slug!];
+  const named=({'pq-consultations':'P&Q Consultations',alder:'Alder'} as Record<string,string>)[slug!];
   await expect(page).toHaveTitle(new RegExp(` · \u2068${named}\u2069 · gtmworks$`));
-  await page.goto('/c/rs-learning/home');
+  await page.goto('/c/pq-learning/home');
   await openNavigation(page);
   await expect(page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true})).toBeVisible();
   const badge=page.locator('[data-place="inbox"]:visible .rail-badge');
   // The Company layout streams the waiting count beside the page; its pill is empty until it comes (#789).
   await expect(badge).not.toBeEmpty();
   const count=Number(await badge.textContent());
-  await page.goto('/c/rs-learning/approvals');
+  await page.goto('/c/pq-learning/approvals');
   await expect(page.locator('.waiting-view')).toBeVisible();
   await expect.poll(()=>page.locator('.approval-card').count()).toBe(count);
-  await page.goto('/c/rs-learning/home');
+  await page.goto('/c/pq-learning/home');
   await openNavigation(page);
   await page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true}).click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/chat$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/chat$/);
   expect((await page.goto('/all-brands'))?.status()).toBe(404);
  } finally { await fake.close(); }
 });
 
 test('"N" opens a new chat with its composer focused from the board, Numbers, the Activity log and a Conversation, and a Viewer\'s does nothing',async({page})=>{
- // RS Learning gets a main Agent, so the new chat has a composer, and a Conversation with it to press "N" in.
- const rs='10000000-0000-0000-0000-000000000001', omar='20000000-0000-0000-0000-000000000001', connection=randomUUID(), agent=randomUUID(), conversation=randomUUID();
- await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${rs}','${connection}','Lead',true,'co-${rs.replaceAll('-','')}')`);
- await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${rs}','${omar}','${agent}','Lead')`);
+ // PQ Learning gets a main Agent, so the new chat has a composer, and a Conversation with it to press "N" in.
+ const pq='10000000-0000-0000-0000-000000000001', omar='20000000-0000-0000-0000-000000000001', connection=randomUUID(), agent=randomUUID(), conversation=randomUUID();
+ await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${pq}','${connection}','Lead',true,'co-${pq.replaceAll('-','')}')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${pq}','${omar}','${agent}','Lead')`);
  try {
   await page.setViewportSize({width:1440,height:900});
-  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
-  for(const path of ['/c/rs-learning/work/kanban','/c/rs-learning/numbers','/c/rs-learning/log',`/c/rs-learning/conversations/${conversation}`]) {
+  await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
+  for(const path of ['/c/pq-learning/work/kanban','/c/pq-learning/numbers','/c/pq-learning/log',`/c/pq-learning/conversations/${conversation}`]) {
    await page.goto(path);
    await idle(page);
    await page.keyboard.press('KeyN');
-   await expect(page,path).toHaveURL(/\/c\/rs-learning\/chat$/);
+   await expect(page,path).toHaveURL(/\/c\/pq-learning\/chat$/);
    await expect(page.getByRole('textbox',{name:'Message',exact:true}),path).toBeFocused();
   }
   await page.context().clearCookies();
-  await signIn(page,'viewer@example.com','/c/rs-learning/work/kanban');
+  await signIn(page,'viewer@example.com','/c/pq-learning/work/kanban');
   await idle(page);
   await page.keyboard.press('KeyN');
   await idle(page);
-  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban\?board=default$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/work\/kanban\?board=default$/);
  } finally {
   await laneRunAsync(`delete from public.conversations where id='${conversation}'`);
   await laneRunAsync(`delete from public.hermes_agents where id='${agent}'`);
@@ -300,13 +300,13 @@ test('"N" opens a new chat with its composer focused from the board, Numbers, th
 // over the page under its head, beside the strip, and the head keeps its width; and on a phone the head's Lead opens the
 // dock over the whole screen (#3984).
 test('the panel title and Lead\'s dock sit where the approved layout puts them, beside the Agent strip',async({page})=>{
- // RS Learning gets a main Agent, whose face the strip draws and whose dock opens.
- const rs='10000000-0000-0000-0000-000000000001', agent=randomUUID();
- await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${rs}','${randomUUID()}','Lead',true,'co-${rs.replaceAll('-','')}')`);
+ // PQ Learning gets a main Agent, whose face the strip draws and whose dock opens.
+ const pq='10000000-0000-0000-0000-000000000001', agent=randomUUID();
+ await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${pq}','${randomUUID()}','Lead',true,'co-${pq.replaceAll('-','')}')`);
  try {
   const box=async(selector:string)=>{ const found=await page.locator(selector).first().boundingBox(); expect(found,selector).not.toBeNull(); return Object.fromEntries(Object.entries(found!).map(([key,value])=>[key,Math.round(value)])); };
   await page.setViewportSize({width:1440,height:900});
-  await signIn(page,'omar@example.com','/c/rs-learning/approvals');
+  await signIn(page,'omar@example.com','/c/pq-learning/approvals');
   await expect(page.locator('.astrip button.aface').first()).toBeVisible();
   expect(await box('.astrip')).toEqual({x:1392,y:40,width:48,height:860});
   expect(await box('.frame-head')).toEqual({x:364,y:40,width:1028,height:44});
@@ -329,11 +329,11 @@ test('the panel title and Lead\'s dock sit where the approved layout puts them, 
 // The top bar with a long name on the main Agent (#5111): the search box keeps its words, the name gives way, and no part
 // of the bar is drawn over another, on the narrow desktop and on the wide one.
 test('a long Agent name leaves the top bar\'s search box its words, and nothing in the bar overlaps',async({page})=>{
- const rs='10000000-0000-0000-0000-000000000001', agent=randomUUID(), name='Seasonal Campaigns and Partnerships Planning Lead for the Region';
- await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${rs}','${randomUUID()}','${name}',true,'co-${rs.replaceAll('-','')}')`);
+ const pq='10000000-0000-0000-0000-000000000001', agent=randomUUID(), name='Seasonal Campaigns and Partnerships Planning Lead for the Region';
+ await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${pq}','${randomUUID()}','${name}',true,'co-${pq.replaceAll('-','')}')`);
  try {
   await page.setViewportSize({width:900,height:900});
-  await signIn(page,'omar@example.com','/c/rs-learning/approvals');
+  await signIn(page,'omar@example.com','/c/pq-learning/approvals');
   for(const width of [900,1440]) {
    await page.setViewportSize({width,height:900});
    await expect(page.locator('.top-lead')).toContainText(name);

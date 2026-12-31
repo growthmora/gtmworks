@@ -9,7 +9,7 @@ import { archiveConversations } from '@/app/conversation-archive-actions';
 import '@/app/globals.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/home', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({ rename: vi.fn(), dialog: null }) }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
@@ -39,7 +39,7 @@ const chats = (): Chat[] => [
  { id: 'hers', title: 'Mona plan', at: ago(5), agent: 'ag-1', owner: 'p-2', ownerName: 'Mona' },
 ];
 const tree = () => <div className="gw"><SidebarViewProvider company="co-1" person="p-1" admin initial={{ known: true, view: { conversations: { everyone: true } }, revision: 1 }} agents={[{ id: 'ag-1', name: 'Growth Manager' }]} drawn={['conversations']}>
- <aside className="sidebar" style={{ width: 300, height: 400, overflow: 'auto' }}><RecentChats person="p-1" slug="rs" company="co-1" chats={list} admin people={[{ id: 'p-2', name: 'Mona', photo: null }]}/></aside><ToastHost/>
+ <aside className="sidebar" style={{ width: 300, height: 400, overflow: 'auto' }}><RecentChats person="p-1" slug="pq" company="co-1" chats={list} admin people={[{ id: 'p-2', name: 'Mona', photo: null }]}/></aside><ToastHost/>
 </SidebarViewProvider></div>;
 const show = () => render(tree());
 let list: Chat[]; beforeEach(() => { list = chats(); });

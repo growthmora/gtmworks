@@ -9,7 +9,7 @@ import { drawn, pageInNode } from './plan-board-page.mjs';
 // told they are signed out, and that read never says the connection is down in its place (#4194's sentence, which stays
 // for a connection that is). The board's page in node, its clock the test's.
 const { en } = cataloguesOf('addons/plan-board/messages');
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }), { clock: true });
 const board = await page.module('board');
 const card = await page.module('card');

@@ -16,7 +16,7 @@ import { openRows } from './open-rows';
 
 // #5222: what is typed in a Routine, an Agent's memory note, a Skill, your note, your bio and the company's description is
 // kept in the person's own browser, as a Task's boxes are (#1746, app/kept-text.ts), and is there when the box is drawn again.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useParams: () => ({ slug: 'rs-learning' }), usePathname: () => '/c/rs-learning/settings' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useParams: () => ({ slug: 'pq-learning' }), usePathname: () => '/c/pq-learning/settings' }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/member-note-actions', () => ({ saveMemberNote: vi.fn() }));
 vi.mock('@/app/c/[slug]/[[...section]]/skill-actions', () => ({ writeSkill: vi.fn() }));
@@ -96,7 +96,7 @@ test('an Agent’s memory note being changed has its words again, on that note a
 
 test('a Skill’s text is in its box again until it is saved', async () => {
  vi.mocked(writeSkill).mockResolvedValue({ state: 'written', name: 'recap' });
- const page = <SkillWrite company="co" person="p1" slug="rs" agents={[{ id: 'a1', name: 'Lead' }]} file={false} words={skills as unknown as Record<string, string>}/>;
+ const page = <SkillWrite company="co" person="p1" slug="pq" agents={[{ id: 'a1', name: 'Lead' }]} file={false} words={skills as unknown as Record<string, string>}/>;
  let screen = await render(page);
  await screen.getByRole('textbox').fill('---\nname: recap\n---\nWrite it short.');
  screen = await again(screen, page);

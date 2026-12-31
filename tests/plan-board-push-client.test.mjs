@@ -5,7 +5,7 @@ import { pushState, refreshPush, setPush } from '../addons/plan-board/public/pag
 // #4131: the browser notifications switch in Settings › Your account and the page load's quiet renewal share this
 // browser's push subscription and the Add-on's push routes. No browser here: the APIs are a small fake with the shape
 // the browser gives them, and the calls and their outcomes are asserted.
-const root = 'https://gtm.example/c/rs-learning/plan/addon/';
+const root = 'https://gtm.example/c/pq-learning/plan/addon/';
 const keyBytes = new Uint8Array([1, 2, 3]);
 const key = 'AQID';
 const subscriptionOf = () => {
@@ -42,7 +42,7 @@ function aBrowser({ permission = 'default', hasApi = true, existing = null, subs
     delete globalThis.PushManager;
   }
   globalThis.fetch = async (url, init = {}) => {
-    const path = new URL(url).pathname.replace('/c/rs-learning/plan/addon/api/', '');
+    const path = new URL(url).pathname.replace('/c/pq-learning/plan/addon/api/', '');
     const body = init.body ? JSON.parse(init.body) : undefined;
     calls.push({ method: init.method ?? 'GET', path, ...body === undefined ? {} : { body } });
     const answer = path === 'push' && (init.method ?? 'GET') === 'GET' ? { key }

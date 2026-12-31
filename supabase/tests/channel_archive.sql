@@ -2,9 +2,9 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(57);
 -- The old board's part of this test left with its tables (#1296).
--- #675 (spec #667). RS Learning's seeded Members: the Owner (1), the Manager (2), a Contributor (3), the Viewer (4) and a
+-- #675 (spec #667). PQ Learning's seeded Members: the Owner (1), the Manager (2), a Contributor (3), the Viewer (4) and a
 -- second Contributor (5). A team channel "spring" holds the Manager, Contributor 3 and the Viewer, with Ads in it; the
--- Owner and Contributor 5 are outside it. Karim is a Manager of Aleem only.
+-- Owner and Contributor 5 are outside it. Karim is a Manager of Alder only.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('e6750000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','e6758000-0000-0000-0000-000000000001','Ads',false,'channel-archive-ads');
 insert into public.channels(id,company_id,kind,name,created_by,create_key) values
@@ -21,9 +21,9 @@ insert into public.members(company_id,person_id,role) values ('10000000-0000-000
 -- Open work in the channel: a Run started (it asks a question and a request), a Run not started yet, a handed step,
 -- and a Member's mention waiting on Contributor 3.
 insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key) values
- ('10000000-0000-0000-0000-000000000001','e6750000-0000-0000-0000-000000000011','person','20000000-0000-0000-0000-000000000002','مدير','@Ads which angle?','e6751000-0000-0000-0000-000000000001'),
- ('10000000-0000-0000-0000-000000000001','e6750000-0000-0000-0000-000000000011','person','20000000-0000-0000-0000-000000000002','مدير','@Ads write it','e6751000-0000-0000-0000-000000000002'),
- ('10000000-0000-0000-0000-000000000001','e6750000-0000-0000-0000-000000000011','person','20000000-0000-0000-0000-000000000003','مراجع','@Ads hand me the publish','e6751000-0000-0000-0000-000000000003');
+ ('10000000-0000-0000-0000-000000000001','e6750000-0000-0000-0000-000000000011','person','20000000-0000-0000-0000-000000000002','Marta','@Ads which angle?','e6751000-0000-0000-0000-000000000001'),
+ ('10000000-0000-0000-0000-000000000001','e6750000-0000-0000-0000-000000000011','person','20000000-0000-0000-0000-000000000002','Marta','@Ads write it','e6751000-0000-0000-0000-000000000002'),
+ ('10000000-0000-0000-0000-000000000001','e6750000-0000-0000-0000-000000000011','person','20000000-0000-0000-0000-000000000003','Rita','@Ads hand me the publish','e6751000-0000-0000-0000-000000000003');
 select set_config('test.asks',(select id::text from public.channel_messages where send_key='e6751000-0000-0000-0000-000000000001'),true);
 select set_config('test.later',(select id::text from public.channel_messages where send_key='e6751000-0000-0000-0000-000000000002'),true);
 select set_config('test.hand',(select id::text from public.channel_messages where send_key='e6751000-0000-0000-0000-000000000003'),true);
@@ -35,7 +35,7 @@ insert into public.channel_runs(message_id,ordinal,company_id,channel_id,agent_i
  select id,1,company_id,channel_id,'e6750000-0000-0000-0000-000000000001','Ads',gen_random_uuid(),body
  from public.channel_messages where send_key='e6751000-0000-0000-0000-000000000002';
 insert into public.waiting_items(company_id,person_id,kind,title,body,asked_by,channel_message_id) values
- ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','channel_mention','spring','@مراجع look','مدير',current_setting('test.later')::bigint);
+ ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','channel_mention','spring','@Rita look','Marta',current_setting('test.later')::bigint);
 set local role service_role;
 select is(public.track_channel_question(current_setting('test.asks')::bigint,'run-asks','{"id":"q-a","text":"Which angle first?","choices":["One","Two"],"multiple":false}'::jsonb,false,now())::text,'[]','the started Run asks a question');
 select is(public.track_channel_permission(current_setting('test.asks')::bigint,'run-asks','{"id":"p-a","description":"delete the exports","command":"rm -r exports","choices":["once","deny"]}'::jsonb,false,now())::text,'[]','and asks to be allowed something');
@@ -106,7 +106,7 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003'
 select is_empty($$select * from public.waiting_list('10000000-0000-0000-0000-000000000001') where kind in ('channel_question','channel_hand','channel_mention','channel_permission')$$,
  'nobody waits on the archived channel any more');
 select is((select array_agg(kind order by kind) from public.channel_sidebar('10000000-0000-0000-0000-000000000001')),array['general'],'it leaves its Members'' channel list, with its unread count');
-select is((select array_agg(name||':'||archived_by_name) from public.archived_channels('10000000-0000-0000-0000-000000000001')),array['spring:مدير'],'its Members find it under Archived, with who archived it');
+select is((select array_agg(name||':'||archived_by_name) from public.archived_channels('10000000-0000-0000-0000-000000000001')),array['spring:Marta'],'its Members find it under Archived, with who archived it');
 select is((select count(*)::int from public.channel_messages where channel_id='e6750000-0000-0000-0000-000000000011'),3,'and read every message in it');
 select is((select array_agg(title) from public.conversation_list('10000000-0000-0000-0000-000000000001',archived=>true) where kind='channel'),array['spring'],
  'All conversations lists it under Archived');
@@ -121,7 +121,7 @@ select throws_ok($$select public.mark_channel_hand_done('10000000-0000-0000-0000
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is((select count(*)::int from public.company_log where action='channel_archived' and details->>'channel_id'='e6750000-0000-0000-0000-000000000011'),1,
  'the Owner reads one Activity log row of the archive');
-select is((select actor_id::text||':'||actor_name||':'||(details->>'channel') from public.company_log where action='channel_archived'),'20000000-0000-0000-0000-000000000002:مدير:spring','with who archived it and the channel''s name');
+select is((select actor_id::text||':'||actor_name||':'||(details->>'channel') from public.company_log where action='channel_archived'),'20000000-0000-0000-0000-000000000002:Marta:spring','with who archived it and the channel''s name');
 
 -- Outside Members see nothing of it, the Owner included.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);

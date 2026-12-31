@@ -41,7 +41,7 @@ test.afterAll(async () => { await fake?.close(); });
 const main = (page: Page) => page.getByRole('main', { name: 'Settings' });
 
 test('the install owner reads the Engine\'s logs, runs its checks, reads its system and hooks, and opens its dashboard', async ({ page }) => {
- await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=hermes');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/settings?section=hermes');
  const view = main(page);
  await expect(view.getByRole('heading', { name: 'Engine logs and system (advanced)' })).toBeVisible();
  // Logs: each line split into its timestamp, level tag, source and message, each file, the level chips, and an empty match.
@@ -101,7 +101,7 @@ test('the install owner reads the Engine\'s logs, runs its checks, reads its sys
  await expect(view.locator('#en-training')).toContainText('Off');
  await expect(view.getByRole('switch', { name: 'Save run trajectories' })).toHaveCount(0);
  // The raw dashboard is linked from its own section.
- await expect(view.getByRole('link', { name: 'Open the Engine dashboard' })).toHaveAttribute('href', '/c/rs-learning/hermes');
+ await expect(view.getByRole('link', { name: 'Open the Engine dashboard' })).toHaveAttribute('href', '/c/pq-learning/hermes');
 
  // A failed check says so rather than staying on Running.
  fake.settings.managedFail = (method, path) => method === 'POST' && path.startsWith('/api/ops/doctor') ? 500 : null;
@@ -112,7 +112,7 @@ test('the install owner reads the Engine\'s logs, runs its checks, reads its sys
 });
 
 test('a Manager is offered no Engine logs and system section and the route refuses their read and their action', async ({ page }) => {
- await signIn(page, 'manager@example.com', '/c/rs-learning/settings?section=hermes');
+ await signIn(page, 'manager@example.com', '/c/pq-learning/settings?section=hermes');
  const view = main(page);
  await expect(view.getByRole('heading', { name: 'Company', exact: true })).toBeVisible();
  await expect(view.getByRole('heading', { name: 'Logs', exact: true })).toHaveCount(0);
@@ -132,7 +132,7 @@ if (process.env.DELIVERY_SHOTS) test('the delivery screenshots', async ({ browse
  for (const width of [1440, 390]) {
   const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: 'dark', hasTouch: width < 768 });
   const page = await context.newPage();
-  await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=hermes');
+  await signIn(page, 'omar@example.com', '/c/pq-learning/settings?section=hermes');
   await expect(main(page).getByRole('heading', { name: 'Engine logs and system (advanced)' })).toBeVisible();
   await expect(main(page).getByText('1.1.0')).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));

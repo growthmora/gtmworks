@@ -9,7 +9,7 @@ import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
 // moves by the arrow keys, and draws the shared AgentMemory the details panel draws (notes or the empty state); the
 // Company knowledge card opens the memory of the main Agent the reader sees, else the first Agent they see (#2067), in
 // both languages; a Viewer reads and is offered no Reset, and an Agent hidden from a Member is not found, so they get the
-// Agents list. RS Learning: Lead, the main Agent, with two notes, and Ads with one. The Engine is the fake, as in
+// Agents list. PQ Learning: Lead, the main Agent, with two notes, and Ads with one. The Engine is the fake, as in
 // agent-memory.spec.ts.
 const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
@@ -34,7 +34,7 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.memory.set(own(ads),{memory:[adsNote],profile:[]});
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await query(`do $$ begin
    set local session_replication_role=replica;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
@@ -51,39 +51,39 @@ test.beforeAll(async({browser},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 test('the Owner opens an Agent\'s Memory tab by pointer, at its own address, and the arrow keys move between its tabs',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=agents');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=agents');
  await page.locator(`#sov-ag-${ads}`).click();
- await expect(page).toHaveURL(`/c/rs-learning/agents/${ads}/settings`);
+ await expect(page).toHaveURL(`/c/pq-learning/agents/${ads}/settings`);
  const panel=page.locator('#agp');
  await expect(panel).toContainText('Identity');
  const memory=page.getByRole('tab',{name:'Memory',exact:true});
- await expect(memory).toHaveAttribute('href',`/c/rs-learning/agents/${ads}/memory`);
+ await expect(memory).toHaveAttribute('href',`/c/pq-learning/agents/${ads}/memory`);
  await memory.click();
- await expect(page).toHaveURL(`/c/rs-learning/agents/${ads}/memory`);
+ await expect(page).toHaveURL(`/c/pq-learning/agents/${ads}/memory`);
  await expect(memory).toHaveAttribute('aria-selected','true');
  await expect(page.locator('#agp')).toContainText('What Ads remembers');
  await expect(page.locator('.mem-note__t')).toHaveText([adsNote]);
  // The arrow keys choose the next tab and leave the focus on it; the address follows.
  await memory.focus();
  await page.keyboard.press('ArrowRight');
- await expect(page).toHaveURL(`/c/rs-learning/agents/${ads}/routines`);
+ await expect(page).toHaveURL(`/c/pq-learning/agents/${ads}/routines`);
  await expect(page.getByRole('tab',{name:'Routines',exact:true})).toBeFocused();
  await page.keyboard.press('ArrowLeft');
- await expect(page).toHaveURL(`/c/rs-learning/agents/${ads}/memory`);
+ await expect(page).toHaveURL(`/c/pq-learning/agents/${ads}/memory`);
  await expect(memory).toBeFocused();
  // The old address opens the same Memory tab, with its notes.
- await page.goto(`/c/rs-learning/settings?agent=${ads}&tab=memory`);
- await expect(page).toHaveURL(`/c/rs-learning/agents/${ads}/memory`);
+ await page.goto(`/c/pq-learning/settings?agent=${ads}&tab=memory`);
+ await expect(page).toHaveURL(`/c/pq-learning/agents/${ads}/memory`);
  await expect(page.getByRole('tab',{name:'Memory',exact:true})).toHaveAttribute('aria-selected','true');
  await expect(page.getByRole('heading',{name:/^What Ads remembers/})).toContainText('1');
  await expect(page.locator('.mem-note__t')).toHaveText([adsNote]);
 });
 
 test('a Viewer reads the notes with no buttons, and an Agent hidden from them is not found',async({page})=>{
- await signIn(page,'viewer@example.com','/c/rs-learning/home');
- expect((await page.goto(`/c/rs-learning/agents/${ads}/settings`))?.status()).toBe(404);
- await page.goto(`/c/rs-learning/settings?agent=${lead}&tab=memory`);
- await expect(page).toHaveURL(`/c/rs-learning/agents/${lead}/memory`);
+ await signIn(page,'viewer@example.com','/c/pq-learning/home');
+ expect((await page.goto(`/c/pq-learning/agents/${ads}/settings`))?.status()).toBe(404);
+ await page.goto(`/c/pq-learning/settings?agent=${lead}&tab=memory`);
+ await expect(page).toHaveURL(`/c/pq-learning/agents/${lead}/memory`);
  const panel=page.locator('#agp');
  await expect(page.getByRole('tab',{name:'Memory',exact:true})).toHaveAttribute('aria-selected','true');
  await expect(panel.getByRole('heading',{name:/^What Lead remembers/})).toContainText('2');
@@ -94,24 +94,24 @@ test('a Viewer reads the notes with no buttons, and an Agent hidden from them is
 });
 
 test('Company knowledge opens the memory of the main Agent, else the first Agent the reader sees',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=knowledge');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=knowledge');
  const overlay=page.getByRole('main',{name:'Settings'});
  // The Company holds Lead (main) and Ads: the card names and opens the main Agent, not the first other one (#2067).
  const link=overlay.getByRole('link',{name:'Open the memory of Lead'});
- await expect(link).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/memory`);
+ await expect(link).toHaveAttribute('href',`/c/pq-learning/agents/${lead}/memory`);
  await link.click();
- await expect(page).toHaveURL(`/c/rs-learning/agents/${lead}/memory`);
+ await expect(page).toHaveURL(`/c/pq-learning/agents/${lead}/memory`);
  await expect(page.getByRole('tab',{name:'Memory',exact:true})).toHaveAttribute('aria-selected','true');
  const panel=page.locator('#agp');
  await expect(panel.getByRole('heading',{name:/^What Lead remembers/})).toContainText('2');
  await expect(panel.locator('.mem-note__t')).toHaveText(notes);
  // With no main Agent in the list, the first Agent the reader sees is opened, as when the main one is hidden from them.
  await query(`update public.hermes_agents set is_default=false where id='${lead}'`);
- await page.goto('/c/rs-learning/settings?section=knowledge');
- await expect(overlay.getByRole('link',{name:'Open the memory of Ads'})).toHaveAttribute('href',`/c/rs-learning/agents/${ads}/memory`);
+ await page.goto('/c/pq-learning/settings?section=knowledge');
+ await expect(overlay.getByRole('link',{name:'Open the memory of Ads'})).toHaveAttribute('href',`/c/pq-learning/agents/${ads}/memory`);
  await query(`update public.hermes_agents set is_default=true where id='${lead}'`);
- // A reader who sees no Agent at all is offered no link; the Company knowledge page still opens (Aleem has none).
- await page.goto('/c/aleem/settings?section=knowledge');
+ // A reader who sees no Agent at all is offered no link; the Company knowledge page still opens (Alder has none).
+ await page.goto('/c/alder/settings?section=knowledge');
  await expect(page.getByRole('main',{name:'Settings'}).getByRole('heading',{name:'Company knowledge',exact:true})).toBeVisible();
  await expect(page.getByRole('link',{name:/Open the memory of/})).toHaveCount(0);
 });

@@ -14,8 +14,8 @@ import { signIn } from './sign-in';
 const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003',viewer:'20000000-0000-0000-0000-000000000004'};
 const company='10000000-0000-0000-0000-000000000001';
 const agentOf=(n:number,name:string)=>{ const id=`a5563000-0000-4000-8000-00000000000${n}`; return {id,name,profile:`ag-${id.replaceAll('-','')}`}; };
-const nour=agentOf(1,'Nour'), sami=agentOf(2,'Sami'), tala=agentOf(3,'Tala'), long=agentOf(4,'منسقة حملات الربيع لكل القنوات Spring campaigns coordinator for every channel');
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const nour=agentOf(1,'Nour'), sami=agentOf(2,'Sami'), tala=agentOf(3,'Tala'), long=agentOf(4,'Lead of the spring season, Spring campaigns coordinator for every channel');
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const {en}=cataloguesOf('addons/plan-board/messages');
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 type Agent=typeof nour;
@@ -105,7 +105,7 @@ test('off, a member Agent is refused every act of managing; on, each works on th
   // On, by the board's Admin: said on its row, by whom and when, and by its tool that lists its boards.
   expect(await manages(admin.request,first.board,nour,true)).toEqual({status:200,body:{id:nour.id,manages:true}});
   const row=((await call(admin.request,'GET',`boards/${first.board}/members`)).body.members as Array<{id:string,manages:boolean,managing:{by:string,at:string}}>).find(one=>one.id===nour.id)!;
-  expect([row.manages,row.managing.by,Date.now()-Date.parse(row.managing.at)<120000]).toEqual([true,'مدير',true]);
+  expect([row.manages,row.managing.by,Date.now()-Date.parse(row.managing.at)<120000]).toEqual([true,'Marta',true]);
   expect(((await tool(request,nour,'GET','boards')).body as Array<{id:string,manages:boolean}>).filter(one=>[first.board,second.board].includes(one.id)).map(one=>[one.id,one.manages]).sort())
    .toEqual([[first.board,true],[second.board,false]].sort());
   const made=await tool(request,nour,'POST',`boards/${first.board}/rules`,{name:'Mine',trigger:button,actions:[{do:'complete',on:true}]});
@@ -230,7 +230,7 @@ test('a button the Agent made moves the card and mentions another Agent of the b
   // The presser was never let see Sami in their Chat: the Agent asks it, not they.
   expect((await call(member.request,'POST',`rules/${made.body.id}/press`,{card})).body).toMatchObject({outcome:'done',did:['move','mention']});
   expect(await listOf(admin.request,card)).toBe(lists.Review);
-  expect(await logOf(admin.request,board)).toMatchObject([{rule:made.body.id,card,outcome:'done',maker:'Nour',pressedBy:'مراجع'}]);
+  expect(await logOf(admin.request,board)).toMatchObject([{rule:made.body.id,card,outcome:'done',maker:'Nour',pressedBy:'Rita'}]);
   expect(await laneRowsAsync(`select agent_id as agent,person_id as person,asked_by_agent as by from public.plan_board_mentions where card_id='${card}'`)).toEqual([{agent:sami.id,person:null,by:nour.id}]);
   // What it did is the Agent's: the move, and the comment that asks.
   expect((await activityOf(admin.request,board)).filter(one=>one.card===card&&one.kind==='card.moved').map(one=>one.person.id)).toEqual([nour.id]);
@@ -322,7 +322,7 @@ test('an Agent that manages the board changes, turns on, turns off and deletes o
   expect((await rulesOf(admin.request,board)).map(rule=>[rule.name,rule.stopped])).toEqual([['A person\'s',null],['A person\'s, off',null],['Sami\'s','agentNotManager'],['Sami\'s, off',null],['Close it',null]]);
   const card=await cardIn(admin.request,lists.Doing,'Post');
   expect((await call(admin.request,'PATCH',`cards/${card}`,{list:lists.Done,position:1})).status).toBe(200);
-  await expect.poll(async()=>(await logOf(admin.request,board)).filter(one=>one.rule===heard).map(one=>[one.outcome,one.maker]),{timeout:20000}).toEqual([['done','مدير']]);
+  await expect.poll(async()=>(await logOf(admin.request,board)).filter(one=>one.rule===heard).map(one=>[one.outcome,one.maker]),{timeout:20000}).toEqual([['done','Marta']]);
   expect((await call(admin.request,'GET',`cards/${card}`)).body.complete).toBe(true);
  } finally { await admin.context.close(); }
 });
@@ -405,7 +405,7 @@ test('taken back with a scheduled rule due, a card event unread and a button on 
   expect((await call(admin.request,'PATCH',`rules/${event}`,{enabled:true})).body).toMatchObject({stopped:null,maker:{id:people.manager}});
   expect((await manages(admin.request,board,nour,false)).status).toBe(200);
   const third=await cardIn(admin.request,lists.Review,'Third');
-  await expect.poll(async()=>(await logOf(admin.request,board)).filter(one=>one.rule===event&&one.card===third).map(one=>[one.outcome,one.maker]),{timeout:20000}).toEqual([['done','مدير']]);
+  await expect.poll(async()=>(await logOf(admin.request,board)).filter(one=>one.rule===event&&one.card===third).map(one=>[one.outcome,one.maker]),{timeout:20000}).toEqual([['done','Marta']]);
  } finally { await admin.context.close(); }
 });
 
@@ -453,7 +453,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]) test(`at
  const admin=await signedIn(browser,'manager@example.com',viewport);
  const shot=async(name:string)=>{ await admin.page.screenshot({path:testInfo.outputPath(`${name}-${viewport.width}.png`)}); };
  try {
-  const {board,lists}=await boardWith(admin.request,'خطة إطلاق Spring launch',['أفكار','Ready to post'],[long,nour]);
+  const {board,lists}=await boardWith(admin.request,'Plan of the Spring launch',['Ideas','Ready to post'],[long,nour]);
   await admin.page.goto(`${frame}/b/${board}`);
   const {inner,page}=admin, {row,panel,set}=await shared(inner,long,viewport.width<400);
   // Off for every Agent; read before it is turned on: what it allows and what it does not.
@@ -468,7 +468,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]) test(`at
   await expect(set).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(row).toHaveText(new RegExp(`${en.managing}\\s*${en.settingOn}`));
-  await expect(panel).toContainText(/Given by مدير/);
+  await expect(panel).toContainText(/Given by Marta/);
   await expect(panel).toContainText(en.managingEnds);
   await expect(inner.locator(`#managing-${nour.id}`)).toHaveAttribute('data-manages','false');
   // Nothing of the row runs out of the window, long name and all.
@@ -476,8 +476,8 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]) test(`at
   await shot('manage-on');
 
   // The Agent shapes the board, seen on the page open here.
-  expect((await tool(request,long,'POST',`boards/${board}/lists`,{name:'قيد المراجعة Review'})).status).toBe(201);
-  expect((await tool(request,long,'POST',`boards/${board}/rules`,{name:'أرسل للمراجعة Send to review',trigger:button,actions:[{do:'move',list:lists['Ready to post'],at:'top'}]})).status).toBe(201);
+  expect((await tool(request,long,'POST',`boards/${board}/lists`,{name:'Waiting for Review'})).status).toBe(201);
+  expect((await tool(request,long,'POST',`boards/${board}/rules`,{name:'One press: Send to review',trigger:button,actions:[{do:'move',list:lists['Ready to post'],at:'top'}]})).status).toBe(201);
   await set.focus();
   await page.keyboard.press('Enter');
   await expect(row).toHaveText(new RegExp(`${en.managing}\\s*${en.settingOff}`));
@@ -492,7 +492,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]) test(`at
   await inner.locator('[data-auv="cardBtns"]').click();
   const stopped=inner.locator('.rule[data-state="stopped"]');
   await expect(stopped.locator('.rule-stopped')).toHaveText(en.ruleStoppedManages);
-  await expect(stopped).toContainText('أرسل للمراجعة Send to review');
+  await expect(stopped).toContainText('One press: Send to review');
   await shot('rule-stopped');
   await inner.locator('[data-auv="activity"]').click();
   await expect(inner.locator('#automation-panel')).toContainText(en.ruleNoLongerManages);

@@ -48,7 +48,7 @@ test('a branch whose row was lost is adopted, and the same press opens the adopt
  test.setTimeout(150000);
  // This scenario has its own Agent, so its rows never reach the existing test's count under `agent`.
  const original=await freshWith(designer,'Designer');
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${original}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${original}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'REPLY First answer.');
  await expect(replies(page)).toHaveCount(1,{timeout:20000});
@@ -84,14 +84,14 @@ test('a branch whose row was lost is adopted, and the same press opens the adopt
  expect(kept).toMatchObject({person_id:omar,agent_id:designer,hermes_session_id:branchSession});
  expect((await list(`select count(*)::int as n from public.conversations where hermes_session_id='${branchSession}'`))[0].n).toBe(1);
  // The adopted Conversation is in the person's list, by the Engine's title for the branch.
- await page.goto('/c/rs-learning/conversations');
- await expect(page.locator(`a[href="/c/rs-learning/conversations/${adopted}"]`).first()).toBeVisible({timeout:20000});
+ await page.goto('/c/pq-learning/conversations');
+ await expect(page.locator(`a[href="/c/pq-learning/conversations/${adopted}"]`).first()).toBeVisible({timeout:20000});
 });
 
 test('a reply branches into a new Conversation of the person\'s own that ends at it, and the original stays as it was',async({page,browser})=>{
  test.setTimeout(150000);
  const original=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${original}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${original}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'REPLY First answer.');
  await expect(replies(page)).toHaveCount(1,{timeout:20000});
@@ -145,7 +145,7 @@ test('a reply branches into a new Conversation of the person\'s own that ends at
  const [row]=await list(`select person_id,agent_id,agent_name,hermes_session_id from public.conversations where id='${branch}'`);
  expect(row).toMatchObject({person_id:omar,agent_id:agent,agent_name:'Ads'});
  expect(row.hermes_session_id).not.toBe(stored);
- await expect(page.locator(`a[href="/c/rs-learning/conversations/${branch}"]`).first()).toBeVisible({timeout:20000});
+ await expect(page.locator(`a[href="/c/pq-learning/conversations/${branch}"]`).first()).toBeVisible({timeout:20000});
  // A message sent there is the branch's alone.
  await send(page,'REPLY In the branch.');
  await expect(replies(page)).toHaveCount(3,{timeout:20000});
@@ -153,7 +153,7 @@ test('a reply branches into a new Conversation of the person\'s own that ends at
 
  // Another Member cannot branch the person's Conversation.
  const other=await browser.newPage();
- await signIn(other,'reviewer@example.com','/c/rs-learning');
+ await signIn(other,'reviewer@example.com','/c/pq-learning');
  const refused=await other.request.post('/api/conversations',{data:{company,intent:'branch',conversation:original,reply:0,branch:randomUUID()}});
  expect(refused.status()).toBe(404);
  await other.close();
@@ -181,7 +181,7 @@ const moreOf=(reply:Locator)=>reply.getByRole('button',{name:/^More for Ads’s 
 // A conversation of two replies, the person's own words between them.
 async function twoReplies(page:Page) {
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'REPLY First answer.');
  await expect(replies(page)).toHaveCount(1,{timeout:20000});
@@ -269,7 +269,7 @@ test('a right-click on a reply opens its ⋯ menu at the pointer, the browser\'s
 test('a right-click on a link in a reply keeps the browser\'s own menu, and the rest of the reply still opens its menu',async({page})=>{
  test.setTimeout(150000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'REPLY Read [the guide](https://example.com/guide) first.');
  await expect(replies(page)).toHaveCount(1,{timeout:20000});

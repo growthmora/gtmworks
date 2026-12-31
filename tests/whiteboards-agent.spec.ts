@@ -10,7 +10,7 @@ import { signIn } from './sign-in';
 // of whoever wrote the message. The fake Engine runs the tools (fake-whiteboards.mjs); the plugin's own code is
 // plugin-whiteboards.test.mjs's, and the run on the pinned Engine docs/engine-probes/whiteboards.md's.
 const company = '10000000-0000-0000-0000-000000000001'; const [omar, manager] = ['20000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002'];
-const profile = `co-${company.replaceAll('-', '')}`; const lead = randomUUID(); const outline = '- Menu\n  - Coffee\n    - Beans\n    - Milk\n  - Bakery\n- Marketing\n  - حملة الافتتاح لطلبة الجامعة وسكان وسط البلد\n- Team\n  - Barista';
+const profile = `co-${company.replaceAll('-', '')}`; const lead = randomUUID(); const outline = '- Menu\n  - Coffee\n    - Beans\n    - Milk\n  - Bakery\n- Marketing\n  - Opening campaign for the students and the people downtown\n- Team\n  - Barista';
 let fake: Awaited<ReturnType<typeof fakeHermes>>;
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({}, testInfo) => {
@@ -31,7 +31,7 @@ const ready = (page: Page) => expect(page.locator('.wb-flow[data-ready]')).toBeV
 const ids = async (page: Page, board: string) => page.evaluate(async url => Object.fromEntries((await (await fetch(url)).json()).items.map((one: { id: string, data: { title?: string } }) => [one.data.title ?? '', one.id])) as Record<string, string>, `/api/whiteboards/${board}?company=${company}`);
 async function chat(page: Page, email = 'omar@example.com', person = omar) {
  const conversation = randomUUID(); const session = `gtmworks-${randomUUID()}`; await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${lead}','Mona','${session}')`);
- fake.settings.sessions.set(session, { profile, messages: [] }); await signIn(page, email, `/c/rs-learning/conversations/${conversation}`); return session;
+ fake.settings.sessions.set(session, { profile, messages: [] }); await signIn(page, email, `/c/pq-learning/conversations/${conversation}`); return session;
 }
 /** Asks for a board as a person does; what the tool is given comes with the words, for the fake Engine has no model. */
 const draw = async (page: Page, title: string) => { await send(page, `Draw me a strategy for a coffee shop\nCALL whiteboard_make ${JSON.stringify({ title, outline })}\nREPLY Here is your whiteboard.`); await expect(card(page)).toContainText(title, { timeout: 30000 }); return (await card(page).getByRole('link').getAttribute('href'))!.split('/').at(-1)!; };
@@ -93,7 +93,7 @@ test('the edge beside a board gives it more room: the board keeps its zoom and i
 });
 
 for (const [width, height] of [[900, 900], [390, 844]] as const) test(`at ${width} the card opens the board's own page, where nodes arrive without a reload and the turn is taken back`, async ({ browser }, testInfo) => {
- test.setTimeout(120000); const phone = width === 390; const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, ...(phone ? { hasTouch: true, isMobile: true } : {}) }); const page = await context.newPage(); const session = await chat(page); const title = 'خطة افتتاح محل القهوة في وسط البلد مع كل ما يلزم من التجهيزات قبل أول أسبوع'; const board = await draw(page, title);
+ test.setTimeout(120000); const phone = width === 390; const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, ...(phone ? { hasTouch: true, isMobile: true } : {}) }); const page = await context.newPage(); const session = await chat(page); const title = 'Opening plan of the coffee shop downtown with all the preparations it needs before the first week'; const board = await draw(page, title);
  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true); await page.screenshot({ path: testInfo.outputPath(`card-${width}.png`) }); await testInfo.attach(`card-${width}`, { path: testInfo.outputPath(`card-${width}.png`), contentType: 'image/png' });
  await card(page).getByRole('link', { name: 'Open' }).click(); await expect(page).toHaveURL(new RegExp(`/work/whiteboards/${board}$`)); await ready(page); await page.evaluate(() => { (window as unknown as { same: boolean }).same = true; });
  const run = { address: webOriginOf(), key: fake.settings.key, profile, turn: `${session}:next`, by: askedBy({ sessions: [session], author: `gtmworks:${omar}:${randomUUID()}`, began: Date.now() / 1000 }) }; await whiteboardTool('whiteboard_change', { board, acts: [{ do: 'add', to: 'root', title: 'Money' }] }, run);
@@ -103,12 +103,12 @@ for (const [width, height] of [[900, 900], [390, 844]] as const) test(`at ${widt
 });
 
 test('in a Team chat the board is its writer\'s: they open it from the card, and another Member is told no more than that they cannot', async ({ page, browser }) => {
- test.setTimeout(120000); await page.setViewportSize({ width: 1440, height: 900 }); await signIn(page, 'omar@example.com', `/c/rs-learning/team/${lead}`);
+ test.setTimeout(120000); await page.setViewportSize({ width: 1440, height: 900 }); await signIn(page, 'omar@example.com', `/c/pq-learning/team/${lead}`);
  const began = Date.now() / 1000; let board = '';
  fake.settings.liveSteps = () => [{ tool: 'whiteboard_make', args: { title: 'Private plan of Omar', outline }, result: async (run: { author?: string, id: string }) => { const answer = await whiteboardTool('whiteboard_make', { title: 'Private plan of Omar', outline }, { address: webOriginOf(), key: fake.settings.key, profile, turn: run.id, by: askedBy({ sessions: ['bot'], author: run.author, began }) }); board = answer.whiteboard; return JSON.stringify(answer); } }];
  await send(page, 'Draw me a strategy for a coffee shop'); await expect(card(page)).toContainText('Private plan of Omar', { timeout: 30000 }); expect(await laneRowsAsync(`select made_by,shared from public.whiteboards where id='${board}'`)).toEqual([{ made_by: omar, shared: false }]);
  await card(page).getByRole('link', { name: 'Open' }).click(); await ready(page); await expect(node(page, 'Beans')).toBeVisible(); fake.settings.liveSteps = () => [];
- const context = await browser.newContext(); const other = await context.newPage(); await signIn(other, 'manager@example.com', `/c/rs-learning/team/${lead}`); await expect(card(other)).toContainText('You cannot open this whiteboard, or it was deleted'); await expect(card(other)).not.toContainText('Private plan'); await expect(card(other).getByRole('link')).toHaveCount(0);
+ const context = await browser.newContext(); const other = await context.newPage(); await signIn(other, 'manager@example.com', `/c/pq-learning/team/${lead}`); await expect(card(other)).toContainText('You cannot open this whiteboard, or it was deleted'); await expect(card(other)).not.toContainText('Private plan'); await expect(card(other).getByRole('link')).toHaveCount(0);
  // Their own message opens it to the Agent no more than to them, whatever it says.
  const claimed = await whiteboardTool('whiteboard_read', { board }, { address: webOriginOf(), key: fake.settings.key, profile, turn: 'next', by: askedBy({ sessions: ['bot'], author: `gtmworks:${manager}:${randomUUID()}`, began: Date.now() / 1000 }) }); expect(claimed).toMatchObject({ success: false, error: 'whiteboardNotFound' }); await context.close();
 });
@@ -120,11 +120,11 @@ test('asked by a Viewer the Agent reads a shared board and changes none', async 
 });
 
 test('an Agent leaves alone a node whose note is being written, also after the tab was out of sight, and its archiving is taken back with the rest of its turn', async ({ page }) => {
- await page.setViewportSize({ width: 1440, height: 900 }); await signIn(page, 'omar@example.com', '/c/rs-learning/work/whiteboards'); const turn = randomUUID();
+ await page.setViewportSize({ width: 1440, height: 900 }); await signIn(page, 'omar@example.com', '/c/pq-learning/work/whiteboards'); const turn = randomUUID();
  const uses = (args: object, name = 'whiteboard_change') => whiteboardTool(name, args, { address: webOriginOf(), key: fake.settings.key, profile, turn, by: askedBy({ sessions: ['bot'], author: `gtmworks:${omar}:${randomUUID()}`, began: Date.now() / 1000 + 60 }) });
- const { whiteboard: board } = await uses({ title: 'Opening', outline }, 'whiteboard_make'); await page.goto(`/c/rs-learning/work/whiteboards/${board}`); await ready(page); const named = await ids(page, board); const change = (title: string, note?: string) => uses({ board, key: randomUUID(), acts: [{ do: 'edit', id: named.Beans, title, note }] });
+ const { whiteboard: board } = await uses({ title: 'Opening', outline }, 'whiteboard_make'); await page.goto(`/c/pq-learning/work/whiteboards/${board}`); await ready(page); const named = await ids(page, board); const change = (title: string, note?: string) => uses({ board, key: randomUUID(), acts: [{ do: 'edit', id: named.Beans, title, note }] });
  // Open and only read (#5207), the node is the Agent's to change, and the change is there as it comes.
- await node(page, 'Beans').click(); await page.getByRole('button', { name: 'Open', exact: true }).click(); const details = page.getByRole('complementary', { name: 'Beans' }); await expect(details).toBeFocused(); expect((await change('Beans', '# Why\n- [ ] اسأل المحمصة')).refused).toBeUndefined(); await expect(details.getByRole('checkbox', { name: 'اسأل المحمصة' })).toBeVisible({ timeout: 5000 });
+ await node(page, 'Beans').click(); await page.getByRole('button', { name: 'Open', exact: true }).click(); const details = page.getByRole('complementary', { name: 'Beans' }); await expect(details).toBeFocused(); expect((await change('Beans', '# Why\n- [ ] Ask the roaster')).refused).toBeUndefined(); await expect(details.getByRole('checkbox', { name: 'Ask the roaster' })).toBeVisible({ timeout: 5000 });
  await details.getByRole('button', { name: 'Edit details' }).click(); await details.getByRole('textbox', { name: 'Details' }).fill('From the roaster'); await expect.poll(async () => (await change('Beans')).refused?.[0]?.reason).toBe('beingWritten');
  // Out of sight the page holds no connection; back in sight it says again which node is being written in.
  const sight = (state: string) => page.evaluate(now => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => now }); document.dispatchEvent(new Event('visibilitychange')); }, state); await sight('hidden'); await expect.poll(async () => (await change('Beans')).refused?.length ?? 0).toBe(0); await sight('visible'); await expect.poll(async () => (await change('Beans')).refused?.[0]?.reason).toBe('beingWritten');

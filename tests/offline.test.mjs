@@ -28,7 +28,7 @@ test('this machine and the never-delegated special-use names are local; every ot
 const bypassed = url => nowhere.bypass.split(',').map(rule => (rule.startsWith('.') ? rule : `.${rule}`)).some(rule => `.${new URL(url).hostname}`.endsWith(rule));
 
 test('a test\'s API requests to the lanes skip the browser\'s dead proxy, and outside ones do not', () => {
-  const lanes = ['http://127.0.0.1:3001/api/hermes-connections', 'http://127.0.0.1:64024/api/v1/messages', 'http://localhost:3000/', 'https://app.gtmworks.test/c/rs-learning', 'http://[::1]:3000/'];
+  const lanes = ['http://127.0.0.1:3001/api/hermes-connections', 'http://127.0.0.1:64024/api/v1/messages', 'http://localhost:3000/', 'https://app.gtmworks.test/c/pq-learning', 'http://[::1]:3000/'];
   assert.deepEqual(lanes.filter(url => !bypassed(url)), []);
   assert.deepEqual(['https://outside.example.org/', 'http://example.com/', `https://${provider}/`].filter(bypassed), []);
 });

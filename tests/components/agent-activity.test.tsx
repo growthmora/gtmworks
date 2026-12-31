@@ -7,7 +7,7 @@ import { AgentActivity } from '@/app/agent-activity';
 import { AgentStop } from '@/app/agent-stop';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -98,7 +98,7 @@ test('a Run waiting on the Engine\'s usage-limit retry reads so in the details a
  polls(['working']);
  const drawn = (run: WatchedRun) => <>
   <SidebarLive person="p-1" company="co-1" agents={['lead']} states={{ lead: 'working' }}>
-   <AgentTile agent="lead" href="/c/rs/team/lead" named={['Team chat with Lead']} title="Lead"><span/></AgentTile>
+   <AgentTile agent="lead" href="/c/pq/team/lead" named={['Team chat with Lead']} title="Lead"><span/></AgentTile>
    <AgentActivity agent="lead" state="working" run={{ startedAt: '2026-12-13T05:05:00Z', mine: true }}/>
    <Chat run={run}/>
   </SidebarLive>

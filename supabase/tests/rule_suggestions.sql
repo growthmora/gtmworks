@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(52);
--- #25. Ads in RS Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees every
+-- #25. Ads in PQ Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees every
 -- Agent. One Conversation with Ads each, and in it the whole message of each run that tells a rule.
 insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('e5000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','e5000000-0000-0000-0000-000000000001','Ads','suggest-test');
 -- Ads has its own profile in the bundled Engine, whose SOUL.md holds the team's rules (#345).
@@ -33,8 +33,8 @@ reset role;
 select results_eq($$select body,said_by,suggestion,decided_by is null from public.agent_rules$$,
  $$values ('From now on, write every Saudi ad in a light Saudi dialect','20000000-0000-0000-0000-000000000003'::uuid,'pending',true)$$,'one rule, said by the Contributor, waiting');
 select results_eq($$select person_id,kind,title,body,asked_by,card_id is null and conversation_id is null,resolved_at is null from public.waiting_items where agent_rule_id is not null order by person_id$$,
- $$values ('20000000-0000-0000-0000-000000000001'::uuid,'rule_suggestion','From now on, write every Saudi ad in a light Saudi dialect','Ads','مراجع',true,true),
-  ('20000000-0000-0000-0000-000000000002'::uuid,'rule_suggestion','From now on, write every Saudi ad in a light Saudi dialect','Ads','مراجع',true,true)$$,
+ $$values ('20000000-0000-0000-0000-000000000001'::uuid,'rule_suggestion','From now on, write every Saudi ad in a light Saudi dialect','Ads','Rita',true,true),
+  ('20000000-0000-0000-0000-000000000002'::uuid,'rule_suggestion','From now on, write every Saudi ad in a light Saudi dialect','Ads','Rita',true,true)$$,
  'it waits on the Owner and on the Manager, once each');
 select results_eq($$select actor_id,action,details->>'rule' from public.company_log where agent_id='e5000000-0000-0000-0000-000000000002'$$,
  $$values ('20000000-0000-0000-0000-000000000003'::uuid,'agent_rule_suggested','From now on, write every Saudi ad in a light Saudi dialect')$$,'and is logged once as suggested');
@@ -111,7 +111,7 @@ select is((select count(*)::int from public.waiting_list('10000000-0000-0000-000
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 select is((select body from public.agent_rules),'From now on, write every Saudi ad in a light Saudi dialect','every Member reads it now');
 select results_eq($$select actor_id,details->>'rule',details->>'taught_by' from public.company_log where action='agent_rule_approved'$$,
- $$values ('20000000-0000-0000-0000-000000000001'::uuid,'From now on, write every Saudi ad in a light Saudi dialect','مراجع')$$,'and its approval in the log, once, with who taught it');
+ $$values ('20000000-0000-0000-0000-000000000001'::uuid,'From now on, write every Saudi ad in a light Saudi dialect','Rita')$$,'and its approval in the log, once, with who taught it');
 reset role;
 select results_eq($$select suggestion,decided_by,decided_at is not null,said_by from public.agent_rules where run_id='sg-a'$$,
  $$values ('approved','20000000-0000-0000-0000-000000000001'::uuid,true,'20000000-0000-0000-0000-000000000003'::uuid)$$,'it keeps who told it, with who approved it and when');
@@ -138,8 +138,8 @@ select is((select count(*)::int from public.agent_rules where run_id='sg-b'),0,'
 select is((select count(*)::int from public.company_log where action='agent_rule_rejected'),0,'nor its refusal in the log, which would show its words');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select results_eq($$select actor_id,details->>'rule',details->>'taught_by' from public.company_log where action='agent_rule_rejected'$$,
- $$values ('20000000-0000-0000-0000-000000000002'::uuid,'From now on, no emojis','مراجع')$$,'its teller reads its refusal in the log, once');
-select results_eq($$select suggestion,(select name from public.people where id=decided_by) from public.agent_rules where run_id='sg-b'$$,$$values ('rejected','مدير')$$,'its teller reads who refused it');
+ $$values ('20000000-0000-0000-0000-000000000002'::uuid,'From now on, no emojis','Rita')$$,'its teller reads its refusal in the log, once');
+select results_eq($$select suggestion,(select name from public.people where id=decided_by) from public.agent_rules where run_id='sg-b'$$,$$values ('rejected','Marta')$$,'its teller reads who refused it');
 reset role;
 select is((select rules from public.agent_soul_rules_work() where profile='ag-e5000000000000000000000000000002'),'["From now on, write every Saudi ad in a light Saudi dialect"]'::jsonb,'a refused one is not in the Agent''s SOUL.md');
 

@@ -1,8 +1,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(15);
--- #622 (spec #611). The Company's Fallback model: RS Learning (1) has the Owner (1), a Manager (2), a Contributor (3) and
--- a Viewer (4); R&S Consultations (2) has only the Owner, so the Contributor of RS Learning and Aleem (5) is no Member there. Only the Owner picks a
+-- #622 (spec #611). The Company's Fallback model: PQ Learning (1) has the Owner (1), a Manager (2), a Contributor (3) and
+-- a Viewer (4); P&Q Consultations (2) has only the Owner, so the Contributor of PQ Learning and Alder (5) is no Member there. Only the Owner picks a
 -- model or None; every Member reads their own Company's choice only; the worker's list names it with every profile the
 -- Company's Agents run on.
 set local role authenticated;

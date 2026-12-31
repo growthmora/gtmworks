@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(37);
 -- #5084: who mentioned whom in an Agent's Team chat is one row for a message and a person, written by gtmworks's server alone and read
--- by that person alone. RS Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; Lead is everyone's, Nour the Owner's and the
+-- by that person alone. PQ Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; Lead is everyone's, Nour the Owner's and the
 -- Contributor's; another Company's Member (b5084…) reads nothing here.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('a5084000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f5084000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
@@ -10,7 +10,7 @@ insert into public.hermes_agents(id,company_id,connection_id,name,is_default,pro
 insert into public.member_agent_access(company_id,person_id,agent_id) values ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a5084000-0000-0000-0000-000000000002');
 insert into auth.users (instance_id,id,aud,role,email,email_confirmed_at,created_at,updated_at,raw_app_meta_data,raw_user_meta_data,confirmation_token,email_change,email_change_token_new,recovery_token) values
  ('00000000-0000-0000-0000-000000000000','b5084000-0000-0000-0000-000000000001','authenticated','authenticated','team-chat-mentions-other@example.com',now(),now(),now(),'{"provider":"email","providers":["email"]}','{}','','','','');
-insert into public.people(id,name) values ('b5084000-0000-0000-0000-000000000001','من شركة تانية');
+insert into public.people(id,name) values ('b5084000-0000-0000-0000-000000000001','From another Company');
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000002','b5084000-0000-0000-0000-000000000001','owner');
 create function pg_temp.person(n int) returns uuid language sql as $$ select ('20000000-0000-0000-0000-00000000000'||n)::uuid $$;
 create function pg_temp.told(message bigint, writer int, people int[], agent int default 1, at timestamptz default now(), looking int[] default '{}', company int default 1) returns text language sql as $$

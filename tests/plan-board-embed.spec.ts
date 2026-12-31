@@ -5,7 +5,7 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const en=catalogues.en;
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 
 // #1789 (spec #1365, follows #1379): Share offers the card's embed as well, a frame of the card's read-only view at its
 // own address with `embed`, which a person pastes into another page. The view draws the card's front and its description,

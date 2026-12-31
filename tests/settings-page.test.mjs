@@ -57,11 +57,11 @@ test('a section the reader may not open is named, and nothing else is (#3402)', 
 test('a learned Skill opens its page for the Roles that read Learning, and only for a name the page accepts (#2066)', () => {
  const skill = { agent: 'a-1', name: 'weekly-recap' };
  for (const role of ['owner', 'manager', 'contributor'])
-  assert.equal(learningSkillHref('rs', role, skill), '/c/rs/settings?section=learning&agent=a-1&skill=weekly-recap', role);
- assert.equal(learningSkillHref('rs', 'viewer', skill), undefined);
+  assert.equal(learningSkillHref('pq', role, skill), '/c/pq/settings?section=learning&agent=a-1&skill=weekly-recap', role);
+ assert.equal(learningSkillHref('pq', 'viewer', skill), undefined);
  // A name the page would not accept, and no Skill at all, link nowhere.
- assert.equal(learningSkillHref('rs', 'owner', { ...skill, name: 'Weekly Recap' }), undefined);
- assert.equal(learningSkillHref('rs', 'owner', undefined), undefined);
+ assert.equal(learningSkillHref('pq', 'owner', { ...skill, name: 'Weekly Recap' }), undefined);
+ assert.equal(learningSkillHref('pq', 'owner', undefined), undefined);
 });
 
 test('the breadcrumb names the group of the open page, and nothing for a page on its own', () => {
@@ -114,7 +114,7 @@ test('an Administrator alone sees the tools\' keys', () => {
 test('Engine logs and system is the install owner Administrator\'s Settings section, with the dashboard linked inside it', () => {
   for (const role of ['manager', 'contributor', 'viewer']) assert.ok(!visibleSections(role, true).some(([key]) => key === 'hermes'), role);
   assert.ok(visibleSections('owner', true).some(([key]) => key === 'hermes'));
-  assert.equal(settingsHref('rs-learning', 'hermes'), '/c/rs-learning/settings?section=hermes');
+  assert.equal(settingsHref('pq-learning', 'hermes'), '/c/pq-learning/settings?section=hermes');
   assert.equal(pickSection('hermes', 'owner', true), 'hermes');
   for (const role of ['owner', 'manager', 'viewer']) assert.notEqual(pickSection('hermes', role), 'hermes', role);
   assert.deepEqual(findSections('advanced', 'owner', key => messages[key], true).map(([key]) => key), ['hermes']);
@@ -145,18 +145,18 @@ test('a request opens the section asked for only when the person may see it, els
 
 // #192: "Open company knowledge" in an Agent's memory is the Company knowledge section, which a Viewer may not open.
 test('Company knowledge has an address for everyone but a Viewer', () => {
-  for (const role of ['owner', 'manager', 'contributor']) assert.equal(companyKnowledgeHref('rs', role), '/c/rs/settings?section=knowledge', role);
-  assert.equal(companyKnowledgeHref('rs', 'viewer'), undefined);
+  for (const role of ['owner', 'manager', 'contributor']) assert.equal(companyKnowledgeHref('pq', role), '/c/pq/settings?section=knowledge', role);
+  assert.equal(companyKnowledgeHref('pq', 'viewer'), undefined);
 });
 
 test('every overlay state has one address', () => {
   // The bare address is Settings' own page: on a phone its list, on a computer the first section too (#3950).
-  assert.equal(settingsHref('rs', 'company'), '/c/rs/settings?section=company');
-  assert.equal(settingsHref('rs', 'agents'), '/c/rs/settings?section=agents');
-  assert.equal(settingsHref('rs', 'agents', { agent: 'a-1' }), '/c/rs/settings?section=agents&agent=a-1');
-  assert.equal(settingsHref('rs', 'usage', { period: '30' }), '/c/rs/settings?section=usage&period=30');
-  assert.equal(settingsHref('rs', 'account'), '/c/rs/settings?section=account');
-  assert.equal(settingsHref('rs', 'members'), '/c/rs/settings?section=members');
+  assert.equal(settingsHref('pq', 'company'), '/c/pq/settings?section=company');
+  assert.equal(settingsHref('pq', 'agents'), '/c/pq/settings?section=agents');
+  assert.equal(settingsHref('pq', 'agents', { agent: 'a-1' }), '/c/pq/settings?section=agents&agent=a-1');
+  assert.equal(settingsHref('pq', 'usage', { period: '30' }), '/c/pq/settings?section=usage&period=30');
+  assert.equal(settingsHref('pq', 'account'), '/c/pq/settings?section=account');
+  assert.equal(settingsHref('pq', 'members'), '/c/pq/settings?section=members');
 });
 
 // #193, #2067: Company knowledge links to the memory of the main Agent the reader sees, or to the first Agent they see
@@ -175,17 +175,17 @@ test('Company knowledge opens the memory of the main Agent, else the first one',
 // rather than a zero it does not know.
 test('usage totals add up only this company’s profiles, and count the ones Hermes could not be asked about apart', () => {
   const rows = [
-    { company_id: 'rs', input: 100, output: 20, sessions: 2, cost: 0.12, actual: 0.1 },
-    { company_id: 'rs', input: 10, output: 5, sessions: 1, cost: 0.03, actual: 0 },
-    { company_id: 'rs', input: null, output: null, sessions: null, cost: null, actual: null },
+    { company_id: 'pq', input: 100, output: 20, sessions: 2, cost: 0.12, actual: 0.1 },
+    { company_id: 'pq', input: 10, output: 5, sessions: 1, cost: 0.03, actual: 0 },
+    { company_id: 'pq', input: null, output: null, sessions: null, cost: null, actual: null },
     { company_id: 'other', input: 5000, output: 0, sessions: 9, cost: 9, actual: 9 },
   ];
-  assert.deepEqual(usageTotals(rows, 'rs'), { tokens: 135, sessions: 3, cost: null, actual: null, unknown: 1 }, 'one unread profile leaves the money unknown, never a subtotal');
-  assert.deepEqual(usageTotals([], 'rs'), { tokens: 0, sessions: 0, cost: 0, actual: 0, unknown: 0 });
-  const unknownCost = [{ company_id: 'rs', input: 10, output: 5, sessions: 1, cost: null, actual: null }];
-  assert.deepEqual(usageTotals(unknownCost, 'rs'), { tokens: 15, sessions: 1, cost: null, actual: null, unknown: 0 }, 'a cost the Engine did not answer is unknown, never zero');
+  assert.deepEqual(usageTotals(rows, 'pq'), { tokens: 135, sessions: 3, cost: null, actual: null, unknown: 1 }, 'one unread profile leaves the money unknown, never a subtotal');
+  assert.deepEqual(usageTotals([], 'pq'), { tokens: 0, sessions: 0, cost: 0, actual: 0, unknown: 0 });
+  const unknownCost = [{ company_id: 'pq', input: 10, output: 5, sessions: 1, cost: null, actual: null }];
+  assert.deepEqual(usageTotals(unknownCost, 'pq'), { tokens: 15, sessions: 1, cost: null, actual: null, unknown: 0 }, 'a cost the Engine did not answer is unknown, never zero');
   // A profile the Engine did not answer has null costs as well as null tokens: the cost is unknown, never a subtotal (#3369).
-  assert.deepEqual(usageTotals([...rows, { company_id: 'rs', input: null, output: null, sessions: null, cost: null, actual: null }], 'rs'),
+  assert.deepEqual(usageTotals([...rows, { company_id: 'pq', input: null, output: null, sessions: null, cost: null, actual: null }], 'pq'),
    { tokens: 135, sessions: 3, cost: null, actual: null, unknown: 2 }, 'the tokens count what was read, and the money stays unknown');
 });
 
@@ -194,67 +194,67 @@ test('usage totals add up only this company’s profiles, and count the ones Her
 // #3369: each model's estimate is added with its count, and the table's sum can pass the total's for the same reason.
 test('the per-model table adds each model across the company’s profiles, apart from the totals', () => {
   const rows = [
-    { company_id: 'rs', input: 100, output: 20, sessions: 2, models: [{ model: 'opus', input: 160, output: 10, sessions: 1, cost: 0.2 }, { model: 'gpt', input: 40, output: 10, sessions: 1, cost: 0.08 }] },
-    { company_id: 'rs', input: 10, output: 5, sessions: 1, models: [{ model: 'opus', input: 10, output: 5, sessions: 1, cost: 0.03 }] },
+    { company_id: 'pq', input: 100, output: 20, sessions: 2, models: [{ model: 'opus', input: 160, output: 10, sessions: 1, cost: 0.2 }, { model: 'gpt', input: 40, output: 10, sessions: 1, cost: 0.08 }] },
+    { company_id: 'pq', input: 10, output: 5, sessions: 1, models: [{ model: 'opus', input: 10, output: 5, sessions: 1, cost: 0.03 }] },
     { company_id: 'other', input: 5000, output: 0, sessions: 9, models: [{ model: 'gemini', input: 9000, output: 0, sessions: 9, cost: 4 }] },
   ];
-  const models = usageModels(rows, 'rs');
+  const models = usageModels(rows, 'pq');
   assert.deepEqual(models, [
     { model: 'opus', input: 170, output: 15, sessions: 2, cost: 0.23 },
     { model: 'gpt', input: 40, output: 10, sessions: 1, cost: 0.08 },
   ]);
   assert.equal(models.reduce((sum, model) => sum + model.input + model.output, 0), 235);
-  assert.equal(usageTotals(rows, 'rs').tokens, 135, 'the totals stay Hermes\'s own');
-  assert.deepEqual(usageModels([], 'rs'), []);
+  assert.equal(usageTotals(rows, 'pq').tokens, 135, 'the totals stay Hermes\'s own');
+  assert.deepEqual(usageModels([], 'pq'), []);
   // A model whose cost one profile did not answer reads unknown, never a partial sum.
-  const unknown = [{ company_id: 'rs', input: 1, output: 1, sessions: 1, models: [{ model: 'opus', input: 1, output: 1, sessions: 1, cost: 0.2 }, { model: 'opus', input: 1, output: 1, sessions: 1, cost: null }] }];
-  assert.deepEqual(usageModels(unknown, 'rs'), [{ model: 'opus', input: 2, output: 2, sessions: 2, cost: null }]);
+  const unknown = [{ company_id: 'pq', input: 1, output: 1, sessions: 1, models: [{ model: 'opus', input: 1, output: 1, sessions: 1, cost: 0.2 }, { model: 'opus', input: 1, output: 1, sessions: 1, cost: null }] }];
+  assert.deepEqual(usageModels(unknown, 'pq'), [{ model: 'opus', input: 2, output: 2, sessions: 2, cost: null }]);
   // A profile the Engine did not answer has no model rows: the table would be a subtotal, so it is unknown (#3369).
-  assert.equal(usageModels([...unknown, { company_id: 'rs', input: null, output: null, sessions: null, models: null }], 'rs'), null);
+  assert.equal(usageModels([...unknown, { company_id: 'pq', input: null, output: null, sessions: null, models: null }], 'pq'), null);
 });
 
 // #3369: the Engine's per-day rows are each day's own, added across the company's profiles and read newest first.
 test('the per-day table adds each calendar day across the company’s profiles, newest first, and a day\'s cost it did not answer is unknown', () => {
   const rows = [
-    { company_id: 'rs', input: 10, output: 1, sessions: 1, daily: [{ day: '2026-12-13', sessions: 1, cost: 0.2, input: 10, output: 1, apiCalls: 3 }, { day: '2026-12-12', sessions: 2, cost: 0.4, input: 20, output: 2, apiCalls: 4 }] },
-    { company_id: 'rs', input: 5, output: 1, sessions: 1, daily: [{ day: '2026-12-13', sessions: 2, cost: 0.3, input: 5, output: 1, apiCalls: 1 }] },
-    { company_id: 'rs', input: 1, output: 1, sessions: 1, daily: [{ day: '2026-12-11', sessions: 1, cost: null, input: 1, output: 1, apiCalls: 0 }] },
+    { company_id: 'pq', input: 10, output: 1, sessions: 1, daily: [{ day: '2026-12-13', sessions: 1, cost: 0.2, input: 10, output: 1, apiCalls: 3 }, { day: '2026-12-12', sessions: 2, cost: 0.4, input: 20, output: 2, apiCalls: 4 }] },
+    { company_id: 'pq', input: 5, output: 1, sessions: 1, daily: [{ day: '2026-12-13', sessions: 2, cost: 0.3, input: 5, output: 1, apiCalls: 1 }] },
+    { company_id: 'pq', input: 1, output: 1, sessions: 1, daily: [{ day: '2026-12-11', sessions: 1, cost: null, input: 1, output: 1, apiCalls: 0 }] },
     { company_id: 'other', input: 9, output: 9, sessions: 9, daily: [{ day: '2026-12-13', sessions: 9, cost: 9, input: 9, output: 9, apiCalls: 9 }] },
   ];
-  assert.deepEqual(usageDays(rows, 'rs'), [
+  assert.deepEqual(usageDays(rows, 'pq'), [
     { day: '2026-12-13', sessions: 3, cost: 0.5, input: 15, output: 2, apiCalls: 4 },
     { day: '2026-12-12', sessions: 2, cost: 0.4, input: 20, output: 2, apiCalls: 4 },
     { day: '2026-12-11', sessions: 1, cost: null, input: 1, output: 1, apiCalls: 0 },
   ]);
-  assert.deepEqual(usageDays([], 'rs'), []);
+  assert.deepEqual(usageDays([], 'pq'), []);
   // A profile whose days the Engine did not answer makes the table unknown, never a subtotal of the rest (#3369); a read
   // that answered an empty list is an empty table.
-  assert.equal(usageDays([{ company_id: 'rs', input: 0, output: 0, sessions: 0, daily: null }], 'rs'), null);
-  assert.equal(usageDays([{ company_id: 'rs', input: 0, output: 0, sessions: 0, daily: [{ day: '2026-12-13', sessions: 1, cost: 0.2 }] }], 'rs'), null, 'a day missing its tokens or API calls is unknown, never zero');
-  assert.deepEqual(usageDays([{ company_id: 'rs', input: 0, output: 0, sessions: 0, daily: [] }], 'rs'), []);
+  assert.equal(usageDays([{ company_id: 'pq', input: 0, output: 0, sessions: 0, daily: null }], 'pq'), null);
+  assert.equal(usageDays([{ company_id: 'pq', input: 0, output: 0, sessions: 0, daily: [{ day: '2026-12-13', sessions: 1, cost: 0.2 }] }], 'pq'), null, 'a day missing its tokens or API calls is unknown, never zero');
+  assert.deepEqual(usageDays([{ company_id: 'pq', input: 0, output: 0, sessions: 0, daily: [] }], 'pq'), []);
 });
 
 // #3996: the API calls total adds across the profiles that answered, and is unknown when one did not; the top Skills
 // and tools add each one across the profiles, never showing a subtotal when one profile did not answer.
 test('API calls, top Skills and tools add across the company’s profiles, and stay unknown when one profile did not answer', () => {
   const rows = [
-    { company_id: 'rs', input: 10, output: 1, sessions: 1, apiCalls: 3, skills: [{ skill: 'Brand', views: 2, edits: 0, total: 2, lastUsed: '2026-12-13T10:00:00.000Z' }], tools: [{ tool: 'web_search', count: 2 }] },
-    { company_id: 'rs', input: 5, output: 1, sessions: 1, apiCalls: 4, skills: [{ skill: 'Brand', views: 1, edits: 1, total: 2, lastUsed: '2026-12-14T10:00:00.000Z' }, { skill: 'Ads', views: 1, edits: 0, total: 1, lastUsed: null }], tools: [{ tool: 'web_search', count: 1 }, { tool: 'read_file', count: 1 }] },
+    { company_id: 'pq', input: 10, output: 1, sessions: 1, apiCalls: 3, skills: [{ skill: 'Brand', views: 2, edits: 0, total: 2, lastUsed: '2026-12-13T10:00:00.000Z' }], tools: [{ tool: 'web_search', count: 2 }] },
+    { company_id: 'pq', input: 5, output: 1, sessions: 1, apiCalls: 4, skills: [{ skill: 'Brand', views: 1, edits: 1, total: 2, lastUsed: '2026-12-14T10:00:00.000Z' }, { skill: 'Ads', views: 1, edits: 0, total: 1, lastUsed: null }], tools: [{ tool: 'web_search', count: 1 }, { tool: 'read_file', count: 1 }] },
     { company_id: 'other', input: 9, output: 9, sessions: 9, apiCalls: 99, skills: [{ skill: 'Other', views: 5, edits: 0, total: 5, lastUsed: null }], tools: [{ tool: 'other', count: 9 }] },
   ];
-  assert.equal(usageApiCalls(rows, 'rs'), 7);
-  assert.equal(usageApiCalls([{ company_id: 'rs', input: null, output: null, sessions: null, apiCalls: null }], 'rs'), null);
-  assert.equal(usageApiCalls([], 'rs'), 0);
-  assert.deepEqual(usageSkills(rows, 'rs'), [
+  assert.equal(usageApiCalls(rows, 'pq'), 7);
+  assert.equal(usageApiCalls([{ company_id: 'pq', input: null, output: null, sessions: null, apiCalls: null }], 'pq'), null);
+  assert.equal(usageApiCalls([], 'pq'), 0);
+  assert.deepEqual(usageSkills(rows, 'pq'), [
     { skill: 'Brand', views: 3, edits: 1, total: 4, lastUsed: '2026-12-14T10:00:00.000Z' },
     { skill: 'Ads', views: 1, edits: 0, total: 1, lastUsed: null },
   ]);
-  assert.equal(usageSkills([{ company_id: 'rs', input: 0, output: 0, sessions: 0, skills: null }], 'rs'), null);
-  assert.deepEqual(usageTools(rows, 'rs'), [
+  assert.equal(usageSkills([{ company_id: 'pq', input: 0, output: 0, sessions: 0, skills: null }], 'pq'), null);
+  assert.deepEqual(usageTools(rows, 'pq'), [
     { tool: 'web_search', count: 3, percentage: 75 },
     { tool: 'read_file', count: 1, percentage: 25 },
   ]);
-  assert.equal(usageTools([{ company_id: 'rs', input: 0, output: 0, sessions: 0, tools: null }], 'rs'), null);
+  assert.equal(usageTools([{ company_id: 'pq', input: 0, output: 0, sessions: 0, tools: null }], 'pq'), null);
 });
 
 // #4041: the Busiest hours histogram adds each company's profiles' hour counts and names its busiest hour, and the
@@ -264,21 +264,21 @@ test('the Busiest hours histogram and the no-failed-run streak add across the co
   const a = [...zero]; a[9] = 2; a[14] = 1;
   const b = [...zero]; b[14] = 3; b[23] = 1;
   const rows = [
-    { company_id: 'rs', hours: a, streak: 4, failedRun: true },
-    { company_id: 'rs', hours: b, streak: 7, failedRun: true },
+    { company_id: 'pq', hours: a, streak: 4, failedRun: true },
+    { company_id: 'pq', hours: b, streak: 7, failedRun: true },
     { company_id: 'other', hours: [24, ...Array(23).fill(0)], streak: 1, failedRun: true },
   ];
-  const hours = usageHours(rows, 'rs');
+  const hours = usageHours(rows, 'pq');
   assert.equal(hours[9], 2); assert.equal(hours[14], 4); assert.equal(hours[23], 1);
   assert.equal(usageBusiestHour(hours), 14);
   assert.equal(usageBusiestHour([...zero]), null);
-  assert.equal(usageHours([...rows, { company_id: 'rs', hours: null }], 'rs'), null, 'one profile without hours leaves the histogram unknown');
-  assert.deepEqual(usageHours([], 'rs'), zero);
-  assert.deepEqual(usageStreak(rows, 'rs'), { days: 4, failedRun: true }, 'the most recent failure governs the company');
-  assert.deepEqual(usageStreak([{ company_id: 'rs', failedRun: false }], 'rs'), { days: null, failedRun: false });
-  assert.deepEqual(usageStreak([{ company_id: 'rs', failedRun: true, streak: 2 }, { company_id: 'rs', failedRun: false }], 'rs'), { days: 2, failedRun: true });
-  assert.equal(usageStreak([...rows, { company_id: 'rs', failedRun: null, streak: null }], 'rs'), null, 'one profile without an outcome read leaves the streak unknown');
-  assert.equal(usageStreak([{ company_id: 'rs', failedRun: true, streak: null }], 'rs'), null);
+  assert.equal(usageHours([...rows, { company_id: 'pq', hours: null }], 'pq'), null, 'one profile without hours leaves the histogram unknown');
+  assert.deepEqual(usageHours([], 'pq'), zero);
+  assert.deepEqual(usageStreak(rows, 'pq'), { days: 4, failedRun: true }, 'the most recent failure governs the company');
+  assert.deepEqual(usageStreak([{ company_id: 'pq', failedRun: false }], 'pq'), { days: null, failedRun: false });
+  assert.deepEqual(usageStreak([{ company_id: 'pq', failedRun: true, streak: 2 }, { company_id: 'pq', failedRun: false }], 'pq'), { days: 2, failedRun: true });
+  assert.equal(usageStreak([...rows, { company_id: 'pq', failedRun: null, streak: null }], 'pq'), null, 'one profile without an outcome read leaves the streak unknown');
+  assert.equal(usageStreak([{ company_id: 'pq', failedRun: true, streak: null }], 'pq'), null);
 });
 
 // #3369: the Engine counts dollars, so the cost is written in the reader's language but never as another currency.
@@ -291,16 +291,16 @@ test('a cost is written in dollars in the reader\'s language', () => {
 
 test('the heaviest Agent is the one whose profile used the most tokens, and the period is empty only with nothing to show', () => {
   const rows = [
-    { company_id: 'rs', input: 100, output: 20, sessions: 2, models: [] },
-    { company_id: 'rs', input: 10, output: 5, sessions: 1, models: [] },
+    { company_id: 'pq', input: 100, output: 20, sessions: 2, models: [] },
+    { company_id: 'pq', input: 10, output: 5, sessions: 1, models: [] },
     { company_id: 'other', input: 5000, output: 0, sessions: 9, models: [] },
   ];
-  assert.deepEqual(usageHeaviest(rows, 'rs'), rows[0]);
-  assert.equal(usageHeaviest([], 'rs'), null);
+  assert.deepEqual(usageHeaviest(rows, 'pq'), rows[0]);
+  assert.equal(usageHeaviest([], 'pq'), null);
   assert.equal(usageEmpty([]), true);
-  assert.equal(usageEmpty([{ company_id: 'rs', input: 0, output: 0, sessions: 0, models: [] }]), true);
-  assert.equal(usageEmpty([{ company_id: 'rs', input: 0, output: 0, sessions: 0, models: [{ model: 'opus', input: 1, output: 0, sessions: 1 }] }]), false);
-  assert.equal(usageEmpty([{ company_id: 'rs', input: null, output: null, sessions: null, models: null }]), false, 'unknown usage is shown, never an empty period');
+  assert.equal(usageEmpty([{ company_id: 'pq', input: 0, output: 0, sessions: 0, models: [] }]), true);
+  assert.equal(usageEmpty([{ company_id: 'pq', input: 0, output: 0, sessions: 0, models: [{ model: 'opus', input: 1, output: 0, sessions: 1 }] }]), false);
+  assert.equal(usageEmpty([{ company_id: 'pq', input: null, output: null, sessions: null, models: null }]), false, 'unknown usage is shown, never an empty period');
   assert.equal(usageEmpty(rows), false);
 });
 
@@ -308,8 +308,8 @@ test('the heaviest Agent is the one whose profile used the most tokens, and the 
 // for (unknown usage) makes the read a failed one, so the last good read stays while it is read again.
 test('a usage read is good only when every profile\'s usage is known', () => {
   assert.equal(usageRead([]), true, 'no managed profile is a good, empty read');
-  assert.equal(usageRead([{ company_id: 'rs', input: 5, output: 1, sessions: 1, models: [] }]), true);
-  assert.equal(usageRead([{ company_id: 'rs', input: 5, output: 1, sessions: 1, models: [] }, { company_id: 'rs', input: null, output: null, sessions: null, models: null }]), false);
+  assert.equal(usageRead([{ company_id: 'pq', input: 5, output: 1, sessions: 1, models: [] }]), true);
+  assert.equal(usageRead([{ company_id: 'pq', input: 5, output: 1, sessions: 1, models: [] }, { company_id: 'pq', input: null, output: null, sessions: null, models: null }]), false);
   assert.equal(usageRead(null), false);
   assert.equal(usageRead({ error: 'settingFailed' }), false);
 });
@@ -419,17 +419,17 @@ test('the Engine dashboard row is shown only to an Administrator who is the inst
 // #3370: an Activity log line opens its App, its Routine's row, an Agent's page (Advanced for an Engine setting, an
 // Administrator's alone) or a Member's row, and nothing for a Role whose Settings has no such page.
 test('an Activity log line opens its App, Routine, Agent setting or Member for a Role that may open it (#3370)', () => {
- assert.equal(activityLogHref('rs', 'owner', { kind: 'app', key: 'airtable' }), '/c/rs/settings?section=apps&app=airtable');
- assert.equal(activityLogHref('rs', 'viewer', { kind: 'app', key: 'airtable' }), undefined);
- assert.equal(activityLogHref('rs', 'manager', { kind: 'routine', agent: 'a-1', id: 'aa00000000b1' }), '/c/rs/settings?section=routines&agent=a-1&routine=aa00000000b1');
- assert.equal(activityLogHref('rs', 'viewer', { kind: 'routine', agent: 'a-1', id: 'aa00000000b1' }), undefined);
- assert.equal(activityLogHref('rs', 'owner', { kind: 'agent', id: 'a-1', tab: 'advanced' }), '/c/rs/agents/a-1/settings?view=advanced');
- assert.equal(activityLogHref('rs', 'manager', { kind: 'agent', id: 'a-1', tab: 'advanced' }), '/c/rs/agents/a-1/settings');
- assert.equal(activityLogHref('rs', 'owner', { kind: 'member', id: 'p-1' }), '/c/rs/settings?section=members#member-p-1');
- assert.equal(activityLogHref('rs', 'viewer', { kind: 'member', id: 'p-1' }), '/c/rs/settings?section=members#member-p-1');
+ assert.equal(activityLogHref('pq', 'owner', { kind: 'app', key: 'airtable' }), '/c/pq/settings?section=apps&app=airtable');
+ assert.equal(activityLogHref('pq', 'viewer', { kind: 'app', key: 'airtable' }), undefined);
+ assert.equal(activityLogHref('pq', 'manager', { kind: 'routine', agent: 'a-1', id: 'aa00000000b1' }), '/c/pq/settings?section=routines&agent=a-1&routine=aa00000000b1');
+ assert.equal(activityLogHref('pq', 'viewer', { kind: 'routine', agent: 'a-1', id: 'aa00000000b1' }), undefined);
+ assert.equal(activityLogHref('pq', 'owner', { kind: 'agent', id: 'a-1', tab: 'advanced' }), '/c/pq/agents/a-1/settings?view=advanced');
+ assert.equal(activityLogHref('pq', 'manager', { kind: 'agent', id: 'a-1', tab: 'advanced' }), '/c/pq/agents/a-1/settings');
+ assert.equal(activityLogHref('pq', 'owner', { kind: 'member', id: 'p-1' }), '/c/pq/settings?section=members#member-p-1');
+ assert.equal(activityLogHref('pq', 'viewer', { kind: 'member', id: 'p-1' }), '/c/pq/settings?section=members#member-p-1');
  // A Task opens on its own board for every Role, as every Role reads the boards (#5283).
- for (const role of ['owner', 'manager', 'contributor', 'viewer']) assert.equal(activityLogHref('rs', role, { kind: 'task', id: 't_1', board: 'launch' }), '/c/rs/work/kanban?card=t_1&board=launch');
- assert.equal(activityLogHref('rs', 'owner', null), undefined);
+ for (const role of ['owner', 'manager', 'contributor', 'viewer']) assert.equal(activityLogHref('pq', role, { kind: 'task', id: 't_1', board: 'launch' }), '/c/pq/work/kanban?card=t_1&board=launch');
+ assert.equal(activityLogHref('pq', 'owner', null), undefined);
 });
 
 // #3959: #3951's density rule `.sov-page :is(.set-input, …) { min-height: 32px }` out-ranked `.set-textarea`'s 88 px and

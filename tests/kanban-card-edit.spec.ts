@@ -11,12 +11,12 @@ import { signIn } from './sign-in';
 // kanban-lines.spec.ts). In progress and Review are the work's own, and a move the Engine does not take leaves the Task
 // where it was with its reason in one line. A Viewer is offered none of this and is refused on the server.
 const query=(sql:string)=>laneRunAsync(sql);
-const rs='10000000-0000-0000-0000-000000000001';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
+const pq='10000000-0000-0000-0000-000000000001';
+const pqProfile=`co-${pq.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const seo=randomUUID(), seoProfile=`ag-${seo.replaceAll('-','')}`;
 const viewer='20000000-0000-0000-0000-000000000004', contributor='20000000-0000-0000-0000-000000000003';
-const board='/c/rs-learning/work/kanban';
+const board='/c/pq-learning/work/kanban';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -24,12 +24,12 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  await query(`do $$ begin
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${seo}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}'),
-    ('${seo}','${rs}','Seo',false,'${seoProfile}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}'),('${seo}','${pq}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${pq}','Ads',false,'${adsProfile}'),
+    ('${seo}','${pq}','Seo',false,'${seoProfile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','${viewer}','${ads}'),('${rs}','${contributor}','${ads}');
+   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${pq}','${viewer}','${ads}'),('${pq}','${contributor}','${ads}');
   end $$;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
@@ -130,7 +130,7 @@ test('the Activity names who edited the title and the description, a person or a
  await page.reload();
  await sheet.getByRole('tab',{name:/^Activity \d+$/}).click();
  await expect(edits().locator('.lg-line')).toHaveText(['Edited the title','Edited the description','Edited the description']);
- await expect(edits().locator('.lg-meta')).toContainText([/عمر/,/عمر/,/Ads/]);
+ await expect(edits().locator('.lg-meta')).toContainText([/Omar/,/Omar/,/Ads/]);
  // No text of the edit is in the Activity: no old title, no old description.
  await expect(sheet.getByRole('tabpanel')).not.toContainText('Three parts.');
  await mkdir('test-results/screenshots',{recursive:true});
@@ -141,7 +141,7 @@ test('two people editing one Card: the second save does not undo the first one\'
  const id=put({title:'Launch email',status:'todo',body:'Tell the old students.'});
  // The row a Card the board made has beside it: with no Agent, it is what lets the Manager, who does not see Seo, open
  // the Card (#912, lib/company-board.mjs shownWithoutAgent).
- await query(`insert into public.kanban_cards(company_id,task_id) values ('${rs}','${id}') on conflict do nothing`);
+ await query(`insert into public.kanban_cards(company_id,task_id) values ('${pq}','${id}') on conflict do nothing`);
  await signIn(page,'omar@example.com',`${board}?card=${id}`);
  const sheet=windowOf(page);
  // Omar starts on the description.
@@ -448,7 +448,7 @@ test('a Viewer is offered none of these changes and is refused each on the serve
  await expect(sheet.locator('input, textarea')).toHaveCount(0);
  const asked=fake.settings.managementRequests.length;
  for(const change of [{title:'Mine',was:'Webinar invite'},{description:'x',was:'- [ ] Write it'},{tick:{index:0,text:'Write it',done:true}},{column:'done'},{waitFor:other}]) {
-  const answer=await page.request.patch('/api/board/card/edit',{data:{company:rs,card:id,change}});
+  const answer=await page.request.patch('/api/board/card/edit',{data:{company:pq,card:id,change}});
   expect(answer.status()).toBe(403);
  }
  // Nothing is changed on the Engine. The board's own reads go on meanwhile, one of them a POST: gtmworks's batch of

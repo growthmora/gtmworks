@@ -14,7 +14,7 @@ import '@/app/globals.css';
 
 // The page's query, as Next's router gives it: a change of the address's query, by a link or by the page itself, draws it again.
 const place = vi.hoisted(() => ({ query: '', listeners: new Set<() => void>() }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1',
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/team/ag-1',
  useSearchParams: () => new URLSearchParams(useSyncExternalStore(listener => { place.listeners.add(listener); return () => place.listeners.delete(listener); }, () => place.query)) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 // The test's own frame has an address too: the page's query stands beside what is there, and it is put back after.
@@ -40,7 +40,7 @@ async function open(query: string, newest = from(100, 30), earlier = true) {
  }));
  asks(query);
  const screen = await render(<div className="gw" style={{ height: 600, display: 'flex' }}><ToastHost/><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
-  <TeamChat slug="rs-learning" company="co-1" agent={{ id: agent, name: 'Mona' }} personName="Laila" writer writing={false} more={earlier} nextOffset={30}
+  <TeamChat slug="pq-learning" company="co-1" agent={{ id: agent, name: 'Mona' }} personName="Laila" writer writing={false} more={earlier} nextOffset={30}
    record={{ conversation: { id: agent, agent_id: agent, agent_name: 'Mona', face: agent }, messages: newest, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>);
  drawn.push(screen);
  const view = screen.container.querySelector<HTMLElement>('.transcript')!;

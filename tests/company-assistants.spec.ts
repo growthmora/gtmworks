@@ -6,12 +6,12 @@ import { connectOutsideAssistant, outsideAssistantOrigin, outsideAssistantTokens
 // when each was granted and last used, and Revoke ends one. The next /mcp call with that assistant's token is refused.
 // An Administrator of another Company sees nothing of these Members' assistants; the browser is not the gate (the
 // database functions in supabase/tests/company_outside_assistants.sql are), so the panel is absent for them.
-const review = 'مراجع';
+const review = 'Rita';
 
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({}, testInfo) => {
  freshSeed(testInfo);
- // A second Company whose Administrator is Manager of RS Learning: their own panel is empty, and none of RS Learning's
+ // A second Company whose Administrator is Manager of PQ Learning: their own panel is empty, and none of PQ Learning's
  // Members' assistants show there or here.
  await laneRunAsync(`insert into public.company_engines(id,address,key_encrypted) values ('e2140000-0000-4000-8000-000000000001','http://127.0.0.1:8642','seed');
   insert into public.companies(id,slug,name,engine_id) values ('19000000-0000-4000-8000-000000000214','elsewhere-2140','Elsewhere','e2140000-0000-4000-8000-000000000001');
@@ -28,7 +28,7 @@ test('an Administrator sees and revokes a Member\'s assistant, and its next call
  const context = await browser.newContext();
  const page = await context.newPage();
  try {
-  await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=members');
+  await signIn(page, 'omar@example.com', '/c/pq-learning/settings?section=members');
   await expect(page.getByRole('heading', { name: /Members. assistants/ })).toBeVisible();
   const row = page.locator('.panel-row').filter({ hasText: 'Claude' }).filter({ hasText: review });
   await expect(row.getByText(`For ${review}`, { exact: false })).toBeVisible();
@@ -54,12 +54,12 @@ test('an Administrator of another Company sees none of these Members\' assistant
  const context = await browser.newContext();
  const page = await context.newPage();
  try {
-  // The Manager of RS Learning is an Administrator of Elsewhere alone: Elsewhere's panel is there and empty, and RS
+  // The Manager of PQ Learning is an Administrator of Elsewhere alone: Elsewhere's panel is there and empty, and PQ
   // Learning's Members section has no panel at all.
   await signIn(page, 'manager@example.com', '/c/elsewhere-2140/settings?section=members');
   await expect(page.getByRole('heading', { name: /Members. assistants/ })).toBeVisible();
   await expect(page.getByText('No member has an assistant with access.')).toBeVisible();
-  await page.goto('/c/rs-learning/settings?section=members');
+  await page.goto('/c/pq-learning/settings?section=members');
   await expect(page.locator('.ta-table')).toBeVisible();
   await expect(page.getByRole('heading', { name: /Members. assistants/ })).toHaveCount(0);
  } finally {

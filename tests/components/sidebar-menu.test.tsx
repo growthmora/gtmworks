@@ -12,7 +12,7 @@ import type { SidebarChat } from '@/lib/sidebar-chats';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams(), useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/c/pq/home', useSearchParams: () => new URLSearchParams(), useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(async () => { Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' }); await page.viewport(1440, 900); });
 
@@ -22,7 +22,7 @@ afterEach(async () => { Object.assign(document.documentElement, { lang: 'en', di
 const agents: SidebarAgent[] = [{ id: 'reach', name: 'Reach', is_default: false, fresh: false }, { id: 'lead', name: 'Lead', is_default: true, fresh: false }];
 const menu = async ({ team = {}, writer = true }: { team?: Record<string, string>, writer?: boolean } = {}) => {
  return render(<><AgentAboutsValue abouts={{ reach: 'Runs the ads.' }}><div className="gw"><aside className="sidebar is-open">
-  <SidebarChats slug="rs" company="co-1" agents={agents} owner={false} writer={writer} team={team}/>
+  <SidebarChats slug="pq" company="co-1" agents={agents} owner={false} writer={writer} team={team}/>
  </aside></div></AgentAboutsValue></>);
 };
 
@@ -34,7 +34,7 @@ for (const width of [390, 1440]) test(`the menu holds one list of Agents and no 
  await expect.element(screen.getByRole('heading', { name: 'Agents' })).toBeVisible();
  expect(document.querySelectorAll('h2.sb-label')).toHaveLength(1);
  expect(document.querySelector('#sb-team')).toBeNull();
- expect(document.querySelectorAll('a[href="/c/rs/team/reach"]')).toHaveLength(1);
+ expect(document.querySelectorAll('a[href="/c/pq/team/reach"]')).toHaveLength(1);
 });
 
 // Pressing an Agent's face opens its Team chat, and a screen reader hears so; an unread Team chat says so too, as a dot on
@@ -43,7 +43,7 @@ test('an Agent\'s tile opens its Team chat, named so, with no mark while nothing
  const screen = await menu();
  const tile = screen.getByRole('link', { name: 'Team chat with Reach · Runs the ads. · Idle' });
  await expect.element(tile).toBeVisible();
- await expect.element(tile).toHaveAttribute('href', '/c/rs/team/reach');
+ await expect.element(tile).toHaveAttribute('href', '/c/pq/team/reach');
  expect(document.querySelector('[data-new]')).toBeNull();
 });
 
@@ -58,8 +58,8 @@ test('a Team chat with news marks its Agent\'s face, and no other', async () => 
 test(`each face has a pen to a new private Conversation with its Agent`, async () => {
  const screen = await menu();
  const [reach, lead] = ['New private conversation with Reach', 'New private conversation with Lead'];
- await expect.element(screen.getByRole('link', { name: reach })).toHaveAttribute('href', '/c/rs/chat/reach');
- await expect.element(screen.getByRole('link', { name: lead })).toHaveAttribute('href', '/c/rs/chat/lead');
+ await expect.element(screen.getByRole('link', { name: reach })).toHaveAttribute('href', '/c/pq/chat/reach');
+ await expect.element(screen.getByRole('link', { name: lead })).toHaveAttribute('href', '/c/pq/chat/lead');
  // A pen is a sibling of its tile, never inside the link: one press, one door.
  expect(document.querySelectorAll('a a')).toHaveLength(0);
 });
@@ -69,7 +69,7 @@ test('a Viewer\'s menu has the faces and no pen', async () => {
  await expect.element(screen.getByRole('link', { name: /^Team chat with Lead/ })).toBeVisible();
  expect(document.querySelectorAll('.agent-tile[data-agent]')).toHaveLength(2);
  expect(document.querySelector('.agent-cell__pen')).toBeNull();
- expect(document.querySelector('a[href^="/c/rs/chat/"]')).toBeNull();
+ expect(document.querySelector('a[href^="/c/pq/chat/"]')).toBeNull();
 });
 
 // #3139: Settings at their own address re-read only their page after a rename, so the menu, drawn by the Company's layout,
@@ -78,7 +78,7 @@ test('a Viewer\'s menu has the faces and no pen', async () => {
 test('a name saved in this tab is drawn in the menu at once, until the layout is read again', async () => {
  const listed = (name: string): SidebarAgent[] => [{ id: 'renamed', name, is_default: false, fresh: false }];
  const frame = (name: string) => <><AgentAboutsValue abouts={{}}><div className="gw"><aside className="sidebar is-open">
-  <SidebarChats slug="rs" company="co-1" agents={listed(name)} owner={false} writer team={{}}/>
+  <SidebarChats slug="pq" company="co-1" agents={listed(name)} owner={false} writer team={{}}/>
  </aside></div></AgentAboutsValue></>;
  const screen = await render(frame('FAQ Tuesday'));
  const name = () => document.querySelector('.agent-tile[data-agent=renamed] .agent-tile__name')?.textContent;
@@ -102,7 +102,7 @@ test('a name saved in this tab is drawn in the menu at once, until the layout is
 const many = (count: number): SidebarAgent[] => Array.from({ length: count }, (_, at) => ({ id: `a${at}`, name: at ? `Agent ${at}` : 'Lead', is_default: !at, fresh: false }));
 const crew = (count: number, { owner = true, states = {}, team = {}, chats, unopened = [] }: { owner?: boolean, states?: Record<string, AgentFaceState>, team?: Record<string, string>, chats?: SidebarChat[], unopened?: number[] } = {}) =>
  <SidebarLive company="co-1" person="p-1" agents={many(count).map(agent => agent.id)} states={states}><SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: null, revision: 0 }} agents={[]} drawn={['agents']}>
-  <div className="gw app-layout has-rail"><aside className="sidebar is-open"><div className="sb-scroll"><SidebarChats slug="rs" company="co-1" agents={many(count).map((agent, at) => ({ ...agent, fresh: unopened.includes(at) }))} owner={owner} writer team={team} chats={chats} person="p-1"/></div></aside></div>
+  <div className="gw app-layout has-rail"><aside className="sidebar is-open"><div className="sb-scroll"><SidebarChats slug="pq" company="co-1" agents={many(count).map((agent, at) => ({ ...agent, fresh: unopened.includes(at) }))} owner={owner} writer team={team} chats={chats} person="p-1"/></div></aside></div>
  </SidebarViewProvider></SidebarLive>;
 const listed = () => [...document.querySelectorAll('.agent-tile[data-agent]')].map(tile => tile.getAttribute('data-agent'));
 
@@ -113,7 +113,7 @@ test('an Agent is one 28 px line that says its state in its tooltip and name, an
  for (const each of document.querySelectorAll('.agent-cell')) expect(each.getBoundingClientRect().height).toBe(28);
  expect(tile.element().textContent).toBe('Agent 1');
  expect(document.querySelector('[data-agent=a0]')!.textContent).toBe('LeadMain');
- await expect.element(screen.getByRole('link', { name: 'New agent' })).toHaveAttribute('href', '/c/rs/chat?new=agent');
+ await expect.element(screen.getByRole('link', { name: 'New agent' })).toHaveAttribute('href', '/c/pq/chat?new=agent');
  await screen.rerender(crew(5, { owner: false }));
  await expect.element(screen.getByRole('link', { name: 'New agent' })).not.toBeInTheDocument();
 });

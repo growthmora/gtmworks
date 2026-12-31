@@ -44,7 +44,7 @@ const shot=async(page:Page,name:string)=>{ if(process.env.PAGE_SHOTS) await page
 test('beside a private chat a press is one message of the person\'s and starts the Agent\'s Turn, and a marked spot goes with what they write',async({page})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
  await send(page,'Show me the plans');
  const plans=card(page,'Pick a plan');
  await expect(inside(plans).getByRole('button',{name:'Choose Team'})).toBeVisible({timeout:30000});
@@ -86,7 +86,7 @@ test('on a phone, in Arabic, a press while the Agent works waits its Turn, and a
  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
  const page=await context.newPage();
  try {
-  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
   await send(page,'أرني الخطة بالعربي');
   const week=card(page,'اختر الخطة');
   await expect(inside(week).getByRole('button',{name:'ابدأ'})).toBeVisible({timeout:30000});
@@ -121,21 +121,21 @@ test('on a phone, in Arabic, a press while the Agent works waits its Turn, and a
 test('in a Team chat a press is written under the person who pressed, and a Viewer\'s sends nothing',async({page,browser})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  await send(page,'Show me the plans');
  await expect(inside(card(page,'Pick a plan')).getByRole('button',{name:'Choose Starter'})).toBeVisible({timeout:30000});
  await inside(card(page,'Pick a plan')).getByRole('button',{name:'Choose Starter'}).press('Enter');
  await expect(said(page).locator('.bubble--user')).toHaveText('Start with the Starter plan');
  await expect(answer(page).locator('.bubble--agent')).toHaveText('Started.',{timeout:30000});
- await expect(said(page).locator('.sender')).toContainText('عمر');
+ await expect(said(page).locator('.sender')).toContainText('Omar');
  await expect(said(page)).toContainText('Pressed on plans.html');
- expect(stored().filter(text=>text.includes('Starter'))).toEqual(['Message from عمر: [pressed on plans.html]\nStart with the Starter plan']);
+ expect(stored().filter(text=>text.includes('Starter'))).toEqual(['Message from Omar: [pressed on plans.html]\nStart with the Starter plan']);
  await shot(page,'team-1440-pressed');
 
  const viewer=await browser.newContext({viewport:{width:390,height:844}}); const theirs=await viewer.newPage();
  try {
   await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) select '${company}',m.person_id,'${lead}' from public.members m where m.company_id='${company}' and m.role='viewer' and m.removed_at is null on conflict do nothing`);
-  await signIn(theirs,'viewer@example.com',`/c/rs-learning/team/${lead}`);
+  await signIn(theirs,'viewer@example.com',`/c/pq-learning/team/${lead}`);
   await inside(card(theirs,'Pick a plan')).getByRole('button',{name:'Choose Team'}).click({timeout:30000});
   await expect(theirs.locator('.toast-host')).toContainText('Only someone who can write in this chat can use this button. Nothing was sent.');
   await card(theirs,'Pick a plan').getByRole('button',{name:'Open',exact:true}).click();
@@ -148,7 +148,7 @@ test('in a Team chat a press is written under the person who pressed, and a View
 
 test('a press on an old page in an archived chat, or in one deleted elsewhere, says so and sends nothing',async({page,context})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
  await send(page,'Show me the plans');
  const choose=inside(card(page,'Pick a plan')).getByRole('button',{name:'Choose Team'});
  await expect(choose).toBeVisible({timeout:30000});

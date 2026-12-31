@@ -28,15 +28,15 @@ for(const [who,may,board] of [
  ['manager@example.com',true,'No tasks yet. Ask Lead to put a job on the board: it shows up here.'],
  ['viewer@example.com',false,'No tasks yet from the Agents you see.'],
 ] as const) test(`${who.split('@')[0]} is told only what their Role can do on a new Company's empty chat and board`,async({page})=>{
- await signIn(page,who,'/c/rs-learning/chat');
- await expect(page.locator('[data-lead-line]')).toHaveText('I’m Lead. Need a new agent? Ask عمر.');
+ await signIn(page,who,'/c/pq-learning/chat');
+ await expect(page.locator('[data-lead-line]')).toHaveText('I’m Lead. Need a new agent? Ask Omar.');
  await expect(page.getByLabel('Message',{exact:true})).toHaveCount(may?1:0);
- await page.goto('/c/rs-learning/work/kanban');
+ await page.goto('/c/pq-learning/work/kanban');
  await expect(page.locator('.board-bare')).toContainText(board);
  // The Agent's page: its Files say whose they are and where the reader's own are, and its Routines ask nothing of a Viewer.
- await page.goto(`/c/rs-learning/agents/${lead}/files`);
+ await page.goto(`/c/pq-learning/agents/${lead}/files`);
  if(may) await expect(page.getByText('Nothing here yet. Files Lead makes will show here.')).toBeVisible();
  else await expect(page.getByText('Managers and Administrators see Lead’s own files. The files of your chats and of the Company’s tasks are in the Library.')).toBeVisible();
- await page.goto(`/c/rs-learning/agents/${lead}/routines`);
+ await page.goto(`/c/pq-learning/agents/${lead}/routines`);
  await expect(page.locator('#dp-routines .panel-empty')).toHaveText(may?'No routines yet. Write what you want repeated in the chat, and Lead sets it up on its own.':'No routines yet.');
 });

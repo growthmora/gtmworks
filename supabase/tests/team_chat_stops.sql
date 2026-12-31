@@ -4,14 +4,14 @@ select plan(22);
 -- #2082: who stopped a Turn of an Agent's team chat is one row by the Turn's execution generation, written by gtmworks's server
 -- alone through write_team_chat_stop (service role: it takes the Member, who must be an active Member who is not a Viewer, on
 -- an Agent they may see) and read through team_chat_stops_since, which names the Member. No signed-in caller writes a row,
--- through the function or the table. RS Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; another Company's Member
+-- through the function or the table. PQ Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; another Company's Member
 -- (b2082…) reads and writes nothing here.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('a2082000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f2082000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
  ('a2082000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f2082000-0000-0000-0000-000000000002','Nour',false,'co-10000000000000000000000000000001');
 insert into auth.users (instance_id,id,aud,role,email,email_confirmed_at,created_at,updated_at,raw_app_meta_data,raw_user_meta_data,confirmation_token,email_change,email_change_token_new,recovery_token) values
  ('00000000-0000-0000-0000-000000000000','b2082000-0000-0000-0000-000000000001','authenticated','authenticated','team-chat-stops-other@example.com',now(),now(),now(),'{"provider":"email","providers":["email"]}','{}','','','','');
-insert into public.people(id,name) values ('b2082000-0000-0000-0000-000000000001','من شركة تانية');
+insert into public.people(id,name) values ('b2082000-0000-0000-0000-000000000001','From another Company');
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000002','b2082000-0000-0000-0000-000000000001','manager');
 
 -- The server writes.

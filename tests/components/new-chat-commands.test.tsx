@@ -10,7 +10,7 @@ import '@/app/shell.css';
 // #4828: "/" in an Agent's new chat lists the Agent on screen's Skills and commands, and a first message may be one. The
 // routes are stubbed as gtmworks's own answer them; what each lists and runs is their own tests'.
 const { push } = vi.hoisted(() => ({ push: vi.fn<(address: string) => void>() }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams(), useSelectedLayoutSegments: () => ['chat'] }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams(), useSelectedLayoutSegments: () => ['chat'] }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/agent-details-actions', () => ({ pickedAgentDetails: () => Promise.resolve(null) }));
 
@@ -51,7 +51,7 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const chat = (more: Partial<ComponentProps<typeof AgentChat>> = {}) => page.viewport(1440, 900).then(() => render(<div className="gw" style={{ height: 900 }}>
- <AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer empty={empty} agents={[{ agent: lead, empty, details: null }, { agent: ads, empty, details: null }]} {...more}/></div>));
+ <AgentChat slug="pq-learning" company="co-1" agent={lead} details={null} writer empty={empty} agents={[{ agent: lead, empty, details: null }, { agent: ads, empty, details: null }]} {...more}/></div>));
 type Screen = Awaited<ReturnType<typeof chat>>;
 const box = (screen: Screen) => screen.getByRole('textbox', { name: 'Message' });
 const option = (screen: Screen, name: RegExp) => screen.getByRole('listbox', { name: 'Commands and Skills' }).getByRole('option', { name });
@@ -83,7 +83,7 @@ test('a Skill sent first is run on the Agent, in the chat\'s project, and the pa
  await expect.poll(() => push.mock.calls.length).toBe(1);
  expect(ran.map(each => each.path)).toEqual(['/api/conversation-commands']);
  expect(ran[0].body).toMatchObject({ company: 'co-1', agent: 'ag-lead', project: 'p_launch', text: '/weekly-recap for March' });
- expect(push.mock.calls[0][0]).toBe(`/c/rs-learning/conversations/${ran[0].body.conversation}`);
+ expect(push.mock.calls[0][0]).toBe(`/c/pq-learning/conversations/${ran[0].body.conversation}`);
  await expect.element(screen.getByText('/weekly-recap for March')).toBeVisible();
 });
 
@@ -109,7 +109,7 @@ test('a /loop keeps its Conversation: the page goes there with what it answered'
  const screen = await chat();
  await send(screen, '/loop 10m check the inbox');
  await expect.poll(() => push.mock.calls.length).toBe(1);
- expect(push.mock.calls[0][0]).toBe(`/c/rs-learning/conversations/${ran[0].body.conversation}`);
+ expect(push.mock.calls[0][0]).toBe(`/c/pq-learning/conversations/${ran[0].body.conversation}`);
 });
 
 test('a refused command, one with nothing to act on, a failed one and a lost one keep the words; sent again, the lost one asks under its first key', async () => {
@@ -147,7 +147,7 @@ test('words that name no command go as a message', async () => {
 
 test('an "@" in a command\'s words calls no other Agent, as the command runs on this chat\'s own; in a message it does', async () => {
  const screen = await page.viewport(1440, 900).then(() => render(<CallableAgentsProvider agents={[lead, ads]}><div className="gw" style={{ height: 900 }}>
-  <AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={empty} agents={[{ agent: lead, empty, details: null }, { agent: ads, empty, details: null }]}/></div></CallableAgentsProvider>));
+  <AgentChat slug="pq-learning" company="co-1" agent={lead} details={null} writer team empty={empty} agents={[{ agent: lead, empty, details: null }, { agent: ads, empty, details: null }]}/></div></CallableAgentsProvider>));
  const box = () => document.querySelector<HTMLTextAreaElement>('.composer textarea')!;
  const words = screen.getByRole('textbox', { name: 'Message' });
  await words.fill('@Ads plan it');

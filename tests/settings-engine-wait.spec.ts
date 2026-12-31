@@ -124,22 +124,22 @@ function pagesAsked(page:Page) {
 
 // Each page, what gtmworks stores that it draws at once, and what fills in once the Engine answers.
 const pages:{name:string,address:string,stored:(page:Page)=>ReturnType<Page['locator']>,filled:(page:Page)=>ReturnType<Page['locator']>}[]=[
- {name:'an Agent\'s page',address:`/c/rs-learning/agents/${lead}/settings`,stored:page=>page.locator('#set-name-val'),filled:page=>page.locator('#set-desc')},
+ {name:'an Agent\'s page',address:`/c/pq-learning/agents/${lead}/settings`,stored:page=>page.locator('#set-name-val'),filled:page=>page.locator('#set-desc')},
  // An Agent's Advanced settings (#1211): the search box and the left-out line are the frame, the settings fill in.
- {name:'an Agent\'s Advanced settings',address:`/c/rs-learning/agents/${lead}/settings?view=advanced`,stored:page=>page.locator('#adv-q'),filled:page=>page.locator('.adv-cat').or(page.locator('#adv-none'))},
- {name:'Company',address:'/c/rs-learning/settings?section=company',stored:page=>page.locator('#co-name'),filled:page=>page.locator('#co-tools')},
- {name:'Models',address:'/c/rs-learning/settings?section=models',stored:page=>page.locator('#sov-h'),filled:page=>page.locator('#md-voice-head')},
- {name:'Usage',address:'/c/rs-learning/settings?section=usage',stored:page=>page.locator('#use-p-7'),filled:page=>page.locator('.sov .panel-empty',{hasText:en('usageNone')}).or(page.locator('.use-kpis'))},
- {name:'Learning',address:'/c/rs-learning/settings?section=learning',stored:page=>page.locator('#sov-h'),filled:page=>page.locator('section[aria-labelledby="ln-h-rules"]')},
- {name:'Routines',address:'/c/rs-learning/settings?section=routines',stored:page=>page.locator('#sov-h'),filled:page=>page.locator('#sov-h')},
- {name:'Company knowledge',address:'/c/rs-learning/settings?section=knowledge',stored:page=>page.locator('#know-tab-voice'),filled:page=>page.locator('#know-h')},
- {name:'Apps',address:'/c/rs-learning/settings?section=apps',stored:page=>page.locator('#sov-h'),filled:page=>page.locator('#apps-q')},
+ {name:'an Agent\'s Advanced settings',address:`/c/pq-learning/agents/${lead}/settings?view=advanced`,stored:page=>page.locator('#adv-q'),filled:page=>page.locator('.adv-cat').or(page.locator('#adv-none'))},
+ {name:'Company',address:'/c/pq-learning/settings?section=company',stored:page=>page.locator('#co-name'),filled:page=>page.locator('#co-tools')},
+ {name:'Models',address:'/c/pq-learning/settings?section=models',stored:page=>page.locator('#sov-h'),filled:page=>page.locator('#md-voice-head')},
+ {name:'Usage',address:'/c/pq-learning/settings?section=usage',stored:page=>page.locator('#use-p-7'),filled:page=>page.locator('.sov .panel-empty',{hasText:en('usageNone')}).or(page.locator('.use-kpis'))},
+ {name:'Learning',address:'/c/pq-learning/settings?section=learning',stored:page=>page.locator('#sov-h'),filled:page=>page.locator('section[aria-labelledby="ln-h-rules"]')},
+ {name:'Routines',address:'/c/pq-learning/settings?section=routines',stored:page=>page.locator('#sov-h'),filled:page=>page.locator('#sov-h')},
+ {name:'Company knowledge',address:'/c/pq-learning/settings?section=knowledge',stored:page=>page.locator('#know-tab-voice'),filled:page=>page.locator('#know-h')},
+ {name:'Apps',address:'/c/pq-learning/settings?section=apps',stored:page=>page.locator('#sov-h'),filled:page=>page.locator('#apps-q')},
 ];
 
 test('with every management read held until the page has drawn, each Settings page draws at once and fills in when the Engine answers',async({page})=>{
  test.setTimeout(240000);
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=account');
  // Each page is drawn once before it is measured, the Engine answering (#1565): a lane's server and browser draw a page
  // slower the first time, and in CI's 20-run repeat 17 of 18 misses were a lane's first test, the first draw of an
  // Agent's page, while every later repeat passed. A page that waits on the Engine draws at once here and still misses
@@ -175,12 +175,12 @@ test('an open of Settings › Agents writes its settings_opened line, and the ol
  await page.setViewportSize({width:1440,height:900});
  // Only the lines this open writes: the log already holds the opens of the test before.
  const from=(await readFile(serverLogOf(),'utf8').catch(()=>'')).length;
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=agents');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=agents');
  await expect(page.getByRole('main',{name:'Settings'}).getByRole('heading',{name:'Agents',exact:true})).toBeVisible();
  const lines=async()=>(await readFile(serverLogOf(),'utf8').catch(()=>'')).slice(from).split('\n').filter(entry=>entry.includes('"settings_opened"')&&entry.includes(company))
   .map(entry=>JSON.parse(entry.slice(entry.indexOf('{'))) as {section:string,render:string,ms:Record<string,number>});
  await expect.poll(async()=>(await lines()).some(entry=>entry.section==='agents'&&entry.render==='open'&&entry.ms.firstByte>=0&&entry.ms.done>=entry.ms.firstByte),{timeout:10000}).toBe(true);
- await page.goto(`/c/rs-learning/settings?agent=${lead}`);
- await expect(page).toHaveURL(`/c/rs-learning/agents/${lead}/settings`);
+ await page.goto(`/c/pq-learning/settings?agent=${lead}`);
+ await expect(page).toHaveURL(`/c/pq-learning/agents/${lead}/settings`);
  await expect(page.locator('#set-desc')).toHaveValue('Runs the team.',{timeout:20000});
 });

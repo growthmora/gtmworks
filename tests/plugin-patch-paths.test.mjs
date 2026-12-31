@@ -42,8 +42,8 @@ const asked=calls=>{
 const patch=text=>({mode:'patch',patch:`*** Begin Patch\n${text}\n*** End Patch`});
 
 test('every file a patch names is named where the chat works, and nothing else in the patch changes',()=>{
-  const [answer]=asked([['patch',patch('*** Update File: تقارير يناير/تقرير.md\n@@\n-*** old\n+*** Update File: a line of the text\n*** Add File: new.md\n+made\n*** Delete File: /work/agent/gone.md\n*** Move File: a.md -> b/c.md'),'chat']]);
-  assert.deepEqual(answer,{action:'modify',args:{patch:patch('*** Update File: /work/agent/تقارير يناير/تقرير.md\n@@\n-*** old\n+*** Update File: a line of the text\n*** Add File: /work/agent/new.md\n+made\n*** Delete File: /work/agent/gone.md\n*** Move File: /work/agent/a.md -> /work/agent/b/c.md').patch}});
+  const [answer]=asked([['patch',patch('*** Update File: Łódź notes/dvořák.md\n@@\n-*** old\n+*** Update File: a line of the text\n*** Add File: new.md\n+made\n*** Delete File: /work/agent/gone.md\n*** Move File: a.md -> b/c.md'),'chat']]);
+  assert.deepEqual(answer,{action:'modify',args:{patch:patch('*** Update File: /work/agent/Łódź notes/dvořák.md\n@@\n-*** old\n+*** Update File: a line of the text\n*** Add File: /work/agent/new.md\n+made\n*** Delete File: /work/agent/gone.md\n*** Move File: /work/agent/a.md -> /work/agent/b/c.md').patch}});
 });
 
 test('a patch Hermes takes as it is goes on as it was written',()=>{
@@ -58,12 +58,12 @@ test('a patch Hermes takes as it is goes on as it was written',()=>{
 
 test('a file read by its name is named where the chat works, and a name that says where it is goes on as written',()=>{
   assert.deepEqual(asked([
-    ['read_file',{path:'تقارير يناير/تقرير.md',offset:2},'chat'],
+    ['read_file',{path:'Łódź notes/dvořák.md',offset:2},'chat'],
     ['read_file',{path:'/work/agent/a.md'},'chat'],
     ['read_file',{path:'~/a.md'},'chat'],
     ['read_file',{path:'a.md'},'here'],
     ['read_file',{},'chat'],
-  ]),[{action:'modify',args:{path:'/work/agent/تقارير يناير/تقرير.md'}},null,null,null,null]);
+  ]),[{action:'modify',args:{path:'/work/agent/Łódź notes/dvořák.md'}},null,null,null,null]);
 });
 
 test('a write refused for a file of the Agent\'s own Skills says that skill_manage writes it, and any other answer is left as it is',()=>{

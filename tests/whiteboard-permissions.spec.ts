@@ -10,7 +10,7 @@ import { signIn } from './sign-in';
 // Decision's Task there and writes under it, on the open board, by gtmworks's own route and the real database; the giver is told in the bell;
 // a Routine that changed is refused until it is allowed again; and a permission taken back is over at the Run's next call. What the plugin
 // says of a Run is plugin-whiteboard-permissions.test.mjs's, every refusal of the database supabase/tests/whiteboard_permissions.sql's.
-const company = '10000000-0000-0000-0000-000000000001'; const list = '/c/rs-learning/work/whiteboards'; const nora = randomUUID(); const main = `co-${company.replaceAll('-', '')}`; const profile = `ag-${nora.replaceAll('-', '')}`; const tools = `/c/rs-learning/agents/${nora}/tools`;
+const company = '10000000-0000-0000-0000-000000000001'; const list = '/c/pq-learning/work/whiteboards'; const nora = randomUUID(); const main = `co-${company.replaceAll('-', '')}`; const profile = `ag-${nora.replaceAll('-', '')}`; const tools = `/c/pq-learning/agents/${nora}/tools`;
 const names = { english: 'Look over every Decision whose test is over and say what the numbers of the whole month say about it', arabic: 'راجع كل قرار خلصت تجربته وقول الأرقام بتاعة الشهر كله بتقول إيه عنه من غير ما تغيّر كلامه' }; const boards = { english: 'The plan of the whole year for the private schools of Greater Cairo and Alexandria', arabic: 'خطة السنة كلها للمدارس الخاصة في القاهرة الكبرى والإسكندرية ومدن القناة' };
 let fake: Awaited<ReturnType<typeof fakeHermes>>;
 test.describe.configure({ mode: 'serial' });
@@ -75,7 +75,7 @@ test('one Routine is let use one private board: it works there while the board i
 
  // Taken back between two calls of one Run; what each Run did is one line of the Activity log.
  await row.getByRole('button', { name: 'Take back: Year plan' }).click(); await expect(row).toHaveCount(0); expect((await uses('run-2', weekly, 'whiteboard_read', { board: plan })).error).toBe('whiteboardNotFound');
- await page.goto('/c/rs-learning/log'); const lines = page.getByText(/used a whiteboard .* allowed, in the Routine/); await expect(lines).toHaveCount(2); await expect(page.getByText('2 added, 0 edited, 0 moved, 0 joined')).toHaveCount(1); await expect(page.locator('main')).not.toContainText('Year plan'); await shot(page, testInfo, 'log-1440');
+ await page.goto('/c/pq-learning/log'); const lines = page.getByText(/used a whiteboard .* allowed, in the Routine/); await expect(lines).toHaveCount(2); await expect(page.getByText('2 added, 0 edited, 0 moved, 0 joined')).toHaveCount(1); await expect(page.locator('main')).not.toContainText('Year plan'); await shot(page, testInfo, 'log-1440');
 });
 
 test('at phone width the form and the row hold long names in English and Arabic, and every control can be touched', async ({ browser }, testInfo) => {

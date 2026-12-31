@@ -9,7 +9,7 @@ import { drawn, pageInNode } from './plan-board-page.mjs';
 // its name, and never a photo sent for no board. The workspace's page in its own process (plan-board-cut-writes.test.mjs
 // has the board's, and Copy with no board named, which this Create says the same way).
 
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: true, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: true, makesCompanies: false };
 const page = await pageInNode(homePage(at, []));
 const { document } = page;
 const only = (method, path) => { const open = page.open(method, path); assert.equal(open.length, 1, `one ${method} ${path} open, not ${open.length}`); return open[0]; };

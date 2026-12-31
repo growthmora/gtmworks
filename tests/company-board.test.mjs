@@ -22,7 +22,7 @@ const agents=[{agent:lead,name:'Lead',profile:companyProfile,main:true},{agent:a
 // Its rows beside the Tasks (kanban_cards, #836, #2155): who made each; no Member Assignee and no publishing date.
 // The Company's active Members (#841), whom a Task may wait on.
 const [omar,sara,mona,vic]=['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004'];
-const members=[{person_id:omar,role:'owner',people:{name:'Omar Abdo'}},{person_id:sara,role:'manager',people:{name:'Sara'}},{person_id:mona,role:'contributor',people:{name:'Mona'}},{person_id:vic,role:'viewer',people:{name:'Vic'}}];
+const members=[{person_id:omar,role:'owner',people:{name:'Omar Hale'}},{person_id:sara,role:'manager',people:{name:'Sara'}},{person_id:mona,role:'contributor',people:{name:'Mona'}},{person_id:vic,role:'viewer',people:{name:'Vic'}}];
 const reader=(seen=agents,rows=[],people=members)=>({rpc:async name=>{
  if(name==='company_engine_target') return {data:[{profile:companyProfile,profiles:[companyProfile,profileOf(ads),profileOf(seo)]}],error:null};
  if(name==='company_app_agents') return {data:seen,error:null};
@@ -265,25 +265,25 @@ const withLines=async(fake,lines)=>{
  assert.equal((await makeSharedSpace(await companyEngine(company),company)).state,'provided');
  fake.settings.skills.get(space).set('business-lines',businessLinesSkill(lines));
 };
-const rsLearning={slug:'rs-learning',name:'RS Learning',description:'The online platform.'};
+const pqLearning={slug:'pq-learning',name:'PQ Learning',description:'The online platform.'};
 const courses={slug:'courses',name:'Offline and live courses',description:'Workshops in Cairo.'};
 
 test('each Card is read under its line, Whole Company or a name that is not a line, and the answer carries every line', async () => {
  const fake=await engineServing(company);
  try {
-  await withLines(fake,[rsLearning,courses]);
+  await withLines(fake,[pqLearning,courses]);
   const card=fields=>fake.settings.kanban.task(fields).id;
-  const platform=card({title:'January offer',status:'todo',tenant:'rs-learning'});
+  const platform=card({title:'January offer',status:'todo',tenant:'pq-learning'});
   const whole=card({title:'Odoo invoices',status:'todo'});
   const old=card({title:'Launch ads',status:'todo',tenant:'Spring launch'});
   card({title:'Seo keywords',status:'ready',assignee:profileOf(seo),tenant:'Secret project'});
   const read=await readCompanyBoard(reader(),{company,me:omar});
   assert.equal(read.state,'found');
   const shown=Object.fromEntries(read.cards.map(found=>[found.id,found]));
-  assert.deepEqual(shown[platform].line,{kind:'line',slug:'rs-learning',name:'RS Learning'});
+  assert.deepEqual(shown[platform].line,{kind:'line',slug:'pq-learning',name:'PQ Learning'});
   assert.deepEqual(shown[whole].line,{kind:'whole'});
   assert.deepEqual(shown[old].line,{kind:'other',name:'Spring launch'});
-  assert.deepEqual(read.lines,[{slug:'rs-learning',name:'RS Learning'},{slug:'courses',name:'Offline and live courses'}]);
+  assert.deepEqual(read.lines,[{slug:'pq-learning',name:'PQ Learning'},{slug:'courses',name:'Offline and live courses'}]);
   assert.ok(!JSON.stringify(read).includes('Secret project'));
   assert.ok(!JSON.stringify(read).includes('Workshops in Cairo'),'a line\'s description stays in its Skill');
   for(const found of read.cards) assert.ok(!('project' in found),'the word Project leaves the board');
@@ -307,10 +307,10 @@ test('a Company with no lines reads no line on any Card, whatever its tenant', a
 test('a line made in settings is on the next board read, with no Card under it', async () => {
  const fake=await engineServing(company);
  try {
-  await withLines(fake,[rsLearning]);
-  assert.deepEqual((await readCompanyBoard(reader(),{company,me:omar})).lines,[{slug:'rs-learning',name:'RS Learning'}]);
-  fake.settings.skills.get(space).set('business-lines',businessLinesSkill([rsLearning,courses]));
-  assert.deepEqual((await readCompanyBoard(reader(),{company,me:omar})).lines.map(line=>line.slug),['rs-learning','courses']);
+  await withLines(fake,[pqLearning]);
+  assert.deepEqual((await readCompanyBoard(reader(),{company,me:omar})).lines,[{slug:'pq-learning',name:'PQ Learning'}]);
+  fake.settings.skills.get(space).set('business-lines',businessLinesSkill([pqLearning,courses]));
+  assert.deepEqual((await readCompanyBoard(reader(),{company,me:omar})).lines.map(line=>line.slug),['pq-learning','courses']);
  } finally { await fake.close(); }
 });
 

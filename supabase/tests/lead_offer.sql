@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(18);
--- #143. The main Agent (Lead) and one more Agent of RS Learning, and what Lead is told per Role: its person's role, the
+-- #143. The main Agent (Lead) and one more Agent of PQ Learning, and what Lead is told per Role: its person's role, the
 -- Owner's first name and the Agents that person sees, pinned once for the Run. Then the question waits in each Role's
 -- own list and only that person answers it.
 insert into public.hermes_agents(id,company_id,connection_id,name,profile,is_default)
@@ -25,11 +25,11 @@ update public.conversation_run_reservations set start_attempts=1 where conversat
 insert into public.member_agent_access(company_id,person_id,agent_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000005','f1430000-0000-0000-0000-000000000002');
 
--- The brief, per Role: the Owner sees Reach and the Owner's first name is عمر; a Manager who sees no other Agent gets
+-- The brief, per Role: the Owner sees Reach and the Owner's first name is Omar; a Manager who sees no other Agent gets
 -- none; the Contributor who sees Reach gets it; the Viewer is offered nothing (lib/lead-offer.mjs writes no offer).
 set local role service_role;
 select is(public.pin_lead_brief('e1430000-0000-0000-0000-000000000001','d1430000-0000-0000-0000-000000000001')->'role','"owner"'::jsonb,'an Owner''s brief carries their role');
-select is(public.pin_lead_brief('e1430000-0000-0000-0000-000000000001','d1430000-0000-0000-0000-000000000001')->'owner','"عمر"'::jsonb,'and the Owner''s first name');
+select is(public.pin_lead_brief('e1430000-0000-0000-0000-000000000001','d1430000-0000-0000-0000-000000000001')->'owner','"Omar"'::jsonb,'and the Owner''s first name');
 select is(public.pin_lead_brief('e1430000-0000-0000-0000-000000000001','d1430000-0000-0000-0000-000000000001')->'agents' @> '[{"name":"Reach"}]'::jsonb,true,
  'an Owner sees every Agent, the new one among them');
 select is(public.pin_lead_brief('e1430000-0000-0000-0000-000000000002','d1430000-0000-0000-0000-000000000002')->'agents' @> '[{"name":"Reach"}]'::jsonb,false,

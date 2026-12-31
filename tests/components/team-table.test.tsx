@@ -9,7 +9,7 @@ import { openRows } from './open-rows';
 import { ToastHost } from '@/app/toast';
 
 const refresh = vi.hoisted(() => ({ calls: 0 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: () => { refresh.calls += 1; }, replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: () => { refresh.calls += 1; }, replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/work/kanban' }));
 
 // #187: the Team table's switches. The main Agent is shown to all, so one switch stands beside it for the other Agent.
 const agents = [{ id: 'a-1', connection_id: 'c-1', name: 'Lead', is_default: true }, { id: 'a-2', connection_id: 'c-2', name: 'Meta Ads', is_default: false }];
@@ -59,8 +59,8 @@ test('a switch whose save throws for another reason turns back with the refusal 
  await expect.poll(() => switchOf().getAttribute('aria-checked')).toBe('false');
 });
 
-// #902: the Role that can do everything reads Administrator / أدمن in the Team table and the role's description; the old
-// name, Owner / مالك, is nowhere.
+// #902: the Role that can do everything reads Administrator in the Team table and the role's description; the old
+// name, Owner, is nowhere.
 for (const [name, seesAll, description] of [
  ['Administrator', 'Administrators see every agent', 'Sees every Agent, approves everything, and alone approves model or tool changes.'],
 ] as const) test(`the Team table and the Invite link form name the Role ${name}`, async () => {
@@ -73,7 +73,7 @@ for (const [name, seesAll, description] of [
  await expect.element(omar.getByText(name, { exact: true })).toBeVisible();
  await expect.element(omar.getByText(seesAll, { exact: true })).toBeVisible();
  expect(i18n().t(roleDescription.owner)).toBe(description);
- expect(document.body.textContent).not.toMatch(/Owner|مالك/);
+ expect(document.body.textContent).not.toMatch(/Owner/);
 });
 
 // #951: an Administrator sees each Invite link still waiting for its Person with its label, Role, maker and end; Cancel

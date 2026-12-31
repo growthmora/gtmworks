@@ -13,9 +13,9 @@ import { pageRequests } from './page-quiet';
 // holds the Engine's key or address. A board of Company A hears nothing of Company B's Engine. With the Engine's stream
 // cut the board reads again on its slow timer, and takes the stream up again when it returns. A person whose membership
 // ended stops receiving changes without reloading.
-const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000003';
+const pq='10000000-0000-0000-0000-000000000001', alder='10000000-0000-0000-0000-000000000003';
 const viewer='20000000-0000-0000-0000-000000000004';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
+const pqProfile=`co-${pq.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 // Company B's own Engine, at a loopback address of its own (its record is pointed there).
@@ -27,11 +27,11 @@ test.beforeAll(async({},testInfo)=>{
  fake=await laneHermes();
  other=await fakeHermes({host:`127.0.0.${130+lane}`,port:8642,managementPort:9119});
  await laneRunAsync(`do $$ begin
-   update public.company_engines set address='http://127.0.0.${130+lane}:8642' where id=(select engine_id from public.companies where id='${aleem}');
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
-   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','${viewer}','${ads}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+   update public.company_engines set address='http://127.0.0.${130+lane}:8642' where id=(select engine_id from public.companies where id='${alder}');
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${pq}','Ads',false,'${adsProfile}');
+   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${pq}','${viewer}','${ads}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);
 });
@@ -56,7 +56,7 @@ test('a Card moved on the Engine moves on an open board within a second, and a c
  const kanban=fake.settings.kanban;
  const card=kanban.task({title:'December ad copy',status:'ready',assignee:adsProfile});
  const seen=sockets(page);
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  await expect(inColumn(page,'ready',card.id)).toBeVisible();
  await expect.poll(()=>said(seen.frames(),message=>message.stream==='open')).toBe(true);
  let reloaded=false;
@@ -80,15 +80,15 @@ test('a Card moved on the Engine moves on an open board within a second, and a c
  // The board's socket is gtmworks's own; nothing the browser was sent on it holds the Engine's key or address.
  expect(seen.opened.length).toBeGreaterThan(0);
  for(const one of seen.opened) expect(new URL(one.url).host,one.url).toBe(new URL(page.url()).host);
- for(const leak of [fake.settings.key,fake.address,fake.managementAddress,new URL(fake.managementAddress).host,adsProfile,rsProfile,'Use the new price.'])
+ for(const leak of [fake.settings.key,fake.address,fake.managementAddress,new URL(fake.managementAddress).host,adsProfile,pqProfile,'Use the new price.'])
   expect(seen.frames().some(frame=>frame.includes(leak)),leak).toBe(false);
 });
 
 test('a board of Company A receives no change of Company B',async({page})=>{
  const seen=sockets(page);
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  await expect.poll(()=>said(seen.frames(),message=>message.stream==='open')).toBe(true);
- const theirs=other.settings.kanban.task({title:'Aleem’s own launch plan',status:'ready'});
+ const theirs=other.settings.kanban.task({title:'Alder’s own launch plan',status:'ready'});
  other.settings.kanban.move(theirs.id,'running');
  const mine=fake.settings.kanban.task({title:'Weekly report',status:'ready',assignee:adsProfile});
  await expect(inColumn(page,'ready',mine.id)).toBeVisible({timeout:1000});
@@ -96,14 +96,14 @@ test('a board of Company A receives no change of Company B',async({page})=>{
  // change for the reader's own Company comes all the same.
  await expect.poll(()=>said(seen.frames(),message=>message.changed?.includes(mine.id)===true),{timeout:1000}).toBe(true);
  expect(seen.frames().some(frame=>frame.includes(theirs.id))).toBe(false);
- await expect(board(page).getByText('Aleem’s own launch plan')).toHaveCount(0);
+ await expect(board(page).getByText('Alder’s own launch plan')).toHaveCount(0);
 });
 
 test('with the Engine\'s stream cut the board still updates on its slow timer, and takes the stream up again when it returns',async({page})=>{
  const kanban=fake.settings.kanban;
  const card=kanban.task({title:'Google Ads numbers for October',status:'ready',assignee:adsProfile});
  const seen=sockets(page);
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  // Every timer of the page from here on is the test's, so the slow read comes when the test moves the clock.
  // The words of the page's socket since the reload: the one opened before it said its own.
  const reloaded=seen.boards().length;
@@ -142,7 +142,7 @@ test('a person whose membership ended stops receiving the board\'s changes witho
  const kanban=fake.settings.kanban;
  const card=kanban.task({title:'Meta campaign for the course',status:'ready',assignee:adsProfile});
  const seen=sockets(page);
- await signIn(page,'viewer@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'viewer@example.com','/c/pq-learning/work/kanban');
  await expect(inColumn(page,'ready',card.id)).toBeVisible();
  await expect.poll(()=>said(seen.frames(),message=>message.stream==='open')).toBe(true);
  const beforeRunning=seen.frames().length;
@@ -151,7 +151,7 @@ test('a person whose membership ended stops receiving the board\'s changes witho
  // The server's own word of that change has come too (the page may have drawn it from a read of its own first), so no
  // check of the membership it made before sending it is still on its way.
  await expect.poll(()=>said(seen.frames().slice(beforeRunning),message=>message.changed?.includes(card.id)===true)).toBe(true);
- await laneRunAsync(`update public.members set removed_at=now() where company_id='${rs}' and person_id='${viewer}';`);
+ await laneRunAsync(`update public.members set removed_at=now() where company_id='${pq}' and person_id='${viewer}';`);
  try {
   // Membership is asked again before a change is sent once two seconds passed on the server's clock.
   await moveServerClockOn(2500);
@@ -160,5 +160,5 @@ test('a person whose membership ended stops receiving the board\'s changes witho
   await expect.poll(()=>seen.boards().every(one=>one.closed)).toBe(true);
   expect(said(seen.frames().slice(after),message=>message.changed?.includes(card.id)===true)).toBe(false);
   await expect(inColumn(page,'done',card.id)).toHaveCount(0);
- } finally { await laneRunAsync(`update public.members set removed_at=null where company_id='${rs}' and person_id='${viewer}';`); }
+ } finally { await laneRunAsync(`update public.members set removed_at=null where company_id='${pq}' and person_id='${viewer}';`); }
 });

@@ -7,7 +7,7 @@ servers:
   - url: /api/v1/companies/{slug}
     variables:
       slug:
-        default: rs-learning
+        default: pq-learning
 security:
   - bearerAuth: []
 paths:

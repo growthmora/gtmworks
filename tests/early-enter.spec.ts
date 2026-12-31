@@ -55,12 +55,12 @@ const onlySend=async(page:Page,before:number,text:string)=>{
 
 test('an Enter pressed before the code has loaded sends the message once it is there, with no line end, and the box is empty',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning');
- const {box,release}=await heldBack(page,`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com','/c/pq-learning');
+ const {box,release}=await heldBack(page,`/c/pq-learning/chat/${lead}`);
  await box.click(); await page.keyboard.type('Plan the launch'); await page.keyboard.press('Enter');
  await expect(box,'the Enter added no line').toHaveValue('Plan the launch');
  await release();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
  conversation=page.url().split('/').at(-1)!;
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Plan the launch',{timeout:30000});
  expect(turnsOf('Plan the launch'),'sent once, as typed').toBe(1);
@@ -70,11 +70,11 @@ test('an Enter pressed before the code has loaded sends the message once it is t
 
 test('in a new chat, words typed after an early Enter are in the box of the Conversation it opens',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning');
- const {box,release}=await heldBack(page,`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com','/c/pq-learning');
+ const {box,release}=await heldBack(page,`/c/pq-learning/chat/${lead}`);
  await box.click(); await page.keyboard.type('Draft the plan'); await page.keyboard.press('Enter'); await page.keyboard.type('And the budget');
  await release();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Draft the plan',{timeout:30000});
  expect(turnsOf('Draft the plan')).toBe(1);
  await expect(page.getByLabel('Message',{exact:true})).toHaveValue('And the budget');
@@ -82,8 +82,8 @@ test('in a new chat, words typed after an early Enter are in the box of the Conv
 
 test('words typed after an early Enter stay in the box as the next message\'s start',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning');
- const {box,release}=await heldBack(page,`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com','/c/pq-learning');
+ const {box,release}=await heldBack(page,`/c/pq-learning/conversations/${conversation}`);
  await box.click(); await page.keyboard.type('Write the post'); await page.keyboard.press('Enter'); await page.keyboard.type('Then the email');
  await release();
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Write the post',{timeout:30000});
@@ -98,7 +98,7 @@ test('words typed after an early Enter stay in the box as the next message\'s st
 
 test('an early message whose answer was lost goes back alone with its send key: Try again makes no second Turn, and the words after it come back once it is sent',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning');
+ await signIn(page,'omar@example.com','/c/pq-learning');
  // The Engine starts the Turn, but the browser never hears so: the answer is replaced with a refusal, once.
  let lost=false;
  await page.route(/\/api\/conversations/,async route=>{
@@ -106,7 +106,7 @@ test('an early message whose answer was lost goes back alone with its send key: 
   lost=true; await route.fetch();
   await route.fulfill({status:502,contentType:'application/json',body:JSON.stringify({error:'conversationHermesFailed'})});
  });
- const {box,release}=await heldBack(page,`/c/rs-learning/conversations/${conversation}`);
+ const {box,release}=await heldBack(page,`/c/pq-learning/conversations/${conversation}`);
  await box.click(); await page.keyboard.type('Book the venue'); await page.keyboard.press('Enter'); await page.keyboard.type('And the caterer');
  await release();
  const line=page.locator('.composer-error');
@@ -121,8 +121,8 @@ test('an early message whose answer was lost goes back alone with its send key: 
 
 test('Shift+Enter before the code has loaded is a new line, and nothing is sent',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning');
- const {box,release}=await heldBack(page,`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com','/c/pq-learning');
+ const {box,release}=await heldBack(page,`/c/pq-learning/conversations/${conversation}`);
  const before=sent().length;
  await box.click(); await page.keyboard.type('First line'); await page.keyboard.press('Shift+Enter'); await page.keyboard.type('second');
  await release();
@@ -132,8 +132,8 @@ test('Shift+Enter before the code has loaded is a new line, and nothing is sent'
 
 test('an Enter on an empty box before the code has loaded sends nothing afterwards',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning');
- const {box,release}=await heldBack(page,`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com','/c/pq-learning');
+ const {box,release}=await heldBack(page,`/c/pq-learning/conversations/${conversation}`);
  const before=sent().length;
  await box.click(); await page.keyboard.press('Enter');
  await release();

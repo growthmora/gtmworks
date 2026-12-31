@@ -4,7 +4,7 @@ import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 
-// #863 on the app: RS Learning transcribes with OpenAI (its voice key in every profile). The Owner opens Settings → Voice
+// #863 on the app: PQ Learning transcribes with OpenAI (its voice key in every profile). The Owner opens Settings → Voice
 // and sets the language to Automatic once, then Arabic, the model and the vocabulary: every profile of the Company (its
 // shared space, Lead's and the Writer's own) holds each value, and a reload reads them back. A Manager reads the page with
 // no control and the server refuses their save; a Contributor has no Voice page. The Writer's page has no language row.
@@ -40,7 +40,7 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const voicePage=(page:Page,email:string)=>signIn(page,email,'/c/rs-learning/settings?section=voice');
+const voicePage=(page:Page,email:string)=>signIn(page,email,'/c/pq-learning/settings?section=voice');
 const stt=(name:string)=>fake.settings.profiles.get(name)?.config?.stt??{};
 const everywhere=(read:(name:string)=>unknown)=>profiles.map(read);
 
@@ -58,9 +58,9 @@ test('the Owner sets the language to Automatic once and every profile of the Com
  await expect.poll(()=>everywhere(name=>stt(name).language)).toEqual(['ar','ar','ar']);
  await overlay.getByRole('combobox',{name:'Model'}).selectOption('gpt-4o-transcribe');
  await expect.poll(()=>everywhere(name=>stt(name).openai?.model)).toEqual(['gpt-4o-transcribe','gpt-4o-transcribe','gpt-4o-transcribe']);
- await overlay.getByRole('textbox',{name:'Vocabulary'}).fill('RS Learning, gtmworks');
+ await overlay.getByRole('textbox',{name:'Vocabulary'}).fill('PQ Learning, gtmworks');
  await overlay.getByRole('button',{name:'Save',exact:true}).click();
- await expect.poll(()=>everywhere(name=>stt(name).prompt)).toEqual(Array(3).fill('RS Learning, gtmworks'));
+ await expect.poll(()=>everywhere(name=>stt(name).prompt)).toEqual(Array(3).fill('PQ Learning, gtmworks'));
  await overlay.getByRole('switch',{name:'Silence trim'}).click();
  await expect.poll(()=>everywhere(name=>stt(name).cloud_trim_silence)).toEqual([false,false,false]);
  // No key reached the database, and a reload reads every value back from the Engine.
@@ -68,10 +68,10 @@ test('the Owner sets the language to Automatic once and every profile of the Com
  await page.reload();
  await expect(language).toHaveValue('ar');
  await expect(overlay.getByRole('combobox',{name:'Model'})).toHaveValue('gpt-4o-transcribe');
- await expect(overlay.getByRole('textbox',{name:'Vocabulary'})).toHaveValue('RS Learning, gtmworks');
+ await expect(overlay.getByRole('textbox',{name:'Vocabulary'})).toHaveValue('PQ Learning, gtmworks');
  await expect(overlay.getByRole('switch',{name:'Silence trim'})).toHaveAttribute('aria-checked','false');
  // The Writer's own page keeps its voice and speed, and has no listening language of its own.
- await page.goto(`/c/rs-learning/agents/${writer}/settings`);
+ await page.goto(`/c/pq-learning/agents/${writer}/settings`);
  await expect(page.getByRole('main').locator('#set-h-voice')).toBeVisible();
  await expect(page.locator('#set-voice-lang')).toHaveCount(0);
 });

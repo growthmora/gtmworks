@@ -9,7 +9,7 @@ const company='10000000-0000-0000-0000-000000005173', me=id(1), other=id(2), own
 const map={kind:'whiteboard',id:id(30)}, kanban={kind:'kanban',id:'launch'}, plan={kind:'plan',id:id(40)};
 /** A table's rows, the filters asked of it applied; `down` names the tables whose read fails. */
 function database({role='contributor',down=[],readers=[me,other],conversation=me,shared=true,items=[]}={}) {
- const tables={companies:[{id:company,slug:'rs',name:'RS'}],members:[{company_id:company,person_id:me,role,removed_at:null},{company_id:company,person_id:owner,role:'owner',removed_at:null}],
+ const tables={companies:[{id:company,slug:'pq',name:'PQ'}],members:[{company_id:company,person_id:me,role,removed_at:null},{company_id:company,person_id:owner,role:'owner',removed_at:null}],
   conversations:[{id:chat,company_id:company,person_id:conversation}],whiteboards:[{id:map.id,company_id:company,shared}],whiteboard_items:items};
  return {rpc:async()=>down.includes('readers')?{data:null,error:{message:'down'}}:{data:readers.map(person=>({person})),error:null},
   from:table=>{ let rows=tables[table]; const all=()=>down.includes(table)?{data:null,error:{message:'down'}}:{data:rows,error:null};

@@ -11,7 +11,7 @@ select plan(5);
 ${connectionsAsTheyStood}
 -- conversation_stop_target answered the Agent's Connection then; the migration defines it with that answer.
 drop function public.conversation_stop_target(uuid,uuid);
--- RS Learning has Lead (main) and Ads; Aleem has its own Lead and Writer. The Viewer (…04) has left RS Learning.
+-- PQ Learning has Lead (main) and Ads; Alder has its own Lead and Writer. The Viewer (…04) has left PQ Learning.
 insert into public.hermes_connections(id,company_id,owner_id,address,profile,key_encrypted,state) values
  ('f1510000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','http://localhost','backfill-1','ciphertext','connected'),
  ('f1510000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','http://localhost','backfill-2','ciphertext','connected'),

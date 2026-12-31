@@ -13,7 +13,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: 
 afterEach(() => { vi.unstubAllGlobals(); });
 const print = 'a'.repeat(64);
 const permission = (more: Partial<BoardPermission> = {}): BoardPermission => ({ id: 'p-1', writes: true, given_by: 'Omar', given_at: '2026-06-10T10:05:00Z', last_used_at: null, mine: true, shared: false, board: 'b-1', title: 'Year plan', words: 'Each Sunday', routines: [{ id: 'aaaaaa', name: 'Weekly look', state: 'holds' }], ...more });
-const choices = (more: Partial<BoardChoices> = {}): BoardChoices => ({ boards: [{ id: 'b-2', title: '', shared: true }], readers: ['Omar', 'منى'], routines: [{ id: 'aaaaaa', name: 'Weekly look', print }], ...more });
+const choices = (more: Partial<BoardChoices> = {}): BoardChoices => ({ boards: [{ id: 'b-2', title: '', shared: true }], readers: ['Omar', 'Žofie'], routines: [{ id: 'aaaaaa', name: 'Weekly look', print }], ...more });
 const answering = (permissions: BoardPermission[], { offered = choices(), adds = true, post = [200, {}] as [number, object] } = {}) => {
  const sent: unknown[] = [];
  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {

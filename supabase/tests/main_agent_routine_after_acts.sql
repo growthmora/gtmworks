@@ -3,11 +3,11 @@ create extension if not exists pgtap with schema extensions;
 select plan(12);
 -- #5424: what the main Agent set, changed or took off for an Administrator, that a Routine starts after others, becomes one row of
 -- the Activity log with that Administrator as the actor, written once by the plugin's own id for it.
--- RS Learning's Owner (…01) and Manager (…02).
+-- PQ Learning's Owner (…01) and Manager (…02).
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('b5424000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Weekly Reporter',false,'ag-b5424000000000000000000000000001'),
  ('b5424000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead',true,'co-10000000000000000000000000000001'),
- -- An Agent of R&S Consultations, another Company: real, so the refusal below is the Company boundary, not a missing row.
+ -- An Agent of P&Q Consultations, another Company: real, so the refusal below is the Company boundary, not a missing row.
  ('b5424000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',gen_random_uuid(),'Other Reporter',false,'ag-b5424000000000000000000000000002');
 create function pg_temp.act(id text, actor text, agent uuid, routine text default 'Daily plan', routine_id text default 'aabbccddeeff', did text default 'set') returns boolean language sql as
  $$select public.record_main_agent_routine_after('10000000-0000-0000-0000-000000000001',id||'123456789abcdef0123456789ab5424',('20000000-0000-0000-0000-0000000000'||actor)::uuid,agent,routine,routine_id,did,extract(epoch from now()))$$;

@@ -14,20 +14,20 @@ grant execute on function pg_temp.line_rows() to authenticated;
 set local role authenticated;
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select is(public.check_business_line('10000000-0000-0000-0000-000000000001',E'  RS Learning \n',' The online platform. '),
- jsonb_build_object('name','RS Learning','description','The online platform.'),'the Owner''s line passes, trimmed');
+select is(public.check_business_line('10000000-0000-0000-0000-000000000001',E'  PQ Learning \n',' The online platform. '),
+ jsonb_build_object('name','PQ Learning','description','The online platform.'),'the Owner''s line passes, trimmed');
 select throws_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001','  ','Platform')$$,'22023','businessLineEmpty','a name is given');
-select throws_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001','RS Learning',null)$$,'22023','businessLineEmpty','a description is given');
+select throws_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001','PQ Learning',null)$$,'22023','businessLineEmpty','a description is given');
 select throws_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001',repeat('n',41),'Platform')$$,'22023','businessLineTooLong','a name is 40 characters at most');
-select throws_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001','RS Learning',repeat('d',161))$$,'22023','businessLineTooLong','a description is 160 characters at most');
-select lives_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001',repeat('خ',40),repeat('و',160))$$,'Arabic counts by its characters');
-select throws_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001','RS Learning',E'Platform\nand more')$$,'22023','businessLineInvalid','each is one line');
-select throws_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001','RS Learning','key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789')$$,'22023','businessLineSecret','a secret is kept out');
-select lives_ok($$select public.log_business_line('10000000-0000-0000-0000-000000000001','rs-learning','RS Learning')$$,'the Owner logs the line made');
-select is(pg_temp.line_rows(),jsonb_build_array(jsonb_build_array(jsonb_build_object('slug','rs-learning','name','RS Learning'),'20000000-0000-0000-0000-000000000001',
+select throws_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001','PQ Learning',repeat('d',161))$$,'22023','businessLineTooLong','a description is 160 characters at most');
+select lives_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001',repeat('ő',40),repeat('ő',160))$$,'a letter outside ASCII counts as one character');
+select throws_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001','PQ Learning',E'Platform\nand more')$$,'22023','businessLineInvalid','each is one line');
+select throws_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001','PQ Learning','key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789')$$,'22023','businessLineSecret','a secret is kept out');
+select lives_ok($$select public.log_business_line('10000000-0000-0000-0000-000000000001','pq-learning','PQ Learning')$$,'the Owner logs the line made');
+select is(pg_temp.line_rows(),jsonb_build_array(jsonb_build_array(jsonb_build_object('slug','pq-learning','name','PQ Learning'),'20000000-0000-0000-0000-000000000001',
  (select name from public.people where id='20000000-0000-0000-0000-000000000001'))),'one log row names the slug, the name and who made it');
 select throws_ok($$select public.log_business_line('10000000-0000-0000-0000-000000000001','none','Whole')$$,'22023','businessLineInvalid','none is no slug');
-select throws_ok($$select public.log_business_line('10000000-0000-0000-0000-000000000001','RS Learning','RS Learning')$$,'22023','businessLineInvalid','a slug is lowercase parts joined by hyphens');
+select throws_ok($$select public.log_business_line('10000000-0000-0000-0000-000000000001','PQ Learning','PQ Learning')$$,'22023','businessLineInvalid','a slug is lowercase parts joined by hyphens');
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select throws_ok($$select public.check_business_line('10000000-0000-0000-0000-000000000001','Courses','Offline')$$,'42501','businessLineNotAllowed','a Manager makes no line');

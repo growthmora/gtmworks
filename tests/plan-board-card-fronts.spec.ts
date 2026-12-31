@@ -13,7 +13,7 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // a separator card and a link card (to a web page or a Plan board) divide a list and point elsewhere. First at the
 // Add-on's HTTP interface through gtmworks's gate, then as a person sees it in the browser, in English.
 const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const en=catalogues.en;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 

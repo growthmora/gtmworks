@@ -7,8 +7,8 @@ import { forgetTurns, openTurn, openTurns, openTurnsOf, sendTurn, turnEvents } f
 
 // #1486: when gtmworks's process starts again, the Turns that ran on the Engine's socket are found by asking the Engine
 // which sessions run one, and each Conversation on one is followed again from its start, with no page open.
-const rs='10000000-0000-0000-0000-000000000001';
-const profile='rs-ads';
+const pq='10000000-0000-0000-0000-000000000001';
+const profile='pq-ads';
 const agent=randomUUID();
 after(()=>forgetTurns());
 // Polled, never a fixed wait.
@@ -20,7 +20,7 @@ async function until(/** @type {()=>unknown} */ check,/** @type {string} */ what
 // sessions the Engine names, each with its Agent and the Agent's profile (supabase/tests/conversations_of_sessions.sql). Any
 // table but the Companies' refuses the server, as the real one does (#4650). `refusal`: what the function is refused with.
 const closed={code:'42501',message:'permission denied for table conversations'};
-const database=(/** @type {{id:string,session:string}[]} */ conversations,/** @type {string|string[]} */ company=rs,/** @type {{code:string,message:string}|null} */ refusal=null)=>{
+const database=(/** @type {{id:string,session:string}[]} */ conversations,/** @type {string|string[]} */ company=pq,/** @type {{code:string,message:string}|null} */ refusal=null)=>{
  const asked=/** @type {{c:string,sessions:string[]}[]} */([]);
  const companies=[company].flat().map(id=>({id})).sort((a,b)=>a.id.localeCompare(b.id));
  const chain=(/** @type {string} */ table)=>{
@@ -45,7 +45,7 @@ const database=(/** @type {{id:string,session:string}[]} */ conversations,/** @t
 };
 
 test('a Turn running when gtmworks starts again is followed from its start with no page open; a Conversation with none is not resumed',async()=>{
- const fake=await engineServing(rs);
+ const fake=await engineServing(pq);
  try {
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   const connection={address:fake.address,managementAddress:fake.managementAddress,key:fake.settings.key,profile};
@@ -61,10 +61,10 @@ test('a Turn running when gtmworks starts again is followed from its start with 
   const db=database([{id:working,session:/** @type {string} */(a.session)},{id:idle,session:/** @type {string} */(b.session)}]);
   assert.deepEqual(await resumeConversationTurns(db),{resumed:1,unread:0});
   // Only the session the Engine runs a Turn on was looked up.
-  assert.deepEqual(db.asked,[{c:rs,sessions:[a.session]}]);
+  assert.deepEqual(db.asked,[{c:pq,sessions:[a.session]}]);
   assert.ok(openTurn(working));
   // Its Agent's face shows it working again (#1485).
-  assert.deepEqual(openTurnsOf(rs).map(({conversation,agent})=>({conversation,agent})),[{conversation:working,agent}]);
+  assert.deepEqual(openTurnsOf(pq).map(({conversation,agent})=>({conversation,agent})),[{conversation:working,agent}]);
   assert.equal(openTurn(idle),null);
   fake.settings.chat.release(/** @type {any} */(live()).live);
   await until(()=>turnEvents(working,0).some(event=>event.kind==='end'),'the Turn to end');
@@ -74,7 +74,7 @@ test('a Turn running when gtmworks starts again is followed from its start with 
 
 // #4650: a refused read was dropped with no line, so nobody could see that an update left the running Turns unfollowed.
 test('a read the database refuses counts as unread, and the log names its code',async context=>{
- const fake=await engineServing(rs);
+ const fake=await engineServing(pq);
  try {
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   const connection={address:fake.address,managementAddress:fake.managementAddress,key:fake.settings.key,profile};
@@ -85,7 +85,7 @@ test('a read the database refuses counts as unread, and the log names its code',
   await until(()=>live()?.running,'the Turn to run');
   forgetTurns();
   const said=context.mock.method(console,'error',()=>{});
-  assert.deepEqual(await resumeConversationTurns(database([],rs,{code:'42501',message:'permission denied for function conversations_of_sessions'})),{resumed:0,unread:1});
+  assert.deepEqual(await resumeConversationTurns(database([],pq,{code:'42501',message:'permission denied for function conversations_of_sessions'})),{resumed:0,unread:1});
   assert.equal(said.mock.callCount(),1); assert.match(said.mock.calls[0].arguments.join(' '),/not resumed.* 42501 permission denied/);
   assert.equal(openTurn(working),null);
   fake.settings.chat.release(/** @type {any} */(live()).live);
@@ -103,7 +103,7 @@ test('every Company is swept, past the first page of them',async()=>{
 });
 
 test('the Conversations of a Company are read to the end, past the 1,000 rows one answer holds',async()=>{
- const fake=await engineServing(rs);
+ const fake=await engineServing(pq);
  try {
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   const connection={address:fake.address,managementAddress:fake.managementAddress,key:fake.settings.key,profile};

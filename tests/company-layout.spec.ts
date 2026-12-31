@@ -24,10 +24,10 @@ function pageAnswers(page: Page) {
 
 test('moving between a Company\'s pages draws no rail: the Shell stays and its marks follow the page', async ({ page }) => {
  await page.setViewportSize({ width: 1440, height: 900 });
- await signIn(page, 'manager@example.com', '/c/rs-learning/work/kanban');
+ await signIn(page, 'manager@example.com', '/c/pq-learning/work/kanban');
  await expect(page.locator('.board')).toBeVisible();
  // The first open draws the rail with the page (#3701).
- const html = await (await page.request.get('/c/rs-learning/log')).text();
+ const html = await (await page.request.get('/c/pq-learning/log')).text();
  expect(html, 'a first open draws the rail').toContain('shell-rail');
  await idle(page);
  const answers = pageAnswers(page);
@@ -36,7 +36,7 @@ test('moving between a Company\'s pages draws no rail: the Shell stays and its m
  expect(marker).toBe(true);
  for (const [entry, path, content] of [['numbers', '/numbers', '.numbers-page'], ['inbox', '/approvals', '.waiting-view']] as const) {
   await sidebar.locator(`[data-place="${entry}"]`).click();
-  await expect(page).toHaveURL(new RegExp(`/c/rs-learning${path}$`));
+  await expect(page).toHaveURL(new RegExp(`/c/pq-learning${path}$`));
   await expect(page.locator(content)).toBeVisible();
   await expect(sidebar.locator('[aria-current="page"]'), `${entry} is the current place`).toHaveAttribute('data-place', entry);
  }
@@ -49,15 +49,15 @@ test('moving between a Company\'s pages draws no rail: the Shell stays and its m
 
 test('a press paints the page\'s loading frame inside the Shell before its data arrives, and the page fills it', async ({ page }) => {
  await page.setViewportSize({ width: 1440, height: 900 });
- await signIn(page, 'manager@example.com', '/c/rs-learning/work/kanban');
+ await signIn(page, 'manager@example.com', '/c/pq-learning/work/kanban');
  await expect(page.locator('.board')).toBeVisible();
  await idle(page);
  // Every request for the Activity log (the intent's prefetch and the press) waits until the test lets it go.
  let release!: () => void;
  const held = new Promise<void>(resolve => { release = resolve; });
  const hold = async (route: Route) => { await held; await route.continue(); };
- await page.route('**/c/rs-learning/log?*', hold);
- await page.route('**/c/rs-learning/log', hold);
+ await page.route('**/c/pq-learning/log?*', hold);
+ await page.route('**/c/pq-learning/log', hold);
  try {
   await openMoreSection(page, 'log');
   const frame = page.locator('.app-content[aria-busy="true"]');
@@ -81,7 +81,7 @@ test('a press paints the page\'s loading frame inside the Shell before its data 
 });
 
 test('the sidebar\'s poll carries the recent chats and what waits on the reader, which a page move no longer draws', async ({ page }) => {
- await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/home');
  const company = '10000000-0000-0000-0000-000000000001', omar = '20000000-0000-0000-0000-000000000001';
  const answer = await (await page.request.get(`/api/sidebar?company=${company}&person=${omar}`)).json();
  expect(Array.isArray(answer.chats)).toBe(true);

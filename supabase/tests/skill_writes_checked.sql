@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(15);
 -- Review of spec #340: a skill change in an Agent's Engine profile is the Owner's or a Manager's, checked here before the
 -- Engine is written, refused for a text that looks like a secret, and logged once as a row of the Company log naming the
--- Agent and the skill. RS Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; Aleem is another Company.
+-- Agent and the skill. PQ Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; Alder is another Company.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('e1000000-0000-0000-0000-000000000071', '10000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000071', 'Mona', true, 'co-10000000000000000000000000000001'),
  ('e1000000-0000-0000-0000-000000000073', '10000000-0000-0000-0000-000000000003', 'e0000000-0000-0000-0000-000000000073', 'Sara', true, 'co-10000000000000000000000000000003');
 create function pg_temp.skill_rows() returns bigint language sql security definer as $$

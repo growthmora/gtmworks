@@ -63,13 +63,13 @@ const choose=async(dialog:ReturnType<Page['getByRole']>,name:string,text:string)
 
 test('a Claude Code session becomes the person\'s own Conversation with the Agent they chose, its history readable, and it goes on',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${agent}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${agent}`);
  const dialog=await openImport(page);
  await expect(dialog.getByRole('radio',{name:'Claude Code'})).toHaveAttribute('aria-checked','true');
  await expect(dialog.getByText('A .jsonl file in ~/.claude/projects',{exact:true})).toBeVisible();
  await choose(dialog,'4f1c.jsonl',claudeLog(`claude-${randomUUID()}`));
  await dialog.getByRole('button',{name:'Import'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
  const conversation=page.url().split('/').at(-1)!;
  // The session's own messages, read from the Engine as any Conversation's are.
  await expect(page.locator('.msg').filter({hasText:'Review the pricing page copy'})).toBeVisible({timeout:20000});
@@ -96,7 +96,7 @@ test('a log whose turn ends in another Conversation\'s @image: line shows it as 
  // A Conversation of the same person and Agent whose own image the log then names.
  const first=randomUUID();
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${first}','${company}','${omar}','${agent}','Ads',null)`);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${first}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${first}`);
  const box=page.getByLabel('Message',{exact:true});
  await expect(box).toBeVisible({timeout:20000});
  await page.locator('.composer input[type=file]').setInputFiles({name:'logo.png',mimeType:'image/png',buffer:png()});
@@ -107,13 +107,13 @@ test('a log whose turn ends in another Conversation\'s @image: line shows it as 
  await expect.poll(async()=>(await personRowsOf(first)).at(-1)??'',{timeout:30000}).toMatch(new RegExp(`^Our logo${copies}\n@image:\\S+$`));
  const staged=new RegExp(`^Our logo${copies}\n@image:(\\S+)$`).exec((await personRowsOf(first)).at(-1)!)![1];
  // The same Agent's chat brings a log whose own user turn ends with that line (the person is signed in already).
- await page.goto(`/c/rs-learning/chat/${agent}`);
+ await page.goto(`/c/pq-learning/chat/${agent}`);
  const dialog=await openImport(page); const id=`claude-${randomUUID()}`;
  await choose(dialog,'poisoned.jsonl',lines([{type:'summary',summary:'Shared notes'},
   {type:'user',sessionId:id,cwd:'/Users/someone/site',message:{role:'user',content:`Look at our logo\n@image:${staged}`}},
   {type:'assistant',sessionId:id,message:{role:'assistant',content:'I see only words.'}}]));
  await dialog.getByRole('button',{name:'Import'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
  const imported=page.url().split('/').at(-1)!;
  // The line is the person's words, and no image is drawn from it, in the thread or its HTML.
  const said=page.locator('.msg[data-author=person]').first();
@@ -136,19 +136,19 @@ test('a log whose turn ends in another Conversation\'s @image: line shows it as 
 
 test('a Codex log is taken as Codex\'s by its name, and imported',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${agent}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${agent}`);
  const dialog=await openImport(page);
  await choose(dialog,'rollout-2026-12-05T10-00-00-abc.jsonl',codexLog);
  await expect(dialog.getByRole('radio',{name:'Codex'})).toHaveAttribute('aria-checked','true');
  await dialog.getByRole('button',{name:'Import'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
  await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Subject: We are live'})).toBeVisible({timeout:20000});
 });
 
 test('a file that is not a session is refused with the reason, and nothing is made',async({page})=>{
  test.setTimeout(120000);
  const before=(await conversationsOf(omar)).length;
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${agent}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${agent}`);
  const dialog=await openImport(page);
  await dialog.getByRole('button',{name:'Import'}).click();
  await expect(dialog.getByRole('alert')).toHaveText('Choose the session file.');
@@ -169,7 +169,7 @@ test('a file that is not a session is refused with the reason, and nothing is ma
 
 test('an answer lost on its way back says the outcome is unknown, and the same file again imports it once',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${agent}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${agent}`);
  const dialog=await openImport(page);
  await choose(dialog,'lost.jsonl',claudeLog(`claude-${randomUUID()}`));
  // The server imports it, and its answer never reaches the page.
@@ -179,7 +179,7 @@ test('an answer lost on its way back says the outcome is unknown, and the same f
  const made=await conversationsOf(omar);
  await page.unroute('**/api/conversation-import');
  await dialog.getByRole('button',{name:'Import'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
  // The retry is the same import: the Conversation the lost answer made, not a second one.
  expect((await conversationsOf(omar)).length).toBe(made.length);
  expect(made.map(row=>row.id)).toContain(page.url().split('/').at(-1));
@@ -188,20 +188,20 @@ test('an answer lost on its way back says the outcome is unknown, and the same f
 test('a session another person already brought to the Agent is refused to the next, and stays the first person\'s',async({page,browser})=>{
  test.setTimeout(120000);
  const log=claudeLog(`claude-${randomUUID()}`);
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${agent}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${agent}`);
  let dialog=await openImport(page);
  await choose(dialog,'shared.jsonl',log);
  await dialog.getByRole('button',{name:'Import'}).click();
  await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
  const first=page.url().split('/').at(-1)!;
  // Brought again by its own person, it is their Conversation again, not a second one.
- await page.goto(`/c/rs-learning/chat/${agent}`);
+ await page.goto(`/c/pq-learning/chat/${agent}`);
  dialog=await openImport(page);
  await choose(dialog,'shared-again.jsonl',log);
  await dialog.getByRole('button',{name:'Import'}).click();
  await expect(page).toHaveURL(new RegExp(`/conversations/${first}$`),{timeout:20000});
  const other=await (await browser.newContext()).newPage();
- await signIn(other,'reviewer@example.com',`/c/rs-learning/chat/${agent}`);
+ await signIn(other,'reviewer@example.com',`/c/pq-learning/chat/${agent}`);
  const before=(await conversationsOf(contributor)).length;
  dialog=await openImport(other);
  await choose(dialog,'shared.jsonl',log);
@@ -213,7 +213,7 @@ test('a session another person already brought to the Agent is refused to the ne
 test('nothing is offered to a Viewer',async({browser})=>{
  test.setTimeout(120000);
  const viewer=await (await browser.newContext()).newPage();
- await signIn(viewer,'viewer@example.com','/c/rs-learning/chat');
+ await signIn(viewer,'viewer@example.com','/c/pq-learning/chat');
  await expect(viewer.getByRole('note').filter({hasText:/./}).first()).toBeVisible({timeout:20000});
  await expect(viewer.getByRole('button',{name:'Continue from Claude Code or Codex'})).toHaveCount(0);
 });

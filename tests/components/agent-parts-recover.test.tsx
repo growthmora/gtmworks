@@ -17,7 +17,7 @@ import type { Routine } from '@/lib/engine.mjs';
 import { fakeClock, nextTask, untilDrawn } from './fake-clock';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/agents/ag-1', useSearchParams: () => new URLSearchParams(), useParams: () => ({ slug: 'rs' }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq/agents/ag-1', useSearchParams: () => new URLSearchParams(), useParams: () => ({ slug: 'pq' }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -154,7 +154,7 @@ test('an Agent\'s Routines whose read is never answered say so, and what the pag
  await vi.advanceTimersByTimeAsync(60_000);
  await untilDrawn(() => says('This agent’s routines can’t be read right now.'), 'the list that could not be read');
  await list.unmount();
- const needs = await render(<AgentNeeds company="co-1" agent="ag-1" slug="rs"/>);
+ const needs = await render(<AgentNeeds company="co-1" agent="ag-1" slug="pq"/>);
  await vi.advanceTimersByTimeAsync(10);
  // The read given up on is not the one a part drawn after it shares.
  expect(reads).toHaveLength(2);
@@ -304,7 +304,7 @@ const curator = { enabled: true, paused: false, intervalHours: 24, lastRunAt: nu
 const working = <AgentWorking key="part" company="co-1" agent="ag-1" name="Lead" owner/>;
 const safety = <AgentSafety key="part" company="co-1" agent="ag-1" name="Lead" owner/>;
 const memory = (agent = 'ag-1') => <AgentMemoryWorks company="co-1" agent={agent} name="Lead" owner/>;
-const learning = (agent = 'ag-1') => <AgentLearning company="co-1" agent={agent} name="Lead" chatHref="/c/rs/chat/ag-1" lastChatHref={null} writer={false} manager>{null}</AgentLearning>;
+const learning = (agent = 'ag-1') => <AgentLearning company="co-1" agent={agent} name="Lead" chatHref="/c/pq/chat/ag-1" lastChatHref={null} writer={false} manager>{null}</AgentLearning>;
 const trying = 'Trying again…';
 const settle = async () => { for (let task = 0; task < 5; task++) await nextTask(); };
 const tryAgains = () => [...document.querySelectorAll<HTMLButtonElement>('[role="alert"] button')].filter(one => one.textContent === 'Try again');

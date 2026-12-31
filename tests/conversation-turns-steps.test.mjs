@@ -129,7 +129,7 @@ test('a failed Step carries the first line of the Engine\'s error, and a failed 
  await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
  fake.settings.chat.tools.set('vision_analyze',{run:()=>({success:false,error:"sandbox returned non-image data for '/opt/data/work/plan.png'\nthe second line is not the row's"})});
  fake.settings.chat.tools.set('read_file',{run:()=>({success:false})});
- await sendTurn({conversation,text:'CALL vision_analyze {"prompt":"اقرأ الخطة"}\nCALL read_file {"path":"gone.md"}\nREPLY Tried.'});
+ await sendTurn({conversation,text:'CALL vision_analyze {"prompt":"Read the plan"}\nCALL read_file {"path":"gone.md"}\nREPLY Tried.'});
  await ended(conversation);
  const steps=turnEvents(conversation,0).filter(event=>event.kind==='step'&&event.step.state==='failed').map(event=>event.step);
  assert.deepEqual(steps.map(step=>[step.tool,step.error??null]),[

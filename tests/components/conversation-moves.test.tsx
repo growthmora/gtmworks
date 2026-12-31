@@ -13,7 +13,7 @@ import '@/app/shell.css';
 import '@/app/globals.css';
 import '@/app/conversation.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
@@ -60,7 +60,7 @@ const open = async (messages: Messages, { width = 1440 }: { width?: number } = {
  const id = `cv-moves-${++opens}`;
  const frame: ConversationRecord = { conversation: { id, agent_id: null, agent_name: 'Mira', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
  const screen = await render(<div className="gw" style={{ height: '800px' }}><>
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView>
+  <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView>
  </></div>);
  const transcript = () => screen.container.querySelector<HTMLElement>('.transcript')!;
  await expect.poll(() => screen.container.querySelectorAll('[data-prompt]').length).toBeGreaterThan(0);
@@ -352,7 +352,7 @@ test('a Conversation at its end keeps it when the transcript changes size, and a
  const id = `cv-end-${++opens}`;
  const frame: ConversationRecord = { conversation: { id, agent_id: null, agent_name: 'Mira', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
  const tree = (height: number) => <div className="gw" style={{ height: `${height}px` }}><>
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView></></div>;
+  <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView></></div>;
  const screen = await render(tree(800));
  // The transcript, not the placeholder drawn in its place while the messages are read (both are `.transcript`).
  const view = () => screen.container.querySelector<HTMLElement>('.transcript:not(.sk-hold)')!;
@@ -404,7 +404,7 @@ test('a scroll event a size change made is not the person scrolling, and the end
  const id = `cv-size-${++opens}`;
  const frame: ConversationRecord = { conversation: { id, agent_id: null, agent_name: 'Mira', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
  const screen = await render(<div className="gw" style={{ height: '800px' }}><>
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView></></div>);
+  <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView></></div>);
  const transcript = () => screen.container.querySelector<HTMLElement>('.transcript:not(.sk-hold)')!;
  const fromEnd = () => { const each = transcript(); return each.scrollHeight - each.scrollTop - each.clientHeight; };
  await expect.poll(() => transcript().querySelectorAll('.turns > li').length).toBe(4);
@@ -427,7 +427,7 @@ test('a jump to the latest prompt that lands on the end the view is already at k
  const id = `cv-end-mark-${++opens}`;
  const frame: ConversationRecord = { conversation: { id, agent_id: null, agent_name: 'Mira', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
  const screen = await render(<div className="gw" style={{ height: '800px' }}><>
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView></></div>);
+  <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView></></div>);
  const view = () => screen.container.querySelector<HTMLElement>('.transcript:not(.sk-hold)')!;
  const fromEnd = () => { const each = view(); return each.scrollHeight - each.scrollTop - each.clientHeight; };
  const turns = () => view().querySelectorAll('.turns > li').length;

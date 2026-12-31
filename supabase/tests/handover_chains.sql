@@ -1,8 +1,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(36);
--- #477 (decision 0057): an asked Agent hands on. RS Learning has Lead (the main one, on the Company's profile), Writer,
--- Ads and Critic, each on its own profile; Aleem has an Ads of its own, which is never a target here. The Owner talks
+-- #477 (decision 0057): an asked Agent hands on. PQ Learning has Lead (the main one, on the Company's profile), Writer,
+-- Ads and Critic, each on its own profile; Alder has an Ads of its own, which is never a target here. The Owner talks
 -- to Writer in a Conversation; in the "launch" team channel the Contributor (3) and the Viewer (4) work with Writer
 -- alone, and Member 1 (the Owner) is not in it.
 -- The old board's part of this test left with its tables (#1296): the handovers are kept as rows, with no call that makes them.
@@ -132,7 +132,7 @@ insert into public.member_agent_access(company_id,person_id,agent_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a4770000-0000-0000-0000-000000000013'),
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000004','a4770000-0000-0000-0000-000000000013');
 insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key) values
- ('10000000-0000-0000-0000-000000000001','c4770000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000003','مراجع','@Writer write the launch post',gen_random_uuid());
+ ('10000000-0000-0000-0000-000000000001','c4770000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000003','Rita','@Writer write the launch post',gen_random_uuid());
 select set_config('test.message',(select id::text from public.channel_messages where channel_id='c4770000-0000-0000-0000-000000000002'),true);
 insert into public.channel_runs(message_id,ordinal,company_id,channel_id,agent_id,agent_name,session,input,run_id,profile,attempts,attempted_at) values
  (current_setting('test.message')::bigint,1,'10000000-0000-0000-0000-000000000001','c4770000-0000-0000-0000-000000000002','a4770000-0000-0000-0000-000000000013','Writer',gen_random_uuid(),'write','run-channel-writer','ag-a4770000000000000000000000000013',1,now());

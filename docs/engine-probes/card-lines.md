@@ -11,7 +11,7 @@ the image `scripts/engine-template.yml` pins, unmodified, with this release's `s
 gtmworks's plugin mounted as an install mounts them.
 
 Run it again with `sh docs/engine-probes/card-lines/run.sh` (about a minute and a half, no Work sandbox). The shared
-space, the business-lines Skill with two lines (`rs-learning`, `live-courses`), each line's own Skill, Lead's profile
+space, the business-lines Skill with two lines (`pq-learning`, `live-courses`), each line's own Skill, Lead's profile
 with this release's starting text and an Agent's profile are made by gtmworks's own code (`lib/engine/skills.mjs`,
 `lib/business-lines-skill.mjs`, `lib/engine/agents.mjs`, `lib/company-profiles.mjs`); the three Cards a person gives the
 Agent are made by `lib/engine/board.mjs` `makeCard`, as New card makes them, and the corrections by the plugin's line
@@ -26,8 +26,8 @@ real model follows the rule is what Omar's count after two weeks measures (secti
 | Question | Answer |
 | --- | --- |
 | 1. Is the business-lines Skill in every session, with nobody naming it? | **Yes.** A Run of Lead and a Run of another Agent each carry the Skill's picking rule and its lines, and so does each Card's worker. Lead's request also carries its own starting text, and `kanban_create`'s `tenant` field ("Optional namespace for multi-project isolation. Defaults to HERMES_TENANT env if set."). This is the check of #1155 (`locked-skills.md`) made again with the Skill holding two real lines. |
-| 2. Does a Card Lead makes from a Conversation sit under the line it picks? | **Yes, for the line the model names.** The choice itself is the probe's (the fake model), so this shows the Engine keeps it, not that a model picks well. A line-specific request whose `kanban_create` names `tenant: rs-learning` makes one Card with that tenant, made by Lead's profile (`created_by: co-…`). Whole-Company work (the Odoo sync) with no tenant named makes a Card with none. An unclear request answered with one question makes no Card; the person's answer in the same Conversation makes it under `live-courses`. A Diagnosis's weak point of `rs-learning` makes its Card under `rs-learning`. |
-| 3. Does a Card made by a worker take its Card's line? | **Yes.** The worker of an `rs-learning` Card makes a Card that names no tenant: it carries `rs-learning`. One that names `live-courses` keeps `live-courses`. The worker of a `live-courses` Card, its Run open at the same time, makes `live-courses` Cards. The worker of a whole-Company Card makes whole-Company Cards. **An empty tenant is no tenant**: a Card the `rs-learning` worker makes with `tenant: ""` carries `rs-learning`, so a worker on a line's Card cannot put a Card under Whole Company; a person moves it with the line change (#1162), which is counted (#1232). |
+| 2. Does a Card Lead makes from a Conversation sit under the line it picks? | **Yes, for the line the model names.** The choice itself is the probe's (the fake model), so this shows the Engine keeps it, not that a model picks well. A line-specific request whose `kanban_create` names `tenant: pq-learning` makes one Card with that tenant, made by Lead's profile (`created_by: co-…`). Whole-Company work (the Odoo sync) with no tenant named makes a Card with none. An unclear request answered with one question makes no Card; the person's answer in the same Conversation makes it under `live-courses`. A Diagnosis's weak point of `pq-learning` makes its Card under `pq-learning`. |
+| 3. Does a Card made by a worker take its Card's line? | **Yes.** The worker of an `pq-learning` Card makes a Card that names no tenant: it carries `pq-learning`. One that names `live-courses` keeps `live-courses`. The worker of a `live-courses` Card, its Run open at the same time, makes `live-courses` Cards. The worker of a whole-Company Card makes whole-Company Cards. **An empty tenant is no tenant**: a Card the `pq-learning` worker makes with `tenant: ""` carries `pq-learning`, so a worker on a line's Card cannot put a Card under Whole Company; a person moves it with the line change (#1162), which is counted (#1232). |
 | 4. Is the 90% measure a count? | **Yes** (section 3). On the probe's board: 12 Cards, 9 made by an Agent and 3 by gtmworks for a person (`created_by: dashboard`); one Agent-made Card corrected twice counts once; the 2 Agent-made Cards left under Whole Company and never corrected are the sample, drawn the same again with the same seed. |
 
 # 1. The Engine's behaviour, and where it is in its source
@@ -95,21 +95,21 @@ reaches its Engines; ADR 0018), pipe it: `node --input-type=module - --from … 
 ```
 engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
 managed configuration: this release's scripts/engine-managed.yml (skills.auto_load [company-knowledge, business-lines], the kanban toolset on every Agent); gtmworks's plugin mounted read-only
-the Company: cs-11111111111111111111111111111111 holds business-lines with rs-learning and live-courses, and line-rs-learning, line-live-courses; Lead co-111… with this release's starting text (lib/company-profiles.mjs leadSoul) and ag-aaa…, made by lib/engine/agents.mjs
+the Company: cs-11111111111111111111111111111111 holds business-lines with pq-learning and live-courses, and line-pq-learning, line-live-courses; Lead co-111… with this release's starting text (lib/company-profiles.mjs leadSoul) and ag-aaa…, made by lib/engine/agents.mjs
 question 1: Lead's Run completed: its request carries the picking rule true, the lines true, its starting text true, and kanban_create's tenant field true
 question 1: ag-aaa…'s Run completed: its request carries the picking rule true, the lines true, Lead's starting text false
 YES question 1: the business-lines Skill, with every line and the picking rule, is in the session of Lead and of another Agent without anyone telling them; Lead's tools take a tenant
-question 2: a line-specific request: Run completed; Cards made 1, tenant "rs-learning", made by co-111…
+question 2: a line-specific request: Run completed; Cards made 1, tenant "pq-learning", made by co-111…
 question 2: whole-Company work: Run completed; Cards made 1, tenant null
-question 2: an unclear request: Run completed, Lead answers "Which line is this video for: RS Learning (the platform) or the live courses?"; Cards made 0
+question 2: an unclear request: Run completed, Lead answers "Which line is this video for: PQ Learning (the platform) or the live courses?"; Cards made 0
 question 2: the person's answer in the same Conversation: Run completed; Cards made 1, tenant "live-courses"
-question 2: a Diagnosis's weak point of a line: Run completed; Cards made 1, tenant "rs-learning"
+question 2: a Diagnosis's weak point of a line: Run completed; Cards made 1, tenant "pq-learning"
 YES question 2: a Card Lead makes from a Conversation carries the slug it names as its tenant, and none when it names none (whole-Company work); a turn that asks the person first makes no Card, and the answer's turn makes it under the line; a weak point's Card carries the weak point's line
-question 3: three Cards made by gtmworks's own call, given to ag-aaa…: tenants "rs-learning", "live-courses", null; made by "dashboard"
-question 3: the parents' workers ended ["done","done","done"]; their sessions carried the picking rule true; the rs-learning and live-courses workers' Runs were open at the same time true ([1796187003,1796187022] and [1796187003,1796187023], in seconds)
-  a Card made on the rs-learning Card, naming no tenant: tenant "rs-learning", made by ag-aaa…
-  a Card made on the rs-learning Card, naming live-courses: tenant "live-courses", made by ag-aaa…
-  a Card made on the rs-learning Card, naming an empty tenant: tenant "rs-learning", made by ag-aaa…
+question 3: three Cards made by gtmworks's own call, given to ag-aaa…: tenants "pq-learning", "live-courses", null; made by "dashboard"
+question 3: the parents' workers ended ["done","done","done"]; their sessions carried the picking rule true; the pq-learning and live-courses workers' Runs were open at the same time true ([1796187003,1796187022] and [1796187003,1796187023], in seconds)
+  a Card made on the pq-learning Card, naming no tenant: tenant "pq-learning", made by ag-aaa…
+  a Card made on the pq-learning Card, naming live-courses: tenant "live-courses", made by ag-aaa…
+  a Card made on the pq-learning Card, naming an empty tenant: tenant "pq-learning", made by ag-aaa…
   a Card made on the live-courses Card, naming no tenant, beside the first: tenant "live-courses", made by ag-aaa…
   a Card made on the whole-Company Card, naming no tenant: tenant null, made by ag-aaa…
 YES question 3: the worker is started with its Card's tenant, and a Card it makes takes that tenant unless it names another; two workers side by side keep their own; a worker on a whole-Company Card makes whole-Company Cards. An empty tenant is no tenant, so a worker on a line's Card cannot put a Card under Whole Company

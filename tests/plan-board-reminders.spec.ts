@@ -9,7 +9,7 @@ import { signIn } from './sign-in';
 // reminder set nearer to the due date than one that came already comes too, once; and a person sent their notifications by
 // email about once an hour is sent a reminder before the due date it is of, never after it.
 const people={manager:'20000000-0000-0000-0000-000000000002'};
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const minutes=60_000, hour=60*minutes;
 
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });

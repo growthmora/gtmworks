@@ -40,7 +40,7 @@ const panelOf=(page:Page)=>page.getByRole('tabpanel',{name:'Tools'});
 
 test('an Administrator sets how an Agent asks first and what it keeps away from, the Engine keeps each, and each is logged once',async({page})=>{
  const {id,profile,name}=await scout();
- await signIn(page,'omar@example.com',`/c/rs-learning/agents/${id}/tools`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/agents/${id}/tools`);
  const panel=panelOf(page);
  await expect(panel.getByRole('heading',{name:'Before a risky step'})).toBeVisible();
  // The Engine's own defaults on a fresh profile.
@@ -109,7 +109,7 @@ test('an Administrator sets how an Agent asks first and what it keeps away from,
 
 test('a command added on a page opened before another Administrator added theirs keeps both, and the page shows both',async({page})=>{
  const {id,profile}=await scout({approvals:{deny:['git push --force*']}});
- await signIn(page,'omar@example.com',`/c/rs-learning/agents/${id}/tools`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/agents/${id}/tools`);
  const never=panelOf(page).getByRole('group',{name:'Never run, whatever the mode'});
  await expect(never.getByRole('listitem')).toHaveText(['git push --force*']);
  // Another Administrator's change, after this page read the list.
@@ -123,7 +123,7 @@ test('a Manager and a Viewer read how an Agent asks first and change nothing; ev
  const {id,profile}=await scout({approvals:{mode:'manual',deny:['git push --force*']},security:{website_blocklist:{enabled:true,domains:['pastebin.com']}}});
  await access(manager,id); await access(viewer,id);
  for(const who of ['manager@example.com','viewer@example.com']) {
-  await signIn(page,who,`/c/rs-learning/agents/${id}/tools`);
+  await signIn(page,who,`/c/pq-learning/agents/${id}/tools`);
   const panel=panelOf(page);
   const modes=panel.getByRole('radiogroup',{name:'Approval mode'});
   await expect(modes.getByRole('radio',{name:/Ask every time/})).toHaveAttribute('aria-checked','true');
@@ -141,7 +141,7 @@ test('a Manager and a Viewer read how an Agent asks first and change nothing; ev
   await page.context().clearCookies();
  }
  // An Administrator too: the keys the Tools tab does not draw stay gtmworks's own.
- await signIn(page,'omar@example.com',`/c/rs-learning/agents/${id}/tools`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/agents/${id}/tools`);
  for(const [setting,value] of [['approvals.unattended_mode','deny'],['approvals.cron_mode','deny'],['approvals.timeout',5],['security.allow_private_urls',true],['security.website_blocklist.shared_files',['/etc/passwd']]] as const) {
   const asked=await page.request.post('/api/agent-settings',{data:{company,agent:id,setting,value}});
   expect(asked.status(),setting).toBe(403);

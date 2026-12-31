@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 // words, keeping and stopping with a reason at three widths; a change and an agreement at once; what a page may say of itself; and a
 // Viewer. What a state is worked out from is whiteboard-agreement.test.mjs's, the rights supabase/tests/whiteboard_marks.sql's, and
 // each press and word of the panel components/whiteboard-agreement.test.tsx's.
-const list = '/c/rs-learning/work/whiteboards'; const company = '10000000-0000-0000-0000-000000000001'; const [omar, manager] = ['20000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002'];
+const list = '/c/pq-learning/work/whiteboards'; const company = '10000000-0000-0000-0000-000000000001'; const [omar, manager] = ['20000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002'];
 test.beforeAll(({}, testInfo) => { freshSeed(testInfo); });
 
 type Item = { id: string, data: { title?: string }, marks?: { id: number, how: string, by: string, at: string, title?: string }[] };

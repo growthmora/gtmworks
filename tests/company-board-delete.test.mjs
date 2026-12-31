@@ -23,7 +23,7 @@ const reader=(logs=[],{failLog=false}={})=>({rpc:async(name,args)=>{
  if(name==='log_task_deleted') { if(failLog) return {data:null,error:{message:'down'}}; logs.push(args); return {data:null,error:null}; }
  return {data:null,error:{message:`unexpected ${name}`}};
 },from:table=>{
- const answer=table==='kanban_cards'?[]:table==='members'?[{person_id:me,role:'manager',people:{name:'Omar Abdo'}}]:null;
+ const answer=table==='kanban_cards'?[]:table==='members'?[{person_id:me,role:'manager',people:{name:'Omar Hale'}}]:null;
  const read={select:()=>read,eq:()=>read,not:()=>read,is:()=>read,then:(done,failed)=>Promise.resolve(answer?{data:answer,error:null}:{data:null,error:{message:`unexpected ${table}`}}).then(done,failed)};
  return read;
 }});
@@ -37,7 +37,7 @@ test('Tasks are deleted one call each on the Engine, with their comments, Runs a
  try {
   const kanban=fake.settings.kanban;
   const [a,b,c]=['December ads','Landing page copy','Ramadan ideas'].map(title=>kanban.task({title,status:'ready',assignee:profileOf(ads)}).id);
-  kanban.comment(a,'Omar Abdo','Looks good');
+  kanban.comment(a,'Omar Hale','Looks good');
   kanban.run(a,{profile:profileOf(ads)});
   kanban.link(a,b);
   const logs=[];

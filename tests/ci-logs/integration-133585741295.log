@@ -36,15 +36,15 @@
 [excerpt: lines omitted]
 2026-11-16T20:24:06.6431914Z [evidence] POST http://127.0.0.1:64021/auth/v1/token?grant_type=password -> 200
 2026-11-16T20:24:06.8294791Z [evidence] POST https://app.gtmworks.test/api/recent-cards -> 200
-2026-11-16T20:24:07.0870314Z [evidence] request failed: POST https://app.gtmworks.test/c/rs-learning/settings/members net::ERR_FAILED
+2026-11-16T20:24:07.0870314Z [evidence] request failed: POST https://app.gtmworks.test/c/pq-learning/settings/members net::ERR_FAILED
 2026-11-16T20:24:07.0873220Z [evidence] console error: Failed to load resource: net::ERR_FAILED
-2026-11-16T20:24:07.0938721Z [WebServer] {"event":"client_error","at":"2026-11-16T20:24:07.092Z","source":"server-action","path":"/c/rs-learning/settings/members","stage":null,"status":null,"code":null,"digest":null,"message":"Failed to fetch","stack":"TypeError: Failed to fetch\n    at window.fetch (https://app.gtmworks.test/_next/static/chunks/app/not-found-d74da498dc514ef5.js:1:516)\n    at win
+2026-11-16T20:24:07.0938721Z [WebServer] {"event":"client_error","at":"2026-11-16T20:24:07.092Z","source":"server-action","path":"/c/pq-learning/settings/members","stage":null,"status":null,"code":null,"digest":null,"message":"Failed to fetch","stack":"TypeError: Failed to fetch\n    at window.fetch (https://app.gtmworks.test/_next/static/chunks/app/not-found-d74da498dc514ef5.js:1:516)\n    at win
 2026-11-16T20:24:07.1059106Z [evidence] POST https://app.gtmworks.test/api/client-errors -> 204
 2026-11-16T20:24:07.1225077Z [evidence] console error: TypeError: Failed to fetch
 2026-11-16T20:24:07.1226215Z     at window.fetch (https://app.gtmworks.test/_next/static/chunks/app/not-found-d74da498dc514ef5.js:1:516)
 2026-11-16T20:24:07.1227359Z     at window.fetch (https://app.gtmworks.test/_next/static/chunks/app/layout-e563acf0ea6e2d48.js:1:11975)
 2026-11-16T20:24:07.1228348Z     at M (https://app.gtmworks.test/_next/static/chunks/1255-3935578cb14f2052.js:1:29880)
-2026-11-16T20:24:07.1284411Z [WebServer] {"event":"client_error","at":"2026-11-16T20:24:07.127Z","source":"error-page","path":"/c/rs-learning/settings/members","stage":null,"status":null,"code":null,"digest":null,"message":"Failed to fetch","stack":"TypeError: Failed to fetch\n    at window.fetch (https://app.gtmworks.test/_next/static/chunks/app/not-found-d74da498dc514ef5.js:1:516)\n    at window
+2026-11-16T20:24:07.1284411Z [WebServer] {"event":"client_error","at":"2026-11-16T20:24:07.127Z","source":"error-page","path":"/c/pq-learning/settings/members","stage":null,"status":null,"code":null,"digest":null,"message":"Failed to fetch","stack":"TypeError: Failed to fetch\n    at window.fetch (https://app.gtmworks.test/_next/static/chunks/app/not-found-d74da498dc514ef5.js:1:516)\n    at window
 2026-11-16T20:24:07.1341502Z   ✓  6 tests/proxy/production-shape.spec.ts:87:5 › a server action whose request fails shows an error and reports it (723ms)
 2026-11-16T20:24:07.2588973Z [WebServer] {"event":"client_error","at":"2026-11-16T20:24:07.257Z","source":"promise","path":"/sign-in","stage":null,"status":null,"code":null,"digest":null,"message":"forced failure","stack":"Error: forced failure\n    at eval (eval at evaluate (:370:30), <anonymous>:2:25)\n    at UtilityScript.evaluate (<anonymous>:372:16)\n    at UtilityScript.<anonymous> (<anonymo
 2026-11-16T20:24:07.2660795Z   ✓  7 tests/proxy/production-shape.spec.ts:99:5 › a rejection nobody handled is shown on the page (125ms)

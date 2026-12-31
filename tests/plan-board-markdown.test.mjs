@@ -38,7 +38,7 @@ test('inline Markdown reads as bold, italic, struck, code and links, and a link 
 
 test('a mention, an emoji and an image read back as what the editor wrote (#1373)',()=>{
  const person='20000000-0000-0000-0000-000000000002', file='71000000-0000-4000-8000-000000000001';
- assert.deepEqual(read(`Ask [@مدير](mention:${person}) 🎉`),[paragraph(text('Ask '),{kind:'mention',person,name:'مدير'},text(' 🎉'))]);
+ assert.deepEqual(read(`Ask [@Marta](mention:${person}) 🎉`),[paragraph(text('Ask '),{kind:'mention',person,name:'Marta'},text(' 🎉'))]);
  // An image the card holds is under the Add-on's own address.
  assert.deepEqual(read(`![cover.png](files/${file})`),[paragraph({kind:'image',src:`files/${file}`,alt:'cover.png'})]);
  // One on the web is not loaded (its host would learn who reads the board, and when): it is the text it was.

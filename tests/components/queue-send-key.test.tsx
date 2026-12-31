@@ -5,7 +5,7 @@ import { ConversationComposer } from '@/app/conversation/composer';
 import { readQueue } from '@/app/conversation/queue-store';
 import { untilDrawn } from './fake-clock';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-key', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/conversations/cv-key', useSearchParams: () => new URLSearchParams() }));
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
 
 // #3696: a message whose send answer was lost may have started its Turn on the Engine, so the same message sent again goes

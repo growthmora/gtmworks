@@ -20,7 +20,7 @@ const read = (spend: { currency: string, value: string }[]): AdSpend => ({ state
  current: { since: '2026-12-16', until: '2026-12-22', state: 'read', at: Date.now() / 1000, spend },
  previous: { since: '2026-12-09', until: '2026-12-15', state: 'read', at: Date.now() / 1000, spend: [{ currency: 'EGP', value: '900.00' }] } });
 const egp = [{ currency: 'EGP', value: '1234.56' }];
-const shop = { id: '1', name: 'متجر', business: 'Example', currency: 'EGP', usable: true, reason: null };
+const shop = { id: '1', name: 'Corner shop', business: 'Example', currency: 'EGP', usable: true, reason: null };
 const other = { id: '2', name: 'Another business', business: '', currency: 'USD', usable: true, reason: null };
 const closed = { id: '3', name: 'Old', business: '', currency: 'EGP', usable: false, reason: 'The account is closed.' };
 /** Each ask's answer in turn, the last one again; `asked` holds what was asked. */
@@ -109,7 +109,7 @@ for (const width of [390, 1440]) test(`an Administrator picks the accounts that 
  const screen = await render(tile());
  await screen.getByRole('button', { name: 'Choose ad accounts' }).click();
  const dialog = screen.getByRole('dialog', { name: 'This Company’s ad accounts' });
- const box = dialog.getByRole('checkbox', { name: /متجر/ });
+ const box = dialog.getByRole('checkbox', { name: /Corner shop/ });
  await expect.element(box).not.toBeChecked();
  await expect.element(dialog.getByRole('checkbox', { name: /Old/ })).toBeDisabled();
  await expect.element(dialog.getByText('Can’t be read: The account is closed.')).toBeVisible();
@@ -136,7 +136,7 @@ test('a refused save keeps the choice open and says so', async () => {
  await screen.getByRole('button', { name: 'Choose ad accounts' }).click();
  await screen.getByRole('button', { name: 'Save' }).click();
  await expect.element(screen.getByText('The accounts were not saved. Try again.')).toBeVisible();
- await expect.element(screen.getByRole('checkbox', { name: /متجر/ })).toBeChecked();
+ await expect.element(screen.getByRole('checkbox', { name: /Corner shop/ })).toBeChecked();
 });
 
 test('an account picked before that no sign-in lists stays ticked until it is taken off, and a sign-in not read is said', async () => {

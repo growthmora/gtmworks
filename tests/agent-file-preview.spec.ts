@@ -59,7 +59,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 async function openFiles(page:Page,email:string) {
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,email,`/c/rs-learning/chat/${agent}`);
+ await signIn(page,email,`/c/pq-learning/chat/${agent}`);
  const details=page.getByRole('complementary',{name:'Details: Librarian',exact:true});
  await expect(details).toBeVisible();
  await details.getByRole('tab',{name:'Files',exact:true}).click();
@@ -102,7 +102,7 @@ test('the Owner opens a file\'s preview with the keyboard on Download, and close
 // closes only the preview, with the keyboard back on the row; the next Escape closes the details onto the title pill.
 test('at 390 wide Escape on a preview closes only the preview, and the next Escape closes the details',async({page})=>{
  await page.setViewportSize({width:390,height:844});
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${agent}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${agent}`);
  const pill=page.locator('.chat__top .dp-toggle');
  await pill.click();
  const details=page.getByRole('complementary',{name:'Details: Librarian',exact:true});
@@ -134,7 +134,7 @@ test('a PNG is drawn, an SVG is never drawn, a CSV is a table, and a long file s
  await row(library,'shot.png').click();
  const picture=dialog(page).getByRole('img',{name:'shot.png'});
  await expect(picture).toBeVisible();
- await expect(picture).toHaveAttribute('src',`/c/rs-learning/agent-files/${agent}?name=shot.png`);
+ await expect(picture).toHaveAttribute('src',`/c/pq-learning/agent-files/${agent}?name=shot.png`);
  await dialog(page).getByRole('button',{name:'Close',exact:true}).click();
  await expect(dialog(page)).toBeHidden();
  // The vector image shows only its icon and Download: the answer carries no content of it.
@@ -167,7 +167,7 @@ test('Download in the dialog saves the row\'s own file, with the toast drawn ins
  const library=await openFiles(page,'omar@example.com');
  await row(library,'brief.md').click();
  const download=dialog(page).getByRole('link',{name:'Download',exact:true});
- await expect(download).toHaveAttribute('href',`/c/rs-learning/agent-files/${agent}?name=brief.md`);
+ await expect(download).toHaveAttribute('href',`/c/pq-learning/agent-files/${agent}?name=brief.md`);
  await download.click();
  // The reference moves a toast raised while a dialog is open into that dialog, so it stays visible over it.
  await expect(dialog(page).locator('.toast')).toContainText('Downloading “brief.md”');
@@ -181,7 +181,7 @@ test('a Contributor and a Viewer get no content from the read route',async({page
  for(const email of ['reviewer@example.com','viewer@example.com']) {
   await page.context().clearCookies();
   await page.setViewportSize({width:1440,height:900});
-  await signIn(page,email,`/c/rs-learning/chat/${agent}`);
+  await signIn(page,email,`/c/pq-learning/chat/${agent}`);
   const details=page.getByRole('complementary',{name:'Details: Librarian',exact:true});
   await expect(details).toBeVisible();
   await details.getByRole('tab',{name:'Files',exact:true}).click();

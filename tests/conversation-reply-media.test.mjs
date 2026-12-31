@@ -25,8 +25,8 @@ const read=text=>pageMessages([{role:'user',content:'show me',...at()},{role:'as
 const reply=text=>read(text).find(message=>message.author==='agent');
 
 test('a shared-folder image named by its path in backticks is a file of the reply, an image, and its path is not in the words',()=>{
- const message=reply(`جرب كدا:\n\`/work/${space}/marketing/designs/2026-12-10/trial/ai-standards-1.png\`\n\`/work/${space}/marketing/designs/2026-12-10/trial/ai-standards-2.png\``);
- assert.equal(message.body,'جرب كدا:');
+ const message=reply(`Try this:\n\`/work/${space}/marketing/designs/2026-12-10/trial/ai-standards-1.png\`\n\`/work/${space}/marketing/designs/2026-12-10/trial/ai-standards-2.png\``);
+ assert.equal(message.body,'Try this:');
  assert.deepEqual(message.files.map(({name,image,media,state})=>({name,image,media,state})),[
   {name:'ai-standards-1.png',image:true,media:undefined,state:undefined},{name:'ai-standards-2.png',image:true,media:undefined,state:undefined}]);
  assert.deepEqual(message.missed??[],[]);
@@ -61,11 +61,11 @@ test('a file handed over beside a call is drawn with the reply that ends the Tur
 // #4567: a voice note is read from the row of the tool that recorded it, with the words its call carried.
 test('a voice note is drawn first among its reply\'s files, with its words, and stays when the Turn was stopped after it',()=>{
  const asked={role:'user',content:'by voice',...at()};
- const call={role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id:'v1',type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:'gtmworks_voice_note',arguments:{text:'تلات حاجات النهارده'}})}}],...at()};
+ const call={role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id:'v1',type:'function',function:{name:'tool_call',arguments:JSON.stringify({name:'gtmworks_voice_note',arguments:{text:'Three things today'}})}}],...at()};
  const told={role:'tool',tool_call_id:'v1',tool_name:'gtmworks_voice_note',content:JSON.stringify({success:true,voice_note:['tts_1.mp3','../auth.json']}),...at()};
  const answers=end=>pageMessages([asked,call,told,end],[],[],'Lead',{profile,socket:true},true).findLast(message=>message.author==='agent');
  const replied=answers({role:'assistant',content:`Here.\nMEDIA:/work/${profile}/plan.pdf`,finish_reason:'stop',...at()});
- assert.deepEqual(replied.files.map(({name,media,said,key})=>[name,media??null,said??null,key]),[['tts_1.mp3','audio','تلات حاجات النهارده',`v${idOf(told)}-0`],['plan.pdf',null,null,replied.files[1].key]]);
+ assert.deepEqual(replied.files.map(({name,media,said,key})=>[name,media??null,said??null,key]),[['tts_1.mp3','audio','Three things today',`v${idOf(told)}-0`],['plan.pdf',null,null,replied.files[1].key]]);
  const stopped=answers({role:'assistant',content:'Here',display_metadata:{interrupted:true},...at()});
  assert.deepEqual([stopped.stopped,stopped.files.map(each=>each.name)],[true,['tts_1.mp3']]);
  // A person steered the Turn once it was recorded: the note is with the Steps made before their words.

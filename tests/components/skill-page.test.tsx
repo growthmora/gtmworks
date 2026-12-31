@@ -24,7 +24,7 @@ const data: import('@/lib/company-skill-page.mjs').CompanySkillPage = {
  content: '---\nname: weekly-recap\ndescription: Writes the Friday recap.\nversion: 1.1.0\n---\n\n# How to send it\n- Send the Friday recap to the team.\n',
 };
 const screen = (value = data) => render(<>
- <SkillPage t={i18n().t} slug="rs-learning" data={value}/>
+ <SkillPage t={i18n().t} slug="pq-learning" data={value}/>
 </>);
 
 test('one column under Steps: the Skill\'s name, whose Skill it is, its description and the text as steps', async () => {
@@ -55,7 +55,7 @@ test('Back returns to Learning and names the learned row the focus goes to', asy
  const page = await screen();
  const back = page.getByRole('link', { name: 'Learning' });
  await expect.element(back).toBeVisible();
- expect(back.element().getAttribute('href')).toBe('/c/rs-learning/settings?section=learning');
+ expect(back.element().getAttribute('href')).toBe('/c/pq-learning/settings?section=learning');
  await back.click();
  expect(sessionStorage.getItem('gw-return-focus')).toBe('ln-see-3a000000-0000-0000-0000-000000000011:weekly-recap');
 });

@@ -8,7 +8,7 @@ import { dropKept } from './drop-kept';
 import { i18n } from '../lib/i18n.mjs';
 
 // Settings → Models part by part (#791, ADR 0030): each part the Engine backs is its own read after the section is drawn.
-// RS Learning's Engine holds an Anthropic key and its models. The Engine's sign-in read is held until the test lets it go:
+// PQ Learning's Engine holds an Anthropic key and its models. The Engine's sign-in read is held until the test lets it go:
 // the section opens at once with speech-to-text, and the Providers list and the model choices say they are being read
 // until it lands. It is held by a promise, never for a fixed time: ten seconds outlasted the read's own five (wire.mjs),
 // so it never landed, and the model choices drew only while unread Providers still offered nothing (#3016, #2965).
@@ -52,13 +52,13 @@ const row=(page:Page,id:string)=>page.locator(`#md-${id}`);
 for(const [language,t] of [['en',en]] as const) for(const width of [1440,390]) {
  test(`with the sign-in read held, the section opens at once and the other parts fill in (${width})`,async({page},testInfo)=>{
   await page.setViewportSize({width,height:900});
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   // What an earlier open left in the web process's memory is dropped: this open is a first read (#2477).
   await dropKept(page,company,lead);
   const engine=holdManaged(fake,signInRead);
   try {
   const opened=Date.now();
-  await page.goto('/c/rs-learning/settings?section=models');
+  await page.goto('/c/pq-learning/settings?section=models');
   // The part the held read does not back fills in long before it answers; the Providers list and the model choices
   // (whose offers read the same accounts) each say they are being read.
   await expect(row(page,'voice')).toBeVisible({timeout:6000});
@@ -84,7 +84,7 @@ test('the models screen says what makes the Company\'s images and applies the Ch
  fake.settings.defaultCredentials['openai-codex']='test-codex-token';
  try {
   await page.setViewportSize({width:1440,height:900});
-  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+  await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
   const images=row(page,'images');
   await page.locator('#md-images-head').click();
   await expect(page.locator('#md-images-head')).toHaveAttribute('aria-expanded','true');
@@ -106,7 +106,7 @@ test('the models screen says what makes the Company\'s images and applies the Ch
 
 test('a part whose read fails keeps its last good read and says it is read again; with none it shows its own line',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  const choices=row(page,'default');
  await expect(choices).toBeVisible({timeout:15000});
  // The model choices stop answering; the section is opened again from another section, in the same visit.
@@ -145,7 +145,7 @@ test('an Administrator picks a model for a side job the Engine describes, every 
  const auxiliary=()=>fake.settings.profiles.get(co)?.config?.auxiliary;
  try {
   await page.setViewportSize({width:1440,height:900});
-  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+  await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
   const side=row(page,'jobs');
   await page.locator('#md-jobs-head').click();
   await expect(page.locator('#md-jobs-head')).toHaveAttribute('aria-expanded','true');
@@ -191,7 +191,7 @@ test('an Administrator picks a model for a side job the Engine describes, every 
   const other=await manager.newPage();
   try {
    await other.setViewportSize({width:1440,height:900});
-   await signIn(other,'manager@example.com','/c/rs-learning/settings?section=models');
+   await signIn(other,'manager@example.com','/c/pq-learning/settings?section=models');
    await expect(other.locator('#md-job-vision-value')).toHaveText('claude-sonnet-4-6',{timeout:15000});
    await expect(row(other,'jobs').locator('select, .set-actions button')).toHaveCount(0);
    const refused=await other.request.post('/api/agent-settings',{data:{company,sideJob:'vision',value:null}});

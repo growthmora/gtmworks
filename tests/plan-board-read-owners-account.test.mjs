@@ -7,7 +7,7 @@ import { drawn, pageInNode, textOf } from './plan-board-page.mjs';
 // changed since are never drawn over the ones read for the filters now. The page is the Add-on's own HTML for the person's
 // cards, its modules imported in their order (plan-board-page.mjs), with the API answered in the order each test chooses.
 
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(mePage(at, 'cards', { colourBlind: false, shortcuts: true }), { address: 'me/cards' });
 const only = (method, path) => { const open = page.open(method, path); assert.equal(open.length, 1, `one ${method} ${path} open, not ${open.length}`); return open[0]; };
 const cards = (...names) => ({ boards: [{ id: 'b1', name: 'Plan' }, { id: 'b2', name: 'Launch' }], cards: names.map((name, at) => ({ id: `c${at}`, name, list: { id: 'l1', name: 'Doing' }, board: { id: 'b1', name: 'Plan' }, labels: [], due: null, complete: false })) });

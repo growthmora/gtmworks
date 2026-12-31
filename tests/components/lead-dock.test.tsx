@@ -7,12 +7,12 @@ import { LeadDock } from '@/app/lead-dock';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/c/rs-learning/home', useRouter: () => ({ back: () => {}, forward: () => {}, push: () => {} }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/c/pq-learning/home', useRouter: () => ({ back: () => {}, forward: () => {}, push: () => {} }) }));
 
 // Lead's dock (#3701; design-reference-layout/system/shell.js): Escape closes it from anywhere, not only from inside it,
 // and leaves it open while the key belongs to an open menu or dialog.
 const show = () => render(<Frame rail={<nav className="shell-rail" aria-label="Places"/>} sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" lead="Lead" viewer={false} face={null}/>}
- dock={<LeadDock slug="rs-learning" lead="a3701000-0000-4000-8000-000000000002" name="Lead" viewer={false} face={null}/>}>
+ dock={<LeadDock slug="pq-learning" lead="a3701000-0000-4000-8000-000000000002" name="Lead" viewer={false} face={null}/>}>
  <PageFrame title="Home"><main><button type="button">On the page</button><div role="menu" aria-label="A menu" hidden/></main></PageFrame></Frame>);
 
 test('Escape pressed on the page closes the dock; with a menu open it stays', async () => {
@@ -41,11 +41,11 @@ test('Escape pressed on the page closes the dock; with a menu open it stays', as
 // and no line on who reads it: the Viewer's own chat inside says the account is view-only (#4463).
 test('a writer\'s dock opens on Private; a Viewer\'s on Team, with no Private', async () => {
  await page.viewport(1440, 900);
- const dock = (viewer: boolean) => render(<LeadDock slug="rs-learning" lead="a3701000-0000-4000-8000-000000000002" name="Lead" viewer={viewer} face={null}/>);
+ const dock = (viewer: boolean) => render(<LeadDock slug="pq-learning" lead="a3701000-0000-4000-8000-000000000002" name="Lead" viewer={viewer} face={null}/>);
  const writer = await dock(false);
  await expect.element(writer.getByRole('button', { name: 'Private', exact: true })).toHaveAttribute('aria-pressed', 'true');
  await expect.element(writer.getByRole('button', { name: 'Team', exact: true })).toHaveAttribute('aria-pressed', 'false');
- expect(document.querySelector('.dock-frame')?.getAttribute('src')).toBe('/c/rs-learning/chat/a3701000-0000-4000-8000-000000000002');
+ expect(document.querySelector('.dock-frame')?.getAttribute('src')).toBe('/c/pq-learning/chat/a3701000-0000-4000-8000-000000000002');
  // Every Administrator may read a private chat too (ADR 0072), so the dock says only what holds (#4650).
  const foot = () => document.querySelector('.dock-foot')?.textContent;
  expect(foot()).toBe('This stays out of the Team chat.');
@@ -57,5 +57,5 @@ test('a writer\'s dock opens on Private; a Viewer\'s on Team, with no Private', 
  await expect.element(viewer.getByRole('button', { name: 'Team', exact: true })).toHaveAttribute('aria-pressed', 'true');
  await expect.element(viewer.getByRole('button', { name: 'Private', exact: true })).not.toBeInTheDocument();
  expect(document.querySelector('.dock-foot')).toBeNull();
- expect(document.querySelector('.dock-frame')?.getAttribute('src')).toBe('/c/rs-learning/team/a3701000-0000-4000-8000-000000000002');
+ expect(document.querySelector('.dock-frame')?.getAttribute('src')).toBe('/c/pq-learning/team/a3701000-0000-4000-8000-000000000002');
 });

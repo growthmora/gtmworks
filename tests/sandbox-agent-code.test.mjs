@@ -32,7 +32,7 @@ const start = folder => spawn('python3', ['kernel_runner.py'], { cwd: folder, en
 
 test('the code starts in the folder its chat works in, and leaves the program that runs it where Hermes put it', async t => {
   const folder = codeFolder(t);
-  const own = realpathSync(mkdtempSync(join(tmpdir(), 'تقارير المبيعات-'))); t.after(() => rmSync(own, { recursive: true, force: true }));
+  const own = realpathSync(mkdtempSync(join(tmpdir(), 'Łódź sales-'))); t.after(() => rmSync(own, { recursive: true, force: true }));
   writeFileSync(join(folder, 'folder'), own);
   writeFileSync(join(folder, 'kernel_runner.py'), 'import os\nopen("report.xlsx", "w").write("whole")\nprint(os.getcwd(), os.environ["HERMES_KERNEL_DIR"], flush=True)\n');
   const child = start(folder); let said = '';
@@ -67,9 +67,9 @@ test('the login shell tells the code where its chat works, and marks that Hermes
   command(`${from}builtin cd -- /work/ag-none/sub 2> /dev/null || true\nexit 0`);
   assert.equal(readFileSync(kept[1], 'utf8'), '/work/ag-none/sub');
   // Where that command ended, as Hermes keeps the terminal's environment, is where the chat works now.
-  writeFileSync(kept[0], 'declare -x LANG="C.UTF-8"\ndeclare -x PWD="/work/ag-none/مشروع جديد"\n');
+  writeFileSync(kept[0], 'declare -x LANG="C.UTF-8"\ndeclare -x PWD="/work/ag-none/Łódź project"\n');
   command(`${from}builtin cd -- / || exit 126\nmkdir -p ${folder}/cells`);
-  assert.equal(readFileSync(join(folder, 'folder'), 'utf8'), '/work/ag-none/مشروع جديد');
+  assert.equal(readFileSync(join(folder, 'folder'), 'utf8'), '/work/ag-none/Łódź project');
   assert.ok(!existsSync(join(folder, 'waited')));
   const ask = `${from}builtin cd -- / || exit 126\neval 'cat ${folder}/cells/cell_res_000001.json 2>/dev/null'\nexit 7`;
   assert.equal(command(ask).status, 7);

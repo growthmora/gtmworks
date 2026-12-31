@@ -22,7 +22,7 @@ const profiles={[company]:[`co-${company.replaceAll('-','')}`,`ag-${'1'.repeat(3
 const span={since:'2026-12-16',until:'2026-12-22'};
 const chart=(series,at=1766455200.5)=>({state:'read',at,series});
 const spend={...chart([{unit:'EGP',total:'19.50',days:['0','12.50',null,'0','0','0','7'],channels:[{name:'facebook',value:'19.50'}]}]),zones:['America/Los_Angeles',null]};
-const leads=chart([{unit:null,total:3,days:[1,0,0,0,0,0,2],channels:[{name:'مجموعة',value:2},{name:null,value:1}]}]);
+const leads=chart([{unit:null,total:3,days:[1,0,0,0,0,0,2],channels:[{name:'Group',value:2},{name:null,value:1}]}]);
 const fakes={[company]:await engineServing(company),[other]:await engineServing(other)};
 after(async()=>{ for(const fake of Object.values(fakes)) await fake.close(); });
 const {settings}=fakes[company];

@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 // #4242: a person whose standing on a Plan board changes while they have it open. Taken off it, they are shown none of it,
 // an open card included; given another role, or the board changed for everyone, the page is drawn again for what they may do
 // now, with no reload of theirs, and never while they are writing.
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const manager='20000000-0000-0000-0000-000000000002';
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
 
@@ -178,7 +178,7 @@ test('a request to join opens from its notification, and once approved the asker
   await expect(open.getByRole('button',{name:comments.writeComment})).toHaveCount(0);
 
   // The Admin, elsewhere: the bell's line leads to the request itself, and leaves the address as the board's.
-  await admin.page.goto('/c/rs-learning/chat');
+  await admin.page.goto('/c/pq-learning/chat');
   await admin.page.getByRole('button',{name:/^Notifications/}).click();
   await admin.page.getByRole('dialog',{name:'Notifications'}).getByText(/asked to join the board Spring tasting/).click();
   const share=admin.page.frameLocator('iframe').getByRole('dialog',{name:sharing.shareTitle});

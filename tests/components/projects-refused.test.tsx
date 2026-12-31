@@ -5,7 +5,7 @@ import RecentChats from '@/app/recent-chats';
 import { ProjectsProvider } from '@/app/projects';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/home', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-archive', () => ({ useConversationArchive: () => ({ archive: vi.fn(), confirm: null }) }));
 vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({ rename: vi.fn(), dialog: null }) }));
@@ -25,8 +25,8 @@ test('a projects read refused for another session leaves the kept projects as th
   return new Response('{}', { status: 404 });
  });
  const now = new Date().toISOString();
- const screen = await render(<ProjectsProvider company="co-p" slug="rs" person="p-1">
-  <RecentChats person="p-1" slug="rs" company="co-p" chats={[{ id: 'c-1', title: 'Keep the place', at: now }, { id: 'c-2', title: 'Plan the launch', at: now }]}/>
+ const screen = await render(<ProjectsProvider company="co-p" slug="pq" person="p-1">
+  <RecentChats person="p-1" slug="pq" company="co-p" chats={[{ id: 'c-1', title: 'Keep the place', at: now }, { id: 'c-2', title: 'Plan the launch', at: now }]}/>
  </ProjectsProvider>);
  await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
  expect(asked.mock.calls[0][0]).toBe('/api/projects?company=co-p&person=p-1');

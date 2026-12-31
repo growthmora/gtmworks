@@ -7,7 +7,7 @@ import { drawn, pageInNode } from './plan-board-page.mjs';
 // The people and labels a new card's title offers stay offered while the board is drawn again under it, by someone's change
 // or a read of the board (#5302, disorder seed 20261226-3: the list closed, so Enter added the card with half a name in its
 // title). The page in node.
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }));
 const people = [{ id: 'p1', name: 'Mona' }, { id: 'p2', name: 'Mostafa' }, { id: 'p3', name: 'Rana' }];
 const board = (over = {}) => ({ id: 'b1', name: 'Plan', closed: false, lastChange: 1, madeAt: '2026-12-01T00:00:00Z', lists: [{ id: 'Ideas', name: 'Ideas', position: 1, pinned: false, collapsed: false, watching: false, cards: [], cardLimit: null }],
