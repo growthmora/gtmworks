@@ -26,7 +26,7 @@ export const noteSentences = Object.freeze({
 export const isolated = name => /[\u0590-\u08ff\ufb1d-\ufefc]/.test(name) ? `\u2068${name}\u2069` : name;
 
 const roleWords = Object.freeze({ admin: 'roleAdmin', member: 'roleMember', observer: 'roleObserver' });
-/** What each answer to a card's content is called (#5555). */
+/** What each answer to a card's content is called (#5555). Every word this file asks for is in a catalogue gtmworks's Inbox and bell load (app/plan-notes.ts noteWords, #5810). */
 export const answerWords = Object.freeze({ accepted: 'contentStateAccepted', changes: 'contentStateChanges', rejected: 'contentStateRejected' });
 const visibilityWords = Object.freeze({ private: 'visibilityPrivate', company: 'visibilityCompany', public: 'visibilityPublic' });
 

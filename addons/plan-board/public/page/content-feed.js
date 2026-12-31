@@ -26,7 +26,7 @@ openInNewTabs(target => /^c\/(.+)$/.exec(target.closest?.('a')?.getAttribute('hr
 let waiting = [];
 const asked = new URLSearchParams(location.search).get('piece');
 /** What waits, as read: the oldest first, the piece the address names before them all. @param {Piece[]} pieces */
-const inOrder = pieces => [...pieces.filter(piece => piece.id === asked), ...pieces.filter(piece => piece.id !== asked)];
+const askedFirst = pieces => [...pieces.filter(piece => piece.id === asked), ...pieces.filter(piece => piece.id !== asked)];
 const reads = readOrder();
 const backToBoard = () => el('a', { class: 'content-back', href: `b/${boardId}` }, icon('chevLeft'), el('span', { text: t('contentBackToBoard', `\u2068${boardName}\u2069`) }));
 /** A page with nothing to answer on it: why, and the way back to the board. */
@@ -43,7 +43,7 @@ const read = () => reading('content-feed', async () => {
   try {
     const taken = await reads.take(() => api('GET', `boards/${boardId}/content`));
     if (!taken) return;
-    waiting = inOrder(taken.answer.waiting);
+    waiting = askedFirst(taken.answer.waiting);
     draw();
   } catch (error) {
     if (!ended(error)) nothing('content-load-failed', t('contentReview'), t('loadFailed'), el('button', { type: 'button', text: t('tryAgain'), onclick: () => read() }));
@@ -95,9 +95,9 @@ function draw() {
     const loading = [...states.values()].includes('loading');
     stateSaid.textContent = missing.length ? t('contentMediaMissing', missing.join(', ')) : loading ? t('contentMediaLoading') : '';
     // An answer waits for the words being spoken, so none is saved without them.
-    const waits = saving || dictating();
-    accept.disabled = waits || loading || missing.length > 0;
-    for (const one of [request, reject, again]) one.disabled = waits;
+    const busy = saving || dictating();
+    accept.disabled = busy || loading || missing.length > 0;
+    for (const one of [request, reject, again]) one.disabled = busy;
     // The words are the ones being sent: none is changed until they are saved or refused.
     for (const one of [mic.querySelector('button'), ...reasonBoxes.children]) one.disabled = saving;
     note.readOnly = saving;
@@ -170,7 +170,7 @@ function draw() {
       keepWords(place, null);
       delete main.dataset.saving;
       if (cutShort(saved)) { await read(); return; }
-      waiting = inOrder(saved.waiting);
+      waiting = askedFirst(saved.waiting);
       draw();
       say(t('contentAnswerSaved', t(answerWords[given])));
     } catch (error) {
@@ -191,7 +191,7 @@ function draw() {
       try {
         const taken = await reading('content-feed', () => reads.take(() => api('GET', `boards/${boardId}/content`)));
         if (!taken) return;
-        waiting = inOrder(taken.answer.waiting);
+        waiting = askedFirst(taken.answer.waiting);
         draw();
       } catch (error) { go.disabled = false; if (!ended(error)) problem.textContent = t('loadFailed'); }
     } });
