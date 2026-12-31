@@ -330,3 +330,16 @@ test('a title that grows is no size told to the strip, whose list it widens; a n
  strip.style.width = '200px'; const current = list.querySelector('.is-current')!;
  await expect.poll(() => current.getBoundingClientRect().right <= list.getBoundingClientRect().right + 1 && list.scrollLeft > 0).toBe(true);
 });
+
+test('a board left by a full load before the poll told of it has its tab once the next page is told, before the one opened after it (#5765)', async () => {
+ const person = `p-${++people}`, [first, second] = ['plan/b/d5765000-0000-4000-8000-000000000001', 'work/whiteboards/d5765000-0000-4000-8000-000000000002'];
+ // Each load of the app has its modules, and so its store, anew; what the browser keeps is all that passes between them.
+ // @ts-expect-error -- the query is Vite's: the same module, made again
+ const loaded = await import('@/app/chat-tabs-store?left') as typeof import('@/app/chat-tabs-store');
+ loaded.chatTabs(person, 'co-1').show({ key: first });
+ expect(localStorage[`gtmworks.chat-tabs.${person}.co-1`], 'no tab is kept before the server says the board is theirs').toBeUndefined();
+ server.boards = { [first]: 'Summer', [second]: 'Map' }; at.go(`/c/acme/${second}`);
+ const { tabs } = await show({ person });
+ await expect.poll(tabs).toEqual(['Summer', '*Map']);
+ expect(sessionStorage[`gtmworks.chat-tabs.${person}.co-1.waiting`], 'nothing waits once it is told').toBeUndefined();
+});
