@@ -10,8 +10,15 @@ const {landedRead}=await import('../lib/screen-read.ts');
 const {newChatScreen}=await import('../app/c/[slug]/chat/[[...agent]]/screen-read.ts');
 const {routePermissions}=await import('../lib/route-permissions.mjs');
 
-const place=await companyAsked(); const {company,agent,people,rows,down,functions,engine}=place;
+const place=await companyAsked(); const {company,agent,profile,people,rows,down,functions,engine}=place;
 after(()=>engine.close());
+// What the database tells a Member of the Agents: who sees one (none for an Agent they do not see), their profiles, faces and keys.
+const of=(/** @type {string} */ at,/** @type {string|null} */ person)=>rows.members.some(row=>row.company_id===at&&row.person_id===person);
+Object.assign(functions,{
+ agent_audience:(/** @type {any} */ {c,agent:one},/** @type {string|null} */ person)=>of(c,person)&&rows.hermes_agents.some(row=>row.id===one&&row.company_id===c)?[{others:true,everyone:true}]:[],
+ company_engine_target:(/** @type {any} */ {c},/** @type {string|null} */ person)=>of(c,person)?[{profile,profiles:[profile]}]:[],
+ agent_face_states:()=>[],ready_role_looks:()=>[],company_key_profiles:()=>[{profile,kind:'space',agent:null,name:null}],
+});
 // A second Agent the main one made at the Administrator's request, and the Manager's Conversation with the main one.
 const writer=randomUUID();
 rows.hermes_agents.push({id:writer,company_id:company,connection_id:randomUUID(),name:'Basil',is_default:false,requested_by:people.owner,requester_opened_at:null,created_at:'2026-01-03T09:00:00.000Z',requester:{name:'Nour Adel'}});
@@ -79,8 +86,8 @@ test('a person of another Company, an address of none, and an Agent that is not 
  for(const query of [`&agent=${randomUUID()}`,'&agent=no-id',`&agent=${writer}&agent=${agent}`]) assert.deepEqual(await ask('owner',query),missing,query);
  for(const query of ['?slug=nowhere','']) assert.deepEqual(await place.ask(GET,'owner',query),missing,query);
  // Removed between the list of Agents and the read of whom it works with (#5232).
- functions.agent_audience=()=>[];
- try { assert.deepEqual(await ask('viewer',`&agent=${writer}`),missing); } finally { delete functions.agent_audience; }
+ const audience=functions.agent_audience; functions.agent_audience=()=>[];
+ try { assert.deepEqual(await ask('viewer',`&agent=${writer}`),missing); } finally { functions.agent_audience=audience; }
 });
 
 test('a read that failed is 503, and never signed out or "not found"',async t=>{

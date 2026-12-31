@@ -208,14 +208,14 @@ test('every tracked source file maps to an area or is listed in NO_BROWSER_SPECS
     .filter(path => /^(?:app|components|lib|addons\/[^/]+)\//.test(path) && /\.(?:mjs|js|tsx?|css|py)$/.test(path));
   assert.ok(source.length > 1000, `only ${source.length} source files listed`);
   const areas = appAreas(), specs = browserSpecs();
-  const listed = new Set(NO_BROWSER_SPECS);
+  const under = entry => source.filter(path => entry.endsWith('/') ? path.startsWith(entry) : path === entry);
+  const listed = new Set(NO_BROWSER_SPECS.flatMap(under));
   const mapped = path => areasOf(path, areas).length > 0 || specsNamed(path, specs).size > 0;
   assert.deepEqual(source.filter(path => !mapped(path) && !listed.has(path)), []);
   // Every NO_BROWSER_SPECS entry is a tracked source file with no area and no spec of its name; one that gains either leaves
   // the list.
-  const tracked = new Set(source);
-  for (const path of NO_BROWSER_SPECS) {
-    assert.ok(tracked.has(path), `${path} is a tracked source file`);
+  for (const entry of NO_BROWSER_SPECS) assert.ok(under(entry).length, `${entry} is a tracked source file, or a folder of them`);
+  for (const path of listed) {
     assert.equal(mapped(path), false, `${path} maps to no area, and no spec is named after it`);
   }
 });

@@ -4,6 +4,9 @@ A screen runs on the person's own device only when what it shows can be asked fo
 Company reads before it draws is one function, its **screen read**, with two doors: the page calls it and draws, and
 `GET /api/screens/<screen>` answers it. All conversations is the example in each step below (#5781).
 
+A new screen writes its own files and its area's, and none that every screen writes: this file is not edited for one either
+(#5848). The examples below are enough.
+
 In this order:
 
 1. **Move the page's reads into one function**, in `screen-read.ts` beside the page, or a `<screen>-read.ts` for each
@@ -40,14 +43,17 @@ In this order:
    nothing of its own but what opening the page writes (Lead's opening, `lib/lead-opening.mjs`); `companyReader` notes the Member as active, as opening the page does (`lib/member-activity.mjs`). One thing is made by
    being opened: an Agent's Team chat, on the Engine, the first time either door reads it (`teamChatScreen`, #5785).
    Example: `app/api/screens/conversations/route.ts`.
-6. **Name the route in the permission table** as `{ GET: 'public' }`: the read decides who is answered what, as the page
+6. **Name the route in the permission table**, among the `routes` of its area's file in `lib/route-permissions/`
+   (`lib/route-permissions.mjs` joins them into the one table), as `{ GET: 'public' }`: the read decides who is answered what, as the page
    does, and the table's test fails a screen's route that does not answer through `screenAnswer`.
-   Example: `app/api/screens/conversations/route.ts` in `lib/route-permissions.mjs`.
+   A new area is a new file, with its line in `lib/route-permissions/areas.mjs` in the order of the names.
+   Example: `app/api/screens/conversations/route.ts` in `lib/route-permissions/all-conversations.mjs`.
 7. **Prove it at the route**, over the helper that asks it as each person (`tests/screen-asked.mjs`): each Role, a Guest
    where the screen has one, a person of another Company (`missing`), a signed-out reader and every other redirect (`go`), a
    read that failed (503), and every value equal after `JSON.parse(JSON.stringify(...))`. `provesScreen` of that helper proves
-   what every screen owes; what is the screen's own is proved beside it. A table or function the helper's database lacks is
-   added to it.
+   what every screen owes; what is the screen's own is proved beside it. The rows, tables and functions the helper's
+   database lacks are given in the screen's own test, never in the helper: `rows.<table>=[…]` and `functions.<name>=…` of what
+   `companyAsked` returns.
    Example: `tests/screen-numbers-log.test.mjs`.
 8. **Run the browser specs that cover the screen, unchanged.** The screen looks and behaves as it did.
    Example: `tests/all-conversations.spec.ts`.
@@ -60,7 +66,7 @@ A screen whose read is there opens from the device with four additions (#5783), 
    list decides, in `proxy.ts` and in the app's own router, which door an address goes through.
 2. **What draws it**, in `device/screens.tsx`: the component the page draws, given the same read. A part only this screen needs is
    loaded with `lazy`, so the first load keeps to its budget (`scripts/device-size.mjs`).
-3. **Its server actions**, in `lib/device-actions.ts`, if one is among the `actions` of `tests/server-drawn.json`: its line there is removed.
+3. **Its server actions**, in their area's file in `lib/device-actions/`, if one is among the `actions` of `tests/server-drawn.json`: its line there is removed.
 4. **Its specs**, in `throughBothDoors` of `tests/doors.ts`: they run unchanged through both doors.
 
 What Next answers a component (`next/navigation`, `next/link`) the Device app answers by the same names (`device/next-navigation.ts`,
@@ -70,10 +76,10 @@ What Next answers a component (`next/navigation`, `next/link`) the Device app an
 
 An exported server action is one the Device app can call (`POST /api/actions/<name>`), so it is made in this order:
 
-1. **Its gate**, as every action has it: its line in `actionPermissions` (`lib/route-permissions.mjs`), which it asks first.
+1. **Its gate**, as every action has it: its line among the `actions` of its area's file in `lib/route-permissions/`, which it asks first.
 2. **Arguments and an answer JSON carries**: no form, no element, no `Date`. A part it draws is drawn by a client component from its answer.
-3. **Its name** in `deviceActions` (`lib/device-actions.ts`), and its arguments in `rest` of `tests/device-actions.test.mjs`, which proves its gate for
-   every Role. An action of the person's own (`signedIn`) is not of a Company: its case goes in that file's test of those.
+3. **Its name** in its area's file in `lib/device-actions/` (a new area's file has its line in `areas.ts` there), and its arguments in
+   the area's file in `tests/fixtures/device-actions/`, with which `tests/device-actions.test.mjs` proves its gate for every Role. An action of the person's own (`signedIn`) is not of a Company: its case goes in that file's test of those.
 ## What CI refuses
 
 `./ci.sh tree` holds what has not moved to `tests/server-drawn.json`, and its two lists only shrink (`scripts/server-drawn.mjs`, #5794):

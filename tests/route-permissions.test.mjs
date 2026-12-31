@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { exportedNames, serverActions } from '../scripts/exported-names.mjs';
 import { actionPermissions, besideRole, beyondRole, outsideCompany, permission, permitted, requiredFor, roleOrder, routePermissions } from '../lib/route-permissions.mjs';
+import * as areas from '../lib/route-permissions/areas.mjs';
 
 // Rule b of 2026-11-13: every server route and server action is in one table (lib/route-permissions.mjs), anything
 // missing needs Owner, and the role is read from the database on every request.
@@ -55,6 +57,23 @@ test('every route file, method and server action is in the permission table', ()
   const files = [...routeFiles(), ...actionFiles()];
   assert.ok(routeFiles().length >= 14 && actionFiles().length >= 8, 'the route and action files were found');
   assert.deepEqual(uncovered(files, read), []);
+});
+
+// The keys more than one of the areas' files name, each with those areas: joined, one would silently win over the other.
+export function namedTwice(files) {
+  const named = {};
+  for (const [area, parts] of Object.entries(files)) for (const key of Object.values(parts).flatMap(Object.keys)) (named[key] ??= []).push(area);
+  return Object.entries(named).filter(([, by]) => by.length > 1).map(([key, by]) => `${key}: ${by.join(', ')}`);
+}
+
+test('the table is joined from one file for each area, and a key is named in one of them alone (#5848)', async () => {
+  const files = globSync('lib/route-permissions/*.mjs').map(path => basename(path, '.mjs')).filter(name => name !== 'areas').sort();
+  const listed = {};
+  for (const name of files) Object.assign(listed, await import(`../lib/route-permissions/${name}.mjs`));
+  assert.deepEqual({ ...areas }, listed, 'every file beside areas.mjs has its line there');
+  for (const [area, parts] of Object.entries(areas)) assert.deepEqual(Object.keys(parts).filter(part => !['routes', 'actions'].includes(part)), [], `${area} holds routes and actions alone`);
+  assert.deepEqual(namedTwice(areas), []);
+  assert.deepEqual(namedTwice({ one: { routes: { 'app/a/route.ts': { GET: 'owner' } }, actions: { act: 'owner' } }, two: { routes: { 'app/a/route.ts': { GET: 'public' } } }, three: { actions: { act: 'viewer' } } }), ['app/a/route.ts: one, two', 'act: one, three']);
 });
 
 test('a route or action added without a table entry is reported, and needs Owner', () => {

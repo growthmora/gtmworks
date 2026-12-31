@@ -117,7 +117,8 @@ const SHARED_SHELL = /^(?:app\/shell(?:\/.*|\.tsx|\.css|-[\w-]+\.tsx)|app\/(?:fr
 const DEVICE = /^(?:device\/|app\/device\/|lib\/(?:device-|page-read|document-marks))/;
 
 /** Tracked source files under app/, components/, addons/<name>/ and lib/ that no browser spec drives but the journeys; a new source path must
- * map to an area, share its first word with a spec file's name (specsNamed) or be listed here (tests/area-specs.test.mjs, #3941). */
+ * map to an area, share its first word with a spec file's name (specsNamed) or be listed here (tests/area-specs.test.mjs, #3941),
+ * a folder with its `/` for every file in it. */
 export const NO_BROWSER_SPECS = [
   'lib/addable-people.mjs',
   'lib/approval-asked.mjs',
@@ -355,6 +356,7 @@ export const NO_BROWSER_SPECS = [
   'lib/rendered-search.mjs',
   'lib/repository.mjs',
   'lib/route-permissions.mjs',
+  'lib/route-permissions/',
   'lib/run-outcome.mjs',
   'lib/run-parts.mjs',
   'lib/running-routines.mjs',

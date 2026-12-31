@@ -10,8 +10,15 @@ const {landedRead}=await import('../lib/screen-read.ts');
 const {conversationScreen}=await import('../app/c/[slug]/conversations/[id]/screen-read.ts');
 const {routePermissions}=await import('../lib/route-permissions.mjs');
 
-const place=await companyAsked(); const {company,agent,profile,people,rows,down,engine}=place;
+const place=await companyAsked(); const {company,agent,profile,people,rows,functions,down,engine}=place;
 after(()=>engine.close());
+// What the database tells a Member of the Agents: who sees one (none for an Agent they do not see), their profiles, faces and keys.
+const of=(/** @type {string} */ at,/** @type {string|null} */ person)=>rows.members.some(row=>row.company_id===at&&row.person_id===person);
+Object.assign(functions,{
+ agent_audience:(/** @type {any} */ {c,agent:one},/** @type {string|null} */ person)=>of(c,person)&&rows.hermes_agents.some(row=>row.id===one&&row.company_id===c)?[{others:true,everyone:true}]:[],
+ company_engine_target:(/** @type {any} */ {c},/** @type {string|null} */ person)=>of(c,person)?[{profile,profiles:[profile]}]:[],
+ agent_face_states:()=>[],ready_role_looks:()=>[],company_key_profiles:()=>[{profile,kind:'space',agent:null,name:null}],
+});
 /** Each one's own Conversation, by Role; the Contributor's with no message yet, the Administrator's archived. */
 const chats=/** @type {Record<string,string>} */(Object.fromEntries(['owner','manager','contributor','viewer'].map(who=>[who,randomUUID()])));
 const chat=(/** @type {string} */ id,/** @type {string} */ who,/** @type {string|null} */ session)=>({id,company_id:company,agent_id:agent,agent_name:'Mira',hermes_session_id:session,person_id:people[who],lead_opening:false,
