@@ -36,16 +36,9 @@ test('a signed-out reader is sent to sign in, with the way back to the Task and 
   assert.deepEqual(await place.ask(route,null,`?slug=saltmarsh${query}`),signIn(`/c/saltmarsh/${path}${kept}`),`${path} ${query}`);
 });
 
-test('an old address of the board is sent on to it, a Task\'s own once its reader is known',async()=>{
- const asked=(/** @type {string|null} */ who,/** @type {string} */ query)=>place.ask(kanban,who,`?slug=saltmarsh&path=${query}`);
- for(const who of ['viewer',null]) {
-  assert.deepEqual(await asked(who,'projects&card=t_1'),go(board));
-  assert.deepEqual(await asked(who,'work/board'),go(board));
-  assert.deepEqual(await asked(who,'work/board&card=t_1&board=launch'),go(`${board}?card=t_1`));
- }
- assert.deepEqual(await asked('viewer','work/board/12'),go(board));
- assert.deepEqual(await asked(null,'work/board/12'),signIn('/c/saltmarsh/work/board/12'));
- assert.deepEqual((await asked('stranger','work/board/12')).body,{kind:'missing'});
+test('an old address of the board is sent on to it, whoever asks, with the Task it had open',async()=>{
+ for(const who of ['viewer','stranger',null]) for(const [query,to] of [['projects&card=t_1',board],['work/board',board],['work/board&card=t_1&board=launch',`${board}?card=t_1`],['work/board/12',board],['work/board/12&card=t_1',`${board}?card=t_1`]])
+  assert.deepEqual(await place.ask(kanban,who,`?slug=saltmarsh&path=${query}`),go(to),`${who} ${query}`);
 });
 
 test('an address that is none of the board\'s is "not found", and its page leaves it to the other sections',async()=>{

@@ -25,16 +25,15 @@ export async function boardScreen({slug,path,card,board}:{slug:string,path:strin
  // The Projects page is gone (#1034, #1165): where a Task's work goes is its Business line, the Engine's tenant, so an
  // old address of the page opens the board.
  if(path==='projects') return {kind:'go',to:kanban};
- // The Marketing board became the Kanban board at work/kanban (#2154): an old link keeps the Task it had open.
- if(path==='work/board') return {kind:'go',to:withKept(kanban,{card})};
+ // The Marketing board became the Kanban board at work/kanban (#2154): an old link keeps the Task it had open,
+ // and an old Task's own address (/work/board/<number>) leads to the board.
+ if(path==='work/board'||path.startsWith('work/board/')) return {kind:'go',to:withKept(kanban,{card})};
  const [db,reader]=await Promise.all([supabase(),companyReader(slug)]);
  // Signing in returns to the page asked for, with the Task open over the board and the board itself (#5171).
  if(!reader) return {kind:'go',to:`/sign-in?next=${encodeURIComponent(withKept(`/c/${slug}/${path}`,{card,board}))}`};
  const {user,company,role}=reader;
  if(reader.removed) return {kind:'go',to:removedHref(reader.removed)};
  if(!company) return {kind:'missing'};
- // An old Task's own address (/work/board/<number>) leads to the board.
- if(path.startsWith('work/board/')) return {kind:'go',to:kanban};
  if(path!=='work/kanban'&&path!=='work/new') return {kind:'missing'};
  // With the Plan board Add-on on for the Company (public.addons_on, as the sidebar reads it), the board says that work
  // for a Member goes there, with a link (#2984).
