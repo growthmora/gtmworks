@@ -1,5 +1,5 @@
 import { readOrder } from './read-order.js';
-import { api, el, failedWith, later, say, t } from './shared.js';
+import { api, el, failedWith, later, say, t, tn } from './shared.js';
 
 // Create › Create board with AI (#2451, design-reference-plan-board a/header-menus.html #create-ai): the person
 // describes a board, the Company's main Agent proposes one (its name, its lists and their cards) through the AI acts'
@@ -99,7 +99,7 @@ export function createAiPanel(menu) {
     return el('div', { class: 'ai-proposal', id: 'ai-proposal' },
       el('p', { class: 'menu-section', text: t('boardProposed') }),
       el('p', { class: 'ai-name', id: 'ai-name', dir: 'auto', text: plan.name }),
-      el('p', { class: 'menu-sub', text: t('boardProposedCount', String(plan.lists.length), String(cards)) }),
+      el('p', { class: 'menu-sub', text: t('boardProposedCount', tn(plan.lists.length, 'countLists', String(plan.lists.length)), tn(cards, 'countCards', String(cards))) }),
       el('ol', { class: 'ai-lists', id: 'ai-lists' }, ...plan.lists.map(list => el('li', { dir: 'auto' },
         el('span', { class: 'ai-list-name', text: list.name }),
         // Each card with its description: what the person makes is all they read here.

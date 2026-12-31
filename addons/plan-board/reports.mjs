@@ -33,6 +33,7 @@ export function reportOf({report,lists,cards,at,zone,words,link,personName}) {
  const day=new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeZone:zone}).format(at);
  const moment=(/** @type {string} */ iso)=>new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'short',timeZone:zone}).format(new Date(iso));
  const count=(/** @type {number} */ value)=>new Intl.NumberFormat(locale).format(value);
+ const counted=(/** @type {number} */ value,/** @type {string} */ name)=>words(value===1?`${name}One`:name,count(value));
  const listName=new Map(lists.map(list=>[list.id,list.name]));
  const open=cards.filter(card=>listName.has(card.list));
  const named=(/** @type {Card} */ card)=>{ const address=link(card.id); return address?`[${plain(card.name)}](${address})`:`${card.number?`#${card.number} `:''}${plain(card.name)}`; };
@@ -41,7 +42,7 @@ export function reportOf({report,lists,cards,at,zone,words,link,personName}) {
  const now=at.getTime(), soon=later(at,soonDays,'days',zone).getTime();
  /** @type {[string,string[]]} */
  const [said,lines]=report.what==='snapshot'
-  ? [words('reportSnapshotSaid',count(open.length),count(lists.length)),lists.map(list=>`- ${words('reportListCount',plain(list.name),count(open.filter(card=>card.list===list.id).length))}`)]
+  ? [words('reportSnapshotSaid',counted(open.length,'countOpenCards'),counted(lists.length,'countLists')),lists.map(list=>`- ${words('reportListCount',plain(list.name),count(open.filter(card=>card.list===list.id).length))}`)]
   : report.what==='dueSoon'
    ? [words('reportDueSoonSaid',count(soonDays)),open.filter(card=>!card.complete&&card.due&&new Date(card.due).getTime()>=now&&new Date(card.due).getTime()<=soon).sort(byDue).map(card=>`- ${line(card)}`)]
    : report.what==='mine'
@@ -50,7 +51,7 @@ export function reportOf({report,lists,cards,at,zone,words,link,personName}) {
  const told=lines.length?lines:[words('reportNothing')];
  // Too many cards for one description: the lines that fit, then how many more there are.
  const size=(/** @type {string} */ text)=>[...text].length+1;
- const more=(/** @type {number} */ left)=>left?[words('reportMore',count(left))]:[];
+ const more=(/** @type {number} */ left)=>left?[counted(left,'reportMore')]:[];
  let kept=0, used=size(said)+size('');
  while(kept<told.length&&used+size(told[kept])+(kept+1<told.length?size(more(told.length-kept-1)[0]):0)<=mostSaid+1) used+=size(told[kept++]);
  return {name:words(nameWords[/** @type {keyof typeof nameWords} */(report.what)],day),description:[said,'',...told.slice(0,kept),...more(told.length-kept)].join('\n')};

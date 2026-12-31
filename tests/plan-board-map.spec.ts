@@ -227,7 +227,7 @@ test(`a Member sets a card's location, sees it on the Map view, adds a card from
   const map=inner.getByRole('application',{name:en.mapOfBoard});
   await expect(map).toBeVisible();
   await expect(map).toHaveAttribute('dir','ltr');
-  await expect(inner.locator('.map-count')).toHaveText(fill(en.mapCount,1,0));
+  await expect(inner.locator('.map-count')).toHaveText(fill(en.mapCountOne,1,0));
   const pin=map.getByRole('button',{name:fill(en.mapPin,'Museum shoot',tahrir.name,'Shoots')});
   await expect(pin).toBeVisible();
   // Its tiles are the install's, credited; satellite where the install has it.

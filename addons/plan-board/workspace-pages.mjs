@@ -119,7 +119,7 @@ export function workspaceExport(t,exports,{icon}) {
  * page/home.js). @param {Words} t @param {{format:string,boards:number,madeAt:string,by:string}} one @param {(name:string)=>string} icon
  */
 function exportRow(t,one,icon) {
- return `<li class="od-row">${icon('download')}<span>${escape(t('exportRow',one.format.toUpperCase(),String(one.boards),one.by||t('someone')))}</span>`
+ return `<li class="od-row">${icon('download')}<span>${escape(t(one.boards===1?'exportRowOne':'exportRow',one.format.toUpperCase(),String(one.boards),one.by||t('someone')))}</span>`
   +` <time datetime="${escape(one.madeAt)}" data-local="datetime">${escape(one.madeAt.slice(0,16).replace('T',' '))}</time></li>`;
 }
 

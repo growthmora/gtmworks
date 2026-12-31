@@ -64,7 +64,7 @@ const base={lists,cards,at,zone:'UTC',language:'en',words,link:id=>`https://gtm.
 test('a report\'s card: the snapshot counts each list\'s cards, and due soon (the next 7 days), my cards (the maker\'s) and overdue list theirs with their lists and due dates (#1393)',()=>{
  const snapshot=reportOf({...base,report:{what:'snapshot'}});
  assert.equal(snapshot.name,'reportNameSnapshot(Dec 7, 2026)');
- assert.equal(snapshot.description,'reportSnapshotSaid(4|2)\n\n- reportListCount(Ideas|1)\n- reportListCount(Review|3)');
+ assert.equal(snapshot.description,'reportSnapshotSaid(countOpenCards(4)|countLists(2))\n\n- reportListCount(Ideas|1)\n- reportListCount(Review|3)');
  const soon=reportOf({...base,cards:[...cards,{id:'c5',number:5,name:'Later',list:'l1',due:'2026-12-14T10:00:01Z',complete:false,members:[]}],report:{what:'dueSoon'}});
  assert.equal(soon.name,'reportNameDueSoon(Dec 7, 2026)');
  // The next 7 days: Reel (tomorrow) is in, Later (a second past 7 days) and Post (past) are not.
@@ -91,3 +91,9 @@ test('a report with more cards than a description holds says the first that fit 
  // A report that fits says no more.
  assert.doesNotMatch(reportOf({...base,report:{what:'overdue'}}).description,/reportMore/);
 });
+
+test('a report\u2019s card says one card and one list in the singular',()=>{
+ const one=reportOf({...base,lists:[lists[0]],cards:[cards[0]],report:{what:'snapshot'}});
+ assert.equal(one.description,'reportSnapshotSaid(countOpenCardsOne(1)|countListsOne(1))\n\n- reportListCount(Ideas|1)');
+});
+

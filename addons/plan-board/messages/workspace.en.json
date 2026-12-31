@@ -19,6 +19,7 @@
   "exportsTitle": "Exports",
   "noExports": "No exports yet.",
   "exportRow": "{0} · {1} boards · {2}",
+  "exportRowOne": "{0} · {1} board · {2}",
   "exportMaking": "Making the export…",
   "exportReady": "Export ready: {0}",
   "exportFailed": "Couldn’t export the boards. Try again.",

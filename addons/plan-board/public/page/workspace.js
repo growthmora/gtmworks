@@ -1,5 +1,5 @@
 import { readOrder } from './read-order.js';
-import { api, el, notice, say, t } from './shared.js';
+import { api, el, notice, say, t, tn } from './shared.js';
 import { reading, region } from './settled.js';
 
 // The boards home's and the workspace's own states on the page (#2458; the server draws them, ../../workspace-pages.mjs):
@@ -81,7 +81,7 @@ const drawExports = () => reading('exports', async () => {
   exportsList.replaceChildren(...exports.map((/** @type {any} */ one) => {
     const time = el('time', { datetime: one.madeAt, 'data-local': 'datetime', text: one.madeAt });
     localTime(time);
-    return el('li', { class: 'od-row' }, el('span', { text: t('exportRow', one.format.toUpperCase(), String(one.boards), one.by || t('someone')) }), ' ', time);
+    return el('li', { class: 'od-row' }, el('span', { text: tn(one.boards, 'exportRow', one.format.toUpperCase(), String(one.boards), one.by || t('someone')) }), ' ', time);
   }));
   const none = document.getElementById('no-exports');
   if (none) none.hidden = exports.length > 0;

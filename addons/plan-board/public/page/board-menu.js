@@ -1,5 +1,5 @@
 import { readOrder } from './read-order.js';
-import { api, boardPage, canChange, canvas, cutShort, editRefusal, el, failedWith, madeOf, notice, say, t, writeIn } from './shared.js';
+import { api, boardPage, canChange, canvas, cutShort, editRefusal, el, failedWith, madeOf, notice, say, t, tn, writeIn } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { archiveList, closeOpenMenu } from './list-menu.js';
@@ -81,7 +81,7 @@ function drawFacepile() {
   const more = members.length - shown.length;
   // A face opens its person's card (#3702, face-card.js); how many more opens About this board, where they all are.
   facepile.replaceChildren(...shown.map(person => withPhoto(el('button', { type: 'button', class: 'face', title: person.name, 'aria-label': person.name, 'aria-haspopup': 'dialog', 'aria-expanded': 'false', text: initials(person.name),
-    onclick: event => openFaceCard(person.id, event.currentTarget) }), person)), ...more > 0 ? [el('button', { type: 'button', class: 'face-more', 'aria-label': t('moreMembers', more), text: `+${more}`, onclick: () => openBoardMenu('about') })] : []);
+    onclick: event => openFaceCard(person.id, event.currentTarget) }), person)), ...more > 0 ? [el('button', { type: 'button', class: 'face-more', 'aria-label': tn(more, 'moreMembers', more), text: `+${more}`, onclick: () => openBoardMenu('about') })] : []);
   facepile.hidden = !members.length;
 }
 // The watching eye beside the board's name while the person watches the board (#3702, TRELLO-GAPS a/board).

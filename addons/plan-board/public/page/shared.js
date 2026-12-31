@@ -3,6 +3,8 @@ import { qrModules, qrPath } from '../qr.mjs';
 // API, elements, positions between two neighbours, and what a refusal says.
 const words = JSON.parse(document.getElementById('words')?.textContent || '{}');
 export const t = (name, ...values) => (words[name] ?? name).replace(/\{(\d+)\}/g, (_, index) => values[Number(index)] ?? '');
+/** A sentence with a count in it, which has its own words for one under its name and "One": never "1 cards". */
+export const tn = (count, name, ...values) => t(Number(count) === 1 ? `${name}One` : name, ...values);
 export const canChange = document.body.dataset.canChange === 'true';
 // A visitor to a public board reads it alone: no Share, whose routes are not a visitor's (lib/plan-board-gate.mjs).
 export const visitor = document.getElementById('board')?.dataset.visitor === 'true';

@@ -1,5 +1,5 @@
 import { readOrder } from './read-order.js';
-import { api, canChange, canvas, el, notice, say, t } from './shared.js';
+import { api, canChange, canvas, el, notice, say, t, tn } from './shared.js';
 import { write } from './board.js';
 import { draw, drawShownView, warnPast } from './lists.js';
 import { openCard } from './card.js';
@@ -131,7 +131,7 @@ export function drawMap() {
         el('button', { type: 'button', 'aria-label': t('mapZoomOut'), title: t('mapZoomOut'), onclick: () => map.zoom(-1) }, viewIcon('minus')))),
     held.mapAdding ? drawComposer() : null,
     el('p', { class: 'map-note' },
-      el('span', { class: 'map-count', text: t('mapCount', String(cards.length), String(all - held.board.lists.reduce((count, list) => count + list.cards.filter(card => card.location && !card.mirrorOf).length, 0))) })));
+      el('span', { class: 'map-count', text: tn(cards.length, 'mapCount', String(cards.length), String(all - held.board.lists.reduce((count, list) => count + list.cards.filter(card => card.location && !card.mirrorOf).length, 0))) })));
 }
 
 /** What the Map view lets go of when the person leaves it: full screen. */

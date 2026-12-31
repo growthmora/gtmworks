@@ -45,7 +45,11 @@
   "powerUpsTurnOffAsk": "Turn off {0} on this board?",
   "powerUpsTurnOff": "Turn off",
   "powerUpsLeaves_customFields": "{0} cards hold its fields. They come back when it’s turned on again.",
+  "powerUpsLeaves_customFieldsOne": "{0} card holds its fields. It comes back when it’s turned on again.",
   "powerUpsLeaves_voting": "{0} cards have votes. They come back when it’s turned on again.",
+  "powerUpsLeaves_votingOne": "{0} card has votes. They come back when it’s turned on again.",
   "powerUpsLeaves_map": "{0} cards have a location. They come back when it’s turned on again.",
-  "powerUpsLeaves_listLimits": "{0} lists have a card limit. They come back when it’s turned on again."
+  "powerUpsLeaves_mapOne": "{0} card has a location. It comes back when it’s turned on again.",
+  "powerUpsLeaves_listLimits": "{0} lists have a card limit. They come back when it’s turned on again.",
+  "powerUpsLeaves_listLimitsOne": "{0} list has a card limit. It comes back when it’s turned on again."
 }

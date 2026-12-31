@@ -1,6 +1,6 @@
 import { compareNames } from '../folded.mjs';
 import { readOrder } from './read-order.js';
-import { api, colourOf, el, locale, notice, say, t } from './shared.js';
+import { api, colourOf, el, locale, notice, say, t, tn } from './shared.js';
 import { followClock, today } from './follow-clock.js';
 import { chip, datesBadge, dueState } from './front-parts.js';
 import { hold, reading, region } from './settled.js';
@@ -40,7 +40,7 @@ function choose(change) {
   saving = saving.then(() => api('PUT', 'company-views', asked)).then(got => {
     if (got) confirmed = { picked: got.picked, view: got.view, due: got.due, completed: got.completed };
     // Only the latest choice's answer is drawn.
-    if (got && mine === choices) { read = got; drawViews(); say(t('companyViewsSaved', String(got.cards.length))); }
+    if (got && mine === choices) { read = got; drawViews(); say(tn(got.cards.length, 'companyViewsSaved', String(got.cards.length))); }
   }, () => {
     // The latest choice failed: the page goes back to what was last saved. An older one that failed is let go.
     if (mine !== choices) return;
@@ -192,7 +192,7 @@ function drawViews() {
   body.replaceChildren(...[drawHead(),
     filterOpen ? drawFilterPanel() : null,
     read.more ? el('p', { class: 'note', id: 'company-more', role: 'status', text: t('companyViewsMore', String(read.cards.length)) }) : null,
-    read.view === 'table' && read.cards.length ? el('p', { class: 'wv-count', id: 'company-count', text: t('companyViewsCount', String(read.cards.length)) }) : null,
+    read.view === 'table' && read.cards.length ? el('p', { class: 'wv-count', id: 'company-count', text: tn(read.cards.length, 'companyViewsCount', String(read.cards.length)) }) : null,
     read.view === 'calendar' ? drawCalendar() : drawTable()].filter(Boolean));
   if (focused) document.getElementById(focused)?.focus();
 }
