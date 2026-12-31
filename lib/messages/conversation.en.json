@@ -442,6 +442,7 @@
   "fileLineAdded": "Added",
   "fileLineRemoved": "Removed",
   "fileLines": "{0} lines added, {1} removed",
+  "fileLinesOne": "{0} line added, {1} removed",
   "conversationCompacted": "A message here was compacted and can no longer be shown.",
   "messageReact": "React",
   "messageReactTo": "React to {0}’s {1} reply",

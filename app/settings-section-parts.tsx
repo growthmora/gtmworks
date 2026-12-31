@@ -77,7 +77,7 @@ export function UsageSection({t,locale,company,rows}:{t:ReturnType<typeof useI18
  return <>
   {/* Each figure carries what is said of it. The count is every Engine session of the profile (#3404): a Task's and a
       Routine's run, the team chat and the private Conversations, so it is named for all of them. */}
-  <div className="kpis use-kpis">{kpi(t('settingsTokens'),known?count(totals.tokens):t('unavailable'))}{kpi(t('usageApiCalls'),apiCalls===null?t('unavailable'):count(apiCalls))}{kpi(t('usageCost'),totals.cost===null?t('unavailable'):usageMoney(totals.cost,locale),t('usageEngineEstimate'),actual)}{kpi(t('usageSessions'),known?count(totals.sessions):t('unavailable'),known&&streak&&(streak.failedRun?t('usageInsightStreak',count(streak.days??0)):t('usageInsightNoFailedRun')))}{kpi(t('usageHeaviest'),<bdi>{heaviestName}</bdi>)}</div>
+  <div className="kpis use-kpis">{kpi(t('settingsTokens'),known?count(totals.tokens):t('unavailable'))}{kpi(t('usageApiCalls'),apiCalls===null?t('unavailable'):count(apiCalls))}{kpi(t('usageCost'),totals.cost===null?t('unavailable'):usageMoney(totals.cost,locale),t('usageEngineEstimate'),actual)}{kpi(t('usageSessions'),known?count(totals.sessions):t('unavailable'),known&&streak&&(streak.failedRun?t(streak.days===1?'usageInsightStreakOne':'usageInsightStreak',count(streak.days??0)):t('usageInsightNoFailedRun')))}{kpi(t('usageHeaviest'),<bdi>{heaviestName}</bdi>)}</div>
   <section className="dp-sec" aria-labelledby="use-h"><Label id="use-h">{t('settingsPerAgent')}</Label>
    <div className="sov-ta"><UsageTable t={t} locale={locale} rows={rows}/></div></section>
   {/* Each Agent's tokens by kind of work, from the Engine's own session source (#3996). */}

@@ -26,7 +26,7 @@ async function readChange({company,conversation,reply}:ChangedIn,file:string,sig
 
 export const fileKinds={new:{tag:'fileNew',count:'filesNew'},edited:{tag:'fileEdited',count:'filesEdited'},written:{tag:'fileWritten',count:'filesWritten'},deleted:{tag:'fileDeleted',count:'filesDeleted'}} as const;
 
-export const Counts=({added,removed,c}:{added:number,removed:number,c:Text})=><span className="diffn" aria-label={c('fileLines',added,removed)}>
+export const Counts=({added,removed,c}:{added:number,removed:number,c:Text})=><span className="diffn" aria-label={c(added===1?'fileLinesOne':'fileLines',added,removed)}>
  <span aria-hidden="true">+{added}</span><span className="del" aria-hidden="true">−{removed}</span></span>;
 
 const signs={'+':{look:' fchg__l--add',drawn:'+',name:'fileLineAdded'},'-':{look:' fchg__l--del',drawn:'−',name:'fileLineRemoved'},' ':{look:'',drawn:'',name:null}} as const;
@@ -59,7 +59,7 @@ export function FileRow({file,href,from,c,t}:{file:ChangedFile,href:string,from:
   <ShellIcon name="file"/>
   {file.key&&file.state!=='notNow'?<a className="flist__p" dir="ltr" href={href} download={file.name.split('/').pop()} target="_blank" rel="noreferrer" aria-label={t('attachOpen',file.name)}>{file.name}</a>:<span className="flist__p" dir="ltr">{file.name}</span>}
   <span className="tag">{c(fileKinds[file.kind].tag)}</span>
-  <button type="button" className="flist__open" aria-expanded={open} aria-controls={id} aria-label={counts?`${show}, ${c('fileLines',counts.added,counts.removed)}`:file.cut?`${show}, ${c('fileChangePart')}`:show} onClick={press}>
+  <button type="button" className="flist__open" aria-expanded={open} aria-controls={id} aria-label={counts?`${show}, ${c(counts.added===1?'fileLinesOne':'fileLines',counts.added,counts.removed)}`:file.cut?`${show}, ${c('fileChangePart')}`:show} onClick={press}>
    {counts?<Counts {...counts} c={c}/>:file.cut&&<span className="diffn">{c('fileChangePart')}</span>}<ShellIcon name="chevronDown" className="chev"/></button>
   {open&&<div className="fchg" id={id}>
    {!got?<p className="fchg__n" role="status">{c('fileChangeLoading')}</p>

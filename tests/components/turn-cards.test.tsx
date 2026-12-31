@@ -58,7 +58,7 @@ const drawn=()=>[...document.querySelectorAll('.fchg__l')].map(line=>line.textCo
 test('a changed file\'s row opens and closes by press and keyboard to its removed and added lines with their signs, read once',async()=>{
  const read=vi.fn(async():Promise<ReadChange>=>[change]);
  const screen=await card5485([file()],read);
- const button=screen.getByRole('button',{name:'Show what changed in plans/report.md, 1 lines added, 1 removed'});
+ const button=screen.getByRole('button',{name:'Show what changed in plans/report.md, 1 line added, 1 removed'});
  await expect.element(button).toHaveAttribute('aria-expanded','false');
  expect(read).not.toHaveBeenCalled();
  await button.click();

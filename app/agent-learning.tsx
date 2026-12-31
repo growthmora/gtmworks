@@ -95,11 +95,11 @@ function Curator({company,agent,curator,canChange,reread}:{company:string,agent:
   toast(t(curatorToasts[action]));
   reread();
  };
- const every=curator.intervalHours===null?t('learningUnknown'):curator.intervalHours%24===0?t('curatorEveryDays',String(curator.intervalHours/24)):t('curatorEveryHours',String(curator.intervalHours));
+ const every=curator.intervalHours===null?t('learningUnknown'):curator.intervalHours%24===0?t(curator.intervalHours===24?'curatorEveryDaysOne':'curatorEveryDays',String(curator.intervalHours/24)):t(curator.intervalHours===1?'curatorEveryHoursOne':'curatorEveryHours',String(curator.intervalHours));
  const state=!curator.enabled?t('curatorOff'):curator.paused?t('curatorPaused'):t('curatorOn');
  const rows:[string,string][]=[[t('curatorState'),state],[t('curatorRuns'),every],
   [t('curatorLastRun'),curator.lastRunAt&&Number.isFinite(Date.parse(curator.lastRunAt))?day(Date.parse(curator.lastRunAt)):t('curatorNever')],
-  [t('curatorArchives'),curator.staleAfterDays!==null&&curator.archiveAfterDays!==null?t('curatorArchivesAfter',String(curator.staleAfterDays),String(curator.archiveAfterDays)):t('learningUnknown')]];
+  [t('curatorArchives'),curator.staleAfterDays!==null&&curator.archiveAfterDays!==null?t(curator.staleAfterDays===1?'curatorArchivesAfterOne':'curatorArchivesAfter',String(curator.staleAfterDays),String(curator.archiveAfterDays)):t('learningUnknown')]];
  return <div className="panel-card" aria-busy={busy||undefined}>
   <dl className="ag-kv">{rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
   <div className="ag-teach__row ag-teach__end">

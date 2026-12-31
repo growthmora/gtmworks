@@ -40,6 +40,7 @@
   "usageBusiestHoursLabel": "Runs by hour of the day",
   "usageHourRuns": "{0} · {1} runs",
   "usageInsightStreak": "{0} days without a failed run",
+  "usageInsightStreakOne": "{0} day without a failed run",
   "usageInsightNoFailedRun": "No failed run recorded",
   "usageHourTicks": "00 06 12 18 23",
   "usageKindsUnsupported": "The Engine doesn’t split tokens by kind.",

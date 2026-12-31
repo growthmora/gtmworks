@@ -38,6 +38,7 @@
   "settingsCompanyArchive7d": "After 1 week",
   "settingsCompanyArchive30d": "After 1 month",
   "settingsCompanyArchiveOther": "After {0} days",
+  "settingsCompanyArchiveOtherOne": "After {0} day",
   "settingsCompanyArchiveDifferOne": "1 Agent is set differently",
   "settingsCompanyArchiveDifferTwo": "{0} Agents are set differently",
   "settingsCompanyArchiveDifferFew": "{0} Agents are set differently",

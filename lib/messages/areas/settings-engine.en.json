@@ -34,6 +34,7 @@
   "engineVersion": "Engine version",
   "engineCpu": "CPU",
   "engineCores": "{0} cores",
+  "engineCoresOne": "{0} core",
   "engineMemory": "Memory",
   "engineDisk": "Disk",
   "engineUpSince": "Up since",
