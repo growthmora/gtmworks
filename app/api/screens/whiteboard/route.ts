@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
-import { givenOnce, screenAnswer } from '@/lib/screen-read';
+import { screenAnswer } from '@/lib/screen-answer';
+import { givenOnce } from '@/lib/screen-read';
 import { whiteboardScreen } from '@/app/c/[slug]/work/whiteboards/[board]/screen-read';
 
 // One whiteboard's read (#5789), asked with the values of the page's address: `slug` and `board`.

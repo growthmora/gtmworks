@@ -1,5 +1,6 @@
 import { agentLogFilter } from '@/lib/agent-details.mjs';
-import { automaticLineKey, describeEntry, logCursor, logPageSize, type LogLink, type LogRow, type LogValue, type Who as Filter } from '@/lib/activity-log.mjs';
+import { automaticLineKey, describeEntry, logCursor, logPageSize, type LogLink, type LogRow, type Who as Filter } from '@/lib/activity-log.mjs';
+import { entryWords, type LogEntryData, type Who } from '@/lib/log-entry';
 import type { I18n } from '@/lib/i18n.mjs';
 import type { supabase } from '@/lib/supabase';
 import { formerMembers } from '@/lib/former-members';
@@ -11,10 +12,6 @@ import { membersToldApart } from '@/lib/same-name.mjs';
 // shows them. Neither reader keeps a copy of what it read.
 type Db = Awaited<ReturnType<typeof supabase>>;
 export const logColumns = 'id,created_at,actor_kind,actor_id,actor_name,subject,card_id,person_id,agent_id,action,details,body,source,source_id,via';
-// face: the id a Company Agent's face is asked for by (components/agent-face); its look outlives the Agent, so a removed
-// Agent's line keeps its face. A person, and an old row a legacy role agent wrote (spec #695), show their name's first
-// letter.
-export type Who = { kind: 'person' | 'agent' | 'system', id: string | null, name: string, face?: string };
 export type LogPeople = Awaited<ReturnType<typeof logPeople>>;
 
 // The names and faces a log line needs, read as the signed-in person: the Company's Members, removed ones too (the
@@ -85,16 +82,26 @@ function livingLink(link: LogLink | undefined, people: LogPeople, routines?: Liv
 
 // What one row says (design-reference: entryHTML): the act, the object it names, the change from → to, a note, and — for
 // an automatic line — the plain words that say whether the reader must act (#3370). A link is kept only while the thing
-// the reader would open still exists for them. The page draws these as a line; the Outside assistant's tool joins them.
-export function entryLine(row: LogRow, people: LogPeople, t: I18n['t'], routines?: LiveRoutines, tasks?: SeenTasks) {
+// the reader would open still exists for them.
+function lineOf(row: LogRow, people: LogPeople, t: I18n['t'], routines?: LiveRoutines, tasks?: SeenTasks) {
  const nameOf = (id: string) => people.members.find(member => member.person_id === id)?.people?.name;
  const agentName = (id: string) => people.agents.find(agent => agent.id === id)?.name;
  const line = describeEntry(row, { name: nameOf, agentName, withheld: t('logWithheld') });
- const value = (v: LogValue): string => 'text' in v ? v.text : t(v.key, ...(v.values || []).map(arg => typeof arg === 'string' ? arg : value(arg)));
- const [key, ...args] = line.act;
- const act = t(key, ...args.map(arg => { const text = value(arg); return 'key' in arg && !arg.proper ? text.toLowerCase() : text; }));
- return { ...line, link: livingLink(line.link, people, routines, tasks), act, from: line.from && value(line.from), to: line.to && value(line.to),
-  auto: row.actor_kind === 'system' ? automaticLineKey(row.action) : undefined };
+ return { ...line, link: livingLink(line.link, people, routines, tasks), auto: row.actor_kind === 'system' ? automaticLineKey(row.action) : undefined };
+}
+
+/** The line in words, as the Outside assistant's tool gives it. */
+export function entryLine(row: LogRow, people: LogPeople, t: I18n['t'], routines?: LiveRoutines, tasks?: SeenTasks) {
+ const line = lineOf(row, people, t, routines, tasks);
+ return { ...line, ...entryWords(line, t) };
+}
+
+/** The row as a screen draws it (lib/log-entry.ts, #5790): plain data, with nothing `undefined` in it. */
+export function entryOf(row: LogRow, people: LogPeople, t: I18n['t'], routines?: LiveRoutines, tasks?: SeenTasks): LogEntryData {
+ const line = lineOf(row, people, t, routines, tasks);
+ return JSON.parse(JSON.stringify({ ...line, id: row.id, at: row.created_at, who: whoOf(row, people, t), via: row.via || undefined,
+  note: line.note ?? (row.actor_kind === 'person' && row.body ? row.body : undefined),
+  knowledge: row.action === 'company_knowledge_changed' ? row.knowledge : undefined }));
 }
 
 /** One page of the Company's log, newest first, below `before` when it names a cursor: the rows, how many rows match

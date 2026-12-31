@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
-import { givenOnce, screenAnswer } from '@/lib/screen-read';
+import { screenAnswer } from '@/lib/screen-answer';
+import { givenOnce } from '@/lib/screen-read';
 import { planScreen } from '@/app/c/[slug]/plan/[[...path]]/screen-read';
 
 // The Plan board's place's read (#5789), asked with the values of the page's address: `slug`, `path`, what follows /plan/ in

@@ -1,3 +1,5 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
 import { existsSync, statSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -22,6 +24,7 @@ registerHooks({resolve(specifier,context,next) {
 }});
 const {NextRequest}=await import('next/server');
 const {authorizationServerUrl}=await import('../lib/outside-assistant.mjs');
+const {routePermissions}=await import('../lib/route-permissions.mjs');
 
 /** @typedef {Record<string,any>} Row */
 const part=(/** @type {object} */ value)=>Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -40,8 +43,9 @@ export async function companyAsked() {
   members:[...['owner','manager','contributor','viewer'].map(role=>member(role,company,role)),member('stranger',elsewhere,'owner')],
   people:Object.entries(people).map(([who,id])=>({id,name:names[who],photo:null,username:null,reduce_motion:false,show_suggestions:true})),
   hermes_agents:[{id:agent,company_id:company,connection_id:randomUUID(),name:'Mira',is_default:true,requested_by:null,requester_opened_at:null}],
-  conversations:[],
+  conversations:[],company_log:[],company_knowledge_edits:[],numbers_layouts:[],waiting_items:[],
  });
+ /** The Agents the reader is shown, by their Engine profile. */ const shown=[{agent,name:'Mira',connection:null,profile,main:true,own:false}];
  /** What a database function answers the reader; one not named here is not there. @type {Record<string,(given:any,person:string|null)=>unknown>} */ const functions={};
  /** The Company's Add-ons that are on. @type {string[]} */ const addons=[];
  /** The tables and functions that do not answer. @type {Set<string>} */ const down=new Set();
@@ -51,7 +55,7 @@ export async function companyAsked() {
   const of=(/** @type {string} */ at)=>rows.members.some(row=>row.company_id===at&&row.person_id===person);
   const answers=/** @type {typeof functions} */({
    session_person:()=>({id:person}),is_install_owner:()=>false,touch_member_activity:()=>null,
-   company_app_agents:({c})=>of(c)?[{agent,name:'Mira',connection:null,profile,main:true,own:false}]:[],
+   company_app_agents:({c})=>of(c)?shown:[],
    former_member_names:({c})=>c===company&&of(c)?[{person_id:people.left,name:names.left}]:[],
    addons_on:({c})=>of(c)?addons:[],
    removed_company:({target_slug})=>person===people.left&&target_slug==='saltmarsh'?'Saltmarsh':null,
@@ -62,20 +66,60 @@ export async function companyAsked() {
    rpc:async(/** @type {string} */ name,/** @type {any} */ given)=>{ asked.push(name); return down.has(name)?failed:name in answers?{data:answers[name](given,person),error:null,status:200}:{data:null,error:{code:'PGRST202',message:name},status:404}; },
    from:(/** @type {string} */ table)=>{
     asked.push(table);
-    let found=rows[table].filter(row=>table==='companies'?of(row.id):table==='people'?row.id!==people.left:of(row.company_id)), one=false;
+    let found=rows[table].filter(row=>table==='companies'?of(row.id):table==='people'?row.id!==people.left:of(row.company_id)), one=false, most=Infinity;
+    const as=(/** @type {unknown} */ like,/** @type {string} */ value)=>typeof like==='number'?Number(value):value;
+    const keep=(/** @type {(row:Row)=>boolean} */ held)=>{ found=found.filter(held); return query; };
     const query=/** @type {any} */({select:()=>query,order:()=>query,not:()=>query,
-     eq:(/** @type {string} */ column,/** @type {unknown} */ value)=>{ found=found.filter(row=>row[column]===value); return query; },is:(/** @type {string} */ column,/** @type {unknown} */ value)=>query.eq(column,value),
-     in:(/** @type {string} */ column,/** @type {unknown[]} */ values)=>{ found=found.filter(row=>values.includes(row[column])); return query; },
-     range:(/** @type {number} */ from,/** @type {number} */ to)=>{ found=found.slice(from,to+1); return query; },single:()=>{ one=true; return query; },maybeSingle:()=>query.single(),
-     then:(/** @type {(answer:unknown)=>unknown} */ done)=>Promise.resolve(down.has(table)?failed:{data:one?found[0]??null:found,error:null,status:200}).then(done)});
+     eq:(/** @type {string} */ column,/** @type {unknown} */ value)=>keep(row=>row[column]===value),
+     gte:(/** @type {string} */ column,/** @type {string} */ value)=>keep(row=>row[column]>=value),lt:(/** @type {string} */ column,/** @type {string} */ value)=>keep(row=>row[column]<value),
+     lte:(/** @type {string} */ column,/** @type {string} */ value)=>keep(row=>row[column]<=value),
+     or:(/** @type {string} */ any)=>{ const parts=any.split(',').map(part=>/^(\w+)\.(lt|eq)\."?(.+?)"?$/.exec(part)??assert.fail(part)); return keep(row=>parts.some(([,column,op,value])=>op==='lt'?row[column]<as(row[column],value):row[column]===as(row[column],value))); },
+     limit:(/** @type {number} */ count)=>{ most=count; return query; },maybeSingle:()=>query.single(),is:(/** @type {string} */ column,/** @type {unknown} */ value)=>query.eq(column,value),
+     in:(/** @type {string} */ column,/** @type {unknown[]} */ values)=>keep(row=>values.includes(row[column])),
+     range:(/** @type {number} */ from,/** @type {number} */ to)=>{ found=found.slice(from,to+1); return query; },single:()=>{ one=true; return query; },
+     then:(/** @type {(answer:unknown)=>unknown} */ done)=>Promise.resolve(down.has(table)?failed:{data:one?found[0]??null:found.slice(0,most),count:found.length,error:null,status:200}).then(done)});
     return query;
    },
   };
  };
  /** @param {string|null} who @param {()=>Promise<any>} work */
  const as=async(who,work)=>{ asked=[]; const person=who&&people[who]; /** @type {any} */(globalThis).__screen={client:()=>client(person)}; return work(); };
- return {company,agent,profile,people,rows,functions,addons,down,engine,as,asked:()=>asked,
+ /** One more Agent every reader is shown, on an Engine profile of its own, where its Routines are; `at` is that profile's door. @param {string} name */
+ const ownAgent=name=>{
+  const id=randomUUID(), own=`ag-${id.replaceAll('-','')}`;
+  engine.settings.profiles.set(own,{soul:'',provider:'auto',model:'',key:engine.settings.key,config:{},credentials:{}});
+  shown.push({agent:id,name,connection:null,profile:own,main:false,own:true});
+  rows.hermes_agents.push({id,company_id:company,connection_id:randomUUID(),name,is_default:false,requested_by:null,requester_opened_at:null});
+  return {agent:id,at:/** @type {any} */({address:engine.address,managementAddress:engine.managementAddress,profile:own,key:engine.settings.key})};
+ };
+ return {company,agent,profile,people,rows,addons,functions,ownAgent,down,engine,as,asked:()=>asked,
   /** The route's answer to `who`, signed out when null. @param {(request:any)=>Promise<Response>} route @param {string|null} who @param {string} query */
   ask:(route,who,query)=>as(who,async()=>{ const answer=await route(new NextRequest(`http://app.test/api/screens/asked${query}`)); return {status:answer.status,cache:answer.headers.get('cache-control'),body:await answer.json()}; }),
  };
+}
+
+/** The proofs every screen's read owes at its route (docs/agents/screen-reads.md, step 7).
+ * @param {Awaited<ReturnType<typeof companyAsked>>} place
+ * @param {{screen:string,GET:(request:any)=>Promise<Response>,query:string,back:string,reads:(()=>Promise<unknown>)[],unread?:string[]}} proof `query`: the
+ * address asked, after its Company's slug; `back`: where signing in returns to; `reads`: the read itself, for each address whose data differs;
+ * `unread`: what else of the database fails the whole screen. */
+export function provesScreen(place,{screen,GET,query,back,reads,unread=[]}) {
+ const ask=(/** @type {string|null} */ who,slug='saltmarsh')=>place.ask(GET,who,`?slug=${slug}${query}`), said=(/** @type {unknown} */ body)=>({status:200,cache:'no-store',body});
+ test(`${screen}: its route is in the permission table`,()=>assert.deepEqual(/** @type {Record<string,unknown>} */(routePermissions)[`app/api/screens/${screen}/route.ts`],{GET:'public'}));
+ test(`${screen}: each Role is answered the screen, as itself`,async()=>{
+  for(const role of ['owner','manager','contributor','viewer']) { const {status,cache,body}=await ask(role); assert.deepEqual([status,cache,body.kind,body.person],[200,'no-store','screen',place.people[role]],role); }
+ });
+ test(`${screen}: a signed-out reader is sent to sign in, with the way back`,async()=>assert.deepEqual(await ask(null),said({kind:'go',to:`/sign-in?next=${encodeURIComponent(back)}`})));
+ test(`${screen}: a removed Member is sent where they are told so`,async()=>assert.deepEqual(await ask('left'),said({kind:'go',to:'/no-company?removed=Saltmarsh'})));
+ test(`${screen}: a person of another Company, and an address of none, is "not found"`,async()=>{ for(const slug of ['saltmarsh','nowhere','']) assert.deepEqual(await ask('stranger',slug),said({kind:'missing'}),slug); });
+ test(`${screen}: a read that failed is 503, and never signed out or "not found"`,async t=>{
+  t.mock.method(console,'error',()=>{});
+  for(const name of ['session_person','companies','members',...unread]) {
+   place.down.add(name);
+   try { assert.deepEqual(await ask('owner'),{status:503,cache:'no-store',body:{error:'screenUnread'}},name); } finally { place.down.delete(name); }
+  }
+ });
+ test(`${screen}: every value of the read is one JSON carries unchanged`,async()=>{
+  for(const who of ['owner','manager','contributor','viewer','left','stranger',null]) for(const [at,read] of reads.entries()) { const given=await place.as(who,read); assert.deepStrictEqual(JSON.parse(JSON.stringify(given)),given,`${who} ${at}`); }
+ });
 }

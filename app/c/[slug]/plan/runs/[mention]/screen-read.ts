@@ -1,6 +1,6 @@
 import { isUuid } from '@/lib/uuid.mjs';
 import { supabase } from '@/lib/supabase';
-import { companyReader, removedHref } from '@/lib/company-reader';
+import { screenReader } from '@/lib/screen-reader';
 import { companyEngine } from '@/lib/engine/handle.mjs';
 import { openPage, planBoardAnswer, planBoardPrefix } from '@/lib/plan-board-gate.mjs';
 import { planRunRead } from '@/lib/plan-board-agent.mjs';
@@ -22,10 +22,9 @@ export type PlanRunScreen={
 
 /** All that the Run behind an Agent's comment is drawn from (#5789), with the values of its address. */
 export async function planRunScreen({slug,mention}:{slug:string,mention:string}):Promise<ScreenRead<PlanRunScreen>> {
- const reader=await companyReader(slug);
- if(!reader) return {kind:'go',to:`/sign-in?next=${encodeURIComponent(`/c/${slug}/plan/runs/${mention}`)}`};
- if(reader.removed) return {kind:'go',to:removedHref(reader.removed)};
- if(!reader.company||!isUuid(mention)) return {kind:'missing'};
+ const {reader,ends}=await screenReader(slug,`/c/${slug}/plan/runs/${mention}`);
+ if(ends) return ends;
+ if(!isUuid(mention)) return {kind:'missing'};
  const company=reader.company;
  const db=await supabase();
  const run=await planRunRead(company.id,mention,reader.user.id);

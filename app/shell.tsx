@@ -6,7 +6,8 @@ import { keptWidths, panelCookies, tabsCookie } from '@/lib/panel-cookies';
 import { SidebarPerson, SettingsGear } from './sidebar-foot';
 import Link from '@/lib/link';
 import { recentChats } from '@/lib/sidebar-chats';
-import { companyAgents, isNewFor, orderAgents, sidebarSections } from '@/lib/sidebar.mjs';
+import { isNewFor, sidebarSections } from '@/lib/sidebar.mjs';
+import { sidebarAgents } from '@/lib/sidebar-agents';
 import { companyPageReads, sidebarViewKept } from '@/lib/company-page-reads';
 import { companyLooks } from '@/lib/agent-looks';
 import { LooksProvider } from '@/lib/agent-looks-client';
@@ -67,20 +68,20 @@ const unknownView={known:false,view:null,revision:0};
 // The sidebar's reads, once per request: they go out together, as a page's own do, each one round trip (decision 0042).
 // Every Agent's state for this reader (#699) is read in one call beside the Agents themselves; a failed read leaves them
 // idle, and the sidebar's poll (app/sidebar-live) follows it from there. The Company's looks are read here once for every face under the Shell (#697). The Company's layout starts them
-// beside the page's own reads (app/c/[slug]/layout.tsx), and Home finds its Agents here too. Each comes with the
+// beside the page's own reads (app/c/[slug]/layout.tsx). Each comes with the
 // Company's page reads, asked with the sign-in check (lib/company-page-reads, #3672), and is read on its own only when
 // those failed: the Conversations and the Agents the reader is shown (lib/conversation-list), the team chats they opened
 // (lib/team-chat) and what waits on them (lib/approval-queue) find it there too.
-// Kept by the Company alone, so the layout's start, the Shell and Home share one read (#3936): the reader is the one the
+// Kept by the Company alone, so the layout's start and the Shell share one read (#3936): the reader is the one the
 // request's own sign-in check names (lib/supabase signedInUser, asked once per request), never an argument a caller may leave out.
-export const sidebarReads=cache(async(id:string|undefined)=>{
+const sidebarReads=cache(async(id:string|undefined)=>{
  const db=await supabase();
  // The render's own id goes with its owner read (#3591, lib/open-turns-read.mjs).
  const render=renderOf(await headers());
  const [reads,{data:{user}}]=await Promise.all([companyPageReads(db,id),signedInUser()]);
  const person=user?.id;
  return Promise.all([
-  id?Promise.all([reads?orderAgents(reads.agents):companyAgents(db,id),agentFaceStates(db,id,undefined,render,reads?.faces).then(({states})=>states)]):[[],{} as Record<string,AgentFaceState>] as const,
+  id?Promise.all([sidebarAgents(db,id),agentFaceStates(db,id,undefined,render,reads?.faces).then(({states})=>states)]):[[],{} as Record<string,AgentFaceState>] as const,
   id?recentChats(db,id,person):[],
   companyLooks(db,id,reads?.looks),
   // The Team chats with something new for this reader (#1028), marked on their Agents' faces, from the same session-list reads as the recent chats.
