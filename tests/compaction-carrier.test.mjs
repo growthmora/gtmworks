@@ -211,3 +211,8 @@ test('a restated request read without its original is one message, known by the 
  const own=conversation([person('Hi',{absorbed_message_uids:JSON.stringify(['uid-other'])})])[0];
  assert.equal(sameMessage(own,{row:9999,uid:'uid-other'}),false);
 });
+
+test('a person\'s message the Engine compacted out of its history is marked, so it is not edited or run again',()=>{
+ const rows=[person('Old words',{compacted:1,active:0}),reply('Old reply',{compacted:1,active:0}),alone(),person('New words'),reply('New reply')];
+ assert.deepEqual(conversation(rows).filter(message=>message.author==='person').map(message=>[message.body,!!message.archived]),[['Old words',true],['New words',false]]);
+});

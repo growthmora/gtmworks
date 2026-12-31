@@ -266,7 +266,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   <ol className="turns" aria-label={t('conversationMessages')} onPointerDown={holdPress}>{withLiveTurn(withLines(messages.map((message,index)=>{
    const isLast=index===messages.length-1;
    const lastAsked=messages[lastSaid];
-   const regenerateFrom=writer&&!!rerun&&!working&&message.id===newest&&index>lastSaid&&!begunAlone&&lastAsked?.row!==undefined&&!lastAsked?.kind?lastAsked:undefined;
+   const regenerateFrom=writer&&!!rerun&&!working&&message.id===newest&&index>lastSaid&&!begunAlone&&lastAsked?.row!==undefined&&!lastAsked?.kind&&!lastAsked?.archived?lastAsked:undefined;
    const branchMadeAt=message.author==='agent'?branching?.lines?.branches.find(branch=>branch.reply===message.id)?.conversation:undefined;
    const fromThis=from&&message.author==='agent'&&message.id===from.reply?from:null;
    const props:TurnProps={
