@@ -415,9 +415,13 @@ test('a refused Regenerate still reads the session once and starts no new genera
  // The Engine refuses the cut: nothing is cut or sent, and the page reads the session once.
  fake.settings.chat.refuseCut=-32603;
  await replies(page).nth(2).hover();
- // Counted from the press: a read the page asked before it (a Turn's end, the sidebar's catch-up) is not the refusal's.
- refusing=true;
- let asked=0; page.on('request',request=>{ if(reads(new URL(request.url()))) asked+=1; });
+ // Counted from the refusal's answer, as the page is given it: a read asked before it (a Turn's end, the follow after it, one
+ // asked again as an older answer landed late) is not the refusal's, though the press came first (#5765).
+ await page.route(url=>url.pathname==='/api/conversations'&&!url.search,async route=>{
+  if(route.request().postDataJSON()?.intent!=='regenerate') return route.fallback();
+  const response=await route.fetch(); refusing=true; return route.fulfill({response});
+ });
+ let asked=0; page.on('request',request=>{ if(refusing&&reads(new URL(request.url()))) asked+=1; });
  await replies(page).nth(2).getByRole('button',{name:'Regenerate'}).click();
  await expect(page.locator('.toast')).toContainText('this may not have run again',{timeout:20000});
  await expect.poll(()=>failed,{timeout:20000}).toBe(true);

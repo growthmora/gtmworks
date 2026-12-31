@@ -22,6 +22,7 @@ export function startDrag(event, source, kind) {
 }
 function carry(event, source, kind, touch) {
   const startX = event.clientX, startY = event.clientY;
+  const drawnNow = () => canvas.querySelector(kind === 'card' ? `[data-card="${source.dataset.card}"]` : `[data-list="${source.dataset.list}"]`);
   let ghost = null, offsetX = 0, offsetY = 0, at = { x: startX, y: startY }, stopScrolling = () => {}, pickedFrom = null;
   const begin = () => {
     // Where it was picked up: let go there again, nothing is saved (a hold that never moved keeps its place among cards
@@ -45,8 +46,10 @@ function carry(event, source, kind, touch) {
     at = { x: moved.clientX, y: moved.clientY };
     if (!ghost) {
       if (Math.hypot(moved.clientX - startX, moved.clientY - startY) < 5) return;
-      // The board was drawn again since the press (someone else's change): the press drags nothing.
-      if (!source.isConnected) return stopFollowing();
+      // The board was drawn again since the press (a read of it answered, someone else's change): the press carries the
+      // list or the card the board shows now, by its id (ADR 0064); one that left the board drags nothing (#5765).
+      if (!source.isConnected) source = drawnNow();
+      if (!source) return stopFollowing();
       begin();
     }
     ghost.style.transform = `translate(${moved.clientX - offsetX}px, ${moved.clientY - offsetY}px) rotate(2deg)`;
