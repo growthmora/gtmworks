@@ -189,6 +189,7 @@ button.add-card { justify-content:flex-start; border:0; background:transparent; 
 .agent-row-main p { overflow-wrap:anywhere; }
 .login { width:calc(100% - 32px); max-width:430px; margin:12vh auto; }
 .login > :is(p,.button,button) { margin-top:12px; }
+@media (max-width:767px) { .login > :is(.button,button) { min-height:44px; } }
 /* A refusal on the pages before a person is in reads as one, not as another line of the page. */
 .auth-page [role=alert] { color:var(--destructive); }
 a:has(.link-pending) { background:var(--sidebar-accent)!important; color:var(--sidebar-accent-foreground)!important; }

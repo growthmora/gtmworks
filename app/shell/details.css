@@ -157,6 +157,7 @@
   background: var(--gw-bg-pane); color: var(--gw-text-1); font-size: var(--gw-fs-sm); outline: none;
 }
 .gw :is(.details, .ag-panel) .mem-search input:focus { border-color: var(--gw-border-1); }
+@media (max-width: 767px) { .gw :is(.details, .ag-panel) .mem-search input { min-height: 44px; } }
 .gw :is(.details, .ag-panel) .mem-search input::placeholder { color: var(--gw-text-4); opacity: 1; }
 .gw :is(.details, .ag-panel) .mem-empty { display: grid; justify-items: start; gap: var(--s1); padding: var(--s2) var(--s1); }
 .gw :is(.details, .ag-panel) .mem-empty .panel-empty { margin: 0; padding: 0 var(--s2); }
