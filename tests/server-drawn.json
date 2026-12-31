@@ -1,13 +1,10 @@
 {
   "pages": [
-    "app/c/[slug]/chat/[[...agent]]/page.tsx",
-    "app/c/[slug]/conversations/[id]/page.tsx",
     "app/no-company/page.tsx",
     "app/page.tsx"
   ],
   "actions": {
     "decideOutsideAssistant": "the consent page of an Outside assistant, which stays in the browser",
-    "pickedAgentDetails": "a new chat: it answers a drawn part",
     "saveMemberNote": "Settings › Members: it takes a form",
     "saveVoicePreferences": "Settings › Voice: it takes a form",
     "writeSkill": "Skills: it takes a form"

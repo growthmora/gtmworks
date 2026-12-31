@@ -1,5 +1,8 @@
 /* The Run behind an Agent's comment on a Plan card (#1384): what it was asked, what it wrote and the tools it used. */
 .plan-run { max-width: 760px; margin: 0 auto; padding: 24px 16px; display: grid; gap: 16px; }
+/* As a chat's (app/conversation/thread.css). */
+.plan-run[data-room] { align-content: start; }
+.plan-run-parts { display: contents; }
 .plan-run-head { display: flex; align-items: center; gap: 16px; }
 .plan-run-head > div { flex: 1; min-width: 0; }
 .plan-run-state.working, .plan-run-state.waiting { color: var(--gw-text-2); }

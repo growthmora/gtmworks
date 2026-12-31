@@ -14,8 +14,9 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(async () => { vi.unstubAllGlobals(); localStorage.clear(); await browser.viewport(1440, 900); });
 
-// #5523, #5660: what an Agent did in a Turn is one line over its reply (app/turn-work.tsx), which says what it does now while it works
-// and what it did once the work ended, and opens to one card: a row for each thought and call in the order they happened.
+// #5523, #5660, #5811: what an Agent did in a Turn is one line over its reply (app/turn-work.tsx), which says what it does now while it
+// works and what it did once the work ended, over one card: a row for each thought and call in the order they happened, seen as they
+// happen and folded away once the work ends.
 const at = '2026-06-10T10:14:00Z';
 const asked = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Plan the campaign', created_at: at };
 const working: ConversationRecord = { conversation: { id: 'cv-1', agent_id: 'a-1', agent_name: 'Ads', face: 'c-1' }, messages: [asked], usage: null, pending: true, failed: false, working: null, canStop: true };
@@ -62,7 +63,7 @@ test('a Turn that only thought says for how long, and nothing when no holder tim
  await expect.poll(saying).toBe('Thought');
 });
 
-test('while the Agent works the line is closed and live, says what it does now, and becomes the summary in the same place as the words come', async () => {
+test('while the Agent works the line is live over its rows, says what it does now, and becomes the summary in the same place as the words come', async () => {
  const screen = await render(page(working, { view: null, working: true }));
  await expect.poll(saying).toBe('Thinking');
  await screen.rerender(page(working, { view: view([]), working: true }));
@@ -80,6 +81,7 @@ test('while the Agent works the line is closed and live, says what it does now, 
  const steps: Made[] = [{ call: 'c1', tool: 'web_search', preview: 'courses', state: 'done' }];
  await screen.rerender(page(working, { view: view(steps), working: true }));
  await expect.poll(saying).toBe('Thinking');
+ expect([button.getAttribute('aria-expanded'), rows()], 'seen with no press').toEqual(['true', ['Searched the web courses']]);
  await screen.rerender(page(working, { view: view(steps), reply: 'Here is', writing: true, working: true }));
  await expect.poll(saying).toBe('Searched the web');
  expect([line() === button, left(), button.querySelector('.dot'), turn().querySelector('.steps [role=status]')]).toEqual([true, top, null, null]);
@@ -88,11 +90,10 @@ test('while the Agent works the line is closed and live, says what it does now, 
  // A call after the words it wrote: the line is live again, and the words stay where they are.
  await screen.rerender(page(working, { view: view(steps, { tool: 'terminal', preview: null }), reply: 'Here is', working: true }));
  await expect.poll(saying).toBe('Running a command');
- expect(words()).toBeCloseTo(place, 0);
+ expect([button.getAttribute('aria-expanded'), words()], 'neither folded nor opened by the words').toEqual(['true', expect.closeTo(place, 0)]);
  await screen.rerender(stored([search]));
  await expect.poll(saying).toBe('Searched the web');
- expect([line() === button, button.getAttribute('aria-expanded')]).toEqual([true, 'false']);
- expect(words()).toBeCloseTo(place, 0);
+ expect([line() === button, left(), button.getAttribute('aria-expanded'), card().hidden], 'folded into the line, in the same place').toEqual([true, top, 'false', true]);
 });
 
 test.each([
@@ -103,13 +104,13 @@ test.each([
  await render(page(working, { view: view([{ call: 'c1', tool: 'web_search', preview: null, state: 'done' }]), working: true, ...more }));
  await expect.poll(() => document.querySelector('.activity__t')?.textContent).toBe(words);
  expect(saying()).toBe('Searched the web');
+ expect([line().getAttribute('aria-expanded'), card().hidden], 'its rows stay as they are').toEqual(['true', false]);
  expect(turn().querySelector('.steps .dot, .steps [role=status]')).toBeNull();
 });
 
-test('a card opened while the Agent works shows its newest rows, the ones before behind one line, and stays open as calls come and the reply lands', async () => {
+test('while the Agent works the card shows its newest rows, the ones before behind one line, and one the person opened stays open as calls come and the reply lands', async () => {
  const screen = await render(page(working, { view: view(many(20)), thoughts: twoThoughts.slice(0, 1), working: true }));
  await expect.poll(saying).toBe('Thinking');
- line().click();
  const newest = (from: number, to: number) => Array.from({ length: to - from }, (_, n) => `tool_${from + n}`);
  await expect.poll(rows).toEqual(['Show 13 earlier', ...newest(12, 20)]);
  const height = card().getBoundingClientRect().height;
@@ -134,7 +135,7 @@ test('a Step opened in a live card keeps its panel, its row and the rows before 
  const detail = { fields: [{ name: 'command' as const, text: 'ls /work' }], links: [], args: null, answer: null, error: null, seconds: null };
  const live = { details: new Map([['call_9', detail]]) as never, working: true };
  const screen = await render(page(working, { view: view(many(10)), ...live }));
- await expect.poll(saying).toBe('Thinking'); line().click();
+ await expect.poll(saying).toBe('Thinking');
  await screen.getByRole('button', { name: 'tool_9', exact: true }).click();
  const panel = turn().querySelector('.sdet')!; const first = rows()[1];
  expect(panel.textContent).toContain('ls /work');
@@ -160,21 +161,86 @@ test('a question the Agent asked is no row and no tool of it, live and once the 
  const question: Made = { call: 'call_q', tool: 'clarify', preview: null, state: 'done' };
  const screen = await render(page(working, { view: view([made(0), question, made(1)]), thoughts: [{ text: 'Now the totals.', after: 2 }], writing: true, reply: 'Here', working: true }));
  await expect.poll(saying).toBe('Used 2 tools');
- line().click();
  await expect.poll(rows).toEqual(['tool_0', 'Now the totals.', 'tool_1']);
  await screen.rerender(stored(many(2, false), [{ text: 'Now the totals.', after: 1 }]));
  await expect.poll(() => turn().textContent).toContain('Here is the plan.');
- expect(rows()).toEqual(['tool_0', 'Now the totals.', 'tool_1']);
+ line().click();
+ await expect.poll(rows).toEqual(['tool_0', 'Now the totals.', 'tool_1']);
 });
 
-test('a Turn a steer cut keeps a line for each part, the one the person opened open and the new one closed', async () => {
+const lines = () => [...document.querySelectorAll('.steps__toggle')].map(each => [each.querySelector('.steps__said')?.textContent, each.getAttribute('aria-expanded')]);
+const steered = (steps: Made[]) => page(working, { view: view(steps), steers: [{ id: 's1', text: 'Totals only', state: 'landed', after: 2 }], working: true });
+test('a Turn a steer cut keeps a line for each part: the one before folds as the Agent goes on, and the new one is open', async () => {
  const screen = await render(page(working, { view: view(many(2)), working: true }));
- await expect.poll(saying).toBe('Thinking'); line().click();
  await expect.poll(rows).toEqual(['tool_0', 'tool_1']);
- await screen.rerender(page(working, { view: view(many(3)), steers: [{ id: 's1', text: 'Totals only', state: 'landed', after: 2 }], working: true }));
+ await screen.rerender(steered(many(3)));
  await expect.poll(() => document.body.textContent).toContain('Totals only');
- const lines = () => [...document.querySelectorAll('.steps__toggle')].map(each => [each.querySelector('.steps__said')?.textContent, each.getAttribute('aria-expanded')]);
- await expect.poll(lines).toEqual([['Used 2 tools', 'true'], ['Thinking', 'false']]);
+ await expect.poll(lines).toEqual([['Used 2 tools', 'false'], ['Thinking', 'true']]);
+});
+
+test('a part of a steered Turn the person opened stays open, and one they closed says nothing of the next', async () => {
+ const screen = await render(page(working, { view: view(many(2)), working: true }));
+ await expect.poll(saying).toBe('Thinking');
+ line().click(); await expect.poll(() => card().hidden).toBe(true); line().click(); await expect.poll(() => card().hidden).toBe(false);
+ await screen.rerender(steered(many(3)));
+ await expect.poll(lines).toEqual([['Used 2 tools', 'true'], ['Thinking', 'true']]);
+ document.querySelectorAll<HTMLElement>('.steps__toggle')[0].click();
+ await expect.poll(lines).toEqual([['Used 2 tools', 'false'], ['Thinking', 'true']]);
+});
+
+test('the calls and thoughts are seen as they happen, in order, each new one at the end, with no press', async () => {
+ const screen = await render(page(working, { view: view([]), thoughts: twoThoughts.slice(0, 1), working: true }));
+ await expect.poll(rows).toEqual(['Look first.']);
+ await screen.rerender(page(working, { view: view(many(2)), thoughts: twoThoughts.slice(0, 1), working: true }));
+ await expect.poll(rows).toEqual(['Look first.', 'tool_0', 'tool_1']);
+ await screen.rerender(page(working, { view: view(many(3)), thoughts: twoThoughts, writing: true, reply: 'So far', working: true }));
+ await expect.poll(rows).toEqual(['Look first.', 'tool_0', 'tool_1', 'Now the totals.', 'tool_2']);
+ expect(turn().querySelectorAll('.steps').length, 'one sequence under one line').toBe(1);
+ expect(card().closest('[aria-live]') ?? card().querySelector('[aria-live], [role=status]'), 'no row is told to a screen reader').toBeNull();
+ await screen.rerender(stored(many(3, false), twoThoughts));
+ await expect.poll(() => card().hidden).toBe(true);
+ line().click();
+ await expect.poll(rows).toEqual(['Look first.', 'tool_0', 'tool_1', 'Now the totals.', 'tool_2']);
+ line().click();
+ await expect.poll(() => card().hidden, { message: 'closed whole' }).toBe(true);
+});
+
+test('one the person closed while the Agent works stays closed as calls and words come and once the reply lands', async () => {
+ const screen = await render(page(working, { view: view(many(2)), working: true }));
+ await expect.poll(() => card().hidden).toBe(false);
+ line().click();
+ await expect.poll(() => card().hidden).toBe(true);
+ await screen.rerender(page(working, { view: view(many(5)), working: true }));
+ await expect.poll(() => line().getAttribute('aria-expanded')).toBe('false');
+ await screen.rerender(page(working, { view: view(many(6)), writing: true, reply: 'Here', working: true }));
+ await expect.poll(saying).toBe('Used 6 tools');
+ expect(card().hidden).toBe(true);
+ await screen.rerender(stored(many(6, false)));
+ await expect.poll(() => turn().textContent).toContain('Here is the plan.');
+ expect(card().hidden).toBe(true);
+});
+
+test('the rows fold as the Turn ends, before its reply is read', async () => {
+ const screen = await render(page(working, { view: view(many(2)), reply: 'Here', working: true }));
+ await expect.poll(() => card().hidden).toBe(false);
+ await screen.rerender(page(working, { view: view(many(2), null, { until: Date.now(), ended: true }), reply: 'Here', working: true }));
+ await expect.poll(() => card().hidden).toBe(true);
+ expect(saying()).toBe('Used 2 tools');
+});
+
+test('a new row comes in with no animation for who asked for less motion', () => {
+ const rules = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]).filter(rule => rule instanceof CSSMediaRule && rule.conditionText.includes('prefers-reduced-motion'));
+ expect(rules.some(rule => /is-going .steps__list > li[^{]*\{\s*animation: (auto ease 0s 1 normal none running )?none/.test(rule.cssText))).toBe(true);
+});
+
+test('a keyboard on a row as the work folds is left on the line, never nowhere', async () => {
+ const live = { details: new Map([['call_1', { fields: [], links: [], args: '{}', answer: null, error: null, seconds: null }]]) as never, working: true };
+ const screen = await render(page(working, { view: view(many(2)), ...live }));
+ await expect.poll(() => rows().length).toBe(2);
+ card().querySelector<HTMLElement>('.step__open')!.focus();
+ await screen.rerender(stored(many(2, false)));
+ await expect.poll(() => card().hidden).toBe(true);
+ expect(document.activeElement).toBe(line());
 });
 
 test('a long thought is one line until it is pressed, then whole, and the person\'s choice is the next one\'s', async () => {

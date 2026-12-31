@@ -25,6 +25,8 @@
 }
 .gw .transcript__col { max-width: var(--gw-chat-col); margin: 0 auto; display: flex; flex-direction: column; gap: 24px; min-height: 100%; justify-content: flex-end; }
 .gw .transcript__col > * { max-width: 100%; }
+/* Room held under the last message for a reader further down than the chat now reaches (app/conversation/scroll-place.ts giveRoom, #5811). */
+.gw .transcript__col[data-room] { justify-content: flex-start; }
 /* The placeholder's lines above a live Turn (#5220) are a column in the transcript's own: as wide as it, and no taller than they are. */
 .gw .transcript__col > .transcript__col { width: 100%; min-height: 0; }
 /* The placeholder of a Conversation or Numbers still loading (#172; design-reference: .sk, .sk-line, .sk-msg). It shows

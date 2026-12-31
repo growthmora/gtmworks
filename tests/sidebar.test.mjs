@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, dayAhead, drawPlaces, groupFolded, isPlaced, isQuiet, movePlaces, placesOf, sinceMoved, standingCounts, standingOf, toggleGroup, waitsOnOwner, defaultSidebarView, sidebarView, orderAgents, dayGroup, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor, settleSnooze, snoozePresets, addSavedView, renameSavedView, updateSavedView, removeSavedView, applySavedView, savedViewMost, agentsByName, firstAgents, lastUsedAgents, toggleAgentNames } from '../lib/sidebar.mjs';
+import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, dayAhead, drawPlaces, groupFolded, isPlaced, isQuiet, movePlaces, placesOf, sinceMoved, standingCounts, standingOf, toggleGroup, waitsOnOwner, defaultSidebarView, sidebarView, orderAgents, dayGroup, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, moreSections, isNewFor, settleSnooze, snoozePresets, addSavedView, renameSavedView, updateSavedView, removeSavedView, applySavedView, savedViewMost, agentsByName, firstAgents, lastUsedAgents, toggleAgentNames } from '../lib/sidebar.mjs';
 import { beforeMidnight, runnerZone, uuid } from './clock.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
 import { settingsHref } from '../lib/settings-sections.mjs';
@@ -16,20 +16,6 @@ test('the Inbox count takes the singular for one thing, and its counted forms af
  assert.equal(say(en, 1), 'One thing waiting on you');
  assert.equal(say(en, 2), 'Two things waiting on you');
  assert.equal(say(en, 11), '11 things waiting on you');
-});
-
-test('the sidebar reads the company’s own real Agents, the main Agent first', async () => {
- const calls = [];
- const rows = [{ id: 'a', connection_id: 'ca', name: 'Ads', is_default: false }, { id: 'l', connection_id: 'cl', name: 'Lead', is_default: true }];
- const db = { from: table => { calls.push(['from', table]); const chain = {
-  select: columns => { calls.push(['select', columns]); return chain; },
-  eq: (column, value) => { calls.push(['eq', column, value]); return chain; },
-  order: column => { calls.push(['order', column]); return Promise.resolve({ data: rows }); },
- }; return chain; } };
- assert.deepEqual((await companyAgents(db, 'company-1')).map(agent => agent.id), ['l', 'a']);
- assert.deepEqual(calls, [['from', 'hermes_agents'], ['select', 'id,connection_id,name,is_default,requested_by,requester_opened_at'], ['eq', 'company_id', 'company-1'], ['order', 'name']]);
- const empty = { from: () => ({ select: () => ({ eq: () => ({ order: () => Promise.resolve({ data: null }) }) }) }) };
- assert.deepEqual(await companyAgents(empty, 'company-1'), []);
 });
 
 test('an Agent Lead made is new for the person who asked for it until they open it, and for nobody else', () => {

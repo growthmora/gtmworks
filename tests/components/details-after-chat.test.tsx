@@ -5,16 +5,17 @@ import { renderToString } from 'react-dom/server';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { AgentDetails } from '@/app/agent-details';
 import { useDetailsPanel } from '@/app/details-panel';
-import type { AgentDetailsView } from '@/app/agent-details-server';
 import { AgentRoutines } from '@/app/agent-routines';
 import { AgentNeeds } from '@/app/agent-usage';
 import { readRoutinesOf } from '@/app/agent-routines-read';
 import { newChatRead, type ChatRead } from '@/app/details-after';
 import '@/app/shell.css';
 import { readsApart } from './reads-apart';
+import { givenTabs } from './given-tabs';
 
 // #4510: the Agent's details beside a chat ask the Engine for a dozen parts. They come after the chat's own messages, only
 // while the panel is open, and the two parts that show the Agent's Routines ask for them once.
+vi.mock('@/app/agent-details-drawn', () => import('./given-tabs'));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq/team/ag-1', useParams: () => ({ slug: 'pq' }), useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
@@ -23,8 +24,8 @@ beforeEach(() => { asked = []; document.cookie = 'gw-details=; path=/; max-age=0
 afterEach(() => { roots.splice(0).forEach(root => root.unmount()); document.querySelectorAll('[data-chat]').forEach(box => box.remove()); vi.unstubAllGlobals(); });
 const routines = () => asked.filter(url => url.startsWith('/api/agent-routines')).length;
 const mona = { id: 'ag-1', connection_id: 'c-1', name: 'Mona', main: true };
-const view = { status: 'idle', tab: 'activity', tabs: { tasks: null, files: null, memory: null, log: null,
- activity: <><p data-activity>Latest</p><AgentNeeds company="co-1" agent="ag-1" slug="pq"/><AgentRoutines company="co-1" agent="ag-1" name="Mona" canManage canWrite/></> } } as unknown as AgentDetailsView;
+const activity = <><p data-activity>Latest</p><AgentNeeds company="co-1" agent="ag-1" slug="pq"/><AgentRoutines company="co-1" agent="ag-1" name="Mona" canManage canWrite/></>;
+const view = givenTabs({ activity });
 function Chat({ chat }: { chat?: ChatRead }) {
  const panel = useDetailsPanel(mona.id);
  return <><button type="button" onClick={() => panel.toggle()}>Details</button><AgentDetails panel={panel} agent={mona} details={view} slug="pq" chat={chat}/></>;
@@ -32,7 +33,7 @@ function Chat({ chat }: { chat?: ChatRead }) {
 const box = (html = '') => { const made = document.createElement('div'); made.dataset.chat = ''; made.className = 'gw'; made.innerHTML = html; document.body.append(made); return made; };
 // The page as the server sends it, its tab drawn: this browser is no server, so its own render holds the tab back and the tab's
 // part is drawn into its boundary here.
-const served = (chat?: ChatRead) => renderToString(<Chat chat={chat}/>).replace(/<!--\$!-->[^]*?<!--\/\$-->/, () => `<!--$-->${renderToString(view.tabs.activity)}<!--/$-->`);
+const served = (chat?: ChatRead) => renderToString(<Chat chat={chat}/>).replace(/<!--\$!-->[^]*?<!--\/\$-->/, () => `<!--$-->${renderToString(activity)}<!--/$-->`);
 const opened = (chat?: ChatRead) => { const at = box(served(chat)); roots.push(hydrateRoot(at, <Chat chat={chat}/>)); return at; };
 const reached = (chat?: ChatRead) => { const at = box(); const root = createRoot(at); roots.push(root); root.render(<Chat chat={chat}/>); return at; };
 const pause = () => new Promise(done => setTimeout(done, 200));

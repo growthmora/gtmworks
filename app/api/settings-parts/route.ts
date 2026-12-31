@@ -16,6 +16,7 @@ import { readCompanyModels } from '@/lib/engine-settings.mjs';
 import { readCompanyImages } from '@/lib/image-provider.mjs';
 import { companyHasModel, readCompanyKeys } from '@/lib/provider-keys.mjs';
 import { readCompanyProviderLimits } from '@/lib/provider-limit';
+import { readyRoleMarks } from '@/lib/ready-role-marks';
 import { readProviderModels } from '@/lib/provider-models.mjs';
 import { readCompanySpeech } from '@/lib/company-speech.mjs';
 import { readSavedSignIns } from '@/lib/saved-sign-ins.mjs';
@@ -48,7 +49,7 @@ import { asOneRequest } from '@/lib/one-request.mjs';
 
 // One part a screen draws from the Engine (#791, #898, ADR 0030), read by the browser after its page is drawn, so no
 // screen waits on the Engine: Models' sign-ins, model choices, provider keys, each Provider's models and
-// speech-to-text; a new chat's two lines above its box; the tools' keys and backends; the work sandbox, usage, learning, a learned Skill's page, Routines, the Company knowledge text and the Business lines; and
+// speech-to-text; a new chat's two lines above its box, and its gallery's marks; the tools' keys and backends; the work sandbox, usage, learning, a learned Skill's page, Routines, the Company knowledge text and the Business lines; and
 // on an Agent's page its About, Skills, How it works, voice, standing permissions, model choices. The Agents' presence and
 // About are read on any screen that shows the Shell. Each
 // part is its own request, so one the Engine is slow to answer holds up no other, and the browser sends at most four at
@@ -94,6 +95,9 @@ const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:As
  // tell), and each provider whose every account is at its limit (#3997). Only who may write there reads them, as the section says.
  hasModel:{read:async({db,company})=>{ const has=await companyHasModel(db,{company}).catch(()=>null); return has===null?{state:'failed'}:{state:'found',has}; }},
  providerLimits:{read:async({db,company})=>{ const limits=await readCompanyProviderLimits(db,{company}).catch(()=>null); return limits===null?{state:'failed'}:{state:'found',limits}; }},
+ // The ready-made roles the reader already asked Lead (`agent`) for, or had an Agent made from (#2983), for the gallery over a new
+ // chat (#5784): an Administrator's, as the gallery is.
+ roleMarks:{role:'owner',agent:true,read:async({db,company,agent,person})=>({state:'found',marks:await readyRoleMarks(db,{company,lead:agent,person})})},
  // Settings › Tools (#1132, #3707): the keys the Engine's tools use and whether each is set, and what every Agent searches
  // the web and makes videos with. Each was a route of its own that kept nothing and asked the Engine once an Agent (#4405);
  // the changes stay on those routes. `readAt` is the picker's own, for what it applied since. A video backend is its row's

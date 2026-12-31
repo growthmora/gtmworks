@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import NewChat from '@/app/c/[slug]/chat/[[...agent]]/new-chat';
+import { readyRoles } from '@/lib/ready-roles';
 import '@/app/globals.css';
 import '@/app/shell.css';
 
@@ -13,7 +14,7 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 const { toast } = vi.hoisted(() => ({ toast: vi.fn<(text: string) => void>() }));
 vi.mock('@/app/toast', () => ({ toast }));
 
-const parts = ['providerLimits', 'hasModel'] as const;
+const parts = ['providerLimits', 'hasModel', 'roleMarks'] as const;
 let asked: string[] = [];
 let answer: Record<string, (data: object) => void> = {};
 let kept: Record<string, object> = {};
@@ -118,4 +119,25 @@ test('first run says it once when the read asked again could not tell either, an
  await expect.poll(() => toast.mock.calls.length).toBe(1);
  expect(location.search).toBe('');
  expect(noModel()).toBeNull();
+});
+
+// #5784: the roles already asked for are the Engine's to say, so the gallery's marks are read here too, for both ways a new chat opens.
+test('the gallery opens with no role to add until the roles already asked for are read, and a read that failed holds none back', async () => {
+ const gallery = { company: 'PQ Learning', person: 'p-1', roles: readyRoles(false) };
+ const screen = await chat('co-marks', { gallery, newAgent: true });
+ const add = screen.getByRole('button', { name: 'Add SEO content writer' });
+ await expect.element(add).toBeDisabled();
+ await expect.poll(() => asked).toContain('roleMarks');
+ answer.roleMarks({ state: 'found', marks: { writer: { state: 'asked', conversation: 'conv-1' } } });
+ await expect.element(screen.getByText('Asked')).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Add Meta ads manager' })).toBeEnabled();
+ await screen.unmount(); asked = [];
+ const unread = await chat('co-marks-unread', { gallery, newAgent: true });
+ await expect.poll(() => asked).toContain('roleMarks');
+ answer.roleMarks({ state: 'failed' });
+ await expect.element(unread.getByRole('button', { name: 'Add SEO content writer' })).toBeEnabled();
+ await unread.unmount(); asked = [];
+ await chat('co-no-gallery');
+ await expect.poll(() => asked.length).toBe(2);
+ expect(asked, 'a chat with no gallery asks for none').not.toContain('roleMarks');
 });

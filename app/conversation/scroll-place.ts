@@ -22,17 +22,42 @@ export function placeIn(view:HTMLElement,oldest?:number):Held {
  return {turn,gap:turn?turn.getBoundingClientRect().top-top:0,oldest};
 }
 
+export const fromEnd=(view:HTMLElement)=>view.scrollHeight-view.scrollTop-view.clientHeight;
+
 /** Whether a transcript is too short to scroll: what stands before its oldest message is out of a person's reach (#875). */
 export const tooShort=({scrollHeight,clientHeight}:Sizes)=>scrollHeight<=clientHeight+80;
 /** Whether a reader is within `ahead` pixels of the top of a transcript that scrolls, where the page before is read for them. */
 export const nearTop=(view:HTMLElement,ahead=80)=>view.scrollTop<ahead&&!tooShort(view);
 
+// The room left under the last message, for a reader whose place is further down than the content now reaches: the column is held as
+// tall as it must be, so what is written next fills the room before anything moves.
+const columnOf=(view:HTMLElement)=>view.querySelector<HTMLElement>('.transcript__col, .plan-run');
+export function giveRoom(view:HTMLElement,more:number) {
+ const column=columnOf(view); if(!column) return;
+ // A chat shorter than its screen stands at the bottom of it: what it reads goes back up over room of that height, with nothing to scroll.
+ if(column.offsetHeight<=view.clientHeight&&getComputedStyle(column).justifyContent==='flex-end') { column.style.paddingBottom=`${Number.parseFloat(getComputedStyle(column).paddingBottom)+more}px`; return; }
+ column.style.minHeight=`${column.offsetHeight+more}px`; column.dataset.room='';
+}
+/** Takes away the room held under the last message, as the reader goes to the chat's end. */
+export function dropRoom(view:HTMLElement) { const column=columnOf(view); if(column) { column.style.minHeight=''; column.style.paddingBottom=''; delete column.dataset.room; } }
+/** Takes away what of the room the reader has left behind, or that was filled; answers whether any is left. */
+export function trimRoom(view:HTMLElement) {
+ const column=columnOf(view); const held=Number.parseFloat(column?.style.minHeight??'');
+ if(!column||!held) return false;
+ const left=held-Math.max(0,fromEnd(view));
+ column.style.minHeight=`${left}px`;
+ if(column.offsetHeight<=left+0.5) return true;
+ dropRoom(view); return false;
+}
+
 // How long after a press came up its click may still come: a finger's comes some frames later, and a long press or a drag has none.
 const clickWithin=500;
-/** Whether a transcript's text is in the reader's hand: a press on it (`pressed`), words chosen in it, or a menu opened from it. */
-function inHand(view:HTMLElement,pressed:boolean) {
+// The transcripts a press is down on.
+const pressedIn=new WeakSet<HTMLElement>();
+/** Whether a transcript's text is in the reader's hand: a press on it, words chosen in it, or a menu opened from it. */
+export function inHand(view:HTMLElement) {
  const words=getSelection();
- return pressed||!!words&&!words.isCollapsed&&view.contains(words.anchorNode)||!!view.querySelector('[aria-haspopup][aria-expanded="true"]');
+ return pressedIn.has(view)||!!words&&!words.isCollapsed&&view.contains(words.anchorNode)||!!view.querySelector('[aria-haspopup][aria-expanded="true"]');
 }
 /** The text stands still while it is in the reader's hand (#5328), whatever is written at the end meanwhile. Asked before the page
  * takes a reader to the end, it answers whether to leave them where they are. Once they let go, `letGo` puts them where they
@@ -41,27 +66,27 @@ function inHand(view:HTMLElement,pressed:boolean) {
  * what is under the finger by then, so text let go in between slid another message under it. Nor is it `:active`, which the
  * browser keeps on for a moment after a tap's click, with no event as it goes. */
 export function useStandsStill(box:RefObject<HTMLElement|null>,letGo:(view:HTMLElement,far:boolean)=>void) {
- const held=useRef(false); const pressed=useRef(false); const go=useRef(letGo); useLayoutEffect(()=>{ go.current=letGo; });
+ const held=useRef(false); const go=useRef(letGo); useLayoutEffect(()=>{ go.current=letGo; });
  const stands=useCallback((view:HTMLElement)=>{
-  if(inHand(view,pressed.current)) { held.current=true; return true; }
+  if(inHand(view)) { held.current=true; return true; }
   if(!held.current) return false;
-  held.current=false; go.current(view,view.scrollHeight-view.scrollTop-view.clientHeight>awayFrom);
+  held.current=false; const far=fromEnd(view)>awayFrom; if(!far) dropRoom(view); go.current(view,far);
   return true;
  },[]);
  useEffect(()=>{
-  let frame=0; let noClick:ReturnType<typeof setTimeout>|undefined;
+  let frame=0; let noClick:ReturnType<typeof setTimeout>|undefined; let pressed:HTMLElement|null=null;
   const soon=()=>{ if(held.current&&!frame) frame=requestAnimationFrame(()=>{ frame=0; if(box.current) stands(box.current); }); };
-  const release=()=>{ clearTimeout(noClick); pressed.current=false; soon(); };
+  const release=()=>{ clearTimeout(noClick); if(pressed) pressedIn.delete(pressed); pressed=null; soon(); };
   // A press elsewhere is not this text's, nor is one on the transcript itself: its scrollbar's, whose end no event tells.
-  const down=(event:PointerEvent)=>{ if(!event.isPrimary||event.target===box.current||!box.current?.contains(event.target as Node)) return; clearTimeout(noClick); pressed.current=true; };
+  const down=(event:PointerEvent)=>{ if(!event.isPrimary||event.target===box.current||!box.current?.contains(event.target as Node)) return; clearTimeout(noClick); pressed=box.current; pressedIn.add(pressed); };
   // The click alone ends a press at once. It may also never come: a scroll begun by the finger, the browser's own menu, another window.
-  const ending=()=>{ if(!pressed.current) return; clearTimeout(noClick); noClick=setTimeout(release,clickWithin); };
+  const ending=()=>{ if(!pressed) return; clearTimeout(noClick); noClick=setTimeout(release,clickWithin); };
   const heard=new AbortController(); const on={capture:true,signal:heard.signal};
   document.addEventListener('pointerdown',down,on); document.addEventListener('click',release,on);
   for(const each of ['pointerup','pointercancel','contextmenu']) document.addEventListener(each,ending,on);
   window.addEventListener('blur',ending,{signal:heard.signal});
   for(const each of ['keyup','selectionchange']) document.addEventListener(each,soon,{signal:heard.signal});
-  return ()=>{ heard.abort(); clearTimeout(noClick); cancelAnimationFrame(frame); };
+  return ()=>{ heard.abort(); clearTimeout(noClick); cancelAnimationFrame(frame); if(pressed) pressedIn.delete(pressed); };
  },[box,stands]);
  return stands;
 }
@@ -162,6 +187,6 @@ export function useReaderPlace({chat,engine,run,messages,placeholder}:{chat?:str
   if(nearTop(view)) void readOlder();
  };
  // To the newest message now, wherever they are (#5081): a notification's press, and a message of their own.
- const newest=useCallback(()=>{ stick.current=true; preserve.current=null; drop(); went(null); if(box.current) toEnd(box.current,asked,{scrollHeight:box.current.scrollHeight,clientHeight:box.current.clientHeight}); },[drop,went]);
+ const newest=useCallback(()=>{ stick.current=true; preserve.current=null; drop(); went(null); const view=box.current; if(view) { dropRoom(view); toEnd(view,asked,{scrollHeight:view.scrollHeight,clientHeight:view.clientHeight}); } },[drop,went]);
  return {box,older:readOlder,scrolled,newest,followEnd:(atEnd:boolean)=>{ stick.current=atEnd; drop(); }};
 }

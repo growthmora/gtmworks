@@ -1,10 +1,10 @@
-import type { I18n } from '@/lib/i18n.mjs';
+import type { ReactNode } from 'react';
+import { i18n, type I18n } from '@/lib/i18n.mjs';
+import type { DetailsTab } from '@/lib/agent-details.mjs';
 import { canCreateCard } from '@/lib/card-permissions.mjs';
 import { detailsTabs } from '@/app/agent-details-tabs';
-import { pickTab } from '@/lib/agent-details.mjs';
-import type { AgentDetailsView } from '@/app/agent-details-server';
 import type { AgentFaceState } from '@/lib/agent-face-states';
-import type { AgentDetailsRead, AgentDetailsSeen } from '@/lib/agent-details-read';
+import type { AgentDetailsRead } from '@/lib/agent-details-read';
 import { ConnectedTools } from '@/app/connected-tools';
 import { AgentLibrary } from '@/app/agent-library';
 import { AgentScreen } from '@/app/agent-screen';
@@ -54,6 +54,8 @@ export function agentDetailsParts(t:I18n['t'],{company,companyName,agent,name,sl
   log:unread?<AgentLogUnread/>:log?.entries.length?<AgentLogLines entries={log.entries} me={me} slug={slug} role={role}/>:undefined,logCount:unread?null:log?.count??0};
 }
 
-/** The details beside a chat, drawn of what was read of the Agent, open on `tab`. */
-export const agentDetailsView=(t:I18n['t'],of:DetailsOf,seen:AgentDetailsSeen,tab?:string):AgentDetailsView=>
- ({status:seen.state,tab:pickTab(tab),tabs:detailsTabs(agentDetailsParts(t,of,seen))});
+/** The details as a chat's read answers them (app/agent-details-server.ts, #5784): plain data, which the page, a picked Agent and a
+ * screen's route all take. `of`: whose they are and who reads them. */
+export type AgentDetailsView={status:AgentFaceState,tab:DetailsTab,of:DetailsOf}&AgentDetailsRead;
+/** One tab of the details panel, drawn in the browser from what was read. */
+export const AgentDetailsTab=({view:{status,of,...read},tab}:{view:AgentDetailsView,tab:DetailsTab}):ReactNode=>detailsTabs(agentDetailsParts(i18n().t,of,{state:status,...read}))[tab];

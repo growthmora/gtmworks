@@ -25,5 +25,20 @@ export async function wholeRead<First,Rest>(read:ScreenInParts<First,Rest>):Prom
  return read.kind==='screen'?{kind:'screen',person:read.person,data:{...read.data,...await read.rest}}:read;
 }
 
+/** The read of a screen whose page draws more than one part as it arrives, each on its own (#5784): `parts` holds a promise for
+ * each, so none waits for another; null stands for a part there is none of. Its route answers them as one (`landedRead`). */
+export type ScreenInPieces<First,Parts>={kind:'screen',person:string,data:First,parts:Parts}|ScreenEnds;
+/** A read in pieces as one, once every piece is here. */
+export async function landedRead<First,Parts extends object>(read:ScreenInPieces<First,Parts>):Promise<ScreenRead<First&{[Name in keyof Parts]:Awaited<Parts[Name]>}>> {
+ if(read.kind!=='screen') return read;
+ const landed=await Promise.all(Object.entries(read.parts).map(async([name,part])=>[name,await part]));
+ return {kind:'screen',person:read.person,data:{...read.data,...Object.fromEntries(landed)}};
+}
+
 /** A value of the address as its page takes it: Next gives a page a list for a name written twice, which is no value. */
 export const givenOnce=(asked:URLSearchParams,name:string)=>{ const values=asked.getAll(name); return values.length===1?values[0]:undefined; };
+
+/** The values after a page's address, as Next gives them to it: a list for a name written twice. */
+export type PageParams=Record<string,string|string[]|undefined>;
+/** The same values as a route is asked with them, so a read that takes many takes one thing through both its doors. */
+export const pageParams=(asked:URLSearchParams):PageParams=>Object.fromEntries([...new Set(asked.keys())].map(name=>{ const values=asked.getAll(name); return [name,values.length===1?values[0]:values]; }));

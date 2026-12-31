@@ -6,7 +6,7 @@ import { readOrder } from '@/lib/read-order';
 import type { ConversationMessage } from '@/lib/conversations';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { DetailsAgent } from '@/app/agent-details';
-import type { AgentDetailsView } from '@/app/agent-details-server';
+import type { AgentDetailsView } from '@/app/agent-details-drawn';
 import { useDetailsPanel } from '@/app/details-panel';
 import TeamChat from './team-chat';
 import type { ShelfResumes } from './team-shelf';
