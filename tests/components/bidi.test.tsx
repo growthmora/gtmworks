@@ -1,9 +1,26 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { CardDescription } from '@/app/card-description';
 import { MarkdownBlocks } from '@/app/reply-markdown';
 import { parseReply } from '@/lib/reply-markdown.mjs';
 import { directionOf, OwnWords } from '@/lib/bidi';
+import { Turn } from '@/app/conversation/turn';
+import { RoutineRow } from '@/app/settings-routines';
+import { AgentSettingsGroups } from '@/app/agent-settings-groups';
+import { AgentsWeek } from '@/app/c/[slug]/numbers/numbers-board';
+import { ConversationTurns } from '@/app/conversation-thread';
+import { i18n } from '@/lib/i18n.mjs';
+import '@/app/tokens.css';
+import '@/app/shell.css';
+import '@/app/settings.css';
+import '@/app/numbers.css';
+import type { Routine } from '@/lib/engine.mjs';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useParams: () => ({ slug: 'pq-learning' }) }));
+vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
+vi.mock('@/app/agent-visibility-actions', () => ({ readAgentSeersPage: vi.fn(async () => null) }));
 
 // #307: every reply card is laid out once from its title's first strong letter, as the reference sets `dir` once on the
 // card (cardHTML). Every letter is strong, in whatever script, so a script the helper has not seen before reads left to
@@ -85,4 +102,62 @@ test('a long number or address costs no time to read', async () => {
   const started = performance.now();
   for (const text of [`${'0'.repeat(20000)}س`, `${'10 000 '.repeat(4000)}س`, `https://${'a.'.repeat(8000)} س`]) await render(<OwnWords text={text}/>);
   expect(performance.now() - started).toBeLessThan(2000);
+});
+
+// A sentence of the interface's that opens with a name is still the interface's sentence: isolated whole, it took the
+// name's direction, and an Arabic name drew its full stop before its first word.
+const stopsAtItsRight = (line: Element) => {
+ const texts = document.createTreeWalker(line, NodeFilter.SHOW_TEXT), range = document.createRange();
+ let last: Text | undefined; for (let node = texts.nextNode(); node; node = texts.nextNode()) if ((node as Text).data.includes('.')) last = node as Text;
+ range.setStart(last!, last!.data.lastIndexOf('.')); range.setEnd(last!, last!.data.lastIndexOf('.') + 1);
+ return Math.abs(range.getBoundingClientRect().right - line.getBoundingClientRect().right) < 2;
+};
+const arabicName = 'مساعد الحملات';
+const routine = { id: 'aa000000a1', name: 'Weekly report', prompt: 'Write it.', schedule: { kind: 'cron', expr: '0 9 * * 1', minutes: null, display: '0 9 * * 1' }, timezone: null, on: true, state: 'scheduled', nextRunAt: null, lastRunAt: null, lastStatus: null, lastCause: null, toTeamChat: false, model: null, skills: [], options: { repeat: { times: null, completed: 0 }, graceMinutes: null, catchUp: null, effort: null, toolsets: null, alsoTo: [], failuresTo: null, watchUrl: null, after: [], onEngineDisk: false } } as unknown as Routine;
+
+test('a sentence that opens with an Arabic name ends at its right: the cost of a Routine\'s team chat and a reply that never came', async () => {
+ await page.viewport(1000, 800);
+ const note = { id: 1, kind: 'noReply', to: arabicName, author: 'agent', author_name: 'Mira', body: '', created_at: '2026-06-10T09:41:00Z', turn: 't1' };
+ const turn = { message: note, rise: '', onAnswer: undefined, names: true } as unknown as ComponentProps<typeof Turn>;
+ const screen = await render(<div className="gw" style={{ width: 900 }}><RoutineRow t={i18n().t} company="co-1" agent="ag-1" agentName={arabicName} routine={routine} canManage now={new Date().toISOString()}/><ul><Turn {...turn}/></ul></div>);
+ const cost = () => screen.container.querySelector('.rt-chat__d');
+ if (!cost()) await screen.getByRole('button', { name: 'Weekly report', exact: true }).click();
+ await expect.poll(cost).not.toBeNull();
+ expect(stopsAtItsRight(cost()!)).toBe(true);
+ expect(stopsAtItsRight(screen.container.querySelector('[data-kind=noReply] > span')!)).toBe(true);
+});
+
+test('a sentence that opens with an Arabic name keeps its order where a line takes its direction from its words: the Main row, the week on Numbers and an artifact\'s line count', async () => {
+ await page.viewport(1000, 800);
+ vi.stubGlobal('WebSocket', class extends EventTarget { readyState = 0; close() { this.readyState = 3; } });
+ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+ vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board/every?') ? json({ cards: [], archivedDone: [], boards: [{ slug: 'default', name: 'Default' }] })
+  : url.startsWith('/api/agent-routines?') ? json({ agents: [{ agent: { id: 'ag-1', name: arabicName }, routines: [{ id: 'r-1', name: 'Recap', runs: [{ at: Math.floor(Date.now() / 1000) - 60 }], failed: false }] }] })
+  : json({}, 404));
+ const at = '2026-06-10T09:41:00Z';
+ const record = { conversation: { id: 'cv-1', agent_id: null, agent_name: 'Mira', face: 'c-2' }, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false,
+  messages: [{ id: 1, author: 'agent', author_name: 'Mira', created_at: at, body: `\`\`\`html ${arabicName.split(' ')[0]}.html\n<p>Mon</p>\n\`\`\`` }] } as unknown as ComponentProps<typeof ConversationTurns>['record'];
+ const screen = await render(<div dir="ltr"><div className="gw" style={{ width: 900 }}>
+  <div className="ag-page"><AgentSettingsGroups t={i18n().t} slug="pq-learning" company="co-1" personName="Omar" agent={{ id: 'ag-1', connection_id: 'cn-1', name: arabicName, is_default: true }} readAt={0} owner canManage/></div>
+  <main className="numbers-page"><AgentsWeek company="co-1" slug="pq-learning" role="owner" logged={[]}/></main>
+  <ConversationTurns slug="pq-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></div>);
+ // Where a part of a line stands.
+ const stands = (line: Element, part: string) => {
+  const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT), range = document.createRange();
+  for (let text = walker.nextNode() as Text | null; text; text = walker.nextNode() as Text | null) {
+   const from = text.data.indexOf(part);
+   if (from >= 0) { range.setStart(text, from); range.setEnd(text, from + part.length); return range.getBoundingClientRect(); }
+  }
+  throw new Error(`${part} is not in ${line.textContent}`);
+ };
+ const lines: [() => Element | null | undefined, string, string][] = [
+  [() => screen.container.querySelector('#set-main .panel-row__t'), arabicName, 'is the main'],
+  [() => screen.container.querySelector('.feed__t'), arabicName, 'ran'],
+  [() => [...screen.container.querySelectorAll('bdi')].find(each => each.textContent!.includes('.html') && each.textContent!.includes('line')), '.html', 'line'],
+ ];
+ for (const [line, name, rest] of lines) {
+  await expect.poll(line).toBeTruthy();
+  expect([rest, stands(line()!, name).right <= stands(line()!, rest).left + 1]).toEqual([rest, true]);
+ }
+ vi.unstubAllGlobals();
 });

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
+import { named } from '@/lib/bidi';
 import { useEveryBoardCards, useWaitingCards, type BoardCard } from '@/app/board-read';
 import { useBack } from '@/app/use-back';
 import { AgentsOlder } from '@/app/agents-older';
@@ -140,7 +141,7 @@ export function AgentsWeek({company,slug,role,asked=0,logUnread=false,unlisted=0
   // has the section), how many times, and whether its last run failed.
   if(line.kind==='routine') { const href=activityLogHref(slug,role,{kind:'routine',agent:line.agent.id,id:line.id}); const name=<bdi>{quote(line.title)}</bdi>;
    return {key:`routine:${line.agent.id}:${line.id}`,at,node:<>
-    {face(line.agent)}<div className="feed__body"><span className="feed__t">{t('numbersAgentRan',line.agent.name)} {href?<Link href={href} data-routine={line.id}>{name}</Link>:name} {line.capped?t('numbersRoutineTimesAtLeast',line.runs??0):t(...counted('numbersRoutineTimes',line.runs??0))}</span>
+    {face(line.agent)}<div className="feed__body"><span className="feed__t">{named(t,'numbersAgentRan',line.agent.name)} {href?<Link href={href} data-routine={line.id}>{name}</Link>:name} {line.capped?t('numbersRoutineTimesAtLeast',line.runs??0):t(...counted('numbersRoutineTimes',line.runs??0))}</span>
      {line.failed&&<span className="feed__m feed__m--failed">{t('numbersRoutineFailed')}</span>}<FeedWhen value={at}/></div></>}; }
   const card=weekCards.get(`${line.board??''}:${line.id}`); return {key:`card:${line.board??''}:${line.id}`,at,node:<>
   {face(line.agent)}<div className="feed__body"><span className="feed__t">{t(weekLineKey[line.kind],line.agent.name)} <Link href={cardAddress(slug,line.id,line.board??undefined)} data-card={line.id}><bdi>{quote(line.title)}</bdi></Link></span>

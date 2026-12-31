@@ -79,7 +79,7 @@ export function LeadDock({slug,lead,name,viewer,face}:{slug:string,lead:string,n
  };
  return <aside ref={box} id="lead-dock" className="lead-dock" tabIndex={-1} aria-label={t('dockLabel',name)} role={covers?'dialog':undefined} aria-modal={covers||undefined} data-section={place.section}>
   <div className="dock-head">
-   {face}<span className="dock-who"><span className="dock-name">{name}</span></span>
+   {face}<span className="dock-who"><span className="dock-name" dir="auto">{name}</span></span>
    <div className="dock-seg" role="group" aria-label={t('dockWhoReads')}>
     {!viewer&&<button type="button" aria-pressed={shown==='private'} title={t('dockPrivateTitle',name)} onClick={()=>pick('private')}>{t('dockPrivate')}</button>}
     <button type="button" aria-pressed={shown==='team'} title={t('dockTeamTitle',name)} onClick={()=>pick('team')}>{t('dockTeam')}</button>

@@ -5,11 +5,15 @@ import type { ComponentProps } from 'react';
 import AllConversations from '@/app/c/[slug]/conversations/all-conversations';
 import { SidebarPerson } from '@/app/sidebar-foot';
 import { conversationViewPage } from '@/lib/conversation-filter.mjs';
+import { PageFrame } from '@/app/frame';
+import { named } from '@/lib/bidi';
 import type { ConversationPage } from '@/lib/all-conversations';
 import '@/app/globals.css';
+import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/board.css';
 import '@/app/all-conversations.css';
+import '@/app/agents-place.css';
 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/saltmarsh/conversations', useSearchParams: () => new URLSearchParams() }));
@@ -58,4 +62,18 @@ test.each([
 test('a row whose first message says more than its title keeps its second line', async () => {
  await drawn('Autumn launch plan', 'Autumn launch plan: what do we post this week?');
  await expect.poll(() => document.querySelector('.cv-d')?.textContent).toBe('Autumn launch plan: what do we post this week?');
+});
+
+// The Agents list's head holds Import and Ask, which names the main Agent: a long name is cut at its own end, never past
+// the page's edge, and Import keeps its words.
+test.for([390, 1440])('Ask with a long Agent name stays on the page at %i px and keeps the name\'s first word', async width => {
+ await page.viewport(width, 800);
+ const lead = `${arabic} ${arabic} ختام`;
+ await render(<div className="gw"><PageFrame title="Agents" holds={{ agents: 'list' }} actions={<><button type="button" className="ag-head-btn"><span className="ag-head-btn__t">Import an Agent</span></button><a className="ag-head-btn" href="#ask" aria-label="Ask"><span className="ag-head-btn__t">{named(() => '\u00000\u0000 help', 'ask', lead)}</span></a></>}><main/></PageFrame></div>);
+ const ask = document.querySelector('a.ag-head-btn')!, imports = document.querySelector('button.ag-head-btn')!, words = imports.firstElementChild!;
+ expect(ask.getBoundingClientRect().right).toBeLessThanOrEqual(width);
+ expect(imports.getBoundingClientRect().left).toBeGreaterThanOrEqual(0);
+ expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth);
+ await document.fonts.ready;
+ await vi.waitFor(() => expect(keepsItsStart(ask.querySelector('bdi')!, lead)).toEqual({ first: true, last: false }));
 });

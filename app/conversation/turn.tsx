@@ -9,7 +9,7 @@ import { PersonFace } from '@/app/person-face';
 import { AgentFace } from '@/components/agent-face';
 import { ReplyFiles } from '@/app/reply-files';
 import { Bubble, Words } from '@/app/reply-markdown';
-import { ownDirection } from '@/lib/bidi';
+import { ownDirection, named } from '@/lib/bidi';
 import { AgentBubble, ReplyTurn } from '@/app/agent-reply';
 import { liveReply, type LiveReply } from '@/app/run-activity';
 import { referenceIcons } from '@/app/conversation-composer';
@@ -140,7 +140,7 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
  if(message.kind==='plain') return <li className={`note${rise}`} data-author="engine" data-kind="plain"><span dir="auto">{message.body}</span></li>;
  if(message.kind&&message.kind in profileLines) return <li className={`note${rise}`} data-author="engine" data-kind={message.kind}><span><b><bdi>{t(profileLines[message.kind as keyof typeof profileLines],message.to||'')}</bdi></b> <bdi dir="auto">{message.body}</bdi></span><ReplyFiles files={message.files} missed={message.missed} href={fileHref}/></li>;
  if(message.kind==='undelivered') return <li className={`note${rise}`} data-author="engine" data-kind="undelivered" role="status"><span><bdi>{t('teamChatUndelivered',message.to||'')}</bdi></span></li>;
- if(message.kind==='noReply') return <li className={`note${rise}`} data-author="engine" data-kind="noReply" role="status"><span><bdi>{t('teamChatNoReply',message.to||'')}</bdi></span></li>;
+ if(message.kind==='noReply') return <li className={`note${rise}`} data-author="engine" data-kind="noReply" role="status"><span>{named(t,'teamChatNoReply',message.to||'')}</span></li>;
  if(message.kind==='replyUnread') return <li className={`note${rise}`} data-author="engine" data-kind="replyUnread" role="status"><span><bdi>{message.to?t('teamChatReplyUnread',message.to):t('teamChatRepliesUnread')}</bdi></span></li>;
  if(message.kind==='stoppedBy') return <li className={`turn turn--note${rise}`} data-author="engine" data-kind="stoppedBy"><StoppedByNote name={message.stoppedBy||''}/></li>;
  if(message.kind==='goalTurn') return <li className={`note${rise}`} data-author="engine" data-kind="goalTurn"><span>{t('teamChatGoalTurn')}</span></li>;

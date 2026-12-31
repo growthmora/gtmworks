@@ -14,6 +14,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { agentPageHref } from '@/lib/agent-page.mjs';
 import { clockOf, useZone } from '@/app/agent-made';
 import { toast } from '@/app/toast';
+import { named } from '@/lib/bidi';
 
 type Text=(key:string,...values:unknown[])=>string;
 // The Conversation's own catalogue, each {n} filled with its value.
@@ -159,7 +160,7 @@ export function ReadAloudBar() {
  if(!where) return null;
  const mine=reading?.conversation===where.conversation&&!reading.live?reading:null;
  return <>{mine&&<div className="vbar"><span className="vbar__ic"><Bars large/></span>
-   <span className="vbar__t"><span className="vbar__b">{c('readAloudReading')}</span><span className="vbar__m"><bdi>{c('readAloudWhich',mine.agent,mine.time)}</bdi></span></span>
+   <span className="vbar__t"><span className="vbar__b">{c('readAloudReading')}</span><span className="vbar__m">{named(c,'readAloudWhich',mine.agent,mine.time)}</span></span>
    <button type="button" className="link-btn" onClick={()=>{ const button=buttonOf(mine.reply); button?.scrollIntoView({block:'center',behavior:'smooth'}); button?.focus({preventScroll:true}); }}>{c('readAloudGoTo')}</button>
    <button type="button" className="sbtn sbtn--quiet" onClick={()=>stopReading({said:c('readAloudStopped')})}><ShellIcon name="stop"/>{c('readAloudStop')}</button></div>}
   <p className="sr-only" role="status" aria-live="polite">{said}</p></>;

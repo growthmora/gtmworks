@@ -12,6 +12,7 @@ import { AddonsSection } from '@/app/settings-addons';
 import { BusinessLines } from '@/app/settings-business-lines';
 import { PartsReader } from '@/app/settings-part-read';
 import { CompanyName } from '@/app/settings-company-name';
+import { CompanyProfile } from '@/app/settings-company-profile';
 import { DeleteAgent } from '@/app/settings-delete-agent';
 import { YourProfile } from '@/app/settings-profile';
 import { AgentAbout, AgentSaveBar } from '@/app/settings-agent-form';
@@ -254,6 +255,24 @@ test('Company: the name\'s Save keeps the focus while it is saved, then gives it
  await pressedWhileSaving(save, '{Enter}', () => page.saves.mock.calls.length);
  page.finish(json({ name: 'PQ Academy' }));
  await expect.element(field).toHaveFocus();
+});
+
+test('Company: the details\' Save keeps the focus while it is saved, then gives it to the short name', async () => {
+ const page = server(url => url.includes('/api/company-profile'));
+ const screen = await render(en(<CompanyProfile company={company} companyName="PQ Learning" details={{ shortName: '', website: '', description: '', logo: null, ai: false }} owner/>));
+ await screen.getByRole('textbox', { name: 'Description' }).fill('Courses.');
+ const save = screen.getByRole('button', { name: 'Save details' });
+ await pressedWhileSaving(save, '{Enter}', () => page.saves.mock.calls.length);
+ page.finish(json({ shortName: '', website: '', description: 'Courses.' }));
+ await expect.element(screen.getByRole('textbox', { name: 'Short name' })).toHaveFocus();
+});
+
+test('Company: Remove logo keeps the focus while it is sent, then gives it to Upload', async () => {
+ const page = server(url => url.includes('/api/company-logo'));
+ const screen = await render(en(<CompanyProfile company={company} companyName="PQ Learning" details={{ shortName: '', website: '', description: '', logo: 'data:image/png;base64,', ai: false }} owner/>));
+ await pressedWhileSaving(screen.getByRole('button', { name: 'Remove', exact: true }), '{Enter}', () => page.saves.mock.calls.length);
+ page.finish(json({}));
+ await expect.element(screen.getByRole('button', { name: 'Upload logo' })).toHaveFocus();
 });
 
 test('Agents: Delete for good keeps the focus while it is sent, and after a refusal', async () => {

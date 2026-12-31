@@ -13,6 +13,7 @@ import { runMessages, runSteps, type RunStep } from '@/lib/plan-board-run.mjs';
 import { commentPath } from '@/addons/plan-board/public/page/note-path.js';
 import { AgentFace } from '@/components/agent-face';
 import Page from '@/app/page-frame';
+import { named } from '@/lib/bidi';
 
 // The Run behind an Agent's comment on a Plan card (#1384, spec #1365): what the Agent a Member mentioned there did, read
 // from its session in the Company's Engine each time the page opens (nothing of it is kept in gtmworks), with how it went
@@ -62,7 +63,7 @@ export default async function PlanRunPage({params}:{params:Promise<{slug:string,
    <header className="plan-run-head">
     <AgentFace agent={agent.id} size={40}/>
     <div>
-     <h1 className="page-title"><bdi>{t('planRunTitle',agent.name)}</bdi></h1>
+     <h1 className="page-title">{named(t,'planRunTitle',agent.name)}</h1>
      <p className="page-sub"><bdi>{run.person_id?t('planRunAskedBy',person?.name??t('logSomeone')):t('planRunAskedByRule')}</bdi> · <span className={`plan-run-state ${state}`}>{t(`planRunState_${state}`)}</span></p>
     </div>
     <Link className="btn btn--secondary" href={card}>{t('planRunBack')}</Link>
