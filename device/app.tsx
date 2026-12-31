@@ -20,10 +20,10 @@ class Boundary extends Component<{at:string,children:ReactNode},{error:Error|nul
  }
 }
 
-function Drawn({place,reads}:State) {
+function Drawn({place,reads,gone}:State) {
  const screen=use(reads.screen), frame=use(reads.frame), draw=use(reads.draw);
  if(!screen||!frame&&!screen.alone) return <NotFound/>;
- const page=<Fragment key={place.pathname}>{draw({slug:place.slug,params:place.params,person:screen.person,data:screen.data as never,rest:screen.rest as Promise<never>|undefined})}</Fragment>;
+ const page=<Fragment key={place.pathname}>{!gone&&draw({slug:place.slug,params:place.params,person:screen.person,data:screen.data as never,rest:screen.rest as Promise<never>|undefined})}</Fragment>;
  // A Company's frame stays from page to page of it, as its layout on the server does; a page is its own at each path.
  return frame?<CompanyFrame key={place.slug} person={frame.person} frame={frame.data}>{page}</CompanyFrame>:page;
 }

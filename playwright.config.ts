@@ -10,7 +10,7 @@ import { appOrigin, lanes, mailHostOf, originOf, photosHostOf, planBoardKey, rec
 // One log of the routes every fake Engine of the run was asked for (#842), which the teardown reads for a Card deleted.
 import { routesLog } from './tests/engine-routes.mjs';
 // The screens that moved to the Device app, whose specs run through both doors (#5783).
-import { deviceDoor, throughBothDoors } from './tests/doors';
+import { deviceDoor, serversAlone, throughBothDoors } from './tests/doors';
 // The merge queue's run leaves out the tests of tests/quarantine.json (#2747); every other run runs them.
 import { queueGrepInvert } from './scripts/quarantine-list.mjs';
 routesLog();
@@ -84,7 +84,7 @@ export default defineConfig({
     { name: 'device-anchor', testMatch: /^$/, dependencies: ['alone-anchor'], teardown: 'device' },
     { name: 'functional-anchor', testMatch: /^$/, dependencies: ['device-anchor'], teardown: 'functional' },
     { name: 'functional', testIgnore: ['first-run.spec.ts', 'first-owner.spec.ts', 'fresh-install-journey.spec.ts', 'navigation.spec.ts', 'chat-steps.spec.ts', 'message-drawn.spec.ts', 'face-frames.spec.ts', 'settings-engine-fanout.spec.ts', 'takeover.spec.ts', '**/proxy/**'] },
-    { name: 'device', testMatch: throughBothDoors, use: { storageState: deviceDoor } },
+    { name: 'device', testMatch: throughBothDoors, grepInvert: [queueGrepInvert() ?? [], serversAlone].flat(), use: { storageState: deviceDoor } },
     // CI runs the chat's open time in a job of its own with a machine to itself, on the pull request too (#421): the
     // browser shards leave this project empty, as they leave `measured` empty (#346). The faces' frame rate is measured
     // there too, on the same quiet machine (#697), and a sent message's 200 ms draw (#1945).

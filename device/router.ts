@@ -1,6 +1,7 @@
 import { startTransition } from 'react';
 import { setPageBeingOpened } from '@/lib/page-opening';
 import { placeAt, type Place } from './address';
+import { allSaved } from './leaving';
 import { readsOf, type Reads } from './reads';
 
 // The Device app's router (#5783). It keeps gtmworks's own addresses, and moves between the screens of the one list
@@ -8,8 +9,9 @@ import { readsOf, type Reads } from './reads';
 // then the address and the page change together. An address not on the list is loaded from the server, in this window.
 
 /** What the app draws: a place from its reads, at the address the browser shows, whose query a component may have changed since.
- * `write` is how the browser's history says it, once it is drawn; `leaving` while the server's page is loading in its place. */
-export type State={place:Place,reads:Reads,pathname:string,search:string,hash:string,write:'push'|'replace'|null,scroll:boolean,leaving:boolean};
+ * `write` is how the browser's history says it, once it is drawn; `leaving` while the server's page is loading in its place, and `gone` where
+ * this one was taken away meanwhile, to save what it held (device/leaving.ts). */
+export type State={place:Place,reads:Reads,pathname:string,search:string,hash:string,write:'push'|'replace'|null,scroll:boolean,leaving:boolean,gone?:boolean};
 
 // A page asked for in the last five minutes is opened as it was kept (next.config.mjs staleTimes), until something asks afresh.
 const keptFor=300_000;
@@ -65,7 +67,11 @@ export function opened():State|null {
 const placeOf=(url:URL)=>url.origin===location.origin?placeAt(url):null;
 function navigate(href:string,write:'push'|'replace',scroll:boolean) {
  const url=new URL(href,location.href), place=placeOf(url), how=write==='push'?'assign':'replace';
- if(!place) { turn+=1; startTransition(()=>draw(now=>({...now,leaving:true}))); location[how](url.href); return; }
+ if(!place) {
+  const mine=++turn; startTransition(()=>draw(now=>({...now,leaving:true})));
+  void allSaved(()=>draw(now=>({...now,gone:true}))).then(()=>{ if(mine===turn) location[how](url.href); });
+  return;
+ }
  const reads=asked(place,how);
  startTransition(()=>draw(()=>({place,reads,pathname:url.pathname,search:url.search,hash:url.hash,write:url.href===location.href?'replace':write,scroll,leaving:false})));
 }
@@ -113,14 +119,14 @@ export function follow(drawing:(next:(state:State)=>State)=>void) {
   return ()=>{ history[name]=before; };
  });
  const stepped=({state:entry}:PopStateEvent)=>{
-  const url=new URL(location.href), place=placeAt(url), at={pathname:url.pathname,search:url.search,hash:url.hash,write:null,scroll:false,leaving:false};
+  const url=new URL(location.href), place=placeAt(url), at={pathname:url.pathname,search:url.search,hash:url.hash,write:null,scroll:false,leaving:false,gone:false};
   if((entry as Record<string,unknown>|null)?.[mark]===state.place.ask) { turn+=1; wanted=state.place; startTransition(()=>draw(()=>({...state,...at}))); return; }
   if(!place) { location.reload(); return; }
   const held=heldAs(place,entry), reads=asked(held,'replace');
   startTransition(()=>draw(()=>({place:held,reads,...at})));
  };
  // Back from the server's page, the browser may show this one again as it left it.
- const back=({persisted}:PageTransitionEvent)=>{ if(!persisted) return; setPageBeingOpened(null); startTransition(()=>draw(()=>({...state,write:null,scroll:false,leaving:false}))); };
+ const back=({persisted}:PageTransitionEvent)=>{ if(!persisted) return; setPageBeingOpened(null); startTransition(()=>draw(()=>({...state,write:null,scroll:false,leaving:false,gone:false}))); };
  addEventListener('popstate',stepped); addEventListener('pageshow',back);
  return ()=>{ undo.forEach(each=>each()); removeEventListener('popstate',stepped); removeEventListener('pageshow',back); };
 }

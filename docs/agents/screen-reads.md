@@ -54,12 +54,18 @@ In this order:
 
 A screen whose read is there opens from the device with four additions (#5783), and no component of it changes:
 
-1. **Its address**, in `lib/device-screens.mjs`: the path under `/c/<slug>/` and the values of the address its read asks for. This one
-   list decides, in `proxy.ts` and in the app's own router, which door an address goes through.
-2. **What draws it**, in `device/screens.tsx`: the component the page draws, given the same read. A part only this screen needs is
-   loaded with `lazy`, so the first load keeps to its budget (`scripts/device-size.mjs`).
+1. **Its address**, in `lib/device-screens.mjs`: the path under `/c/<slug>/`, whose `:name` is one part of it and `*name` whatever is
+   left, and the values of the address its read asks for. This one
+   list decides, in `proxy.ts` and in the app's own router, which door an address goes through. An address that only sends the
+   person on (Work) is on the list too: its read says `go`, and the app opens that screen itself (#5792).
+2. **What draws it**, in `device/screens.tsx`: the component the page draws, given the same read, from `screen.tsx` beside the page.
+   Its code comes with its read (`later`), so the first load keeps to its budget (`scripts/device-size.mjs`). A read in parts
+   comes in parts: the head's answer first and `rest` a promise, as the page has them. A screen its page draws with no Company's frame
+   around it says so in its read (`alone`, a Guest's Plan board).
 3. **Its server actions**, in `lib/device-actions.ts`, if one is on the list of those left to their screens.
-4. **Its specs**, in `throughBothDoors` of `tests/doors.ts`: they run unchanged through both doors.
+4. **Its specs**, in `throughBothDoors` of `tests/doors.ts`: they run unchanged through both doors. The Device app's document is one
+   start page at every address, so `tests/device-opened.ts` has `goto` and its like wait for what it draws, and say 404 where the
+   screen's read says there is no such page.
 
 What Next answers a component (`next/navigation`, `next/link`) the Device app answers by the same names (`device/next-navigation.ts`,
 `device/next-link.tsx`). A module of Next, of Node or of the server alone that a component reaches fails the build by its name.

@@ -54,6 +54,8 @@ const guestKey=()=>{ const guest=store.get().guest; return guest&&(guest.key??ke
 // ---- the browser's history ----
 // Told once what React has drawn of the entry it is writing: a store may not change while React is putting a page in place.
 let landing=false;
+// What the page left says to the next one (`crossing`, below).
+const crossedKey='gtmworks.beside.crossed';
 function landed() {
  landing=false;
  const {guest,leaving}=store.get(); if(!guest) return;
@@ -93,8 +95,25 @@ if(typeof window!=='undefined'&&window.top===window.self) {
  window.history.replaceState=function(state,title,url) { replaceState.call(this,withPair(state,url),title,url); };
  window.addEventListener('popstate',back);
  // A reload: the entry still says what stood beside it.
- const kept=hostPage()===null?null:pairIn(window.history.state);
+ const kept=hostPage()===null?null:pairIn(window.history.state)??crossed();
+ window.addEventListener('pagehide',crossing);
  if(kept) { store.set({...alone,side:kept.side}); mount(kept.page); }
+}
+
+// ---- between the two doors ----
+// While a chat's page is the server's and a board's the Device app's (ADR 0115, lib/device-screens.mjs), the window goes from one to the
+// other by loading the page anew, in an entry of the history that says nothing of a pair. The page left says what stood beside it to the
+// next one, which takes it only where that page sent the window on: an address typed, or a link from elsewhere, opens alone, as ever.
+function crossing() {
+ const {guest,side,leaving}=store.get(); const pair=pending?{to:pending.host,page:pending.page,side:pending.side}:guest&&!leaving?{page:guest.page,side}:null;
+ try { if(pair) sessionStorage.setItem(crossedKey,JSON.stringify({...pair,from:window.location.href.split('#')[0]})); else sessionStorage.removeItem(crossedKey); } catch { /* storage off: it opens alone */ }
+}
+function crossed() {
+ try {
+  const said=JSON.parse(sessionStorage.getItem(crossedKey)??'null') as {to?:string,page:string,side:Side,from:string}|null; sessionStorage.removeItem(crossedKey);
+  const pair=said&&said.from===document.referrer?pairIn({[pairMark]:said}):null, here=keyOf(hostPage()!);
+  return pair&&(!said!.to||said!.to===here)&&here!==keyOf(pair.page)?pair:null;
+ } catch { return null; }
 }
 
 // ---- the guest ----
