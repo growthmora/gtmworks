@@ -21,6 +21,7 @@ import { writeClipboard } from '@/lib/clipboard';
 import { fileSize } from '@/lib/agent-details.mjs';
 import { PassedLine, ReviewCallout } from './card-review';
 import { CardFileChips, CardFilesRow } from './card-files';
+import { useLong } from './card-chip';
 import { useCardChanges } from './board-live';
 import { opensHere } from '@/lib/opens-here';
 import { isolate, ownDirection } from '@/lib/bidi';
@@ -252,6 +253,13 @@ function AssigneeMenu({company,board=boardChoice(company),card,running,agent,rea
  </>;
 }
 
+// A Task another waits for, as its chip opens it.
+function LinkedTask({title,column,done,href,onOpen}:{title:string,column:string,done:boolean,href:string,onOpen:()=>void}) {
+ const [measured,long]=useLong();
+ return <a className="cw-chip__open" data-long={long} href={href} onClick={event=>{ if(!opensHere(event,event.currentTarget)) return; event.preventDefault(); onOpen(); }}
+  aria-label={`${title} · ${column}`} title={column||undefined}>{done?<ShellIcon name="check"/>:<span className="dot" aria-hidden="true"/>}<bdi ref={measured} className="od-truncate" dir="auto">{title}</bdi></a>;
+}
+
 // Hermes's kinds of workspace, in the words New task offers them with; one it adds later is shown as it names it.
 const workspaceWords:Record<string,string>={scratch:'cwWorkspaceScratch',worktree:'cwWorkspaceWorktree',dir:'cwWorkspaceDir'};
 // `archive` and `restore` are the board's (#842, app/board-archive.tsx), for a Member who may write: the window stays on
@@ -336,9 +344,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  const row=(lead:ReactNode,label:string,value:ReactNode)=><div className="cwp" data-label={label}><span className="cwp__s"><span className="cwp__ic" title={label} aria-hidden="true">{lead}</span><span className="sr-only">{label}:</span>{value}</span></div>;
  const chipOpen=(other:CompanyCard['waitsFor'][number])=>other.id==null||other.title==null
   ?<span className="cw-chip__open is-hidden"><ShellIcon name="lock"/><span>{c('cwHiddenCard')}</span></span>
-  :<a className="cw-chip__open" href={cardHref(other.id)} onClick={event=>{ if(!opensHere(event,event.currentTarget)) return; event.preventDefault(); showCard(other.id!); }}
-    aria-label={`${other.title} · ${other.column?columnText(workflow,other.column):''}`} title={other.column?columnText(workflow,other.column):undefined}>
-   {other.done?<ShellIcon name="check"/>:<span className="dot" aria-hidden="true"/>}<bdi className="od-truncate" dir="auto">{other.title}</bdi></a>;
+  :<LinkedTask title={other.title} column={other.column?columnText(workflow,other.column):''} done={other.done} href={cardHref(other.id)} onOpen={()=>showCard(other.id!)}/>;
  const chip=(other:CompanyCard['waitsFor'][number],index:number)=><li key={other.id??`hidden-${index}`} className="cw-chip">{chipOpen(other)}</li>;
  // The Cards this one may wait for (design-reference-card: popHTML 'waits'): the board's other Cards not done, not already
  // waited for and not waiting for it; the Engine refuses any longer loop itself.

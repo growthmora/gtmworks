@@ -75,3 +75,16 @@ Issue #708. An Agent made a PDF report in its work folder and could only quote i
   Routine's run page hands files over too. What a file may be read from is unchanged. Its size, or why it cannot be opened,
   is asked for when its chip is on the screen, by the folder's listing alone. As the next turn starts the plugin tells the Agent
   which files did not arrive (`handed.py`), read from the reply and the folders again: nothing is kept.
+- Since #5772 a Card hands over a file of the Company's shared folder that an Agent named on it: in its summary, a Run, a
+  comment, or handed in with `kanban_complete` or `kanban_request_review`. Until then only a Conversation did (#2481), on the
+  ground that a Card's readers are not the shared folder's; but the Agents work in that folder, so nearly every file they
+  handed in could not be opened, and since #4445 a Team chat hands the same files to all its readers. What guards it is
+  unchanged: only the shared folder of the Card's own Company, only a file the Card lists for its reader, never a copy in an
+  Agent's `attachments/` nor another Agent's own folder, 25 MB at most, and nothing lists that folder from a Card.
+- Since #5772 a relative path an Agent writes on a Card, in backticks or alone on its line, with a folder and an extension,
+  names a file when it is there: looked for in the Agent's own folder, then in the Company's shared one, by #4445's listing
+  (`lib/held-files.mjs`). A name alone, or in backticks inside a sentence, is looked for in the folder of the nearest path
+  before it. One that is not there stays as written, with no word of a missing file, and a slow or failed listing leaves the
+  words. Only the open Card asks for these listings: the Library's Task files list the files named by a tag, a full path or
+  a hand-in, the shared folder's too, and not these, as each would take a listing for every Card of every board. A person's
+  comment is never read so. A chat's reply is read as before.

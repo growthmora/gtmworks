@@ -1,10 +1,8 @@
 import 'server-only';
 import type { ConversationMessage, MessageFile } from './conversations';
-import type { LibraryRoot } from './engine/files.mjs';
 import { replyMediaKind } from './file-preview.mjs';
 import { fileTagName, replyFileTags } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
-import { sharedSpace } from './shared-skills.mjs';
 
 // The files an Agent's message hands over, as a private Conversation (lib/conversation-messages.ts) and a Team chat
 // (lib/team-chat.ts) both draw them (#4445, ADR 0028): one reader, so a file is a chip, an image or a player in both, and
@@ -45,40 +43,6 @@ export function earlierFiles(calls:{id:number,text:string}[],said:string,profile
   const tagged=new Set(replyFileTags(call.text,[]).paths); const {paths}=replyFileTags(call.text,[profile]);
   return read(call).filter(file=>{ const path=paths[file.id]; const take=!!path&&tagged.has(path)&&!again.has(path); if(take) again.add(path); return take; });
  });
-}
-
-type Listed={state:string,entries:{name:string,isFolder:boolean}[]|null};
-export type FolderFiles={list(folder:string,root:LibraryRoot,space?:string):Promise<Listed>};
-export type Listings=Map<string,Promise<Listed>>;
-/** An Agent's folder listing asked once for each folder, the Company's shared one once for every Agent that shares `listings`. */
-export const listOnce=(engine:{profile:string,files:FolderFiles},listings:Listings=new Map()):FolderFiles['list']=>(folder,root,space)=>{
- const place=`${root}:${space??engine.profile}:${folder}`;
- const listing=listings.get(place)??engine.files.list(folder,root,space); listings.set(place,listing);
- return listing;
-};
-// How long a page waits for a folder's listing: past it the words stay as written, and the next read asks again.
-const listingWait=2000;
-/** Of the files named alone beside a full path (`beside`), those their folder holds now, by one listing for each folder. A
- * listing that fails or takes too long holds none, so the words stay as written; no name, no listing. */
-export async function heldFiles(beside:readonly string[],files:FolderFiles,{profile,company,refuses}:{profile:string,company:string,refuses?:FileReader['refuses']}):Promise<ReadonlySet<string>> {
- const folders=new Map<string,{at:NonNullable<ReturnType<typeof ownReplyFile>>,named:{path:string,name:string}[]}>();
- for(const path of new Set(beside)) {
-  const at=refuses?.(path)?null:ownReplyFile(path,profile);
-  if(!at||at.space&&at.space!==sharedSpace(company)) continue;
-  const folder=path.slice(0,path.lastIndexOf('/'));
-  const group=folders.get(folder)??{at,named:[]}; group.named.push({path,name:at.name}); folders.set(folder,group);
- }
- const held=new Set<string>();
- await Promise.all([...folders.values()].map(async({at,named})=>{
-  let timer:ReturnType<typeof setTimeout>|undefined;
-  const late=new Promise<null>(resolve=>{ timer=setTimeout(()=>resolve(null),listingWait); });
-  const listed=await Promise.race([files.list(at.folder,at.root,at.space).catch(()=>null),late]);
-  clearTimeout(timer);
-  if(listed?.state!=='found'||!listed.entries) return;
-  const names=new Set(listed.entries.filter(entry=>!entry.isFolder).map(entry=>entry.name));
-  for(const {path,name} of named) if(names.has(name)) held.add(path);
- }));
- return held;
 }
 
 /** The messages as a page hands them on: a file an Agent named is listed whether or not its work sandbox runs; while it is
