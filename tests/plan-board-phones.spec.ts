@@ -696,31 +696,31 @@ test('on a phone the views\' Close, the Table\'s boxes and headings, the Calenda
   const body=inner.locator('body');
   await expect(inner.locator('.list .card')).toHaveCount(3);
   await settled(inner.locator('#canvas'),'the board');
-  expect(await smallTargets(body,['.list .card .front-edit'])).toEqual([]);
+  expect.soft(await smallTargets(body,['.list .card .front-edit'])).toEqual([]);
 
   await showView(inner,t,'table');
   await expect(inner.locator('.board-table tbody tr')).toHaveCount(3);
   // No pointer rests on a phone's screen, so a row's handle and box are drawn without one.
-  for(const part of ['.row-handle','.row-complete']) await expect(inner.locator(part).first()).toHaveCSS('opacity','1');
-  expect(await smallTargets(body,['.table-view > .view-close','.row-handle','.row-complete','.table-th','.row-name','.table-tools .view-fab'])).toEqual([]);
+  for(const part of ['.row-handle','.row-complete']) await expect.soft(inner.locator(part).first()).toHaveCSS('opacity','1');
+  expect.soft(await smallTargets(body,['.table-view > .view-close','.row-handle','.row-complete','.table-th','.row-name','.table-tools .view-fab'])).toEqual([]);
 
   await showView(inner,t,'calendar');
   await expect(inner.locator('.cal-tick')).toBeVisible();
   // A checklist's item, like a card, stays inside its day.
-  expect(await inner.locator('.cal-item, .cal-card').evaluateAll(entries=>entries.flatMap(entry=>{
+  expect.soft(await inner.locator('.cal-item, .cal-card').evaluateAll(entries=>entries.flatMap(entry=>{
    const cell=entry.closest('.cal-cell')!.getBoundingClientRect();
    return [entry,...entry.querySelectorAll('*')].filter(part=>{ const box=part.getBoundingClientRect(); return box.width>0&&(box.left<cell.left-1||box.right>cell.right+1); }).map(part=>part.className);
   }))).toEqual([]);
-  expect(await smallTargets(body,['.calendar-view .view-close','.cal-complete','.cal-tick','.cal-card .cal-open','.cal-item .cal-open','.day-add'])).toEqual([]);
+  expect.soft(await smallTargets(body,['.calendar-view .view-close','.cal-complete','.cal-tick','.cal-card .cal-open','.cal-item .cal-open','.day-add'])).toEqual([]);
 
   await showView(inner,t,'timeline');
   await inner.locator('.timeline .view-select').first().selectOption('day');
   await expect(inner.locator('.timeline-complete')).toBeVisible();
-  expect(await smallTargets(body,['.timeline .view-close','.timeline-complete','.timeline-bar-name','.timeline .view-fab'])).toEqual([]);
+  expect.soft(await smallTargets(body,['.timeline .view-close','.timeline-complete','.timeline-bar-name','.timeline .view-fab'])).toEqual([]);
 
   await showView(inner,t,'dashboard');
   await expect(inner.locator('.tile-menu-button').first()).toBeVisible();
-  expect(await smallTargets(body,['.dashboard > .view-close','.tile-menu-button'])).toEqual([]);
+  expect.soft(await smallTargets(body,['.dashboard > .view-close','.tile-menu-button'])).toEqual([]);
  } finally {
   await context.close();
  }
