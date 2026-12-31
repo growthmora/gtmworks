@@ -33,7 +33,7 @@ async function companyOfWith(db:Awaited<ReturnType<typeof supabase>>,slug:string
  if(!user) return null;
  const companies=((mustRead(companiesRead,'companies')||[]) as ReaderCompany[]).sort((one,other)=>compareNames(one.name,other.name));
  const company=companies.find(c=>c.slug===slug);
- const removed=company?null:await db.rpc('removed_company',{target_slug:slug}).then(({data,error})=>!error&&typeof data==='string'&&data?data:null,()=>null);
+ const removed=company?null:mustRead(await db.rpc('removed_company',{target_slug:slug}),'whether they were removed') as string|null||null;
  return {user,companies,company,removed};
 }
 

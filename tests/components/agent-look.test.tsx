@@ -113,7 +113,7 @@ test('answers out of order: an older failed save never undoes a newer pick, and 
 });
 
 test('any other Role sees no way to change a look, and the details\' face only hops', async () => {
- function Details() { const panel = useDetailsPanel('ag-viewer'); return <AgentDetails panel={panel} agent={{ id: 'ag-viewer', connection_id: 'c-1', name: 'Reach', main: false }} details={{ status: 'idle', tab: 'activity', tabs: { activity: null, tasks: null, files: null, memory: null, log: null } }} slug="pq-learning"/>; }
+ function Details() { const panel = useDetailsPanel('ag-viewer'); return <AgentDetails panel={panel} agent={{ id: 'ag-viewer', connection_id: 'c-1', name: 'Reach', main: false }} details={{ status: 'idle' }} slug="pq-learning"/>; }
  await render(<Page agent="ag-viewer" owner={false}><MadeCard slug="pq-learning" agent={made('ag-viewer')}/><Details/><ul><LookRow agent={{ id: 'ag-viewer', name: 'Reach' }}/></ul></Page>);
  await expect.element(page.getByText('Open Reach')).toBeVisible();
  expect(page.getByRole('button', { name: 'Change Reach’s look' }).elements()).toHaveLength(0);
@@ -128,7 +128,7 @@ test('any other Role sees no way to change a look, and the details\' face only h
 });
 
 test('the Owner opens it from the pencil on the details\' face and from the Look row in Settings, whose words follow each press', async () => {
- function Details() { const panel = useDetailsPanel('ag-owner'); return <AgentDetails panel={panel} agent={{ id: 'ag-owner', connection_id: 'c-1', name: 'Reach', main: false }} details={{ status: 'idle', tab: 'activity', tabs: { activity: null, tasks: null, files: null, memory: null, log: null } }} slug="pq-learning"/>; }
+ function Details() { const panel = useDetailsPanel('ag-owner'); return <AgentDetails panel={panel} agent={{ id: 'ag-owner', connection_id: 'c-1', name: 'Reach', main: false }} details={{ status: 'idle' }} slug="pq-learning"/>; }
  await render(<Page agent="ag-owner"><Details/><ul className="panel-card"><LookRow agent={{ id: 'ag-owner', name: 'Reach' }}/></ul></Page>);
  const pencil = page.getByRole('button', { name: 'Change Reach’s look' }).first();
  await expect.element(pencil).toHaveAttribute('aria-haspopup', 'dialog');

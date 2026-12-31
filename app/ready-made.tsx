@@ -85,19 +85,16 @@ const boxedAgain:Record<string,string>={conversationRerunFailed:'againFailEngine
 // Each App tile says whether the Company connected that App, as Connect apps reads it, and opens Connect apps on it
 // (#2983): the gallery leaves first, as the "+" menu closes first (app/plus-menu-apps.tsx), and the sheet opens over Lead's
 // chat.
-export default function ReadyMade({slug,company,person,agent,companyName,lead,roles,marks:given=none,picked=null,back=false,query:asked=null,category:chosen=null,providerLimit=null}:{slug:string,company:string,person:string,agent:string,companyName:string,lead:string,roles:ReadyRole[],marks?:RoleMarks|Promise<RoleMarks>,picked?:string|null,back?:boolean,query?:string|null,category?:string|null,providerLimit?:ProviderLimits|null}) {
+export default function ReadyMade({slug,company,person,agent,companyName,lead,roles,marks:read=none,picked=null,back=false,query:asked=null,category:chosen=null,providerLimit=null}:{slug:string,company:string,person:string,agent:string,companyName:string,lead:string,roles:ReadyRole[],marks?:RoleMarks|null,picked?:string|null,back?:boolean,query?:string|null,category?:string|null,providerLimit?:ProviderLimits|null}) {
  const {t:say}=useI18n(); const text:Record<string,string>=enText;
  const t=(key:string,...values:string[])=>text[key].replace(/\{(\d+)\}/g,(whole,index:string)=>values[Number(index)]??whole);
  const router=useRouter(); const search=useRef<HTMLInputElement>(null);
  // Opened on one role from the search box (?role=, #3075): its name is in the gallery's search, so its card is the one shown.
  const leaving=useLeave(); const [query,setQuery]=useState(()=>asked??roles.find(role=>role.id===picked)?.role??''); const [category,setCategory]=useState<Category|'all'>(()=>order.includes(chosen as Category)?chosen as Category:'all');
  const [failure,setFailure]=useState('');
- // The marks may still be on their way from the Engine (#4909): the gallery is drawn at once, and adds no role until they are
- // read, so one already asked for is never asked twice. The last ones read stay while newer ones come. A promise the server's
- // page handed over is React's own: its `then` returns nothing to chain on.
- const [landed,setLanded]=useState<RoleMarks|null>(null);
- useEffect(()=>{ if(!('then' in given)) return; let gone=false; const land=(read:RoleMarks)=>{ if(!gone) setLanded(read); }; given.then(land,()=>land(none)); return ()=>{ gone=true; }; },[given]);
- const read='then' in given?landed:given; const marks=read??none;
+ // The marks may still be on their way from the Engine (#4909), null until then: the gallery is drawn at once, and adds no role
+ // until they are read, so one already asked for is never asked twice.
+ const marks=read??none;
  // One Conversation and send key per role picked, kept for a retry, a second click, or the gallery opened again, so it
  // is asked once; one ask on its way at a time.
  // The marks are this person's in this Company (#2946).

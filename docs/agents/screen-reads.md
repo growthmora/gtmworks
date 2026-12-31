@@ -13,7 +13,9 @@ In this order:
    reader gets `go` to the sign-in page with the way back. `screenReader` (`lib/screen-reader.ts`) makes the checks most
    pages share.
    A page that draws its head first and the rest as it arrives keeps doing so: its read is a `ScreenInParts`, `data` for the
-   head and `rest` a promise of the rest, which its route answers as one through `wholeRead`.
+   head and `rest` a promise of the rest, which its route answers as one through `wholeRead`. One that draws more than one part
+   as each arrives is a `ScreenInPieces`, a promise in `parts` for each, and its route answers through `landedRead`
+   (`conversationScreen` in `app/c/[slug]/conversations/[id]/screen-read.ts`).
    A screen of sections has one read for its frame, which stays while a person moves between them, and one for the section
    the address opens, which asks for no other's; the page asks the two together, and each has its route.
    Example: `conversationsScreen` in `app/c/[slug]/conversations/screen-read.ts`; in parts, `logScreen` in
@@ -33,9 +35,9 @@ In this order:
    found", and gives the page the rest. The page keeps no read of its own. The server actions are given to the component in a client
    module beside the page, which both doors draw.
    Example: `app/c/[slug]/conversations/page.tsx`, and `ConversationsView` in `screen.tsx` beside it.
-5. **Add the route**, one `GET` that passes the address's values, each read with `givenOnce`, to the same function through `screenAnswer`
+5. **Add the route**, one `GET` that passes the address's values, each read with `givenOnce` (or all of them as Next gives them to a page, with `pageParams`), to the same function through `screenAnswer`
    (`lib/screen-answer.ts`, which no page loads), which answers it as one request (`lib/one-request.mjs`), never cached. The read writes
-   nothing of its own; `companyReader` notes the Member as active, as opening the page does (`lib/member-activity.mjs`). One thing is made by
+   nothing of its own but what opening the page writes (Lead's opening, `lib/lead-opening.mjs`); `companyReader` notes the Member as active, as opening the page does (`lib/member-activity.mjs`). One thing is made by
    being opened: an Agent's Team chat, on the Engine, the first time either door reads it (`teamChatScreen`, #5785).
    Example: `app/api/screens/conversations/route.ts`.
 6. **Name the route in the permission table** as `{ GET: 'public' }`: the read decides who is answered what, as the page

@@ -1,10 +1,11 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
 import { withinLimit } from '@/lib/within-limit';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { TurnWork } from '@/app/turn-work';
+import { HeldWork } from '@/app/conversation/held-work';
 import { useConversationText } from '@/app/conversation/text';
 import type { MessageFile, RunSteps } from '@/lib/conversations';
 import type { RoutineRunSummary } from '@/lib/engine.mjs';
@@ -56,7 +57,8 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now,ca
  const fileHref=(file:MessageFile)=>`/c/${slug}/files/routine/${agent}/${encodeURIComponent(session)}/${file.key}?routine=${encodeURIComponent(routine)}`;
  const said={silent:'routineLastResultSilent',empty:'routineLastResultEmpty',failed:'routineLastResultFailed'} as const;
  const theEnd=run.outcome==='silent'||run.outcome==='empty'||run.outcome==='failed'?t(said[run.outcome]):null;
- return <>
+ const parts=useRef<HTMLDivElement>(null);
+ return <HeldWork root={parts} work={`${run.outcome} ${run.steps?.list.length}`} near={0}><div ref={parts} className="plan-run-parts">
   <p className="plan-run-who">{t('routineRunAsked')}</p>
   {run.prompt?<p className="plan-run-text" dir="auto">{run.prompt}</p>:<p className="plan-run-note">{t('routineRunPromptUnavailable')}</p>}
   {run.outcome==='running'&&<p className="plan-run-note" role="status">{t('routineRunning')}</p>}
@@ -73,5 +75,5 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now,ca
    {earlier===null?<p className="plan-run-note" role="alert">{t('routineEarlierRunsUnread')}</p>
     :<div className="rt-runs"><RunHistory first={earlier.runs} next={earlier.next} company={company} agent={agent} routine={routine} timezone={run.routineTimezone??null} now={at} shown={session}/></div>}
   </section>}
- </>;
+ </div></HeldWork>;
 }
