@@ -13,7 +13,7 @@
     "docs:screenshots": "node scripts/docs-screenshots.mjs",
     "build": "bash scripts/build.sh",
     "start": "node scripts/web-server.mjs",
-    "lint": "eslint components app lib scripts tests desktop proxy.ts",
+    "lint": "eslint components app device lib scripts tests desktop proxy.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --import ./tests/offline.mjs --test 'tests/**/*.test.mjs'",
     "test:db": "bash tests/db.sh",
@@ -65,6 +65,7 @@
     "supabase": "*",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",
+    "vite": "^8.3.8",
     "vitest": "^5.1.0",
     "vitest-browser-react": "^2.3.0"
   },

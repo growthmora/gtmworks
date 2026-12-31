@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
 import ts from 'typescript';
+import { exportedNames } from '../scripts/exported-names.mjs';
 import { actionPermissions, besideRole, beyondRole, outsideCompany, permission, permitted, requiredFor, roleOrder, routePermissions } from '../lib/route-permissions.mjs';
 
 // Rule b of 2026-11-13: every server route and server action is in one table (lib/route-permissions.mjs), anything
@@ -13,20 +14,6 @@ const routeFiles = () => globSync('app/**/route.{ts,tsx,js,mjs}').map(path => pa
 // only files named *actions.ts).
 const isServerFile = source => { const first = ts.createSourceFile('f.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX).statements[0]; return !!first && ts.isExpressionStatement(first) && ts.isStringLiteral(first.expression) && first.expression.text === 'use server'; };
 const actionFiles = () => ['app', 'lib', 'components'].flatMap(sourceFiles).filter(file => isServerFile(read(file)));
-// Every name a module exports, however it is written: export function, export async function, export const/let,
-// export { handler as DELETE }, and export default.
-export function exportedNames(source) {
-  const names = [];
-  const exported = node => ts.canHaveModifiers(node) && (ts.getModifiers(node) || []).some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword);
-  const isDefault = node => (ts.getModifiers(node) || []).some(modifier => modifier.kind === ts.SyntaxKind.DefaultKeyword);
-  for (const statement of ts.createSourceFile('f.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX).statements) {
-    if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && exported(statement)) names.push(isDefault(statement) ? 'default' : statement.name?.text || 'default');
-    else if (ts.isVariableStatement(statement) && exported(statement)) for (const declaration of statement.declarationList.declarations) names.push(declaration.name.getText());
-    else if (ts.isExportDeclaration(statement) && statement.exportClause && ts.isNamedExports(statement.exportClause)) for (const element of statement.exportClause.elements) names.push(element.name.text);
-    else if (ts.isExportAssignment(statement)) names.push('default');
-  }
-  return names;
-}
 const exportedMethods = source => exportedNames(source).filter(name => methods.includes(name));
 // In a 'use server' file every export is an action.
 const exportedActions = source => isServerFile(source) ? exportedNames(source) : [];

@@ -1,0 +1,18 @@
+import ts from 'typescript';
+
+// Every name a module exports, for the tests that hold a list to the server actions and the Device app's build, which gives each a
+// call by its name (device/vite.config.mts): however it is written: export function, export async function, export const/let,
+// export { handler as DELETE }, and export default.
+/** @param {string} source @returns {string[]} */
+export function exportedNames(source) {
+  /** @type {string[]} */ const names = [];
+  const exported = node => ts.canHaveModifiers(node) && (ts.getModifiers(node) || []).some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword);
+  const isDefault = node => (ts.getModifiers(node) || []).some(modifier => modifier.kind === ts.SyntaxKind.DefaultKeyword);
+  for (const statement of ts.createSourceFile('f.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX).statements) {
+    if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && exported(statement)) names.push(isDefault(statement) ? 'default' : statement.name?.text || 'default');
+    else if (ts.isVariableStatement(statement) && exported(statement)) for (const declaration of statement.declarationList.declarations) names.push(declaration.name.getText());
+    else if (ts.isExportDeclaration(statement) && statement.exportClause && ts.isNamedExports(statement.exportClause)) for (const element of statement.exportClause.elements) names.push(element.name.text);
+    else if (ts.isExportAssignment(statement)) names.push('default');
+  }
+  return names;
+}

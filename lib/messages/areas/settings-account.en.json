@@ -60,5 +60,8 @@
   "accountNotifications": "Notifications",
   "accountNotificationsAlerts": "When this is on, you’re also told if your Agents stop, even while gtmworks is closed.",
   "accountAnswers": "When an Agent answers",
-  "accountAnswersHint": "Tells every browser you turned on that an Agent answered you, waits for you or could not finish, while its chat isn’t open."
+  "accountAnswersHint": "Tells every browser you turned on that an Agent answered you, waits for you or could not finish, while its chat isn’t open.",
+  "accountDevice": "This device",
+  "accountDeviceApp": "Device app",
+  "accountDeviceAppHint": "Opens screens from files this browser keeps, so moving between them waits only for what they show. All conversations is the first; the others open as before."
 }

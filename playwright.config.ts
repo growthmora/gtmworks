@@ -9,6 +9,8 @@ if (!process.env.TEST_WORKER_INDEX && !ownsLog()) freshLog();
 import { appOrigin, lanes, mailHostOf, originOf, photosHostOf, planBoardKey, receivingDomain, receivingSecret, serverLogOf } from './tests/lane.mjs';
 // One log of the routes every fake Engine of the run was asked for (#842), which the teardown reads for a Card deleted.
 import { routesLog } from './tests/engine-routes.mjs';
+// The screens that moved to the Device app, whose specs run through both doors (#5783).
+import { deviceDoor, throughBothDoors } from './tests/doors';
 // The merge queue's run leaves out the tests of tests/quarantine.json (#2747); every other run runs them.
 import { queueGrepInvert } from './scripts/quarantine-list.mjs';
 routesLog();
@@ -69,7 +71,7 @@ export default defineConfig({
     // Playwright starts a teardown project only after its setup and everything depending on it have finished, retries
     // included, and starts it even when they failed; a dependent project is skipped instead. So each group is the
     // teardown of an empty anchor: `functional` of `functional-anchor`, `measured` of `measured-anchor` and `first-run`
-    // of `seeded`. The order is functional, measured, first run, and a failure in one group hides none of the next.
+    // of `seeded`. The order is functional, device, alone, measured, first run, and a failure in one group hides none of the next.
     { name: 'seeded', testMatch: /^$/, teardown: 'first-run' },
     // The navigation time budgets are measured with the machine to themselves (#69): `measured` runs alone after every
     // functional test, and before first run.
@@ -77,8 +79,12 @@ export default defineConfig({
     // The chat's open time is measured with no other browser beside it (Omar, 2026-11-18, #346): `alone` runs one worker
     // after every functional test and before the budgets, on the pull request too.
     { name: 'alone-anchor', testMatch: /^$/, dependencies: ['measured-anchor'], teardown: 'alone' },
-    { name: 'functional-anchor', testMatch: /^$/, dependencies: ['alone-anchor'], teardown: 'functional' },
+    // The specs of the screens that moved to the Device app, once more through its door (#5783, tests/doors.ts), after every
+    // functional test.
+    { name: 'device-anchor', testMatch: /^$/, dependencies: ['alone-anchor'], teardown: 'device' },
+    { name: 'functional-anchor', testMatch: /^$/, dependencies: ['device-anchor'], teardown: 'functional' },
     { name: 'functional', testIgnore: ['first-run.spec.ts', 'first-owner.spec.ts', 'fresh-install-journey.spec.ts', 'navigation.spec.ts', 'chat-steps.spec.ts', 'message-drawn.spec.ts', 'face-frames.spec.ts', 'settings-engine-fanout.spec.ts', 'takeover.spec.ts', '**/proxy/**'] },
+    { name: 'device', testMatch: throughBothDoors, use: { storageState: deviceDoor } },
     // CI runs the chat's open time in a job of its own with a machine to itself, on the pull request too (#421): the
     // browser shards leave this project empty, as they leave `measured` empty (#346). The faces' frame rate is measured
     // there too, on the same quiet machine (#697), and a sent message's 200 ms draw (#1945).

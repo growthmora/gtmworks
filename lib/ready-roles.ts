@@ -1,7 +1,7 @@
 import { appByKey } from './app-catalogue.mjs';
 import { roleTemplates, type RoleId } from './role-templates.mjs';
 import { plainLook, type AgentLook } from './agent-look';
-import en from './messages/ready-made.en.json';
+import en from './messages/ready-made.en.json' with { type: 'json' };
 
 type Text=Record<string,string>;
 const text:Text=en;
