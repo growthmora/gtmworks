@@ -43,6 +43,18 @@ test('the page opens on making an account, and choosing the account you have swa
  await expect.element(screen.getByLabelText('Your name')).toHaveFocus();
 });
 
+test('neither form takes over the other\u2019s fields: a typed password never shows as the name, nor the name as a password', async () => {
+ open({label:'Nour Salah'});
+ window.location.hash=`#code=${secret}`;
+ const screen=await show();
+ await expect.element(screen.getByLabelText('Your name')).toHaveValue('Nour Salah');
+ await screen.getByRole('button',{name:'I already have an account'}).click();
+ await expect.element(screen.getByLabelText('Password')).toHaveValue('');
+ await screen.getByLabelText('Password').fill('made-up-secret-1');
+ await screen.getByRole('button',{name:'Make a new account'}).click();
+ await expect.element(screen.getByLabelText('Your name')).toHaveValue('Nour Salah');
+});
+
 // #3993: the join page names who invited the Person and what the link gives, fills the name typed in the invite, and the
 // Person can edit it. Both the new-account and sign-in forms show it, after the link is known open.
 test('the join page names the inviter, the Role and the Agents, and fills the name from the invite, editable', async () => {

@@ -16,7 +16,8 @@ export default function AppsSection({slug,company,owner,app,failed,engineApi}:{s
  const reader=useAppsReader(company); const items=useCompanyApps(reader,{shows:true,tests:true}); const busy=useAppsBusy(reader);
  const place:AppsPlace={kind:'address',slug};
  const item=items?.find(entry=>entry.key===app);
- if(item) return <div className="sov-apps"><AppDetail place={place} company={company} owner={owner} item={item} text={text} failed={failed}/></div>;
+ // Keyed as the sheet's is: a token typed on one App's page is never in the field of the next one opened.
+ if(item) return <div className="sov-apps"><AppDetail key={item.key} place={place} company={company} owner={owner} item={item} text={text} failed={failed}/></div>;
  return <div className="sov-apps"><AppsList place={place} company={company} owner={owner} items={items} busy={busy} text={text}/>
   {failed&&<p className="set-err" role="alert">{text.signInFailed}</p>}<EditorsAndApi engineApi={engineApi??null}/></div>;
 }
