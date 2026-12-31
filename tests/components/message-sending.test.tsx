@@ -775,7 +775,8 @@ test.each([
 test('Put it in the box adds the words after what is typed there', async () => {
  onTestFinished(() => localStorage.clear());
  const screen = await seeded([{ text: 'Add it', files: ['a.txt'] }], [{ ...before, row: 1 }, hello]);
- await expect.poll(unsent, { timeout: 10000 }).toContain('Add these again before you send: a.txt');
+ await expect.poll(unsent, { timeout: 10000 }).toContain('Add these again before you send: a.txt.');
+ expect(unsent(), 'no word of a Send again it does not offer').not.toContain('Send again');
  const box = screen.getByRole('textbox', { name: 'Message', exact: true });
  await box.fill('Half a thought');
  await screen.getByRole('button', { name: 'Put it in the box', exact: true }).click();

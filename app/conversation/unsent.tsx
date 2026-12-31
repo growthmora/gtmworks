@@ -12,5 +12,5 @@ import { useI18n } from '@/lib/i18n-client';
 // the box for them to be added again, and Delete lets it go.
 export function UnsentLine({agent,again,busy=false,waited}:{agent:string,again?:()=>void,busy?:boolean,waited?:{add:string[],drop:()=>void}}) {
  const {t}=useI18n(); const add=waited?.add.join(', ');
- return <p className="note" role="status" data-outcome="unsent">{t('conversationUnsent',agent)}{add&&<> {t('conversationAddAgain',add)}</>}{again&&<> <button type="button" className="link-btn" disabled={busy} onClick={again}>{t(add?'conversationIntoBox':'conversationResend')}</button></>}{waited&&<> <button type="button" className="link-btn" onClick={waited.drop}>{t('conversationDelete')}</button></>}</p>;
+ return <p className="note" role="status" data-outcome="unsent">{add?t('conversationUnsentAdd',agent,add):t('conversationUnsent',agent)}{again&&<> <button type="button" className="link-btn" disabled={busy} onClick={again}>{t(add?'conversationIntoBox':'conversationResend')}</button></>}{waited&&<> <button type="button" className="link-btn" onClick={waited.drop}>{t('conversationDelete')}</button></>}</p>;
 }

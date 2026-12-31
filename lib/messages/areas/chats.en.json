@@ -161,6 +161,6 @@
   "chatChoiceCommandWords": "{0} takes no words here. Choose the model and the thinking level under the message box.",
   "chatChoiceCommandOthers": "{0} works only in your own conversations.",
   "chatOptionEffort": "Thinking effort for this chat",
-  "conversationAddAgain": "Add these again before you send: {0}",
+  "conversationUnsentAdd": "Not sent: {0} may not have this message. Add these again before you send: {1}.",
   "conversationIntoBox": "Put it in the box"
 }
