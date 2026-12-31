@@ -2,7 +2,7 @@
 
 Tested from 24 December 2026: the `gtmworks` command, the updater, the backup and the restore, the start of every part, and what grows or ends in a year. A real install was used, with the pinned Engine and a fake model: made by the one line, filled with work, copied, destroyed, restored, updated, cut off by power cuts and filled up.
 
-**State:** finished, 24 December, 12:15 UTC. Every pull request named here is merged. The whole suite, asked for on the last of them with all the others in it, is green, its 22 install jobs included. Updated 31 December for #5597 and #5768, each with a whole suite of its own.
+**State:** finished, 24 December, 12:15 UTC. Every pull request named here is merged. The whole suite, asked for on the last of them with all the others in it, is green, its 22 install jobs included. Updated 31 December for #5597, #5768 and #5812, each with a whole suite of its own (on #5812 one check of an Agent's background commands failed once and passed again: #5823).
 
 ## Faults, by what they cost
 
@@ -78,11 +78,10 @@ Every fault was reproduced first, on a real install unless its pull request says
 
 ## Questions for Omar
 
-Answered on 30 December: a backup keeps every name of a file (#5597, ADR 0048 amended). On 31 December: the updates window tells the install owner that the disk is nearly full, or that the updater has not run for a day (#5768).
+Answered on 30 December: a backup keeps every name of a file (#5597, ADR 0048 amended). On 31 December: the updates window tells the install owner that the disk is nearly full, or that the updater has not run for a day (#5768); and an update that a power cut left half installed finishes by itself in a quiet hour with automatic updates off too, bringing nothing newer (#5812).
 
 1. **Should a backup hold what an Agent's screen is signed in to?** ADR 0032 leaves it out. I would leave it out: the page says it now.
-2. **With automatic updates off, an update that a power cut left half installed waits for Update now.** Should it finish by itself? I would let it: the person did ask for that update.
-3. **The bounded logs name Docker's own kind of log for every container**, over a server that chose another kind. I would keep it, unless someone sends their logs elsewhere.
+2. **The bounded logs name Docker's own kind of log for every container**, over a server that chose another kind. I would keep it, unless someone sends their logs elsewhere.
 
 ## What could not be judged here
 
