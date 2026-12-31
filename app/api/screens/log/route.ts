@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
-import { givenOnce, screenAnswer, wholeRead } from '@/lib/screen-read';
+import { screenAnswer } from '@/lib/screen-answer';
+import { givenOnce, wholeRead } from '@/lib/screen-read';
 import { logScreen } from '@/app/c/[slug]/log/screen-read';
 
 // The Activity log's read (#5790), asked with the values of the page's address: `slug`, and each filter it has.

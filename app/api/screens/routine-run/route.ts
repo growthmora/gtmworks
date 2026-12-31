@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
-import { givenOnce, screenAnswer } from '@/lib/screen-read';
+import { screenAnswer } from '@/lib/screen-answer';
+import { givenOnce } from '@/lib/screen-read';
 import { routineRunScreen } from '@/app/c/[slug]/routines/[agent]/runs/[session]/screen-read';
 
 // A Routine's run's read (#5790), asked with the values of the page's address: `slug`, `agent`, `session` and `routine`.

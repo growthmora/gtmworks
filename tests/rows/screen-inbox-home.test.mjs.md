@@ -3,5 +3,5 @@ promise: The Inbox and Home are each drawn from one read, which `GET /api/screen
 promise: Where an address of a Company leads is one read too, which `GET /api/screens/section` answers (#5790): each old section's new place, Usage for those who may see it, Chats and Work where they open, and "not found" for one that is gone.
 promise: Every value of each read is one JSON carries unchanged (#5790).
 runtime: 0.6 s
-also guarded by: conversation-inbox.spec.ts, home-agents.spec.ts (the pages drawn from the reads), route-permissions.test.mjs (a screen's route answers through lib/screen-read.ts)
+also guarded by: conversation-inbox.spec.ts, home-agents.spec.ts (the pages drawn from the reads), route-permissions.test.mjs (a screen's route answers through lib/screen-answer.ts)
 decision: new (#5790)

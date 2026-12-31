@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
-import { givenOnce, screenAnswer } from '@/lib/screen-read';
+import { screenAnswer } from '@/lib/screen-answer';
+import { givenOnce } from '@/lib/screen-read';
 import { inboxScreen } from '@/app/c/[slug]/[[...section]]/inbox-read';
 import { askedOf } from '@/app/c/[slug]/[[...section]]/section-read';
 

@@ -3,5 +3,5 @@ promise: Numbers and the Activity log are each drawn from one read, which `GET /
 promise: A row of the log is answered as its line says it: what the line leaves out, an Agent hidden from the reader among it, is not in the answer (#5790).
 promise: Every value of each read is one JSON carries unchanged (#5790).
 runtime: 0.7 s
-also guarded by: numbers.spec.ts, numbers-board.spec.ts, activity-log.spec.ts (the pages drawn from the reads), route-permissions.test.mjs (a screen's route answers through lib/screen-read.ts)
+also guarded by: numbers.spec.ts, numbers-board.spec.ts, activity-log.spec.ts (the pages drawn from the reads), route-permissions.test.mjs (a screen's route answers through lib/screen-answer.ts)
 decision: new (#5790)

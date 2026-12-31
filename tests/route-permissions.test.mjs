@@ -58,7 +58,7 @@ export function unguarded(files, read) {
       // A Company's Engine key with an Agent's profile is checked by lib/plan-board-member-agent.mjs (#3421) or, for a report's
       // words, lib/agent-reports.mjs (#4561), or what may be recalled, lib/agent-recall.mjs (ADR 0072), or a whiteboard, lib/whiteboards/agent.mjs (ADR 0092), or a question left for a person, lib/agent-questions/agent.mjs (ADR 0103), through lib/engine-caller.mjs in each.
       else if (levels.has('companyKey')) { if (!/(?:planBoardMemberAnswer|agentReportAnswer|agentRecallAnswer|agentWhiteboardAnswer|agentQuestionAnswer)\(/.test(source)) problems.push(file); }
-      // A screen's read decides itself who may have it (#5781): its route is a GET alone, answered through lib/screen-read.ts.
+      // A screen's read decides itself who may have it (#5781): its route is a GET alone, answered through lib/screen-answer.ts.
       else if (file.startsWith('app/api/screens/')) { if (!/\bscreenAnswer\(/.test(source) || exportedMethods(source).some(method => method !== 'GET')) problems.push(file); }
       // A route may pass the entry's level to a gate in lib (requiredFor with the table and its own file) that reads it.
       else if (![...levels].every(level => level === 'public') && !((/\b(routeAllowed|routePermission)\(/.test(source) || /requiredFor\(routePermissions\s*,/.test(source)) && source.includes(`'${file}'`))) problems.push(file);
