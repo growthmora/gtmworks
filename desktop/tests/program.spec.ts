@@ -106,10 +106,15 @@ test('Ctrl and a number goes to an install, and a second start brings the open w
   await expect.poll(() => drawn(app, first.origin)).toBe(true);
   expect(await frame.getByRole('button', { name: new URL(first.origin).host }).getAttribute('aria-current')).toBe('true');
 
-  await app.evaluate(({ BaseWindow }) => { BaseWindow.getAllWindows()[0]!.hide(); });
+  await app.evaluate(({ app: running, BaseWindow }) => {
+    BaseWindow.getAllWindows()[0]!.hide();
+    const kept = Object.assign(globalThis, { told: 0 });
+    running.on('second-instance', () => { kept.told++; });
+  });
   const other = spawn(app.process().spawnfile, programArgs(computer), { stdio: 'ignore' });
-  await once(other, 'exit');
-  await expect.poll(() => app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().map(window => window.isVisible()))).toEqual([true]);
+  const [code] = await once(other, 'exit') as [number | null];
+  await expect.poll(async () => ({ code, ...await app.evaluate(({ BaseWindow }) => ({ told: (globalThis as unknown as { told: number }).told, visible: BaseWindow.getAllWindows().map(window => window.isVisible()) })) }))
+    .toEqual({ code: 0, told: 1, visible: [true] });
 });
 
 test('a page has nothing of the computer: no Node.js, no door to the program, and only what a browser gives', async () => {
