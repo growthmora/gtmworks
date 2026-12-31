@@ -69,10 +69,10 @@ test('from one screen to the next, by the rail, Work\'s own links and the strip 
  const {board,card,whiteboard}=await boards(page);
  await chooseDoor(context,'device');
  const asked=pagesAsked(page), rail=page.locator('.shell-rail'), work=page.getByRole('navigation',{name:'Work'});
- await page.goto(`${at}/numbers`); await heading(page,'Numbers');
+ await page.goto(`${at}/home`); await expect(page.locator('main h1')).toBeVisible();
+ await rail.getByRole('link',{name:/^Numbers/}).click(); await heading(page,'Numbers');
  await rail.getByRole('link',{name:/^Inbox/}).click(); await heading(page,'Inbox');
  await openMoreSection(page,'log'); await heading(page,'Activity log'); await expect(page.locator('.lgp-body .lg-row').first()).toBeVisible();
- await page.locator('.brand, .side-head').getByRole('link').first().or(page.locator('a[href$="/home"]').first()).first().waitFor({timeout:1000}).catch(()=>undefined);
  // Work opens the board viewed last: none yet, so the Plan board's own list.
  await rail.getByRole('link',{name:/^Work/}).click(); await expect(page).toHaveURL(`${at}/plan`);
  await inner(page).locator(`a[href$="b/${board}"]`).first().click(); await boardDrawn(page,board);
@@ -88,7 +88,7 @@ test('from one screen to the next, by the rail, Work\'s own links and the strip 
  await rail.getByRole('link',{name:/^Work/}).click(); await boardDrawn(page,board);
  await page.goBack(); await heading(page,'All conversations'); await page.goForward(); await boardDrawn(page,board);
  expect(await drawnBy(page)).toBe('device');
- expect(asked).toEqual([`${at}/numbers`]);
+ expect(asked).toEqual([`${at}/home`]);
 });
 
 test('opened, loaded again, Back and Forward give the same address, place in a long list and open panel through both doors',async({browser})=>{
@@ -144,6 +144,35 @@ test('gtmworks, a Company\'s address and Work open where they do today: the Comp
  });
  expect(said.device).toEqual(said.server);
  expect(said.device.slice(-2)).toEqual([`${at}/plan/b/b`,`${at}/work/kanban`]);
+});
+
+test('a Guest sees the boards they are on and nothing else of gtmworks, the same through both doors',async({page,browser})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',`${at}/numbers`);
+ const board=(await plan(page,'POST','boards',{name:'Client plan',visibility:'private'})).id as string, list=(await plan(page,'POST',`boards/${board}/lists`,{name:'Briefs'})).id as string;
+ const card=(await plan(page,'POST',`lists/${list}/cards`,{name:'The brief'})).id as string, {board:other}=await boards(page);
+ const email='guest-5792@example.com', password='guest-password-5792';
+ const {link}=await plan(page,'POST',`boards/${board}/guests`,{email,role:'member'}) as {link:string};
+ const guest=await browser.newContext({viewport:{width:1280,height:800}});
+ try {
+  const joined=await guest.request.post('/join/submit',{form:{code:link.split('#code=')[1],name:'A Guest',email,password,confirm:password,language:'en'},maxRedirects:0});
+  expect(joined.status()).toBe(303);
+  const seen=async(door:Door)=>{
+   await chooseDoor(guest,door); const theirs=await guest.newPage(), said:Record<string,unknown>={};
+   await theirs.goto(`${at}/plan/c/${card}`); await boardDrawn(theirs,board);
+   await expect(inner(theirs).getByRole('dialog').filter({hasText:'The brief'})).toBeVisible(); expect(await drawnBy(theirs)).toBe(door);
+   said.card=[address(theirs),await theirs.locator('.shell-rail,.sidebar').count(),await inner(theirs).locator('.card-name').allTextContents()];
+   await theirs.goto(`${at}/plan`); await expect(inner(theirs).getByText('Client plan').first()).toBeVisible();
+   said.boards=[address(theirs),await inner(theirs).getByText('Spring plan').count()];
+   for(const path of ['/home','/approvals','/work','/work/kanban','/work/whiteboards','/numbers','/log',`/plan/b/${other}`]) {
+    await theirs.goto(at+path); const missing=theirs.getByRole('heading',{name:'Page not found'}).or(inner(theirs).getByRole('heading',{level:1}).first()).first();
+    await expect(missing).toBeVisible(); said[path]=[address(theirs),await missing.textContent()];
+   }
+   await theirs.close(); return said;
+  };
+  const server=await seen('server'); expect(await seen('device')).toEqual(server);
+  expect(server['/numbers']).toEqual(['/numbers','Page not found']); expect(server.boards).toEqual(['/plan',0]);
+ } finally { await guest.close(); }
 });
 
 test('empty, refused, unread and at 390 px, each screen says so in its place',async({page,context,browser,clientErrors})=>{

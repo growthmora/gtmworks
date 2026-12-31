@@ -34,7 +34,7 @@ test('unsaved work in a frame of gtmworks\'s own counts as the page\'s', async (
 });
 
 test('a write on its way is answered first; a read is not waited for', async () => {
- let answer = (_: Response) => {};
+ let answer: (given: Response) => void = () => {};
  vi.stubGlobal('fetch', () => new Promise<Response>(done => { answer = done; }));
  countWrites();
  void fetch('/api/screens/log');

@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { partsType } from '@/lib/page-read.mjs';
+import { drawnBy } from '@/device/reads';
 import { committed, follow, opened, router, written, type State } from '@/device/router';
 
-// What draws a screen, and the code it brings, are no matter of the router's.
-vi.mock('@/device/screens', () => ({ drawingOf: async (screen: string) => () => screen }));
 
 // The Device app's router apart from the page it draws (#5783): what it asks for, and which answer the page is drawn from, when
 // one thing is asked for before the last is drawn. tests/device-app.spec.ts and the specs of tests/doors.ts prove it whole.
@@ -15,6 +14,8 @@ let asked: string[], state: State, waiting: ((state: State) => State)[], stop: (
 /** React's part: the changes that waited are applied in order, then the page is on. */
 const drawn = () => { for (const next of waiting.splice(0)) state = next(state); written(state); committed(state); return state; };
 const screenOf = async () => ((await state.reads.screen)?.data as { answer: number }).answer;
+// What draws a screen, and the code it brings, are no matter of the router's.
+drawnBy(async () => () => null);
 beforeEach(() => {
  history.pushState(null, '', home); asked = []; waiting = []; answers = () => undefined;
  vi.stubGlobal('fetch', async (address: string) => { asked.push(address); return answers(address) ?? Response.json({ kind: 'screen', person: 'ana', data: { answer: asked.length } }); });

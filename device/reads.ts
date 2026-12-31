@@ -2,7 +2,7 @@ import type { ScreenRead } from '@/lib/screen-read';
 import type { FrameScreen } from '@/app/c/[slug]/frame-read';
 import { buildHeader, pageReadHeader, partsHeader, partsType } from '@/lib/page-read.mjs';
 import type { Place } from './address';
-import { drawingOf, type Draw } from './screens';
+import type { Draw, drawingOf } from './screens';
 
 /** `ahead`: for a page only prepared; `first`: for the page the browser just opened. */
 type How={ahead?:boolean,first?:boolean};
@@ -13,6 +13,10 @@ type Read<Data>=Exclude<ScreenRead<Data>,{kind:'screen'}>|Drawn<Data>;
  * screen stands alone. `to` is where they are sent instead, and then neither answers: what is on the page stays until they are there.
  * `draw` is what draws the screen, whose code may still be on its way. */
 export type Reads={frame:Promise<Drawn<FrameScreen>|null>,screen:Promise<Drawn<unknown>|null>,to:Promise<string|null>,draw:Promise<Draw>};
+
+/** What draws a screen, given as the app starts (device/main.tsx): what is asked, and when, is told apart from the components drawn. */
+let drawing:typeof drawingOf;
+export const drawnBy=(of:typeof drawingOf)=>{ drawing=of; };
 
 export const never=new Promise<never>(()=>{});
 /** The build these files are of, said as Next's own requests say it: the gateway answers an open page from its own build
@@ -64,7 +68,7 @@ export function readsOf(place:Place,{frame,...how}:{frame?:Reads['frame']}&How):
  });
  const drawn=async<Data>(read:Promise<Read<Data>>)=>{ if(await to!==null) return never; const found=await read; return found.kind==='screen'?found:null; };
  const framed=screenRead.then(screen=>screen.kind==='screen'&&screen.alone?null:drawn(frameRead));
- const reads={frame:framed,screen:drawn(screenRead),to,draw:drawingOf(place.screen)};
+ const reads={frame:framed,screen:drawn(screenRead),to,draw:drawing(place.screen)};
  // The frame's own failure is nobody's while the screen's word is awaited.
  frameRead.catch(()=>undefined);
  // One that nobody waits for (a page only prepared) fails to nobody; a page that is drawn from it says so there.
