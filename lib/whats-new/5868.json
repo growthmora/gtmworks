@@ -1,5 +1,5 @@
 {
  "issue": 5868,
- "date": "2026-12-31",
+ "date": "2027-01-01",
  "en": { "title": "The Activity log comes back where you left it", "body": "Read down the Activity log, open another page and press Back: the log now stands where you were reading, not at its top." }
 }

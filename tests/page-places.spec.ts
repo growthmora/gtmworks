@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
-import { signIn, openMore } from './sign-in';
+import { signIn, openMoreSection } from './sign-in';
 
 // #5363: a long page comes back on Back and Forward as far down as it was left, and one opened by a link stands at its top.
 const company = '10000000-0000-0000-0000-000000000001', at = '/c/pq-learning', omar = '20000000-0000-0000-0000-000000000001', profile = `co-${company.replaceAll('-', '')}`, lead = 'a5363000-0000-0000-0000-000000000001';
@@ -62,7 +62,7 @@ test('the Activity log comes back where it was left, and a link opens it at its 
  await signIn(page, 'omar@example.com', `${at}/log`); await expect(page.locator('.lgp-body .lg-row').nth(39)).toBeAttached({ timeout: 20000 });
  await page.locator('.lgp').hover(); await page.mouse.wheel(0, 900); await expect.poll(() => down(page, '.lgp')).toBe(900);
  await leave(page); await page.goBack(); await expect.poll(() => down(page, '.lgp'), 'by Back').toBe(900);
- await leave(page); await openMore(page); await page.getByRole('menu', { name: 'More sections' }).getByRole('menuitem', { name: 'Activity log' }).click(); await expect(page).toHaveURL(/\/log$/);
+ await leave(page); await openMoreSection(page, 'log'); await expect(page).toHaveURL(/\/log$/);
  await expect(page.locator('.lgp-body .lg-row').first()).toBeVisible({ timeout: 20000 }); expect(await down(page, '.lgp')).toBe(0);
 });
 
