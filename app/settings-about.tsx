@@ -5,18 +5,15 @@ import { SettingsIcon } from './settings-icons';
 import { AboutNotes, OlderAboutNotes } from './settings-about-notes';
 
 type Entry=WhatsNewEntry;
-// The newest changes are shown; the earlier ones open from one row below them.
-const shownNotes=5;
 
 // Settings › About (#616), for every Role, where Help in the rail opens (#4185): where to look and who to ask, the
 // gtmworks project last, since it is on GitHub and asks for an account there. Then the installed version as the image knows it (GTMWORKS_VERSION), What's new
 // from the same release notes Update ready reads, and the licenses, each opened as plain text
-// from the app itself (/licenses/<name>), so an install offline still shows them. The Settings page hands in the release notes
-// the server reads from their files (lib/whats-new.mjs, #1231). It reads nothing from the database and imports no server
+// from the app itself (/licenses/<name>), so an install offline still shows them. The section's read hands in the newest
+// release notes the server reads from their files (lib/whats-new.mjs, #1231) and how many there are in all: the earlier ones open from one row below them. It reads nothing from the database and imports no server
 // code, so its component test draws it as the server does.
-export function AboutSection({t,locale,version,entries,writer=false}:{t:I18n['t'],locale:string,version?:string,entries:Entry[],writer?:boolean}) {
+export function AboutSection({t,locale,version,entries,inAll=entries.length,writer=false}:{t:I18n['t'],locale:string,version?:string,entries:Entry[],inAll?:number,writer?:boolean}) {
  const installed=installedVersion(version);
- const newest=entries.slice(0,shownNotes);
  const outside=(href:string,title:string,detail:string)=><a className="panel-row" href={href} target="_blank" rel="noopener">
   <span className="panel-row__text"><span className="panel-row__t">{title}</span><span className="panel-row__d">{detail}</span></span>
   <span className="panel-row__meta"><SettingsIcon name="forward"/><span className="sr-only">{t('aboutOpens')}</span></span></a>;
@@ -28,8 +25,8 @@ export function AboutSection({t,locale,version,entries,writer=false}:{t:I18n['t'
    <div className="panel-card"><div className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('aboutProduct')}</span></span>
     <span className="panel-row__meta ab-version">{installed.kind==='source'?t('aboutVersionSource'):<bdi dir="ltr">{installed.name}</bdi>}</span></div></div></section>
   <section className="dp-sec" aria-labelledby="ab-h-new"><Label id="ab-h-new">{t('whatsNew')}</Label>
-   <div className="panel-card"><AboutNotes entries={newest} locale={locale}/>
-    {entries.length>shownNotes&&<OlderAboutNotes count={entries.length-shownNotes} last={newest[shownNotes-1].issue} locale={locale}/>}</div></section>
+   <div className="panel-card"><AboutNotes entries={entries} locale={locale}/>
+    {inAll>entries.length&&<OlderAboutNotes count={inAll-entries.length} last={entries[entries.length-1].issue} locale={locale}/>}</div></section>
   <section className="dp-sec" aria-labelledby="ab-h-lic"><Label id="ab-h-lic">{t('aboutLicenses')}</Label>
    <div className="panel-card">{outside('/licenses/gtmworks',t('aboutProduct'),t('aboutLicenseMit'))}{outside('/licenses/third-party',t('aboutThirdParty'),t('aboutThirdPartyD'))}</div></section>
  </>;

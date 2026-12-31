@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { keepDraft, readDraft } from '@/lib/unsent-draft';
+import { wordsKept } from '@/lib/quiet-moment';
 
 // A box's unsent words, kept in this person's own browser for its own place (#1746), as a Conversation's unsent message
 // is (#1478, lib/unsent-draft): written as the person types and read back when the box is drawn again, after a reload,
@@ -51,7 +52,8 @@ function boxStore(person:string, place:string):Store {
   },
   write(text,from) {
    kept={text,...(typeof from==='string'?{from}:{})};
-   if(person) keepDraft(person,place,text,[],undefined,undefined,[],[],from);
+   // Written as its field is typed in, which has the focus.
+   if(person&&keepDraft(person,place,text,[],undefined,undefined,[],[],from)) wordsKept(document.activeElement);
    announce();
   },
   // Sent, saved or cancelled: this box's words go, unless another tab has kept newer ones there since (#1746).

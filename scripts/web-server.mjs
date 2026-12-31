@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 // build's own resolved config is read from .next/required-server-files.json, as Next's generated server.js embeds it,
 // and the server listens on HOSTNAME as that one does. From a checkout it listens on every address, or on the one
 // GTMWORKS_WEB_HOST names (a test's own, tests/lane.mjs ownAddress, #5692).
+const { builtIdentity } = await import('../lib/build-identity.mjs');
 const dev = process.argv.includes('--dev');
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const standalone = !dev && !existsSync(join(dir, 'next.config.mjs'));
@@ -24,7 +25,6 @@ if (standalone) {
 } else if (!dev && !process.env.NEXT_DEPLOYMENT_ID) {
   // A production server started from a checkout loads next.config.mjs again, which does not know the identity its build
   // was given (#3525, lib/build-identity.mjs): it serves with that one, so its pages and its build's files agree.
-  const { builtIdentity } = await import('../lib/build-identity.mjs');
   const id = builtIdentity(dir);
   if (id) process.env.NEXT_DEPLOYMENT_ID = id;
 }
@@ -100,7 +100,7 @@ const server = createServer((request, response) => { if (clock?.(requestUrl(requ
 const upgrade = webUpgrades({ dev, page, streams: { [screenStreamPath]: screenStreams(), [boardStreamPath]: boardStreams(), [wakeStreamPath]: wakeStreams(), [whiteboardStreamPath]: whiteboardStreams() }, dashboard: dashboardSockets(), planBoard: planBoardSockets() });
 // An upgrade this server takes is never seen by Next's own handler, which it attaches to this server on the first
 // request and which ends any upgrade on a path an app route matches (a Company's Hermes dashboard, #869).
-const pageOpen = pagesOpen();
+const pageOpen = pagesOpen({ build: dev ? null : builtIdentity(dir) });
 const held = holdingUpgrades((url, request, socket, head) => {
  if ([screenStreamPath, boardStreamPath, wakeStreamPath, whiteboardStreamPath].includes(url.pathname)) return upgrade(url, request, socket, head);
  // A page's socket that no stream of gtmworks's closes itself (a Hermes dashboard's, the Plan board's) ends soon after

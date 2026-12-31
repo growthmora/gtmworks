@@ -8,9 +8,6 @@ import { roleOrder } from '@/lib/member-roles.mjs';
 export type MemberAudit={id:number,action:string,created_at:string,actor_id:string|null,actor_name:string|null,person_id:string,person_name:string|null,before_data:Record<string,unknown>|null,after_data:Record<string,unknown>|null};
 type T=I18n['t'];
 
-/** How many changes the log on this page shows. A list cut here says so, and the Activity log holds every one of them. */
-export const changeLogShown=200;
-
 const roles=new Set<string>(roleOrder);
 const actions:Record<string,string>={INSERT:'addedAMember',DELETE:'removedAMember',GRANT_AGENT:'grantedAgentAccess',REVOKE_AGENT:'revokedAgentAccess',SHOW_AGENT:'showedAnAgent',HIDE_AGENT:'hidAnAgent'};
 // A Member's Role in its own words; the legacy agent_role key (spec #695) is shown as it was stored.

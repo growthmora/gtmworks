@@ -13,6 +13,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { startWakeCapture, type WakeCapture } from '@/lib/wake-capture';
 import { toast } from '@/app/toast';
 import { movedCode } from '@/lib/holding.mjs';
+import { useKeepsPage } from '@/lib/quiet-moment';
 import { textOf, useReadAloudPlace } from './read-aloud';
 import { useDictating, useLiveHeld, useWakeDeclined, wakeHeard } from './live-voice';
 
@@ -28,6 +29,7 @@ export function WakeEar() {
  const conversation=where?.conversation;
  const live=useLiveHeld(conversation); const dictatingNow=useDictating();
  const [ear,setEar]=useState<Ear>('off'); const [phrase,setPhrase]=useState(''); const [said,setSaid]=useState('');
+ useKeepsPage(ear!=='off');
  // A line about the phrase, or about "the wake word" when the Engine's label for it may not be shown (lib/engine/wake.mjs).
  const about=(key:'wakeListen'|'wakeStop'|'wakeOn'|'wakeBack'|'wakeHeard'|'wakeSaidOn'|'wakeSaidHeard',words:string)=>words?c(key,words):c(`${key}Any`);
  const held=useRef<Held|null>(null);

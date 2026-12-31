@@ -1,21 +1,25 @@
 'use client';
 // What a person chose, wrote or skipped on the card of a question of several parts (app/question-parts-card.tsx) and has not
-// confirmed yet (#5251), by the question's id and in this page's memory only. The card draws it, a look at another chat
+// confirmed yet (#5251), by the question's id and in this page's memory only, which goes over the load a page makes of itself
+// for a new version (#5814). The card draws it, a look at another chat
 // leaves it as it was, and words sent from the message box answer the parts it leaves open (app/conversation/transcript.tsx).
 import { useSyncExternalStore } from 'react';
 import type { LivePart } from '@/lib/conversation-live.mjs';
+import { broughtOver, goesOver, wordsKept } from '@/lib/quiet-moment';
 
 // A part's answer on its way: picks (their indexes), words, or skipped.
 export type PartGiven={choice:number|number[]}|{text:string}|{skip:true};
 export type Stage={picks:number[],words:string,skipped:boolean};
 export const emptyStage:Stage={picks:[],words:'',skipped:false};
 const none:readonly Stage[]=[];
-const kept=new Map<string,readonly Stage[]>(); const listeners=new Set<()=>void>();
+const mark='staged:', kept=new Map(broughtOver<readonly Stage[]>(mark)); const listeners=new Set<()=>void>();
 const listen=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
 const tell=()=>{ for(const listener of listeners) listener(); };
 
+goesOver(over=>{ for(const [question,stages] of kept) over[mark+question]=stages; });
+
 export function stagePart(question:string,at:number,change:(now:Stage)=>Stage) {
- const now=[...kept.get(question)??none]; now[at]=change(now[at]??emptyStage); kept.set(question,now); tell();
+ const now=[...kept.get(question)??none]; now[at]=change(now[at]??emptyStage); kept.set(question,now); wordsKept(document.activeElement); tell();
 }
 // Once it is settled, whoever answered it.
 export function clearStages(question:string) { if(kept.delete(question)) tell(); }
