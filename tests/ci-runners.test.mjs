@@ -38,11 +38,13 @@ test('no workflow names the paid runner', () => {
  for (const { path, text } of workflows) assert.equal(pattern.test(text), false, path);
 });
 
-test('every job runs on a GitHub-hosted ubuntu runner, and only the release arm64 builds on ubuntu-24.04-arm', () => {
+test('every job runs on a GitHub-hosted ubuntu runner, but the release arm64 builds on ubuntu-24.04-arm and the Desktop program\'s Windows installer on windows-latest', () => {
  for (const { path, yaml } of workflows) assert.ok(Object.keys(yaml.jobs ?? {}).length > 0, `${path} has jobs`);
  // A job that calls another workflow (`Full suite after merge` calls CI, #2800) runs on that workflow's own jobs' runners.
  for (const job of jobs) {
   if (job.job.uses) assert.equal(job.job.uses, './.github/workflows/ci.yml', `${job.path} ${job.name}`);
+  // The installer is built and its program started on the system it is for (#5782); the runner is as free as the others.
+  else if (job.path === `${dir}/desktop.yml` && job.name === 'installer') assert.equal(job.job['runs-on'], 'windows-latest');
   else if (job.job['runs-on'] === '${{ matrix.runner }}') {
    assert.equal(job.path, `${dir}/release.yml`, `${job.path} ${job.name}`);
    assert.ok(job.job.strategy?.matrix?.include?.length > 0, `${job.path} ${job.name}`);
