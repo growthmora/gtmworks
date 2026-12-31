@@ -1,9 +1,8 @@
 import { test, expect, freshSeed, laneRunAsync as query } from './fresh-seed';
 import type { Locator } from '@playwright/test';
 import { platforms } from '../addons/plan-board/public/platforms.mjs';
-import { attach, boardWith, call, cardIn, company, contentOf, en, feedOpen, fill, frame, phone, pictureOf, signedIn, submitted, waitingOn, wide, type Submission } from './content-lane';
+import { attach, boardWith, call, cardIn, company, contentOf, en, feedOpen, fill, frame, phone, people, pictureOf, signedIn, submitted, waitingOn, wide, type Submission } from './content-lane';
 import { laneHermes } from './lane-hermes';
-import { settled } from './settled';
 
 // #5837: a channel of a card's content may name its platform, whose logo stands beside the channel's name wherever it is
 // named (the reviewer's tabs, the card and its form, the Calendar's joined entry) and once on the card's front, on the board
@@ -15,12 +14,13 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(nour.profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- await query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${nour.id}','${company}','${nour.name}',false,'${nour.profile}') on conflict (id) do nothing;`);
+ await query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${nour.id}','${company}','${nour.name}',false,'${nour.profile}') on conflict (id) do nothing;
+  insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${people.manager}','${nour.id}') on conflict do nothing;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
 /** The logos in a part of the page: what each says to a screen reader, whether its file loaded, and that it is the Add-on's own. */
 const logosIn=async(part:Locator)=>{
- await expect.poll(()=>part.locator('.platform-logo').evaluateAll(all=>all.every(one=>(one as HTMLImageElement).complete&&(one as HTMLImageElement).naturalWidth>0))).toBe(true);
+ await expect.poll(()=>part.locator('.platform-logo').evaluateAll(all=>all.length>0&&all.every(one=>(one as HTMLImageElement).complete&&(one as HTMLImageElement).naturalWidth>0))).toBe(true);
  return part.locator('.platform-logo').evaluateAll(all=>all.map(one=>{ const at=new URL((one as HTMLImageElement).src); return {file:at.pathname.split('/').pop()!.replace('.svg',''),said:(one as HTMLImageElement).alt,own:at.origin===location.origin}; }));
 };
 
@@ -108,7 +108,7 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${wid
 
   // In Focus, and in the Calendar, where the two cards are one piece due at one minute.
   await page.goto(`${frame}/b/${board}`);
-  await settled(inner.locator('#board'),'the board');
+  await expect(inner.locator('#board-menu-button')).toBeVisible();
   expect((await call(admin.request,'PUT',`boards/${board}/view`,{view:'focus'})).status).toBeLessThan(300);
   await page.reload();
   expect((await logosIn(inner.locator(`.focus-card[data-card-id="${twice}"]`).first())).map(one=>[one.file,one.said])).toEqual([['facebook','Facebook']]);

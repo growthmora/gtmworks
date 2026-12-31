@@ -11,7 +11,9 @@
 .content-marks { position: absolute; inset: 0; pointer-events: none; }
 .content-mark { position: absolute; z-index: -1; border-radius: var(--pb-radius-sm); background: color-mix(in oklab, var(--pb-wait) 30%, transparent); }
 .content-mark[data-open="true"] { background: color-mix(in oklab, var(--pb-wait) 50%, transparent); }
-.content-marks .content-pin { pointer-events: auto; user-select: none; }
+.content-marks .content-pin { min-width: 15px; height: 15px; padding: 0 4px; transform: translate(-50%, -72%); box-shadow: none; pointer-events: auto; user-select: none; }
+/* With comments on its words, a text's lines stand far enough apart for a number to be over a word and hide no letter. */
+.content-text-box:has(.content-pin) .content-text { line-height: 2; }
 .content-shot { position: relative; max-width: 100%; cursor: crosshair; touch-action: manipulation; }
 .content-pins { position: absolute; inset: 0; pointer-events: none; }
 .content-pins .content-pin { min-width: 24px; height: 24px; pointer-events: auto; }

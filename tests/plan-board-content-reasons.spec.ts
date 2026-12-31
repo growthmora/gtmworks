@@ -2,7 +2,6 @@ import { test, expect, freshSeed, laneRunAsync as query } from './fresh-seed';
 import type { FrameLocator, Page } from '@playwright/test';
 import { answer, boardWith, call, cardIn, company, contentOf, en, feedOpen, fill, frame, isolated, people, phone, signedIn, submitted, waitingOn, wide, type Submission } from './content-lane';
 import { laneHermes } from './lane-hermes';
-import { settled } from './settled';
 
 // #5838: each board has its own list of reasons for its reviewer's answers, which its Admin and its reviewer change from the
 // board's menu and from Review content. An answer keeps the words it was given with, and nobody's change is lost.
@@ -13,7 +12,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(nour.profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- await query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${nour.id}','${company}','${nour.name}',false,'${nour.profile}') on conflict (id) do nothing;`);
+ await query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${nour.id}','${company}','${nour.name}',false,'${nour.profile}') on conflict (id) do nothing;
+  insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${people.manager}','${nour.id}') on conflict do nothing;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
 type Reason={id:string,words:string};
@@ -90,7 +90,7 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${wid
   await submitted(admin.request,other);
   // The Admin, in the board's menu: added, renamed, moved up and removed, each kept as it is made, with the keyboard left where it was.
   await admin.page.goto(`${frame}/b/${board}`);
-  await settled(admin.inner.locator('#board'),'the board');
+  await expect(admin.inner.locator('#board-menu-button')).toBeVisible();
   await admin.inner.locator('#board-menu-button').click();
   await admin.inner.locator('#menu-content-reasons').click();
   const menu=editorIn(admin.page,admin.inner,byKeys), typed=menu.editor.getByRole('textbox',{name:en.contentReasonNew});
@@ -107,6 +107,7 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${wid
   const name=menu.editor.getByRole('textbox',{name:isolate(en.contentReasonRename,'Tone')});
   await expect(name).toBeFocused();
   await name.fill('Voice of the brand'); await admin.page.keyboard.press('Enter');
+  await expect(menu.editor.getByRole('button',{name:isolate(en.contentReasonRename,'Voice of the brand')})).toBeFocused();
   await menu.press(isolate(en.contentReasonUp,'العرض مش واضح'));
   await expect(menu.editor.getByRole('button',{name:isolate(en.contentReasonUp,'العرض مش واضح')})).toBeFocused();
   await menu.press(isolate(en.contentReasonRemove,'Length'));
@@ -140,7 +141,7 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${wid
   await shot(reviewer,'reason-gone');
   expect((await contentOf(admin.request,card)).submissions[0].answer).toBeNull();
 
-  // From Review content itself, the reviewer renames the one they chose, which stays chosen, and adds one.
+  // From Review content itself, the reviewer renames the one they chose, which stays chosen, and adds one without waiting for it: what is typed stays where it is typed.
   const open=feed.locator('#content-reasons-edit');
   if(byKeys) { await open.focus(); await reviewer.page.keyboard.press('Enter'); } else await open.tap();
   const over=editorIn(reviewer.page,feed,byKeys);

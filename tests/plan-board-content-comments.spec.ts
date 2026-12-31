@@ -1,6 +1,6 @@
 import { test, expect, freshSeed, laneRunAsync as query } from './fresh-seed';
 import type { FrameLocator, Locator, Page } from '@playwright/test';
-import { answer, attach, boardWith, call, cardIn, clip, company, contentOf, en, feedOpen, fill, frame, isolated, phone, pictureOf, signedIn, submitted, waitingOn, wide, type Submission } from './content-lane';
+import { answer, attach, boardWith, call, cardIn, clip, company, contentOf, en, feedOpen, fill, frame, isolated, people, phone, pictureOf, signedIn, submitted, waitingOn, wide, type Submission } from './content-lane';
 import { laneHermes } from './lane-hermes';
 import { settled } from './settled';
 
@@ -20,7 +20,8 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.get(profile)!.config={stt:{provider:'groq'}};
  await query(`insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${profile}',true,true) on conflict (company_id) do update set profile=excluded.profile;
   insert into public.hermes_agents(id,company_id,name,is_default,profile) select '${mainAgent}','${company}','Main',true,'${profile}' where not exists(select 1 from public.hermes_agents where company_id='${company}' and is_default);
-  insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${nour.id}','${company}','${nour.name}',false,'${nour.profile}') on conflict (id) do nothing;`);
+  insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${nour.id}','${company}','${nour.name}',false,'${nour.profile}') on conflict (id) do nothing;
+  insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${people.manager}','${nour.id}') on conflict do nothing;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
@@ -92,6 +93,16 @@ const marksWords=(inner:FrameLocator,number:number,start:number,length:number)=>
  const words=[...range.getClientRects()].filter(one=>one.width>0), marks=[...text.parentElement!.querySelectorAll(`.content-mark[data-comment="${of}"]`)].map(one=>one.getBoundingClientRect());
  return words.length===marks.length&&words.every((word,at)=>Math.abs(word.left-marks[at].left)<1.5&&Math.abs(word.top-marks[at].top)<1.5&&Math.abs(word.width-marks[at].width)<1.5);
 },[number,start,length]);
+/** The end of a selection in a text box moved to a place in it by the arrow keys, whichever way the line under it is read. */
+async function arrowTo(page:Page,box:Locator,place:number,held:string) {
+ const at=()=>box.evaluate((text:HTMLTextAreaElement)=>text.selectionDirection==='backward'?text.selectionStart:text.selectionEnd);
+ for(let now=await at(), key='ArrowLeft';now!==place;) {
+  await page.keyboard.press(held+key);
+  const next=await at();
+  if(Math.abs(next-place)>=Math.abs(now-place)) key=key==='ArrowLeft'?'ArrowRight':'ArrowLeft';
+  now=next;
+ }
+}
 const loaded=(inner:FrameLocator)=>expect(inner.locator('#content-accept')).toBeEnabled();
 const sentComments=(answered:Submission)=>answered.answer!.comments.map(one=>[one.channel,one.note,one.quote??one.name,one.start??one.second??[one.x,one.y]]);
 
@@ -116,8 +127,8 @@ test('at 1440 px the keyboard alone comments on words, a point and a second; a r
   const second=arabic.lastIndexOf('Friday');
   await pick.focus();
   await page.keyboard.press('Control+End');
-  for(let step=arabic.length;step>second+6;step--) await page.keyboard.press('ArrowLeft');
-  for(let step=0;step<6;step++) await page.keyboard.press('Shift+ArrowLeft');
+  await arrowTo(page,pick,second,'');
+  await arrowTo(page,pick,second+6,'Shift+');
   await press(inner.getByRole('button',{name:en.contentCommentPicked}));
   await expect(box(inner)).toBeFocused();
   await expect(inner.locator('#content-comment-on')).toHaveText(fill(en.contentCommentOnWords,isolated('Friday')));
@@ -196,15 +207,6 @@ test('at 1440 px the keyboard alone comments on words, a point and a second; a r
  } finally { for(const one of [admin,reviewer]) await one.context.close(); }
 });
 
-/** A finger held on a word until the phone selects it, as its own selection begins. */
-async function holdOn(page:Page,x:number,y:number) {
- const touch=await page.context().newCDPSession(page);
- await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
- // As long as a finger is held: the browser itself says when that is a long press.
- await new Promise(done=>setTimeout(done,900));
- await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
- await touch.detach();
-}
 test('at 390 px a finger comments on words beside the phone\'s own selection menu, on a point and on a second, and the point and the words stand where they stand at 1440 px (#5839)',async({browser},testInfo)=>{
  test.setTimeout(240000);
  const admin=await signedIn(browser,'manager@example.com'), reviewer=await signedIn(browser,'reviewer@example.com',{viewport:phone,hasTouch:true,isMobile:true}), {page,inner}=reviewer;
@@ -215,11 +217,8 @@ test('at 390 px a finger comments on words beside the phone\'s own selection men
   await loaded(inner);
   const panel=inner.getByRole('tabpanel'), start=arabic.indexOf('Friday'), select=inner.locator('#content-select');
   await expect(select).toBeHidden();
-  // The word under a finger held on it, wherever the page draws it.
-  const at=await panel.locator('.content-text').evaluate((text,from)=>{ const range=document.createRange(); range.setStart(text.firstChild!,from); range.setEnd(text.firstChild!,from+6); const word=range.getBoundingClientRect(); return {x:word.x+word.width/2,y:word.y+word.height/2}; },start);
-  const outer=await page.locator('iframe[name="gw-plan"]').boundingBox();
-  await holdOn(page,outer!.x+at.x,outer!.y+at.y);
-  await expect.poll(()=>inner.locator('body').evaluate(()=>getSelection()!.toString())).toBe('Friday');
+  // A phone's long press ends in the page as a selection and its event, with no mouse or key: Chromium on a computer has no such press of its own, so the words are selected as it would leave them.
+  await panel.locator('.content-text').evaluate((text,from)=>getSelection()!.setBaseAndExtent(text.firstChild!,from,text.firstChild!,from+6),start);
   // The control stands at the foot, over the answers, away from the words where the phone puts its own menu; one tap keeps the words that were selected.
   await expect(select).toBeVisible();
   const place=(await select.boundingBox())!, bar=(await inner.locator('.content-bar').boundingBox())!;

@@ -222,6 +222,7 @@ export function commentsOf(piece, { kept, changed, follow, show }) {
       const pin = now ? el('button', { type: 'button', class: 'content-pin', id: 'content-point', 'data-comment': number, 'data-open': 'true', role: 'application', 'aria-label': t('contentCommentPoint', isolated(file.name)), 'aria-description': said(one), text: number, onkeydown: event => {
         const by = event.shiftKey ? stride : step, [x, y] = { ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, -by], ArrowDown: [0, by] }[event.key] ?? [0, 0];
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open?.area.focus(); return; }
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
         if ((!x && !y) || locked) return;
         event.preventDefault(); event.stopPropagation();
         one.x = within(one.x + x); one.y = within(one.y + y);
