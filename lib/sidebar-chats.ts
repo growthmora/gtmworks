@@ -76,7 +76,11 @@ export async function chatsAndTabs(db:Db,company:string,person?:string,tabs:stri
   // Names read for the tabs alone never hold the list back.
   if(error&&kept.some(chat=>chat.owner!==person&&inView(chat.owner))) return null;
   for(const row of toldApart((data??[]) as {id:string,name:string,photo:string|null,username:string|null}[])) faces.set(row.id,{name:row.name,photo:photoHref(row.id,row.photo)});
-  if(others.some(id=>!faces.has(id))) for(const {id,name} of await formerMembers(db,company)) if(!faces.has(id)) faces.set(id,{name,photo:null});
+  if(others.some(id=>!faces.has(id))) {
+   const former=await formerMembers(db,company).catch(()=>null);
+   if(!former&&kept.some(chat=>chat.owner!==person&&inView(chat.owner)&&!faces.has(chat.owner))) return null;
+   for(const {id,name} of former??[]) if(!faces.has(id)) faces.set(id,{name,photo:null});
+  }
  }
  // Another person's pin, unread mark or snooze is not the reader's: it never keeps an older row in the sidebar's list
  // or hides their Conversation from an Administrator who lists it.

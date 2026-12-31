@@ -24,7 +24,8 @@ import { AgentAboutLine, AgentAboutText } from '@/app/agent-about-text';
 import { DetailsFace } from '@/app/agent-look-window';
 import { MadeLine, OpenedMark } from '@/app/agent-made';
 import { AgentMissingMeta, AgentMissingNote } from '@/app/agent-missing';
-import { agentDetailsParts } from '@/app/agent-details-server';
+import { agentDetails } from '@/app/agent-details-server';
+import { detailsParts } from '@/app/agent-details-drawn';
 import { Empty } from '@/app/agent-details-tabs';
 import { AgentPageTabs } from '@/app/agents-place-tabs';
 import { AgentsList } from '@/app/settings-agents-list';
@@ -130,7 +131,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
 }
 
 // The parts one tab shows. Activity, Tasks, Files, Memory, Routines and Log are the details panel's own parts
-// (app/agent-details-server.tsx); Tools gathers the Agent's Apps, the Engine's tools it runs with, its standing
+// (app/agent-details-drawn.tsx); Tools gathers the Agent's Apps, the Engine's tools it runs with, its standing
 // permissions, how it asks first and what it keeps away from (app/agent-safety.tsx), and what is held for every Agent with
 // why; Learning is its Skills; Settings is the
 // Settings page's own groups (app/agent-settings-groups.tsx), with the Engine's every setting for an Administrator.
@@ -154,7 +155,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
   </>;
  }
  const db=await supabase();
- const {parts}=await agentDetailsParts(db,{company,companyName,agent:agent.id,name:agent.name,slug,me:userId,role,tests:tab==='tools',asked:readAt,memoryAsHelp:tab==='memory',appLinks:tab==='tools'});
+ const parts=detailsParts(await agentDetails(db,{company,companyName,agent:agent.id,name:agent.name,slug,me:userId,role}),{tests:tab==='tools',asked:readAt,memoryAsHelp:tab==='memory',appLinks:tab==='tools'});
  if(tab==='activity') return <>{parts.screen}{parts.needs}<section className="dp-sec"><h3 className="dp-label"><span>{t('agentLatestActivity')}</span></h3>{parts.activity??<Empty text={t('agentActivityEmpty')}/>}</section>{parts.conversations}{parts.usage}</>;
  if(tab==='tasks') return parts.tasks??<Empty text={t('agentTasksEmpty')}/>;
  if(tab==='files') return <>{parts.library??<Empty text={t('agentsPlaceFilesNot',agent.name)}/>}<p className="ag-note"><Link className="link-btn" href={`/c/${slug}/library`}>{t('agentsPlaceOpenLibrary')}</Link></p></>;

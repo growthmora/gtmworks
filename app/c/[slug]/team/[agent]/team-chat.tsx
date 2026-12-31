@@ -9,7 +9,7 @@ import { newChatRead, useChatRead } from '@/app/details-after';
 import { AgentDetails, HeadPill, type DetailsAgent } from '@/app/agent-details';
 import { useDetailsPanel } from '@/app/details-panel';
 import { usePageHolds } from '@/app/frame';
-import type { AgentDetailsView } from '@/app/agent-details-server';
+import type { AgentDetailsView } from '@/app/agent-details-drawn';
 import { ConversationTurns, useConversationText } from '@/app/conversation-thread';
 import type { Selected } from '@/app/conversation/cite-words';
 import { useTeamLive } from './team-live';

@@ -2,6 +2,7 @@ import { cache } from 'react';
 import { headers } from 'next/headers';
 import { personRow, signedInUser, supabase } from './supabase';
 import { mustRead } from './read-failed';
+import { once } from './shared-reads.mjs';
 import { photoHref } from './person-profile.mjs';
 import { roleAtLeast } from './member-roles.mjs';
 import { companyMembers, companyPageReads, startCompanyPageReads } from './company-page-reads';
@@ -19,8 +20,9 @@ export const removedHref=(company:string)=>`/no-company?removed=${encodeURICompo
 // signed out it is null, and a Company they do not belong to has no `company`, but `removed` names it when they were
 // removed from it (#3405). The Company's page reads go out with them (lib/company-page-reads, #3672): the Shell and the
 // page take theirs from it once the sign-in check names the person.
-export const companyOf=cache(async(slug:string)=>{
- const db=await supabase();
+// Asked once too for a screen's route, where React's cache keeps nothing (lib/one-request.mjs, #5784).
+export const companyOf=cache(async(slug:string)=>{ const db=await supabase(); return once(db,`companyOf:${slug}`,()=>companyRead(db,slug)); });
+async function companyRead(db:Awaited<ReturnType<typeof supabase>>,slug:string) {
  startCompanyPageReads(db,slug);
  // The person's own row (lib/supabase personRow) goes out with the sign-in check, by the id their session's token names
  // (#3672): companyReader keeps it only once the check confirms that id, which then reads the same, kept read.
@@ -31,9 +33,9 @@ export const companyOf=cache(async(slug:string)=>{
  if(!user) return null;
  const companies=((mustRead(companiesRead,'companies')||[]) as ReaderCompany[]).sort((one,other)=>compareNames(one.name,other.name));
  const company=companies.find(c=>c.slug===slug);
- const removed=company?null:await db.rpc('removed_company',{target_slug:slug}).then(({data,error})=>!error&&typeof data==='string'&&data?data:null,()=>null);
+ const removed=company?null:mustRead(await db.rpc('removed_company',{target_slug:slug}),'whether they were removed') as string|null||null;
  return {user,companies,company,removed};
-});
+}
 
 // Who reads a Company's page (#789): companyOf with their name, their Role there and what it lets them do (manage the
 // Company, write in its chats). Both are their Role's, as the database's can_manage_company (Administrator or Manager)

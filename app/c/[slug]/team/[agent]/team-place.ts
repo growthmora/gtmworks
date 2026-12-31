@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useLeftAt, useStands } from '@/app/conversation/left-at';
-import { nearTop, placeIn, tooShort, useStandsStill, type Held } from '@/app/conversation/scroll-place';
+import { teamNear } from '@/lib/conversation-moves';
+import { dropRoom, nearTop, placeIn, tooShort, useStandsStill, type Held } from '@/app/conversation/scroll-place';
 
-// How far from the chat's end a reader may be and still be at it.
-const near=40;
 // How long the slow scroll to a cite's words may take.
 const jumpFor=1000;
 
@@ -33,7 +32,7 @@ export function useTeamPlace({agent,oldest,last,count=0,read,rows,sent,gone,earl
  },[waits]);
  useLayoutEffect(()=>{
   const view=box.current; if(!view) return;
-  const own=sent>was.current; if(own) { atEnd.current=true; drop(); went(null); }
+  const own=sent>was.current; if(own) { atEnd.current=true; drop(); went(null); dropRoom(view); }
   was.current=sent;
   const place=held.current;
   if(place&&place.oldest!==oldest) {
@@ -61,7 +60,7 @@ export function useTeamPlace({agent,oldest,last,count=0,read,rows,sent,gone,earl
  },[gone,look,stands]);
  const scrolled=useCallback(()=>{
   const view=box.current; if(!view) return;
-  atEnd.current=view.scrollTop+Math.max(view.clientHeight,seen.current.client)>=seen.current.height-near;
+  atEnd.current=view.scrollTop+Math.max(view.clientHeight,seen.current.client)>=seen.current.height-teamNear;
   if(view.clientHeight) went(atEnd.current?null:view);
   look();
  },[look,went]);
@@ -73,6 +72,6 @@ export function useTeamPlace({agent,oldest,last,count=0,read,rows,sent,gone,earl
  const followEnd=useCallback((end:boolean)=>{ atEnd.current=end; drop(); jumping.current=end?0:Date.now()+jumpFor; },[drop]);
  const settled=useCallback(async()=>{ while(jumping.current>Date.now()) await new Promise(done=>setTimeout(done,jumping.current-Date.now())); },[]);
  // To the newest message now, wherever they are (#5081).
- const newest=useCallback(()=>{ atEnd.current=true; held.current=null; drop(); went(null); if(box.current) box.current.scrollTop=box.current.scrollHeight; },[drop,went]);
+ const newest=useCallback(()=>{ atEnd.current=true; held.current=null; drop(); went(null); if(box.current) { dropRoom(box.current); box.current.scrollTop=box.current.scrollHeight; } },[drop,went]);
  return {box,scrolled,hold,settled,newest,followEnd};
 }

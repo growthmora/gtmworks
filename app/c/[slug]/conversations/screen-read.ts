@@ -2,7 +2,7 @@ import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyReader, removedHref } from '@/lib/company-reader';
 import { conversationPage, type ConversationPage, type ConversationTab } from '@/lib/all-conversations';
-import { companyAgents } from '@/lib/sidebar.mjs';
+import { companyAgents } from '@/lib/shown-agents';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { formerMembers } from '@/lib/former-members';
 import type { ScreenRead } from '@/lib/screen-read';
@@ -32,6 +32,6 @@ export async function conversationsScreen({slug,tab:asked}:{slug:string,tab?:str
  // Those who left are offered after the Members: their Conversations stay.
  const here=new Set(reader.faces.map(face=>face.id));
  const people=admin?[...reader.people,...former.filter(one=>!here.has(one.id)).map(one=>({...one,photo:null,former:true}))]:null;
- const lead=(agents as {id:string,name:string,is_default?:boolean}[]).find(agent=>agent.is_default);
+ const lead=agents.find(agent=>agent.is_default);
  return {kind:'screen',person:user.id,data:{company:company.id,tab,first,people,lead:lead?{id:lead.id,name:lead.name}:null}};
 }

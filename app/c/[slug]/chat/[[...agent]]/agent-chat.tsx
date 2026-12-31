@@ -13,7 +13,7 @@ import { type CallableAgent } from '@/app/composer-place';
 import { newId } from '@/lib/new-id';
 import { AgentEmptyChat, type EmptyChat } from '@/app/agent-empty-chat';
 import { PrivateLine } from '@/app/private-line';
-import { AgentDetails, HeadBack, HeadPill, type DetailsAgent } from '@/app/agent-details';
+import { AgentDetails, HeadBack, HeadPill, type Details, type DetailsAgent } from '@/app/agent-details';
 import { useDetailsPanel } from '@/app/details-panel';
 import { OpenedMark } from '@/app/agent-made';
 import { OpenedHere, useAgentLost, useAgentState, useSidebarRefresh } from '@/app/sidebar-live';
@@ -26,7 +26,7 @@ import { continuePage } from '@/lib/page-fade';
 import type { ReadyRole } from '@/lib/ready-roles';
 import type { RoleMarks } from '@/lib/ready-role-marks';
 import type { DetailsTab } from '@/lib/agent-details.mjs';
-import type { AgentDetailsView } from '@/app/agent-details-server';
+import type { AgentDetailsView } from '@/app/agent-details-drawn';
 import { sentIntoNewChat } from '@/lib/arrivals';
 import { firstSentTo } from '@/lib/unsent-draft';
 import { goOnWritingAt, ownKeyboard } from '@/lib/composer-focus';
@@ -47,10 +47,8 @@ import { useTabName } from '@/app/tab-name';
 
 const ReadyMade=later(()=>import('@/app/ready-made'),file=>file.default);
 
-// An Agent's details, or their read on its way: the panel is drawn at once and takes them as they land (decision 0042).
-type Details=AgentDetailsView|Promise<AgentDetailsView>;
 // An Agent's details while they are read.
-const reading:AgentDetailsView={status:'idle',tab:'activity',tabs:{activity:null,tasks:null,files:null,memory:null,log:null}};
+const reading:Details={status:'idle'};
 
 // An Agent the picker can open, with everything its empty chat and its details draw: read on the server for every Agent
 // this reader sees while the opened chat shows the picker (#171).
@@ -81,7 +79,7 @@ export type ShownAgent={agent:DetailsAgent,empty:EmptyChat,details:Details|null}
 // "/" lists the Agent on screen's Skills and the commands the person may run there, and a first message may be one (#4828,
 // `runCommand`): it runs as in an open Conversation, by the same route (app/conversation/slash.ts).
 // `tab` is the details' first tab for this page's own Agent (?tab=): the details may still be a promise, which names none.
-export default function AgentChat({project:projectId=null,lead:mainId=null,slug,company,agent,details,tab,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],roles,first,invites,noModel=null,importable=false,providerLimit=null}:{lead?:string|null,project?:string|null,slug:string,company:string,agent:DetailsAgent|null,details:Details|null,tab?:DetailsTab,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,person:string,roles:ReadyRole[],marks:RoleMarks|Promise<RoleMarks>,picked?:string|null,back?:boolean,query?:string|null,category?:string|null}|null,agents?:ShownAgent[],roles?:{id:string,name:string,words?:string}[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null,importable?:boolean,providerLimit?:{limits:ProviderLimits,owner:boolean}|null}) {
+export default function AgentChat({project:projectId=null,lead:mainId=null,slug,company,agent,details,tab,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],roles,first,invites,noModel=null,importable=false,providerLimit=null}:{lead?:string|null,project?:string|null,slug:string,company:string,agent:DetailsAgent|null,details:Details|null,tab?:DetailsTab,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,person:string,roles:ReadyRole[],marks:RoleMarks|null,picked?:string|null,back?:boolean,query?:string|null,category?:string|null}|null,agents?:ShownAgent[],roles?:{id:string,name:string,words?:string}[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null,importable?:boolean,providerLimit?:{limits:ProviderLimits,owner:boolean}|null}) {
  const {t}=useI18n(); const router=useRouter();
  // One Conversation per Agent, made the first time it is needed: coming back to an Agent whose send failed keeps the
  // Conversation and its send key, so a retry is the same send and the Engine starts nothing twice (#355 review).

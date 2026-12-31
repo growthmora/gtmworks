@@ -47,6 +47,9 @@ function awaitedRows(method,asked,body) {
 let reads=0;
 /** The database functions called since the file started, in order. @type {{name:string,args:any}[]} */
 export const rpcsAsked=[];
+/** What a database function called with the service role answers, by name (#5784); one not in it answers no rows.
+ * @type {Map<string,unknown>} */
+export const rpcAnswers=new Map();
 const server=createServer((request,response)=>{
  const url=new URL(request.url??'/','http://records.test');
  const id=/^eq\.(.+)$/.exec(url.searchParams.get('id')??'')?.[1]??'';
@@ -63,6 +66,7 @@ const server=createServer((request,response)=>{
    // Whoever wrote a message may still send (#4324).
    if(url.pathname.endsWith('/conversation_writer_may_send')) { response.writeHead(200,{'Content-Type':'application/json'}); response.end('true'); }
    else if(url.pathname.endsWith('/company_model_access')) { response.writeHead(200,{'Content-Type':'application/json'}); const {c}=JSON.parse(raw); response.end(JSON.stringify(modelAccess.has(c)?modelAccess.get(c):{profile:null,profiles:[],space:null,order:[]})); }
+   else if(rpcAnswers.has(url.pathname.slice('/rest/v1/rpc/'.length))) { response.writeHead(200,{'Content-Type':'application/json'}); response.end(JSON.stringify(rpcAnswers.get(url.pathname.slice('/rest/v1/rpc/'.length)))); }
    else send([]);
   });
   return;

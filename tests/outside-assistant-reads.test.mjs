@@ -46,7 +46,7 @@ function door({ broken = [], sent = { state: 'started', run: 'r1', queued: false
   '@/lib/team-chat': nothing, '@/lib/diagnostics.mjs': nothing, '@/lib/agent-about.mjs': nothing, '@/lib/message-length.mjs': require('../lib/message-length.mjs'),
   '@/lib/conversation-references.mjs': references, '@/lib/i18n.mjs': require('../lib/i18n.mjs'), '@/lib/arabic-search.mjs': require('../lib/arabic-search.mjs'), '@/lib/outside-assistant-turn-tools': { registerTurnTools: () => {} },
   '@/lib/outside-assistant-cards': { registerCardTools: () => {} }, '@/lib/outside-assistant-questions': { registerQuestionTools: () => {} }, '@/lib/outside-assistant-notes': { registerNoteTools: () => {} },
-  '@/lib/activity-log.mjs': { parseBefore: () => null, parseWho: () => null }, '@/lib/activity-log-read': nothing,
+  '@/lib/activity-log.mjs': { parseBefore: () => null, parseWho: () => null }, '@/lib/activity-log-line': nothing, '@/lib/activity-log-read': nothing,
  });
  const post = body => route.POST(new Request('https://app.test/mcp', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, ...body }) }));
  return { post, tool: async (name, args) => { const reply = await post({ method: 'tools/call', params: { name, arguments: args } }); const { result } = await reply.json(); return { refused: result.isError === true, words: result.content[0].text }; } };

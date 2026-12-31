@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { entryLine, readKnowledgeEdits, readLogPage } from '@/lib/activity-log-read';
+import { entryLine } from '@/lib/activity-log-line';
+import { readKnowledgeEdits, readLogPage } from '@/lib/activity-log-read';
 import { i18n } from '@/lib/i18n.mjs';
 
 // The Activity log's "Who" names the doer (#3284): for an Agent as for a person, the rows it wrote, never the rows a

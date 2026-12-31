@@ -15,7 +15,7 @@ import { faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
 import { useChatKnows } from '@/lib/live-runs';
 import { useAgentState } from '@/app/sidebar-live';
 import { agentPageHref } from '@/lib/agent-page.mjs';
-import type { AgentDetailsView } from '@/app/agent-details-server';
+import { AgentDetailsTab, type AgentDetailsView } from '@/app/agent-details-drawn';
 import type { DetailsPanel } from '@/app/details-panel';
 import { PanelEdge } from '@/app/panel-edge';
 import NewPrivateChatLink from '@/app/new-private-chat-link';
@@ -88,7 +88,9 @@ function DetailsShell({panel,label,start,children}:{panel:DetailsPanel,label:str
 
 // `details` may still be on its way (the chat page streams it, decision 0042): the panel is drawn at once with the Agent,
 // and what its reads give (the state, the tab's lists) takes its place when they arrive. `tab` is then the open tab.
-type Details=AgentDetailsView|Promise<AgentDetailsView>;
+export type Details=AgentDetailsView|Promise<AgentDetailsView>|Reading;
+// An Agent's details not read yet, which the panel draws with empty tabs.
+type Reading={status:AgentFaceState};
 // `suggest` puts a sentence in this Agent's chat message field (the Routines section's "Try writing", #205); it is
 // missing for a reader who may not write. `chat` is the chat's own first read of its messages, which goes before the panel's
 // reads (app/details-after.ts, #4510). `pen`: a new private chat with the Agent, for a writer whose chat has no other way to one.
@@ -151,11 +153,11 @@ function StateWords({agent,status}:{agent?:string,status:AgentFaceState}) {
  return <>{t(faceStateWords[useChatKnows(agent).run==='limited'?'limited':status])}</>;
 }
 const Read=({details,part,agent}:{details:Promise<AgentDetailsView>,part:'face'|'state'|Tab,agent?:string})=><Part view={use(details)} part={part} agent={agent}/>;
-function Part({view,part,agent}:{view:Pick<AgentDetailsView,'status'>&Partial<AgentDetailsView>,part:'face'|'state'|Tab,agent?:string}) {
+function Part({view,part,agent}:{view:AgentDetailsView|Reading,part:'face'|'state'|Tab,agent?:string}) {
  // The details head's face (72px) and its state in words: the state the server read, then as the sidebar's poll follows
  // it (app/sidebar-live); the face thinks while a Run is open in this Conversation.
  const status=useAgentState(agent??'',view.status);
  if(part==='face') return <AgentFace agent={agent} size={72} state={status} dot live/>;
  if(part==='state') return <StateWords agent={agent} status={status}/>;
- return <>{view.tabs?.[part]}</>;
+ return 'log' in view?<AgentDetailsTab view={view} tab={part}/>:null;
 }

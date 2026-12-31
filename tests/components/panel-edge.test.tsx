@@ -10,7 +10,9 @@ import { LeadDock } from '@/app/lead-dock';
 import { keptWidths, panelParts, type PanelPart } from '@/lib/panel-cookies';
 import '@/app/tokens.css';
 import '@/app/shell.css';
+import { givenTabs } from './given-tabs';
 
+vi.mock('@/app/agent-details-drawn', () => import('./given-tabs'));
 vi.mock('next/navigation', () => ({ usePathname: () => '/c/pq/home', useSelectedLayoutSegments: () => ['home'], useRouter: () => ({ back: () => {}, forward: () => {}, push: () => {}, replace: () => {}, prefetch: () => {} }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 document.head.insertAdjacentHTML('beforeend', '<style>*,::before,::after{box-sizing:border-box}</style>');
@@ -117,7 +119,7 @@ function Page() {
  const panel = useDetailsPanel('nadia'); const { setDock } = useShellFrame();
  return <main className="convo-page h-full"><div className="convo"><div className="chat"><button type="button" onClick={() => setDock(true)}>Ask Lead</button>
    <MadeArea chat="c" texts={[]} files={[]} c={key => key}><OpenPage/></MadeArea><textarea aria-label="Message"/></div>
-  <AgentDetails panel={panel} agent={{ id: 'nadia', name: 'Nadia', connection_id: 'c-1', main: false }} details={{ status: 'idle', tab: 'activity', tabs }} slug="pq"/></div></main>;
+  <AgentDetails panel={panel} agent={{ id: 'nadia', name: 'Nadia', connection_id: 'c-1', main: false }} details={givenTabs(tabs)} slug="pq"/></div></main>;
 }
 type EndPart = Exclude<PanelPart, 'side'>;
 const parts: Record<EndPart, { name: string, at: string, open?: string }> = {

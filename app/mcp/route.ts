@@ -22,7 +22,8 @@ import { registerCardTools } from '@/lib/outside-assistant-cards';
 import { registerNoteTools } from '@/lib/outside-assistant-notes';
 import { registerQuestionTools } from '@/lib/outside-assistant-questions';
 import { parseBefore, parseWho } from '@/lib/activity-log.mjs';
-import { entryLine, logPeople, readLogPage, whoOf } from '@/lib/activity-log-read';
+import { entryLine, whoOf } from '@/lib/activity-log-line';
+import { logPeople, readLogPage } from '@/lib/activity-log-read';
 
 // The Outside assistant's door (ADR 0051, #2134 to #2136): a Streamable HTTP MCP server in the web server process. A client
 // reaches it with the bearer token Supabase Auth issued it; the token names the person, and every tool reads with that

@@ -6,7 +6,7 @@ import AgentChat from '@/app/c/[slug]/chat/[[...agent]]/agent-chat';
 import { CallableAgentsProvider } from '@/app/composer-place';
 import { ShellPlace, useShellPlace } from '@/app/shell-place';
 import type { EmptyChat } from '@/app/agent-empty-chat';
-import type { AgentDetailsView } from '@/app/agent-details-server';
+import type { AgentDetailsView } from '@/app/agent-details-drawn';
 import { AgentAboutsValue } from '@/app/agent-abouts';
 import { readyRoles } from '@/lib/ready-roles';
 import '@/app/globals.css';
@@ -14,10 +14,12 @@ import '@/app/shell.css';
 // The chat loads the read of a picked Agent's details on the first pick (agent-chat.tsx). Loaded here, before any press:
 // on a busy runner that first load alone can outlast the second the read is waited for below.
 import '@/app/agent-details-actions';
+import { givenTabs } from './given-tabs';
 
 // An Agent's empty chat (#170): the main Agent's paragraph for its reader and its suggestions, a new Agent's state with
 // its sentence to try, and neither for a Viewer. A suggestion only fills the composer: nothing is sent.
 const push = vi.fn();
+vi.mock('@/app/agent-details-drawn', () => import('./given-tabs'));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams(), useSelectedLayoutSegments: () => ['chat', 'ag-2'] }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
@@ -236,7 +238,7 @@ const knownMeta: EmptyChat = { state: 'known', example: 'Plan a Meta campaign fo
 const knownSeo: EmptyChat = { state: 'known', example: 'Suggest five articles about the accountancy course' };
 const mainMember: EmptyChat = { state: 'main', reader: 'member', owners: ['Omar'] };
 const seoNew: EmptyChat = { state: 'new', works: 'team', line: 'Writes the blog.', handoff: null, example: 'Suggest five articles about the accountancy course', made: null };
-const detailsOf = (name: string) => ({ status: 'idle', tab: 'activity', tabs: { activity: <p>Activity of {name}</p>, tasks: null, files: null, log: null } } as unknown as AgentDetailsView);
+const detailsOf = (name: string) => givenTabs({ activity: <p>Activity of {name}</p> });
 // Every Agent this Member sees, the main Agent first, each with its own state and details, as the page hands them over.
 const seen = [
  { agent: lead, empty: mainMember, details: detailsOf('Lead') },
