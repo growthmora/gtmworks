@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { platforms } from '../addons/plan-board/public/platforms.mjs';
 import { planBoardTools } from '../lib/engine/plan-board-tools.mjs';
 
 // #3421: an Agent added to a Plan board works it with a board Member's acts as its tools (lib/engine/gtmworks-plugin/
@@ -101,6 +102,8 @@ class Route(BaseHTTPRequestHandler):
         if path == f'cards/{CARD}/comments':
             return self.answer(201, {'id': '76000000-0000-4000-8000-000000000001'})
         if path == f'cards/{CARD}/content':
+            if body['channels'][0].get('platform') == 'myspace':
+                return self.answer(400, {'error': 'contentPlatformUnknown', 'channel': body['channels'][0]['name'], 'platforms': []})
             if not body['channels'][0].get('text'):
                 return self.answer(400, {'error': 'contentNoText', 'channel': body['channels'][0]['name']})
             return self.answer(201, {'reviewer': {'id': OTHER, 'name': 'Rana'}, 'repeated': False,
@@ -179,6 +182,12 @@ said['submitted'] = call(board.submit_content, {'cardId': CARD, 'checkedBy': 'Sa
     {'name': 'Instagram', 'text': 'Cześć\nSee you', 'attachments': [ITEM]}, {'name': 'X', 'text': 'Short'}]})
 said['submitted_ask'] = {key: asked[-1][key] for key in ('method', 'path', 'body')}
 said['no_text'] = call(board.submit_content, {'cardId': CARD, 'checkedBy': 'Sami', 'channels': [{'name': 'X', 'text': ''}]})
+# #5837: a channel's platform is sent when the Agent names one; one gtmworks does not know is refused with the list.
+said['platform'] = call(board.submit_content, {'cardId': CARD, 'checkedBy': 'Sami', 'channels': [
+    {'name': 'Our page', 'platform': 'facebook', 'text': 'One'}, {'name': 'Two', 'platform': '', 'text': 'Two'}]})
+said['platform_ask'] = asked[-1]['body']
+said['no_platform'] = call(board.submit_content, {'cardId': CARD, 'checkedBy': 'Sami', 'channels': [{'name': 'Old', 'platform': 'myspace', 'text': 'x'}]})
+said['platforms'] = [list(board.PLATFORMS), board.SCHEMAS['plan_submit_content'][1]['channels']['items']['properties']['platform']['enum']]
 before = len(asked)
 said['no_channels'] = call(board.submit_content, {'cardId': CARD, 'checkedBy': 'Sami'})
 said['no_channels_asked'] = len(asked) - before
@@ -362,6 +371,15 @@ test('a card\'s content is submitted with each channel\'s text and attachments a
  assert.deepEqual(said.submitted,{success:true,submission:item,version:2,state:'waiting',reviewer:'Rana',repeated:false});
  assert.deepEqual(said.no_text,{success:false,error:'This channel has no text.',reason:'contentNoText',channel:'X'});
  assert.deepEqual([said.no_channels.success,said.no_channels_asked],[false,0]);
+});
+
+test('a channel\'s platform is sent when the Agent names one and left out when it does not, and the tool names the platforms the Plan board has (#5837)',()=>{
+ const said=run(), known=Object.keys(platforms);
+ assert.deepEqual(said.platforms,[known,known]);
+ assert.equal(said.platform.success,true);
+ assert.deepEqual(said.platform_ask.channels,[{name:'Our page',text:'One',attachments:[],platform:'facebook'},{name:'Two',text:'Two',attachments:[]}]);
+ assert.deepEqual([said.no_platform.success,said.no_platform.reason,said.no_platform.channel],[false,'contentPlatformUnknown','Old']);
+ for(const one of known) assert.ok(said.no_platform.error.includes(one),one);
 });
 
 test('content is put on hold with its reason and taken off it, and a card is said to be another channel of one piece and taken out of it (#5556)',()=>{

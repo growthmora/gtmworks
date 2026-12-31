@@ -1,0 +1,82 @@
+import { api, el, say, t } from './shared.js';
+import { contentRefused, isolated } from './content-parts.js';
+import { icon } from './plan-icons.js';
+
+// A board's reasons for an answer, changed by its Admin or its reviewer (#5838), from the board's menu (content.js) and
+// from Review content itself (content-feed.js). Each change is sent by itself (../../store/content-reasons.mjs), so two
+// people's changes are both kept; one refused because the list changed meanwhile shows the list as it is now, with the
+// words the person wrote still in their box.
+/** @typedef {{id:string,words:string}} Reason */
+/**
+ * The list, drawn and kept in one element. @param {string} board
+ * @param {{reasons?:Reason[]|null,changed?:(reasons:Reason[],mine:boolean)=>void}} [options] `reasons` as known already, read when missing; `changed` hears each
+ * list the server answers, and whether it is this person's own change that made it
+ */
+export function reasonList(board, { reasons = null, changed = () => {} } = {}) {
+  /** @type {Reason[]|null} */
+  let now = reasons;
+  /** The reason being renamed: its id, the words it was read with, and what is typed. @type {{id:string,was:string,words:string}|null} */
+  let naming = null;
+  let adding = '', busy = false;
+  const problem = el('p', { class: 'content-problem', role: 'alert', id: 'content-reason-problem' });
+  const list = el('div', { class: 'content-reason-rows' });
+  const box = el('div', { class: 'content-reason-editor' }, el('p', { class: 'note', text: t('contentReasonsSaid') }), list, problem);
+  const at = focus => list.querySelector(`[data-focus="${CSS.escape(focus)}"]`);
+  const take = (answered, mine) => { if (Array.isArray(answered?.reasons)) { now = answered.reasons; changed(answered.reasons, mine); } };
+
+  /** One change sent; the list as it is after it, or why it was refused. @returns {Promise<boolean>} whether it was made */
+  async function send(method, body) {
+    if (busy) return false;
+    const on = document.activeElement?.dataset?.focus;
+    busy = true; problem.textContent = ''; draw();
+    try {
+      take(await api(method, `boards/${board}/content-reasons`, body), true);
+      say(t('contentReasonSaved'));
+      return true;
+    } catch (error) {
+      take(error?.answered, false);
+      const gone = naming && now && !now.some(one => one.id === naming.id);
+      // The reason someone removed meanwhile has no box any more: what was typed for it stands in the box of a new one.
+      if (gone) { adding ||= naming.words; naming = null; } else if (naming && now) naming.was = now.find(one => one.id === naming.id)?.words ?? naming.was;
+      problem.textContent = contentRefused(error);
+      return false;
+    } finally { busy = false; draw(); if (on) at(on)?.focus(); }
+  }
+  const row = (reason, index) => {
+    if (naming?.id === reason.id) {
+      const stop = () => { naming = null; problem.textContent = ''; draw(); at(`rename-${reason.id}`)?.focus(); };
+      return el('li', { 'data-reason': reason.id }, el('form', { class: 'content-reason-form', onsubmit: async event => {
+        event.preventDefault();
+        const asked = naming;
+        if (await send('PATCH', { reason: reason.id, words: asked.words, was: asked.was })) { naming = null; draw(); at(`rename-${reason.id}`)?.focus(); } else at('content-reason-name')?.focus();
+      } }, field(naming.words, t('contentReasonRename', isolated(reason.words)), 'content-reason-name', words => { naming.words = words; }, stop),
+      el('button', { type: 'submit', class: 'primary', 'data-focus': 'content-reason-save', disabled: busy, text: t('save') }), el('button', { type: 'button', 'data-focus': 'content-reason-cancel', text: t('cancel'), onclick: stop })));
+    }
+    const act = (focus, word, ic, off, onclick) => el('button', { type: 'button', class: `content-reason-act ${focus}`, 'data-focus': `${focus}-${reason.id}`, 'aria-label': t(word, isolated(reason.words)), title: t(word, isolated(reason.words)), disabled: busy || off, onclick }, ic ? icon(ic) : '✎');
+    const move = before => send('PATCH', { reason: reason.id, before });
+    return el('li', { 'data-reason': reason.id }, el('bdi', { class: 'content-reason-words', text: reason.words }), el('span', { class: 'content-reason-acts' },
+      act('up', 'contentReasonUp', 'chevDown', index === 0, async () => { await move(now[index - 1].id); follow('up', 'down', reason.id); }),
+      act('down', 'contentReasonDown', 'chevDown', index === now.length - 1, async () => { await move(now[index + 2]?.id ?? null); follow('down', 'up', reason.id); }),
+      act('rename', 'contentReasonRename', null, false, () => { naming = { id: reason.id, was: reason.words, words: reason.words }; problem.textContent = ''; draw(); at('content-reason-name')?.select(); }),
+      act('remove', 'contentReasonRemove', 'close', false, async () => {
+        const next = now[index + 1] ?? now[index - 1];
+        if (await send('DELETE', { reason: reason.id, was: reason.words })) (at(next ? `remove-${next.id}` : 'content-reason-new') ?? at('content-reason-new'))?.focus();
+      })));
+  };
+  /** After a move, the arrow pressed keeps the keyboard, or the other one where the reason has reached an end. */
+  const follow = (pressed, other, id) => { const same = at(`${pressed}-${id}`); (same?.disabled ? at(`${other}-${id}`) : same)?.focus(); };
+  const field = (words, label, focus, typed, stop) => Object.assign(el('input', { type: 'text', id: focus, 'data-focus': focus, dir: 'auto', maxlength: '60', autocomplete: 'off', 'aria-label': label, 'aria-describedby': 'content-reason-problem', placeholder: label,
+    oninput: event => typed(event.target.value), onkeydown: event => { if (event.key === 'Escape' && stop) { event.preventDefault(); event.stopPropagation(); stop(); } } }), { value: words });
+  function draw() {
+    if (!now) { list.replaceChildren(el('p', { class: 'empty', text: '…' })); return; }
+    list.replaceChildren(now.length ? el('ol', { class: 'content-reason-kept', 'aria-label': t('contentReasonsTitle') }, now.map(row)) : el('p', { class: 'note', text: t('contentReasonsNone') }),
+      now.length < 30 ? el('form', { class: 'content-reason-form', onsubmit: async event => {
+        event.preventDefault();
+        if (await send('POST', { words: adding })) { adding = ''; draw(); }
+        at('content-reason-new')?.focus();
+      } }, field(adding, t('contentReasonNew'), 'content-reason-new', words => { adding = words; }), el('button', { type: 'submit', 'data-focus': 'content-reason-add', disabled: busy, text: t('contentReasonAdd') })) : el('p', { class: 'note', text: t('contentReasonsMany') }));
+  }
+  draw();
+  if (!now) api('GET', `boards/${board}/content-reasons`).then(answer => take(answer, false), error => { problem.textContent = contentRefused(error); list.replaceChildren(); }).then(() => now && draw());
+  return box;
+}

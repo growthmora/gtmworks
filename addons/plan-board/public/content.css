@@ -7,6 +7,16 @@
 .content-button:hover { background: var(--pb-btn2-hover); }
 .content-button .count-pill { min-width: 18px; padding: 0 5px; border-radius: var(--pb-r-full); background: var(--pb-primary); color: var(--pb-on-primary); font-size: var(--pb-fs-2xs); line-height: 18px; text-align: center; }
 
+/* ───────── a channel, wherever it is named (#5837) ───────── */
+.platform-logo { flex: none; width: 1.15em; height: 1.15em; vertical-align: -0.2em; }
+.channel-named { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
+.channel-named bdi { min-width: 0; overflow-wrap: anywhere; }
+.channels-named { display: inline-flex; flex-wrap: wrap; gap: 2px var(--pb-space-sm); margin-inline-end: 6px; }
+.badge-platforms { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.badge-platforms .platform-logo { width: 14px; height: 14px; vertical-align: 0; }
+.content-channels { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs) var(--pb-space-md); margin: 0; padding: 0; list-style: none; font-size: var(--pb-fs-sm); }
+.content-channels li { min-width: 0; }
+
 /* ───────── the open card's section ───────── */
 .card-content .row { display: flex; flex-wrap: wrap; gap: var(--pb-space-sm); margin-block-start: var(--pb-space-sm); }
 .card-back .card-content .card-back-button.primary { background: var(--pb-primary); color: var(--pb-on-primary); }
@@ -43,6 +53,10 @@
 .content-form textarea { resize: vertical; }
 .content-form :is(.content-close, .content-remove) { display: grid; place-items: center; width: var(--pb-row-lg); height: var(--pb-row-lg); margin: 0; padding: 0; border: 0; background: none; color: var(--pb-text-2); }
 .content-form .content-remove { position: absolute; inset-block-start: 0; inset-inline-end: var(--pb-space-xs); }
+.content-form-platform { display: flex; align-items: center; gap: var(--pb-space-sm); }
+.content-form-platform select { flex: 1; min-width: 0; }
+.content-form-logo { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; font-size: 18px; }
+.content-form-logo:empty { display: none; }
 .content-form .content-add { display: inline-flex; align-items: center; justify-self: start; gap: 6px; }
 .content-form-media { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: var(--pb-space-sm); }
 .content-pick { position: relative; aspect-ratio: 1; margin: 0; padding: 0; border: 1px solid var(--pb-line-2); border-radius: var(--pb-radius-md); background: var(--pb-bg-sunken); overflow: hidden; }
@@ -64,11 +78,12 @@ body:has(#content-feed) > :is(.status, .hint) { position: absolute; width: 1px; 
 .content-page { display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: var(--pb-space-lg); }
 .content-piece { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pb-space-md); }
 .content-tabs { display: flex; gap: var(--pb-space-xs); overflow-x: auto; border-block-end: 1px solid var(--pb-line-2); }
-.content-tab { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 40px; margin: 0; padding: 0 var(--pb-space-md); border: 0; border-block-end: 2px solid transparent; border-radius: 0; background: none; color: var(--pb-text-2); font-weight: var(--pb-fw-medium); }
+.content-tab { display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: min(240px, 70vw); min-height: 40px; margin: 0; padding: var(--pb-space-xs) var(--pb-space-md); border: 0; border-block-end: 2px solid transparent; border-radius: 0; background: none; color: var(--pb-text-2); font-weight: var(--pb-fw-medium); text-align: start; white-space: normal; }
 .content-tab[aria-selected="true"] { border-block-end-color: var(--pb-primary); color: var(--pb-text-1); }
 .content-tab:focus-visible { outline-offset: -2px; }
 .content-tab-mark { color: var(--pb-wait); }
 .content-tab[data-opened="true"] .content-tab-mark { color: var(--pb-ok); }
+.content-due { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--pb-text-2); font-size: var(--pb-fs-base); }
 .content-post { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pb-space-md); padding: var(--pb-space-lg); border-radius: var(--pb-radius-lg); background: var(--pb-bg-list); }
 .content-post[hidden] { display: none; }
 .content-text { margin: 0; font-size: var(--pb-fs-lg); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; }
@@ -91,8 +106,8 @@ body:has(#content-feed) > :is(.status, .hint) { position: absolute; width: 1px; 
 .content-note-head { display: flex; align-items: center; justify-content: space-between; gap: var(--pb-space-sm); margin-block-end: var(--pb-space-xs); }
 .content-answer .content-note-head label { margin: 0; }
 .content-note-box .dictation-said { margin: var(--pb-space-xs) 0 0; color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
-.content-reason-list { display: flex; flex-wrap: wrap; gap: var(--pb-space-sm); margin-block-end: var(--pb-space-lg); }
-.content-reason { min-height: var(--pb-row-lg); margin: 0; padding: 0 var(--pb-space-md); border: 1px solid var(--pb-border-1); border-radius: var(--pb-r-full); background: none; color: var(--pb-text-1); }
+.content-reason-list { display: flex; flex-wrap: wrap; gap: var(--pb-space-sm); }
+.content-reason { max-width: 100%; min-height: var(--pb-row-lg); margin: 0; padding: var(--pb-space-xs) var(--pb-space-md); white-space: normal; overflow-wrap: anywhere; border: 1px solid var(--pb-border-1); border-radius: var(--pb-r-full); background: none; color: var(--pb-text-1); }
 .content-reason[aria-pressed="true"] { border-color: transparent; background: var(--pb-primary); color: var(--pb-on-primary); }
 .content-bar { display: grid; gap: var(--pb-space-sm); }
 .content-bar p { margin: 0; }
@@ -125,6 +140,6 @@ body:has(#content-feed) > :is(.status, .hint) { position: absolute; width: 1px; 
   .content-answer textarea, .content-form :is(input, textarea) { font-size: var(--pb-fs-lg); }
   .content-button .content-button-words { display: none; }
   /* Each control is a finger's 44 px target. */
-  .content-button, .content-feed :is(button, .content-back), .content-form :is(button, input) { min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); }
+  .content-button, .content-feed :is(button, .content-back), .content-form :is(button, input, select) { min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); }
   .content-button { justify-content: center; }
 }

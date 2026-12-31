@@ -3,11 +3,13 @@ import { api, cutShort, el, notice, say, t, visitor } from './shared.js';
 import { boardId, write } from './board.js';
 import { closed, drawBoardMenu, drawHead, heads, morePanels, showPanel } from './board-menu.js';
 import { myself, redraw } from './card.js';
-import { answerWords, contentRefused, isVideo, mediaSrc, reasons } from './content-parts.js';
+import { answerWords, channelNamed, commentShown, contentRefused, isVideo, mediaSrc, platformLogo } from './content-parts.js';
 import { focusChanged } from './focus-view.js';
 import { imageTypes } from './description.js';
 import { when } from './activity-words.js';
 import { icon } from './plan-icons.js';
+import { platforms } from '../platforms.mjs';
+import { reasonList } from './reason-list.js';
 import { hold } from './settled.js';
 import { held } from './state.js';
 import { isAdmin } from './who.js';
@@ -17,7 +19,8 @@ export const starts = { when: 'after-menu', after: ['views'] };
 
 // A Plan card's finished content and its board's reviewer (#5555), on the board: "Review content" with how many pieces
 // wait, for the reviewer alone; the open card's section, where the team submits it, takes it back, puts it on hold (#5556) and reads the answers;
-// and the board menu's panel where an Admin names the reviewer. The reviewer answers on a page of its own (content-feed.js).
+// and the board menu's panels where an Admin names the reviewer, and where an Admin or the reviewer changes the reasons
+// for an answer (#5838). The reviewer answers on a page of its own (content-feed.js).
 
 // ---------- "Review content", in the board's head ----------
 const button = el('a', { class: 'content-button', id: 'review-content', href: `b/${boardId}/content` });
@@ -85,17 +88,20 @@ function stateSaid(one, reviewer) {
   const word = { waiting: 'contentStateWaiting', onHold: 'contentStateOnHold', held: 'contentStateHeld', withdrawn: 'contentStateWithdrawn', replaced: 'contentStateReplaced', changed: 'contentStateChanged' }[one.state] ?? answerWords[one.state];
   return el('p', { class: 'content-state', 'data-state': one.state }, el('span', { text: one.state === 'waiting' && !reviewer ? t('contentStateNoReviewer') : t(word, `\u2068${reviewer?.name ?? ''}\u2069`) }));
 }
-/** One submission: what it is now, who submitted and checked it, and its answer with its reasons and its note as written. */
-function drawSubmission(one, reviewer) {
+/** One submission: what it is now, the channels it is for, who submitted and checked it, and its answer with its reasons, its note and its comments as written. */
+function drawSubmission(card, one, reviewer) {
   const answer = one.answer, hold = one.hold;
   return el('li', { class: 'content-submission', 'data-version': String(one.version) },
     el('div', { class: 'content-submission-head' }, el('span', { class: 'content-version', text: t('contentVersion', String(one.version)) }), stateSaid(one, reviewer)),
+    el('ul', { class: 'content-channels', 'aria-label': t('contentPlatforms') }, one.channels.map(channel => el('li', {}, channelNamed(channel)))),
     hold && el('p', { class: 'content-note', dir: 'auto', text: hold.reason }),
     hold && el('p', { class: 'content-by', text: t('contentAnsweredBy', hold.by.name ?? t('noteSomeone'), when(hold.at)) }),
     answer && el('p', { class: 'content-by', text: t('contentAnsweredBy', answer.by.name ?? t('noteSomeone'), when(answer.at)) }),
-    answer?.reasons.length ? el('ul', { class: 'content-reasons', 'aria-label': t('contentReasons') }, answer.reasons.map(reason => el('li', { text: t(reasons[reason] ?? reason) }))) : null,
-    answer && answer.answer !== 'accepted' && !answer.reasons.length && !answer.note ? el('p', { class: 'note content-no-reason', text: t('contentNoReason') }) : null,
+    answer?.reasons.length ? el('ul', { class: 'content-reasons', 'aria-label': t('contentReasons') }, answer.reasons.map(reason => el('li', { dir: 'auto', text: reason }))) : null,
+    answer && answer.answer !== 'accepted' && !answer.reasons.length && !answer.note && !answer.comments.length ? el('p', { class: 'note content-no-reason', text: t('contentNoReason') }) : null,
     answer?.note && el('p', { class: 'content-note', dir: 'auto', text: answer.note }),
+    answer?.comments.length ? el('ol', { class: 'content-comment-list', 'aria-label': t('contentComments') }, answer.comments.map(comment => commentShown(comment, {
+      channel: one.channels.find(channel => channel.name === comment.channel) ?? { name: comment.channel }, file: card.attachments.find(file => file.id === comment.attachment) }))) : null,
     el('p', { class: 'content-by', text: t('contentSubmittedBy', one.by.name ?? t('noteSomeone'), when(one.at), `\u2068${one.checkedBy}\u2069`) }));
 }
 /** The reason a submission is put on hold for, written on the card itself; Escape or Cancel leaves it as it was. */
@@ -129,7 +135,7 @@ export function drawCardContent(card, live) {
   const tool = (focus, text, onclick, primary = false) => el('button', { type: 'button', class: `card-back-button${primary ? ' primary' : ''}`, 'data-focus': focus, disabled: saving, text, onclick });
   const body = !read ? (kept.failed ? [el('p', { class: 'error', role: 'alert', text: t('loadFailed') }), tool('content-again', t('tryAgain'), () => { turn++; redraw(); })] : [el('p', { class: 'empty', text: '…' })]) : [
     !newest && el('p', { class: 'note', text: t('contentNothingYet', read.reviewer.name) }),
-    newest && el('ol', { class: 'content-submissions' }, drawSubmission(newest, read.reviewer), older ? before.map(one => drawSubmission(one, read.reviewer)) : null),
+    newest && el('ol', { class: 'content-submissions' }, drawSubmission(card, newest, read.reviewer), older ? before.map(one => drawSubmission(card, one, read.reviewer)) : null),
     newest?.state === 'rejected' && el('p', { class: 'note', text: t(newest.allowed ? 'contentRejectedAllowed' : 'contentRejectedStill') }),
     newest?.answer && newest.changed && newest.state !== 'rejected' ? el('p', { class: 'note', text: t('contentChangedSince') }) : null,
     newest && !read.reviewer && el('p', { class: 'note', text: t('contentNoReviewerNow') }),
@@ -164,6 +170,13 @@ function openForm(card, last) {
   const problem = el('p', { class: 'error', role: 'alert', id: 'content-form-error' }), list = el('div', { class: 'content-form-channels' });
   const send = el('button', { type: 'submit', class: 'primary', id: 'content-send', text: t('contentSubmit') });
   const checked = el('input', { type: 'text', id: 'content-checked-by', dir: 'auto', maxlength: '200', required: true, placeholder: t('contentCheckedByHint'), value: draft.checkedBy, oninput: event => { draft.checkedBy = event.target.value; } });
+  /** The platform a channel is on, chosen or left out, with its logo beside it (#5837): never guessed from the channel's name. */
+  const platformOf = (channel, at) => {
+    const logo = el('span', { class: 'content-form-logo', 'aria-hidden': 'true' }), draw = () => logo.replaceChildren(platformLogo(channel.platform) ?? '');
+    draw();
+    return el('div', { class: 'content-form-platform' }, logo, el('select', { id: `content-platform-${at}`, onchange: event => { channel.platform = event.target.value || undefined; draw(); } },
+      el('option', { value: '', text: t('contentPlatformNone') }), Object.entries(platforms).map(([key, word]) => el('option', { value: key, selected: key === channel.platform, text: t(word) }))));
+  };
   const drawChannels = focus => {
     list.replaceChildren(...draft.channels.map((channel, at) => {
       const place = el('div', { class: 'content-form-media' });
@@ -184,6 +197,7 @@ function openForm(card, last) {
           onclick: () => { draft.channels.splice(at, 1); drawChannels(Math.max(0, at - 1)); } }, icon('close')),
         el('label', { for: `content-name-${at}`, text: t('contentChannel') }),
         el('input', { type: 'text', id: `content-name-${at}`, dir: 'auto', maxlength: '60', required: true, placeholder: t('contentChannelHint'), value: channel.name, oninput: event => { channel.name = event.target.value; } }),
+        el('label', { for: `content-platform-${at}`, text: t('contentPlatform') }), platformOf(channel, at),
         el('label', { for: `content-text-${at}`, text: t('contentText') }),
         Object.assign(el('textarea', { id: `content-text-${at}`, dir: 'auto', rows: '6', required: true, oninput: event => { channel.text = event.target.value; } }), { value: channel.text }),
         el('p', { class: 'content-label', text: t(usable.length ? 'contentMedia' : 'contentMediaNone') }), usable.length ? place : null);
@@ -220,6 +234,8 @@ function openForm(card, last) {
 
 // ---------- the reviewer, named by an Admin in the board menu ----------
 const memberReads = readOrder();
+/** The board's reasons for an answer in the menu's panel (#5838), one list for as long as the panel is open. */
+let reasonsPanel = null;
 /** Who may be chosen: the board's Admins and Members who are people of the Company; null until read. */
 let choices = null, choosing = false;
 async function readChoices() {
@@ -255,6 +271,10 @@ function drawPanel(body) {
 morePanels.push({
   name: 'content', title: 'contentReviewer', draw: drawPanel, open: readChoices,
   item: () => !isAdmin || closed || !held.board?.content ? null : el('button', { type: 'button', id: 'menu-content', text: t('contentReviewer'), onclick: () => showPanel('content') }),
+});
+morePanels.push({
+  name: 'contentReasons', title: 'contentReasonsTitle', open: () => { reasonsPanel = reasonList(boardId); drawBoardMenu(); }, draw: body => { if (reasonsPanel) body.append(reasonsPanel); },
+  item: () => { const reviewer = held.board?.content?.reviewer; return closed || !reviewer || (!isAdmin && reviewer.id !== myself) ? null : el('button', { type: 'button', id: 'menu-content-reasons', text: t('contentReasonsTitle'), onclick: () => showPanel('contentReasons') }); },
 });
 
 export const start = () => {

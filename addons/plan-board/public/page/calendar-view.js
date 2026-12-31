@@ -10,6 +10,7 @@ import { held } from './state.js';
 import { carriedCopy, scrollNearEdges, whenHeld } from './touch-drag.js';
 import { dayOf, movedDates } from '../timeline.mjs';
 import { channelOf, entriesOf } from '../pieces.mjs';
+import { channelNamed, channelsSaid } from './content-parts.js';
 import { scheduled } from './schedule.js';
 import { focusNext, viewBar, viewBarButton, viewClose, viewIcon, viewSelect, viewStep } from './views.js';
 
@@ -261,20 +262,20 @@ function drawEntry(entry) {
   const row = (card, faces) => el('span', { class: 'cal-card-row' },
     canChange && el('input', { type: 'checkbox', class: 'cal-complete', 'data-key': `complete-${card.id}`, checked: card.complete, disabled: card.id.startsWith('pending-'),
       'aria-label': t('markComplete', card.name), onchange: () => toggleComplete(card) }),
-    el('button', { type: 'button', class: 'cal-open', 'data-key': `card-${card.id}`, dir: 'auto', 'aria-label': joined ? `${channelOf(card)}: ${t('openCard', card.name)}` : t('openCard', card.name), text: joined ? channelOf(card) : card.name,
+    el('button', { type: 'button', class: 'cal-open', 'data-key': `card-${card.id}`, dir: 'auto', 'aria-label': joined ? `${card.channels?.length ? channelsSaid(card.channels) : channelOf(card)}: ${t('openCard', card.name)}` : t('openCard', card.name), text: joined ? (card.channels?.length ? null : channelOf(card)) : card.name,
       onclick: () => { if (!held.dragged) openCard(card.id); },
       onkeydown: event => {
         if (!canChange || !event.altKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
         event.preventDefault();
         const seen = datesOf(cards);
         moveDue(cards, localDate(addDays(new Date(seen[0].due), { ArrowUp: -7, ArrowDown: 7, ArrowLeft: -1, ArrowRight: 1 }[event.key])), seen);
-      } }), faces);
+      } }, joined && card.channels?.length ? card.channels.map(channelNamed) : null), faces);
   const faces = members.length ? el('span', { class: 'faces cal-faces', role: 'group', 'aria-label': t('members') }, members.map(face)) : null;
   // The piece is called by its first card's name where its channels are known; where they are not, each row has its card's name.
   const drawn = el('li', { class: `cal-card${joined ? ' cal-piece' : ''}${cards.every(card => card.complete) ? ' done' : ''}`, 'data-card-id': cards[0].id, 'data-cards': joined ? cards.map(card => card.id).join(' ') : undefined,
     'aria-label': joined ? t('pieceEntry', String(cards.length)) : undefined, title: canChange ? t('dayMoveHint') : undefined },
     labels.length ? el('span', { class: 'cal-labels', 'aria-hidden': 'true' }, labels.map(label => el('span', { class: 'cal-label', style: `--label: ${colourOf(label.colour).value}` }))) : null,
-    joined && cards.some(card => card.channel) ? el('span', { class: 'cal-piece-name', dir: 'auto', text: cards[0].name }) : null,
+    joined && cards.some(card => card.channels?.length) ? el('span', { class: 'cal-piece-name', dir: 'auto', text: cards[0].name }) : null,
     cards.map((card, at) => row(card, at === cards.length - 1 ? faces : null)));
   if (canChange) drawn.addEventListener('pointerdown', event => { if (!event.target.closest('input')) dragEntry(event, cards, drawn); });
   return drawn;

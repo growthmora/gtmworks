@@ -3,6 +3,7 @@ import { icon } from '../card-icons.js';
 import { named } from '../meant.mjs';
 import { holds } from '../folded.mjs';
 import { channelOf } from '../pieces.mjs';
+import { channelNamed } from './content-parts.js';
 import { cardOf, cardWindow, openCard, saveCard } from './card.js';
 import { held } from './state.js';
 
@@ -14,7 +15,7 @@ const others = card => card.piece ? held.board.lists.flatMap(list => list.cards.
 function join(card, other) {
   held.popover = null;
   held.search = '';
-  saveCard(card, '/piece', 'PUT', { of: other.id }, { saved: made => { const joined = cardOf(other.id)?.card; if (joined) Object.assign(joined, { piece: made.piece, channel: made.ofChannel }); } })
+  saveCard(card, '/piece', 'PUT', { of: other.id }, { saved: made => { const joined = cardOf(other.id)?.card; if (joined) Object.assign(joined, { piece: made.piece, channels: made.ofChannels }); } })
     .then(made => { if (made) say(t('pieceJoined', card.name, other.name)); });
   cardWindow.querySelector('[data-focus="actions"]')?.focus();
 }
@@ -35,7 +36,7 @@ export function drawCardPiece(card, live) {
     el('div', { class: 'card-section-head' }, icon('link', 20), el('h3', { id: 'card-piece-title', text: t('pieceSection') })),
     el('div', { class: 'card-section-body' },
       el('ul', { class: 'piece-cards' }, channels.map(one => el('li', {}, el('button', { type: 'button', class: 'piece-open', 'data-focus': `piece-open-${one.id}`, onclick: () => openCard(one.id) },
-        el('bdi', { text: one.name }), el('span', { class: 'card-number' }, el('bdi', { text: one.channel ? `${one.channel}${one.number ? ` #${one.number}` : ''}` : channelOf({ ...one, name: '' }) })))))),
+        el('bdi', { text: one.name }), el('span', { class: 'card-number' }, one.channels?.length ? [el('span', { class: 'channels-named' }, one.channels.map(channelNamed)), one.number ? el('bdi', { text: `#${one.number}` }) : null] : el('bdi', { text: channelOf({ ...one, name: '' }) })))))),
       live && el('div', { class: 'row' }, el('button', { type: 'button', class: 'card-back-button', 'data-focus': 'piece-leave', text: t('pieceLeave'),
         onclick: () => { saveCard(card, '/piece', 'DELETE').then(made => { if (made) { say(t('pieceLeft', card.name)); cardWindow.querySelector('[data-focus="actions"]')?.focus(); } }); } }))));
 }

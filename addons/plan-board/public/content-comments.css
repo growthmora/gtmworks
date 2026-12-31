@@ -1,0 +1,85 @@
+/* The reviewer's comments on exact parts of a piece (#5839), in their feed and on the open card: a number that stands on the
+   part and beside the words, the box a comment is written in, and the list. Values are tokens.css's. A place on a picture or a
+   text is measured from its left and top, whichever way its words run. */
+.content-number, .content-pin { display: inline-grid; place-items: center; flex: none; min-width: 20px; height: 20px; padding: 0 5px; border-radius: var(--pb-r-full); background: var(--pb-wait); color: var(--pb-on-wait);
+  font: var(--pb-fw-semibold) var(--pb-fs-2xs)/1 var(--pb-font); }
+.content-pin { position: absolute; margin: 0; border: 0; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px var(--pb-surface-overlay); cursor: pointer; }
+.content-pin[data-open="true"] { outline: 2px solid var(--pb-focus); outline-offset: 2px; }
+
+/* ───────── on the parts ───────── */
+.content-text-box { position: relative; isolation: isolate; }
+.content-marks { position: absolute; inset: 0; pointer-events: none; }
+.content-mark { position: absolute; z-index: -1; border-radius: var(--pb-radius-sm); background: color-mix(in oklab, var(--pb-wait) 30%, transparent); }
+.content-mark[data-open="true"] { background: color-mix(in oklab, var(--pb-wait) 50%, transparent); }
+.content-marks .content-pin { pointer-events: auto; user-select: none; }
+.content-shot { position: relative; max-width: 100%; cursor: crosshair; touch-action: manipulation; }
+.content-pins { position: absolute; inset: 0; pointer-events: none; }
+.content-pins .content-pin { min-width: 24px; height: 24px; pointer-events: auto; }
+.content-media:has(.content-media-tools) { grid-template-rows: minmax(0, 1fr) auto; }
+.content-media-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--pb-space-sm); padding: var(--pb-space-sm); direction: inherit; }
+.content-comment-tool { justify-self: start; max-width: 100%; min-height: var(--pb-row-lg); margin: 0; padding: 0 var(--pb-space-md); border: 1px solid var(--pb-border-1); border-radius: var(--pb-r-full); background: none; color: var(--pb-text-2); font-size: var(--pb-fs-sm);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.content-comment-tool:hover { background: var(--pb-hover); color: var(--pb-text-1); }
+.content-chips { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); }
+.content-chips:empty { display: none; }
+.content-chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--pb-row-lg); margin: 0; padding: 0 var(--pb-space-sm); border-radius: var(--pb-r-full); font-variant-numeric: tabular-nums; }
+/* What comments on the words selected: under them, or on a phone at the foot of the screen, clear of the phone's own menu. */
+.content-feed .content-select { position: fixed; z-index: 5; display: inline-flex; align-items: center; gap: 6px; min-height: var(--pb-row-lg); margin: 0; box-shadow: var(--pb-shadow-overlay); user-select: none; touch-action: manipulation; }
+.content-feed .content-select[hidden] { display: none; }
+
+/* ───────── one comment being written ───────── */
+.content-comment-slot:empty { display: none; }
+.content-comment-box { display: grid; gap: var(--pb-space-sm); padding: var(--pb-space-md); border: 1px solid var(--pb-border-1); border-radius: var(--pb-radius-md); background: var(--pb-bg-raise); scroll-margin-block: var(--pb-space-lg) 96px; }
+.content-comment-box p { margin: 0; }
+.content-comment-box label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: var(--pb-fs-base); font-weight: var(--pb-fw-semibold); }
+.content-comment-box .content-note-head { margin: 0; }
+.content-comment-box textarea { width: 100%; resize: vertical; font-size: var(--pb-fs-base); unicode-bidi: plaintext; }
+.content-comment-box .dictation-said { color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
+.content-comment-acts { display: flex; flex-wrap: wrap; gap: var(--pb-space-sm); }
+.content-comment-acts button { min-height: var(--pb-row-lg); margin: 0; }
+
+/* ───────── the comments, listed ───────── */
+.content-words { display: grid; gap: var(--pb-space-lg); min-width: 0; }
+.content-words > * { min-width: 0; margin: 0; }
+.content-comments h2:focus { outline: none; }
+.content-comment-list { display: grid; gap: var(--pb-space-md); margin: 0; padding: 0; list-style: none; }
+.content-comment { display: flex; align-items: flex-start; gap: var(--pb-space-sm); min-width: 0; }
+.content-comment[data-open="true"] .content-number { outline: 2px solid var(--pb-focus); outline-offset: 1px; }
+.content-comment-said { display: grid; gap: var(--pb-space-xs); flex: 1; min-width: 0; }
+.content-comment-said p { margin: 0; }
+.content-comment-channel, .content-comment-about { color: var(--pb-text-2); font-size: var(--pb-fs-sm); overflow-wrap: anywhere; }
+.content-quote { padding-inline-start: var(--pb-space-sm); border-inline-start: 2px solid var(--pb-wait); color: var(--pb-text-2); font-size: var(--pb-fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; }
+.content-feed .content-quote { max-height: 7.5em; overflow-y: auto; }
+.content-comment-shot { position: relative; justify-self: start; max-width: 100%; }
+.content-comment-shot img { display: block; max-width: 100%; max-height: 200px; border-radius: var(--pb-radius-md); }
+.content-still { font-size: var(--pb-fs-xs); }
+.content-still[data-still="true"] { color: var(--pb-wait); }
+.content-still[data-still="false"] { color: var(--pb-ok); }
+.content-unsent { display: grid; gap: var(--pb-space-md); padding: var(--pb-space-md); border: 1px solid var(--pb-border-1); border-radius: var(--pb-radius-md); }
+.content-unsent-acts { display: flex; flex-wrap: wrap; gap: var(--pb-space-sm); }
+.content-unsent-acts button { margin: 0; }
+
+/* ───────── a board's reasons, changed (#5838) ───────── */
+.content-reasons-edit { justify-self: start; min-height: var(--pb-row-lg); margin: 0; padding: 0 var(--pb-space-sm); background: none; color: var(--pb-text-2); font-size: var(--pb-fs-sm); text-decoration: underline; }
+.content-reason-editor { display: grid; gap: var(--pb-space-md); }
+.content-reason-editor p { margin: 0; }
+.content-reason-rows { display: grid; gap: var(--pb-space-md); }
+.content-reason-kept { display: grid; gap: var(--pb-space-xs); margin: 0; padding: 0; list-style: none; }
+.content-reason-kept li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pb-space-xs) var(--pb-space-sm); padding: var(--pb-space-xs) var(--pb-space-xs) var(--pb-space-xs) var(--pb-space-sm); border-radius: var(--pb-radius-md); background: var(--pb-btn2); }
+.content-reason-words { flex: 1 1 8ch; min-width: 0; overflow-wrap: anywhere; }
+.content-reason-acts { display: flex; margin-inline-start: auto; }
+.content-reason-editor .content-reason-act { display: grid; place-items: center; width: var(--pb-row-lg); height: var(--pb-row-lg); margin: 0; padding: 0; border: 0; background: none; color: var(--pb-text-2); }
+.content-reason-editor .content-reason-act:hover { background: var(--pb-hover); color: var(--pb-text-1); }
+.content-reason-act.up svg { transform: rotate(180deg); }
+.content-reason-editor button:disabled { opacity: 0.45; cursor: default; }
+.content-reason-editor .content-reason-form { display: flex; flex: 1; flex-direction: row; flex-wrap: wrap; gap: var(--pb-space-sm); max-height: none; margin: 0; }
+.content-reason-editor .content-reason-form input { flex: 1 1 14ch; width: auto; min-width: 0; margin: 0; }
+.content-reason-editor .content-reason-form button { margin: 0; }
+
+@media (max-width: 860px) {
+  .content-feed .content-select { min-height: var(--pb-row-touch); padding-inline: var(--pb-space-lg); }
+  .content-comment-box textarea, .content-reason-editor .content-reason-form input { font-size: var(--pb-fs-lg); }
+  .content-reason-editor :is(.content-reason-act, .content-reason-form button, .content-reason-form input) { min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); }
+  /* A number on a picture is a mark, not a target of its own: its comment is opened from the list, a finger wide. */
+  .content-feed .content-pins button.content-pin { min-width: 28px; min-height: 28px; }
+}
