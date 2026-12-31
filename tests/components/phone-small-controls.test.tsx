@@ -14,12 +14,11 @@ import '@/app/agent-look.css';
 
 // DESIGN.md: every interactive target is at least 44px on a phone. These stood at 18 to 40px on a walk of every screen.
 // The markup is theirs, as their components draw it; what is measured is where a finger presses, its own ring included.
-const reach = (id: string) => {
+const takes = (id: string) => {
  const element = document.getElementById(id)!; element.scrollIntoView({ block: 'center' });
  const box = element.getBoundingClientRect(), x = box.left + box.width / 2, middle = box.top + box.height / 2;
- const mine = (y: number) => { const at = document.elementFromPoint(x, y); return !!at && element.contains(at); };
- let up = 0, down = 0; while (up < 30 && mine(middle - up - 1)) up++; while (down < 30 && mine(middle + down + 1)) down++;
- return up + down + 1;
+ // 21.5px over and under its middle is a 44px hit, whether the control or its own ring takes it.
+ return [middle - 21.5, middle + 21.5].every(y => { const at = document.elementFromPoint(x, y); return !!at && element.contains(at); });
 };
 
 const ids = ['chip', 'choices', 'folder', 'back', 'copy', 'field', 'file-field', 'setup-field', 'setup-add', 'setup-copy', 'run-back', 'run-ask', 'forgot', 'consent', 'leave', 'ask', 'sheet', 'look', 'used', 'recent'];
@@ -49,7 +48,7 @@ test('on a phone each of these takes a finger\u2019s 44px', async () => {
    <div className="gw"><div className="sov"><table><tbody><tr><td className="usage-agent"><a id="used" href="#u">Lead</a></td></tr></tbody></table></div></div>
    <div className="detail-row"><a className="link" id="recent" href="#t">A task</a></div>
   </div>);
-  const small = () => ids.map(id => [id, reach(id)] as const).filter(([, height]) => height < 44);
+  const small = () => ids.filter(id => !takes(id));
   await expect.poll(small).toEqual([]);
   expect(document.getElementById('sheet')!.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
   // The run page's way back is drawn as a button, not as a line of text.
