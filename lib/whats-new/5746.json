@@ -1,0 +1,8 @@
+{
+ "issue": 5746,
+ "date": "2026-12-31",
+ "en": {
+  "title": "The join page keeps your password hidden",
+  "body": "Switching between a new account and the one you already have no longer moves what you typed into another field, where a password could show as your name."
+ }
+}
