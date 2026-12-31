@@ -21,6 +21,7 @@ import { conversationSorts, type ConversationSort } from '@/lib/conversation-fil
 import type { ConversationAsked, ConversationCursor, ConversationPage, ConversationTab, ListedChat } from '@/lib/all-conversations';
 import { shownName, useAgentRenames } from '@/app/agent-renames';
 import { yearSaid } from '@/lib/work-date.mjs';
+import { useChatNames } from '@/app/chat-name';
 // A page of the list as the server action reads it (app/all-conversations-actions.ts conversationListPage), handed in by the
 // page so this module imports no server code.
 export type ListPageReader=(company:string,tab:ConversationTab,asked:ConversationAsked,after:ConversationCursor|null)=>Promise<ConversationPage|null>;
@@ -259,7 +260,8 @@ export default function AllConversations({slug,company,person,tab,first,people,c
   if(!chat.archived&&chat.status!=='idle') return <span className={`cv-time cv-status cv-status--${chat.status}`}>{t(statusWords[chat.status])}</span>;
   return <time className="cv-time num" dateTime={when}>{time(when)}</time>;
  };
- const items=page?.items||[];
+ // A row renamed elsewhere since the list was read is named as its sidebar row is.
+ const items=useChatNames(page?.items||[],chat=>chat.face.name);
  const chosen=items.filter(chat=>selected?.has(chat.id));
  // A selected row's menu holds the acts on the selection, the ones of its bar (#2533): the act of the list shown, over every
  // Conversation chosen, with the same Undo.

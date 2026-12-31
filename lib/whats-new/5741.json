@@ -1,0 +1,8 @@
+{
+ "issue": 5741,
+ "date": "2026-12-31",
+ "en": {
+  "title": "A renamed chat’s new name shows in more places",
+  "body": "If you rename a chat in another tab, the open Agent panel, All conversations, the Library and a branched chat now show the new name."
+ }
+}

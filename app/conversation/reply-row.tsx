@@ -13,6 +13,7 @@ import { ReadAloudButton, ReadingTag, useReadingReply } from '@/app/read-aloud';
 import type { Reaction } from '@/lib/message-reactions.mjs';
 import { useConversationText } from '@/app/conversation/text';
 import { RegenerateButton } from '@/app/conversation/rerun';
+import { useChatName } from '@/app/chat-name';
 
 // A reply that can be read aloud (#1482): an Agent's reply in its Engine session, with words. A stopped or cut-off turn,
 // the main Agent's opening (no message of the session) and a question's card are not.
@@ -64,8 +65,8 @@ export const branchable=(message:ConversationMessage)=>message.author==='agent'&
 export const handable=(message:ConversationMessage)=>message.author==='agent'&&(!message.kind||message.kind==='routine')&&(!!message.body.trim()||!!message.parts?.length)&&!isAsked(message);
 // The line after the reply a branch goes on from (#1491; design: the branch note), with the way back to the original.
 export function BranchedFrom({slug,from,agent,at}:{slug:string,from:{conversation:string,title:string},agent:string,at:string}) {
- const {c}=useConversationText();
+ const {c}=useConversationText(); const title=useChatName(from.conversation,agent,from.title);
  const [before,after]=c('conversationBranchedFrom','\u0000',agent,at).split('\u0000');
- return <li className="turn turn--note" data-kind="branched"><p className="turn-note"><ShellIcon name="branch"/><span>{before}<b><bdi dir="auto">{from.title}</bdi></b>{after}</span>
+ return <li className="turn turn--note" data-kind="branched"><p className="turn-note"><ShellIcon name="branch"/><span>{before}<b><bdi dir="auto">{title}</bdi></b>{after}</span>
   <Link className="link-btn" href={`/c/${slug}/conversations/${from.conversation}`}>{c('conversationOpenOriginal')}</Link></p></li>;
 }

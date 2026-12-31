@@ -8,6 +8,7 @@ import { messageParam } from '@/lib/team-chat-sought';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { FileName } from '@/components/file-name';
+import { useChatName } from '@/app/chat-name';
 import { PreviewDialog, stepsIn, type Steps } from '@/app/preview-dialog';
 import { cardAddress } from '@/lib/card-address.mjs';
 import { sameList, useNarrowed } from '@/app/narrowed';
@@ -121,7 +122,10 @@ function When({at}:{at:string}) {
 
 function Origin({file}:{file:LibraryFile}) {
  const {t}=useI18n();
- return <span className="lib-origin"><ShellIcon name={file.origin.type==='task'?'board':'chat'}/><bdi>{t(file.origin.type==='task'?'libraryFromTask':'libraryFromConversation',file.origin.name)}</bdi></span>;
+ const {type,id,name}=file.origin;
+ // A Task's id is no chat's, so its name stays.
+ const called=useChatName(id,file.agent.name,name);
+ return <span className="lib-origin"><ShellIcon name={type==='task'?'board':'chat'}/><bdi>{t(type==='task'?'libraryFromTask':'libraryFromConversation',called)}</bdi></span>;
 }
 
 export function LibraryRow({file,onOpen}:{file:LibraryFile,onOpen:()=>void}) {

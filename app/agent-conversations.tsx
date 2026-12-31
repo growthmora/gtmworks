@@ -7,6 +7,7 @@ import { sayHref } from '@/lib/said-command.mjs';
 import { partUrl, useSettingsPart } from '@/app/settings-part-read';
 import { ChatOptions } from '@/app/conversation/chat-options';
 import { ChatView } from '@/app/conversation/chat-view';
+import { useChatNames } from '@/app/chat-name';
 
 // The Agent's Activity › Conversations (#3707, #4042; design-reference-layout/app/agents.js AG.parts.activity and
 // agent-settings.js AG.gauge): the reader's Conversations with this Agent, each with its context gauge and own options.
@@ -29,6 +30,7 @@ export function AgentConversations({company,agent,agentName,slug,writer,asked:dr
  // The reader's first chat, said in and not listed yet, is loading, never "no conversation yet" (#4134).
  const starting=found?.length===0&&(read.data?.starting===true||saidAt>0&&lacks(read.data));
  const conversations=starting?null:found;
+ const named=useChatNames(conversations??[],()=>agentName);
  const live=use(ChatView)?.live; const missing=!!found&&!saidAt&&lacks(read.data);
  useEffect(()=>{
   if(!live||!missing) return;
@@ -44,7 +46,7 @@ export function AgentConversations({company,agent,agentName,slug,writer,asked:dr
   {reading&&<div className="panel-card sk-hold" aria-hidden="true"><div className="sk sk-line"/></div>}
   {conversations&&(!conversations.length
    ?<div className="panel-card"><p className="panel-empty">{t('agentConversationsEmpty',agentName)}</p></div>
-   :<ul className="panel-card agent-convos__list">{conversations.map(chat=><li key={chat.id} className="agent-convo" data-conversation={chat.id}>
+   :<ul className="panel-card agent-convos__list">{named.map(chat=><li key={chat.id} className="agent-convo" data-conversation={chat.id}>
      <ChatOptions company={company} conversation={chat.id} writer={writer} refresh={String(asked)}
       onPlan={writer?()=>router.push(sayHref(`/c/${slug}/conversations/${chat.id}`,'plan')):undefined}>
       <p className="agent-convo__t"><Link className="agent-convo__link" dir="auto" href={`/c/${slug}/conversations/${chat.id}`}>{chat.title}</Link></p>
