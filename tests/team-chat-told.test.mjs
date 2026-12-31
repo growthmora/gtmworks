@@ -69,8 +69,9 @@ test('an Agent whose Team chat asks is said to wait, with no page on the chat, u
  fake.settings.questions=(/** @type {string} */ text)=>text.includes('ask me')?[{question:'Which plan?',choices:['Starter','Team']}]:[];
  const {status}=fake.settings;
  const waits=()=>teamWaitsOf(company);
+ let run='';
  try {
-  const run=await send('ask me',sara);
+  run=await send('ask me',sara);
   await until(()=>waits().length,'the wait');
   assert.deepEqual(waits(),[agent]);
   assert.deepEqual(teamWaitsOf(randomUUID()),[],'no other Company is told');
@@ -86,7 +87,11 @@ test('an Agent whose Team chat asks is said to wait, with no page on the chat, u
   Object.assign(runOf(run).asked[0],{settled:'answered',answer:'Team'});
   await until(()=>!waits().length,'the wait gone');
   await until(()=>heard.length===2,'the answer');
- } finally { Object.assign(fake.settings,{questions,status,waitingGone:false}); }
+ } finally {
+  Object.assign(fake.settings,{questions,status,waitingGone:false});
+  // A check that failed leaves no Turn asking in the chat the next tests send to.
+  if(run) runOf(run).cancelled=true;
+ }
 });
 
 test('a Turn stopped, or one the Engine forgot as it started again, is told to nobody; one that failed says so',async()=>{
