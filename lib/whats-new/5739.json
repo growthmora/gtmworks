@@ -1,5 +1,5 @@
 {
  "issue": 5739,
  "date": "2026-12-31",
- "en": { "title": "A running task says its Agent goes on", "body": "Deleting, blocking or completing a task an Agent is working on now says the Agent is not stopped." }
+ "en": { "title": "A running task says what its Agent does next", "body": "Delete, Block and Complete on a task an Agent is working on now say whether the Agent goes on." }
 }
