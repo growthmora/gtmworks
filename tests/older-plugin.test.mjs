@@ -21,7 +21,8 @@ async function withEngine(work) {
  try {
   for(const name of [profile,main]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
    fake.settings.cron.set(profile,[{id:'0123456789ab',name:'Leads',prompt:'Say them.',schedule:{kind:'cron',expr:'0 9 * * *'},enabled:true,state:'scheduled',script:'gtmworks-look-0123456789ab.py'},
-    {id:'ab0123456789',name:'Plan',prompt:'Plan it.',schedule:{kind:'cron',expr:'0 10 * * *'},enabled:true,state:'scheduled',script:'gtmworks-after-ab0123456789.py'}]);
+    {id:'ab0123456789',name:'Plan',prompt:'Plan it.',schedule:{kind:'cron',expr:'0 10 * * *'},enabled:true,state:'scheduled',script:'gtmworks-after-ab0123456789.py'},
+    {id:'cd0123456789',name:'Once',prompt:'Say it once.',schedule:{kind:'once',run_at:'2026-01-01T09:00:00.000Z'},enabled:false,state:'completed'}]);
   fake.settings.hubCatalogue.set('official/one/pdf',{name:'pdf',description:'',source:'official',trust_level:'builtin',text:'',verdict:'safe',policy:'allow',version:2});
   fake.settings.hubInstalled.set(profile,new Map([['pdf',{identifier:'official/one/pdf',source:'official',trust_level:'builtin',version:1,edited:false}]]));
   fake.settings.sessions.set('s1',{profile,messages:[{id:1,role:'user',content:'Hello',timestamp:Date.now()/1000}]});
@@ -91,6 +92,7 @@ const acts=[
  ['reserved names freed','POST /reserved-skills',on=>on(profile).skills.freeReserved({target:profile,names:['task-drafts']})],
  ['reserved names read','GET /reserved-skills',on=>on(profile).skills.keptReserved({target:profile})],
  ['reserved names logged','POST /reserved-skills/logged',on=>on(profile).skills.loggedReserved({target:profile,renamed:[{from:'task-drafts',to:'task-drafts-own'}]})],
+ ['a finished one-time Routine given a new time','POST /routine-again/{job}',on=>on(profile).routines.change({id:'cd0123456789',schedule:'2099-01-01T09:00:00Z'})],
  ['a Routine\'s runs read','GET /routine-runs/{job}',on=>on(profile).routines.runs({id:'0123456789ab'})],
  ['what Routines look at read','GET /routine-looks',async on=>{ const read=await on(profile).routines.read(); return {state:read.state,older:read.routines?.some(one=>one.look?.older)}; }],
  ['what Routines run, as prints','GET /routine-prints',on=>on(profile).routines.prints()],
