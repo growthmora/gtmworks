@@ -337,14 +337,17 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
  // new time, which starts it again; a repeating one only goes.
  const done=routine.state==='completed', ended=done&&routine.schedule.kind!=='once';
  const next=done?t('routineDoneNext'):routine.on&&routine.nextRunAt?t(routine.startsAfter?'routineNextLatest':'routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at,reader)):'';
- const last=routine.lastRunAt?t(routine.lastStatus==='failed'?'routineLastFailed':routine.lastStatus==='unsent'?'routineLastUnsent':routine.lastStatus==='cancelled'?'routineLastStopped':'routineLast',whenOf(t,locale,routine.lastRunAt,routine.timezone,at,reader)):'';
+ // A schedule that says a time of day names the zone it is read in (inZone); "Every hour" and a one-time run say none.
+ // Where it did, the last run beside it on the same line is read in that zone and does not name it again.
+ const clocked=routine.schedule.kind==='cron'&&formOf(routine.schedule.expr)?.kind!=='hourly';
+ const schedule=clocked?inZone(t,scheduleLabel(t,routine.schedule),routine.timezone,reader,routine.nextRunAt):scheduleLabel(t,routine.schedule);
+ const lastReader=schedule===scheduleLabel(t,routine.schedule)?reader:null;
+ const last=routine.lastRunAt?t(routine.lastStatus==='failed'?'routineLastFailed':routine.lastStatus==='unsent'?'routineLastUnsent':routine.lastStatus==='cancelled'?'routineLastStopped':'routineLast',whenOf(t,locale,routine.lastRunAt,routine.timezone,at,lastReader)):'';
  // What the Routine looks at first (#4204): in sight on the closed row when the look failed or could not be read.
  const lookWrong=routine.look?.state==='unread'||routine.look?.state==='found'&&routine.look.outcome==='failed';
  const look=routine.look?.state==='unread'&&routine.look.older?<span className="rt-uses rt-facts rt-look"><AgentsOlder company={company} onUpdated={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/></span>:<LookFact t={t} look={routine.look??null} when={iso=>whenOf(t,locale,iso,routine.timezone,at,reader)}/>;
  // What it starts after (#5424): its own time is then the latest one.
- // A schedule that says a time of day names the zone it is read in (inZone); "Every hour" and a one-time run say none.
- const starts=routine.startsAfter; const clocked=routine.schedule.kind==='cron'&&formOf(routine.schedule.expr)?.kind!=='hourly';
- const schedule=clocked?inZone(t,scheduleLabel(t,routine.schedule),routine.timezone,reader,routine.nextRunAt):scheduleLabel(t,routine.schedule);
+ const starts=routine.startsAfter;
  return <li className={`panel-row rt-row${flash?' is-flash':''}`} data-rt={routine.id} hidden={hidden||undefined}><span className="panel-row__icon"><SettingsIcon name="repeat"/></span>
   <div className="panel-row__text">
    <RowOpener id={id} title={<bdi>{title}</bdi>} line={<><bdi>{starts?t('routineAtLatest',schedule):schedule}</bdi>{last&&` ${last}`}</>} open={shown} onOpen={openRow} controls={`${id}-body`}/>
