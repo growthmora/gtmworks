@@ -7,7 +7,7 @@ import { planBoardServer } from '../addons/plan-board/app.mjs';
 import { browserKeys, encrypted, fittedMessage, publicHost, pushAddress, pushKeys, pushRequest, pushSend } from '../addons/plan-board/push.mjs';
 import { pushOut } from '../addons/plan-board/push-out.mjs';
 import { noteQuote, noteSaid, noteSentences } from '../addons/plan-board/public/page/note-words.js';
-import { emailEventKinds, noteFilters, noteKinds } from '../addons/plan-board/store/notifications.mjs';
+import { emailEventKinds, noteFilters, noteKinds, notifyOf } from '../addons/plan-board/store/notifications.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { modulesRun } from '../addons/plan-board/assets.mjs';
@@ -50,6 +50,10 @@ test('every kind of notification is the database\'s list, has its sentence in th
  assert.deepEqual(noteSaid(noteOf('addedToBoard',{role:'observer'}),fill(en)),{text:'Sara added you to the board Content plan as Observer',path:`b/${board.id}`});
  // A request to join opens its board at the requests, where it is answered (#5189).
  assert.deepEqual(noteSaid({...noteOf('joinAsked'),card:null},fill(en)),{text:'Sara asked to join the board Content plan',path:`b/${board.id}?requests`});
+ // Content submitted for review opens the board's Review content at that piece, where it is answered (#5809).
+ const submission='c0000000-0000-4000-8000-00000000000c';
+ assert.deepEqual(noteSaid(noteOf('contentSubmitted',{submission}),fill(en)),{text:'Sara submitted Brief for your review',path:`b/${board.id}/content?piece=${submission}`});
+ assert.equal(noteSaid(noteOf('contentSubmitted'),fill(en)).path,`b/${board.id}/content`);
  assert.equal(noteSaid(noteOf('itemDueSoon',{item:'Draft'}),fill(en)).text,'The item Draft on Brief is due soon');
  // An Arabic name is held apart in the sentence, so what shows it (a phone, a mail app) never lays it out from the right.
  const arabic={...noteOf('cardMoved',{from:'أفكار',to:'جاهز'}),actor:{id:'x',name:'منى'}};
@@ -68,6 +72,29 @@ test('a notification of what an Agent did names the Agent, for the Member it act
  // An Agent's answer is a comment: under Comments in the bell and in the email's choices.
  assert.ok(noteFilters.comments.includes('agentAnswered'));
  assert.ok(emailEventKinds.comments.includes('agentAnswered'));
+});
+
+test('content submitted for review tells the board\'s reviewer alone: by a Member, a member Agent, or an Agent acting for the reviewer, never the reviewer who submitted by hand, nor anyone while nobody reviews (#5809)',async()=>{
+ const submission='c0000000-0000-4000-8000-00000000000c', reviewer='20000000-0000-0000-0000-000000000003', member='20000000-0000-0000-0000-000000000002', nour='a1384000-0000-4000-8000-000000000001';
+ /** Whom a submission by `by` tells, on a board whose reviewer is `named`: the rows its notifications are made of. */
+ const toldBy=async(by,named=reviewer)=>{
+  const made=[];
+  const db={notes:[],mailing:false,query:async(sql,values)=>{
+   if(sql.includes('plan_board.content_reviewers')) return named?[{id:named,name:'Sara'}]:[];
+   if(sql.startsWith('select p.person_id from plan_board.people')) return values[2].map(person_id=>({person_id}));
+   if(sql.startsWith('insert into plan_board.notifications')) { made.push(...JSON.parse(values[5])); return []; }
+   throw new Error(`An unexpected read: ${sql}`);
+  }};
+  await notifyOf(db,{company:'10000000-0000-0000-0000-000000000001',role:'member',...by},{id:9,kind:'card.content_submitted',at:'2026-12-31T09:00:00.000Z',board:board.id,list:null,card:card.id,before:null,after:{submission,version:1},person:{id:by.person,name:null}});
+  return made;
+ };
+ const told=[{person:reviewer,kind:'contentSubmitted',about:{submission}}];
+ assert.deepEqual(await toldBy({person:member}),told);
+ assert.deepEqual(await toldBy({person:nour,agent:nour,role:'agent'}),told);
+ // Recorded as the reviewer's own act, which the reviewer did not make.
+ assert.deepEqual(await toldBy({person:reviewer,agent:nour}),told);
+ assert.deepEqual(await toldBy({person:reviewer}),[]);
+ assert.deepEqual(await toldBy({person:member},null),[]);
 });
 
 /** RFC 8291's receiving side: the browser's private key and auth secret read a message the Add-on sent. */
@@ -247,6 +274,13 @@ test('the service worker shows a pushed notification to the person it is for, si
   await worker.push({...pushed,path:at});
   assert.equal(worker.shown.at(-1).options.data.url,`https://gtm.example/c/pq-learning/plan/${at}`);
  }
+ // A board's Review content at a piece (#5809), and a board at its requests to join, open there too.
+ for(const at of [`b/${board.id}/content?piece=c0000000-0000-4000-8000-00000000000c`,`b/${board.id}/content`,`b/${board.id}?requests`]) {
+  await worker.push({...pushed,path:at});
+  assert.equal(worker.shown.at(-1).options.data.url,`https://gtm.example/c/pq-learning/plan/${at}`);
+ }
+ await worker.push({...pushed,path:`c/${card.id}/content`});
+ assert.equal(worker.shown.at(-1).options.data.url,'https://gtm.example/c/pq-learning/plan/');
  assert.deepEqual(worker.dropped,[]);
  let closed=false;
  const waits=[];

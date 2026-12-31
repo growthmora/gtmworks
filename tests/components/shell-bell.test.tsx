@@ -67,6 +67,22 @@ test('the bell counts the person\'s unread notifications and groups them by card
  await expect.element(screen.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
 });
 
+test('a card\'s heading opens the card though its newest notification asks for an answer in Review content, which its own line opens (#5809)', async () => {
+ await page.viewport(1440, 900); addon();
+ const submission = 'c0000000-0000-4000-8000-00000000000c', before = notes;
+ notes = [{ id: 4, kind: 'contentSubmitted', at, read: false, board, card: cash, actor: mona, about: { submission } }, { id: 2, kind: 'commented', at, read: false, board, card: cash, actor: mona, about: {} }];
+ try {
+  const screen = await show();
+  const bell = screen.getByRole('button', { name: 'Notifications, 2 unread' });
+  await expect.element(bell, { timeout: 5000 }).toBeVisible();
+  await bell.click();
+  const panel = screen.getByRole('dialog', { name: 'Notifications' });
+  const said = panel.getByRole('link', { name: /^Mona submitted Cash flow vs\. profit in 60 seconds for your review/ });
+  await expect.element(said).toHaveAttribute('href', `/c/acme/plan/b/b1/content?piece=${submission}`);
+  expect(document.querySelector('.bell-group__t')!.getAttribute('href')).toBe('/c/acme/plan/c/c1');
+ } finally { notes = before; }
+});
+
 test('a count of more than ninety-nine stays on the bell: off the button beside it, and inside a phone\'s screen', async () => {
  addon();
  vi.stubGlobal('fetch', vi.fn(async () => json({ unread: 240, notifications: notes })));

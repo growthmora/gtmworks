@@ -2,6 +2,7 @@ import { mentionsIn } from '../comments.mjs';
 import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { askerReads, idOf, readsBoardOf } from './access.mjs';
+import { reviewerOf } from './reviewer.mjs';
 
 // The Plan board's notifications (#1377, spec #1365 story 89, #1701): what reaches a person about what someone else did
 // on a board they read, made from the board's activity in the transaction that made the change, and a Plan card's due
@@ -23,10 +24,12 @@ import { askerReads, idOf, readsBoardOf } from './access.mjs';
 // - `joinAsked`, `memberJoined`: the board's Admins, of a person asking to join it or joining it;
 // - `boardClosed`, `boardReopened`, `boardVisibility`: the board's members;
 // - `agentAnswered`: the Member who mentioned an Agent, of the comment it wrote for them (#1846), whether or not they
-//   follow the card; the one change they are told of that they are recorded as making.
+//   follow the card;
+// - `contentSubmitted`: the board's reviewer as named then, of a card's content submitted for them (#5809), an Agent's
+//   submission for the reviewer themself among them;
 // - `contentAnswered`: who submitted a card's content, of its reviewer's answer (#5555);
 // - `dueSoon`, `itemDueSoon`: a reminder of a card's or a checklist item's due date, to whom it is for.
-// Never the person who did it (but for `agentAnswered`), and only people who read the board; each person once for each change, the first kind
+// Never the person who did it (but for what an Agent did for them in `agentAnswered` and `contentSubmitted`), and only people who read the board; each person once for each change, the first kind
 // above that is theirs. A person reads their own notifications alone, and only those of boards they still read.
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {import('./frame.mjs').Connection} Connection */
@@ -39,14 +42,14 @@ export const noteKinds=Object.freeze(['mentioned','addedToCard','removedFromCard
  'cardArchived','cardRestored','cardCompleted','dueChanged','attachmentAdded','addedToBoard','boardRole','dueSoon','itemDueSoon',
  'reacted','cardRenamed','cardDescribed','dueRemoved','memberAddedToCard','memberRemovedFromCard','itemChecked','itemUnchecked',
  'itemDueChanged','listAdded','listArchived','listRestored','removedFromBoard','joinAsked','memberJoined','boardClosed','boardReopened',
- 'boardVisibility','agentAnswered','contentAnswered']);
+ 'boardVisibility','agentAnswered','contentAnswered','contentSubmitted']);
 /** The bell's filter: each choice and the kinds it shows; none shows them all. */
 export const noteFilters=Object.freeze({
  mentions:Object.freeze(['mentioned']),
  comments:Object.freeze(['commented','reacted','agentAnswered']),
  assigned:Object.freeze(['addedToCard','removedFromCard','itemAssigned']),
  dates:Object.freeze(['dueSoon','itemDueSoon','dueChanged','dueRemoved','itemDueChanged']),
- cards:Object.freeze(['contentAnswered','cardAdded','cardMoved','cardArchived','cardRestored','cardCompleted','attachmentAdded','cardRenamed','cardDescribed',
+ cards:Object.freeze(['contentSubmitted','contentAnswered','cardAdded','cardMoved','cardArchived','cardRestored','cardCompleted','attachmentAdded','cardRenamed','cardDescribed',
   'memberAddedToCard','memberRemovedFromCard','itemChecked','itemUnchecked']),
  boards:Object.freeze(['addedToBoard','boardRole','removedFromBoard','joinAsked','memberJoined','listAdded','listArchived','listRestored',
   'boardClosed','boardReopened','boardVisibility']),
@@ -239,6 +242,12 @@ export async function notifyOf(db,by,entry) {
   case 'card.completed': if(after.complete) tell(await followers(),'cardCompleted'); break;
   case 'card.due_changed': tell(await followers(),after.due?'dueChanged':'dueRemoved',after.due?{due:after.due}:{}); break;
   case 'card.attachment_added': tell(await followers(),'attachmentAdded',{name:after.attachment?.name??''}); break;
+  // An Agent acting for the reviewer is recorded as the reviewer, who did not see it submitted: they are told all the same.
+  case 'card.content_submitted': {
+   const reviewer=await reviewerOf(db,board);
+   if(reviewer&&(by.agent||reviewer.id!==by.person)) told.set(reviewer.id,{kind:'contentSubmitted',about:{submission:after.submission}});
+   break;
+  }
   case 'card.content_answered': {
    const [submission]=await db.query('select submitted_by as "by" from plan_board.content_submissions where id=$1',[after.submission]);
    tell([submission?.by],'contentAnswered',{answer:after.answer});

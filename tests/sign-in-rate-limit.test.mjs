@@ -83,7 +83,9 @@ test('the page after sign-in stays inside gtmworks', async () => {
  // Auth makes that id from 32 letters and digits (not a uuid).
  const consent='/oauth/consent?authorization_id=dhbwoizniw635t6f4z7qh32nqqvoqtkc';
  assert.equal(safeNext(consent),consent);
- for(const outside of ['//evil.example/c/x/','https://evil.example/c/x/','/c/x/..\\..\\\\evil.example','/\\evil.example',null,'','/oauth/consent','/oauth/consent?authorization_id=short&next=//evil.example',`/oauth/consent?authorization_id=${'a'.repeat(65)}`]) assert.equal(safeNext(outside),'/',String(outside));
+ // An App vendor's way back, with its answer (#5782): that route alone.
+ const back='/api/apps/callback/meta-ads?code=a%2Fb&state=s-1'; assert.equal(safeNext(back),back);
+ for(const outside of ['/api/apps/callback/meta-ads','/api/apps/callback/../../members?x=1','/api/company-apps?x=1','//evil.example/api/apps/callback/x?y=1','//evil.example/c/x/','https://evil.example/c/x/','/c/x/..\\..\\\\evil.example','/\\evil.example',null,'','/oauth/consent','/oauth/consent?authorization_id=short&next=//evil.example',`/oauth/consent?authorization_id=${'a'.repeat(65)}`]) assert.equal(safeNext(outside),'/',String(outside));
 });
 
 test('on an install the browser auth client is given the public origin the gateway serves, not the address inside', async () => {

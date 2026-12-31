@@ -729,12 +729,18 @@ export async function stopTeamChat(db:Database,{company,agent,person}:{company:s
  if(error) return {state:'failed'};
  if(writable!==true) return {state:'notAllowed'};
  const stopped=await target.engine.teamChat.stop(agent);
- if(stopped.state!=='stopped') return {state:stopped.state};
+ const keep=(turn:{generation:number,session:string|null})=>keptByServer(keeper(),'write_team_chat_stop',{c:company,agent,person,generation:turn.generation,session:turn.session??''});
+ if(stopped.state!=='stopped') {
+  // A Stop whose connection dropped as it went out may have been taken (#5807): the Member is told it could not be sent, and
+  // named once the watch, attached again, knows that the Turn was theirs to have stopped.
+  if('later' in stopped) void stopped.later.then(turn=>turn?keep(turn):undefined).catch(()=>{});
+  return {state:stopped.state};
+ }
  // The stop stood; a name that could not be kept leaves the Engine's line as it is, with no name beside it. The write is
  // tried again a few times, since it is the one record of who stopped. Only the server writes it (the service role, as the
  // browser's routes hold it): the Member was checked above, and no signed-in caller can write a name beside a Turn.
  // It is kept with the session the Engine stopped it in (#3122), so only that session's page names it.
- await keptByServer(keeper(),'write_team_chat_stop',{c:company,agent,person,generation:stopped.generation,session:stopped.session??''});
+ await keep(stopped);
  return {state:'stopped'};
 }
 

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 // The helper image the installer runs, pinned by its digest (#3186): the stand-ins below match the run by it.
 export const alpineImage=readFileSync('scripts/install.sh','utf8').match(/^alpine_image=(\S+)$/m)[1];
+export const nodeImage=readFileSync('scripts/install.sh','utf8').match(/^node_image=(\S+)$/m)[1];
 // A source checkout names its owner in lib/repository.json (#1217), which the installer reads for a source update.
 export const copyRepository=directory=>{ mkdirSync(join(directory,'lib'),{recursive:true}); copyFileSync('lib/repository.json',join(directory,'lib/repository.json')); };
 

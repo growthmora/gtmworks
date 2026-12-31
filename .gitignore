@@ -5,6 +5,8 @@ test-results/
 # A pull request's pictures: shown in its body from its commits, never on main (#5601, docs/agents/pull-requests.md)
 design/compare/
 playwright-report/
+# The Desktop program's installer, built by desktop/'s own command (#5782)
+desktop/dist/
 supabase/.temp/
 *.tsbuildinfo
 prod.env

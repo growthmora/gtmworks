@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, copyF
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { load } from 'js-yaml';
 import { generateInstallEnv } from '../lib/install-env.mjs';
 import { archiveReadHere } from './archive-read.mjs';
@@ -253,6 +254,7 @@ exit $status
  const [,again,total]=backup.stdout.match(/^The held copy copied ([0-9]+) of ([0-9]+) entries again\.$/m)??[];
  assert.ok(Number(again)>0&&Number(again)<Number(total),backup.stdout);
  assert.match(backup.stdout,/^The backup held the install for [0-9]+ seconds, and everything it held was ready again [0-9]+ seconds after it began\. The archive is compressed while gtmworks serves\.$/m);
+ assert.match(backup.stdout,/^The check of the backup took [0-9]+ seconds and read its [1-9][0-9]* MB once\.$/m);
  assert.match(backup.stdout,/^The backup passed its check\.$/m);
  const archive=join('backups',readdirSync(join(directory,'backups'))[0]);
  assert.equal(statSync(join(directory,archive)).mode & 0o777,0o600);
@@ -626,11 +628,14 @@ test('the backup check reads the whole archive once, however many Engines it hol
  copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
  // The one helper is run for real, and any other run of the helper image is counted too: a line each.
  writeFileSync(join(directory,'bin/docker'),`#!/usr/bin/env node
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readdirSync } from 'node:fs';
 const args=process.argv.slice(2);
-if(args.includes('${alpineImage}')) appendFileSync('reads','read\\n');
+process.on('exit',()=>appendFileSync('taken',readdirSync('.install-lock/checked').sort().join(' ')));
+if(args[0]==='run') appendFileSync('reads','read\\n');
 ${archiveReadHere}
 `,{mode:0o755});
+ // BusyBox tee moves 1 KB at a time, which made this read longer than the compression (#5816): the read uses none.
+ writeFileSync(join(directory,'bin/tee'),'#!/bin/sh\nexit 1\n',{mode:0o755});
  const pack=(name,engines,change=()=>{})=>{
   const tree=join(directory,name);
   for(const folder of ['var/lib/postgresql/data','etc/postgresql-custom','var/lib/storage']) mkdirSync(join(tree,folder),{recursive:true});
@@ -647,16 +652,18 @@ ${archiveReadHere}
   return archive;
  };
  const run=archive=>{
-  writeFileSync(join(directory,'reads'),'');
-  const result=spawnSync('sh',['scripts/install.sh','check-restore',archive],{cwd:directory,env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`},encoding:'utf8'});
+  for(const file of ['reads','taken']) writeFileSync(join(directory,file),'');
+  const result=spawnSync('sh',['scripts/install.sh','check-restore',archive],{cwd:directory,env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`},encoding:'utf8',timeout:60_000});
   return {...result,reads:readFileSync(join(directory,'reads'),'utf8').split('\n').filter(Boolean).length};
  };
  const three=['first','second','third'];
  for(const [name,engines] of [['three',three],['one',['first']]]) {
-  const whole=run(pack(name,engines));
+  // A file far larger than a pipe holds, so the bytes reach every reader in many parts.
+  const whole=run(pack(name,engines,tree=>writeFileSync(join(tree,'var/lib/storage/large'),randomBytes(5_000_001))));
   assert.equal(whole.status,0,whole.stderr);
   assert.equal(whole.stdout,'The backup can be restored.\n');
   assert.equal(whole.reads,1,`an archive of ${engines.length} Engines is read once`);
+  assert.equal(readFileSync(join(directory,'taken'),'utf8'),['engines.list',...engines.map(engine=>`engine.${engine}`).sort(),'entries','env.install','listing'].sort().join(' '),'nothing of the archive is unpacked but the small files the check reads');
  }
  // Each Engine is judged by its own file, which one pass over them all must not mix.
  const badKey=run(pack('bad-key',three,tree=>writeFileSync(join(tree,'.engines/second/.env'),'ENGINE_KEY=short\n')));
@@ -680,6 +687,12 @@ ${archiveReadHere}
  const both=run(twice);
  assert.equal(both.status,1);
  assert.match(both.stderr,/^Unsafe backup path\. The first refused entry: l.* \.env\.install -> /m);
+ // A Node that cannot start (no memory left) leaves the archive unread: said at once, never waited on for good.
+ writeFileSync(join(directory,'bin/node'),`#!/bin/sh\n[ "$1" != -e ] || exit 1\nexec '${process.execPath}' "$@"\n`,{mode:0o755});
+ const unstarted=run(join(directory,'three.tgz'));
+ rmSync(join(directory,'bin/node'));
+ assert.equal(unstarted.status,1);
+ assert.match(unstarted.stderr,/^Could not read the backup\.$/m);
  // An archive cut short is unreadable, never a small one.
  const cut=join(directory,'cut.tgz'),complete=readFileSync(join(directory,'three.tgz'));
  writeFileSync(cut,complete.subarray(0,complete.length-20));

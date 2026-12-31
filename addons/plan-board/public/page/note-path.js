@@ -5,9 +5,13 @@
  * @param {string} card @param {string} comment
  */
 export const commentPath = (card, comment) => `c/${card}?comment=${comment}`;
+const isId = value => /^[0-9a-f-]{36}$/i.test(value ?? '');
 /**
  * The address a notification opens under the Plan board: its card's, at the comment it is about (comments.js), which on a
- * phone is some screens below the card's top; or its board's, with a request to join it open (sharing.js, #5189).
+ * phone is some screens below the card's top; or its board's, with a request to join it open (sharing.js, #5189); or, of
+ * content submitted for review, the board's Review content at that piece (content-feed.js, #5809).
  * @param {{kind?:string,board:{id:string},card:{id:string}|null,about?:Record<string,any>}} note
  */
-export const notePath = note => !note.card ? `b/${note.board.id}${note.kind === 'joinAsked' ? '?requests' : ''}` : /^[0-9a-f-]{36}$/i.test(note.about?.comment ?? '') ? commentPath(note.card.id, note.about?.comment) : `c/${note.card.id}`;
+export const notePath = note => note.kind === 'contentSubmitted' ? `b/${note.board.id}/content${isId(note.about?.submission) ? `?piece=${note.about?.submission}` : ''}`
+  : !note.card ? `b/${note.board.id}${note.kind === 'joinAsked' ? '?requests' : ''}`
+  : isId(note.about?.comment) ? commentPath(note.card.id, note.about?.comment) : `c/${note.card.id}`;
