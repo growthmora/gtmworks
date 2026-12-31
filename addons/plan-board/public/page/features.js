@@ -1,4 +1,4 @@
-import { el, showHere, t } from './shared.js';
+import { el, showHere, t, tn } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { closeBoardMenu, closed, drawBoardMenu, drawHead, heads, menuGraphic, morePanels, showPanel } from './board-menu.js';
@@ -134,7 +134,7 @@ function leftBy(feature) {
     : feature === 'voting' ? cards.filter(card => card.voters?.length).length
     : feature === 'map' ? cards.filter(card => card.location).length
     : feature === 'listLimits' ? held.board.lists.filter(list => list.cardLimit != null).length : 0;
-  return count ? t(`powerUpsLeaves_${feature}`, String(count)) : null;
+  return count ? tn(count, `powerUpsLeaves_${feature}`, String(count)) : null;
 }
 /** The Power-Up whose turning off waits for its Admin to say yes, and from where: the directory's card or its settings. */
 let asking = null;

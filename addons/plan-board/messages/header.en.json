@@ -15,7 +15,7 @@
   "generateBoard": "Generate board",
   "boardDrafting": "Building a board from your idea…",
   "boardProposed": "Proposed board",
-  "boardProposedCount": "{0} lists, {1} cards",
+  "boardProposedCount": "{0}, {1}",
   "boardMake": "Create board",
   "boardDiscard": "Discard",
   "boardMade": "Board created: {0}",

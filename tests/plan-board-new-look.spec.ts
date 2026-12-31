@@ -155,7 +155,7 @@ test('a list\'s foot makes a card from one of the board\'s templates, in that li
   const inner=inside(page);
   await settled(inner);
   await expect(inner.getByRole('img',{name:en.watchingBoard})).toBeVisible();
-  await expect(inner.locator(`[data-card="${doing.cards[0]}"]`).getByRole('img',{name:fill(en.unreadBadge,'1')})).toBeVisible();
+  await expect(inner.locator(`[data-card="${doing.cards[0]}"]`).getByRole('img',{name:fill(en.unreadBadgeOne,'1')})).toBeVisible();
   // Create from a template, in Doing.
   await inner.getByRole('button',{name:fill(en.createFromTemplateIn,'Doing')}).click();
   const menu=inner.getByRole('menu',{name:en.cardTemplates});

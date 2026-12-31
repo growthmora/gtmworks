@@ -1,6 +1,6 @@
 import { readOrder } from './read-order.js';
 import { current } from './board.js';
-import { api, el, failedWith, say, t } from './shared.js';
+import { api, el, failedWith, say, t, tn } from './shared.js';
 import { cardOf, cardWindow, drawCard, saveCard } from './card.js';
 import { layers, tileMap } from './map-tiles.js';
 import { held } from './state.js';
@@ -84,7 +84,7 @@ async function ask(query) {
   try {
     const { places } = await api('GET', `places?${new URLSearchParams(query)}`);
     if (late()) return places;
-    held.places = { ...held.places, asking: false, found: places, said: places.length ? t('locationFound', String(places.length)) : t('locationNone') };
+    held.places = { ...held.places, asking: false, found: places, said: places.length ? tn(places.length, 'locationFound', String(places.length)) : t('locationNone') };
     return places;
   } catch (error) {
     if (late()) return null;

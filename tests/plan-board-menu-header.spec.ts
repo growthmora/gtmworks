@@ -424,5 +424,5 @@ test('the new menus and panels on the dark page, wide and narrow',async({browser
    } finally { await at.context.close(); }
   }
  } finally { }
- expect(fill(en.boardProposedCount,4,3)).toBe('4 lists, 3 cards');
+ expect(fill(en.boardProposedCount,fill(en.countLists,4),fill(en.countCards,3))).toBe('4 lists, 3 cards');
 });

@@ -136,7 +136,7 @@ test('through the gate, an Admin makes card and board buttons and reports; anyon
   expect(made.map(one=>one.name)).toEqual([fill(en.reportNameOverdue,today),fill(en.reportNameMine,today),fill(en.reportNameDueSoon,today),fill(en.reportNameSnapshot,today)]);
   const described=async(id:string)=>((await call(admin.request,'GET',`cards/${id}`)).body.description as string).replace(/\]\(http[^)]*\/c\/pq-learning\/plan\/c\/([0-9a-f-]+)\)/g,'](card:$1)');
   const line=(id:string,name:string,list:string)=>`- ${fill(en.reportCardLine,`[${name}](card:${id})`,list,moment(dues[id]))}`;
-  expect(await described(made[3].id)).toBe([fill(en.reportSnapshotSaid,'4','3'),'',...[['Ideas','3'],['Review','1'],['Reports','0']].map(([name,n])=>`- ${fill(en.reportListCount,name,n)}`)].join('\n'));
+  expect(await described(made[3].id)).toBe([fill(en.reportSnapshotSaid,fill(en.countOpenCards,'4'),fill(en.countLists,'3')),'',...[['Ideas','3'],['Review','1'],['Reports','0']].map(([name,n])=>`- ${fill(en.reportListCount,name,n)}`)].join('\n'));
   expect(await described(made[2].id)).toBe([fill(en.reportDueSoonSaid,'7'),'',line(soon,'Soon','Ideas')].join('\n'));
   // The maker joined Reel by its Done button, and Late by hand.
   expect(await described(made[1].id)).toBe([fill(en.reportMineSaid,'Rita'),'',line(late,'Late','Review'),`- ${fill(en.reportCardLineNoDue,`[Reel](card:${card})`,'Ideas')}`].join('\n'));

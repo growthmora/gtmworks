@@ -1,4 +1,4 @@
-import { boardPage, el, say, t, visitor } from './shared.js';
+import { boardPage, el, say, t, tn, visitor } from './shared.js';
 import { held } from './state.js';
 import { draw, forgetFilterOpened } from './lists.js';
 import { tools } from './sharing.js';
@@ -120,7 +120,7 @@ function drawState() {
   banner.hidden = !on || !held.board;
   if (banner.hidden) { banner.replaceChildren(); nothing.hidden = true; return; }
   const cards = held.board.lists.flatMap(list => list.cards), matching = cards.filter(shown).length;
-  const showing = t('filterShowing', String(matching), String(cards.length));
+  const showing = tn(cards.length, 'filterShowing', String(matching), String(cards.length));
   banner.replaceChildren(filterIcon(), el('p', { text: showing }),
     el('button', { type: 'button', class: 'filter-banner-clear', id: 'filter-banner-clear', text: t('filterClear'), onclick: () => clearFilter() }));
   clearButton.setAttribute('aria-label', t('filterClearShowing', showing));
@@ -221,7 +221,7 @@ function drawPanel() {
   // The cards that match, as Trello's count under the panel's choices, with Clear all while anything is chosen.
   const cards = board?.lists.flatMap(list => list.cards) ?? [], matching = cards.filter(shown).length;
   const summary = el('div', { class: 'filter-summary', hidden: !filterCount(held.filter) },
-    el('span', { class: 'filter-summary-count', text: t('filterCardsMatch', String(matching)) }),
+    el('span', { class: 'filter-summary-count', text: tn(matching, 'filterCardsMatch', String(matching)) }),
     el('button', { type: 'button', class: 'filter-clear-all', id: 'filter-clear-all', text: t('filterClearAll'), onclick: () => clearFilter() }));
   panel.replaceChildren(
     el('header', { class: 'filter-head' }, el('h2', { id: 'filter-title', text: t('filterTitle') }),
@@ -264,7 +264,7 @@ function syncPanel() {
   if (summary) {
     summary.hidden = !filterOn(held.filter);
     const cards = held.board?.lists.flatMap(list => list.cards) ?? [];
-    summary.querySelector('.filter-summary-count').textContent = t('filterCardsMatch', String(cards.filter(shown).length));
+    summary.querySelector('.filter-summary-count').textContent = tn(cards.filter(shown).length, 'filterCardsMatch', String(cards.filter(shown).length));
   }
 }
 

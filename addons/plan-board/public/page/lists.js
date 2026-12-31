@@ -1,4 +1,4 @@
-import { canChange, canvas, colourOf, el, say, t } from './shared.js';
+import { canChange, canvas, colourOf, el, say, t, tn } from './shared.js';
 import { drawListActs } from './acts.js';
 import { locationBadge } from './map.js';
 import { boardId, current, currentList, holdUntilDrawn, idle, openedHere, write } from './board.js';
@@ -430,7 +430,7 @@ function badgesOf(card, mirror = null) {
   const badges = [];
   // How many of the person's notifications about the card are unread (#3702), from the notification socket (notes-live.js tellUnread).
   const unread = held.unreadCards?.[card.id] ?? 0;
-  if (unread) badges.push(el('span', { class: 'badge badge-unread', role: 'img', 'aria-label': t('unreadBadge', unread), title: t('unreadBadge', unread) },
+  if (unread) badges.push(el('span', { class: 'badge badge-unread', role: 'img', 'aria-label': tn(unread, 'unreadBadge', unread), title: tn(unread, 'unreadBadge', unread) },
     icon('bell', 12), el('span', { 'aria-hidden': 'true', text: String(unread) })));
   if (card.watching) badges.push(el('span', { class: 'mark watching-mark', role: 'img', title: t('watchingCard'), 'aria-label': t('watchingCard'), text: '◉' }));
   // A complete card's dates say so only when the board shows complete status (#1381).
@@ -459,7 +459,7 @@ function badgesOf(card, mirror = null) {
   const more = (card.members?.length ?? 0) - shown.length;
   const faces = !mirror && card.members?.length ? el('ul', { class: 'faces front-faces', 'aria-label': t('members') },
     shown.map(id => { const person = personOf(id); return el('li', {}, withPhoto(el('span', { class: `face small${agentClass(person)}`, role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) }), person)); }),
-    more > 0 && el('li', {}, el('span', { class: 'face small more', role: 'img', 'aria-label': t('moreMembers', more), title: t('moreMembers', more), 'data-initials': `+${more}` }))) : null;
+    more > 0 && el('li', {}, el('span', { class: 'face small more', role: 'img', 'aria-label': tn(more, 'moreMembers', more), title: tn(more, 'moreMembers', more), 'data-initials': `+${more}` }))) : null;
   return badges.length || faces ? el('div', { class: 'badges' }, badges, faces) : null;
 }
 // ---------- a card from a template, at a list's foot (#3702, TRELLO-GAPS a/composer) ----------
@@ -514,7 +514,7 @@ function countOf(list) {
     return limit ? el('span', { class: 'counts' }, matching, limit) : matching;
   }
   // A list's head says how many cards it holds when it is collapsed, or when the board shows card counts (#1381).
-  if (cap == null) return list.collapsed || held.board.settings?.cardCounts ? el('span', { class: 'count', 'aria-label': t('cardsCounted', list.cards.length), text: String(list.cards.length) }) : null;
+  if (cap == null) return list.collapsed || held.board.settings?.cardCounts ? el('span', { class: 'count', 'aria-label': tn(list.cards.length, 'cardsCounted', list.cards.length), text: String(list.cards.length) }) : null;
   return limit;
 }
 

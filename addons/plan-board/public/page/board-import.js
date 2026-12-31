@@ -1,5 +1,5 @@
 import { readOrder } from './read-order.js';
-import { api, cutShort, el, locale, madeOf, say, t } from './shared.js';
+import { api, cutShort, el, locale, madeOf, say, t, tn } from './shared.js';
 import { calledApart } from './faces.js';
 import { roleWord } from './activity-words.js';
 import './workspace.js';
@@ -100,7 +100,7 @@ function matching(exported, preview) {
       if (cut && Object.values(matches).some(match => 'guest' in match)) root.prepend(alert(t('importGuestLinksLost')));
     } catch (error) { said.replaceChildren(alert(refused(error, t('importFailed', name.value.trim() || preview.name)))); say(''); button.disabled = false; }
   } },
-  el('p', { class: 'note', text: t('importFound', preview.name, String(preview.counts.lists.in), String(preview.counts.cards.in), String(preview.counts.comments.in), String(preview.counts.attachments.in)) }),
+  el('p', { class: 'note', text: t('importFound', preview.name, ...[['countLists', 'lists'], ['countCards', 'cards'], ['countComments', 'comments'], ['countAttachments', 'attachments']].map(([name, part]) => tn(preview.counts[part].in, name, String(preview.counts[part].in)))) }),
   el('section', { 'aria-labelledby': 'import-people-title' }, el('h2', { id: 'import-people-title', text: t('importPeopleTitle') }),
     el('p', { class: 'note', text: t('importPeopleSaid') }), el('ul', { class: 'import-people', id: 'import-people' }, rows.map(row => row.item))),
   keyFields(key, token, preview.host, preview.keys),
@@ -172,7 +172,7 @@ const guestLinks = guests => guests.length ? [el('section', { 'aria-labelledby':
 function draw(read, guests) {
   const summary = read.report;
   const counted = Object.entries(summary.counts).filter(([, count]) => count.in || count.out);
-  const why = note => t(`importWhy${capital(note.why)}`, note.why === 'fileFailed' ? t(`importFail${capital(note.detail ?? 'unavailable')}`) : note.name);
+  const why = note => tn(note.why === 'history' ? note.name : 0, `importWhy${capital(note.why)}`, note.why === 'fileFailed' ? t(`importFail${capital(note.detail ?? 'unavailable')}`) : note.name);
   const noteItem = note => el('li', {}, ['history', 'exportLimit'].includes(note.why) ? el('span', { text: why(note) })
     : el('span', {}, el('bdi', { text: note.name }), ` — ${t(partWords[note.part] ?? 'importPartBoard')}: ${why(note)}`));
   const listOf = (id, title, notes, empty) => el('section', { 'aria-labelledby': id }, el('h2', { id, text: t(title) }),
@@ -186,7 +186,7 @@ function draw(read, guests) {
     const credential = { key: keyAgain.value.trim(), token: tokenAgain.value.trim() };
     keyAgain.value = ''; tokenAgain.value = '';
     await report(read.board, guests, credential);
-  } }, el('p', { class: 'note', text: t('importWaiting', String(read.files.length)) }),
+  } }, el('p', { class: 'note', text: tn(read.files.length, 'importWaiting', String(read.files.length)) }),
     el('ul', { class: 'import-notes', id: 'import-waiting-list' }, read.files.map(file => el('li', { 'data-attachment': file.id }, el('bdi', { text: file.name }),
       file.failed ? ` — ${t(`importFail${capital(file.failed)}`)}` : null))),
     keyFields(keyAgain, tokenAgain, read.host, read.keys), read.keys ? el('button', { type: 'submit', text: t('importBringFiles') }) : null) : null;

@@ -1,0 +1,8 @@
+{
+ "issue": 5753,
+ "date": "2026-12-31",
+ "en": {
+  "title": "The Plan board says “1 card”, not “1 cards”",
+  "body": "Where the Plan board counts cards, lists, comments, members, boards or notifications, a count of one now reads in the singular."
+ }
+}

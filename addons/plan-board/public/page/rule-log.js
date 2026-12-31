@@ -1,5 +1,5 @@
 import { readOrder } from './read-order.js';
-import { api, el, t } from './shared.js';
+import { api, el, t, tn } from './shared.js';
 import { boardId } from './board.js';
 import { held } from './state.js';
 import { icon } from '../auto-icons.mjs';
@@ -35,7 +35,7 @@ function body(runs, failed) {
   if (failed) return el('p', { class: 'note', role: 'alert', text: t('loadFailed') });
   if (!runs) return el('p', { class: 'note', text: t('ruleLogLoading') });
   if (!runs.length) return el('p', { class: 'note', 'data-empty': 'rule-log', text: t('ruleLogNeverRan') });
-  return el('div', {}, el('p', { class: 'note' }, t('ruleLogLast', String(Math.min(runs.length, shown)))),
+  return el('div', {}, el('p', { class: 'note' }, tn(Math.min(runs.length, shown), 'ruleLogLast', String(Math.min(runs.length, shown)))),
     el('ul', { class: 'rule-log' }, runs.slice(0, shown).map(run => el('li', { 'data-outcome': run.outcome, 'data-severity': run.severity },
       el('p', { dir: 'auto', text: runSaid(run) }), runAt(run)))));
 }

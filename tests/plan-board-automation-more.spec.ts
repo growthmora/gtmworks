@@ -155,6 +155,7 @@ test(`the Automation panel's Suggestions, video overview, a rule's Log and Copy,
   await expect(panel.locator('.au-said')).toBeVisible();
   await panel.locator(`#rule-log-${sort.id}`).click();
   await expect(log.locator('.rule-log li')).toHaveCount(1);
+  await expect(log.locator('.note')).toHaveText(en.ruleLogLastOne);
   await expect(log.locator('.rule-log li p')).toContainText(sort.name);
   await expect(log.locator('.rule-log li time')).toHaveAttribute('datetime',/^20/);
   await admin.page.screenshot({path:test.info().outputPath(`more-log-en-dark.png`)});

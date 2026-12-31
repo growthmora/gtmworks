@@ -120,7 +120,7 @@ test('Group A on a board: Keep templates, a label with no colour, Suggested fiel
   const limits=inner.getByRole('article',{name:en.featureListLimits});
   await limits.getByRole('button',{name:en.powerUpsRemove}).click();
   const ask=inner.getByRole('group',{name:new RegExp(fill(en.powerUpsTurnOffAsk,en.featureListLimits).replace(/[?]/g,'\\?'))});
-  await expect(ask).toContainText(fill(en.powerUpsLeaves_listLimits,1));
+  await expect(ask).toContainText(fill(en.powerUpsLeaves_listLimitsOne,1));
   await ask.getByRole('button',{name:en.cancel}).click();
   expect((await call(admin.request,'GET',`boards/${board}`)).body.features.listLimits).toBe(true);
   await limits.getByRole('button',{name:en.powerUpsRemove}).click();
