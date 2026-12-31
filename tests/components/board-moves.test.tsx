@@ -1,9 +1,14 @@
 import type { CSSProperties } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import TaskMenu from '@/app/board-menu';
-import { BulkBar } from '@/app/board-bulk';
+import { BulkBar, useBulk } from '@/app/board-bulk';
+import { moveCard } from '@/app/card-move';
+import { StatusActions, useWindowText } from '@/app/card-window-actions';
+import { ToastHost } from '@/app/toast';
+import { useI18n } from '@/lib/i18n-client';
+import type { CompanyCard } from '@/lib/company-card.mjs';
 import { useEscapeClears } from '@/app/escape-clears';
 import { NewTaskKey } from '@/app/new-chat-key';
 import { onNewTask } from '@/lib/new-task-key';
@@ -57,6 +62,39 @@ test('the selection bar offers the same moves', async () => {
  expect(offered()).toEqual(['→ Triage', '→ Ready', 'Block', '→ Review', 'Complete', 'Archive']);
  await screen.getByRole('button', { name: '→ Review' }).click(); expect(move).toHaveBeenCalledWith('review');
  await screen.rerender(bar(['blocked'])); expect(offered()).toEqual(['Unblock', 'Archive']);
+});
+
+// Hermes's Block and Complete leave the worker of a running Task going (ADR 0050, open): what the board says about either says so.
+const working = [task('t_00000009', 'running'), task('t_00000008', 'ready')];
+const going = { columns, manual: { running: ['blocked', 'done'], blocked: ['ready'], done: ['ready'] } as Record<string, string[]>, archived: 'archived' };
+const said = (words: string) => expect.element(page.getByText(words, { exact: false }).first()).toBeVisible();
+const unsaid = (words: string) => expect(page.getByText(words, { exact: false }).elements()).toHaveLength(0);
+const taken = () => vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: { body?: string }) => {
+  const sent = init?.body ? JSON.parse(init.body) : {}, ids: string[] = sent.cards ?? (sent.card ? [sent.card] : []), to = sent.change?.column ?? sent.status;
+  return new Response(JSON.stringify({ changed: ids, cards: ids.map(id => ({ id, column: to })), left: [], agents: [] }));
+}));
+function Drag({ to, summary }: { to: string, summary?: string }) { const { t } = useI18n(); return <div className="gw"><ToastHost/><button onClick={() => void moveCard({ company: 'c1', card: 't_00000009', from: 'running', to, summary, t, columnName: names, workflow: going, onBoard: none })}>Go</button></div>; }
+function Many({ to }: { to: string }) { const bulk = useBulk({ company: 'c1', cards: working, columns, manual: going.manual, columnName: names, onBoard: none, refresh: none }); return <div className="gw"><ToastHost/><button onClick={() => void bulk.move(working.map(card => card.id), to)}>Go</button></div>; }
+function Window() { const c = useWindowText(); return <div className="gw"><ToastHost/><StatusActions company="c1" card={{ id: 't_00000009', column: 'running', archived: false } as unknown as CompanyCard} c={c} columnName={names} onDone={none}/></div>; }
+
+test('blocking or completing a Task an Agent is working on says the Agent is not stopped', async () => {
+  taken();
+  // A drag has no question before it: the toast says it. A completion asked with a note's field was told there.
+  const drag = async (to: string, summary?: string) => { const screen = await render(<Drag to={to} summary={summary}/>); await screen.getByRole('button', { name: 'Go' }).click(); await said('Moved to'); return screen; };
+  for (const to of ['blocked', 'done']) { const screen = await drag(to); await said('The Agent working on it is not stopped.'); await screen.unmount(); }
+  await (await drag('done', '')).unmount();
+  const many = await render(<Many to="blocked"/>); await many.getByRole('button', { name: 'Go' }).click();
+  await said('The Agent working on one of them is not stopped.'); await many.unmount();
+  const inWindow = await render(<Window/>);
+  await inWindow.getByRole('button', { name: 'Complete', exact: true }).click(); await said('completing does not stop the Agent.');
+  await inWindow.getByRole('button', { name: 'Block' }).click(); await said('The Agent working on it is not stopped.'); await inWindow.unmount();
+  const bar = await render(<BulkBar company="c1" count={2} working={1} moves={handMoves(going, ['running', 'running'])} columnName={names} busy={false} onMove={none} onComplete={none} onArchive={none} onPriority={none} onAssign={none} onAll={none} onClear={none}/>);
+  unsaid('does not stop');
+  await bar.getByRole('button', { name: 'Complete', exact: true }).click(); await said('An Agent is working on one of them now, and completing does not stop the Agent.'); await bar.unmount();
+  const menu = await render(<div className="gw"><article className="kcard" data-card="t_00000009"><a href="#t">run</a></article><div className="board-view"><div id="board-cols"><article className="kcard" data-card="t_00000009"><a href="#t">run</a></article></div></div>
+    <TaskMenu company="c1" writer cards={working} selected={new Set()} columnName={names} workflow={going} onBoard={none} reread={none} one={{ open: none, select: none, archive: none }} bar={{ busy: false, move: none, complete: async () => true, archive: none }}/></div>);
+  await userEvent.click(document.querySelector('#board-cols [data-card="t_00000009"] a')!, { button: 'right' });
+  await menu.getByRole('menuitem', { name: 'Complete' }).click(); await said('An Agent is working on it now, and completing does not stop the Agent.');
 });
 
 test('a column\'s name says what it means and collapses it to a strip with its name and count, which opens again', async () => {

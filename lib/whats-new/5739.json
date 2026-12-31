@@ -1,5 +1,5 @@
 {
  "issue": 5739,
  "date": "2026-12-31",
- "en": { "title": "Deleting a running task says so", "body": "Deleting a task an Agent is working on now says the Agent is not stopped, and to move the task to Triage first." }
+ "en": { "title": "A running task says its Agent goes on", "body": "Deleting, blocking or completing a task an Agent is working on now says the Agent is not stopped." }
 }

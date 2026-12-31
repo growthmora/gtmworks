@@ -24,6 +24,10 @@ export async function changeCard(company:string,card:string,change:CardChange,bo
 // The line a refused move says (lib/messages: cardMove*), by the route's error.
 const refusals:Record<string,string>={cardMoveWaits:'cardMoveWaits',cardMoveRefused:'cardMoveRefused',cardNotFound:'cardMoveGone',cardChanged:'cardMoveStale'};
 
+// Hermes's Block and Complete leave the worker of a running Task going (kanban_db.py block_task, complete_task), so what the
+// board says after or before either says so; whether gtmworks should stop it is open (ADR 0050).
+export const agentGoesOn=(from:string,to:string)=>from==='running'&&(to==='blocked'||to==='done');
+
 /**
  * Moves a Task into a column of the Engine's workflow (design-reference-card: boardMove, cwSetCol): told with "Undo" for
  * six seconds when the Engine's manual allow-list takes the Task back, so Undo asks for its old status again; a move
@@ -49,6 +53,8 @@ export async function moveCard({company,card,from,to,t,columnName,workflow,onBoa
   if(!answer.ok) { toast(t(answer.error==='cardChanged'?'cardMoveStale':'boardUndoRefused'),{icon:'x'}); if(answer.error==='cardChanged') stale(); return; }
   onBoard(answer); toast(t('boardBackIn',columnName(back)));
  }); }}:undefined;
- toast(t('boardMoved',columnName(landed)),{action:undo});
+ // A completion that carried a summary was asked where the same was said before the press.
+ const stillOn=agentGoesOn(from,landed)&&summary===undefined;
+ toast(t(stillOn?'boardMovedAgentGoesOn':'boardMoved',columnName(landed)),{action:undo});
  return true;
 }

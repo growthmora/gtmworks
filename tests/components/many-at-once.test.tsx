@@ -68,6 +68,7 @@ test('a move and a delete of more Tasks than one call takes reach them all', asy
 });
 
 const going = [{ id: 'run', title: 'Task run', column: 'running', symbol: null, agent: null }, { id: 'idle', title: 'Task idle', column: 'ready', symbol: null, agent: null }] as unknown as BoardCardSeen[];
+function RemoveFrom({ column }: { column: string }) { const { ask, confirm } = useDelete({ company: 'co', cards: going, onBoard: () => {}, refresh: () => {} }); return <div className="gw"><button onClick={() => ask(['idle'], undefined, { id: 'idle', title: 'Task idle', column })}>Go</button>{confirm}</div>; }
 function RemoveGoing({ of }: { of: string[] }) { const { ask, confirm } = useDelete({ company: 'co', cards: going, onBoard: () => {}, refresh: () => {} }); return <div className="gw"><button onClick={() => ask(of)}>Go</button>{confirm}</div>; }
 
 test('deleting a Task an Agent is working on says the Agent is not stopped by it, and what stops it', async () => {
@@ -77,6 +78,10 @@ test('deleting a Task an Agent is working on says the Agent is not stopped by it
   const two = await render(<RemoveGoing of={['run', 'idle']}/>); await go();
   await said('An Agent is working on one of them now');
   await two.unmount();
+  // The Task window's own read wins over the board's, which may be older or not there yet.
+  const window = await render(<RemoveFrom column="running"/>); await go();
+  await said('deleting does not stop the Agent.');
+  await window.unmount();
   await render(<RemoveGoing of={['idle']}/>); await go();
   await said('Its comments, files and runs go too.');
   expect(page.getByText('does not stop', { exact: false }).elements()).toHaveLength(0);
