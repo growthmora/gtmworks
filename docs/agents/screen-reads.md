@@ -21,7 +21,7 @@ In this order:
 4. **Draw the page from it.** `drawnFrom` (`lib/screen-read.ts`) turns `go` and `missing` into Next's own redirect and "not
    found", and gives the page the rest. The page keeps no read of its own; server actions are passed to the component there.
    Example: `app/c/[slug]/conversations/page.tsx`.
-5. **Add the route**, one `GET` that passes the address's values to the same function through `screenAnswer`
+5. **Add the route**, one `GET` that passes the address's values, each read with `givenOnce`, to the same function through `screenAnswer`
    (`lib/screen-read.ts`), which answers it as one request (`lib/one-request.mjs`), never cached. The read writes
    nothing of its own; `companyReader` notes the Member as active, as opening the page does (`lib/member-activity.mjs`).
    Example: `app/api/screens/conversations/route.ts`.

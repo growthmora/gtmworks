@@ -18,7 +18,7 @@ type ConversationsScreen={
 };
 
 /** All that All conversations is drawn from, with the values of its address. */
-export async function conversationsScreen({slug,tab:asked}:{slug:string,tab?:string|null}):Promise<ScreenRead<ConversationsScreen>> {
+export async function conversationsScreen({slug,tab:asked}:{slug:string,tab?:string}):Promise<ScreenRead<ConversationsScreen>> {
  const tab:ConversationTab=asked==='archived'||asked==='both'?asked:'current';
  const [db,reader]=await Promise.all([supabase(),companyReader(slug)]);
  if(!reader) return {kind:'go',to:`/sign-in?next=${encodeURIComponent(`/c/${slug}/conversations${tab==='current'?'':`?tab=${tab}`}`)}`};

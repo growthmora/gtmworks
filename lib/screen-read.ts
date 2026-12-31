@@ -17,6 +17,9 @@ export function drawnFrom<Data>(read:ScreenRead<Data>) {
  return read;
 }
 
+/** A value of the address as its page takes it: Next gives a page a list for a name written twice, which is no value. */
+export const givenOnce=(asked:URLSearchParams,name:string)=>{ const values=asked.getAll(name); return values.length===1?values[0]:undefined; };
+
 /** The read as its route answers it: all three kinds are 200, and a read that failed is 503, never "not found". */
 export async function screenAnswer(read:()=>Promise<ScreenRead<unknown>>) {
  const reply=(body:object,status:number)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});

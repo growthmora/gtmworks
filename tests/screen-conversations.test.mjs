@@ -41,6 +41,8 @@ test('the address\'s tab is read as the page reads it',async()=>{
  assert.deepEqual([archived.body.data.tab,listed(archived)],['archived',[chats.old]]);
  assert.deepEqual([both.body.data.tab,listed(both)],['both',[chats.plan,chats.old]]);
  assert.deepEqual([other.body.data.tab,listed(other)],['current',[chats.plan]]);
+ // Written twice, it is a list to the page, which draws Current.
+ assert.equal((await ask('owner','?slug=saltmarsh&tab=archived&tab=both')).body.data.tab,'current');
 });
 
 test('a signed-out reader is sent to sign in, with the way back to the tab they asked for',async()=>{
