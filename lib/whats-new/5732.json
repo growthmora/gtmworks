@@ -1,0 +1,8 @@
+{
+ "issue": 5732,
+ "date": "2026-12-31",
+ "en": {
+  "title": "A run page's title with an Arabic name reads in order",
+  "body": "On a Routine's run page and a Plan card's Run page, a title with an Arabic name now reads left to right like the rest of the page, and a long name is cut at its end."
+ }
+}

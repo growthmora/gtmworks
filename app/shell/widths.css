@@ -8,6 +8,12 @@
 [dir="ltr"] .gw :is(.page-title, .m-title, .head-pill__title, .od-truncate, .thread-item__who, .lib-1l, .me__name, .ta-name, .bsw__label, .bsw__name, .bell-group__t, .pk-row__n, .prj-item__n, .pvs-agent__name, .reply-media__name, .work-list__n) { unicode-bidi: plaintext; text-align: left; }
 [dir="ltr"] .gw :is(.page-title, .m-title, .od-truncate, .lib-1l, .me__name, .ta-name, .bell-group__t, .pk-row__n, .prj-item__n, .pvs-agent__name, .reply-media__name) > bdi:not([dir="ltr"]) { unicode-bidi: normal; }
 [dir="ltr"] .gw .od-truncate > a > bdi { unicode-bidi: normal; }
+/* A title that is a sentence with a name (namedTitle, lib/bidi.tsx): on a head held to one line the words after the name give
+   way first, then the name, each cut at its own end; on a page's own head it wraps. */
+.gw :is(.m-title, .frame-head .page-title) > .named-title { display: flex; white-space: pre; }
+.gw :is(.m-title, .frame-head .page-title) > .named-title > * { min-width: 0; overflow: clip visible; text-overflow: ellipsis; }
+.gw .named-title > .named-title__before { flex: none; }
+.gw .named-title > .named-title__after { flex-shrink: 1000000; }
 /* A row's own name stays beside its face, picture or icon too, never at the row's far end. */
 [dir="ltr"] .gw :is(.sov, .ag-page, .details, .numbers-page) .panel-row__t { text-align: left; }
 /* A reply card sets its direction once from its title (#307), so its texts follow the card and keep the left edge. */
