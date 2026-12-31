@@ -2131,8 +2131,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  // A job's run history, newest first (_list_cron_job_runs_sync): one row per cron session. A session the test marks
  // `active` is a run still going: no end, listed as active (#699) and held by its scheduler; `quiet` is one that wrote
  // nothing for five minutes, which the Engine lists as active no more.
+ // A session the test marks `pruned` is one the Engine no longer keeps: the fire is left as its output document's row, whose
+ // preview is the document's head, the prompt among it (_reconcile_cron_runs, _list_cron_output_runs).
  const cronRuns=(owner,id)=>[...settings.sessions].filter(([session,found])=>found.profile===owner&&session.startsWith(`cron_${id}_`))
-  .map(([session,found])=>({id:session,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true&&found.quiet!==true,scheduler_owned:found.active===true,title:found.runTitle??cronStore(owner).find(job=>job.id===id)?.name,profile:owner}))
+  .map(([session,found])=>found.pruned?{id:`cron_output:${id}:${session.split('_').at(-1)}`,source:'cron_output',started_at:found.started_at??0,ended_at:found.ended_at??found.started_at??0,is_active:false,title:'COMPLETED · # Cron Job: x',preview:'# Cron Job: x **Job ID:** x ## Prompt'}:({id:session,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true&&found.quiet!==true,scheduler_owned:found.active===true,title:found.runTitle??cronStore(owner).find(job=>job.id===id)?.name,profile:owner}))
   .sort((a,b)=>b.started_at-a.started_at);
  // The profile that holds a job: the hint when it does, else whichever profile does (web_routers/cron.py _job_owner_profile).
  const cronOwner=(id,hint)=>hint&&settings.cron.get(hint)?.some(job=>job.id===id)?hint:[...settings.cron].find(([,jobs])=>jobs.some(job=>job.id===id))?.[0]??null;

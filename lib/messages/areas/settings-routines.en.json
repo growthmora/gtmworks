@@ -315,5 +315,6 @@
   "routineAfterRule.gone": "A routine you chose is gone. Untick it and save again. Nothing was changed.",
   "routineLastUnsent": "· Last run {0} · its result wasn’t sent",
   "routineStoppedEmpty": "The Engine paused it: it has nothing to run.",
-  "routineStoppedEngine": "The Engine paused it by itself."
+  "routineStoppedEngine": "The Engine paused it by itself.",
+  "routineResultGone": "The result of this run is no longer kept."
 }

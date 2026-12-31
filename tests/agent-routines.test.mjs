@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withNoEngine, engineServing } from './engine-records.mjs';
-import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, readRoutineReplies, readRoutineRun, readRoutineRuns, readRoutineWeek, readRunningRoutines, editRoutine } from '../lib/engine/routines.mjs';
+import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, setRoutineOptions, readRoutineReplies, readRoutineRun, readRoutineRuns, readRoutineWeek, readRunningRoutines, editRoutine } from '../lib/engine/routines.mjs';
 import { startRun } from '../lib/engine/runs.mjs';
 import { readToolsets } from '../lib/engine/agents.mjs';
 import { readCompanyRoutines, readCompanyRoutineWeek, readAgentRoutines, changeAgentRoutine, readRoutineLastResult, readRoutineRuns as readAgentRuns, readRoutineRun as readAgentRun, readRoutineRunFile, readRoutineChoices } from '../lib/agent-routines.mjs';
@@ -684,6 +684,24 @@ test('the times the Engine was off for are told as missed, and never counted or 
   fake.settings.sessions.delete(`cron_${routine.id}_1`); fake.settings.sessions.delete(`cron_${routine.id}_3`);
   [week,last,history]=await read();
   assert.deepEqual([week.routines,last.result,history.runs.length],[[],null,1],'it has not run, and its history says what it missed');
+ } finally { await fake.close(); }
+});
+
+test('a run the Engine no longer keeps says so, never that it wrote nothing, and its record is not shown as its result', async () => {
+ const fake=await twoAgents();
+ try {
+  const on=at(fake,adsProfile);
+  const {routine}=await createRoutine(on,{name:'Ads summary',prompt:'Send me a summary',schedule:'0 9 * * *'});
+  fake.settings.cronReply='Spend 806 EGP, 22 leads.';
+  await triggerRoutine(on,{id:routine.id});
+  for(const [session,found] of fake.settings.sessions) if(session.startsWith(`cron_${routine.id}_`)) found.pruned=true;
+  const {result}=await readLastResult(on,{id:routine.id});
+  assert.deepEqual([result.outcome,result.session,result.text],['gone',null,null]);
+  const [run]=(await readRoutineRuns(on,{id:routine.id})).runs;
+  assert.deepEqual([run.outcome,run.result,run.session,run.gone],['finished',null,null,true]);
+  // One that may leave its Agent asleep has fires with no session that are no loss: its record stands, as before.
+  await setRoutineOptions(on,{id:routine.id,options:{watchUrl:'https://example.com/pricing'}});
+  assert.equal((await readLastResult(on,{id:routine.id})).result.outcome,'empty');
  } finally { await fake.close(); }
 });
 
