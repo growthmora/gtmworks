@@ -151,6 +151,12 @@ export default function AllConversations({slug,company,person,tab,first,people,c
   void conversationListPage(company,next.show,choicesOf(next),null).catch(()=>null).then(found=>{ if(found&&mine===ask.current) { setAsked(next); setPage(found); setShownFor(next); } });
  },[person,company,opened,back,conversationListPage]);
  const [selected,setSelected]=useState<Set<string>|null>(null);
+ useLayoutEffect(()=>{
+  const to=after.current; after.current=undefined;
+  if(to===undefined||document.activeElement!==document.body) return;
+  const node=to==='all'?selectAll.current:to&&box.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(to)}"] .cv-open`);
+  (node||select.current||field.current)?.focus({preventScroll:true});
+ },[page,selected]);
  // The server's page read again (an archive or a restore from the sidebar or a chat's head refreshes it): the list
  // follows it, and what is asked is asked again, so a row that changed list elsewhere leaves this one.
  const [served,setServed]=useState(first);
@@ -205,15 +211,27 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  // What is on screen when an archive, a restore or an Undo is answered, not when it began (#1601).
  const latest=useRef({asked,shownFor});
  useEffect(()=>{ latest.current={asked,shownFor}; });
+ // The keyboard keeps its place when what had it leaves (#5742): Select and its bar take turns, and a row leaves with its
+ // own act. `after` names the row that has it once the list is drawn; none names Select, or the search field.
+ const select=useRef<HTMLButtonElement>(null), selectAll=useRef<HTMLButtonElement>(null), after=useRef<string>(undefined);
+ const leaving=(ids:string[],stay:boolean)=>{
+  if(selected) { after.current=''; return; }
+  const rows=[...box.current?.querySelectorAll<HTMLElement>('.cv-row')||[]];
+  const at=rows.findIndex(row=>row.contains(document.activeElement));
+  const of=rows[at]?.dataset.id;
+  if(!of||!ids.includes(of)) return;
+  after.current=stay?of:[...rows.slice(at+1),...rows.slice(0,at).reverse()].find(row=>!ids.includes(row.dataset.id!))?.dataset.id??'';
+ };
  // Archived or restored rows leave this list at once, unless it shows both; Undo, or a change from elsewhere, reads it again.
  const {archive,restore,confirm,busy:archiving}=useConversationArchive(company,(ids,nowArchived)=>{
   setSelected(null);
   const now=latest.current, list=now.shownFor.show;
+  leaving(ids,list==='both');
   if(list!=='both'&&nowArchived!==(list==='archived')) setPage(shown=>shown&&{...shown,items:shown.items.filter(item=>!ids.includes(item.id))});
   else load(now.asked);
  });
  // A deleted row leaves this list at once.
- const chatActs=useConversationDelete(company,slug,id=>setPage(shown=>shown&&{...shown,items:shown.items.filter(item=>item.id!==id)}));
+ const chatActs=useConversationDelete(company,slug,id=>{ leaving([id],false); setPage(shown=>shown&&{...shown,items:shown.items.filter(item=>item.id!==id)}); });
  const address=useConversationAddress(slug);
  // The next page extends the page it was asked after, as it is now (a row archived meanwhile stays out of it); a page
  // replaced meanwhile (a new search, filter or order, the server's page read again) is left as it is.
@@ -266,7 +284,7 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  // A selected row's menu holds the acts on the selection, the ones of its bar (#2533): the act of the list shown, over every
  // Conversation chosen, with the same Undo.
  const selectionActs:MoreMenuItem[]=[{key:archived?'restore-selected':'archive-selected',icon:archived?'restore':'archive',label:t(archived?'allConversationsRestoreSelected':'allConversationsArchiveSelected'),note:`${count(chosen.length)} ${t('allConversationsSelected')}`,run:()=>act(chosen)}];
- const row=(chat:ListedChat)=>{ const shelved=both?chat.archived:archived; const selection=!!selected?.has(chat.id); const faceName=shownName(renamed,chat.face.id,chat.face.name); return <li key={chat.id} className={`cv-row${both&&chat.archived?' is-archived':''}`}>
+ const row=(chat:ListedChat)=>{ const shelved=both?chat.archived:archived; const selection=!!selected?.has(chat.id); const faceName=shownName(renamed,chat.face.id,chat.face.name); return <li key={chat.id} data-id={chat.id} className={`cv-row${both&&chat.archived?' is-archived':''}`}>
   {selected&&<button type="button" className="sel-box" role="checkbox" aria-checked={selected.has(chat.id)} aria-label={t('allConversationsSelectOne',chat.title)} onClick={()=>toggle(chat.id)}><span>{selected.has(chat.id)&&<ShellIcon name="check"/>}</span></button>}
   <Link className="cv-open" href={`/c/${slug}/conversations/${chat.id}`}>
    <span className="cv-face" aria-hidden="true" title={faceName}><AgentFace agent={chat.face.id} name={faceName} size={28}/></span>
@@ -294,13 +312,13 @@ export default function AllConversations({slug,company,person,tab,first,people,c
    <ListFilter filters={asked.filters} counts={shownPage} people={people} onChange={filter}/>
    <ListSort sort={asked.sort} onChange={order}/>
    <span className="od-fill"/>
-   {!selected&&!both&&items.length>0&&<button type="button" className="link-btn cv-select" aria-label={t('allConversationsSelect')} onClick={()=>setSelected(new Set())}>{t('allConversationsSelectShort')}</button>}
+   {!selected&&!both&&items.length>0&&<button ref={select} type="button" className="link-btn cv-select" aria-label={t('allConversationsSelect')} onClick={()=>{ after.current='all'; setSelected(new Set()); }}>{t('allConversationsSelectShort')}</button>}
   </div>
   <FilterChips filters={asked.filters} counts={shownPage} people={people} onChange={filter}/>
   {selected&&<div className="bsel cv-sel" role="region" aria-label={t('allConversationsSelecting')}>
    <span className="bsel__n" aria-live="polite"><b className="num">{count(chosen.length)}</b> {t('allConversationsSelected')}</span>
-   <button type="button" className="link-btn" onClick={()=>setSelected(new Set(items.map(chat=>chat.id)))}>{t('allConversationsSelectAll')}</button><span className="od-fill"/>
-   <button type="button" className="btn btn--secondary btn--sm" onClick={()=>setSelected(null)}>{t('cancel')}</button>
+   <button ref={selectAll} type="button" className="link-btn" onClick={()=>setSelected(new Set(items.map(chat=>chat.id)))}>{t('allConversationsSelectAll')}</button><span className="od-fill"/>
+   <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ after.current=''; setSelected(null); }}>{t('cancel')}</button>
    <button type="button" className="btn btn--primary btn--sm" aria-busy={archiving||undefined} disabled={!chosen.length||archiving} onClick={()=>act(chosen)}><ShellIcon name={archived?'restore':'archive'}/><span>{t(archived?'allConversationsRestoreSelected':'allConversationsArchiveSelected')}</span></button>
   </div>}
   <div className="cv-body">
