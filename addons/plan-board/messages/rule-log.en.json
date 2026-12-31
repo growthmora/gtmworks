@@ -2,5 +2,6 @@
   "ruleLogTitle": "Log of “{0}”",
   "ruleLogLoading": "Loading…",
   "ruleLogNeverRan": "This automation hasn’t run yet.",
-  "ruleLogLast": "Its last {0} runs, newest first."
+  "ruleLogLast": "Its last {0} runs, newest first.",
+  "ruleLogLastOne": "Its last run."
 }
