@@ -16,3 +16,11 @@ export function exportedNames(source) {
   }
   return names;
 }
+
+/** The server actions a file defines: every export of a file whose first statement is the 'use server' directive.
+ * @param {string} source @returns {string[]} */
+export function serverActions(source) {
+  if (!source.includes('use server')) return [];
+  const [first] = ts.createSourceFile('f.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX).statements;
+  return first && ts.isExpressionStatement(first) && ts.isStringLiteral(first.expression) && first.expression.text === 'use server' ? exportedNames(source) : [];
+}

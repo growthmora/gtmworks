@@ -65,7 +65,7 @@ export const splitNetworkTests = (list, skip = []) => {
 // them all in `fast` and `node`: one missing here is found there.
 export const treeTests = ['adr-numbers', 'app-origin', 'area-specs', 'blocking-calls', 'component-imports', 'conversation-shape', 'design-values',
   'docs-entry', 'fixed-waits', 'hydrated-hook', 'license', 'member-roles', 'migration-statements', 'ordered-reads', 'plan-board-shape', 'provider-hosts',
-  'public-tree', 'react-compiler', 'react-hooks-lint', 'register', 'repository', 'route-permissions', 'screen-strings', 'secret-probe-pins',
+  'public-tree', 'react-compiler', 'react-hooks-lint', 'register', 'repository', 'route-permissions', 'screen-strings', 'secret-probe-pins', 'server-drawn',
   'spec-awaits', 'spec-setup', 'stack-ports', 'staged-migrations', 'test-hooks', 'test-ports', 'testing-doc', 'testing-flaky', 'uuid'];
 /** `./ci.sh tree`'s steps: the fast layer's quick checks of the checkout, then the tests above. */
 export const treeSteps = [...steps.filter(({ name }) => ['discovery', 'docs', 'i18n', 'stale-words', 'temporary', 'knip'].includes(name)),
