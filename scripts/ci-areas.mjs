@@ -146,8 +146,8 @@ const identityFiles = [
   // The session's cookie and token, the clients that carry it, and the gates that read it.
   /^lib\/(supabase|supabase-config|supabase-settings|browser-supabase|cookie-session|session-token|session-reaches-server|drawn-for|second-step|password|socket-person|company-reader)\.(ts|mjs)$/,
   /^lib\/(outside-assistant|outside-assistant-gate|plan-board-gate)\.(ts|mjs)$/,
-  // Roles: what each is, and the acts that give or change one. `lib/route-permissions.mjs` is not here: nearly every
-  // change to it adds a new route's row, which its own node tests hold (25 more pull requests of 560 in ten days).
+  // Roles: what each is, and the acts that give or change one. `lib/route-permissions.mjs` and its folder are not here:
+  // nearly every change to them adds a new route's row, which its own node tests hold (25 more pull requests of 560 in ten days).
   /^lib\/(member-roles|company-owners)\.mjs$/, /^addons\/plan-board\/store\/access\.mjs$/,
   /^app\/(member|add-member|invite-link|password-link)-actions\.ts$/,
 ];

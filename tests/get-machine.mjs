@@ -77,10 +77,18 @@ case "$op" in
   # The nightly backup asks for one that never stops an Agent (#4493).
   [ -z "\${GTMWORKS_BACKUP_NEVER_STOPS:-}" ] || echo 'never stops' >> "$INSTALLER_LOG"
   [ -z "\${BACKUP_FAILS:-}" ] || { echo 'The backup could not compress the archive (is the disk full?), so nothing was archived.' >&2; exit 1; }
+  # A backup into the store (#5818): the real one is proved in backup-store.test.mjs and its neighbours.
+  [ -n "\${2:-}" ] || { printf '%s %s\n' "\${BACKUP_NAME%.tgz}" "$(date +%s)" > .gtmworks-store-backup; echo "Backup: \${BACKUP_NAME%.tgz}"; exit 0; }
   # AT_BACKUP is what happens on the install while the backup copies: a Member comes back, an Agent begins working (#3079).
   [ -z "\${AT_BACKUP:-}" ] || sh -c "$AT_BACKUP"
   # BACKUP_NAME names the archive as the real installer does (gtmworks-<UTC time>Z-<pid>.tgz), for the tests that prune.
   name=\${BACKUP_NAME:-gtmworks-test.tgz}; mkdir -p "$2"; : > "$2/$name"; echo 'Copying...'; echo "Backup: $2/$name"; exit 0;;
+ store) case "$2" in
+   name) read -r address; echo "GTMWORKS_BACKUP_STORE=$address" >> .env.install;;
+   off) sed -i '/^GTMWORKS_BACKUP_STORE/d' .env.install; rm -f .gtmworks-store-backup;;
+   list) echo "\${STORE_LISTS:-The store holds no backup yet.}";;
+   fetch) [ -z "\${STORE_FAILS:-}" ] || { echo "The backup store holds no backup named $3" >&2; exit 1; }; mkdir -p "\${4%/*}"; : > "$4";;
+  esac; exit 0;;
  restore) [ -z "\${RESTORE_FAILS:-}" ] || exit 1; exit 0;;
  # The files written since a kept backup, saved before it is put back (#4451): the real one is proved in install-backup.test.mjs.
  save-since) [ -z "\${SAVE_FAILS:-}" ] || { echo 'tar: write error: No space left on device' >&2; exit 1; }

@@ -185,7 +185,7 @@ WHO
   # The board's own container is checked with its app where this install runs one.
   if [ "$sp_board" = true ] && [ -z "$(sw_containers plan-board running)" ]; then sw_say 'A Company has the Plan board on, and it does not run.' >&2; return 1; fi
   sp_cookie=
-  [ -z "$sp_person" ] || sp_cookie=$(docker run --rm --env-file .env.install --entrypoint node "${1:-$(sw_get new_release)}" "$sw_helper" session "{\"session\":\"$sp_session\",\"person\":\"$sp_person\"}") || return 1
+  [ -z "$sp_person" ] || sp_cookie=$(grep -v '^GTMWORKS_BACKUP_STORE' .env.install | docker run --rm --env-file /dev/stdin --entrypoint node "${1:-$(sw_get new_release)}" "$sw_helper" session "{\"session\":\"$sp_session\",\"person\":\"$sp_person\"}") || return 1
 }
 sw_unsign() {
   sp_signed=
