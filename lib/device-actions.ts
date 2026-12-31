@@ -37,11 +37,14 @@ export const deviceActions=named({
  revokeCompanyOutsideAssistant:()=>import('@/app/outside-assistant-actions'),
  revokeOutsideAssistant:()=>import('@/app/outside-assistant-actions'),
  saveCompanyKnowledge:()=>import('@/app/company-knowledge-actions'),
+ saveMemberNote:()=>import('@/app/member-note-actions'),
+ saveVoicePreferences:()=>import('@/app/voice-preferences-actions'),
  searchBoxConversations:()=>import('@/app/all-conversations-actions'),
  searchBoxMessages:()=>import('@/app/all-conversations-actions'),
  searchBoxPeople:()=>import('@/app/search-box-actions'),
  setAgentVisible:()=>import('@/app/agent-visibility-actions'),
  updateAddon:()=>import('@/app/addons-actions'),
+ writeSkill:()=>import('@/app/c/[slug]/[[...section]]/skill-actions'),
 });
 
 /** The actions on the list whose last argument is a form: its fields come as pairs. */

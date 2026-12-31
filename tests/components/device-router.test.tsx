@@ -49,3 +49,23 @@ test('a component\'s own change of the address asks for nothing and does not scr
  expect(state.scroll).toBe(false);
  expect(asked).toEqual([]);
 });
+
+test('a section of Settings is asked for with the frame of Settings, the Company\'s frame on the page stays, and a fragment goes on with the person', async () => {
+ router.push('/c/saltmarsh/settings?section=members'); drawn();
+ expect(asked).toEqual(['/api/screens/settings-section?slug=saltmarsh&section=members', '/api/screens/settings?slug=saltmarsh']);
+ asked = []; router.push('/c/saltmarsh/agents/a1/tools#set-h-tools'); drawn();
+ expect(asked).toEqual(['/api/screens/agent?slug=saltmarsh&agent=a1&tab=tools']);
+ expect([location.pathname, location.hash]).toEqual(['/c/saltmarsh/agents/a1/tools', '#set-h-tools']);
+});
+
+test('with no connection a page of the server\'s is waited for with this one in place, and another page asked for meanwhile is the one that opens', async () => {
+ vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+ let reached = () => {};
+ vi.stubGlobal('fetch', async (address: string) => { asked.push(address); if (address.startsWith('/api/')) return Response.json({ kind: 'screen', person: 'ana', data: { answer: 1 } });
+  await new Promise<void>(done => { reached = done; }); return new Response(null); });
+ router.push('/c/saltmarsh/numbers-of-the-server'); drawn();
+ expect(asked).toEqual(['/manifest.webmanifest']);
+ expect([state.leaving, location.pathname]).toEqual([true, home]);
+ router.push(`${home}?tab=both`); drawn(); reached(); await screenOf();
+ expect([state.leaving, location.pathname, location.search]).toEqual([false, home, '?tab=both']);
+});

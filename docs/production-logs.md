@@ -59,7 +59,8 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   Agent is an `open`) and `ms`, each step's elapsed milliseconds from the page's start: `frame` (sign-in, the Company,
   the reader's Role and its Agents' looks), `reads` (the section's own database reads too, asked beside the frame's), `firstByte` (the page is drawn and its first bytes
   leave) and `done`. No step reads the Engine: each part it backs is its own request from the browser afterwards, at
-  most four at once (ADR 0030). The target is `firstByte` under 500 ms at p95 on the production install.
+  most four at once (ADR 0030). The target is `firstByte` under 500 ms at p95 on the production install. The Device app
+  asks for what Settings shows (`GET /api/screens/settings-section`) and opens no page of the server's, so it writes none (#5793).
 - `"event":"reads_together"`: one line per request that carried several of a page's reads (`GET /api/reads`, #4510), written
   once its answer has gone. The reads the parts of a page ask within 10 ms of each other go as this one request
   (`lib/together.mjs` lists which); a read asked alone keeps its own route and writes no such line. Fields: `ms` (the whole

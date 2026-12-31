@@ -1,5 +1,6 @@
 import { test, expect, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
+import { opensNotFound } from './doors';
 import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
 import { asAdmin } from './slow-reads';
@@ -91,8 +92,8 @@ test('the rail\'s Agents lists the Agents; a tile opens the Agent\'s page, whose
   await expect(main.getByRole('tablist',{name:'Scout Two’s page'})).toBeVisible();
   expect(await main.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(0);
   // A tab that does not exist, or an Agent of no page, is not found.
-  expect((await page.request.get(`/c/pq-learning/agents/${scout.id}/nope`)).status()).toBe(404);
-  expect((await page.request.get(`/c/pq-learning/agents/${randomUUID()}`)).status()).toBe(404);
+  await opensNotFound(page,`/c/pq-learning/agents/${scout.id}/nope`);
+  await opensNotFound(page,`/c/pq-learning/agents/${randomUUID()}`);
  } finally { await cleanup(made); }
 });
 
@@ -146,7 +147,7 @@ test('a Viewer sees only the Agents they work with, reads their pages, and is of
   await expect(list.getByRole('link',{name:/^Hidden/})).toHaveCount(0);
   await expect(page.getByRole('link',{name:/for an agent/})).toHaveCount(0);
   // An Agent they don't work with has no page for them, even at its address.
-  expect((await page.request.get(`/c/pq-learning/agents/${hidden.id}`)).status()).toBe(404);
+  await opensNotFound(page,`/c/pq-learning/agents/${hidden.id}`);
   await page.goto(`/c/pq-learning/agents/${shown.id}/settings`);
   await expect(page.getByRole('link',{name:'Talk to Shown'})).toHaveCount(0);
   const settings=page.getByRole('tabpanel',{name:'Settings'});

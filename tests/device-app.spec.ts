@@ -82,7 +82,7 @@ test('with the switch on, All conversations opens in the frame and works, with n
  for(const file of files) { expect(file).toMatch(/-[\w-]{8}\.(js|css)$/); expect((await page.request.get(file)).headers()['cache-control']).toContain('immutable'); }
 });
 
-test('a press on Settings opens the server\'s page in the same window, and Back returns; the switch there turns it on and off',async({page,context})=>{
+test('a press on a page that has not moved opens the server\'s in the same window, and Back returns; the switch in Settings turns the app on and off',async({page,context})=>{
  await conversations();
  await signIn(page,'omar@example.com','/c/pq-learning/settings?section=account');
  const device=page.getByRole('switch',{name:'Device app'});
@@ -94,11 +94,12 @@ test('a press on Settings opens the server\'s page in the same window, and Back 
  await expect(rows(page)).toHaveCount(8);
  expect(await drawnBy(page)).toBe('device');
  const asked=pagesAsked(page);
- await page.getByRole('link',{name:'Settings',exact:true}).first().click();
- await expect(page).toHaveURL(/\/c\/pq-learning\/settings/);
- await expect(page.getByRole('heading',{name:'Settings'}).first()).toBeAttached();
+ const chats=`/c/pq-learning/team/${lead}`;
+ await page.locator('.shell-rail').getByRole('link',{name:'Chats',exact:true}).click();
+ await expect(page).toHaveURL(chats);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible();
  expect(await drawnBy(page)).toBe('server');
- expect(asked.filter(path=>!path.startsWith('part of '))).toEqual(['/c/pq-learning/settings']);
+ expect(asked.filter(path=>!path.startsWith('part of '))).toEqual([chats]);
  expect(context.pages()).toHaveLength(1);
  await page.goBack();
  await expect(page).toHaveURL(new RegExp(`${home}$`));

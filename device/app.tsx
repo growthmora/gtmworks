@@ -3,10 +3,9 @@ import { CompanyFrame } from '@/app/company-frame';
 import ErrorPage from '@/app/error';
 import NotFound from '@/app/not-found';
 import { WindowParts } from '@/app/window-parts';
-import { movedScreens } from '@/lib/device-screens.mjs';
 import { AddressContext, NotFoundError, type Address } from './next-navigation';
 import { never } from './reads';
-import { committed, follow, written, type State } from './router';
+import { committed, follow, followSteps, written, type State } from './router';
 import { screens } from './screens';
 
 /** What Next draws in a page's place when it throws: "not found", or the error page, until the person goes to another page or
@@ -23,11 +22,11 @@ class Boundary extends Component<{at:string,children:ReactNode},{error:Error|nul
 }
 
 function Drawn({place,reads}:State) {
- const frame=use(reads.frame), screen=use(reads.screen);
- if(!frame||!screen) return <NotFound/>;
+ const frame=use(reads.frame), around=reads.around&&use(reads.around), screen=use(reads.screen);
+ if(!frame||!screen||reads.around&&!around) return <NotFound/>;
  const Screen=screens[place.screen];
  // A Company's frame stays from page to page of it, as its layout on the server does; a page is its own at each path.
- return <CompanyFrame key={place.slug} person={frame.person} frame={frame.data}><Screen key={place.pathname} slug={place.slug} person={screen.person} data={screen.data}/></CompanyFrame>;
+ return <CompanyFrame key={place.slug} person={frame.person} frame={frame.data}><Screen key={place.pathname} slug={place.slug} person={screen.person} data={screen.data} around={around?.data}/></CompanyFrame>;
 }
 
 export function DeviceApp({first,at}:{first:State,at:number}) {
@@ -36,12 +35,13 @@ export function DeviceApp({first,at}:{first:State,at:number}) {
  // In the order Next does it: the browser's address first, so an effect of the page reads the new one.
  useInsertionEffect(()=>{ committed(state); written(state); },[state]);
  useLayoutEffect(()=>follow(setState),[]);
+ useEffect(followSteps,[]);
  useEffect(()=>{
   if(!state.scroll) return;
   const named=state.hash&&document.getElementById(decodeURIComponent(state.hash.slice(1)));
   if(named) named.scrollIntoView(); else window.scrollTo(0,0);
  },[state]);
  const {pathname,search,place}=state;
- const address=useMemo<Address>(()=>({pathname,search:new URLSearchParams(search),params:{slug:place.slug},segments:movedScreens[place.screen].path.split('/')}),[pathname,search,place]);
+ const address=useMemo<Address>(()=>({pathname,search:new URLSearchParams(search),params:{slug:place.slug},segments:place.pathname.split('/').slice(3)}),[pathname,search,place]);
  return <AddressContext value={address}><WindowParts at={at}><Boundary at={place.pathname}><Drawn {...state}/></Boundary></WindowParts></AddressContext>;
 }

@@ -6,8 +6,8 @@ import { Inbox } from 'lucide-react';
 import Page from '@/app/page-frame';
 import { pageAlert } from '@/lib/page-alert.mjs';
 import Home from './home';
-import Skills, { skillsHead } from './skills';
-import Library from './library';
+import { SkillsView } from './skills-screen';
+import { LibraryView } from './library-screen';
 import Board from './board';
 import { boardPath, boardScreen } from './board-screen-read';
 import { WorkTabs } from '@/app/work-tabs';
@@ -45,13 +45,11 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
    people={{slug}}/>}</main></Page>;
  }
  if(address==='skills') {
-  const {person,data}=drawnFrom(await skillsScreen({slug,add:asked.add!==undefined,asked})), title=t('skills');
-  const head=skillsHead({slug,title,canAdd:data.canAdd,adding:data.adding});
-  return <Page title={title} crumbs={head.crumbs} actions={head.actions}><main className="content"><Skills person={person} slug={slug} read={data}/></main></Page>;
+  const {person,data}=drawnFrom(await skillsScreen({slug,add:asked.add!==undefined,asked}));
+  return <SkillsView slug={slug} person={person} data={data}/>;
  }
  if(address==='library') {
-  const {data}=drawnFrom(await libraryScreen({slug,asked}));
-  return <Page title={t('library')}><main className="content"><Library key={data.company} slug={slug}/></main></Page>;
+  return <LibraryView slug={slug} data={drawnFrom(await libraryScreen({slug,asked})).data}/>;
  }
  const {data:{section}}=drawnFrom(await sectionScreen({slug,section:address,asked}));
  const title=t(sections[section]);
