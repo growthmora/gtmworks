@@ -39,6 +39,10 @@
 .gw .step__said { flex: 0 1 auto; }
 .gw .step__subject { flex: 1 1 0; color: var(--gw-text-1); }
 .gw .step__subject--code { font-family: var(--gw-font-mono); font-size: var(--gw-fs-sm); }
+/* A file's folder, then its name (app/run-steps.tsx): the name gives way, and the folder only where it would leave the name too little. */
+.gw .step__subject--file { display: flex; }
+.gw :is(.step__folder, .step__name) { flex: 0 1 auto; min-width: 0; overflow: clip visible; text-overflow: ellipsis; }
+.gw .step__folder { flex: none; max-width: calc(100% - 12ch); }
 .gw .step__state--fail { flex: none; color: var(--gw-danger-text); }
 @media (hover: hover) { .gw :is(.step__open, .steps__more):hover { background: var(--gw-bg-hover); } .gw .steps__more:hover { background: none; color: var(--gw-text-1); } }
 /* A thought (#1487): the start of it on one line, which gives its place to the whole text once opened, the chevron staying where it was. */

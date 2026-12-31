@@ -20,9 +20,10 @@ terminal:
   # its own folder of the work folder (#2396, lib/engine/gtmworks-plugin/generated.py), and the Skill or the saved answer
   # Hermes told an Agent to open, before the tool call that names it (told_files.py). Nothing else of the Engine's disk is.
   ssh_sync_files: false
-  # Nor does a value of an Agent's own `.env` go with a command (ADR 0018): since v1 Hermes sends the ones a Skill says it
-  # needs into an ssh sandbox, where every Agent of the Company works and which holds no key.
-  ssh_passthrough_env: false
+  # A Skill's own key goes with its Agent's commands (ADR 0114): Hermes sends the names a Skill the Agent opened says it
+  # needs, each with the Agent's own value, and none that is a model's or a tool's of its own. engine-ssh.sh leaves out what
+  # gtmworks keeps beside them.
+  ssh_passthrough_env: true
 # The tools every Agent gets, held once (ADR 0040): the Run API's platform, `cli`, the platform a board worker and a team
 # chat turn use, and `cron`, a Routine's run (#1355), name the same fixed list (lib/agent-toolsets.mjs, managedPlatforms
 # and everyAgentGets), sub-agents included, with gtmworks's own plugin's toolset beside it. The plugin registers its tool on the main Agent's profile only, so naming its

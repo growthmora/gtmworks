@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { commandInvocationText, skillInvocationText, writesMessage } from '../lib/skill-invocation.mjs';
+import { commandInvocationText, routineAskedText, skillInvocationText, writesMessage } from '../lib/skill-invocation.mjs';
 import { blueprintMessage, learnMessage, planMessage, skillMessage } from './fake-hermes-socket/words.mjs';
 
 // A Skill run from "/" (#1490) is stored by the Engine as the Skill's whole expanded message (the probe's line 5.9); its
@@ -75,3 +75,41 @@ test('/goal with words and /blueprint with a name write a message; a goal\'s con
  for(const arg of ['morning-brief','morning-brief @file:notes.md']) assert.equal(writesMessage('/blueprint',arg),true,arg);
  for(const arg of ['','morning-brief time=08:00']) assert.equal(writesMessage('/blueprint',arg),false,arg);
 });
+
+// A Routine's run's first message, as the pinned Engine stored it (the install job asks the Engine to build such messages
+// again, scripts/check-engine-cron-prompt.py): a plain Routine, one with a Skill, one whose Skill is gone, and one with a
+// script that also reads another Routine's last output.
+const runs=JSON.parse(readFileSync('tests/fixtures/routine-run-asked.json','utf8'));
+
+test('a Routine\'s run shows what was asked, without the Engine\'s own instruction, time and Skill text, and keeps what the run was given',()=>{
+ assert.equal(routineAskedText(runs.plain),'REPLY The plain report is ready.');
+ assert.equal(routineAskedText(runs.skill),'REPLY The shaped report is ready.');
+ assert.equal(routineAskedText(runs.gone),'REPLY Ready without it.');
+ const given=routineAskedText(runs.script);
+ assert.match(given,/^## Output from job '\w+'\n[\s\S]+\n## Script Output\n[\s\S]+spend=806 leads=22[\s\S]+\n\nREPLY The numbers are in\.$/);
+ assert.ok(runs.script.endsWith(given),'nothing after the time line is touched');
+});
+
+test('a Routine\'s run with Skills and no words of its own names each Skill, as a chat draws it',()=>{
+ // As stored, and as the run page reads a message: trimmed.
+ for(const read of [text=>text,text=>text.trim()]) {
+  assert.equal(routineAskedText(read(runs.skillAlone)),'/report-shape');
+  assert.equal(routineAskedText(read(runs.twoSkillsAlone)),'/report-shape /channel-check');
+ }
+ // A header worded another way is no name read with certainty.
+ const other=runs.skillAlone.replace('The full skill content is loaded below.','Its content is below.');
+ assert.equal(routineAskedText(other),other);
+});
+
+test('any other text of a run is shown whole',()=>{
+ const hint=runs.plain.slice(0,runs.plain.indexOf('[CURRENT RUN TIME'));
+ const seam=`\n\nThe user has provided the following instruction alongside the skill invocation: ${hint}`;
+ for(const text of ['Write the report',`Explain this: ${runs.plain}`,
+  // A later Engine that words its instruction or its time line another way.
+  runs.plain.replace('scheduled cron job','scheduled job'),runs.skill.replace('Just produce','Produce'),runs.plain.replace('[CURRENT RUN TIME:','[RUN TIME:'),
+  // The seam twice, in the Skill's text or in the words: which one is the Engine's cannot be told.
+  runs.skill.replace('Put the totals first',`${seam}Put the totals first`),`${runs.skill}${seam}again`,
+  // Nothing after the time line: never an empty box.
+  runs.plain.slice(0,runs.plain.indexOf('REPLY')).trim()]) assert.equal(routineAskedText(text),text);
+});
+

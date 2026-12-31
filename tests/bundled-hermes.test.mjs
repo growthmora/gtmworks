@@ -130,7 +130,7 @@ test('an Engine publishes no host port, joins its install network and its work n
  // is lib/agent-toolsets.mjs's, its test holds the two together. The tools ADR 0018 keeps out of the Engine's own
  // container (#871) are pinned too, so a write from the Owner's Hermes dashboard turns none of them on. The board (kanban)
  // and Hermes's connections tool are not among them: every Agent gets them (spec #831, #1133).
- assert.deepEqual(managed,{terminal:{backend:'ssh',ssh_host:'sandbox',ssh_user:'pn',ssh_port:2222,ssh_key:'/opt/data/ssh/id_ed25519',ssh_sync_files:false,ssh_passthrough_env:false},
+ assert.deepEqual(managed,{terminal:{backend:'ssh',ssh_host:'sandbox',ssh_user:'pn',ssh_port:2222,ssh_key:'/opt/data/ssh/id_ed25519',ssh_sync_files:false,ssh_passthrough_env:true},
   platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets],cron:[...managedToolsets],webhook:[...eventToolsets]},
   known_plugin_toolsets:{webhook:['gtmworks']},
   approvals:{unattended_mode:'approve',single_query_mode:'approve',cron_mode:'approve',tools:{browser_exec:'deny',browser_cdp:'deny',browser_dialog:'deny'}},

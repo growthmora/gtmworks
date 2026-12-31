@@ -10,6 +10,9 @@ import { i18n } from '@/lib/i18n.mjs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
+// The New task form's code is fetched when it is first drawn (lib/later). Loaded here, before any press: on a busy runner
+// that first load alone can outlast the second the form is waited for below.
+import '@/app/c/[slug]/[[...section]]/new-card';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/work/kanban', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: ({ prefetch: _prefetch, scroll: _scroll, ...props }: ComponentProps<'a'> & { prefetch?: unknown, scroll?: unknown }) => <a {...props}/> }));

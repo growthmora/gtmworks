@@ -27,7 +27,7 @@ export function SavedViewsMenu({ views, close, save, apply, rename, update, remo
    <div className="menu__label" id={`${id}-saved`}>{t('sbViewSaved')}</div>
    {views.map(view => <div key={view.id} className="sb-savedview">
     <button type="button" className="menu__item sb-savedview__apply" role="menuitem" title={view.name} onClick={() => act(() => apply(view.id))}>
-     <span className="menu__t od-truncate" dir="auto">{view.name}</span>
+     <span className="menu__t" dir="auto">{view.name}</span>
     </button>
     <button type="button" className="menu__item sb-savedview__act" role="menuitem" aria-label={t('sbViewSavedRenameNamed', view.name)} title={t('sbViewSavedRenameNamed', view.name)} onClick={() => act(() => rename(view))}>
      <ShellIcon name="pencil"/>

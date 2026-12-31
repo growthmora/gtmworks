@@ -1,6 +1,7 @@
 {
   "viewMap": "Map",
   "mapRole": "map",
+  "mapNoTiles": "The map can’t be loaded right now.",
   "mapZoom": "Zoom",
   "mapZoomIn": "Zoom in",
   "mapZoomOut": "Zoom out",

@@ -11,6 +11,12 @@ import type { ConversationMessage } from '@/lib/conversations';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
+// The bell loads the Plan board's words for a notification when it first shows one (app/plan-notes.ts). Loaded here: on a
+// busy runner that first load alone can outlast the second the bell's lines are waited for below.
+import '@/addons/plan-board/public/page/note-words.js';
+import '@/addons/plan-board/messages/notifications.en.json';
+import '@/addons/plan-board/messages/agent.en.json';
+import '@/addons/plan-board/messages/board.en.json';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));

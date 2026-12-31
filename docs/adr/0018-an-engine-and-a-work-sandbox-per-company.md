@@ -1,5 +1,5 @@
 ---
-status: accepted, partly superseded by ADR 0020, amended by ADR 0032
+status: accepted, partly superseded by ADR 0020, amended by ADR 0032 and ADR 0114
 date: 2026-11-19
 ---
 
@@ -8,6 +8,8 @@ date: 2026-11-19
 Omar's decisions of 2026-11-19. Not built yet: the spec that builds it follows this record. It supersedes, where they conflict, [ADR 0010](0010-hermes-ships-inside-the-gtmworks-install-and-is-the-engine.md) (one bundled Hermes for the whole install), [ADR 0014](0014-one-hermes-profile-per-company.md) (terminal, file, code and desktop tools always off, Agent levels, the sign-in rules), [ADR 0016](0016-the-engine-profile-is-the-agent.md) (its Sign-in section) and [ADR 0017](0017-hermes-keeps-skills-knowledge-rules-steps-and-usage.md) ("One Hermes" as one per install). Everything else in ADR 0008 to 0017 still holds: Hermes ships inside the install unmodified, an Agent is an Engine profile, and gtmworks stores nothing the Engine keeps.
 
 [ADR 0032](0032-a-fixed-size-work-disk-per-company-made-by-a-one-off-privileged-helper.md) amends it for one exception: each Company's work sandbox writes only to a work disk of a fixed size, which a one-off privileged helper with no network makes and mounts, then exits.
+
+[ADR 0114](0114-a-skills-own-key-goes-with-its-agents-commands.md) amends it for another: a Skill's own key goes into the sandbox with its Agent's commands.
 
 [ADR 0020](0020-full-power-first-limits-only-after-a-real-problem.md): full power first. An Agent may publish and spend when a Member asks, with no Approval first; apps come with all their tools; `delegation` and `connections` are on. The tools that run inside the Engine's container stay off.
 

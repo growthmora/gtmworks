@@ -11,6 +11,8 @@ Numbering: written as ADR 0038, a number [a Card's Business line is its Engine t
 
 Omar's decision of 2026-11-29 (spec #1019, ticket #1021): a command MCP server that needs an API key, a service-account file or a Page token must be connectable from the apps sheet, and its key must never be left on a command line or on the Company's work disk. This record keeps [ADR 0024](0024-command-mcp-servers-run-in-the-work-sandbox.md)'s route and changes its consequence that "the sandbox … holds no key": a running server's keys are now in the sandbox's memory. It is reversible.
 
+> Since 2026-12-31 ([ADR 0114](0114-a-skills-own-key-goes-with-its-agents-commands.md)) the sandbox's sshd takes every name its Engine sends, not `GTMW_KEY_*` alone, and the Engine's `ssh` decides which go.
+
 ## Context
 
 - [ADR 0024](0024-command-mcp-servers-run-in-the-work-sandbox.md) runs any command server in the Company's work sandbox, over the Engine's own `ssh` route, and the Engine profile is the only record ([ADR 0016](0016-the-engine-profile-is-the-agent.md), [ADR 0021](0021-any-remote-mcp-server-and-every-app-with-all-its-tools.md)). Its card took a command and arguments only, so Odoo, Google Analytics and the Meta Page — each a ready-made server that needs a key to start — could not be connected. A key in an argument would be on a command line in the Engine's container and in the sandbox; a key in the work folder would be on the Company's disk for every Agent and every backup.

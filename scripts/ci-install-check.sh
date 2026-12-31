@@ -72,6 +72,21 @@ docker run --rm -i --network none -v "$PWD/lib/engine/gtmworks-plugin:/opt/herme
 docker run --rm --network none -e HERMES_HOME=/tmp/store -v "$PWD/lib/engine/gtmworks-plugin:/opt/hermes/plugins/gtmworks:ro" \
   -v "$PWD/scripts/check-engine-store.py:/check.py:ro" --entrypoint /bin/sh "$engine_image" \
   -ec 'mkdir -p "$HERMES_HOME"; cd /opt/hermes; .venv/bin/python /check.py make; .venv/bin/python /check.py walk' || fail "the plugin reads the pinned Engine's session store"
+# A Routine's run page leaves out the words the Engine writes around what was asked: the pinned Engine builds a run's message
+# plain, with a Skill, with a Skill that is gone, with a script and with Skills alone, and the page's own function reads each
+# back to the words, or to the Skills' names where the job has no words.
+docker run --rm --network none -e HERMES_HOME=/tmp/cron -v "$PWD/scripts/check-engine-cron-prompt.py:/check.py:ro" \
+  --entrypoint /bin/sh "$engine_image" -ec 'mkdir -p "$HERMES_HOME"; cd /opt/hermes; exec .venv/bin/python /check.py' \
+  | node --input-type=module -e '
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { routineAskedText } from "./lib/skill-invocation.mjs";
+const built = JSON.parse(readFileSync(0, "utf8").trim().split("\n").at(-1));
+const words = "Write the weekly report";
+for (const name of ["plain", "skill", "gone"]) assert.equal(routineAskedText(built[name]), words, name);
+assert.match(routineAskedText(built.script), /^## Script Output\n[\s\S]*spend=806[\s\S]*Write the weekly report$/);
+assert.equal(routineAskedText(built.alone.trim()), "/report-shape /channel-check");
+' || fail "a Routine's run page leaves out the pinned Engine's own words"
 # A ChatGPT sign-in from Settings adds its account (#618): the cont-init hook patches the dashboard's device-code save.
 # In a throwaway container of the pinned image the hook runs twice, and the save the worker calls keeps a second account
 # beside the first, renews an account signed in again in place (same id), removes the second alone with the first still

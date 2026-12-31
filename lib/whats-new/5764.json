@@ -1,0 +1,8 @@
+{
+ "issue": 5764,
+ "date": "2026-12-31",
+ "en": {
+  "title": "The Plan board’s map says when it can’t load",
+  "body": "When the map service can’t be reached, the map now says so instead of showing broken pictures."
+ }
+}

@@ -1,0 +1,8 @@
+{
+ "issue": 5763,
+ "date": "2026-12-31",
+ "en": {
+  "title": "A long view name no longer hides its buttons",
+  "body": "A saved view with a long one-word name can be renamed, updated and deleted again."
+ }
+}

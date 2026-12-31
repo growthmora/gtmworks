@@ -135,7 +135,7 @@ A folder of one Agent's own folder of the Work sandbox, opened as one of the Eng
 _Avoid_: workspace, folder (for the project itself), Business line
 
 **Work sandbox**:
-A Company's own machine for its Agents' work: commands, files, code, a Screen with a browser, and video rendering. Every Agent of the Company works in the same one, so anything in it can be seen by any Member who talks to any of the Company's Agents. It holds no key of gtmworks's own; a command server that has keys keeps them in its memory under the names the server reads, for as long as it runs (ADR 0061). From inside it nothing of another Company, of the Engine or of the install can be reached; it reaches the internet only.
+A Company's own machine for its Agents' work: commands, files, code, a Screen with a browser, and video rendering. Every Agent of the Company works in the same one, so anything in it can be seen by any Member who talks to any of the Company's Agents. It holds no key of gtmworks's own; a command server that has keys keeps them in its memory under the names the server reads, for as long as it runs (ADR 0061), and a Skill's own key goes with its Agent's commands (ADR 0114). From inside it nothing of another Company, of the Engine or of the install can be reached; it reaches the internet only.
 _Avoid_: container, VM, workspace, environment
 
 **Screen**:
