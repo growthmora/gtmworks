@@ -307,7 +307,7 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
  });
  // "Change time" puts the cursor in its form's first field, as Edit and How it runs do (#5475): the form opens at the end of
  // the row, so it is brought into sight whole, its Save too. Only here: a form that holds these fields keeps its own cursor.
- // A finished one's Delete asks first, the cursor on Cancel.
+ // A finished repeating one's Delete asks first, the cursor on Cancel.
  useEffect(()=>{
   if(!editing) return;
   const first=document.getElementById(`${idPrefix}-e-${routine.id}-kind`) as HTMLSelectElement|null;
@@ -332,8 +332,9 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
    if(onChanged) onChanged(); else redraw.inPlace();
   });
  };
- // One that made its last run is over (the Engine's `completed`), and the Engine turns none of those on again.
- const done=routine.state==='completed';
+ // One that made its last run is over (the Engine's `completed`), and is not switched on again. A one-time one takes a
+ // new time, which starts it again; a repeating one only goes.
+ const done=routine.state==='completed', ended=done&&routine.schedule.kind!=='once';
  const next=done?t('routineDoneNext'):routine.on&&routine.nextRunAt?t(routine.startsAfter?'routineNextLatest':'routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
  const last=routine.lastRunAt?t(routine.lastStatus==='failed'?'routineLastFailed':routine.lastStatus==='unsent'?'routineLastUnsent':'routineLast',whenOf(t,locale,routine.lastRunAt,routine.timezone,at)):'';
  // What the Routine looks at first (#4204): in sight on the closed row when the look failed or could not be read.
@@ -364,8 +365,8 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
     <button type="button" className="link-btn rt-last" aria-expanded={!!lastResult} aria-controls={lastResult?`${id}-last`:undefined} aria-label={lastResult?undefined:t('routineLastResultLabel',title)} onClick={()=>void showLast()}>{lastResult?t('routineLastResultHide'):t('routineLastResult')}</button>
     <button type="button" className="link-btn rt-runs-btn" aria-expanded={!!lastRuns} aria-controls={lastRuns?`${id}-runs`:undefined} aria-label={lastRuns?undefined:t('routineEarlierRunsLabel',title)} onClick={()=>void showRuns()}>{lastRuns?t('routineEarlierRunsHide'):t('routineEarlierRuns')}</button>
     {canManage&&!editingText&&<button type="button" className="link-btn rt-edit" ref={editButton} {...whileSaving(pending)} aria-label={t('routineEditLabel',title)} onClick={()=>{ if(pending) return; setEditing(false); setTuning(false); setEditingText(true); }}>{t('routineEdit')}</button>}
-    {/* The Engine refuses a new time for a finished one, and how it runs would act on no run: only its removal is offered. */}
-    {canManage&&!editing&&<button type="button" className={`link-btn ${done?'rt-remove':'rt-change'}`} ref={changeButton} {...whileSaving(pending)} aria-label={t(done?'routineDeleteLabel':'routineChangeLabel',title)} onClick={()=>{ if(pending) return; setEditingText(false); setTuning(false); setEditing(true); }}>{t(done?'routineDelete':'routineChange')}</button>}
+    {/* How it runs would act on no run of a finished one, and a finished repeating one takes no new time. */}
+    {canManage&&!editing&&<button type="button" className={`link-btn ${ended?'rt-remove':'rt-change'}`} ref={changeButton} {...whileSaving(pending)} aria-label={t(ended?'routineDeleteLabel':'routineChangeLabel',title)} onClick={()=>{ if(pending) return; setEditingText(false); setTuning(false); setEditing(true); }}>{t(ended?'routineDelete':'routineChange')}</button>}
     {canManage&&!done&&!tuning&&<button type="button" className="link-btn rt-tune" ref={tuneButton} {...whileSaving(pending)} aria-label={t('routineOptionsLabel',title)} onClick={()=>{ if(pending) return; setEditingText(false); setEditing(false); setTuning(true); }}>{t('routineOptions')}</button>}</span>
    {canManage?<span className="rt-chat">
      <button type="button" className="switch" role="switch" aria-checked={routine.toTeamChat} aria-label={t('routineToTeamChatLabel',title)} aria-describedby={`${id}-chat-d`} {...whileSaving(pending)} onClick={()=>act('deliver',{routine:routine.id,toTeamChat:!routine.toTeamChat})}/>
@@ -375,10 +376,10 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
     onChanged={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/>}
    {tuning&&!done&&<RoutineOptionsForm t={t} company={company} agent={agent} agentName={agentName} routine={routine} idPrefix={`${idPrefix}-o-${routine.id}`} onClose={closeTuning}
     onChanged={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/>}
-   {editing&&done&&<span className="panel-form__row panel-form__row--end">
+   {editing&&ended&&<span className="panel-form__row panel-form__row--end">
     <button type="button" className="btn btn--secondary btn--sm" id={`${idPrefix}-e-${routine.id}-keep`} {...whileSaving(pending)} onClick={()=>{ if(!pending) closeChange(); }}>{t('routineCancel')}</button>
     <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} aria-label={t('routineDeleteLabel',title)} onClick={()=>{ if(!pending) act('delete',{routine:routine.id},()=>toast(t('routineDeleted',title))); }}>{t('routineDelete')}</button></span>}
-   {editing&&!done&&<SchedulePicker t={t} idPrefix={`${idPrefix}-e-${routine.id}`} initial={routine.schedule.kind==='once'&&routine.nextRunAt?onceFormOf(routine.nextRunAt):formOf(routine.schedule.expr)} busy={pending} submitLabel={t('routineSave')}
+   {editing&&!ended&&<SchedulePicker t={t} idPrefix={`${idPrefix}-e-${routine.id}`} onlyOnce={done} initial={done?null:routine.schedule.kind==='once'&&routine.nextRunAt?onceFormOf(routine.nextRunAt):formOf(routine.schedule.expr)} busy={pending} submitLabel={t('routineSave')}
     onCancel={closeChange} onSubmit={form=>act('change',{routine:routine.id,schedule:cronOf(form),timezone:routine.timezone},()=>{ closeChange(); toast(t('routineSaved')); })}
     onDelete={()=>act('delete',{routine:routine.id},()=>toast(t('routineDeleted',title)))} deleteLabel={t('routineDeleteLabel',title)}/>}
    {lastResult?.state==='unread'&&lastResult.older?<span className="rt-result" id={`${id}-last`}><AgentsOlder company={company} onUpdated={layLast}/></span>:lastResult&&<LastResult t={t} id={`${id}-last`} agent={agent} routine={routine.id} title={title} read={lastResult} timezone={routine.timezone} now={now} canWrite={canWrite}/>}
@@ -394,8 +395,8 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
 // a changed one keeps the zone it runs in, so the time the form shows (read in that zone) is the time it keeps.
 // A sentence read in the Agent's details that does not say fully when (#205) opens it filled with what it did say.
 const dayOf=(at:Date)=>`${at.getFullYear()}-${String(at.getMonth()+1).padStart(2,'0')}-${String(at.getDate()).padStart(2,'0')}`;
-export function SchedulePicker({t,idPrefix,initial,busy,submitLabel,onSubmit,onCancel,onDelete,deleteLabel,children,footer,check,className=''}:{t:T,idPrefix:string,initial:ScheduleForm|ScheduleDraft|null,className?:string,busy:boolean,submitLabel:string,onSubmit:(form:ScheduleForm)=>void,onCancel:()=>void,onDelete?:()=>void,deleteLabel?:string,children?:React.ReactNode,footer?:React.ReactNode,check?:()=>boolean}) {
- const [kind,setKind]=useState<ScheduleForm['kind']>(initial?.kind??'daily');
+export function SchedulePicker({t,idPrefix,initial,busy,submitLabel,onSubmit,onCancel,onDelete,deleteLabel,children,footer,check,onlyOnce,className=''}:{t:T,idPrefix:string,initial:ScheduleForm|ScheduleDraft|null,className?:string,busy:boolean,submitLabel:string,onSubmit:(form:ScheduleForm)=>void,onCancel:()=>void,onDelete?:()=>void,deleteLabel?:string,children?:React.ReactNode,footer?:React.ReactNode,check?:()=>boolean,onlyOnce?:boolean}) {
+ const [kind,setKind]=useState<ScheduleForm['kind']>(onlyOnce?'once':initial?.kind??'daily');
  const [dow,setDow]=useState(initial?.kind==='weekly'?initial.dow??1:1);
  const [time,setTime]=useState(initial&&initial.kind!=='hourly'&&'h' in initial&&initial.h!==undefined?`${String(initial.h).padStart(2,'0')}:${String(initial.m??0).padStart(2,'0')}`:'09:00');
  // A one-time run (#3707): a day on the person's own calendar, tomorrow unless one was given; a moment already past is
@@ -418,7 +419,7 @@ export function SchedulePicker({t,idPrefix,initial,busy,submitLabel,onSubmit,onC
   <div className="rt-when">
    <div className="rt-field"><label className="rt-field__l" htmlFor={`${idPrefix}-kind`}>{t('routineWhen')}</label>
     <select className="set-input" id={`${idPrefix}-kind`} value={kind} onChange={event=>setKind(event.target.value as ScheduleForm['kind'])}>
-     <option value="daily">{t('routineDaily')}</option><option value="weekly">{t('routineWeekly')}</option>{initial?.kind==='monthly'&&<option value="monthly">{t('routineMonthly')}</option>}<option value="hourly">{t('routineHourly')}</option><option value="once">{t('routineOnceKind')}</option></select></div>
+     {!onlyOnce&&<><option value="daily">{t('routineDaily')}</option><option value="weekly">{t('routineWeekly')}</option>{initial?.kind==='monthly'&&<option value="monthly">{t('routineMonthly')}</option>}<option value="hourly">{t('routineHourly')}</option></>}<option value="once">{t('routineOnceKind')}</option></select></div>
    {kind==='once'&&<div className="rt-field"><label className="rt-field__l" htmlFor={`${idPrefix}-date`}>{t('routineDate')}</label>
     <input className="set-input" type="date" id={`${idPrefix}-date`} required value={date} aria-invalid={past} aria-describedby={past?`${idPrefix}-past`:undefined} onChange={event=>{ setDate(event.target.value); setPast(false); }}/></div>}
    {kind==='weekly'&&<div className="rt-field"><label className="rt-field__l" htmlFor={`${idPrefix}-day`}>{t('routineDay')}</label>

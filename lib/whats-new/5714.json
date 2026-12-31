@@ -1,0 +1,5 @@
+{
+ "issue": 5714,
+ "date": "2026-12-31",
+ "en": { "title": "Run a finished one-time routine again", "body": "A one-time routine that has made its run keeps Change time. Set a new day and time and it runs again." }
+}

@@ -809,6 +809,26 @@ def routine_after_of(profile: str = Query(min_length=1, max_length=64)):
         return {"after": routine_after.After(routine_after.Engine(), profile).rows()}
 
 
+class _Again(BaseModel):
+    at: str = Field(min_length=1, max_length=40)
+
+
+# A one-time Routine set to run again, as the Engine's own `cron resume <job> --at <time>` does (cron/jobs.py rearm_oneshot): its
+# routes refuse a new time for a finished job and offer no other way. It refuses a repeating one, a time gone by and a live run.
+@router.post("/routine-again/{job}")
+def routine_again(job: str, body: _Again, profile: str = Query(min_length=1, max_length=64)):
+    if not look_store.JOB.match(job):
+        raise HTTPException(status_code=422, detail="a Routine is named")
+    from hermes_cli.web_server_cron import _mutate_cron_for_profile
+    try:
+        again = _mutate_cron_for_profile(profile, "rearm_oneshot", job, body.at)
+    except ValueError as refused:
+        raise HTTPException(status_code=400, detail=str(refused)) from None
+    if not again:
+        raise HTTPException(status_code=404, detail="no such Routine")
+    return again
+
+
 # How a Routine's run ended: by the Engine's own ledger, and by what the looks kept of it once the ledger forgot it.
 def _ended_as(run: str) -> str | None:
     from cron.executions import get_execution

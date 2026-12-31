@@ -2789,6 +2789,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const jobs=new Set(cronStore(url.searchParams.get('profile')).map(job=>job.id));
    return send(response,200,{after:[...settings.starts.values()].filter(row=>jobs.has(row.job))});
   }
+  // gtmworks's `cron resume --at` (routine-again, cron/jobs.py rearm_oneshot): a one-time job only, at a moment not gone by.
+  if(url.pathname.startsWith('/api/plugins/gtmworks/routine-again/')&&request.method==='POST') {
+   const owner=String(url.searchParams.get('profile')); const job=cronStore(owner).find(each=>each.id===url.pathname.split('/').at(-1));
+   if(!job) return send(response,404,{detail:'no such Routine'});
+   let parsed; try { parsed=parseCron(body?.at); } catch(failure) { return send(response,400,{detail:failure.message}); }
+   if(parsed?.kind!=='once'||job.schedule.kind!=='once') return send(response,400,{detail:'Cannot re-arm recurring jobs: re-arm is one-shot-only'});
+   Object.assign(job,{schedule:parsed,schedule_display:parsed.display,repeat:{...job.repeat,completed:0},enabled:true,state:'scheduled',paused_at:null,next_run_at:parsed.run_at});
+   return send(response,200,annotated(job,owner));
+  }
   if(url.pathname.startsWith('/api/plugins/gtmworks/routine-runs/')&&request.method==='GET') {
    const id=url.pathname.split('/').at(-1); const owner=url.searchParams.get('profile'); const limit=Number(url.searchParams.get('limit')??20);
    if(!cronStore(owner).some(job=>job.id===id)) return send(response,404,{detail:'Job not found'});
@@ -4639,6 +4648,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const updates=body?.updates; if(!updates||typeof updates!=='object') return send(response,422,{detail:'updates'});
      let parsedSchedule=null;
      if('schedule' in updates) { try { parsedSchedule=parseCron(updates.schedule); } catch(failure) { return send(response,400,{detail:failure.message}); } if(!parsedSchedule) return send(response,400,{detail:`Invalid schedule '${updates.schedule}'`}); }
+     // A finished job takes no new time (cron/jobs.py _reject_terminal_activation).
+     if(parsedSchedule&&job.state==='completed') return send(response,400,{detail:'Cannot activate a completed job; use `cron resume --run-now` or `--at` for a one-shot'});
      // How it runs beyond its schedule (#3707, cron/jobs.py _UPDATE_FIELD_NORMALIZERS, validate_schedule_knobs and
      // web_routers/cron.py _validate_dashboard_cron_context_from), each checked before anything is written.
      const efforts=['none','minimal','low','medium','high','xhigh','max','ultra'];
