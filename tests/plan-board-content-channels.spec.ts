@@ -81,10 +81,10 @@ test('through the gate, people and a member Agent write a card\'s channels befor
   expect((await add(viewer.request,card,{name:'Mine',text:'x'})).status).toBe(403);
   expect((await readOf(viewer.request,card)).may.write).toBe(false);
 
-  // Submitted by an Agent with a channel's words it never read: refused, naming the channel. With none, what the section says is submitted.
+  // Submitted by an Agent with a channel's words it never read: refused, naming the section's first such channel (either of the two added at once may stand first). With none, what the section says is submitted.
   now=await readOf(admin.request,card);
   const blind=await tool(request,'POST',`cards/${card}/content`,{channels:[{name:'Harbour radio',text:'My own'}],checkedBy:'Nour'});
-  expect(blind).toMatchObject({status:409,body:{error:'contentUnsent',channel:'Harbour radio'}});
+  expect(blind).toMatchObject({status:409,body:{error:'contentUnsent',channel:now.channels[0].name}});
   // A page submits what it shows: a channel changed, added or removed since is said, and nothing is sent or brought back.
   for(const opened of [now.channels.map((one,at)=>at?one:{...one,text:'Older'}),now.channels.slice(1),[...now.channels,{name:'Removed since',text:'Mine',attachments:[]}]]) {
    const stale=await call(admin.request,'POST',`cards/${card}/content`,{opened,checkedBy:'Sami'});
