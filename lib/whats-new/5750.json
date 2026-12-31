@@ -1,0 +1,5 @@
+{
+ "issue": 5750,
+ "date": "2026-12-31",
+ "en": { "title": "Archiving a board stops the work on it", "body": "An Agent working a task of a board you archive is now stopped, instead of going on where no page showed it." }
+}
