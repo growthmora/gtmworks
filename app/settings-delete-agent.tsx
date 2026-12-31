@@ -30,7 +30,7 @@ export function DeleteAgent({company,slug,agent,after}:{company:string,slug:stri
    <label className="set-label" htmlFor="del-confirm">{t('settingsDeleteType',agent.name)}</label>
    <input className="set-input" id="del-confirm" type="text" dir="auto" autoComplete="off" value={typed} onChange={event=>setTyped(event.target.value)}/>
    {error&&<p className="set-err" role="alert">{t(error)}</p>}
-   <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>setOpen(false)}>{t('cancel')}</button>
+   <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ document.getElementById('danger-delete')?.focus(); setOpen(false); }}>{t('cancel')}</button>
     <button type="button" className="btn btn--primary btn--sm" id="del-go" disabled={!pending&&typed.trim()!==agent.name.trim()} {...whileSaving(pending)} onClick={()=>{ if(!pending) startTransition(async()=>{ const failure=await manage(company,agent.id); setError(failure); if(!failure) redraw.to(after??settingsHref(slug,'agents')); }); }}>{t('settingsDeleteGo')}</button></div>
   </li>}
  </>;

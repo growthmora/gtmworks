@@ -1,4 +1,5 @@
 'use client';
+import { focusBack, whileSaving } from './while-saving';
 import { readOrder } from '@/lib/read-order';
 import { sendAct, withinLimit } from '@/lib/within-limit';
 import { useEffect, useRef, useState } from 'react';
@@ -91,10 +92,11 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
   setMade({item:answer.item,secret:typeof answer.secret==='string'?answer.secret:null}); setOpen(false); setForm({name:'',events:'',prompt:''}); setError(''); await load();
  };
  const toggle=async(hook:Hook)=>{ if(await act({action:'toggle',name:hook.name,enabled:!hook.enabled})) await load(); };
- const remove=async(hook:Hook)=>{ if(await act({action:'remove',name:hook.name})) { setConfirm(null); await load(); } };
+ // The deleted row takes its buttons with it: the part has the keyboard, so the next Tab goes on from it.
+ const remove=async(hook:Hook)=>{ if(await act({action:'remove',name:hook.name})) { focusBack(document.getElementById('ag-webhooks'),document.getElementById(`ag-wh-${hook.name}`)); setConfirm(null); await load(); } };
  const copy=async(value:string)=>{ if(!await writeClipboard(value)) return; setCopied(value); clearTimeout(timer.current); timer.current=setTimeout(()=>setCopied(''),2000); };
  const copyButton=(value:string)=><button type="button" className="btn btn--secondary btn--sm" onClick={()=>void copy(value)}><ShellIcon name="copy"/><span aria-live="polite">{copied===value?t('webhooksCopied'):t('webhooksCopy')}</span></button>;
- return <section className="dp-sec" aria-labelledby="ag-wh-h" id="ag-webhooks">
+ return <section className="dp-sec" aria-labelledby="ag-wh-h" id="ag-webhooks" tabIndex={-1}>
   <h3 className="dp-label" id="ag-wh-h"><span>{t('webhooksTitle')}</span></h3>
   <p className="ag-note">{t('webhooksTools')}</p>
   {read.state==='reading'?<div className="panel-card"><p className="panel-empty" role="status">{t('webhooksReading')}</p></div>
@@ -107,11 +109,11 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
       <span className="panel-row__d" data-fact="prompt"><bdi>{hook.events.join(', ')||t('webhooksAny')}</bdi>{hook.prompt&&<> · <bdi>{hook.prompt}</bdi></>}</span>
       <HookFacts hook={hook}/></span>
      <span className="od-row ag-wrap">{copyButton(hook.url)}
-      {owner&&<button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={()=>void toggle(hook)}>{hook.enabled?t('webhooksDisableRow'):t('webhooksEnableRow')}</button>}
-      {owner&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>setConfirm(confirm===hook.name?null:hook.name)} aria-expanded={confirm===hook.name}>{t('webhooksDelete')}</button>}</span>
+      {owner&&<button type="button" className="btn btn--secondary btn--sm" {...whileSaving(busy)} onClick={()=>void toggle(hook)}>{hook.enabled?t('webhooksDisableRow'):t('webhooksEnableRow')}</button>}
+      {owner&&<button type="button" className="btn btn--secondary btn--sm" id={`ag-wh-${hook.name}-delete`} onClick={()=>setConfirm(confirm===hook.name?null:hook.name)} aria-expanded={confirm===hook.name}>{t('webhooksDelete')}</button>}</span>
      {confirm===hook.name&&<div className="danger-confirm" role="group" aria-label={t('webhooksDeleteAsk',hook.name)}>
-      <p>{t('webhooksDeleteAsk',hook.name)}</p><div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>setConfirm(null)}>{t('webhooksCancel')}</button>
-       <button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={()=>void remove(hook)}>{t('webhooksDeleteGo')}</button></div></div>}
+      <p>{t('webhooksDeleteAsk',hook.name)}</p><div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ document.getElementById(`ag-wh-${hook.name}-delete`)?.focus(); setConfirm(null); }}>{t('webhooksCancel')}</button>
+       <button type="button" className="btn btn--primary btn--sm" {...whileSaving(busy)} onClick={()=>void remove(hook)}>{t('webhooksDeleteGo')}</button></div></div>}
     </li>)}</ul>:<p className="panel-empty">{t('webhooksNone')}</p>}
     {made&&<div className="ag-setup" role="status"><p className="semi">{t('webhooksCreated')}</p><p className="t-12">{t('webhooksUrl')}: <code dir="ltr">{made.item.url}</code></p>
      {made.secret&&<p className="t-12">{t('webhooksSecret')}: <code dir="ltr">{made.secret}</code></p>}<p className="muted t-12">{t('webhooksSecretOnce')}</p>

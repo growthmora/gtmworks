@@ -74,8 +74,8 @@ function Safety({company,agent,name,settings,readAt,owner,own}:{company:string,a
    </div>
    {confirmOff&&<div className="panel-card danger-confirm" role="alertdialog" aria-labelledby="sa-off-q">
     <p id="sa-off-q">{t('safetyModeOffConfirm',name)}</p>
-    <div className="od-row"><button type="button" className="btn btn-danger" onClick={()=>{ setConfirmOff(false); void one(mode,'mode','off',t('safetyMode')); }}>{t('safetyModeOffGo')}</button>
-     <button type="button" className="btn" onClick={()=>setConfirmOff(false)}>{t('cancel')}</button></div>
+    <div className="od-row"><button type="button" className="btn btn-danger" onClick={()=>{ document.getElementById('sa-mode-off')?.focus(); setConfirmOff(false); void one(mode,'mode','off',t('safetyMode')); }}>{t('safetyModeOffGo')}</button>
+     <button type="button" className="btn" onClick={()=>{ document.getElementById(`sa-mode-${mode.value}`)?.focus(); setConfirmOff(false); }}>{t('cancel')}</button></div>
    </div>}
    <Chips id="sa-deny" label={t('safetyNeverRun')} none={t('safetyNeverRunNone')} items={deny.value} saving={deny.saving} canChange={canChange}
     field={t('safetyNeverRunAdd')} placeholder={t('safetyNeverRunPlaceholder')} bad={t('safetyNeverRunBad')} ok={commandOk}
