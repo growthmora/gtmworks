@@ -98,15 +98,16 @@ test('the empty board\'s menu puts things, chooses all, undoes, tidies and shows
  right(pane(), empty); await shown(); await pick('Select all'); await expect.poll(() => picked().length).toBe(8);
 });
 
+// `scroll: 'none'` on a node's clicks as in ./whiteboard-came-back.test.tsx, whose words say why.
 test('what was copied on a whiteboard is pasted at the point pressed, a node of the map too', async () => {
  await open(); const copy = () => tree().dispatchEvent(new ClipboardEvent('copy', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true })); const added = (kind: string) => [...document.querySelectorAll<HTMLElement>(`.react-flow__node-${kind}`)].filter(one => !items.some(item => item.id === one.dataset.id));
- await userEvent.click(element(3)); copy(); right(pane(), empty); await shown(); await pick('Paste'); await expect.poll(() => added('note').length).toBe(1); await expect.poll(() => { const at = middle(added('note')[0]); return Math.hypot(at.x - empty.x, at.y - empty.y); }).toBeLessThan(3);
- const to = { x: 1000, y: 400 }; await userEvent.click(element(2).querySelector('.wb-node__title')!); copy(); right(pane(), to); await shown(); await pick('Paste'); await expect.poll(() => added('topic').length).toBe(1); await expect.poll(() => { const box = added('topic')[0].getBoundingClientRect(); return Math.hypot(box.left - to.x, box.top + box.height / 2 - to.y); }).toBeLessThan(3);
+ await userEvent.click(element(3), { scroll: 'none' }); copy(); right(pane(), empty); await shown(); await pick('Paste'); await expect.poll(() => added('note').length).toBe(1); await expect.poll(() => { const at = middle(added('note')[0]); return Math.hypot(at.x - empty.x, at.y - empty.y); }).toBeLessThan(3);
+ const to = { x: 1000, y: 400 }; await userEvent.click(element(2).querySelector('.wb-node__title')!, { scroll: 'none' }); copy(); right(pane(), to); await shown(); await pick('Paste'); await expect.poll(() => added('topic').length).toBe(1); await expect.poll(() => { const box = added('topic')[0].getBoundingClientRect(); return Math.hypot(box.left - to.x, box.top + box.height / 2 - to.y); }).toBeLessThan(3);
 });
 
 test('the browser\'s menu stays where words are written, with Shift held, and on the bars', async () => {
  await open(); expect(right(element(2), undefined, { shiftKey: true })).toBe(true); expect(right(document.querySelector('.wb-bar--node')!)).toBe(true); expect(right(document.querySelector('.wb-overview')!)).toBe(true);
- await userEvent.dblClick(element(2).querySelector('.wb-node__title')!); await expect.poll(() => document.activeElement?.tagName).toBe('TEXTAREA'); expect(right(document.activeElement!)).toBe(true); expect(menu()).toBeNull(); expect(sent).toEqual([]);
+ await userEvent.dblClick(element(2).querySelector('.wb-node__title')!, { scroll: 'none' }); await expect.poll(() => document.activeElement?.tagName).toBe('TEXTAREA'); expect(right(document.activeElement!)).toBe(true); expect(menu()).toBeNull(); expect(sent).toEqual([]);
  await userEvent.keyboard('{Escape}'); const words = element(5).querySelector('.wb-card__text')!; getSelection()!.selectAllChildren(words); const at = { x: words.getBoundingClientRect().left + 8, y: middle(words).y }; expect(right(words, at)).toBe(true); getSelection()!.removeAllRanges(); expect(right(words, at)).toBe(false);
 });
 
