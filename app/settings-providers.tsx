@@ -21,6 +21,7 @@ import { AgentsOlder } from './agents-older';
 import { useVisitState } from './visit-state';
 import { RowChevron } from './row-opener';
 import { named } from '@/addons/plan-board/public/meant.mjs';
+import { focusBack, useFocusNext, whileSaving } from './while-saving';
 
 export type Named={agent:string|null,name:string|null};
 export type ProviderKeysData={keys:KeyRow[]|null,waiting:Named[]|null,leftover:(Named&{providers:string[]})[]|null,unknown:Named[]|null};
@@ -94,7 +95,9 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
   const added=entries.find(entry=>!seen.split(' ').includes(entry.id));
   if(added&&adding!==false) { setAdding(false); setFresh(added.id); }
  }
- useEffect(()=>{ if(fresh) document.getElementById(`pv-d-${fresh}`)?.scrollIntoView?.({block:'nearest'}); },[fresh]);
+ // The dialog that held the keyboard is gone with it: the new account's first control has it (#3518).
+ useEffect(()=>{ if(!fresh) return; const detail=document.getElementById(`pv-d-${fresh}`); detail?.scrollIntoView?.({block:'nearest'});
+  focusBack(detail?.querySelector<HTMLElement>('button, input, summary, a[href]')); },[fresh]);
  const known=knownProviders(keys?.keys??null);
  // The Agents that stop answering if this account goes: those answering now that would not once it is gone. Null when that
  // cannot be known: the Agents or their models are not read now, or an Agent's state is not sure either way.
@@ -197,7 +200,7 @@ function Usage({id,windows,readAt,refreshing,onRefresh}:{id:string,windows:Usage
    </li>; })}</ul>:<span>{t('providersUsageUnknown')}</span>}
   <span className="pv-usage__foot">
    {readAt>0&&<span className="pv-usage__read" id={`${id}-usage-read`}><ReaderLine at={readAt} words={time=>t('providersUsageReadAt',time)} format={clockOf}/></span>}
-   <button type="button" className="link-btn pv-usage__refresh" id={`${id}-usage-refresh`} disabled={refreshing} aria-busy={refreshing||undefined} onClick={()=>onRefresh?.()}>{t(refreshing?'providersUsageRefreshing':'providersUsageRefresh')}</button>
+   <button type="button" className="link-btn pv-usage__refresh" id={`${id}-usage-refresh`} {...whileSaving(refreshing)} aria-busy={refreshing||undefined} onClick={()=>{ if(!refreshing) onRefresh?.(); }}>{t(refreshing?'providersUsageRefreshing':'providersUsageRefresh')}</button>
   </span>
  </>;
 }
@@ -208,14 +211,17 @@ function LeftKey({company,provider,label,names}:{company:string,provider:string,
  const {t}=useI18n(); const redraw=useSettingsRedraw();
  const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  const remove=async()=>{
+  if(busy) return;
   setBusy(true); setError('');
   const answer=await send({company,provider,intent:'remove'});
   setBusy(false);
   if(!answer.ok) setError(answer.error||'keyFailed');
+  // The line goes with the key: the focus goes to Add an account (#3518).
+  else focusBack(document.getElementById('pv-row-add'),document.getElementById(`pv-left-${provider}`));
   redraw.inPlace();
  };
  return <div className="set-hint" id={`pv-left-${provider}`}><span>{t('settingsModelsKeyLeftover',label)} <bdi>{names}</bdi></span>{' '}
-  <button type="button" className="btn btn--secondary btn--sm" disabled={busy} aria-label={t('settingsModelsKeyRemoveLabel',label)} onClick={remove}>{t('settingsModelsKeyRemove')}</button>
+  <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(busy)} aria-label={t('settingsModelsKeyRemoveLabel',label)} onClick={remove}>{t('settingsModelsKeyRemove')}</button>
   {error&&<p className="set-err" role="alert">{t(keyReason(error))}</p>}</div>;
 }
 
@@ -225,21 +231,25 @@ function RemoveAccount({company,entry,stops}:{company:string,entry:Entry,stops:(
  const {t}=useI18n(); const redraw=useSettingsRedraw();
  // What Remove asks: the Agents that stop, or null when that is not known (it says so, never "no agent stops").
  const [asking,setAsking]=useState<{stops:{id:string,name:string}[]|null}|null>(null); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
+ const focusNext=useFocusNext();
  // A connected subscription the Engine did not list account by account has no Remove: the whole provider's would take
  // every account it holds (#618). An older sign-in left on a profile still has its own.
  if(entry.kind==='subscription'&&entry.state==='connected'&&!entry.account) return null;
+ const id=`pv-d-${entry.id}-remove`;
  const remove=async()=>{
+  // The dialog leaves with the focus: its button has it while the account is removed (#3518).
+  focusNext(()=>document.getElementById(id));
   setAsking(null); setBusy(true); setError('');
   const answer=entry.kind==='subscription'?await ask({company,provider:entry.provider,intent:'disconnect',...(entry.account?{account:entry.account}:{})}).then(found=>({ok:found.ok,error:String(found.body.error||'')}))
    :await send({company,provider:entry.provider,intent:'remove'});
   setBusy(false);
   if(!answer.ok) { setError(answer.error||(entry.kind==='subscription'?'signInFailed':'keyFailed')); return; }
   toast(t('providersRemoved',entry.name));
+  focusBack(document.getElementById('pv-row-add'),document.getElementById(id));
   redraw.inPlace();
  };
- const id=`pv-d-${entry.id}-remove`;
  return <>
-  <div className="set-actions pv-remove"><button type="button" className="btn btn--secondary btn--sm" id={id} disabled={busy} aria-label={t('providersRemoveLabel',entry.name)} onClick={()=>setAsking({stops:stops()})}>{t('providersRemove')}</button></div>
+  <div className="set-actions pv-remove"><button type="button" className="btn btn--secondary btn--sm" id={id} {...whileSaving(busy)} aria-label={t('providersRemoveLabel',entry.name)} onClick={()=>{ if(!busy) setAsking({stops:stops()}); }}>{t('providersRemove')}</button></div>
   {error&&<p className="set-err" role="alert">{t(entry.kind==='subscription'?error:keyReason(error))}</p>}
   {asking&&<ArchiveConfirm heading={t('providersRemoveAsk',entry.name)} confirmLabel={t('providersRemove')}
    stops={(asking.stops??[]).map(agent=>({about:agent.id,kind:'run',title:'',agent:agent.name,agent_id:agent.id}))} sentence={(_,name)=>name}
@@ -425,14 +435,16 @@ function NameFact({company,owner,entry}:{company:string,owner:boolean,entry:Entr
   setBusy(false);
   if(!answer.ok) { setError(answer.error||'providersNameFailed'); return; }
   toast(t('providersNameSaved'));
+  // The name saved leaves Save with nothing to do: the focus goes back to the field (#3518).
+  const field=document.getElementById(id); focusBack(field,field?.closest('form'));
   redraw.inPlace();
  };
  return <form className="pv-rename" onSubmit={event=>{ event.preventDefault(); void save(); }}>
   <label className="set-label" htmlFor={id}>{t('providersName')}</label>
   <div className="pv-rename__row">
-   <input className="set-input" id={id} type="text" maxLength={nameLimit} autoComplete="off" spellCheck={false} dir="auto" value={value} disabled={busy}
+   <input className="set-input" id={id} type="text" maxLength={nameLimit} autoComplete="off" spellCheck={false} dir="auto" value={value} readOnly={busy}
     placeholder={entry.own} onChange={event=>{ setValue(event.target.value); setError(''); }}/>
-   <button type="submit" className="btn btn--secondary btn--sm" disabled={busy||unchanged}>{t('providersNameSave')}</button>
+   <button type="submit" className="btn btn--secondary btn--sm" disabled={!busy&&unchanged} {...whileSaving(busy)}>{t('providersNameSave')}</button>
   </div>
   {error&&<p className="set-err" role="alert">{t(nameReason[error]??'providersNameFailed')}</p>}
  </form>;
@@ -500,16 +512,20 @@ function SubscriptionActions({company,companyName,owner,provider,name,state,dead
   timer.current=setTimeout(poll,started.interval*1000);
   return ()=>{ stopped=true; if(timer.current) clearTimeout(timer.current); };
  },[started,company,provider,account,name,redraw,t]);
- const act=(intent:'start'|'cancel')=>startTransition(async()=>{
+ // Sign in and Cancel give their place to each other: the focus follows to the link to open, or back (#3518).
+ const linkRef=useRef<HTMLAnchorElement>(null); const startRef=useRef<HTMLButtonElement>(null); const focusNext=useFocusNext();
+ const act=(intent:'start'|'cancel')=>{ if(!pending) startTransition(async()=>{
   setNote(null);
   const answer=await ask({company,provider,intent,...(intent==='cancel'&&started?{session:started.session}:{})});
   if(intent==='start') {
+   if(answer.ok) focusNext(()=>linkRef.current);
    if(answer.ok) setStarted({session:String(answer.body.session),code:String(answer.body.code),link:String(answer.body.link),interval:Number(answer.body.interval)||5,known:again&&account?known:null});
    else setNote({key:String(answer.body.error||'signInFailed'),alert:true});
    return;
   }
+  focusNext(()=>startRef.current);
   setStarted(null);
- });
+ }); };
  const another=row&&state==='connected';
  // A connected account signs in again (#2705): ChatGPT's starts here as a new sign-in does, and the Engine keeps the
  // account's id when the same account signs in (#618); Claude's is the install's command line, shown when asked for.
@@ -524,14 +540,14 @@ function SubscriptionActions({company,companyName,owner,provider,name,state,dead
   {(status||connect&&!started)&&<div className="panel-row">{row&&<AppTile app={tileOf({kind:'subscription',provider,name})} label={name}/>}
    {status&&<span className="panel-row__text"><span className={row?'panel-row__t':'panel-row__d'}>{row?<bdi>{name}</bdi>:t('providersStatus')}</span>
     <span className={row?'panel-row__d':'panel-row__t'} id={`${row?'add-':''}sub-${account?`${provider}-${account}`:provider}-state`}>{t(dead?'providersSignedOut':stateText[state])}</span></span>}
-   {connect&&provider==='openai-codex'&&!started&&<button type="button" className={`btn ${again?'btn--secondary':'btn--primary'} btn--sm`} disabled={pending} aria-label={startLabel} onClick={()=>act('start')}>{t(again?'providersSignInAgain':another?'providersConnectAnother':'signInConnect')}</button>}
+   {connect&&provider==='openai-codex'&&!started&&<button type="button" className={`btn ${again?'btn--secondary':'btn--primary'} btn--sm`} ref={startRef} {...whileSaving(pending)} aria-label={startLabel} onClick={()=>act('start')}>{t(again?'providersSignInAgain':another?'providersConnectAnother':'signInConnect')}</button>}
    {again&&provider==='anthropic'&&<button type="button" className="btn btn--secondary btn--sm" aria-expanded={command_} aria-label={startLabel} onClick={()=>setCommand(!command_)}>{t('providersSignInAgain')}</button>}
   </div>}
   {owner&&started&&<div className="sub-step" role="group" aria-label={startLabel}>
-   <p><a className="link-btn" href={started.link} target="_blank" rel="noopener noreferrer">{t('signInOpenLink')}</a> {t('signInEnterCode')}</p>
+   <p><a className="link-btn" ref={linkRef} href={started.link} target="_blank" rel="noopener noreferrer">{t('signInOpenLink')}</a> {t('signInEnterCode')}</p>
    <code className="sub-code" dir="ltr" translate="no">{started.code}</code>
    <p className="set-hint" role="status">{t('signInWaiting')}</p>
-   <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" disabled={pending} onClick={()=>act('cancel')}>{t('cancel')}</button></div>
+   <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={()=>act('cancel')}>{t('cancel')}</button></div>
   </div>}
   {connect&&provider==='anthropic'&&(!again||command_)&&<div className="sub-step">
    <p>{t('signInTerminalOnly')}</p><code className="sub-code sub-code--cmd" dir="ltr" translate="no">{command}</code><p className="set-hint">{t('signInTerminalWho')}</p></div>}
@@ -567,6 +583,7 @@ function KeyActions({company,owner,row,rowed=false,out=false,startOpen=false}:{c
   setBusy(false);
   if(!answer.ok) { setError(answer.error||'keyFailed'); return; }
   setOpen(false);
+  focusBack(document.getElementById(`${id}-open`),document.getElementById(`${id}-form`));
   toast(t('settingsModelsKeySaved'));
   redraw.inPlace();
  };
@@ -575,14 +592,14 @@ function KeyActions({company,owner,row,rowed=false,out=false,startOpen=false}:{c
   {(rowed||!row.set||out||owner)&&<div className="panel-row">{rowed&&<AppTile app={tileOf({kind:'key',provider:row.provider,name:row.label})} label={row.label}/>}
    {(rowed||!row.set||out)&&<span className="panel-row__text"><span className={rowed?'panel-row__t':'panel-row__d'}>{rowed?<bdi>{row.label}</bdi>:t('providersStatus')}</span>
     <span className={rowed?'panel-row__d':'panel-row__t'} id={`${id}-state`}>{t(row.set?out?'providersKeyOut':'settingsModelsKeySet':'settingsModelsKeyUnset')}</span></span>}
-   {owner&&<button type="button" className={row.set?'btn btn--secondary btn--sm':'link-btn'} aria-expanded={open} aria-controls={`${id}-form`} aria-label={row.set?t('providersChangeKeyLabel',row.label):undefined}
+   {owner&&<button type="button" id={`${id}-open`} className={row.set?'btn btn--secondary btn--sm':'link-btn'} aria-expanded={open} aria-controls={`${id}-form`} aria-label={row.set?t('providersChangeKeyLabel',row.label):undefined}
     onClick={()=>{ setOpen(!open); setValue(''); setError(''); }}>{t(row.set?'providersChangeKey':'settingsModelsKeyGive')}</button>}
   </div>}
   {owner&&open&&<div className="sub-step" id={`${id}-form`}>
    <label className="set-label" htmlFor={`${id}-value`}>{t('settingsModelsKeyValue')}</label>
-   <input className="set-input" id={`${id}-value`} type="password" dir="ltr" autoComplete="new-password" spellCheck={false} value={value} disabled={busy} autoFocus={startOpen}
+   <input className="set-input" id={`${id}-value`} type="password" dir="ltr" autoComplete="new-password" spellCheck={false} value={value} readOnly={busy} autoFocus={startOpen}
     onChange={event=>setValue(event.target.value)} onKeyDown={event=>{ if(event.key==='Enter') act(); }}/>
-   <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--primary btn--sm" disabled={busy} onClick={act}>{t('settingsModelsKeySave')}</button></div>
+   <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--primary btn--sm" {...whileSaving(busy)} onClick={act}>{t('settingsModelsKeySave')}</button></div>
   </div>}
   {error&&<p className="set-err" role="alert">{t(keyReason(error))}</p>}
  </>;

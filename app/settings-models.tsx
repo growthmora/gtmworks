@@ -8,6 +8,7 @@ import { toast } from './toast';
 import { Advanced } from './settings-info';
 import { FactRow, Label } from './settings-page-parts';
 import { AppTile } from '@/components/app-tile';
+import { useFocusNext } from './while-saving';
 import { markOf, modelMarkOf } from '@/lib/app-mark.mjs';
 import { savedToast, send, useSave, useSaved, useSavedEach, type Answer } from './settings-saved';
 import { AppliedLines, useCompanyApply } from './company-apply';
@@ -74,12 +75,16 @@ export function SpeechToText({company,owner,data,readAt}:{company:string,owner:b
  // The provider whose row says "Saving": the one being set, or the one being removed.
  const [sending,setSending]=useState('');
  const [missed,setMissed]=useState<string[]>([]);
+ // A press takes its control away (the form closes, Use, Turn off or Remove goes): the row's last control has the
+ // keyboard then, never the page (#3518).
+ const focusNext=useFocusNext();
  // A set sends the key in the form, or with `useHeld` the key the Engine already holds.
  const act=async(provider:string,intent:'set'|'remove',{useHeld=false}={})=>{
   const withKey=!useHeld;
   if(intent==='set'&&withKey&&value.trim().length<8) { setInvalid(true); return; }
   // The key leaves the page as it is sent: the form closes and the row says "Saving" while the Engine takes it.
   const key=value.trim();
+  focusNext(()=>document.querySelector<HTMLElement>(`#mdl-stt-row-${provider} .panel-row button:last-of-type`));
   setInvalid(false); setSending(provider);
   if(withKey) { setOpen(''); setValue(''); }
   const keys=saved.value.keys??[];

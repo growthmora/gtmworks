@@ -277,6 +277,24 @@ test('a refused connect closes the window it opened and says why, in the reader\
   expect((opened.close as Mock).mock.calls.length).toBe(1);
 });
 
+test('Cancel of a sign-in and the Disconnect question keep the keyboard on the control drawn in their place', async () => {
+ vi.stubGlobal('open', vi.fn(() => ({ opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() })));
+ answers([200, { url: 'https://auth.canva.example/a' }], [200, { status: 'cancelled' }]);
+ const press = async (name: string) => { (document.querySelector<HTMLElement>(name)!).focus(); await userEvent.keyboard('{Enter}'); };
+ const screen = await render(<AppDetail place={settings} company="c-1" owner item={item('canva')} text={text} failed={false}/>);
+ await screen.getByRole('button', { name: 'Connect', exact: true }).click();
+ await expect.poll(() => document.querySelector('#app-wait-cancel:not([disabled])')).not.toBeNull();
+ await press('#app-wait-cancel');
+ await expect.poll(() => document.querySelector('#app-wait-cancel')).toBeNull();
+ await expect.poll(() => document.activeElement?.id).toBe('app-connect');
+ await screen.unmount();
+ await render(<AppDetail place={settings} company="c-1" owner item={item('klaviyo')} text={text} failed={false}/>);
+ await press('#app-off');
+ await expect.poll(() => document.activeElement?.id).toBe('app-off-cancel');
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => document.activeElement?.id).toBe('app-off');
+});
+
 // #4791: a browser lets no page close the window once it shows the vendor, so the person is told it is theirs to close.
 test('Cancel says the sign-in was cancelled and names its window, leaves that window alone, and the page is ready for a new sign-in', async () => {
   const opened = [0, 1].map(() => ({ opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() }));

@@ -17,6 +17,10 @@ import { DeleteAgent } from '@/app/settings-delete-agent';
 import { YourProfile } from '@/app/settings-profile';
 import { AgentAbout, AgentSaveBar } from '@/app/settings-agent-form';
 import { ToolKeys } from '@/app/settings-tool-keys';
+import { SpeechToText } from '@/app/settings-models';
+import { CompanyProviders } from '@/app/settings-providers';
+import { AgentsStatus } from '@/app/settings-providers-status';
+import { agentsAnswering } from '@/lib/agents-answering.mjs';
 import MemberNote from '@/app/member-note';
 import SetPasswordForm from '@/app/set-password-form';
 import type { Routine } from '@/lib/engine.mjs';
@@ -331,6 +335,83 @@ test('Tools\' keys: Save key keeps the focus while it is sent, then gives it to 
  page.finish(json({ name: 'FAL_KEY', agents: [] }));
  await expect.element(save).not.toBeInTheDocument();
  await expect.element(screen.getByRole('button', { name: 'Give a key · FAL' })).toHaveFocus();
+});
+
+test('Providers, speech to text: a press that takes its control away leaves the focus on the row, never on the page', async () => {
+ const page = server((url, init) => init.method === 'POST', () => ({}));
+ const screen = await render(en(<SpeechToText readAt={Date.now()} company={company} owner data={{ provider: 'groq', keys: ['groq', 'elevenlabs'], missing: [] }}/>));
+ document.querySelector<HTMLButtonElement>('.md-row__head')!.click();
+ const row = (id: string) => document.querySelector<HTMLElement>(`#mdl-stt-row-${id} .link-btn`)!;
+ // A new key: the form closes as it is sent.
+ await expect.poll(() => row('deepgram')).not.toBeNull();
+ row('deepgram').click();
+ await screen.getByLabelText('Paste the key').fill('deepgram-1234567890');
+ (screen.getByRole('button', { name: 'Save key' }).element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => document.activeElement).toBe(row('deepgram'));
+ // A held key put in use, then turned off or removed: each button leaves at its own press.
+ for (const [button, id] of [['Use ElevenLabs with its saved key', 'elevenlabs'], ['Remove the ElevenLabs key', 'elevenlabs']] as const) {
+  (screen.getByRole('button', { name: button }).element() as HTMLElement).focus();
+  await userEvent.keyboard('{Enter}');
+  await expect.element(screen.getByRole('button', { name: button })).not.toBeInTheDocument();
+  await expect.poll(() => document.activeElement).toBe(row(id));
+ }
+ page.finish(json({ provider: null, keys: ['groq'], missing: [], failed: [] }));
+});
+
+const providers = () => render(en(<CompanyProviders company={company} companyName="PQ Learning" owner
+ keys={{ keys: [{ provider: 'anthropic', label: 'Anthropic', set: true }], waiting: null, leftover: null, unknown: null }}
+ subscriptions={{ available: true, signIns: { 'openai-codex': { state: 'connected', flow: 'device_code' }, anthropic: { state: 'notConnected', flow: 'external' } }, accounts: [{ provider: 'openai-codex', account: '86c091', exhausted: false }], keysOut: [], noEngine: false }}/>));
+
+test('Providers: a changed key, a saved name and a removed account keep the focus, then give it to what is drawn in their place', async () => {
+ let page = server((url, init) => init.method === 'POST');
+ const screen = await providers();
+ const change = screen.getByRole('button', { name: 'Change the key of Anthropic' });
+ await change.click();
+ await screen.getByLabelText('Paste the key').fill('sk-1234567890');
+ const save = screen.getByRole('button', { name: 'Save key' });
+ await pressedWhileSaving(save, '{Enter}', () => page.saves.mock.calls.length);
+ page.finish(json({}));
+ await expect.element(save).not.toBeInTheDocument();
+ await expect.element(change).toHaveFocus();
+
+ page = server((url, init) => init.method === 'POST');
+ const field = screen.getByRole('textbox', { name: 'Display name' }).first();
+ await field.fill('Work');
+ (field.element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => page.saves.mock.calls.length).toBe(1);
+ expect(document.activeElement).toBe(field.element());
+ page.finish(json({ name: 'Work' }));
+ await expect.element(field).not.toHaveAttribute('readonly');
+ expect(document.activeElement).toBe(field.element());
+
+ page = server((url, init) => init.method === 'POST');
+ const remove = screen.getByRole('button', { name: 'Remove Anthropic' });
+ (remove.element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ const confirm = screen.getByRole('dialog', { name: 'Remove Anthropic?' }).getByRole('button', { name: 'Remove the account' });
+ (confirm.element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => page.saves.mock.calls.length).toBe(1);
+ await expect.poll(() => document.activeElement).toBe(remove.element());
+ page.finish(json({}));
+ await expect.poll(() => document.activeElement?.id).toBe('pv-row-add');
+});
+
+test('Providers: Check now gives the focus back once the card has its button again', async () => {
+ const agents = [{ id: 'a1', name: 'Lead', model: 'anthropic/claude-opus-4-6', fallback: null }];
+ const answering = (out: boolean | null) => agentsAnswering({ agents, accounts: [{ provider: 'anthropic', on: true, out }], known: ['anthropic'], limits: {}, options: [] });
+ const card = (state: ReturnType<typeof answering> | null) => en(<AgentsStatus company={company} owner answering={state} unread={false} agents={[]} readAt={Date.now()} providerName={() => 'Claude'}
+  keyed={() => false} checkedAt={Date.now()} check={() => {}} openAccount={() => {}} addAccount={null}/>);
+ const screen = await render(card(answering(false)));
+ const check = () => screen.getByRole('button', { name: 'Check now' });
+ (check().element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ await screen.rerender(card(null));
+ await expect.element(check()).not.toBeInTheDocument();
+ await screen.rerender(card(answering(false)));
+ await expect.element(check()).toHaveFocus();
 });
 
 test('Your account: Save note keeps the focus while it is sent, then gives it to the note', async () => {

@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from 'react';
+
 // A control pressed to save keeps the keyboard focus while its save runs (#3485, as a choice does since #588 and #720).
 // The disabled attribute would take the focus to the page the moment it is set, and the next Tab would start again at the
 // top: the control stays enabled and says it waits with aria-disabled, and its handler does nothing while it waits.
@@ -12,4 +14,12 @@ export const whileSaving=(pending:boolean)=>({'aria-disabled':pending||undefined
 export function focusBack(to:HTMLElement|null|undefined,...from:(Element|null|undefined)[]) {
  const now=document.activeElement;
  if(to&&(!now||now===document.body||from.some(place=>!!place?.contains(now)))) to.focus();
+}
+
+// For a press whose control leaves the page at once or once its save ends (a form that closes, a button that goes, one
+// drawn again later): the first draw in which `find` answers a control gives it the focus, under focusBack's rule.
+export function useFocusNext() {
+ const next=useRef<(()=>HTMLElement|null|undefined)|null>(null);
+ useLayoutEffect(()=>{ const to=next.current?.(); if(to) { next.current=null; focusBack(to); } });
+ return (find:()=>HTMLElement|null|undefined)=>{ next.current=find; };
 }
