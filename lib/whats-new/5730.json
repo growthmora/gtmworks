@@ -1,0 +1,5 @@
+{
+ "issue": 5730,
+ "date": "2026-12-31",
+ "en": { "title": "An Agent’s state is the same everywhere", "body": "An Agent working in a Team chat now says so even with the chat closed, you can stop it from its page, and the Agents list and page keep up by themselves." }
+}
