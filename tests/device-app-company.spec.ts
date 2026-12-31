@@ -1,7 +1,7 @@
 import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import { chooseDoor } from './doors';
+import { chooseDoor, pictured } from './doors';
 import { laneHermes } from './lane-hermes';
 import { openMoreSection, signIn } from './sign-in';
 
@@ -169,7 +169,9 @@ test('with no connection the way to a page of the server\'s says so and keeps wh
  await context.setOffline(true);
  await place(page,'Numbers').click();
  await expect(page.getByText('Something went wrong. Check your connection and try again.')).toBeVisible();
- await expect(name).toHaveValue('Evening courses');
+ // The page being opened soon draws its placeholder over this one, which stays under it, out of sight (app/frame.tsx).
+ await expect(page.locator('[data-page-opening]')).toBeVisible();
+ await expect(page.locator('main').getByRole('textbox',{name:'Name',includeHidden:true})).toHaveValue('Evening courses');
  await context.setOffline(false);
  await expect(page).toHaveURL(`${at}/numbers`);
  await expect.poll(()=>drawnBy(page)).toBe('server');
@@ -228,9 +230,7 @@ for(const [name,path,drawn] of looks) test(`${name} looks the same through both 
    await page.goto(`${at}/${path}`);
    await drawn(page);
    expect(await drawnBy(page)).toBe(door);
-   await page.evaluate(()=>document.fonts.ready);
-   await page.waitForLoadState('networkidle');
-   const shot=await page.screenshot({animations:'disabled',caret:'hide'}); titles.push(await page.title());
+   const shot=await pictured(page); titles.push(await page.title());
    await info.attach(`${width}-${door}.png`,{body:shot,contentType:'image/png'}); shots.push(shot);
   }
   expect(titles[1],'the title of the window').toBe(titles[0]);

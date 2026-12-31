@@ -2,6 +2,7 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { rpcAnswers, withDriver } from './engine-records.mjs';
+import { agentFunctions } from './fixtures/agent-functions.mjs';
 import { companyAsked } from './screen-asked.mjs';
 
 // #5784: what a new chat is drawn from is one read, which its page calls and GET /api/screens/new-chat answers.
@@ -12,6 +13,7 @@ const {routePermissions}=await import('../lib/route-permissions.mjs');
 
 const place=await companyAsked(); const {company,agent,people,rows,down,functions,engine}=place;
 after(()=>engine.close());
+Object.assign(functions,agentFunctions(place));
 // A second Agent the main one made at the Administrator's request, and the Manager's Conversation with the main one.
 const writer=randomUUID();
 rows.hermes_agents.push({id:writer,company_id:company,connection_id:randomUUID(),name:'Basil',is_default:false,requested_by:people.owner,requester_opened_at:null,created_at:'2026-01-03T09:00:00.000Z',requester:{name:'Nour Adel'}});
@@ -79,8 +81,8 @@ test('a person of another Company, an address of none, and an Agent that is not 
  for(const query of [`&agent=${randomUUID()}`,'&agent=no-id',`&agent=${writer}&agent=${agent}`]) assert.deepEqual(await ask('owner',query),missing,query);
  for(const query of ['?slug=nowhere','']) assert.deepEqual(await place.ask(GET,'owner',query),missing,query);
  // Removed between the list of Agents and the read of whom it works with (#5232).
- functions.agent_audience=()=>[];
- try { assert.deepEqual(await ask('viewer',`&agent=${writer}`),missing); } finally { delete functions.agent_audience; }
+ const audience=functions.agent_audience; functions.agent_audience=()=>[];
+ try { assert.deepEqual(await ask('viewer',`&agent=${writer}`),missing); } finally { functions.agent_audience=audience; }
 });
 
 test('a read that failed is 503, and never signed out or "not found"',async t=>{

@@ -2,6 +2,7 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { rpcAnswers, rpcsAsked, withDriver } from './engine-records.mjs';
+import { agentFunctions } from './fixtures/agent-functions.mjs';
 import { companyAsked } from './screen-asked.mjs';
 
 // #5784: what a Conversation is drawn from is one read, which its page calls and GET /api/screens/conversation answers.
@@ -10,8 +11,9 @@ const {landedRead}=await import('../lib/screen-read.ts');
 const {conversationScreen}=await import('../app/c/[slug]/conversations/[id]/screen-read.ts');
 const {routePermissions}=await import('../lib/route-permissions.mjs');
 
-const place=await companyAsked(); const {company,agent,profile,people,rows,down,engine}=place;
+const place=await companyAsked(); const {company,agent,profile,people,rows,functions,down,engine}=place;
 after(()=>engine.close());
+Object.assign(functions,agentFunctions(place));
 /** Each one's own Conversation, by Role; the Contributor's with no message yet, the Administrator's archived. */
 const chats=/** @type {Record<string,string>} */(Object.fromEntries(['owner','manager','contributor','viewer'].map(who=>[who,randomUUID()])));
 const chat=(/** @type {string} */ id,/** @type {string} */ who,/** @type {string|null} */ session)=>({id,company_id:company,agent_id:agent,agent_name:'Mira',hermes_session_id:session,person_id:people[who],lead_opening:false,

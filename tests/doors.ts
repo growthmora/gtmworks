@@ -69,3 +69,12 @@ export async function opensNotFound(page: Page, address: string) {
  await expect(page.getByRole('heading', { name: 'Page not found' }), address).toBeVisible();
  if (await doorOf(page.context()) === 'server') expect(answer?.status(), address).toBe(404);
 }
+/** A picture of an Administrator's page to hold beside the other door's, once what comes after the page is on it too: the bell, whose first
+ * read waits for the page's own, and the sidebar's add button, which nobody can press until the page is wired. */
+export async function pictured(page: Page) {
+ await expect(page.locator('.top-bell').getByRole('button', { name: /^Notifications/ })).toBeVisible();
+ await expect(page.locator('.prj-add:disabled')).toHaveCount(0);
+ await page.evaluate(() => document.fonts.ready);
+ await page.waitForLoadState('networkidle');
+ return page.screenshot({ animations: 'disabled', caret: 'hide' });
+}

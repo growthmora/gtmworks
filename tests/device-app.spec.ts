@@ -1,7 +1,7 @@
 import { test, expect, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import { chooseDoor } from './doors';
+import { chooseDoor, pictured } from './doors';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { drawnForHeader } from '../lib/drawn-for.mjs';
@@ -110,8 +110,8 @@ test('a press on a page that has not moved opens the server\'s in the same windo
  await device.click();
  await expect(device).toHaveAttribute('aria-checked','false');
  expect((await context.cookies()).filter(({name})=>name===deviceCookie)).toEqual([]);
- await page.goto(home);
- await expect(rows(page)).toHaveCount(8);
+ await page.locator('.shell-rail').getByRole('link',{name:'Agents',exact:true}).click();
+ await expect(page).toHaveURL('/c/pq-learning/agents');
  expect(await drawnBy(page)).toBe('server');
 });
 
@@ -153,9 +153,7 @@ for(const [name,width,height] of [['computer',1440,900],['phone',390,844]] as co
   await page.goto(home);
   await expect(rows(page)).toHaveCount(8);
   expect(await drawnBy(page)).toBe(door);
-  await page.evaluate(()=>document.fonts.ready);
-  await page.waitForLoadState('networkidle');
-  return page.screenshot({animations:'disabled',caret:'hide'});
+  return pictured(page);
  };
  const shots={server:await drawn('server'),device:await drawn('device')};
  for(const [door,body] of Object.entries(shots)) await info.attach(`${name}-${door}.png`,{body,contentType:'image/png'});
