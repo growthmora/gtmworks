@@ -7,6 +7,7 @@ import { newId } from '@/lib/new-id';
 import { continuePage } from '@/lib/page-fade';
 import './archive-confirm.css';
 import './conversation-import.css';
+import { whileSaving } from '@/app/while-saving';
 
 type Source='claude'|'codex';
 // The refusals the import's route answers with, each a line of the catalogue; anything else is its generic line.
@@ -75,7 +76,7 @@ function ImportDialog({slug,company,agent,done}:{slug:string,company:string,agen
    </div>
    <footer className="modal__foot modal__foot--end">
     <button type="button" className="btn btn--secondary" disabled={busy} onClick={()=>box.current?.close()}>{t('cancel')}</button>
-    <button type="submit" className="btn btn--primary" aria-busy={busy||undefined} disabled={busy}>{t(busy?'conversationImportBusy':'conversationImportSubmit')}</button></footer>
+    <button type="submit" className="btn btn--primary" aria-busy={busy||undefined} {...whileSaving(busy)}>{t(busy?'conversationImportBusy':'conversationImportSubmit')}</button></footer>
   </form>
  </dialog>;
 }

@@ -15,6 +15,7 @@ import { toast } from '@/app/toast';
 import { useReads } from '@/app/settled';
 import './archive-confirm.css';
 import './hand-over.css';
+import { whileSaving } from '@/app/while-saving';
 
 // "Hand to an Agent" (#5150): the window a node, a Task, a Plan card or an Agent's reply opens from its menu, drawn once for
 // every page. It holds the thing's words to be corrected, says where they came from and offers the Engine's own commands that
@@ -108,9 +109,9 @@ function HandOverWindow({slug,company,agents,thing,close}:Place&{thing:Handed,cl
     <div><label className="set-label" htmlFor="ho-own">{t('handOverOwn')}</label>
      <textarea id="ho-own" data-pasted="words" className="set-input set-textarea" rows={2} dir="auto" value={own} maxLength={4000} readOnly={!!busy} placeholder={t('handOverOwnHint')} onChange={event=>setOwn(event.target.value)}/></div>
     {!here&&<div><label className="set-label" htmlFor="ho-agent">{t('handOverAgent')}</label>
-     <select id="ho-agent" className="set-input" value={agent} disabled={!!busy} onChange={event=>{ setAgent(event.target.value); setFailed(''); }}>{agents.map(one=><option key={one.id} value={one.id} dir={directionOf(one.name,'ltr')}>{one.name}</option>)}</select></div>}
+     <select id="ho-agent" className="set-input" value={agent} {...whileSaving(!!busy)} onChange={event=>{ if(busy) return; setAgent(event.target.value); setFailed(''); }}>{agents.map(one=><option key={one.id} value={one.id} dir={directionOf(one.name,'ltr')}>{one.name}</option>)}</select></div>}
     <p className="hand-over__where">{here?t('handOverHere',name):t(thing.team?'handOverTeam':'handOverNew')}</p>
-    {offered?<div className="hand-over__ways" role="group" aria-label={t('handOverWays')}>{offered.map(way=><button key={way} type="button" className="hand-over__way" data-way={way} aria-label={t(looks[way].name)} aria-describedby={`ho-note${way.slice(1)}`} aria-busy={busy===way||undefined} disabled={!!busy||!words.trim()} onClick={()=>void hand(way)}>
+    {offered?<div className="hand-over__ways" role="group" aria-label={t('handOverWays')}>{offered.map(way=><button key={way} type="button" className="hand-over__way" data-way={way} aria-label={t(looks[way].name)} aria-describedby={`ho-note${way.slice(1)}`} aria-busy={busy===way||undefined} disabled={!words.trim()} {...whileSaving(!!busy)} onClick={()=>void hand(way)}>
       <ShellIcon name={looks[way].icon}/><b>{t(looks[way].name)}</b><small id={`ho-note${way.slice(1)}`}>{t(looks[way].note)}</small></button>)}
       {!offered.length&&<p className="hand-over__note" role="status">{t('handOverNoWays')}</p>}</div>
      :offered===null?<p className="hand-over__failed" role="alert">{t('handOverNoEngine')} <button type="button" className="link-btn" onClick={()=>setReads(reads+1)}>{t('handOverAgain')}</button></p>

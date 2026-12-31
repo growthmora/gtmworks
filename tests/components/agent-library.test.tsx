@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { userEvent } from 'vitest/browser';
 import { renderToString } from 'react-dom/server';
 import { AgentLibrary } from '@/app/agent-library';
 import { detailsTabs } from '@/app/agent-details-tabs';
@@ -408,6 +409,21 @@ test('a new folder that is never answered says it may be made, reads the folder 
  expect(acts[0].signal?.aborted).toBe(true); expect(reads).toHaveLength(2);
  button('Make folder').click();
  await untilDrawn(() => acts.length === 2, 'the folder asked for again');
+ await screen.unmount();
+});
+
+test('a new folder’s name keeps the keyboard while it is made, and once made the keyboard is on New folder', async () => {
+ const lists: Record<string, Row[]> = { '': [file('brief.md')] }; const { acts } = heldActs(lists);
+ const screen = await drawn();
+ await expect.poll(() => says('brief.md')).toBe(true);
+ button('New folder').click(); await expect.poll(() => !!document.querySelector('.lib-confirm input')).toBe(true);
+ const name = document.querySelector<HTMLInputElement>('.lib-confirm input')!; await expect.poll(() => document.activeElement).toBe(name);
+ await userEvent.keyboard('drafts{Enter}'); await expect.poll(() => acts.length).toBe(1);
+ expect(document.activeElement).toBe(name); expect(name.readOnly).toBe(true);
+ lists[''] = [file('brief.md'), { name: 'drafts', isFolder: true, size: null, time: null, files: 0, latest: null }];
+ acts[0].answer(Response.json({}));
+ await expect.poll(() => document.querySelector('.lib-confirm')).toBeNull();
+ await expect.poll(() => document.activeElement?.textContent).toBe('New folder');
  await screen.unmount();
 });
 

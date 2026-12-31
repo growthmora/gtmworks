@@ -33,6 +33,7 @@ import { AgentFilePreview, type PreviewFile } from '@/app/agent-file-preview';
 import { downloadPressed, tooLargeToDownload } from '@/app/file-preview';
 import { stepsIn } from '@/app/preview-dialog';
 import type { LibraryRow } from '@/lib/agent-files.mjs';
+import { whileSaving } from '@/app/while-saving';
 
 // A Library root is a name, never a path: `work` is the Agent's work folder, `images` the images it generated and
 // `videos` the videos it generated. Which one is open, and the folders opened inside it, is the reader's place in the
@@ -208,21 +209,21 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  const tools=writable?<div className="lib-tools">
   <input ref={picker} type="file" multiple hidden onChange={picked}/>
   <button ref={uploadButton} type="button" className="link-btn" aria-busy={uploading} disabled={uploading} onClick={()=>picker.current?.click()}>{t('agentLibraryUpload')}</button>
-  <button ref={newFolderButton} type="button" className="link-btn" aria-expanded={making?.at===key} disabled={!!making?.pending}
-   onClick={()=>{ setAsking(null); setRefused(null); setMaking({at:key,name:'',pending:false,error:null}); }}>{t('agentLibraryNewFolder')}</button>
+  <button ref={newFolderButton} type="button" className="link-btn" aria-expanded={making?.at===key} {...whileSaving(!!making?.pending)}
+   onClick={()=>{ if(making?.pending) return; setAsking(null); setRefused(null); setMaking({at:key,name:'',pending:false,error:null}); }}>{t('agentLibraryNewFolder')}</button>
   <span className="lib-tools__hint">{t('agentLibraryUploadHint',limit)}</span>
  </div>:null;
  const refusedNow=refused&&refused.at===key?<div className="panel-card lib-confirm">{refused.lines.length>0&&<div role="alert">{refused.lines.map((line,n)=><p key={n} className="set-err">{line}</p>)}</div>}
   {refused.older&&<p className="panel-empty"><AgentsOlder company={company} onUpdated={()=>setRefused(null)}/></p>}</div>:null;
  const newFolder=writable&&making&&making.at===key?<form className="panel-card lib-confirm" onSubmit={event=>void makeFolder(event)}>
   <label className="lib-confirm__field"><span className="panel-empty">{t('agentLibraryNewFolderName')}</span>
-   <input ref={folderName} className="set-input" type="text" maxLength={128} value={making.name} disabled={making.pending} aria-invalid={!!making.error&&making.error!=='older'}
+   <input ref={folderName} className="set-input" type="text" maxLength={128} value={making.name} readOnly={making.pending} aria-invalid={!!making.error&&making.error!=='older'}
     onChange={event=>setMaking({...making,name:event.target.value,error:null})} onKeyDown={event=>{ if(event.key==='Escape') closeMaking(); }}/></label>
   {making.error==='older'?<p className="panel-empty"><AgentsOlder company={company} onUpdated={()=>setMaking(now=>now&&{...now,error:null})}/></p>:making.error&&<p className="set-err" role="alert">{making.error==='invalid'?t('agentLibraryNameInvalid'):making.error==='exists'?t('agentLibraryFolderExists',making.name)
    :making.error==='stopped'?t('agentLibrarySandboxStopped'):making.error==='lost'?t('agentLibraryFolderLost',making.name):t('agentLibraryFolderFailed')}</p>}
   <div className="panel-form__row panel-form__row--end">
    <button type="button" className="btn btn--secondary" disabled={making.pending} onClick={closeMaking}>{t('cancel')}</button>
-   <button type="submit" className="btn btn--primary" aria-busy={making.pending} disabled={making.pending||!making.name.trim()}>{t('agentLibraryNewFolderMake')}</button>
+   <button type="submit" className="btn btn--primary" aria-busy={making.pending} disabled={!making.name.trim()} {...whileSaving(making.pending)}>{t('agentLibraryNewFolderMake')}</button>
   </div></form>:null;
 
  const open=(item:LibraryItem)=>{ setAsking(null); setMaking(null); moving.current='in'; setPlace(item.generated?{root:item.generated,path:[]}:{root,path:[...place.path,item.entry.name]}); };
