@@ -189,6 +189,10 @@ test('a long Agent name pushes neither the Per agent figures nor a head button o
     </div></div></div>);
     const wrap = document.querySelector('.table-wrap:has(> .usage-table)')!;
     expect(wrap.scrollWidth, `${width}: the figures`).toBeLessThanOrEqual(wrap.clientWidth);
+    // The short column beside the long name keeps its words whole (it is under the name on a phone, so not drawn there).
+    const head = document.querySelector('.usage-table th.usage-co')!, word = document.createRange();
+    word.selectNodeContents(head);
+    expect(word.getClientRects().length, `${width}: the Company header`).toBeLessThanOrEqual(1);
     expect(document.querySelector('.sov-head > .btn')!.getBoundingClientRect().right, `${width}: the button`).toBeLessThanOrEqual(width);
     await screen.unmount();
   }
