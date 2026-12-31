@@ -68,6 +68,12 @@ test('a chat that could not be read is the screen\'s own to say, beside the Agen
   const {status,body:{kind,data}}=await ask('owner');
   assert.deepEqual([status,kind,data.chat,data.name,data.agent.name,data.details.state],[200,'screen',null,'Mira','Mira','waiting']);
  } finally { down.delete('company_app_agents'); }
+ // Its log alone unread is told as that, beside the chat, as the page draws the chat all the same.
+ down.add('company_log');
+ try {
+  const {status,body:{data}}=await ask('owner');
+  assert.deepEqual([status,data.chat.agent.name,data.details.unread,data.details.log],[200,'Mira',true,{entries:[],count:0}]);
+ } finally { down.delete('company_log'); }
  // The Agent's own row alone unread leaves the chat with no details beside it.
  down.add('hermes_agents');
  try {

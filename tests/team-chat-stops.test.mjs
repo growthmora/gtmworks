@@ -37,8 +37,8 @@ test('the window is a minute and a half either side, a time or a name that is no
 // #5828: a stop whose connection dropped as it was sent is written up to a minute later, when another Turn may have been stopped.
 test('a stop written late names the Turn it stopped by the moment it was sent, not the one stopped meanwhile',()=>{
  const lines=[{id:1,at:at(1)},{id:2,at:at(56)}];
- assert.deepEqual([...namedStops(lines,[{at:at(0),name:'Omar'}])],[[1,'Omar']]);
- assert.deepEqual([...namedStops(lines,[{at:at(58),name:'Omar'}])],[[2,'Omar']],'the moment of the write gives it to the other');
+ assert.deepEqual([...namedStops(lines,[{at:at(0),name:'Nour'}])],[[1,'Nour']]);
+ assert.deepEqual([...namedStops(lines,[{at:at(58),name:'Nour'}])],[[2,'Nour']],'the moment of the write gives it to the other');
 });
 
 // #2725: a page with earlier lines unread cannot tell that the nearer line of a stop near its top edge is not on the page.
