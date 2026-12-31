@@ -29,7 +29,7 @@ rows.company_log.push(
  row(6,{subject:'agent',agent_id:reach,action:'routine_paused',details:{routine_id:'abcdef123456',routine:'Gone'}}),
  row(7,{actor_id:people.left,subject:'member',action:'invite_link_cancelled',details:{label:'Old link',role:'viewer'}}),
 );
-rows.company_knowledge_edits.push({company_id:company,audit_id:2,old_text:'We ship on Sunday',new_text:'We ship on Monday'});
+rows.company_knowledge_edits=[{company_id:company,audit_id:2,old_text:'We ship on Sunday',new_text:'We ship on Monday'}]; rows.numbers_layouts=[];
 
 const asked={};
 provesScreen(place,{screen:'numbers',GET:numbers,query:'&period=30',back:'/c/saltmarsh/numbers?period=30',reads:[async()=>wholeRead(await numbersScreen({slug:'saltmarsh'}))]});
