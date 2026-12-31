@@ -66,7 +66,7 @@ test('the selection bar offers the same moves', async () => {
 
 // Hermes's Block and Complete leave the worker of a running Task going until its dispatcher ends it, two minutes later.
 const working = [task('t_00000009', 'running'), task('t_00000008', 'ready')];
-const going = { columns, manual: { running: ['blocked', 'done'], blocked: ['ready'], done: ['ready'] } as Record<string, string[]>, archived: 'archived' };
+const going = { columns, manual: { running: ['blocked', 'done', 'review'], blocked: ['ready'], done: ['ready'] } as Record<string, string[]>, archived: 'archived' };
 const said = (words: string) => expect.element(page.getByText(words, { exact: false }).first()).toBeVisible();
 const unsaid = (words: string) => expect(page.getByText(words, { exact: false }).elements()).toHaveLength(0);
 const taken = () => vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: { body?: string }) => {
@@ -77,11 +77,11 @@ function Drag({ to, summary }: { to: string, summary?: string }) { const { t } =
 function Many({ to }: { to: string }) { const bulk = useBulk({ company: 'c1', cards: working, columns, manual: going.manual, columnName: names, onBoard: none, refresh: none }); return <div className="gw"><ToastHost/><button onClick={() => void bulk.move(working.map(card => card.id), to)}>Go</button></div>; }
 function Window() { const c = useWindowText(); return <div className="gw"><ToastHost/><StatusActions company="c1" card={{ id: 't_00000009', column: 'running', archived: false } as unknown as CompanyCard} c={c} columnName={names} onDone={none}/></div>; }
 
-test('blocking or completing a Task an Agent is working on says the Agent may go on for a few minutes', async () => {
+test('blocking, completing or sending to Review a Task an Agent is working on says the Agent may go on for a few minutes', async () => {
   taken();
   // A drag has no question before it: the toast says it. A completion asked with a note's field was told there.
   const drag = async (to: string, summary?: string) => { const screen = await render(<Drag to={to} summary={summary}/>); await screen.getByRole('button', { name: 'Go' }).click(); await said('Moved to'); return screen; };
-  for (const to of ['blocked', 'done']) { const screen = await drag(to); await said('The Agent may go on for a few minutes before it is stopped.'); await screen.unmount(); }
+  for (const to of ['blocked', 'done', 'review']) { const screen = await drag(to); await said('The Agent may go on for a few minutes before it is stopped.'); await screen.unmount(); }
   await (await drag('done', '')).unmount();
   const many = await render(<Many to="blocked"/>); await many.getByRole('button', { name: 'Go' }).click();
   await said('The Agent on one of them may go on for a few minutes before it is stopped.'); await many.unmount();
