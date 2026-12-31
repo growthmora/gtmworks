@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { noChange, useHydrated } from '@/lib/hydrated';
 import { useI18n } from '@/lib/i18n-client';
 import { useShellPlace } from './shell-place';
-import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
+import { useSidebarAsks, useSidebarChats, useSidebarRefresh } from './sidebar-live';
 import { addSavedView, applySavedView, arrangeConversations, conversationsFiltered, defaultGroup, defaultRows, groupFolded, isQuiet, projectsFiltered, quietFirst, quietMore, removeSavedView, renameSavedView, standingCounts, standingOf, toggleGroup, waitsOnReader, updateSavedView, type ConversationGroup, type SavedView, type SidebarView } from '@/lib/sidebar.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { dismissToast, toast } from './toast';
@@ -149,8 +149,10 @@ export function ChatCounts({company,person,chats:drawn,current:here}:{company:st
  const {unread,waiting,finished}=held?.of===of&&held.over===read?held
   :countsOf(listed.map(chat=>({...chat,unread:ownsChat(chat,person)&&chat.id!==current&&chat.unread})),person);
  useEffect(()=>{ publishUnread(unread); },[unread]);
- // What the phone's menu button says with the list closed (#4434), whatever the list's grouping and filter.
- useEffect(()=>{ publishStanding(waiting,finished); },[waiting,finished]);
+ // What the phone's menu button says with the list closed (#4434), whatever the list's grouping and filter: the
+ // Conversations that wait, and the Team chats that do.
+ const asks=useSidebarAsks();
+ useEffect(()=>{ publishStanding(waiting+asks,finished); },[waiting,asks,finished]);
  // Counts no longer drawn (another Company's page) count nothing.
  useEffect(()=>()=>{ publishUnread(0); publishStanding(0,0); },[]);
  return null;

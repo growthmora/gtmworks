@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { agentProfiles, awaited, engineServing } from './engine-records.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { enter } from '../lib/holding.mjs';
+import { openTurnsOf } from '../lib/open-turns.mjs';
 import { followTeamRun, following, giveTeamRuns, mentionWith, takeKeptRuns, takeTeamRuns, tellWith } from '../lib/team-chat-told.mjs';
 
 // #5081: in a Team chat only the Member whose message it is is told, once, when it is answered, could not finish or waits. On the
@@ -61,6 +62,25 @@ test('a question or a Permission request is told once to the Member whose messag
   assert.deepEqual(said(),['sara waits','sara waits','sara answered','omar answered']);
   assert.ok(!/plan|publish/i.test(JSON.stringify(heard)));
  } finally { Object.assign(fake.settings,{questions,approvals}); }
+});
+
+test('an Agent whose Team chat asks is one of the Company\'s open Turns that wait, with no page on the chat, until it is answered',async()=>{
+ const {questions}=fake.settings;
+ fake.settings.questions=(/** @type {string} */ text)=>text.includes('ask me')?[{question:'Which plan?',choices:['Starter','Team']}]:[];
+ const waits=()=>openTurnsOf(company).filter(turn=>turn.waits).map(turn=>[turn.agent,turn.team]);
+ try {
+  const run=await send('ask me',sara);
+  await until(()=>waits().length,'the wait');
+  assert.deepEqual(waits(),[[agent,true]]);
+  assert.deepEqual(openTurnsOf(randomUUID()),[],'no other Company is told');
+  // The Engine does not say what waits for a moment: what it said stands.
+  fake.settings.waitingGone=true; await looks();
+  assert.equal(waits().length,1);
+  fake.settings.waitingGone=false;
+  Object.assign(runOf(run).asked[0],{settled:'answered',answer:'Team'});
+  await until(()=>!waits().length,'the wait gone');
+  await until(()=>heard.length===2,'the answer');
+ } finally { Object.assign(fake.settings,{questions,waitingGone:false}); }
 });
 
 test('a Turn stopped, or one the Engine forgot as it started again, is told to nobody; one that failed says so',async()=>{

@@ -42,20 +42,27 @@ const placeOf=(row:Row):FailurePlace|null=>row.failed_conversation?{conversation
 // render it is read for (renderOf in lib/open-turns-read.mjs), from the server caller's own request headers: this module
 // is in the browser's bundle too, so it reads no request itself (#3591).
 const faceRows=cache(async(db:Database,company:string)=>db.rpc('agent_face_states',{c:company}));
-export async function agentFaceStates(db:Database,company:string,given?:Record<string,unknown>,render?:string|null,rows?:unknown[]):Promise<{available:boolean,of:(agent:string)=>AgentFace,states:Record<string,AgentFaceState>}> {
+export async function agentFaceStates(db:Database,company:string,given?:Record<string,unknown>,render?:string|null,rows?:unknown[]):Promise<{available:boolean,asks:number,of:(agent:string)=>AgentFace,states:Record<string,AgentFaceState>}> {
  const turnsRead=openTurnsRead(company,{render:render??null});
  // `rows` is the database's answer a read beside it already gave (lib/company-page-reads, #3672).
  const {data,error}=rows?{data:rows,error:null}:await faceRows(db,company);
  // Read after the database answers, so an answer that aged out while it read is not counted.
  const routines=given??heldRoutines(company);
- const turns=new Set((await turnsRead).map(open=>open.agent));
+ const open=await turnsRead;
+ const turns=new Set(open.map(turn=>turn.agent));
+ // A Team chat's question or Permission request is answered by any Member who may write (ADR 0041), so it waits on each
+ // of them who sees the Agent; a Viewer reads it only, and the Agent is working for them.
+ const asked=new Set(open.flatMap(turn=>turn.waits?[turn.agent]:[]));
+ const answers=asked.size>0&&(await db.rpc('conversation_can_write',{c:company})).data===true;
+ let asks=0;
  const faces=new Map(((error?null:data) as Row[]|null||[]).map(row=>{
   const running=Boolean(routines[row.agent])||turns.has(row.agent);
-  const state:AgentFaceState=running&&row.state!=='waiting'?'working':row.state;
-  return [row.agent,{state,working:running||row.working,waiting:row.waiting,
+  const asking=answers&&asked.has(row.agent); if(asking) asks++;
+  const state:AgentFaceState=asking?'waiting':running&&row.state!=='waiting'?'working':row.state;
+  return [row.agent,{state,working:running||row.working,waiting:row.waiting||asking,
    failedAt:row.failed_at,failedIn:placeOf(row),lastWorkAt:row.last_work_at,createdAt:row.created_at,wokenAt:row.woken_at} satisfies AgentFace];
  }));
- return {available:!error,of:agent=>faces.get(agent)??idle,states:Object.fromEntries([...faces].map(([agent,face])=>[agent,face.state]))};
+ return {available:!error,asks,of:agent=>faces.get(agent)??idle,states:Object.fromEntries([...faces].map(([agent,face])=>[agent,face.state]))};
 }
 
 // The reader opened a Conversation: a failure of an Agent there is seen by them, and its face stops
