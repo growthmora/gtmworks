@@ -43,7 +43,12 @@ export function tileMap({ label, onPress = null, className = '' }) {
   const controls = el('div', { class: 'map-controls' },
     el('div', { class: 'map-zooms', role: 'group', 'aria-label': t('mapZoom') }, zoomIn, zoomOut),
     layerButtons.length ? el('div', { class: 'map-layers', role: 'group', 'aria-label': t('mapLayer') }, layerButtons) : null);
-  const element = el('div', { class: `tile-map ${className}`.trim() }, viewport, controls, credit);
+  // Said over a map none of whose tiles load (no map service): a broken picture a tile said nothing.
+  const note = el('p', { class: 'map-lost', role: 'status' });
+  note.hidden = true;
+  const say = lost => { note.hidden = !lost; note.textContent = lost ? t('mapNoTiles') : ''; };
+  const missed = image => { image.classList.add('missing'); if (![...tiles.children].some(one => one.complete && one.naturalWidth)) say(true); };
+  const element = el('div', { class: `tile-map ${className}`.trim() }, viewport, controls, credit, note);
   const shown = () => layer === 'satellite' && satellite ? satellite : street;
   const width = () => viewport.clientWidth || 1, height = () => viewport.clientHeight || 1;
   const wrapped = () => { const world = size * 2 ** zoom; centre = { x: ((centre.x % world) + world) % world, y: Math.min(Math.max(centre.y, 0), world) }; };
@@ -70,7 +75,7 @@ export function tileMap({ label, onPress = null, className = '' }) {
       }
       for (const image of [...tiles.children]) if (!wanted.has(image.dataset.tile)) image.remove();
       for (const [key, tile] of wanted) {
-        const image = tiles.querySelector(`[data-tile="${key}"]`) ?? tiles.appendChild(el('img', { 'data-tile': key, src: tile.src, alt: '', draggable: 'false', referrerpolicy: 'strict-origin-when-cross-origin' }));
+        const image = tiles.querySelector(`[data-tile="${key}"]`) ?? tiles.appendChild(el('img', { 'data-tile': key, src: tile.src, alt: '', draggable: 'false', referrerpolicy: 'strict-origin-when-cross-origin', onload: () => say(false), onerror: event => missed(event.target) }));
         image.style.transform = `translate(${tile.left}px, ${tile.top}px)`;
       }
     }
